@@ -54,7 +54,11 @@ type Queue struct {
 	// group's latest, which its next job's waits for; q.mu guards both.
 	expansions map[int64]*expansion
 	expandTail map[int64]chan struct{}
-	wg         sync.WaitGroup
+	// resident is which Radiance models were resident at the last release, nil while unknown, and
+	// deferred when each job that needs a load first waited for another model; q.mu guards both.
+	resident map[string]bool
+	deferred map[int64]time.Time
+	wg       sync.WaitGroup
 }
 
 type run struct {
@@ -99,7 +103,7 @@ var deadlines = map[string]time.Duration{"image": time.Hour, "video": 3 * time.H
 
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
 	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run),
-		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}}
+		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}, deferred: map[int64]time.Time{}}
 }
 
 func (q *Queue) Resume() error {
@@ -190,6 +194,7 @@ func (q *Queue) cancel(ctx context.Context, account, id int64, waitingOnly bool)
 			if err == nil && job.Status == "queued" {
 				q.mu.Lock()
 				delete(q.expansions, id)
+				delete(q.deferred, id)
 				q.mu.Unlock()
 				job.Status = "cancelled"
 				held := &run{job: job}
@@ -260,8 +265,8 @@ func (q *Queue) Running() []int64 {
 // launch starts a job's run, or returns nil and leaves a queued Radiance job waiting while its
 // request is rewritten or another request on its model is in flight: Radiance renders every
 // request it holds for a model together, so a second would make both finish late rather than the
-// first sooner. Dream's waiting work also waits while anyone's own work runs, as every model
-// shares the GPUs.
+// first sooner. A job that needs its model loaded waits while another model runs (waitsForLoad),
+// and Dream's waiting work also waits while anyone's own work runs, as every model shares the GPUs.
 func (q *Queue) launch(job store.Job, announce bool) *run {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -278,7 +283,7 @@ func (q *Queue) launch(job store.Job, announce bool) *run {
 				return nil
 			}
 		}
-		if q.modelBusy(job) || job.Origin == "dream" && q.ownWorkRuns() {
+		if q.modelBusy(job) || job.Origin == "dream" && q.ownWorkRuns() || q.waitsForLoad(job) {
 			return nil
 		}
 		delete(q.expansions, job.ID)
@@ -424,6 +429,11 @@ func (q *Queue) modelBusy(job store.Job) bool {
 func (q *Queue) otherModelBusy(job store.Job) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	return q.otherModelRuns(job)
+}
+
+// otherModelRuns is otherModelBusy with q.mu held.
+func (q *Queue) otherModelRuns(job store.Job) bool {
 	for _, other := range q.active {
 		if other.paced && other.model != job.Model {
 			return true
@@ -556,7 +566,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 				job.Status, job.Error = "failed", err.Error()
 				return q.update(active, job, "job.failed")
 			}
-			job.Status, job.Progress, job.RadianceID = "queued", 0, ""
+			job.Status, job.Progress, job.RadianceID, job.Waiting = "queued", 0, "", ""
 			return q.update(active, job, "job.queued")
 		}
 		if job.Status == "running" {

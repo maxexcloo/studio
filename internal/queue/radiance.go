@@ -54,8 +54,8 @@ func backlogMember(ctx context.Context, cards map[string]radiance.Model, job sto
 }
 
 // cards reads Radiance's model cards by ID.
-func (p imageProvider) cards(ctx context.Context) (map[string]radiance.Model, error) {
-	raw, err := p.client.Models(ctx)
+func cards(ctx context.Context, client *radiance.Client) (map[string]radiance.Model, error) {
+	raw, err := client.Models(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -68,6 +68,53 @@ func (p imageProvider) cards(ctx context.Context) (map[string]radiance.Model, er
 		cards[card.ID] = card
 	}
 	return cards, nil
+}
+
+// resident reads which models Radiance's cards show resident; a pool is while any member is.
+func (p imageProvider) resident(ctx context.Context) (map[string]bool, error) {
+	cards, err := cards(ctx, p.client)
+	if err != nil {
+		return nil, err
+	}
+	resident := map[string]bool{}
+	for id, card := range cards {
+		resident[id] = card.State == "resident" || slices.ContainsFunc(card.Pool, func(member string) bool { return cards[member].State == "resident" })
+	}
+	return resident, nil
+}
+
+// holdReason asks Radiance why it holds a request for model it hasn't started: the model, or a
+// member of its pool while none is resident, loading, waiting for room or failed to load; empty
+// while it only waits its turn.
+func holdReason(client *radiance.Client, model string) func(context.Context) string {
+	return func(ctx context.Context) string {
+		fleet, err := client.FleetLoad(ctx)
+		if err != nil {
+			return ""
+		}
+		cards, _ := cards(ctx, client)
+		ids := append([]string{model}, cards[model].Pool...)
+		var rows []radiance.FleetModel
+		for _, m := range fleet.Models {
+			if !m.Adapter && slices.ContainsFunc(ids, func(id string) bool { return m.ID == id || slices.Contains(m.Aliases, id) }) {
+				rows = append(rows, m)
+			}
+		}
+		if slices.ContainsFunc(rows, func(m radiance.FleetModel) bool { return m.State == "resident" }) {
+			return ""
+		}
+		for _, m := range rows {
+			switch m.State {
+			case "loading":
+				return "Loading " + cmp.Or(cards[m.ID].Metadata.Name, m.ID)
+			case "waiting":
+				return "Waiting for memory"
+			case "failed":
+				return cmp.Or(radiance.LoadFailure(m.ErrorCode), "The model failed to load")
+			}
+		}
+		return ""
+	}
 }
 
 // memberFits reports whether a card's stated limits accept the request, as Radiance's pool routing reads
@@ -90,7 +137,18 @@ func memberFits(card radiance.Model, request map[string]json.RawMessage) bool {
 	return c.LoRAs == nil || *c.LoRAs || !hasAdapter(request["loras"]) && !hasAdapter(request["lora"])
 }
 
+// Run sends the job's image request, which fails with why Radiance held it once it has waited holdLimit.
 func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	err := p.run(ctx, stop, job, reporter)
+	if held, ok := errors.AsType[heldError](context.Cause(ctx)); ok {
+		return held
+	}
+	return err
+}
+
+func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, job store.Job, reporter *Reporter) error {
 	request, err := parameters(job)
 	if err != nil {
 		return err
@@ -106,7 +164,7 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 		request["partial_images"] = json.RawMessage("3")
 	}
 	delete(request, "response_format")
-	cards, err := p.cards(ctx)
+	cards, err := cards(ctx, p.client)
 	if err != nil {
 		return err
 	}
@@ -122,7 +180,11 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	limit := batchLimit(cards, model)
 	var saved int
 	reporter.Submitted()
-	ctx = radiance.WithLoading(ctx, reporter.Loading)
+	ctx = radiance.WithLoading(ctx, func(loading string) {
+		reporter.Loading(loading)
+		_ = reporter.hold("Loading " + cmp.Or(cards[loading].Metadata.Name, loading))
+	})
+	defer reporter.watchHold(ctx, stop, holdReason(p.client, model))()
 	first := time.Now()
 	for _, size := range batches(n, limit) {
 		chunk := maps.Clone(request)
@@ -231,7 +293,8 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	if err != nil {
 		return err
 	}
-	submit := submitVideo(ctx, reporter, func(ctx context.Context) (radiance.Video, error) {
+	reason := holdReason(p.client, job.Model)
+	submit := submitVideo(ctx, reporter, reason, func(ctx context.Context) (radiance.Video, error) {
 		return p.client.StartVideo(ctx, request)
 	})
 	id := job.RadianceID
@@ -240,7 +303,7 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 			return err
 		}
 	}
-	return followVideo(ctx, p.client, p.interval, id, submit, reporter, func(video radiance.Video) (store.Media, error) {
+	return followVideo(ctx, p.client, p.interval, id, submit, reporter, reason, func(video radiance.Video) (store.Media, error) {
 		duration, _ := strconv.ParseFloat(video.Seconds, 64)
 		return result(job, request, "video", "video/mp4", video.Size, duration, video.Seed, "")
 	})
@@ -261,7 +324,7 @@ func resend(err error) (time.Duration, bool) {
 }
 
 // submitVideo is a video job's submit, which tries again while Radiance is loading or unreachable.
-func submitVideo(ctx context.Context, reporter *Reporter, start func(context.Context) (radiance.Video, error)) func() (string, error) {
+func submitVideo(ctx context.Context, reporter *Reporter, reason func(context.Context) string, start func(context.Context) (radiance.Video, error)) func() (string, error) {
 	return func() (string, error) {
 		first := time.Now()
 		for {
@@ -279,6 +342,9 @@ func submitVideo(ctx context.Context, reporter *Reporter, start func(context.Con
 			if yielded, yerr := reporter.Yield(ctx); yerr != nil || yielded {
 				return id, cmp.Or(yerr, err)
 			}
+			if err := reporter.checkHold(ctx, reason); err != nil {
+				return "", err
+			}
 			if err := wait(ctx, delay); err != nil {
 				return "", err
 			}
@@ -289,7 +355,7 @@ func submitVideo(ctx context.Context, reporter *Reporter, start func(context.Con
 // followVideo polls Radiance's video job id, reporting its progress, until it saves the finished
 // clip as record describes it.
 func followVideo(ctx context.Context, client *radiance.Client, interval time.Duration, id string, submit func() (string, error),
-	reporter *Reporter, record func(radiance.Video) (store.Media, error)) error {
+	reporter *Reporter, reason func(context.Context) string, record func(radiance.Video) (store.Media, error)) error {
 	for {
 		video, err := client.Video(ctx, id)
 		var response *radiance.HTTPError
@@ -333,7 +399,11 @@ func followVideo(ctx context.Context, client *radiance.Client, interval time.Dur
 				}
 			case "queued":
 				reporter.Waiting()
+				if err := reporter.checkHold(ctx, reason); err != nil {
+					return err
+				}
 			case "in_progress":
+				_ = reporter.hold("")
 				progress := video.Progress
 				if video.StepsTotal > 0 {
 					progress = 100 * video.StepsDone / video.StepsTotal

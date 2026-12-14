@@ -37,6 +37,8 @@ func (q *Queue) releaseJobs(ctx context.Context, list func(context.Context) ([]s
 	if err != nil {
 		return err
 	}
+	q.readResident(ctx, jobs)
+	jobs = q.byAffinity(jobs)
 	// Once someone's own work is left waiting, Dream's waits behind it rather than load another model.
 	var ownWaits bool
 	for _, job := range jobs {
