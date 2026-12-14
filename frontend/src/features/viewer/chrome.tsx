@@ -17,7 +17,7 @@ import { CompareSides } from "./compare";
 import { Details, EditDetails } from "./details";
 import { Heading } from "./heading";
 import { PromptField } from "./prompt";
-import type { zoomShortcuts } from "./slides";
+import { zoomed, type zoomShortcuts } from "./slides";
 import { comparing, showResults, Strip } from "./strip";
 import { sound, saveSound } from "./video";
 import { ZoomControls } from "./zoom";
@@ -96,20 +96,22 @@ export function ViewerChrome(props: {
               />
             </div>
           </Show>
-          <div class={[BAR, "ml-auto"]}>
-            <ActionButton
-              label="Thumbnails"
-              on={props.strip}
-              class="aria-pressed:bg-white/15"
-              onClick={() => props.onStrip()}
-            >
-              <Icon of={GalleryThumbnails} />
-            </ActionButton>
-          </div>
+          <Show when={desktop()}>
+            <div class={[BAR, "ml-auto"]}>
+              <ActionButton
+                label="Thumbnails"
+                on={props.strip}
+                class="aria-pressed:bg-white/15"
+                onClick={() => props.onStrip()}
+              >
+                <Icon of={GalleryThumbnails} />
+              </ActionButton>
+            </div>
+          </Show>
           <Show when={desktop() && it().kind === "image"}>
             <ZoomControls by={props.zoom} class={BAR} />
           </Show>
-          <div class={BAR}>
+          <div class={[BAR, { "ml-auto": !desktop() }]}>
             <ActionButton
               label="Details"
               on={desktop() ? props.wide : undefined}
@@ -169,7 +171,8 @@ export function ViewerChrome(props: {
               />
             )}
           </Show>
-          <Show when={props.opened && (props.strip || comparing(it()))}>
+          {/* Phones keep it up with the bars, out of the way only while zoomed in. */}
+          <Show when={props.opened && (props.strip || comparing(it())) && (desktop() || !zoomed())}>
             <Strip list={props.list} item={it()} onPick={props.onPick} onRun={props.onRun} />
           </Show>
           <Show when={props.prompting ? it() : undefined} keyed>

@@ -13,6 +13,8 @@ import { sound } from "./video";
 export const [zoom, setZoom] = createSignal(0, { ownedWrite: true });
 const [levels, setLevels] = createSignal({ fit: 0, fill: 0 }, { ownedWrite: true });
 const near = (a: number, b: number) => Math.abs(a - b) < 0.005 * b;
+/** The slide is zoomed in past its fit. */
+export const zoomed = () => zoom() > levels().fit && !near(zoom(), levels().fit);
 /** The name of the zoom the slide rests at, if it is one of Fit, Fill or Actual Size. */
 export const zoomName = () =>
   near(zoom(), levels().fit)
