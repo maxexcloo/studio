@@ -1,7 +1,7 @@
 // The data layer: query keys, option factories, cache patching and the event sync over a
 // query-core `QueryClient`.
 export { composerKeys, composerQueries, type PromptField } from "./cache/composer.ts";
-export { cachedMedia, upsertMedia } from "./cache/media.ts";
+export { cachedMedia, cachedVersions, upsertMedia } from "./cache/media.ts";
 export { cachedJob, finished, upsertJob, type Preview, type Previews } from "./cache/jobs.ts";
 export {
   cancelMutation,

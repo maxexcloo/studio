@@ -7,6 +7,7 @@ import { api } from "../api/client";
 import type { StoreMedia } from "../api/types.gen";
 import {
   cachedMedia as cached,
+  cachedVersions,
   marksMutation,
   queries,
   restoreMutation,
@@ -44,7 +45,12 @@ export function useItems(ids: () => number[]) {
 }
 export const useItem = (id: () => number) =>
   useQuery(() => ({ ...queries.item(id()), initialData: () => cachedMedia(id()) }));
-export const useVersions = (id: () => number) => useQuery(() => queries.versions(id()));
+/** An item's versions, read once per family as the viewer steps through it. */
+export const useVersions = (id: () => number) =>
+  useQuery(() => ({
+    ...queries.versions(id()),
+    initialData: () => cachedVersions(queryClient, id()),
+  }));
 export const useDerived = (id: () => number) =>
   useQuery(() => ({ ...queries.derived(id()), select: (items) => items ?? [] }));
 /** Counts for a changed filter replace the last ones when they land, so the sheet never blanks. */
