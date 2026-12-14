@@ -14,6 +14,7 @@ import { createSignal, For, Loading, onCleanup, Show } from "solid-js";
 import type { ChatConversation } from "../../api/types.gen";
 import { useBack } from "../../lib/back";
 import { dayLabel, timeLabel } from "../../lib/format";
+import { desktop } from "../../lib/viewport";
 import { chatItems, useChatModels, useChats } from "../../queries/chat";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -38,7 +39,18 @@ import { useIsUnread } from "./unread";
 export function chatMenu(c: ChatConversation, navigate: (to: string) => void): MenuItem[] {
   return [
     {
-      label: "Results From This Chat",
+      label: "Select",
+      icon: <Icon of={SquareCheck} />,
+      onSelect: () => {
+        setSelected(new Set([c.id]));
+        setSelecting(true);
+        // On phones the list, where selecting happens, is Chat's home.
+        if (!desktop()) navigate("/chat");
+      },
+    },
+    {
+      label: "Results",
+      divider: true,
       icon: <Icon of={Images} />,
       onSelect: () => navigate(`/images?origin=chat&origin-ref=${c.id}`),
     },
@@ -170,15 +182,14 @@ function Rows(props: { q: string }) {
         fallback={<Empty>{props.q ? "No matches." : "No chats."}</Empty>}
       >
         {(c) => (
-          <div class="group relative">
+          <div class="relative">
             <button
               type="button"
               onClick={() => (selecting() ? toggleSelected(c.id) : openChat(c.id))}
               aria-pressed={selecting() ? (selected().has(c.id) ? "true" : "false") : undefined}
               aria-current={!selecting() && c.id === current() ? "page" : undefined}
               class={[
-                "flex min-h-14 w-full items-center gap-3 rounded-md px-1 py-2 text-left hover:bg-default aria-[current]:bg-default aria-pressed:bg-default md:min-h-12",
-                selecting() ? "pr-2" : "pr-12",
+                "flex min-h-14 w-full items-center gap-3 rounded-md py-2 pr-2 pl-1 text-left hover:bg-default aria-[current]:bg-default aria-pressed:bg-default",
               ]}
             >
               <Show when={selecting()}>
@@ -209,9 +220,9 @@ function Rows(props: { q: string }) {
                     <span class="size-2 shrink-0 self-center rounded-full bg-brand" />
                     <span class="sr-only">Unread</span>
                   </Show>
-                  <span class="text-xs text-muted tabular-nums">{when(c.updatedAt)}</span>
+                  <span class="shrink-0 text-xs text-muted tabular-nums">{when(c.updatedAt)}</span>
                 </span>
-                <span class="truncate text-xs text-muted">
+                <span class={["truncate text-xs text-muted", { "pr-8": !selecting() }]}>
                   <Show when={c.status === "running"} fallback={model(c.model)}>
                     <span class="animate-pulse text-foreground">Replying…</span>
                   </Show>
@@ -219,7 +230,7 @@ function Rows(props: { q: string }) {
               </span>
             </button>
             <Show when={!selecting()}>
-              <div class="absolute top-1/2 right-1 -translate-y-1/2 md:[@media(hover:hover)]:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 md:has-[[aria-expanded=true]]:opacity-100">
+              <div class="absolute right-0.5 bottom-0.5">
                 <Menu
                   trigger={(t) => (
                     <Button {...t} variant="ghost" size="sm" label={`${c.title} Menu`}>
