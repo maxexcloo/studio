@@ -2,7 +2,7 @@ package store
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -35,8 +35,11 @@ type SavedWork struct {
 	Version int64        `json:"version"`
 }
 
+// MaxImageCount is the most images one run makes; the queue splits it into Radiance's batches.
+const MaxImageCount = 100
+
 // ErrWorkDefaults explains what Settings › Defaults accepts.
-var ErrWorkDefaults = errors.New("Choose model IDs, radiance or cloud for Dream, an image count of 0 to 8, and a video length of 0, 5, 8, 10 or 15 seconds")
+var ErrWorkDefaults = fmt.Errorf("Choose model IDs, radiance or cloud for Dream, an image count of 0 to %d, and a video length of 0, 5, 8, 10 or 15 seconds", MaxImageCount)
 
 // DefaultWork is Settings › Defaults before an administrator saves it: Dream runs on Radiance.
 func DefaultWork() WorkDefaults {
@@ -112,11 +115,11 @@ func deref[T any](p *T) (v T) {
 	return v
 }
 
-// Valid reports whether the defaults name trimmed model IDs, a Dream provider and a count of 0 to 8 and a known length.
+// Valid reports whether the defaults name trimmed model IDs, a Dream provider and a count of 0 to MaxImageCount and a known length.
 func (w WorkDefaults) Valid() bool {
 	models := []string{w.ImageModel, w.VideoModel, w.EditModel, w.TextModel}
 	providers := []Provider{ProviderRadiance, ProviderCloud}
 	return !slices.ContainsFunc(models, func(m string) bool { return len(m) > 256 || strings.TrimSpace(m) != m }) &&
 		slices.Contains(providers, w.DreamImageProvider) && slices.Contains(providers, w.DreamVideoProvider) &&
-		w.ImageCount >= 0 && w.ImageCount <= 8 && slices.Contains([]int{0, 5, 8, 10, 15}, w.VideoSeconds)
+		w.ImageCount >= 0 && w.ImageCount <= MaxImageCount && slices.Contains([]int{0, 5, 8, 10, 15}, w.VideoSeconds)
 }

@@ -2,11 +2,13 @@ package httpapi_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"slices"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 func TestABatchShowsEveryPreviewAndProgressesTogether(t *testing.T) {
@@ -35,4 +37,25 @@ func TestABatchShowsEveryPreviewAndProgressesTogether(t *testing.T) {
 	if len(previews) != 3 || !slices.Contains(progress, 25) || !slices.Contains(progress, 50) || !slices.IsSorted(progress) {
 		t.Fatalf("previews %v, progress %v", previews, progress)
 	}
+}
+
+func TestTheLargestRunSplitsIntoTheCardsBatchesAsOneJob(t *testing.T) {
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	events := stream(t, f, "")
+	// The fake's card makes at most 16 a request and refuses more, so the run must split.
+	run := `{"kind":"image","model":%q,"request":{"prompt":"a gum tree","count":%d}}`
+	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(run, radiancefake.ImageModel, store.MaxImageCount), nil, 202))
+	until(t, events, func(ev event) bool {
+		if ev.kind == "job.failed" {
+			t.Fatalf("job failed: %s", ev.data)
+		}
+		return ev.kind == "job.done"
+	})
+	done, err := f.db.Job(t.Context(), 1, job.ID)
+	if err != nil || len(done.Results) != store.MaxImageCount {
+		t.Fatalf("one job should keep all %d results: %d, %v", store.MaxImageCount, len(done.Results), err)
+	}
+	request(t, f, "POST", "/api/jobs", fmt.Sprintf(run, radiancefake.ImageModel, store.MaxImageCount+1), nil, 400).Body.Close()
 }

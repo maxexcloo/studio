@@ -268,9 +268,8 @@ func comparisonJobs(input runInput) ([]store.Job, []store.JobInput, error) {
 		if model == "" || len(model) > 256 || utf8.RuneCountInString(variant.Label) > 120 {
 			return nil, nil, errInput
 		}
-		// Each variant makes at most eight results, the composer's count limit.
 		in := variant.Settings
-		if in.Count != nil && (*in.Count < 1 || *in.Count > 8) {
+		if in.Count != nil && (*in.Count < 1 || *in.Count > store.MaxImageCount) {
 			return nil, nil, errInput
 		}
 		in.Prompt = cmp.Or(in.Prompt, input.Prompt)

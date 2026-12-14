@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 
-import type { StoreMedia } from "../../api/types.gen";
+import { MAX_IMAGE_COUNT, type StoreMedia } from "../../api/types.gen";
 import { useMoreLikeThis, useSaveFrame, useVideoEdit } from "../../queries/edits";
 import { modelName, useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -18,7 +18,7 @@ import { openSavePerson } from "./save-person";
 import { shareActions } from "./share";
 import { useUpscaleMenu } from "./upscale-menu";
 
-const COUNTS = [1, 2, 3, 4, 5, 6, 7, 8];
+const COUNTS = [1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 const VIDEO_EDITS = [
   ["Back & Forth", "boomerang"],
   ["Reverse", "reverse"],
@@ -104,12 +104,15 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             { label: "Save Person…", onSelect: () => openSavePerson([m.id]) },
           ],
     recreate: (m: StoreMedia): MenuItem[] => [
-      ...COUNTS.map((n, i) => ({
-        section: i ? undefined : "Count",
-        label: String(n),
-        checked: choices.count() === n,
-        onSelect: () => choices.setCount(n),
-      })),
+      // A count set in Settings joins the quick choices.
+      ...[...new Set([...COUNTS, choices.count()])]
+        .sort((a, b) => a - b)
+        .map((n, i) => ({
+          section: i ? undefined : "Count",
+          label: String(n),
+          checked: choices.count() === n,
+          onSelect: () => choices.setCount(n),
+        })),
       {
         divider: true,
         label: "Run Again",

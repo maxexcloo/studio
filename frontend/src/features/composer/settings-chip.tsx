@@ -1,11 +1,12 @@
 import { Dices, SlidersHorizontal, X } from "lucide";
 import { For, Show } from "solid-js";
 
+import { MAX_IMAGE_COUNT } from "../../api/types.gen";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
 import { Slider } from "../../ui/slider";
+import { Stepper } from "../../ui/stepper";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
 import { Chip, Choice } from "./chip";
@@ -13,24 +14,20 @@ import { draft, updateDraft } from "./draft";
 import { lengths } from "./profile";
 import { useCount, useCurrent, useLength } from "./submit";
 
-const COUNTS = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ value: String(n), label: String(n) }));
 const randomSeed = () => String(Math.floor(Math.random() * 4e9));
 
-/** Count 1–8 for local image models; cloud models make one at a time. */
+/** Count for local image models; cloud models make one at a time. */
 export function CountChip() {
   const count = useCount();
   return (
     <Chip label="Count" text={`${count()} Image${count() > 1 ? "s" : ""}`} class="w-80">
-      {(close) => (
-        <Segmented
+      {() => (
+        <Stepper
           label="Count"
-          value={String(count())}
-          onChange={(n) => {
-            updateDraft({ count: Number(n) });
-            close();
-          }}
-          options={COUNTS}
-          class="w-full tabular-nums"
+          value={count()}
+          min={1}
+          max={MAX_IMAGE_COUNT}
+          onChange={(count) => updateDraft({ count })}
         />
       )}
     </Chip>
