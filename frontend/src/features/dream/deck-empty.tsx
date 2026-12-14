@@ -7,7 +7,6 @@ import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { ResetLimit } from "./allocation";
 import { KINDS } from "./deck-head";
-import { Note } from "./note";
 import { prefs, savePrefs, setStatusOpen } from "./state";
 
 /** An empty deck says why, and offers the one thing that fills it. */
@@ -40,6 +39,7 @@ export function DeckEmpty() {
     <Switch>
       <Match when={state.data.paused && state.data.locked?.includes("paused")}>
         <Empty
+          title="Dream Is Off"
           action={
             isAdmin(me) ? (
               <Button onClick={() => navigate("/settings/dream-policy")}>Open Dream Policy</Button>
@@ -48,11 +48,12 @@ export function DeckEmpty() {
             )
           }
         >
-          <Note title="Dream Is Off">An administrator has turned Dream off.</Note>
+          An administrator has turned Dream off.
         </Empty>
       </Match>
       <Match when={state.data.paused}>
         <Empty
+          title="Dream Is Paused"
           action={
             <>
               <Button onClick={() => pause.mutate(false)}>Resume</Button>
@@ -60,11 +61,12 @@ export function DeckEmpty() {
             </>
           }
         >
-          <Note title="Dream Is Paused">Resume it to make new cards.</Note>
+          Resume it to make new cards.
         </Empty>
       </Match>
       <Match when={quota().limit > 0 && quota().used >= quota().limit}>
         <Empty
+          title="Daily Limit Reached"
           action={
             <>
               <Show when={isAdmin(me) && quota().admitted < quota().ceiling}>
@@ -74,13 +76,12 @@ export function DeckEmpty() {
             </>
           }
         >
-          <Note title="Daily Limit Reached">
-            {quota().used} of {quota().limit} {own()} made today.
-          </Note>
+          {quota().used} of {quota().limit} {own()} made today.
         </Empty>
       </Match>
       <Match when>
         <Empty
+          title={caughtUp()}
           action={
             <>
               <Show when={kind().failed}>
@@ -92,7 +93,7 @@ export function DeckEmpty() {
             </>
           }
         >
-          <Note title={caughtUp()}>{progress()}</Note>
+          {progress()}
         </Empty>
       </Match>
     </Switch>

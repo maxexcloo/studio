@@ -12,7 +12,6 @@ import { page } from "../shell/pages";
 import { Deck, type DeckCard } from "./deck";
 import { Details } from "./details";
 import { useDeckMenus } from "./menus";
-import { Note } from "./note";
 import { feedback } from "./verdict";
 
 /** Comparisons judged this session, newest last, so Undo works through them even on an empty deck. */
@@ -91,9 +90,7 @@ export function Comparisons() {
       <Deck
         cards={deck()}
         empty={
-          <Empty>
-            <Note title="No Comparisons Waiting">Cards with more than one result wait here.</Note>
-          </Empty>
+          <Empty title="No Comparisons Waiting">Cards with more than one result wait here.</Empty>
         }
         active={page() === "dream"}
         canUndo={judged().length > 0}
