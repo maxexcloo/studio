@@ -8,7 +8,7 @@ import { Empty } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { TextField } from "../../../ui/text-field";
-import { CopyButton, Preview, Row } from "../form";
+import { byName, CopyButton, Preview, Row } from "../form";
 
 /** MCP: the endpoint AI tools connect to, and the tokens they sign in with. */
 export default function Mcp() {
@@ -35,7 +35,10 @@ export default function Mcp() {
           </Button>
         }
       >
-        <Preview items={tokens.data ?? []} fallback={<Empty>No tokens yet.</Empty>}>
+        <Preview
+          items={byName(tokens.data, (t) => t.label)}
+          fallback={<Empty>No tokens yet.</Empty>}
+        >
           {(t) => (
             <Row label={t.label} hint={`Created ${dayLabel(t.createdAt)}`}>
               <Button size="sm" variant="secondary" onClick={() => revoke.mutate(t.id)}>

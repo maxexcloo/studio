@@ -3,15 +3,15 @@ import { For } from "solid-js";
 import { registeredShortcuts } from "../../../lib/shortcuts";
 import { Group } from "../../../ui/group";
 import { Keys } from "../../shell/shortcut-keys";
-import { Row } from "../form";
+import { byName, Row } from "../form";
 
-/** Keyboard Shortcuts: the keys each mounted surface registered; ? shows the surface in front. */
+/** Keyboard Shortcuts: the keys each mounted surface registered, A–Z; ? shows the surface in front. */
 export default function Shortcuts() {
   return (
-    <For each={registeredShortcuts()}>
+    <For each={byName(registeredShortcuts(), (scope) => scope.name)}>
       {(scope) => (
         <Group title={scope.name}>
-          <For each={scope.list}>
+          <For each={byName(scope.list, (s) => s.label)}>
             {(s) => (
               <Row label={s.label}>
                 <Keys keys={s.keys} />

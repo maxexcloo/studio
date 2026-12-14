@@ -24,8 +24,8 @@ import {
 } from "lucide";
 import { type Component, lazy } from "solid-js";
 
-/** Studio's groups, for administrators, in a set order. */
-export const STUDIO = ["People", "Generation", "Sources", "Upkeep"] as const;
+/** Studio's groups, for administrators, A–Z. */
+export const STUDIO = ["Generation", "People", "Sources", "Upkeep"] as const;
 
 export type Section = {
   id: string;
@@ -47,7 +47,7 @@ const usage = () => import("./sections/usage");
 const upkeep = () => import("./sections/upkeep");
 const configuration = () => import("./sections/configuration");
 
-/** Settings' sections: You A–Z, then Studio's groups for admins with the Danger Zone last, then Shortcuts and About apart. */
+/** Settings' sections, A–Z within each group: You, then Studio's groups for admins with the Danger Zone last, then Keyboard Shortcuts and About apart. */
 export const SECTIONS: Section[] = [
   {
     id: "account",
@@ -93,38 +93,13 @@ export const SECTIONS: Section[] = [
     view: lazy(() => import("./sections/sessions")),
   },
   {
-    id: "users",
-    title: "Users",
-    group: "People",
-    icon: Users,
-    admin: true,
-    accounts: true,
-    view: lazy(() => import("./sections/users")),
-  },
-  {
-    id: "groups",
-    title: "Groups",
-    group: "People",
-    icon: UsersRound,
-    admin: true,
-    accounts: true,
-    view: lazy(() => import("./sections/groups")),
-  },
-  {
-    id: "workers",
-    title: "Workers",
+    id: "cloud-credits",
+    title: "Cloud Credits",
     group: "Generation",
-    icon: Server,
+    icon: Cloud,
     admin: true,
-    view: of(workers, (m) => m.default),
-  },
-  {
-    id: "model-policy",
-    title: "Model Policy",
-    group: "Generation",
-    icon: ShieldCheck,
-    admin: true,
-    view: of(defaults, (m) => m.ModelPolicy),
+    plugin: "cloud",
+    view: of(usage, (m) => m.CloudCredits),
   },
   {
     id: "dream-policy",
@@ -136,13 +111,38 @@ export const SECTIONS: Section[] = [
     view: of(defaults, (m) => m.DreamPolicy),
   },
   {
-    id: "cloud-credits",
-    title: "Cloud Credits",
+    id: "model-policy",
+    title: "Model Policy",
     group: "Generation",
-    icon: Cloud,
+    icon: ShieldCheck,
     admin: true,
-    plugin: "cloud",
-    view: of(usage, (m) => m.CloudCredits),
+    view: of(defaults, (m) => m.ModelPolicy),
+  },
+  {
+    id: "workers",
+    title: "Workers",
+    group: "Generation",
+    icon: Server,
+    admin: true,
+    view: of(workers, (m) => m.default),
+  },
+  {
+    id: "groups",
+    title: "Groups",
+    group: "People",
+    icon: UsersRound,
+    admin: true,
+    accounts: true,
+    view: lazy(() => import("./sections/groups")),
+  },
+  {
+    id: "users",
+    title: "Users",
+    group: "People",
+    icon: Users,
+    admin: true,
+    accounts: true,
+    view: lazy(() => import("./sections/users")),
   },
   {
     id: "civitai",
@@ -161,6 +161,14 @@ export const SECTIONS: Section[] = [
     admin: true,
     plugin: "reddit",
     view: of(configuration, (m) => m.Reddit),
+  },
+  {
+    id: "configuration",
+    title: "Configuration",
+    group: "Upkeep",
+    icon: SlidersHorizontal,
+    admin: true,
+    view: of(configuration, (m) => m.default),
   },
   {
     id: "upkeep",
@@ -185,14 +193,6 @@ export const SECTIONS: Section[] = [
     icon: ChartColumn,
     admin: true,
     view: of(usage, (m) => m.default),
-  },
-  {
-    id: "configuration",
-    title: "Configuration",
-    group: "Upkeep",
-    icon: SlidersHorizontal,
-    admin: true,
-    view: of(configuration, (m) => m.default),
   },
   {
     id: "danger",

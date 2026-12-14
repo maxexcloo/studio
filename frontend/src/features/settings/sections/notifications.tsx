@@ -15,17 +15,17 @@ import {
 import { Button } from "../../../ui/button";
 import { Group } from "../../../ui/group";
 import { SwitchRow } from "../../../ui/switch";
-import { Row } from "../form";
+import { byName, Row } from "../form";
 
 const EVENTS: { key: keyof StorePushPreferences; label: string; hint: string }[] = [
+  { key: "dreamPaused", label: "Dream Paused", hint: "When Dream waits for your review." },
+  { key: "dreamQuota", label: "Dream Quota Reached", hint: "When Dream reaches today's limit." },
+  { key: "jobFailed", label: "Failed", hint: "When a generation fails after its retries." },
   {
     key: "jobDone",
     label: "Finished",
     hint: "When a generation finishes while Studio is in the background.",
   },
-  { key: "jobFailed", label: "Failed", hint: "When a generation fails after its retries." },
-  { key: "dreamPaused", label: "Dream Paused", hint: "When Dream waits for your review." },
-  { key: "dreamQuota", label: "Dream Quota Reached", hint: "When Dream reaches today's limit." },
 ];
 
 /** "Chrome on Linux" from the user agent, as Studio names push devices. */
@@ -80,7 +80,12 @@ export default function Notifications() {
           disabled={!available() || enable.isPending || disable.isPending}
           onChange={(on) => (on ? enable.mutate(deviceName()) : disable.mutate())}
         />
-        <For each={devices.data?.filter((d) => d.id !== deviceId())}>
+        <For
+          each={byName(
+            devices.data?.filter((d) => d.id !== deviceId()),
+            (d) => d.label,
+          )}
+        >
           {(d) => (
             <Row label={d.label} hint={`Since ${dayLabel(d.subscribedAt)}`}>
               <Button size="sm" variant="secondary" onClick={() => remove.mutate(d.id)}>

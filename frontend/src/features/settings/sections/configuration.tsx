@@ -94,6 +94,13 @@ function Settings(props: { match: (s: HttpapiAppSetting) => boolean }) {
   });
   return (
     <>
+      <For each={groups()} fallback={<Empty>No settings match.</Empty>}>
+        {(g) => (
+          <Group title={g.group}>
+            <For each={g.list}>{(s) => <Setting setting={s} choices={choices().get(s.key)} />}</For>
+          </Group>
+        )}
+      </For>
       <Show when={settings.data?.some((s) => s.restart)}>
         <Group>
           <Row label="Restart Studio" hint="Changed settings apply once Studio restarts.">
@@ -103,13 +110,6 @@ function Settings(props: { match: (s: HttpapiAppSetting) => boolean }) {
           </Row>
         </Group>
       </Show>
-      <For each={groups()} fallback={<Empty>No settings match.</Empty>}>
-        {(g) => (
-          <Group title={g.group}>
-            <For each={g.list}>{(s) => <Setting setting={s} choices={choices().get(s.key)} />}</For>
-          </Group>
-        )}
-      </For>
       <Confirm
         open={restarting()}
         onOpenChange={setRestarting}

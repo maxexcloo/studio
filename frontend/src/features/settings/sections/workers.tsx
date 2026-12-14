@@ -28,6 +28,13 @@ export default function Workers() {
   const navigate = useNavigate();
   return (
     <>
+      <Group title="Models">
+        <Row label="Load, park and pin Radiance's models" hint="In Library › Models.">
+          <Button size="sm" variant="secondary" onClick={() => navigate("/library/models")}>
+            Open Models
+          </Button>
+        </Row>
+      </Group>
       <Group title="Queue">
         <SwitchRow
           label="Hold Queue"
@@ -57,13 +64,6 @@ export default function Workers() {
             </Row>
           )}
         </For>
-      </Group>
-      <Group title="Models">
-        <Row label="Load, park and pin Radiance's models" hint="In Library › Models.">
-          <Button size="sm" variant="secondary" onClick={() => navigate("/library/models")}>
-            Open Models
-          </Button>
-        </Row>
       </Group>
     </>
   );
