@@ -62,7 +62,7 @@ const enhanceSchema = `"enhance":{"type":"string","description":"How Studio rewr
 const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description":"A finished prompt."},
 "prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several finished prompts, queued together as one run."},
 "kind":{"enum":["image","video"],"description":"What to make; defaults to image."},
-"models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"Model IDs from models; each runs every prompt. Omit for the account's default model, which models marks in defaultFor, or to pick by tier; name a model only when the user asks for it."},
+"models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"An array of model IDs from models, even for one model, such as [\"id\"]; there is no singular model argument. Each runs every prompt. Omit for the account's default model, which models marks in defaultFor, or to pick by tier; name a model only when the user asks for it."},
 "tier":{"enum":["turbo","fast","standard","quality"],"description":"Pick a model by speed when no model is named."},
 "count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model; one call makes at most 500. Always pass the number the user asks for, such as 1 for one image; omit it only when they give none, for the account's default count."},
 "title":{"type":"string","description":"A short Title Case name for the run, such as its subject; keep names the user gave."},
