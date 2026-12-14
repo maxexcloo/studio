@@ -18,7 +18,7 @@ import { openQueue } from "../queue/queue";
 import { useOpenViewer } from "../viewer/link";
 import { CardActions } from "./card-actions";
 
-const height = () => (desktop() ? 160 : 120);
+const height = (small?: boolean) => (small ? 64 : desktop() ? 160 : 120);
 const ratioOf = (w = 1, h = 1) => w / h || 1;
 const aspectOf = (aspect?: string) => {
   const [w, h] = (aspect || "1:1").split(":").map(Number);
@@ -41,9 +41,10 @@ export function useJobs(ids: () => number[]) {
  * A tool call's results in one wrapping grid: each made item as a compact tile that opens the
  * viewer over the call's results and holds the gallery's item menu, and each result still to come
  * as a tile with its progress that opens the Queue. Below them, the actions for the tile last
- * pointed at, else the first; runs they queue join the grid.
+ * pointed at, else the first; runs they queue join the grid. Small, for what a call found, has no
+ * actions row.
  */
-export function Results(props: { media: StoreMedia[]; jobs: number[] }) {
+export function Results(props: { media: StoreMedia[]; jobs: number[]; small?: boolean }) {
   const openViewer = useOpenViewer();
   const [queued, setQueued] = createSignal<number[]>([]);
   const actions = useItemActions({ onJob: (j) => setQueued((q) => [...q, j.id]) });
@@ -104,7 +105,12 @@ export function Results(props: { media: StoreMedia[]; jobs: number[] }) {
         >
           <For each={made()}>
             {(m) => (
-              <Made id={m.id} ratio={m.ratio} marked={made().length > 1 && target() === m.id} />
+              <Made
+                id={m.id}
+                ratio={m.ratio}
+                small={props.small}
+                marked={!props.small && made().length > 1 && target() === m.id}
+              />
             )}
           </For>
           <For each={jobs()}>
@@ -118,7 +124,9 @@ export function Results(props: { media: StoreMedia[]; jobs: number[] }) {
           </For>
         </div>
       </ContextMenu>
-      <Show when={target()}>{(id) => <CardActions id={id()} actions={actions} />}</Show>
+      <Show when={!props.small && target()}>
+        {(id) => <CardActions id={id()} actions={actions} />}
+      </Show>
     </div>
   );
 }
@@ -136,11 +144,14 @@ const pendingOf = (x: StoreJob) =>
   );
 
 /** A tile's place in the grid: the row's height at the tile's own shape. */
-function Slot(props: { ratio: number; children: JSX.Element }) {
+function Slot(props: { ratio: number; small?: boolean; children: JSX.Element }) {
   return (
     <div
       class="relative shrink-0"
-      style={{ width: `${Math.round(height() * props.ratio)}px`, height: `${height()}px` }}
+      style={{
+        width: `${Math.round(height(props.small) * props.ratio)}px`,
+        height: `${height(props.small)}px`,
+      }}
     >
       {props.children}
     </div>
@@ -148,10 +159,10 @@ function Slot(props: { ratio: number; children: JSX.Element }) {
 }
 
 /** A made item as a compact tile: its thumbnail and, for a video, its length. */
-function Made(props: { id: number; ratio: number; marked: boolean }) {
+function Made(props: { id: number; ratio: number; small?: boolean; marked: boolean }) {
   const item = useItem(() => props.id);
   return (
-    <Slot ratio={props.ratio}>
+    <Slot ratio={props.ratio} small={props.small}>
       <Show
         when={item.isSuccess && item.data}
         fallback={<div class="size-full rounded-tile bg-default" />}
