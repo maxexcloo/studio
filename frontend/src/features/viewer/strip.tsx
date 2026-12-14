@@ -138,6 +138,7 @@ export function Strip(props: {
       </Show>
       <div
         ref={el}
+        data-strip
         class={[
           "fade-x flex min-w-48 flex-1 gap-1 overflow-x-auto overscroll-x-contain px-1 py-0.5 [scrollbar-width:none]",
           { hidden: source() === "compare" },
