@@ -190,7 +190,7 @@ export function Models() {
                 name={modelName(names.data, m.id)}
                 flags={[m.pinned && "Pinned"]}
                 meta={[kindOf(m), named(m.id)?.familyName, guideOf(m.id), usedOf(m.id)]
-                  .filter(Boolean)
+                  .filter((v, i, all) => v && all.indexOf(v) === i)
                   .join(" · ")}
                 onOpen={() => editModel(m)}
                 trailing={

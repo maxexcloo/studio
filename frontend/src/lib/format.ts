@@ -46,8 +46,8 @@ export const bytes = (n: number) =>
       ? `${(n / 1e6).toFixed(1)} MB`
       : `${(n / 1e9).toFixed(1)} GB`;
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-/** "16 steps", unless the model's name already says it, as Radiance names fixed-step models. */
+/** "16 Steps", unless the model's name already gives its steps, as Radiance names fixed-step models. */
 export const stepsLabel = (steps: number | undefined, model: string) =>
-  steps && !model.toLowerCase().includes(`${steps} steps`) ? `${steps} steps` : "";
+  steps && !/\d+ steps/i.test(model) ? `${steps} Steps` : "";
 /** Capped badge counts, as on the tabs. */
 export const badge = (n: number) => (n > 99 ? "99+" : String(n));
