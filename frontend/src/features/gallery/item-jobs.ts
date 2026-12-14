@@ -9,7 +9,7 @@ import type {
   StoreMedia,
   StudioRequest,
 } from "../../api/types.gen";
-import { useUpscalers } from "../../queries/edits";
+import { useSaveFrame, useUpscalers } from "../../queries/edits";
 import { useSubmit } from "../../queries/jobs";
 import { useCloudModels, useModels, type Model } from "../../queries/models";
 import {
@@ -100,6 +100,10 @@ export function useItemJobs(options: Options) {
     mutationFn: (body: ChatAnimateInputInput) =>
       api.request("POST /api/plugins/chat/animate/prompts", { body }),
   }));
+  const frame = useSaveFrame();
+  /** A clip is extended from its last frame, saved to the gallery as an image. */
+  const lastFrame = (m: StoreMedia) =>
+    frame.mutate({ id: m.id, at: Math.max(0, m.duration - 0.1) });
   const run = (job: StudioRequest<"POST /api/jobs">) =>
     submit.mutate(job).then((j) => options.onJob?.(j), noop);
   /** The item's prompt and settings, without its seed, count, references or serving pool member. */
@@ -134,18 +138,21 @@ export function useItemJobs(options: Options) {
         count: 1,
       },
     });
-  const local = (m: StoreMedia, prompt: string) =>
-    run({
+  const local = async (m: StoreMedia, prompt: string) => {
+    const start = m.kind === "video" ? await lastFrame(m).catch(() => undefined) : m;
+    if (!start) return;
+    return run({
       kind: "video",
       model: choices.videoModel(),
       parentId: m.id,
-      action: "animate",
+      action: m.kind === "video" ? "extend" : "animate",
       request: plain({
         prompt: `${prompt.toLowerCase()}, ${m.prompt}`,
-        references: [{ id: m.id, role: "start" }],
+        references: [{ id: start.id, role: "start" }],
         seconds: choices.length() || undefined,
       }),
     });
+  };
   /** The assistant writes the motion from a theme, an instruction or a reviewed prompt. */
   const animateWith = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) =>
     write
@@ -184,6 +191,7 @@ export function useItemJobs(options: Options) {
     animateWith,
     base,
     edit,
+    lastFrame,
     motion,
     motionPrompt,
     upscale,

@@ -50,7 +50,6 @@ export function useItemActions(options: Options = {}) {
     {
       label: "Animate",
       icon: icon(Clapperboard),
-      disabled: m.kind !== "image",
       items: menus.animate(m),
     },
     { label: "Edit", icon: icon(WandSparkles), items: menus.edit(m) },

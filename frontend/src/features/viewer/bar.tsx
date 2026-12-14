@@ -69,14 +69,7 @@ export function ViewerBar(props: {
                 ...(key === "upscale" ? [] : suggestions.items(modes[key], props.item)),
               ]}
               trigger={(p) => (
-                <NamedAction
-                  {...p}
-                  data-menu={key}
-                  label={label}
-                  icon={<Icon of={icon} />}
-                  menu
-                  disabled={key === "animate" && props.item.kind !== "image"}
-                />
+                <NamedAction {...p} data-menu={key} label={label} icon={<Icon of={icon} />} menu />
               )}
             />
           </span>
