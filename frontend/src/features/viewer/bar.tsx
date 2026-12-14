@@ -20,7 +20,7 @@ import { useQueueJobs } from "../../queries/jobs";
 import { ActionBar, ActionButton, NamedAction } from "../../ui/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
-import type { useItemActions } from "../gallery/actions";
+import { pickActions, type useItemActions } from "../gallery/actions";
 import { useNextSteps } from "./next-steps";
 
 type Actions = ReturnType<typeof useItemActions>;
@@ -30,6 +30,9 @@ const NAMED = [
   ["Recreate", "recreate", RefreshCw],
   ["Upscale", "upscale", Maximize2],
 ] as const;
+// The desktop bar's icon actions in its order, which phones fold into ⋯, then what ⋯ always holds.
+const PHONE_FOLD = ["upscale", "report", "share", "discover", "download"];
+const MORE = ["rename", "chat", "trash", "restore", "purge"];
 
 /**
  * The viewer's one bar: the create menus (Animate, Edit, Recreate, Upscale), named where the bar has
@@ -50,7 +53,11 @@ export function ViewerBar(props: {
     () => props.item,
     () => props.actions,
   );
-  const modes = { animate: "motion", edit: "edit", recreate: "recreate" } as const;
+  const modes = {
+    animate: "motion",
+    edit: "edit",
+    recreate: "recreate",
+  } as const;
   const named = () => (
     <>
       <For each={desktop() ? NAMED : NAMED.slice(0, 3)}>
@@ -89,17 +96,10 @@ export function ViewerBar(props: {
   );
   const more = (): MenuItem[] => {
     const all = props.actions.all(props.item);
-    const fold = (labels: string[]) => all.filter((i) => labels.includes(i.label));
     const phone: MenuItem[] = desktop()
       ? []
       : [
-          ...fold(["Upscale", "Discover", "Share"]),
-          {
-            label: "Download",
-            icon: <Icon of={Download} />,
-            onSelect: () => props.actions.download(props.item),
-          },
-          ...fold(["Report…"]),
+          ...pickActions(all, PHONE_FOLD),
           {
             divider: true,
             label: "Prompt",
@@ -107,19 +107,15 @@ export function ViewerBar(props: {
             disabled: !props.item.prompt,
             onSelect: props.onPrompt,
           },
-          { label: "Details", icon: <Icon of={Info} />, onSelect: props.onDetails },
+          {
+            label: "Details",
+            icon: <Icon of={Info} />,
+            onSelect: props.onDetails,
+          },
         ];
-    const rest = all
-      .filter((i) =>
-        [
-          "Title & Notes…",
-          "Chat About This",
-          "Move to Trash",
-          "Restore",
-          "Delete Permanently",
-        ].includes(i.label),
-      )
-      .map((i, n): MenuItem => ({ ...i, divider: n === 0 ? phone.length > 0 : i.divider }));
+    const rest = pickActions(all, MORE).map((i, n) =>
+      n ? i : { ...i, divider: phone.length > 0 },
+    );
     return [...phone, ...rest];
   };
   const jobs = useQueueJobs();
