@@ -86,13 +86,17 @@ export function ModelFields(props: {
                 />
               )}
             </For>
-            <TextField
-              label={props.data.kind === "video" ? "Seconds" : "Images"}
-              inputmode="numeric"
-              value={String(defaults()[props.data.kind === "video" ? "seconds" : "n"] ?? "")}
-              onChange={(v) => number(props.data.kind === "video" ? "seconds" : "n", v)}
-            />
-            <Show when={props.data.kind !== "video"}>
+            <Show
+              when={props.data.kind !== "video"}
+              fallback={
+                <TextField
+                  label="Seconds"
+                  inputmode="numeric"
+                  value={String(defaults().seconds ?? "")}
+                  onChange={(v) => number("seconds", v)}
+                />
+              }
+            >
               <Select
                 label="Format"
                 value={String(defaults().output_format ?? "")}
