@@ -7,6 +7,7 @@ import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group, RecordRow } from "../../../ui/group";
 import { Modal } from "../../../ui/modal";
+import { byName } from "../form";
 import { AccountForm, type Dialog } from "./account-form";
 import { PersonSettings } from "./person";
 
@@ -69,7 +70,7 @@ export default function Users() {
           </Button>
         }
       >
-        <For each={admin.data?.accounts}>
+        <For each={byName(admin.data?.accounts, (a) => a.name)}>
           {(a) => (
             <RecordRow
               name={a.name}
@@ -89,15 +90,6 @@ export default function Users() {
                 </>
               }
               menu={[
-                { label: "Rename…", onSelect: () => setDialog({ kind: "rename", account: a }) },
-                {
-                  label: "Set Password…",
-                  onSelect: () => setDialog({ kind: "password", account: a }),
-                },
-                {
-                  label: "Settings…",
-                  onSelect: () => setDialog({ kind: "settings", account: a }),
-                },
                 {
                   label: "Group",
                   items: (admin.data?.groups ?? []).map((g) => ({
@@ -116,14 +108,19 @@ export default function Users() {
                       account: { role: a.role === "administrator" ? "user" : "administrator" },
                     }),
                 },
+                { label: "Rename…", onSelect: () => setDialog({ kind: "rename", account: a }) },
                 {
-                  label: "Reset Taste",
-                  divider: true,
-                  onSelect: () => change.mutate({ op: "taste", id: a.id }),
+                  label: "Set Password…",
+                  onSelect: () => setDialog({ kind: "password", account: a }),
+                },
+                {
+                  label: "Settings…",
+                  onSelect: () => setDialog({ kind: "settings", account: a }),
                 },
                 {
                   label: "Delete Gallery",
                   danger: true,
+                  divider: true,
                   onSelect: () => setDialog({ kind: "gallery", account: a }),
                 },
                 {
@@ -132,6 +129,10 @@ export default function Users() {
                     a.disabled
                       ? change.mutate({ op: "update", id: a.id, account: { disabled: false } })
                       : setDialog({ kind: "disable", account: a }),
+                },
+                {
+                  label: "Reset Taste",
+                  onSelect: () => change.mutate({ op: "taste", id: a.id }),
                 },
                 {
                   label: "Delete",

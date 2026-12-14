@@ -33,12 +33,6 @@ export default function Account() {
   return (
     <>
       <Group title="Content">
-        <SwitchRow
-          label="Keep Recent Prompts"
-          hint="Offer your recent prompts in the composer."
-          checked={preferences.data?.promptHistory ?? true}
-          onChange={(promptHistory) => save.mutate({ promptHistory })}
-        />
         <Show when={hasPlugin(me, "chat") && me.data?.access.features?.promptAssistant}>
           <Row
             label="Enhance Prompts"
@@ -57,6 +51,12 @@ export default function Account() {
           </Row>
         </Show>
         <SwitchRow
+          label="Keep Recent Prompts"
+          hint="Offer your recent prompts in the composer."
+          checked={preferences.data?.promptHistory ?? true}
+          onChange={(promptHistory) => save.mutate({ promptHistory })}
+        />
+        <SwitchRow
           label="Uncensored"
           hint="Offer uncensored models and allow explicit prompt ideas and Dream themes."
           checked={!!me.data?.access.features?.uncensoredModels}
@@ -64,9 +64,6 @@ export default function Account() {
         />
       </Group>
       <Group title="Sign-In">
-        <Row label="Name">
-          <span class="text-sm text-muted">{me.data?.name}</span>
-        </Row>
         <Row
           label="Access"
           hint={
@@ -76,6 +73,9 @@ export default function Account() {
           }
         >
           <Chip size="sm">{admin() ? "Administrator" : me.data?.groupName}</Chip>
+        </Row>
+        <Row label="Name">
+          <span class="text-sm text-muted">{me.data?.name}</span>
         </Row>
         <Show when={signIn.data?.mode === "local"}>
           <Row label="Password">

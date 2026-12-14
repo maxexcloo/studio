@@ -7,7 +7,7 @@ import { Empty } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
 import { Segmented } from "../../../ui/segmented";
 import { Select } from "../../../ui/select";
-import { Row } from "../form";
+import { byName, Row } from "../form";
 
 /** Usage: results by model over a period. */
 export default function Usage() {
@@ -55,7 +55,10 @@ export default function Usage() {
             value={owner()}
             options={[
               { value: "", label: "Everyone" },
-              ...(admin.data?.accounts ?? []).map((a) => ({ value: String(a.id), label: a.name })),
+              ...byName(admin.data?.accounts, (a) => a.name).map((a) => ({
+                value: String(a.id),
+                label: a.name,
+              })),
             ]}
             onChange={setOwner}
           />
@@ -99,7 +102,7 @@ export function CloudCredits() {
         </Row>
       </Group>
       <Group title="Providers">
-        <For each={credits.data?.providers}>
+        <For each={byName(credits.data?.providers, (p) => p.label)}>
           {(p) => (
             <Row label={p.label} hint={p.reason}>
               <span class="text-sm tabular-nums">
@@ -125,7 +128,7 @@ export function CloudCredits() {
             </Row>
           )}
         </For>
-        <For each={credits.data?.dashboards}>
+        <For each={byName(credits.data?.dashboards, (d) => d.label)}>
           {(d) => (
             <Row label={d.label} hint="Credit isn't reported here.">
               <a

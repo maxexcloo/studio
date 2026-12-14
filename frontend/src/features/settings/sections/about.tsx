@@ -45,33 +45,12 @@ export default function About() {
   const release = () => /^(\S+) \((\w+)\)$/.exec(me.data?.version ?? "");
   return (
     <>
-      <Group title="Studio">
-        <Row label="Version">
-          <Show
-            when={release()}
-            fallback={<span class="text-sm text-muted">{me.data?.version}</span>}
-          >
-            {(r) => <Link href={`${REPOSITORY}/releases/tag/v${r()[1]}`}>{r()[1]!}</Link>}
-          </Show>
-        </Row>
-        <Show when={release()}>
-          {(r) => (
-            <Row label="Commit">
-              <Link href={`${REPOSITORY}/commit/${r()[2]}`}>{r()[2]!}</Link>
-            </Row>
-          )}
-        </Show>
-        <Row label="Diagnostics" hint="For a bug report: no prompts, images or names.">
-          <CopyButton text={diagnostics.data ? text() : ""} label="Copy Diagnostics" />
-        </Row>
-        <Row label="Troubleshooting" hint="Reloads Studio to load the newest version.">
-          <Button size="sm" variant="secondary" onClick={() => location.reload()}>
-            Reload Studio
-          </Button>
-        </Row>
-        <Row label="Source">
-          <Link href={REPOSITORY}>GitHub</Link>
-        </Row>
+      <Group title="Credits">
+        <Row label="Radiance" hint="Runs the image, video and text models." />
+        <Row
+          label="Solid, Kobalte, HeroUI, TanStack Query, PhotoSwipe, Motion and Lucide"
+          hint="The interface's open-source parts."
+        />
       </Group>
       <Show when={deployment.data}>
         {(d) => (
@@ -94,12 +73,33 @@ export default function About() {
           </Group>
         )}
       </Show>
-      <Group title="Credits">
-        <Row label="Radiance" hint="Runs the image, video and text models." />
-        <Row
-          label="Solid, Kobalte, HeroUI, TanStack Query, PhotoSwipe, Motion and Lucide"
-          hint="The interface's open-source parts."
-        />
+      <Group title="Studio">
+        <Show when={release()}>
+          {(r) => (
+            <Row label="Commit">
+              <Link href={`${REPOSITORY}/commit/${r()[2]}`}>{r()[2]!}</Link>
+            </Row>
+          )}
+        </Show>
+        <Row label="Source">
+          <Link href={REPOSITORY}>GitHub</Link>
+        </Row>
+        <Row label="Version">
+          <Show
+            when={release()}
+            fallback={<span class="text-sm text-muted">{me.data?.version}</span>}
+          >
+            {(r) => <Link href={`${REPOSITORY}/releases/tag/v${r()[1]}`}>{r()[1]!}</Link>}
+          </Show>
+        </Row>
+        <Row label="Diagnostics" hint="For a bug report: no prompts, images or names.">
+          <CopyButton text={diagnostics.data ? text() : ""} label="Copy Diagnostics" />
+        </Row>
+        <Row label="Troubleshooting" hint="Reloads Studio to load the newest version.">
+          <Button size="sm" variant="secondary" onClick={() => location.reload()}>
+            Reload Studio
+          </Button>
+        </Row>
       </Group>
       <p class="text-center text-xs text-muted">AGPL-3.0</p>
     </>

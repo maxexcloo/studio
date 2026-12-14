@@ -13,7 +13,7 @@ import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Empty } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
-import { Row } from "../form";
+import { byName, Row } from "../form";
 
 /** What still waits: captions and vectors only count while their pass is on. */
 const left = (u: GalleryStatus) =>
@@ -34,11 +34,11 @@ export default function Upkeep() {
           <Row label="Captions" hint={u().captionsOn ? "Written for every new result." : "Off"}>
             <span class="text-sm text-muted tabular-nums">{n(u().captions)}</span>
           </Row>
-          <Row label="Search Vectors" hint={u().vectorsOn ? "Power search by description." : "Off"}>
-            <span class="text-sm text-muted tabular-nums">{n(u().vectors)}</span>
-          </Row>
           <Row label="Couldn't Describe" hint="Retried on the next run.">
             <span class="text-sm text-muted tabular-nums">{n(u().failed)}</span>
+          </Row>
+          <Row label="Search Vectors" hint={u().vectorsOn ? "Power search by description." : "Off"}>
+            <span class="text-sm text-muted tabular-nums">{n(u().vectors)}</span>
           </Row>
           <Row label="Catch Up" hint="Describe what is left now, retrying what failed.">
             <Button
@@ -70,7 +70,10 @@ export function DangerZone() {
         title="Failed Items"
         hint="Failed generations stay in each person's queue until cleared."
       >
-        <For each={failed.data?.owners} fallback={<Empty>No failed items.</Empty>}>
+        <For
+          each={byName(failed.data?.owners, (o) => name(o.accountId))}
+          fallback={<Empty>No failed items.</Empty>}
+        >
           {(o) => (
             <Row label={name(o.accountId)}>
               <span class="text-sm text-muted tabular-nums">{count(o.count, "Failed Item")}</span>

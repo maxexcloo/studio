@@ -17,7 +17,33 @@ export default function Appearance() {
   const saveTheme = useSaveTheme();
   return (
     <>
+      <Group title="Gallery">
+        <SwitchRow
+          label="Compact Days"
+          hint="Days with only a few results share a row, each keeping its heading."
+          checked={preferences.data?.compactDays ?? false}
+          onChange={(compactDays) => save.mutate({ compactDays })}
+        />
+        <SwitchRow
+          label="Tile Captions"
+          hint="Pin each tile's title on phones. Desktop shows it on hover."
+          checked={preferences.data?.tileCaptions ?? false}
+          onChange={(tileCaptions) => save.mutate({ tileCaptions })}
+        />
+      </Group>
       <Group title="Theme">
+        <Row label="Animations" hint="Off also follows your device's Reduce Motion." stack>
+          <Segmented<StoreMotion>
+            label="Animations"
+            value={preferences.data?.appearance?.motion ?? "standard"}
+            onChange={(motion) => save.mutate({ appearance: { motion } })}
+            options={[
+              { value: "standard", label: "Standard" },
+              { value: "fast", label: "Fast" },
+              { value: "off", label: "Off" },
+            ]}
+          />
+        </Row>
         <Row label="Colour Scheme" stack>
           <Segmented<Theme["mode"]>
             label="Colour Scheme"
@@ -51,32 +77,6 @@ export default function Appearance() {
             </For>
           </div>
         </RadioGroup>
-        <Row label="Animations" hint="Off also follows your device's Reduce Motion." stack>
-          <Segmented<StoreMotion>
-            label="Animations"
-            value={preferences.data?.appearance?.motion ?? "standard"}
-            onChange={(motion) => save.mutate({ appearance: { motion } })}
-            options={[
-              { value: "standard", label: "Standard" },
-              { value: "fast", label: "Fast" },
-              { value: "off", label: "Off" },
-            ]}
-          />
-        </Row>
-      </Group>
-      <Group title="Gallery">
-        <SwitchRow
-          label="Compact Days"
-          hint="Days with only a few results share a row, each keeping its heading."
-          checked={preferences.data?.compactDays ?? false}
-          onChange={(compactDays) => save.mutate({ compactDays })}
-        />
-        <SwitchRow
-          label="Tile Captions"
-          hint="Pin each tile's title on phones. Desktop shows it on hover."
-          checked={preferences.data?.tileCaptions ?? false}
-          onChange={(tileCaptions) => save.mutate({ tileCaptions })}
-        />
       </Group>
     </>
   );

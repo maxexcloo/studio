@@ -6,6 +6,10 @@ import { copy } from "../../lib/clipboard";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 
+/** A copy of a list sorted A–Z by the name each item shows. */
+export const byName = <T,>(items: readonly T[] | null | undefined, name: (item: T) => string) =>
+  [...(items ?? [])].sort((a, b) => name(a).localeCompare(name(b)));
+
 /** A label on the left and its control on the right; at least 44px tall on phones. */
 export const Row = (props: {
   label: JSX.Element;

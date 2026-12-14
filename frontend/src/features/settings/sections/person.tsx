@@ -19,6 +19,15 @@ export function PersonSettings(props: { account: StoreAdminAccount; onClose: () 
   return (
     <Modal open onOpenChange={props.onClose} title={`${props.account.name}'s Settings`} size="md">
       <div class="space-y-4 px-6 pb-5">
+        <Show when={work.data}>
+          {(value) => (
+            <DefaultsGroup
+              title="Defaults"
+              value={value()}
+              onChange={(patch) => saveWork.mutate(patch)}
+            />
+          )}
+        </Show>
         <Show when={dream.data}>
           {(state) => (
             <Group title="Dream">
@@ -29,15 +38,6 @@ export function PersonSettings(props: { account: StoreAdminAccount; onClose: () 
                 onChange={(on) => setDream.mutate(on)}
               />
             </Group>
-          )}
-        </Show>
-        <Show when={work.data}>
-          {(value) => (
-            <DefaultsGroup
-              title="Defaults"
-              value={value()}
-              onChange={(patch) => saveWork.mutate(patch)}
-            />
           )}
         </Show>
         <Show when={taste.data}>

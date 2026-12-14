@@ -25,7 +25,7 @@ import { Group } from "../../../ui/group";
 import { Segmented } from "../../../ui/segmented";
 import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
-import { Row } from "../form";
+import { byName, Row } from "../form";
 import { DefaultRows, DefaultsGroup } from "./default-rows";
 
 /** Defaults: what new work starts with, yours over Studio's, and for administrators Studio's for everyone. */
@@ -89,6 +89,7 @@ function StudioDefaults() {
 }
 
 const POLICY: { key: keyof DreamVersionedPolicy; label: string; hint: string; max: number }[] = [
+  { key: "imageLimit", label: "Images a Day", hint: "Each person's daily image limit.", max: 500 },
   {
     key: "imageIdleMinutes",
     label: "Images After Idle",
@@ -96,24 +97,23 @@ const POLICY: { key: keyof DreamVersionedPolicy; label: string; hint: string; ma
     max: 240,
   },
   {
+    key: "unseenLimit",
+    label: "Pause After Unreviewed",
+    hint: "Most unseen images, and most unseen videos, anyone can pause Dream at.",
+    max: 2000,
+  },
+  {
     key: "imageSwitchMinutes",
     label: "Switch Theme After",
     hint: "Minutes on one theme before Dream moves on.",
     max: 240,
   },
-  { key: "imageLimit", label: "Images a Day", hint: "Each person's daily image limit.", max: 500 },
+  { key: "videoLimit", label: "Videos a Day", hint: "Each person's daily video limit.", max: 100 },
   {
     key: "videoIdleMinutes",
     label: "Videos After Idle",
     hint: "Minutes the queue is idle before Dream makes videos.",
     max: 480,
-  },
-  { key: "videoLimit", label: "Videos a Day", hint: "Each person's daily video limit.", max: 100 },
-  {
-    key: "unseenLimit",
-    label: "Pause After Unreviewed",
-    hint: "Most unseen images, and most unseen videos, anyone can pause Dream at.",
-    max: 2000,
   },
 ];
 
@@ -145,6 +145,14 @@ export function DreamPolicy() {
               />
             </Row>
           </Group>
+          <Group title="Ceiling">
+            <SwitchRow
+              label="Hard Ceiling"
+              hint="Never pass the daily limits, even when someone asks for more."
+              checked={p().hardCeiling}
+              onChange={(hardCeiling) => set({ hardCeiling })}
+            />
+          </Group>
           <Group title="Delays & Limits">
             <For each={POLICY}>
               {(f) => (
@@ -159,14 +167,6 @@ export function DreamPolicy() {
                 </Row>
               )}
             </For>
-          </Group>
-          <Group title="Ceiling">
-            <SwitchRow
-              label="Hard Ceiling"
-              hint="Never pass the daily limits, even when someone asks for more."
-              checked={p().hardCeiling}
-              onChange={(hardCeiling) => set({ hardCeiling })}
-            />
           </Group>
         </>
       )}
@@ -184,7 +184,7 @@ export function ModelPolicy() {
       title="Uncensored Models"
       hint="People who turn on Uncensored in Account see only these models' uncensored use."
     >
-      <For each={models.data}>
+      <For each={byName(models.data, (m) => modelName(models.data, m.id))}>
         {(m) => (
           <SwitchRow
             label={modelName(models.data, m.id)}

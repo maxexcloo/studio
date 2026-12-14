@@ -44,7 +44,7 @@ export function DefaultRows(props: {
   );
   return (
     <>
-      {model("imageModel", "Image Model", "image")}
+      {model("editModel", "Edit Model", "image", "Edit, Recreate and masks use it.", true)}
       <Row
         label="Image Count"
         hint={props.account ? "0 keeps Studio's default." : "Images a run makes; 0 makes one."}
@@ -57,8 +57,8 @@ export function DefaultRows(props: {
           onChange={(imageCount) => props.onChange({ imageCount })}
         />
       </Row>
-      {model("editModel", "Edit Model", "image", "Edit, Recreate and masks use it.", true)}
-      {model("videoModel", "Video Model", "video")}
+      {model("imageModel", "Image Model", "image")}
+      {model("textModel", "Text Model", "chat", "Chats, prompt writing and captions.")}
       <Row label="Video Length" stack>
         <Select
           label="Video Length"
@@ -70,7 +70,7 @@ export function DefaultRows(props: {
           onChange={(v) => props.onChange({ videoSeconds: Number(v) })}
         />
       </Row>
-      {model("textModel", "Text Model", "chat", "Chats, prompt writing and captions.")}
+      {model("videoModel", "Video Model", "video")}
     </>
   );
 }
