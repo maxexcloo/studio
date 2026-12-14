@@ -26,6 +26,18 @@ export type MenuItem = {
 
 const row = "menu-item data-disabled:opacity-50";
 
+/**
+ * A submenu that opens over its trigger (a phone's overlap) makes WebKit report the still pointer
+ * as leaving the trigger, which Kobalte reads as moving away and closes the submenu, so that leave
+ * stops here, before Kobalte's own listener.
+ */
+const keepCoveredOpen = (e: PointerEvent) => {
+  const sub = document.getElementById(
+    (e.currentTarget as HTMLElement).getAttribute("aria-controls") ?? "",
+  );
+  if (sub?.contains(document.elementFromPoint(e.clientX, e.clientY))) e.stopImmediatePropagation();
+};
+
 /** The rows of a menu; Kobalte shares them between dropdown and context menus. */
 export function Items(props: { items: MenuItem[] }) {
   return (
@@ -71,6 +83,9 @@ export function Items(props: { items: MenuItem[] }) {
               // A phone has no room beside the menu, so the submenu may cover it rather than open off-screen.
               <DropdownMenu.Sub gutter={4} overlap>
                 <DropdownMenu.SubTrigger
+                  ref={(el: HTMLElement) =>
+                    el.addEventListener("pointerleave", keepCoveredOpen, { capture: true })
+                  }
                   disabled={item.disabled}
                   class={[row, "menu-item--default"]}
                 >
