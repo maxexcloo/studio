@@ -36,6 +36,9 @@ export type Draft = {
   transparent: boolean;
   loras: Lora[];
   references: number[];
+  /** Gallery videos a video draft takes as reference clips and as sounds. */
+  clips: number[];
+  sounds: number[];
   mask: string;
   compare: Compare | null;
   upscale: boolean;
@@ -57,6 +60,8 @@ const fresh = (kind: Kind): Draft => ({
   transparent: false,
   loras: [],
   references: [],
+  clips: [],
+  sounds: [],
   mask: "",
   compare: null,
   upscale: false,
@@ -154,12 +159,27 @@ export function recreate(m: StoreMedia) {
       seed: p.seed ? String(p.seed) : "",
       sampler: p.sampler,
       loras: (p.loras ?? []).map(({ name, strength }) => ({ name, strength, enabled: true })),
-      references: roles.map((r) => r.id),
-      videoMode: roles.some((r) => r.role === "reference") ? "references" : "frames",
+      ...byRole(roles),
       parentId: m.id,
     };
   });
   touch();
+}
+
+/** The draft's lists of references: pictures, clips and sounds. */
+export type ReferenceField = "references" | "clips" | "sounds";
+
+/** A request's references as the draft holds them: pictures, clips and sounds, in reference mode when any is not a frame. */
+export function byRole(refs: { id: number; role?: string }[]) {
+  const of = (role: string) => refs.filter((r) => r.role === role).map((r) => r.id);
+  return {
+    references: refs.filter((r) => r.role !== "video" && r.role !== "audio").map((r) => r.id),
+    clips: of("video"),
+    sounds: of("audio"),
+    videoMode: (refs.some((r) => ["reference", "video", "audio"].includes(r.role ?? ""))
+      ? "references"
+      : "frames") as VideoMode,
+  };
 }
 
 /** Adds an item as a reference to the image draft (Reference in Composer, drag or paste). */

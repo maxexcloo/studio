@@ -11,7 +11,7 @@ import { useWorkDefaults } from "../../queries/settings";
 import { compareProblem, loraMixes, variantCount } from "./compare";
 import { composer, draft, type Draft } from "./draft";
 import { faces, named, usePeople } from "./people";
-import { lengths, profiles, roleOf, slots, stateOf, type Profile } from "./profile";
+import { clipReferences, lengths, profiles, roleOf, slots, stateOf, type Profile } from "./profile";
 import { busy, previewed } from "./proposal";
 
 /** The video length a run asks for: the draft's, else the defaults' when the model allows it, else the model's own (0). */
@@ -92,7 +92,10 @@ export function request(d: Draft, p: Profile, count: number, seconds: number) {
     });
   const loras = p.caps.loras ? d.loras.filter((l) => l.enabled) : [];
   const roles = slots(p.caps, d.videoMode).map(roleOf);
-  const refs = d.references.slice(0, roles.length);
+  const refs = [
+    ...d.references.slice(0, roles.length).map((id, i) => ({ id, role: roles[i]! })),
+    ...clipReferences(d, p.caps),
+  ];
   return plain({
     prompt: d.prompt.trim(),
     negative: p.caps.negative ? d.negative.trim() || undefined : undefined,
@@ -111,7 +114,7 @@ export function request(d: Draft, p: Profile, count: number, seconds: number) {
           triggers,
         }))
       : undefined,
-    references: refs.length ? refs.map((id, i) => ({ id, role: roles[i]! })) : undefined,
+    references: refs.length ? refs : undefined,
     mask: p.caps.inpaint && d.mask ? d.mask : undefined,
     upscaleAfter: !video && d.upscale ? true : undefined,
     enhance,
@@ -127,12 +130,16 @@ function blockers(
 ) {
   if (!p) return ["Loading models…"];
   const unused = d.references.length - slots(p.caps, d.videoMode).length;
+  const clips = d.clips.length + d.sounds.length;
+  const unusedClips = clips - clipReferences(d, p.caps).length;
   return [
-    !d.prompt.trim() && !d.references.length && "Write a prompt or add a reference.",
+    !d.prompt.trim() && !d.references.length && !clips && "Write a prompt or add a reference.",
     unused > 0 &&
       (slots(p.caps, d.videoMode).length
         ? `Remove ${unused} reference${unused > 1 ? "s" : ""} ${p.name} can't use.`
         : `${p.name} doesn't take references.`),
+    unusedClips > 0 &&
+      `Remove ${unusedClips} clip or sound${unusedClips > 1 ? "s" : ""} ${p.name} can't use here.`,
     stateOf(p.state).blocked && `${p.name} ${stateOf(p.state).blocked}`,
     p.cloud && usage && usage.used >= usage.limit && "Today's cloud limit is used up.",
     uploading() && "Wait for the reference upload to finish.",

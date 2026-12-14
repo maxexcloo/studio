@@ -209,7 +209,7 @@ func (v *videoJobs) start(w http.ResponseWriter, r *http.Request) {
 	model, _ := fields["model"].(string)
 	prompt, _ := fields["prompt"].(string)
 	seed, _ := strconv.ParseUint(fmt.Sprint(fields["seed"]), 10, 64)
-	frames, references := parts["first_frame"] || parts["last_frame"], parts["ref_image_1"]
+	frames, references := parts["first_frame"] || parts["last_frame"], parts["ref_image_1"] || parts["ref_video_1"] || parts["ref_audio_1"]
 	size := "32x18"
 	capabilities, upscaler := restoration(model)
 	var refused string

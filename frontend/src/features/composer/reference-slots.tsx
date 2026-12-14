@@ -2,9 +2,10 @@ import { Ellipsis, X } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
+import { fetchItem } from "../../queries/media";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
-import { draft, droppedId, droppedReference, updateDraft } from "./draft";
+import { draft, droppedId, droppedReference, updateDraft, type ReferenceField } from "./draft";
 
 const move = (list: number[], from: number, to: number) => {
   const next = [...list];
@@ -12,19 +13,24 @@ const move = (list: number[], from: number, to: number) => {
   return next;
 };
 
-/** The model's numbered slots by role, each with its picture's actions. */
+/** A dropped item as a clip or sound: only a video. */
+const droppedClip = async (id: number) => ((await fetchItem(id)).kind === "video" ? id : 0);
+
+/** The model's numbered slots by role, each with its picture's or video's actions. */
 export function Slots(props: {
+  field: ReferenceField;
   roles: string[];
   replacing: number | null;
   onReplace: (at: number) => void;
   onPreview: (id: number) => void;
 }) {
-  const refs = () => draft().references;
+  const refs = () => draft()[props.field];
+  const set = (list: number[]) => updateDraft({ [props.field]: list });
   const [dragging, setDragging] = createSignal(-1);
   const drop = (to: number) => {
     const from = dragging();
     if (from < 0 || from === to || to >= refs().length) return;
-    updateDraft({ references: move(refs(), from, to) });
+    set(move(refs(), from, to));
     setDragging(to);
   };
   const replacing = () => props.replacing;
@@ -45,14 +51,16 @@ export function Slots(props: {
               if (!id) return;
               e.preventDefault();
               e.stopPropagation();
-              void droppedReference(id).then((ref) =>
-                updateDraft({
-                  references: refs().includes(ref)
-                    ? refs()
-                    : i() < refs().length
-                      ? refs().map((r, k) => (k === i() ? ref : r))
-                      : [...refs(), ref],
-                }),
+              void (props.field === "references" ? droppedReference(id) : droppedClip(id)).then(
+                (ref) =>
+                  ref &&
+                  set(
+                    refs().includes(ref)
+                      ? refs()
+                      : i() < refs().length
+                        ? refs().map((r, k) => (k === i() ? ref : r))
+                        : [...refs(), ref],
+                  ),
               );
             }}
             onDragEnd={() => setDragging(-1)}
@@ -84,7 +92,7 @@ export function Slots(props: {
                   <button
                     type="button"
                     aria-label={`Remove ${role}`}
-                    onClick={() => updateDraft({ references: refs().filter((_, k) => k !== i()) })}
+                    onClick={() => set(refs().filter((_, k) => k !== i()))}
                     class="absolute top-0.5 right-0.5 grid size-7 place-items-center rounded-full bg-scrim text-white"
                   >
                     <Icon of={X} />
@@ -106,12 +114,12 @@ export function Slots(props: {
                       {
                         label: "Move Earlier",
                         disabled: i() === 0,
-                        onSelect: () => updateDraft({ references: move(refs(), i(), i() - 1) }),
+                        onSelect: () => set(move(refs(), i(), i() - 1)),
                       },
                       {
                         label: "Move Later",
                         disabled: i() >= refs().length - 1,
-                        onSelect: () => updateDraft({ references: move(refs(), i(), i() + 1) }),
+                        onSelect: () => set(move(refs(), i(), i() + 1)),
                       },
                       { label: "Preview", onSelect: () => props.onPreview(id()) },
                       { label: "Replace", onSelect: () => props.onReplace(i()) },
@@ -119,8 +127,7 @@ export function Slots(props: {
                         label: "Remove",
                         danger: true,
                         divider: true,
-                        onSelect: () =>
-                          updateDraft({ references: refs().filter((_, k) => k !== i()) }),
+                        onSelect: () => set(refs().filter((_, k) => k !== i())),
                       },
                     ]}
                   />

@@ -64,7 +64,11 @@ type Model struct {
 		ImageFixedSteps   int      `json:"image_fixed_steps"`
 		ImageDefaultSteps int      `json:"image_default_steps"`
 		Video             bool     `json:"video_generation"`
-		VideoMaxRefs      int      `json:"video_max_ref_images"`
+		// VideoMaxRefs, VideoMaxRefVideos and VideoMaxRefAudios are how many pictures, clips and
+		// sounds a video model reads under ref2va.
+		VideoMaxRefs      int `json:"video_max_ref_images"`
+		VideoMaxRefVideos int `json:"video_max_ref_videos"`
+		VideoMaxRefAudios int `json:"video_max_ref_audios"`
 		// VideoFixedSteps is the only step count a distilled video model takes, else
 		// VideoDefaultSteps is its default and VideoMaxSteps its most; all 0 while the card doesn't say.
 		VideoFixedSteps   int `json:"video_fixed_steps"`

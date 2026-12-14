@@ -46,10 +46,13 @@ type Capabilities struct {
 	// Length is the clip lengths a video model makes, once its card says.
 	Length *VideoLength `json:"length,omitempty"`
 	// StartFrame and EndFrame say whether a video model starts from a picture and ends on one;
-	// VideoReferences is how many reference images it takes.
+	// VideoReferences, VideoClips and VideoSounds are how many reference pictures, clips and
+	// sounds it takes.
 	StartFrame      bool `json:"startFrame,omitempty"`
 	EndFrame        bool `json:"endFrame,omitempty"`
 	VideoReferences int  `json:"videoReferences,omitempty"`
+	VideoClips      int  `json:"videoClips,omitempty"`
+	VideoSounds     int  `json:"videoSounds,omitempty"`
 	// Vision is a chat model that reads images.
 	Vision bool `json:"vision,omitempty"`
 }
@@ -100,7 +103,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 			Samplers: m.Capabilities.VideoSamplers, Audio: m.Capabilities.VideoAudioShift != nil, LoRAs: takesLoRAs(m),
 			FixedSteps: m.Capabilities.VideoFixedSteps, DefaultSteps: m.Capabilities.VideoDefaultSteps, MaxSteps: m.Capabilities.VideoMaxSteps,
 			Length: videoLength(m), StartFrame: inputs.keyframes || !inputs.noPicture, EndFrame: inputs.keyframes,
-			VideoReferences: inputs.images}
+			VideoReferences: inputs.images, VideoClips: inputs.videos, VideoSounds: inputs.audios}
 	case m.Capabilities.Chat:
 		return Capabilities{Kind: "chat", Vision: m.Capabilities.ImageInput}
 	case m.Capabilities.Embedding || m.Capabilities.Rerank:

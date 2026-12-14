@@ -36,6 +36,8 @@ func TestVideoReferencesFollowTheCard(t *testing.T) {
 		{`{"video_keyframes":false,"video_max_ref_images":2,"video_image_cond":true}`, "input_reference", []string{"start"}},
 		{`{"video_keyframes":false,"video_max_ref_images":2}`, "ref_image_1", []string{"reference"}},
 		{`{"video_image_cond":true}`, "input_reference", []string{"start"}},
+		{`{"video_max_ref_images":1,"video_max_ref_videos":2,"video_max_ref_audios":1}`, "ref_image_1 ref_video_1 ref_video_2 ref_audio_1",
+			[]string{"reference", "video", "video", "audio"}},
 	} {
 		fields, err := referenceFields("video", c.roles, video(t, c.card))
 		if got := strings.Join(fields, " "); err != nil || got != c.want {
@@ -50,6 +52,8 @@ func TestVideoReferencesFollowTheCard(t *testing.T) {
 		{`{"video_keyframes":false,"video_max_ref_images":2}`, []string{"end"}},
 		{`{}`, []string{"end"}},
 		{`{"video_max_ref_images":2}`, []string{"start", "reference"}},
+		{`{"video_max_ref_images":2}`, []string{"video"}},
+		{`{"video_keyframes":true,"video_max_ref_audios":1}`, []string{"start", "audio"}},
 	} {
 		if _, err := referenceFields("video", c.roles, video(t, c.card)); !errors.Is(err, ErrInvalidJob) {
 			t.Errorf("%s %v was not refused: %v", c.card, c.roles, err)

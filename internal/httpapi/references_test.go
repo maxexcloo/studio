@@ -133,6 +133,52 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	}
 }
 
+func TestVideoClipAndSoundReferencesReachRadiance(t *testing.T) {
+	t.Parallel()
+	rec, url := recordingRadiance(t)
+	f := studio(t, t.TempDir(), url)
+	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+	// The stand-in ffprobe hears sound in a file holding "fixture soundtrack".
+	video := func(data string) store.Media {
+		t.Helper()
+		item, err := f.files.Ingest(t.Context(), data, media.Input{Record: store.Media{AccountID: 1, Kind: "video", MIME: "video/mp4",
+			Width: 32, Height: 18, Duration: 1, Prompt: data}, Body: io.NopCloser(strings.NewReader(data))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return item
+	}
+	clip, sound := video("clip fixture soundtrack"), video("voice fixture soundtrack")
+	events := stream(t, f, "")
+	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+		`{"kind":"video","model":%q,"request":{"prompt":"x","references":[{"id":%d,"role":"video"},{"id":%d,"role":"audio"}]}}`,
+		radiancefake.FramesVideoModel, clip.ID, sound.ID), nil, 202))
+	until(t, events, func(ev event) bool {
+		if ev.kind == "job.failed" {
+			t.Fatalf("job failed: %s", ev.data)
+		}
+		return ev.kind == "job.done" && strings.Contains(string(ev.data), fmt.Sprintf(`"id":%d,`, job.ID))
+	})
+	fields, parts := rec.sent("/v1/videos")
+	want := map[string]string{"ref_video_1": "clip fixture soundtrack", "ref_video_audio_1": "clip fixture soundtrack", "ref_audio_1": "voice fixture soundtrack"}
+	if len(parts) != len(want) || string(fields["task"]) != `"ref2va"` {
+		t.Fatalf("a clip and a sound reached Radiance as file parts %v and fields %v", parts, fields)
+	}
+	for name, data := range want {
+		if string(parts[name]) != data {
+			t.Fatalf("file part %s carried %q, not %q", name, parts[name], data)
+		}
+	}
+	done, err := f.db.Job(t.Context(), 1, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := f.db.Media(t.Context(), 1, done.Results[0].ID)
+	if err != nil || !slices.Equal(result.Settings.References, []store.Reference{{ID: clip.ID, Role: "video"}, {ID: sound.ID, Role: "audio"}}) {
+		t.Fatalf("the result should record its clip and sound in order: %+v %v", result.Settings.References, err)
+	}
+}
+
 func TestPoolReferencesGoToTheMemberRadianceFits(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex
