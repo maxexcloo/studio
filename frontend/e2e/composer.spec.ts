@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, isPhone, open, test, unique } from "./fixtures";
+import { onePage } from "./helpers";
 
 /** Opens the composer and returns its prompt: on phones the drawer's, which a lazy chunk delivers after the page loads. */
 async function openComposer(page: Page) {
@@ -49,6 +50,18 @@ test("The reference picker numbers a pick @shared", async ({ page }) => {
   // Skip the Upload tile, whose hidden file input also has the button role.
   await pictures.locator("button[aria-pressed=false]").first().click();
   await expect(pictures.getByRole("button", { pressed: true })).toHaveCount(1);
+});
+
+test("The reference picker opens over a gallery with more pages to load @shared", async ({
+  page,
+}) => {
+  await onePage(page);
+  await open(page, "/create");
+  await page.getByRole("button", { name: "References", exact: true }).click();
+  const pictures = page.getByRole("group", { name: "Pictures", exact: true });
+  await pictures.locator("button[aria-pressed=false]").first().click();
+  await expect(pictures.getByRole("button", { pressed: true })).toHaveCount(1);
+  await expect(page.getByText("Couldn't load the composer.")).toBeHidden();
 });
 
 const jobPosts = (page: Page) => {
