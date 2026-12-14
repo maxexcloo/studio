@@ -12,6 +12,7 @@ import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Mine, Queued, Reply, Thinking } from "./bubbles";
 import { deletingMessage, setDeletingMessage } from "./current";
+import { useGenerationModels } from "./generation";
 import { Markdown } from "./markdown";
 import { useChatModel } from "./model";
 
@@ -20,6 +21,7 @@ export function Messages(props: { id: string }) {
   const chat = useChat(() => props.id);
   const { model } = useChatModel(() => chat.data.conversation);
   const regenerate = useRegenerate();
+  const { routing } = useGenerationModels();
   const remove = useDeleteMessage();
   const drafts = useDrafts();
   const draft = () => (drafts.isSuccess ? drafts.data[props.id] : undefined);
@@ -74,7 +76,13 @@ export function Messages(props: { id: string }) {
             <div data-message={m.id}>
               <Switch>
                 <Match when={m.role === "user"}>
-                  <Mine id={props.id} message={m} model={model()} busy={running()} />
+                  <Mine
+                    id={props.id}
+                    message={m}
+                    model={model()}
+                    routing={routing}
+                    busy={running()}
+                  />
                 </Match>
                 <Match when={m.role === "assistant"}>
                   <Reply
@@ -83,6 +91,7 @@ export function Messages(props: { id: string }) {
                     results={results()}
                     text={replyText(m.turn)}
                     model={model()}
+                    routing={routing}
                     ends={lastOfTurn(m) && !(running() && m.turn === lastTurn())}
                     last={m.turn === lastTurn()}
                     busy={running()}
@@ -121,7 +130,7 @@ export function Messages(props: { id: string }) {
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => regenerate.mutate({ id: props.id, model: model() })}
+            onClick={() => regenerate.mutate({ id: props.id, model: model(), routing: routing() })}
           >
             Retry
           </Button>

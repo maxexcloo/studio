@@ -7,6 +7,7 @@ import { thumbUrl } from "../../api/media";
 import type { ChatMessage } from "../../api/types.gen";
 import {
   thoughts,
+  type Routing,
   useChatModels,
   useDeleteMessage,
   useEditMessage,
@@ -41,6 +42,7 @@ export function Reply(props: {
   results: Map<string, string>;
   text: string;
   model?: string;
+  routing: () => Routing;
   ends: boolean;
   last: boolean;
   busy: boolean;
@@ -62,7 +64,13 @@ export function Reply(props: {
     disabled: props.busy,
     items: (chatModels.data ?? []).map((m) => ({
       label: m.name,
-      onSelect: () => regenerate.mutate({ id: props.id, model: m.id, messageId: props.message.id }),
+      onSelect: () =>
+        regenerate.mutate({
+          id: props.id,
+          model: m.id,
+          messageId: props.message.id,
+          routing: props.routing(),
+        }),
     })),
   });
   return (
@@ -100,7 +108,9 @@ export function Reply(props: {
                 variant="ghost"
                 size="sm"
                 label="Regenerate"
-                onClick={() => regenerate.mutate({ id: props.id, model: props.model })}
+                onClick={() =>
+                  regenerate.mutate({ id: props.id, model: props.model, routing: props.routing() })
+                }
               >
                 <Icon of={RefreshCw} />
               </Button>
@@ -113,7 +123,13 @@ export function Reply(props: {
 }
 
 /** Your message; Edit replaces it and everything after it. */
-export function Mine(props: { id: string; message: ChatMessage; model?: string; busy: boolean }) {
+export function Mine(props: {
+  id: string;
+  message: ChatMessage;
+  model?: string;
+  routing: () => Routing;
+  busy: boolean;
+}) {
   const openViewer = useOpenViewer();
   const [editing, setEditing] = createSignal(false);
   const edit = useEditMessage(() => setEditing(false));
@@ -124,6 +140,7 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
       message: props.message,
       content: text().trim(),
       model: props.model,
+      routing: props.routing(),
     });
   return (
     <div class="group relative flex flex-col items-end gap-1">
