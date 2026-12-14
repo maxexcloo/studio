@@ -41,7 +41,11 @@ export function Gallery(props: { kind: Kind }) {
       : undefined;
   // One memo for Results to read: an inline conditional there, remade on every read, hangs Solid when
   // Review replaces the grid before the timeline loads.
-  const days = createMemo(() => (timeline.isSuccess ? (timeline.data ?? []) : []));
+  // Undefined until the first timeline arrives, then the last one while another loads: whether the
+  // scrubber shows sets the grid's width, so it is known before tiles show and holds meanwhile.
+  const days = createMemo<{ period: string; items: number }[] | undefined>((last) =>
+    timeline.isSuccess ? (timeline.data ?? []) : timeline.isError ? [] : last,
+  );
   const [dragging, setDragging] = createSignal(false);
   const { setAtTop, atTop, unseen } = useUnseen(() => props.kind);
   const imports = useImport(() => props.kind);

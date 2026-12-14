@@ -46,7 +46,8 @@ export function Results(props: {
   kind: Kind;
   scroller: HTMLElement;
   search: () => HTMLInputElement | undefined;
-  days: { period: string; items: number }[];
+  /** Undefined until the timeline first arrives. */
+  days: { period: string; items: number }[] | undefined;
 }) {
   const c = () => choices(props.kind);
   const ids = () => (transient(props.kind).ids ?? "").split(",").map(Number).filter(Boolean);
@@ -96,7 +97,8 @@ export function Results(props: {
   const cells = createMemo((): Cell[] => items().map((item) => ({ type: "media" as const, item })));
   const lines = createMemo(() => differences(cells(), models.isSuccess ? models.data : undefined));
   let grid: { scrollToDay: (day: string) => boolean } | undefined;
-  const scrubbing = () => props.days.length > 3 && (c().sort === "newest" || c().sort === "oldest");
+  const scrubbing = () =>
+    (props.days?.length ?? 0) > 3 && (c().sort === "newest" || c().sort === "oldest");
   const more = () => {
     if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
   };
@@ -174,33 +176,36 @@ export function Results(props: {
           </Switch>
         }
       >
-        <div
-          ref={(el) =>
-            el.addEventListener("load", () => setThumbs(true), { capture: true, once: true })
-          }
-          class={{
-            "md:pr-8": scrubbing(),
-            "opacity-60 transition-opacity":
-              list.isFetching && !list.isFetchingNextPage && list.isPlaceholderData,
-          }}
-        >
-          <Grid
-            kind={props.kind}
-            cells={cells()}
-            days={c().sort === "newest" || c().sort === "oldest"}
-            tile={c().tile}
-            captions={!desktop() && prefs.data?.tileCaptions === true}
-            compactDays={prefs.data?.compactDays === true}
-            models={models.isSuccess ? models.data : undefined}
-            lines={lines()}
-            upscaling={upscales()}
-            scroller={props.scroller}
-            onEnd={more}
-            onStart={moreNewer}
-            holdTop={!!jumped()}
-            ref={(g) => (grid = g)}
-          />
-        </div>
+        {/* The grid waits for the timeline: the scrubber it may bring narrows the grid. */}
+        <Show when={props.days} fallback={<LoadingState label="Loading Gallery" />}>
+          <div
+            ref={(el) =>
+              el.addEventListener("load", () => setThumbs(true), { capture: true, once: true })
+            }
+            class={{
+              "md:pr-8": scrubbing(),
+              "opacity-60 transition-opacity":
+                list.isFetching && !list.isFetchingNextPage && list.isPlaceholderData,
+            }}
+          >
+            <Grid
+              kind={props.kind}
+              cells={cells()}
+              days={c().sort === "newest" || c().sort === "oldest"}
+              tile={c().tile}
+              captions={!desktop() && prefs.data?.tileCaptions === true}
+              compactDays={prefs.data?.compactDays === true}
+              models={models.isSuccess ? models.data : undefined}
+              lines={lines()}
+              upscaling={upscales()}
+              scroller={props.scroller}
+              onEnd={more}
+              onStart={moreNewer}
+              holdTop={!!jumped()}
+              ref={(g) => (grid = g)}
+            />
+          </div>
+        </Show>
         <Show when={list.isFetchingNextPage}>
           <LoadingState label="Loading More" />
         </Show>
@@ -219,7 +224,7 @@ export function Results(props: {
       </Show>
       <Show when={scrubbing()}>
         <Scrubber
-          days={c().sort === "oldest" ? [...props.days].reverse() : props.days}
+          days={c().sort === "oldest" ? [...props.days!].reverse() : props.days!}
           scroller={props.scroller}
           jump={jump}
         />
