@@ -59,6 +59,8 @@ export function ModelChip() {
     fallbacks = useCloudFallbacks();
   const { list, current, person } = useCurrent();
   const [q, setQ] = createSignal("");
+  const name = (p: Profile) =>
+    modelLabel({ ...p, name: p.name || modelName(models.data, p.id) }, list());
   const groups = createMemo(() => {
     const out = new Map<string, Profile[]>();
     for (const p of list())
@@ -68,10 +70,8 @@ export function ModelChip() {
     const rank = (f: string) => (f === "Cloud" ? 2 : f === "Other" ? 1 : 0);
     return [...out]
       .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
-      .map(([f, items]) => [f, items.sort((a, b) => a.name.localeCompare(b.name))] as const);
+      .map(([f, items]) => [f, items.sort((a, b) => name(a).localeCompare(name(b)))] as const);
   });
-  const name = (p: Profile) =>
-    modelLabel({ ...p, name: p.name || modelName(models.data, p.id) }, list());
   const status = (p: Profile) => {
     if (p.cloud) {
       const u = usage.data,
@@ -81,7 +81,8 @@ export function ModelChip() {
         ? `Limit Reached${fallback}`
         : `${u?.used ?? 0} of ${u?.limit ?? 0} Today${fallback}`;
     }
-    return p.state === "resident" ? "" : stateOf(p.state).label;
+    // The dot shows readiness; only a state that blocks a run is named.
+    return stateOf(p.state).blocked ? stateOf(p.state).label : "";
   };
   const pick = (p: Profile, close: () => void) => {
     chooseModel(p);
@@ -120,18 +121,16 @@ export function ModelChip() {
                 <p class="px-3 pt-2 pb-1 text-xs text-muted">{family}</p>
                 <For each={items}>
                   {(p) => (
-                    <Choice
-                      on={current()?.id === p.id}
-                      onClick={() => pick(p, close)}
-                      hint={status(p)}
-                    >
+                    <Choice on={current()?.id === p.id} onClick={() => pick(p, close)}>
                       <span class="flex items-center gap-2">
                         <Dot state={p.state} />
                         <span class="truncate">{name(p)}</span>
                       </span>
-                      <Show when={abilities(p)}>
-                        <span class="block truncate pl-4 text-xs text-muted">{abilities(p)}</span>
-                      </Show>
+                      <For each={[abilities(p), status(p)].filter(Boolean)}>
+                        {(line) => (
+                          <span class="block truncate pl-4 text-xs text-muted">{line}</span>
+                        )}
+                      </For>
                     </Choice>
                   )}
                 </For>
