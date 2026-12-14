@@ -1,0 +1,77 @@
+import { FileText, X } from "lucide";
+import { createSignal, For, Show } from "solid-js";
+import { toast } from "solid-sonner";
+
+import { thumbUrl } from "../../api/media";
+import { useUpload } from "../../queries/media";
+import { Button } from "../../ui/button";
+import { Spinner } from "../../ui/empty";
+import { Icon } from "../../ui/icon";
+
+export type Attachment = { key: number; name: string; url?: string; id?: number; text?: string };
+let keySeq = 0;
+
+/** Images, uploaded as they're added, and text files, read in, starting from the given images. */
+export function useAttachments(images: () => number[]) {
+  const upload = useUpload();
+  const [attachments, setAttachments] = createSignal<Attachment[]>(() =>
+    images().map((id) => ({ key: keySeq++, name: "Image", id, url: thumbUrl({ id }) })),
+  );
+  const attach = (files: FileList | File[]) => {
+    for (const file of files) {
+      const a: Attachment = { key: keySeq++, name: file.name };
+      if (file.type.startsWith("image/")) {
+        a.url = URL.createObjectURL(file);
+        // A failed upload drops the attachment; the shared toast reports a failed request.
+        const settle = (id?: number) =>
+          setAttachments((l) =>
+            l.flatMap((x) => (x.key !== a.key ? [x] : id ? [{ ...x, id }] : [])),
+          );
+        upload.mutate([file]).then(
+          (r) => {
+            if (!r?.[0]?.media) toast.error(r?.[0]?.error || `${file.name} couldn't be uploaded.`);
+            settle(r?.[0]?.media?.id);
+          },
+          () => settle(),
+        );
+      } else
+        void file
+          .text()
+          .then((t) =>
+            setAttachments((l) => l.map((x) => (x.key === a.key ? { ...x, text: t } : x))),
+          );
+      setAttachments((l) => [...l, a]);
+    }
+  };
+  const uploading = () => attachments().some((a) => a.url && !a.id && a.text === undefined);
+  return { attachments, setAttachments, attach, uploading };
+}
+
+/** The attachments waiting to be sent, each with Remove. */
+export const Attachments = (props: { items: Attachment[]; onRemove: (key: number) => void }) => (
+  <Show when={props.items.length}>
+    <div class="flex flex-wrap gap-1.5 p-1">
+      <For each={props.items}>
+        {(a) => (
+          <span class="flex h-11 items-center gap-2 rounded-md bg-default pr-1 pl-1 text-xs">
+            <Show when={a.url} fallback={<Icon of={FileText} class="ml-1" />}>
+              <img src={a.url} alt="" class="size-9 rounded-sm object-cover" />
+            </Show>
+            <span class="max-w-32 truncate">{a.name}</span>
+            <Show when={a.url && !a.id}>
+              <Spinner />
+            </Show>
+            <Button
+              variant="ghost"
+              size="sm"
+              label={`Remove ${a.name}`}
+              onClick={() => props.onRemove(a.key)}
+            >
+              <Icon of={X} />
+            </Button>
+          </span>
+        )}
+      </For>
+    </div>
+  </Show>
+);

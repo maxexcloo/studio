@@ -1,9 +1,7 @@
 import { useNavigate } from "@solidjs/router";
-import { ArrowUp, ChevronDown, FileText, Paperclip, Square, X } from "lucide";
-import { createSignal, For, Loading, Show, untrack } from "solid-js";
+import { ArrowUp, ChevronDown, Paperclip, Square } from "lucide";
+import { createSignal, Loading, Show, untrack } from "solid-js";
 
-import { api } from "../../api/client";
-import { thumbUrl } from "../../api/media";
 import type { ChatConversation } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import {
@@ -16,18 +14,16 @@ import {
 } from "../../queries/chat";
 import { queryClient } from "../../queries/client";
 import { Button } from "../../ui/button";
-import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { TextArea } from "../../ui/text-field";
+import { Attachments, useAttachments } from "./attachments";
 import { chatPrefs, saveChatPrefs, saveDraft } from "./current";
 import { handover, setHandover } from "./links";
 import { Mentions } from "./mentions";
 import { useChatModel } from "./model";
 
-type Attachment = { key: number; name: string; url?: string; id?: number; text?: string };
 export type Failure = { message: string; retry: () => void };
-let keySeq = 0;
 const touch = matchMedia("(pointer: coarse)");
 
 /** The message box: grows in place above the keyboard; Send becomes Stop while the model replies. */
@@ -46,22 +42,14 @@ export function Composer(props: {
   const [text, setText] = createSignal(
     () => (fresh() && handover()?.text) || untrack(() => chatPrefs.drafts[props.id]) || "",
   );
-  const [attachments, setAttachments] = createSignal<Attachment[]>(() =>
-    fresh()
-      ? (handover()?.images ?? []).map((id) => ({
-          key: keySeq++,
-          name: "Image",
-          id,
-          url: thumbUrl({ id }),
-        }))
-      : [],
+  const { attachments, setAttachments, attach, uploading } = useAttachments(() =>
+    fresh() ? (handover()?.images ?? []) : [],
   );
   const [mention, setMention] = createSignal<string>();
   let box!: HTMLTextAreaElement,
     picker!: HTMLInputElement,
     timer = 0;
   const replying = () => props.conversation?.status === "running";
-  const uploading = () => attachments().some((a) => a.url && !a.id && a.text === undefined);
 
   const type = (v: string) => {
     setText(v);
@@ -78,29 +66,6 @@ export function Composer(props: {
     type(before + text().slice(at));
     setMention(undefined);
     box.focus();
-  };
-  const attach = (files: FileList | File[]) => {
-    for (const file of files) {
-      const a: Attachment = { key: keySeq++, name: file.name };
-      if (file.type.startsWith("image/")) {
-        a.url = URL.createObjectURL(file);
-        const form = new FormData();
-        form.append("files", file);
-        void api
-          .request("POST /api/media/import", { body: form })
-          .then((r) =>
-            setAttachments((l) =>
-              l.map((x) => (x.key === a.key ? { ...x, id: r?.[0]?.media?.id } : x)),
-            ),
-          );
-      } else
-        void file
-          .text()
-          .then((t) =>
-            setAttachments((l) => l.map((x) => (x.key === a.key ? { ...x, text: t } : x))),
-          );
-      setAttachments((l) => [...l, a]);
-    }
   };
   const pickModel = (id: string) => {
     saveChatPrefs({ model: id });
@@ -187,31 +152,10 @@ export function Composer(props: {
         </Loading>
       </Show>
       <div class="border border-border bg-surface nest [--nest-radius:var(--radius-xl)] [--nest-inset:--spacing(1.5)] p-(--nest-inset) focus-within:border-foreground/30">
-        <Show when={attachments().length}>
-          <div class="flex flex-wrap gap-1.5 p-1">
-            <For each={attachments()}>
-              {(a) => (
-                <span class="flex h-11 items-center gap-2 rounded-md bg-default pr-1 pl-1 text-xs">
-                  <Show when={a.url} fallback={<Icon of={FileText} class="ml-1" />}>
-                    <img src={a.url} alt="" class="size-9 rounded-sm object-cover" />
-                  </Show>
-                  <span class="max-w-32 truncate">{a.name}</span>
-                  <Show when={a.url && !a.id}>
-                    <Spinner />
-                  </Show>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    label={`Remove ${a.name}`}
-                    onClick={() => setAttachments((l) => l.filter((x) => x.key !== a.key))}
-                  >
-                    <Icon of={X} />
-                  </Button>
-                </span>
-              )}
-            </For>
-          </div>
-        </Show>
+        <Attachments
+          items={attachments()}
+          onRemove={(key) => setAttachments((l) => l.filter((x) => x.key !== key))}
+        />
         <TextArea
           ref={(el) => (box = el)}
           label="Message"
