@@ -1,17 +1,16 @@
-import { RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { ago, count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
-import { desktop } from "../../lib/viewport";
 import {
   useCheckUpdates,
   useLibraryItems,
   useLoraRatings,
   useRateLora,
 } from "../../queries/library";
+import { useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
@@ -62,6 +61,7 @@ export function Loras() {
   const check = useCheckUpdates();
   const menu = useRecordMenu();
   const browse = useBrowseItems();
+  const models = useModels();
   const of = (v: View) =>
     (loras.data ?? []).filter(
       (l) =>
@@ -76,7 +76,7 @@ export function Loras() {
   const meta = (l: LibraryEntry) => {
     const d = dataOf(l);
     return [
-      d.family,
+      d.family && (models.data?.find((m) => m.family === d.family)?.familyName ?? d.family),
       l.outdated && l.latest && `${l.latest.name} available`,
       d.triggers?.[0] && `“${d.triggers[0]}”`,
     ]
@@ -93,25 +93,6 @@ export function Loras() {
           descending={sorting.descending}
           onDescending={(descending) => setSorting({ descending })}
         />
-        <Segmented
-          label="Show"
-          value={view()}
-          onChange={setView}
-          options={[
-            {
-              value: "installed",
-              label: <span class="whitespace-nowrap">Installed {of("installed").length}</span>,
-            },
-            {
-              value: "available",
-              label: <span class="whitespace-nowrap">Available {of("available").length}</span>,
-            },
-            {
-              value: "outdated",
-              label: <span class="whitespace-nowrap">Outdated {of("outdated").length}</span>,
-            },
-          ]}
-        />
         <FilterPopup active={+!!rating()}>
           <FilterFacets
             facets={[
@@ -119,20 +100,22 @@ export function Loras() {
             ]}
           />
         </FilterPopup>
-        <Show when={hasPlugin(me, "civitai")}>
-          <Button
-            variant="ghost"
-            label={desktop() ? undefined : "Check for Updates"}
-            disabled={check.isPending}
-            onClick={() => check.mutate()}
-          >
-            <Icon of={RefreshCw} />
-            <Show when={desktop()}>Check for Updates</Show>
-          </Button>
-        </Show>
         <ImportExport
           items={[
             ...browse({ civitai: "lora", reddit: false }),
+            ...(hasPlugin(me, "civitai")
+              ? [
+                  {
+                    section: "Updates",
+                    label: "Check for Updates",
+                    hint: checked()
+                      ? `Checked ${ago(checked()) === "now" ? "now" : `${ago(checked())} ago`}`
+                      : undefined,
+                    disabled: check.isPending,
+                    onSelect: () => check.mutate(),
+                  },
+                ]
+              : []),
             {
               section: "Export",
               label: "Export LoRAs",
@@ -150,13 +133,25 @@ export function Loras() {
       <Pending directories={["loras"]} />
       <Heading
         action={
-          <div class="flex items-center gap-3">
-            <Show when={checked()}>
-              <span class="text-xs text-muted">
-                Checked Civitai {ago(checked()) === "now" ? "now" : `${ago(checked())} ago`}
-              </span>
-            </Show>
-          </div>
+          <Segmented
+            label="Show"
+            value={view()}
+            onChange={setView}
+            options={[
+              {
+                value: "installed",
+                label: <span class="whitespace-nowrap">Installed {of("installed").length}</span>,
+              },
+              {
+                value: "available",
+                label: <span class="whitespace-nowrap">Available {of("available").length}</span>,
+              },
+              {
+                value: "outdated",
+                label: <span class="whitespace-nowrap">Outdated {of("outdated").length}</span>,
+              },
+            ]}
+          />
         }
       >
         {shown().length ? count(shown().length, "LoRA") : ""}

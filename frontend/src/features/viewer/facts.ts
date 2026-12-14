@@ -43,10 +43,17 @@ export function timingRows({ timing: t }: StoreMedia): Row[] {
   ];
 }
 
-/** An item's references with a video's start and end frames named. */
+const ROLES: Record<string, string> = {
+  audio: "Sound",
+  end: "End Frame",
+  start: "Start Frame",
+  video: "Clip",
+};
+
+/** An item's references with a video's frames, clips and sounds named. */
 export function referencesOf(m: StoreMedia) {
   return (m.settings.references ?? []).map(({ id, role }) => ({
     id,
-    role: role === "start" ? "Start Frame" : role === "end" ? "End Frame" : "Reference",
+    role: ROLES[role] ?? "Reference",
   }));
 }

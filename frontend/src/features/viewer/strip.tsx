@@ -117,7 +117,7 @@ export function Strip(props: {
         >
           <Segmented<Source>
             label="Show"
-            class="[&_.tabs__list]:bg-scrim [&_.tabs__tab]:text-white"
+            class="bg-chrome [&_.tabs\_\_indicator]:bg-white/15 [&_.tabs\_\_list]:bg-transparent [&_.tabs\_\_tab]:text-white/60 [&_.tabs\_\_tab[data-selected=true]]:text-white"
             value={source()!}
             onChange={(s) => saveStrip({ source: s })}
             options={available().map((value) => ({

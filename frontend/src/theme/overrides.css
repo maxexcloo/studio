@@ -35,6 +35,12 @@
 .button--brand:hover {
   background: color-mix(in oklab, var(--brand) 90%, white);
 }
+/* A brand button with nothing to do stays neutral, so orange marks only what can be sent. */
+.button--brand[aria-disabled="true"] {
+  background: var(--default);
+  color: var(--muted);
+  opacity: 1;
+}
 
 /*
  * Concentric corners: a rounded container sets --nest-radius (its radius) and --nest-inset (the gap between
