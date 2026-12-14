@@ -61,33 +61,36 @@ export function Strip(props: {
   let el!: HTMLDivElement;
   const versions = useVersions(() => props.item.id);
   const jobs = useQueueJobs();
-  const all = () => (versions.isSuccess ? (versions.data ?? [props.item]) : [props.item]);
-  const members = () => new Set(all().map((m) => m.id));
-  const runs = () =>
-    jobs.isSuccess
+  const all = createMemo(() =>
+    versions.isSuccess ? (versions.data ?? [props.item]) : [props.item],
+  );
+  const runs = createMemo(() => {
+    const members = new Set(all().map((m) => m.id));
+    return jobs.isSuccess
       ? jobs.data.filter(
           (j) =>
-            j.parentId !== undefined &&
-            members().has(j.parentId) &&
-            queueStatuses.includes(j.status),
+            j.parentId !== undefined && members.has(j.parentId) && queueStatuses.includes(j.status),
         )
       : [];
-  const run = () => runOf(props.list, props.item);
-  const lists = (): Record<Source, StoreMedia[]> => ({
+  });
+  const lists = createMemo((): Record<Source, StoreMedia[]> => ({
     results: props.list,
-    run: run(),
+    run: runOf(props.list, props.item),
     compare: [],
     versions: [...all()].reverse(),
-  });
-  const available = () =>
+  }));
+  const available = createMemo(() =>
     (Object.keys(LABELS) as Source[]).filter((k) =>
       k === "compare"
         ? !!props.item.comparisonId
         : k === "results"
           ? props.list.length > 1 || !!props.item.comparisonId
           : lists()[k].length + (k === "versions" ? runs().length : 0) > 1,
-    );
-  const source = () => (available().includes(strip.source) ? strip.source : available()[0]);
+    ),
+  );
+  const source = createMemo(() =>
+    available().includes(strip.source) ? strip.source : available()[0],
+  );
   const items = createMemo(() =>
     source() && source() !== "compare" ? lists()[source()!] : props.list,
   );
