@@ -1,9 +1,12 @@
 import type { JSX } from "@solidjs/web";
-import { Show } from "solid-js";
+import { Trophy } from "lucide";
+import { For, Show } from "solid-js";
 
 import { displayUrl, posterUrl } from "../../api/media";
 import type { DreamCard, StoreMedia } from "../../api/types.gen";
 import { modelName, type Model } from "../../queries/models";
+import { Button } from "../../ui/button";
+import { Icon } from "../../ui/icon";
 import { plainPrompt } from "./caption";
 import { Clip } from "./clip";
 
@@ -38,6 +41,9 @@ export const aiScore = (card: DreamCard) => {
 export const whyLine = (card: DreamCard, project?: string) =>
   [sourceLabel(card), project, aiScore(card)].filter(Boolean).join(" · ");
 
+/** One result of a comparison card: what sets it apart (its side's name and model) and the result. */
+export type CardSide = { label: string; model?: string; media: StoreMedia };
+
 type FaceProps = {
   prompt: string;
   /** Beside the prompt; the row opens Details. */
@@ -48,6 +54,12 @@ type FaceProps = {
   bare?: boolean;
   onImageTap?: (e: MouseEvent) => void;
   onWhy?: () => void;
+  /** A comparison's results, side by side in place of the one result. */
+  sides?: CardSide[];
+  /** The side the bar's actions and Details follow. */
+  selected?: number;
+  onSelect?: (side: number) => void;
+  onPick?: (side: number) => void;
   children?: JSX.Element;
 };
 
@@ -67,18 +79,81 @@ export function CardFace(props: FaceProps) {
         <span class="w-full truncate text-sm">{plainPrompt(props.prompt)}</span>
         <span class="w-full truncate text-xs text-muted">{props.caption}</span>
       </button>
-      <div class="relative min-h-0 flex-1 overflow-hidden rounded-lg bg-surface shadow-overlay">
-        <Show when={props.media}>
-          {(m) => (
-            <div class="absolute inset-0" onClick={(e) => props.onImageTap?.(e)}>
-              <Show when={m().kind === "video" && props.front} fallback={<Still media={m()} />}>
-                <Clip media={m()} />
-              </Show>
+      <Show
+        when={props.sides}
+        fallback={
+          <div class="relative min-h-0 flex-1 overflow-hidden rounded-lg bg-surface shadow-overlay">
+            <Show when={props.media}>
+              {(m) => (
+                <div class="absolute inset-0" onClick={(e) => props.onImageTap?.(e)}>
+                  <Show when={m().kind === "video" && props.front} fallback={<Still media={m()} />}>
+                    <Clip media={m()} />
+                  </Show>
+                </div>
+              )}
+            </Show>
+            {props.children}
+          </div>
+        }
+      >
+        {(sides) => <Sides {...props} sides={sides()} />}
+      </Show>
+    </div>
+  );
+}
+
+/**
+ * A comparison's results beside each other, or above each other in a portrait deck, each named
+ * below with its Pick. A tap selects the side the bar's actions follow.
+ */
+function Sides(props: FaceProps & { sides: CardSide[] }) {
+  return (
+    <div class="flex min-h-0 flex-1 gap-3 [@container(orientation:portrait)]:flex-col">
+      <For each={props.sides}>
+        {(side, i) => (
+          <section aria-label={side.label} class="flex min-h-0 min-w-0 flex-1 flex-col gap-1">
+            <button
+              type="button"
+              aria-label={`Select ${side.label}`}
+              aria-pressed={props.selected === i() ? "true" : "false"}
+              onClick={() => props.onSelect?.(i())}
+              class={[
+                "relative min-h-0 flex-1 overflow-hidden rounded-lg bg-surface shadow-overlay focus-visible:status-focused",
+                {
+                  "ring-2 ring-foreground ring-offset-2 ring-offset-background":
+                    props.front && props.selected === i(),
+                },
+              ]}
+            >
+              <span class="absolute inset-0">
+                <Still media={side.media} />
+              </span>
+            </button>
+            <div
+              class={[
+                "flex h-10 shrink-0 items-center gap-2 transition-opacity duration-(--duration-base)",
+                { "pointer-events-none opacity-0": props.bare },
+              ]}
+            >
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-sm">{side.label}</p>
+                <Show when={side.model && side.model !== side.label}>
+                  <p class="truncate text-xs text-muted">{side.model}</p>
+                </Show>
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                aria-label={`Pick ${side.label}`}
+                onClick={() => props.onPick?.(i())}
+              >
+                <Icon of={Trophy} />
+                Pick
+              </Button>
             </div>
-          )}
-        </Show>
-        {props.children}
-      </div>
+          </section>
+        )}
+      </For>
     </div>
   );
 }

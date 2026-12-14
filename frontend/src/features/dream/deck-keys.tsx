@@ -14,12 +14,22 @@ type Keys = {
   back: () => void;
   chrome: () => void;
   details: () => void;
+  /** Comparisons: 1–9 pick that side as the winner. */
+  pick?: (side: number) => void;
 };
 
 /** The deck's keys while its page is showing. */
 export function DeckKeys(props: Keys) {
   const review = untrack(() => props.review);
+  const pick = untrack(() => props.pick);
   useShortcuts("Deck", [
+    ...(pick
+      ? Array.from({ length: 9 }, (_, i) => ({
+          keys: String(i + 1),
+          label: i ? `Pick Side ${i + 1}` : "Pick Side 1 (1–9)",
+          run: () => pick(i),
+        }))
+      : []),
     {
       keys: review ? "s" : "a",
       label: review ? "Skip" : "Accept",

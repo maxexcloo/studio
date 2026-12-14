@@ -12,7 +12,7 @@ export type Role = "leaving" | "top" | "behind";
 
 export type StackControl = {
   /** Sends the top card off its way; the next takes its place at once. */
-  fly: (to: Fling) => void;
+  fly: (to: Fling, stamp?: boolean) => void;
   /** Springs a dragged card back. */
   settle: () => void;
 };
@@ -55,11 +55,11 @@ export function Stack(props: {
     const gesture = swipe(stage, { parts, commit: props.onFling, details: props.onDetails });
     props.control({
       settle: gesture.settle,
-      fly: (to) => {
+      fly: (to, stamp) => {
         const top = props.cards[0];
         if (!top) return;
         setLeaving((l) => [...l, top]);
-        void gesture.fly(to).then(() => {
+        void gesture.fly(to, stamp).then(() => {
           // Brought back by Undo mid-flight, the card keeps its element, which drops the flight's end.
           if (near().some((c) => c.id === top.id))
             for (const a of els.get(top.id)?.getAnimations() ?? []) a.cancel();

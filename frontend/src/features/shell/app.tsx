@@ -85,7 +85,7 @@ function Shell(props: { children: JSX.Element }) {
     (path) => {
       const name = path.split("/")[1] ?? "";
       if (isPage(name)) setPage(name);
-      else if (name === "compare") setPage(path.startsWith("/compare/dream/") ? "dream" : "images");
+      else if (name === "compare") setPage("images");
     },
   );
   const pages = usePages();
@@ -111,8 +111,7 @@ function Shell(props: { children: JSX.Element }) {
   createEffect(
     () => [location.pathname, me.isSuccess] as const,
     ([path, ready]) => {
-      const plugin = path.startsWith("/compare/dream/") ? "dream" : "compare";
-      if (ready && path.startsWith("/compare/") && !hasPlugin(me, plugin))
+      if (ready && path.startsWith("/compare/") && !hasPlugin(me, "compare"))
         navigate("/images", { replace: true });
     },
   );

@@ -30,7 +30,6 @@ const Router = createRouter({
     { path: "/sign-in", component: lazy(() => import("./features/auth/sign-in")) },
     { path: "/library/:section?", component: lazy(() => import("./features/library/library")) },
     { path: "/settings/:section?", component: lazy(() => import("./features/settings/settings")) },
-    { path: "/compare/dream/:id", component: lazy(() => import("./features/compare/dream")) },
     { path: "/compare/:id", component: lazy(() => import("./features/compare/compare")) },
     { path: ["/images/:id", "/videos/:id"], component: Viewer },
     { path: ["/create", "/create/:id"], component: none },
