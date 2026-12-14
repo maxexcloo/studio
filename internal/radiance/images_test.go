@@ -49,6 +49,9 @@ func TestOnlyRefusalsAndLostConnectionsAreTemporary(t *testing.T) {
 	if Temporary(&HTTPError{Status: 500, Code: "unsupported"}) {
 		t.Error("a 500 is temporary")
 	}
+	if Temporary(&HTTPError{Status: 503, Code: "load_failed"}) {
+		t.Error("a failed load is temporary")
+	}
 }
 
 func TestRetryAfterIsHonouredUpToACap(t *testing.T) {
