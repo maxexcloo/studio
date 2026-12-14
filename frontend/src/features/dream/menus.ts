@@ -13,6 +13,7 @@ export type DeckMenus = {
   /** Dream's questions and steering for the card, when it has any. */
   more?: MenuItem[];
   recreate: MenuItem[];
+  upscale: MenuItem[];
 };
 
 /** Dream's questions and steering for a card's result, which Details and the deck's More menu share. */
@@ -64,5 +65,6 @@ export function useDeckMenus() {
     edit: menus.edit(media),
     more: asks(card, media).map((a) => ({ label: a.label, onSelect: a.run })),
     recreate: menus.recreate(media),
+    upscale: menus.upscale(media),
   });
 }

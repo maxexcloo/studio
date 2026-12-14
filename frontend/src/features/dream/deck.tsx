@@ -198,6 +198,7 @@ export function Deck(props: {
           like={() => judge("like")}
           accept={() => judge("accept")}
           report={report}
+          details={props.details && (() => setDetails(true))}
         />
       </div>
       {props.children}
@@ -207,6 +208,9 @@ export function Deck(props: {
           like={() => judge("like")}
           dislike={() => judge("dislike")}
           undo={props.onUndo}
+          upscale={() =>
+            document.querySelector<HTMLElement>('[role="toolbar"] [data-menu="upscale"]')?.click()
+          }
           review={props.review}
           back={() => setBare(false)}
           chrome={() => setBare((b) => !b)}
