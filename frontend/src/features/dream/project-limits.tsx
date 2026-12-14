@@ -141,7 +141,7 @@ export function ProjectLimits(props: {
         )}
       </For>
       <NameChips
-        label="Favourite LoRAs"
+        label="Preferred LoRAs"
         value={props.favourites}
         items={loraItems(props.favourites, props.onFavourites)}
         onChange={props.onFavourites}

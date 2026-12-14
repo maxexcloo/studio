@@ -40,7 +40,7 @@ export function Files() {
       <Toolbar q={q()} onQ={setQ} noun="Files">
         <Button variant="secondary" onClick={() => setAdding(true)}>
           <Icon of={Plus} />
-          Add File…
+          New File
         </Button>
       </Toolbar>
       <Heading>Disks</Heading>
@@ -146,7 +146,7 @@ function AddFile(props: { onClose: () => void }) {
   const dir = () => Object.keys(FOLDERS).find((k) => FOLDERS[k] === folder())!;
   const valid = () => /^https?:\/\/\S+$/.test(url());
   return (
-    <Modal open onOpenChange={() => props.onClose()} title="Add File" size="md">
+    <Modal open onOpenChange={() => props.onClose()} title="New File" size="md">
       <form
         class="space-y-4 px-6 pb-5"
         onSubmit={(e) => {
