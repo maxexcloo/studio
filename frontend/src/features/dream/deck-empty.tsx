@@ -7,7 +7,7 @@ import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { ResetLimit } from "./allocation";
 import { KINDS } from "./deck-head";
-import { prefs, savePrefs, setStatusOpen } from "./state";
+import { prefs, savePrefs } from "./state";
 
 /** An empty deck says why, and offers the one thing that fills it. */
 export function DeckEmpty() {
@@ -16,18 +16,11 @@ export function DeckEmpty() {
   const me = useMe(),
     navigate = useNavigate();
   const pause = usePause();
-  const kind = () => count.data[prefs.kind];
   const quota = () => state.data[prefs.kind];
   const other = () => KINDS.find((k) => k.value !== prefs.kind)!;
   const otherReady = () => count.data[other().value].ready;
   const label = () => KINDS.find((k) => k.value === prefs.kind)!.label;
   const own = () => label().toLowerCase();
-  const caughtUp = () => (otherReady() ? `No More ${label()}` : "All Caught Up");
-  const progress = () => {
-    const { pending, failed } = kind();
-    if (failed) return pending ? `${pending} on the way, ${failed} failed.` : `${failed} failed.`;
-    return pending ? `${pending} on the way.` : "New cards arrive as Dream makes them.";
-  };
   const switchKind = (
     <Show when={otherReady()}>
       <Button variant="secondary" onClick={() => savePrefs({ kind: other().value })}>
@@ -80,21 +73,7 @@ export function DeckEmpty() {
         </Empty>
       </Match>
       <Match when>
-        <Empty
-          title={caughtUp()}
-          action={
-            <>
-              <Show when={kind().failed}>
-                <Button variant="secondary" onClick={() => setStatusOpen(true)}>
-                  Dream Status
-                </Button>
-              </Show>
-              {switchKind}
-            </>
-          }
-        >
-          {progress()}
-        </Empty>
+        <Empty title={`No More ${label()}`} />
       </Match>
     </Switch>
   );

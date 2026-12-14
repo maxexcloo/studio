@@ -242,7 +242,7 @@ test("Dream's Discards keep a discarded result @shared", async ({ page, request 
   });
   await open(page, "/dream");
   await page.getByRole("button", { name: "Dream Menu", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Discards…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Dream Discards…", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Discarded Images", exact: true });
   await expect(sheet.getByRole("button", { name: prompt, exact: true })).toBeVisible();
   await sheet.getByRole("button", { name: "Keep", exact: true }).click();

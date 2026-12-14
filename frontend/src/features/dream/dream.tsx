@@ -40,7 +40,7 @@ function DreamMenu() {
           onSelect: () => setSettingsOpen(true),
         },
         {
-          label: "Discards…",
+          label: "Dream Discards…",
           icon: <Icon of={ArchiveRestore} />,
           onSelect: () => setDiscardsOpen(true),
         },
@@ -50,7 +50,7 @@ function DreamMenu() {
           onSelect: () => setStatusOpen(true),
         },
         {
-          label: "Taste",
+          label: "Dream Taste",
           icon: <Icon of={Sparkles} />,
           onSelect: () => navigate("/library/taste"),
         },
