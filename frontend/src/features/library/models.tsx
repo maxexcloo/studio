@@ -19,7 +19,7 @@ import { Icon } from "../../ui/icon";
 import { SortMenu } from "../../ui/sort-menu";
 import { useBrowseItems } from "../browse/entries";
 import { useModelInComposer } from "./compose";
-import { Pending } from "./downloads";
+import { AddFile, Pending } from "./downloads";
 import { blank, openEditor } from "./editor";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { GuideDialog } from "./guide-dialog";
@@ -146,6 +146,7 @@ export function Models() {
   return (
     <>
       <Toolbar q={q()} onQ={setQ} noun="Models">
+        <AddFile folder="models" />
         <SortMenu
           groups={SORTS}
           value={sorting.by}

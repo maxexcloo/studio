@@ -1,28 +1,22 @@
-import { Plus } from "lucide";
 import { createSignal, For, Show, untrack } from "solid-js";
 import { toast } from "solid-sonner";
 
 import type { AgentFile } from "../../api/types.gen";
 import { bytes, dayLabel } from "../../lib/format";
 import { useFleet, useRenameFile, useVerifyFile } from "../../queries/fleet";
-import { useDeleteFile, useDownload, useFiles } from "../../queries/library";
+import { useDeleteFile, useFiles } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Group, RecordRow } from "../../ui/group";
-import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
-import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
-import { DownloadRow } from "./downloads";
+import { AddFile, DownloadRow, FOLDERS } from "./downloads";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { Toolbar } from "./parts";
-
-const FOLDERS: Record<string, string> = { loras: "LoRAs", models: "Models" };
 
 /** Files: what studio-agent keeps on Radiance's disks, its downloads and the space left. */
 export function Files() {
   const [q, setQ] = createSignal("");
-  const [adding, setAdding] = createSignal(false);
   const [deleting, setDeleting] = createSignal<AgentFile>();
   const files = useFiles();
   const remove = useDeleteFile();
@@ -39,10 +33,7 @@ export function Files() {
   return (
     <>
       <Toolbar q={q()} onQ={setQ} noun="Files">
-        <Button variant="secondary" onClick={() => setAdding(true)}>
-          <Icon of={Plus} />
-          New File
-        </Button>
+        <AddFile folder="loras" />
       </Toolbar>
       <Group title="Disks">
         <For each={files.data?.disks}>
@@ -127,56 +118,7 @@ export function Files() {
       <Show when={fleetEdit()} keyed>
         {(edit) => <FleetDialog edit={edit} onClose={() => setFleetEdit(undefined)} />}
       </Show>
-      <Show when={adding()}>
-        <AddFile onClose={() => setAdding(false)} />
-      </Show>
     </>
-  );
-}
-
-function AddFile(props: { onClose: () => void }) {
-  const download = useDownload();
-  const [url, setUrl] = createSignal("");
-  const [folder, setFolder] = createSignal("LoRAs");
-  const [name, setName] = createSignal("");
-  const dir = () => Object.keys(FOLDERS).find((k) => FOLDERS[k] === folder())!;
-  const valid = () => /^https?:\/\/\S+$/.test(url());
-  return (
-    <Modal open onOpenChange={() => props.onClose()} title="New File" size="md">
-      <form
-        class="space-y-4 px-6 pb-5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          download.mutate({ url: url(), directory: dir(), name: name() || undefined });
-          props.onClose();
-        }}
-      >
-        <TextField
-          label="Link"
-          placeholder="https://civitai.com/api/download/…"
-          value={url()}
-          onChange={setUrl}
-        />
-        <div class="space-y-1.5">
-          <p class="label">Folder</p>
-          <Select
-            label="Folder"
-            value={folder()}
-            options={["Models", "LoRAs"]}
-            onChange={setFolder}
-          />
-        </div>
-        <TextField label="Name" placeholder="From the link" value={name()} onChange={setName} />
-        <DialogFooter>
-          <Button variant="tertiary" onClick={() => props.onClose()}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={!valid()}>
-            Download
-          </Button>
-        </DialogFooter>
-      </form>
-    </Modal>
   );
 }
 

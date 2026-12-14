@@ -1,11 +1,19 @@
-import { For, Show } from "solid-js";
+import { Plus } from "lucide";
+import { createSignal, For, Show, untrack } from "solid-js";
 
 import type { AgentDownload } from "../../api/types.gen";
 import { bytes } from "../../lib/format";
 import { useDownload, useFiles, useStopDownload } from "../../queries/library";
+import { isAdmin, useDeployment, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Group } from "../../ui/group";
+import { Icon } from "../../ui/icon";
+import { DialogFooter, Modal } from "../../ui/modal";
 import { Progress } from "../../ui/progress";
+import { Select } from "../../ui/select";
+import { TextField } from "../../ui/text-field";
+
+export const FOLDERS: Record<string, string> = { loras: "LoRAs", models: "Models" };
 
 const STATE: Record<string, string> = { done: "Done", failed: "Failed", stopped: "Paused" };
 
@@ -81,5 +89,68 @@ export function DownloadRow(props: { download: AgentDownload }) {
         </Button>
       </Show>
     </div>
+  );
+}
+
+/** New File, which downloads a link onto Radiance's disks; for administrators where studio-agent runs. */
+export function AddFile(props: { folder: string }) {
+  const me = useMe();
+  const deployment = useDeployment();
+  const [adding, setAdding] = createSignal(false);
+  return (
+    <Show when={isAdmin(me) && deployment.data?.agent}>
+      <Button variant="secondary" onClick={() => setAdding(true)}>
+        <Icon of={Plus} />
+        New File
+      </Button>
+      <Show when={adding()}>
+        <AddFileDialog folder={props.folder} onClose={() => setAdding(false)} />
+      </Show>
+    </Show>
+  );
+}
+
+function AddFileDialog(props: { folder: string; onClose: () => void }) {
+  const download = useDownload();
+  const [url, setUrl] = createSignal("");
+  const [folder, setFolder] = createSignal(untrack(() => props.folder));
+  const [name, setName] = createSignal("");
+  const valid = () => /^https?:\/\/\S+$/.test(url());
+  return (
+    <Modal open onOpenChange={() => props.onClose()} title="New File" size="md">
+      <form
+        class="space-y-4 px-6 pb-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          download.mutate({ url: url(), directory: folder(), name: name() || undefined });
+          props.onClose();
+        }}
+      >
+        <TextField
+          label="Link"
+          placeholder="https://civitai.com/api/download/…"
+          value={url()}
+          onChange={setUrl}
+        />
+        <div class="space-y-1.5">
+          <p class="label">Folder</p>
+          <Select
+            label="Folder"
+            value={folder()}
+            options={Object.entries(FOLDERS).map(([value, label]) => ({ value, label }))}
+            onChange={setFolder}
+          />
+        </div>
+        <TextField label="Name" placeholder="From the link" value={name()} onChange={setName} />
+        <DialogFooter>
+          <Button variant="tertiary" onClick={() => props.onClose()}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={!valid()}>
+            Download
+          </Button>
+        </DialogFooter>
+      </form>
+    </Modal>
   );
 }
