@@ -100,8 +100,7 @@ func (s *service) training(ctx context.Context, account int64) ([]sample, error)
 	return samples, err
 }
 
-// samples reads the account's rated media as rated, with its preferences. What agents made over
-// MCP doesn't teach Taste.
+// samples reads the account's rated media as rated, with its preferences.
 func (s *service) samples(ctx context.Context, account int64) ([]sample, Preferences, error) {
 	var samples []sample
 	var p Preferences
@@ -109,7 +108,7 @@ func (s *service) samples(ctx context.Context, account int64) ([]sample, Prefere
 		rows, err := tx.QueryContext(ctx, `
 			WITH owned AS (SELECT id,prompt,title,model,verdict,created_at,kind,path,width,height,
 			    (SELECT json_group_array(name) FROM media_loras WHERE media_id=media.id) AS loras,caption,tags FROM media
-			    WHERE account_id=?1 AND deleted_at IS NULL AND origin<>'mcp'),
+			    WHERE account_id=?1 AND deleted_at IS NULL),
 			state AS (SELECT verdict_cursor FROM taste_resets WHERE account_id=?1)
 			SELECT m.id,m.prompt,m.title,m.model,coalesce(nullif(
 			       (SELECT created_at FROM media_verdicts WHERE media_id=m.id ORDER BY id DESC LIMIT 1),0),m.created_at),
