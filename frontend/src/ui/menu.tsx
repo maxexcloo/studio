@@ -40,73 +40,103 @@ const keepCoveredOpen = (e: PointerEvent) => {
   if (sub?.contains(document.elementFromPoint(e.clientX, e.clientY))) e.stopImmediatePropagation();
 };
 
+type Side = "left" | "right";
+/** About the narrowest a submenu opens, with its gutter. */
+const SUB_WIDTH = 224;
+
+/**
+ * The side a submenu opens on: the side its own menu opened to, so it never covers the menu before
+ * that, unless the other side has more room. Kobalte still flips it at the window's edge.
+ */
+const sideFor = (trigger: HTMLElement, parent: Side): Side => {
+  const r = trigger.getBoundingClientRect();
+  const room = { left: r.left, right: innerWidth - r.right };
+  const other = parent === "left" ? "right" : "left";
+  return room[parent] >= SUB_WIDTH || room[parent] >= room[other] ? parent : other;
+};
+
 /** The rows of a menu; Kobalte shares them between dropdown and context menus. */
-export function Items(props: { items: MenuItem[] }) {
+export function Items(props: { items: MenuItem[]; side?: Side }) {
   return (
     <For each={props.items}>
-      {(item, i) => (
-        <>
-          <Show when={(item.divider || item.section) && i() > 0}>
-            <DropdownMenu.Separator class="my-1 border-separator" />
-          </Show>
-          <Show when={item.section}>
-            <p class="px-2 pt-1 pb-0.5 text-xs text-muted">{item.section}</p>
-          </Show>
-          <Show
-            when={item.items}
-            fallback={
-              <DropdownMenu.Item
-                disabled={item.disabled}
-                closeOnSelect={!item.keepOpen}
-                // A checked option is one choice of its section.
-                role={item.checked === undefined ? "menuitem" : "menuitemradio"}
-                aria-checked={
-                  item.checked === undefined
-                    ? undefined
-                    : (String(item.checked) as "true" | "false")
-                }
-                onSelect={() => item.onSelect?.()}
-                // Kobalte picks a row on pointerup and closes the menu before a phone's click arrives.
-                onPointerUp={swallowClick}
-                class={[row, item.danger ? "menu-item--danger" : "menu-item--default"]}
-              >
-                {item.icon}
-                <span class="min-w-0 flex-1 truncate">{item.label}</span>
-                <Show when={item.hint}>
-                  <span class="text-xs text-muted">{item.hint}</span>
-                </Show>
-                <Show when={item.checked}>
-                  <Icon of={Check} class="ml-auto" />
-                </Show>
-              </DropdownMenu.Item>
-            }
-          >
-            {(sub) => (
-              // A phone has no room beside the menu, so the submenu may cover it rather than open off-screen.
-              <DropdownMenu.Sub gutter={4} overlap onOpenChange={(open) => open && item.onOpen?.()}>
-                <DropdownMenu.SubTrigger
-                  ref={(el: HTMLElement) =>
-                    el.addEventListener("pointerleave", keepCoveredOpen, { capture: true })
-                  }
+      {(item, i) => {
+        const [side, setSide] = createSignal<Side>("right");
+        let trigger: HTMLElement | undefined;
+        return (
+          <>
+            <Show when={(item.divider || item.section) && i() > 0}>
+              <DropdownMenu.Separator class="my-1 border-separator" />
+            </Show>
+            <Show when={item.section}>
+              <p class="px-2 pt-1 pb-0.5 text-xs text-muted">{item.section}</p>
+            </Show>
+            <Show
+              when={item.items}
+              fallback={
+                <DropdownMenu.Item
                   disabled={item.disabled}
-                  class={[row, "menu-item--default"]}
+                  closeOnSelect={!item.keepOpen}
+                  // A checked option is one choice of its section.
+                  role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+                  aria-checked={
+                    item.checked === undefined
+                      ? undefined
+                      : (String(item.checked) as "true" | "false")
+                  }
+                  onSelect={() => item.onSelect?.()}
+                  // Kobalte picks a row on pointerup and closes the menu before a phone's click arrives.
+                  onPointerUp={swallowClick}
+                  class={[row, item.danger ? "menu-item--danger" : "menu-item--default"]}
                 >
                   {item.icon}
                   <span class="min-w-0 flex-1 truncate">{item.label}</span>
-                  <Icon of={ChevronRight} class="ml-auto text-muted" />
-                </DropdownMenu.SubTrigger>
-                <DropdownMenu.Portal>
-                  <DropdownMenu.SubContent class="dropdown__popover popover z-[calc(var(--layer-popover)+1)] max-h-[60vh] min-w-52 overflow-y-auto">
-                    <div class="menu p-1">
-                      <Items items={sub()} />
-                    </div>
-                  </DropdownMenu.SubContent>
-                </DropdownMenu.Portal>
-              </DropdownMenu.Sub>
-            )}
-          </Show>
-        </>
-      )}
+                  <Show when={item.hint}>
+                    <span class="text-xs text-muted">{item.hint}</span>
+                  </Show>
+                  <Show when={item.checked}>
+                    <Icon of={Check} class="ml-auto" />
+                  </Show>
+                </DropdownMenu.Item>
+              }
+            >
+              {(sub) => (
+                // A phone has no room beside the menu, so the submenu may cover it rather than open off-screen.
+                <DropdownMenu.Sub
+                  gutter={4}
+                  overlap
+                  // Kobalte's submenus take a placement, though its types leave it out.
+                  {...({ placement: side() === "left" ? "left-start" : "right-start" } as object)}
+                  onOpenChange={(open) => {
+                    if (!open) return;
+                    if (trigger) setSide(sideFor(trigger, props.side ?? "right"));
+                    item.onOpen?.();
+                  }}
+                >
+                  <DropdownMenu.SubTrigger
+                    ref={(el: HTMLElement) => {
+                      trigger = el;
+                      el.addEventListener("pointerleave", keepCoveredOpen, { capture: true });
+                    }}
+                    disabled={item.disabled}
+                    class={[row, "menu-item--default"]}
+                  >
+                    {item.icon}
+                    <span class="min-w-0 flex-1 truncate">{item.label}</span>
+                    <Icon of={ChevronRight} class="ml-auto text-muted" />
+                  </DropdownMenu.SubTrigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.SubContent class="dropdown__popover popover z-[calc(var(--layer-popover)+1)] max-h-[60vh] min-w-52 overflow-y-auto">
+                      <div class="menu p-1">
+                        <Items items={sub()} side={side()} />
+                      </div>
+                    </DropdownMenu.SubContent>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Sub>
+              )}
+            </Show>
+          </>
+        );
+      }}
     </For>
   );
 }
