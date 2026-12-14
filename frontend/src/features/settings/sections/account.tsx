@@ -19,7 +19,6 @@ import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
 import { LEVELS, useEnhance } from "../../composer/enhance";
 import { Row } from "../form";
-import { DefaultsGroup } from "./work-overrides";
 
 /** Account: what Studio offers this person, and who is signed in. */
 export default function Account() {
@@ -44,6 +43,7 @@ export default function Account() {
           <Row
             label="Enhance Prompts"
             hint="Rewrite prompts with the model's guide before they run, unless the composer picks otherwise."
+            stack
           >
             <Select
               class="w-44"
@@ -64,7 +64,6 @@ export default function Account() {
           onChange={(on) => uncensored.mutate(on)}
         />
       </Group>
-      <DefaultsGroup value={preferences.data ?? {}} onChange={(patch) => save.mutate(patch)} />
       <Group title="Sign-In">
         <Row label="Name">
           <span class="text-sm text-muted">{me.data?.name}</span>

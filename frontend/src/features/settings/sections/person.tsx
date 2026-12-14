@@ -7,7 +7,7 @@ import { Group } from "../../../ui/group";
 import { Modal } from "../../../ui/modal";
 import { SwitchRow } from "../../../ui/switch";
 import { TastePreferences } from "../../taste/preferences";
-import { DefaultsGroup } from "./work-overrides";
+import { DefaultsGroup } from "./default-rows";
 
 /** What an administrator sets for one person, with the components of their own Settings; each change saves at once. */
 export function PersonSettings(props: { account: StoreAdminAccount; onClose: () => void }) {
@@ -33,7 +33,11 @@ export function PersonSettings(props: { account: StoreAdminAccount; onClose: () 
         </Show>
         <Show when={work.data}>
           {(value) => (
-            <DefaultsGroup value={value()} onChange={(patch) => saveWork.mutate(patch)} />
+            <DefaultsGroup
+              title="Defaults"
+              value={value()}
+              onChange={(patch) => saveWork.mutate(patch)}
+            />
           )}
         </Show>
         <Show when={taste.data}>
