@@ -1,7 +1,7 @@
 import type { StoreMedia } from "../../api/types.gen";
 import { dayLabel } from "../../lib/format";
 
-const GAP = 2;
+const GAP = 6;
 /** Day heading heights: [phone, desktop]. */
 export const HEADING = [28, 40] as const;
 /** The height of a tile's Differences line. */
