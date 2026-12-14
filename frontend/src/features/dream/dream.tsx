@@ -145,7 +145,7 @@ export default function Dream() {
         class={[
           "min-h-0 flex-1",
           "flex flex-col",
-          view() !== "deck" && "overflow-y-auto overscroll-y-contain",
+          view() !== "deck" && view() !== "comparisons" && "overflow-y-auto overscroll-y-contain",
         ]}
       >
         <Loading fallback={<LoadingState label="Loading Dream" />}>

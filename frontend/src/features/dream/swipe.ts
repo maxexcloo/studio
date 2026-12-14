@@ -89,9 +89,9 @@ export function swipe(
     settle,
     /**
      * Sends the top card off the way it was judged, from wherever a drag left it, and lets the
-     * next card take its place; resolves once it has gone.
+     * next card take its place; resolves once it has gone. A picked winner leaves unstamped.
      */
-    fly(to: Fling): Promise<void> {
+    fly(to: Fling, stamp = true): Promise<void> {
       const from = parts ?? h.parts();
       const card = from?.card;
       const start = `translate3d(${x}px, ${y}px, 0) rotate(${x / 24}deg)`;
@@ -99,7 +99,7 @@ export function swipe(
       parts = from;
       settle();
       if (!card || reducedMotion.matches) return Promise.resolve();
-      const s = stampsOf(card)[to];
+      const s = stamp && stampsOf(card)[to];
       if (s) s.style.opacity = "1";
       const up = to === "up";
       const ex = up ? fx : (to === "right" ? 1 : -1) * innerWidth;
