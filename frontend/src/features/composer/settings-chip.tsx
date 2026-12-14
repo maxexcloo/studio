@@ -12,23 +12,41 @@ import { TextField } from "../../ui/text-field";
 import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
 import { lengths } from "./profile";
+import { Tile } from "./size-chip";
 import { useCount, useCurrent, useLength } from "./submit";
 
 const randomSeed = () => String(Math.floor(Math.random() * 4e9));
 
-/** Count for local image models; cloud models make one at a time. */
+/** Count for local image models, one to eight in a tap or any number by the stepper; cloud models make one at a time. */
 export function CountChip() {
   const count = useCount();
   return (
     <Chip label="Count" text={`${count()} Image${count() > 1 ? "s" : ""}`} class="w-80">
-      {() => (
-        <Stepper
-          label="Count"
-          value={count()}
-          min={1}
-          max={MAX_IMAGE_COUNT}
-          onChange={(count) => updateDraft({ count })}
-        />
+      {(close) => (
+        <div class="space-y-3">
+          <div role="radiogroup" aria-label="Images" class="grid grid-cols-4 gap-1.5">
+            <For each={[1, 2, 3, 4, 5, 6, 7, 8]}>
+              {(n) => (
+                <Tile
+                  on={count() === n}
+                  onClick={() => {
+                    updateDraft({ count: n });
+                    close();
+                  }}
+                >
+                  {n}
+                </Tile>
+              )}
+            </For>
+          </div>
+          <Stepper
+            label="Custom"
+            value={count()}
+            min={1}
+            max={MAX_IMAGE_COUNT}
+            onChange={(count) => updateDraft({ count })}
+          />
+        </div>
       )}
     </Chip>
   );

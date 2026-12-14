@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
@@ -17,12 +17,13 @@ export function Grid(props: {
 }) {
   const list = useMediaList(() => props.filter);
   const items = createMemo(() => (list.data?.pages ?? []).flatMap((p) => p.items ?? []));
-  let more!: HTMLDivElement;
+  // A signal, as a cached list can have a next page before the sentinel mounts.
+  const [more, setMore] = createSignal<HTMLDivElement | null>(null, { ownedWrite: true });
   // The next page loads as the end of the list nears the scroll view.
   createEffect(
-    () => [more, list.hasNextPage] as const,
+    () => [more(), list.hasNextPage] as const,
     ([el, has]) => {
-      if (!has) return;
+      if (!el || !has) return;
       const watch = new IntersectionObserver(
         ([e]) => e.isIntersecting && !list.isFetchingNextPage && void list.fetchNextPage(),
         { rootMargin: "200px" },
@@ -65,7 +66,7 @@ export function Grid(props: {
           );
         }}
       </For>
-      <div ref={more} class="col-span-full h-px" />
+      <div ref={(el) => setMore(el)} class="col-span-full h-px" />
     </div>
   );
 }
