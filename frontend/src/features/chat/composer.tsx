@@ -26,7 +26,10 @@ import { useChatModel } from "./model";
 export type Failure = { message: string; retry: () => void };
 const touch = matchMedia("(pointer: coarse)");
 
-/** The message box: grows in place above the keyboard; Send becomes Stop while the model replies. */
+/**
+ * The message box: grows in place above the keyboard. While the model replies, Stop joins Send,
+ * whose messages wait for the reply to end, and Alt+Enter steers the reply instead.
+ */
 export function Composer(props: {
   id: string;
   conversation?: ChatConversation;
@@ -72,10 +75,10 @@ export function Composer(props: {
     if (props.conversation) rename.mutate({ ...props.conversation, model: id });
   };
 
-  const send = async () => {
+  const send = async (steer = false) => {
     const content = text().trim(),
       items = attachments();
-    if ((!content && !items.length) || !model() || uploading() || replying()) return;
+    if ((!content && !items.length) || !model() || uploading()) return;
     const body =
       content +
       items
@@ -101,17 +104,19 @@ export function Composer(props: {
         id = c.id;
         navigate(`/chat/${id}`, { replace: true, scroll: false });
       }
-      await sendMessage(id, {
+      const message = {
         content: body,
         images: items.flatMap((a) => (a.id ? [a.id] : [])),
         model: model(),
-      });
+        steer: steer || undefined,
+      };
+      await sendMessage(id, message);
     } catch (e) {
       // A failed send puts the text and attachments back.
       setText(content);
       setAttachments(items);
       saveDraft(id, content);
-      props.onFailure({ message: (e as Error).message, retry: () => void send() });
+      props.onFailure({ message: (e as Error).message, retry: () => void send(steer) });
     }
   };
   const keyDown = (e: KeyboardEvent) => {
@@ -123,7 +128,7 @@ export function Composer(props: {
       mention() === undefined
     ) {
       e.preventDefault();
-      void send();
+      void send(e.altKey && replying());
     }
   };
 
@@ -214,21 +219,9 @@ export function Composer(props: {
             />
           </Loading>
           <span class="flex-1" />
-          <Show
-            when={replying()}
-            fallback={
-              <Button
-                type="submit"
-                label="Send"
-                class="rounded-full!"
-                disabled={(!text().trim() && !attachments().length) || !model() || uploading()}
-                onPointerDown={(e: PointerEvent) => e.preventDefault()}
-              >
-                <Icon of={ArrowUp} />
-              </Button>
-            }
-          >
+          <Show when={replying()}>
             <Button
+              variant="secondary"
               label="Stop"
               class="rounded-full!"
               onClick={() => props.conversation && stop.mutate(props.conversation.id)}
@@ -236,6 +229,15 @@ export function Composer(props: {
               <Icon of={Square} class="fill-current" />
             </Button>
           </Show>
+          <Button
+            type="submit"
+            label="Send"
+            class="rounded-full!"
+            disabled={(!text().trim() && !attachments().length) || !model() || uploading()}
+            onPointerDown={(e: PointerEvent) => e.preventDefault()}
+          >
+            <Icon of={ArrowUp} />
+          </Button>
         </div>
       </div>
     </form>

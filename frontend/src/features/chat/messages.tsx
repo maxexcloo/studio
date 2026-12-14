@@ -10,7 +10,7 @@ import {
 } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
-import { Mine, Reply, Thinking } from "./bubbles";
+import { Mine, Queued, Reply, Thinking } from "./bubbles";
 import { deletingMessage, setDeletingMessage } from "./current";
 import { Markdown } from "./markdown";
 import { useChatModel } from "./model";
@@ -23,7 +23,9 @@ export function Messages(props: { id: string }) {
   const remove = useDeleteMessage();
   const drafts = useDrafts();
   const draft = () => (drafts.isSuccess ? drafts.data[props.id] : undefined);
-  const messages = () => chat.data.messages ?? [];
+  const messages = createMemo(() => (chat.data.messages ?? []).filter((m) => !m.queue));
+  // Messages sent mid-reply wait below it, in order.
+  const queued = createMemo(() => (chat.data.messages ?? []).filter((m) => m.queue));
   const running = () => chat.data.conversation.status === "running";
   const lastTurn = () => messages().at(-1)?.turn;
   // Tool messages show inside the call that asked for them, by the asking message and call ID,
@@ -106,6 +108,13 @@ export function Messages(props: { id: string }) {
       <Show when={running() && !draft()}>
         <p class="animate-pulse text-sm text-muted">Replying…</p>
       </Show>
+      <For each={queued()}>
+        {(m) => (
+          <div data-message={m.id}>
+            <Queued id={props.id} message={m} />
+          </div>
+        )}
+      </For>
       <Show when={chat.data.conversation.status === "failed" && chat.data.conversation.error}>
         <div role="alert" class="flex items-center gap-2 text-sm">
           <span class="min-w-0 flex-1 text-danger">{chat.data.conversation.error}</span>

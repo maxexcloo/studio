@@ -252,3 +252,25 @@ test("Selecting chats deletes them together @shared", async ({ page, request }) 
   await expect(row(kept.title)).toBeVisible();
   await expect(page.getByRole("toolbar", { name: "Selection" })).toHaveCount(0);
 });
+
+test("Messages sent during a reply wait for it, and Stop leaves them to run next", async ({
+  page,
+  request,
+}) => {
+  const { title } = await createChat(request, "Queue");
+  await openChat(page, title);
+  const messages = log(page);
+  await say(page, "fixture:hold Working");
+  await expect(messages.getByText("Working", { exact: true })).toBeVisible();
+  await say(page, "fixture:reply Queued answer.");
+  await say(page, "fixture:reply Dropped answer.");
+  const remove = messages.getByRole("button", { name: "Remove", exact: true });
+  await expect(remove).toHaveCount(2);
+  await expect(messages.getByRole("button", { name: "Steer", exact: true })).toHaveCount(2);
+  await remove.last().click();
+  await expect(remove).toHaveCount(1);
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(messages.getByText("Queued answer.", { exact: true })).toBeVisible();
+  await expect(remove).toHaveCount(0);
+  await expect(messages.getByText("Dropped answer.")).toHaveCount(0);
+});

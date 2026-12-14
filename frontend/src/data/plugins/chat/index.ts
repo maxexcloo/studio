@@ -73,9 +73,16 @@ export default {
     "chat.message": ({ conversationId, message }, client) => {
       // The saved message replaces the text streamed for it.
       if (message.role === "assistant") setDraft(client, conversationId);
+      // A queued message comes again when it is sent into the running turn.
       client.setQueryData<Thread>(chatKeys.conversation(conversationId), (thread) => {
-        if (!thread || thread.messages?.some((each) => each.id === message.id)) return thread;
-        return { ...thread, messages: [...(thread.messages ?? []), message] };
+        if (!thread) return thread;
+        const messages = thread.messages ?? [];
+        return {
+          ...thread,
+          messages: messages.some((each) => each.id === message.id)
+            ? messages.map((each) => (each.id === message.id ? message : each))
+            : [...messages, message],
+        };
       });
     },
     "chat.messages.deleted": ({ conversationId, ids }, client) =>
