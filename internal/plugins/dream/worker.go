@@ -32,6 +32,10 @@ var (
 	errPeopleBusy = errors.New("people's work waits or runs")
 )
 
+// unconfirmed are Radiance models the Radiance lead hasn't confirmed for Dream, which stay out of
+// its mix.
+var unconfirmed = []string{"minimax-h3-image-i8"}
+
 func (s *service) worker(ctx context.Context) {
 	s.run(ctx, s.startup, s.step)
 }
@@ -470,7 +474,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 				}
 			}
 		}
-		return slices.DeleteFunc(selected, func(name string) bool { return !offered[name] }), nil
+		return slices.DeleteFunc(selected, func(name string) bool { return !offered[name] || slices.Contains(unconfirmed, name) }), nil
 	}
 	var kind string
 	var selected []string
