@@ -45,7 +45,9 @@ export function Details(props: { item: StoreMedia }) {
   const models = useModels(),
     cloud = useCloudModels();
   const p = () => props.item.settings;
-  const [more, setMore] = createSignal(false);
+  // The item whose whole caption shows.
+  const [more, setMore] = createSignal<number>();
+  const expanded = () => more() === props.item.id;
   const peopleList = useLibraryItems(() => "people");
   const versions = useVersions(() => props.item.id);
   const searchTag = (tag: string) => {
@@ -86,11 +88,15 @@ export function Details(props: { item: StoreMedia }) {
             <p class="mt-1 text-sm whitespace-pre-line text-muted">{props.item.notes}</p>
           </Show>
           <Show when={props.item.caption}>
-            <p class={["mt-2 text-sm text-muted", { "line-clamp-5": !more() }]}>
+            <p class={["mt-2 text-sm text-muted", { "line-clamp-5": !expanded() }]}>
               {props.item.caption}
             </p>
-            <Show when={props.item.caption.length > 240 && !more()}>
-              <button type="button" class="text-sm underline" onClick={() => setMore(true)}>
+            <Show when={props.item.caption.length > 240 && !expanded()}>
+              <button
+                type="button"
+                class="text-sm underline"
+                onClick={() => setMore(props.item.id)}
+              >
                 More
               </button>
             </Show>

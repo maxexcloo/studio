@@ -48,9 +48,9 @@ function depths(versions: StoreMedia[]) {
 
 /**
  * The thumbnail strip centred on the current item, over the viewer's results, the item's run or
- * its versions (the choice is remembered), in one row that scrolls sideways within itself. Versions
- * list newest first, with runs still being made ahead of them and branches indented. Thumbnails load
- * lazily.
+ * its versions (the choice is remembered beside it, in the same tray), in one row that scrolls
+ * sideways within itself. Versions list newest first, with runs still being made ahead of them and
+ * branches indented. Thumbnails load lazily.
  */
 export function Strip(props: {
   list: StoreMedia[];
@@ -107,17 +107,23 @@ export function Strip(props: {
     },
   );
   return (
-    <div class="pointer-events-auto flex w-full max-w-3xl flex-col items-center gap-2">
+    <div
+      class={[
+        "pointer-events-auto flex max-w-3xl flex-wrap items-center gap-1 nest-bar border border-white/10 bg-chrome",
+        { "w-full": source() !== "compare" },
+      ]}
+    >
       <Show when={available().length > 1}>
         {/* A click leaves focus on the radio, which would take the arrow keys from paging. */}
         <div
+          class="shrink-0"
           onPointerUp={() =>
             requestAnimationFrame(() => (document.activeElement as HTMLElement)?.blur())
           }
         >
           <Segmented<Source>
             label="Show"
-            class="bg-chrome [&_.tabs\_\_indicator]:bg-white/15 [&_.tabs\_\_list]:bg-transparent [&_.tabs\_\_tab]:text-white/60 [&_.tabs\_\_tab[data-selected=true]]:text-white"
+            class="[&_.tabs\_\_indicator]:bg-white/20 [&_.tabs\_\_list]:bg-white/10 [&_.tabs\_\_tab]:text-white/60 [&_.tabs\_\_tab[data-selected=true]]:text-white"
             value={source()!}
             onChange={(s) => saveStrip({ source: s })}
             options={available().map((value) => ({
@@ -130,7 +136,7 @@ export function Strip(props: {
       <div
         ref={el}
         class={[
-          "fade-x flex w-full gap-1 overflow-x-auto overscroll-x-contain px-3 py-0.5 [scrollbar-width:none]",
+          "fade-x flex min-w-48 flex-1 gap-1 overflow-x-auto overscroll-x-contain px-1 py-0.5 [scrollbar-width:none]",
           { hidden: source() === "compare" },
         ]}
       >

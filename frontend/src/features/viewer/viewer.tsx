@@ -3,7 +3,6 @@ import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { useBack } from "../../lib/back";
 import { viewerGestures } from "../../lib/gestures";
 import { persisted } from "../../lib/persisted";
 import { RATING_KEYS, useShortcuts } from "../../lib/shortcuts";
@@ -35,7 +34,7 @@ import {
 import { comparing } from "./strip";
 import { togglePlay } from "./video";
 
-const [layout, saveLayout] = persisted("viewer", { panel: false });
+const [layout, saveLayout] = persisted("viewer", { panel: false, strip: false });
 
 /** The full-bleed PhotoSwipe viewer over the gallery, one route per item. */
 export default function Viewer() {
@@ -54,12 +53,12 @@ export default function Viewer() {
   const [list, setList] = createSignal<StoreMedia[]>([], { ownedWrite: true });
   // The bars come in as the media starts zooming from its tile, not over the grid before it.
   const [ui, setUi] = createSignal(false);
-  const [strip, setStrip] = createSignal(false);
   const [sheet, setSheet] = createSignal(false);
   const [prompting, setPrompting] = createSignal(false);
   const [last, setLast] = createSignal(false);
   const [video, setVideo] = createSignal<HTMLVideoElement>();
-  const [following, setFollowing] = createSignal<StoreJob>();
+  // Run Again's job and the item it was started on: its progress shows only over that item.
+  const [following, setFollowing] = createSignal<{ job: StoreJob; on: number }>();
   const id = () => Number(params.id);
   const position = usePosition(kind, paged, id, () => source.hasNextPage, !!scope);
   const item = useLiveItem(id, list);
@@ -68,11 +67,12 @@ export default function Viewer() {
   const offered = () => !!item()?.comparisonId;
   const job = () => {
     const f = following();
-    return f && (ready(jobs)?.find((j) => j.id === f.id) ?? f);
+    return f?.on === id() ? (ready(jobs)?.find((j) => j.id === f.job.id) ?? f.job) : undefined;
   };
-  useBack(strip, () => setStrip(false));
+  const follow = (job: StoreJob, on = untrack(id)) => setFollowing({ job, on });
+  const toggleStrip = () => saveLayout({ strip: !layout.strip });
   const actions = useItemActions({
-    onJob: (j) => setFollowing(j),
+    onJob: (j) => follow(j, j.parentId),
     frameAt: () => video()?.currentTime ?? 0,
   });
   let pswp: PhotoSwipe | undefined,
@@ -120,7 +120,12 @@ export default function Viewer() {
     items = pages.some((m) => m.id === start.id) ? pages : [start];
     setList(items);
     const viewer = new PhotoSwipe(
-      viewerOptions(items.map(slide), items.indexOf(start), () => (layout.panel ? PANEL : 0)),
+      viewerOptions(
+        items.map(slide),
+        items.indexOf(start),
+        () => (layout.panel ? PANEL : 0),
+        () => layout.strip,
+      ),
     );
     pswp = viewer;
     slideContent(viewer, () => items, setVideo);
@@ -157,12 +162,11 @@ export default function Viewer() {
         if (viewer.currSlide?.isZoomable()) viewer.currSlide.toggleZoom({ x, y });
       },
       onSwipe: (up) => {
-        if (!up) return void setStrip(false);
+        if (!up) return;
         setUi(true);
-        if (strip() || desktop()) showDetails();
-        else setStrip(true);
+        showDetails();
       },
-      onVerticalDrag: () => strip(),
+      onVerticalDrag: () => false,
     });
     viewer.on("openingAnimationStart", () => setUi(true));
     viewer.init();
@@ -193,10 +197,13 @@ export default function Viewer() {
     const next = pswp?.element?.querySelector<HTMLElement>(".pswp__button--arrow--next");
     if (next) next.style.right = on ? `${PANEL}px` : "";
   };
-  createEffect(wide, (on) => {
-    pswp?.updateSize(true);
-    placeArrow(on);
-  });
+  createEffect(
+    () => [wide(), layout.strip] as const,
+    ([on]) => {
+      pswp?.updateSize(true);
+      placeArrow(on);
+    },
+  );
   onDeleted(item, () => pswp && stepAway(pswp, items.length));
   // Marked viewed after 800 ms on an item.
   createEffect(item, (m) => {
@@ -204,12 +211,12 @@ export default function Viewer() {
     const t = setTimeout(() => void marks.mutate({ id: m.id, marks: { viewed: true } }), 800);
     return () => clearTimeout(t);
   });
-  // Run Again follows in place: progress over the media, then its result.
+  // Run Again follows in place: progress over its item, then its result if that item still shows.
   createEffect(lastCreated, (m) => {
     const f = untrack(following);
-    if (!m || !f || m.parentId !== f.parentId) return;
+    if (!m || !f || m.parentId !== f.job.parentId) return;
     setFollowing();
-    goTo(m);
+    if (f.on === untrack(id)) goTo(m);
   });
 
   useShortcuts("Viewer", [
@@ -239,6 +246,7 @@ export default function Viewer() {
     { keys: "/", label: "Edit Prompt", run: () => item()?.prompt && setPrompting(true) },
     { keys: "k or  ", label: "Play or Pause", run: () => togglePlay(video()) },
     { keys: "c", label: "Media Alone", run: () => setUi(!ui()) },
+    { keys: "t", label: "Thumbnails", run: toggleStrip },
     { keys: RATING_KEYS.details, label: "Details", run: showDetails },
     { keys: "Delete", label: "Delete", run: () => item() && actions.remove(item()!) },
     ...zoom,
@@ -250,11 +258,9 @@ export default function Viewer() {
           ? setPrompting(false)
           : sheet()
             ? setSheet(false)
-            : strip()
-              ? setStrip(false)
-              : wide()
-                ? saveLayout({ panel: false })
-                : pswp?.close(),
+            : wide()
+              ? saveLayout({ panel: false })
+              : pswp?.close(),
     },
   ]);
 
@@ -272,11 +278,12 @@ export default function Viewer() {
             video={video()}
             ui={ui()}
             wide={wide()}
-            strip={strip()}
+            strip={layout.strip}
+            onStrip={toggleStrip}
             zoom={zoom}
             onClose={() => pswp?.close()}
             onPick={goTo}
-            onRun={setFollowing}
+            onRun={(j) => follow(j)}
             onStar={() => star(it())}
             onDetails={showDetails}
             prompting={prompting()}

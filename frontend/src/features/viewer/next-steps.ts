@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/solid-query";
-import { createEffect, createSignal } from "solid-js";
+import { createSignal } from "solid-js";
 
 import { api } from "../../api/client";
 import type { ChatNextStep, StoreMedia } from "../../api/types.gen";
@@ -27,11 +27,9 @@ export function useNextSteps(
   actions: () => Pick<ReturnType<typeof useItemActions>, "change" | "motion">,
 ) {
   const me = useMe();
-  const [wanted, setWanted] = createSignal<ReadonlySet<Mode>>(new Set());
-  createEffect(
-    () => item().id,
-    () => void setWanted(new Set<Mode>()),
-  );
+  // Each item's wanted menus, as `<id>:<mode>`.
+  const [wanted, setWanted] = createSignal<ReadonlySet<string>>(new Set());
+  const asked = (mode: Mode) => wanted().has(`${item().id}:${mode}`);
   const query = (mode: Mode) =>
     useQuery(() => {
       const m = item(),
@@ -39,8 +37,7 @@ export function useNextSteps(
         key = chatKeys.nextSteps(m.id, narrowed);
       return {
         queryKey: key,
-        enabled:
-          wanted().has(mode) && hasPlugin(me, "chat") && (mode !== "motion" || m.kind === "image"),
+        enabled: asked(mode) && hasPlugin(me, "chat") && (mode !== "motion" || m.kind === "image"),
         queryFn: async ({ signal }: { signal: AbortSignal }) => {
           const answer = await api.request("GET /api/plugins/chat/next-steps/{id}", {
             params: { id: String(m.id) },
@@ -58,7 +55,7 @@ export function useNextSteps(
     });
   const queries = { edit: query("edit"), recreate: query("recreate"), motion: query("motion") };
   const want = (mode: Mode) => {
-    if (!wanted().has(mode)) setWanted(new Set([...wanted(), mode]));
+    if (!asked(mode)) setWanted(new Set([...wanted(), `${item().id}:${mode}`]));
   };
   const items = (mode: Mode, m: StoreMedia): MenuItem[] => {
     const data = queries[mode].data as NextSteps | undefined;
