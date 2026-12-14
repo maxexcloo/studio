@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: 0 0,3,6,9,12,21 * * *
+    - cron: 17 0,3,6,9,12,21 * * * # off the hour: GitHub drops on-the-hour schedules under load
   workflow_dispatch:
 
 permissions:
