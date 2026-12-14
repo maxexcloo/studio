@@ -6,7 +6,7 @@ import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { useBack } from "../../lib/back";
 import { viewerGestures } from "../../lib/gestures";
 import { persisted } from "../../lib/persisted";
-import { useShortcuts } from "../../lib/shortcuts";
+import { RATING_KEYS, useShortcuts } from "../../lib/shortcuts";
 import { burst } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { useQueueJobs } from "../../queries/jobs";
@@ -219,11 +219,11 @@ export default function Viewer() {
 
   useShortcuts("Viewer", [
     ...sideShortcuts(together, offered, (by) => (by < 0 ? pswp?.prev() : pswp?.next())),
-    { keys: "f", label: "Like", run: () => item() && star(item()!) },
-    { keys: "d", label: "Dislike", run: () => item() && actions.hide(item()!) },
+    { keys: RATING_KEYS.like, label: "Like", run: () => item() && star(item()!) },
+    { keys: RATING_KEYS.dislike, label: "Dislike", run: () => item() && actions.hide(item()!) },
     { keys: "e", label: "Edit", run: () => openMenu("edit") },
     {
-      keys: "u",
+      keys: RATING_KEYS.upscale,
       label: "Upscale or Show Upscale",
       run: () =>
         item()?.upscaleId
@@ -244,7 +244,7 @@ export default function Viewer() {
     { keys: "/", label: "Edit Prompt", run: () => item()?.prompt && setPrompting(true) },
     { keys: "k or  ", label: "Play or Pause", run: () => togglePlay(video()) },
     { keys: "c", label: "Media Alone", run: () => setUi(!ui()) },
-    { keys: "ArrowUp", label: "Details", run: showDetails },
+    { keys: RATING_KEYS.details, label: "Details", run: showDetails },
     { keys: "Delete", label: "Move to Trash", run: () => item() && actions.remove(item()!) },
     ...zoom,
     {

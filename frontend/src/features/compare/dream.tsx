@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronDown } from "lucide";
 import { createEffect, createMemo, createSignal, Errored, Loading, Show } from "solid-js";
 
 import type { DreamCard, DreamFeedbackInput } from "../../api/types.gen";
-import { useShortcuts } from "../../lib/shortcuts";
+import { RATING_KEYS, useShortcuts } from "../../lib/shortcuts";
 import { undoable } from "../../lib/undo";
 import { desktop } from "../../lib/viewport";
 import { dreamComparison, useJudge, useWaitingComparisons } from "../../queries/compare";
@@ -111,7 +111,7 @@ function Judging(props: {
       },
     })),
     {
-      keys: "t",
+      keys: RATING_KEYS.clear,
       label: "Tie",
       run: () => props.send({ action: "tie" }, "Tie"),
     },

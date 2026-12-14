@@ -1,4 +1,4 @@
-import { useShortcuts } from "../../lib/shortcuts";
+import { RATING_KEYS, useShortcuts } from "../../lib/shortcuts";
 import { cachedMedia, useRating } from "../../queries/media";
 import { useBulkRun } from "./bulk-run";
 import { confirmDelete } from "./dialogs";
@@ -22,7 +22,7 @@ export function GalleryKeys(props: { kind: Kind; search: () => HTMLInputElement 
       run: () => void selectAll(props.kind),
     },
     {
-      keys: "f",
+      keys: RATING_KEYS.like,
       label: "Like the Focused Item",
       run: () => {
         const m = focused();
@@ -30,7 +30,7 @@ export function GalleryKeys(props: { kind: Kind; search: () => HTMLInputElement 
       },
     },
     {
-      keys: "d",
+      keys: RATING_KEYS.dislike,
       label: "Dislike the Focused Item",
       run: () => {
         const m = focused();

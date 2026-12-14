@@ -3,6 +3,16 @@ import { createSignal, onCleanup } from "solid-js";
 type Shortcut = { keys: string; label: string; run: (e: KeyboardEvent) => void };
 export type Scope = { name: string; list: Shortcut[] };
 
+/** The rating keys the viewer, gallery, decks and comparisons share. */
+export const RATING_KEYS = {
+  clear: "0",
+  details: "ArrowUp",
+  dislike: "d",
+  like: "f",
+  undo: "z",
+  upscale: "u",
+} as const;
+
 const [scopes, setScopes] = createSignal<Scope[]>([], { ownedWrite: true });
 /** Every mounted surface's shortcuts, Studio's own first. */
 export const registeredShortcuts = () => scopes();
