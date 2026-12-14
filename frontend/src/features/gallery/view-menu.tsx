@@ -1,4 +1,3 @@
-import { ChevronDown } from "lucide";
 import { Show } from "solid-js";
 
 import { usePageCounts } from "../../queries/media";
@@ -12,7 +11,6 @@ import {
   useViews,
 } from "../../queries/views";
 import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { askText, confirmAction } from "./dialogs";
 import {
@@ -210,6 +208,7 @@ export function ViewMenu(props: { kind: Kind }) {
         <Button
           {...p}
           variant="ghost"
+          menu
           class="-ml-1 min-w-0 gap-1 px-2! text-base font-medium md:text-sm"
         >
           <span class="truncate">{label()}</span>
@@ -218,7 +217,6 @@ export function ViewMenu(props: { kind: Kind }) {
               {total()}
             </span>
           </Show>
-          <Icon of={ChevronDown} class="shrink-0 text-muted" />
         </Button>
       )}
     />

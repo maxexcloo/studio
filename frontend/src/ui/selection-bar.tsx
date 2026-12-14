@@ -1,6 +1,6 @@
 import { Portal } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
-import { ChevronDown, X } from "lucide";
+import { X } from "lucide";
 import { Show } from "solid-js";
 
 import { Button } from "./button";
@@ -42,9 +42,8 @@ export function SelectionBar(props: {
             placement="top-start"
             items={items()}
             trigger={(p) => (
-              <Button {...p} variant="ghost" size="sm" class="shrink-0">
+              <Button {...p} variant="ghost" size="sm" menu class="shrink-0">
                 Select
-                <Icon of={ChevronDown} />
               </Button>
             )}
           />

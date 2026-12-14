@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { ArrowUp, ChevronDown, Paperclip, Square } from "lucide";
+import { ArrowUp, Paperclip, Square } from "lucide";
 import { createSignal, Loading, Show, untrack } from "solid-js";
 
 import type { ChatConversation } from "../../api/types.gen";
@@ -195,13 +195,13 @@ export function Composer(props: {
                   {...t}
                   variant="ghost"
                   size="sm"
+                  menu
                   disabled={replying()}
                   class="max-w-48 gap-1 text-muted"
                 >
                   <span class="truncate">
                     {models.data.find((m) => m.id === model())?.name ?? "Model"}
                   </span>
-                  <Icon of={ChevronDown} class="size-3.5" />
                 </Button>
               )}
               items={models.data.map((m, i) => ({
