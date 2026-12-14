@@ -13,7 +13,7 @@ export function TileActions() {
         tabindex="-1"
         title="Actions"
         aria-label="Actions"
-        class="grid size-6 place-items-center rounded-sm bg-scrim text-white hover:bg-black/75 focus-visible:ring-2 focus-visible:ring-focus"
+        class="grid size-7 place-items-center rounded-full bg-scrim text-white hover:bg-black/75 focus-visible:ring-2 focus-visible:ring-focus"
         onClick={(e) => {
           e.stopPropagation();
           const r = e.currentTarget.getBoundingClientRect();
@@ -32,32 +32,34 @@ export function TileActions() {
   );
 }
 
-/** Like and Dislike in the bottom-right corner: always there on touch, on hover with a mouse. */
+/** Like and Dislike in the bottom-right corner: always there on touch; with a mouse, on hover, and the one given stays. */
 export function TileThumbs(props: {
   item: StoreMedia;
   onStar: (m: StoreMedia) => void;
   onHide: (m: StoreMedia) => void;
 }) {
   const thumb = (on: boolean, color: string) => [
-    "pointer-events-auto grid size-9 pointer-coarse:size-11 place-items-center rounded-full focus-visible:ring-2 focus-visible:ring-focus",
-    on ? `${color} [&_svg]:fill-current [&>span]:bg-white` : "text-white [&>span]:bg-scrim",
+    "pointer-events-auto grid size-9 pointer-coarse:size-11 place-items-center rounded-full transition-opacity duration-(--duration-fast) starting:opacity-0 focus-visible:ring-2 focus-visible:ring-focus",
+    on
+      ? `${color} [&_svg]:fill-current`
+      : "text-white [&>span]:bg-scrim [@media(hover:hover)]:hidden [@media(hover:hover)]:group-focus-within:grid [@media(hover:hover)]:group-hover:grid",
   ];
   const liked = () => props.item.verdict === "star",
     disliked = () => props.item.verdict === "hide";
   return (
-    <span class="absolute right-0 bottom-0 flex opacity-100 pointer-coarse:-mr-1 pointer-coarse:-mb-1 transition-opacity duration-(--duration-fast) group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:starting:opacity-0">
+    <span class="absolute right-0.5 bottom-0.5 flex pointer-coarse:-mr-0.5 pointer-coarse:-mb-0.5">
       <button
         type="button"
         tabindex="-1"
         title={liked() ? "Unlike" : "Like"}
         aria-label={liked() ? "Unlike" : "Like"}
-        class={thumb(liked(), "text-star")}
+        class={thumb(liked(), "text-brand-foreground [&>span]:bg-brand")}
         onClick={(e) => {
           e.stopPropagation();
           props.onStar(props.item);
         }}
       >
-        <span class="grid size-6 place-items-center rounded-full">
+        <span class="grid size-7 place-items-center rounded-full">
           <Icon of={LIKE} class="size-3.5" />
         </span>
       </button>
@@ -66,13 +68,13 @@ export function TileThumbs(props: {
         tabindex="-1"
         title={disliked() ? "Undo Dislike" : "Dislike"}
         aria-label={disliked() ? "Undo Dislike" : "Dislike"}
-        class={thumb(disliked(), "text-danger")}
+        class={thumb(disliked(), "text-danger [&>span]:bg-white")}
         onClick={(e) => {
           e.stopPropagation();
           props.onHide(props.item);
         }}
       >
-        <span class="grid size-6 place-items-center rounded-full">
+        <span class="grid size-7 place-items-center rounded-full">
           <Icon of={DISLIKE} class="size-3.5" />
         </span>
       </button>
