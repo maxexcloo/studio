@@ -91,12 +91,14 @@ export const useChoices = (
     queryFn: () => load().catch(() => []),
     staleTime: 10 * 60 * 1000,
   }));
-/** The chat model the assistant uses: Studio's default text model, else the first one. */
+/** The chat model the assistant uses: Studio's default text model, else the first that loads. */
 export const useAssistantModel = () => {
   const work = useWorkDefaults(),
     models = useChatModels();
   return () =>
-    models.data.find((m) => m.id === work.data?.textModel)?.id ?? models.data[0]?.id ?? "";
+    models.data.find((m) => m.id === work.data?.textModel)?.id ??
+    models.data.find((m) => m.state !== "failed")?.id ??
+    "";
 };
 export const askIdeas = (model: string) =>
   api.request("POST /api/plugins/taste/prompts", { body: { model } });

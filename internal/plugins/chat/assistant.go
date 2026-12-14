@@ -160,6 +160,9 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	if err != nil {
 		return assistantDraft{}, err
 	}
+	if writer.State == "failed" {
+		return assistantDraft{}, fmt.Errorf("%w: %s failed to load in Radiance; set another text model in Settings › Defaults", errModel, writer.ID)
+	}
 	switch input.Action {
 	case "loras", "ask-change", "song":
 		capabilities, err := s.generation(ctx, models, input.GenerationModel)
