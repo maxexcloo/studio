@@ -64,7 +64,7 @@ const enhanceSchema = `"enhance":{"type":"string","description":"How Studio rewr
 const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description":"A finished prompt."},
 "prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several finished prompts, queued together as one run."},
 "kind":{"enum":["image","video"],"description":"What to make; defaults to image."},
-"models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"Model IDs from models; each runs every prompt. Omit for the default model, or to pick by tier."},
+"models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"Model IDs from models; each runs every prompt. Omit for the account's default model, which models marks in defaultFor, or to pick by tier; name a model only when the user asks for it."},
 "tier":{"enum":["turbo","fast","standard","quality"],"description":"Pick a model by speed when no model is named."},
 "count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model; one call makes at most 500. Always pass the number the user asks for, such as 1 for one image; omit it only when they give none, for the account's default count."},
 "title":{"type":"string","description":"A short Title Case name for the run, such as its subject; keep names the user gave."},
@@ -100,7 +100,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 "scale":{"enum":[2,4],"description":"How many times larger; omit for 2. The upscaler's card limits what it reaches."}`, `"id"`),
 			Description: "Queue an upscale of a gallery image or video with the account's default upscaler. Returns the queued job; the larger result arrives in the background."},
 		"models": {Title: "Models", Call: s.models, InputSchema: plugin.Schema(`"kind":{"enum":["image","video","chat"],"description":"Only models of this kind."}`, ""),
-			Description: "List the Radiance models this account may use, with what each accepts, its speed tier and the prompting guides to follow when writing its prompts."},
+			Description: "List the Radiance models this account may use, with what each accepts, its speed tier, the kinds it is the account's default for and the prompting guides to follow when writing its prompts."},
 	}
 }
 
@@ -412,6 +412,8 @@ type modelEntry struct {
 	Chat         bool               `json:"chat,omitempty"`
 	// Guides are Library's prompting guides for the model, which models adds.
 	Guides []string `json:"guides,omitempty"`
+	// DefaultFor lists the kinds (image, edit, video, chat) the model is the account's default for.
+	DefaultFor []string `json:"defaultFor,omitempty"`
 	// kin is the model and the rest of its family, whose guides it follows without its own.
 	kin []string
 }
@@ -429,12 +431,21 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 	if err != nil {
 		return nil, err
 	}
+	chosen, err := s.defaults(ctx, a)
+	if err != nil {
+		return nil, err
+	}
 	out := []modelEntry{}
 	for _, m := range models {
 		if m.Member {
 			continue
 		}
 		entry := modelEntry{ID: m.ID, Capabilities: cards[m.ID], Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat, kin: radiance.Kin(models, m.ID)}
+		for _, k := range []string{"image", "edit", "video", "chat"} {
+			if chosen[k] == m.ID {
+				entry.DefaultFor = append(entry.DefaultFor, k)
+			}
+		}
 		if entry.Capabilities.Kind != "" {
 			entry.Tier = entry.Capabilities.Tier(defaults[m.ID].Steps)
 		}
@@ -445,22 +456,31 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 	return out, nil
 }
 
+// defaults is the account's default model of each kind from Settings › Defaults: image, edit
+// (falling back to the image default), video and chat.
+func (s services) defaults(ctx context.Context, a store.Account) (map[string]string, error) {
+	work, _, err := s.Store.Work(ctx)
+	if err != nil {
+		return nil, err
+	}
+	prefs, err := s.Store.Preferences(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	work = work.For(prefs)
+	return map[string]string{"image": work.ImageModel, "edit": cmp.Or(work.EditModel, work.ImageModel), "video": work.VideoModel, "chat": work.TextModel}, nil
+}
+
 // pickModel chooses the account's model of a kind: image, edit (an image model that takes
 // references), video or chat. Without a tier it takes the kind's default from Settings › Defaults, an
 // edit falling back to the image default. Otherwise it takes the tier, or the fastest sensible one:
 // fast, turbo, standard, then quality. An empty standard tier falls back to quality and turbo to fast.
 func (s services) pickModel(ctx context.Context, a store.Account, kind, tier string) (string, error) {
 	if tier == "" {
-		work, _, err := s.Store.Work(ctx)
+		defaults, err := s.defaults(ctx, a)
 		if err != nil {
 			return "", err
 		}
-		prefs, err := s.Store.Preferences(ctx, a.ID)
-		if err != nil {
-			return "", err
-		}
-		work = work.For(prefs)
-		defaults := map[string]string{"image": work.ImageModel, "edit": cmp.Or(work.EditModel, work.ImageModel), "video": work.VideoModel, "chat": work.TextModel}
 		if model := defaults[kind]; model != "" {
 			return model, nil
 		}
