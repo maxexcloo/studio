@@ -11,6 +11,7 @@ import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
 import { TabList } from "../../ui/tabs";
 import { holdSwipes, scrollers } from "../shell/pages";
+import { pagePath } from "../viewer/link";
 import { DreamStatus } from "./allocation";
 import { Comparisons } from "./comparisons";
 import { KindSwitch, PauseToggle } from "./deck-head";
@@ -102,7 +103,7 @@ export default function Dream() {
   const location = useLocation();
   const navigate = useNavigate();
   const view = (): DreamView =>
-    DREAM_VIEWS.find((v) => v.value === location.pathname.split("/")[2])?.value ?? "deck";
+    DREAM_VIEWS.find((v) => v.value === pagePath(location).split("/")[2])?.value ?? "deck";
   const show = (v: DreamView) => navigate(v === "deck" ? "/dream" : `/dream/${v}`);
   const count = useDreamCount();
   // Comparisons show how many wait, so they aren't missed from the deck.

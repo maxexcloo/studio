@@ -13,7 +13,7 @@ import { AccountGate } from "../auth/gate";
 import { setBrowsing } from "../browse/open";
 import { Dock } from "../composer/dock";
 import { narrowFromLink } from "../gallery/state";
-import { viewerScope } from "../viewer/link";
+import { pagePath } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
 import { trackFinishedAway } from "./finished-away";
 import { Pager } from "./pager";
@@ -82,7 +82,7 @@ function Shell(props: { children: JSX.Element }) {
   const navigate = useNavigate();
   createEffect(
     // A viewer opened away from its gallery page keeps that page underneath.
-    () => viewerScope(location.search)?.from ?? location.pathname,
+    () => pagePath(location),
     (path) => {
       const name = path.split("/")[1] ?? "";
       if (isPage(name)) setPage(name);
