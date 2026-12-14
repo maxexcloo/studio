@@ -100,6 +100,10 @@ func (s *service) inspectTool(ctx context.Context, a store.Account, raw json.Raw
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
+	// Reading images stays on assistant.vision-model, not the text default.
+	if args.Model == "" && s.Assistant != nil {
+		args.Model = s.Assistant.Vision
+	}
 	model, err := s.writer(ctx, a, args.Model)
 	if err != nil {
 		return refused(nil, err)

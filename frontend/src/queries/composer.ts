@@ -12,9 +12,8 @@ import type {
 } from "../api/types.gen";
 import { composerKeys, composerQueries, type PromptField } from "../data/core";
 import { libraryQueries } from "../data/plugins/library/queries";
-import { useChatModels } from "./chat";
+import { useTextModel } from "./chat";
 import { optimistic, queryClient } from "./client";
-import { useWorkDefaults } from "./settings";
 
 type Job = StudioRequest<"POST /api/jobs/check">;
 
@@ -91,14 +90,10 @@ export const useChoices = (
     queryFn: () => load().catch(() => []),
     staleTime: 10 * 60 * 1000,
   }));
-/** The chat model the assistant uses: Studio's default text model, else the first that loads. */
+/** The chat model the assistant writes with: Studio's text model default. */
 export const useAssistantModel = () => {
-  const work = useWorkDefaults(),
-    models = useChatModels();
-  return () =>
-    models.data.find((m) => m.id === work.data?.textModel)?.id ??
-    models.data.find((m) => m.state !== "failed")?.id ??
-    "";
+  const text = useTextModel();
+  return () => text.data ?? "";
 };
 export const askIdeas = (model: string) =>
   api.request("POST /api/plugins/taste/prompts", { body: { model } });

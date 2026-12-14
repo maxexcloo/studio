@@ -1,13 +1,14 @@
 import { useNavigate } from "@solidjs/router";
 
 import { MAX_IMAGE_COUNT, type StoreMedia } from "../../api/types.gen";
+import { useAssistantModel } from "../../queries/composer";
 import { useMoreLikeThis, useSaveFrame, useVideoEdit } from "../../queries/edits";
 import { modelName, useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import type { MenuItem } from "../../ui/menu";
 import { addItemReference, animate, recreate, updateDraft } from "../composer/draft";
 import { useRecreateWithAI } from "../composer/write-recreation";
-import { drafts, requestChange, useChangeWriter, useReviewFirst } from "../viewer/change";
+import { drafts, requestChange, useReviewFirst } from "../viewer/change";
 import { useOpenViewer } from "../viewer/link";
 import { useAnimateMenu } from "./animate-menu";
 import { askText } from "./dialogs";
@@ -32,7 +33,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   const navigate = useNavigate();
   const openViewer = useOpenViewer();
   const me = useMe(),
-    writer = useChangeWriter(),
+    writer = useAssistantModel(),
     review = useReviewFirst();
   const choices = useItemChoices();
   const models = useModels(),

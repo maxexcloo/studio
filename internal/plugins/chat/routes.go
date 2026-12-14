@@ -61,11 +61,17 @@ func (s *service) conversations(w http.ResponseWriter, r *http.Request, a store.
 		respond(w, errInput)
 		return
 	}
-	if _, err := s.model(r.Context(), a, form.Model); !respond(w, err) {
+	// A conversation nobody chose a model for answers on the text default.
+	model, err := s.writer(r.Context(), a, form.Model)
+	if !respond(w, err) {
 		return
 	}
+	if _, err := s.model(r.Context(), a, model); !respond(w, err) {
+		return
+	}
+	form.Model = model
 	c.Model = form.Model
-	err := s.Store.Write(r.Context(), func(tx *sql.Tx) error {
+	err = s.Store.Write(r.Context(), func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(r.Context(), `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,title_auto)
 			VALUES (?,?,?,?,?,?,?,?,1)`, c.ID, a.ID, c.Title, c.Model, c.Status, "", "", c.UpdatedAt)
 		return err

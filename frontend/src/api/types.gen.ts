@@ -601,7 +601,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<JSONValue> | null; };
+    response: { "data": Array<JSONValue> | null; "default": string; };
     transport: "json";
   };
   "GET /api/plugins/chat/next-steps/{id}": {

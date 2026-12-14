@@ -284,7 +284,9 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 		list = append(list, map[string]any{"id": id, "name": radiance.CloudModelName(id), "cloud": true,
 			"capabilities": map[string]bool{"image": s.cloudVision(id)}})
 	}
-	plugin.JSON(w, 200, map[string]any{"data": list})
+	// Default is the text model a writer or a new chat uses when nobody chose one; empty when none fits.
+	fallback, _ := s.writer(r.Context(), a, "")
+	plugin.JSON(w, 200, map[string]any{"data": list, "default": fallback})
 }
 
 func (s *service) finish(ctx context.Context, a store.Account, c Conversation, last *Message, failure error) {

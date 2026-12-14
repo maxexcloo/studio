@@ -1,11 +1,10 @@
 import { Sparkles } from "lucide";
 import { For, Show } from "solid-js";
 
-import { askAssistant } from "../../queries/composer";
+import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { useChangeWriter } from "../viewer/change";
 import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
 import { LEVELS, OFF, useEnhance } from "./enhance";
@@ -24,7 +23,7 @@ export function EnhanceChip() {
 
 function Picker() {
   const enhance = useEnhance();
-  const writer = useChangeWriter();
+  const writer = useAssistantModel();
   const { current } = useCurrent();
   const level = () => draft().enhance ?? enhance.fallback();
   const pick = (enhance: string, close: () => void) => {

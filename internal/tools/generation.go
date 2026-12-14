@@ -469,6 +469,7 @@ func (s services) defaults(ctx context.Context, a store.Account) (map[string]str
 // references), video or chat. Without a tier it takes the kind's default from Settings › Defaults, an
 // edit falling back to the image default. Otherwise it takes the tier, or the fastest sensible one:
 // fast, turbo, standard, then quality. An empty standard tier falls back to quality and turbo to fast.
+// Without a chat default, a chat model is assistant.model, else a resident one, else the first.
 func (s services) pickModel(ctx context.Context, a store.Account, kind, tier string) (string, error) {
 	if tier == "" {
 		defaults, err := s.defaults(ctx, a)
@@ -491,8 +492,19 @@ func (s services) pickModel(ctx context.Context, a store.Account, kind, tier str
 		models = slices.DeleteFunc(models, func(m modelEntry) bool { return !m.Edits })
 	}
 	if kind == "chat" {
-		// A model that failed to load would fail again: a resident one first, else any other.
+		// A model that failed to load would fail again.
 		models = slices.DeleteFunc(models, func(m modelEntry) bool { return m.state == "failed" })
+		// Then studio.yaml's assistant.model, a cloud one while the cloud answers.
+		if assistant := s.Assistant; assistant != nil && assistant.Model != "" {
+			if radiance.CloudModel(assistant.Model) {
+				if !assistant.CloudOut() && a.Access.Features["cloudModels"] && s.Cloud != nil && s.Cloud.Converse != nil {
+					return assistant.Model, nil
+				}
+			} else if slices.ContainsFunc(models, func(m modelEntry) bool { return m.ID == assistant.Model }) {
+				return assistant.Model, nil
+			}
+		}
+		// Else a resident Radiance model, else any other.
 		if i := slices.IndexFunc(models, func(m modelEntry) bool { return m.state == "resident" }); i >= 0 {
 			return models[i].ID, nil
 		}
