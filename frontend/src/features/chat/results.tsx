@@ -6,15 +6,13 @@ import { desktop } from "../../lib/viewport";
 import { useChatJob } from "../../queries/chat";
 import { usePreviews, useQueueJobs } from "../../queries/jobs";
 import { cachedMedia, useItem } from "../../queries/media";
+import { ContextMenu } from "../../ui/context-menu";
 import { Spinner } from "../../ui/empty";
 import { useItemActions } from "../gallery/actions";
-import { ContextMenu } from "../gallery/context-menu";
 import { Tile } from "../gallery/tile";
 import { openQueue } from "../queue/queue";
 import { useOpenViewer } from "../viewer/link";
 
-/** A phone hold opens the item menu sooner than Kobalte's own long press, as in the gallery. */
-const HOLD_MS = 400;
 type Tiler = (m: () => StoreMedia) => JSX.Element;
 const height = () => (desktop() ? 160 : 120);
 const ratioOf = (aspect?: string) => {
@@ -34,10 +32,6 @@ export function Results(props: { chat: string; media: StoreMedia[]; jobs: number
   const [target, setTarget] = createSignal<StoreMedia>();
   const at = (e: Event) =>
     cachedMedia(Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id));
-  let hold = 0,
-    held = false,
-    sx = 0,
-    sy = 0;
   const tile = (m: () => StoreMedia) => (
     <Tile
       item={m()}
@@ -68,7 +62,6 @@ export function Results(props: { chat: string; media: StoreMedia[]; jobs: number
         class="flex flex-wrap gap-1 [-webkit-touch-callout:none]"
         onClick={(e) => {
           const m = at(e);
-          if (held) return void (held = false);
           if (m) {
             const ids = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-id]")].map((el) =>
               Number(el.dataset.id),
@@ -90,30 +83,6 @@ export function Results(props: { chat: string; media: StoreMedia[]; jobs: number
           if (!m) return e.preventDefault();
           setTarget(m);
         }}
-        onPointerDown={(e) => {
-          held = false;
-          clearTimeout(hold);
-          const m = at(e);
-          if (e.pointerType === "mouse" || !m || !e.isPrimary) return;
-          sx = e.clientX;
-          sy = e.clientY;
-          setTarget(m);
-          const el = e.target as HTMLElement;
-          hold = window.setTimeout(() => {
-            held = true;
-            el.dispatchEvent(
-              new MouseEvent("contextmenu", {
-                bubbles: true,
-                cancelable: true,
-                clientX: sx,
-                clientY: sy,
-              }),
-            );
-          }, HOLD_MS);
-        }}
-        onPointerMove={(e) => Math.hypot(e.clientX - sx, e.clientY - sy) > 8 && clearTimeout(hold)}
-        onPointerUp={() => clearTimeout(hold)}
-        onPointerCancel={() => clearTimeout(hold)}
       >
         <For each={props.media}>
           {(m) => <Made id={m.id} ratio={ratioOf(`${m.width}:${m.height}`)} tile={tile} />}

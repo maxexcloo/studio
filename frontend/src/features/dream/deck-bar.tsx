@@ -11,9 +11,9 @@ import {
 import { createSignal, For, onCleanup, Show } from "solid-js";
 
 import { ActionBar, ActionButton, NamedAction } from "../../ui/action-bar";
+import { ContextMenu } from "../../ui/context-menu";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
-import { ContextMenu } from "../gallery/context-menu";
 import type { DeckMenus } from "./menus";
 import { REASONS, type Reason } from "./verdict";
 
@@ -44,8 +44,6 @@ export function DeckBar(props: {
   review?: boolean;
   menus?: DeckMenus;
 }) {
-  // The press that opens Dislike's reasons ends in a click, which must not hide the card.
-  let held = false;
   const [compact, setCompact] = createSignal(COMPACT.matches);
   const watch = () => setCompact(COMPACT.matches);
   COMPACT.addEventListener("change", watch);
@@ -108,7 +106,6 @@ export function DeckBar(props: {
           <Icon of={LIKE} class={{ "fill-star text-star": props.liked }} />
         </ActionButton>
         <ContextMenu
-          onOpenChange={(open) => open && (held = true)}
           items={() => [
             ...(props.review
               ? []
@@ -128,8 +125,7 @@ export function DeckBar(props: {
             label="Dislike"
             disabled={props.disabled}
             class="active:bg-danger/25 active:text-danger"
-            onPointerDown={() => (held = false)}
-            onClick={() => (held ? (held = false) : props.dislike())}
+            onClick={() => props.dislike()}
           >
             <Icon of={DISLIKE} />
           </ActionButton>

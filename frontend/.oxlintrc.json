@@ -124,11 +124,7 @@
       }
     },
     {
-      "files": [
-        "src/features/gallery/context-menu.tsx",
-        "src/features/settings/sections/appearance.tsx",
-        "src/features/shell/top-bar.tsx"
-      ],
+      "files": ["src/features/settings/sections/appearance.tsx", "src/features/shell/top-bar.tsx"],
       "rules": {
         "eslint/no-restricted-imports": "off"
       }
@@ -244,7 +240,6 @@
         "src/features/dream/past.tsx",
         "src/features/dream/project-limits.tsx",
         "src/features/dream/suggestions.tsx",
-        "src/features/gallery/context-menu.tsx",
         "src/features/gallery/facets.tsx",
         "src/features/gallery/gallery.tsx",
         "src/features/gallery/results.tsx",
