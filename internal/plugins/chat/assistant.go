@@ -398,7 +398,7 @@ Candidates: `+string(candidates), input.Prompt)
 	for _, pick := range draft.LoRAs {
 		chosen = append(chosen, pick.Name)
 	}
-	kept, err := library.Combination(ctx, s.Store, chosen, input.Prompt, input.GenerationModel)
+	kept, err := library.Combination(ctx, s.Store, s.Radiance, chosen, input.Prompt, input.GenerationModel)
 	draft.LoRAs = slices.DeleteFunc(draft.LoRAs, func(p loraPick) bool { return !slices.Contains(kept, p.Name) })
 	return draft, err
 }

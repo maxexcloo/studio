@@ -308,7 +308,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 		}
 	}
 	if len(chosen) > 0 {
-		kept, err := library.Combination(ctx, s.Store, chosen, out.Prompt, model)
+		kept, err := library.Combination(ctx, s.Store, s.Radiance, chosen, out.Prompt, model)
 		if err != nil {
 			return recreation{}, err
 		}

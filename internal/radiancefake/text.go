@@ -36,6 +36,37 @@ func (a *adapterCatalogue) list(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusOK, map[string]any{"object": "list", "data": data})
 }
 
+// validate answers as Radiance does on the open image model: compatible for an adapter it has,
+// 404 for any other, and 409 on the cold model, which validating doesn't load.
+func (a *adapterCatalogue) validate(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Model string `json:"model"`
+		LoRAs []struct {
+			Name string `json:"name"`
+		} `json:"loras"`
+	}
+	if !decode(w, r, &input) {
+		return
+	}
+	switch {
+	case input.Model == ColdModel:
+		problem(w, http.StatusConflict, "model is cold; this read does not bring it back")
+		return
+	case input.Model != ImageModel || len(input.LoRAs) == 0:
+		problem(w, http.StatusNotFound, "unknown image model")
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, l := range input.LoRAs {
+		if !a.names[l.Name] {
+			problem(w, http.StatusNotFound, "none of the adapters' modules is a module of this model")
+			return
+		}
+	}
+	respond(w, http.StatusOK, map[string]string{"model": input.Model, "compatibility": "compatible"})
+}
+
 func (a *adapterCatalogue) change(w http.ResponseWriter, r *http.Request, load bool) {
 	var input struct {
 		Name string `json:"lora_name"`

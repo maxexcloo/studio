@@ -581,7 +581,15 @@ func (s *service) loraCatalogue(ctx context.Context, a store.Account, models []s
 			continue
 		}
 		for _, entry := range list.Data {
-			if entry.ID != "" && !restricted[entry.ID] {
+			if entry.ID == "" || restricted[entry.ID] {
+				continue
+			}
+			// Radiance can't check a model's adapters until it is open, so it offers none until then.
+			fits, known := s.Radiance.LoRAFits(ctx, model, entry.ID)
+			if !known {
+				break
+			}
+			if fits {
 				out[model] = append(out[model], entry.ID)
 			}
 		}
@@ -595,8 +603,9 @@ func (s *service) readLoRAs(ctx context.Context, tx *sql.Tx) (library.LoRAs, err
 }
 
 // fitLoRAs leaves out of a request's LoRAs those that make no sense together for its prompt on
-// its model's family, keeping each entry as it was written; a model without a family takes none.
-func fitLoRAs(params map[string]any, k library.LoRAs, prompt, family string) {
+// its model's family or that Radiance hasn't confirmed the model applies (fits), keeping each entry
+// as it was written; a model without a family takes none.
+func fitLoRAs(params map[string]any, k library.LoRAs, prompt, family string, fits func(string) bool) {
 	if family == "" {
 		delete(params, "loras")
 		return
@@ -615,7 +624,7 @@ func fitLoRAs(params map[string]any, k library.LoRAs, prompt, family string) {
 		}
 	}
 	// A LoRA the Library has no family for may not fit the model, so it stays off.
-	known := slices.DeleteFunc(slices.Clone(named), func(name string) bool { return k.Of(name).Family == "" })
+	known := slices.DeleteFunc(slices.Clone(named), func(name string) bool { return k.Of(name).Family == "" || !fits(name) })
 	kept := k.Combine(known, prompt, family)
 	if len(kept) == len(named) {
 		return

@@ -205,9 +205,14 @@ func (k LoRAs) Combine(names []string, prompt, family string) []string {
 	return out
 }
 
-// Combination keeps the LoRAs, in order, that make sense together for a prompt on a model, from
-// the shared LoRA records where the Library is on and otherwise from their names.
-func Combination(ctx context.Context, db *store.Store, names []string, prompt, model string) ([]string, error) {
+// Combination keeps the LoRAs, in order, that Radiance confirms the model applies and that make
+// sense together for a prompt on it, from the shared LoRA records where the Library is on and
+// otherwise from their names.
+func Combination(ctx context.Context, db *store.Store, client *radiance.Client, names []string, prompt, model string) ([]string, error) {
+	names = slices.DeleteFunc(slices.Clone(names), func(name string) bool {
+		fits, _ := client.LoRAFits(ctx, model, name)
+		return !fits
+	})
 	var k LoRAs
 	if err := db.Read(ctx, func(tx *sql.Tx) (err error) { k, err = ReadLoRAs(ctx, tx); return err }); err != nil {
 		return nil, err
