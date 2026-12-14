@@ -57,23 +57,11 @@ type side struct {
 	Params map[string]any `json:"params,omitempty"`
 }
 
-var subjects = []string{
-	"an observatory above a sea of clouds in blue twilight",
-	"a ceramic market after rain, reflected in the cobblestones",
-	"an abandoned railway reclaimed by yellow wildflowers",
-	"an alpine lake beneath shifting ribbons of dawn light",
-	"the silhouette of a lighthouse in wind-driven sea spray",
-	"a sunlit courtyard of terracotta, climbing vines and patterned shadows",
-	"a small boat drifting through bioluminescent coastal water",
-	"a desert rock arch at dusk, under the first bright stars",
-}
-
 var framing = []string{
 	"a wide composition with a clear foreground",
 	"an off-center subject and generous negative space",
 	"a close composition with a tactile texture",
 }
-var lighting = []string{"soft diffused light", "a warm rim light", "cool reflected light", "long directional shadows"}
 
 const seriesLength = 4
 
@@ -161,7 +149,7 @@ func exploreShare(ctx context.Context, tx *sql.Tx, account int64) (float64, erro
 }
 
 func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind string, provider store.Provider, models, cloud []string,
-	cards map[string]queue.Capabilities, available int, catalogue map[string][]string, families map[string]string, shapes map[string]shape, lean leaning, full func(source string) bool) (card, error) {
+	cards map[string]queue.Capabilities, available int, catalogue map[string][]string, families map[string]string, shapes map[string]shape, lean leaning, full func(source string) bool, firstOnly bool) (card, error) {
 	prompts, err := taste.Inspiration(ctx, s.Store, a.ID, "dream")
 	if err != nil {
 		return card{}, err
@@ -171,106 +159,120 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		fixed[model] = sh.fixedSteps
 	}
 	// The card is drafted in a read, which may take a while over a large gallery, and written
-	// afterwards only if Dream's state hasn't changed meanwhile.
+	// afterwards only if Dream's state hasn't changed meanwhile. A new idea the writer can't write
+	// gives way once to the deck's other sources.
 	var c card
 	var dropSteers bool
 	var draft writing
-	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-		current, err := s.readState(ctx, tx, a)
-		if err != nil {
-			return err
-		}
-		if current.Paused || current.Version != state.Version {
-			return errConflict
-		}
-		b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
-			models: models, cloud: cloud, cards: cards, available: available, prompts: prompts, catalogue: catalogue, shapes: shapes, steering: lean.steering,
-			learnt: learnt{families: families, fixedSteps: fixed}, dropSteers: &dropSteers, draft: &draft,
-			rng: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))}
-		if err := tx.QueryRowContext(ctx, `SELECT count(*),count(CASE kind WHEN ? THEN 1 END) FROM dream_cards WHERE account_id=?`, kind, a.ID).
-			Scan(&b.count, &b.kindCount); err != nil {
-			return err
-		}
-		if b.learnt.scores, err = axisScores(ctx, tx, a.ID); err != nil {
-			return err
-		}
-		if b.learnt.subjects, err = subjectRecords(ctx, tx, a.ID); err != nil {
-			return err
-		}
-		if b.learnt.loras, err = s.readLoRAs(ctx, tx); err != nil {
-			return err
-		}
-		if b.mix, err = readMix(ctx, tx, a.ID, kind); err != nil {
-			return err
-		}
-		b.mix.lean = lean
-		// More Like This, series, continuations and remasters take their turns before the mix
-		// while the feed has room. A mix category with no room is skipped.
-		for _, first := range []func() (card, error){b.steered, b.series, b.continuation, b.remaster} {
-			if full("") {
-				break
-			}
-			if c, err = first(); err != nil {
-				return err
-			}
-			if c.Prompt != "" {
-				b.finish(&c)
-				return nil
-			}
-		}
-		counts := map[string]int{}
-		rows, err := tx.QueryContext(ctx, `SELECT source FROM dream_cards WHERE account_id=? AND status!='withdrawn' ORDER BY id DESC LIMIT 50`, a.ID)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			var source string
-			if err := rows.Scan(&source); err != nil {
-				rows.Close()
-				return err
-			}
-			counts[category(source)]++
-		}
-		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-			return err
-		}
-		for _, group := range deckOrder(counts, current.Effective) {
-			if full(group) {
-				continue
-			}
-			switch group {
-			case "new":
-				c, err = b.idea()
-			case "comparison":
-				c, err = b.comparison()
-			case "existing":
-				c, err = b.existing()
-			}
+	for skipNew := false; ; skipNew = true {
+		c, dropSteers, draft = card{}, false, writing{}
+		err = s.Store.Read(ctx, func(tx *sql.Tx) error {
+			current, err := s.readState(ctx, tx, a)
 			if err != nil {
 				return err
 			}
-			if c.Prompt != "" && c.Members <= available {
-				if c.Source == "change" {
-					draft.excluded = b.steering.Phrases()
-				} else if c.Source != "explore" && c.Source != "taste" && c.Source != "project" {
-					draft = writing{}
-				} else if err := b.history(&draft); err != nil {
+			if current.Paused || current.Version != state.Version {
+				return errConflict
+			}
+			b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
+				models: models, cloud: cloud, cards: cards, available: available, prompts: prompts, catalogue: catalogue, shapes: shapes, steering: lean.steering,
+				learnt: learnt{families: families, fixedSteps: fixed}, dropSteers: &dropSteers, draft: &draft,
+				rng: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))}
+			if err := tx.QueryRowContext(ctx, `SELECT count(*),count(CASE kind WHEN ? THEN 1 END) FROM dream_cards WHERE account_id=?`, kind, a.ID).
+				Scan(&b.count, &b.kindCount); err != nil {
+				return err
+			}
+			if b.learnt.scores, err = axisScores(ctx, tx, a.ID); err != nil {
+				return err
+			}
+			if b.learnt.subjects, err = subjectRecords(ctx, tx, a.ID); err != nil {
+				return err
+			}
+			if b.learnt.loras, err = s.readLoRAs(ctx, tx); err != nil {
+				return err
+			}
+			if b.mix, err = readMix(ctx, tx, a.ID, kind); err != nil {
+				return err
+			}
+			b.mix.lean = lean
+			// More Like This, series, continuations and remasters take their turns before the mix
+			// while the feed has room. A mix category with no room is skipped.
+			for _, first := range []func() (card, error){b.steered, b.series, b.continuation, b.remaster} {
+				if full("") {
+					break
+				}
+				if c, err = first(); err != nil {
 					return err
 				}
-				b.finish(&c)
-				return nil
+				if c.Prompt != "" {
+					b.finish(&c)
+					return nil
+				}
 			}
+			if firstOnly {
+				return errNothing
+			}
+			counts := map[string]int{}
+			rows, err := tx.QueryContext(ctx, `SELECT source FROM dream_cards WHERE account_id=? AND status!='withdrawn' ORDER BY id DESC LIMIT 50`, a.ID)
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				var source string
+				if err := rows.Scan(&source); err != nil {
+					rows.Close()
+					return err
+				}
+				counts[category(source)]++
+			}
+			if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+				return err
+			}
+			for _, group := range deckOrder(counts, current.Effective) {
+				if full(group) || group == "new" && skipNew {
+					continue
+				}
+				switch group {
+				case "new":
+					c, err = b.idea()
+				case "comparison":
+					c, err = b.comparison()
+				case "existing":
+					c, err = b.existing()
+				}
+				if err != nil {
+					return err
+				}
+				if c.Prompt != "" && c.Members <= available {
+					if c.Source == "change" {
+						draft.excluded = b.steering.Phrases()
+					} else if c.Source != "explore" && c.Source != "taste" && c.Source != "project" {
+						draft = writing{}
+					} else if err := b.history(&draft); err != nil {
+						return err
+					}
+					b.finish(&c)
+					return nil
+				}
+			}
+			return errNothing
+		})
+		if errors.Is(err, errNothing) && skipNew {
+			return card{}, errUnwritten
 		}
-		return errNothing
-	})
-	if err != nil {
-		return card{}, err
-	}
-	// The writer runs between the read and the write, before the card claims a model.
-	if draft.change != "" {
-		s.writeChange(ctx, a, &c, draft)
-	} else if draft.template != "" {
-		s.writeIdea(ctx, a, &c, draft)
+		if err != nil {
+			return card{}, err
+		}
+		// The writer runs between the read and the write, before the card claims a model.
+		if draft.change != "" {
+			s.writeChange(ctx, a, &c, draft)
+		} else if draft.template != "" && !s.writeIdea(ctx, a, &c, draft) {
+			if skipNew {
+				return card{}, errUnwritten
+			}
+			continue
+		}
+		break
 	}
 	if c.Kind == "video" && c.Source != "remaster" {
 		s.writeClip(ctx, a, &c, cards, state.work.VideoSeconds)
@@ -427,21 +429,14 @@ func (b builder) idea() (card, error) {
 	fixedModel := onCloud || person != ""
 	params := map[string]any{}
 	var c card
-	// reason replaces the card's reason once the writer replaces a template's subject.
-	var reason string
-	var concept, aim string
+	var aim string
 	if len(b.prompts) > 0 && !exploring {
 		like := b.prompts[b.count%len(b.prompts)]
 		c = card{Source: "taste", Reason: "Learnt from your ratings",
 			Prompt: trimPrompt(like) + "\nTry " + framing[b.count%len(framing)] + "."}
 		in.Likes = []string{like}
 	} else {
-		index := b.count
-		subject := subjects[index%len(subjects)]
-		frame := framing[(index/len(subjects))%len(framing)]
-		light := lighting[(index/(len(subjects)*len(framing)))%len(lighting)]
-		c = card{Source: "explore", Reason: "Exploring " + subject,
-			Prompt: "Create a scene of " + subject + " with " + frame + " and " + light + "."}
+		c = card{Source: "explore"}
 		var open []string
 		other := b.mix.explore(b.models, in.Model, b.rng)
 		if other != "" && !fixedModel {
@@ -456,15 +451,16 @@ func (b builder) idea() (card, error) {
 				open = append(open, "lora")
 			}
 		}
-		concept = c.Prompt
 		switch append(open, "prompt")[b.mix.explored%(len(open)+1)] {
 		case "model":
 			in.Model, c.Reason, aim = other, "Exploring another model", "another model, so show what it does well"
 		case "lora":
 			params["loras"], c.Reason, aim = []lora{{Name: fresh, Weight: 1}}, "Trying the "+fresh+" LoRA", "the "+fresh+" LoRA"
 		default:
-			reason, aim = "Exploring a new concept", "a new concept"
+			c.Reason, aim = "Exploring a new concept", "a new concept"
 		}
+		// The writer replaces this stand-in; without a written idea the card isn't made.
+		c.Prompt = "A new idea exploring " + aim + "."
 	}
 	// What comparisons taught steers ideas only while Dream's taste is on.
 	if b.steering.On && b.kind == "image" && !onCloud {
@@ -482,8 +478,8 @@ func (b builder) idea() (card, error) {
 	if person != "" {
 		c.Prompt = trimPrompt(c.Prompt + "\n" + person)
 	}
-	*b.draft = writing{template: c.Prompt, reason: reason, kind: b.kind, model: in.Model, loras: names(stackOf(params["loras"])),
-		concept: concept, aim: aim, liked: b.liked(c.Source == "explore"), person: person}
+	*b.draft = writing{template: c.Prompt, kind: b.kind, model: in.Model, loras: names(stackOf(params["loras"])),
+		aim: aim, liked: b.liked(c.Source == "explore"), person: person}
 	return withInputs(c, in), nil
 }
 
