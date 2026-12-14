@@ -54,8 +54,12 @@ async function json<T>(response: Promise<Awaited<ReturnType<APIRequestContext["g
   return (await result.json()) as T;
 }
 
-/** A solid PNG, so uploads differ from the fake Radiance's results without image tooling. */
-export function solidPng(width: number, height: number, [red, green, blue]: number[]) {
+/** A solid PNG, so uploads differ from the fake Radiance's results without image tooling. Identical bytes import as one item, so the colour defaults to a random one. */
+export function solidPng(
+  width: number,
+  height: number,
+  [red, green, blue] = [0, 1, 2].map(() => Math.floor(Math.random() * 256)),
+) {
   const chunk = (type: string, data: Buffer) => {
     const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
     const frame = Buffer.alloc(body.length + 8);

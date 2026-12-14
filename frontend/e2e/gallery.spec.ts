@@ -234,7 +234,7 @@ test("Upload Files adds each file to Uploads and reports the ones it can't impor
   await (
     await chooser
   ).setFiles([
-    { name, mimeType: "image/png", buffer: solidPng(4, 4, [40, 90, 140]) },
+    { name, mimeType: "image/png", buffer: solidPng(4, 4) },
     { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("not media") },
   ]);
   await expect(page.getByText("notes.txt couldn't be imported.")).toBeVisible();
@@ -286,7 +286,7 @@ test("Failed and waiting work stay out of the gallery @shared", async ({ page, r
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
 });
 
-test.fixme("An empty gallery names Radiance's gap and the page that fixes it @shared", async ({
+test("An empty gallery names Radiance's gap and the page that fixes it @shared", async ({
   page,
 }) => {
   await page.route("**/api/media?**", (route) => route.fulfill({ json: { items: [] } }));
