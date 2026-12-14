@@ -12,7 +12,7 @@ import { Icon } from "../../ui/icon";
 import { Layer, NavItem } from "../../ui/layer";
 import { Page } from "../../ui/page";
 import { page } from "../shell/pages";
-import { type Section, SECTIONS } from "./sections";
+import { type Section, SECTIONS, STUDIO } from "./sections";
 
 const [last, saveLast] = persisted("settings", { section: "account" });
 
@@ -70,16 +70,23 @@ export default function Settings() {
               class="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pt-3 pb-(--safe-bottom) md:w-60 md:flex-none md:pt-0 md:pb-3"
             >
               <div class="space-y-4">
-                <For each={["You", "Studio"] as const}>
-                  {(group) => (
-                    <Show when={visible().some((s) => s.group === group)}>
-                      <div class="space-y-0.5">
-                        <h3 class="px-3 pb-1 text-xs text-muted">{group}</h3>
-                        <For each={visible().filter((s) => s.group === group)}>{item}</For>
-                      </div>
-                    </Show>
-                  )}
-                </For>
+                <div class="space-y-0.5">
+                  <h3 class="px-3 pb-1 text-xs font-medium">You</h3>
+                  <For each={visible().filter((s) => s.group === "You")}>{item}</For>
+                </div>
+                <Show when={visible().some((s) => s.group && s.group !== "You")}>
+                  <div class="space-y-3">
+                    <h3 class="px-3 text-xs font-medium">Studio</h3>
+                    <For each={STUDIO.filter((g) => visible().some((s) => s.group === g))}>
+                      {(group) => (
+                        <div class="space-y-0.5">
+                          <h4 class="px-3 pb-1 text-xs text-muted">{group}</h4>
+                          <For each={visible().filter((s) => s.group === group)}>{item}</For>
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                </Show>
               </div>
               <div class="mt-4 space-y-0.5 md:mt-2 md:border-t md:border-separator md:pt-2">
                 <For each={visible().filter((s) => !s.group)}>{item}</For>

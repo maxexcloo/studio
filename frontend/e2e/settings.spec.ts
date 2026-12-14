@@ -8,7 +8,6 @@ const SECTIONS = [
   ["sessions", "Sessions"],
   ["appearance", "Appearance"],
   ["notifications", "Notifications"],
-  ["taste", "Taste"],
   ["configuration", "Configuration"],
   ["defaults", "Defaults"],
   ["dream-policy", "Dream Policy"],
