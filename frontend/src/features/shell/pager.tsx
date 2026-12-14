@@ -130,7 +130,7 @@ export function Pager() {
         }
         if (rested && !touching) swiping = false;
         // Swiping past halfway updates the route, without a history entry, so the switcher follows;
-        // page sub-routes such as /dream/comparisons count, but an open viewer stays put. Chat opens
+        // page sub-routes such as /chat/:id count, but an open viewer stays put. Chat opens
         // the chat it shows rather than its list.
         if (
           here &&

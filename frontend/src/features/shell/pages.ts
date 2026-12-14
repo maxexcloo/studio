@@ -1,5 +1,5 @@
 import { Film, Image, MessageSquare, WandSparkles } from "lucide";
-import { createSignal, onCleanup } from "solid-js";
+import { createSignal, onCleanup, onSettled } from "solid-js";
 
 import { scrollTop } from "../../lib/taps";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -36,6 +36,7 @@ const [held, setHeld] = createSignal<Page[]>([]);
 export const holdsSwipes = (p: Page | undefined) => !!p && held().includes(p);
 /** Called by a page, or a view within it, whose content takes horizontal swipes, while it shows. */
 export function holdSwipes(p: Page) {
-  setHeld((h) => [...h, p]);
+  // Once mounted: a signal written while a component renders fails in development.
+  onSettled(() => void setHeld((h) => [...h, p]));
   onCleanup(() => setHeld((h) => h.filter((_, i) => i !== h.indexOf(p))));
 }
