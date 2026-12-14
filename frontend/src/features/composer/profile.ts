@@ -1,5 +1,5 @@
 // What the chosen model allows, read from its Radiance card: sizes, video lengths, reference slots.
-import type { QueueCapabilities } from "../../api/types.gen";
+import type { CloudGenerationModel, QueueCapabilities } from "../../api/types.gen";
 import { modelState } from "../../data/core";
 import { makes, type Model } from "../../queries/models";
 
@@ -18,7 +18,7 @@ export type Profile = {
 /** Every model the composer can pick for an output: Radiance's, then the cloud's. */
 export function profiles(
   models: Model[],
-  cloud: { id: string; name: string; kind: string; qualities?: string[] }[],
+  cloud: CloudGenerationModel[],
   kind: "image" | "video",
 ): Profile[] {
   return [
@@ -41,7 +41,7 @@ export function profiles(
         state: "resident",
         cloud: true,
         family: "Cloud",
-        caps: { kind },
+        caps: m.capabilities,
         qualities: m.qualities,
       })),
   ];
