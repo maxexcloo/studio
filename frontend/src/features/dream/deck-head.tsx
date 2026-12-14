@@ -77,28 +77,25 @@ export function undoLast() {
   });
 }
 
-/** Pause or Resume Dream, in the header on the deck; paused says so in words. */
+/** Pause or Resume Dream, in the header on the deck, unless an administrator set whether it runs. */
 export function PauseToggle() {
   const state = useDreamState();
   const pause = usePause();
   return (
-    <Show
-      when={state.data.paused}
-      fallback={
-        <Button variant="ghost" label="Pause Dream" onClick={() => pause.mutate(true)}>
-          <Icon of={Pause} />
-        </Button>
-      }
-    >
-      <Button
-        variant="secondary"
-        title="Resume Dream"
-        class="gap-1"
-        onClick={() => pause.mutate(false)}
+    <Show when={!state.data.locked?.includes("paused")}>
+      <Show
+        when={state.data.paused}
+        fallback={
+          <Button variant="ghost" label="Pause Dream" onClick={() => pause.mutate(true)}>
+            <Icon of={Pause} />
+          </Button>
+        }
       >
-        <Icon of={Play} />
-        <span>Paused</span>
-      </Button>
+        <Button variant="secondary" class="gap-1" onClick={() => pause.mutate(false)}>
+          <Icon of={Play} />
+          <span>Resume</span>
+        </Button>
+      </Show>
     </Show>
   );
 }

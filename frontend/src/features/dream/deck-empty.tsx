@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { Match, Show, Switch } from "solid-js";
 
-import { useDreamCount, useDreamState, useSaveDreamSettings } from "../../queries/dream";
+import { useDreamCount, useDreamState, usePause } from "../../queries/dream";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
@@ -15,7 +15,7 @@ export function DeckEmpty() {
   const count = useDreamCount();
   const me = useMe(),
     navigate = useNavigate();
-  const save = useSaveDreamSettings();
+  const pause = usePause();
   const kind = () => count.data[prefs.kind];
   const quota = () => state.data[prefs.kind];
   const other = () => KINDS.find((k) => k.value !== prefs.kind)!;
@@ -31,24 +31,30 @@ export function DeckEmpty() {
   );
   return (
     <Switch>
-      <Match when={!state.data.settings.enabled}>
+      <Match when={state.data.paused && state.data.locked?.includes("paused")}>
         <Empty
           action={
-            !state.data.locked?.includes("enabled") ? (
-              <Button onClick={() => save.mutate({ enabled: true })}>Turn On</Button>
-            ) : isAdmin(me) ? (
+            isAdmin(me) ? (
               <Button onClick={() => navigate("/settings/dream-policy")}>Open Dream Policy</Button>
-            ) : undefined
+            ) : (
+              switchKind
+            )
           }
         >
-          Dream is off, so nothing new is being made.
-          {state.data.locked?.includes("enabled") && !isAdmin(me)
-            ? " An administrator controls this."
-            : ""}
+          An administrator has turned Dream off, so nothing new is being made.
         </Empty>
       </Match>
       <Match when={state.data.paused}>
-        <Empty action={switchKind}>Dream is paused. Resume it above to make new cards.</Empty>
+        <Empty
+          action={
+            <>
+              <Button onClick={() => pause.mutate(false)}>Resume</Button>
+              {switchKind}
+            </>
+          }
+        >
+          Dream is paused, so nothing new is being made.
+        </Empty>
       </Match>
       <Match when={quota().limit > 0 && quota().used >= quota().limit}>
         <Empty

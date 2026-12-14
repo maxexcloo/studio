@@ -72,7 +72,7 @@ func (s *service) cardCounts(w http.ResponseWriter, r *http.Request, a store.Acc
 			return err
 		}
 		out, err = s.deck(r.Context(), tx, a.ID)
-		if !state.Effective.Enabled {
+		if state.off {
 			out.Image.Ready, out.Video.Ready = 0, 0
 		}
 		return err

@@ -2,7 +2,12 @@ import { Lock } from "lucide";
 import { createSignal, For, Loading, Show } from "solid-js";
 
 import type { DreamPersonal } from "../../api/types.gen";
-import { useDreamState, useSaveAllocation, useSaveDreamSettings } from "../../queries/dream";
+import {
+  useDreamState,
+  usePause,
+  useSaveAllocation,
+  useSaveDreamSettings,
+} from "../../queries/dream";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Sheet } from "../../ui/sheet";
@@ -36,6 +41,7 @@ export function DreamSettings() {
 function Fields() {
   const state = useDreamState();
   const save = useSaveDreamSettings();
+  const pause = usePause();
   const [local, setLocal] = createSignal<Partial<DreamPersonal>>({});
   const value = <K extends keyof DreamPersonal>(key: K) =>
     (local()[key] ?? state.data.settings[key]) as DreamPersonal[K];
@@ -104,7 +110,10 @@ function Fields() {
         <Segmented
           label={p.label}
           value={String(value(p.name))}
-          options={Object.entries(p.options).map(([value, label]) => ({ value, label }))}
+          options={Object.entries(p.options).map(([value, label]) => ({
+            value,
+            label,
+          }))}
           onChange={(v) =>
             save.mutate(
               p.name === "targetLength" ? { targetLength: Number(v) } : { upscaleKept: v },
@@ -116,12 +125,17 @@ function Fields() {
   );
   return (
     <div class="space-y-1">
-      <SwitchRow
-        label="Dream"
-        hint="Makes new cards from your projects and taste."
-        checked={value("enabled")}
-        onChange={(enabled) => save.mutate({ enabled })}
-      />
+      <Show
+        when={!state.data.locked?.includes("paused")}
+        fallback={<LockedRow label="Dream" value={state.data.paused ? "Off" : "On"} />}
+      >
+        <SwitchRow
+          label="Dream"
+          hint="Makes new cards from your projects and taste."
+          checked={!state.data.paused}
+          onChange={(on) => pause.mutate(!on)}
+        />
+      </Show>
       <SwitchRow
         label="Make Images"
         checked={value("images")}
