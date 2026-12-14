@@ -26,17 +26,20 @@ func (q *Queue) dispatch(ctx context.Context, job store.Job) {
 	}
 }
 
-// releaseJobs starts the waiting jobs list reads, in its order. One release runs at a time, so a
-// run finishing during another can't start a later job first. It takes q.creating only to start
+// releaseJobs starts the waiting jobs list reads, every account's when account is 0, in its order.
+// One release runs at a time, so a run finishing during another can't start a later job first. It takes q.creating only to start
 // each job, never while a provider takes it, and each job reaches its provider before the next
 // starts, so providers receive queue order.
-func (q *Queue) releaseJobs(ctx context.Context, list func(context.Context) ([]store.Job, error)) error {
+func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(context.Context) ([]store.Job, error)) error {
+	q.refreshFleet()
 	q.releasing.Lock()
 	defer q.releasing.Unlock()
 	jobs, err := list(ctx)
 	if err != nil {
 		return err
 	}
+	q.pruneDeferred(jobs, account)
+	jobs = q.byAffinity(jobs)
 	// Once someone's own work is left waiting, Dream's waits behind it rather than load another model.
 	var ownWaits bool
 	for _, job := range jobs {
@@ -78,7 +81,7 @@ func (q *Queue) releaseJobs(ctx context.Context, list func(context.Context) ([]s
 
 // release starts the account's waiting jobs that nothing holds, then publishes its queue state.
 func (q *Queue) release(ctx context.Context, account int64) (store.QueueState, error) {
-	err := q.releaseJobs(ctx, func(ctx context.Context) ([]store.Job, error) { return q.db.Releasable(ctx, account) })
+	err := q.releaseJobs(ctx, account, func(ctx context.Context) ([]store.Job, error) { return q.db.Releasable(ctx, account) })
 	if err != nil {
 		return store.QueueState{}, err
 	}
@@ -125,7 +128,7 @@ func (q *Queue) Hold(ctx context.Context, held bool) error {
 		return err
 	}
 	if !held {
-		if err := q.releaseJobs(ctx, q.db.ReleasableAll); err != nil {
+		if err := q.releaseJobs(ctx, 0, q.db.ReleasableAll); err != nil {
 			return err
 		}
 	}

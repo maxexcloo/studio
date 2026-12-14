@@ -1,0 +1,192 @@
+package queue
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// residentHeld runs each job until the test finishes it, on a Radiance where only "warm" is resident.
+type residentHeld struct {
+	started chan store.Job
+	finish  chan struct{}
+}
+
+func (h residentHeld) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
+	reporter.Submitted()
+	h.started <- job
+	select {
+	case <-h.finish:
+	case <-ctx.Done():
+	}
+	return errors.New("finished")
+}
+
+func (residentHeld) Cancel(context.Context, store.Job) error { return nil }
+
+func (residentHeld) fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
+	return radiance.Fleet{Models: []radiance.FleetModel{{ID: "warm", State: "resident"}, {ID: "cold", State: "cold"}}}, nil, nil
+}
+
+type affinityFixture struct {
+	t        *testing.T
+	q        *Queue
+	provider residentHeld
+	account  store.Account
+}
+
+// setAffinityLimit sets affinityLimit for the test, under q.mu as the queue reads it.
+func setAffinityLimit(t *testing.T, q *Queue, limit time.Duration) {
+	q.mu.Lock()
+	affinityLimit = limit
+	q.mu.Unlock()
+	t.Cleanup(func() {
+		q.mu.Lock()
+		affinityLimit = 5 * time.Minute
+		q.mu.Unlock()
+	})
+}
+
+func newAffinityFixture(t *testing.T) affinityFixture {
+	ctx, cancel := context.WithCancel(t.Context())
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := events.New()
+	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := residentHeld{started: make(chan store.Job, 8), finish: make(chan struct{})}
+	q := New(ctx, db, files, hub, map[string]Provider{"image": provider})
+	t.Cleanup(func() {
+		cancel()
+		q.Wait()
+		db.Close()
+	})
+	account, err := db.Account(ctx, "fixture", "Fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.readFleet(ctx)
+	return affinityFixture{t, q, provider, account}
+}
+
+func (f affinityFixture) admit(model, origin string) store.Job {
+	job, err := f.q.Admit(f.t.Context(), f.account, store.Job{Kind: "image", Model: model, Origin: origin, Request: []byte(`{"prompt":"a gum tree"}`)})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return job
+}
+
+func (f affinityFixture) next() int64 {
+	select {
+	case job := <-f.provider.started:
+		return job.ID
+	case <-time.After(10 * time.Second):
+		f.t.Fatal("no job started")
+		return 0
+	}
+}
+
+func (f affinityFixture) idle() {
+	select {
+	case job := <-f.provider.started:
+		f.t.Fatalf("job %d started early", job.ID)
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+func TestResidentModelsGoFirstUntilALoadHasWaitedItsTurn(t *testing.T) {
+	f := newAffinityFixture(t)
+	if first := f.admit("warm", ""); f.next() != first.ID {
+		t.Fatal("the first job should start at once")
+	}
+	cold := f.admit("cold", "")
+	warm := f.admit("warm", "")
+	f.idle()
+	f.provider.finish <- struct{}{}
+	if got := f.next(); got != warm.ID {
+		t.Fatalf("job %d started, want the resident model's %d before the load", got, warm.ID)
+	}
+	f.idle()
+
+	// Once the load has waited its turn it goes ahead of the resident model's later work.
+	setAffinityLimit(t, f.q, 10*time.Millisecond)
+	time.Sleep(20 * time.Millisecond)
+	later := f.admit("warm", "")
+	f.provider.finish <- struct{}{}
+	if got := f.next(); got != cold.ID {
+		t.Fatalf("job %d started, want the load %d that waited its turn", got, cold.ID)
+	}
+	if got := f.next(); got != later.ID {
+		t.Fatalf("job %d started, want the resident model's %d beside the load", got, later.ID)
+	}
+}
+
+func TestALoadGoesOnceItHasWaitedWithoutAnotherRelease(t *testing.T) {
+	f := newAffinityFixture(t)
+	setAffinityLimit(t, f.q, 100*time.Millisecond)
+	if first := f.admit("warm", ""); f.next() != first.ID {
+		t.Fatal("the first job should start at once")
+	}
+	cold := f.admit("cold", "")
+	f.idle()
+	if got := f.next(); got != cold.ID {
+		t.Fatalf("job %d started, want the load %d once it waited its turn", got, cold.ID)
+	}
+}
+
+func TestOwnWorkLoadsWithoutWaitingForDream(t *testing.T) {
+	f := newAffinityFixture(t)
+	if dream := f.admit("warm", "dream"); f.next() != dream.ID {
+		t.Fatal("Dream's job should start at once")
+	}
+	own := f.admit("cold", "")
+	if got := f.next(); got != own.ID {
+		t.Fatalf("job %d started, want own work %d without waiting for Dream's model", got, own.ID)
+	}
+}
+
+func TestHoldFailsOnlyAfterAnUnbrokenHold(t *testing.T) {
+	f := newAffinityFixture(t)
+	job := f.admit("cold", "")
+	active := &run{model: job.Model, job: job}
+	r := &Reporter{queue: f.q, run: active}
+	long := func() { r.heldSince = time.Now().Add(-holdLimit - time.Minute) }
+	if err := r.hold("Loading Cold"); err != nil || active.job.Waiting != "Loading Cold" {
+		t.Fatalf("hold = %v, waiting %q", err, active.job.Waiting)
+	}
+	long()
+	if err := r.hold("Loading Cold"); !errors.As(err, new(heldError)) {
+		t.Fatalf("hold past the limit = %v, want heldError", err)
+	}
+	long()
+	if err := r.hold(""); err != nil || active.job.Waiting != "" {
+		t.Fatalf("clearing = %v, waiting %q", err, active.job.Waiting)
+	}
+	if err := r.hold("Loading Cold"); err != nil {
+		t.Fatalf("a hold after a break = %v, want it counted afresh", err)
+	}
+	// Waiting for memory while another of Studio's requests runs isn't counted.
+	f.q.mu.Lock()
+	f.q.active[-1] = &run{paced: true, model: "warm", done: make(chan struct{})}
+	f.q.mu.Unlock()
+	long()
+	if err := r.hold(waitingForMemory); err != nil {
+		t.Fatalf("waiting for memory behind another run = %v, want no failure", err)
+	}
+	f.q.mu.Lock()
+	delete(f.q.active, -1)
+	f.q.mu.Unlock()
+}

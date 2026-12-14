@@ -313,7 +313,8 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 // upscaleVideo queues a clip's upscale on Radiance, or follows the one already queued, as any video
 // job.
 func (p *Upscale) upscaleVideo(ctx context.Context, job store.Job, source store.Media, scale int, reporter *Reporter) error {
-	submit := submitVideo(ctx, reporter, func(ctx context.Context) (radiance.Video, error) {
+	reason := holdReason(p.client, job.Model)
+	submit := submitVideo(ctx, reporter, reason, func(ctx context.Context) (radiance.Video, error) {
 		clip, err := p.files.Open(source, false)
 		if err != nil {
 			return radiance.Video{}, fmt.Errorf("Studio could not read the video to upscale: %w", err)
@@ -328,7 +329,7 @@ func (p *Upscale) upscaleVideo(ctx context.Context, job store.Job, source store.
 			return fmt.Errorf("Upscale failed: %w", err)
 		}
 	}
-	return followVideo(ctx, p.client, p.interval, id, submit, reporter, func(video radiance.Video) (store.Media, error) {
+	return followVideo(ctx, p.client, p.interval, id, submit, reporter, reason, func(video radiance.Video) (store.Media, error) {
 		width, height := radiance.Size(video.Size)
 		duration, _ := strconv.ParseFloat(video.Seconds, 64)
 		return store.Media{

@@ -8,12 +8,17 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 type Reporter struct {
 	queue *Queue
 	run   *run
 	batch *media.Batch
+	// heldSince is when Radiance first held the run for a reason, guarded by run.mu; checked is
+	// when checkHold last asked why.
+	heldSince time.Time
+	checked   time.Time
 }
 
 // started moves a job that waits for Radiance to start it to running. The caller holds r.run.mu.
@@ -22,7 +27,7 @@ func (r *Reporter) started() error {
 	if job.Status != "queued" {
 		return nil
 	}
-	job.Status = "running"
+	job.Status, job.Waiting = "running", ""
 	return r.queue.update(r.run, job, "job.progress")
 }
 
@@ -173,4 +178,89 @@ func (r *Reporter) Resubmit() (bool, error) {
 func (r *Reporter) Save(ctx context.Context, input media.Input) error {
 	r.run.hear()
 	return r.batch.Add(ctx, input)
+}
+
+// holdPoll is how often Studio asks Radiance why it holds a request it hasn't started; holdLimit is
+// how long a request may be held for a reason, such as its model loading, before it fails with it.
+const (
+	holdPoll  = 15 * time.Second
+	holdLimit = 15 * time.Minute
+)
+
+// waitingForMemory is a request held while its model waits for room to load.
+const waitingForMemory = "Waiting for memory"
+
+// heldError is a run Studio stopped once Radiance had held it holdLimit for why.
+type heldError struct{ why string }
+
+func (e heldError) Error() string {
+	return fmt.Sprintf("%s for %.0f minutes, so Studio stopped waiting", e.why, holdLimit.Minutes())
+}
+
+// hold shows on the job why Radiance holds it before starting it, or clears that when why is
+// empty, and returns heldError once the run has been held holdLimit without a break. Waiting for
+// memory while another of Studio's requests runs doesn't count, as that request frees it.
+func (r *Reporter) hold(why string) error {
+	counts := why != "" && (why != waitingForMemory || !r.queue.otherModelBusy(store.Job{Model: r.run.model}))
+	r.run.mu.Lock()
+	defer r.run.mu.Unlock()
+	switch {
+	case !counts:
+		r.heldSince = time.Time{}
+	case r.heldSince.IsZero():
+		r.heldSince = time.Now()
+	}
+	job := r.run.job
+	if job.Waiting != why && !r.run.finishing && (job.Status == "queued" || job.Status == "running") {
+		job.Waiting = why
+		if err := r.queue.update(r.run, job, "job.progress"); err != nil {
+			return err
+		}
+	}
+	if counts && time.Since(r.heldSince) > holdLimit {
+		return heldError{why}
+	}
+	return nil
+}
+
+// checkHold asks reason why Radiance holds the run at most every holdPoll, then holds it for that.
+func (r *Reporter) checkHold(ctx context.Context, reason func(context.Context) string) error {
+	if r.checked.IsZero() {
+		r.checked = time.Now()
+	}
+	if time.Since(r.checked) < holdPoll {
+		return nil
+	}
+	r.checked = time.Now()
+	return r.hold(reason(ctx))
+}
+
+// watchHold holds a streamed run for what reason says every holdPoll while Radiance hasn't started
+// it, stopping the request with heldError past holdLimit; the returned func ends the watch.
+func (r *Reporter) watchHold(ctx context.Context, stop context.CancelCauseFunc, reason func(context.Context) string) func() {
+	done := make(chan struct{})
+	go func() {
+		ticker := time.NewTicker(holdPoll)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+			r.run.mu.Lock()
+			queued := r.run.job.Status == "queued"
+			r.run.mu.Unlock()
+			if !queued {
+				return
+			}
+			if err := r.hold(reason(ctx)); err != nil {
+				stop(err)
+				return
+			}
+		}
+	}()
+	return func() { close(done) }
 }

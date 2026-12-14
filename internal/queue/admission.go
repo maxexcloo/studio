@@ -86,6 +86,7 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 	if err := q.ctx.Err(); err != nil {
 		return err
 	}
+	q.refreshFleet()
 	fallbacks := make([]*store.Job, len(jobs))
 	for i, job := range jobs {
 		prepared, local, err := q.prepareWithFallback(ctx, a, job)
