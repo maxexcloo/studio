@@ -1,14 +1,4 @@
-import {
-  ArrowLeftRight,
-  ImageDown,
-  ImagePlus,
-  PenLine,
-  Pencil,
-  Rewind,
-  Snail,
-  UserPlus,
-  Waves,
-} from "lucide";
+import { ImagePlus, PenLine, Pencil, UserPlus } from "lucide";
 
 import type { LibraryStyle, StoreMedia } from "../../api/types.gen";
 import { useSaveFrame, useVideoEdit } from "../../queries/edits";
@@ -23,10 +13,10 @@ import { openSavePerson } from "./save-person";
 import type { useSuggestions } from "./suggestions";
 
 const VIDEO_EDITS = [
-  ["Back & Forth", "boomerang", ArrowLeftRight],
-  ["Reverse", "reverse", Rewind],
-  ["Slow Motion", "slow-motion", Snail],
-  ["Smooth Motion", "interpolate", Waves],
+  ["Back & Forth", "boomerang"],
+  ["Reverse", "reverse"],
+  ["Slow Motion", "slow-motion"],
+  ["Smooth Motion", "interpolate"],
 ] as const;
 
 /**
@@ -55,14 +45,12 @@ export function useEditMenu(ctx: {
   const video = (m: StoreMedia): MenuItem[] => [
     {
       label: "Save Frame as Image",
-      icon: icon(ImageDown),
       onSelect: () => saveFrame.mutate({ id: m.id, at: ctx.options.frameAt?.() ?? 0 }).catch(noop),
     },
-    reference(m),
-    ...VIDEO_EDITS.map(([label, id, of], i) => ({
+    { ...reference(m), icon: undefined },
+    ...VIDEO_EDITS.map(([label, id], i) => ({
       divider: i === 0,
       label,
-      icon: icon(of),
       onSelect: () => videoEdit.mutate({ id: m.id, edit: id }).catch(noop),
     })),
   ];
