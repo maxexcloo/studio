@@ -10,7 +10,7 @@ import type { MenuItem } from "../../ui/menu";
 import { addItemReference, animate, recreate, updateDraft } from "../composer/draft";
 import { drafts, requestChange, useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { useOpenViewer } from "../viewer/link";
-import { useAnimateMenu } from "./animate-menu";
+import { useAnimateMenu, useAnimateRun } from "./animate-menu";
 import { useEditMenu } from "./edit-menu";
 import { noop, useItemChoices, type Options, type useItemJobs } from "./item-jobs";
 import { useSavePreset } from "./item-saves";
@@ -26,7 +26,7 @@ import { useUpscaleMenu } from "./upscale-menu";
  * suggestions as its Animate, Edit or Recreate menu is about to open.
  */
 export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJobs>) {
-  const { again, base, edit, motion, writing } = jobs;
+  const { again, base, edit, writing } = jobs;
   const navigate = useNavigate();
   const openViewer = useOpenViewer();
   const me = useMe(),
@@ -70,9 +70,10 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         (e: Error) => void toast.error(e.message),
       );
   };
+  const animating = useAnimateRun(jobs);
   const suggestions = useSuggestions((mode, m, request) =>
     mode === "motion"
-      ? motion(m, request)
+      ? animating.motion(m, request)
       : mode === "edit"
         ? editChange(m, { change: request })
         : change(m, { change: request }),
@@ -80,7 +81,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   const changeTemplates = () => ready(templates) ?? [];
 
   const menus = {
-    animate: useAnimateMenu(jobs, suggestions, (m) =>
+    animate: useAnimateMenu(jobs, animating, suggestions, (m) =>
       compose(() => {
         animate(m);
         updateDraft({

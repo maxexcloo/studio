@@ -1,30 +1,64 @@
 import { Clapperboard, FileCog, PenLine, ScanText, SlidersHorizontal, Timer } from "lucide";
 import { toast } from "solid-sonner";
 
-import type { StoreMedia } from "../../api/types.gen";
+import type { ChatAnimateInputInput, StoreMedia } from "../../api/types.gen";
 import { useStyles } from "../../queries/composer";
 import { useModels } from "../../queries/models";
+import { usePreferences, useSavePreferences } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { lengths } from "../composer/profile";
 import { askText } from "./dialogs";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
-import { choice, group, ready, templateGroups } from "./menu-parts";
+import { byLabel, choice, group, ready, templateGroups } from "./menu-parts";
 import type { useSuggestions } from "./suggestions";
 
 const MAX_MODIFIERS = 3;
 
 /**
- * An item's Animate menu: Length, Model and Modifiers, the Library's themes and the assistant's
- * motion ideas, Custom… and Review Motion Prompt…, then Animate in Composer. Without the assistant a
- * theme animates with its own video direction.
+ * How the assistant animates an item: at once, or, with Review Motion Prompt on, after the person
+ * reviews the motion prompt it writes. Without the assistant a motion runs as written.
+ */
+export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
+  const { animateWith, motion, motionPrompt, writing } = jobs;
+  const preferences = usePreferences(),
+    save = useSavePreferences();
+  const reviewing = () => preferences.data?.reviewMotion ?? false;
+  const run = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) => {
+    if (!reviewing()) return void animateWith(m, extra);
+    void motionPrompt(m, extra).then((d) => {
+      if (d?.error) return void toast.error(d.error);
+      askText({
+        title: "Motion Prompt",
+        label: "Motion Prompt",
+        action: "Animate",
+        initial: d?.prompt ?? "",
+        long: true,
+        run: (prompt) => void animateWith(m, { prompt }),
+      });
+    });
+  };
+  return {
+    run,
+    reviewing,
+    toggleReview: () => save.mutate({ reviewMotion: !reviewing() }),
+    motion: (m: StoreMedia, text: string) =>
+      writing() ? run(m, { instruction: text, theme: "custom" }) : void motion(m, text),
+  };
+}
+
+/**
+ * An item's Animate menu: Review Motion Prompt, Length, Model and Modifiers; the Library's themes
+ * and the assistant's motion ideas in one list; Custom… and Refresh; then Animate in Composer.
+ * Without the assistant a theme animates with its own video direction.
  */
 export function useAnimateMenu(
   jobs: ReturnType<typeof useItemJobs>,
+  animating: ReturnType<typeof useAnimateRun>,
   suggestions: ReturnType<typeof useSuggestions>,
   compose: (m: StoreMedia) => void,
 ) {
-  const { animateWith, motion, motionPrompt, writing } = jobs;
+  const { writing } = jobs;
   const choices = useItemChoices(),
     models = useModels(),
     styles = useStyles("animate");
@@ -44,7 +78,7 @@ export function useAnimateMenu(
           {
             label: "Modifiers",
             icon: <Icon of={SlidersHorizontal} />,
-            items: offered.map((t) => ({
+            items: byLabel(offered).map((t) => ({
               label: t.name,
               checked: ticked.includes(t.id),
               disabled: !ticked.includes(t.id) && ticked.length >= MAX_MODIFIERS,
@@ -60,24 +94,23 @@ export function useAnimateMenu(
   };
   // Without the assistant only themes with a video direction can run.
   const themes = () => all().filter((t) => !t.modifier && (writing() || t.video));
-  const review = (m: StoreMedia) =>
-    void motionPrompt(m).then((d) => {
-      if (d?.error) return void toast.error(d.error);
-      askText({
-        title: "Motion Prompt",
-        label: "Motion Prompt",
-        action: "Animate",
-        initial: d?.prompt ?? "",
-        long: true,
-        run: (prompt) => void animateWith(m, { prompt }),
-      });
-    });
   return (m: StoreMedia, suggest = true): MenuItem[] => {
     const video = videoModels(m);
     const caps = video.find((x) => x.id === choices.videoModel())?.capabilities;
     const ideas =
       suggest && m.kind === "image" ? suggestions.items("motion", m) : { options: [], refresh: [] };
     return [
+      ...(writing()
+        ? [
+            {
+              label: "Review Motion Prompt",
+              icon: <Icon of={ScanText} />,
+              checked: animating.reviewing(),
+              keepOpen: true,
+              onSelect: animating.toggleReview,
+            },
+          ]
+        : []),
       choice(
         "Length",
         <Icon of={Timer} />,
@@ -93,19 +126,25 @@ export function useAnimateMenu(
             choice(
               "Model",
               <Icon of={FileCog} />,
-              video.map((x) => ({ label: x.name, value: x.id, disabled: x.state === "parked" })),
+              byLabel(video).map((x) => ({
+                label: x.name,
+                value: x.id,
+                disabled: x.state === "parked",
+              })),
               choices.videoModel(),
               (id) => id && choices.setVideoModel(id),
             ),
           ]
         : []),
       ...(writing() ? modifiers() : []),
-      ...group([
-        ...templateGroups(themes(), (t) =>
-          writing() ? void animateWith(m, { theme: t.id }) : motion(m, t.video!),
-        ),
-        ...ideas.options,
-      ]),
+      ...group(
+        byLabel([
+          ...templateGroups(themes(), (t) =>
+            writing() ? animating.run(m, { theme: t.id }) : animating.motion(m, t.video!),
+          ),
+          ...ideas.options,
+        ]),
+      ),
       {
         divider: true,
         label: "Custom…",
@@ -117,18 +156,9 @@ export function useAnimateMenu(
             action: "Animate",
             placeholder: "What should happen, like “she turns and smiles”",
             long: true,
-            run: (t) => motion(m, t),
+            run: (t) => animating.motion(m, t),
           }),
       },
-      ...(writing()
-        ? [
-            {
-              label: "Review Motion Prompt…",
-              icon: <Icon of={ScanText} />,
-              onSelect: () => review(m),
-            },
-          ]
-        : []),
       ...ideas.refresh,
       {
         divider: true,
