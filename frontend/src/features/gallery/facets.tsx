@@ -44,7 +44,7 @@ function Values(props: {
       <For each={props.values}>
         {(v) => (
           <ToggleChip pressed={props.selected.includes(v.value)} onChange={() => toggle(v.value)}>
-            {props.name(v.value)}
+            <span class="min-w-0 truncate">{props.name(v.value)}</span>
             <span class="text-xs text-muted tabular-nums">{v.count}</span>
           </ToggleChip>
         )}
