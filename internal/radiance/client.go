@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -25,6 +26,10 @@ type Client struct {
 	// Silence is how long a chat stream may send nothing, Radiance's keepalives while it loads the
 	// model included, before Studio gives up on it.
 	Silence time.Duration
+
+	mu sync.Mutex
+	// fits is what Radiance said of an adapter on a model, by model and adapter (LoRAFits).
+	fits map[[2]string]bool
 }
 
 // loadWait bounds a call that Radiance answers only after loading a cold model without streaming
@@ -40,7 +45,7 @@ func New(origin, key string) *Client {
 	patient.ResponseHeaderTimeout = 0
 	redirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &Client{
-		url: strings.TrimRight(origin, "/"), key: key, Silence: 45 * time.Second,
+		url: strings.TrimRight(origin, "/"), key: key, Silence: 45 * time.Second, fits: map[[2]string]bool{},
 		http:    &http.Client{Transport: transport, CheckRedirect: redirect},
 		patient: &http.Client{Transport: patient, CheckRedirect: redirect},
 	}

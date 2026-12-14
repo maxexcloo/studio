@@ -5,9 +5,12 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -256,4 +259,36 @@ func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, erro
 	var out json.RawMessage
 	err := c.json(ctx, http.MethodGet, "/v1/loras?model="+url.QueryEscape(model), nil, &out)
 	return out, err
+}
+
+// LoRAFits reports whether an adapter applies to a model, as Radiance's /v1/loras/validate says
+// on the open model; known is false while it can't say, such as while the model isn't open.
+// What it says is kept for the client's life.
+func (c *Client) LoRAFits(ctx context.Context, model, name string) (fits, known bool) {
+	key := [2]string{model, name}
+	c.mu.Lock()
+	fits, known = c.fits[key]
+	c.mu.Unlock()
+	if known {
+		return fits, true
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	payload, _ := json.Marshal(map[string]any{"model": model, "loras": []map[string]string{{"name": name}}})
+	var answer struct{}
+	err := c.json(ctx, http.MethodPost, "/v1/loras/validate", payload, &answer)
+	var refusal *HTTPError
+	switch {
+	case err == nil:
+		fits = true
+	// Radiance refuses an adapter the model can't apply with 400 or 404, and any adapter on a model
+	// without adapter slots with 501.
+	case errors.As(err, &refusal) && slices.Contains([]int{400, 404, 501}, refusal.Status):
+	default:
+		return false, false
+	}
+	c.mu.Lock()
+	c.fits[key] = fits
+	c.mu.Unlock()
+	return fits, true
 }

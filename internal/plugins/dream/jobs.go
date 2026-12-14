@@ -128,7 +128,11 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			prompt = in.Prompts[i]
 		}
 		withoutUnwanted(params, lean)
-		fitLoRAs(params, loras, prompt, families[memberModel])
+		fits := func(name string) bool {
+			ok, _ := s.Radiance.LoRAFits(ctx, memberModel, name)
+			return ok
+		}
+		fitLoRAs(params, loras, prompt, families[memberModel], fits)
 		params["prompt"] = prompt
 		// A recreated change keeps its source's seed.
 		if _, kept := params["seed"]; !kept || c.Source != "change" {
@@ -158,7 +162,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 				return nil, err
 			}
 			// The limits may add a favourite or a default, so the fit is checked again.
-			if job.Request, err = refit(job.Request, loras, prompt, families[memberModel]); err != nil {
+			if job.Request, err = refit(job.Request, loras, prompt, families[memberModel], fits); err != nil {
 				return nil, err
 			}
 		}
@@ -259,13 +263,13 @@ func (s *service) constrain(ctx context.Context, a store.Account, job store.Job,
 	return job, err
 }
 
-// refit drops from a finished request the LoRAs its model's family can't take.
-func refit(request json.RawMessage, loras library.LoRAs, prompt, family string) (json.RawMessage, error) {
+// refit drops from a finished request the LoRAs its model can't take.
+func refit(request json.RawMessage, loras library.LoRAs, prompt, family string, fits func(string) bool) (json.RawMessage, error) {
 	var params map[string]any
 	if err := json.Unmarshal(request, &params); err != nil {
 		return nil, err
 	}
-	fitLoRAs(params, loras, prompt, family)
+	fitLoRAs(params, loras, prompt, family, fits)
 	return json.Marshal(params)
 }
 
