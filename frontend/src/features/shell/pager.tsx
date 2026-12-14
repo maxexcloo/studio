@@ -80,9 +80,9 @@ export function Pager() {
       const at = el.scrollLeft / el.clientWidth;
       return Math.abs(at - Math.round(at)) < 0.01;
     };
-    // Chat is the first page, so a swipe back from an open chat (even one begun while the pager
-    // still glides onto it) goes to its list once the pager rests on Chat; a row
-    // scrolled sideways within itself, or the screen's edge (the browser's Back), keeps the swipe.
+    // Chat holds the pager's swipes: a swipe back from an open chat (even one begun while the pager
+    // still glides onto it) goes to its list, and a swipe forward on the list opens the chat it
+    // shows. A row scrolled sideways within itself, or the screen's edge (the browser's Back), keeps the swipe.
     let fromChat: Touch | undefined;
     const onTouch = (e: TouchEvent) => {
       touching = e.touches.length > 0;
@@ -93,18 +93,22 @@ export function Pager() {
           !desktop() &&
           e.touches.length === 1 &&
           page() === "chat" &&
-          /^\/chat\/[^/]+$/.test(location.pathname)
+          /^\/chat(\/[^/]+)?$/.test(location.pathname)
             ? e.touches[0]
             : undefined;
-      else if (e.type === "touchend" && fromChat) toList(fromChat, e.changedTouches[0], e.target);
+      else if (e.type === "touchend" && fromChat)
+        swipeChat(fromChat, e.changedTouches[0], e.target);
     };
-    const toList = (from: Touch, to: Touch | undefined, target: EventTarget | null) => {
+    const swipeChat = (from: Touch, to: Touch | undefined, target: EventTarget | null) => {
       const dx = (to?.clientX ?? from.clientX) - from.clientX;
       const dy = (to?.clientY ?? from.clientY) - from.clientY;
-      if (dx < 60 || dx < 2 * Math.abs(dy) || from.clientX < 24 || el.scrollLeft >= 1) return;
+      if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy) || from.clientX < 24) return;
       for (let n = target as HTMLElement | null; n && n !== el; n = n.parentElement)
         if (n.scrollLeft > 0) return;
-      navigate("/chat", { replace: true, scroll: false });
+      const list = location.pathname === "/chat";
+      if (!list && dx > 0 && el.scrollLeft < 1) navigate("/chat", { replace: true, scroll: false });
+      else if (list && dx < 0)
+        navigate(`/chat/${shown() ?? "new"}`, { replace: true, scroll: false });
     };
     const onWheel = (e: WheelEvent) => {
       if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) swiping = true;

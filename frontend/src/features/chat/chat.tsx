@@ -8,6 +8,7 @@ import { Confirm } from "../../ui/confirm";
 import { LoadingState } from "../../ui/empty";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextField } from "../../ui/text-field";
+import { holdSwipes } from "../shell/pages";
 import {
   current,
   deleting,
@@ -25,6 +26,8 @@ import { Thread } from "./thread";
 /** Chat: the list as a sidebar beside the thread on desktop; on phones the list is the home and the thread opens over it. */
 export default function Chat() {
   const location = useLocation();
+  // A sideways swipe in Chat goes from a chat to its list, never to another page.
+  holdSwipes("chat");
   const list = () => !desktop() && location.pathname === "/chat" && !handover();
   return (
     <div class="flex h-full">
