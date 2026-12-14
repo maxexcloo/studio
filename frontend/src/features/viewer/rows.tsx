@@ -10,11 +10,12 @@ export const ready = <T,>(q: { isSuccess: boolean; data: T | undefined }) =>
 
 /** A button that copies and shows a check in place for a moment. */
 export function CopyButton(props: { text: string; label: string; children?: unknown }) {
-  const [done, setDone] = createSignal(false);
+  // The text copied, so the check stays with it when the item changes.
+  const [done, setDone] = createSignal<string>();
   const run = () => {
     void copy(props.text);
-    setDone(true);
-    setTimeout(() => setDone(false), 1200);
+    setDone(props.text);
+    setTimeout(() => setDone(), 1200);
   };
   return (
     <Button
@@ -25,7 +26,7 @@ export function CopyButton(props: { text: string; label: string; children?: unkn
       onClick={run}
     >
       {props.children as never}
-      <Icon of={done() ? Check : Copy} class="size-3.5" />
+      <Icon of={done() === props.text ? Check : Copy} class="size-3.5" />
     </Button>
   );
 }
