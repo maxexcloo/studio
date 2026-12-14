@@ -52,14 +52,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     );
 
   const menus = {
-    // A clip continues in Composer from its last frame as Start.
-    animate: useAnimateMenu(jobs, (m) =>
-      m.kind === "video"
-        ? void jobs
-            .lastFrame(m)
-            .then((f) => compose(() => animate({ ...f, prompt: m.prompt })), noop)
-        : compose(() => animate(m)),
-    ),
+    animate: useAnimateMenu(jobs, (m) => compose(() => animate(m))),
     upscale: useUpscaleMenu(jobs),
     edit: (m: StoreMedia): MenuItem[] =>
       m.kind === "video"
