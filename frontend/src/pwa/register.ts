@@ -34,13 +34,6 @@ async function clearAttention(registration: ServiceWorkerRegistration) {
   await api.request("POST /api/push/seen").catch(() => {});
 }
 
-let settle!: (registration: ServiceWorkerRegistration | undefined) => void;
-
-/** This page's worker registration; undefined in development, without support or on failure. */
-export const workerRegistration = new Promise<ServiceWorkerRegistration | undefined>((resolve) => {
-  settle = resolve;
-});
-
 async function runsNewestBundle() {
   const entry = document.querySelector("script[type=module][src]")?.getAttribute("src");
   const shell = await fetch("/", { cache: "no-store" }).then(
@@ -51,8 +44,7 @@ async function runsNewestBundle() {
 }
 
 export async function registerServiceWorker() {
-  if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator))
-    return settle(undefined);
+  if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
   // The first worker to take control is this build's own; any later one is a newer build.
   let controlled = navigator.serviceWorker.controller !== null;
   navigator.serviceWorker.addEventListener("controllerchange", async () => {
@@ -66,7 +58,6 @@ export async function registerServiceWorker() {
     updateListeners.forEach((listener) => listener());
   });
   const registration = await navigator.serviceWorker.register("/sw.js").catch(() => undefined);
-  settle(registration);
   if (!registration) return;
   void clearAttention(registration);
   // Browsers check for a new worker on navigation, which an app that stays open never makes.
