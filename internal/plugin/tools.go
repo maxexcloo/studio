@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
+	"strings"
 
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
@@ -27,9 +29,83 @@ func Arguments(raw json.RawMessage, target any) error {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
+		if name, ok := strings.CutPrefix(err.Error(), `json: unknown field "`); ok {
+			return fmt.Errorf("%w: %s", ErrToolArguments, unknownField(strings.TrimSuffix(name, `"`), reflect.TypeOf(target)))
+		}
 		return fmt.Errorf("%w: %s", ErrToolArguments, err.Error())
 	}
 	return nil
+}
+
+// unknownField lists the tool's arguments with the closest match, so a caller fixes a wrong field in one retry.
+func unknownField(name string, t reflect.Type) string {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	message := fmt.Sprintf("unknown field %q", name)
+	if t.Kind() != reflect.Struct || t.NumField() == 0 {
+		return message + "; this tool takes no arguments"
+	}
+	var fields []string
+	best, distance := "", -1
+	for f := range t.Fields() {
+		tag, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if !f.IsExported() || tag == "-" {
+			continue
+		}
+		if tag == "" {
+			tag = f.Name
+		}
+		fields = append(fields, tag+" ("+argumentType(f.Type)+")")
+		if d := levenshtein(strings.ToLower(name), strings.ToLower(tag)); distance < 0 || d < distance {
+			best, distance = tag, d
+		}
+	}
+	message += "; the tool takes: " + strings.Join(fields, ", ")
+	if distance >= 0 && distance < len(name) {
+		message += fmt.Sprintf(". Did you mean %q?", best)
+	}
+	return message
+}
+
+func argumentType(t reflect.Type) string {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	switch t.Kind() {
+	case reflect.Slice, reflect.Array:
+		return "array of " + argumentType(t.Elem())
+	case reflect.Map, reflect.Struct:
+		return "object"
+	case reflect.Bool:
+		return "boolean"
+	case reflect.Float32, reflect.Float64:
+		return "number"
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return "integer"
+	}
+	return t.Kind().String()
+}
+
+func levenshtein(a, b string) int {
+	row := make([]int, len(b)+1)
+	for j := range row {
+		row[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		previous := row[0]
+		row[0] = i
+		for j := 1; j <= len(b); j++ {
+			current := row[j]
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			row[j] = min(row[j]+1, row[j-1]+1, previous+cost)
+			previous = current
+		}
+	}
+	return row[len(b)]
 }
 
 // MediaLinks gives an item with its file and thumbnail links, which MCP signs, and where Studio shows it.
