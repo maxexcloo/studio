@@ -84,16 +84,12 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		return nil, errLimits
 	}
 	if c.Source == "extend" {
-		// The clip is extended from its real last frame, kept in the gallery as its reference.
-		clip, err := s.Store.Media(ctx, a.ID, in.SourceID)
-		if err != nil || clip.DeletedAt != nil {
+		// Every member continues the clip from the one last frame.
+		start := store.Job{Kind: "video", References: []store.Reference{{ID: in.SourceID}}}
+		if err := s.Media.Extend(ctx, a.ID, &start); err != nil || start.Action != "extend" {
 			return nil, errSource
 		}
-		frame, err := s.Media.SaveFrame(ctx, clip, -0.1)
-		if err != nil {
-			return nil, errSource
-		}
-		in.References = []int64{frame.ID}
+		in.References = []int64{start.References[0].ID}
 	}
 	set, err := s.cardSet(ctx, a.ID, c.ID)
 	if err != nil {
