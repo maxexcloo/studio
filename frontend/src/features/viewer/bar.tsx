@@ -142,7 +142,9 @@ export function ViewerBar(props: {
         title={making() ? "Waiting for the new version" : undefined}
         onClick={() => props.actions.hide(props.item)}
       >
-        <Icon of={DISLIKE} />
+        <Show when={hidden()} fallback={<Icon of={DISLIKE} />}>
+          <Icon of={DISLIKE} class="pop fill-danger text-danger" />
+        </Show>
       </ActionButton>
       {/* Phones keep these in ⋯ so the bar fits one row at 320 px. */}
       <Show when={desktop()}>

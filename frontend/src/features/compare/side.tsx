@@ -168,7 +168,10 @@ export function SideBar(props: {
             on={m().verdict === "hide"}
             onClick={() => rating.hide(m())}
           >
-            <Icon of={DISLIKE} class={{ "opacity-60": m().verdict !== "hide" }} />
+            <Icon
+              of={DISLIKE}
+              class={m().verdict === "hide" ? "pop fill-danger text-danger" : "opacity-60"}
+            />
           </ActionButton>
           <ActionButton
             label={props.winner ? "Winner" : "Pick Winner"}

@@ -39,7 +39,7 @@ export function TileThumbs(props: {
   onHide: (m: StoreMedia) => void;
 }) {
   const thumb = (on: boolean, color: string) => [
-    "pointer-events-auto grid size-9 pointer-coarse:size-11 place-items-center rounded-full transition-opacity duration-(--duration-fast) starting:opacity-0 focus-visible:ring-2 focus-visible:ring-focus",
+    "pointer-events-auto grid h-9 w-8 pointer-coarse:h-11 pointer-coarse:w-9 place-items-center rounded-full transition-opacity duration-(--duration-fast) starting:opacity-0 focus-visible:ring-2 focus-visible:ring-focus",
     on
       ? `${color} [&_svg]:fill-current`
       : "text-white [&>span]:bg-scrim [@media(hover:hover)]:hidden [@media(hover:hover)]:group-focus-within:grid [@media(hover:hover)]:group-hover:grid",
@@ -68,7 +68,7 @@ export function TileThumbs(props: {
         tabindex="-1"
         title={disliked() ? "Undo Dislike" : "Dislike"}
         aria-label={disliked() ? "Undo Dislike" : "Dislike"}
-        class={thumb(disliked(), "text-danger [&>span]:bg-white")}
+        class={thumb(disliked(), "text-danger-foreground [&>span]:bg-danger")}
         onClick={(e) => {
           e.stopPropagation();
           props.onHide(props.item);
