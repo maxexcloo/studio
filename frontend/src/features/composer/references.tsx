@@ -11,7 +11,7 @@ import { Modal } from "../../ui/modal";
 import { Segmented } from "../../ui/segmented";
 import { TabList } from "../../ui/tabs";
 import { TextField } from "../../ui/text-field";
-import { Chip, Choice } from "./chip";
+import { Chip } from "./chip";
 import {
   addItemReference,
   composer,
@@ -20,8 +20,8 @@ import {
   updateDraft,
   type ReferenceField,
 } from "./draft";
-import { chooseModel } from "./model-chip";
-import { abilities, clipSlots, slots, takesBoth, type VideoMode } from "./profile";
+import { ReferenceTakers } from "./model-chip";
+import { clipSlots, slots, takesBoth, type VideoMode } from "./profile";
 import { fresh, ReferenceFilters, type PickerFilter } from "./reference-filters";
 import { Grid } from "./reference-grid";
 import { Slots } from "./reference-slots";
@@ -61,30 +61,6 @@ export function ReferencesChip() {
         <Picker roles={roles()} media={clipSlots(caps(), draft().videoMode)} close={close} />
       )}
     </Chip>
-  );
-}
-
-/** The models that take references, to switch to in one tap from one that doesn't. */
-function Takers(props: { close: () => void }) {
-  const { current, list } = useCurrent();
-  const takers = () => list().filter((p) => slots(p.caps).length);
-  return (
-    <div class="space-y-1">
-      <p class="px-3 pb-1 text-sm text-muted">
-        {current()?.name} doesn't take references.
-        {takers().length ? " Switch to a model that does:" : " No other model here does."}
-      </p>
-      <For each={takers()}>
-        {(p) => (
-          <Choice onClick={() => (chooseModel(p), props.close())}>
-            <span class="block truncate">{p.name}</span>
-            <Show when={abilities(p)}>
-              <span class="block truncate text-xs text-muted">{abilities(p)}</span>
-            </Show>
-          </Choice>
-        )}
-      </For>
-    </div>
   );
 }
 
@@ -137,7 +113,10 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
   ];
 
   return (
-    <Show when={props.roles.length || kinds().length > 1} fallback={<Takers close={props.close} />}>
+    <Show
+      when={props.roles.length || kinds().length > 1}
+      fallback={<ReferenceTakers close={props.close} />}
+    >
       <div class="space-y-3">
         <Show when={takesBoth(current()?.caps ?? { kind: "video" })}>
           <Segmented<VideoMode>
