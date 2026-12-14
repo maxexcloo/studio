@@ -1,5 +1,5 @@
 // Connects the account event stream to the query cache and any loaded plugins.
-import { MutationCache, QueryClient } from "@tanstack/query-core";
+import { MutationCache, notifyManager, QueryClient } from "@tanstack/query-core";
 
 import { restarting, StudioError, studioFetch } from "../api/client.ts";
 import { applyComposerEvent } from "./cache/composer.ts";
@@ -41,17 +41,19 @@ export function startSync(client: QueryClient) {
   const stream = openStream({
     fetch: studioFetch,
     lifecycle: pageLifecycle,
-    // A throwing handler is reported without stopping the others or the stream.
-    receive: (event) => {
-      for (const apply of [applyEvent, applyComposerEvent, registry.handle])
-        try {
-          apply(client, event);
-        } catch (error) {
-          queueMicrotask(() => {
-            throw error;
-          });
-        }
-    },
+    // An event's cache updates reach subscribers together. A throwing handler is reported without
+    // stopping the others or the stream.
+    receive: (event) =>
+      notifyManager.batch(() => {
+        for (const apply of [applyEvent, applyComposerEvent, registry.handle])
+          try {
+            apply(client, event);
+          } catch (error) {
+            queueMicrotask(() => {
+              throw error;
+            });
+          }
+      }),
     url: "/api/events",
   });
   return {
