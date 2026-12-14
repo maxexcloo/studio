@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack }
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { modelName as readable } from "../../data/core";
+import { nextScrollFrame, onScrollFrame } from "../../lib/scroll-frame";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
 import { useCancel } from "../../queries/jobs";
@@ -11,9 +12,8 @@ import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
 import { useItemActions } from "./actions";
 import { useGridInput } from "./grid-input";
-import { BAND, HEADING, layout, TARGET, type Box, type Cell } from "./layout";
+import { BAND, HEADING, layout, TARGET, type Box, type Cell, type Layout } from "./layout";
 import { registerReveal } from "./reveal";
-import { nextScrollFrame, onScrollFrame } from "./scroll-frame";
 import { useSelectionMenu } from "./selection-menu";
 import { selecting, selection } from "./selection-state";
 import { type Kind } from "./state";
@@ -57,6 +57,7 @@ function createSettled<T>(read: () => T) {
 }
 
 type Placed = { item: StoreMedia; box: Box };
+const EMPTY = layout([], 0, 1, 0);
 
 /**
  * The virtualised masonry grid. One delegated handler serves every tile: a tap opens the viewer
@@ -68,13 +69,15 @@ export function Grid(props: GridProps) {
     cancel = useCancel();
   const [width, setWidth] = createSignal(0);
   const [margin, setMargin] = createSignal(0);
+  // Tiles within the first screen load first; read once, as reading it can force a layout.
+  const fold = innerHeight;
   const cells = createSettled(() => props.cells),
     lines = createSettled(() => props.lines),
     upscaling = createSettled(() => props.upscaling),
     captions = createSettled(() => props.captions),
     compactDays = createSettled(() => props.compactDays),
     names = createSettled(() => props.models && new Map(props.models.map((m) => [m.id, m.name])));
-  const built = createMemo(() =>
+  const built = createMemo((prev?: Layout) =>
     width()
       ? layout(
           cells(),
@@ -83,8 +86,9 @@ export function Grid(props: GridProps) {
           props.days ? HEADING[desktop() ? 1 : 0] : 0,
           lines(),
           compactDays(),
+          prev,
         )
-      : { rows: [], height: 0, tops: new Map<number, number>(), days: new Map<string, number>() },
+      : EMPTY,
   );
   const rows = () => built().rows;
   const sizes = createMemo(() => rows().map((r) => r.height));
@@ -274,7 +278,7 @@ export function Grid(props: GridProps) {
               byDay={props.days}
               selecting={selecting(props.kind)}
               selected={selection(props.kind).has(t().item.id)}
-              eager={t().box.top < innerHeight}
+              eager={t().box.top < fold}
               upscale={upscaling().get(t().item.id)}
               onStar={actions.star}
               onHide={actions.hide}
