@@ -213,39 +213,38 @@ test("Each Undo brings back one more judged card @shared", async ({ page, reques
   expect(undone).toEqual(["9002", "9001"]);
 });
 
-test("A viewer opened from Past pages through its results and closes on Escape @shared", async ({
-  page,
-  request,
-}) => {
-  const prompt = unique("A past reed");
-  const { results } = await generate(request, { prompt, count: 3 });
+test("Dream's Discards keep a discarded result @shared", async ({ page, request }) => {
+  const prompt = unique("A discarded reed");
+  const { results } = await generate(request, { prompt, count: 1 });
   await page.route("**/api/plugins/dream/past?*", (route) =>
     route.fulfill({
       json: {
         nextCursor: "",
-        results: results.map((mediaId, i) => ({
-          choice: "like",
-          decidedAt: 1,
-          hidden: false,
-          key: `past-${i}`,
-          kind: "image",
-          mediaId,
-          prompt: `${prompt} ${i + 1}`,
-        })),
-        week: { decided: 3, kept: 3, made: 3, reasons: null },
+        results: [
+          {
+            choice: "pass",
+            decidedAt: 1,
+            hidden: false,
+            key: "past-0",
+            kind: "image",
+            mediaId: results[0],
+            prompt,
+          },
+        ],
+        week: { decided: 1, kept: 0, made: 1, reasons: null },
       },
     }),
   );
-  // A card for the deck, which must not take Past's place, and the viewer's keys, under the viewer.
-  await routeCards(page, request, results[0]!, "image", "A waiting card");
-  await open(page, "/dream/past");
-  await page.getByRole("button", { name: `${prompt} 1`, exact: true }).click();
-  const at = page.getByRole("status", { name: "Current Result", exact: true });
-  await expect(at).toHaveText("1 / 3");
-  await page.keyboard.press("ArrowRight");
-  await expect(page).toHaveURL(new RegExp(`/images/${results[1]}\\?`));
-  await expect(at).toHaveText("2 / 3");
-  await expect(page.getByText("A waiting card")).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/\/dream\/past$/);
+  const kept: string[] = [];
+  await page.route("**/api/plugins/dream/discarded/*/accept", (route) => {
+    kept.push(route.request().url().split("/").at(-2)!);
+    return route.fulfill({ json: {} });
+  });
+  await open(page, "/dream");
+  await page.getByRole("button", { name: "Dream Menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Discards…", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Discarded Images", exact: true });
+  await expect(sheet.getByRole("button", { name: prompt, exact: true })).toBeVisible();
+  await sheet.getByRole("button", { name: "Keep", exact: true }).click();
+  await expect.poll(() => kept).toEqual([String(results[0])]);
 });

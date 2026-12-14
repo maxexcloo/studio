@@ -21,10 +21,10 @@ import { useOpenViewer } from "../viewer/link";
 import { limitBadges } from "./limits";
 import { ProjectChanges } from "./project-changes";
 
-/** A project's sheet at /dream/projects/:id: its switches, brief, limits, results and changes. */
+/** A project's sheet at /library/projects?project=:id: its switches, brief, limits, results and changes. */
 export function ProjectSheet(props: { id?: number; onEdit: (p: DreamProject) => void }) {
   const navigate = useNavigate();
-  const close = () => navigate("/dream/projects");
+  const close = () => navigate("/library/projects");
   return (
     <Sheet
       open={props.id !== undefined}
@@ -130,7 +130,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
         </div>
       </section>
       <Show when={waiting()}>
-        <Button variant="secondary" onClick={() => navigate("/dream/suggestions")}>
+        <Button variant="secondary" onClick={() => navigate("/library/suggestions")}>
           {waiting()} Suggestion{waiting() === 1 ? "" : "s"} Waiting
         </Button>
       </Show>

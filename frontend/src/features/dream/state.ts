@@ -55,12 +55,10 @@ export const revive = (id: number) => {
 
 export const [settingsOpen, setSettingsOpen] = createSignal(false);
 export const [statusOpen, setStatusOpen] = createSignal(false);
+export const [discardsOpen, setDiscardsOpen] = createSignal(false);
 
 export const DREAM_VIEWS = [
   { value: "deck", label: "Dream" },
   { value: "comparisons", label: "Comparisons" },
-  { value: "projects", label: "Projects" },
-  { value: "suggestions", label: "Suggestions" },
-  { value: "past", label: "Past" },
 ] as const;
 export type DreamView = (typeof DREAM_VIEWS)[number]["value"];

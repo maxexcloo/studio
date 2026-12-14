@@ -1,26 +1,28 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { ChevronDown, Ellipsis, Gauge, Settings2, Sparkles } from "lucide";
+import { ChevronDown, Ellipsis, Gauge, Settings2, Sparkles, ArchiveRestore } from "lucide";
 import { Loading, Match, onSettled, Show, Switch } from "solid-js";
 
-import { desktop } from "../../lib/viewport";
 import { recordVisit, useDreamCount } from "../../queries/dream";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
-import { TabList } from "../../ui/tabs";
 import { holdSwipes, scrollers } from "../shell/pages";
 import { pagePath } from "../viewer/link";
 import { DreamStatus } from "./allocation";
 import { Comparisons } from "./comparisons";
-import { KindSwitch, PauseToggle, PICKER } from "./deck-head";
+import { KindSwitch, PauseToggle } from "./deck-head";
+import { Discards } from "./discards";
 import { DreamDeck } from "./dream-deck";
-import { Past } from "./past";
-import { Projects } from "./projects";
 import { DreamSettings } from "./settings-sheet";
-import { DREAM_VIEWS, setSettingsOpen, setStatusOpen, type DreamView } from "./state";
-import { Suggestions } from "./suggestions";
+import {
+  DREAM_VIEWS,
+  setDiscardsOpen,
+  setSettingsOpen,
+  setStatusOpen,
+  type DreamView,
+} from "./state";
 
 function DreamMenu() {
   const navigate = useNavigate();
@@ -38,6 +40,11 @@ function DreamMenu() {
           onSelect: () => setSettingsOpen(true),
         },
         {
+          label: "Discards…",
+          icon: <Icon of={ArchiveRestore} />,
+          onSelect: () => setDiscardsOpen(true),
+        },
+        {
           label: "Dream Status…",
           icon: <Icon of={Gauge} />,
           onSelect: () => setStatusOpen(true),
@@ -45,7 +52,7 @@ function DreamMenu() {
         {
           label: "Taste",
           icon: <Icon of={Sparkles} />,
-          onSelect: () => navigate("/settings/taste"),
+          onSelect: () => navigate("/library/taste"),
         },
       ]}
     />
@@ -54,7 +61,7 @@ function DreamMenu() {
 
 type ViewOption = { value: DreamView; label: string; count?: number };
 
-/** Tabs on desktop; on phones the page's heading is its picker. A view's count follows its name. */
+/** The page's heading is its view picker, Dream or Comparisons, a view's count following its name. */
 function ViewPicker(props: {
   view: DreamView;
   show: (v: DreamView) => void;
@@ -62,43 +69,31 @@ function ViewPicker(props: {
 }) {
   const current = () => props.options.find((o) => o.value === props.view) ?? props.options[0];
   return (
-    <Show
-      when={desktop()}
-      fallback={
-        <Menu
-          label="Dream Views"
-          placement="bottom-start"
-          items={props.options.map((o) => ({
-            label: o.label,
-            hint: o.count?.toString(),
-            checked: o.value === props.view,
-            onSelect: () => props.show(o.value),
-          }))}
-          trigger={(p) => (
-            // The page's heading, as Library's is on phones, rather than a second pill beside Kind.
-            // oxlint-disable-next-line studio/no-raw-control
-            <button
-              {...p}
-              class={`flex min-h-11 items-center gap-1.5 rounded-md focus-visible:status-focused ${PICKER}`}
-            >
-              {current().label}
-              <Icon of={ChevronDown} class="text-muted" />
-            </button>
-          )}
-        />
-      }
-    >
-      <TabList
-        label="Dream Views"
-        value={props.view}
-        onChange={props.show}
-        options={props.options}
-      />
-    </Show>
+    <Menu
+      label="Dream Views"
+      placement="bottom-start"
+      items={props.options.map((o) => ({
+        label: o.label,
+        hint: o.count?.toString(),
+        checked: o.value === props.view,
+        onSelect: () => props.show(o.value),
+      }))}
+      trigger={(p) => (
+        // The page's heading, as Library's is on phones.
+        // oxlint-disable-next-line studio/no-raw-control
+        <button
+          {...p}
+          class="flex min-h-11 shrink-0 items-center gap-1.5 rounded-md text-base font-medium focus-visible:status-focused"
+        >
+          {current().label}
+          <Icon of={ChevronDown} class="text-muted" />
+        </button>
+      )}
+    />
   );
 }
 
-/** Dream: the deck to judge, and the projects, suggestions and past results behind it (`/dream/:view`). */
+/** Dream: the deck to judge and its comparisons (`/dream/:view`); any other view falls to the deck. */
 export default function Dream() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -127,7 +122,7 @@ export default function Dream() {
         </Loading>
         <Show when={view() === "deck"}>
           <Loading>
-            <KindSwitch ready />
+            <KindSwitch />
           </Loading>
         </Show>
         <span class="flex-1" />
@@ -140,14 +135,7 @@ export default function Dream() {
           <DreamMenu />
         </Loading>
       </Page>
-      <div
-        ref={scroller}
-        class={[
-          "min-h-0 flex-1",
-          "flex flex-col",
-          view() !== "deck" && view() !== "comparisons" && "overflow-y-auto overscroll-y-contain",
-        ]}
-      >
+      <div ref={scroller} class="flex min-h-0 flex-1 flex-col">
         <Loading fallback={<LoadingState label="Loading Dream" />}>
           <Switch>
             <Match when={view() === "deck"}>
@@ -156,20 +144,12 @@ export default function Dream() {
             <Match when={view() === "comparisons"}>
               <Comparisons />
             </Match>
-            <Match when={view() === "projects"}>
-              <Projects />
-            </Match>
-            <Match when={view() === "suggestions"}>
-              <Suggestions />
-            </Match>
-            <Match when={view() === "past"}>
-              <Past />
-            </Match>
           </Switch>
         </Loading>
       </div>
       <DreamSettings />
       <DreamStatus />
+      <Discards />
     </div>
   );
 }

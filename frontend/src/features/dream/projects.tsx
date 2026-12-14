@@ -1,4 +1,4 @@
-import { useLocation, useNavigate } from "@solidjs/router";
+import { useNavigate, useSearchParams } from "@solidjs/router";
 import { Ellipsis, Info, Pencil, Plus, Trash2 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
@@ -21,10 +21,10 @@ import { ProjectSheet } from "./project-sheet";
 export function Projects() {
   const projects = useProjects();
   const [editing, setEditing] = createSignal<DreamProject | "new">();
-  const location = useLocation();
-  const open = () => Number(location.pathname.split("/")[3]) || undefined;
+  const [search] = useSearchParams<{ project?: string }>();
+  const open = () => Number(search.project) || undefined;
   return (
-    <div class="flex w-full flex-1 flex-col space-y-3 px-(--page-inset) pb-8">
+    <div class="flex w-full flex-1 flex-col space-y-3 pb-8">
       <div class="flex items-center gap-2 py-1">
         <p class="flex-1 text-sm text-muted">Dream takes turns between your enabled projects.</p>
         <Button size="sm" onClick={() => setEditing("new")}>
@@ -54,7 +54,7 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
   const navigate = useNavigate();
   const [confirming, setConfirming] = createSignal(false);
   const p = () => props.project;
-  const open = () => navigate(`/dream/projects/${p().id}`);
+  const open = () => navigate(`/library/projects?project=${p().id}`);
   const models = useModels();
   const toggle = (enabled: boolean) =>
     save.mutate({ id: p().id, input: { ...p(), enabled, constraints: p().constraints } });

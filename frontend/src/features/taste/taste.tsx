@@ -24,51 +24,53 @@ export default function Taste() {
   };
   return (
     <Show when={taste.data}>
-      <TastePreferences prefs={prefs()} onSave={(patch) => save.mutate(patch)} />
-      <Learnt
-        traits={taste.data!.learnt.liked ?? []}
-        title="Learnt From Your Ratings"
-        hint={`${taste.data!.learnt.summary || "Like and dislike a few results, then Refresh."} ${taste.data!.learnt.samples ? ` From ${count(taste.data!.learnt.samples, "rating")}.` : ""}`}
-        action="Add to Likes"
-        onAdd={(ref) => addRef("likes", ref)}
-      />
-      <Learnt
-        traits={taste.data!.learnt.disliked ?? []}
-        title="Leans Away From"
-        action="Add to Dislikes as Never"
-        onAdd={(ref) => addRef("dislikes", ref)}
-      />
-      <ChatNotes notes={taste.data!.notes ?? []} />
-      <KeepRates />
-      <div class="flex flex-wrap gap-2">
-        <Button
-          variant="secondary"
-          disabled={action.isPending}
-          onClick={() => action.mutate("refresh")}
+      <div class="space-y-6 pb-8">
+        <TastePreferences prefs={prefs()} onSave={(patch) => save.mutate(patch)} />
+        <Learnt
+          traits={taste.data!.learnt.liked ?? []}
+          title="Learnt From Your Ratings"
+          hint={`${taste.data!.learnt.summary || "Like and dislike a few results, then Refresh."} ${taste.data!.learnt.samples ? ` From ${count(taste.data!.learnt.samples, "rating")}.` : ""}`}
+          action="Add to Likes"
+          onAdd={(ref) => addRef("likes", ref)}
+        />
+        <Learnt
+          traits={taste.data!.learnt.disliked ?? []}
+          title="Leans Away From"
+          action="Add to Dislikes as Never"
+          onAdd={(ref) => addRef("dislikes", ref)}
+        />
+        <ChatNotes notes={taste.data!.notes ?? []} />
+        <KeepRates />
+        <div class="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            disabled={action.isPending}
+            onClick={() => action.mutate("refresh")}
+          >
+            Refresh
+          </Button>
+          <Button variant="tertiary" onClick={() => setConfirm("reset")}>
+            Reset Learnt Taste
+          </Button>
+          <Button variant="danger" onClick={() => setConfirm("clear")}>
+            Clear Taste Profile
+          </Button>
+        </div>
+        <Confirm
+          open={!!confirm()}
+          onOpenChange={() => setConfirm(undefined)}
+          title={confirm() === "clear" ? "Clear Taste Profile" : "Reset Learnt Taste"}
+          action={confirm() === "clear" ? "Clear" : "Reset"}
+          danger
+          onConfirm={() => action.mutate(confirm()!)}
         >
-          Refresh
-        </Button>
-        <Button variant="tertiary" onClick={() => setConfirm("reset")}>
-          Reset Learnt Taste
-        </Button>
-        <Button variant="danger" onClick={() => setConfirm("clear")}>
-          Clear Taste Profile
-        </Button>
+          <p>
+            {confirm() === "clear"
+              ? "Your likes, dislikes, chat notes and everything learnt go. Your ratings stay."
+              : "Studio forgets what it learnt and starts again from your next ratings."}
+          </p>
+        </Confirm>
       </div>
-      <Confirm
-        open={!!confirm()}
-        onOpenChange={() => setConfirm(undefined)}
-        title={confirm() === "clear" ? "Clear Taste Profile" : "Reset Learnt Taste"}
-        action={confirm() === "clear" ? "Clear" : "Reset"}
-        danger
-        onConfirm={() => action.mutate(confirm()!)}
-      >
-        <p>
-          {confirm() === "clear"
-            ? "Your likes, dislikes, chat notes and everything learnt go. Your ratings stay."
-            : "Studio forgets what it learnt and starts again from your next ratings."}
-        </p>
-      </Confirm>
     </Show>
   );
 }
