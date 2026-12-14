@@ -1,9 +1,7 @@
 import { Minus, Plus, Search, SquareCheck, Upload } from "lucide";
 import { createSignal, lazy, Loading, Show } from "solid-js";
 
-import { queries } from "../../data/core";
 import { desktop } from "../../lib/viewport";
-import { queryClient } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { FilterPopup } from "../../ui/filter-popup";
@@ -12,17 +10,7 @@ import { Slider } from "../../ui/slider";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { ImportMenu } from "./import";
 import { selecting, setSelecting } from "./selection-state";
-import {
-  activeCount,
-  choices,
-  choose,
-  filterOf,
-  RUN_SORTS,
-  TILES,
-  transient,
-  type Kind,
-  type Sort,
-} from "./state";
+import { activeCount, choices, choose, RUN_SORTS, TILES, type Kind, type Sort } from "./state";
 import { ViewMenu } from "./view-menu";
 
 const FilterBody = lazy(() => import("./filter-body").then((m) => ({ default: m.FilterBody })));
@@ -179,22 +167,11 @@ export function Toolbar(props: {
               disabled={empty()}
             />
           </Show>
-          {/* Pressing Filters starts reading its code and counts, so the sheet opens at its size. */}
-          <div
-            class="contents"
-            onPointerDown={() => {
-              void import("./filter-body");
-              void queryClient.prefetchQuery(
-                queries.facets(filterOf(props.kind, c(), transient(props.kind))),
-              );
-            }}
-          >
-            <FilterPopup active={activeCount(c())} class="w-128" disabled={grouped() || empty()}>
-              <Loading fallback={<LoadingState label="Loading Filters" />}>
-                <FilterBody kind={props.kind} />
-              </Loading>
-            </FilterPopup>
-          </div>
+          <FilterPopup active={activeCount(c())} class="w-128" disabled={grouped() || empty()}>
+            <Loading fallback={<LoadingState label="Loading Filters" />}>
+              <FilterBody kind={props.kind} />
+            </Loading>
+          </FilterPopup>
           <Button
             variant={selecting(props.kind) ? "secondary" : "ghost"}
             label="Select"
