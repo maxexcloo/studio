@@ -43,6 +43,25 @@ export const choice = <T>(
 export const group = (items: MenuItem[]): MenuItem[] =>
   items.map((x, i) => (i ? x : { ...x, divider: true }));
 
+/** A–Z by label or name; a greyed status line, such as Loading…, stays last. */
+export const byLabel = <
+  T extends {
+    label?: string;
+    name?: string;
+    disabled?: boolean;
+    onSelect?: unknown;
+    items?: unknown;
+  },
+>(
+  list: T[],
+) => {
+  const key = (x: T) => x.label ?? x.name ?? "";
+  const status = (x: T) => !!x.disabled && !x.onSelect && !x.items;
+  return [...list].sort(
+    (a, b) => Number(status(a)) - Number(status(b)) || key(a).localeCompare(key(b)),
+  );
+};
+
 /** Whether a change template may run for an action; one naming no actions allows both. */
 export const allows = (s: LibraryStyle, action: "edit" | "recreate") =>
   !s.actions?.length || s.actions.includes(action);

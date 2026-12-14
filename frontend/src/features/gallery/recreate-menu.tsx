@@ -20,15 +20,15 @@ import { useRecreateWithAI } from "../composer/write-recreation";
 import { useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { askText } from "./dialogs";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
-import { allows, choice, group, ready, templateGroups } from "./menu-parts";
+import { allows, byLabel, choice, group, ready, templateGroups } from "./menu-parts";
 import type { useSuggestions } from "./suggestions";
 
 const COUNTS = [1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 
 /**
  * An item's Recreate menu: Count and Review Prompt, the change templates and the assistant's
- * suggestions, Ask for a Change…, then the runs (Run Again, Same Seed, Recreate On, Save as Preset)
- * and the composer's (Recreate with AI, Compare, Recreate in Composer).
+ * suggestions A–Z, Ask for a Change…, then the runs (Recreate On, Run Again, Same Seed, Save as
+ * Preset) and the composer's (Compare, Recreate in Composer, Recreate with AI).
  */
 export function useRecreateMenu(ctx: {
   jobs: ReturnType<typeof useItemJobs>;
@@ -103,6 +103,19 @@ export function useRecreateMenu(ctx: {
       ...(m.prompt ? ideas.refresh : []),
     ];
     const runs: MenuItem[] = [
+      ...(sameKind(m).length
+        ? [
+            {
+              label: "Recreate On",
+              icon: icon(Route),
+              disabled: !m.prompt,
+              items: byLabel(sameKind(m)).map((x) => ({
+                label: x.name,
+                onSelect: () => again(m, {}, x.id),
+              })),
+            },
+          ]
+        : []),
       {
         label: "Run Again",
         icon: icon(Shuffle),
@@ -116,19 +129,6 @@ export function useRecreateMenu(ctx: {
         disabled: !m.prompt || !m.settings.seed,
         onSelect: () => again(m, { seed: m.settings.seed }),
       },
-      ...(sameKind(m).length
-        ? [
-            {
-              label: "Recreate On",
-              icon: icon(Route),
-              disabled: !m.prompt,
-              items: sameKind(m).map((x) => ({
-                label: x.name,
-                onSelect: () => again(m, {}, x.id),
-              })),
-            },
-          ]
-        : []),
       {
         label: "Save as Preset…",
         icon: icon(Bookmark),
@@ -144,18 +144,6 @@ export function useRecreateMenu(ctx: {
       },
     ];
     const composer: MenuItem[] = [
-      ...(m.kind === "image" && !m.prompt.trim() && hasPlugin(me, "chat") && ai.available()
-        ? [
-            {
-              label: "Recreate with AI",
-              icon: icon(WandSparkles),
-              items: [
-                { label: "Prompt Only", onSelect: () => ai.run(m, false) },
-                { label: "Prompt & Image", onSelect: () => ai.run(m, true) },
-              ],
-            },
-          ]
-        : []),
       ...(hasPlugin(me, "compare")
         ? [
             {
@@ -172,10 +160,22 @@ export function useRecreateMenu(ctx: {
         hint: "P",
         onSelect: () => ctx.recreateInComposer(m),
       },
+      ...(m.kind === "image" && !m.prompt.trim() && hasPlugin(me, "chat") && ai.available()
+        ? [
+            {
+              label: "Recreate with AI",
+              icon: icon(WandSparkles),
+              items: [
+                { label: "Prompt Only", onSelect: () => ai.run(m, false) },
+                { label: "Prompt & Image", onSelect: () => ai.run(m, true) },
+              ],
+            },
+          ]
+        : []),
     ];
     return [
       ...settings,
-      ...group(m.prompt ? [...groups, ...ideas.options] : []),
+      ...group(m.prompt ? byLabel([...groups, ...ideas.options]) : []),
       ...group(custom),
       ...group(runs),
       ...group(composer),

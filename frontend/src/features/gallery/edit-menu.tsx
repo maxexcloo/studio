@@ -19,7 +19,7 @@ import type { MenuItem } from "../../ui/menu";
 import type { ChangeAsk } from "../viewer/change";
 import { askText } from "./dialogs";
 import { noop, useItemChoices, type Options } from "./item-jobs";
-import { allows, choice, group, ready, templateGroups } from "./menu-parts";
+import { allows, byLabel, choice, group, ready, templateGroups } from "./menu-parts";
 import { openSavePerson } from "./save-person";
 import type { useSuggestions } from "./suggestions";
 
@@ -31,8 +31,8 @@ const VIDEO_EDITS = [
 ] as const;
 
 /**
- * An item's Edit menu. An image: Model, the change templates and the assistant's suggestions, Ask
- * for a Change…, then the composer and Save Person…. A video: its frame, then new versions of it.
+ * An item's Edit menu. An image: Model, the change templates and the assistant's suggestions A–Z,
+ * Ask for a Change…, then the composer and Save Person…. A video: its frame, then new versions of it.
  */
 export function useEditMenu(ctx: {
   options: Options;
@@ -54,12 +54,12 @@ export function useEditMenu(ctx: {
     onSelect: () => ctx.referenceInComposer(m),
   });
   const video = (m: StoreMedia): MenuItem[] => [
+    reference(m),
     {
       label: "Save Frame as Image",
       icon: icon(ImageDown),
       onSelect: () => saveFrame.mutate({ id: m.id, at: ctx.options.frameAt?.() ?? 0 }).catch(noop),
     },
-    reference(m),
     ...VIDEO_EDITS.map(([label, id, of], i) => ({
       divider: i === 0,
       label,
@@ -84,13 +84,13 @@ export function useEditMenu(ctx: {
             choice(
               "Model",
               icon(FileCog),
-              editors.map((x) => ({ label: modelName(ready(models), x.id), value: x.id })),
+              byLabel(editors.map((x) => ({ label: modelName(ready(models), x.id), value: x.id }))),
               choices.editModel(),
               (id) => id && choices.setEditModel(id),
             ),
           ]
         : []),
-      ...group([...groups, ...ideas.options]),
+      ...group(byLabel([...groups, ...ideas.options])),
       {
         divider: true,
         label: "Ask for a Change…",
