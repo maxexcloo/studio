@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createEffect, Errored, Loading, Show } from "solid-js";
+import { createEffect, Errored, lazy, Loading, Show } from "solid-js";
 import { Toaster } from "solid-sonner";
 
 import { useShortcuts } from "../../lib/shortcuts";
@@ -10,20 +10,27 @@ import { dark } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { AccountGate } from "../auth/gate";
-import { Browser } from "../browse/browser";
 import { setBrowsing } from "../browse/open";
 import { Dock } from "../composer/dock";
 import { narrowFromLink } from "../gallery/state";
-import { ConnectRadiance } from "../settings/connect-radiance";
 import { viewerScope } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
 import { trackFinishedAway } from "./finished-away";
-import { InstallSheet } from "./install";
 import { Pager } from "./pager";
 import { isPage, page, setPage, TABS, usePages } from "./pages";
-import { openShortcuts, ShortcutsSheet } from "./shortcuts-sheet";
+import { openShortcuts } from "./sheets";
 import { TopBar } from "./top-bar";
 import { UpdateBanner } from "./update-banner";
+
+// Overlays that start closed load after the shell paints.
+const Browser = lazy(() => import("../browse/browser").then((m) => ({ default: m.Browser })));
+const ConnectRadiance = lazy(() =>
+  import("../settings/connect-radiance").then((m) => ({ default: m.ConnectRadiance })),
+);
+const InstallSheet = lazy(() => import("./install").then((m) => ({ default: m.InstallSheet })));
+const ShortcutsSheet = lazy(() =>
+  import("./shortcuts-sheet").then((m) => ({ default: m.ShortcutsSheet })),
+);
 
 const search = new URLSearchParams(location.search);
 trackFinishedAway();
@@ -154,11 +161,13 @@ function Shell(props: { children: JSX.Element }) {
         style={{ "--width": "36rem" }}
         toastOptions={{ class: "studio-toast" }}
       />
-      <ShortcutsSheet />
-      <ConnectRadiance />
-      <InstallSheet />
       <ReportDialog />
-      <Browser />
+      <Loading fallback={null}>
+        <ShortcutsSheet />
+        <ConnectRadiance />
+        <InstallSheet />
+        <Browser />
+      </Loading>
     </>
   );
 }

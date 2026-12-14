@@ -1,17 +1,14 @@
 import { Share, SquarePlus } from "lucide";
-import { createSignal } from "solid-js";
 
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
-
-const [open, setOpen] = createSignal(false);
-export const openInstall = () => setOpen(true);
+import { installOpen, setInstallOpen } from "./sheets";
 
 /** How to add Studio to the Home Screen; the menu offers it only outside the installed app. */
 export function InstallSheet() {
   const step = "flex items-center gap-3 py-2 text-base md:text-sm";
   return (
-    <Sheet open={open()} onOpenChange={setOpen} title="Install Studio">
+    <Sheet open={installOpen()} onOpenChange={setInstallOpen} title="Install Studio">
       <p class="pb-2 text-sm text-muted">
         Installed, Studio opens full screen, keeps you signed in and can notify you when results
         finish.

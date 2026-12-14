@@ -1,7 +1,8 @@
-// Studio's service worker: a network-first shell, cache-first hashed assets, Web Push and the
-// app badge. A new build takes over at once and its shell serves the next navigation.
+// Studio's service worker: the cached shell for every page, cache-first hashed assets, Web Push and
+// the app badge. Browsers check for a new worker on each navigation; a new build takes over at once,
+// the page offers a reload and its shell serves the next navigation.
 import type { PushNotification } from "../api/types.gen.ts";
-import { NAVIGATION_TIMEOUT_MS, networkFirst, strategy } from "./routing.ts";
+import { strategy } from "./routing.ts";
 
 declare const __SHELL__: string[];
 declare const __VERSION__: string;
@@ -32,15 +33,16 @@ async function cacheFirst(request: Request) {
   return response;
 }
 
+/** Pages open from the cached shell at once, whatever the network; the network only without one. */
+async function shell(request: Request) {
+  return (await (await caches.open(CACHE)).match("/")) ?? fetch(request);
+}
+
 sw.addEventListener("fetch", (event) => {
   const { request } = event;
   const how = strategy(request, sw.location.origin);
   if (how === "asset") event.respondWith(cacheFirst(request));
-  if (how === "navigation") {
-    const timeout = new Promise<void>((resolve) => setTimeout(resolve, NAVIGATION_TIMEOUT_MS));
-    const cached = async () => (await caches.open(CACHE)).match("/");
-    event.respondWith(networkFirst(fetch(request), cached, timeout));
-  }
+  if (how === "navigation") event.respondWith(shell(request));
 });
 
 /** The badge counts the notifications still waiting in the system tray. */
