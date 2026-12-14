@@ -58,14 +58,18 @@ export function Dock() {
   const source = () => Number(location.pathname.match(/^\/create\/(\d+)/)?.[1]) || 0;
   let prompt!: HTMLTextAreaElement,
     from: StoreMedia | undefined,
-    popupOpen = false;
+    popupOpen = false,
+    refocusing = false;
   const close = (refocus = true) => {
     leave(() => navigate(from ? viewerPath(from) : `/${page()}`, { replace: true }));
     from = undefined;
-    // Desktops get the compact prompt back; phones drop focus so the keyboard closes.
-    requestAnimationFrame(() =>
-      desktop() && refocus ? prompt.focus({ preventScroll: true }) : prompt.blur(),
-    );
+    // Desktops get the compact prompt back, without that focus reopening it; phones drop focus so the keyboard closes.
+    requestAnimationFrame(() => {
+      if (!desktop() || !refocus) return prompt.blur();
+      refocusing = true;
+      prompt.focus({ preventScroll: true });
+      refocusing = false;
+    });
   };
   let form!: HTMLFormElement;
   // A press outside collapses the dock, unless a popup from inside it is open (that press only dismisses the popup).
@@ -159,6 +163,10 @@ export function Dock() {
           }}
           onKeyDown={onKeyDown}
           onFocusIn={(e) => {
+            if (!open() && !refocusing && e.target === prompt) navigate("/create");
+          }}
+          // The collapsed prompt may already have focus, so a click reopens it too.
+          onClick={(e) => {
             if (!open() && e.target === prompt) navigate("/create");
           }}
           onFocusOut={(e) => {
