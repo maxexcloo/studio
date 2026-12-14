@@ -80,7 +80,8 @@ export function Pager() {
       const at = el.scrollLeft / el.clientWidth;
       return Math.abs(at - Math.round(at)) < 0.01;
     };
-    // Chat is the first page, so a swipe back from an open chat goes to its list instead; a row
+    // Chat is the first page, so a swipe back from an open chat (even one begun while the pager
+    // still glides onto it) goes to its list once the pager rests on Chat; a row
     // scrolled sideways within itself, or the screen's edge (the browser's Back), keeps the swipe.
     let fromChat: Touch | undefined;
     const onTouch = (e: TouchEvent) => {
@@ -91,7 +92,6 @@ export function Pager() {
         fromChat =
           !desktop() &&
           e.touches.length === 1 &&
-          el.scrollLeft < 1 &&
           page() === "chat" &&
           /^\/chat\/[^/]+$/.test(location.pathname)
             ? e.touches[0]
@@ -101,7 +101,7 @@ export function Pager() {
     const toList = (from: Touch, to: Touch | undefined, target: EventTarget | null) => {
       const dx = (to?.clientX ?? from.clientX) - from.clientX;
       const dy = (to?.clientY ?? from.clientY) - from.clientY;
-      if (dx < 60 || dx < 2 * Math.abs(dy) || from.clientX < 24) return;
+      if (dx < 60 || dx < 2 * Math.abs(dy) || from.clientX < 24 || el.scrollLeft >= 1) return;
       for (let n = target as HTMLElement | null; n && n !== el; n = n.parentElement)
         if (n.scrollLeft > 0) return;
       navigate("/chat", { replace: true, scroll: false });
