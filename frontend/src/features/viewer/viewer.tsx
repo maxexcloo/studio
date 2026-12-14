@@ -3,6 +3,7 @@ import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import { useBack } from "../../lib/back";
 import { viewerGestures } from "../../lib/gestures";
 import { persisted } from "../../lib/persisted";
 import { useShortcuts } from "../../lib/shortcuts";
@@ -17,12 +18,20 @@ import { followTile, revealTile } from "../gallery/reveal";
 import { choices, filterOf, transient, type Kind } from "../gallery/state";
 import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
 import { sideShortcuts } from "./compare";
-import { chatFilter, closeViewer, viewerChat, viewerHome, viewerPath } from "./link";
+import { closeViewer, scopeFilter, viewerPath, viewerScope } from "./link";
 import { stepAway, useLiveItem } from "./live";
 import { extend, later, loaded, loadNear } from "./paging";
 import { usePosition } from "./position";
 import { ready } from "./rows";
-import { modal, onSlide, slide, slideContent, viewerOptions, zoomShortcuts } from "./slides";
+import {
+  modal,
+  besideMedia,
+  onSlide,
+  slide,
+  slideContent,
+  viewerOptions,
+  zoomShortcuts,
+} from "./slides";
 import { comparing } from "./strip";
 import { togglePlay } from "./video";
 
@@ -37,9 +46,9 @@ export default function Viewer() {
     jobs = useQueueJobs(),
     marks = useMarks();
   const kind = (): Kind => (location.pathname.startsWith("/videos") ? "video" : "image");
-  const chat = viewerChat(location.search);
+  const scope = viewerScope(location.search);
   const source = useMediaList(
-    () => chatFilter(chat) ?? filterOf(kind(), choices(kind()), transient(kind())),
+    () => scopeFilter(scope) ?? filterOf(kind(), choices(kind()), transient(kind())),
   );
   const paged = createMemo(() => loaded(source));
   const [list, setList] = createSignal<StoreMedia[]>([], { ownedWrite: true });
@@ -52,7 +61,7 @@ export default function Viewer() {
   const [video, setVideo] = createSignal<HTMLVideoElement>();
   const [following, setFollowing] = createSignal<StoreJob>();
   const id = () => Number(params.id);
-  const position = usePosition(kind, paged, id, () => source.hasNextPage, !!chat);
+  const position = usePosition(kind, paged, id, () => source.hasNextPage, !!scope);
   const item = useLiveItem(id, list);
   const wide = () => desktop() && layout.panel;
   const together = () => !!item() && comparing(item()!);
@@ -61,6 +70,8 @@ export default function Viewer() {
     const f = following();
     return f && (ready(jobs)?.find((j) => j.id === f.id) ?? f);
   };
+  useBack(strip, () => setStrip(false));
+  useBack(wide, () => saveLayout({ panel: false }));
   const actions = useItemActions({
     onJob: (j) => setFollowing(j),
     frameAt: () => video()?.currentTime ?? 0,
@@ -100,7 +111,7 @@ export default function Viewer() {
       stale = false;
     fetchItem(untrack(id)).then(
       (m) => stale || (close = show(m, pages)),
-      () => stale || navigate(viewerHome(kind(), chat), { replace: true }),
+      () => stale || closeViewer(navigate, kind(), scope),
     );
     return () => ((stale = true), close?.());
   });
@@ -117,8 +128,8 @@ export default function Viewer() {
     pswp = viewer;
     slideContent(viewer, () => items, setVideo);
     onSlide(viewer, (i) => {
-      navigate(viewerPath(items[i], chat), { replace: true, scroll: false });
-      if (!chat) followTile(items[i].id);
+      navigate(viewerPath(items[i], scope), { replace: true, scroll: false });
+      if (!scope) followTile(items[i].id);
       setLast(i === items.length - 1);
       loadNear(source, i, items.length);
     });
@@ -126,31 +137,19 @@ export default function Viewer() {
       if (!pswp) return;
       const m = items[viewer.potentialIndex];
       pswp = undefined;
-      closeViewer(navigate, m.kind, chat);
+      closeViewer(navigate, m.kind, scope);
       // Closing refreshes a Viewed filter, which what was just viewed now changes, and focuses the tile it came from.
-      if (!chat && choices(kind()).viewed) void source.refetch();
-      if (!chat) requestAnimationFrame(() => revealTile(m.id));
+      if (!scope && choices(kind()).viewed) void source.refetch();
+      if (!scope) requestAnimationFrame(() => revealTile(m.id));
     });
     // A tap toggles the UI at once; a double tap undoes that, then zooms in at the point or back out, as do the pinch and
     // the wheel. On desktop a click well beside the media closes; near misses within 32 px are ignored.
-    let uiBefore = true,
-      at = { x: 0, y: 0 };
-    viewer.on("pointerUp", ({ originalEvent: e }) => {
-      at = { x: e.clientX, y: e.clientY };
-    });
+    let uiBefore = true;
+    const beside = besideMedia(viewer);
     viewerGestures(viewer, {
       onTap: (onMedia) => {
         if (!onMedia && desktop()) {
-          const r = viewer.currSlide?.holderElement
-            ?.querySelector(".pswp__img, [data-media]")
-            ?.getBoundingClientRect();
-          const near =
-            r &&
-            at.x > r.left - 32 &&
-            at.x < r.right + 32 &&
-            at.y > r.top - 32 &&
-            at.y < r.bottom + 32;
-          if (!near) viewer.close();
+          if (beside()) viewer.close();
           return;
         }
         uiBefore = ui();
@@ -229,7 +228,7 @@ export default function Viewer() {
       label: "Upscale or Show Upscale",
       run: () =>
         item()?.upscaleId
-          ? navigate(viewerPath({ id: item()!.upscaleId!, kind: item()!.kind }, chat))
+          ? navigate(viewerPath({ ...item()!, id: item()!.upscaleId! }, scope), { replace: true })
           : openMenu("upscale"),
     },
     { keys: "r", label: "Run Again", run: () => item()?.prompt && actions.again(item()!) },

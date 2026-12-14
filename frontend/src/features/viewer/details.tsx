@@ -13,7 +13,7 @@ import { openRename } from "../gallery/dialogs";
 import { choose, setTransient } from "../gallery/state";
 import { outputRows, referencesOf, settingRows, timingRows } from "./facts";
 import { Lineage } from "./lineage";
-import { viewerPath } from "./link";
+import { useOpenViewer } from "./link";
 import { ORIGINS, useOriginThread } from "./origin";
 import { CopyButton, ready, Row, Section } from "./rows";
 
@@ -40,6 +40,7 @@ function LoraRow(props: { name: string; strength: number }) {
 /** The item's details: title and notes, origin, lineage, prompt, model, settings, file and timing. */
 export function Details(props: { item: StoreMedia }) {
   const navigate = useNavigate();
+  const openViewer = useOpenViewer();
   const originThread = useOriginThread();
   const models = useModels(),
     cloud = useCloudModels();
@@ -186,7 +187,7 @@ export function Details(props: { item: StoreMedia }) {
                   type="button"
                   aria-label={`Open ${r.role}`}
                   title={r.role}
-                  onClick={() => navigate(viewerPath({ id: r.id, kind: "image" }))}
+                  onClick={() => openViewer({ id: r.id, kind: "image" })}
                 >
                   <img
                     src={thumbUrl(r)}

@@ -13,7 +13,7 @@ import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
 import { setHandover } from "../chat/links";
 import { animate, recreate } from "../composer/draft";
-import { viewerPath } from "../viewer/link";
+import { useOpenViewer } from "../viewer/link";
 import { aiScore, modelOf, sourceLabel } from "./card";
 import { useCardAsks } from "./menus";
 
@@ -35,7 +35,8 @@ export function Details(props: {
   project?: DreamProject;
   onReport: () => void;
 }) {
-  const navigate = useNavigate();
+  const navigate = useNavigate(),
+    openViewer = useOpenViewer();
   const models = useModels();
   const notes = useCardNotes();
   const asks = useCardAsks();
@@ -58,9 +59,11 @@ export function Details(props: {
       ? undefined
       : [`${c.aiScore}/10`, c.aiNote].filter(Boolean).join(" · ");
   };
-  const go = (path: string) => {
+  /** Closes the sheet for a page, or for an item's viewer over Dream. */
+  const go = (to: string | Pick<StoreMedia, "id" | "kind">) => {
     props.onOpenChange(false);
-    navigate(path);
+    if (typeof to === "string") navigate(to);
+    else openViewer(to);
   };
   return (
     <Sheet open={props.open} onOpenChange={props.onOpenChange} title="Details" placement="right">
@@ -82,7 +85,7 @@ export function Details(props: {
             <button
               type="button"
               class="mt-2 flex items-center gap-2 rounded-md text-sm text-muted hover:text-foreground focus-visible:status-focused"
-              onClick={() => go(viewerPath({ id: id(), kind: props.card.kind }))}
+              onClick={() => go({ id: id(), kind: props.card.kind })}
             >
               <img src={thumbUrl({ id: id() })} alt="" class="size-12 rounded-sm object-cover" />
               Drawn From
@@ -113,7 +116,7 @@ export function Details(props: {
             <div class="flex flex-wrap gap-2 pt-3">
               <For
                 each={[
-                  { label: "Open", icon: Maximize2, run: () => go(viewerPath(m())) },
+                  { label: "Open", icon: Maximize2, run: () => go(m()) },
                   {
                     label: "Recreate",
                     icon: RotateCcw,

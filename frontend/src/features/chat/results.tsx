@@ -1,4 +1,3 @@
-import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
 
@@ -12,7 +11,7 @@ import { useItemActions } from "../gallery/actions";
 import { ContextMenu } from "../gallery/context-menu";
 import { Tile } from "../gallery/tile";
 import { openQueue } from "../queue/queue";
-import { opened, viewerPath } from "../viewer/link";
+import { useOpenViewer } from "../viewer/link";
 
 /** A phone hold opens the item menu sooner than Kobalte's own long press, as in the gallery. */
 const HOLD_MS = 400;
@@ -29,7 +28,7 @@ const ratioOf = (aspect?: string) => {
  * a tile with its progress that opens the Queue. Runs queued from the menu join the row.
  */
 export function Results(props: { chat: string; media: StoreMedia[]; jobs: number[] }) {
-  const navigate = useNavigate();
+  const openViewer = useOpenViewer();
   const [queued, setQueued] = createSignal<number[]>([]);
   const actions = useItemActions({ onJob: (j) => setQueued((q) => [...q, j.id]) });
   const [target, setTarget] = createSignal<StoreMedia>();
@@ -74,8 +73,7 @@ export function Results(props: { chat: string; media: StoreMedia[]; jobs: number
             const ids = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-id]")].map((el) =>
               Number(el.dataset.id),
             );
-            opened.fromChat = true;
-            return navigate(viewerPath(m, { chat: props.chat, ids: [...new Set(ids)] }));
+            return openViewer(m, [...new Set(ids)]);
           }
           const job = (e.target as HTMLElement).closest<HTMLElement>("[data-job]")?.dataset.job;
           if (job) openQueue(Number(job));

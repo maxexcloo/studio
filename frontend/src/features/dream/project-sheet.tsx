@@ -17,7 +17,7 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
-import { viewerPath } from "../viewer/link";
+import { useOpenViewer } from "../viewer/link";
 import { limitBadges } from "./limits";
 import { ProjectChanges } from "./project-changes";
 
@@ -59,6 +59,7 @@ function Detail(props: { id: number; onEdit: (p: DreamProject) => void }) {
 
 function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void }) {
   const navigate = useNavigate();
+  const openViewer = useOpenViewer();
   const save = useSaveProject();
   const models = useModels();
   const proposals = useProposals();
@@ -142,7 +143,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
                 type="button"
                 aria-label="Open Result"
                 class="aspect-square overflow-hidden rounded-sm bg-default focus-visible:status-focused"
-                onClick={() => navigate(viewerPath({ id, kind: "image" }))}
+                onClick={() => openViewer({ id, kind: "image" }, ids())}
               >
                 <img src={thumbUrl({ id })} alt="" loading="lazy" class="size-full object-cover" />
               </button>

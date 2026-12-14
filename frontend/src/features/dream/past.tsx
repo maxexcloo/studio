@@ -1,4 +1,3 @@
-import { useNavigate } from "@solidjs/router";
 import { Check, Trash2 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
@@ -9,7 +8,7 @@ import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
-import { viewerPath } from "../viewer/link";
+import { useOpenViewer } from "../viewer/link";
 import { KindSwitch } from "./deck-head";
 import { prefs } from "./state";
 import { REASONS } from "./verdict";
@@ -19,7 +18,7 @@ const reason = (r: string) => REASONS[r as keyof typeof REASONS] ?? "Disliked";
 
 /** Past: this week's results and what you decided, with discards you can still keep. */
 export function Past() {
-  const navigate = useNavigate();
+  const openViewer = useOpenViewer();
   const [filter, setFilter] = createSignal<Filter>("all");
   const past = usePast(
     () => prefs.kind,
@@ -69,7 +68,12 @@ export function Past() {
                 <button
                   type="button"
                   aria-label={r.prompt}
-                  onClick={() => navigate(viewerPath({ id: r.mediaId, kind: r.kind }))}
+                  onClick={() =>
+                    openViewer(
+                      { id: r.mediaId, kind: r.kind },
+                      results().map((x) => x.mediaId),
+                    )
+                  }
                   class="size-full outline-none focus-visible:status-focused"
                 >
                   <img

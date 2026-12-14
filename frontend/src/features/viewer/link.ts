@@ -1,43 +1,60 @@
+import { useLocation, useNavigate } from "@solidjs/router";
+
 import type { StoreMedia } from "../../api/types.gen";
 import type { MediaFilter } from "../../data/core";
+import { leave } from "../../lib/back";
 
-/** A viewer opened from a chat: the chat, and the ids of the tool card's results it pages through. */
-export type ChatScope = { chat: string; ids: number[] };
+type Item = Pick<StoreMedia, "id" | "kind">;
+/** A viewer opened away from its gallery page: that page's address, and the ids it pages through. */
+export type ViewerScope = { from: string; ids: number[] };
 
 /**
- * An item's viewer route, which opens over its gallery page; opened from a chat, it pages through
- * that card's results in the order given and closes back to the chat.
+ * An item's viewer route, which opens over its gallery page; opened from elsewhere, it keeps that
+ * page underneath, pages through the ids given in their order and closes back to it.
  */
-export const viewerPath = (m: Pick<StoreMedia, "id" | "kind">, scope?: ChatScope) =>
+export const viewerPath = (m: Item, scope?: ViewerScope) =>
   `/${m.kind === "video" ? "videos" : "images"}/${m.id}${
-    scope ? `?chat=${scope.chat}&ids=${scope.ids.join(",")}` : ""
+    scope ? `?from=${scope.from}&ids=${scope.ids.join(",")}` : ""
   }`;
 
-/** The chat scope a viewer route was opened with. */
-export const viewerChat = (search: string): ChatScope | undefined => {
+/** The scope a viewer route was opened with. */
+export const viewerScope = (search: string): ViewerScope | undefined => {
   const p = new URLSearchParams(search),
-    chat = p.get("chat");
-  return chat
-    ? { chat, ids: (p.get("ids") ?? "").split(",").filter(Boolean).map(Number) }
+    from = p.get("from");
+  return from
+    ? { from, ids: (p.get("ids") ?? "").split(",").filter(Boolean).map(Number) }
     : undefined;
 };
-/** Where a viewer closes to: the chat it was opened from, else the item's gallery page. */
-export const viewerHome = (kind: string, scope?: ChatScope) =>
-  scope ? `/chat/${scope.chat}` : kind === "video" ? "/videos" : "/images";
-/** A chat scope's results. */
-export const chatFilter = (scope?: ChatScope): MediaFilter | undefined =>
+/** Where a viewer closes to: the page it was opened from, else the item's gallery page. */
+export const viewerHome = (kind: string, scope?: ViewerScope) =>
+  scope?.from ?? (kind === "video" ? "/videos" : "/images");
+/** A scope's items. */
+export const scopeFilter = (scope?: ViewerScope): MediaFilter | undefined =>
   scope && { id: scope.ids.map(String) };
 
-/** Set when a tile opens the viewer over its chat, so closing steps back instead of adding an entry. */
-export const opened = { fromChat: false };
+/**
+ * Opens an item's viewer from wherever the user is: within an open viewer in place, keeping where
+ * it was opened from; over a gallery page with its list; elsewhere over that page, paging through
+ * `ids`, the item alone unless given.
+ */
+export function useOpenViewer() {
+  const navigate = useNavigate(),
+    location = useLocation();
+  return (m: Item, ids = [m.id]) => {
+    const at = location.pathname;
+    if (/^\/(images|videos)\/\d/.test(at))
+      return navigate(viewerPath(m, viewerScope(location.search)), {
+        replace: true,
+        scroll: false,
+      });
+    const gallery = /^\/(images|videos)$|^\/create(\/|$)/.test(at);
+    navigate(viewerPath(m, gallery ? undefined : { from: at, ids }));
+  };
+}
 
 /** Closes a viewer to where it opened from. */
-export function closeViewer(
+export const closeViewer = (
   navigate: (to: string, o: { replace: true }) => void,
   kind: string,
-  scope?: ChatScope,
-) {
-  if (scope && opened.fromChat) history.back();
-  else navigate(viewerHome(kind, scope), { replace: true });
-  opened.fromChat = false;
-}
+  scope?: ViewerScope,
+) => leave(() => navigate(viewerHome(kind, scope), { replace: true }));
