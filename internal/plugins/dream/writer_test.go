@@ -123,18 +123,18 @@ func TestWriteIdeaRewritesARepeatAndKeepsThePerson(t *testing.T) {
 	}
 }
 
-func TestWriteIdeaTakesTheCloudOnlyWhileNoChatModelIsResident(t *testing.T) {
-	for _, state := range []string{"resident", "cold"} {
-		s, a, sent := fakeChat(t, state, `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
+func TestWriteIdeaAsksTheCloudAssistantFirst(t *testing.T) {
+	for _, model := range []string{"cloud/text", ""} {
+		s, a, sent := fakeChat(t, "resident", `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
 		var asked int
-		s.Assistant = &radiance.Assistant{Model: "cloud/text", CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
+		s.Assistant = &radiance.Assistant{Model: model, CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
 			asked++
 			return `{"prompt":"A glassblower shapes a vase at a furnace."}`, nil
 		}}
 		c := card{Prompt: "A new idea exploring a new concept.", Inputs: json.RawMessage(`{}`)}
 		written := s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m"})
-		if local := state == "resident"; !written || local != (len(*sent) == 1) || local == (asked == 1) {
-			t.Errorf("%s chat model: written %v, local chats %d, cloud asks %d, prompt %q", state, written, len(*sent), asked, c.Prompt)
+		if cloud := model != ""; !written || cloud != (asked == 1) || cloud == (len(*sent) == 1) {
+			t.Errorf("assistant model %q: written %v, cloud asks %d, local chats %d, prompt %q", model, written, asked, len(*sent), c.Prompt)
 		}
 	}
 }

@@ -273,8 +273,8 @@ func opening(text string) string {
 	return strings.Join(words[:openingWords], " ")
 }
 
-// writeIdea replaces a new idea's template with one a chat model writes, off the GPU path: a
-// Radiance chat model that is already resident, else the cloud assistant model. An unusable reply is
+// writeIdea replaces a new idea's template with one a chat model writes, off the GPU path: the
+// cloud assistant model, else a Radiance chat model that is already resident. An unusable reply is
 // rewritten once; it reports false without a chat model, or when it fails.
 func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w writing) bool {
 	if s.Assistant == nil || s.Radiance == nil {
@@ -456,14 +456,18 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 	c.Prompt = trimPrompt(prompt)
 }
 
-// writerReply answers with a resident Radiance chat model, else the cloud assistant model, which
-// spends the cloud's quota; ok is false without either, since loading one would hold up generation.
+// writerReply answers with the cloud assistant model, else a resident Radiance chat model; ok is
+// false without either, since loading one would hold up generation.
 func (s *service) writerReply(ctx context.Context, models []radiance.Model, messages []radiance.ChatMessage) (string, bool, error) {
-	if model, ok := s.Assistant.Local(models, "", false); ok {
-		reply, err := s.Radiance.Chat(radiance.WithBackground(ctx), model, messages, nil, nil)
-		return radiance.WithoutThinking(reply.Content), err == nil, err
+	if reply, ok, err := s.Assistant.AskCloud(ctx, messages); err != nil || ok {
+		return reply, ok, err
 	}
-	return s.Assistant.AskCloud(ctx, messages)
+	model, ok := s.Assistant.Local(models, "", false)
+	if !ok {
+		return "", false, nil
+	}
+	reply, err := s.Radiance.Chat(radiance.WithBackground(ctx), model, messages, nil, nil)
+	return radiance.WithoutThinking(reply.Content), err == nil, err
 }
 
 // column reads one text column.
