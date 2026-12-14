@@ -11,6 +11,7 @@ import { FilterChips } from "./filter-chips";
 import { droppedFiles, useImport } from "./import";
 import { useNarrowHistory, useScrollMemory } from "./memory";
 import { Results } from "./results";
+import { onScrollFrame } from "./scroll-frame";
 import { selecting, setSelecting } from "./selection-state";
 import { activeCount, choices, filterOf, transient, type Kind } from "./state";
 import { Toolbar } from "./toolbar";
@@ -52,11 +53,7 @@ export function Gallery(props: { kind: Kind }) {
 
   onSettled(() => {
     scrollers.set(pageName(), scroller);
-    const onScroll = () => {
-      setAtTop(scroller.scrollTop < 200);
-    };
-    scroller.addEventListener("scroll", onScroll, { passive: true });
-    return () => scroller.removeEventListener("scroll", onScroll);
+    return onScrollFrame(scroller, (top) => setAtTop(top < 200));
   });
   const onDrop = async (e: DragEvent) => {
     e.preventDefault();

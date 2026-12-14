@@ -1,4 +1,13 @@
-import { createEffect, createMemo, lazy, Loading, Match, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  lazy,
+  Loading,
+  Match,
+  Show,
+  Switch,
+} from "solid-js";
 
 import { warmPlaceholders } from "../../api/media";
 import { dayLabel } from "../../lib/format";
@@ -56,9 +65,11 @@ export function Results(props: {
       : filterOf(props.kind, c(), t);
   });
   const me = useMe();
-  // Once this page has settled and the browser is idle, the other pages' data is fetched.
+  // Once this page's first thumbnail has loaded (or it has none) and the browser is idle, the
+  // other pages' code and data are fetched, so they don't compete with the first screen.
+  const [thumbs, setThumbs] = createSignal(false, { ownedWrite: true });
   createEffect(
-    () => list.isSuccess && me.isSuccess,
+    () => list.isSuccess && me.isSuccess && (thumbs() || !cells().length),
     (ready) => (ready ? warmPages(hasPlugin(me, "dream")) : undefined),
   );
   const jobs = useQueueJobs(),
@@ -164,6 +175,9 @@ export function Results(props: {
         }
       >
         <div
+          ref={(el) =>
+            el.addEventListener("load", () => setThumbs(true), { capture: true, once: true })
+          }
           class={{
             "md:pr-8": scrubbing(),
             "opacity-60 transition-opacity":

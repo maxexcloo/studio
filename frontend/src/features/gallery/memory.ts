@@ -2,6 +2,7 @@ import { createEffect, onSettled } from "solid-js";
 
 import { leave, pushEntry } from "../../lib/back";
 import { installedIos } from "../../lib/viewport";
+import { onScrollFrame } from "./scroll-frame";
 import { setTransient, transient, type Kind } from "./state";
 
 const narrowed = (kind: Kind) => {
@@ -36,12 +37,7 @@ export function useNarrowHistory(kind: () => Kind) {
 export function useScrollMemory(scroller: () => HTMLElement, key: () => string) {
   const places = new Map<string, number>();
   let top = 0;
-  onSettled(() => {
-    const el = scroller();
-    const onScroll = () => (top = el.scrollTop);
-    el.addEventListener("scroll", onScroll, { passive: true });
-    return () => el.removeEventListener("scroll", onScroll);
-  });
+  onSettled(() => onScrollFrame(scroller(), (t) => (top = t)));
   createEffect(key, (next, prev) => {
     if (prev !== undefined) places.set(prev, top);
     // Two frames: the new list's rows have to lay out before the place can hold.
