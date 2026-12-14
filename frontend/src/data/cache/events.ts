@@ -6,7 +6,7 @@ import type { QueryClient } from "@tanstack/query-core";
 import type { StoreMedia, StoreView, StudioEvent, StudioResponse } from "../../api/types.gen.ts";
 import { addPreview, cachedJob, queueDrifted, upsertJob } from "./jobs.ts";
 import { type Pages, patch, refreshSoon } from "./lists.ts";
-import { cachedMedia, purgeMedia, upsertMedia } from "./media.ts";
+import { cachedMedia, purgeMedia, upsertMedia, upsertOwnMedia } from "./media.ts";
 import { keys, type MediaFilter } from "./queries.ts";
 import { settingsKeys } from "./settings.ts";
 
@@ -72,6 +72,13 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       if (event.payload.setId) void client.invalidateQueries({ queryKey: keys.sets });
       break;
     case "media.marked":
+      // A viewed mark stays in the item's own record (see marksMutation); a list filtered on it
+      // refetches when the viewer closes.
+      if (onlyViewedChanged(cachedMedia(client, event.payload.id), event.payload))
+        upsertOwnMedia(client, event.payload);
+      else upsertMedia(client, event.payload);
+      refreshSummaries(client);
+      break;
     case "media.updated":
     case "media.verdict":
       upsertMedia(client, event.payload);
@@ -165,6 +172,13 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       );
       break;
   }
+}
+
+function onlyViewedChanged(before: StoreMedia | undefined, after: StoreMedia) {
+  if (!before) return false;
+  const { viewedAt: _before, ...rest } = before;
+  const { viewedAt: _after, ...next } = after;
+  return JSON.stringify(rest) === JSON.stringify(next);
 }
 
 /**

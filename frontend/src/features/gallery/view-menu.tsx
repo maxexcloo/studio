@@ -63,9 +63,8 @@ export function ViewMenu(props: { kind: Kind }) {
     if (c().saved) return saved()?.count;
     if (v.startsWith("collection:"))
       return ready(collections)?.find((x) => `collection:${x.id}` === v)?.count;
-    return VIEWS.find(([id]) => id === v)?.[2] && pages.data
-      ? pages.data[VIEWS.find(([id]) => id === v)![2]!]
-      : undefined;
+    const page = VIEWS.find(([id]) => id === v)?.[2];
+    return page ? ready(pages)?.[page] : undefined;
   };
   const label = () => {
     if (c().view.startsWith("collection:"))
@@ -92,7 +91,7 @@ export function ViewMenu(props: { kind: Kind }) {
       ([v, l, page], i) => ({
         divider: i === 0,
         label: l === "All" ? `All ${noun()}` : l,
-        hint: page && pages.data ? String(pages.data[page]) : undefined,
+        hint: page ? ready(pages)?.[page]?.toString() : undefined,
         checked: c().view === v && !c().saved,
         onSelect: () => {
           go(v);
