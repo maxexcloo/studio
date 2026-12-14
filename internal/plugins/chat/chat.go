@@ -387,15 +387,36 @@ func assistantSchema(tool plugin.Tool, admin bool) (json.RawMessage, error) {
 }
 
 // assistantArguments drops the arguments choosing the generation model that Chat's assistant
-// passed anyway, so the call runs on the person's own choice, and makes one result where the
-// assistant gave no count rather than the account's Image Count or the item's own.
-func assistantArguments(name string, tool plugin.Tool, raw json.RawMessage) json.RawMessage {
+// passed anyway and puts in the person's own choice: new images (not edits of references) on their
+// image model and new videos and animations on their video model. Where the assistant gave no
+// count it makes one result rather than the account's Image Count or the item's own.
+func assistantArguments(name string, tool plugin.Tool, raw json.RawMessage, gen generation) json.RawMessage {
 	var args map[string]json.RawMessage
 	if json.Unmarshal(raw, &args) != nil || args == nil {
 		return raw
 	}
 	for _, key := range tool.Routing {
 		delete(args, key)
+	}
+	switch name {
+	case "generate":
+		var kind string
+		var references []int64
+		_ = json.Unmarshal(args["kind"], &kind)
+		_ = json.Unmarshal(args["references"], &references)
+		model := gen.Image
+		if kind == "video" {
+			model = gen.Video
+		} else if len(references) > 0 {
+			model = ""
+		}
+		if model != "" {
+			args["models"], _ = json.Marshal([]string{model})
+		}
+	case "animate":
+		if gen.Video != "" {
+			args["generation_model"], _ = json.Marshal(gen.Video)
+		}
 	}
 	if _, ok := args["count"]; !ok && slices.Contains([]string{"edit_image", "generate", "reuse"}, name) {
 		args["count"] = json.RawMessage("1")
@@ -405,6 +426,70 @@ func assistantArguments(name string, tool plugin.Tool, raw json.RawMessage) json
 		return raw
 	}
 	return out
+}
+
+// generationCost is how many runs and results a call queues, as its arguments ask: each prompt on
+// each model, or each item, makes count results, in one run unless it makes videos or variations.
+func generationCost(name string, tool plugin.Tool, args json.RawMessage) (jobs, results int) {
+	if !tool.Generates {
+		return 0, 0
+	}
+	var parsed struct {
+		Prompt  string   `json:"prompt"`
+		Prompts []string `json:"prompts"`
+		Models  []string `json:"models"`
+		IDs     []int64  `json:"ids"`
+		Kind    string   `json:"kind"`
+		Count   int      `json:"count"`
+	}
+	_ = json.Unmarshal(args, &parsed)
+	items := max(1, len(parsed.IDs))
+	if name == "generate" {
+		items = (len(parsed.Prompts) + min(1, len(parsed.Prompt))) * max(1, len(parsed.Models))
+	}
+	count := max(1, parsed.Count)
+	if name == "more_like_this" && parsed.Count == 0 {
+		count = 2
+	}
+	if parsed.Kind == "video" || name == "more_like_this" {
+		return items * count, items * count
+	}
+	return items, items * count
+}
+
+// generationModels names the image and video models the person picked for the system prompt, with
+// the prompting guides of the Radiance ones; a guide Radiance can't look up now is left out.
+func (s *service) generationModels(ctx context.Context, account int64, gen generation) (string, error) {
+	var out strings.Builder
+	var models []radiance.Model
+	for _, picked := range []struct{ kind, id string }{{"Images", gen.Image}, {"Videos", gen.Video}} {
+		if picked.id == "" {
+			continue
+		}
+		if radiance.CloudModel(picked.id) {
+			out.WriteString("\n" + picked.kind + " run on " + radiance.CloudModelName(picked.id) + ".")
+			continue
+		}
+		out.WriteString("\n" + picked.kind + " run on " + radiance.ModelName(picked.id) + ".")
+		a, err := s.Store.EnabledAccount(ctx, account)
+		if err != nil {
+			return "", err
+		}
+		if models == nil {
+			if models, err = s.Radiance.Catalogue(ctx, s.Store, a); err != nil {
+				slog.Warn("Chat could not look up the prompting guides", "error", err)
+				continue
+			}
+		}
+		guides, err := s.guides(ctx, a, models, picked.id, "rewrite")
+		if err != nil {
+			return "", err
+		}
+		if len(guides) > 0 {
+			out.WriteString(" Its prompting guide:\n" + strings.Join(guides, "\n"))
+		}
+	}
+	return out.String(), nil
 }
 
 // taste is the account's steering for an area as lines for the system prompt, or nothing while
