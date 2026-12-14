@@ -27,6 +27,7 @@ const NAMED = [
   ["Recreate", "recreate", RefreshCw],
   ["Upscale", "upscale", Maximize2],
 ] as const;
+const MODES = { animate: "motion", edit: "edit", recreate: "recreate" } as const;
 
 /**
  * A verdict's light, which a drag toward it shows on its button: in it, under the icon, or round
@@ -90,24 +91,30 @@ export function DeckBar(props: {
           {(m) => (
             <>
               <For each={named()}>
-                {([label, key, icon]) => (
-                  <Menu
-                    label={label}
-                    placement="top-start"
-                    items={m()[key] ?? []}
-                    trigger={(p) => (
-                      <NamedAction
-                        {...p}
-                        data-menu={key}
+                {([label, key, icon]) => {
+                  // A menu's suggestions are asked for as it is about to open.
+                  const want = () => key !== "upscale" && m().want(MODES[key]);
+                  return (
+                    <span class="contents" onPointerOver={want} onFocusIn={want} onClick={want}>
+                      <Menu
                         label={label}
-                        icon={<Icon of={icon} />}
-                        menu
-                        disabled={!m()[key]}
-                        class={key === "animate" ? "@max-xs:hidden" : undefined}
+                        placement="top-start"
+                        items={m()[key] ?? []}
+                        trigger={(p) => (
+                          <NamedAction
+                            {...p}
+                            data-menu={key}
+                            label={label}
+                            icon={<Icon of={icon} />}
+                            menu
+                            disabled={!m()[key]}
+                            class={key === "animate" ? "@max-xs:hidden" : undefined}
+                          />
+                        )}
                       />
-                    )}
-                  />
-                )}
+                    </span>
+                  );
+                }}
               </For>
               <Divider />
             </>

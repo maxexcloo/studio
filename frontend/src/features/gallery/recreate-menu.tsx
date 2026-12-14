@@ -1,11 +1,13 @@
 import {
-  Layers,
+  Blend,
   Bookmark,
+  Hash,
   PenLine,
   Repeat,
-  FileText,
-  RefreshCw,
+  Repeat2,
+  Route,
   ScanText,
+  Shuffle,
   WandSparkles,
 } from "lucide";
 
@@ -64,6 +66,7 @@ export function useRecreateMenu(ctx: {
       // A count set in Settings joins the quick choices.
       choice(
         "Count",
+        icon(Hash),
         [...new Set([...COUNTS, choices.count()])]
           .sort((a, b) => a - b)
           .map((n) => ({ label: String(n), value: n })),
@@ -102,7 +105,7 @@ export function useRecreateMenu(ctx: {
     const runs: MenuItem[] = [
       {
         label: "Run Again",
-        icon: icon(RefreshCw),
+        icon: icon(Shuffle),
         disabled: !m.prompt,
         hint: "R",
         onSelect: () => again(m),
@@ -117,6 +120,7 @@ export function useRecreateMenu(ctx: {
         ? [
             {
               label: "Recreate On",
+              icon: icon(Route),
               disabled: !m.prompt,
               items: sameKind(m).map((x) => ({
                 label: x.name,
@@ -156,7 +160,7 @@ export function useRecreateMenu(ctx: {
         ? [
             {
               label: "Compare in Composer",
-              icon: icon(Layers),
+              icon: icon(Blend),
               disabled: !m.prompt,
               onSelect: () => ctx.compare(m),
             },
@@ -164,7 +168,7 @@ export function useRecreateMenu(ctx: {
         : []),
       {
         label: "Recreate in Composer",
-        icon: icon(FileText),
+        icon: icon(Repeat2),
         hint: "P",
         onSelect: () => ctx.recreateInComposer(m),
       },
