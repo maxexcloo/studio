@@ -202,6 +202,14 @@ body {
   }
 }
 
+/* A text area grows with its text from its `rows` lines; a min-height class overrides that. */
+@layer components {
+  .textarea {
+    field-sizing: content;
+    min-height: calc(var(--rows, 1) * 1lh + 1rem + 2 * var(--border-width-field));
+  }
+}
+
 /* A closed overlay's nodes, put back to play their exit (`lib/leave.ts`), don't restart their entrances. */
 .leaving:not([data-exiting]),
 .leaving :not([data-exiting]) {

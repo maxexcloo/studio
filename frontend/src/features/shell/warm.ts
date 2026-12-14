@@ -20,9 +20,10 @@ export function warmStart() {
   void queryClient.prefetchQuery(timelineQuery(filter));
 }
 
-/** When the browser is idle, reads the other pages' code and first data, so a first visit shows at once; returns its cancel. */
+/** When the browser is idle, reads the composer's code and the other pages' code and first data, so a first visit shows at once; returns its cancel. */
 export function warmPages(dream: boolean) {
   const warm = () => {
+    void import("../composer/panel");
     preload("videos");
     if (dream) preload("dream");
   };

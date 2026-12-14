@@ -58,7 +58,10 @@ export function TextField(props: {
   );
 }
 
-/** A text area that grows with its text. */
+// Engines without `field-sizing` measure the text on every change instead.
+const sized = CSS.supports("field-sizing", "content");
+
+/** A text area that grows with its text, from `rows` lines. */
 export function TextArea(props: {
   label: string;
   value: string;
@@ -77,8 +80,9 @@ export function TextArea(props: {
       <KTextField.TextArea
         ref={props.ref}
         onFocus={() => props.onFocus?.()}
-        autoResize
+        autoResize={!sized}
         rows={props.rows ?? 2}
+        style={{ "--rows": props.rows ?? 2 }}
         placeholder={props.placeholder}
         enterkeyhint={props.enterkeyhint}
         onKeyDown={(e: KeyboardEvent) => props.onKeyDown?.(e)}
