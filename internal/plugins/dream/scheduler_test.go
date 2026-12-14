@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -320,7 +321,7 @@ func TestDreamWaitsWhilePeoplesWorkIsQueued(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if status != waiting || message != "Dream waits while your own work runs" || dreamJobs != 0 {
+	if status != waiting || message != "Dream waits while your own work is queued" || dreamJobs != 0 {
 		t.Fatalf("status %q %q, %d Dream jobs; want Dream to wait while Chat's request is queued", status, message, dreamJobs)
 	}
 }
@@ -403,5 +404,77 @@ func TestModelsRestAfterThreeFailuresInARow(t *testing.T) {
 	want := time.UnixMilli(now.UnixMilli() - 5*hour).Add(restFor)
 	if len(resting) != 1 || !resting["broken"].Equal(want) {
 		t.Fatalf("only the model that failed thrice in a row should rest, until its first failure is six hours old: %v", resting)
+	}
+}
+
+func TestSeveralCardsGenerateAtOnceUntilOwnWorkIsQueued(t *testing.T) {
+	ctx := t.Context()
+	db, a := screenStore(t)
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,error,settings)
+			VALUES (?,0,'learning','','{"mixComparisons":0}')`, a.ID); err != nil {
+			return err
+		}
+		// Own work that runs leaves Dream going: the queue holds Dream's jobs behind it.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO jobs(account_id,kind,provider,model,request,status,origin,created_at,updated_at)
+			VALUES (?,'image','radiance',?,'{}','running','chat',1,1)`, a.ID, radiancefake.ImageModel); err != nil {
+			return err
+		}
+		for range 4 {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,provider,source)
+				VALUES (?,'single','image','pending','A reef at dawn','x',0,'radiance','explore')`, a.ID); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// The account's queue is paused, so Dream's jobs stay queued.
+	if err := db.SetQueuePaused(ctx, a.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	client := radiance.New(upstream.URL, "fixture")
+	s := service{Store: db, Radiance: client, Publish: func(int64, string, any) error { return nil },
+		Queue: queue.New(ctx, db, nil, events.New(), queue.RadianceProviders(client, time.Second)), Enabled: func(string) bool { return false }, ImageLimit: 10,
+		ImageModels: []string{radiancefake.ImageModel}, scheduler: newScheduler()}
+	generating := func() int {
+		var n int
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, "SELECT count(*) FROM dream_cards WHERE status='generating'").Scan(&n)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// The fake fleet has two GPUs, so a third step leaves the other cards waiting.
+	for range 3 {
+		if err := s.step(ctx, a.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := generating(); n != 2 {
+		t.Fatalf("%d cards generate; want one for each of Radiance's two GPUs", n)
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE dream_cards SET status='ready' WHERE status='generating'`); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO jobs(account_id,kind,provider,model,request,status,origin,created_at,updated_at)
+			VALUES (?,'image','radiance',?,'{}','queued','chat',1,1)`, a.ID, radiancefake.ImageModel)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.step(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := generating(); n != 0 {
+		t.Fatalf("%d cards generate; queued own work should hold Dream's admissions", n)
 	}
 }

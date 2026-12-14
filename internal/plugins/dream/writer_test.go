@@ -1,6 +1,7 @@
 package dream
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"io"
@@ -20,7 +21,7 @@ import (
 func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	long := strings.Repeat("a quiet harbour at dawn ", 60)
 	w := writing{kind: "image", model: "image-model", loras: []string{"ink"}, liked: []string{long}, direction: len(visualDirections) + 1,
-		concept: "Create a scene of an alpine lake.", aim: "a new concept",
+		aim:      "a new concept",
 		steering: []string{"What they like: boats"}, motifs: []string{"fog"}, disliked: []string{"Clowns"}, captions: []string{"A pier in fog"},
 		project: &project{Name: "Harbours", Brief: brief{Description: "Working harbours", Avoid: "cars"}}, person: "Featuring Ada."}
 	for range recentIdeas {
@@ -37,15 +38,19 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	if strings.Contains(system, "studio") {
 		t.Errorf("the instruction should set no scene of its own:\n%s", system)
 	}
-	for _, want := range []string{"What they like: boats", "Concept: Create a scene of an alpine lake.", "This idea explores a new concept.", "Project brief (Harbours):", "- Avoid: cars", "- Person: Featuring Ada.", "Liked prompts:",
+	for _, want := range []string{"What they like: boats", "This idea explores a new concept.", "Project brief (Harbours):", "- Avoid: cars", "- Person: Featuring Ada.", "Liked prompts:",
 		"motifs to leave out this time: fog", "Disliked subjects to avoid: Clowns", "- A pier in fog", "these LoRAs; frame and dress the shot so what each one changes stays clearly visible: ink"} {
 		if !strings.Contains(user, want) {
 			t.Errorf("the writer should be given %q:\n%s", want, user)
 		}
 	}
+	if w.project = nil; !strings.Contains(w.messages("")[0].Content, "Choose a subject unlike any recent idea's") {
+		t.Error("an idea outside a project should choose a new subject")
+	}
 	w.kind = "video"
-	if video := w.messages("")[0].Content; !strings.Contains(video, "live-action footage of a physical activity") || !strings.Contains(video, "never a photograph") {
-		t.Errorf("a video idea's opening scene should be live-action footage:\n%s", video)
+	if video := w.messages("guide")[0].Content; !strings.Contains(video, "live-action footage of a physical activity") || !strings.Contains(video, "never a photograph") ||
+		strings.Contains(video, "Prompting guide") {
+		t.Errorf("a video idea's opening scene should be live-action footage, without the model's format:\n%s", video)
 	}
 	if n := strings.Count(user, "- a quiet harbour"); n != shownIdeas+1 {
 		t.Errorf("the writer should see %d recent ideas and the liked prompt, not %d", shownIdeas, n)
@@ -66,6 +71,8 @@ func TestWriterRejectsExclusionsAndRepeats(t *testing.T) {
 		"A cat on a windowsill.": "repeated",
 		"A red boat drifts through fog at dawn while a ferry passes.": "repeated",
 		"A lighthouse keeper repairs a lamp in a storm.":              "",
+		"integrated_multimodal_description: A keeper climbs a tower.": "format",
+		"[Shot 1] A keeper climbs a lighthouse tower at night.":       "format",
 	} {
 		if got := w.problem(prompt); want == "" && got != "" || want != "" && !strings.Contains(got, want) {
 			t.Errorf("%q: problem %q, want %q", prompt, got, want)
@@ -97,10 +104,12 @@ func fakeChat(t *testing.T, state string, replies ...string) (*service, store.Ac
 
 func TestWriteIdeaRewritesARepeatAndKeepsThePerson(t *testing.T) {
 	s, a, sent := fakeChat(t, "resident", `{"prompt":"A red boat in fog."}`, `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
-	w := writing{template: "Create a scene of a boat.", reason: "Exploring a new concept", kind: "video", model: "video-model",
+	w := writing{template: "A new idea exploring a new concept.", kind: "video", model: "video-model",
 		liked: []string{"A cat"}, recent: []string{"A red boat in fog"}, person: "Featuring Ada."}
-	c := card{Prompt: w.template, Reason: "Exploring a boat", Inputs: json.RawMessage(`{"model":"video-model"}`)}
-	s.writeIdea(t.Context(), a, &c, w)
+	c := card{Prompt: w.template, Reason: "Exploring a new concept", Inputs: json.RawMessage(`{"model":"video-model"}`)}
+	if !s.writeIdea(t.Context(), a, &c, w) {
+		t.Fatal("the writer should report the written idea")
+	}
 	if want := "A lighthouse keeper repairs a lamp in a storm.\nFeaturing Ada."; c.Prompt != want {
 		t.Fatalf("the written idea should replace the template, keeping the person:\n%q", c.Prompt)
 	}
@@ -114,7 +123,23 @@ func TestWriteIdeaRewritesARepeatAndKeepsThePerson(t *testing.T) {
 	}
 }
 
-func TestWriteIdeaKeepsTheTemplateWithoutAUsableReply(t *testing.T) {
+func TestWriteIdeaAsksTheCloudAssistantFirst(t *testing.T) {
+	for _, model := range []string{"cloud/text", ""} {
+		s, a, sent := fakeChat(t, "resident", `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
+		var asked int
+		s.Assistant = &radiance.Assistant{Model: model, CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
+			asked++
+			return `{"prompt":"A glassblower shapes a vase at a furnace."}`, nil
+		}}
+		c := card{Prompt: "A new idea exploring a new concept.", Inputs: json.RawMessage(`{}`)}
+		written := s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m"})
+		if cloud := model != ""; !written || cloud != (asked == 1) || cloud == (len(*sent) == 1) {
+			t.Errorf("assistant model %q: written %v, cloud asks %d, local chats %d, prompt %q", model, written, asked, len(*sent), c.Prompt)
+		}
+	}
+}
+
+func TestWriteIdeaReportsNoIdeaWithoutAUsableReply(t *testing.T) {
 	for _, test := range []struct {
 		name, state string
 		replies     []string
@@ -124,17 +149,15 @@ func TestWriteIdeaKeepsTheTemplateWithoutAUsableReply(t *testing.T) {
 		{"two unusable replies", "resident", []string{"Sorry, I can't.", `{"prompt":"A clown."}`}, 2},
 	} {
 		s, a, sent := fakeChat(t, test.state, test.replies...)
-		c := card{Prompt: "Create a scene of a boat.", Reason: "Exploring a boat", Inputs: json.RawMessage(`{}`)}
-		s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m", excluded: []string{"clown"}, reason: "Exploring a new concept"})
-		if c.Prompt != "Create a scene of a boat." || c.Reason != "Exploring a boat" || len(*sent) != test.asked {
-			t.Errorf("%s: the template should stay after %d chats: %q, %q, asked %d", test.name, test.asked, c.Prompt, c.Reason, len(*sent))
+		c := card{Prompt: "A new idea exploring a new concept.", Inputs: json.RawMessage(`{}`)}
+		if s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m", excluded: []string{"clown"}}) || len(*sent) != test.asked {
+			t.Errorf("%s: the writer should report no idea after %d chats, asked %d", test.name, test.asked, len(*sent))
 		}
 	}
 	s := &service{}
-	c := card{Prompt: "Create a scene of a boat."}
-	s.writeIdea(t.Context(), store.Account{}, &c, writing{template: c.Prompt})
-	if c.Prompt != "Create a scene of a boat." {
-		t.Errorf("without an assistant the template should stay: %q", c.Prompt)
+	c := card{Prompt: "A new idea exploring a new concept."}
+	if s.writeIdea(t.Context(), store.Account{}, &c, writing{template: c.Prompt}) {
+		t.Error("without an assistant the writer should report no idea")
 	}
 }
 
@@ -176,7 +199,7 @@ func TestWriterHistoryLeavesOutDislikedTitlesAndKeepsRepeatedTags(t *testing.T) 
 	if strings.Join(w.disliked, ",") != "Clown" || strings.Join(w.subjects, ",") != "Bridge,Market,Pier,Harbour" {
 		t.Errorf("subjects should be the latest distinct titles without disliked ones: %v, %v", w.subjects, w.disliked)
 	}
-	if strings.Join(w.motifs, ",") != "fog" || len(w.captions) != 5 || len(w.recent) != 6 {
+	if strings.Join(w.motifs, ",") != "fog" || len(w.captions) != shownCaptions || len(w.recent) != 6 {
 		t.Errorf("history should hold repeated tags, the latest captions and recent ideas: %+v", w)
 	}
 }

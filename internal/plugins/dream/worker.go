@@ -30,6 +30,7 @@ const (
 var (
 	errRetry      = errors.New("retry Studio Dream when Radiance returns")
 	errPeopleBusy = errors.New("people's work waits or runs")
+	errUnwritten  = errors.New("Dream's idea writer wrote no usable idea")
 )
 
 // unconfirmed are the model families, as Radiance's cards name them, that the Radiance lead
@@ -224,7 +225,7 @@ type snapshot struct {
 	comparing  int
 	generating int
 	allowance  map[string]quota
-	// ownJob is when the account's own work last changed, and ownBusy whether any waits or runs.
+	// ownJob is when the account's own work last changed, and ownBusy whether any is queued.
 	ownJob  int64
 	ownBusy bool
 	// othersBusy is whether anyone's own work on Radiance waits or runs, while which Dream uses only
@@ -233,16 +234,17 @@ type snapshot struct {
 }
 
 // peopleBusy reports whether the account's own work, anything a person asked for including Chat's,
-// waits or runs, and whether anyone's own work on Radiance does.
+// is queued, and whether anyone's own work on Radiance waits or runs. Dream's jobs wait behind
+// running own work in the queue, so only queued own work holds Dream's admissions.
 func peopleBusy(ctx context.Context, tx *sql.Tx, account int64) (own, others bool, err error) {
 	err = tx.QueryRowContext(ctx, `SELECT
-	    EXISTS(SELECT 1 FROM jobs WHERE account_id=? AND origin!='dream' AND status IN ('queued','running','cancelling')),
+	    EXISTS(SELECT 1 FROM jobs WHERE account_id=? AND origin!='dream' AND status='queued'),
 	    EXISTS(SELECT 1 FROM jobs WHERE origin!='dream' AND provider='radiance' AND status IN ('queued','running','cancelling'))`, account).
 		Scan(&own, &others)
 	return own, others, err
 }
 
-// yields is errPeopleBusy while the account's own work waits or runs, or anyone's own work on
+// yields is errPeopleBusy while the account's own work is queued, or anyone's own work on
 // Radiance does and a Radiance job's model isn't resident.
 func yields(ctx context.Context, tx *sql.Tx, account int64, provider store.Provider, jobs []store.Job, resident map[string]bool) error {
 	own, others, err := peopleBusy(ctx, tx, account)
@@ -357,12 +359,13 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return nil
 	case !a.Access.Features["dream"]:
 		return s.transition(ctx, id, state.Version, paused, "Dream access is disabled")
-	case v.generating > 0:
-		return nil
 	case v.ownBusy:
-		// Each of the account's jobs that finishes wakes Dream (jobFinished).
-		return s.transition(ctx, id, state.Version, waiting, "Dream waits while your own work runs")
+		// Only the account's jobs that end wake Dream (jobFinished), so it looks again once they start.
+		return s.wait(ctx, id, state.Version, time.Now().Add(yieldPoll), "Dream waits while your own work is queued")
 	}
+	// Dream keeps a card generating for each of Radiance's GPUs; once all are taken it writes one
+	// card ahead for each kind, so the next starts as soon as one finishes.
+	ahead := v.generating >= s.slots(ctx)
 	now := time.Now()
 	if err := s.upscaleNext(ctx, a, state, v.rules, v.ownJob, now); err != nil {
 		return err
@@ -416,10 +419,13 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if len(v.pending) == 0 && state.Effective.MixNew+state.Effective.MixComparisons+state.Effective.MixExisting == 0 {
 		return s.transition(ctx, id, state.Version, waiting, "All Dream Mix sources are off")
 	}
-	// Kinds with a card already waiting go first.
+	// Kinds with a card already waiting go first, or last while Dream writes ahead.
+	has := func(kind string) bool {
+		return slices.ContainsFunc(v.pending, func(c card) bool { return c.Kind == kind })
+	}
 	slices.SortStableFunc(kinds, func(x, y string) int {
-		has := func(kind string) bool {
-			return slices.ContainsFunc(v.pending, func(c card) bool { return c.Kind == kind })
+		if ahead {
+			return boolOrder(has(x)) - boolOrder(has(y))
 		}
 		return boolOrder(has(y)) - boolOrder(has(x))
 	})
@@ -539,6 +545,9 @@ func (s *service) step(ctx context.Context, id int64) error {
 		kind = candidate
 		break
 	}
+	if kind == "" && ahead || ahead && has(kind) {
+		return nil
+	}
 	if kind == "" {
 		if !until.IsZero() {
 			return s.wait(ctx, id, state.Version, until, "Dream waits after your most recent generation request")
@@ -595,12 +604,29 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return c.Kind == kind && c.Members <= allowance.available() && !full(c.Source) &&
 			(c.Provider == provider || c.Provider == store.ProviderCloud && len(cloudModels) > 0)
 	})
+	propose := func(firstOnly bool) (card, error) {
+		return s.propose(ctx, a, state, kind, provider, selected, extra, cards, allowance.available(), catalogue, families,
+			s.shapes(ctx, a, kind, provider, selected, cards), *lean, full, firstOnly)
+	}
 	var pending card
 	if i >= 0 {
 		pending = v.pending[i]
+		// More Like This, a series, a continuation or a remaster goes before a card written ahead.
+		if !slices.Contains([]string{"steer", "series", "extend", "remaster"}, pending.Source) {
+			if first, err := propose(true); err == nil {
+				pending = first
+			} else if !errors.Is(err, errNothing) {
+				return err
+			}
+		}
 	} else {
-		pending, err = s.propose(ctx, a, state, kind, provider, selected, extra, cards, allowance.available(), catalogue, families,
-			s.shapes(ctx, a, kind, provider, selected, cards), *lean, full)
+		pending, err = propose(false)
+		if ahead && (errors.Is(err, errNothing) || errors.Is(err, errUnwritten)) {
+			return nil
+		}
+		if errors.Is(err, errUnwritten) {
+			return s.wait(ctx, id, state.Version, now.Add(writerRetry), "Dream waits for its idea writer")
+		}
 		if errors.Is(err, errNothing) && (kindFull(kind) || comparisonsFull) {
 			return s.transition(ctx, id, state.Version, waiting, unseen)
 		}
@@ -609,6 +635,11 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		if err != nil {
 			return err
+		}
+		if ahead {
+			// The other kind may write ahead too.
+			s.signal(id)
+			return nil
 		}
 	}
 	models := selected
@@ -700,11 +731,29 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return s.admissionFailed(ctx, id, pending.ID, err)
 	}
 	s.Publish(id, "card", map[string]any{"id": pending.ID, "status": "generating"})
+	// The next step fills another GPU or writes ahead.
+	s.signal(id)
 	status := learning
 	if pending.Source == "explore" {
 		status = exploring
 	}
 	return s.transition(ctx, id, state.Version, status, "")
+}
+
+// writerRetry is how soon Dream asks its idea writer again after it wrote no usable idea.
+const writerRetry = time.Minute
+
+// slots is how many Dream cards may generate at once: one for each of Radiance's GPUs as its fleet
+// reports them, or one while the fleet can't be read.
+func (s *service) slots(ctx context.Context) int {
+	if s.Radiance == nil {
+		return 1
+	}
+	fleet, err := s.Radiance.FleetLoad(ctx)
+	if err != nil {
+		return 1
+	}
+	return max(1, len(fleet.Cards))
 }
 
 // failCard fails one card that cannot be made, with its reason, and moves on to the next.

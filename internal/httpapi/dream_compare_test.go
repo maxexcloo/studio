@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -166,7 +167,11 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"cloud","dreamVideoProvider":"radiance"}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.state", "quota_reached")
+	// Both cards generate at once, so the second may still be finishing.
 	cards := dreamCards(t, f)
+	for deadline := time.Now().Add(5 * time.Second); len(cards) < 2 && time.Now().Before(deadline); cards = dreamCards(t, f) {
+		time.Sleep(20 * time.Millisecond)
+	}
 	if len(cards) != 2 || len(cards[1].Jobs) != 1 || cards[1].Jobs[0].Model != "grok-imagine-image" ||
 		len(cards[0].Jobs) != 1 || cards[0].Jobs[0].Model != radiancefake.ImageModel {
 		t.Fatalf("Dream should run on cloud, then on Radiance once the Cloud limit is used: %+v", cards)
@@ -191,7 +196,7 @@ func TestDreamFallsBackToRadianceWithoutCloudModels(t *testing.T) {
 	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"cloud","dreamVideoProvider":"cloud"}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
-	waitDream(t, events, "dream.state", "quota_reached")
+	waitState(t, f, "quota_reached", "")
 	if cards := dreamCards(t, f); len(cards) != 1 || len(cards[0].Jobs) != 1 || cards[0].Jobs[0].Model != radiancefake.ImageModel {
 		t.Fatalf("Dream did not fall back to Radiance: %+v", cards)
 	}
@@ -234,9 +239,9 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	events := stream(t, f, "")
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
-	waitDream(t, events, "dream.state", "quota_reached")
+	waitState(t, f, "quota_reached", "")
 	items := dreamCards(t, f)
-	if len(items) != 1 || !strings.Contains(items[0].Reason, "Reef") || !strings.Contains(items[0].Prompt, "a moonlit reef") {
+	if len(items) != 1 || !strings.Contains(items[0].Reason, "Reef") || items[0].ProjectID == nil {
 		t.Fatalf("Dream did not schedule project work: %+v", items)
 	}
 	card := fmt.Sprintf("%s/cards/%d", dreamAPI, items[0].ID)
@@ -253,7 +258,7 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	}
 	request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
-	waitDream(t, events, "dream.state", "quota_reached")
+	waitState(t, f, "quota_reached", "")
 	request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 409).Body.Close()
 	for _, c := range dreamCards(t, f) {
 		if c.ID != items[0].ID && c.ProjectID != nil {
