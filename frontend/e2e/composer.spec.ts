@@ -117,3 +117,20 @@ test("A press outside the composer collapses it without opening the tile beneath
   await page.locator('[role="button"][data-id]').first().click();
   await expect(page).toHaveURL(/\/images$/);
 });
+
+test("Clicking the prompt after Collapse opens the composer again @shared", async ({ page }) => {
+  await openComposer(page);
+  await page.getByRole("button", { name: "Collapse", exact: true }).click();
+  await expect(page).toHaveURL(/\/images$/);
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).click();
+  await expect(page).toHaveURL(/\/create/);
+});
+
+test("Generate is in view when the composer opens", async ({ page }) => {
+  await openComposer(page);
+  await expect(
+    page
+      .getByRole("group", { name: "Generation Actions" })
+      .getByRole("button", { name: /^(Generate|Edit)/ }),
+  ).toBeInViewport({ ratio: 1 });
+});
