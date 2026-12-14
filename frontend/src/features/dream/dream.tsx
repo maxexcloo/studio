@@ -1,9 +1,9 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { ChevronDown, Ellipsis, Gauge, Settings2, Sparkles } from "lucide";
+import { ChevronDown, Ellipsis, Gauge, Pause, Play, Settings2, Sparkles } from "lucide";
 import { Loading, Match, onSettled, Show, Switch } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
-import { recordVisit, useDreamCount } from "../../queries/dream";
+import { recordVisit, useDreamCount, useDreamState, usePause } from "../../queries/dream";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -49,6 +49,23 @@ function DreamMenu() {
         },
       ]}
     />
+  );
+}
+
+/** Pause or Resume as an icon named for its action, so the phone toolbar keeps one row. */
+function PhonePause() {
+  const state = useDreamState();
+  const pause = usePause();
+  return (
+    <Show when={!state.data.locked?.includes("paused")}>
+      <Button
+        variant="ghost"
+        label={state.data.paused ? "Resume Dream" : "Pause Dream"}
+        onClick={() => pause.mutate(!state.data.paused)}
+      >
+        <Icon of={state.data.paused ? Play : Pause} />
+      </Button>
+    </Show>
   );
 }
 
@@ -133,7 +150,9 @@ export default function Dream() {
         <span class="flex-1" />
         <Show when={view() === "deck"}>
           <Loading>
-            <PauseToggle />
+            <Show when={desktop()} fallback={<PhonePause />}>
+              <PauseToggle />
+            </Show>
           </Loading>
         </Show>
         <Loading>
