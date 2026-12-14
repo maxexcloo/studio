@@ -155,9 +155,18 @@ export function lengths(caps: QueueCapabilities) {
 
 export type VideoMode = "frames" | "references";
 
-/** A video model that takes start frames and reference pictures offers one or the other. */
+/** A video model that takes start frames and reference media offers one or the other. */
 export const takesBoth = (caps: QueueCapabilities) =>
-  caps.kind === "video" && !!caps.startFrame && !!caps.videoReferences;
+  caps.kind === "video" &&
+  !!caps.startFrame &&
+  !!(caps.videoReferences || caps.videoClips || caps.videoSounds);
+
+/** Whether a video draft fills reference media rather than frames. */
+const referenceMode = (caps: QueueCapabilities, mode: VideoMode) =>
+  !(caps.startFrame || caps.endFrame) || (takesBoth(caps) && mode === "references");
+
+const numbered = (n = 0, label: string) =>
+  Array.from({ length: n }, (_, i) => (n > 1 ? `${label} ${i + 1}` : label));
 
 /** Reference slots by role: an edit's source image, numbered references, or a video's frames or reference pictures. */
 export function slots(caps: QueueCapabilities, mode: VideoMode = "frames"): string[] {
@@ -168,12 +177,29 @@ export function slots(caps: QueueCapabilities, mode: VideoMode = "frames"): stri
   const frames = [caps.startFrame && "Start Frame", caps.endFrame && "End Frame"].filter(
     (s): s is string => !!s,
   );
-  const n = caps.videoReferences ?? 0;
-  const pictures = Array.from({ length: n }, (_, i) =>
-    n > 1 ? `Video Reference ${i + 1}` : "Video Reference",
-  );
-  return !frames.length || (takesBoth(caps) && mode === "references") ? pictures : frames;
+  return referenceMode(caps, mode) ? numbered(caps.videoReferences, "Video Reference") : frames;
 }
+
+/** A video model's slots for reference clips and sounds, taken from gallery videos. */
+export function clipSlots(caps: QueueCapabilities, mode: VideoMode = "frames") {
+  const on = caps.kind === "video" && referenceMode(caps, mode);
+  return {
+    clips: on ? numbered(caps.videoClips, "Clip") : [],
+    sounds: on ? numbered(caps.videoSounds, "Sound") : [],
+  };
+}
+
+/** The draft's clips and sounds as Studio's request names them, in slot order. */
+export const clipReferences = (
+  d: { clips: number[]; sounds: number[]; videoMode: VideoMode },
+  caps: QueueCapabilities,
+) => {
+  const { clips, sounds } = clipSlots(caps, d.videoMode);
+  return [
+    ...d.clips.slice(0, clips.length).map((id) => ({ id, role: "video" })),
+    ...d.sounds.slice(0, sounds.length).map((id) => ({ id, role: "audio" })),
+  ];
+};
 
 /** The role Studio's request names for a slot. */
 export const roleOf = (slot: string) =>

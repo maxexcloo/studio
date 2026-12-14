@@ -2,6 +2,7 @@
 // presets saved elsewhere in Studio load here. The parts it keeps are the keys present.
 import type { JSONValue, LibraryEntry } from "../../api/types.gen";
 import {
+  byRole,
   composer,
   draft,
   switchKind,
@@ -10,7 +11,7 @@ import {
   type Kind,
   type Lora,
 } from "./draft";
-import { ASPECTS, roleOf, slots } from "./profile";
+import { ASPECTS, clipReferences, roleOf, slots } from "./profile";
 
 export const PARTS = [
   "Prompt",
@@ -86,8 +87,11 @@ export function capture(d: Draft, parts: readonly Part[], caps: Parameters<typeo
     ...(has("Settings") && d.sampler && { sampler: d.sampler }),
     ...(has("LoRAs") && d.loras.length && { loras: d.loras }),
     ...(has("References") &&
-      d.references.length && {
-        references: d.references.map((id, i) => ({ id, role: roles[i] ?? "reference" })),
+      d.references.length + d.clips.length + d.sounds.length && {
+        references: [
+          ...d.references.map((id, i) => ({ id, role: roles[i] ?? "reference" })),
+          ...clipReferences(d, caps),
+        ],
       }),
   };
   const kept = partsOf(data);
@@ -127,7 +131,7 @@ export function apply(d: Data) {
         triggers: Array.isArray(l.triggers) ? l.triggers : undefined,
       })),
     }),
-    ...(has("References") && { references: (d.references ?? []).map((r) => r.id) }),
+    ...(has("References") && byRole(d.references ?? [])),
   } as Partial<Draft>);
 }
 
