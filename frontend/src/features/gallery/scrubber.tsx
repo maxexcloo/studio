@@ -66,11 +66,17 @@ export function Scrubber(props: {
     announce(at);
     props.jump(d.period);
   };
+  // A tap on the track does nothing; only a drag along it jumps.
+  let from: number | undefined;
   const move = (e: PointerEvent) => {
-    if (track.hasPointerCapture(e.pointerId)) {
-      const i = dayAt(e.clientY);
-      if (i !== active()) go(i);
-    }
+    if (from === undefined || !track.hasPointerCapture(e.pointerId)) return;
+    if (active() === undefined && Math.abs(e.clientY - from) < 8) return;
+    const i = dayAt(e.clientY);
+    if (i !== active()) go(i);
+  };
+  const release = () => {
+    from = undefined;
+    setActive();
   };
   const keys = (e: KeyboardEvent) => {
     const i = active() ?? 0,
@@ -93,11 +99,12 @@ export function Scrubber(props: {
       onKeyDown={keys}
       onPointerDown={(e) => {
         track.setPointerCapture(e.pointerId);
-        go(dayAt(e.clientY));
+        from = e.clientY;
       }}
       onPointerMove={move}
-      onPointerUp={() => setActive()}
-      onBlur={() => setActive()}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onBlur={release}
       class="group absolute top-16 right-0 bottom-28 z-(--layer-raised) w-6 touch-none outline-none md:w-8"
     >
       <For each={props.days}>
