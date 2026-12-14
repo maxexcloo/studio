@@ -18,9 +18,10 @@ test("Attach Files attaches gallery images from the reference picker @shared", a
   const { id, title } = await createChat(request, "Attach");
   await openChat(page, title);
   const picker = await attachFiles(page);
-  const first = picker.getByRole("group", { name: "Pictures", exact: true }).getByRole("button");
-  await first.first().click();
-  await expect(first.first()).toHaveAttribute("aria-pressed", "true");
+  // Pictures are toggle buttons; the upload tile's file input is a button too, but not a toggle.
+  const pictures = picker.getByRole("group", { name: "Pictures", exact: true });
+  await pictures.getByRole("button", { pressed: false }).first().click();
+  await expect(pictures.getByRole("button", { pressed: true })).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: /^Remove / })).toHaveCount(1);
   await messageBox(page).fill("fixture:reply Seen.");
