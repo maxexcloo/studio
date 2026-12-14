@@ -27,7 +27,10 @@ const (
 	offline      = "offline"
 )
 
-var errRetry = errors.New("retry Studio Dream when Radiance returns")
+var (
+	errRetry      = errors.New("retry Studio Dream when Radiance returns")
+	errPeopleBusy = errors.New("people's work waits or runs")
+)
 
 func (s *service) worker(ctx context.Context) {
 	s.run(ctx, s.startup, s.step)
@@ -225,6 +228,16 @@ type snapshot struct {
 	othersBusy bool
 }
 
+// peopleBusy reports whether the account's own work, anything a person asked for including Chat's,
+// waits or runs, and whether anyone's own work on Radiance does.
+func peopleBusy(ctx context.Context, tx *sql.Tx, account int64) (own, others bool, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT
+	    EXISTS(SELECT 1 FROM jobs WHERE account_id=? AND origin!='dream' AND status IN ('queued','running','cancelling')),
+	    EXISTS(SELECT 1 FROM jobs WHERE origin!='dream' AND provider='radiance' AND status IN ('queued','running','cancelling'))`, account).
+		Scan(&own, &others)
+	return own, others, err
+}
+
 func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 	account := a.ID
 	v := snapshot{allowance: map[string]quota{}}
@@ -237,10 +250,11 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 			return err
 		}
 		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='ready' AND source='comparison'),0),coalesce(sum(status='generating'),0),
-		    coalesce((SELECT max(updated_at) FROM jobs WHERE account_id=?1 AND origin!='dream'),0),
-		    EXISTS(SELECT 1 FROM jobs WHERE account_id=?1 AND origin!='dream' AND status IN ('queued','running','cancelling')),
-		    EXISTS(SELECT 1 FROM jobs WHERE origin!='dream' AND provider='radiance' AND status IN ('queued','running','cancelling'))
-		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.comparing, &v.generating, &v.ownJob, &v.ownBusy, &v.othersBusy); err != nil {
+		    coalesce((SELECT max(updated_at) FROM jobs WHERE account_id=?1 AND origin!='dream'),0)
+		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.comparing, &v.generating, &v.ownJob); err != nil {
+			return err
+		}
+		if v.ownBusy, v.othersBusy, err = peopleBusy(ctx, tx, account); err != nil {
 			return err
 		}
 		if v.deck, err = s.deck(ctx, tx, account); err != nil {
@@ -609,6 +623,10 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if comparison {
 		lane = comparisonUnseen
 	}
+	resident := map[string]bool{}
+	for _, model := range listed {
+		resident[model.ID] = model.State == "resident"
+	}
 	err = s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		stateNow, err := s.readState(ctx, tx, a)
 		if err != nil {
@@ -616,6 +634,14 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		if stateNow.Paused || stateNow.Version != state.Version {
 			return errConflict
+		}
+		// People may have asked for work since the snapshot, while ideas were written.
+		own, others, err := peopleBusy(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if own || others && pending.Provider == store.ProviderRadiance && slices.ContainsFunc(jobs, func(j store.Job) bool { return !resident[j.Model] }) {
+			return errPeopleBusy
 		}
 		allowed, err := s.allowance(ctx, tx, id, pending.Kind, time.UnixMilli(jobs[0].CreatedAt))
 		if err != nil {
@@ -648,6 +674,11 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	if errors.Is(err, errQuota) {
 		return s.limited(ctx, id, state.Version, err.Error())
+	}
+	// The next step reads people's work and waits for it.
+	if errors.Is(err, errPeopleBusy) {
+		s.signal(id)
+		return nil
 	}
 	if errors.Is(err, errConflict) {
 		return nil

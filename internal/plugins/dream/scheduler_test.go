@@ -284,6 +284,46 @@ func TestDreamLoadsNothingWhilePeoplesWorkRuns(t *testing.T) {
 	}
 }
 
+func TestDreamWaitsWhilePeoplesWorkIsQueued(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,error,settings)
+			VALUES (?,0,'learning','','{"mixComparisons":0}')`, a.ID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO jobs(account_id,kind,provider,model,request,status,origin,created_at,updated_at)
+			VALUES (?,'image','radiance',?,'{}','queued','chat',1,1)`, a.ID, radiancefake.ImageModel)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	s := service{Store: db, Radiance: radiance.New(upstream.URL, "fixture"), Publish: func(int64, string, any) error { return nil },
+		Queue: queue.New(ctx, db, nil, nil, nil), Enabled: func(string) bool { return false }, ImageLimit: 10,
+		ImageModels: []string{radiancefake.ColdModel}, scheduler: newScheduler()}
+	if err := s.step(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	var status, message string
+	var dreamJobs int
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM jobs WHERE origin='dream'").Scan(&dreamJobs); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, "SELECT status,error FROM dream_accounts WHERE account_id=?", a.ID).Scan(&status, &message)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if status != waiting || message != "Dream waits while your own work runs" || dreamJobs != 0 {
+		t.Fatalf("status %q %q, %d Dream jobs; want Dream to wait while Chat's request is queued", status, message, dreamJobs)
+	}
+}
+
 func TestModelsRestAfterThreeFailuresInARow(t *testing.T) {
 	ctx := t.Context()
 	db, a := dreamStore(t)
