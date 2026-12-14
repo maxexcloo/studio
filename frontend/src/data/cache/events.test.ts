@@ -234,6 +234,13 @@ test("events during a fetch refetch once after that fetch settles", async () => 
   expect(listRefetches).toHaveLength(1);
 });
 
+test("a viewed mark reaches the item's own record but leaves lists as they were", () => {
+  const client = seed([{}], pages([[media(5)]]));
+  send(client, { payload: media(5, { viewedAt: 1 }), type: "media.marked" });
+  expect(client.getQueryData(keys.media({}))).toEqual(pages([[media(5)]]));
+  expect(client.getQueryData(keys.item(5))).toEqual(media(5, { viewedAt: 1 }));
+});
+
 test("media changes refresh gallery facets once they settle", () => {
   vi.useFakeTimers();
   const client = new QueryClient();

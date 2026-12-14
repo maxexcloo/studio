@@ -11,11 +11,12 @@ import type {
   StudioRequest,
 } from "../../api/types.gen.ts";
 import { cachedJob, upsertJob } from "./jobs.ts";
-import { cachedMedia, upsertMedia } from "./media.ts";
+import { cachedMedia, upsertMedia, upsertOwnMedia } from "./media.ts";
 import { mutationOptions } from "./options.ts";
+import { keys } from "./queries.ts";
 
 export type Verdict = "hide" | "neutral" | "star";
-type MediaFields = Pick<StoreMedia, "deletedAt" | "verdict" | "viewedAt">;
+type MediaFields = Pick<StoreMedia, "deletedAt" | "verdict">;
 type MediaChange = { id: number; previous?: Partial<MediaFields> };
 
 /** Applies new field values to a cached item and remembers the values they replaced. */
@@ -58,20 +59,25 @@ export const reportMutation = () =>
       api.request("POST /api/media/{id}/report", { body: { issue }, params: { id: String(id) } }),
   });
 
-/** Marks an item viewed or reviewed. */
+/**
+ * Marks an item viewed or reviewed. A viewed mark changes only the item's own record: no tile shows
+ * it, and patching every list would lay the gallery out again behind the viewer.
+ */
 export const marksMutation = (client: QueryClient) =>
   mutationOptions({
     mutationFn: ({ id, marks }: { id: number; marks: StoreMediaMarksInput }) =>
       api.request("PATCH /api/media/{id}/marks", { body: marks, params: { id: String(id) } }),
-    onError: rollBackMedia(client),
-    onMutate: ({ id, marks }) =>
-      changeMedia(
-        client,
-        id,
-        typeof marks.viewed === "boolean"
-          ? { viewedAt: marks.viewed ? Date.now() : undefined }
-          : {},
-      ),
+    onError: (_error, { id }, change: { before?: StoreMedia } | undefined) => {
+      const item = client.getQueryData<StoreMedia>(keys.item(id));
+      if (item && change?.before)
+        upsertOwnMedia(client, { ...item, viewedAt: change.before.viewedAt });
+    },
+    onMutate: ({ id, marks }) => {
+      const before = cachedMedia(client, id);
+      if (!before || typeof marks.viewed !== "boolean") return {};
+      upsertOwnMedia(client, { ...before, viewedAt: marks.viewed ? Date.now() : undefined });
+      return { before };
+    },
   });
 
 export const trashMutation = (client: QueryClient) =>

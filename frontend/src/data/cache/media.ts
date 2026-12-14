@@ -97,9 +97,7 @@ function derivedFrom(item: StoreMedia, id: number) {
 /** Records a new state of an item: its own query, every list and any versions or derived results that hold it. */
 export function upsertMedia(client: QueryClient, item: StoreMedia) {
   // Seeding the item's own query lets a feed show new results without fetching each one.
-  if (client.getQueryState(keys.item(item.id)))
-    patch<StoreMedia>(client, keys.item(item.id), () => item);
-  else client.setQueryData(keys.item(item.id), item);
+  upsertOwnMedia(client, item);
   for (const query of lists(client)) {
     const filter = query.queryKey[1] as MediaFilter;
     const data = query.state.data as Pages<StoreMedia> | undefined;
@@ -137,6 +135,13 @@ export function upsertMedia(client: QueryClient, item: StoreMedia) {
   }
 }
 
+/** Records a new state of an item in its own query alone. */
+export function upsertOwnMedia(client: QueryClient, item: StoreMedia) {
+  if (client.getQueryState(keys.item(item.id)))
+    patch<StoreMedia>(client, keys.item(item.id), () => item);
+  else client.setQueryData(keys.item(item.id), item);
+}
+
 /** Removes a purged item everywhere. */
 export function purgeMedia(client: QueryClient, id: number) {
   client.removeQueries({ queryKey: keys.item(id) });
@@ -156,6 +161,15 @@ export function purgeMedia(client: QueryClient, id: number) {
       );
     }
   }
+}
+
+/** An item's versions from any cached family that holds it: every member's versions are the same list. */
+export function cachedVersions(client: QueryClient, id: number) {
+  for (const query of client.getQueryCache().findAll({ queryKey: keys.items })) {
+    const family = query.queryKey[2] === "versions" && (query.state.data as StoreMedia[] | null);
+    if (family && family.some((version) => version.id === id)) return family;
+  }
+  return undefined;
 }
 
 /** The cached state of an item from its own query or any list. */
