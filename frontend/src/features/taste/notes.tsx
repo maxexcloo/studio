@@ -5,7 +5,8 @@ import { dayLabel } from "../../lib/format";
 import { useRemoveNote } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
-import { Group, Row } from "../settings/form";
+import { Group } from "../../ui/group";
+import { Row } from "../settings/form";
 
 /** What you told Chat about your taste, which Dream draws on, each with Remove. */
 export function ChatNotes(props: { notes: TasteNote[] }) {
