@@ -30,6 +30,7 @@ export function Messages(props: { id: string }) {
   const queued = createMemo(() => (chat.data.messages ?? []).filter((m) => m.queue));
   const running = () => chat.data.conversation.status === "running";
   const lastTurn = () => messages().at(-1)?.turn;
+  const lastAsk = () => messages().findLast((m) => m.role === "user")?.id ?? 0;
   // Tool messages show inside the call that asked for them, by the asking message and call ID,
   // since models may reuse call IDs from one reply to the next.
   const results = createMemo(() => {
@@ -80,7 +81,7 @@ export function Messages(props: { id: string }) {
                     id={props.id}
                     message={m}
                     model={model()}
-                    last={m.turn === lastTurn()}
+                    last={m.id === lastAsk()}
                     routing={routing}
                     busy={running()}
                   />
@@ -95,6 +96,7 @@ export function Messages(props: { id: string }) {
                     routing={routing}
                     ends={lastOfTurn(m) && !(running() && m.turn === lastTurn())}
                     last={m.turn === lastTurn()}
+                    recent={m.id > lastAsk()}
                     busy={running()}
                   />
                 </Match>

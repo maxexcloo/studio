@@ -37,7 +37,7 @@ export const Thinking = (props: { text: string; secs?: number }) => (
 );
 
 /**
- * On phones a message's actions show on the last turn only; tapping another message shows its own.
+ * On phones only the last exchange shows its actions; tapping an earlier message shows its own.
  */
 function useTapToShow() {
   const [on, setOn] = createSignal(false);
@@ -45,7 +45,7 @@ function useTapToShow() {
     shows: (last: boolean) => desktop() || last || on(),
     toggle: (e: MouseEvent) => {
       const at = e.target as HTMLElement;
-      if (!desktop() && !at.closest("button,a,[role=button],textarea,summary")) setOn((v) => !v);
+      if (!desktop() && !at.closest("button,a,[role=button],textarea,summary")) setOn(true);
     },
   };
 }
@@ -60,6 +60,8 @@ export function Reply(props: {
   routing: () => Routing;
   ends: boolean;
   last: boolean;
+  /** After the last user message, so phones show its actions. */
+  recent: boolean;
   busy: boolean;
 }) {
   const regenerate = useRegenerate();
@@ -105,7 +107,7 @@ export function Reply(props: {
           />
         )}
       </For>
-      <Show when={props.ends && tap.shows(props.last)}>
+      <Show when={props.ends && tap.shows(props.recent)}>
         <div class="flex flex-wrap items-center gap-x-2">
           <Show when={meta()}>
             <p class="text-xs text-muted">{meta()}</p>
