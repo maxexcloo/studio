@@ -63,7 +63,7 @@ export function RecordRow(props: {
               src={thumbUrl({ id: id() })}
               alt=""
               loading="lazy"
-              class="size-10 shrink-0 rounded-md object-cover"
+              class="size-10 shrink-0 rounded-sm object-cover"
             />
           )}
         </Show>

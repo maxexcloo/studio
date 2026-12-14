@@ -77,7 +77,7 @@ export function Layer(props: LayerProps) {
               </Show>
               <Dialog.Title
                 as="div"
-                class="flex shrink-0 items-center pr-2 pl-2 text-lg font-semibold"
+                class="flex shrink-0 items-center pr-2 pl-2 text-xl font-semibold"
               >
                 {props.title}
               </Dialog.Title>

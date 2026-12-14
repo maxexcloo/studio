@@ -71,7 +71,7 @@ export function Popup(props: PopupProps) {
           >
             <div class="popover__dialog max-h-[min(60vh,36rem)] overflow-y-auto">
               <div class="flex min-h-8 items-center justify-between gap-2">
-                <Popover.Title class="truncate text-xs text-muted">{props.title}</Popover.Title>
+                <Popover.Title class="truncate text-lg font-semibold">{props.title}</Popover.Title>
                 {props.actions}
               </div>
               {props.children(close)}
