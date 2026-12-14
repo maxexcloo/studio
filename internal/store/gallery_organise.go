@@ -319,12 +319,14 @@ type GalleryCounts struct {
 	Uploads int `json:"uploads"`
 }
 
-// CountPages counts what the gallery's pages hold for one kind of output.
+// CountPages counts what the gallery's pages hold for one kind of output; Review counts what its
+// page opens on, the pending items not yet viewed.
 func (s *Store) CountPages(ctx context.Context, account int64, kind string) (GalleryCounts, error) {
 	var out GalleryCounts
+	unviewed := false
 	for n, filter := range map[*int]GalleryFilter{
 		&out.All:     {Kind: kind},
-		&out.Review:  {Kind: kind, Review: "pending"},
+		&out.Review:  {Kind: kind, Review: "pending", Viewed: &unviewed},
 		&out.Trash:   {Kind: kind, Trash: true},
 		&out.Uploads: {Kind: kind, Origins: []string{"upload", "share"}},
 	} {

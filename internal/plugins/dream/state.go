@@ -19,9 +19,8 @@ import (
 
 // personal holds an account's own Dream choices.
 type personal struct {
-	Enabled bool `json:"enabled"`
-	Images  bool `json:"images"`
-	Videos  bool `json:"videos"`
+	Images bool `json:"images"`
+	Videos bool `json:"videos"`
 	// PauseAfterUnseenImages and PauseAfterUnseenVideos are the unseen cards of each kind Dream stops at.
 	PauseAfterUnseenImages int `json:"pauseAfterUnseenImages"`
 	PauseAfterUnseenVideos int `json:"pauseAfterUnseenVideos"`
@@ -44,7 +43,7 @@ const mixBudget = 100
 
 func (s *service) defaults(state accountState) personal {
 	return personal{
-		Enabled: true, PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30, TargetLength: 20,
+		PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30, TargetLength: 20,
 		Images: s.runs("image", state.provider("image")), Videos: s.runs("video", state.provider("video")),
 		UpscaleKept: "2x",
 	}
@@ -102,6 +101,8 @@ func (s *service) validSettings(p personal, state accountState, patch map[string
 // accountState holds the account's saved settings and, read with the policy, the settings Dream
 // follows: the administrator's override and unseen limit apply when read and are never saved.
 type accountState struct {
+	// Paused is whether Dream is stopped for the account: by its pause, or by the administrator's
+	// override turning Dream off for everyone.
 	Paused    bool     `json:"paused"`
 	Status    string   `json:"status"`
 	Error     string   `json:"error,omitempty"`
@@ -109,6 +110,8 @@ type accountState struct {
 	Effective personal `json:"effective"`
 	Version   int64    `json:"-"`
 	work      store.WorkDefaults
+	// own is the account's saved pause; off is whether the override turns Dream off.
+	own, off bool
 	// cloud is whether cloud generation is available to the account.
 	cloud bool
 }
@@ -127,7 +130,8 @@ func (s *service) readState(ctx context.Context, tx *sql.Tx, account store.Accou
 	var saved []byte
 	err := tx.QueryRowContext(ctx, `SELECT paused,status,error,version,settings FROM dream_accounts WHERE account_id=?`, account.ID).
 		Scan(&a.Paused, &a.Status, &a.Error, &a.Version, &saved)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	fresh := errors.Is(err, sql.ErrNoRows)
+	if err != nil && !fresh {
 		return a, err
 	}
 	// Settings › Defaults are read outside tx, so only once its snapshot has started; they are then
@@ -142,18 +146,21 @@ func (s *service) readState(ctx context.Context, tx *sql.Tx, account store.Accou
 		}
 	}
 	rules, err := s.readPolicy(ctx, tx)
-	a.Effective = a.Settings.within(rules)
+	// An account's new Dream starts paused, unless the override turns Dream on by default.
+	a.own = a.Paused && !(fresh && rules.Override == "on")
+	a.follow(rules)
 	return a, err
+}
+
+// follow applies the policy to the account's own pause and settings.
+func (a *accountState) follow(rules policy) {
+	a.Effective = a.Settings.within(rules)
+	a.off = rules.Override == "off"
+	a.Paused = a.off || a.own
 }
 
 // within is the settings as the policy lets Dream follow them.
 func (p personal) within(rules policy) personal {
-	switch rules.Override {
-	case "on":
-		p.Enabled = true
-	case "off":
-		p.Enabled = false
-	}
 	p.PauseAfterUnseenImages, p.PauseAfterUnseenVideos = p.unseen(rules, "image"), p.unseen(rules, "video")
 	return p
 }
@@ -191,8 +198,8 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 	})
 	if replyError(w, err) {
 		locked := []string{}
-		if rules.Override != "" {
-			locked = append(locked, "enabled")
+		if rules.Override == "off" {
+			locked = append(locked, "paused")
 		}
 		_, tomorrow := localDay(now)
 		plugin.JSON(w, 200, map[string]any{"paused": state.Paused, "status": state.Status, "error": state.Error,
@@ -219,9 +226,6 @@ func (s *service) configure(w http.ResponseWriter, r *http.Request, a store.Acco
 		rules, err := s.readPolicy(r.Context(), tx)
 		if err != nil {
 			return err
-		}
-		if _, ok := patch["enabled"]; ok && rules.Override != "" {
-			return invalid("An administrator has set whether Dream is on")
 		}
 		current, err := json.Marshal(state.Settings)
 		if err != nil {
@@ -255,7 +259,7 @@ func (s *service) configure(w http.ResponseWriter, r *http.Request, a store.Acco
 
 func (s *service) pause(w http.ResponseWriter, r *http.Request, a store.Account) {
 	s.change(w, r, a, func(_ *sql.Tx, state *accountState) error {
-		state.Paused = strings.HasSuffix(r.URL.Path, "/pause")
+		state.own = strings.HasSuffix(r.URL.Path, "/pause")
 		return nil
 	})
 }
@@ -301,17 +305,16 @@ func (s *service) change(w http.ResponseWriter, r *http.Request, a store.Account
 		if err = edit(tx, &state); err != nil {
 			return err
 		}
-		state.Status, state.Error = learning, ""
-		if state.Paused {
-			state.Status = paused
-		}
 		rules, err := s.readPolicy(ctx, tx)
 		if err != nil {
 			return err
 		}
-		state.Effective = state.Settings.within(rules)
-		if !state.Effective.Enabled {
+		state.follow(rules)
+		state.Status, state.Error = learning, ""
+		if state.off {
 			state.Status = off
+		} else if state.Paused {
+			state.Status = paused
 		}
 		settings, err := json.Marshal(state.Settings)
 		if err != nil {
@@ -319,7 +322,7 @@ func (s *service) change(w http.ResponseWriter, r *http.Request, a store.Account
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,settings) VALUES (?,?,?,?)
 			ON CONFLICT(account_id) DO UPDATE SET paused=excluded.paused,status=excluded.status,settings=excluded.settings,
-			error='',version=version+1`, a.ID, state.Paused, state.Status, string(settings))
+			error='',version=version+1`, a.ID, state.own, state.Status, string(settings))
 		return err
 	})
 	if refused, ok := errors.AsType[invalid](err); ok {

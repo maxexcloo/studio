@@ -191,7 +191,11 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 	if utc[0] != (store.GalleryPeriod{Period: "2026-01-31", Items: 1}) || utc[len(utc)-1].Period != "undated" {
 		t.Fatalf("days in UTC: %+v", utc)
 	}
+	exec(t, f, "UPDATE media SET viewed_at = 1 WHERE id = ?", items[0])
 	counts := readJSON[store.GalleryCounts](t, request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
+	if review := ids(t, f, "/api/media?kind=image&review=pending&viewed=false"); counts.Review != len(review) || counts.Review != 3 {
+		t.Fatalf("the Review badge should count what Review opens on: %d, %v", counts.Review, review)
+	}
 	if timeline := readJSON[[]store.GalleryPeriod](t, request(t, f, "GET", "/api/gallery/timeline?kind=image", "", nil, 200)); counts.All != sumItems(timeline) {
 		t.Fatalf("image page counts disagree with the timeline: %+v", counts)
 	}

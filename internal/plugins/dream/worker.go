@@ -188,7 +188,7 @@ func (s *service) readmit(ctx context.Context, a store.Account, card int64, labe
 		if err != nil {
 			return err
 		}
-		if state.Paused || !state.Effective.Enabled || allowed.available() == 0 {
+		if state.Paused || allowed.available() == 0 {
 			return errConflict
 		}
 		result, err := tx.ExecContext(ctx, `UPDATE dream_jobs SET active=0 WHERE job_id=? AND active=1
@@ -323,7 +323,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	state := v.state
 	switch {
-	case !state.Effective.Enabled:
+	case state.off:
 		return s.transition(ctx, id, state.Version, off, "")
 	case state.Paused:
 		return nil

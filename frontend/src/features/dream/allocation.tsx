@@ -39,11 +39,7 @@ export function DreamStatus() {
   const state = useDreamState();
   const count = useDreamCount();
   const status = () =>
-    !state.data.settings.enabled
-      ? "Off"
-      : state.data.paused
-        ? "Paused"
-        : (STATUS[state.data.status] ?? STATUS.waiting);
+    state.data.paused ? "Paused" : (STATUS[state.data.status] ?? STATUS.waiting);
   const kinds = () =>
     KINDS.filter((k) => state.data.effective[k.on] && state.data[k.kind].limit > 0).map((k) => {
       const q = state.data[k.kind];

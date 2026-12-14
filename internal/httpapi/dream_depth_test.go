@@ -309,18 +309,26 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 	}
 	request(t, f, "PUT", dreamAPI+"/policy", `{"imageLimit":4,"videoLimit":1,"unseenLimit":1,"hardCeiling":true,"override":"off"}`, nil, 200).Body.Close()
 	locked := readJSON[struct {
+		Paused              bool
 		Locked              []string
 		Settings, Effective struct {
-			Enabled                                        bool
 			PauseAfterUnseenImages, PauseAfterUnseenVideos int
 		}
 	}](t, request(t, f, "GET", dreamAPI+"/state", "", nil, 200))
-	if locked.Effective.Enabled || !locked.Settings.Enabled || len(locked.Locked) != 1 ||
+	if !locked.Paused || len(locked.Locked) != 1 ||
 		locked.Settings.PauseAfterUnseenImages != 500 || locked.Effective.PauseAfterUnseenImages != 1 || locked.Effective.PauseAfterUnseenVideos != 1 {
 		t.Fatalf("the override and unseen limit should apply when read, leaving the saved settings: %+v", locked)
 	}
-	request(t, f, "PUT", dreamAPI+"/settings", `{"enabled":true}`, nil, 400).Body.Close()
 	waitState(t, f, "off", "")
+	request(t, f, "PUT", dreamAPI+"/policy", `{"imageLimit":4,"videoLimit":1,"unseenLimit":1,"hardCeiling":true,"override":"on"}`, nil, 200).Body.Close()
+	request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()
+	waitState(t, f, "paused", "")
+	if state := readJSON[struct {
+		Paused bool
+		Locked []string
+	}](t, request(t, f, "GET", dreamAPI+"/state", "", nil, 200)); !state.Paused || len(state.Locked) != 0 {
+		t.Fatalf("a pause should stop Dream under the override On, unlocked: %+v", state)
+	}
 }
 
 func TestDreamMoreLikeThisAndVariations(t *testing.T) {
