@@ -13,6 +13,7 @@ import { Segmented } from "../../ui/segmented";
 import { TextArea } from "../../ui/text-field";
 import { AssistantChip } from "./assistant";
 import { BuildChip } from "./build";
+import { CompactChips } from "./chip";
 import { CompareChip } from "./compare-chip";
 import { clearDraft, composer, draft, revision, switchKind, updateDraft, type Kind } from "./draft";
 import { EnhanceChip } from "./enhance-chip";
@@ -63,7 +64,22 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
   const generate = async () => {
     if (await gen.run()) props.onSent();
   };
-  let el!: HTMLDivElement;
+  let el!: HTMLDivElement, chips!: HTMLDivElement;
+  // Chips drop their names once their row would wrap, and wrap only if it still doesn't fit.
+  const [compact, setCompact] = createSignal(false, { ownedWrite: true });
+  let named = 0;
+  onSettled(() => {
+    const fit = new ResizeObserver(() => {
+      if (!compact()) {
+        const kids = ([...chips.children] as HTMLElement[]).filter((k) => k.offsetWidth);
+        const gap = parseFloat(getComputedStyle(chips).columnGap) || 0;
+        named = kids.reduce((w, k) => w + k.offsetWidth + gap, -gap);
+      }
+      setCompact(named > chips.clientWidth);
+    });
+    fit.observe(chips);
+    return () => fit.disconnect();
+  });
   onSettled(() => {
     animate(
       el,
@@ -92,31 +108,33 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
           <RecentChip field="negative" />
         </div>
       </Show>
-      <div role="group" aria-label="Generation Inputs" class="flex flex-wrap gap-1.5">
-        <BuildChip />
-        <ModelChip />
-        <ReferencesChip />
-        <Show when={caps()?.inpaint}>
-          <MaskChip />
-        </Show>
-        <Show when={caps()?.loras}>
-          <LorasChip />
-        </Show>
-        <SizeChip />
-        <Show when={composer.kind === "image"} fallback={<LengthChip />}>
-          <Show when={!gen.current()?.cloud}>
-            <CountChip />
+      <div ref={chips} role="group" aria-label="Generation Inputs" class="flex flex-wrap gap-1.5">
+        <CompactChips value={compact}>
+          <BuildChip />
+          <ModelChip />
+          <ReferencesChip />
+          <Show when={caps()?.inpaint}>
+            <MaskChip />
           </Show>
-        </Show>
-        <SeedChip />
-        <Show when={!gen.current()?.cloud || gen.current()?.qualities?.length}>
-          <SettingsChip />
-        </Show>
-        <EnhanceChip />
-        <Show when={composer.kind === "image" && hasPlugin(me, "compare")}>
-          <CompareChip />
-        </Show>
-        <PresetsChip />
+          <Show when={caps()?.loras}>
+            <LorasChip />
+          </Show>
+          <SizeChip />
+          <Show when={composer.kind === "image"} fallback={<LengthChip />}>
+            <Show when={!gen.current()?.cloud}>
+              <CountChip />
+            </Show>
+          </Show>
+          <SeedChip />
+          <Show when={!gen.current()?.cloud || gen.current()?.qualities?.length}>
+            <SettingsChip />
+          </Show>
+          <EnhanceChip />
+          <Show when={composer.kind === "image" && hasPlugin(me, "compare")}>
+            <CompareChip />
+          </Show>
+          <PresetsChip />
+        </CompactChips>
       </div>
       <div role="group" aria-label="Generation Actions" class="flex flex-wrap items-center gap-1">
         <Segmented<Kind>
@@ -152,7 +170,7 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
           when={undoable()}
           fallback={
             <Button
-              variant="ghost"
+              variant="secondary"
               label="Clear"
               onClick={() => {
                 const run = clearDraft();
@@ -166,7 +184,7 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
         >
           {(u) => (
             <Button
-              variant="ghost"
+              variant="secondary"
               label="Undo Clear"
               onClick={() => {
                 u().run();

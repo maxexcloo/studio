@@ -20,8 +20,7 @@ export function FieldClear(props: {
       when={undo()}
       fallback={
         <Button
-          size="sm"
-          variant="ghost"
+          variant="secondary"
           label={`Clear ${props.label}`}
           disabled={!props.value}
           onClick={() => {
@@ -35,8 +34,7 @@ export function FieldClear(props: {
     >
       {(c) => (
         <Button
-          size="sm"
-          variant="ghost"
+          variant="secondary"
           label={`Undo Clear ${props.label}`}
           onClick={() => {
             props.onChange(c().text);
