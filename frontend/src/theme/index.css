@@ -1,6 +1,5 @@
 @layer theme, base, components, utilities;
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
 @import "@heroui/styles/base" layer(base);
 @import "@heroui/styles/themes/default" layer(theme);
 @import "@heroui/styles/components/avatar.css" layer(components);

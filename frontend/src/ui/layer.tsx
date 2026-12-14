@@ -75,10 +75,7 @@ export function Layer(props: LayerProps) {
                   </Button>
                 )}
               </Show>
-              <Dialog.Title
-                as="div"
-                class="flex shrink-0 items-center pr-2 pl-2 text-xl font-semibold"
-              >
+              <Dialog.Title as="div" class="flex shrink-0 items-center pr-2 pl-2 page-title">
                 {props.title}
               </Dialog.Title>
               <div
