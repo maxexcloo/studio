@@ -12,7 +12,7 @@ export type Role = "leaving" | "top" | "behind";
 
 export type StackControl = {
   /** Sends the top card off its way; the next takes its place at once. */
-  fly: (to: Fling, stamp?: boolean) => void;
+  fly: (to: Fling) => void;
   /** Springs a dragged card back. */
   settle: () => void;
 };
@@ -33,7 +33,7 @@ export function Stack(props: {
   /** A card's face, made once while it shows; the card may be rebuilt with the same id. */
   face: (card: () => DeckCard, role: () => Role) => JSX.Element;
   stamps: Record<Fling, string>;
-  /** The deck's bar, whose `data-fling` buttons light as their stamp lands. */
+  /** The deck's bar, whose `data-fling` lights show as their stamp lands. */
   bar?: () => HTMLElement | undefined;
   /** A swipe committed toward `to`. */
   onFling: (to: Fling) => void;
@@ -48,9 +48,9 @@ export function Stack(props: {
   const depth = (id: number) => near().findIndex((c) => c.id === id);
   const role = (id: number): Role => (gone(id) ? "leaving" : depth(id) === 0 ? "top" : "behind");
   const parts = () => {
-    const [top, next] = props.cards;
+    const top = props.cards[0];
     const card = top && els.get(top.id);
-    return card && { card, next: next && els.get(next.id) };
+    return card && { card };
   };
   let stage!: HTMLDivElement;
   onSettled(() => {
@@ -62,11 +62,11 @@ export function Stack(props: {
     });
     props.control({
       settle: gesture.settle,
-      fly: (to, stamp) => {
+      fly: (to) => {
         const top = props.cards[0];
         if (!top) return;
         setLeaving((l) => [...l, top]);
-        void gesture.fly(to, stamp).then(() => {
+        void gesture.fly(to).then(() => {
           // Brought back by Undo mid-flight, the card keeps its element, which drops the flight's end.
           if (near().some((c) => c.id === top.id))
             for (const a of els.get(top.id)?.getAnimations() ?? []) a.cancel();

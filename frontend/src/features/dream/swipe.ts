@@ -4,8 +4,8 @@ import { reducedMotion } from "../../theme/motion";
 /** Where a judged card leaves: right Accept (or Skip), left Dislike, up Like. */
 export type Fling = "right" | "left" | "up";
 
-/** The top card's element and the card behind it, which the drag reveals. */
-export type Parts = { card: HTMLElement; next?: HTMLElement };
+/** The top card's element. */
+export type Parts = { card: HTMLElement };
 
 const FAR = 110;
 /** A flung card leaves within these times (ms), at the finger's speed where they allow. */
@@ -21,23 +21,11 @@ const marked = (root: HTMLElement | undefined, attr: "stamp" | "fling") =>
   ) as Partial<Record<Fling, HTMLElement>>;
 const stampsOf = (card: HTMLElement) => marked(card, "stamp");
 
-/** How a bar button lights as its stamp lands, by how far (0–1) the drag has gone. */
-const LIGHT: Record<Fling, (p: number) => [string, string]> = {
-  up: (p) => ["background-color", `color-mix(in oklab, var(--brand) ${p * 100}%, transparent)`],
-  left: (p) => ["background-color", `color-mix(in oklab, var(--danger) ${p * 25}%, transparent)`],
-  right: (p) => [
-    "box-shadow",
-    `0 0 0 ${p * 3}px color-mix(in oklab, var(--accent) 40%, transparent)`,
-  ],
-};
-/** Lights follow the finger through a short fade, so a stamp never steps on or flickers off. */
-const FADE = "background-color var(--duration-fast) linear, box-shadow var(--duration-fast) linear";
-
 /**
- * Drags the top card of `stage`. The card follows the finger with the stamp it would give and
- * brings the next card forward; only transforms and opacity change, once a frame, with no layout
- * read. A far drag or a flick right, left or up commits; down opens the details; anything less
- * settles back through the cards' own transition. The clip's controls keep their presses.
+ * Drags the top card of `stage`. The card follows the finger with the stamp it would give and the
+ * bar's light for it; only transforms and opacity change, once a frame, with no layout read. A far
+ * drag or a flick right, left or up commits; down opens the details; anything less settles back
+ * through the cards' own transition. The clip's controls keep their presses.
  */
 export function swipe(
   stage: HTMLElement,
@@ -45,7 +33,7 @@ export function swipe(
     parts: () => Parts | undefined;
     commit: (to: Fling) => void;
     details: () => void;
-    /** The bar whose `data-fling` buttons light with their stamp. */
+    /** The bar whose `data-fling` lights show with their stamp. */
     bar?: () => HTMLElement | undefined;
   },
 ) {
@@ -59,8 +47,7 @@ export function swipe(
     if (!parts) return;
     x = dx;
     y = dy;
-    const { card, next } = parts;
-    card.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${x / 24}deg)`;
+    parts.card.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${x / 24}deg)`;
     for (const [to, amount] of [
       ["right", x / FAR],
       ["left", -x / FAR],
@@ -71,34 +58,18 @@ export function swipe(
       // The stamp lands: it comes down from larger as the drag nears a verdict.
       if (el) {
         el.style.opacity = String(p);
-        if (!reducedMotion.matches) el.style.scale = String(1.4 - 0.4 * p);
+        if (p > 0 && !reducedMotion.matches) el.style.scale = String(1.4 - 0.4 * p);
       }
       const light = lights[to];
-      if (light) light.style.setProperty(...LIGHT[to](p));
+      if (light) light.style.opacity = String(p);
     }
-    if (!next) return;
-    const p = clamp(Math.hypot(x, Math.min(y, 0)) / (FAR * 2));
-    next.style.translate = `0 ${10 * (1 - p)}px`;
-    next.style.scale = String(0.95 + 0.05 * p);
-    next.style.opacity = String(0.5 + 0.5 * p);
   };
-  /** Hands both cards back to their classes, which transition them home. */
+  /** Hands the card, its stamps and the lights back to their classes, which transition them home. */
   const settle = () => {
-    for (const el of [parts?.card, parts?.next]) {
-      if (!el) continue;
-      for (const p of ["transition", "transform", "translate", "scale", "opacity"])
-        el.style.removeProperty(p);
-    }
-    for (const s of Object.values(stamps)) {
-      s.style.removeProperty("opacity");
-      s.style.removeProperty("scale");
-    }
-    for (const [to, el] of Object.entries(lights)) {
-      el.style.removeProperty(LIGHT[to as Fling](0)[0]);
-      el.addEventListener("transitionend", () => el.style.removeProperty("transition"), {
-        once: true,
-      });
-    }
+    const card = parts?.card;
+    if (card) for (const p of ["transition", "transform", "opacity"]) card.style.removeProperty(p);
+    for (const el of [...Object.values(stamps), ...Object.values(lights)])
+      for (const p of ["transition", "opacity", "scale"]) el.style.removeProperty(p);
     parts = undefined;
     stamps = {};
     lights = {};
@@ -111,9 +82,9 @@ export function swipe(
       if (!parts) return false;
       stamps = stampsOf(parts.card);
       lights = marked(h.bar?.(), "fling");
-      for (const el of Object.values(lights)) el.style.transition = FADE;
-      parts.card.style.transition = "none";
-      if (parts.next) parts.next.style.transition = "none";
+      // Each frame sets them, so their own transitions wait for the settle.
+      for (const el of [parts.card, ...Object.values(stamps), ...Object.values(lights)])
+        el.style.transition = "none";
       return true;
     },
     // Down only pulls a little: it opens the details rather than moving the card away.
@@ -131,9 +102,9 @@ export function swipe(
     settle,
     /**
      * Sends the top card off the way it was judged, from wherever a drag left it, and lets the
-     * next card take its place; resolves once it has gone. A picked winner leaves unstamped.
+     * next card take its place; resolves once it has gone.
      */
-    fly(to: Fling, stamp = true): Promise<void> {
+    fly(to: Fling): Promise<void> {
       const from = parts ?? h.parts();
       const card = from?.card;
       const start = `translate3d(${x}px, ${y}px, 0) rotate(${x / 24}deg)`;
@@ -141,7 +112,7 @@ export function swipe(
       parts = from;
       settle();
       if (!card || reducedMotion.matches) return Promise.resolve();
-      const s = stamp && stampsOf(card)[to];
+      const s = stampsOf(card)[to];
       if (s) {
         s.style.opacity = "1";
         s.style.scale = "1";

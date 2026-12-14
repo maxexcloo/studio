@@ -18,6 +18,7 @@ import { ContextMenu } from "../../ui/context-menu";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import type { DeckMenus } from "./menus";
+import type { Fling } from "./swipe";
 import { REASONS, type Reason } from "./verdict";
 
 const NAMED = [
@@ -26,6 +27,21 @@ const NAMED = [
   ["Recreate", "recreate", RefreshCw],
   ["Upscale", "upscale", Maximize2],
 ] as const;
+
+/**
+ * A verdict's light, which a drag toward it shows on its button: in it, under the icon, or round
+ * it. Only its opacity changes, so lighting it repaints nothing.
+ */
+const Light = (props: { to: Fling; class: string }) => (
+  <span
+    data-fling={props.to}
+    aria-hidden="true"
+    class={[
+      "pointer-events-none absolute rounded-(--field-radius) opacity-0 transition-opacity duration-(--duration-fast)",
+      props.class,
+    ]}
+  />
+);
 
 const Divider = () => <span class="mx-1 h-6 w-px shrink-0 bg-border max-md:mx-0 @max-xs:hidden" />;
 
@@ -99,13 +115,13 @@ export function DeckBar(props: {
         </Show>
         <ActionButton
           label="Like"
-          data-fling="up"
           disabled={props.disabled}
           on={props.liked}
-          class="active:text-star"
+          class="relative active:text-star"
           onClick={props.like}
         >
-          <Icon of={LIKE} class={{ "fill-star text-star": props.liked }} />
+          <Light to="up" class="inset-0 bg-brand" />
+          <Icon of={LIKE} class={["relative", { "fill-star text-star": props.liked }]} />
         </ActionButton>
         <ContextMenu
           items={() => [
@@ -125,12 +141,12 @@ export function DeckBar(props: {
         >
           <ActionButton
             label="Dislike"
-            data-fling="left"
             disabled={props.disabled}
-            class="active:bg-danger/25 active:text-danger"
+            class="relative active:bg-danger/25 active:text-danger"
             onClick={() => props.dislike()}
           >
-            <Icon of={DISLIKE} />
+            <Light to="left" class="inset-0 bg-danger/25" />
+            <Icon of={DISLIKE} class="relative" />
           </ActionButton>
         </ContextMenu>
         <Show when={desktop() && props.details}>
@@ -156,14 +172,17 @@ export function DeckBar(props: {
         <ActionButton label="Undo" disabled={!props.canUndo} onClick={props.undo}>
           <Icon of={Undo2} />
         </ActionButton>
-        <NamedAction
-          label={props.review ? "Skip" : "Accept"}
-          icon={<Icon of={props.review ? SkipForward : Check} />}
-          variant="primary"
-          data-fling="right"
-          disabled={props.disabled}
-          onClick={props.accept}
-        />
+        {/* The light rings the button from behind it. */}
+        <span class="relative flex">
+          <Light to="right" class="-inset-1 bg-accent/40" />
+          <NamedAction
+            label={props.review ? "Skip" : "Accept"}
+            icon={<Icon of={props.review ? SkipForward : Check} />}
+            variant="primary"
+            disabled={props.disabled}
+            onClick={props.accept}
+          />
+        </span>
       </ActionBar>
     </div>
   );

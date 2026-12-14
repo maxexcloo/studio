@@ -68,7 +68,7 @@ export function Clip(props: { media: StoreMedia }) {
         class="absolute inset-x-0 bottom-0 flex h-6 touch-none items-end"
       >
         <span
-          class="h-1 w-full origin-left bg-white shadow-[0_0_3px_rgb(0_0_0/0.8)]"
+          class="h-1 w-full origin-left bg-white shadow-[0_0_3px_rgb(0_0_0/0.8)] will-change-transform"
           style={{ transform: `scaleX(${length() ? time() / length() : 0})` }}
         />
       </button>
