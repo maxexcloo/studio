@@ -155,13 +155,19 @@ function Made(props: { id: number; ratio: number; tile: Tiler }) {
 }
 
 const statusLabel = (job: StoreJob) => {
-  const { progress, queuePosition, retryAt, status } = job;
+  const { progress, queuePosition, retryAt, status, waiting } = job;
   if (status === "failed") return retryAt ? "Retrying Soon" : "Failed";
   if (status === "cancelled") return "Stopped";
   if (status === "cancelling") return "Stopping";
   if (status === "running")
-    return progress >= 100 ? "Saving" : progress > 0 ? `${Math.round(progress)}%` : "Starting";
-  return queuePosition ? `Waiting · ${queuePosition} in Line` : "Waiting";
+    return progress >= 100
+      ? "Saving"
+      : progress > 0
+        ? `${Math.round(progress)}%`
+        : waiting || "Starting";
+  return queuePosition
+    ? `${waiting || "Waiting"} · ${queuePosition} in Line`
+    : waiting || "Waiting";
 };
 
 /** One result still to come: its partial preview, status and progress; it opens the Queue, which holds Stop and Retry. */

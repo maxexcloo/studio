@@ -135,14 +135,14 @@ func (q *Queue) Resume() error {
 			// A run a restart interrupted before Radiance gave it an ID starts again, once.
 			var again bool
 			if again, err = q.db.ClaimResubmit(q.ctx, job.ID); again {
-				q.launch(job, false)
+				q.launch(job)
 			} else if err == nil {
 				job.Status = "failed"
 				job.Error = fmt.Sprintf("%s generation was interrupted by a Studio restart again after starting over once", job.Route())
 				err = q.update(&run{job: job}, job, "job.failed")
 			}
 		default:
-			q.launch(job, false)
+			q.launch(job)
 		}
 		if err != nil {
 			return err
@@ -265,7 +265,7 @@ func (q *Queue) Running() []int64 {
 // request it holds for a model together, so a second would make both finish late rather than the
 // first sooner. A job that needs its model loaded waits while another model runs (waitsForLoad),
 // and Dream's waiting work also waits while anyone's own work runs, as every model shares the GPUs.
-func (q *Queue) launch(job store.Job, announce bool) *run {
+func (q *Queue) launch(job store.Job) *run {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	var expanded *expansion
@@ -281,7 +281,11 @@ func (q *Queue) launch(job store.Job, announce bool) *run {
 				return nil
 			}
 		}
-		if q.modelBusy(job) || job.Origin == "dream" && q.ownWorkRuns() || q.waitsForLoad(job) {
+		if q.modelBusy(job) || job.Origin == "dream" && q.ownWorkRuns() {
+			return nil
+		}
+		if why := q.waitsForLoad(job); why != "" {
+			q.showWait(job, why)
 			return nil
 		}
 		delete(q.expansions, job.ID)
@@ -290,9 +294,6 @@ func (q *Queue) launch(job store.Job, announce bool) *run {
 	active := &run{paced: paced(job), dream: job.Origin == "dream", own: ownWork(job), model: job.Model, job: job, expansion: expanded,
 		cancel: cancel, done: make(chan struct{}), submitted: make(chan struct{})}
 	q.active[job.ID] = active
-	if announce {
-		q.hub.Publish(job.AccountID, "job.queued", job)
-	}
 	q.wg.Go(func() {
 		defer cancel()
 		if err := q.process(ctx, active); err != nil && q.ctx.Err() == nil {
@@ -364,7 +365,7 @@ func (q *Queue) startExpanded(job store.Job) {
 		return
 	}
 	if !held && q.activeRun(job.ID) == nil {
-		q.launch(current, false)
+		q.launch(current)
 	}
 }
 
@@ -433,17 +434,18 @@ func (q *Queue) modelBusy(job store.Job) bool {
 func (q *Queue) otherModelBusy(job store.Job) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	return q.otherModelRuns(job, false)
+	return q.otherModel(job, false) != ""
 }
 
-// otherModelRuns is otherModelBusy with q.mu held, counting only someone's own work when own is set.
-func (q *Queue) otherModelRuns(job store.Job, own bool) bool {
+// otherModel is the model of a Radiance request in flight on another model than job's, counting
+// only someone's own work when own is set, or empty for none; q.mu is held.
+func (q *Queue) otherModel(job store.Job, own bool) string {
 	for _, other := range q.active {
 		if other.paced && other.model != job.Model && (!own || other.own) {
-			return true
+			return other.model
 		}
 	}
-	return false
+	return ""
 }
 
 // freeModel lets the next request on a run's model start while Studio saves the run's results.
@@ -472,8 +474,14 @@ func (q *Queue) start(active *run) (store.Job, error) {
 	active.mu.Lock()
 	defer active.mu.Unlock()
 	job := active.job
-	if _, waits := q.providers[job.Route()].(startsOnEvent); job.Status == "queued" && !waits {
-		job.Status = "running"
+	_, waits := q.providers[job.Route()].(startsOnEvent)
+	// Why a job waited to be sent, such as for another model to finish, ends as it goes.
+	sent := job.Status == "queued" && job.RadianceID == "" && job.Waiting != ""
+	if job.Status == "queued" && !waits {
+		job.Status, sent = "running", true
+	}
+	if sent {
+		job.Waiting = ""
 		if err := q.update(active, job, "job.progress"); err != nil {
 			return job, err
 		}

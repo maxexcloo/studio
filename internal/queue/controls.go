@@ -21,8 +21,9 @@ func (q *Queue) dispatch(ctx context.Context, job store.Job) {
 	if err != nil {
 		slog.Error("read queue hold; the job stays queued", "job", job.ID, "error", err)
 	}
-	if held || err != nil || q.launch(job, true) == nil {
-		q.hub.Publish(job.AccountID, "job.queued", job)
+	q.hub.Publish(job.AccountID, "job.queued", job)
+	if !held && err == nil {
+		q.launch(job)
 	}
 }
 
@@ -62,7 +63,7 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 			q.creating.Unlock()
 			return err
 		case !held && current.Status == "queued" && q.activeRun(job.ID) == nil && q.providers[current.Route()] != nil:
-			active = q.launch(current, false)
+			active = q.launch(current)
 			ownWaits = ownWaits || active == nil && ownWork(current) && paced(current)
 		}
 		q.creating.Unlock()

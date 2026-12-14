@@ -142,8 +142,14 @@ func TestALoadGoesOnceItHasWaitedWithoutAnotherRelease(t *testing.T) {
 	}
 	cold := f.admit("cold", "")
 	f.idle()
+	if job, _ := f.q.db.Job(t.Context(), f.account.ID, cold.ID); job.Waiting != "Waiting for warm to finish" {
+		t.Errorf("a deferred load shows %q", job.Waiting)
+	}
 	if got := f.next(); got != cold.ID {
 		t.Fatalf("job %d started, want the load %d once it waited its turn", got, cold.ID)
+	}
+	if job, _ := f.q.db.Job(t.Context(), f.account.ID, cold.ID); job.Waiting != "" {
+		t.Errorf("a released load still shows %q", job.Waiting)
 	}
 }
 
