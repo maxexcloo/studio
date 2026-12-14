@@ -57,6 +57,16 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 	}
 	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","enhance":"change:relight"}}`, nil, 400).Body.Close()
 
+	// A rewrite that fails leaves the prompt as written rather than failing the job.
+	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs",
+		`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"fixture:cut a gum tree","enhance":"improve:tidy"}}`, nil, 202))
+	if done := readJSONBytes[store.Job](t, eventOf(t, events, "job.done").data); done.ID != job.ID {
+		t.Fatalf("a failed rewrite should still run the job: %+v", done)
+	}
+	if received, _ := rec.sent("/v1/images/generations"); string(received["prompt"]) != `"fixture:cut a gum tree"` {
+		t.Fatalf("a failed rewrite should send the prompt as written: %s", received["prompt"])
+	}
+
 	// A model without its own guide follows its family's.
 	family := json.RawMessage(`{"kind":"image","family":"fixture"}`)
 	if err := library.Import(t.Context(), f.db, []library.Entry{

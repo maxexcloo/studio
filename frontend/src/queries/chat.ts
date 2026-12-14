@@ -16,7 +16,7 @@ import {
 import { optimistic, queryClient } from "./client";
 import { onEvent } from "./events";
 
-type ChatModel = { id: string; name: string; cloud: boolean };
+type ChatModel = { id: string; name: string; cloud: boolean; state?: string };
 export type { Thread };
 /** An open conversation's query key. */
 export const chatKey = chatKeys.conversation;
@@ -37,8 +37,10 @@ export const useChatModels = () =>
     ...chatQueries.models(),
     select: (r) =>
       (r.data ?? []).flatMap((card) => {
-        const c = card as { id?: string; name?: string; cloud?: boolean } | null;
-        return c?.id ? [{ id: c.id, name: c.name || c.id, cloud: c.cloud === true }] : [];
+        const c = card as { id?: string; name?: string; cloud?: boolean; state?: string } | null;
+        return c?.id
+          ? [{ id: c.id, name: c.name || c.id, cloud: c.cloud === true, state: c.state }]
+          : [];
       }) as ChatModel[],
   }));
 /** The tools chat offers, by name, with their titles. */

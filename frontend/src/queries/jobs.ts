@@ -5,7 +5,7 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 import { api } from "../api/client";
 import type { StoreJob, StudioRequest } from "../api/types.gen";
 import { cancelMutation, keys, queries, submitMutation, type Previews } from "../data/core";
-import { queryClient, withRollback } from "./client";
+import { queryClient, useRollback } from "./client";
 
 export const useQueueJobs = () => useQuery(() => queries.queueJobs());
 export const useQueueState = () => useQuery(() => queries.queue());
@@ -74,7 +74,7 @@ export const useSubmit = () =>
       },
     };
   });
-export const useCancel = () => useMutation(() => withRollback(cancelMutation(queryClient)));
+export const useCancel = () => useRollback(cancelMutation(queryClient));
 export const useRetry = write((id: number) =>
   api.request("POST /api/jobs/{id}/retry", { params: { id: String(id) } }),
 );

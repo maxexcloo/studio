@@ -211,6 +211,21 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 		return job, FieldError{"request.references", err}
 	}
 	q.frameVideo(ctx, a.ID, job, params)
+	// Radiance makes its own default count unless told.
+	if _, set := params["n"]; !set && job.Route() == "image" {
+		count, err := q.db.ImageCount(ctx, a.ID)
+		if err != nil {
+			return job, err
+		}
+		params["n"], _ = json.Marshal(count)
+	}
+	// Hooks read who asked, such as Chat leaving a prompt Chat wrote unenhanced.
+	if from, ok := ctx.Value(originKey{}).(jobOrigin); ok && job.Origin == "" {
+		job.Origin, job.OriginRef, job.OriginDetail = from.Kind, from.Ref, from.Detail
+		if job.SetID == nil {
+			job.Run = from.run
+		}
+	}
 	if q.prepareHook != nil {
 		if err := q.prepareHook(ctx, a, &job, params); err != nil {
 			return job, err
@@ -252,12 +267,6 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 		return job, err
 	}
 	job.AccountID, job.Request = a.ID, body
-	if from, ok := ctx.Value(originKey{}).(jobOrigin); ok && job.Origin == "" {
-		job.Origin, job.OriginRef, job.OriginDetail = from.Kind, from.Ref, from.Detail
-		if job.SetID == nil {
-			job.Run = from.run
-		}
-	}
 	if job.Kind == "upscale" {
 		job.Action = "upscale"
 	}

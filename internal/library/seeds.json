@@ -8,8 +8,7 @@
       "kind": "image",
       "defaults": {
         "size": "1024x1024",
-        "num_inference_steps": 28,
-        "n": 1
+        "num_inference_steps": 28
       }
     }
   }

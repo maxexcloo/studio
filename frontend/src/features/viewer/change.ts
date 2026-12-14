@@ -18,11 +18,13 @@ export function useReviewFirst() {
 // Each item keeps its edit and proposal while the viewer steps away and back.
 export const drafts = new Map<number, { text: string; proposal?: Proposal }>();
 
-/** The model that writes changes: the work default, else the first chat model. */
+/** The model that writes changes: the work default, else the first chat model that loads. */
 export function useChangeWriter() {
   const work = useWorkDefaults(),
     models = useChatModels();
-  return () => models.data?.find((x) => x.id === work.data?.textModel)?.id ?? models.data?.[0]?.id;
+  return () =>
+    models.data?.find((x) => x.id === work.data?.textModel)?.id ??
+    models.data?.find((x) => x.state !== "failed")?.id;
 }
 
 /**

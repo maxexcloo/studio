@@ -50,6 +50,20 @@ func (s *Store) Work(ctx context.Context) (WorkDefaults, int64, error) {
 	return work, version, err
 }
 
+// ImageCount is how many images a request that names no count makes for the account: its
+// Settings › Defaults count, else one.
+func (s *Store) ImageCount(ctx context.Context, account int64) (int, error) {
+	work, _, err := s.Work(ctx)
+	if err != nil {
+		return 0, err
+	}
+	prefs, err := s.Preferences(ctx, account)
+	if err != nil {
+		return 0, err
+	}
+	return max(1, work.For(prefs).ImageCount), nil
+}
+
 // DreamProvider is where Dream makes kind ("image" or "video").
 func (w WorkDefaults) DreamProvider(kind string) Provider {
 	if kind == "video" {

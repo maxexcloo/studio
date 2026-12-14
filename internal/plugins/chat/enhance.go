@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strings"
 	"sync"
 
@@ -40,15 +41,16 @@ type enhanceKey struct {
 
 type enhancement struct{ prompt, negative string }
 
-// prepareEnhance settles a job's enhancement when it's admitted: the style the job names, else
-// the account's default, which is dropped when the style is gone or the prompt assistant isn't
-// allowed.
+// prepareEnhance settles a job's enhancement when it's admitted: the style the job names, else,
+// for a prompt a person typed in Studio, the account's default, which is dropped when the style is
+// gone or the prompt assistant isn't allowed. Prompts from Chat, MCP or Dream are already written.
 func (s *service) prepareEnhance(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
 	var prompt string
 	_ = json.Unmarshal(params["prompt"], &prompt)
 	style, chosen := job.Enhance, job.Enhance != ""
 	job.Enhance = ""
-	if !chosen && a.Access.Features["promptAssistant"] {
+	typed := job.Origin == "" || job.Origin == store.OriginComposer
+	if !chosen && typed && a.Access.Features["promptAssistant"] {
 		preferences, err := s.Store.Preferences(ctx, a.ID)
 		if err != nil {
 			return err
@@ -72,7 +74,8 @@ func (s *service) prepareEnhance(ctx context.Context, a store.Account, job *stor
 }
 
 // enhance rewrites the prompt, and any negative prompt, of a job that names an Improve Prompt
-// style, with the model's prompting guide, just before it runs.
+// style, with the model's prompting guide, just before it runs. A failed rewrite leaves the prompt
+// as written rather than failing the job.
 func (s *service) enhance(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
 	var prompt, negative string
 	style := job.Enhance
@@ -87,7 +90,11 @@ func (s *service) enhance(ctx context.Context, a store.Account, job *store.Job, 
 	if !ok {
 		var err error
 		if written, err = s.rewrite(ctx, a, job, params, style, prompt, negative); err != nil {
-			return err
+			if ctx.Err() != nil {
+				return err
+			}
+			slog.Warn("Enhance failed; the job runs with its prompt as written", "job", job.ID, "style", style, "error", err)
+			return nil
 		}
 		s.enhanced.mu.Lock()
 		if s.enhanced.written == nil || len(s.enhanced.written) > 500 {

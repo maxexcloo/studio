@@ -85,6 +85,23 @@ type recreated struct {
 	Skipped []int64
 }
 
+func TestARunWithoutACountMakesTheDefaultCount(t *testing.T) {
+	t.Parallel()
+	f := actionStudio(t)
+	request(t, f, "PATCH", "/api/preferences", `{"imageCount":3}`, nil, 200).Body.Close()
+	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs",
+		`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree"}}`, nil, 202))
+	if n := string(requestOf(t, f, job.ID)["n"]); n != "3" {
+		t.Fatalf("a run without a count should make the Settings › Defaults count: n=%q", n)
+	}
+	item := generated(t, f, "a wattle")
+	other := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate",
+		fmt.Sprintf(`{"ids":[%d],"model":%q}`, item.ID, radiancefake.InpaintModel), nil, 202)).Jobs
+	if n := string(requestOf(t, f, other[0].ID)["n"]); n != "3" {
+		t.Fatalf("a run on another model without a count should make the default count: n=%q", n)
+	}
+}
+
 func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	t.Parallel()
 	f := actionStudio(t)

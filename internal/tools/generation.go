@@ -156,15 +156,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	count := max(1, args.Count)
 	if args.Count == 0 && args.Kind == "image" {
-		work, _, err := s.Store.Work(ctx)
-		if err != nil {
+		if count, err = s.Store.ImageCount(ctx, a.ID); err != nil {
 			return nil, err
 		}
-		prefs, err := s.Store.Preferences(ctx, a.ID)
-		if err != nil {
-			return nil, err
-		}
-		count = max(1, work.For(prefs).ImageCount)
 	}
 	jobs := []store.Job{}
 	results := 0
@@ -416,6 +410,8 @@ type modelEntry struct {
 	DefaultFor []string `json:"defaultFor,omitempty"`
 	// kin is the model and the rest of its family, whose guides it follows without its own.
 	kin []string
+	// state is the model's place in Radiance's router, such as resident or failed.
+	state string
 }
 
 func (s services) catalogue(ctx context.Context, a store.Account, kind string) ([]modelEntry, error) {
@@ -440,7 +436,7 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 		if m.Member {
 			continue
 		}
-		entry := modelEntry{ID: m.ID, Capabilities: cards[m.ID], Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat, kin: radiance.Kin(models, m.ID)}
+		entry := modelEntry{ID: m.ID, Capabilities: cards[m.ID], Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat, kin: radiance.Kin(models, m.ID), state: m.State}
 		for _, k := range []string{"image", "edit", "video", "chat"} {
 			if chosen[k] == m.ID {
 				entry.DefaultFor = append(entry.DefaultFor, k)
@@ -496,8 +492,15 @@ func (s services) pickModel(ctx context.Context, a store.Account, kind, tier str
 	if edit {
 		models = slices.DeleteFunc(models, func(m modelEntry) bool { return !m.Edits })
 	}
-	if kind == "chat" && len(models) > 0 {
-		return models[0].ID, nil
+	if kind == "chat" {
+		// A model that failed to load would fail again: a resident one first, else any other.
+		models = slices.DeleteFunc(models, func(m modelEntry) bool { return m.state == "failed" })
+		if i := slices.IndexFunc(models, func(m modelEntry) bool { return m.state == "resident" }); i >= 0 {
+			return models[i].ID, nil
+		}
+		if len(models) > 0 {
+			return models[0].ID, nil
+		}
 	}
 	order := []string{"fast", "turbo", "standard", "quality"}
 	switch tier {
