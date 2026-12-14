@@ -99,6 +99,7 @@ export function DeckBar(props: {
         </Show>
         <ActionButton
           label="Like"
+          data-fling="up"
           disabled={props.disabled}
           on={props.liked}
           class="active:text-star"
@@ -124,6 +125,7 @@ export function DeckBar(props: {
         >
           <ActionButton
             label="Dislike"
+            data-fling="left"
             disabled={props.disabled}
             class="active:bg-danger/25 active:text-danger"
             onClick={() => props.dislike()}
@@ -158,6 +160,7 @@ export function DeckBar(props: {
           label={props.review ? "Skip" : "Accept"}
           icon={<Icon of={props.review ? SkipForward : Check} />}
           variant="primary"
+          data-fling="right"
           disabled={props.disabled}
           onClick={props.accept}
         />

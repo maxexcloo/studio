@@ -32,6 +32,9 @@ test("Library opens on its sections and each one has its own address @shared", a
     ["People", "people"],
     ["Models", "models"],
     ["LoRAs", "loras"],
+    ["Projects", "projects"],
+    ["Suggestions", "suggestions"],
+    ["Taste", "taste"],
   ] as const) {
     await nav.getByRole("button", { name: section, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/library/${address}$`));

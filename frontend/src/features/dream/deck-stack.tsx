@@ -20,8 +20,8 @@ export type StackControl = {
 const PLACE: Record<Role | "hidden", string> = {
   leaving: "z-30 pointer-events-none",
   top: "z-20",
-  behind: "z-10 translate-y-3 scale-[0.94] opacity-50",
-  hidden: "z-0 translate-y-3 scale-[0.94] opacity-0",
+  behind: "z-10 translate-y-2.5 scale-95 opacity-50",
+  hidden: "z-0 translate-y-2.5 scale-95 opacity-0",
 };
 
 /**
@@ -33,6 +33,8 @@ export function Stack(props: {
   /** A card's face, made once while it shows; the card may be rebuilt with the same id. */
   face: (card: () => DeckCard, role: () => Role) => JSX.Element;
   stamps: Record<Fling, string>;
+  /** The deck's bar, whose `data-fling` buttons light as their stamp lands. */
+  bar?: () => HTMLElement | undefined;
   /** A swipe committed toward `to`. */
   onFling: (to: Fling) => void;
   onDetails: () => void;
@@ -52,7 +54,12 @@ export function Stack(props: {
   };
   let stage!: HTMLDivElement;
   onSettled(() => {
-    const gesture = swipe(stage, { parts, commit: props.onFling, details: props.onDetails });
+    const gesture = swipe(stage, {
+      parts,
+      commit: props.onFling,
+      details: props.onDetails,
+      bar: () => props.bar?.(),
+    });
     props.control({
       settle: gesture.settle,
       fly: (to, stamp) => {
@@ -95,13 +102,13 @@ export function Stack(props: {
             >
               {untrack(() => props.face(card, r))}
               <Show when={r() !== "behind"}>
-                <Stamp to="right" class="top-16 left-6 -rotate-12">
+                <Stamp to="right" class="top-16 left-6 origin-bottom-left -rotate-[9deg]">
                   {props.stamps.right}
                 </Stamp>
-                <Stamp to="left" class="top-16 right-6 rotate-12">
+                <Stamp to="left" class="top-16 right-6 origin-bottom-right rotate-[9deg]">
                   {props.stamps.left}
                 </Stamp>
-                <Stamp to="up" class="bottom-28 left-1/2 -translate-x-1/2">
+                <Stamp to="up" class="bottom-28 left-1/2 -translate-x-1/2 -rotate-6">
                   {props.stamps.up}
                 </Stamp>
               </Show>
@@ -113,11 +120,20 @@ export function Stack(props: {
   );
 }
 
+/** A verdict's stamp in its own colours, the same over any media in either theme. */
+const TONE: Record<Fling, string> = {
+  up: "bg-brand text-brand-foreground",
+  right: "bg-white text-black",
+  left: "bg-chrome text-white ring-1 ring-white/15",
+};
+
+/** The verdict a drag is heading for, in heavy display type; the drag lands it. */
 const Stamp = (props: { to: Fling; class: string; children: string }) => (
   <span
     data-stamp={props.to}
     class={[
-      "pointer-events-none absolute rounded-md border-2 border-white bg-veil px-3 py-1 text-lg font-medium text-white opacity-0",
+      "pointer-events-none absolute rounded-md px-4 pt-0.5 pb-2 text-5xl leading-none font-black tracking-tight whitespace-nowrap opacity-0 shadow-lg transition-[opacity,scale] duration-(--duration-fast) ease-out motion-reduce:transition-none md:text-6xl",
+      TONE[props.to],
       props.class,
     ]}
   >

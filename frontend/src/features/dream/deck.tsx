@@ -89,7 +89,7 @@ export function Deck(props: {
     burst(e.clientX, e.clientY, on);
   };
 
-  let stack: StackControl | undefined;
+  let stack: StackControl | undefined, bar: HTMLDivElement | undefined;
   const reset = () => {
     setLiked(false);
     setBare(false);
@@ -177,7 +177,8 @@ export function Deck(props: {
         <Stack
           cards={props.cards}
           control={(c) => (stack = c)}
-          stamps={{ right: props.review ? "Skip" : "Accept", left: "Dislike", up: "Like" }}
+          stamps={{ right: props.review ? "Skipped." : "Kept.", left: "Not This.", up: "Liked." }}
+          bar={() => bar}
           onFling={(to) => judge(VERDICTS[to])}
           onDetails={() => props.details && setDetails(true)}
           face={face}
@@ -201,6 +202,7 @@ export function Deck(props: {
         </Show>
       </div>
       <div
+        ref={bar}
         class={[
           "@container flex shrink-0 justify-center pt-2",
           { hidden: !card() && !props.canUndo },

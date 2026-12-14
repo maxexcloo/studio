@@ -5,16 +5,19 @@ import {
   ChevronDown,
   Cpu,
   FileText,
+  FolderKanban,
   HardDrive,
   Layers,
+  Lightbulb,
+  Sparkles,
   Users,
   type IconNode,
 } from "lucide";
-import { createMemo, createSignal, For, Loading, Show, type Component } from "solid-js";
+import { createMemo, createSignal, For, lazy, Loading, Show, type Component } from "solid-js";
 
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
-import { useDeployment, useMe } from "../../queries/settings";
+import { hasPlugin, useDeployment, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
@@ -40,7 +43,12 @@ type Section = {
   admin?: boolean;
   agent?: boolean;
   feature?: string;
+  plugin?: string;
+  /** Without a toolbar of its own, so desktop gives it a heading. */
+  plain?: boolean;
 };
+const of = <M,>(load: () => Promise<M>, pick: (m: M) => Component) =>
+  lazy(() => load().then((m) => ({ default: pick(m) })));
 const GROUPS = ["Model Setup", "Prompting", "Yours"] as const;
 const SECTIONS: Section[] = [
   {
@@ -77,6 +85,39 @@ const SECTIONS: Section[] = [
     group: "Yours",
     feature: "characters",
   },
+  {
+    id: "projects",
+    title: "Projects",
+    icon: FolderKanban,
+    view: of(
+      () => import("../dream/projects"),
+      (m) => m.Projects,
+    ),
+    group: "Yours",
+    plugin: "dream",
+    plain: true,
+  },
+  {
+    id: "suggestions",
+    title: "Suggestions",
+    icon: Lightbulb,
+    view: of(
+      () => import("../dream/suggestions"),
+      (m) => m.Suggestions,
+    ),
+    group: "Yours",
+    plugin: "dream",
+    plain: true,
+  },
+  {
+    id: "taste",
+    title: "Taste",
+    icon: Sparkles,
+    view: lazy(() => import("../taste/taste")),
+    group: "Yours",
+    plugin: "taste",
+    plain: true,
+  },
 ];
 const [last, saveLast] = persisted("library", { section: "models" });
 
@@ -92,7 +133,8 @@ export default function Library() {
       (s) =>
         (!s.admin || me.data?.role === "administrator") &&
         (!s.agent || deployment.data?.agent) &&
-        (!s.feature || me.data?.access.features?.[s.feature] !== false),
+        (!s.feature || me.data?.access.features?.[s.feature] !== false) &&
+        (!s.plugin || hasPlugin(me, s.plugin)),
     );
   const current = createMemo(
     () => visible().find((s) => s.id === (params.section ?? last.section)) ?? visible()[0],
@@ -179,8 +221,15 @@ export default function Library() {
                   <BarSlot value={() => (current().id === s.id ? bar() : undefined)}>
                     <SectionTitle value={s.title}>
                       <Page width="reading" class="flex flex-1 flex-col">
+                        <Show when={s.plain && desktop()}>
+                          <h2 class="flex min-h-16 items-center pl-4 text-lg font-medium">
+                            {s.title}
+                          </h2>
+                        </Show>
                         <Guard what={s.title}>
-                          <Dynamic component={s.view} />
+                          <Loading fallback={<LoadingState label={`Loading ${s.title}`} />}>
+                            <Dynamic component={s.view} />
+                          </Loading>
                         </Guard>
                       </Page>
                     </SectionTitle>

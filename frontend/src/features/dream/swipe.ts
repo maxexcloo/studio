@@ -12,10 +12,26 @@ const FAR = 110;
 const LEAVE = { min: 120, max: 260 };
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
-const stampsOf = (card: HTMLElement) =>
+const marked = (root: HTMLElement | undefined, attr: "stamp" | "fling") =>
   Object.fromEntries(
-    [...card.querySelectorAll<HTMLElement>("[data-stamp]")].map((s) => [s.dataset.stamp, s]),
+    [...(root?.querySelectorAll<HTMLElement>(`[data-${attr}]`) ?? [])].map((s) => [
+      s.dataset[attr],
+      s,
+    ]),
   ) as Partial<Record<Fling, HTMLElement>>;
+const stampsOf = (card: HTMLElement) => marked(card, "stamp");
+
+/** How a bar button lights as its stamp lands, by how far (0–1) the drag has gone. */
+const LIGHT: Record<Fling, (p: number) => [string, string]> = {
+  up: (p) => ["background-color", `color-mix(in oklab, var(--brand) ${p * 100}%, transparent)`],
+  left: (p) => ["background-color", `color-mix(in oklab, var(--danger) ${p * 25}%, transparent)`],
+  right: (p) => [
+    "box-shadow",
+    `0 0 0 ${p * 3}px color-mix(in oklab, var(--accent) 40%, transparent)`,
+  ],
+};
+/** Lights follow the finger through a short fade, so a stamp never steps on or flickers off. */
+const FADE = "background-color var(--duration-fast) linear, box-shadow var(--duration-fast) linear";
 
 /**
  * Drags the top card of `stage`. The card follows the finger with the stamp it would give and
@@ -25,10 +41,17 @@ const stampsOf = (card: HTMLElement) =>
  */
 export function swipe(
   stage: HTMLElement,
-  h: { parts: () => Parts | undefined; commit: (to: Fling) => void; details: () => void },
+  h: {
+    parts: () => Parts | undefined;
+    commit: (to: Fling) => void;
+    details: () => void;
+    /** The bar whose `data-fling` buttons light with their stamp. */
+    bar?: () => HTMLElement | undefined;
+  },
 ) {
   let parts: Parts | undefined,
     stamps: Partial<Record<Fling, HTMLElement>> = {},
+    lights: Partial<Record<Fling, HTMLElement>> = {},
     x = 0,
     y = 0,
     speed = 0;
@@ -43,13 +66,20 @@ export function swipe(
       ["left", -x / FAR],
       ["up", -y / FAR],
     ] as const) {
+      const p = clamp(amount);
       const el = stamps[to];
-      if (el) el.style.opacity = String(clamp(amount));
+      // The stamp lands: it comes down from larger as the drag nears a verdict.
+      if (el) {
+        el.style.opacity = String(p);
+        if (!reducedMotion.matches) el.style.scale = String(1.4 - 0.4 * p);
+      }
+      const light = lights[to];
+      if (light) light.style.setProperty(...LIGHT[to](p));
     }
     if (!next) return;
     const p = clamp(Math.hypot(x, Math.min(y, 0)) / (FAR * 2));
-    next.style.translate = `0 ${12 * (1 - p)}px`;
-    next.style.scale = String(0.94 + 0.06 * p);
+    next.style.translate = `0 ${10 * (1 - p)}px`;
+    next.style.scale = String(0.95 + 0.05 * p);
     next.style.opacity = String(0.5 + 0.5 * p);
   };
   /** Hands both cards back to their classes, which transition them home. */
@@ -59,9 +89,19 @@ export function swipe(
       for (const p of ["transition", "transform", "translate", "scale", "opacity"])
         el.style.removeProperty(p);
     }
-    for (const s of Object.values(stamps)) s.style.removeProperty("opacity");
+    for (const s of Object.values(stamps)) {
+      s.style.removeProperty("opacity");
+      s.style.removeProperty("scale");
+    }
+    for (const [to, el] of Object.entries(lights)) {
+      el.style.removeProperty(LIGHT[to as Fling](0)[0]);
+      el.addEventListener("transitionend", () => el.style.removeProperty("transition"), {
+        once: true,
+      });
+    }
     parts = undefined;
     stamps = {};
+    lights = {};
     x = y = speed = 0;
   };
   drag(stage, {
@@ -70,6 +110,8 @@ export function swipe(
       parts = h.parts();
       if (!parts) return false;
       stamps = stampsOf(parts.card);
+      lights = marked(h.bar?.(), "fling");
+      for (const el of Object.values(lights)) el.style.transition = FADE;
       parts.card.style.transition = "none";
       if (parts.next) parts.next.style.transition = "none";
       return true;
@@ -100,7 +142,10 @@ export function swipe(
       settle();
       if (!card || reducedMotion.matches) return Promise.resolve();
       const s = stamp && stampsOf(card)[to];
-      if (s) s.style.opacity = "1";
+      if (s) {
+        s.style.opacity = "1";
+        s.style.scale = "1";
+      }
       const up = to === "up";
       const ex = up ? fx : (to === "right" ? 1 : -1) * innerWidth;
       const ey = up ? -innerHeight : fy;

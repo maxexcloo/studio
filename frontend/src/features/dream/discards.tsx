@@ -1,0 +1,128 @@
+import { Check, Trash2 } from "lucide";
+import { createSignal, For, Loading, Show } from "solid-js";
+
+import { thumbUrl } from "../../api/media";
+import { useAcceptDiscard, useDeleteDiscards, usePast } from "../../queries/dream-projects";
+import { Button } from "../../ui/button";
+import { Confirm } from "../../ui/confirm";
+import { Empty, LoadingState } from "../../ui/empty";
+import { DISLIKE, Icon } from "../../ui/icon";
+import { Sheet } from "../../ui/sheet";
+import { useOpenViewer } from "../viewer/link";
+import { KINDS } from "./deck-head";
+import { discardsOpen, prefs, setDiscardsOpen } from "./state";
+
+/** This week's discards of the deck's kind, each of which can still be kept, and Delete All Discards. */
+export function Discards() {
+  return (
+    <Sheet
+      open={discardsOpen()}
+      onOpenChange={setDiscardsOpen}
+      title={`Discarded ${KINDS.find((k) => k.value === prefs.kind)!.label}`}
+      placement="right"
+      tall
+    >
+      <Show when={discardsOpen()}>
+        <Loading fallback={<LoadingState label="Loading Discards" />}>
+          <List />
+        </Loading>
+      </Show>
+    </Sheet>
+  );
+}
+
+function List() {
+  const openViewer = useOpenViewer();
+  const past = usePast(
+    () => prefs.kind,
+    () => "discarded",
+  );
+  const results = () => past.data.pages.flatMap((p) => p.results ?? []);
+  const accept = useAcceptDiscard();
+  const purge = useDeleteDiscards();
+  const [confirming, setConfirming] = createSignal(false);
+  const open = (mediaId: number, kind: string) => {
+    setDiscardsOpen(false);
+    openViewer(
+      { id: mediaId, kind },
+      results().map((x) => x.mediaId),
+    );
+  };
+  return (
+    <div class="space-y-3 pb-4">
+      <div class="flex justify-end">
+        <Button
+          variant="ghost"
+          size="sm"
+          class="text-danger"
+          disabled={!results().length}
+          onClick={() => setConfirming(true)}
+        >
+          <Icon of={Trash2} />
+          Delete All Discards
+        </Button>
+      </div>
+      <Show
+        when={results().length}
+        fallback={<Empty title="No Discards">Cards you discard this week show here.</Empty>}
+      >
+        <div class="grid grid-cols-3 gap-1">
+          <For each={results()}>
+            {(r) => (
+              <div class="relative aspect-square overflow-hidden rounded-sm bg-default">
+                {/* A thumbnail that opens the viewer, as gallery tiles do. */}
+                {/* oxlint-disable-next-line studio/no-raw-control */}
+                <button
+                  type="button"
+                  aria-label={r.prompt}
+                  onClick={() => open(r.mediaId, r.kind)}
+                  class="size-full outline-none focus-visible:status-focused"
+                >
+                  <img
+                    src={thumbUrl({ id: r.mediaId })}
+                    alt=""
+                    loading="lazy"
+                    class="size-full object-cover opacity-50"
+                  />
+                </button>
+                <Show when={r.hidden}>
+                  <Icon of={DISLIKE} class="pointer-events-none absolute bottom-1 left-1" />
+                </Show>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  label="Keep"
+                  class="absolute top-1 right-1"
+                  onClick={() => accept.mutate(r.mediaId)}
+                >
+                  <Icon of={Check} />
+                </Button>
+              </div>
+            )}
+          </For>
+        </div>
+      </Show>
+      <Show when={past.hasNextPage}>
+        <div class="flex justify-center">
+          <Button
+            variant="secondary"
+            disabled={past.isFetchingNextPage}
+            onClick={() => past.fetchNextPage()}
+          >
+            Load More
+          </Button>
+        </div>
+      </Show>
+      <Confirm
+        open={confirming()}
+        onOpenChange={setConfirming}
+        title="Delete All Discards"
+        action="Delete"
+        danger
+        onConfirm={() => purge.mutate()}
+      >
+        Results you discarded are deleted for good. Kept ones stay.
+      </Confirm>
+    </div>
+  );
+}

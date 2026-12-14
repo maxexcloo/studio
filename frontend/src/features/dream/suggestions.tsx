@@ -30,7 +30,7 @@ export function Suggestions() {
   const undo = useUndoDecision();
   const clear = useClearInbox();
   return (
-    <div class="flex w-full flex-1 flex-col space-y-3 px-(--page-inset) pb-8">
+    <div class="flex w-full flex-1 flex-col space-y-3 pb-8">
       <div class="flex items-center gap-2 py-1">
         <p class="flex-1 text-sm text-muted">Nothing changes until you accept it.</p>
         <Show when={proposals.data.length}>
