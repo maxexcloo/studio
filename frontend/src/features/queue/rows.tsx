@@ -15,13 +15,6 @@ import { Grip, type Drag } from "./drag";
 import { jobTitle, timeLeft, useNow } from "./model";
 import { Sent } from "./sent";
 
-const STATUS: Record<string, string> = {
-  running: "Generating",
-  queued: "Waiting",
-  failed: "Failed",
-  cancelling: "Stopping",
-};
-
 /** Shared context for rows: which runs are paused. */
 export type RowContext = {
   held: number[];
@@ -47,15 +40,17 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
     models.data?.find((m) => m.id === job().model)?.capabilities.defaultSteps ??
     20;
   const retryIn = () => Math.max(0, Math.round(((job().retryAt ?? 0) - now()) / 1000));
+  const queued = () => job().status === "queued";
+  // The section names the state.
   const meta = () =>
     [
-      held() && job().status === "queued" ? "Paused" : (STATUS[job().status] ?? job().status),
+      held() && queued() && "Paused",
       modelName(models.data, job().model),
       job().waiting ||
-        (job().status === "queued" &&
-          (models.data?.find((m) => m.id === job().model)?.state === "loading"
-            ? "Loading Model"
-            : `#${props.ctx.line.get(job().id)} in Line`)),
+        (queued() &&
+          models.data?.find((m) => m.id === job().model)?.state === "loading" &&
+          "Loading Model"),
+      queued() && `#${props.ctx.line.get(job().id)} in Line`,
       job().origin === "dream"
         ? `Dream · ${job().originDetail}`
         : job().origin === "chat"

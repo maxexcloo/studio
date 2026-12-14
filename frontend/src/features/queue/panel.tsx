@@ -1,5 +1,5 @@
-import { Ellipsis, Pause, Play } from "lucide";
-import { createEffect, createMemo, For, Show } from "solid-js";
+import { ChevronDown, ChevronRight, Ellipsis, Pause, Play } from "lucide";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import {
   useClearFailed,
@@ -12,14 +12,28 @@ import {
 } from "../../queries/jobs";
 import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { Chip } from "../../ui/chips";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { createReorder } from "./drag";
 import { GroupRow } from "./group";
 import { Connection } from "./health";
-import { entries, linePositions, movable, newPositions, shifted } from "./model";
+import {
+  entries,
+  focused,
+  linePositions,
+  movable,
+  newPositions,
+  SECTIONS,
+  setFocused,
+  shifted,
+  type Section,
+} from "./model";
 import { JobRow, type RowContext } from "./rows";
+
+// Which sections are open, kept while the app runs.
+const [opened, setOpened] = createSignal<Partial<Record<Section, boolean>>>({});
 
 function Jobs(props: { close: () => void }) {
   const jobs = useQueueJobs(),
@@ -54,22 +68,56 @@ function Jobs(props: { close: () => void }) {
     const next = [...order];
     return base().map((e) => (movable(e) ? byId.get(next.shift()!)! : e));
   });
+  const sections = () =>
+    (Object.keys(SECTIONS) as Section[]).filter((s) => rows().some((e) => e.section === s));
   return (
     <>
       <Connection />
       <Show when={rows().length} fallback={<Empty class="py-6">The queue is empty.</Empty>}>
-        <ul class="divide-y divide-separator">
-          <For each={rows()}>
-            {(e) => {
-              const drag = () => (movable(e) ? reorder.drag(e.id) : undefined);
-              return e.total > 1 ? (
-                <GroupRow entry={e} ctx={ctx()} drag={drag()} />
-              ) : (
-                <JobRow job={e.jobs[0]} ctx={ctx()} drag={drag()} />
-              );
-            }}
-          </For>
-        </ul>
+        <For each={sections()}>
+          {(s) => {
+            const list = () => rows().filter((e) => e.section === s);
+            // Running stays open by default so live progress shows at a glance.
+            const open = () =>
+              (opened()[s] ?? s === "running") ||
+              list().some((e) => e.jobs.some((j) => j.id === focused()));
+            const toggle = () => {
+              if (open()) setFocused(undefined);
+              setOpened((o) => ({ ...o, [s]: !open() }));
+            };
+            return (
+              <section>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded={open() ? "true" : "false"}
+                  onClick={toggle}
+                  class="w-full justify-start"
+                >
+                  <Icon of={open() ? ChevronDown : ChevronRight} class="text-muted" />
+                  {SECTIONS[s]}
+                  <Chip size="sm" tone={s === "failed" ? "danger" : "default"}>
+                    {list().reduce((n, e) => n + e.jobs.length, 0)}
+                  </Chip>
+                </Button>
+                <Show when={open()}>
+                  <ul class="divide-y divide-separator">
+                    <For each={list()}>
+                      {(e) => {
+                        const drag = () => (movable(e) ? reorder.drag(e.id) : undefined);
+                        return e.total > 1 ? (
+                          <GroupRow entry={e} ctx={ctx()} drag={drag()} />
+                        ) : (
+                          <JobRow job={e.jobs[0]} ctx={ctx()} drag={drag()} />
+                        );
+                      }}
+                    </For>
+                  </ul>
+                </Show>
+              </section>
+            );
+          }}
+        </For>
       </Show>
     </>
   );
