@@ -3,8 +3,7 @@ import { For } from "solid-js";
 import { modelState } from "../../data/models";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
-import { Chips } from "../../ui/chips";
-import { FilterPopup } from "../../ui/filter-popup";
+import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { DialogFooter, Modal } from "../../ui/modal";
 import type { SortChoice } from "../../ui/sort-menu";
 
@@ -52,28 +51,16 @@ export function ModelFilters(props: {
   options: Record<Facet, string[]>;
 }) {
   const active = () => FACETS.filter((f) => props.filters[f]).length;
-  // Chips toggle; choosing the picked one again, or All, clears the facet.
-  const pick = (f: Facet, v: string[]) => {
-    const next = v.find((x) => x !== (props.filters[f] ?? "All"));
-    props.onFilter(f, next === "All" ? undefined : next);
-  };
   return (
     <FilterPopup active={active()}>
-      <div class="space-y-4">
-        <For each={FACETS.filter((f) => props.options[f].length > 1 || props.filters[f])}>
-          {(f) => (
-            <section class="space-y-2">
-              <h3 class="text-xs text-muted">{f}</h3>
-              <Chips
-                label={f}
-                options={["All", ...props.options[f]]}
-                value={[props.filters[f] ?? "All"]}
-                onChange={(v) => pick(f, v)}
-              />
-            </section>
-          )}
-        </For>
-      </div>
+      <FilterFacets
+        facets={FACETS.filter((f) => props.options[f].length > 1 || props.filters[f]).map((f) => ({
+          title: f,
+          value: props.filters[f] ?? "",
+          options: props.options[f].map((value) => ({ value, label: value })),
+          onChange: (v) => props.onFilter(f, v || undefined),
+        }))}
+      />
     </FilterPopup>
   );
 }

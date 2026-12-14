@@ -1,4 +1,5 @@
 import { Select } from "../../ui/select";
+import { RATING_OPTIONS } from "../gallery/state";
 
 export type PickerFilter = { kind: string; sort: string; verdict: string };
 export const fresh: PickerFilter = { kind: "image", sort: "newest", verdict: "" };
@@ -24,10 +25,7 @@ export function ReferenceFilters(props: {
         label="Rating"
         value={props.value.verdict}
         onChange={(verdict) => set({ verdict })}
-        options={[
-          { value: "", label: "Any Rating" },
-          { value: "star", label: "Liked" },
-        ]}
+        options={[{ value: "", label: "Any Rating" }, ...RATING_OPTIONS]}
       />
       <Select
         label="Sort"

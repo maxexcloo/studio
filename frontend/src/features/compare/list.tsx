@@ -8,14 +8,14 @@ import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Segmented } from "../../ui/segmented";
-import { choices, choose, type Kind } from "../gallery/state";
+import { choices, choose, type Kind, RATING_OPTIONS } from "../gallery/state";
 import { ComparisonCard, comparisonGrid, comparisonMedia } from "./card";
 import { useComparisonMenu } from "./menu";
 
+// A comparison has no Unrated filter: it is Liked, Disliked or neither.
 const SHOWS = [
-  { value: "", label: "All" },
-  { value: "star", label: "Liked" },
-  { value: "hide", label: "Disliked" },
+  { value: "", label: "Any" },
+  ...RATING_OPTIONS.filter((o) => o.value !== "neutral"),
   { value: "archived", label: "Archived" },
 ];
 

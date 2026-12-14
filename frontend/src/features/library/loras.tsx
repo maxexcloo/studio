@@ -16,12 +16,13 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
-import { FilterPopup } from "../../ui/filter-popup";
+import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { Group, Heading, RecordRow } from "../../ui/group";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { useBrowseItems } from "../browse/entries";
+import { RATING_OPTIONS, RATINGS } from "../gallery/state";
 import { Pending } from "./downloads";
 import { openEditor } from "./editor";
 import { LoraTest } from "./lora-test";
@@ -29,12 +30,6 @@ import { useRecordMenu } from "./menu";
 import { dataOf, ImportExport, Toolbar } from "./parts";
 
 type View = "installed" | "available" | "outdated";
-const RATINGS = [
-  { value: "", label: "Any" },
-  { value: "star", label: "Liked" },
-  { value: "hide", label: "Disliked" },
-  { value: "none", label: "Unrated" },
-];
 type Sort = "added" | "family" | "name";
 const SORTS: SortChoice<Sort>[][] = [
   [
@@ -71,7 +66,7 @@ export function Loras() {
     (loras.data ?? []).filter(
       (l) =>
         `${l.name} ${l.id}`.toLowerCase().includes(q().trim().toLowerCase()) &&
-        (!rating() || (ratings.data?.get(l.id) ?? "none") === rating()) &&
+        (!rating() || (ratings.data?.get(l.id) ?? "neutral") === rating()) &&
         (v === "available" ? !l.installed : l.installed && (v === "installed" || l.outdated)),
     );
   const shown = createMemo(() =>
@@ -118,12 +113,10 @@ export function Loras() {
           ]}
         />
         <FilterPopup active={+!!rating()}>
-          <Segmented
-            label="Rating"
-            class="w-full"
-            value={rating()}
-            onChange={setRating}
-            options={RATINGS}
+          <FilterFacets
+            facets={[
+              { title: "Rating", value: rating(), options: RATING_OPTIONS, onChange: setRating },
+            ]}
           />
         </FilterPopup>
         <Show when={hasPlugin(me, "civitai")}>
@@ -150,7 +143,7 @@ export function Loras() {
       </Toolbar>
       <ActiveFilters active={rating()} onClear={() => setRating("")}>
         <FilterChip
-          label={RATINGS.find((r) => r.value === rating())?.label ?? ""}
+          label={RATINGS[rating() as keyof typeof RATINGS]}
           onRemove={() => setRating("")}
         />
       </ActiveFilters>
