@@ -57,7 +57,7 @@ type generateArgs struct {
 }
 
 // enhanceSchema is the enhance argument of the tools that queue prompts.
-const enhanceSchema = `"enhance":{"type":"string","description":"How Studio rewrites each prompt with the model's prompting guide before it runs: off sends it as written, improve:tidy fixes wording and adds nothing, improve:enhance expands what it already says, improve:creative adds details freely, or another Improve Prompt style id from library. Omit for the user's default."}`
+const enhanceSchema = `"enhance":{"type":"string","description":"How Studio rewrites each prompt with the model's prompting guide before it runs: off sends it as written, improve:tidy fixes wording and adds nothing, improve:enhance expands what it already says, improve:creative adds details freely, or another Improve Prompt style id from library. Omit to run it as written."}`
 
 const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description":"A finished prompt."},
 "prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several finished prompts, queued together as one run."},
