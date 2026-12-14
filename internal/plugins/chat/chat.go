@@ -387,14 +387,18 @@ func assistantSchema(tool plugin.Tool, admin bool) (json.RawMessage, error) {
 }
 
 // assistantArguments drops the arguments choosing the generation model that Chat's assistant
-// passed anyway, so the call runs on the person's own choice.
-func assistantArguments(tool plugin.Tool, raw json.RawMessage) json.RawMessage {
+// passed anyway, so the call runs on the person's own choice, and makes one result where the
+// assistant gave no count rather than the account's Image Count or the item's own.
+func assistantArguments(name string, tool plugin.Tool, raw json.RawMessage) json.RawMessage {
 	var args map[string]json.RawMessage
-	if len(tool.Routing) == 0 || json.Unmarshal(raw, &args) != nil {
+	if json.Unmarshal(raw, &args) != nil || args == nil {
 		return raw
 	}
-	for _, name := range tool.Routing {
-		delete(args, name)
+	for _, key := range tool.Routing {
+		delete(args, key)
+	}
+	if _, ok := args["count"]; !ok && slices.Contains([]string{"edit_image", "generate", "reuse"}, name) {
+		args["count"] = json.RawMessage("1")
 	}
 	out, err := json.Marshal(args)
 	if err != nil {
