@@ -2804,7 +2804,7 @@ export type StoreFacetValue = { "count": number; "value": string; };
 
 export type StoreFeature = { "key": string; "label": string; };
 
-export type StoreGalleryCounts = { "all": number; "review": number; "uploads": number; };
+export type StoreGalleryCounts = { "all": number; "dream": number; "review": number; "uploads": number; };
 
 export type StoreGalleryFacets = { "aspects": Array<StoreFacetValue> | null; "loras": Array<StoreFacetValue> | null; "models": Array<StoreFacetValue> | null; "origins": Array<StoreFacetValue> | null; "sizes": Array<StoreFacetValue> | null; "tags": Array<StoreFacetValue> | null; };
 

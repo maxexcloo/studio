@@ -314,6 +314,7 @@ func (s *Store) ReportMedia(ctx context.Context, account, id int64, issue string
 // GalleryCounts is how many items each page of the gallery holds.
 type GalleryCounts struct {
 	All     int `json:"all"`
+	Dream   int `json:"dream"`
 	Review  int `json:"review"`
 	Uploads int `json:"uploads"`
 }
@@ -325,6 +326,7 @@ func (s *Store) CountPages(ctx context.Context, account int64, kind string) (Gal
 	unviewed := false
 	for n, filter := range map[*int]GalleryFilter{
 		&out.All:     {Kind: kind},
+		&out.Dream:   {Kind: kind, Origins: []string{"dream"}},
 		&out.Review:  {Kind: kind, Review: "pending", Viewed: &unviewed},
 		&out.Uploads: {Kind: kind, Origins: []string{"upload", "share"}},
 	} {

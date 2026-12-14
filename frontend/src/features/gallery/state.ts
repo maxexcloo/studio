@@ -14,7 +14,7 @@ type DateRange = "" | "today" | "week" | "month" | "year";
 export type Length = "any" | "short" | "medium" | "long";
 
 export type Choices = Record<Facet, string[]> & {
-  /** all, comparisons, review, runs, uploads, or collection:<id>. */
+  /** all, comparisons, dream, review, runs, uploads, or collection:<id>. */
   view: string;
   q: string;
   sort: Sort;
@@ -181,9 +181,11 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
       ? t.thread.origin
       : c.view === "uploads"
         ? ["upload", "share"]
-        : c.origin.length
-          ? c.origin
-          : undefined,
+        : c.view === "dream"
+          ? ["dream"]
+          : c.origin.length
+            ? c.origin
+            : undefined,
     verdict: c.rating || undefined,
     viewed: c.viewed ? String(c.viewed === "viewed") : undefined,
     comparison: c.comparison || undefined,
