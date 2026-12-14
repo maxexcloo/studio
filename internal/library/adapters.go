@@ -28,13 +28,13 @@ func (l library) adapterInfo(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 	record, err := get(ctx, l.Store, 0, "loras", name)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		respond(w, err)
+		plugin.Respond(w, err, notFound)
 		return
 	}
 	var detail *Entry
 	if err == nil {
 		if record.Uncensored && !a.Access.Features["uncensoredModels"] {
-			respond(w, sql.ErrNoRows)
+			plugin.Respond(w, sql.ErrNoRows, notFound)
 			return
 		}
 		detail = &record
@@ -47,7 +47,7 @@ func (l library) adapterInfo(w http.ResponseWriter, r *http.Request, a store.Acc
 	var list struct {
 		Data []struct{ ID string }
 	}
-	if !respond(w, json.Unmarshal(raw, &list)) {
+	if !plugin.Respond(w, json.Unmarshal(raw, &list), notFound) {
 		return
 	}
 	active := false
@@ -63,7 +63,7 @@ func (l library) adapterInfo(w http.ResponseWriter, r *http.Request, a store.Acc
 
 func (l library) changeAdapter(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if a.Role != store.Administrator || !a.Access.Features["loras"] {
-		respond(w, store.ErrForbidden)
+		plugin.Respond(w, store.ErrForbidden, notFound)
 		return
 	}
 	var form struct {

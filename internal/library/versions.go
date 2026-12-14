@@ -32,11 +32,11 @@ func (l library) versions(w http.ResponseWriter, r *http.Request, a store.Accoun
 	kind, id := r.PathValue("kind"), r.PathValue("id")
 	owner, ok := scope(kind, a)
 	if !ok {
-		respond(w, store.ErrForbidden)
+		plugin.Respond(w, store.ErrForbidden, notFound)
 		return
 	}
 	ctx := r.Context()
-	if kind == modelKind && !respond(w, l.Store.CheckModel(ctx, a, id)) {
+	if kind == modelKind && !plugin.Respond(w, l.Store.CheckModel(ctx, a, id), notFound) {
 		return
 	}
 	before := int64(0)
@@ -59,11 +59,11 @@ func (l library) versions(w http.ResponseWriter, r *http.Request, a store.Accoun
 		result, err = store.Collect(rows, func(rows *sql.Rows) (entryVersion, error) { return scanVersion(rows) })
 		return err
 	})
-	if !respond(w, err) {
+	if !plugin.Respond(w, err, notFound) {
 		return
 	}
 	if before == 0 && len(result) == 0 {
-		respond(w, sql.ErrNoRows)
+		plugin.Respond(w, sql.ErrNoRows, notFound)
 		return
 	}
 	var next int64
@@ -78,11 +78,11 @@ func (l library) revert(w http.ResponseWriter, r *http.Request, a store.Account)
 	kind, id := r.PathValue("kind"), r.PathValue("id")
 	owner, ok := scope(kind, a)
 	if !ok || (owner == 0 && a.Role != store.Administrator) {
-		respond(w, store.ErrForbidden)
+		plugin.Respond(w, store.ErrForbidden, notFound)
 		return
 	}
 	ctx := r.Context()
-	if kind == modelKind && !respond(w, l.Store.CheckModel(ctx, a, id)) {
+	if kind == modelKind && !plugin.Respond(w, l.Store.CheckModel(ctx, a, id), notFound) {
 		return
 	}
 	var form struct {
@@ -117,7 +117,7 @@ func (l library) revert(w http.ResponseWriter, r *http.Request, a store.Account)
 		restored, err = save(ctx, tx, record, a.ID)
 		return err
 	})
-	if respond(w, err) {
+	if plugin.Respond(w, err, notFound) {
 		l.changed(ctx, "item.saved", restored)
 		plugin.JSON(w, 200, restored)
 	}
@@ -127,11 +127,11 @@ func (l library) export(w http.ResponseWriter, r *http.Request, a store.Account)
 	kind := r.PathValue("kind")
 	owner, ok := scope(kind, a)
 	if !ok {
-		respond(w, store.ErrForbidden)
+		plugin.Respond(w, store.ErrForbidden, notFound)
 		return
 	}
 	result, err := entries(r.Context(), l.Store, owner, kind, r.URL.Query().Get("q"), r.URL.Query().Get("after"), a, 501)
-	if !respond(w, err) {
+	if !plugin.Respond(w, err, notFound) {
 		return
 	}
 	next := ""

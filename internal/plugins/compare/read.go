@@ -105,7 +105,7 @@ func (s *service) list(w http.ResponseWriter, r *http.Request, a store.Account) 
 		return
 	}
 	list, err := s.read(r.Context(), a.ID, opts)
-	if respond(w, err) {
+	if plugin.Respond(w, err, notFound) {
 		var nextCursor string
 		if len(list) > pageSize {
 			list = list[:pageSize]
@@ -124,7 +124,7 @@ func (s *service) detail(w http.ResponseWriter, r *http.Request, a store.Account
 		return
 	}
 	out, err := s.one(r.Context(), a.ID, id)
-	if respond(w, err) {
+	if plugin.Respond(w, err, notFound) {
 		plugin.JSON(w, http.StatusOK, out)
 	}
 }
@@ -240,7 +240,7 @@ func (s *service) dreamKept(w http.ResponseWriter, r *http.Request, a store.Acco
 		})
 		return err
 	})
-	if respond(w, err) {
+	if plugin.Respond(w, err, notFound) {
 		plugin.JSON(w, http.StatusOK, map[string]any{"results": out})
 	}
 }

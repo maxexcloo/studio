@@ -34,7 +34,7 @@ func (s *service) edit(w http.ResponseWriter, r *http.Request, a store.Account) 
 		return tx.QueryRowContext(ctx, `UPDATE comparisons SET title=?
 			WHERE account_id=? AND id=? AND archived_at IS NULL RETURNING id`, *input.Title, a.ID, id).Scan(&id)
 	})
-	if respond(w, err) {
+	if plugin.Respond(w, err, notFound) {
 		s.changed(a.ID, id, "edited")
 		w.WriteHeader(http.StatusNoContent)
 	}
@@ -64,7 +64,7 @@ func (s *service) setArchive(w http.ResponseWriter, r *http.Request, a store.Acc
 		return tx.QueryRowContext(ctx, `UPDATE comparisons SET archived_at=?
 			WHERE account_id=? AND id=? AND (archived_at IS NULL)=? RETURNING id`, stamp, a.ID, id, archive).Scan(&id)
 	})
-	if respond(w, err) {
+	if plugin.Respond(w, err, notFound) {
 		s.changed(a.ID, id, action)
 		w.WriteHeader(http.StatusNoContent)
 	}
@@ -109,7 +109,7 @@ func (s *service) winner(w http.ResponseWriter, r *http.Request, a store.Account
 		}
 		return nil
 	})
-	if respond(w, err) {
+	if plugin.Respond(w, err, notFound) {
 		s.changed(a.ID, id, "winner")
 		w.WriteHeader(http.StatusNoContent)
 	}

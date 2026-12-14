@@ -55,7 +55,7 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 		}
 	}
 	known, err := l.Store.KnownModels(ctx)
-	if !respond(w, err) {
+	if !plugin.Respond(w, err, notFound) {
 		return
 	}
 	type record struct{ kind, family string }
@@ -77,7 +77,7 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 		}
 		return rows.Err()
 	})
-	if !respond(w, err) {
+	if !plugin.Respond(w, err, notFound) {
 		return
 	}
 	for n, file := range listing.Files {

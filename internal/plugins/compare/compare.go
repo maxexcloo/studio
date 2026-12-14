@@ -5,7 +5,6 @@ import (
 	"embed"
 	"errors"
 	"io/fs"
-	"net/http"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 )
@@ -53,22 +52,10 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	}, nil
 }
 
-var errInput = errors.New("Invalid comparison input")
-var errConflict = errors.New("Comparison is archived or has too many variants")
+const notFound = "Comparison or media not found"
 
-func respond(w http.ResponseWriter, err error) bool {
-	switch {
-	case err == nil:
-		return true
-	case errors.Is(err, errInput):
-		plugin.Problem(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, errConflict):
-		plugin.Problem(w, http.StatusConflict, err.Error())
-	default:
-		return plugin.Respond(w, err, "Comparison or media not found")
-	}
-	return false
-}
+var errInput error = plugin.InputError("Invalid comparison input")
+var errConflict error = plugin.ConflictError("Comparison is archived or has too many variants")
 
 type change struct {
 	ID     int64  `json:"id"`

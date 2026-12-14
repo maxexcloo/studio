@@ -24,7 +24,7 @@ import (
 func (l library) personIdeas(w http.ResponseWriter, r *http.Request, a store.Account) {
 	for _, feature := range []string{"characters", "promptAssistant"} {
 		if !a.Access.Features[feature] {
-			respond(w, store.FeatureError(feature))
+			plugin.Respond(w, store.FeatureError(feature), notFound)
 			return
 		}
 	}
@@ -46,17 +46,17 @@ func (l library) personIdeas(w http.ResponseWriter, r *http.Request, a store.Acc
 		return
 	}
 	ctx := r.Context()
-	if !respond(w, l.Store.CheckModel(ctx, a, l.Models.Vision)) {
+	if !plugin.Respond(w, l.Store.CheckModel(ctx, a, l.Models.Vision), notFound) {
 		return
 	}
 	images := make([]string, 0, len(form.AssetIDs))
 	for _, id := range form.AssetIDs {
 		entry, err := l.Store.Reference(ctx, a.ID, id)
-		if !respond(w, err) {
+		if !plugin.Respond(w, err, notFound) {
 			return
 		}
 		if entry.Kind != "image" {
-			respond(w, sql.ErrNoRows)
+			plugin.Respond(w, sql.ErrNoRows, notFound)
 			return
 		}
 		content, ok := l.imagePreview(w, entry)
@@ -93,7 +93,7 @@ func (l library) personIdeas(w http.ResponseWriter, r *http.Request, a store.Acc
 // personLooks prefills Save Person's Visual Description from its first image.
 func (l library) personLooks(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !a.Access.Features["characters"] {
-		respond(w, store.FeatureError("characters"))
+		plugin.Respond(w, store.FeatureError("characters"), notFound)
 		return
 	}
 	var form struct {
@@ -103,7 +103,7 @@ func (l library) personLooks(w http.ResponseWriter, r *http.Request, a store.Acc
 		return
 	}
 	ctx := r.Context()
-	if l.Models.Vision != "" && !respond(w, l.Store.CheckModel(ctx, a, l.Models.Vision)) {
+	if l.Models.Vision != "" && !plugin.Respond(w, l.Store.CheckModel(ctx, a, l.Models.Vision), notFound) {
 		return
 	}
 	description, err := l.describePerson(ctx, a, form.MediaID)
@@ -114,7 +114,7 @@ func (l library) personLooks(w http.ResponseWriter, r *http.Request, a store.Acc
 		plugin.Problem(w, http.StatusBadRequest, refusal.Message)
 	case errors.As(err, &upstream), errors.Is(err, context.DeadlineExceeded):
 		plugin.Upstream(w, err)
-	case respond(w, err):
+	case plugin.Respond(w, err, notFound):
 		plugin.JSON(w, http.StatusOK, map[string]string{"description": description})
 	}
 }
@@ -342,5 +342,5 @@ func (l library) imagePreview(w http.ResponseWriter, entry store.Media) (string,
 		plugin.Problem(w, 413, "Image preview is too large")
 		return "", false
 	}
-	return content, respond(w, err)
+	return content, plugin.Respond(w, err, notFound)
 }

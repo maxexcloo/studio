@@ -52,7 +52,7 @@ func (l library) proposals(w http.ResponseWriter, r *http.Request, a store.Accou
 			result, err = store.Collect(rows, func(rows *sql.Rows) (proposal, error) { return scanProposal(rows) })
 			return err
 		})
-		if respond(w, err) {
+		if plugin.Respond(w, err, notFound) {
 			plugin.JSON(w, 200, result)
 		}
 		return
@@ -68,28 +68,28 @@ func (l library) submitProposal(w http.ResponseWriter, r *http.Request, a store.
 	ctx := r.Context()
 	owner, ok := scope(e.Kind, a)
 	if !ok || owner != 0 || (e.Uncensored && !a.Access.Features["uncensoredModels"]) {
-		respond(w, store.ErrForbidden)
+		plugin.Respond(w, store.ErrForbidden, notFound)
 		return
 	}
 	if e.ID == "" && e.Kind != modelKind {
 		e.ID = rand.Text()
 	}
-	if e.Kind == modelKind && !respond(w, l.Store.CheckModel(ctx, a, e.ID)) {
+	if e.Kind == modelKind && !plugin.Respond(w, l.Store.CheckModel(ctx, a, e.ID), notFound) {
 		return
 	}
-	if !respond(w, validate(ctx, l.Store, &e)) {
+	if !plugin.Respond(w, validate(ctx, l.Store, &e), notFound) {
 		return
 	}
 	p := proposal{ID: rand.Text(), Owner: a.ID, Entry: e, Status: "pending", Version: 1, CreatedAt: time.Now().UnixMilli()}
 	data, err := json.Marshal(e)
-	if !respond(w, err) {
+	if !plugin.Respond(w, err, notFound) {
 		return
 	}
 	err = l.Store.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "INSERT INTO library_proposals VALUES (?,?,?,?,?,?)", p.ID, p.Owner, string(data), p.Status, p.Version, p.CreatedAt)
 		return err
 	})
-	if respond(w, err) {
+	if plugin.Respond(w, err, notFound) {
 		l.proposalChanged(ctx, p)
 		plugin.JSON(w, 201, p)
 	}
@@ -97,7 +97,7 @@ func (l library) submitProposal(w http.ResponseWriter, r *http.Request, a store.
 
 func (l library) decide(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if a.Role != store.Administrator {
-		respond(w, store.ErrForbidden)
+		plugin.Respond(w, store.ErrForbidden, notFound)
 		return
 	}
 	var form struct {
@@ -134,7 +134,7 @@ func (l library) decide(w http.ResponseWriter, r *http.Request, a store.Account)
 		}
 		return err
 	})
-	if respond(w, err) {
+	if plugin.Respond(w, err, notFound) {
 		l.proposalChanged(ctx, p)
 		if status == "accepted" {
 			l.changed(ctx, "item.saved", applied)

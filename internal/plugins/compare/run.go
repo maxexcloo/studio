@@ -50,13 +50,13 @@ func (s *service) run(w http.ResponseWriter, r *http.Request, a store.Account) {
 	}
 	if len(input.MediaIDs) > 0 {
 		out, err := s.fromMedia(r.Context(), a, input)
-		if respond(w, err) {
+		if plugin.Respond(w, err, notFound) {
 			plugin.JSON(w, http.StatusCreated, out)
 		}
 		return
 	}
 	out, err := s.create(r.Context(), a, input, nil)
-	if respond(w, err) {
+	if plugin.Respond(w, err, notFound) {
 		plugin.JSON(w, http.StatusAccepted, out)
 	}
 }
@@ -124,12 +124,12 @@ func (s *service) recreateOn(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 	ctx := r.Context()
 	items, err := s.Store.VisibleMedia(ctx, a.ID, []int64{input.MediaID})
-	if !respond(w, err) {
+	if !plugin.Respond(w, err, notFound) {
 		return
 	}
 	item, model := items[0], strings.TrimSpace(input.Model)
 	if item.Kind != "image" || model == "" || model == item.Model {
-		respond(w, errInput)
+		plugin.Respond(w, errInput, notFound)
 		return
 	}
 	settings := store.Settings{Seed: item.Settings.Seed}
@@ -137,7 +137,7 @@ func (s *service) recreateOn(w http.ResponseWriter, r *http.Request, a store.Acc
 		settings.Size = fmt.Sprintf("%dx%d", item.Width, item.Height)
 	}
 	job, err := queue.ReuseJob(item, queue.Reuse{Model: model, Settings: settings, Count: 1})
-	if !respond(w, err) {
+	if !plugin.Respond(w, err, notFound) {
 		return
 	}
 	asked := store.JobInput{Settings: store.SettingsOf(job.Request, job.References, job.LoRATriggers), Prompt: item.Prompt}
@@ -155,12 +155,12 @@ func (s *service) recreateOn(w http.ResponseWriter, r *http.Request, a store.Acc
 		}
 		return insertVariants(ctx, tx, &out, 1, []store.JobInput{asked}, jobs, []variantInput{{}})
 	})
-	if !respond(w, err) {
+	if !plugin.Respond(w, err, notFound) {
 		return
 	}
 	s.changed(a.ID, out.ID, "queued")
 	created, err := s.one(ctx, a.ID, out.ID)
-	if respond(w, err) {
+	if plugin.Respond(w, err, notFound) {
 		plugin.JSON(w, http.StatusCreated, created)
 	}
 }
@@ -225,12 +225,12 @@ func (s *service) variants(w http.ResponseWriter, r *http.Request, a store.Accou
 	}
 	ctx := r.Context()
 	base, err := s.template(ctx, a.ID, id)
-	if !respond(w, err) {
+	if !plugin.Respond(w, err, notFound) {
 		return
 	}
 	base.Variants = input.Variants
 	jobs, asked, err := comparisonJobs(base)
-	if !respond(w, err) {
+	if !plugin.Respond(w, err, notFound) {
 		return
 	}
 	out := submission{ID: id, JobIDs: []int64{}}
@@ -246,7 +246,7 @@ func (s *service) variants(w http.ResponseWriter, r *http.Request, a store.Accou
 		}
 		return insertVariants(ctx, tx, &out, count, asked, jobs, base.Variants)
 	})
-	if respond(w, err) {
+	if plugin.Respond(w, err, notFound) {
 		s.changed(a.ID, id, "variants")
 		plugin.JSON(w, http.StatusAccepted, out)
 	}
@@ -344,11 +344,11 @@ func (s *service) retryVariant(w http.ResponseWriter, r *http.Request, a store.A
 			WHERE c.account_id=? AND c.id=? AND v.position=? AND c.archived_at IS NULL AND v.media_id IS NULL
 			AND (j.status IS NULL OR j.status IN ('failed','cancelled'))`, a.ID, id, position).Scan(&kind, &provider, &model, &request, &old, &source)
 	})
-	if !respond(w, err) {
+	if !plugin.Respond(w, err, notFound) {
 		return
 	}
 	var in store.JobInput
-	if !respond(w, json.Unmarshal([]byte(request), &in)) {
+	if !plugin.Respond(w, json.Unmarshal([]byte(request), &in), notFound) {
 		return
 	}
 	job := in.Job(kind, provider)
@@ -370,7 +370,7 @@ func (s *service) retryVariant(w http.ResponseWriter, r *http.Request, a store.A
 		out.JobIDs = append(out.JobIDs, jobs[0].ID)
 		return claim(ctx, tx, id, jobs[0].ID)
 	})
-	if respond(w, err) {
+	if plugin.Respond(w, err, notFound) {
 		s.changed(a.ID, id, "variants")
 		plugin.JSON(w, http.StatusAccepted, out)
 	}
@@ -383,11 +383,11 @@ func (s *service) again(w http.ResponseWriter, r *http.Request, a store.Account)
 	}
 	ctx := r.Context()
 	input, err := s.template(ctx, a.ID, id)
-	if !respond(w, err) {
+	if !plugin.Respond(w, err, notFound) {
 		return
 	}
 	out, err := s.create(ctx, a, input, &id)
-	if respond(w, err) {
+	if plugin.Respond(w, err, notFound) {
 		plugin.JSON(w, http.StatusAccepted, out)
 	}
 }
@@ -398,7 +398,7 @@ func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Accou
 		return
 	}
 	input, err := s.template(r.Context(), a.ID, id)
-	if respond(w, err) {
+	if plugin.Respond(w, err, notFound) {
 		plugin.JSON(w, http.StatusOK, input)
 	}
 }
