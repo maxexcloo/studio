@@ -94,7 +94,7 @@ export function Tile(props: {
       onDragStart={(e) =>
         e.dataTransfer?.setData("application/x-studio-media", String(props.item.id))
       }
-      class="group absolute cursor-pointer overflow-hidden rounded-tile outline-none after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-white/10 after:ring-inset focus-visible:ring-2 focus-visible:ring-focus"
+      class="group absolute cursor-pointer overflow-hidden rounded-tile outline-none transition-transform duration-(--duration-fast) [&:active:not(:has(button:active))]:scale-98 after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-white/10 after:ring-inset focus-visible:ring-2 focus-visible:ring-focus"
       style={{ ...place(props.box), background: warmedPlaceholderOf(props.item) }}
       // Hovering a video tile plays it muted with a mouse; touch never autoplays.
       onPointerEnter={(e) => {
