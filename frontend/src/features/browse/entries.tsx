@@ -1,4 +1,5 @@
 import { hasPlugin, useMe } from "../../queries/settings";
+import { CivitaiMark, RedditMark } from "../../ui/brand-marks";
 import type { MenuItem } from "../../ui/menu";
 import { openCivitai, setBrowsing } from "./open";
 
@@ -11,9 +12,17 @@ export function useBrowseItems() {
   return (opts: { civitai?: string; reddit?: boolean } = {}): MenuItem[] =>
     (
       [
-        hasPlugin(me, "civitai") && { label: "Civitai", onSelect: () => openCivitai(opts.civitai) },
+        hasPlugin(me, "civitai") && {
+          label: "Civitai",
+          icon: <CivitaiMark />,
+          onSelect: () => openCivitai(opts.civitai),
+        },
         opts.reddit !== false &&
-          hasPlugin(me, "reddit") && { label: "Reddit", onSelect: () => setBrowsing("reddit") },
+          hasPlugin(me, "reddit") && {
+            label: "Reddit",
+            icon: <RedditMark />,
+            onSelect: () => setBrowsing("reddit"),
+          },
       ] as (MenuItem | false)[]
     )
       .filter((i): i is MenuItem => !!i)
