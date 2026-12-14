@@ -89,6 +89,28 @@ func (f *Files) SaveFrame(ctx context.Context, item store.Media, seconds float64
 
 var ErrFrame = errors.New("Studio could not read this video frame")
 
+// MaxClip is the largest video Studio sends as a reference clip or sound.
+const MaxClip = 64 << 20
+
+// Clip reads a video's file as it is, and whether it has sound.
+func (f *Files) Clip(ctx context.Context, item store.Media) ([]byte, bool, error) {
+	path, err := f.original(item)
+	if err != nil {
+		return nil, false, err
+	}
+	if info, err := os.Stat(path); err != nil {
+		return nil, false, err
+	} else if info.Size() > MaxClip {
+		return nil, false, fmt.Errorf("reference videos can be up to %d MB", MaxClip>>20)
+	}
+	probed, err := probeMedia(ctx, path)
+	if err != nil {
+		return nil, false, err
+	}
+	data, err := os.ReadFile(path)
+	return data, probed.sound, err
+}
+
 var ErrFramePosition = errors.New("Invalid video frame position")
 var ErrNoVideo = errors.New("Frame is outside an available video")
 

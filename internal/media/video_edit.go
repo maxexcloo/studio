@@ -105,6 +105,7 @@ func interpolate(fps, duration float64) string {
 type videoInfo struct {
 	duration, fps float64
 	width, height int
+	sound         bool
 }
 
 // FrameRate is a video's frames a second, as ffprobe reads its file.
@@ -117,7 +118,7 @@ func (f *Files) FrameRate(ctx context.Context, item store.Media) (float64, error
 	return probed.fps, err
 }
 
-// probeMedia reads an image or video's length, frame rate and size with ffprobe.
+// probeMedia reads an image or video's length, frame rate, size and whether it has sound with ffprobe.
 func probeMedia(ctx context.Context, path string) (videoInfo, error) {
 	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file",
 		"-show_entries", "stream=codec_type,width,height,r_frame_rate:format=duration", "-of", "json", path)
@@ -139,6 +140,9 @@ func probeMedia(ctx context.Context, path string) (videoInfo, error) {
 	}
 	out := videoInfo{}
 	out.duration, _ = strconv.ParseFloat(info.Format.Duration, 64)
+	for _, stream := range info.Streams {
+		out.sound = out.sound || stream.Kind == "audio"
+	}
 	for _, stream := range info.Streams {
 		if stream.Kind == "video" {
 			out.width, out.height = stream.Width, stream.Height

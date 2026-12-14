@@ -55,7 +55,8 @@ func (c *Client) StartVideo(ctx context.Context, request map[string]json.RawMess
 
 // FilePart reports whether a video request field is one Radiance reads only as a file part.
 func FilePart(field string) bool {
-	return field == "first_frame" || field == "last_frame" || strings.HasPrefix(field, "ref_image_")
+	return field == "first_frame" || field == "last_frame" || strings.HasPrefix(field, "ref_image_") ||
+		strings.HasPrefix(field, "ref_video_") || strings.HasPrefix(field, "ref_audio_")
 }
 
 // videoForm encodes a video request as a multipart form: file parts from their data URLs and the

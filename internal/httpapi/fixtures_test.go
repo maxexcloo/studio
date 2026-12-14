@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -233,6 +235,14 @@ func TestMain(m *testing.M) {
 	// frame comes back on stdout.
 	script := "#!/bin/sh\nfor path do :; done\nif [ \"$path\" = pipe:1 ]; then printf 'fixture frame'; else printf 'fixture thumb' > \"$path\"; fi\n"
 	if err := os.WriteFile(filepath.Join(root, "ffmpeg"), []byte(script), 0o700); err != nil {
+		panic(err)
+	}
+	// The stand-in ffprobe hears a soundtrack in a file holding "fixture soundtrack" and leaves
+	// any other file to the real one.
+	real, _ := osexec.LookPath("ffprobe")
+	probe := "#!/bin/sh\nfor path do :; done\ngrep -q 'fixture soundtrack' \"$path\" || exec " + cmp.Or(real, "false") + " \"$@\"\n" +
+		"printf '{\"streams\":[{\"codec_type\":\"video\"},{\"codec_type\":\"audio\"}],\"format\":{}}'\n"
+	if err := os.WriteFile(filepath.Join(root, "ffprobe"), []byte(probe), 0o700); err != nil {
 		panic(err)
 	}
 	os.Setenv("PATH", root+string(os.PathListSeparator)+os.Getenv("PATH"))
