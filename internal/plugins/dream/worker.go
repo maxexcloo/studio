@@ -32,9 +32,9 @@ var (
 	errPeopleBusy = errors.New("people's work waits or runs")
 )
 
-// unconfirmed are Radiance models the Radiance lead hasn't confirmed for Dream, which stay out of
-// its mix.
-var unconfirmed = []string{"minimax-h3-image-i8"}
+// unconfirmed are the model families, as Radiance's cards name them, that the Radiance lead
+// hasn't confirmed for Dream, which stay out of its mix.
+var unconfirmed = []string{"minimax_h3_image"}
 
 func (s *service) worker(ctx context.Context) {
 	s.run(ctx, s.startup, s.step)
@@ -240,6 +240,16 @@ func peopleBusy(ctx context.Context, tx *sql.Tx, account int64) (own, others boo
 	    EXISTS(SELECT 1 FROM jobs WHERE origin!='dream' AND provider='radiance' AND status IN ('queued','running','cancelling'))`, account).
 		Scan(&own, &others)
 	return own, others, err
+}
+
+// yields is errPeopleBusy while the account's own work waits or runs, or anyone's own work on
+// Radiance does and a Radiance job's model isn't resident.
+func yields(ctx context.Context, tx *sql.Tx, account int64, provider store.Provider, jobs []store.Job, resident map[string]bool) error {
+	own, others, err := peopleBusy(ctx, tx, account)
+	if err == nil && (own || others && provider == store.ProviderRadiance && slices.ContainsFunc(jobs, func(j store.Job) bool { return !resident[j.Model] })) {
+		err = errPeopleBusy
+	}
+	return err
 }
 
 func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
@@ -464,7 +474,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		offered := map[string]bool{}
 		for _, model := range listed {
-			if v.othersBusy && model.State != "resident" {
+			if v.othersBusy && model.State != "resident" || slices.Contains(unconfirmed, model.Family) {
 				continue
 			}
 			if kind == "video" && model.Capabilities.Video || kind == "image" && model.Capabilities.Image {
@@ -474,7 +484,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 				}
 			}
 		}
-		return slices.DeleteFunc(selected, func(name string) bool { return !offered[name] || slices.Contains(unconfirmed, name) }), nil
+		return slices.DeleteFunc(selected, func(name string) bool { return !offered[name] }), nil
 	}
 	var kind string
 	var selected []string
@@ -640,12 +650,8 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return errConflict
 		}
 		// People may have asked for work since the snapshot, while ideas were written.
-		own, others, err := peopleBusy(ctx, tx, id)
-		if err != nil {
+		if err := yields(ctx, tx, id, pending.Provider, jobs, resident); err != nil {
 			return err
-		}
-		if own || others && pending.Provider == store.ProviderRadiance && slices.ContainsFunc(jobs, func(j store.Job) bool { return !resident[j.Model] }) {
-			return errPeopleBusy
 		}
 		allowed, err := s.allowance(ctx, tx, id, pending.Kind, time.UnixMilli(jobs[0].CreatedAt))
 		if err != nil {

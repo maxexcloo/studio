@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -321,6 +322,44 @@ func TestDreamWaitsWhilePeoplesWorkIsQueued(t *testing.T) {
 	}
 	if status != waiting || message != "Dream waits while your own work runs" || dreamJobs != 0 {
 		t.Fatalf("status %q %q, %d Dream jobs; want Dream to wait while Chat's request is queued", status, message, dreamJobs)
+	}
+}
+
+func TestAdmissionYieldsToWorkAskedForWhileDreamPrepared(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	other, err := db.SignIn(ctx, "fixture-other", "Other", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resident := map[string]bool{radiancefake.ImageModel: true}
+	admits := func(model string) error {
+		return db.Read(ctx, func(tx *sql.Tx) error {
+			return yields(ctx, tx, a.ID, store.ProviderRadiance, []store.Job{{Model: model}}, resident)
+		})
+	}
+	ask := func(account int64) {
+		if err := db.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, `INSERT INTO jobs(account_id,kind,provider,model,request,status,origin,created_at,updated_at)
+				VALUES (?,'image','radiance',?,'{}','queued','chat',1,1)`, account, radiancefake.ImageModel)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := admits(radiancefake.ColdModel); err != nil {
+		t.Fatalf("Dream should admit while nobody's work waits: %v", err)
+	}
+	ask(other.ID)
+	if err := admits(radiancefake.ColdModel); !errors.Is(err, errPeopleBusy) {
+		t.Fatalf("Dream should not load a cold model once someone asks for work: %v", err)
+	}
+	if err := admits(radiancefake.ImageModel); err != nil {
+		t.Fatalf("Dream should still use a resident model while others' work runs: %v", err)
+	}
+	ask(a.ID)
+	if err := admits(radiancefake.ImageModel); !errors.Is(err, errPeopleBusy) {
+		t.Fatalf("Dream should admit nothing once the account asks for work: %v", err)
 	}
 }
 
