@@ -1,12 +1,10 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, Errored, lazy, Loading, Show } from "solid-js";
-import { Toaster } from "solid-sonner";
 
 import { useShortcuts } from "../../lib/shortcuts";
 import { refetchFailed } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { dark } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { AccountGate } from "../auth/gate";
@@ -19,6 +17,7 @@ import { trackFinishedAway } from "./finished-away";
 import { Pager } from "./pager";
 import { isPage, page, setPage, TABS, usePages } from "./pages";
 import { openShortcuts } from "./sheets";
+import { Notifications } from "./toaster";
 import { TopBar } from "./top-bar";
 import { UpdateBanner } from "./update-banner";
 
@@ -148,19 +147,7 @@ function Shell(props: { children: JSX.Element }) {
         </div>
         <Loading>{props.children}</Loading>
       </div>
-      {/* Outside the shell's stacking context, so banners show over the viewer too; they sit at the very top, clear of the media, and swipe away. */}
-      <Toaster
-        theme={dark() ? "dark" : "light"}
-        position="top-center"
-        offset={{ top: "calc(env(safe-area-inset-top) + 0.5rem)" }}
-        mobileOffset={{
-          top: "calc(env(safe-area-inset-top) + 0.5rem)",
-          left: "var(--page-inset)",
-          right: "var(--page-inset)",
-        }}
-        style={{ "--width": "36rem" }}
-        toastOptions={{ class: "studio-toast" }}
-      />
+      <Notifications />
       <ReportDialog />
       <Loading fallback={null}>
         <ShortcutsSheet />
