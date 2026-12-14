@@ -7,9 +7,7 @@ export {
   cancelMutation,
   marksMutation,
   reportMutation,
-  restoreMutation,
   submitMutation,
-  trashMutation,
   verdictMutation,
   type Verdict,
 } from "./cache/mutations.ts";

@@ -64,15 +64,13 @@ export function Results(props: {
   const jobs = useQueueJobs(),
     prefs = usePreferences(),
     models = useModels();
-  const trash = () => c().view === "trash";
   const items = createMemo(() =>
-    (ids().length
+    ids().length
       ? (listed.data ?? [])
       : [
           ...(jumped() ? (newer.data?.pages.flatMap((p) => p.items ?? []) ?? []).reverse() : []),
           ...(list.data?.pages.flatMap((p) => p.items ?? []) ?? []),
-        ]
-    ).filter((m) => (trash() ? !!m.deletedAt : !m.deletedAt)),
+        ],
   );
   createEffect(items, warmPlaceholders);
   // An upscale shows on the tile it upscales, not as a tile of its own.
@@ -153,9 +151,6 @@ export function Results(props: {
               </Empty>
             }
           >
-            <Match when={trash()}>
-              <Empty>Trash is empty.</Empty>
-            </Match>
             <Match when={c().view === "uploads"}>
               <Empty>No uploads yet. Drop files here or use Import.</Empty>
             </Match>
@@ -168,11 +163,6 @@ export function Results(props: {
           </Switch>
         }
       >
-        <Show when={trash()}>
-          <p class="pb-3 text-sm text-muted">
-            Items in Trash can be restored until you delete them permanently.
-          </p>
-        </Show>
         <div
           class={{
             "md:pr-8": scrubbing(),
@@ -221,7 +211,7 @@ export function Results(props: {
         />
       </Show>
       <Show when={selecting(props.kind)}>
-        <SelectionBar kind={props.kind} items={items()} trash={trash()} />
+        <SelectionBar kind={props.kind} items={items()} />
       </Show>
       <Show when={page() === (props.kind === "video" ? "videos" : "images")}>
         <GalleryKeys kind={props.kind} search={props.search} />

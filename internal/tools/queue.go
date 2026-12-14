@@ -146,9 +146,7 @@ func (s services) job(ctx context.Context, a store.Account, id int64) (any, erro
 		if err != nil {
 			return nil, err
 		}
-		if m.DeletedAt == nil {
-			results = append(results, plugin.MediaLinks(m))
-		}
+		results = append(results, plugin.MediaLinks(m))
 	}
 	return map[string]any{"job": job, "results": results}, nil
 }

@@ -39,25 +39,15 @@ export const openRename = (item: StoreMedia) => setOpen({ type: "rename", item }
 /** A consequential action's confirmation. */
 export const confirmAction = (c: Omit<Extract<Open, { type: "confirm" }>, "type">) =>
   setOpen({ type: "confirm", ...c });
-/** Delete to Trash, confirmed with the count; from Trash, Delete Permanently. */
-export const confirmDelete = (count: number, run: () => void, permanently = false) =>
-  confirmAction(
-    permanently
-      ? {
-          title: count === 1 ? "Delete Permanently" : `Delete ${count} Items Permanently`,
-          action: "Delete Permanently",
-          body: "This can't be undone.",
-          danger: true,
-          run,
-        }
-      : {
-          title: count === 1 ? "Move to Trash" : `Move ${count} Items to Trash`,
-          action: "Move to Trash",
-          body: "Items stay in Trash until you delete them permanently.",
-          danger: true,
-          run,
-        },
-  );
+/** Delete, confirmed with the count: it removes the items and their files for good. */
+export const confirmDelete = (count: number, run: () => void) =>
+  confirmAction({
+    title: count === 1 ? "Delete Item" : `Delete ${count} Items`,
+    action: "Delete",
+    body: "This can't be undone.",
+    danger: true,
+    run,
+  });
 
 /** The open dialog of one type, if that is the one open. */
 const of =

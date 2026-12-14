@@ -1,6 +1,8 @@
 package httpapi_test
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -114,24 +116,8 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	if item := upscaled(); *item.UpscaleID != second.ID {
 		t.Fatalf("a new upscale replaces the old: %+v %+v", item, second)
 	}
-	trashed := func(id int64) bool {
-		t.Helper()
-		m, err := f.db.Media(t.Context(), 1, id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return m.DeletedAt != nil
-	}
-	if !trashed(first.ID) || trashed(second.ID) {
-		t.Fatal("the replaced upscale went to the trash")
-	}
-	request(t, f, "DELETE", fmt.Sprintf("/api/media/%d", source), "", nil, 204).Body.Close()
-	if !trashed(second.ID) {
-		t.Fatal("the upscale follows its image to the trash")
-	}
-	request(t, f, "POST", fmt.Sprintf("/api/media/%d/restore", source), "", nil, 200).Body.Close()
-	if trashed(second.ID) {
-		t.Fatal("the upscale follows its image out of the trash")
+	if _, err := f.db.Media(t.Context(), 1, first.ID); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("the replaced upscale was kept: %v", err)
 	}
 
 	// A refusal fails the job with Radiance's reason, without asking again.

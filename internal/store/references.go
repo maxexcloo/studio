@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"time"
 )
@@ -12,9 +11,6 @@ var ErrNotImage = errors.New("choose an image as a reference")
 // AddReference keeps one of the account's images as a reference asset.
 func (s *Store) AddReference(ctx context.Context, account, id int64) (Media, error) {
 	item, err := s.Media(ctx, account, id)
-	if err == nil && item.DeletedAt != nil {
-		err = sql.ErrNoRows
-	}
 	if err != nil {
 		return Media{}, err
 	}

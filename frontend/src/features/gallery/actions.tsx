@@ -17,8 +17,7 @@ import {
 
 import type { StoreMedia } from "../../api/types.gen";
 import { RATING_KEYS } from "../../lib/shortcuts";
-import { undoable } from "../../lib/undo";
-import { usePurge, useRating, useRestore, useTrash } from "../../queries/media";
+import { useDelete, useRating } from "../../queries/media";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { chatAbout } from "../chat/links";
@@ -34,7 +33,7 @@ const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
 /** An item action with a stable id; its group sets where menus draw dividers. */
 export type ItemAction = MenuItem & {
   id: string;
-  group: "create" | "rate" | "share" | "record" | "trash";
+  group: "create" | "rate" | "share" | "record" | "delete";
 };
 const divide = (list: ItemAction[]) =>
   list.map((a, i) => ({
@@ -50,16 +49,11 @@ export function useItemActions(options: Options = {}) {
   const jobs = useItemJobs(options);
   const { menus, change, download } = useItemMenus(options, jobs);
   const rating = useRating(),
-    trash = useTrash(),
-    restore = useRestore(),
-    purge = usePurge();
+    del = useDelete();
 
   const star = (m: StoreMedia) => rating.star(m);
   const hide = (m: StoreMedia) => rating.hide(m);
-  const remove = (m: StoreMedia) =>
-    m.deletedAt
-      ? confirmDelete(1, () => purge.mutate(m.id), true)
-      : trash.mutate(m.id).then(() => undoable("Moved to Trash", () => restore.mutate(m.id)), noop);
+  const remove = (m: StoreMedia) => confirmDelete(1, () => void del.mutate(m.id).catch(noop));
 
   /** Every action for one item, as the context menu and the viewer's bar and More menu show them. */
   const all = (m: StoreMedia): ItemAction[] =>
@@ -153,34 +147,14 @@ export function useItemActions(options: Options = {}) {
           navigate("/chat");
         },
       },
-      m.deletedAt
-        ? {
-            id: "restore",
-            group: "trash",
-            label: "Restore",
-            icon: icon(RefreshCw),
-            onSelect: () => restore.mutate(m.id),
-          }
-        : {
-            id: "trash",
-            group: "trash",
-            label: "Move to Trash",
-            icon: icon(Trash2),
-            danger: true,
-            onSelect: () => remove(m),
-          },
-      ...(m.deletedAt
-        ? [
-            {
-              id: "purge",
-              group: "trash",
-              label: "Delete Permanently",
-              icon: icon(Trash2),
-              danger: true,
-              onSelect: () => remove(m),
-            } as const,
-          ]
-        : []),
+      {
+        id: "delete",
+        group: "delete",
+        label: "Delete",
+        icon: icon(Trash2),
+        danger: true,
+        onSelect: () => remove(m),
+      },
     ]);
 
   return {

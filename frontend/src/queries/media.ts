@@ -10,8 +10,6 @@ import {
   cachedVersions,
   marksMutation,
   queries,
-  restoreMutation,
-  trashMutation,
   reportMutation,
   verdictMutation,
   type MediaFilter,
@@ -70,8 +68,6 @@ export const cachedMedia = (id: number): StoreMedia | undefined => cached(queryC
 export const useVerdict = () => useRollback(verdictMutation(queryClient));
 export const useReportMutation = () => useMutation(() => reportMutation());
 export const useMarks = () => useRollback(marksMutation(queryClient));
-export const useTrash = () => useRollback(trashMutation(queryClient));
-export const useRestore = () => useRollback(restoreMutation(queryClient));
 export const useBulk = () =>
   useMutation(() => ({
     mutationFn: ({ action, ids }: { action: string; ids: number[] }) =>
@@ -104,10 +100,11 @@ export function useRating() {
   };
 }
 
-export const usePurge = () =>
+/** Deletes an item and its files for good; its event removes it from every list. */
+export const useDelete = () =>
   useMutation(() => ({
     mutationFn: (id: number) =>
-      api.request("DELETE /api/media/{id}/purge", { params: { id: String(id) } }),
+      api.request("DELETE /api/media/{id}", { params: { id: String(id) } }),
   }));
 /** Creates the item's public share page, or returns the one it has. */
 export const shareLink = async (id: number) =>
@@ -148,3 +145,6 @@ export const useUpload = () =>
 /** The last new result, so a gallery scrolled down can offer New Results. */
 export const [lastCreated, setLastCreated] = createSignal<StoreMedia>();
 onEvent("media.created", setLastCreated);
+/** The last deleted item's ID, so an open viewer can move off it. */
+export const [lastDeleted, setLastDeleted] = createSignal<number>();
+onEvent("media.deleted", ({ id }) => setLastDeleted(id));

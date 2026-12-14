@@ -296,7 +296,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 			t.Fatalf("missing %s in catalogue: %+v", name, tools)
 		}
 	}
-	for _, name := range []string{"trash", "delete_preset", "edit_library", "upload"} {
+	for _, name := range []string{"delete_media", "delete_preset", "edit_library", "upload"} {
 		if tools[name].Name != "" {
 			t.Fatalf("Chat offered the MCP-only tool %s", name)
 		}

@@ -191,7 +191,7 @@ func idlePerformance(t *testing.T, data perfDatabase) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Startup runs the trash reaper and restores Dream's persisted state.
+	// Startup runs the file reaper and restores Dream's persisted state.
 	time.Sleep(time.Second)
 	beforeQueries, beforeExecs := counts.Queries.Load(), counts.Execs.Load()
 	if beforeQueries == 0 || beforeExecs == 0 {

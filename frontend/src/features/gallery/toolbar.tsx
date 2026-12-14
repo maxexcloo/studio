@@ -14,18 +14,19 @@ import { activeCount, choices, choose, RUN_SORTS, TILES, type Kind, type Sort } 
 import { ViewMenu } from "./view-menu";
 
 const FilterBody = lazy(() => import("./filter-body").then((m) => ({ default: m.FilterBody })));
+// Groups A–Z; each pair keeps its direction order.
 const SORTS: SortChoice<Sort>[][] = [
+  [{ value: "starred", label: "Liked First" }],
   [
     { value: "newest", label: "Newest" },
     { value: "oldest", label: "Oldest" },
   ],
-  [{ value: "starred", label: "Liked First" }],
   [{ value: "shuffle", label: "Shuffle" }],
 ];
 const RUN_GROUPS: (keyof typeof RUN_SORTS)[][] = [
-  ["newest", "oldest"],
   ["most", "fewest"],
   ["name", "nameReverse"],
+  ["newest", "oldest"],
 ];
 /** The View menu, search, Zoom, Sort, Filters, Select and Import; search expands over the row on phones. */
 export function Toolbar(props: {

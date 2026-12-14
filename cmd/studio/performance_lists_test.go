@@ -53,7 +53,7 @@ func seedLists(t *testing.T, path string) {
 				json_extract('["oil painting","35mm film photograph","watercolour","studio photograph","digital illustration","charcoal sketch"]', '$['||((i/4)%6)||']') AS style,
 				json_extract('[[1024,1024],[832,1216],[1216,832],[2048,2048],[1536,1024]]', '$['||((i/4)%5)||']') AS size,
 				?2 - (?1 - i) * 790000 + (i%4) * 1000 AS created FROM n)
-			INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,settings,parent_id,set_id,created_at,deleted_at,
+			INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,settings,parent_id,set_id,created_at,
 				title,title_auto,notes,verdict,hidden,viewed_at,review,bytes,origin,caption,tags,described)
 			SELECT a, CASE WHEN g%15=0 THEN 'video' ELSE 'image' END, printf('%d/%08x', a, i), size->>0, size->>1,
 				CASE WHEN g%15=0 THEN 5.0 ELSE 0 END, CASE WHEN g%15=0 THEN 'video/mp4' ELSE 'image/png' END,
@@ -64,7 +64,6 @@ func seedLists(t *testing.T, path string) {
 					'loras', CASE WHEN g%4=0 THEN json_array(json_object('name', 'style-' || (g%40), 'strength', 0.8),
 						json_object('name', 'detail-' || (g%7), 'strength', 0.5)) ELSE json_array() END),
 				CASE WHEN i%4=3 AND g%5=0 THEN i END, CASE WHEN g%9<>0 THEN g+1 END, created,
-				CASE WHEN i%33=0 THEN ?2 - (i%20) * 86400000 END,
 				CASE WHEN i%3=0 THEN 'Study ' || g ELSE '' END, i%3=0, CASE WHEN i%17=0 THEN 'Keep for the series' ELSE '' END,
 				CASE WHEN i%10<2 THEN 'star' WHEN i%10=2 THEN 'hide' ELSE 'neutral' END,
 				i%101=0,

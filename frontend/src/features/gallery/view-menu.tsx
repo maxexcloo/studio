@@ -26,13 +26,12 @@ import {
   type Kind,
 } from "./state";
 
-const VIEWS: [string, string, "all" | "review" | "trash" | "uploads" | undefined][] = [
+const VIEWS: [string, string, "all" | "review" | "uploads" | undefined][] = [
   ["all", "All", "all"],
+  ["comparisons", "Comparisons", undefined],
   ["review", "Review", "review"],
   ["runs", "Runs", undefined],
-  ["comparisons", "Comparisons", undefined],
   ["uploads", "Uploads", "uploads"],
-  ["trash", "Trash", "trash"],
 ];
 const ready = <T,>(q: { isSuccess: boolean; data: T | undefined }) =>
   q.isSuccess ? q.data : undefined;
@@ -69,10 +68,7 @@ export function ViewMenu(props: { kind: Kind }) {
       return (
         ready(collections)?.find((x) => `collection:${x.id}` === c().view)?.name ?? "Collection"
       );
-    return (
-      saved()?.name ??
-      (c().view === "all" ? `All ${noun()}` : (VIEWS.find(([v]) => v === c().view)?.[1] ?? "All"))
-    );
+    return saved()?.name ?? VIEWS.find(([v]) => v === c().view)?.[1] ?? "All";
   };
   const collection = () => ready(collections)?.find((x) => `collection:${x.id}` === c().view);
   const autoName = () =>
@@ -88,7 +84,7 @@ export function ViewMenu(props: { kind: Kind }) {
     ...VIEWS.filter(([v]) => v !== "comparisons" || hasPlugin(me, "compare")).map(
       ([v, l, page], i) => ({
         divider: i === 0,
-        label: l === "All" ? `All ${noun()}` : l,
+        label: l,
         hint: page ? ready(pages)?.[page]?.toString() : undefined,
         checked: c().view === v && !c().saved,
         onSelect: () => {
@@ -131,15 +127,6 @@ export function ViewMenu(props: { kind: Kind }) {
     ...(saved()
       ? [
           {
-            label: "Update View",
-            onSelect: () =>
-              void saveView.mutate({
-                id: saved()!.id,
-                name: saved()!.name,
-                filters: viewFilters(props.kind, c()),
-              }),
-          },
-          {
             label: "Rename View…",
             onSelect: () =>
               askText({
@@ -153,6 +140,15 @@ export function ViewMenu(props: { kind: Kind }) {
                     name,
                     filters: saved()!.filters as never,
                   }),
+              }),
+          },
+          {
+            label: "Update View",
+            onSelect: () =>
+              void saveView.mutate({
+                id: saved()!.id,
+                name: saved()!.name,
+                filters: viewFilters(props.kind, c()),
               }),
           },
           {

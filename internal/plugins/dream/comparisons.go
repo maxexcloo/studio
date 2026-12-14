@@ -64,7 +64,7 @@ func names(stack []lora) []string {
 }
 
 // kept are the account's kept and liked images that can start new work, newest liked first:
-// generated here with a prompt, not hidden or trashed, not used by `source` within the last week
+// generated here with a prompt, not hidden or deleted, not used by `source` within the last week
 // (an animation, ever), and with references only where `referenced` allows them.
 func kept(ctx context.Context, tx *sql.Tx, account int64, source string, limit int, referenced bool) ([]base, error) {
 	since := time.Now().Add(-7 * 24 * time.Hour).UnixMilli()

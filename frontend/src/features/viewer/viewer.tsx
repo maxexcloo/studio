@@ -19,7 +19,7 @@ import { choices, filterOf, transient, type Kind } from "../gallery/state";
 import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
 import { sideShortcuts } from "./compare";
 import { closeViewer, scopeFilter, viewerPath, viewerScope } from "./link";
-import { stepAway, useLiveItem } from "./live";
+import { onDeleted, stepAway, useLiveItem } from "./live";
 import { extend, later, loaded, loadNear } from "./paging";
 import { usePosition } from "./position";
 import { ready } from "./rows";
@@ -117,9 +117,7 @@ export default function Viewer() {
 
   function show(start: StoreMedia, pages: StoreMedia[]) {
     // The list is taken once, so starring or hiding never reshuffles an open viewer.
-    items = pages.some((m) => m.id === start.id)
-      ? pages.filter((m) => !m.deletedAt || m.id === start.id)
-      : [start];
+    items = pages.some((m) => m.id === start.id) ? pages : [start];
     setList(items);
     const viewer = new PhotoSwipe(
       viewerOptions(items.map(slide), items.indexOf(start), () => (layout.panel ? PANEL : 0)),
@@ -199,10 +197,7 @@ export default function Viewer() {
     pswp?.updateSize(true);
     placeArrow(on);
   });
-  const trashed = createMemo(() => item()?.deletedAt !== undefined);
-  createEffect(trashed, (gone) => {
-    if (gone && pswp && choices(kind()).view !== "trash") stepAway(pswp, items.length);
-  });
+  onDeleted(item, () => pswp && stepAway(pswp, items.length));
   // Marked viewed after 800 ms on an item.
   createEffect(item, (m) => {
     if (!m || m.viewedAt) return;
@@ -245,7 +240,7 @@ export default function Viewer() {
     { keys: "k or  ", label: "Play or Pause", run: () => togglePlay(video()) },
     { keys: "c", label: "Media Alone", run: () => setUi(!ui()) },
     { keys: RATING_KEYS.details, label: "Details", run: showDetails },
-    { keys: "Delete", label: "Move to Trash", run: () => item() && actions.remove(item()!) },
+    { keys: "Delete", label: "Delete", run: () => item() && actions.remove(item()!) },
     ...zoom,
     {
       keys: "Escape",

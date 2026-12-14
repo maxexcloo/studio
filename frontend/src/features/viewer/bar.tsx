@@ -32,7 +32,7 @@ const NAMED = [
 ] as const;
 // The desktop bar's icon actions in its order, which phones fold into ⋯, then what ⋯ always holds.
 const PHONE_FOLD = ["upscale", "report", "share", "discover", "download"];
-const MORE = ["rename", "chat", "trash", "restore", "purge"];
+const MORE = ["rename", "chat", "delete"];
 
 /**
  * The viewer's one bar: the create menus (Animate, Edit, Recreate, Upscale), named where the bar has

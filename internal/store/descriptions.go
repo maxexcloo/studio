@@ -214,7 +214,7 @@ func (s *Store) RetryDescriptions(ctx context.Context) error {
 	return err
 }
 
-// VisibleIDs is the set of an account's items neither hidden nor in the trash.
+// VisibleIDs is the set of an account's items that are not hidden.
 func (s *Store) VisibleIDs(ctx context.Context, account int64) (map[int64]bool, error) {
 	rows, err := s.read.QueryContext(ctx, "SELECT id FROM media WHERE account_id = ? AND "+visibleMedia, account)
 	if err != nil {

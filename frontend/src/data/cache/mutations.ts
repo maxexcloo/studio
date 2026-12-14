@@ -16,7 +16,7 @@ import { mutationOptions } from "./options.ts";
 import { keys } from "./queries.ts";
 
 export type Verdict = "hide" | "neutral" | "star";
-type MediaFields = Pick<StoreMedia, "deletedAt" | "verdict">;
+type MediaFields = Pick<StoreMedia, "verdict">;
 type MediaChange = { id: number; previous?: Partial<MediaFields> };
 
 /** Applies new field values to a cached item and remembers the values they replaced. */
@@ -78,22 +78,6 @@ export const marksMutation = (client: QueryClient) =>
       upsertOwnMedia(client, { ...before, viewedAt: marks.viewed ? Date.now() : undefined });
       return { before };
     },
-  });
-
-export const trashMutation = (client: QueryClient) =>
-  mutationOptions({
-    mutationFn: (id: number) =>
-      api.request("DELETE /api/media/{id}", { params: { id: String(id) } }),
-    onError: rollBackMedia(client),
-    onMutate: (id) => changeMedia(client, id, { deletedAt: Date.now() }),
-  });
-
-export const restoreMutation = (client: QueryClient) =>
-  mutationOptions({
-    mutationFn: (id: number) =>
-      api.request("POST /api/media/{id}/restore", { params: { id: String(id) } }),
-    onError: rollBackMedia(client),
-    onMutate: (id) => changeMedia(client, id, { deletedAt: undefined }),
   });
 
 export const submitMutation = (client: QueryClient) =>

@@ -28,25 +28,8 @@ func (a API) getMedia(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	}
 }
 
-func (a API) trashMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if n, ok := plugin.PathID(w, r, "id", "media"); ok && lookup(w, a.Media.Trash(r.Context(), session.Account.ID, n)) {
-		w.WriteHeader(http.StatusNoContent)
-	}
-}
-
-func (a API) restoreMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := plugin.PathID(w, r, "id", "media")
-	if !ok {
-		return
-	}
-	item, err := a.Media.Restore(r.Context(), session.Account.ID, n)
-	if lookup(w, err) {
-		plugin.JSON(w, http.StatusOK, item)
-	}
-}
-
-func (a API) purgeMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if n, ok := plugin.PathID(w, r, "id", "media"); ok && lookup(w, a.Media.Purge(r.Context(), session.Account.ID, n, time.Now().UnixMilli())) {
+func (a API) deleteMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	if n, ok := plugin.PathID(w, r, "id", "media"); ok && lookup(w, a.Media.Delete(r.Context(), session.Account.ID, n)) {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

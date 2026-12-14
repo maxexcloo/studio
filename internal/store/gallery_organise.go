@@ -315,7 +315,6 @@ func (s *Store) ReportMedia(ctx context.Context, account, id int64, issue string
 type GalleryCounts struct {
 	All     int `json:"all"`
 	Review  int `json:"review"`
-	Trash   int `json:"trash"`
 	Uploads int `json:"uploads"`
 }
 
@@ -327,7 +326,6 @@ func (s *Store) CountPages(ctx context.Context, account int64, kind string) (Gal
 	for n, filter := range map[*int]GalleryFilter{
 		&out.All:     {Kind: kind},
 		&out.Review:  {Kind: kind, Review: "pending", Viewed: &unviewed},
-		&out.Trash:   {Kind: kind, Trash: true},
 		&out.Uploads: {Kind: kind, Origins: []string{"upload", "share"}},
 	} {
 		count, err := s.CountGallery(ctx, account, filter)

@@ -211,13 +211,6 @@ func TestGalleryUploadReviewAndExport(t *testing.T) {
 	if err != nil || len(z.File) != 2 || z.File[0].Name != "manifest.json" {
 		t.Fatalf("unexpected archive: %+v %v", z, err)
 	}
-	request(t, f, "POST", "/api/media/bulk", fmt.Sprintf(`{"ids":[%d],"action":"trash"}`, item.ID), nil, 200).Body.Close()
-	items = readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?trash=true", "", nil, 200))
-	if len(items.Items) != 1 || items.Items[0].DeletedAt == nil {
-		t.Fatal("bulk trash did not soft-delete the item")
-	}
-	request(t, f, "POST", "/api/media/bulk", fmt.Sprintf(`{"ids":[%d],"action":"restore"}`, item.ID), nil, 200).Body.Close()
-	request(t, f, "GET", itemPath+"/file", "", nil, 200).Body.Close()
 	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
 	recreated := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate",
 		fmt.Sprintf(`{"ids":[%d],"model":"fixture-image","prompt":"Recreate the fixture"}`, item.ID), nil, 202)).Jobs
@@ -226,11 +219,10 @@ func TestGalleryUploadReviewAndExport(t *testing.T) {
 		t.Fatalf("recreation did not return the persisted job: %+v", recreated)
 	}
 	request(t, f, "GET", fmt.Sprint("/api/jobs/", recreated[0].ID), "", nil, 200).Body.Close()
-	request(t, f, "POST", "/api/media/bulk", fmt.Sprintf(`{"ids":[%d],"action":"trash"}`, item.ID), nil, 200).Body.Close()
-	purged := readJSON[[]struct{ Error string }](t, request(t, f, "POST", "/api/media/bulk",
-		fmt.Sprintf(`{"ids":[%d],"action":"purge"}`, item.ID), nil, 200))
-	if len(purged) != 1 || purged[0].Error != "" {
-		t.Fatalf("bulk purge failed: %+v", purged)
+	deleted := readJSON[[]struct{ Error string }](t, request(t, f, "POST", "/api/media/bulk",
+		fmt.Sprintf(`{"ids":[%d],"action":"delete"}`, item.ID), nil, 200))
+	if len(deleted) != 1 || deleted[0].Error != "" {
+		t.Fatalf("bulk delete failed: %+v", deleted)
 	}
 	request(t, f, "GET", itemPath, "", nil, 404).Body.Close()
 }

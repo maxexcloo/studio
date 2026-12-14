@@ -81,7 +81,7 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 		t.Fatalf("view ignores duration: %+v", views)
 	}
 	request(t, f, "DELETE", "/api/gallery/views/"+mid.ID, "", nil, 204).Body.Close()
-	view := readJSON[store.View](t, request(t, f, "POST", "/api/gallery/views", `{"name":"Creek","filters":{"q":"Bottlebrush","trash":false}}`, nil, 201))
+	view := readJSON[store.View](t, request(t, f, "POST", "/api/gallery/views", `{"name":"Creek","filters":{"q":"Bottlebrush"}}`, nil, 201))
 	request(t, f, "PUT", "/api/gallery/views/"+view.ID, `{"name":"Streams","filters":{"kind":"video"}}`, nil, 200).Body.Close()
 	views := readJSON[[]store.View](t, request(t, f, "GET", "/api/gallery/views", "", nil, 200))
 	if len(views) != 1 || views[0].Name != "Streams" {

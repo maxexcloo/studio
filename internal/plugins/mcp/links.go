@@ -21,7 +21,7 @@ func (s *service) signature(token, id, kind, expires string) string {
 	return base64.RawURLEncoding.EncodeToString(h.Sum(nil))
 }
 
-// signed links a result for as long as its token lasts: deleting the token, or trashing the media,
+// signed links a result for as long as its token lasts: deleting the token or the media
 // revokes it.
 func (s *service) signed(p principal, id, kind string) string {
 	query := url.Values{"token": {p.tokenID}, "sig": {s.signature(p.tokenID, id, kind, "")}}
@@ -90,7 +90,7 @@ func (s *service) asset(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	m, err := s.Store.Media(ctx, account, itemID)
-	if err != nil || m.DeletedAt != nil {
+	if err != nil {
 		http.NotFound(w, r)
 		return
 	}

@@ -27,7 +27,7 @@ export function later(items: StoreMedia[], pages: StoreMedia[]) {
   const open = new Set(items.map((m) => m.id));
   for (let k = items.length - 1; k >= 0; k--) {
     const at = pages.findIndex((m) => m.id === items[k].id);
-    if (at >= 0) return pages.slice(at + 1).filter((m) => !m.deletedAt && !open.has(m.id));
+    if (at >= 0) return pages.slice(at + 1).filter((m) => !open.has(m.id));
   }
   return [];
 }

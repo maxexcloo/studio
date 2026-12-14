@@ -65,8 +65,6 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       addPreview(client, event.payload);
       break;
     case "media.created":
-    case "media.deleted":
-    case "media.restored":
       upsertMedia(client, event.payload);
       refreshSummaries(client);
       if (event.payload.setId) void client.invalidateQueries({ queryKey: keys.sets });
@@ -84,7 +82,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       upsertMedia(client, event.payload);
       refreshSummaries(client);
       break;
-    case "media.purged": {
+    case "media.deleted": {
       const setId = cachedMedia(client, event.payload.id)?.setId;
       purgeMedia(client, event.payload.id);
       refreshSummaries(client);

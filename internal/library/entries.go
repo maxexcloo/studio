@@ -237,7 +237,7 @@ func validate(ctx context.Context, db *store.Store, e *Entry) error {
 		}
 		for _, id := range refs.ReferenceIDs {
 			m, err := db.Media(ctx, e.Owner, id)
-			if errors.Is(err, sql.ErrNoRows) || (err == nil && (m.DeletedAt != nil || m.Kind != "image")) {
+			if errors.Is(err, sql.ErrNoRows) || (err == nil && m.Kind != "image") {
 				return errInvalid
 			}
 			if err != nil {

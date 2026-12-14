@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func TestImageWorkflowAndTrash(t *testing.T) {
+func TestImageWorkflowAndDelete(t *testing.T) {
 	t.Parallel()
 	firstPreviewFetched := make(chan struct{})
 	secondPreviewFetched := make(chan struct{})
@@ -133,18 +133,8 @@ func TestImageWorkflowAndTrash(t *testing.T) {
 			t.Fatal(rendition, response.Header)
 		}
 	}
-	request(t, f, "DELETE", path+"/purge", "", nil, 404).Body.Close()
 	request(t, f, "DELETE", path, "", nil, 204).Body.Close()
 	eventOf(t, tracker, "media.deleted")
-	trash := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?trash=true", "", nil, 200))
-	if len(trash.Items) != 1 || trash.Items[0].DeletedAt == nil {
-		t.Fatalf("unexpected Trash: %+v", trash)
-	}
-	request(t, f, "POST", path+"/restore", "", nil, 200).Body.Close()
-	eventOf(t, tracker, "media.restored")
-	request(t, f, "DELETE", path, "", nil, 204).Body.Close()
-	request(t, f, "DELETE", path+"/purge", "", nil, 204).Body.Close()
-	eventOf(t, tracker, "media.purged")
 	request(t, f, "GET", path+"/file", "", nil, 404).Body.Close()
 	request(t, f, "GET", fmt.Sprintf("/api/media/%d/file", latest.Items[0].ID), "", nil, 200).Body.Close()
 }

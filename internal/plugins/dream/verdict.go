@@ -103,7 +103,7 @@ func (v feedback) choose(ids []int64) (map[int64]choice, error) {
 			}
 		}
 	case "members":
-		// A result trashed since the card was drawn may still carry a choice; it is ignored.
+		// A result deleted since the card was drawn may still carry a choice; it is ignored.
 		for _, id := range ids {
 			verdict, ok := v.Members[id]
 			weight := map[string]float64{"keep": 1, "like": 2, "pass": pass}[verdict]
@@ -183,7 +183,7 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 		return out, err
 	}
 	// The verdict judges the results the card holds now, which are fewer than its members once
-	// one is trashed.
+	// one is deleted.
 	ids, err := resultIDs(ctx, tx, id, account)
 	if err != nil {
 		return out, err
@@ -437,7 +437,7 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 	})
 	if replyError(w, err) {
 		for _, job := range cancelled {
-			// A job already saving its results can't stop; they go to Trash once it finishes.
+			// A job already saving its results can't stop; they are deleted once it finishes.
 			if _, err := s.Queue.Cancel(s.Context, a.ID, job); err != nil && !errors.Is(err, queue.ErrFinishing) {
 				slog.Warn("Dream could not cancel a withdrawn card's job", "job", job, "error", err)
 			}
@@ -452,7 +452,7 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 	}
 }
 
-// discardWithdrawn moves the results of withdrawn cards' finished jobs to Trash, so work that
+// discardWithdrawn deletes the results of withdrawn cards' finished jobs, so work that
 // finished as its card was withdrawn isn't kept hidden for good.
 func (s *service) discardWithdrawn(ctx context.Context, account int64) {
 	var ids []int64
@@ -471,7 +471,7 @@ func (s *service) discardWithdrawn(ctx context.Context, account int64) {
 		return err
 	})
 	for _, id := range ids {
-		err = errors.Join(err, s.Media.Trash(ctx, account, id))
+		err = errors.Join(err, s.Media.Delete(ctx, account, id))
 	}
 	if err != nil {
 		slog.Warn("Dream could not discard a withdrawn card's results", "error", err)
@@ -739,11 +739,7 @@ func (s *service) deleteDiscards(w http.ResponseWriter, r *http.Request, a store
 		return
 	}
 	for _, id := range ids {
-		if err := s.Media.Trash(ctx, a.ID, id); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			replyError(w, err)
-			return
-		}
-		if err := s.Media.Purge(ctx, a.ID, id, time.Now().UnixMilli()); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		if err := s.Media.Delete(ctx, a.ID, id); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			replyError(w, err)
 			return
 		}

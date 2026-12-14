@@ -104,7 +104,7 @@ func (f *Files) StartClip(ctx context.Context, account int64, job store.Job) (in
 			continue
 		}
 		clip, err := f.db.Media(ctx, account, ref.ID)
-		if errors.Is(err, sql.ErrNoRows) || err == nil && (clip.Kind != "video" || clip.DeletedAt != nil) {
+		if errors.Is(err, sql.ErrNoRows) || err == nil && clip.Kind != "video" {
 			// The queue rejects a missing reference; a picture starts the video as it is.
 			return -1, store.Media{}, nil
 		}
@@ -160,7 +160,7 @@ func CheckFrame(item store.Media, seconds float64) error {
 	if seconds < 0 || seconds > 21600 || math.IsNaN(seconds) {
 		return ErrFramePosition
 	}
-	if item.Kind != "video" || item.DeletedAt != nil || item.Duration > 0 && seconds >= item.Duration {
+	if item.Kind != "video" || item.Duration > 0 && seconds >= item.Duration {
 		return ErrNoVideo
 	}
 	return nil

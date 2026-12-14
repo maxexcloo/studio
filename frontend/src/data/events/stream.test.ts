@@ -55,7 +55,7 @@ test("resumes from the last event ID after the server closes the stream", async 
   await flush();
   expect(calls[0]?.headers["Last-Event-ID"]).toBeUndefined();
   calls[0]?.write(
-    'id: one\nevent: media.purged\ndata: {"id":4}\n\nid: two\nevent: media.purged\ndata: {"id":5}\n\n',
+    'id: one\nevent: media.deleted\ndata: {"id":4}\n\nid: two\nevent: media.deleted\ndata: {"id":5}\n\n',
   );
   await flush();
   calls[0]?.end();

@@ -69,7 +69,7 @@ func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Accou
 		return
 	}
 	switch {
-	case item.DeletedAt != nil || item.Hidden || item.Kind != "image":
+	case item.Hidden || item.Kind != "image":
 		respond(w, sql.ErrNoRows)
 		return
 	case strings.TrimSpace(item.Prompt) != "":

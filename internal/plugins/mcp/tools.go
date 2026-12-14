@@ -85,7 +85,7 @@ func (s *service) handover(ctx context.Context, a store.Account, raw json.RawMes
 		results := []any{}
 		for _, id := range job.ResultIDs {
 			item, err := s.Store.Media(ctx, a.ID, id)
-			if errors.Is(err, sql.ErrNoRows) || err == nil && item.DeletedAt != nil {
+			if errors.Is(err, sql.ErrNoRows) {
 				continue
 			}
 			if err != nil {

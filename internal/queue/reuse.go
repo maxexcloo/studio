@@ -2,7 +2,6 @@ package queue
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -103,9 +102,6 @@ func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r Re
 		item, err := q.db.Media(ctx, a.ID, id)
 		if err != nil {
 			return nil, nil, err
-		}
-		if item.DeletedAt != nil {
-			return nil, nil, sql.ErrNoRows
 		}
 		job, err := ReuseJob(item, r)
 		if errors.Is(err, ErrInvalidJob) {

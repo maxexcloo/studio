@@ -14,7 +14,7 @@ type DateRange = "" | "today" | "week" | "month" | "year";
 export type Length = "any" | "short" | "medium" | "long";
 
 export type Choices = Record<Facet, string[]> & {
-  /** all, review, runs, comparisons, uploads, trash, or collection:<id>. */
+  /** all, comparisons, review, runs, uploads, or collection:<id>. */
   view: string;
   q: string;
   sort: Sort;
@@ -176,7 +176,6 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     seed: c.sort === "shuffle" ? c.seed : undefined,
     q: c.q.trim() || undefined,
     collection,
-    trash: c.view === "trash" ? "1" : undefined,
     review: c.view === "review" ? "pending" : undefined,
     origin: t.thread
       ? t.thread.origin

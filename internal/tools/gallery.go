@@ -42,7 +42,6 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "collection":{"type":"string","description":"Only one collection."},
 "from":{"type":"string","description":"Made on or after YYYY-MM-DD."},
 "until":{"type":"string","description":"Made before YYYY-MM-DD."},
-"trash":{"type":"boolean","description":"Search the trash instead."},
 "sort":{"enum":["newest","oldest","starred","shuffle"],"description":"Order; defaults to newest. shuffle takes a seed."},
 "seed":{"type":"string","description":"shuffle: repeat the same order with the same seed."},
 "view":{"type":"string","description":"A saved gallery view's name; other filters add to it."},
@@ -60,7 +59,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 `+galleryIDs, `"action","ids"`),
 			Description: "Read gallery items with their links, an item's versions, or a link to download items as a ZIP."},
 		"gallery": {Title: "Manage Gallery", Mutates: true, Call: s.gallery, InputSchema: plugin.Schema(`
-"action":{"enum":["star","hide","clear_mark","report","viewed","restore","details","review","save_frame","video_edit"],"description":"What to do to the items; details sets the title and notes."},
+"action":{"enum":["star","hide","clear_mark","report","viewed","details","review","save_frame","video_edit"],"description":"What to do to the items; details sets the title and notes."},
 `+galleryIDs+`,
 "title":{"type":"string","description":"details: the new title."},
 "notes":{"type":"string","description":"details: the new notes."},
@@ -68,12 +67,12 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "review":{"enum":["pending","reviewed"],"description":"review: the new review state."},
 "at":{"type":"number","description":"save_frame: seconds into the video."},
 "edit":{"enum":["reverse","loop","smooth","slow"],"description":"video_edit: the edit to make."}`, `"action","ids"`),
-			Description: "Act on gallery items: star or hide (hiding removes any star), clear the mark, report an issue, mark viewed, restore from the trash, set the title and notes, set review state, save a video frame or edit a video."},
+			Description: "Act on gallery items: star or hide (hiding removes any star), clear the mark, report an issue, mark viewed, set the title and notes, set review state, save a video frame or edit a video."},
 		"review": {Title: "Review Images", ReturnsImages: true, Call: s.review, InputSchema: plugin.Schema(
 			`"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":9,"description":"Gallery image IDs to look at."}`, `"ids"`),
 			Description: "Look at up to nine gallery images with their prompts and settings, to judge or compare them when the user asks."},
-		"trash": {Title: "Trash", Mutates: true, Destructive: true, MCPOnly: true, Call: s.trash, InputSchema: plugin.Schema(galleryIDs, `"ids"`),
-			Description: "Move gallery items to the trash, where they stay restorable for 30 days. Only when the user asks."},
+		"delete_media": {Title: "Delete Media", Mutates: true, Destructive: true, MCPOnly: true, Call: s.deleteMedia, InputSchema: plugin.Schema(galleryIDs, `"ids"`),
+			Description: "Delete gallery items and their files for good. Only when the user asks."},
 	}
 }
 
@@ -88,7 +87,6 @@ type searchArgs struct {
 	Collection string   `json:"collection"`
 	From       string   `json:"from"`
 	Until      string   `json:"until"`
-	Trash      bool     `json:"trash"`
 	Sort       string   `json:"sort"`
 	Seed       string   `json:"seed"`
 	LoRAs      []string `json:"loras"`
@@ -162,7 +160,6 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	if args.Viewed != nil {
 		filter.Viewed = args.Viewed
 	}
-	filter.Trash = filter.Trash || args.Trash
 	for value, target := range map[string]**int64{args.From: &filter.From, args.Until: &filter.Until} {
 		if value == "" {
 			continue
@@ -279,9 +276,6 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 	case "get":
 		return each(args.IDs, func(id int64) (any, error) {
 			item, err := s.Store.Media(ctx, a.ID, id)
-			if err == nil && item.DeletedAt != nil {
-				return map[string]any{"media": item, "trashed": true}, nil
-			}
 			return plugin.MediaLinks(item), err
 		})
 	}
@@ -377,9 +371,6 @@ func (s services) galleryAction(ctx context.Context, a store.Account, id int64, 
 			return nil, invalid("choose pending or reviewed")
 		}
 		return mark(store.MediaMarks{Review: &args.Review})
-	case "restore":
-		item, err := s.Media.Restore(ctx, a.ID, id)
-		return plugin.MediaLinks(item), err
 	case "details":
 		if err := store.CheckDetails(args.Title, args.Notes); err != nil {
 			return nil, invalid(err.Error())
@@ -395,7 +386,7 @@ func (s services) galleryAction(ctx context.Context, a store.Account, id int64, 
 			return nil, err
 		}
 		if args.Action == "video_edit" {
-			if item.Kind != "video" || item.DeletedAt != nil {
+			if item.Kind != "video" {
 				return nil, plugin.ToolError{Message: "Choose an available video"}
 			}
 			edited, err := s.Media.EditVideo(ctx, item, args.Edit)
@@ -413,7 +404,7 @@ func (s services) galleryAction(ctx context.Context, a store.Account, id int64, 
 	return nil, invalid("unknown gallery action")
 }
 
-func (s services) trash(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) deleteMedia(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		IDs []int64 `json:"ids"`
 	}
@@ -424,7 +415,7 @@ func (s services) trash(ctx context.Context, a store.Account, raw json.RawMessag
 		return nil, err
 	}
 	return each(args.IDs, func(id int64) (any, error) {
-		return map[string]any{"id": id, "trashed": true}, s.Media.Trash(ctx, a.ID, id)
+		return map[string]any{"id": id, "deleted": true}, s.Media.Delete(ctx, a.ID, id)
 	})
 }
 
@@ -474,7 +465,7 @@ func (s services) review(ctx context.Context, a store.Account, raw json.RawMessa
 		if err != nil {
 			return nil, err
 		}
-		if item.DeletedAt != nil || item.Kind != "image" {
+		if item.Kind != "image" {
 			return nil, plugin.ToolError{Message: fmt.Sprintf("Item %d isn't an available image", id)}
 		}
 		record := plugin.MediaLinks(item)

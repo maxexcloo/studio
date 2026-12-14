@@ -432,7 +432,7 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 		t.Fatalf("edit next steps: %+v", edits)
 	}
 	next(`,"mode":"animate"`, 400)
-	if _, err := f.db.TrashMedia(t.Context(), 1, item.ID); err != nil {
+	if _, err := f.db.DeleteMedia(t.Context(), 1, item.ID); err != nil {
 		t.Fatal(err)
 	}
 	next("", 404)

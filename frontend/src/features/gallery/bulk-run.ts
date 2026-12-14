@@ -16,7 +16,7 @@ export function useBulkRun(kind: () => Kind) {
     return () =>
       was.forEach((ids, action) => void bulk.mutate({ action: action as "neutral", ids }));
   };
-  const run = (action: "star" | "hide" | "trash") => {
+  const run = (action: "star" | "hide" | "delete") => {
     const list = media();
     const back = rate(list);
     void bulk.mutate({ action, ids: list }).then((results) => {
@@ -24,13 +24,8 @@ export function useBulkRun(kind: () => Kind) {
       setSelection(kind(), failed);
       if (action === "star") undoable(`${count(list.length, "Item")} Liked`, back);
       if (action === "hide") undoable(`${count(list.length, "Item")} Disliked`, back);
-      if (action === "trash")
-        undoable(
-          `Moved ${count(list.length, "Item")} to Trash`,
-          () => void bulk.mutate({ action: "restore", ids: list }),
-        );
       if (!failed.length && action !== "star") setSelecting(kind(), false);
     }, noop);
   };
-  return { media, run, remove: () => run("trash") };
+  return { media, run, remove: () => run("delete") };
 }

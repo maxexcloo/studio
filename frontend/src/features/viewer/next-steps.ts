@@ -40,10 +40,7 @@ export function useNextSteps(
       return {
         queryKey: key,
         enabled:
-          wanted().has(mode) &&
-          hasPlugin(me, "chat") &&
-          !m.deletedAt &&
-          (mode !== "motion" || m.kind === "image"),
+          wanted().has(mode) && hasPlugin(me, "chat") && (mode !== "motion" || m.kind === "image"),
         queryFn: async ({ signal }: { signal: AbortSignal }) => {
           const answer = await api.request("GET /api/plugins/chat/next-steps/{id}", {
             params: { id: String(m.id) },
