@@ -193,16 +193,20 @@ func cloudUsageOf(r *http.Request, cloud plugin.Contribution, a store.Account) *
 	return nil
 }
 
-// usageOwner is whose usage to read: the caller's, or for an administrator any account's.
+// usageOwner is whose usage to read: the caller's, or for an administrator any account's or, with no
+// owner named, every account's (0).
 func usageOwner(w http.ResponseWriter, r *http.Request, session auth.Session) (int64, bool) {
 	owner := session.Account.ID
+	if session.Account.Role == store.Administrator {
+		owner = 0
+	}
 	if raw := r.URL.Query().Get("owner"); raw != "" {
 		id, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil || id <= 0 {
 			plugin.Problem(w, 400, "Invalid usage owner")
 			return 0, false
 		}
-		if id != owner && session.Account.Role != store.Administrator {
+		if id != session.Account.ID && session.Account.Role != store.Administrator {
 			plugin.Problem(w, 403, "Administrator access required")
 			return 0, false
 		}

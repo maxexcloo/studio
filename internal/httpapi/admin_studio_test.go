@@ -221,3 +221,35 @@ func TestAdministratorSetsAccountTasteAndDream(t *testing.T) {
 		t.Fatal("Dream did not resume")
 	}
 }
+
+// An administrator's usage without an owner is every account's; anyone else's is only their own.
+func TestUsageStatisticsEveryoneForAdministrators(t *testing.T) {
+	t.Parallel()
+	f := studio(t, t.TempDir(), "")
+	other, err := f.db.Account(t.Context(), "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UnixMilli()
+	exec(t, f, `INSERT INTO jobs(account_id,kind,provider,model,request,status,created_at,updated_at) VALUES
+		(1,'image','radiance','mine','{}','done',?1,?1),(?2,'image','radiance','theirs','{}','done',?1,?1)`, now, other.ID)
+	models := func(path string) []string {
+		var out []string
+		for _, row := range readJSON[[]store.UsageRecord](t, request(t, f, "GET", path, "", nil, 200)) {
+			out = append(out, row.Model)
+		}
+		slices.Sort(out)
+		return out
+	}
+	if got := models("/api/usage-statistics"); !slices.Equal(got, []string{"mine", "theirs"}) {
+		t.Fatalf("an administrator's Everyone left accounts out: %v", got)
+	}
+	if got := models(fmt.Sprintf("/api/usage-statistics?owner=%d", other.ID)); !slices.Equal(got, []string{"theirs"}) {
+		t.Fatalf("one account's usage included another's: %v", got)
+	}
+	exec(t, f, "UPDATE accounts SET role='user' WHERE id=1")
+	if got := models("/api/usage-statistics"); !slices.Equal(got, []string{"mine"}) {
+		t.Fatalf("an ordinary account read others' usage: %v", got)
+	}
+	request(t, f, "GET", fmt.Sprintf("/api/usage-statistics?owner=%d", other.ID), "", nil, 403).Body.Close()
+}

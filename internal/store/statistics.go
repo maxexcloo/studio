@@ -29,6 +29,7 @@ type JobTiming struct {
 	Request      json.RawMessage
 }
 
+// Usage reads an account's runs, or every account's when account is 0.
 func (s *Store) Usage(ctx context.Context, account int64, days int) ([]UsageRecord, error) {
 	start := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 1-days).UnixMilli()
 	rows, err := s.read.QueryContext(ctx, `SELECT date(created_at/1000,'unixepoch'),model,kind,provider,
@@ -36,8 +37,8 @@ func (s *Store) Usage(ctx context.Context, account int64, days int) ([]UsageReco
 	  sum(CASE WHEN status='done' AND updated_at>started_at THEN updated_at-started_at ELSE 0 END),
 	  sum((SELECT count(*) FROM media WHERE job_id = jobs.id AND verdict='star')),
 	  sum((SELECT count(*) FROM media WHERE job_id = jobs.id AND verdict<>'neutral'))
-	  FROM jobs WHERE account_id=? AND created_at>=?
-	  GROUP BY 1,2,3,4 ORDER BY 1 DESC,3,4,2 LIMIT 5000`, account, start)
+	  FROM jobs WHERE (?=0 OR account_id=?) AND created_at>=?
+	  GROUP BY 1,2,3,4 ORDER BY 1 DESC,3,4,2 LIMIT 5000`, account, account, start)
 	if err != nil {
 		return nil, err
 	}
