@@ -1,10 +1,14 @@
 name: Studio
 
-# Pull requests get quick checks. Each push to main runs the full suite and, once it passes, releases.
+# Pull requests get quick checks. Each push to main runs the full suite. Main releases only on the
+# schedule (every 3 hours, 08:00-23:00 in Sydney during daylight saving, an hour earlier otherwise) or by hand.
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: 0 0,3,6,9,12,21 * * *
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -22,8 +26,33 @@ env:
   KUBELAB_REPOSITORY: maxexcloo/kubelab
 
 jobs:
+  # A scheduled run stops here when main is already released; a manual one still verifies but then releases only a new commit.
+  due:
+    name: Due
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      new: ${{ steps.compare.outputs.new }}
+      run: ${{ steps.compare.outputs.run }}
+    steps:
+      - id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          released="$(gh release view --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish 2> /dev/null || true)"
+          new=true
+          [[ "$released" != "$GITHUB_SHA" ]] || new=false
+          run=true
+          [[ "$GITHUB_EVENT_NAME" != schedule || "$new" == true ]] || run=false
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   check:
     name: Check
+    needs: due
+    if: needs.due.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -49,7 +78,8 @@ jobs:
   # The race detector makes the Go tests about ten times slower, so only main runs them with it, beside Check.
   race:
     name: Race
-    if: github.event_name != 'pull_request'
+    needs: due
+    if: github.event_name != 'pull_request' && needs.due.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -70,7 +100,8 @@ jobs:
 
   image:
     name: Image
-    if: github.event_name != 'pull_request'
+    needs: due
+    if: github.event_name != 'pull_request' && needs.due.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -197,6 +228,8 @@ jobs:
   # Functional browser specs against Studio and the fake Radiance, one job per project.
   browser:
     name: Browser (${{ matrix.project }})
+    needs: due
+    if: needs.due.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -237,8 +270,8 @@ jobs:
 
   verified:
     name: Verified
-    needs: [browser, check, image, race]
-    if: ${{ !cancelled() }}
+    needs: [browser, check, due, image, race]
+    if: ${{ !cancelled() && needs.due.outputs.run == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -250,7 +283,8 @@ jobs:
 
   release:
     name: Release
-    needs: [image, verified]
+    needs: [due, image, verified]
+    if: github.event_name != 'push' && needs.due.outputs.new == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
