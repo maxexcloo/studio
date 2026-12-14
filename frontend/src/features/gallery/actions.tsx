@@ -13,7 +13,8 @@ import {
   WandSparkles,
 } from "lucide";
 // Item actions in one order with one label everywhere: tile context menus, the viewer and the
-// selection bar all build their menus here. Unavailable actions show greyed rather than hidden.
+// selection bar all build their menus here, A–Z within each group. Unavailable actions show
+// greyed rather than hidden.
 
 import type { StoreMedia } from "../../api/types.gen";
 import { RATING_KEYS } from "../../lib/shortcuts";
@@ -90,14 +91,6 @@ export function useItemActions(options: Options = {}) {
         items: menus.upscale(m),
       },
       {
-        id: "like",
-        group: "rate",
-        label: m.verdict === "star" ? "Unlike" : "Like",
-        icon: icon(LIKE),
-        hint: RATING_KEYS.like.toUpperCase(),
-        onSelect: () => star(m),
-      },
-      {
         id: "dislike",
         group: "rate",
         label: m.verdict === "hide" ? "Undo Dislike" : "Dislike",
@@ -106,18 +99,19 @@ export function useItemActions(options: Options = {}) {
         onSelect: () => hide(m),
       },
       {
+        id: "like",
+        group: "rate",
+        label: m.verdict === "star" ? "Unlike" : "Like",
+        icon: icon(LIKE),
+        hint: RATING_KEYS.like.toUpperCase(),
+        onSelect: () => star(m),
+      },
+      {
         id: "report",
         group: "rate",
         label: "Report…",
         icon: icon(Flag),
         onSelect: () => openReport(m),
-      },
-      {
-        id: "share",
-        group: "share",
-        label: "Share",
-        icon: icon(Share),
-        items: menus.share(m),
       },
       {
         id: "discover",
@@ -134,11 +128,11 @@ export function useItemActions(options: Options = {}) {
         onSelect: () => download(m),
       },
       {
-        id: "rename",
-        group: "record",
-        label: "Title & Notes…",
-        icon: icon(PenLine),
-        onSelect: () => openRename(m),
+        id: "share",
+        group: "share",
+        label: "Share",
+        icon: icon(Share),
+        items: menus.share(m),
       },
       {
         id: "chat",
@@ -149,6 +143,13 @@ export function useItemActions(options: Options = {}) {
           chatAbout(m);
           navigate("/chat");
         },
+      },
+      {
+        id: "rename",
+        group: "record",
+        label: "Title & Notes…",
+        icon: icon(PenLine),
+        onSelect: () => openRename(m),
       },
       {
         id: "delete",

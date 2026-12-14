@@ -22,8 +22,6 @@ const ACTION_MARKS: Record<string, typeof Check> = {
 /** The widest, in device pixels, a tile shows the 512 px thumbnail before it is soft. */
 const THUMB_REACH = 640;
 const RETRIES = 3;
-/** The kind mark's circle in the top-left corner. */
-const MARK = "grid size-6 place-items-center rounded-full bg-scrim";
 /** Tiles narrower than this show only the time, not the day. */
 const DAY_MIN_WIDTH = 240;
 /** With a pointer that hovers, a tile's buttons show on hover or focus, so they mount the first time either happens. */
@@ -37,7 +35,7 @@ export const place = (box: Box) => ({
   height: `${box.height}px`,
 });
 
-/** A result: thumbnail on its ThumbHash, its time top right, a caption (pinned, or on hover with a mouse), its kind top left and its verdict bottom right. */
+/** A result: thumbnail on its ThumbHash, its time then its origin top right, and a caption (pinned, or on hover with a mouse) in its verdict's row. */
 export function Tile(props: {
   item: StoreMedia;
   box: Box;
@@ -132,7 +130,7 @@ export function Tile(props: {
       </Show>
       <div
         class={[
-          "pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-linear-to-t from-black/50 to-transparent p-(--tile-inset) pt-4 pr-18 pointer-coarse:pr-22 text-xs text-white transition-opacity duration-(--duration-fast)",
+          "pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/50 to-transparent pt-6 pr-17 pb-0.5 pl-(--tile-inset) pointer-coarse:pr-19 pointer-coarse:pb-0 text-xs leading-4 text-white transition-opacity duration-(--duration-fast)",
           // Unpinned, the caption shows only on hover or focus.
           {
             "opacity-0 group-focus-visible:opacity-100 [@media(hover:hover)]:group-hover:opacity-100":
@@ -140,9 +138,15 @@ export function Tile(props: {
           },
         ]}
       >
-        <span class="truncate font-medium">
-          {[props.item.title, props.detail].filter(Boolean).join(" · ")}
-        </span>
+        {/* Title and detail share the thumbs' row. */}
+        <div class="flex h-9 flex-col justify-center pointer-coarse:h-11">
+          <Show when={props.item.title}>
+            <span class="truncate font-medium">{props.item.title}</span>
+          </Show>
+          <Show when={props.detail}>
+            <span class="truncate opacity-80">{props.detail}</span>
+          </Show>
+        </div>
       </div>
       <Show when={(near() || props.item.verdict) && !props.selecting && !props.upscale}>
         <TileThumbs item={props.item} onStar={props.onStar} onHide={props.onHide} />
@@ -150,7 +154,7 @@ export function Tile(props: {
       <time
         datetime={new Date(props.item.createdAt).toISOString()}
         class={[
-          "absolute top-(--tile-inset) right-(--tile-inset) max-w-3/4 truncate rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 font-medium text-white tabular-nums transition-opacity duration-(--duration-fast)",
+          "absolute top-(--tile-inset) right-(--tile-inset) flex max-w-3/4 items-center gap-1 rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 font-medium text-white tabular-nums transition-opacity duration-(--duration-fast)",
           // With a mouse, ⋯ takes its place on hover.
           {
             "[@media(hover:hover)]:group-focus-within:opacity-0 [@media(hover:hover)]:group-hover:opacity-0":
@@ -158,21 +162,15 @@ export function Tile(props: {
           },
         ]}
       >
-        {props.item.kind === "video" ? `${duration(props.item.duration)} · ` : ""}
-        {timeLabel(props.item.createdAt)}
-        {props.byDay || props.box.width < DAY_MIN_WIDTH
-          ? ""
-          : `, ${dayLabel(props.item.createdAt)}`}
+        <span class="truncate">
+          {props.item.kind === "video" ? `${duration(props.item.duration)} · ` : ""}
+          {timeLabel(props.item.createdAt)}
+          {props.byDay || props.box.width < DAY_MIN_WIDTH
+            ? ""
+            : `, ${dayLabel(props.item.createdAt)}`}
+        </span>
+        <Show when={mark()}>{(m) => <Icon of={m()} class="size-3.5 shrink-0" />}</Show>
       </time>
-      <div class="absolute top-(--tile-inset) left-(--tile-inset) flex gap-1 text-white [&_svg]:size-3.5">
-        <Show when={!props.selecting && mark()}>
-          {(m) => (
-            <span class={MARK}>
-              <Icon of={m()} />
-            </span>
-          )}
-        </Show>
-      </div>
       <Show when={hovers && near() && !props.selecting && !props.upscale}>
         <TileActions />
       </Show>

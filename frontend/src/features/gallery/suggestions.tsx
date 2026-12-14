@@ -105,7 +105,7 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
       ? [{ label: status, disabled: true }]
       : steps.map((s) => ({ label: s.label, onSelect: () => pick(mode, m, s.request) }));
     return {
-      options: options.map((o, i) => (i ? o : { ...o, section: "Suggestions" })),
+      options,
       refresh: [
         {
           label: "Refresh",

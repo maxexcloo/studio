@@ -13,6 +13,7 @@ import { Icon } from "../../ui/icon";
 import { useItemActions } from "./actions";
 import { useGridInput } from "./grid-input";
 import { BAND, HEADING, layout, TARGET, type Box, type Cell, type Layout } from "./layout";
+import { group } from "./menu-parts";
 import { registerReveal } from "./reveal";
 import { useSelectionMenu } from "./selection-menu";
 import { selecting, selection } from "./selection-state";
@@ -224,7 +225,7 @@ export function Grid(props: GridProps) {
                   icon: icon(SquareCheck),
                   onSelect: () => input.select(target()!),
                 },
-                ...actions.all(target()!),
+                ...group(actions.all(target()!)),
               ]
             : []
       }

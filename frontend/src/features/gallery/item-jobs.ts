@@ -160,8 +160,8 @@ export function useItemJobs(options: Options) {
       .then((r) => r.jobs?.[0] && options.onJob?.(r.jobs[0]), noop);
   const motion = (m: StoreMedia, text: string) =>
     writing() ? animateWith(m, { instruction: text, theme: "custom" }) : local(m, text);
-  /** The motion prompt the assistant would write, to review before animating. */
-  const motionPrompt = (m: StoreMedia) =>
+  /** The motion prompt the assistant would write from a theme or instruction, to review before animating. */
+  const motionPrompt = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) =>
     prompts
       .mutate({
         generationModel: choices.videoModel()!,
@@ -169,6 +169,7 @@ export function useItemJobs(options: Options) {
         model: writer(),
         modifiers: choices.modifiers(),
         seconds: choices.length() || undefined,
+        ...extra,
       })
       .then((r) => r.prompts?.[0], noop);
   const upscale = (m: StoreMedia, size: Size = { scale: 2 }) =>

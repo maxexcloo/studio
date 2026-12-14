@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import { Errored, For, Loading, Show } from "solid-js";
 
 import { tapToTop } from "../../lib/taps";
+import { desktop } from "../../lib/viewport";
 import { useDreamCount } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -84,12 +85,16 @@ function Wordmark() {
     page() === "images" && location.pathname === "/images"
       ? scrollToTop("images")
       : navigate("/images");
-  const button = (props: object) => (
+  // The wordmark's own menu needs no heading.
+  const items = () => browse().map((item) => ({ ...item, section: undefined }));
+  const button = (props: object, menu = false) => (
     <Button
       {...props}
       variant="ghost"
       aria-label="Studio"
-      class="-ml-2 justify-self-start px-2 text-foreground pointer-coarse:min-w-11 md:h-10"
+      // A phone has no room beside the tabs for the caret.
+      menu={menu && desktop()}
+      class="-ml-2 gap-1 justify-self-start px-2 text-foreground pointer-coarse:min-w-11 md:h-10"
     >
       {/* Below 375 px the tabs leave no room for the wordmark, so the S from the icon stands in. */}
       <Mark class="h-5 min-[375px]:hidden" />
@@ -100,7 +105,12 @@ function Wordmark() {
   );
   return (
     <Show when={browse().length} fallback={button({ onClick: home })}>
-      <Menu label="Browse" placement="bottom-start" trigger={button} items={browse()} />
+      <Menu
+        label="Browse"
+        placement="bottom-start"
+        trigger={(p) => button(p, true)}
+        items={items()}
+      />
     </Show>
   );
 }

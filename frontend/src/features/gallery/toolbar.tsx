@@ -14,21 +14,23 @@ import { activeCount, choices, choose, RUN_SORTS, TILES, type Kind, type Sort } 
 import { ViewMenu } from "./view-menu";
 
 const FilterBody = lazy(() => import("./filter-body").then((m) => ({ default: m.FilterBody })));
-// Time first, then Liked First and Shuffle; each pair keeps its direction order.
+// Time first, then Liked First and Shuffle together; the time pair keeps its direction order.
 const SORTS: SortChoice<Sort>[][] = [
   [
     { value: "newest", label: "Newest" },
     { value: "oldest", label: "Oldest" },
   ],
-  [{ value: "starred", label: "Liked First" }],
-  [{ value: "shuffle", label: "Shuffle" }],
+  [
+    { value: "starred", label: "Liked First" },
+    { value: "shuffle", label: "Shuffle" },
+  ],
 ];
 const RUN_GROUPS: (keyof typeof RUN_SORTS)[][] = [
   ["most", "fewest"],
   ["name", "nameReverse"],
   ["newest", "oldest"],
 ];
-/** The View menu and search, Zoom centred, then Sort, Filters, Select and Import; search expands over the row on phones. */
+/** The View menu and search, then Zoom, Sort, Filters, Select and Import; search expands over the row on phones. */
 export function Toolbar(props: {
   kind: Kind;
   count?: number;
@@ -103,9 +105,9 @@ export function Toolbar(props: {
           </>
         }
       >
-        <div class="flex min-w-0 items-center gap-1 md:flex-1 md:basis-0 md:gap-2">
+        <div class="flex min-w-0 items-center gap-1 md:flex-1 md:gap-3">
           <ViewMenu kind={props.kind} />
-          <div class="hidden min-w-0 md:flex md:w-64">{field(false)}</div>
+          <div class="hidden min-w-0 flex-1 md:flex md:max-w-72">{field(false)}</div>
           <Button
             class="md:hidden"
             disabled={empty()}
@@ -116,37 +118,37 @@ export function Toolbar(props: {
             <Icon of={Search} />
           </Button>
         </div>
-        <Show when={desktop()}>
-          <div class="flex shrink-0 items-center gap-1">
-            <Button
-              variant="ghost"
-              label="Zoom Out"
-              disabled={zoom() === 0}
-              onClick={() => choose(props.kind, { tile: TILES[zoom() - 1] })}
-            >
-              <Icon of={Minus} />
-            </Button>
-            <Slider
-              label="Zoom"
-              hideLabel
-              class="w-20"
-              min={0}
-              max={TILES.length - 1}
-              value={zoom()}
-              onChange={(i) => choose(props.kind, { tile: TILES[i] })}
-              format={(i) => TILES[i]}
-            />
-            <Button
-              variant="ghost"
-              label="Zoom In"
-              disabled={zoom() === TILES.length - 1}
-              onClick={() => choose(props.kind, { tile: TILES[zoom() + 1] })}
-            >
-              <Icon of={Plus} />
-            </Button>
-          </div>
-        </Show>
-        <div class="ml-auto flex items-center gap-0.5 md:flex-1 md:basis-0 md:justify-end md:gap-1">
+        <div class="ml-auto flex items-center gap-0.5 md:gap-1">
+          <Show when={desktop()}>
+            <div class="mr-2 flex shrink-0 items-center gap-1">
+              <Button
+                variant="ghost"
+                label="Zoom Out"
+                disabled={zoom() === 0}
+                onClick={() => choose(props.kind, { tile: TILES[zoom() - 1] })}
+              >
+                <Icon of={Minus} />
+              </Button>
+              <Slider
+                label="Zoom"
+                hideLabel
+                class="w-20"
+                min={0}
+                max={TILES.length - 1}
+                value={zoom()}
+                onChange={(i) => choose(props.kind, { tile: TILES[i] })}
+                format={(i) => TILES[i]}
+              />
+              <Button
+                variant="ghost"
+                label="Zoom In"
+                disabled={zoom() === TILES.length - 1}
+                onClick={() => choose(props.kind, { tile: TILES[zoom() + 1] })}
+              >
+                <Icon of={Plus} />
+              </Button>
+            </div>
+          </Show>
           <Show
             when={grouped()}
             fallback={

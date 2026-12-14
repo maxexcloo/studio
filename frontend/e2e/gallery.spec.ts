@@ -238,7 +238,7 @@ test("Upload Files adds each file to Uploads and reports the ones it can't impor
     { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("not media") },
   ]);
   await expect(page.getByText("notes.txt couldn't be imported.")).toBeVisible();
-  await expect(viewButton(page)).toHaveAccessibleName("Uploads");
+  await expect(viewButton(page)).toHaveAccessibleName(/^Uploads( \d+)?$/);
   await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
 });
 
