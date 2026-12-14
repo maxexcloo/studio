@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"slices"
 	"strconv"
 	"time"
 
@@ -30,12 +31,14 @@ type serviceDiagnostic struct {
 	Models int    `json:"models"`
 	// Resident counts the models Radiance has loaded; Failed those that could not load; Loading
 	// those it is loading now.
-	Resident int         `json:"resident"`
-	Failed   int         `json:"failed"`
-	Loading  int         `json:"loading"`
-	Queued   int         `json:"queued"`
-	Running  int         `json:"running"`
-	Usage    *cloudUsage `json:"usage,omitempty"`
+	Resident int `json:"resident"`
+	Failed   int `json:"failed"`
+	Loading  int `json:"loading"`
+	Queued   int `json:"queued"`
+	Running  int `json:"running"`
+	// Paused is an administrator's pause on the service: Studio sends it nothing new.
+	Paused bool        `json:"paused,omitempty"`
+	Usage  *cloudUsage `json:"usage,omitempty"`
 }
 
 // servicesStatus fills the Status button: what Radiance serves by kind, the account's work on each
@@ -82,6 +85,13 @@ func (a API) servicesStatus(w http.ResponseWriter, r *http.Request, session auth
 			rows[row].Queued += l.Queued
 			rows[row].Running += l.Running
 		}
+	}
+	holds, err := a.DB.ServiceHolds(ctx)
+	if !lookup(w, err) {
+		return
+	}
+	for i := range rows {
+		rows[i].Paused = slices.Contains(holds, serviceKinds[rows[i].ID])
 	}
 	if cloud, ok := a.Plugins["cloud"]; ok && session.Account.Access.Features["cloudModels"] {
 		rows[3].State = "configured"

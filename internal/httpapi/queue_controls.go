@@ -172,6 +172,49 @@ func (a API) holdQueue(w http.ResponseWriter, r *http.Request, session auth.Sess
 	}
 }
 
+// serviceKinds are the kinds of job each Radiance service that an administrator pauses and stops runs.
+var serviceKinds = map[string]string{"images": "image", "videos": "video"}
+
+// serviceKind is the kind of job the named Radiance service runs, for an administrator.
+func serviceKind(w http.ResponseWriter, r *http.Request, session auth.Session) (string, bool) {
+	if session.Account.Role != store.Administrator {
+		adminResult(w, store.ErrForbidden)
+		return "", false
+	}
+	kind, ok := serviceKinds[r.PathValue("service")]
+	if !ok {
+		plugin.Problem(w, http.StatusNotFound, "Choose the images or videos service")
+	}
+	return kind, ok
+}
+
+func (a API) pauseService(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	a.holdService(w, r, session, true)
+}
+
+func (a API) resumeService(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	a.holdService(w, r, session, false)
+}
+
+func (a API) holdService(w http.ResponseWriter, r *http.Request, session auth.Session, paused bool) {
+	kind, ok := serviceKind(w, r, session)
+	if ok && lookup(w, a.Queue.PauseService(r.Context(), kind, paused)) {
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// stopService stops the work running on a Radiance service and returns what it stopped.
+func (a API) stopService(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	kind, ok := serviceKind(w, r, session)
+	if !ok {
+		return
+	}
+	jobs, err := a.Queue.StopService(r.Context(), kind)
+	if lookup(w, err) {
+		plugin.JSON(w, 200, jobs)
+	}
+}
+
 // adminJobs lists every account's open jobs for an administrator, or stops, retries or clears
 // the chosen ones and lists what is left.
 func (a API) adminJobs(w http.ResponseWriter, r *http.Request, session auth.Session) {

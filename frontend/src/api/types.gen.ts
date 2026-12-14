@@ -1396,6 +1396,30 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "POST /api/admin/services/{service}/pause": {
+    params: { "service": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
+  "POST /api/admin/services/{service}/resume": {
+    params: { "service": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
+  "POST /api/admin/services/{service}/stop": {
+    params: { "service": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<StoreJob> | null;
+    transport: "json";
+  };
   "POST /api/auth/logout": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2680,7 +2704,7 @@ export type HttpapiJobSelectionInput = { "ids": Array<number> | null; };
 
 export type HttpapiMediaSelectionInput = { "ids": Array<number> | null; };
 
-export type HttpapiServiceDiagnostic = { "failed": number; "id": string; "loading": number; "models": number; "queued": number; "resident": number; "running": number; "state": string; "usage"?: HttpapiCloudUsage; };
+export type HttpapiServiceDiagnostic = { "failed": number; "id": string; "loading": number; "models": number; "paused"?: boolean; "queued": number; "resident": number; "running": number; "state": string; "usage"?: HttpapiCloudUsage; };
 
 export type HttpapiSubmitProblem = { "field": string; "message": string; };
 

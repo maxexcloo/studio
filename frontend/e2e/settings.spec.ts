@@ -163,6 +163,8 @@ test("Workers shows its services, queue hold and a way to Radiance's models @sha
   await open(page, "/settings/workers");
   await expect(page.getByRole("switch", { name: "Hold Queue", exact: true })).not.toBeChecked();
   await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeVisible();
+  // Pausing a service would hold every other spec's work, so this only finds the control.
+  await expect(page.getByRole("button", { name: "Pause Images", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Library › Models", exact: true })).toBeVisible();
 });
 

@@ -7,6 +7,8 @@ import {
   useAdminJobs,
   useHoldQueue,
   useMaintenance,
+  useModelAction,
+  useServiceAction,
 } from "../../../queries/admin";
 import { useQueueState } from "../../../queries/jobs";
 import { modelName, useModels, useServices } from "../../../queries/models";
@@ -19,11 +21,29 @@ import { SwitchRow } from "../../../ui/switch";
 import { KINDS, running, ServiceState } from "../../queue/health";
 import { Preview, Row } from "../form";
 
-/** Workers: each Radiance service's health and load, and the queue-wide hold. */
+/** The kind of job each Radiance service that Studio pauses and stops runs, and of model each serves. */
+const JOB_KINDS: Record<string, string> = { images: "image", videos: "video" };
+const MODEL_KINDS: Record<string, string> = { ...JOB_KINDS, text: "chat" };
+
+/** Workers: each Radiance service's health and load with its controls, and the queue-wide hold. */
 export default function Workers() {
   const services = useServices();
   const queue = useQueueState();
   const hold = useHoldQueue();
+  const jobs = useAdminJobs();
+  const act = useServiceAction();
+  const models = useModels();
+  const model = useModelAction();
+  const runningOn = (kind: string) =>
+    jobs.data?.some((j) => j.status === "running" && j.provider === "radiance" && j.kind === kind);
+  const inUse = (service: string) =>
+    (models.data ?? []).filter(
+      (m) =>
+        m.capabilities.kind === MODEL_KINDS[service] &&
+        (m.state === "resident" || m.state === "loading"),
+    );
+  // On Radiance mx.61 and later, Unload also cancels a load in progress.
+  const unload = (name: string, action: "park" | "unload") => model.mutate({ name, action });
   return (
     <>
       <Group title="Queue">
@@ -54,14 +74,74 @@ export default function Workers() {
       >
         <For each={running(services.data ?? undefined)}>
           {(s) => (
-            <Row
-              label={KINDS[s.id] ?? s.id}
-              hint={`${s.running} running · ${s.queued} queued${s.failed ? ` · ${s.failed} failed` : ""} · ${s.resident} of ${s.models} models loaded`}
-            >
-              <span class="text-sm text-muted">
-                <ServiceState service={s} />
-              </span>
-            </Row>
+            <>
+              <Row
+                label={KINDS[s.id] ?? s.id}
+                hint={`${s.running} running · ${s.queued} queued${s.failed ? ` · ${s.failed} failed` : ""} · ${s.resident} of ${s.models} models loaded`}
+              >
+                <span class="text-sm text-muted">
+                  <ServiceState service={s} />
+                </span>
+                <Show when={JOB_KINDS[s.id]}>
+                  {(kind) => (
+                    <>
+                      <Show when={runningOn(kind())}>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          aria-label={`Stop ${KINDS[s.id]}`}
+                          onClick={() => act.mutate({ service: s.id, action: "stop" })}
+                        >
+                          Stop
+                        </Button>
+                      </Show>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        aria-label={`${s.paused ? "Resume" : "Pause"} ${KINDS[s.id]}`}
+                        onClick={() =>
+                          act.mutate({
+                            service: s.id,
+                            action: s.paused ? "resume" : "pause",
+                          })
+                        }
+                      >
+                        {s.paused ? "Resume" : "Pause"}
+                      </Button>
+                    </>
+                  )}
+                </Show>
+              </Row>
+              <For each={inUse(s.id)}>
+                {(m) => (
+                  <Row
+                    class="pl-4"
+                    label={modelName(models.data, m.id)}
+                    hint={m.state === "loading" ? "Loading" : "Loaded"}
+                  >
+                    <Show
+                      when={m.state === "resident"}
+                      fallback={
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => unload(m.id, "unload")}
+                        >
+                          Cancel Load
+                        </Button>
+                      }
+                    >
+                      <Button size="sm" variant="secondary" onClick={() => unload(m.id, "park")}>
+                        Park
+                      </Button>
+                      <Button size="sm" variant="secondary" onClick={() => unload(m.id, "unload")}>
+                        Unload
+                      </Button>
+                    </Show>
+                  </Row>
+                )}
+              </For>
+            </>
           )}
         </For>
       </Group>
