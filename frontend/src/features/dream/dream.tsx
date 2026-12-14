@@ -14,7 +14,7 @@ import { holdSwipes, scrollers } from "../shell/pages";
 import { pagePath } from "../viewer/link";
 import { DreamStatus } from "./allocation";
 import { Comparisons } from "./comparisons";
-import { KindSwitch, PauseToggle } from "./deck-head";
+import { KindSwitch, PauseToggle, PICKER } from "./deck-head";
 import { DreamDeck } from "./dream-deck";
 import { Past } from "./past";
 import { Projects } from "./projects";
@@ -79,7 +79,7 @@ function ViewPicker(props: {
             // oxlint-disable-next-line studio/no-raw-control
             <button
               {...p}
-              class="flex min-h-11 shrink-0 items-center gap-1.5 rounded-md text-base font-medium focus-visible:status-focused"
+              class={`flex min-h-11 items-center gap-1.5 rounded-md focus-visible:status-focused ${PICKER}`}
             >
               {current().label}
               <Icon of={ChevronDown} class="text-muted" />
@@ -121,7 +121,7 @@ export default function Dream() {
   });
   return (
     <div class="flex h-full flex-col">
-      <Page class="flex h-12 max-w-5xl shrink-0 items-center gap-2">
+      <Page class="flex h-12 shrink-0 items-center gap-2">
         <Loading fallback={<ViewPicker view={view()} show={show} options={[...DREAM_VIEWS]} />}>
           <ViewPicker view={view()} show={show} options={views()} />
         </Loading>

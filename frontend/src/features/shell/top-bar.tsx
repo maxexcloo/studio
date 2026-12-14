@@ -40,7 +40,7 @@ export function TopBar() {
       >
         {/* Below 340 px the tabs leave no room for the wordmark, so the S from the icon stands in. */}
         <Mark class="h-5 min-[340px]:hidden" />
-        <span class="hidden text-lg font-semibold tracking-[-0.055em] min-[340px]:inline md:text-[1.625rem]">
+        <span class="hidden text-lg font-semibold tracking-[-0.055em] min-[340px]:inline md:text-xl">
           Studio<span class="text-brand">.</span>
         </span>
       </Button>
@@ -75,7 +75,7 @@ export function TopBar() {
           </Tabs.List>
         </div>
       </Tabs>
-      <div class={`tabs__list-container flex justify-self-end p-(--nest-inset) ${INSET}`}>
+      <div class={`tabs__list-container flex gap-1 justify-self-end p-(--nest-inset) ${INSET}`}>
         <Queue class={CELL} />
         <AccountMenu class={CELL} />
       </div>

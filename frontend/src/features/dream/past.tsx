@@ -10,6 +10,7 @@ import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { useOpenViewer } from "../viewer/link";
 import { KindSwitch } from "./deck-head";
+import { Note } from "./note";
 import { prefs } from "./state";
 import { REASONS } from "./verdict";
 
@@ -33,7 +34,7 @@ export function Past() {
   const [confirming, setConfirming] = createSignal(false);
   const week = () => past.data.pages[0].week;
   return (
-    <div class="mx-auto flex w-full max-w-5xl flex-1 flex-col space-y-3 px-(--page-inset) pb-8">
+    <div class="flex w-full flex-1 flex-col space-y-3 px-(--page-inset) pb-8">
       <div class="space-y-0.5 py-1">
         <p class="text-sm tabular-nums">
           This week: Made {week().made} · Decided {week().decided} · Kept {week().kept}
@@ -60,7 +61,14 @@ export function Past() {
           Delete All Discards
         </Button>
       </div>
-      <Show when={results().length} fallback={<Empty>Nothing here this week.</Empty>}>
+      <Show
+        when={results().length}
+        fallback={
+          <Empty>
+            <Note title="Nothing This Week">Cards you judge this week show here.</Note>
+          </Empty>
+        }
+      >
         <div class="grid grid-cols-3 gap-1 md:grid-cols-6">
           <For each={results()}>
             {(r) => (

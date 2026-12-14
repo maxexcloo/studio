@@ -55,11 +55,11 @@ test("Dream's comparisons are judged as a deck, one comparison after another", a
   await pick("Cool").click();
   await expect(pick("Warm")).toHaveCount(0);
   await page.getByRole("button", { name: "Dislike", exact: true }).click();
-  await expect(page.getByText("No comparisons waiting.")).toBeVisible();
+  await expect(page.getByText("No Comparisons Waiting")).toBeVisible();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(pick("Bright")).toBeVisible();
   await page.getByRole("button", { name: "Accept", exact: true }).click();
-  await expect(page.getByText("No comparisons waiting.")).toBeVisible();
+  await expect(page.getByText("No Comparisons Waiting")).toBeVisible();
   await expect
     .poll(() => sent)
     .toEqual([

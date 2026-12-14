@@ -1,6 +1,7 @@
 import { Pause, Play } from "lucide";
 import { Show } from "solid-js";
 
+import { desktop } from "../../lib/viewport";
 import { reportError } from "../../queries/client";
 import { sendUndo, useDreamCount, useDreamState, usePause } from "../../queries/dream";
 import { Button } from "../../ui/button";
@@ -19,15 +20,18 @@ import {
 } from "./state";
 
 type Kind = "image" | "video";
+/** Dream's toolbar pickers (the phone view picker and Kind): plain text with a caret, one style. */
+export const PICKER = "shrink-0 text-base font-medium md:text-sm";
+
 export const KINDS = [
   { value: "image", label: "Images" },
   { value: "video", label: "Videos" },
 ] as const;
 
-/** Images or Videos, remembered, with the cards ready in each when the deck shows them. */
+/** Images or Videos, remembered, with the cards ready in each when the deck shows them and has some. */
 export function KindSwitch(props: { ready?: boolean }) {
   const count = useDreamCount();
-  const ready = (k: Kind) => (props.ready ? count.data[k].ready : undefined);
+  const ready = (k: Kind) => (props.ready && count.data[k].ready) || undefined;
   const current = () => KINDS.find((k) => k.value === prefs.kind)!;
   return (
     <Menu
@@ -40,12 +44,7 @@ export function KindSwitch(props: { ready?: boolean }) {
         onSelect: () => savePrefs({ kind: k.value }),
       }))}
       trigger={(p) => (
-        <Button
-          {...p}
-          variant="secondary"
-          menu
-          class="shrink-0 gap-1 px-2! text-base font-normal md:text-sm"
-        >
+        <Button {...p} variant="ghost" menu class={`gap-1 px-2! ${PICKER}`}>
           <span>{current().label}</span>
           <Show when={ready(prefs.kind) !== undefined}>
             <span aria-hidden="true" class="font-normal text-muted tabular-nums">
@@ -77,25 +76,25 @@ export function undoLast() {
   });
 }
 
-/** Pause or Resume Dream, in the header on the deck, unless an administrator set whether it runs. */
+/**
+ * Pause or Resume Dream, in the header on the deck, unless an administrator set whether it runs;
+ * an icon named for its action on phones, so the toolbar keeps one row.
+ */
 export function PauseToggle() {
   const state = useDreamState();
   const pause = usePause();
+  const action = () => (state.data.paused ? "Resume" : "Pause");
   return (
     <Show when={!state.data.locked?.includes("paused")}>
-      <Show
-        when={state.data.paused}
-        fallback={
-          <Button variant="ghost" label="Pause Dream" onClick={() => pause.mutate(true)}>
-            <Icon of={Pause} />
-          </Button>
-        }
+      <Button
+        variant="ghost"
+        class="gap-1"
+        label={desktop() ? undefined : `${action()} Dream`}
+        onClick={() => pause.mutate(!state.data.paused)}
       >
-        <Button variant="secondary" class="gap-1" onClick={() => pause.mutate(false)}>
-          <Icon of={Play} />
-          <span>Resume</span>
-        </Button>
-      </Show>
+        <Icon of={state.data.paused ? Play : Pause} />
+        <Show when={desktop()}>{action()}</Show>
+      </Button>
     </Show>
   );
 }

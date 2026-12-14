@@ -7,7 +7,8 @@ import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { ResetLimit } from "./allocation";
 import { KINDS } from "./deck-head";
-import { prefs, savePrefs } from "./state";
+import { Note } from "./note";
+import { prefs, savePrefs, setStatusOpen } from "./state";
 
 /** An empty deck says why, and offers the one thing that fills it. */
 export function DeckEmpty() {
@@ -20,8 +21,14 @@ export function DeckEmpty() {
   const quota = () => state.data[prefs.kind];
   const other = () => KINDS.find((k) => k.value !== prefs.kind)!;
   const otherReady = () => count.data[other().value].ready;
-  const own = () => KINDS.find((k) => k.value === prefs.kind)!.label.toLowerCase();
-  const caughtUp = () => (otherReady() ? `No more ${own()}.` : "You're all caught up.");
+  const label = () => KINDS.find((k) => k.value === prefs.kind)!.label;
+  const own = () => label().toLowerCase();
+  const caughtUp = () => (otherReady() ? `No More ${label()}` : "All Caught Up");
+  const progress = () => {
+    const { pending, failed } = kind();
+    if (failed) return pending ? `${pending} on the way, ${failed} failed.` : `${failed} failed.`;
+    return pending ? `${pending} on the way.` : "New cards arrive as Dream makes them.";
+  };
   const switchKind = (
     <Show when={otherReady()}>
       <Button variant="secondary" onClick={() => savePrefs({ kind: other().value })}>
@@ -41,7 +48,7 @@ export function DeckEmpty() {
             )
           }
         >
-          An administrator has turned Dream off, so nothing new is being made.
+          <Note title="Dream Is Off">An administrator has turned Dream off.</Note>
         </Empty>
       </Match>
       <Match when={state.data.paused}>
@@ -53,7 +60,7 @@ export function DeckEmpty() {
             </>
           }
         >
-          Dream is paused, so nothing new is being made.
+          <Note title="Dream Is Paused">Resume it to make new cards.</Note>
         </Empty>
       </Match>
       <Match when={quota().limit > 0 && quota().used >= quota().limit}>
@@ -67,16 +74,25 @@ export function DeckEmpty() {
             </>
           }
         >
-          Daily limit reached: {quota().used}/{quota().limit} {own()} today.
+          <Note title="Daily Limit Reached">
+            {quota().used} of {quota().limit} {own()} made today.
+          </Note>
         </Empty>
       </Match>
       <Match when>
-        <Empty action={switchKind}>
-          {caughtUp()}{" "}
-          {kind().pending
-            ? `${kind().pending} on the way.`
-            : "New cards arrive as Dream makes them."}
-          {kind().failed ? ` ${kind().failed} failed; see Dream Status.` : ""}
+        <Empty
+          action={
+            <>
+              <Show when={kind().failed}>
+                <Button variant="secondary" onClick={() => setStatusOpen(true)}>
+                  Dream Status
+                </Button>
+              </Show>
+              {switchKind}
+            </>
+          }
+        >
+          <Note title={caughtUp()}>{progress()}</Note>
         </Empty>
       </Match>
     </Switch>

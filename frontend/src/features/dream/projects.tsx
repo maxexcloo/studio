@@ -14,6 +14,7 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { SwitchRow } from "../../ui/switch";
 import { limitBadges } from "./limits";
+import { Note } from "./note";
 import { ProjectForm } from "./project-form";
 import { ProjectSheet } from "./project-sheet";
 
@@ -24,7 +25,7 @@ export function Projects() {
   const location = useLocation();
   const open = () => Number(location.pathname.split("/")[3]) || undefined;
   return (
-    <div class="mx-auto flex w-full max-w-5xl flex-1 flex-col space-y-3 px-(--page-inset) pb-8">
+    <div class="flex w-full flex-1 flex-col space-y-3 px-(--page-inset) pb-8">
       <div class="flex items-center gap-2 py-1">
         <p class="flex-1 text-sm text-muted">Dream takes turns between your enabled projects.</p>
         <Button size="sm" onClick={() => setEditing("new")}>
@@ -34,7 +35,11 @@ export function Projects() {
       </div>
       <Show
         when={projects.data.length}
-        fallback={<Empty>No projects yet. A project tells Dream what to explore.</Empty>}
+        fallback={
+          <Empty>
+            <Note title="No Projects Yet">A project tells Dream what to explore.</Note>
+          </Empty>
+        }
       >
         <div class="grid gap-3 md:grid-cols-2">
           <For each={projects.data}>
