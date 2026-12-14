@@ -44,7 +44,7 @@ type GalleryFilter struct {
 	Sort        string   `json:"sort,omitempty"`
 	// Seed orders the shuffle sort.
 	Seed string `json:"seed,omitempty"`
-	// IDs keeps only these items, in this order, such as Similar's ranking.
+	// IDs keeps only these items, in this order, such as Similar's ranking, hidden ones included.
 	IDs []int64 `json:"-"`
 }
 
@@ -206,8 +206,12 @@ func (s *Store) shuffleOrder(ctx context.Context, account int64, filter GalleryF
 }
 
 func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
-	where := []string{"media.account_id = ?", "hidden = 0", "(deleted_at IS NOT NULL) = ?"}
+	where := []string{"media.account_id = ?", "(deleted_at IS NOT NULL) = ?"}
 	args := []any{account, filter.Trash}
+	// Chosen items list even when the gallery hides them, such as Dream's results.
+	if len(filter.IDs) == 0 {
+		where = append(where, "hidden = 0")
+	}
 	add := func(clause string, values ...any) {
 		where = append(where, clause)
 		args = append(args, values...)
