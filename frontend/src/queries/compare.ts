@@ -2,14 +2,13 @@
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import type { CompareVariantInputInput, DreamCard, DreamFeedbackInput } from "../api/types.gen";
+import type { CompareVariantInputInput } from "../api/types.gen";
 import {
   compareKeys,
   compareQueries,
   type Comparison,
   type ComparisonFilter,
 } from "../data/plugins/compare/queries";
-import { dreamQueries } from "../data/plugins/dream/queries";
 import { optimistic, queryClient } from "./client";
 
 export const useComparison = (id: () => number) => useQuery(() => compareQueries.comparison(id()));
@@ -81,59 +80,3 @@ export const comparisonTemplate = (id: number) =>
 /** The saved comparisons, newest first, with the list's search, verdict filter and archive. */
 export const useComparisonList = (filter: () => ComparisonFilter) =>
   useInfiniteQuery(() => compareQueries.list(filter()));
-
-/** Comparisons judged this session, kept out of sight until Dream's events drop them. */
-const decided = new Set<number>();
-/** Dream's comparisons waiting for a verdict, oldest first. */
-export const useWaitingComparisons = (enabled: () => boolean) =>
-  useQuery(() => {
-    const options = dreamQueries.comparisons("image");
-    return {
-      ...options,
-      enabled: enabled(),
-      select: (data) =>
-        (data.cards ?? []).filter((c) => c.status === "ready" && !decided.has(c.id)),
-    };
-  });
-
-type Inputs = { sides?: { label?: string }[] };
-/** A Dream comparison as Compare shows one: its question, its prompt and a side per run. */
-export const dreamComparison = (card: DreamCard): Comparison => ({
-  createdAt: card.createdAt,
-  id: card.id,
-  prompt: card.prompt,
-  status: card.status,
-  title: card.question || "Which Is Better?",
-  variants: (card.jobs ?? []).map((job, position) => ({
-    jobId: job.id,
-    kind: card.kind,
-    label: (card.inputs as Inputs | null)?.sides?.[position]?.label || job.label || "",
-    media: job.media,
-    model: job.model,
-    position,
-    progress: job.progress,
-    provider: card.provider,
-    status: job.status,
-  })),
-});
-
-const refreshWaiting = () =>
-  queryClient.invalidateQueries({ queryKey: dreamQueries.comparisons("image").queryKey });
-/** Judges a Dream comparison; it leaves the waiting list at once. Undo returns it. */
-export const useJudge = () => ({
-  verdict: (id: number, body: DreamFeedbackInput) => {
-    decided.add(id);
-    return api
-      .request("PUT /api/plugins/dream/cards/{id}/verdict", { params: param(id), body })
-      .catch((e) => {
-        decided.delete(id);
-        throw e;
-      })
-      .finally(refreshWaiting);
-  },
-  undo: async (id: number) => {
-    await api.request("DELETE /api/plugins/dream/cards/{id}/verdict", { params: param(id) });
-    decided.delete(id);
-    await refreshWaiting();
-  },
-});

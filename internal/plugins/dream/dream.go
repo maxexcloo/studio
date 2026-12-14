@@ -108,7 +108,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "DELETE", Path: "/inbox/{id}/decision", Handler: s.access(s.undoProposal)},
 			{Method: "PUT", Path: "/settings", Handler: s.access(s.configure)},
 			{Method: "GET", Path: "/cards", Handler: s.access(s.cards)},
-			{Method: "GET", Path: "/comparisons", Handler: s.access(s.comparisons)},
 			{Method: "GET", Path: "/past", Handler: s.access(s.past)},
 			{Method: "POST", Path: "/pause", Handler: s.access(s.pause)},
 			{Method: "POST", Path: "/resume", Handler: s.access(s.pause)},

@@ -74,11 +74,6 @@ func unfinishedCards(t *testing.T, f fixture) []depthCard {
 	return out
 }
 
-func dreamComparisons(t *testing.T, f fixture) []dreamCard {
-	t.Helper()
-	return readJSON[struct{ Cards []dreamCard }](t, request(t, f, "GET", dreamAPI+"/comparisons", "", nil, 200)).Cards
-}
-
 func waitDream(t *testing.T, events *bufio.Reader, name, state string) {
 	t.Helper()
 	until(t, events, func(e event) bool {
@@ -147,7 +142,7 @@ func TestDreamMakesImagesWhileNoVideoModelIsOffered(t *testing.T) {
 	events := stream(t, f, "")
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
-	if cards := dreamComparisons(t, f); len(cards) != 1 || cards[0].Kind != "image" {
+	if cards := dreamCards(t, f); len(cards) != 1 || cards[0].Kind != "image" {
 		t.Fatalf("Dream made no image while its video model was away: %+v", cards)
 	}
 }
@@ -181,10 +176,7 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	waitDream(t, events, "dream.state", "quota_reached")
-	if cards := dreamCards(t, f); len(cards) != 0 {
-		t.Fatalf("a comparison should stay out of the Dream feed: %+v", cards)
-	}
-	cards := dreamComparisons(t, f)
+	cards := dreamCards(t, f)
 	if len(cards) != 1 || cards[0].Format != "pair" || cards[0].Status != "ready" || len(cards[0].Jobs) != 2 ||
 		cards[0].Jobs[0].Model == cards[0].Jobs[1].Model || !strings.HasPrefix(cards[0].Reason, "Comparing") {
 		t.Fatalf("expected two models compared: %+v", cards)
@@ -211,15 +203,15 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	}
 	request(t, f, "PUT", dreamAPI+"/policy", `{"imageLimit":4,"videoLimit":1,"unseenLimit":60,"hardCeiling":true}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
-	// Two variations are two results to choose between, so they wait with the comparisons.
-	cards = dreamComparisons(t, f)
+	// Two variations are two results to choose between, so they count with the comparisons.
+	cards = dreamCards(t, f)
 	if len(cards) != 1 || cards[0].ID != variationID || len(cards[0].Jobs) != 2 || jobs.Load() != 5 {
 		t.Fatalf("a larger limit did not release the variations: %+v", cards)
 	}
 	variation := cards[0]
 	request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()
 	request(t, f, "DELETE", verdict, "", nil, 204).Body.Close()
-	cards = dreamComparisons(t, f)
+	cards = dreamCards(t, f)
 	if len(cards) != 1 || cards[0].ID != c.ID || cards[0].Status != "ready" {
 		t.Fatalf("undo did not withdraw the variations: %+v", cards)
 	}

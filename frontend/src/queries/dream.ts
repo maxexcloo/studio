@@ -87,17 +87,29 @@ const counted = (c: Change, asOf: number) => {
   );
 };
 
-/** Cards ready and comparisons waiting, for the tab badges, with this session's verdicts at once. */
+/**
+ * Cards ready per kind, comparisons and sets among them as the deck deals them, for the badges,
+ * with this session's verdicts at once.
+ */
 export function useDreamCount() {
   const count = useQuery(() => dreamQueries.count());
   return {
     get data() {
       const data = count.data;
       const pending = changes().filter((c) => !counted(c, data.asOf));
-      if (!pending.length) return data;
-      const next = { ...data, image: { ...data.image }, video: { ...data.video } };
-      for (const c of pending) next[c.kind].ready = Math.max(0, next[c.kind].ready + c.by);
-      return next;
+      const ready = (kind: DreamKind) =>
+        Math.max(
+          0,
+          pending.reduce(
+            (n, c) => (c.kind === kind ? n + c.by : n),
+            data[kind].ready + data[kind].comparisons,
+          ),
+        );
+      return {
+        ...data,
+        image: { ...data.image, ready: ready("image") },
+        video: { ...data.video, ready: ready("video") },
+      };
     },
   };
 }

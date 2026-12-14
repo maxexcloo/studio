@@ -5,7 +5,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { burst, doubleTapper } from "../../lib/taps";
 import { Page } from "../../ui/page";
 import { openReport } from "../viewer/report";
-import { CardFace, type CardSide } from "./card";
+import { CardFace } from "./card";
 import { DeckBar } from "./deck-bar";
 import { DeckKeys } from "./deck-keys";
 import { Stack, type Role, type StackControl } from "./deck-stack";
@@ -16,7 +16,7 @@ import type { Reason, Verdict } from "./verdict";
 const VERDICTS: Record<Fling, Verdict> = { right: "accept", left: "dislike", up: "like" };
 const FLINGS: Record<Verdict, Fling> = { accept: "right", dislike: "left", like: "up" };
 
-/** A card in the deck: Dream's cards and comparisons and Review's gallery items all reduce to this. */
+/** A card in the deck: Dream's cards, each result of its cards with several, and Review's gallery items all reduce to this. */
 export type DeckCard = {
   id: number;
   kind: string;
@@ -26,8 +26,6 @@ export type DeckCard = {
   media?: StoreMedia;
   /** The item this one was made from, for the Original toggle. */
   parent?: StoreMedia;
-  /** A comparison's results, judged together: picking one is the verdict, or an answer for all. */
-  sides?: CardSide[];
 };
 
 export type DeckDetails = (p: {
@@ -59,8 +57,6 @@ export function Deck(props: {
   /** The view a card was judged in, when Undo puts it back. */
   revive?: (id: number) => Pick<Judged, "liked"> | undefined;
   onJudge: (card: DeckCard, verdict: Verdict, judged: Judged) => void;
-  /** A comparison's winner was picked. */
-  onPick?: (card: DeckCard, winner: StoreMedia) => void;
   /** Review: Skip in place of Accept, and no reasons for Dislike. */
   review?: boolean;
   details?: DeckDetails;
@@ -75,8 +71,7 @@ export function Deck(props: {
   const [liked, setLiked] = createSignal(false);
   const [bare, setBare] = createSignal(false);
   const [details, setDetails] = createSignal(false);
-  const [side, setSide] = createSignal(0);
-  const media = () => card()?.sides?.[side()]?.media ?? card()?.media;
+  const media = () => card()?.media;
   const [original, setOriginal] = createSignal(false);
   const parent = () => card()?.parent;
 
@@ -94,7 +89,6 @@ export function Deck(props: {
     setLiked(false);
     setBare(false);
     setOriginal(false);
-    setSide(0);
   };
   const judge = (action: Verdict, reason?: Reason) => {
     const c = card();
@@ -104,15 +98,6 @@ export function Deck(props: {
     stack?.fly(FLINGS[action]);
     reset();
     props.onJudge(c, action, judged);
-  };
-  const pick = (n: number) => {
-    const c = card(),
-      winner = c?.sides?.[n]?.media;
-    if (!c || !winner) return;
-    if (props.hold) return stack?.settle();
-    stack?.fly("up", false);
-    reset();
-    props.onPick?.(c, winner);
   };
   createEffect(
     () => card()?.id,
@@ -145,10 +130,6 @@ export function Deck(props: {
         bare={top() ? bare() : role() === "behind"}
         onImageTap={tapImage}
         onWhy={() => setDetails(true)}
-        sides={c().sides}
-        selected={side()}
-        onSelect={setSide}
-        onPick={pick}
       >
         <Show when={top() && parent()}>
           <button
@@ -228,7 +209,6 @@ export function Deck(props: {
           accept={() => judge("accept")}
           like={() => judge("like")}
           dislike={() => judge("dislike")}
-          pick={props.onPick && pick}
           undo={props.onUndo}
           upscale={() =>
             document.querySelector<HTMLElement>('[role="toolbar"] [data-menu="upscale"]')?.click()

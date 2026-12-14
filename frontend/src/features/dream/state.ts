@@ -3,12 +3,35 @@ import { createSignal } from "solid-js";
 import type { DreamCard } from "../../api/types.gen";
 import { persisted } from "../../lib/persisted";
 import type { DreamKind } from "../../queries/dream";
+import type { Member } from "./verdict";
 
 /** The deck's kind and the video mute choice, remembered across visits. */
 export const [prefs, savePrefs] = persisted("dream", { kind: "image" as DreamKind, muted: false });
 
-/** A judged card with what the deck showed of it, so Undo puts it back as it was. */
-export type Judgement = { card: DreamCard; liked: boolean };
+/**
+ * A judged card, or one result of a card with several, with what the deck showed of it, so Undo
+ * puts it back as it was.
+ */
+export type Judgement = { card: DreamCard; liked: boolean; media?: number };
+
+/**
+ * The deck's id for a card, or for one result of a card with several, which the deck deals as a
+ * card of its own: the result's id negated, so it never matches a card's.
+ */
+export const deckId = (card: DreamCard, media?: number) => (media === undefined ? card.id : -media);
+
+/**
+ * Each card with several results: its results judged so far, by media id, until the last sends them
+ * all as one verdict.
+ */
+const [members, setMembers] = createSignal<Record<number, Record<number, Member>>>({});
+export const membersOf = (card: number) => members()[card] ?? {};
+export const setMember = (card: number, media: number, choice?: Member) =>
+  setMembers((all) => {
+    const { [media]: _, ...rest } = all[card] ?? {};
+    return { ...all, [card]: choice ? { ...rest, [media]: choice } : rest };
+  });
+export const clearMembers = (card: number) => setMembers(({ [card]: _, ...rest }) => rest);
 
 /** Judged cards per kind, newest last, so Undo works through the session even on an empty deck. */
 const [judged, setJudged] = createSignal<Record<DreamKind, Judgement[]>>({ image: [], video: [] });
@@ -48,7 +71,7 @@ export const letGo = (id: number) => setRevived((all) => all.filter((c) => c.id 
 let undone: Judgement | undefined;
 export const reviveLater = (j: Judgement) => (undone = j);
 export const revive = (id: number) => {
-  const j = undone?.card.id === id ? undone : undefined;
+  const j = undone && deckId(undone.card, undone.media) === id ? undone : undefined;
   undone = undefined;
   return j;
 };
@@ -56,9 +79,3 @@ export const revive = (id: number) => {
 export const [settingsOpen, setSettingsOpen] = createSignal(false);
 export const [statusOpen, setStatusOpen] = createSignal(false);
 export const [discardsOpen, setDiscardsOpen] = createSignal(false);
-
-export const DREAM_VIEWS = [
-  { value: "deck", label: "Dream" },
-  { value: "comparisons", label: "Comparisons" },
-] as const;
-export type DreamView = (typeof DREAM_VIEWS)[number]["value"];

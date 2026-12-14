@@ -788,14 +788,6 @@ export interface StudioRoutes {
     response: DreamCardPage;
     transport: "json";
   };
-  "GET /api/plugins/dream/comparisons": {
-    params: Record<string, never>;
-    query: { "cursor"?: string; "kind"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: DreamCardPage;
-    transport: "json";
-  };
   "GET /api/plugins/dream/count": {
     params: Record<string, never>;
     query: Record<string, never>;

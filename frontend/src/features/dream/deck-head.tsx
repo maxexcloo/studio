@@ -9,6 +9,7 @@ import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import {
   bringBack,
+  isOff,
   lastJudged,
   letGo,
   popJudged,
@@ -16,6 +17,7 @@ import {
   pushJudged,
   reviveLater,
   savePrefs,
+  setMember,
   takeOff,
 } from "./state";
 
@@ -49,14 +51,17 @@ export function KindSwitch() {
 }
 
 /**
- * Takes the last judged card back onto the top of the deck at once, so each Undo steps back one more
- * verdict; the card leaves again if Studio refuses.
+ * Takes the last judged card, or result of a card with several, back onto the top of the deck at
+ * once, so each Undo steps back one more verdict; the card leaves again if Studio refuses.
  */
 export function undoLast() {
   const j = lastJudged(prefs.kind);
   if (!j) return;
   popJudged(prefs.kind);
   reviveLater(j);
+  if (j.media !== undefined) setMember(j.card.id, j.media);
+  // A result of a card still being judged was never sent.
+  if (j.media !== undefined && !isOff(j.card.id)) return;
   bringBack(j.card);
   takeOff(j.card.id, false);
   sendUndo(j.card).catch((error: unknown) => {

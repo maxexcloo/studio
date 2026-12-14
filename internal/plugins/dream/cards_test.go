@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestComparisonsAndSetsStayOutOfTheFeed(t *testing.T) {
+func TestFeedDealsComparisonsAndSetsCountedApart(t *testing.T) {
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	var comparison int64
@@ -42,18 +42,15 @@ func TestComparisonsAndSetsStayOutOfTheFeed(t *testing.T) {
 	feed := read(func(w *httptest.ResponseRecorder) {
 		s.cards(w, httptest.NewRequestWithContext(ctx, "GET", "/cards", nil), a)
 	})
-	queue := read(func(w *httptest.ResponseRecorder) {
-		s.comparisons(w, httptest.NewRequestWithContext(ctx, "GET", "/comparisons", nil), a)
-	})
-	if !slices.Equal(feed, []string{"explore"}) || !slices.Equal(queue, []string{"comparison", "series"}) {
-		t.Fatalf("the feed should hold single results and the queue comparison %d and the set: %v, %v", comparison, feed, queue)
+	if !slices.Equal(feed, []string{"explore", "series", "comparison"}) {
+		t.Fatalf("the feed should deal comparison %d and the set among the single results, newest first: %v", comparison, feed)
 	}
 	var counts deckCounts
 	if err := db.Read(ctx, func(tx *sql.Tx) (err error) { counts, err = s.deck(ctx, tx, a.ID); return }); err != nil {
 		t.Fatal(err)
 	}
 	if counts.Image.Ready != 1 || counts.Image.Comparisons != 2 {
-		t.Fatalf("the counts should match the feed and the queue: %+v", counts.Image)
+		t.Fatalf("the comparison and the set should count apart from the single result: %+v", counts.Image)
 	}
 }
 

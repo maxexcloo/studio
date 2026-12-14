@@ -12,7 +12,6 @@ export const dreamKeys = {
   all: ["plugin", "dream"],
   cards: ["plugin", "dream", "cards"],
   changes: (id: number) => ["plugin", "dream", "projects", id, "changes"] as const,
-  comparisons: ["plugin", "dream", "comparisons"],
   count: ["plugin", "dream", "count"],
   inbox: ["plugin", "dream", "inbox"],
   keepRates: ["plugin", "dream", "keep-rates"],
@@ -36,13 +35,6 @@ export const dreamQueries = {
       queryFn: ({ signal }) =>
         api.request("GET /api/plugins/dream/cards", { query: { kind }, signal }),
       queryKey: [...dreamKeys.cards, kind],
-    }),
-  /** Active comparisons, which stay out of the Dream feed. */
-  comparisons: (kind: DreamKind) =>
-    queryOptions({
-      queryFn: ({ signal }) =>
-        api.request("GET /api/plugins/dream/comparisons", { query: { kind }, signal }),
-      queryKey: [...dreamKeys.comparisons, kind],
     }),
   /**
    * Ready, pending and failed feed cards per kind, and ready comparisons; ready ones are the unseen.
