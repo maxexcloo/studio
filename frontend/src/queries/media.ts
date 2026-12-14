@@ -18,7 +18,7 @@ import {
   type Verdict,
 } from "../data/core";
 import { undoable } from "../lib/undo";
-import { queryClient, withRollback } from "./client";
+import { queryClient, useRollback } from "./client";
 import { onEvent } from "./events";
 import { useVisionModel } from "./models";
 
@@ -67,11 +67,11 @@ export const fetchItem = (id: number) => queryClient.fetchQuery(queries.item(id)
 /** The cached copy of an item, from its own query or whichever list holds it. */
 export const cachedMedia = (id: number): StoreMedia | undefined => cached(queryClient, id);
 
-export const useVerdict = () => useMutation(() => withRollback(verdictMutation(queryClient)));
+export const useVerdict = () => useRollback(verdictMutation(queryClient));
 export const useReportMutation = () => useMutation(() => reportMutation());
-export const useMarks = () => useMutation(() => withRollback(marksMutation(queryClient)));
-export const useTrash = () => useMutation(() => withRollback(trashMutation(queryClient)));
-export const useRestore = () => useMutation(() => withRollback(restoreMutation(queryClient)));
+export const useMarks = () => useRollback(marksMutation(queryClient));
+export const useTrash = () => useRollback(trashMutation(queryClient));
+export const useRestore = () => useRollback(restoreMutation(queryClient));
 export const useBulk = () =>
   useMutation(() => ({
     mutationFn: ({ action, ids }: { action: string; ids: number[] }) =>

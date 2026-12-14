@@ -1,4 +1,4 @@
-import type { MutationObserverOptions } from "@tanstack/solid-query";
+import { type MutationObserverOptions, useMutation } from "@tanstack/solid-query";
 import { flush } from "solid-js";
 import { toast } from "solid-sonner";
 
@@ -38,27 +38,22 @@ export const refetchFailed = () =>
   void queryClient.refetchQueries({ predicate: (q) => q.state.status === "error" });
 
 /**
- * Solid Query's useMutation drops `onMutate`'s result and gives `onError` none, so this runs
- * `onMutate` inside the request and hands its result to `onError` itself.
+ * A mutation whose `onMutate` applies its change before the request's action opens, so it shows at
+ * once (see `optimistic`), and whose `onError` gets `onMutate`'s result to put it back.
  */
-export function withRollback<TData, TError, TVars, TContext>(
+export function useRollback<TData, TError, TVars, TContext>(
   options: MutationObserverOptions<TData, TError, TVars, TContext>,
-): MutationObserverOptions<TData, TError, TVars, TContext> {
-  const { mutationFn, onError, onMutate } = options;
-  if (!mutationFn || !onMutate) return options;
+) {
+  const { onError, onMutate, ...rest } = options;
+  const mutation = useMutation(() => rest);
   return {
-    ...options,
-    mutationFn: async (vars, context) => {
-      const result = await onMutate(vars, context);
-      try {
-        return await mutationFn(vars, context);
-      } catch (error) {
-        await onError?.(error as TError, vars, result, context);
-        throw error;
-      }
+    mutate: (vars: TVars) => {
+      const context = onMutate?.(vars, undefined as never) as TContext | undefined;
+      flush();
+      const request = mutation.mutate(vars);
+      request.catch((error: TError) => onError?.(error, vars, context, undefined as never));
+      return request;
     },
-    onError: undefined,
-    onMutate: undefined,
   };
 }
 
