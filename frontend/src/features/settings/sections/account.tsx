@@ -11,7 +11,6 @@ import {
   useSignInInfo,
 } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
-import { Chip } from "../../../ui/chips";
 import { Group } from "../../../ui/group";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { Select } from "../../../ui/select";
@@ -72,7 +71,7 @@ export default function Account() {
               : "Your group, set by an administrator, decides the models and features you can use."
           }
         >
-          <Chip size="sm">{admin() ? "Administrator" : me.data?.groupName}</Chip>
+          <span class="text-sm text-muted">{admin() ? "Administrator" : me.data?.groupName}</span>
         </Row>
         <Row label="Name">
           <span class="text-sm text-muted">{me.data?.name}</span>

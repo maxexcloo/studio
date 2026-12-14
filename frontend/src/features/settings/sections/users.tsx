@@ -65,7 +65,7 @@ export default function Users() {
       <Group
         title={count(admin.data?.accounts?.length ?? 0, "User")}
         action={
-          <Button size="sm" variant="tertiary" onClick={() => setDialog({ kind: "new" })}>
+          <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "new" })}>
             New User
           </Button>
         }

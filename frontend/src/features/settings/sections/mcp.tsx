@@ -30,7 +30,7 @@ export default function Mcp() {
       <Group
         title="Tokens"
         action={
-          <Button size="sm" variant="tertiary" onClick={() => setCreating(true)}>
+          <Button size="sm" variant="secondary" onClick={() => setCreating(true)}>
             New Token
           </Button>
         }

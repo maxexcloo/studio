@@ -24,7 +24,7 @@ export default function Groups() {
         title="Groups"
         hint="New people join the default group."
         action={
-          <Button size="sm" variant="tertiary" onClick={() => setEditing("new")}>
+          <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
             New Group
           </Button>
         }
