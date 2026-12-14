@@ -86,8 +86,7 @@ test("The account menu opens Settings", async ({ page }) => {
   await expect(page).toHaveURL(/\/settings/);
 });
 
-// The phone sheet closes the Recreate submenu under the tap about one run in four.
-test.fixme("Compare on a selection compares the selected images as they are", async ({
+test("Compare on a selection compares the selected images as they are", async ({
   page,
   request,
 }) => {
