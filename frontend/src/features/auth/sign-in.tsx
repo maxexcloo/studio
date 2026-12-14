@@ -5,6 +5,7 @@ import { createSignal, Errored, Loading, onSettled, Show } from "solid-js";
 import { appPath, DESTINATION, signIn, useSignInInfo } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
+import { Mark } from "../../ui/mark";
 import { TextField } from "../../ui/text-field";
 
 // What Studio's single sign-on callback reports in `sign-in`; any outcome stops the automatic redirect.
@@ -22,12 +23,11 @@ export default function SignIn() {
   const banner = () => BANNERS[search["sign-in"] ?? ""];
   return (
     <main class="flex min-h-dvh flex-col items-center justify-center gap-6 bg-background px-4 pt-[env(safe-area-inset-top)] pb-(--safe-bottom)">
-      <div class="flex items-center gap-2 text-lg font-medium">
-        <svg viewBox="0 0 24 24" class="size-7" aria-hidden="true">
-          <circle cx="12" cy="12" r="10" fill="currentColor" />
-          <circle cx="12" cy="12" r="4.5" fill="var(--brand)" />
-        </svg>
-        Studio
+      <div class="flex items-center gap-2.5 text-2xl font-semibold tracking-[-0.055em]">
+        <Mark class="h-7" />
+        <span>
+          Studio<span class="text-brand">.</span>
+        </span>
       </div>
       <Show when={banner()}>
         {(b) => (
