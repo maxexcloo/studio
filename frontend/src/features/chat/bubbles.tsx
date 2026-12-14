@@ -1,9 +1,17 @@
+import { useMutation } from "@tanstack/solid-query";
 import { Pencil, RefreshCw } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
+import { api } from "../../api/client";
 import { thumbUrl } from "../../api/media";
 import type { ChatMessage } from "../../api/types.gen";
-import { thoughts, useChatModels, useEditMessage, useRegenerate } from "../../queries/chat";
+import {
+  thoughts,
+  useChatModels,
+  useDeleteMessage,
+  useEditMessage,
+  useRegenerate,
+} from "../../queries/chat";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -193,6 +201,56 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
           </div>
         </div>
       </Show>
+    </div>
+  );
+}
+
+/**
+ * A message waiting for the reply to end. Steer sends it into the reply at its next step, or
+ * straight away when none is running; Remove drops it.
+ */
+export function Queued(props: { id: string; message: ChatMessage }) {
+  const remove = useDeleteMessage();
+  const steer = useMutation(() => ({
+    mutationFn: () =>
+      api.request("POST /api/plugins/chat/conversations/{id}/messages/{messageId}/steer", {
+        params: { id: props.id, messageId: String(props.message.id) },
+      }),
+  }));
+  return (
+    <div class="flex flex-col items-end gap-1 opacity-60">
+      <Show when={props.message.images?.length}>
+        <div class="flex max-w-[85%] flex-wrap justify-end gap-1">
+          <For each={props.message.images}>
+            {(id) => <img src={thumbUrl({ id })} alt="" class="size-16 rounded-md object-cover" />}
+          </For>
+        </div>
+      </Show>
+      <Show when={props.message.content}>
+        <p class="max-w-[85%] rounded-xl rounded-br-xs bg-default px-4 py-2 text-base whitespace-pre-wrap [overflow-wrap:anywhere] md:text-sm">
+          {props.message.content}
+        </p>
+      </Show>
+      <div class="flex gap-0.5 text-muted">
+        <Show when={props.message.queue !== "steer"}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={steer.isPending}
+            onClick={() => steer.mutate()}
+          >
+            Steer
+          </Button>
+        </Show>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={remove.isPending}
+          onClick={() => remove.mutate({ id: props.id, messageId: props.message.id })}
+        >
+          Remove
+        </Button>
+      </div>
     </div>
   );
 }

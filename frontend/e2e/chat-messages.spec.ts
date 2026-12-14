@@ -192,7 +192,7 @@ test("A running reply stops and keeps what it had", async ({ page, request }) =>
   await say(page, "fixture:hold Partial");
   await expect(page.getByText("Partial", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Stop", exact: true }).click();
-  await expect(send(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeHidden();
   await expect(log(page).getByRole("button", { name: "Regenerate", exact: true })).toBeVisible();
   await expect(page.getByText("Partial", { exact: true })).toBeVisible();
 });

@@ -22,23 +22,181 @@ import (
 )
 
 // start answers a new message, on another model when the form names one, such as when the
-// conversation's model is gone.
+// conversation's model is gone. While a reply runs, the message waits for it to end or, with steer,
+// for its next step.
 func (s *service) start(w http.ResponseWriter, r *http.Request, a store.Account) {
+	ctx := r.Context()
 	var form struct {
 		Content         string
 		Images          []int64 `json:"images,omitempty"`
 		Model           string  `json:"model,omitempty"`
 		AllowGeneration bool
+		Steer           bool `json:"steer,omitempty"`
 	}
 	if !plugin.Decode(w, r, &form) {
 		return
 	}
-	user, err := s.userMessage(r.Context(), a.ID, form.Content, form.Images)
-	if respond(w, err) {
-		s.run(w, r, a, form.Model, form.AllowGeneration, func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
+	user, err := s.userMessage(ctx, a.ID, form.Content, form.Images)
+	if !respond(w, err) {
+		return
+	}
+	id := r.PathValue("id")
+	// Each try either starts a turn or queues behind a running one; a turn ending in between retries.
+	for range 3 {
+		var c Conversation
+		c, err = s.begin(ctx, a, id, form.Model, form.AllowGeneration, radiance.Loading(ctx), func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
 			return nil, []Message{user}, nil
 		})
+		if !errors.Is(err, errRunning) {
+			if respond(w, err) {
+				plugin.JSON(w, 202, c)
+			}
+			return
+		}
+		queued := user
+		queued.Queue, queued.AllowGeneration = "next", form.AllowGeneration
+		if form.Steer {
+			queued.Queue = "steer"
+		}
+		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+			var err error
+			c, err = scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM chat_conversations WHERE account_id=? AND id=? AND status='running'", a.ID, id))
+			if errors.Is(err, sql.ErrNoRows) {
+				return errIdle
+			}
+			if err == nil {
+				var saved []Message
+				saved, err = appendMessages(ctx, tx, c, queued)
+				if err == nil {
+					queued = saved[0]
+				}
+			}
+			return err
+		})
+		if errors.Is(err, errIdle) {
+			continue
+		}
+		if respond(w, err) {
+			s.Publish(a.ID, "message", map[string]any{"conversationId": c.ID, "message": queued})
+			plugin.JSON(w, 202, c)
+		}
+		return
 	}
+	respond(w, err)
+}
+
+// steer sends a queued message into the running turn at its next step, or starts a turn with it
+// when none is running.
+func (s *service) steer(w http.ResponseWriter, r *http.Request, a store.Account) {
+	ctx := r.Context()
+	id, ok := plugin.PathID(w, r, "messageId", "message")
+	if !ok {
+		return
+	}
+	c, err := s.lookup(ctx, a.ID, r.PathValue("id"))
+	if !respond(w, err) {
+		return
+	}
+	for range 3 {
+		var m Message
+		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+			var err error
+			m, err = scanMessage(tx.QueryRowContext(ctx, `UPDATE chat_messages SET queue='steer' WHERE conversation_id=?1 AND id=?2 AND queue<>''
+				AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND status='running') RETURNING `+messageFields, c.ID, id))
+			return err
+		})
+		if err == nil {
+			s.Publish(a.ID, "message", map[string]any{"conversationId": c.ID, "message": m})
+			plugin.JSON(w, 202, c)
+			return
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			break
+		}
+		var allow bool
+		err = s.Store.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, "SELECT allow_generation FROM chat_messages WHERE conversation_id=? AND id=? AND queue<>''", c.ID, id).Scan(&allow)
+		})
+		if err != nil {
+			break
+		}
+		c, err = s.send(ctx, a, c.ID, id, allow, radiance.Loading(ctx))
+		if !errors.Is(err, errRunning) {
+			break
+		}
+	}
+	if respond(w, err) {
+		plugin.JSON(w, 202, c)
+	}
+}
+
+// send starts a turn with a queued message, moving it to the end of the conversation.
+func (s *service) send(ctx context.Context, a store.Account, conversation string, id int64, allowGeneration bool, loading func(string)) (Conversation, error) {
+	c, err := s.begin(ctx, a, conversation, "", allowGeneration, loading, func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {
+		m, err := scanMessage(tx.QueryRowContext(ctx, "DELETE FROM chat_messages WHERE conversation_id=? AND id=? AND queue<>'' RETURNING "+messageFields, c.ID, id))
+		if errors.Is(err, sql.ErrNoRows) {
+			err = errInput
+		}
+		m.Queue = ""
+		return nil, []Message{m}, err
+	})
+	if err == nil {
+		s.Publish(a.ID, "messages.deleted", map[string]any{"conversationId": c.ID, "ids": []int64{id}})
+	}
+	return c, err
+}
+
+// next starts a turn with the conversation's next queued message, steering ones first, if any.
+func (s *service) next(account int64, conversation string, loading func(string)) {
+	ctx := s.Context
+	a, err := s.Store.EnabledAccount(ctx, account)
+	if err != nil {
+		return
+	}
+	var id int64
+	var allow bool
+	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT id,allow_generation FROM chat_messages WHERE conversation_id=? AND queue<>''
+			ORDER BY queue='steer' DESC,id LIMIT 1`, conversation).Scan(&id, &allow)
+	})
+	if err == nil {
+		_, err = s.send(ctx, a, conversation, id, allow, loading)
+	}
+	// A turn someone started meanwhile takes the queue up when it ends.
+	if err != nil && !errors.Is(err, sql.ErrNoRows) && !errors.Is(err, errRunning) && !errors.Is(err, errStopping) {
+		slog.Warn("Start a queued chat message", "conversation", conversation, "error", err)
+	}
+}
+
+// steered moves the conversation's steering messages into the running turn, returning them sent.
+func (s *service) steered(ctx context.Context, account int64, c Conversation) ([]Message, error) {
+	var removed []int64
+	var saved []Message
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "DELETE FROM chat_messages WHERE conversation_id=? AND queue='steer' RETURNING "+messageFields, c.ID)
+		if err != nil {
+			return err
+		}
+		items, err := store.Collect(rows, func(rows *sql.Rows) (Message, error) { return scanMessage(rows) })
+		if err != nil || len(items) == 0 {
+			return err
+		}
+		slices.SortFunc(items, func(a, b Message) int { return cmp.Compare(a.ID, b.ID) })
+		for i := range items {
+			removed = append(removed, items[i].ID)
+			items[i].Queue = ""
+		}
+		saved, err = appendMessages(ctx, tx, c, items...)
+		return err
+	})
+	if err != nil || len(saved) == 0 {
+		return nil, err
+	}
+	s.Publish(account, "messages.deleted", map[string]any{"conversationId": c.ID, "ids": removed})
+	for _, m := range saved {
+		s.Publish(account, "message", map[string]any{"conversationId": c.ID, "message": m})
+	}
+	return saved, nil
 }
 
 // resend replaces a user message and everything after it with the edited message, and answers it,
@@ -65,7 +223,7 @@ func (s *service) resend(w http.ResponseWriter, r *http.Request, a store.Account
 		var role string
 		var before int64
 		err := tx.QueryRowContext(ctx, `SELECT role,(SELECT COALESCE(MAX(id),0) FROM chat_messages WHERE conversation_id=?1 AND id<?2)
-			FROM chat_messages WHERE conversation_id=?1 AND id=?2`, c.ID, id).Scan(&role, &before)
+			FROM chat_messages WHERE conversation_id=?1 AND id=?2 AND queue=''`, c.ID, id).Scan(&role, &before)
 		if err == nil && role != "user" {
 			err = errInput
 		}
@@ -86,7 +244,7 @@ func (s *service) regenerate(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 	s.run(w, r, a, form.Model, form.AllowGeneration, func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {
 		var user int64
-		err := tx.QueryRowContext(ctx, `SELECT id FROM chat_messages WHERE conversation_id=?1 AND role='user'
+		err := tx.QueryRowContext(ctx, `SELECT id FROM chat_messages WHERE conversation_id=?1 AND role='user' AND queue=''
 			AND (?2=0 OR id<?2 AND EXISTS (SELECT 1 FROM chat_messages WHERE conversation_id=?1 AND id=?2 AND role='assistant'))
 			ORDER BY id DESC LIMIT 1`, c.ID, form.MessageID).Scan(&user)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -96,7 +254,8 @@ func (s *service) regenerate(w http.ResponseWriter, r *http.Request, a store.Acc
 	})
 }
 
-// remove deletes a user message with its reply, or a reply alone, unless a reply is running.
+// remove deletes a queued message, or a user message with its reply or a reply alone unless a reply
+// is running.
 func (s *service) remove(w http.ResponseWriter, r *http.Request, a store.Account) {
 	ctx := r.Context()
 	id, ok := plugin.PathID(w, r, "messageId", "message")
@@ -104,18 +263,26 @@ func (s *service) remove(w http.ResponseWriter, r *http.Request, a store.Account
 		return
 	}
 	c, err := s.lookup(ctx, a.ID, r.PathValue("id"))
-	if err == nil && c.Status == "running" {
-		err = errRunning
-	}
 	if !respond(w, err) {
 		return
 	}
 	removed := []int64{}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `WITH m AS (SELECT role FROM chat_messages WHERE conversation_id=?1 AND id=?2 AND role IN ('user','assistant'))
-			DELETE FROM chat_messages WHERE conversation_id=?1 AND EXISTS (SELECT 1 FROM m)
-				AND id >= iif((SELECT role FROM m)='user',?2,(SELECT COALESCE(MAX(id),0)+1 FROM chat_messages WHERE conversation_id=?1 AND role='user' AND id<?2))
-				AND id < COALESCE((SELECT MIN(id) FROM chat_messages WHERE conversation_id=?1 AND role='user' AND id>?2),9223372036854775807)
+		var queued bool
+		err := tx.QueryRowContext(ctx, "SELECT queue<>'' FROM chat_messages WHERE conversation_id=? AND id=?", c.ID, id).Scan(&queued)
+		if errors.Is(err, sql.ErrNoRows) {
+			return errInput
+		}
+		if err == nil && !queued && c.Status == "running" {
+			err = errRunning
+		}
+		if err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `WITH m AS (SELECT role,queue FROM chat_messages WHERE conversation_id=?1 AND id=?2 AND role IN ('user','assistant'))
+			DELETE FROM chat_messages WHERE conversation_id=?1 AND (id=?2 AND (SELECT queue FROM m)<>'' OR EXISTS (SELECT 1 FROM m WHERE queue='') AND queue=''
+				AND id >= iif((SELECT role FROM m)='user',?2,(SELECT COALESCE(MAX(id),0)+1 FROM chat_messages WHERE conversation_id=?1 AND role='user' AND queue='' AND id<?2))
+				AND id < COALESCE((SELECT MIN(id) FROM chat_messages WHERE conversation_id=?1 AND role='user' AND queue='' AND id>?2),9223372036854775807))
 			RETURNING id`, c.ID, id)
 		if err != nil {
 			return err
@@ -178,24 +345,31 @@ func (s *service) userMessage(ctx context.Context, account int64, content string
 // them all) and the messages to append; the turn answers the last user message.
 func (s *service) run(w http.ResponseWriter, r *http.Request, a store.Account, model string, allowGeneration bool,
 	change func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error)) {
-	ctx := r.Context()
-	c, err := s.lookup(ctx, a.ID, r.PathValue("id"))
-	if !respond(w, err) {
-		return
+	c, err := s.begin(r.Context(), a, r.PathValue("id"), model, allowGeneration, radiance.Loading(r.Context()), change)
+	if respond(w, err) {
+		plugin.JSON(w, 202, c)
+	}
+}
+
+// begin starts a turn as run describes. When the turn ends, done or stopped, the next queued
+// message starts the following one; a failed turn leaves the queue waiting.
+func (s *service) begin(ctx context.Context, a store.Account, id, model string, allowGeneration bool, loading func(string),
+	change func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error)) (Conversation, error) {
+	c, err := s.lookup(ctx, a.ID, id)
+	if err != nil {
+		return c, err
 	}
 	if c.Status == "running" {
-		respond(w, errRunning)
-		return
+		return c, errRunning
 	}
 	chosen, err := s.model(ctx, a, cmp.Or(model, c.Model))
-	if !respond(w, err) {
-		return
+	if err != nil {
+		return c, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.stopping || s.Context.Err() != nil {
-		plugin.Problem(w, 503, "Studio is stopping")
-		return
+		return c, errStopping
 	}
 	var after *int64
 	var records []Message
@@ -215,7 +389,7 @@ func (s *service) run(w http.ResponseWriter, r *http.Request, a store.Account, m
 			return err
 		}
 		if after != nil {
-			if _, err = tx.ExecContext(ctx, "DELETE FROM chat_messages WHERE conversation_id=? AND id>?", c.ID, *after); err != nil {
+			if _, err = tx.ExecContext(ctx, "DELETE FROM chat_messages WHERE conversation_id=? AND id>? AND queue=''", c.ID, *after); err != nil {
 				return err
 			}
 		}
@@ -225,15 +399,15 @@ func (s *service) run(w http.ResponseWriter, r *http.Request, a store.Account, m
 		if !chosen.Capabilities.ImageInput {
 			var images bool
 			err = tx.QueryRowContext(ctx, `SELECT COALESCE(json_array_length(value,'$.images'),0)>0 FROM chat_messages
-				WHERE conversation_id=? AND role='user' ORDER BY id DESC LIMIT 1`, c.ID).Scan(&images)
+				WHERE conversation_id=? AND role='user' AND queue='' ORDER BY id DESC LIMIT 1`, c.ID).Scan(&images)
 			if err == nil && images {
 				err = errBlind
 			}
 		}
 		return err
 	})
-	if !respond(w, err) {
-		return
+	if err != nil {
+		return c, err
 	}
 	s.Publish(a.ID, "conversation.changed", c)
 	if after != nil {
@@ -242,7 +416,7 @@ func (s *service) run(w http.ResponseWriter, r *http.Request, a store.Account, m
 	for _, m := range records {
 		s.Publish(a.ID, "message", map[string]any{"conversationId": c.ID, "message": m})
 	}
-	work, cancel := context.WithCancelCause(radiance.WithLoading(s.Context, radiance.Loading(r.Context())))
+	work, cancel := context.WithCancelCause(radiance.WithLoading(s.Context, loading))
 	s.running[c.ID] = cancel
 	s.wg.Go(func() {
 		last, err := s.turn(work, a.ID, c, chosen, allowGeneration)
@@ -250,9 +424,12 @@ func (s *service) run(w http.ResponseWriter, r *http.Request, a store.Account, m
 		delete(s.running, c.ID)
 		s.mu.Unlock()
 		s.finish(work, a, c, last, err)
+		if err == nil || errors.Is(context.Cause(work), errStopped) {
+			s.next(a.ID, c.ID, loading)
+		}
 		cancel(nil)
 	})
-	plugin.JSON(w, 202, c)
+	return c, nil
 }
 
 // maxRounds bounds the model-and-tool rounds in one reply.
@@ -280,6 +457,19 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	}
 	contextFrom := c.ContextFrom
 	for round := range maxRounds {
+		// Messages sent into the turn join it before each step.
+		steered, err := s.steered(ctx, account, c)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range steered {
+			if model.Capabilities.ImageInput {
+				if m.ChatMessage.Images, err = s.imageURLs(ctx, account, m.Images); err != nil {
+					return nil, err
+				}
+			}
+			records = append(records, m)
+		}
 		a, err := s.Store.EnabledAccount(ctx, account)
 		if err != nil {
 			return nil, err

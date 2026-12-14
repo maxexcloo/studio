@@ -165,7 +165,7 @@ func (s *service) fork(w http.ResponseWriter, r *http.Request, a store.Account) 
 	f := Conversation{ID: rand.Text(), Title: radiance.Truncate(c.Title, 160-len(suffix)) + suffix, Model: c.Model, Status: "idle",
 		UpdatedAt: time.Now().UnixMilli()}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, `SELECT turn FROM chat_messages WHERE conversation_id=? AND id=? AND role IN ('user','assistant')`,
+		err := tx.QueryRowContext(ctx, `SELECT turn FROM chat_messages WHERE conversation_id=? AND id=? AND role IN ('user','assistant') AND queue=''`,
 			c.ID, form.MessageID).Scan(&f.Turn)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errInput
@@ -178,8 +178,8 @@ func (s *service) fork(w http.ResponseWriter, r *http.Request, a store.Account) 
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO chat_messages(conversation_id,turn,role,content,value)
-			SELECT ?1,turn,role,content,value FROM chat_messages WHERE conversation_id=?2 AND id < COALESCE((SELECT MIN(id)
-				FROM chat_messages WHERE conversation_id=?2 AND id>?3 AND role<>'tool'),9223372036854775807) ORDER BY id`, f.ID, c.ID, form.MessageID)
+			SELECT ?1,turn,role,content,value FROM chat_messages WHERE conversation_id=?2 AND queue='' AND id < COALESCE((SELECT MIN(id)
+				FROM chat_messages WHERE conversation_id=?2 AND id>?3 AND role<>'tool' AND queue=''),9223372036854775807) ORDER BY id`, f.ID, c.ID, form.MessageID)
 		return err
 	})
 	if respond(w, err) {

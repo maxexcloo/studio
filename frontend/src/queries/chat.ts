@@ -93,7 +93,7 @@ export const createChat = (model: string, title: string) =>
 /** Sends without the shared failure toast: the thread shows a failed send in place, with the text put back. */
 export const sendMessage = (
   id: string,
-  body: { content: string; images?: number[]; model?: string },
+  body: { content: string; images?: number[]; model?: string; steer?: boolean },
 ) =>
   api.request("POST /api/plugins/chat/conversations/{id}/messages", {
     params: { id },

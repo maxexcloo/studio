@@ -1592,7 +1592,15 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "allowGeneration": boolean; "content": string; "images"?: Array<number> | null; "model"?: string; };
+    request: { "allowGeneration": boolean; "content": string; "images"?: Array<number> | null; "model"?: string; "steer"?: boolean; };
+    response: ChatConversation;
+    transport: "json";
+  };
+  "POST /api/plugins/chat/conversations/{id}/messages/{messageId}/steer": {
+    params: { "id": string; "messageId": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
     response: ChatConversation;
     transport: "json";
   };
@@ -2524,7 +2532,7 @@ export type ChatListedTool = { "description": string; "name": string; "parameter
 
 export type ChatLoraPick = { "name": string; "reason": string; "strength": number; };
 
-export type ChatMessage = { "content"?: string; "id": number; "images"?: Array<number>; "role": string; "stats"?: ChatStats; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; };
+export type ChatMessage = { "content"?: string; "id": number; "images"?: Array<number>; "queue"?: string; "role": string; "stats"?: ChatStats; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; };
 
 export type ChatMoreInputInput = { "count"?: number; "id": number; "model": string; "scope"?: string; };
 
