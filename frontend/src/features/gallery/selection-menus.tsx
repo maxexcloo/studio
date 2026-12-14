@@ -61,7 +61,7 @@ const applied = (
 export const animateItems = (sel: Applied): MenuItem[] =>
   applied(
     sel,
-    sel.actions.menus.animate,
+    (m) => sel.actions.menus.animate(m, false),
     (i) =>
       i.checked !== undefined ||
       i.label.includes("Composer") ||
@@ -73,7 +73,7 @@ export const editItems = (sel: Applied): MenuItem[] => {
   return [
     ...applied(
       sel,
-      sel.actions.menus.edit,
+      (m) => sel.actions.menus.edit(m, false),
       (i) => i.checked !== undefined || !!i.section?.includes("Model"),
     ).filter(
       (i) =>
@@ -98,7 +98,7 @@ export const upscaleItems = (each: Each, actions: Actions): MenuItem[] => [
 export const recreateItems = (sel: Applied, each: Each, compare?: MenuItem): MenuItem[] => [
   { label: "Run Again", onSelect: each((m) => m.prompt && sel.actions.again(m)) },
   {
-    label: "Same Seed",
+    label: "Run Again, Same Seed",
     onSelect: each((m) => m.prompt && sel.actions.again(m, { seed: m.settings.seed })),
   },
   ...applied(sel, sel.actions.menus.recreate, () => false).filter((i) => i.label === "Recreate On"),

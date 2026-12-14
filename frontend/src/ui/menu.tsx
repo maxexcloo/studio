@@ -19,6 +19,8 @@ export type MenuItem = {
   keepOpen?: boolean;
   hint?: string;
   items?: MenuItem[];
+  /** Runs as the submenu opens, so its rows load only when wanted. */
+  onOpen?: () => void;
   section?: string;
   /** A divider before this row. */
   divider?: boolean;
@@ -81,7 +83,7 @@ export function Items(props: { items: MenuItem[] }) {
           >
             {(sub) => (
               // A phone has no room beside the menu, so the submenu may cover it rather than open off-screen.
-              <DropdownMenu.Sub gutter={4} overlap>
+              <DropdownMenu.Sub gutter={4} overlap onOpenChange={(open) => open && item.onOpen?.()}>
                 <DropdownMenu.SubTrigger
                   ref={(el: HTMLElement) =>
                     el.addEventListener("pointerleave", keepCoveredOpen, { capture: true })
