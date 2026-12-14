@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { expect, generate, open, test } from "./fixtures";
 
@@ -15,6 +15,13 @@ async function openQueue(page: Page) {
   return queue;
 }
 
+/** Opens one of the queue's sections, which start collapsed apart from Running. */
+async function openSection(queue: Locator, name: string) {
+  const section = queue.getByRole("button", { name: new RegExp(`^${name}\\s*\\d+$`) });
+  await section.click();
+  await expect(section).toHaveAttribute("aria-expanded", "true");
+}
+
 test("The queue lists a failure with Radiance's reason", async ({ page }) => {
   await open(page, "/images");
   await expect(page.getByRole("button", { name: "Queue", exact: true })).toHaveAttribute(
@@ -23,7 +30,9 @@ test("The queue lists a failure with Radiance's reason", async ({ page }) => {
   );
   const queue = await openQueue(page);
   const failure = queue.getByRole("button", { name: /^fixture:fail/ });
-  await expect(failure).toContainText("Failed");
+  await expect(failure).toBeHidden();
+  await openSection(queue, "Failed");
+  await expect(failure).toBeVisible();
   await expect(queue.getByText(/fixture image generation failed/)).toBeVisible();
   await queue.getByRole("button", { name: "Queue Actions", exact: true }).click();
   await expect(page.getByText("Clear Failed", { exact: true })).toBeVisible();
@@ -38,6 +47,7 @@ test("Clearing a failed job takes it out of the queue @shared", async ({ request
 
 test("A queue row expands to its details and collapses again @shared", async ({ page }) => {
   const queue = await openQueue(page);
+  await openSection(queue, "Failed");
   const failure = queue.getByRole("button", { name: /^fixture:fail/ });
   await failure.click();
   await expect(failure).toHaveAttribute("aria-expanded", "true");
@@ -79,7 +89,11 @@ test.describe(() => {
     });
     const asked = { loras: ["ink-wash:0.8"], negativePrompt: "blurry", references: [1] };
     await page.route("**/api/jobs?*", (route) =>
-      route.fulfill({ json: { items: [job(92, "queued"), job(91, "queued", asked)] } }),
+      route.fulfill({
+        json: {
+          items: [{ ...job(92, "queued"), waiting: "Loading Krea 2" }, job(91, "queued", asked)],
+        },
+      }),
     );
     await page.route("**/api/queue", (route) =>
       route.fulfill({
@@ -95,8 +109,10 @@ test.describe(() => {
       }),
     );
     const queue = await openQueue(page);
+    await openSection(queue, "Pending");
     // A run counts the jobs the list has shown, so it starts at none done.
     await expect(queue.getByText("0 of 2 Done")).toBeVisible();
+    await expect(queue.getByText(/Loading Krea 2 · #1 in Line/)).toBeVisible();
     await queue
       .getByRole("button", { name: /^Harbour at dusk/ })
       .nth(1)
@@ -106,7 +122,7 @@ test.describe(() => {
     await expect(queue.getByRole("img", { name: "Reference 1", exact: true })).toBeVisible();
   });
 
-  test("Dream's jobs group by kind, apart from your own @shared", async ({ page }) => {
+  test("Dream's runs take their prompt as title, apart from your own @shared", async ({ page }) => {
     const job = (id: number, origin: string, groupId: number) => ({
       action: "",
       createdAt: id,
@@ -128,12 +144,15 @@ test.describe(() => {
     });
     await page.route("**/api/jobs?*", (route) =>
       route.fulfill({
-        json: { items: [job(1, "dream", 1), job(2, "dream", 2), job(3, "composer", 3)] },
+        json: { items: [job(1, "dream", 1), job(2, "dream", 1), job(3, "composer", 3)] },
       }),
     );
     const queue = await openQueue(page);
-    await expect(queue.getByText("Dream · Images", { exact: true })).toBeVisible();
-    await expect(queue.getByText("2 Jobs", { exact: true })).toBeVisible();
+    await openSection(queue, "Pending");
+    // The run's heading and its first row both read the prompt.
+    await expect(queue.getByText("Job 1", { exact: true })).toHaveCount(2);
+    await expect(queue.getByText("Dream", { exact: true })).toBeVisible();
+    await expect(queue.getByText("0 of 2 Done", { exact: true })).toBeVisible();
     await expect(queue.getByRole("button", { name: /^Job 3/ })).toBeVisible();
   });
 });

@@ -34,35 +34,53 @@ const byQueueOrder = (a: StoreJob, b: StoreJob) =>
   rank(a) - rank(b) ||
   (a.status === "failed" ? b.updatedAt - a.updatedAt : a.queuePosition - b.queuePosition);
 
+/** The queue's sections, in order. */
+export const SECTIONS = { running: "Running", pending: "Pending", failed: "Failed" } as const;
+export type Section = keyof typeof SECTIONS;
+const sectionOf = (job: StoreJob): Section =>
+  job.status === "queued" ? "pending" : job.status === "failed" ? "failed" : "running";
+
+// A job openQueue asked to show, whose section the list opens.
+export const [focused, setFocused] = createSignal<number>();
+
 // Every job each run has shown, so a run keeps "N of M Done" after its finished jobs leave the list.
 const seen = new Map<number, Set<number>>();
 // The first progress seen for each running job; the pace since then gives the time left.
 const starts = new Map<number, { at: number; progress: number }>();
-/** A row's jobs; Dream's are grouped by kind and have no run (`group`) of their own. */
+/** A run's jobs within one section; `done` and `total` count the whole run. */
 export type Entry = {
   id: string;
-  group?: number;
+  section: Section;
+  group: number;
+  dream: boolean;
   jobs: StoreJob[];
+  done: number;
   total: number;
 };
-/** Jobs as rows: a run of several jobs becomes one group row. */
+/** Jobs as rows: a run of several jobs becomes one group row in each section it reaches. */
 export function entries(jobs: StoreJob[]): Entry[] {
-  const groups = new Map<string, StoreJob[]>();
+  const rows = new Map<string, StoreJob[]>(),
+    live = new Map<number, number>();
   for (const job of [...jobs].sort(byQueueOrder)) {
-    if (!isDream(job)) seen.set(job.groupId, (seen.get(job.groupId) ?? new Set()).add(job.id));
-    const id = isDream(job) ? `dream:${job.kind}` : String(job.groupId);
-    groups.set(id, [...(groups.get(id) ?? []), job]);
+    seen.set(job.groupId, (seen.get(job.groupId) ?? new Set()).add(job.id));
+    live.set(job.groupId, (live.get(job.groupId) ?? 0) + 1);
+    const id = `${sectionOf(job)}:${job.groupId}`;
+    rows.set(id, [...(rows.get(id) ?? []), job]);
   }
-  for (const group of seen.keys()) if (!groups.has(String(group))) seen.delete(group);
+  for (const group of seen.keys()) if (!live.has(group)) seen.delete(group);
   const ids = new Set(jobs.map((j) => j.id));
   for (const id of starts.keys()) if (!ids.has(id)) starts.delete(id);
-  return [...groups].map(([id, list]) => {
-    const group = isDream(list[0]) ? undefined : list[0].groupId;
+  return [...rows].map(([id, list]) => {
+    const group = list[0].groupId,
+      total = seen.get(group)!.size;
     return {
       id,
+      section: sectionOf(list[0]),
       group,
+      dream: isDream(list[0]),
       jobs: list,
-      total: group === undefined ? list.length : seen.get(group)!.size,
+      done: total - live.get(group)!,
+      total,
     };
   });
 }
@@ -77,8 +95,7 @@ export const linePositions = (jobs: StoreJob[]) =>
   );
 
 /** A row can be dragged when it is your own and every job in it waits. */
-export const movable = (e: Entry) =>
-  e.group !== undefined && e.jobs.every((j) => j.status === "queued");
+export const movable = (e: Entry) => !e.dream && e.jobs.every((j) => j.status === "queued");
 
 /** New line positions once your waiting jobs take `order`; only changed jobs, ahead of later work. */
 export const newPositions = (order: StoreJob[]) =>

@@ -17,26 +17,35 @@ export const KINDS: Record<string, string> = {
   text: "Text",
 };
 const STATE: Record<string, { label: string; dot: string }> = {
+  configured: { label: "Idle", dot: "bg-success" },
+  disabled: { label: "Off", dot: "bg-muted" },
   failed: { label: "Failed", dot: "bg-danger" },
   offline: { label: "Offline", dot: "bg-danger" },
   ready: { label: "Idle", dot: "bg-success" },
   unavailable: { label: "Stopped", dot: "bg-muted" },
 };
 type Service = NonNullable<ReturnType<typeof useServices>["data"]>[number];
+const ordered = (services: Service[] = []) =>
+  [...services].sort((a, b) => Object.keys(KINDS).indexOf(a.id) - Object.keys(KINDS).indexOf(b.id));
 /** The services Studio runs, in order. */
 export const running = (services: Service[] = []) =>
-  services
-    .filter((s) => s.state !== "disabled")
-    .sort((a, b) => Object.keys(KINDS).indexOf(a.id) - Object.keys(KINDS).indexOf(b.id));
+  ordered(services).filter((s) => s.state !== "disabled");
+const Dot = (props: { service: Service }) => (
+  <span class={["size-1.5 shrink-0 rounded-full", STATE[props.service.state]?.dot ?? "bg-muted"]} />
+);
+const stateLabel = (s: Service) => {
+  const serving = s.state === "ready" || s.state === "configured";
+  return serving && s.loading
+    ? "Loading Model"
+    : serving && s.running
+      ? "Busy"
+      : (STATE[s.state]?.label ?? s.state);
+};
 /** A service's state as a word and a coloured dot. */
 export const ServiceState = (props: { service: Service }) => (
   <span class="flex items-center gap-1.5">
-    <span class={["size-1.5 rounded-full", STATE[props.service.state]?.dot ?? "bg-muted"]} />
-    {props.service.state === "ready" && props.service.loading
-      ? "Loading Model"
-      : props.service.state === "ready" && props.service.running
-        ? "Busy"
-        : (STATE[props.service.state]?.label ?? props.service.state)}
+    <Dot service={props.service} />
+    {stateLabel(props.service)}
   </span>
 );
 
@@ -70,34 +79,27 @@ export function Health(props: { close: () => void }) {
   const services = useServices(),
     me = useMe(),
     navigate = useNavigate();
-  const row = "flex min-h-6 items-center justify-between gap-3 whitespace-nowrap tabular-nums";
   const rows = () => (
-    <>
-      <For each={running(services.data ?? undefined)}>
-        {(s) => (
-          <span
-            class={row}
-            title={`${s.running} running · ${s.queued} waiting · ${s.resident} of ${s.models} models loaded`}
-          >
-            <span class="truncate">{KINDS[s.id] ?? s.id}</span>
-            <span class="flex shrink-0 items-center gap-1.5">
-              <ServiceState service={s} />
-              {s.queued ? ` · ${s.queued} Queued` : ""}
-            </span>
+    <For each={ordered(services.data ?? undefined)}>
+      {(s) => (
+        <span
+          class="flex min-h-5 items-center gap-2 whitespace-nowrap tabular-nums"
+          title={`${s.running} running · ${s.queued} waiting · ${s.resident} of ${s.models} models loaded`}
+        >
+          <Dot service={s} />
+          <span class="flex-1 truncate">{KINDS[s.id] ?? s.id}</span>
+          <span class="shrink-0">
+            {[
+              stateLabel(s),
+              s.queued && `${s.queued} Queued`,
+              s.usage && `${s.usage.used} of ${s.usage.limit} Today · ${resets(s.usage.resetsAt)}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
-        )}
-      </For>
-      <For each={(services.data ?? []).filter((s) => s.usage)}>
-        {(s) => (
-          <span class={row}>
-            <span class="truncate">Cloud Today</span>
-            <span class="shrink-0">
-              {s.usage!.used} of {s.usage!.limit} · {resets(s.usage!.resetsAt)}
-            </span>
-          </span>
-        )}
-      </For>
-    </>
+        </span>
+      )}
+    </For>
   );
   return (
     <div class="w-full text-xs text-muted">
