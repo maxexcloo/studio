@@ -25,7 +25,7 @@ export function TopBar() {
   const me = useMe();
   return (
     <header
-      class="grid h-15 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 px-3 md:px-4"
+      class="grid h-15 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 px-3 max-[389px]:px-2 md:px-4"
       ref={tapToTop(() => scrollers.get(page()))}
     >
       <Wordmark />
@@ -34,7 +34,7 @@ export function TopBar() {
           <Tabs.List class="tabs__list relative isolate" data-orientation="horizontal">
             <span
               ref={setIndicator}
-              class="tabs__indicator inset-y-(--nest-inset) start-(--nest-inset) h-auto w-12 pointer-coarse:w-11 max-[339px]:w-10"
+              class="tabs__indicator inset-y-(--nest-inset) start-(--nest-inset) h-auto w-12 pointer-coarse:w-11 max-[389px]:w-10 pointer-coarse:max-[389px]:w-10"
             />
             <For each={pages()}>
               {(p) => (
@@ -46,7 +46,7 @@ export function TopBar() {
                   onClick={() => page() === p && scrollToTop(p)}
                   onPointerEnter={() => preload(p)}
                   onFocus={() => preload(p)}
-                  class="tabs__tab relative h-9.5! w-12 px-0 pointer-coarse:h-11! pointer-coarse:w-11 max-[339px]:w-10"
+                  class="tabs__tab relative h-9.5! w-12 px-0 pointer-coarse:h-11! pointer-coarse:w-11 max-[389px]:w-10 pointer-coarse:max-[389px]:w-10"
                 >
                   <Icon of={TABS[p].icon} class="size-5" />
                   <Show when={p === "dream" && hasPlugin(me, "dream")}>
@@ -91,9 +91,9 @@ function Wordmark() {
       aria-label="Studio"
       class="-ml-2 justify-self-start px-2 text-foreground pointer-coarse:min-w-11 md:h-10"
     >
-      {/* Below 340 px the tabs leave no room for the wordmark, so the S from the icon stands in. */}
-      <Mark class="h-5 min-[340px]:hidden" />
-      <span class="hidden text-[1.4375rem] font-[750] tracking-[-0.03em] font-stretch-[112%] min-[340px]:inline">
+      {/* Below 375 px the tabs leave no room for the wordmark, so the S from the icon stands in. */}
+      <Mark class="h-5 min-[375px]:hidden" />
+      <span class="hidden text-[1.4375rem] font-[750] tracking-[-0.03em] font-stretch-[112%] min-[375px]:inline">
         Studio<span class="text-brand">.</span>
       </span>
     </Button>
