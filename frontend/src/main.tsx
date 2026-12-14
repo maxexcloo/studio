@@ -7,6 +7,7 @@ import { QueryClientProvider } from "@tanstack/solid-query";
 import { lazy, onSettled } from "solid-js";
 
 import { App } from "./features/shell/app";
+import { screens } from "./features/shell/preload";
 import { warmStart } from "./features/shell/warm";
 import { routeChange } from "./lib/back";
 import { lockPageGestures } from "./lib/lock";
@@ -14,8 +15,6 @@ import { trackKeyboard } from "./lib/viewport";
 import { registerServiceWorker, reloadForChunk } from "./pwa/register";
 import { queryClient } from "./queries/client";
 
-const viewer = () => import("./features/viewer/viewer");
-const Viewer = lazy(viewer);
 const none = () => null;
 /** The root and unknown addresses open Images. */
 function ToImages() {
@@ -28,10 +27,10 @@ const Router = createRouter({
   history: { ...history, set: (to) => routeChange(to, history.set) },
   routes: [
     { path: "/sign-in", component: lazy(() => import("./features/auth/sign-in")) },
-    { path: "/library/:section?", component: lazy(() => import("./features/library/library")) },
-    { path: "/settings/:section?", component: lazy(() => import("./features/settings/settings")) },
+    { path: "/library/:section?", component: screens.library },
+    { path: "/settings/:section?", component: screens.settings },
     { path: "/compare/:id", component: lazy(() => import("./features/compare/compare")) },
-    { path: ["/images/:id", "/videos/:id"], component: Viewer },
+    { path: ["/images/:id", "/videos/:id"], component: screens.viewer },
     { path: ["/create", "/create/:id"], component: none },
     { path: ["/images", "/videos", "/chat/:id?", "/dream/*rest"], component: none },
     { path: "/*rest", component: ToImages },
@@ -53,8 +52,6 @@ render(
 // Portals register the body for clicks only when mounted in place, which a pending boundary on a cold
 // load defers, leaving their buttons dead; registering it once covers every portal.
 registerDelegatedContainer(document.body, root);
-// Fetch the viewer chunk once the app is idle, so the first tap opens it at once.
-setTimeout(viewer, 1500);
 void registerServiceWorker();
 // A route chunk a newer deploy removed fails to load; reloading picks up the new build.
 window.addEventListener("vite:preloadError", (event) => {

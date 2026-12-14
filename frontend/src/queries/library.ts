@@ -3,12 +3,13 @@ import { createEffect } from "solid-js";
 
 import { api } from "../api/client";
 import type { LibraryEntry, LibraryLoraRating, StudioResponse } from "../api/types.gen";
+import { settingsQueries } from "../data/core";
 import { keepRateMinimum } from "../data/plugins/dream/queries";
 import { libraryKeys, libraryQueries } from "../data/plugins/library/queries";
 import { optimistic, queryClient } from "./client";
 import { useKeepRates } from "./dream";
 import { gated } from "./gate";
-import { hasPlugin, isAdmin, useDeployment, useMe } from "./settings";
+import { hasPlugin, isAdmin, meQuery, useDeployment, useMe } from "./settings";
 
 /** A LoRA Radiance offers, named by its adapter, with what its Library entry and the account's ratings add. */
 export type Lora = {
@@ -105,6 +106,15 @@ export const useFiles = () => {
     gated(libraryQueries.files(), isAdmin(me) && !!deployment.data?.agent, null),
   );
 };
+/** What Models, the section Library opens on, reads first, fetched ahead of a first visit. */
+export function preloadModels() {
+  void queryClient.prefetchQuery(libraryQueries.models());
+  for (const kind of ["models", "guide-bindings", "guides"])
+    void queryClient.prefetchInfiniteQuery(libraryQueries.items(kind));
+  void queryClient.prefetchQuery(
+    settingsQueries.usage(queryClient.getQueryData(meQuery.queryKey)?.id, 30),
+  );
+}
 export const useLibraryModels = () =>
   useQuery(() => ({ ...libraryQueries.models(), select: (r) => r.data ?? [] }));
 export const useLoraRatings = () =>

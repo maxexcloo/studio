@@ -15,7 +15,7 @@ import { desktop } from "../../lib/viewport";
 import { useQueueJobs } from "../../queries/jobs";
 import { useItems, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
-import { hasPlugin, useMe, usePreferences } from "../../queries/settings";
+import { useMe, usePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { page } from "../shell/pages";
@@ -71,7 +71,7 @@ export function Results(props: {
   const [thumbs, setThumbs] = createSignal(false, { ownedWrite: true });
   createEffect(
     () => list.isSuccess && me.isSuccess && (thumbs() || !cells().length),
-    (ready) => (ready ? warmPages(hasPlugin(me, "dream")) : undefined),
+    (ready) => (ready ? warmPages() : undefined),
   );
   const jobs = useQueueJobs(),
     prefs = usePreferences(),

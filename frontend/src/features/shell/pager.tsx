@@ -4,7 +4,6 @@ import {
   createEffect,
   createSignal,
   For,
-  lazy,
   Loading,
   onSettled,
   Show,
@@ -18,13 +17,21 @@ import { Guard } from "../../ui/guard";
 import { shown } from "../chat/current";
 import { Gallery } from "../gallery/gallery";
 import { holdsSwipes, isPage, page, TABS, usePages, type Page } from "./pages";
+import { screens } from "./preload";
+import { warmPages } from "./warm";
 
 const VIEWS: Record<Page, Component> = {
-  chat: lazy(() => import("../chat/chat")),
+  chat: screens.chat,
   images: () => <Gallery kind="image" />,
   videos: () => <Gallery kind="video" />,
-  dream: lazy(() => import("../dream/dream")),
+  dream: screens.dream,
 };
+
+/** Warms the other screens once the page it sits in has shown; a gallery waits for its first thumbnail instead. */
+function Warm() {
+  onSettled(warmPages);
+  return null;
+}
 
 /** The tab indicator, moved by the pager's scroll position rather than by the selected tab. */
 export let indicator: HTMLSpanElement | undefined;
@@ -180,6 +187,9 @@ export function Pager() {
               <Loading fallback={<LoadingState label={`Loading ${TABS[s].label}`} />}>
                 <Guard what={TABS[s].label} class="h-full justify-center">
                   <Dynamic component={VIEWS[s]} />
+                  <Show when={s === "chat" || s === "dream"}>
+                    <Warm />
+                  </Show>
                 </Guard>
               </Loading>
             </Show>
