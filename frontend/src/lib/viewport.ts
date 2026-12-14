@@ -14,15 +14,23 @@ phone.addEventListener("change", sync);
 sync();
 export { desktop };
 
+/** The narrowest phones, under 25rem. */
+const narrowQuery = matchMedia("(width < 25rem)");
+const [narrow, setNarrow] = createSignal(narrowQuery.matches);
+narrowQuery.addEventListener("change", () => setNarrow(narrowQuery.matches));
+export { narrow };
+
 export const ios =
   /iPad|iPhone|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
+/** Running as the installed app rather than in a browser tab. */
+export const standalone =
+  matchMedia("(display-mode: standalone)").matches ||
+  (navigator as { standalone?: boolean }).standalone === true;
+
 /** The installed iOS or iPadOS app, where an edge swipe is Back and leaves the app. */
-export const installedIos =
-  ios &&
-  (matchMedia("(display-mode: standalone)").matches ||
-    (navigator as { standalone?: boolean }).standalone === true);
+export const installedIos = ios && standalone;
 
 /**
  * Sizes the app to the visual viewport so composers and sheets sit above the iOS keyboard.

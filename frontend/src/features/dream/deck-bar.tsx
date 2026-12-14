@@ -8,8 +8,9 @@ import {
   Undo2,
   WandSparkles,
 } from "lucide";
-import { createSignal, For, onCleanup, Show } from "solid-js";
+import { For, Show } from "solid-js";
 
+import { narrow } from "../../lib/viewport";
 import { ActionBar, ActionButton, NamedAction } from "../../ui/action-bar";
 import { ContextMenu } from "../../ui/context-menu";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
@@ -22,9 +23,6 @@ const NAMED = [
   ["Edit", WandSparkles],
   ["Recreate", RefreshCw],
 ] as const;
-
-/** Phones, where eight slots no longer fit and Undo moves into ⋯; Tailwind's `max-[25rem]` is the same query. */
-const COMPACT = matchMedia("(width < 25rem)");
 
 /**
  * The viewer's bar for a deck: Animate, Edit and Recreate then Undo on the left, Like, Dislike and
@@ -44,12 +42,9 @@ export function DeckBar(props: {
   review?: boolean;
   menus?: DeckMenus;
 }) {
-  const [compact, setCompact] = createSignal(COMPACT.matches);
-  const watch = () => setCompact(COMPACT.matches);
-  COMPACT.addEventListener("change", watch);
-  onCleanup(() => COMPACT.removeEventListener("change", watch));
+  // The narrowest phones fit only seven slots, so Undo moves into ⋯.
   const more = () => [
-    ...(compact()
+    ...(narrow()
       ? [
           {
             label: "Undo",
@@ -87,14 +82,11 @@ export function DeckBar(props: {
             />
           )}
         </For>
-        <ActionButton
-          label="Undo"
-          class="max-[25rem]:hidden"
-          disabled={!props.canUndo}
-          onClick={props.undo}
-        >
-          <Icon of={Undo2} />
-        </ActionButton>
+        <Show when={!narrow()}>
+          <ActionButton label="Undo" disabled={!props.canUndo} onClick={props.undo}>
+            <Icon of={Undo2} />
+          </ActionButton>
+        </Show>
         <span class="mx-1 h-6 w-px bg-border max-md:ml-auto" />
         <ActionButton
           label="Like"

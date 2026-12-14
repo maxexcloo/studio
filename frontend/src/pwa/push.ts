@@ -1,6 +1,7 @@
 // Web Push opt-in for this browser against Studio's VAPID routes, shared by both apps. iPhone
 // offers Push only in the installed app.
 import { api } from "../api/client.ts";
+import { ios, standalone } from "../lib/viewport.ts";
 
 const getRegistration = () => navigator.serviceWorker?.getRegistration();
 
@@ -11,13 +12,6 @@ const DEVICE = "studio-push-device";
 
 /** This browser's device ID, once it has subscribed. */
 export const deviceId = () => localStorage.getItem(DEVICE);
-
-function standalone() {
-  return (
-    matchMedia("(display-mode: standalone)").matches ||
-    (navigator as { standalone?: boolean }).standalone === true
-  );
-}
 
 /** A stable ID for this browser, so subscribing again replaces its device record. */
 function ensureDeviceId() {
@@ -40,7 +34,7 @@ const sameKey = (current: ArrayBuffer | null, key: Uint8Array) =>
 
 export async function pushStatus(): Promise<PushStatus> {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
-    return /iPhone|iPad/.test(navigator.userAgent) && !standalone() ? "install" : "unsupported";
+    return ios && !standalone ? "install" : "unsupported";
   }
   if (Notification.permission === "denied") return "denied";
   const registration = await getRegistration();

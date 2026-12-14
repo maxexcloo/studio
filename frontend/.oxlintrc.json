@@ -224,7 +224,6 @@
         "src/features/composer/settings-chip.tsx",
         "src/features/composer/size-chip.tsx",
         "src/features/dream/clip.tsx",
-        "src/features/dream/deck-bar.tsx",
         "src/features/dream/deck-head.tsx",
         "src/features/dream/deck-stack.tsx",
         "src/features/dream/deck.tsx",

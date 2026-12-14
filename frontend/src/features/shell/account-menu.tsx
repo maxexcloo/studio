@@ -2,7 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { Keyboard, Layers, LogOut, Settings, Smartphone, Users } from "lucide";
 import { Loading } from "solid-js";
 
-import { desktop } from "../../lib/viewport";
+import { desktop, standalone } from "../../lib/viewport";
 import { isAdmin, signOut, useDeployment, useMe } from "../../queries/settings";
 import { useSaveTheme } from "../../theme/account";
 import { MODES, PRESETS, theme } from "../../theme/presets";
@@ -12,8 +12,6 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { useBrowseItems } from "../browse/entries";
 import { preloadSettings } from "./preload";
 import { openInstall, openShortcuts } from "./sheets";
-
-const standalone = matchMedia("(display-mode: standalone)").matches;
 
 /** The avatar's menu: appearance, then Library, People, Settings, the outside browsers, shortcuts, install and sign-out. */
 export function AccountMenu(props: { class: string }) {
