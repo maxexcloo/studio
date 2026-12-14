@@ -8,6 +8,9 @@
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
 
+  /* A list row: a 40px thumbnail and two lines (min-h-row). */
+  --spacing-row: 3.5rem;
+
   /* Five sizes: caption, body, phone body and inputs (16px keeps iOS from zooming), title, display. */
   --text-xs: 0.75rem;
   --text-xs--line-height: 1rem;
@@ -97,6 +100,8 @@
 :root {
   /* Above HeroUI's modal backdrop (100000), so popovers opened from a dialog show over it; a submenu sits one higher. */
   --layer-popover: 100001;
+  /* Above the content it sits over in its own stacking context: sticky bars and inline popovers. */
+  --layer-raised: 10;
   --radius: 0.625rem;
   --field-radius: var(--radius-md);
   /* Where a screen's content meets its edge. */

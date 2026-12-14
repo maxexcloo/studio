@@ -3,7 +3,7 @@ import { createMemo, For, Show } from "solid-js";
 import type { StoreFacetValue } from "../../api/types.gen";
 import { useFacets } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
-import { dataTrue } from "../../ui/state";
+import { ToggleChip } from "../../ui/chips";
 import { originName } from "./origins";
 import { choices, choose, filterOf, transient, type Facet, type Kind } from "./state";
 
@@ -42,16 +42,10 @@ function Values(props: {
     <div role="group" aria-label={props.label} class="flex flex-wrap gap-2">
       <For each={props.values}>
         {(v) => (
-          <button
-            type="button"
-            aria-pressed={props.selected.includes(v.value) ? "true" : "false"}
-            data-selected={dataTrue(props.selected.includes(v.value))}
-            onClick={() => toggle(v.value)}
-            class="toggle-button toggle-button--default gap-1.5"
-          >
+          <ToggleChip pressed={props.selected.includes(v.value)} onChange={() => toggle(v.value)}>
             {props.name(v.value)}
             <span class="text-xs text-muted tabular-nums">{v.count}</span>
-          </button>
+          </ToggleChip>
         )}
       </For>
     </div>

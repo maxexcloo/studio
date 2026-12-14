@@ -11,12 +11,14 @@ import {
   useSignInInfo,
 } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
+import { Chip } from "../../../ui/chips";
+import { Group } from "../../../ui/group";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { Select } from "../../../ui/select";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
 import { LEVELS, useEnhance } from "../../composer/enhance";
-import { Group, Row } from "../form";
+import { Row } from "../form";
 import { DefaultsGroup } from "./work-overrides";
 
 /** Account: what Studio offers this person, and who is signed in. */
@@ -75,9 +77,7 @@ export default function Account() {
               : "Your group, set by an administrator, decides the models and features you can use."
           }
         >
-          <span class="chip chip--sm chip--default">
-            {admin() ? "Administrator" : me.data?.groupName}
-          </span>
+          <Chip size="sm">{admin() ? "Administrator" : me.data?.groupName}</Chip>
         </Row>
         <Show when={signIn.data?.mode === "local"}>
           <Row label="Password">

@@ -2,8 +2,8 @@ import { For } from "solid-js";
 
 import { useDuplicates, useMerge } from "../../queries/library";
 import { Button } from "../../ui/button";
+import { Group } from "../../ui/group";
 import { Modal } from "../../ui/modal";
-import { Rows } from "./parts";
 
 export function Duplicates(props: { onClose: () => void }) {
   const dupes = useDuplicates(() => "models");
@@ -14,8 +14,8 @@ export function Duplicates(props: { onClose: () => void }) {
       <div class="space-y-3 px-6 pb-5">
         <For each={groups()} fallback={<p class="text-sm text-muted">No duplicates.</p>}>
           {([name, list]) => (
-            <Rows>
-              <div class="flex min-h-13 items-center gap-3 py-2">
+            <Group>
+              <div class="flex min-h-row items-center gap-3 py-2">
                 <div class="min-w-0 flex-1">
                   <p class="text-sm">{name}</p>
                   <p class="truncate text-xs text-muted">{list?.map((e) => e.id).join(", ")}</p>
@@ -34,7 +34,7 @@ export function Duplicates(props: { onClose: () => void }) {
                   Merge
                 </Button>
               </div>
-            </Rows>
+            </Group>
           )}
         </For>
       </div>

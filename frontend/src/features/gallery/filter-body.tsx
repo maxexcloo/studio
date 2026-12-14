@@ -1,9 +1,8 @@
-import type { JSX } from "@solidjs/web";
-import { For, Loading, Show } from "solid-js";
+import { For, Loading } from "solid-js";
 
 import { hasPlugin, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
-import { Segmented } from "../../ui/segmented";
+import { type FilterFacet, FilterFacets, FilterSection } from "../../ui/filter-popup";
 import { SwitchRow } from "../../ui/switch";
 import { FacetEdit, TITLES, useShownFacets } from "./facets";
 import {
@@ -12,45 +11,14 @@ import {
   COMPARISONS,
   LENGTHS,
   RANGES,
-  RATINGS,
+  RATING_OPTIONS,
   VIEWED,
   type Choices,
   type Kind,
 } from "./state";
 
-/** One single-choice filter: Any, then each option. */
-function Single<K extends string>(props: {
-  title: string;
-  value: "" | K;
-  options: Record<K, string>;
-  onChange: (value: "" | K) => void;
-}) {
-  return (
-    <Segmented
-      label={props.title}
-      class="w-full"
-      value={props.value || "any"}
-      onChange={(v) => props.onChange(v === "any" ? "" : (v as K))}
-      options={[
-        { value: "any", label: "Any" },
-        ...(Object.entries(props.options) as [K, string][]).map(([value, label]) => ({
-          value,
-          label,
-        })),
-      ]}
-    />
-  );
-}
-
-/** A titled filter, its choices in view. */
-function Section(props: { title: string; children: JSX.Element }) {
-  return (
-    <section class="space-y-2">
-      <h3 class="text-xs text-muted">{props.title}</h3>
-      {props.children}
-    </section>
-  );
-}
+const options = (o: Record<string, string>) =>
+  Object.entries(o).map(([value, label]) => ({ value, label }));
 
 /** Every filter with its choices in view at once, applied as picked; nothing to open first. */
 export function FilterBody(props: { kind: Kind }) {
@@ -58,68 +26,56 @@ export function FilterBody(props: { kind: Kind }) {
   const me = useMe();
   const facets = useShownFacets(() => props.kind);
   const set = (patch: Partial<Choices>) => choose(props.kind, patch);
+  const singles = (): FilterFacet[] => [
+    ...(c().view !== "review"
+      ? [
+          {
+            title: "Rating",
+            value: c().rating,
+            options: RATING_OPTIONS,
+            onChange: (v: string) => set({ rating: v as Choices["rating"] }),
+          },
+        ]
+      : []),
+    {
+      title: "Viewed",
+      value: c().viewed,
+      options: options(VIEWED),
+      onChange: (v) => set({ viewed: v as Choices["viewed"] }),
+    },
+    {
+      title: "Date",
+      value: c().date,
+      options: Object.entries(RANGES).map(([value, r]) => ({
+        value,
+        label: r.label.replace("Past ", ""),
+      })),
+      onChange: (v) => set({ date: v as Choices["date"] }),
+    },
+    ...(props.kind === "video"
+      ? [
+          {
+            title: "Length",
+            value: c().length === "any" ? "" : c().length,
+            options: Object.entries(LENGTHS).map(([value, l]) => ({ value, label: l.label })),
+            onChange: (v: string) => set({ length: (v || "any") as Choices["length"] }),
+          },
+        ]
+      : []),
+    ...(hasPlugin(me, "compare")
+      ? [
+          {
+            title: "Comparisons",
+            value: c().comparison,
+            options: options(COMPARISONS),
+            onChange: (v: string) => set({ comparison: v as Choices["comparison"] }),
+          },
+        ]
+      : []),
+  ];
   return (
-    <div class="space-y-4">
-      <Show when={c().view !== "review"}>
-        <Section title="Rating">
-          <Single
-            title="Rating"
-            value={c().rating}
-            options={RATINGS}
-            onChange={(rating) => set({ rating })}
-          />
-        </Section>
-      </Show>
-      <Section title="Viewed">
-        <Single
-          title="Viewed"
-          value={c().viewed}
-          options={VIEWED}
-          onChange={(viewed) => set({ viewed })}
-        />
-      </Section>
-      <Section title="Date">
-        <Segmented
-          label="Date"
-          class="w-full"
-          value={c().date || "any"}
-          onChange={(d) => set({ date: d === "any" ? "" : d })}
-          options={[
-            { value: "any", label: "Any" },
-            ...Object.entries(RANGES).map(([value, r]) => ({
-              value: value as keyof typeof RANGES,
-              label: r.label.replace("Past ", ""),
-            })),
-          ]}
-        />
-      </Section>
-      <Show when={props.kind === "video"}>
-        <Section title="Length">
-          <Segmented
-            label="Length"
-            class="w-full"
-            value={c().length}
-            onChange={(length) => set({ length })}
-            options={[
-              { value: "any", label: "Any" },
-              ...Object.entries(LENGTHS).map(([value, l]) => ({
-                value: value as keyof typeof LENGTHS,
-                label: l.label,
-              })),
-            ]}
-          />
-        </Section>
-      </Show>
-      <Show when={hasPlugin(me, "compare")}>
-        <Section title="Comparisons">
-          <Single
-            title="Comparisons"
-            value={c().comparison}
-            options={COMPARISONS}
-            onChange={(comparison) => set({ comparison })}
-          />
-        </Section>
-      </Show>
+    <>
+      <FilterFacets facets={singles()} />
       <SwitchRow
         label="Originals Only"
         hint="Leave out edits, upscales and versions"
@@ -128,13 +84,13 @@ export function FilterBody(props: { kind: Kind }) {
       />
       <For each={facets()}>
         {(f) => (
-          <Section title={TITLES[f]}>
+          <FilterSection title={TITLES[f]}>
             <Loading fallback={<LoadingState label="Counting" />}>
               <FacetEdit kind={props.kind} facet={f} />
             </Loading>
-          </Section>
+          </FilterSection>
         )}
       </For>
-    </div>
+    </>
   );
 }

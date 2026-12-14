@@ -4,6 +4,7 @@ import { thumbUrl } from "../../api/media";
 import { usePeopleDescribe, usePeopleIdeas } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { Chip } from "../../ui/chips";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextArea, TextField } from "../../ui/text-field";
 import { noop } from "./item-jobs";
@@ -64,15 +65,7 @@ function Dialog(props: { ids: number[]; onClose: () => void }) {
         <Show when={assistant()}>
           <div class="flex flex-wrap items-center gap-2">
             <For each={ideas.data?.options}>
-              {(n) => (
-                <button
-                  type="button"
-                  class="chip chip--md chip--default min-h-11 md:min-h-8"
-                  onClick={() => setName(n)}
-                >
-                  {n}
-                </button>
-              )}
+              {(n) => <Chip onClick={() => setName(n)}>{n}</Chip>}
             </For>
             <Button size="sm" variant="ghost" disabled={ideas.isPending} onClick={suggest}>
               More Names

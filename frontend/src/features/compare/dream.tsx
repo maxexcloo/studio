@@ -1,5 +1,5 @@
 import { useNavigate, useParams } from "@solidjs/router";
-import { ArrowLeft, ChevronDown } from "lucide";
+import { ArrowLeft } from "lucide";
 import { createEffect, createMemo, createSignal, Errored, Loading, Show } from "solid-js";
 
 import type { DreamCard, DreamFeedbackInput } from "../../api/types.gen";
@@ -127,9 +127,8 @@ function Judging(props: {
             props.send({ action: "neither", ...(n.reason && { reason: n.reason }) }, n.label),
         }))}
         trigger={(p) => (
-          <Button {...p} variant="secondary" size="sm">
+          <Button {...p} variant="secondary" size="sm" menu>
             Neither
-            <Icon of={ChevronDown} class="size-3.5" />
           </Button>
         )}
       />

@@ -4,7 +4,8 @@ import { dayLabel } from "../../../lib/format";
 import { signOut as signOutHere, useSessions, useSignOutSession } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
-import { Group, Preview, Row } from "../form";
+import { Group } from "../../../ui/group";
+import { Preview, Row } from "../form";
 
 /** Where this account is signed in; this device first. */
 export default function Sessions() {

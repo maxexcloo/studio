@@ -79,7 +79,7 @@ export function PromptMentions(props: { field: () => HTMLTextAreaElement; below?
           role="listbox"
           aria-label="People"
           class={[
-            "popover absolute inset-x-0 z-10 max-h-60 overflow-y-auto p-1",
+            "popover absolute inset-x-0 z-(--layer-raised) max-h-60 overflow-y-auto p-1",
             props.below ? "top-full mt-1" : "bottom-full mb-2",
           ]}
         >

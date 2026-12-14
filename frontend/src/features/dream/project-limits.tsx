@@ -1,11 +1,11 @@
-import { Plus, X } from "lucide";
+import { Plus } from "lucide";
 import { For, Show } from "solid-js";
 
 import type { DreamConstraints, DreamSpan } from "../../api/types.gen";
 import { useLibraryItems } from "../../queries/library";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
-import { Chips } from "../../ui/chips";
+import { Chip, Chips } from "../../ui/chips";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { Segmented } from "../../ui/segmented";
@@ -34,17 +34,12 @@ function NameChips(props: {
       <div class="flex flex-wrap items-center gap-2">
         <For each={props.value}>
           {(v) => (
-            <span class="chip chip--md chip--default gap-1">
+            <Chip
+              removeLabel={`Remove ${props.name?.(v) ?? v}`}
+              onRemove={() => props.onChange(props.value.filter((x) => x !== v))}
+            >
               {props.name?.(v) ?? v}
-              <button
-                type="button"
-                class="-mr-1 grid size-6 place-items-center rounded-full hover:bg-default"
-                aria-label={`Remove ${props.name?.(v) ?? v}`}
-                onClick={() => props.onChange(props.value.filter((x) => x !== v))}
-              >
-                <Icon of={X} class="size-3" />
-              </button>
-            </span>
+            </Chip>
           )}
         </For>
         <Menu

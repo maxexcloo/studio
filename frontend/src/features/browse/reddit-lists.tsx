@@ -1,4 +1,4 @@
-import { BookmarkPlus, ChevronDown, Plus } from "lucide";
+import { BookmarkPlus, Plus } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { RedditFeed } from "../../data/plugins/reddit/queries";
@@ -152,11 +152,10 @@ export function RedditLists(props: { place: string; onOpen: (place: string) => v
         placement="bottom-start"
         items={lists()}
         trigger={(p) => (
-          <Button {...p} variant="tertiary" aria-label="Lists">
+          <Button {...p} variant="tertiary" menu aria-label="Lists">
             <span class="max-w-40 truncate">
               {all().find((f) => feedPlace(f) === props.place)?.name ?? placeLabel(props.place)}
             </span>
-            <Icon of={ChevronDown} />
           </Button>
         )}
       />

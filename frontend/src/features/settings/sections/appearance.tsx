@@ -5,9 +5,10 @@ import type { StoreMotion } from "../../../api/types.gen";
 import { usePreferences, useSavePreferences } from "../../../queries/settings";
 import { useSaveTheme } from "../../../theme/account";
 import { MODES, PRESETS, theme, type Theme } from "../../../theme/presets";
+import { Group } from "../../../ui/group";
 import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
-import { Group, Row } from "../form";
+import { Row } from "../form";
 
 /** Appearance: colour scheme, preset, captions and animations, all saved to the account. */
 export default function Appearance() {

@@ -1,4 +1,4 @@
-import { ChevronDown, Pause, Play } from "lucide";
+import { Pause, Play } from "lucide";
 import { Show } from "solid-js";
 
 import { reportError } from "../../queries/client";
@@ -43,6 +43,7 @@ export function KindSwitch(props: { ready?: boolean }) {
         <Button
           {...p}
           variant="secondary"
+          menu
           class="shrink-0 gap-1 px-2! text-base font-normal md:text-sm"
         >
           <span>{current().label}</span>
@@ -51,7 +52,6 @@ export function KindSwitch(props: { ready?: boolean }) {
               {ready(prefs.kind)}
             </span>
           </Show>
-          <Icon of={ChevronDown} class="shrink-0 text-muted" />
         </Button>
       )}
     />

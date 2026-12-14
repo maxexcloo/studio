@@ -6,10 +6,11 @@ import { useLibraryItems } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
+import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { blank, openEditor } from "./editor";
 import { useRecordMenu } from "./menu";
-import { dataOf, Heading, RecordRow, Rows, Toolbar } from "./parts";
+import { dataOf, Toolbar } from "./parts";
 
 /** Guides: how to prompt each model family, and which models use each. */
 export function Guides() {
@@ -39,14 +40,11 @@ export function Guides() {
           New Guide
         </Button>
       </Toolbar>
-      <Show when={shown().length}>
-        <Heading>{count(shown().length, "Guide")}</Heading>
-      </Show>
       <Show
         when={shown().length}
         fallback={<Empty>{q().trim() ? "No guides match." : "No guides yet."}</Empty>}
       >
-        <Rows>
+        <Group title={count(shown().length, "Guide")}>
           <For each={shown()}>
             {(g) => (
               <RecordRow
@@ -64,7 +62,7 @@ export function Guides() {
               />
             )}
           </For>
-        </Rows>
+        </Group>
       </Show>
     </>
   );

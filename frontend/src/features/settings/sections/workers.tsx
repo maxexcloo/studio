@@ -13,11 +13,12 @@ import { useQueueState } from "../../../queries/jobs";
 import { modelName, useModels, useServices } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { Empty } from "../../../ui/empty";
+import { Group } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
 import { KINDS, running, ServiceState } from "../../queue/health";
-import { Group, Preview, Row } from "../form";
+import { Preview, Row } from "../form";
 
 /** Workers: each Radiance service's health and load, and the queue-wide hold. */
 export default function Workers() {
@@ -124,7 +125,7 @@ export function Unfinished() {
     >
       <Preview items={shown()} limit={6} fallback={<Empty>Nothing here.</Empty>}>
         {(j) => (
-          <div class="flex min-h-14 items-center gap-3 py-2">
+          <div class="flex min-h-row items-center gap-3 py-2">
             <div class="min-w-0 flex-1">
               <p class="truncate text-base md:text-sm">{j.prompt}</p>
               <p class="truncate text-xs text-muted">

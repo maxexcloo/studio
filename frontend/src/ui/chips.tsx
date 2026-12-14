@@ -1,7 +1,94 @@
+import { Button as KButton } from "@kobalte/core/button";
 import { ToggleGroup } from "@kobalte/core/toggle-group";
-import { For } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { X } from "lucide";
+import { For, Show } from "solid-js";
 
+import { Icon } from "./icon";
 import { dataTrue } from "./state";
+
+const TOGGLE =
+  "toggle-button toggle-button--default gap-1.5 data-[selected=true]:bg-foreground! data-[selected=true]:text-background!";
+
+/**
+ * A chip: a value, a tag or a record's flag. With `onClick` the chip is the button; with `onRemove`
+ * it ends in a remove button, and `onClick` then acts on its text.
+ */
+export function Chip(props: {
+  children: JSX.Element;
+  size?: "sm" | "md";
+  tone?: "default" | "accent" | "warning" | "danger";
+  onClick?: () => void;
+  onRemove?: () => void;
+  /** The remove button's accessible name. */
+  removeLabel?: string;
+  title?: string;
+  pressed?: boolean;
+  disabled?: boolean;
+}) {
+  const cls = () => [
+    "chip shrink-0 gap-1",
+    `chip--${props.tone ?? "default"}`,
+    `chip--${props.size ?? "md"}`,
+    { "pointer-coarse:min-h-11": !!props.onClick || !!props.onRemove },
+  ];
+  const action = (cls?: JSX.ClassValue) => (
+    <KButton
+      class={cls}
+      title={props.title}
+      aria-pressed={props.pressed === undefined ? undefined : props.pressed ? "true" : "false"}
+      disabled={props.disabled}
+      onClick={() => props.onClick?.()}
+    >
+      {props.children}
+    </KButton>
+  );
+  return (
+    <Show
+      when={props.onRemove}
+      fallback={
+        <Show when={props.onClick} fallback={<span class={cls()}>{props.children}</span>}>
+          {action(cls())}
+        </Show>
+      }
+    >
+      <span class={cls()}>
+        <Show when={props.onClick} fallback={props.children}>
+          {action("flex min-h-6 items-center gap-1")}
+        </Show>
+        <KButton
+          class="-mr-1 grid size-6 place-items-center rounded-full hover:bg-default"
+          aria-label={props.removeLabel}
+          onClick={() => props.onRemove?.()}
+        >
+          <Icon of={X} class="size-3" />
+        </KButton>
+      </span>
+    </Show>
+  );
+}
+
+/** One on/off chip; `radio` makes it one of a radiogroup's choices. */
+export function ToggleChip(props: {
+  children: JSX.Element;
+  pressed: boolean;
+  onChange: (on: boolean) => void;
+  radio?: boolean;
+}) {
+  const on = () => (props.pressed ? "true" : "false");
+  return (
+    <KButton
+      role={props.radio ? "radio" : undefined}
+      aria-checked={props.radio ? on() : undefined}
+      aria-pressed={props.radio ? undefined : on()}
+      data-selected={dataTrue(props.pressed)}
+      class={TOGGLE}
+      onClick={() => props.onChange(!props.pressed)}
+    >
+      {props.children}
+    </KButton>
+  );
+}
 
 /** Multi-select toggle chips. */
 export function Chips(props: {
@@ -23,7 +110,7 @@ export function Chips(props: {
           <ToggleGroup.Item
             value={o}
             data-selected={dataTrue(props.value.includes(o))}
-            class="toggle-button toggle-button--default data-[selected=true]:bg-foreground! data-[selected=true]:text-background!"
+            class={TOGGLE}
           >
             {o}
           </ToggleGroup.Item>

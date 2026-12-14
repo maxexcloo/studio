@@ -6,8 +6,10 @@ import { count } from "../../lib/format";
 import { useDeleteItem, useLibraryItems, useProposals, useSaveItem } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
+import { Checkbox } from "../../ui/checkbox";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
+import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Switch } from "../../ui/switch";
@@ -15,7 +17,7 @@ import { SECTIONS } from "../composer/phrases";
 import { Pending } from "./downloads";
 import { blank, openEditor } from "./editor";
 import { useRecordMenu } from "./menu";
-import { dataOf, Heading, RecordRow, Rows, Toolbar } from "./parts";
+import { dataOf, Toolbar } from "./parts";
 
 type Type = "presets" | "styles" | "phrases" | "packs";
 const TYPES: { value: Type; label: string; one: string; empty?: string; data?: JSONValue }[] = [
@@ -67,11 +69,6 @@ const holds = (parts?: string[]) => {
     ? `All but ${left.map((p) => PARTS[p]).join(" · ")}`
     : parts.map((p) => PARTS[p] ?? p).join(" · ");
 };
-const flags = (e: LibraryEntry, ...more: (string | false)[]) => [
-  ...(e.uncensored ? ["Uncensored"] : []),
-  ...more.filter((f): f is string => !!f),
-];
-
 /** Prompts & Templates: composer presets, the Animate, Edit & Recreate and Improve Prompt templates, and the Build chip's phrases and packs. */
 export function Prompts() {
   const [q, setQ] = createSignal("");
@@ -176,8 +173,7 @@ export function Prompts() {
       </Toolbar>
       <Pending directories={["library"]} />
       <Show when={drafts().length}>
-        <Heading>Waiting for You</Heading>
-        <Rows>
+        <Group title="Waiting for You">
           <For each={drafts()}>
             {(p) => (
               <RecordRow
@@ -191,7 +187,7 @@ export function Prompts() {
               />
             )}
           </For>
-        </Rows>
+        </Group>
       </Show>
       <For
         each={groups()}
@@ -201,7 +197,7 @@ export function Prompts() {
       >
         {(g) => (
           <>
-            <Heading
+            <Group
               action={
                 <Show when={picking()}>
                   <Button
@@ -214,24 +210,21 @@ export function Prompts() {
                   </Button>
                 </Show>
               }
+              title={g.title}
             >
-              {g.title}
-            </Heading>
-            <Rows>
               <For each={g.rows}>
                 {(e) => (
                   <RecordRow
                     name={e.name}
-                    flags={flags(e)}
+                    flags={[e.uncensored && "Uncensored"]}
                     cover={dataOf(e).cover}
                     meta={meta(e)}
                     onOpen={() => (picking() ? pick(e) : openEditor({ entry: e }))}
                     trailing={
                       picking() ? (
-                        <input
-                          type="checkbox"
-                          class="size-5 shrink-0"
-                          aria-label={`Select ${e.name}`}
+                        <Checkbox
+                          label={`Select ${e.name}`}
+                          hideLabel
                           checked={has(e)}
                           onChange={() => pick(e)}
                         />
@@ -247,7 +240,7 @@ export function Prompts() {
                   />
                 )}
               </For>
-            </Rows>
+            </Group>
           </>
         )}
       </For>

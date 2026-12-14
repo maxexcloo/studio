@@ -4,6 +4,7 @@ import { createSignal, For, Show } from "solid-js";
 import { copy } from "../../lib/clipboard";
 import { useCivitaiBookmark, useCivitaiInstall, useCivitaiModel } from "../../queries/browse";
 import { Button } from "../../ui/button";
+import { Chip } from "../../ui/chips";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Select } from "../../ui/select";
@@ -87,14 +88,10 @@ export function CivitaiModel(props: { id?: number; saved: boolean; onClose: () =
                 <dd class="flex flex-wrap gap-1">
                   <For each={current()!.trainedWords}>
                     {(w) => (
-                      <button
-                        type="button"
-                        class="chip chip--default gap-1"
-                        onClick={() => copy(w)}
-                      >
+                      <Chip onClick={() => copy(w)}>
                         {w}
                         <Icon of={Copy} class="size-3" />
-                      </button>
+                      </Chip>
                     )}
                   </For>
                 </dd>

@@ -35,7 +35,7 @@ export function Mentions(props: {
     <div
       role="listbox"
       aria-label="People"
-      class="popover absolute inset-x-0 bottom-full z-10 mb-1 max-h-60 overflow-y-auto p-1"
+      class="popover absolute inset-x-0 bottom-full z-(--layer-raised) mb-1 max-h-60 overflow-y-auto p-1"
     >
       <For
         each={matches()}

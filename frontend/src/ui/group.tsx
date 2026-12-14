@@ -1,0 +1,90 @@
+import type { JSX } from "@solidjs/web";
+import { Ellipsis } from "lucide";
+import { For, Show } from "solid-js";
+
+import { thumbUrl } from "../api/media";
+import { Button } from "./button";
+import { Chip } from "./chips";
+import { Icon } from "./icon";
+import { Menu, type MenuItem } from "./menu";
+
+/** A list's heading: its title or count, with any note or action at the right. */
+export const Heading = (props: { children?: JSX.Element; action?: JSX.Element }) => (
+  <div class="flex min-h-8 items-end justify-between gap-3 px-4 pt-3 pb-2">
+    <h3 class="text-xs text-muted">{props.children}</h3>
+    {props.action}
+  </div>
+);
+
+/** A titled card of rows with dividers, all on one left edge, and any hint under it. */
+export const Group = (props: {
+  title?: JSX.Element;
+  hint?: JSX.Element;
+  action?: JSX.Element;
+  children: JSX.Element;
+}) => (
+  <section>
+    <Show when={props.title || props.action}>
+      <Heading action={props.action}>{props.title}</Heading>
+    </Show>
+    <div class="divide-y divide-separator rounded-lg bg-surface px-4">{props.children}</div>
+    <Show when={props.hint}>
+      <p class="px-4 pt-2 text-xs text-muted">{props.hint}</p>
+    </Show>
+  </section>
+);
+
+/** A record's row: thumbnail, name with its flags, detail lines, then trailing controls and its menu. */
+export function RecordRow(props: {
+  name: string;
+  /** Short labels after the name; false or empty entries are skipped. */
+  flags?: (string | false | undefined)[];
+  meta?: JSX.Element;
+  onOpen?: () => void;
+  trailing?: JSX.Element;
+  menu: MenuItem[];
+  /** A media ID shown as the row's thumbnail. */
+  cover?: number;
+  /** Shown in place of a thumbnail, such as an avatar. */
+  lead?: JSX.Element;
+  dim?: boolean;
+}) {
+  return (
+    <div class={["flex min-h-row items-center gap-3 py-2", { "opacity-60": props.dim }]}>
+      <button
+        class="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left"
+        onClick={() => props.onOpen?.()}
+        disabled={!props.onOpen}
+      >
+        {props.lead}
+        <Show when={props.cover}>
+          {(id) => (
+            <img
+              src={thumbUrl({ id: id() })}
+              alt=""
+              loading="lazy"
+              class="size-10 shrink-0 rounded-md object-cover"
+            />
+          )}
+        </Show>
+        <span class="min-w-0 flex-1">
+          <span class="flex items-center gap-2">
+            <span class="truncate text-base md:text-sm">{props.name}</span>
+            <For each={props.flags?.filter((f) => !!f)}>{(f) => <Chip size="sm">{f}</Chip>}</For>
+          </span>
+          <span class="block truncate text-xs text-muted">{props.meta}</span>
+        </span>
+      </button>
+      {props.trailing}
+      <Menu
+        label={`${props.name} Actions`}
+        trigger={(p) => (
+          <Button {...p} variant="ghost" label={`More for ${props.name}`}>
+            <Icon of={Ellipsis} />
+          </Button>
+        )}
+        items={props.menu}
+      />
+    </div>
+  );
+}

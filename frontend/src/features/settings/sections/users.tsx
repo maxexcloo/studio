@@ -1,4 +1,3 @@
-import { Ellipsis } from "lucide";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 
 import type { StoreAdminAccount, StoreOwnerStats } from "../../../api/types.gen";
@@ -6,10 +5,8 @@ import { bytes, count } from "../../../lib/format";
 import { useAdmin, useAdminChange, useOwners } from "../../../queries/admin";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
-import { Icon } from "../../../ui/icon";
-import { Menu } from "../../../ui/menu";
+import { Group, RecordRow } from "../../../ui/group";
 import { Modal } from "../../../ui/modal";
-import { Group } from "../form";
 import { AccountForm, type Dialog } from "./account-form";
 import { PersonSettings } from "./person";
 
@@ -74,85 +71,75 @@ export default function Users() {
       >
         <For each={admin.data?.accounts}>
           {(a) => (
-            <div class="flex min-h-14 items-center gap-3 py-2">
-              <span class="avatar avatar--sm shrink-0">
-                <span class="avatar__fallback">{a.name.slice(0, 1)}</span>
-              </span>
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-base md:text-sm">
-                  {a.name}
-                  <Show when={a.disabled}>
-                    <span class="ml-2 text-xs text-muted">Disabled</span>
-                  </Show>
-                </p>
-                <p class="truncate text-xs text-muted">
+            <RecordRow
+              name={a.name}
+              flags={[a.disabled && "Disabled"]}
+              lead={
+                <span class="avatar avatar--sm shrink-0">
+                  <span class="avatar__fallback">{a.name.slice(0, 1)}</span>
+                </span>
+              }
+              meta={
+                <>
                   {a.identity} ·{" "}
                   {a.role === "administrator" ? "Administrator" : groupName(a.groupId)}
-                </p>
-                <Show when={usage(owners.data?.find((o) => o.accountId === a.id))}>
-                  {(line) => <p class="truncate text-xs text-muted">{line()}</p>}
-                </Show>
-              </div>
-              <Menu
-                label={`${a.name}'s actions`}
-                trigger={(p) => (
-                  <Button {...p} variant="ghost" label={`More for ${a.name}`}>
-                    <Icon of={Ellipsis} />
-                  </Button>
-                )}
-                items={[
-                  { label: "Rename…", onSelect: () => setDialog({ kind: "rename", account: a }) },
-                  {
-                    label: "Set Password…",
-                    onSelect: () => setDialog({ kind: "password", account: a }),
-                  },
-                  {
-                    label: "Settings…",
-                    onSelect: () => setDialog({ kind: "settings", account: a }),
-                  },
-                  {
-                    label: "Group",
-                    items: (admin.data?.groups ?? []).map((g) => ({
-                      label: g.name,
-                      checked: a.groupId === g.id,
-                      onSelect: () =>
-                        change.mutate({ op: "update", id: a.id, account: { groupId: g.id } }),
-                    })),
-                  },
-                  {
-                    label: a.role === "administrator" ? "Make User" : "Make Administrator",
+                  <Show when={usage(owners.data?.find((o) => o.accountId === a.id))}>
+                    {(line) => <span class="block truncate">{line()}</span>}
+                  </Show>
+                </>
+              }
+              menu={[
+                { label: "Rename…", onSelect: () => setDialog({ kind: "rename", account: a }) },
+                {
+                  label: "Set Password…",
+                  onSelect: () => setDialog({ kind: "password", account: a }),
+                },
+                {
+                  label: "Settings…",
+                  onSelect: () => setDialog({ kind: "settings", account: a }),
+                },
+                {
+                  label: "Group",
+                  items: (admin.data?.groups ?? []).map((g) => ({
+                    label: g.name,
+                    checked: a.groupId === g.id,
                     onSelect: () =>
-                      change.mutate({
-                        op: "update",
-                        id: a.id,
-                        account: { role: a.role === "administrator" ? "user" : "administrator" },
-                      }),
-                  },
-                  {
-                    label: "Reset Taste",
-                    divider: true,
-                    onSelect: () => change.mutate({ op: "taste", id: a.id }),
-                  },
-                  {
-                    label: "Delete Gallery",
-                    danger: true,
-                    onSelect: () => setDialog({ kind: "gallery", account: a }),
-                  },
-                  {
-                    label: a.disabled ? "Enable" : "Disable",
-                    onSelect: () =>
-                      a.disabled
-                        ? change.mutate({ op: "update", id: a.id, account: { disabled: false } })
-                        : setDialog({ kind: "disable", account: a }),
-                  },
-                  {
-                    label: "Delete",
-                    danger: true,
-                    onSelect: () => setDialog({ kind: "delete", account: a }),
-                  },
-                ]}
-              />
-            </div>
+                      change.mutate({ op: "update", id: a.id, account: { groupId: g.id } }),
+                  })),
+                },
+                {
+                  label: a.role === "administrator" ? "Make User" : "Make Administrator",
+                  onSelect: () =>
+                    change.mutate({
+                      op: "update",
+                      id: a.id,
+                      account: { role: a.role === "administrator" ? "user" : "administrator" },
+                    }),
+                },
+                {
+                  label: "Reset Taste",
+                  divider: true,
+                  onSelect: () => change.mutate({ op: "taste", id: a.id }),
+                },
+                {
+                  label: "Delete Gallery",
+                  danger: true,
+                  onSelect: () => setDialog({ kind: "gallery", account: a }),
+                },
+                {
+                  label: a.disabled ? "Enable" : "Disable",
+                  onSelect: () =>
+                    a.disabled
+                      ? change.mutate({ op: "update", id: a.id, account: { disabled: false } })
+                      : setDialog({ kind: "disable", account: a }),
+                },
+                {
+                  label: "Delete",
+                  danger: true,
+                  onSelect: () => setDialog({ kind: "delete", account: a }),
+                },
+              ]}
+            />
           )}
         </For>
       </Group>

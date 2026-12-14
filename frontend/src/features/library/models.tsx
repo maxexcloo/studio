@@ -11,8 +11,10 @@ import { useLibraryItems, useLibraryModels, useRadianceAction } from "../../quer
 import { modelName, useModels } from "../../queries/models";
 import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { Chip } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
+import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { SortMenu } from "../../ui/sort-menu";
 import { useBrowseItems } from "../browse/entries";
@@ -37,13 +39,13 @@ import {
   type Filters,
   type ModelSort,
 } from "./model-view";
-import { Heading, ImportExport, RecordRow, Rows, Toolbar } from "./parts";
+import { ImportExport, Toolbar } from "./parts";
 
 /** Statuses get colour only when they need attention; loaded ones stay plain. */
-const STATE: Record<string, [string, string]> = {
-  loading: ["Loading", "chip--warning"],
-  failed: ["Failed", "chip--danger"],
-  parked: ["Parked", "chip--default"],
+const STATE: Record<string, [string, "default" | "warning" | "danger"]> = {
+  loading: ["Loading", "warning"],
+  failed: ["Failed", "danger"],
+  parked: ["Parked", "default"],
 };
 
 const [sorting, setSorting] = persisted("library-models-sort", {
@@ -173,9 +175,6 @@ export function Models() {
       </Toolbar>
       <ModelFilterChips filters={filters()} onFilter={onFilter} />
       <Pending directories={["models"]} />
-      <Show when={cards().length}>
-        <Heading>{count(cards().length, "Model")}</Heading>
-      </Show>
       <Show
         when={cards().length}
         fallback={
@@ -184,22 +183,22 @@ export function Models() {
           </Empty>
         }
       >
-        <Rows>
+        <Group title={count(cards().length, "Model")}>
           <For each={cards()}>
             {(m) => (
               <RecordRow
                 name={modelName(names.data, m.id)}
-                flags={m.pinned ? ["Pinned"] : []}
+                flags={[m.pinned && "Pinned"]}
                 meta={[kindOf(m), named(m.id)?.familyName, guideOf(m.id), usedOf(m.id)]
                   .filter(Boolean)
                   .join(" · ")}
                 onOpen={() => editModel(m)}
                 trailing={
-                  <Show when={m.state && STATE[m.state]}>
+                  <Show when={m.state ? STATE[m.state] : undefined}>
                     {(s) => (
-                      <span class={["chip chip--sm shrink-0", s()[1]]}>
+                      <Chip size="sm" tone={s()[1]}>
                         {(m.state === "failed" && entryOf(m.id)?.problem) || s()[0]}
-                      </span>
+                      </Chip>
                     )}
                   </Show>
                 }
@@ -262,7 +261,7 @@ export function Models() {
               />
             )}
           </For>
-        </Rows>
+        </Group>
       </Show>
       <Show when={card()}>
         {(m) => (

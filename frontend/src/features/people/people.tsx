@@ -7,13 +7,14 @@ import { count } from "../../lib/format";
 import { useLibraryItems } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
+import { Heading } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Modal } from "../../ui/modal";
 import { Segmented } from "../../ui/segmented";
 import { blank, openEditor } from "../library/editor";
 import { useRecordMenu } from "../library/menu";
-import { dataOf, Heading, Toolbar } from "../library/parts";
+import { dataOf, Toolbar } from "../library/parts";
 
 /** People look most alike in results with at least this many reference images. */
 const ENOUGH = 4;

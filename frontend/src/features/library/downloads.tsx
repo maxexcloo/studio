@@ -4,8 +4,8 @@ import type { AgentDownload } from "../../api/types.gen";
 import { bytes } from "../../lib/format";
 import { useDownload, useFiles, useStopDownload } from "../../queries/library";
 import { Button } from "../../ui/button";
+import { Group } from "../../ui/group";
 import { Progress } from "../../ui/progress";
-import { Heading, Rows } from "./parts";
 
 const STATE: Record<string, string> = { done: "Done", failed: "Failed", stopped: "Paused" };
 
@@ -16,10 +16,9 @@ export function Pending(props: { directories: string[] }) {
     (files.data?.downloads ?? []).filter((d) => props.directories.includes(d.directory));
   return (
     <Show when={downloads().length}>
-      <Heading>Downloading / Importing</Heading>
-      <Rows>
+      <Group title="Downloading / Importing">
         <For each={downloads()}>{(d) => <DownloadRow download={d} />}</For>
-      </Rows>
+      </Group>
     </Show>
   );
 }
@@ -31,7 +30,7 @@ export function DownloadRow(props: { download: AgentDownload }) {
   const pct = () => Math.round((d().received / (d().total || 1)) * 100);
   const again = () => retry.mutate({ url: d().url, directory: d().directory, name: d().name });
   return (
-    <div class="flex min-h-16 items-center gap-3 py-2">
+    <div class="flex min-h-row items-center gap-3 py-2">
       <div class="min-w-0 flex-1 space-y-1.5">
         <div class="flex justify-between gap-2 text-base md:text-sm">
           <span class="truncate">{d().name}</span>
