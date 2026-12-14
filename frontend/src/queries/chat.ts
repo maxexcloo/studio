@@ -16,7 +16,7 @@ import {
 import { optimistic, queryClient } from "./client";
 import { onEvent } from "./events";
 
-type ChatModel = { id: string; name: string; cloud: boolean; state?: string };
+type ChatModel = { id: string; name: string; cloud: boolean };
 export type { Thread };
 /** An open conversation's query key. */
 export const chatKey = chatKeys.conversation;
@@ -37,12 +37,13 @@ export const useChatModels = () =>
     ...chatQueries.models(),
     select: (r) =>
       (r.data ?? []).flatMap((card) => {
-        const c = card as { id?: string; name?: string; cloud?: boolean; state?: string } | null;
-        return c?.id
-          ? [{ id: c.id, name: c.name || c.id, cloud: c.cloud === true, state: c.state }]
-          : [];
+        const c = card as { id?: string; name?: string; cloud?: boolean } | null;
+        return c?.id ? [{ id: c.id, name: c.name || c.id, cloud: c.cloud === true }] : [];
       }) as ChatModel[],
   }));
+/** The text model writers and new chats use when nobody chose one: Studio's text default, else assistant.model, else a loaded one. */
+export const useTextModel = () =>
+  useQuery(() => ({ ...chatQueries.models(), select: (r) => r.default }));
 /** The tools chat offers, by name, with their titles. */
 export const useChatTools = () => useQuery(() => chatQueries.tools());
 /** Text and reasoning streaming in for each conversation's running turn. */

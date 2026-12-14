@@ -17,15 +17,11 @@ test("Chat lists each model once by its readable name @shared", async ({ page })
 });
 
 test("New Chat starts on Studio's text model, not the first listed @shared", async ({ page }) => {
-  // Radiance can list a chat-capable model ahead of the text model, which the fake Radiance doesn't.
+  // Radiance can list a chat-capable model ahead of Studio's text default, which the fake Radiance doesn't.
   await page.route("**/api/plugins/chat/models", async (route) => {
-    const { data } = await (await route.fetch()).json();
+    const models = await (await route.fetch()).json();
     const upsampler = { id: "aaa-upsampler", name: "Aaa Upsampler", capabilities: { chat: true } };
-    await route.fulfill({ json: { data: [upsampler, ...data] } });
-  });
-  await page.route("**/api/settings/work", async (route) => {
-    const work = await (await route.fetch()).json();
-    await route.fulfill({ json: { ...work, textModel: "fixture-chat" } });
+    await route.fulfill({ json: { ...models, data: [upsampler, ...models.data] } });
   });
   await newChat(page);
   await expect(page.getByRole("button", { name: "Fixture Chat", exact: true })).toBeVisible();

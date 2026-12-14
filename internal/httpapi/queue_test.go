@@ -61,7 +61,14 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 	if len(outcomes) != 2 || outcomes[0].Job == nil || outcomes[0].Job.GroupID != failing.GroupID || outcomes[1].Error != "Job not found" {
 		t.Fatalf("retry outcomes wrong: %+v", outcomes)
 	}
-	eventOf(t, events, "job.failed")
+	// Another job's failure event can arrive first, so each retry waits for its own.
+	failedRetry := func(id int64) {
+		t.Helper()
+		until(t, events, func(e event) bool {
+			return e.kind == "job.failed" && readJSONBytes[store.Job](t, e.data).ID == id
+		})
+	}
+	failedRetry(outcomes[0].Job.ID)
 	failed = readJSON[pages[store.Job]](t, request(t, f, "GET", "/api/jobs?status=failed", "", nil, 200))
 	if len(failed.Items) != 1 || failed.Items[0].ID != outcomes[0].Job.ID {
 		t.Fatalf("retried original still listed: %+v", failed)
@@ -70,7 +77,7 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 	if len(outcomes) != 1 || outcomes[0].Job == nil {
 		t.Fatalf("group retry wrong: %+v", outcomes)
 	}
-	eventOf(t, events, "job.failed")
+	failedRetry(outcomes[0].Job.ID)
 	cleared := readJSON[map[string]int64](t, request(t, f, "DELETE", group+"/failed", "", nil, 200))
 	if cleared["cleared"] != 1 {
 		t.Fatalf("group clear wrong: %+v", cleared)

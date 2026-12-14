@@ -156,7 +156,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	if err != nil {
 		return assistantDraft{}, err
 	}
-	writer, err := chatModel(models, input.Model)
+	writer, err := s.model(ctx, a, input.Model)
 	if err != nil {
 		return assistantDraft{}, err
 	}

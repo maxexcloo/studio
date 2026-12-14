@@ -9,6 +9,7 @@ import type {
   StoreMedia,
   StudioRequest,
 } from "../../api/types.gen";
+import { useAssistantModel } from "../../queries/composer";
 import { useUpscalers } from "../../queries/edits";
 import { useSubmit } from "../../queries/jobs";
 import { useCloudModels, useModels, type Model } from "../../queries/models";
@@ -19,7 +20,6 @@ import {
   useSavePreferences,
   useWorkDefaults,
 } from "../../queries/settings";
-import { useChangeWriter } from "../viewer/change";
 
 /** Failures already show through the mutation cache's toast. */
 export const noop = () => {};
@@ -90,7 +90,7 @@ export function useItemJobs(options: Options) {
   const choices = useItemChoices();
   const cloud = useCloudModels();
   const me = useMe(),
-    writer = useChangeWriter();
+    writer = useAssistantModel();
   const writing = () => hasPlugin(me, "chat") && !!writer();
   const write = useMutation(() => ({
     mutationFn: (body: ChatAnimateInputInput) =>

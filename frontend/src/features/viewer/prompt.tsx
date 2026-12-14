@@ -3,6 +3,7 @@ import { ArrowUp, Sparkles } from "lucide";
 import { createSignal, Show, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { useAssistantModel } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { ActionButton } from "../../ui/action-bar";
 import { Spinner } from "../../ui/empty";
@@ -12,7 +13,7 @@ import { TextArea } from "../../ui/text-field";
 import { chatAbout } from "../chat/links";
 import { type useItemActions } from "../gallery/actions";
 import { askText } from "../gallery/dialogs";
-import { drafts, requestChange, useChangeWriter, useReviewFirst } from "./change";
+import { drafts, requestChange, useReviewFirst } from "./change";
 
 /**
  * The item's prompt over the actions: edit it and Generate runs the item again with it. Ask for a
@@ -26,7 +27,7 @@ export function PromptField(props: {
 }) {
   const navigate = useNavigate();
   const me = useMe();
-  const writer = useChangeWriter();
+  const writer = useAssistantModel();
   const review = useReviewFirst();
   const m = untrack(() => props.item);
   const kept = drafts.get(m.id);

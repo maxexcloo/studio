@@ -167,7 +167,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		return result, err
 	}
 	if input.Prompt == "" {
-		if _, err := chatModel(models, input.Model); err != nil {
+		if _, err := s.model(ctx, a, input.Model); err != nil {
 			return result, err
 		}
 	}
