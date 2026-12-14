@@ -3,11 +3,13 @@ import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
 import { Show } from "solid-js";
 
-import { useBack } from "../lib/back";
 import { Leave } from "../lib/leave";
-import { tapOut } from "./backdrop";
 import { Button } from "./button";
 import { Icon } from "./icon";
+import { openFocus, useOverlay } from "./overlay";
+
+const CONTROL =
+  "button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
 
 const widths = {
   sm: "w-[min(26rem,calc(100vw-2rem))]",
@@ -33,7 +35,7 @@ export function Modal(props: {
   children: JSX.Element;
 }) {
   let overlay: HTMLElement | undefined, frame: HTMLDivElement | undefined;
-  useBack(
+  const backdrop = useOverlay(
     () => props.open,
     () => props.onOpenChange(false),
   );
@@ -49,7 +51,7 @@ export function Modal(props: {
       <Dialog.Portal>
         <Leave nodes={() => [overlay, frame]} play={exit} />
         <Dialog.Overlay
-          ref={[(el: HTMLElement) => (overlay = el), tapOut(() => props.onOpenChange(false))]}
+          ref={[(el: HTMLElement) => (overlay = el), backdrop]}
           class="modal__backdrop modal__backdrop--opaque cursor-pointer"
         />
         <div ref={frame} class="modal__backdrop pointer-events-none">
@@ -62,16 +64,12 @@ export function Modal(props: {
               ]}
               data-placement="center"
               onInteractOutside={(e: Event) => props.modal === false && e.preventDefault()}
-              // Kobalte focuses the first control, Close, a frame after opening: focus already
-              // inside stays, and a field marked autofocus wins.
-              onOpenAutoFocus={(e: Event) => {
-                const content = e.currentTarget as HTMLElement;
-                if (content.contains(document.activeElement)) return e.preventDefault();
-                const field = content.querySelector<HTMLElement>("[autofocus]");
-                if (!field) return;
-                e.preventDefault();
-                field.focus();
-              }}
+              // A field marked autofocus, else the first control, usually Close.
+              onOpenAutoFocus={openFocus(
+                (el) =>
+                  el.querySelector<HTMLElement>("[autofocus]") ??
+                  el.querySelector<HTMLElement>(CONTROL),
+              )}
             >
               <div class="modal__header flex-row! items-center px-6 pt-5 pb-2">
                 <Dialog.Title class="modal__heading flex-1 text-lg! font-semibold!">

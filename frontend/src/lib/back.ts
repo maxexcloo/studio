@@ -1,37 +1,69 @@
+import type { LocationChange } from "@solidjs/router";
 import { createEffect } from "solid-js";
 
 import { installedIos } from "./viewport";
 
 /**
+ * History's one rule: an entry Studio opened closes by going back to where it was opened from; one
+ * opened directly, by a link, swaps for its home address. Each push is marked `pushed` and a
+ * replace keeps the mark of the entry it replaces. The installed iOS app replaces on every route
+ * change, leaving the edge swipe no history to go back into, and marks none.
+ *
  * Back closes the top sheet or dialog. Each one open takes a history entry at the same address,
  * which Back pops; closing it any other way takes the entry back off, so history never grows.
- * The router never sees these entries: their pops stop here, and a route change made from one
- * replaces it rather than stacking above it. Route-backed overlays already close on Back and take
- * none, and the installed iOS app, which keeps a single entry, takes none either.
+ * The router never sees these entries: their pops stop here and return to the address it shows.
+ * A route push made from one takes it over rather than stacking above it; a replace keeps it.
+ * Route-backed overlays already close on Back and take none, and neither does the installed iOS app.
  */
 /** Each open layer's close, by id. */
 const open = new Map<number, () => void>();
 /** Ids of the layers whose entries sit on top of history, oldest first. */
 const entries: number[] = [];
 let ids = 0,
-  // Pops of our own entries still to arrive, and the route change waiting for them.
+  // Pops of our own entries still to arrive, and the history steps waiting for them.
   popping = 0,
   leaving = 0,
   deferred: (() => void)[] = [];
 const resume = () => deferred.splice(0).forEach((run) => run());
+const afterPops = (run: () => void) => (popping || leaving ? deferred.push(run) : run());
+
+const address = () => location.pathname + location.search + location.hash;
+/** The address the router shows, which a layer's entry may have moved on from. */
+let here = address(),
+  // Whether a replace under open layers left the address beneath them behind.
+  behind = false;
+const sync = () => {
+  if (address() !== here) history.replaceState(history.state, "", here);
+  if (!entries.length) behind = false;
+};
+// A layer's entry outlives its layer across a reload or a step forward: cleared, its address swaps
+// home on close rather than stepping back onto itself.
+const clearStray = () => {
+  const layer = history.state?.layer;
+  if (layer !== undefined && !entries.includes(layer))
+    history.replaceState({ ...history.state, layer: undefined, pushed: false }, "");
+};
+clearStray();
 
 addEventListener(
   "popstate",
   (e) => {
     if (popping) {
       e.stopImmediatePropagation();
-      if (!--popping) resume();
+      if (--popping) return;
+      sync();
+      resume();
       return;
     }
     const at = entries.at(-1);
-    if (at === undefined) return;
+    if (at === undefined) {
+      clearStray();
+      here = address();
+      return;
+    }
     e.stopImmediatePropagation();
     entries.pop();
+    sync();
     open.get(at)?.();
   },
   true,
@@ -70,15 +102,53 @@ export function useBack(on: () => boolean, close: () => void) {
 }
 
 /**
- * Wraps the router's history writes: a route change waits for our pending pops, and one made from
- * a layer's entry replaces that entry, leaving the layer without one.
+ * Wraps the router's history writes; a write waits for our pending pops. A push from a layer's
+ * entry takes it over, unless the address beneath is behind: then it first steps off the layers,
+ * bringing that address up to date.
  */
-export function routeChange(write: (replace: boolean) => void, replace: boolean) {
-  const run = () => {
-    const on = entries.length > 0 && history.state?.layer === entries.at(-1);
-    if (on) entries.pop();
-    write(replace || on);
-  };
-  if (popping || leaving) deferred.push(run);
-  else run();
+export function routeChange(to: LocationChange, write: (to: LocationChange) => void) {
+  afterPops(function run() {
+    const layer = entries.length > 0 && history.state?.layer === entries.at(-1);
+    const replace = !!to.replace || installedIos;
+    if (layer && !replace) entries.pop();
+    if (layer && !replace && behind) {
+      popping++;
+      history.go(-1);
+      deferred.push(run);
+      return;
+    }
+    if (layer && replace) behind = true;
+    write({
+      ...to,
+      replace: replace || layer,
+      state: {
+        ...(to.state as object),
+        pushed: !installedIos && (!to.replace || !!history.state?.pushed),
+        ...(layer && replace && { layer: history.state.layer }),
+      },
+    });
+    here = address();
+  });
+}
+
+/** Adds an entry at this address carrying `state`, as a route push would; Back leaves it. */
+export const pushEntry = (state: object) =>
+  routeChange({ value: address(), state }, (to) =>
+    history[to.replace ? "replaceState" : "pushState"](to.state, "", to.value),
+  );
+
+/**
+ * Leaves the current entry, and any layers over it, when it carries `mark`: back to where Studio
+ * opened it from. Otherwise `home` swaps it for its home address.
+ */
+export function leave(home: () => void, mark = "pushed") {
+  afterPops(() => {
+    if (!history.state?.[mark]) return home();
+    // An address takes the layers over it along; layers left open over anything else keep it.
+    if (mark !== "pushed" && entries.length) return;
+    const n = entries.length + 1;
+    entries.length = 0;
+    behind = false;
+    history.go(-n);
+  });
 }

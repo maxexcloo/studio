@@ -60,7 +60,7 @@ Studio's interface conventions. The shared components in `src/ui`, `theme/tokens
 - Only the surface being typed into follows the visual viewport, centred dialogs and the floating composer included; the rest stays still.
 - Text fields offer one anchored tools menu, marked with the AI icon when it offers assistance; a single AI tool runs on click. Desktop edits in place and leaves Copy and Clear to the browser. A phone box only shows its text; tapping it opens one full-screen editor with Done and the tools menu, and the caller's primary (Send, Generate) beside Done. A dialog's main text field reaches down to the footer on phones. Keep the starting text for Reset.
 - Preserve drafts and focus through expansion. A composer opened from a result returns to it on explicit close or successful generation.
-- Phone actions show names where icons are ambiguous. Dialogs and viewers keep focus trapping, Escape and return focus.
+- Phone actions show names where icons are ambiguous. Dialogs and viewers keep focus trapping, Escape and return focus. Overlays take Back, tap-out and opening focus from `ui/overlay.ts`, and focus an overlay moves never scrolls what lies beneath.
 - Shortcuts are scoped to the active surface and never capture typing, composition or another overlay. Desktop Dream and viewer list their keys in a shortcuts popover, which ? also opens. Right-click, the Menu key and Shift+F10 open the same context menu. Holds cancel on movement and their release opens nothing.
 
 ## Generation & Media
@@ -78,7 +78,7 @@ Studio's interface conventions. The shared components in `src/ui`, `theme/tokens
 
 - Script drags (deck cards, sheet handles) use `lib/drag.ts` on an element whose `touch-action` leaves them the axes they take; the pager stays native scroll-snap and the viewer stays PhotoSwipe's.
 - Phones swipe between the header's pages through the native scroll-snap pager. A page or view whose content swipes sideways (Dream, gallery Review) calls `holdSwipes` while it shows. Apart from the pager, media paging and the viewer's thumbnail strip, one row scrolling within itself, nothing scrolls sideways on phones: bars wrap and lists fit.
-- In the installed iOS app (standalone display mode) every route change replaces the history entry, so the edge swipe has nothing in Studio to go back into; elsewhere, Safari included, routes push and browser Back steps through pages, the viewer (paging within it replaces), narrowing and open sheets and dialogs, closing the top one first (`lib/back.ts`; route-backed ones are their route). Studio's own Back and Close buttons navigate to their destination, never through history.
+- In the installed iOS app (standalone display mode) every route change replaces the history entry, so the edge swipe has nothing in Studio to go back into; elsewhere, Safari included, routes push and browser Back steps through pages, the viewer (paging within it replaces), narrowing and open sheets and dialogs, closing the top one first (`lib/back.ts`; route-backed ones are their route). Closing an address Studio opened (the viewer, the composer, narrowing), by Close, Escape or a tap out, goes back to where it was opened from, and one opened by a link swaps for its home address, so history never gains entries; Studio's own Back buttons navigate to their destination. A viewer opened away from its gallery page (Chat, Dream, Compare) keeps that page and its list beneath, and items opened within it (versions, references) replace it in place.
 
 ## Tiles
 

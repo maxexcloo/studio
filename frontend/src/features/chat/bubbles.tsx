@@ -1,4 +1,3 @@
-import { useNavigate } from "@solidjs/router";
 import { Pencil, RefreshCw } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
@@ -10,7 +9,7 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { type MenuItem } from "../../ui/menu";
 import { TextArea } from "../../ui/text-field";
-import { viewerPath } from "../viewer/link";
+import { useOpenViewer } from "../viewer/link";
 import { Actions, statsLine } from "./actions";
 import { Markdown } from "./markdown";
 import { Tool } from "./tool";
@@ -107,7 +106,7 @@ export function Reply(props: {
 
 /** Your message; Edit replaces it and everything after it. */
 export function Mine(props: { id: string; message: ChatMessage; model?: string; busy: boolean }) {
-  const navigate = useNavigate();
+  const openViewer = useOpenViewer();
   const [editing, setEditing] = createSignal(false);
   const edit = useEditMessage(() => setEditing(false));
   const [text, setText] = createSignal(() => props.message.content ?? "");
@@ -127,7 +126,7 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
               <button
                 type="button"
                 aria-label="Open Image"
-                onClick={() => navigate(viewerPath({ id, kind: "image" }))}
+                onClick={() => openViewer({ id, kind: "image" }, props.message.images)}
                 class="overflow-hidden rounded-md"
               >
                 <img src={thumbUrl({ id })} alt="" class="size-24 object-cover" />

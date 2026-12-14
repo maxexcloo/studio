@@ -1,3 +1,4 @@
+import { useLocation } from "@solidjs/router";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 
 import { fileUrl, posterUrl } from "../../api/media";
@@ -9,9 +10,10 @@ import { prefs, savePrefs } from "./state";
 /**
  * The shown take's video, with the shared video controls and a progress bar along its foot to seek
  * by. Switching takes keeps the playhead, so takes play in step; sound follows the remembered mute;
- * the clip also pauses when another page shows.
+ * the clip also pauses when another page or a viewer shows.
  */
 export function Clip(props: { media: StoreMedia }) {
+  const location = useLocation();
   let video!: HTMLVideoElement;
   const [time, setTime] = createSignal(0, { ownedWrite: true });
   const [length, setLength] = createSignal(0, { ownedWrite: true });
@@ -31,10 +33,13 @@ export function Clip(props: { media: StoreMedia }) {
     },
   );
   onCleanup(() => video.pause());
-  // The pager keeps Dream mounted while another page shows.
-  createEffect(page, (p) => {
-    if (p !== "dream") video.pause();
-  });
+  // The pager keeps Dream mounted while another page shows, and beneath a viewer opened from it.
+  createEffect(
+    () => page() === "dream" && !/^\/(images|videos)\//.test(location.pathname),
+    (shown) => {
+      if (!shown) video.pause();
+    },
+  );
   const seek = (e: PointerEvent) => {
     if (e.type === "pointermove" && !e.buttons) return;
     const bar = e.currentTarget as HTMLElement;

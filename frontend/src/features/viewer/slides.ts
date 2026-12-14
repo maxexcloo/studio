@@ -156,6 +156,19 @@ export function onSlide(viewer: PhotoSwipe, use: (index: number) => void) {
   viewer.on("moveMainScroll", follow);
 }
 
+/** Whether the pointer last rose well beside the current media, more than 32 px off it. */
+export function besideMedia(viewer: PhotoSwipe) {
+  let x = 0,
+    y = 0;
+  viewer.on("pointerUp", ({ originalEvent: e }) => ((x = e.clientX), (y = e.clientY)));
+  return () => {
+    const r = viewer.currSlide?.holderElement
+      ?.querySelector(".pswp__img, [data-media]")
+      ?.getBoundingClientRect();
+    return !r || x < r.left - 32 || x > r.right + 32 || y < r.top - 32 || y > r.bottom + 32;
+  };
+}
+
 /** Our own gestures replace PhotoSwipe's tap actions; `inset` is the details panel's width. */
 export const viewerOptions = (
   dataSource: SlideData[],

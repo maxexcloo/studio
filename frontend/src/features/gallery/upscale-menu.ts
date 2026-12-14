@@ -1,10 +1,8 @@
-import { useNavigate } from "@solidjs/router";
-
 import type { StoreMedia } from "../../api/types.gen";
 import { useUpscalers } from "../../queries/edits";
 import { useCancel, useQueueJobs } from "../../queries/jobs";
 import type { MenuItem } from "../../ui/menu";
-import { viewerPath } from "../viewer/link";
+import { useOpenViewer } from "../viewer/link";
 import { openUpscaleCompare } from "../viewer/upscale";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
 import { ready } from "./menu-parts";
@@ -14,7 +12,7 @@ const edgeLabel = (edge: number) => (edge % 1024 ? `${edge} px` : `${edge / 1024
 
 /** An item's Upscale menu: size and model, then Upscale, its result and Stop. */
 export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
-  const navigate = useNavigate();
+  const openViewer = useOpenViewer();
   const choices = useItemChoices(),
     upscalers = useUpscalers(),
     queue = useQueueJobs(),
@@ -55,7 +53,7 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
     {
       label: "Show Upscale",
       disabled: !m.upscaleId,
-      onSelect: () => navigate(viewerPath({ id: m.upscaleId!, kind: m.kind })),
+      onSelect: () => openViewer({ id: m.upscaleId!, kind: m.kind }),
     },
     { label: "Compare Upscale", disabled: !m.upscaleId, onSelect: () => openUpscaleCompare(m) },
     {

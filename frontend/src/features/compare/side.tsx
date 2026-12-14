@@ -14,7 +14,7 @@ import { Segmented } from "../../ui/segmented";
 import { Sheet } from "../../ui/sheet";
 import { recreate } from "../composer/draft";
 import { Details, EditDetails } from "../viewer/details";
-import { viewerPath } from "../viewer/link";
+import { useOpenViewer } from "../viewer/link";
 import type { Side as SideOf } from "./sides";
 import { Fitted, Split } from "./split";
 
@@ -75,7 +75,7 @@ export function Side(props: {
   heard: boolean;
   onSelect: () => void;
 }) {
-  const navigate = useNavigate();
+  const openViewer = useOpenViewer();
   const v = () => props.side.variant;
   return (
     <section
@@ -121,7 +121,7 @@ export function Side(props: {
             type="button"
             aria-label={props.selected ? `Open ${props.side.label}` : `Select ${props.side.label}`}
             class="absolute inset-0"
-            onClick={() => (props.selected ? navigate(viewerPath(m())) : props.onSelect())}
+            onClick={() => (props.selected ? openViewer(m()) : props.onSelect())}
           >
             <Fitted item={m()} play sound={props.heard} />
           </button>
@@ -142,6 +142,7 @@ export function Side(props: {
 export function SideBar(props: { item?: StoreMedia; winner: boolean; onPick: () => void }) {
   const [details, setDetails] = createSignal(false);
   const navigate = useNavigate();
+  const openViewer = useOpenViewer();
   const rating = useRating();
   return (
     <Show when={props.item}>
@@ -172,7 +173,7 @@ export function SideBar(props: { item?: StoreMedia; winner: boolean; onPick: () 
             label="Side"
             items={[
               { label: "Details", onSelect: () => setDetails(true) },
-              { label: "Open", onSelect: () => navigate(viewerPath(m())) },
+              { label: "Open", onSelect: () => openViewer(m()) },
               {
                 label: "Recreate in Composer",
                 onSelect: () => {

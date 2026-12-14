@@ -1,10 +1,9 @@
-import { useNavigate } from "@solidjs/router";
 import { For, Show } from "solid-js";
 
 import { aspectOf, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { useDerived, useVersions } from "../../queries/media";
-import { viewerPath } from "./link";
+import { useOpenViewer } from "./link";
 import { Section, ready } from "./rows";
 
 const ACTIONS: Record<string, string> = {
@@ -32,7 +31,7 @@ function changes(m: StoreMedia, parent: StoreMedia) {
 
 /** The lineage rail: original, parents, this, its versions and what was made from it. */
 export function Lineage(props: { item: StoreMedia }) {
-  const navigate = useNavigate();
+  const openViewer = useOpenViewer();
   const versions = useVersions(() => props.item.id),
     derived = useDerived(() => props.item.id);
   const all = () => {
@@ -60,7 +59,7 @@ export function Lineage(props: { item: StoreMedia }) {
               <li>
                 <button
                   type="button"
-                  onClick={() => navigate(viewerPath(m))}
+                  onClick={() => openViewer(m)}
                   class={[
                     "flex w-full items-center gap-3 rounded-md p-1.5 text-left hover:bg-default",
                     { "bg-default": m.id === props.item.id },

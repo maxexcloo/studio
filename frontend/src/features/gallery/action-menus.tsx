@@ -8,7 +8,7 @@ import type { MenuItem } from "../../ui/menu";
 import { addItemReference, animate, recreate, updateDraft } from "../composer/draft";
 import { useRecreateWithAI } from "../composer/write-recreation";
 import { drafts, requestChange, useChangeWriter, useReviewFirst } from "../viewer/change";
-import { viewerPath } from "../viewer/link";
+import { useOpenViewer } from "../viewer/link";
 import { useAnimateMenu } from "./animate-menu";
 import { askText } from "./dialogs";
 import { noop, useItemChoices, type Options, type useItemJobs } from "./item-jobs";
@@ -30,6 +30,7 @@ const VIDEO_EDITS = [
 export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJobs>) {
   const { again, base, edit } = jobs;
   const navigate = useNavigate();
+  const openViewer = useOpenViewer();
   const me = useMe(),
     writer = useChangeWriter(),
     review = useReviewFirst();
@@ -203,7 +204,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     void requestChange(m, t, model, review.first()).then((out) => {
       if (!out) return;
       drafts.set(m.id, { text: out.text, proposal: out.proposal });
-      navigate(viewerPath(m));
+      openViewer(m);
     }, noop);
   };
   const askChange = (m: StoreMedia) =>

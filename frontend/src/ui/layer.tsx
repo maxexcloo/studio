@@ -7,9 +7,9 @@ import { Show } from "solid-js";
 import { Leave } from "../lib/leave";
 import { tapToTop } from "../lib/taps";
 import { SLIDE } from "../theme/motion";
-import { tapOut } from "./backdrop";
 import { Button } from "./button";
 import { Icon } from "./icon";
+import { openFocus, useOverlay } from "./overlay";
 
 type LayerProps = {
   title: JSX.Element;
@@ -32,6 +32,11 @@ type LayerProps = {
  */
 export function Layer(props: LayerProps) {
   let overlay: HTMLElement | undefined, frame: HTMLDivElement | undefined;
+  // Its route opens and closes it, so Back already does.
+  const backdrop = useOverlay(
+    () => false,
+    () => props.onClose(),
+  );
   // Once closed it plays its entrance backwards.
   const exit = () => [
     animate(overlay!, { opacity: [1, 0] }, SLIDE).finished,
@@ -46,7 +51,7 @@ export function Layer(props: LayerProps) {
       <Dialog.Portal>
         <Leave nodes={() => [overlay, frame]} play={exit} />
         <Dialog.Overlay
-          ref={[(el: HTMLElement) => (overlay = el), tapOut(() => props.onClose())]}
+          ref={[(el: HTMLElement) => (overlay = el), backdrop]}
           class="modal__backdrop modal__backdrop--opaque z-60! hidden cursor-pointer animate-[fade_var(--duration-sheet)_var(--ease-out)] md:flex"
         />
         <div
@@ -55,13 +60,7 @@ export function Layer(props: LayerProps) {
         >
           <Dialog.Content
             aria-label={props.label}
-            // Focus the layer itself, so opening shows no focus ring and the phone keyboard stays closed;
-            // focus already inside, given in the frame Kobalte waits, stays.
-            onOpenAutoFocus={(e: Event) => {
-              e.preventDefault();
-              const layer = e.currentTarget as HTMLElement;
-              if (!layer.contains(document.activeElement)) layer.focus();
-            }}
+            onOpenAutoFocus={openFocus()}
             tabindex="-1"
             class="pointer-events-auto flex h-full w-full animate-[rise_var(--duration-sheet)_var(--ease-out)] flex-col bg-background pt-[env(safe-area-inset-top)] outline-none md:h-[min(50rem,100%)] md:w-[min(64rem,100%)] md:rounded-xl md:bg-overlay md:pt-0 md:shadow-overlay"
           >
