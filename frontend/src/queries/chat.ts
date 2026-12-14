@@ -6,7 +6,6 @@ import { createStore } from "solid-js";
 import { api } from "../api/client";
 import type { ChatConversation, ChatMessage } from "../api/types.gen";
 import { queries } from "../data/core";
-import { relist } from "../data/plugins/chat";
 import {
   chatKeys,
   chatQueries,
@@ -160,11 +159,17 @@ export const useDeleteChats = () => {
     mutationFn: (c: ChatConversation) =>
       api.request("DELETE /api/plugins/chat/conversations/{id}", { params: { id: c.id } }),
   }));
-  const each = optimistic(remove, (c) => {
-    relist(queryClient, c.id);
-    return () => relist(queryClient, c.id, c);
-  });
-  return { mutate: (list: ChatConversation[]) => Promise.allSettled(list.map(each)) };
+  return {
+    mutate: async (list: ChatConversation[]) => {
+      // Imported here so the plugin stays its own chunk; it is already loaded wherever chat shows.
+      const { relist } = await import("../data/plugins/chat");
+      const each = optimistic(remove, (c: ChatConversation) => {
+        relist(queryClient, c.id);
+        return () => relist(queryClient, c.id, c);
+      });
+      return Promise.allSettled(list.map(each));
+    },
+  };
 };
 
 /** A new conversation's title: the first line of its first message. */

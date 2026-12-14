@@ -1,11 +1,9 @@
-import { createSignal, For } from "solid-js";
+import { For } from "solid-js";
 
 import { activeShortcuts, registeredShortcuts } from "../../lib/shortcuts";
 import { Sheet } from "../../ui/sheet";
+import { setShortcutsOpen, shortcutsOpen } from "./sheets";
 import { Keys } from "./shortcut-keys";
-
-const [open, setOpen] = createSignal(false);
-export const openShortcuts = () => setOpen(true);
 
 /** The ? help sheet: the keys of the surface in front, then Studio's own. */
 export function ShortcutsSheet() {
@@ -15,7 +13,12 @@ export function ShortcutsSheet() {
     return [...new Set([front, studio])].filter((s) => !!s);
   };
   return (
-    <Sheet open={open()} onOpenChange={setOpen} title="Keyboard Shortcuts" placement="right">
+    <Sheet
+      open={shortcutsOpen()}
+      onOpenChange={setShortcutsOpen}
+      title="Keyboard Shortcuts"
+      placement="right"
+    >
       <div class="space-y-5">
         <For each={scopes()}>
           {(scope) => (

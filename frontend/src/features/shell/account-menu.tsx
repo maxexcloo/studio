@@ -9,9 +9,8 @@ import { MODES, PRESETS, theme } from "../../theme/presets";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { useBrowseItems } from "../browse/entries";
-import { openInstall } from "./install";
 import { preloadSettings } from "./preload";
-import { openShortcuts } from "./shortcuts-sheet";
+import { openInstall, openShortcuts } from "./sheets";
 
 const standalone = matchMedia("(display-mode: standalone)").matches;
 
