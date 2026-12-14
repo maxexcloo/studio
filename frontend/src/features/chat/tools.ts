@@ -1,7 +1,7 @@
 import type { StoreMedia } from "../../api/types.gen";
 
-/** What a tool's reply holds for the person: its error, the media it returned, the jobs it queued and their models. */
-type ToolOutcome = { error?: string; media: StoreMedia[]; jobs: number[]; models: string[] };
+/** What a tool's reply holds for the person: its error, the media it returned, the jobs it queued. */
+type ToolOutcome = { error?: string; media: StoreMedia[]; jobs: number[] };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -14,7 +14,7 @@ const isMedia = (value: unknown): value is StoreMedia =>
  * (search, result, queue) and queued work as `jobs` (generate, edit_image, animate and the rest).
  */
 export function toolOutcome(content: string | undefined): ToolOutcome {
-  const outcome: ToolOutcome = { media: [], jobs: [], models: [] };
+  const outcome: ToolOutcome = { media: [], jobs: [] };
   let value: unknown;
   try {
     value = JSON.parse(content ?? "");
@@ -33,11 +33,7 @@ export function toolOutcome(content: string | undefined): ToolOutcome {
     }
     if (Array.isArray(node.jobs))
       for (const job of node.jobs)
-        if (isRecord(job) && typeof job.id === "number") {
-          outcome.jobs.push(job.id);
-          if (typeof job.model === "string" && !outcome.models.includes(job.model))
-            outcome.models.push(job.model);
-        }
+        if (isRecord(job) && typeof job.id === "number") outcome.jobs.push(job.id);
     Object.entries(node).forEach(([key, child]) => key !== "jobs" && visit(child));
   };
   visit(value);

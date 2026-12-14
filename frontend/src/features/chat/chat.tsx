@@ -8,7 +8,15 @@ import { Confirm } from "../../ui/confirm";
 import { LoadingState } from "../../ui/empty";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextField } from "../../ui/text-field";
-import { current, deleting, renaming, setCurrent, setDeleting, setRenaming } from "./current";
+import {
+  current,
+  deleting,
+  renaming,
+  setCurrent,
+  setDeleting,
+  setRenaming,
+  setShown,
+} from "./current";
 import { handover } from "./links";
 import { ChatList } from "./list";
 import { selecting, setSelected, setSelecting } from "./selection";
@@ -55,6 +63,7 @@ function Open() {
   });
   const id = () =>
     handover() ? "new" : (linked() ?? current() ?? chatItems(chats.data)[0]?.id ?? "new");
+  createEffect(id, (chat) => void setShown(chat));
   // A bare `/chat` takes the address of the chat it shows; on phones it is the list.
   createEffect(
     () => (location.pathname === "/chat" && (desktop() || handover()) ? id() : undefined),

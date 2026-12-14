@@ -105,14 +105,18 @@ function Slot(props: { ratio: number; children: JSX.Element }) {
   );
 }
 
+/** A queued run as it stands; the queue's copy carries its place in line. */
+export function useJob(id: () => number) {
+  const job = useChatJob(id);
+  const queue = useQueueJobs();
+  return () =>
+    (queue.isSuccess ? queue.data?.find((x) => x.id === id()) : undefined) ??
+    (job.isSuccess ? job.data : undefined);
+}
+
 /** A queued run: a tile per result it will make while it waits or runs, then its results. */
 function Job(props: { id: number; tile: Tiler }) {
-  const job = useChatJob(() => props.id);
-  const queue = useQueueJobs();
-  // The queue's copy carries the job's place in line.
-  const j = () =>
-    (queue.isSuccess ? queue.data?.find((x) => x.id === props.id) : undefined) ??
-    (job.isSuccess ? job.data : undefined);
+  const j = useJob(() => props.id);
   const pending = () => {
     const x = j();
     if (!x || x.status === "done") return [];
