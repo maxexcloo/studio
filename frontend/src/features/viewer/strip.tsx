@@ -4,6 +4,7 @@ import { placeholderOf, thumbUrl } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { queueStatuses } from "../../data/core";
 import { persisted } from "../../lib/persisted";
+import { desktop } from "../../lib/viewport";
 import { useQueueJobs } from "../../queries/jobs";
 import { useVersions } from "../../queries/media";
 import { Spinner } from "../../ui/empty";
@@ -112,6 +113,8 @@ export function Strip(props: {
         "pointer-events-auto flex max-w-3xl flex-wrap items-center gap-1 nest-bar border border-white/10 bg-chrome",
         { "w-full": source() !== "compare" },
       ]}
+      // Slimmer on phones, where it shows whenever the bars do.
+      style={{ "--thumb": desktop() ? "3.25rem" : "2.5rem" }}
     >
       <Show when={available().length > 1}>
         {/* A click leaves focus on the radio, which would take the arrow keys from paging. */}
@@ -123,7 +126,7 @@ export function Strip(props: {
         >
           <Segmented<Source>
             label="Show"
-            class="[&_.tabs\_\_indicator]:bg-white/20 [&_.tabs\_\_list]:bg-white/10 [&_.tabs\_\_tab]:text-white/60 [&_.tabs\_\_tab[data-selected=true]]:text-white"
+            class="bg-chrome"
             value={source()!}
             onChange={(s) => saveStrip({ source: s })}
             options={available().map((value) => ({
@@ -147,7 +150,7 @@ export function Strip(props: {
                 type="button"
                 aria-label="Version in Progress"
                 onClick={() => props.onRun(j)}
-                class="grid h-13 w-13 shrink-0 place-items-center rounded-sm bg-white/10 text-white outline-none focus-visible:ring-2 focus-visible:ring-white"
+                class="grid aspect-square h-(--thumb) shrink-0 place-items-center rounded-sm bg-white/10 text-white outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 <Spinner />
               </button>
@@ -166,7 +169,7 @@ export function Strip(props: {
               aria-current={m.id === props.item.id ? "true" : undefined}
               onClick={() => props.onPick(m)}
               class={[
-                "h-13 shrink-0 overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-white",
+                "h-(--thumb) shrink-0 overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-white",
                 { "ring-2 ring-white": m.id === props.item.id },
               ]}
               style={{
@@ -176,7 +179,7 @@ export function Strip(props: {
                   source() === "versions" ? `${Math.min(depth()(m), 3) * 4}px` : undefined,
                 height:
                   source() === "versions" && depth()(m)
-                    ? `${52 - Math.min(depth()(m), 3) * 4}px`
+                    ? `calc(var(--thumb) - ${Math.min(depth()(m), 3) * 4}px)`
                     : undefined,
               }}
             >

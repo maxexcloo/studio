@@ -238,6 +238,24 @@ test("Compare shows the item's comparison, and choosing a side opens it alone @s
   await expect(sides).toHaveCount(0);
 });
 
+test("Phones show the thumbnail strip with the bars, and a thumbnail opens its item", async ({
+  page,
+  request,
+}) => {
+  test.skip(!isPhone(page), "Desktop toggles the strip with Thumbnails");
+  const { results } = await generate(request, { prompt: unique("A stripped quay"), count: 2 });
+  await open(page, `/images/${results[0]}`);
+  await viewerReady(page);
+  await expect(page.getByRole("button", { name: "Thumbnails" })).toHaveCount(0);
+  const show = page.getByRole("radiogroup", { name: "Show" });
+  await show.getByRole("radio", { name: "Run", exact: true }).click({ force: true });
+  // The thumbnails sit beside the switch, in the strip that holds it.
+  const thumbs = show.locator("xpath=../..").getByRole("button");
+  await expect(thumbs).toHaveCount(2);
+  await thumbs.and(page.locator(":not([aria-current])")).click();
+  await expect(page).toHaveURL(new RegExp(`/images/${results[1]}$`));
+});
+
 test("A drag down closes the viewer", async ({ page, request }) => {
   test.skip(!isPhone(page), "Desktop closes with Escape");
   await view(page, request);
