@@ -1,6 +1,7 @@
 import type { StoreMedia } from "../../api/types.gen";
 import { useUpscalers } from "../../queries/edits";
 import { useCancel, useQueueJobs } from "../../queries/jobs";
+import { modelName, useModels } from "../../queries/models";
 import type { MenuItem } from "../../ui/menu";
 import { useOpenViewer } from "../viewer/link";
 import { openUpscaleCompare } from "../viewer/upscale";
@@ -15,6 +16,7 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
   const openViewer = useOpenViewer();
   const choices = useItemChoices(),
     upscalers = useUpscalers(),
+    models = useModels(),
     queue = useQueueJobs(),
     cancel = useCancel();
   // An upscale of this item that is waiting or running.
@@ -35,6 +37,19 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
         )
       : []),
   ];
+  // Each engine by its Radiance name, A–Z; twins that share one add their ID.
+  const engines = () => {
+    const named = (ready(upscalers) ?? []).map((e) => ({
+      ...e,
+      name: modelName(ready(models), e.id),
+    }));
+    return named
+      .map((e) => ({
+        ...e,
+        name: named.filter((o) => o.name === e.name).length > 1 ? `${e.name} · ${e.id}` : e.name,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  };
   return (m: StoreMedia): MenuItem[] => [
     ...sizes(m).map(([key, label], i) => ({
       section: i ? undefined : "Size",
@@ -42,9 +57,9 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
       checked: choices.size() === key,
       onSelect: () => choices.setSize(key),
     })),
-    ...(ready(upscalers) ?? []).map((e, i) => ({
+    ...engines().map((e, i) => ({
       section: i ? undefined : "Model",
-      label: e.id === "seedvr2" ? "SeedVR2" : "Real-ESRGAN",
+      label: e.name,
       checked: choices.engine(m.kind === "video") === e.id,
       disabled: m.kind === "video" && !e.videos,
       onSelect: () => choices.setEngine(e.id),
