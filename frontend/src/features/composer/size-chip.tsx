@@ -43,7 +43,7 @@ export function Tile(props: {
   );
 }
 
-/** Size & Aspect: aspect tiles, resolution tiers (too-big ones disabled), a custom size and Use Default. */
+/** Size & Aspect: aspect tiles, resolution tiers (too-big ones disabled), and a custom size, with Use Default in the footer. */
 export function SizeChip() {
   const { current } = useCurrent();
   const caps = () => current()?.caps ?? { kind: composer.kind };
@@ -79,6 +79,18 @@ export function SizeChip() {
       icon={<Shape aspect={draft().size ? draft().aspect : "1:1"} size={14} />}
       text={draft().size ? `${draft().aspect} · ${chosen()}` : "Auto"}
       class="w-96"
+      footer={(close) => (
+        <Button
+          variant="tertiary"
+          class="mr-auto"
+          onClick={() => {
+            pick({ size: "" });
+            close();
+          }}
+        >
+          Use Default
+        </Button>
+      )}
     >
       {(close) => (
         <div class="space-y-3">
@@ -150,17 +162,6 @@ export function SizeChip() {
                 placeholder={shown().split("x")[1]}
                 class="text-sm pointer-coarse:text-base"
               />
-              <Button
-                variant="tertiary"
-                class="shrink-0"
-                disabled={!draft().size}
-                onClick={() => {
-                  pick({ size: "" });
-                  close();
-                }}
-              >
-                Use Default
-              </Button>
             </div>
             <p class="text-xs text-muted">
               Multiples of {caps().sizeMultiple ?? 16}
