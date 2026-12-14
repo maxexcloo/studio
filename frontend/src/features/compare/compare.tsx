@@ -24,9 +24,10 @@ const LAYOUT_NAMES: [Layout, string][] = [
   ["split", "Split"],
   ["scroll", "Scroll"],
 ];
-export const LAYOUTS: { value: Layout; label: JSX.Element }[] = LAYOUT_NAMES.map(
-  ([value, label]) => ({ value, label: <span class="whitespace-nowrap">{label}</span> }),
-);
+const LAYOUTS: { value: Layout; label: JSX.Element }[] = LAYOUT_NAMES.map(([value, label]) => ({
+  value,
+  label: <span class="whitespace-nowrap">{label}</span>,
+}));
 /** The layout choice as menu rows, for a phone's More menu. */
 const layoutItems = (layout: Layout, set: (l: Layout) => void): MenuItem[] =>
   LAYOUT_NAMES.map(([value, label], i) => ({

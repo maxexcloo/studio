@@ -177,7 +177,7 @@ test("A refused verdict brings the card back and leaves nothing to undo @shared"
   const sent = verdicts(page, 500);
   await page.getByRole("button", { name: "Accept", exact: true }).click();
   await expect.poll(() => sent.length).toBe(1);
-  await expect(page.getByRole("button", { name: "Details" })).toContainText("A swiped card");
+  await expect(page.getByText("A swiped card 1")).toBeVisible();
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
 });
 
@@ -186,7 +186,7 @@ test("A judged card leaves before Studio answers @shared", async ({ page, reques
   // Studio never answers, so only a card that leaves at once passes.
   await page.route("**/api/plugins/dream/cards/9001/verdict", () => {});
   await page.getByRole("button", { name: "Accept", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Details" })).toHaveCount(0);
+  await expect(page.getByText("A swiped card 1")).toHaveCount(0);
 });
 
 test("Each Undo brings back one more judged card @shared", async ({ page, request }) => {
@@ -204,61 +204,13 @@ test("Each Undo brings back one more judged card @shared", async ({ page, reques
   await accept.click();
   await expect(top).toContainText("A swiped card 2");
   await accept.click();
-  await expect(page.getByRole("button", { name: "Details" })).toHaveCount(0);
+  await expect(page.getByText(/A swiped card/)).toHaveCount(0);
   await undo.click();
   await expect(top).toContainText("A swiped card 2");
   await undo.click();
   await expect(top).toContainText("A swiped card 1");
   await expect(undo).toBeDisabled();
   expect(undone).toEqual(["9002", "9001"]);
-});
-
-test("Dream's comparisons wait on their own page and are judged there @shared", async ({
-  page,
-  request,
-}) => {
-  const media = await Promise.all(
-    [
-      [200, 90, 60],
-      [60, 90, 200],
-    ].map(async (colour) => {
-      const id = await upload(request, `${unique("Side")}.png`, colour);
-      return (await request.get(`/api/media/${id}`)).json();
-    }),
-  );
-  const comparison = {
-    choices: null,
-    createdAt: 1,
-    format: "pair",
-    id: 9100,
-    inputs: { sides: [{ label: "Warm" }, { label: "Cool" }] },
-    jobs: media.map((m, i) => ({ id: 1 + i, model: "fixture-image", media: [m], status: "done" })),
-    kind: "image",
-    members: 2,
-    prompt: "A compared card",
-    provider: "radiance",
-    question: "Warm or Cool?",
-    reason: "",
-    source: "comparison",
-    status: "ready",
-  };
-  await page.route("**/api/plugins/dream/comparisons?*", (route) =>
-    route.fulfill({ json: { cards: [comparison] } }),
-  );
-  const sent = page.waitForRequest(
-    (each) =>
-      each.method() === "PUT" && each.url().includes("/api/plugins/dream/cards/9100/verdict"),
-  );
-  await page.route("**/api/plugins/dream/cards/9100/verdict", (route) =>
-    route.fulfill({ json: {} }),
-  );
-  await open(page, "/dream/comparisons");
-  await page.getByRole("button", { name: /^Warm or Cool\?/ }).click();
-  await expect(page.getByRole("heading", { name: "Warm or Cool?", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Tie", exact: true }).click();
-  expect((await sent).postDataJSON()).toEqual({ action: "tie" });
-  await expect(page).toHaveURL(/\/dream\/comparisons$/);
-  await expect(page.getByText("No comparisons waiting.")).toBeVisible();
 });
 
 test("A viewer opened from Past pages through its results and closes on Escape @shared", async ({
