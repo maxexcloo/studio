@@ -90,14 +90,7 @@ export function useItemActions(options: Options = {}) {
         icon: icon(Maximize2),
         items: menus.upscale(m),
       },
-      {
-        id: "dislike",
-        group: "rate",
-        label: m.verdict === "hide" ? "Undo Dislike" : "Dislike",
-        icon: icon(DISLIKE),
-        hint: RATING_KEYS.dislike.toUpperCase(),
-        onSelect: () => hide(m),
-      },
+      // Like then Dislike stay a pair, out of A–Z.
       {
         id: "like",
         group: "rate",
@@ -105,6 +98,14 @@ export function useItemActions(options: Options = {}) {
         icon: icon(LIKE),
         hint: RATING_KEYS.like.toUpperCase(),
         onSelect: () => star(m),
+      },
+      {
+        id: "dislike",
+        group: "rate",
+        label: m.verdict === "hide" ? "Undo Dislike" : "Dislike",
+        icon: icon(DISLIKE),
+        hint: RATING_KEYS.dislike.toUpperCase(),
+        onSelect: () => hide(m),
       },
       {
         id: "report",

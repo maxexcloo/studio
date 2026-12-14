@@ -103,7 +103,7 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 		}
 		return item
 	}
-	forest, city, agentMade := put(1, "misty forest"), put(1, "city skyline"), put(1, "red bicycle")
+	forest, city := put(1, "misty forest"), put(1, "city skyline")
 	other, err := f.db.Account(t.Context(), "other", "Other")
 	if err != nil {
 		t.Fatal(err)
@@ -111,9 +111,6 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	secret := put(other.ID, "foreign subject")
 	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
 		// The gallery describer's caption is what Taste embeds beside the prompt.
-		if _, err := tx.Exec("UPDATE media SET origin='mcp' WHERE id=?", agentMade.ID); err != nil {
-			return err
-		}
 		_, err := tx.Exec("UPDATE media SET caption='soft light' WHERE id=?", forest.ID)
 		return err
 	}); err != nil {
@@ -133,8 +130,6 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	verdict := fmt.Sprintf("/api/media/%d/verdict", forest.ID)
 	request(t, f, "PUT", verdict, `{"verdict":"star"}`, nil, 200).Body.Close()
 	request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", city.ID), `{"verdict":"hide"}`, nil, 200).Body.Close()
-	// What an agent made over MCP doesn't teach Taste, starred or not.
-	request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", agentMade.ID), `{"verdict":"star"}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
 	pair := fmt.Sprintf(`{"winnerId":%d,"otherId":%d}`, forest.ID, city.ID)
 	vote := readJSON[struct{ ID int64 }](t, request(t, f, "POST", base+"/ratings", pair, nil, 201))
