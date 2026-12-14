@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { action, pick, selectionBar, tile, viewerReady } from "./helpers";
+import { action, pick, selectionBar, tile, viewerAction, viewerReady } from "./helpers";
 import { createChat, log, openChat, say } from "./helpers-chat";
 
 /** Escape closes the details panel first when it is shown, then the viewer. */
@@ -67,8 +67,7 @@ test("A deleted result is gone for good", async ({ page, request }) => {
   await open(page, "/images");
   await tile(page, media!).click();
   await viewerReady(page);
-  await action(page, "More").click();
-  await pick(page, "Delete");
+  await viewerAction(page, "Delete");
   await page
     .getByRole("dialog", { name: "Delete Item", exact: true })
     .getByRole("button", { name: "Delete", exact: true })

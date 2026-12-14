@@ -33,11 +33,20 @@ export const slide = (m: StoreMedia): SlideData =>
         height: m.height,
         alt: m.title,
       }
-    : { src: displayUrl(m), msrc: preview(m), width: m.width, height: m.height, alt: m.title };
+    : { src: displayUrl(m), msrc: thumbUrl(m), width: m.width, height: m.height, alt: m.title };
 
-/** The grid's thumbnail, or the ThumbHash where no tile has loaded it. */
-const preview = (m: StoreMedia) =>
-  (!document.querySelector(`[data-id="${m.id}"]`) && placeholderUrl(m)) || thumbUrl(m);
+/** What the item's tile shows, decoded already (its thumbnail or display copy), else the ThumbHash. */
+const preview = (m: StoreMedia) => {
+  const img = document.querySelector<HTMLImageElement>(`[data-id="${m.id}"] img`);
+  return img?.complete && img.naturalWidth ? img.currentSrc : placeholderUrl(m) || thumbUrl(m);
+};
+
+// PhotoSwipe reads the viewport as it opens and on every slide; `clientWidth` forces a layout of the
+// whole gallery beneath, so it is read once per resize instead.
+let viewport = { x: 0, y: 0 };
+const measure = () => (viewport = { x: document.documentElement.clientWidth, y: innerHeight });
+addEventListener("resize", measure);
+measure();
 
 export function pauseAll(viewer: PhotoSwipe) {
   viewer.element?.querySelectorAll("video").forEach((v) => v.pause());
@@ -106,19 +115,28 @@ export function slideContent(
   // Every slide shows its thumbnail until its own image is decoded, so paging never shows a blank
   // or half-drawn slide (PhotoSwipe gives only the first slide a thumbnail and draws the shown one
   // as it loads).
-  viewer.addFilter("placeholderSrc", (src, content) => content.data.msrc ?? src);
+  viewer.addFilter("placeholderSrc", (src, content) =>
+    content.type === "video" ? (content.data.msrc ?? src) : preview(items()[content.index]),
+  );
+  // Decoding starts as soon as the image arrives, while the opening zoom still runs.
+  const decoded = new WeakMap<HTMLImageElement, Promise<void>>();
+  const decode = (img: HTMLImageElement) => {
+    let done = decoded.get(img);
+    if (!done) decoded.set(img, (done = img.decode().catch(() => {})));
+    return done;
+  };
+  viewer.on("loadComplete", ({ content }) => {
+    if (content.element instanceof HTMLImageElement) void decode(content.element);
+  });
   viewer.on("contentAppend", (e) => {
     const img = e.content.element;
     if (!(img instanceof HTMLImageElement)) return;
     e.preventDefault();
     e.content.isDecoding = true;
-    void img
-      .decode()
-      .catch(() => {})
-      .finally(() => {
-        e.content.isDecoding = false;
-        e.content.appendImage();
-      });
+    void decode(img).then(() => {
+      e.content.isDecoding = false;
+      e.content.appendImage();
+    });
   });
   // A picture that fails keeps its thumbnail and loads again until the server is back.
   viewer.addFilter("contentErrorElement", (_el, content) =>
@@ -156,16 +174,31 @@ export function onSlide(viewer: PhotoSwipe, use: (index: number) => void) {
   viewer.on("moveMainScroll", follow);
 }
 
-/** Whether the pointer last rose well beside the current media, more than 32 px off it. */
+const within = (r: DOMRect, x: number, y: number, by = 0) =>
+  x >= r.left - by && x <= r.right + by && y >= r.top - by && y <= r.bottom + by;
+/**
+ * Whether the pointer last rose well beside the current media, more than 32 px off it, off the
+ * arrows and clear of the bands the header and bar run along (`data-chrome`), whose gaps are no
+ * place to close from.
+ */
 export function besideMedia(viewer: PhotoSwipe) {
   let x = 0,
-    y = 0;
-  viewer.on("pointerUp", ({ originalEvent: e }) => ((x = e.clientX), (y = e.clientY)));
+    y = 0,
+    arrow = false;
+  viewer.on("pointerUp", ({ originalEvent: e }) => {
+    x = e.clientX;
+    y = e.clientY;
+    arrow = !!(e.target as Element).closest(".pswp__button");
+  });
   return () => {
+    if (arrow) return false;
     const r = viewer.currSlide?.holderElement
       ?.querySelector(".pswp__img, [data-media]")
       ?.getBoundingClientRect();
-    return !r || x < r.left - 32 || x > r.right + 32 || y < r.top - 32 || y > r.bottom + 32;
+    const bands = [...document.querySelectorAll("[data-chrome]")];
+    return (
+      (!r || !within(r, x, y, 32)) && !bands.some((b) => within(b.getBoundingClientRect(), x, y))
+    );
   };
 }
 
@@ -179,6 +212,7 @@ export const viewerOptions = (
   index: number,
   inset: () => number,
   strip = () => false,
+  bars = (): number | undefined => 0,
 ): PhotoSwipeOptions => ({
   dataSource,
   index,
@@ -204,16 +238,17 @@ export const viewerOptions = (
   counter: false,
   arrowKeys: false,
   escKey: false,
-  // A 16 px edge inset and gap around the 58 px bars, 70 px for the strip and 56 px for video controls.
-  paddingFn: (_size, data) =>
-    desktop()
-      ? {
-          top: 90,
-          bottom: 90 + (strip() ? 70 : 0) + (data.type === "video" ? 56 : 0),
-          left: 24,
-          right: inset() + 24,
-        }
-      : { top: 0, bottom: 0, left: 0, right: 0 },
+  getViewportSizeFn: () => viewport,
+  // A 16 px edge inset and an 8 px gap around the 56 px header and bar, 78 px for the strip, 56 px
+  // for video controls and what `bars` gives for a bar wrapped onto more rows, or undefined when the
+  // bars are hidden, which gives their space to the media.
+  paddingFn: (_size, data) => {
+    const raise = bars();
+    if (!desktop()) return { top: 0, bottom: 0, left: 0, right: 0 };
+    if (raise === undefined) return { top: 16, bottom: 16, left: 16, right: inset() + 16 };
+    const below = (strip() ? 78 : 0) + (data.type === "video" ? 56 : 0) + raise;
+    return { top: 80, bottom: 80 + below, left: 16, right: inset() + 16 };
+  },
 });
 
 export const zoomShortcuts = (pswp: () => PhotoSwipe | undefined) => [

@@ -4,7 +4,6 @@ import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js"
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { viewerGestures } from "../../lib/gestures";
-import { persisted } from "../../lib/persisted";
 import { RATING_KEYS, useShortcuts } from "../../lib/shortcuts";
 import { burst } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
@@ -17,6 +16,7 @@ import { followTile, revealTile } from "../gallery/reveal";
 import { choices, filterOf, transient, type Kind } from "../gallery/state";
 import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
 import { sideShortcuts } from "./compare";
+import { raise, stripShown, togglePanel, toggleStrip, wide } from "./layout";
 import { closeViewer, scopeFilter, viewerPath, viewerScope } from "./link";
 import { onDeleted, stepAway, useLiveItem } from "./live";
 import { extend, later, loaded, loadNear } from "./paging";
@@ -33,8 +33,7 @@ import {
 } from "./slides";
 import { comparing } from "./strip";
 import { togglePlay } from "./video";
-
-const [layout, saveLayout] = persisted("viewer", { panel: false, strip: false });
+import { fillStage, onShown, zoomAtOnce } from "./zoom";
 
 /** The full-bleed PhotoSwipe viewer over the gallery, one route per item. */
 export default function Viewer() {
@@ -53,6 +52,8 @@ export default function Viewer() {
   const [list, setList] = createSignal<StoreMedia[]>([], { ownedWrite: true });
   // The bars come in as the media starts zooming from its tile, not over the grid before it.
   const [ui, setUi] = createSignal(false);
+  // Details and the strip fill in once the opening zoom ends, so they never hold up the media.
+  const [opened, setOpened] = createSignal(false);
   const [sheet, setSheet] = createSignal(false);
   const [prompting, setPrompting] = createSignal(false);
   const [last, setLast] = createSignal(false);
@@ -62,7 +63,6 @@ export default function Viewer() {
   const id = () => Number(params.id);
   const position = usePosition(kind, paged, id, () => source.hasNextPage, !!scope);
   const item = useLiveItem(id, list);
-  const wide = () => desktop() && layout.panel;
   const together = () => !!item() && comparing(item()!);
   const offered = () => !!item()?.comparisonId;
   const job = () => {
@@ -70,7 +70,6 @@ export default function Viewer() {
     return f?.on === id() ? (ready(jobs)?.find((j) => j.id === f.job.id) ?? f.job) : undefined;
   };
   const follow = (job: StoreJob, on = untrack(id)) => setFollowing({ job, on });
-  const toggleStrip = () => saveLayout({ strip: !layout.strip });
   const actions = useItemActions({
     onJob: (j) => follow(j, j.parentId),
     frameAt: () => video()?.currentTime ?? 0,
@@ -85,7 +84,8 @@ export default function Viewer() {
     actions.star(m);
     burst(x, y, m.verdict !== "star");
   };
-  const showDetails = () => (desktop() ? saveLayout({ panel: !layout.panel }) : setSheet(true));
+  const openInComposer = (m: StoreMedia) => (recreate(m), navigate("/create"));
+  const showDetails = () => (desktop() ? togglePanel() : setSheet(true));
   const goTo = (m: StoreMedia) => {
     let i = items.findIndex((x) => x.id === m.id);
     // An item outside the list (a version, a new result) joins it after the current one.
@@ -123,11 +123,15 @@ export default function Viewer() {
       viewerOptions(
         items.map(slide),
         items.indexOf(start),
-        () => (layout.panel ? PANEL : 0),
-        () => layout.strip,
+        () => (wide() ? PANEL : 0),
+        stripShown,
+        // The bars count as shown until the opening ends, as they come in with it.
+        () => (untrack(ui) || !viewer.opener.isOpen ? untrack(raise) : undefined),
       ),
     );
     pswp = viewer;
+    fillStage(viewer);
+    zoomAtOnce(viewer);
     slideContent(viewer, () => items, setVideo);
     onSlide(viewer, (i) => {
       navigate(viewerPath(items[i], scope), { replace: true, scroll: false });
@@ -144,21 +148,22 @@ export default function Viewer() {
       if (!scope && choices(kind()).viewed) void source.refetch();
       if (!scope) requestAnimationFrame(() => revealTile(m.id));
     });
-    // A tap toggles the UI at once; a double tap undoes that, then zooms in at the point or back out, as do the pinch and
-    // the wheel. On desktop a click well beside the media closes; near misses within 32 px are ignored.
+    // On phones a tap toggles the UI at once; a double tap undoes that, then zooms in at the point or
+    // back out, as do the pinch and the wheel. On desktop C toggles the UI, a click on the media does
+    // nothing and one well beside it and clear of the bars closes; near misses within 32 px are ignored.
     let uiBefore = true;
     const beside = besideMedia(viewer);
     viewerGestures(viewer, {
       onTap: (onMedia) => {
-        if (!onMedia && desktop()) {
-          if (beside()) viewer.close();
+        if (desktop()) {
+          if (!onMedia && beside()) viewer.close();
           return;
         }
         uiBefore = ui();
         setUi(!uiBefore);
       },
       onDoubleTap: (x, y) => {
-        setUi(uiBefore);
+        if (!desktop()) setUi(uiBefore);
         if (viewer.currSlide?.isZoomable()) viewer.currSlide.toggleZoom({ x, y });
       },
       onSwipe: (up) => {
@@ -169,6 +174,7 @@ export default function Viewer() {
       onVerticalDrag: () => false,
     });
     viewer.on("openingAnimationStart", () => setUi(true));
+    onShown(viewer, () => setOpened(true));
     viewer.init();
     modal(viewer);
     placeArrow(wide());
@@ -189,18 +195,16 @@ export default function Viewer() {
     const m = items.find((x) => x.id === n) ?? cachedMedia(n);
     if (pswp && m && items[pswp.potentialIndex]?.id !== n) goTo(m);
   });
-  createEffect(ui, (on) => {
-    pswp?.element?.classList.toggle("pswp--ui-visible", on);
-  });
+  createEffect(ui, (on) => void pswp?.element?.classList.toggle("pswp--ui-visible", on));
   // The Next arrow stays clear of the details panel.
   const placeArrow = (on: boolean) => {
     const next = pswp?.element?.querySelector<HTMLElement>(".pswp__button--arrow--next");
     if (next) next.style.right = on ? `${PANEL}px` : "";
   };
   createEffect(
-    () => [wide(), layout.strip] as const,
+    () => [wide(), stripShown(), ui(), raise()] as const,
     ([on]) => {
-      pswp?.updateSize(true);
+      if (pswp?.opener.isOpen) pswp.updateSize(true);
       placeArrow(on);
     },
   );
@@ -233,16 +237,7 @@ export default function Viewer() {
           : openMenu("upscale"),
     },
     { keys: "r", label: "Run Again", run: () => item()?.prompt && actions.again(item()!) },
-    {
-      keys: "p",
-      label: "Open in Composer",
-      run: () => {
-        if (item()) {
-          recreate(item()!);
-          navigate("/create");
-        }
-      },
-    },
+    { keys: "p", label: "Open in Composer", run: () => item() && openInComposer(item()!) },
     { keys: "/", label: "Edit Prompt", run: () => item()?.prompt && setPrompting(true) },
     { keys: "k or  ", label: "Play or Pause", run: () => togglePlay(video()) },
     { keys: "c", label: "Media Alone", run: () => setUi(!ui()) },
@@ -252,15 +247,8 @@ export default function Viewer() {
     ...zoom,
     {
       keys: "Escape",
-      label: "Close Details, Then the Viewer",
-      run: () =>
-        prompting()
-          ? setPrompting(false)
-          : sheet()
-            ? setSheet(false)
-            : wide()
-              ? saveLayout({ panel: false })
-              : pswp?.close(),
+      label: "Close the Prompt or Details, Then the Viewer",
+      run: () => (prompting() ? setPrompting(false) : sheet() ? setSheet(false) : pswp?.close()),
     },
   ]);
 
@@ -277,8 +265,9 @@ export default function Viewer() {
             job={job()}
             video={video()}
             ui={ui()}
+            opened={opened()}
             wide={wide()}
-            strip={layout.strip}
+            strip={stripShown()}
             onStrip={toggleStrip}
             zoom={zoom}
             onClose={() => pswp?.close()}
