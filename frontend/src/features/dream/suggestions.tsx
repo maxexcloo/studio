@@ -19,6 +19,7 @@ import { DialogFooter } from "../../ui/modal";
 import { Popup } from "../../ui/popup";
 import { TextArea, TextField } from "../../ui/text-field";
 import { wordDiff } from "./diff";
+import { Note } from "./note";
 
 const [undoable, setUndoable] = createSignal<{ id: number; text: string }>();
 let undoTimer = 0;
@@ -30,7 +31,7 @@ export function Suggestions() {
   const undo = useUndoDecision();
   const clear = useClearInbox();
   return (
-    <div class="mx-auto flex w-full max-w-3xl flex-1 flex-col space-y-3 px-3 pb-8 md:px-6">
+    <div class="flex w-full flex-1 flex-col space-y-3 px-(--page-inset) pb-8">
       <div class="flex items-center gap-2 py-1">
         <p class="flex-1 text-sm text-muted">Nothing changes until you accept it.</p>
         <Show when={proposals.data.length}>
@@ -71,7 +72,9 @@ export function Suggestions() {
       <For
         each={proposals.data}
         fallback={
-          <Empty>No suggestions right now. Dream suggests changes as you rate cards.</Empty>
+          <Empty>
+            <Note title="No Suggestions">Dream suggests changes as you rate cards.</Note>
+          </Empty>
         }
       >
         {(p) => <Proposal proposal={p} />}
@@ -106,7 +109,7 @@ function Proposal(props: { proposal: DreamProposal }) {
     undoTimer = window.setTimeout(() => setUndoable(undefined), 10_000);
   };
   return (
-    <article class="space-y-3 rounded-lg border border-border bg-surface p-4">
+    <article class="max-w-3xl space-y-3 rounded-lg border border-border bg-surface p-4">
       <div>
         <h3 class="text-base font-medium">{props.proposal.title}</h3>
         <p class="text-xs text-muted">

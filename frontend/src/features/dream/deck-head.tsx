@@ -19,15 +19,18 @@ import {
 } from "./state";
 
 type Kind = "image" | "video";
+/** Dream's toolbar pickers (the phone view picker and Kind): plain text with a caret, one style. */
+export const PICKER = "shrink-0 text-base font-medium md:text-sm";
+
 export const KINDS = [
   { value: "image", label: "Images" },
   { value: "video", label: "Videos" },
 ] as const;
 
-/** Images or Videos, remembered, with the cards ready in each when the deck shows them. */
+/** Images or Videos, remembered, with the cards ready in each when the deck shows them and has some. */
 export function KindSwitch(props: { ready?: boolean }) {
   const count = useDreamCount();
-  const ready = (k: Kind) => (props.ready ? count.data[k].ready : undefined);
+  const ready = (k: Kind) => (props.ready && count.data[k].ready) || undefined;
   const current = () => KINDS.find((k) => k.value === prefs.kind)!;
   return (
     <Menu
@@ -40,12 +43,7 @@ export function KindSwitch(props: { ready?: boolean }) {
         onSelect: () => savePrefs({ kind: k.value }),
       }))}
       trigger={(p) => (
-        <Button
-          {...p}
-          variant="secondary"
-          menu
-          class="shrink-0 gap-1 px-2! text-base font-normal md:text-sm"
-        >
+        <Button {...p} variant="ghost" menu class={`gap-1 px-2! ${PICKER}`}>
           <span>{current().label}</span>
           <Show when={ready(prefs.kind) !== undefined}>
             <span aria-hidden="true" class="font-normal text-muted tabular-nums">
@@ -83,19 +81,10 @@ export function PauseToggle() {
   const pause = usePause();
   return (
     <Show when={!state.data.locked?.includes("paused")}>
-      <Show
-        when={state.data.paused}
-        fallback={
-          <Button variant="ghost" label="Pause Dream" onClick={() => pause.mutate(true)}>
-            <Icon of={Pause} />
-          </Button>
-        }
-      >
-        <Button variant="secondary" class="gap-1" onClick={() => pause.mutate(false)}>
-          <Icon of={Play} />
-          <span>Resume</span>
-        </Button>
-      </Show>
+      <Button variant="ghost" class="gap-1" onClick={() => pause.mutate(!state.data.paused)}>
+        <Icon of={state.data.paused ? Play : Pause} />
+        {state.data.paused ? "Resume" : "Pause"}
+      </Button>
     </Show>
   );
 }
