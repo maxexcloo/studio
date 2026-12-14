@@ -197,13 +197,48 @@ func (m mix) weight(key string) float64 { return m.judged[key].rate() * m.spread
 // model draws a model by its weight and what comparisons taught of it, leaving the last clip's
 // model lastClipWeight.
 func (m mix) model(models []string, scores map[string]float64, rng *rand.Rand) string {
-	return drawn(rng, models, func(model string) float64 {
-		w := m.weight("model:"+model) * max(.1, 1+scores["model:"+model])
+	weights := make([]float64, len(models))
+	for i, model := range models {
+		weights[i] = m.weight("model:"+model) * max(.1, 1+scores["model:"+model])
 		if model == m.last {
-			w *= lastClipWeight
+			weights[i] *= lastClipWeight
 		}
-		return w
-	})
+	}
+	share := map[string]float64{}
+	for i, s := range fair(weights) {
+		share[models[i]] = s
+	}
+	return drawn(rng, models, func(model string) float64 { return share[model] })
+}
+
+// fair bounds each model's share of the mix, among those it may draw, to between half an even
+// share and the larger of half the mix and twice an even share, so however well one keeps or the
+// person leans to it, the others still take their turns.
+func fair(weights []float64) []float64 {
+	shares := slices.Clone(weights)
+	n := 0
+	for _, w := range shares {
+		if w > 0 {
+			n++
+		}
+	}
+	if n < 2 {
+		return shares
+	}
+	low, high := .5/float64(n), max(.5, 2/float64(n))
+	// Clamping and renormalising a few times settles every share within its bounds.
+	for range 10 {
+		var total float64
+		for _, w := range shares {
+			total += w
+		}
+		for i, w := range shares {
+			if w > 0 {
+				shares[i] = min(high, max(low, w/total))
+			}
+		}
+	}
+	return shares
 }
 
 // explore draws a model other than chosen by its keep rate, those Dream ran least over runDays

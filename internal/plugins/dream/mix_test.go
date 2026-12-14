@@ -30,8 +30,8 @@ func TestMixWeighsKeepRateSpreadAndTheLastClip(t *testing.T) {
 	}
 	m.used = nil
 	m.images = 0
-	if picks := draws(1000, func(rng *rand.Rand) string { return m.model([]string{"a", "b"}, nil, rng) }); picks["a"] < 3*picks["b"] {
-		t.Errorf("a model that keeps well should be drawn far more: %v", picks)
+	if picks := draws(1000, func(rng *rand.Rand) string { return m.model([]string{"a", "b"}, nil, rng) }); picks["a"] < 2*picks["b"] || picks["b"] < 200 {
+		t.Errorf("a model that keeps well should be drawn more, leaving the other a fair share: %v", picks)
 	}
 	if picks := draws(1000, func(rng *rand.Rand) string { return m.model([]string{"a", "b"}, map[string]float64{"model:b": 5}, rng) }); picks["b"] <= picks["a"] {
 		t.Errorf("comparisons should still steer the draw: %v", picks)
@@ -39,6 +39,11 @@ func TestMixWeighsKeepRateSpreadAndTheLastClip(t *testing.T) {
 	clips := mix{last: "a"}
 	if picks := draws(1000, func(rng *rand.Rand) string { return clips.model([]string{"a", "b"}, nil, rng) }); picks["a"] > picks["b"]/2 {
 		t.Errorf("consecutive clips should change model: %v", picks)
+	}
+	// One model the person likes and that keeps well still leaves the others their turns.
+	shares := fair([]float64{40, 1, 1, 1, 0})
+	if shares[0] > .5+1e-9 || shares[1] < .125-1e-9 || shares[4] != 0 {
+		t.Errorf("no model should take more than half the mix or under half an even share: %v", shares)
 	}
 }
 
