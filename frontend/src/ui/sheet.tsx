@@ -8,7 +8,7 @@ import { createSheetMotion } from "../lib/sheet";
 import { desktop } from "../lib/viewport";
 import { Button } from "./button";
 import { Icon } from "./icon";
-import { openFocus, useOverlay } from "./overlay";
+import { backdropped, openFocus, useOverlay } from "./overlay";
 
 type SheetProps = {
   open: boolean;
@@ -80,6 +80,7 @@ function Panel(
       <Dialog.Content
         ref={props.motion.panel}
         data-placement={props.placement}
+        {...backdropped}
         // On phones the panel rather than its first field, so the keyboard stays closed, unless asked.
         onOpenAutoFocus={openFocus((panel) =>
           desktop() || props.keyboard ? panel.querySelector<HTMLElement>("textarea, input") : null,
