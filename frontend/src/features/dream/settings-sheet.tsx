@@ -14,7 +14,8 @@ type Numeric = {
   [K in keyof DreamPersonal]: DreamPersonal[K] extends number ? K : never;
 }[keyof DreamPersonal];
 
-const lengths: Record<number, string> = { 0: "Off", 20: "20 s", 30: "30 s" };
+const lengths = { 0: "Off", 20: "20 s", 30: "30 s" };
+const upscales = { off: "Off", "2x": "2×", "4x": "4×" };
 
 /** Dream Settings: what Dream makes and how much. Values an administrator set show locked. */
 export function DreamSettings() {
@@ -89,6 +90,30 @@ function Fields() {
       />
     </Show>
   );
+  const Choice = (p: {
+    name: "targetLength" | "upscaleKept";
+    label: string;
+    options: Record<string, string>;
+  }) => (
+    <Show
+      when={!locked(p.name)}
+      fallback={<LockedRow label={p.label} value={p.options[value(p.name)]} />}
+    >
+      <div class="space-y-1 py-1">
+        <span class="text-sm">{p.label}</span>
+        <Segmented
+          label={p.label}
+          value={String(value(p.name))}
+          options={Object.entries(p.options).map(([value, label]) => ({ value, label }))}
+          onChange={(v) =>
+            save.mutate(
+              p.name === "targetLength" ? { targetLength: Number(v) } : { upscaleKept: v },
+            )
+          }
+        />
+      </div>
+    </Show>
+  );
   return (
     <div class="space-y-1">
       <SwitchRow
@@ -128,20 +153,9 @@ function Fields() {
       <Range name="mixExisting" label="From Your Gallery" min={0} max={100} step={5} unit="%" />
       <Range name="mixComparisons" label="Comparisons" min={0} max={100} step={5} unit="%" />
       <h3 class="pt-4 text-xs text-muted">Videos</h3>
-      <Show
-        when={!locked("targetLength")}
-        fallback={<LockedRow label="Target Length" value={lengths[value("targetLength")]} />}
-      >
-        <div class="space-y-1 py-1">
-          <span class="text-sm">Target Length</span>
-          <Segmented
-            label="Target Length"
-            value={String(value("targetLength"))}
-            options={Object.entries(lengths).map(([value, label]) => ({ value, label }))}
-            onChange={(v) => save.mutate({ targetLength: Number(v) })}
-          />
-        </div>
-      </Show>
+      <Choice name="targetLength" label="Target Length" options={lengths} />
+      <h3 class="pt-4 text-xs text-muted">Kept Results</h3>
+      <Choice name="upscaleKept" label="Upscale Kept Results" options={upscales} />
       <h3 class="pt-4 text-xs text-muted">Daily Limits</h3>
       <For each={[["imageLimit", "Images"] as const, ["videoLimit", "Videos"] as const]}>
         {([key, label]) => (

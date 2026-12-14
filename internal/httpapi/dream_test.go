@@ -141,7 +141,7 @@ func TestDreamMakesImagesWhileNoVideoModelIsOffered(t *testing.T) {
 	defer upstream.Close()
 	f := dreamFixture(t, upstream.URL, 2)
 	likedImage(t, f, 2)
-	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":0,"mixComparisons":100,"mixExisting":0,"comparisonSize":"two"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":0,"mixComparisons":100,"mixExisting":0}`, nil, 200).Body.Close()
 	// A waiting video card puts videos first.
 	exec(t, f, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at) VALUES (1,'single',1,'video','pending','a wave','New idea',1)`)
 	events := stream(t, f, "")
@@ -176,7 +176,7 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	defer upstream.Close()
 	f := dreamFixture(t, upstream.URL, 2)
 	liked := likedImage(t, f, 2)
-	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":100,"mixExisting":0,"comparisonSize":"two"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":100,"mixExisting":0}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
@@ -381,7 +381,7 @@ func TestDreamContinuesKeptClipsToTargetLength(t *testing.T) {
 		"taste": {Enabled: true},
 	})
 	request(t, f, "PUT", dreamAPI+"/settings", `{"targetLength":25}`, nil, 400).Body.Close()
-	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":true,"mixNew":100,"mixComparisons":0,"mixExisting":0,"clipContinuations":0,"targetLength":20,"pauseAfterUnseenImages":1,"pauseAfterUnseenVideos":1}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":true,"mixNew":100,"mixComparisons":0,"mixExisting":0,"targetLength":20,"pauseAfterUnseenImages":1,"pauseAfterUnseenVideos":1}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	ready := func() dreamCard {

@@ -28,35 +28,25 @@ type personal struct {
 	MixNew                 int `json:"mixNew"`
 	MixComparisons         int `json:"mixComparisons"`
 	MixExisting            int `json:"mixExisting"`
-	// ClipContinuations is the percentage of Existing Work clips that extend a kept or liked clip.
-	ClipContinuations int `json:"clipContinuations"`
 	// TargetLength is the length in seconds Dream continues a clip to after each Keep or Like; 0 is off.
-	TargetLength   int    `json:"targetLength"`
-	ComparisonSize string `json:"comparisonSize"`
-	Exploration    string `json:"exploration"`
-	ImageSeries    string `json:"imageSeries"`
-	VideoRemasters string `json:"videoRemasters"`
+	TargetLength int `json:"targetLength"`
 	// UpscaleKept upscales results kept or liked this past week 2x or 4x on the first upscaler that
 	// takes them, one at a time while the account's own work is idle, or is off.
 	UpscaleKept string `json:"upscaleKept"`
 }
 
 var (
-	comparisonSizes = []string{"auto", "two", "preferThree"}
-	explorations    = []string{"adaptive", "familiar", "adventurous"}
-	seriesChoices   = []string{"off", "occasional", "moreOften"}
-	remasterChoices = []string{"never", "whenEligible"}
-	targetLengths   = []int{0, 20, 30}
-	upscaleChoices  = []string{"off", "2x", "4x"}
+	targetLengths  = []int{0, 20, 30}
+	upscaleChoices = []string{"off", "2x", "4x"}
 )
 
 const mixBudget = 100
 
 func (s *service) defaults(state accountState) personal {
 	return personal{
-		Enabled: true, PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30, ClipContinuations: 50, TargetLength: 20,
+		Enabled: true, PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30, TargetLength: 20,
 		Images: s.runs("image", state.provider("image")), Videos: s.runs("video", state.provider("video")),
-		ComparisonSize: "auto", Exploration: "adaptive", ImageSeries: "occasional", VideoRemasters: "whenEligible", UpscaleKept: "2x",
+		UpscaleKept: "2x",
 	}
 }
 
@@ -103,12 +93,7 @@ func (s *service) validSettings(p personal, state accountState, patch map[string
 	if slices.Min(mix) < 0 || mix[0]+mix[1]+mix[2] > mixBudget {
 		return "Set the Dream mix to whole numbers totalling at most 100"
 	}
-	if p.ClipContinuations < 0 || p.ClipContinuations > 100 {
-		return "Set Clip Continuations to a whole percentage from 0 to 100"
-	}
-	if !slices.Contains(comparisonSizes, p.ComparisonSize) || !slices.Contains(explorations, p.Exploration) ||
-		!slices.Contains(seriesChoices, p.ImageSeries) || !slices.Contains(remasterChoices, p.VideoRemasters) ||
-		!slices.Contains(targetLengths, p.TargetLength) || !slices.Contains(upscaleChoices, p.UpscaleKept) {
+	if !slices.Contains(targetLengths, p.TargetLength) || !slices.Contains(upscaleChoices, p.UpscaleKept) {
 		return "Choose one of the offered Dream settings"
 	}
 	return ""

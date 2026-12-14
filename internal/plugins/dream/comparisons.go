@@ -417,30 +417,22 @@ func cmpFloat(a, b float64) int {
 	return 0
 }
 
-// drawAxis picks a comparison by weight, preferring ones with a third side under Prefer Three,
-// and decides its sides, in random order.
-func drawAxis(axes []axis, p personal, available int) (axis, []side) {
-	offered := axes
-	if p.ComparisonSize == "preferThree" && available >= 3 {
-		if triples := slices.DeleteFunc(slices.Clone(axes), func(x axis) bool { return x.third == nil }); len(triples) > 0 {
-			offered = triples
-		}
-	}
+// drawAxis picks a comparison by weight and decides its sides, in random order.
+func drawAxis(axes []axis, available int) (axis, []side) {
 	var total float64
-	for _, x := range offered {
+	for _, x := range axes {
 		total += x.weight
 	}
 	roll := rand.Float64() * total
-	picked := offered[len(offered)-1]
-	for _, x := range offered {
+	picked := axes[len(axes)-1]
+	for _, x := range axes {
 		if roll -= x.weight; roll < 0 {
 			picked = x
 			break
 		}
 	}
 	sides := slices.Clone(picked.sides)
-	if picked.third != nil && available >= 3 && p.ComparisonSize != "two" &&
-		(p.ComparisonSize == "preferThree" || picked.wide || rand.IntN(tripleEvery) == tripleEvery-1) {
+	if picked.third != nil && available >= 3 && (picked.wide || rand.IntN(tripleEvery) == tripleEvery-1) {
 		sides = append(sides, *picked.third)
 	}
 	rand.Shuffle(len(sides), func(i, j int) { sides[i], sides[j] = sides[j], sides[i] })
