@@ -94,11 +94,12 @@ export function Dock() {
       recreate(from);
     })();
   });
-  // The collapsed one-line prompt reads from its start, whatever the caret last scrolled to.
+  // The collapsed one-line prompt reads from its start, whatever the caret last scrolled to; while
+  // the composer is open, phones type in the drawer, so it waits for the close.
   createEffect(
-    () => !expanded() && draft().prompt,
-    () => {
-      if (prompt) prompt.scrollLeft = 0;
+    () => !open() && draft().prompt,
+    (text) => {
+      if (text !== false && prompt) prompt.scrollLeft = 0;
     },
   );
   // Desktops type straight away, caret at the end; phones focus only on a tap, so the keyboard stays down.

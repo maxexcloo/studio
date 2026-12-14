@@ -26,13 +26,11 @@ export function Leave(props: {
     for (const root of roots) {
       root.inert = true;
       root.style.pointerEvents = "none";
+      // Going back in would start their CSS entrances over, hiding them for a frame.
+      root.classList.add("leaving");
       document.body.append(root);
     }
-    for (const [el, top] of offsets) el.scrollTop = top;
-    // Going back in starts their CSS entrances over, which would hide them for a frame.
-    for (const root of roots)
-      for (const a of root.getAnimations({ subtree: true }))
-        if (a instanceof CSSAnimation) a.cancel();
+    for (const [el, top] of offsets) if (top) el.scrollTop = top;
     void Promise.allSettled(props.play()).then(() => roots.forEach((root) => root.remove()));
   });
   return null;
