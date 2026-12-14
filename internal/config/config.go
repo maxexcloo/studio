@@ -29,7 +29,7 @@ type Config struct {
 	Agent      *Agent            `yaml:"agent" doc:"studio-agent, which manages Radiance's model and LoRA files and its fleet file for administrators: url and api-key-env reach one beside Radiance (Kubernetes, compose); model-dir and lora-dir have Studio run it itself on Radiance's computer. Unset, Studio offers none of this."`
 	Models     Models            `yaml:"models" doc:"The Radiance models Studio's own AI work uses; each is optional."`
 	Generation Generation        `yaml:"generation" doc:"How Studio treats generations that fail."`
-	Background Background        `yaml:"background" doc:"Paces background AI work (gallery captions and embeddings, Taste vectors and Dream reviews), which yields to people and runs only while its model is resident or a card has room for it."`
+	Background Background        `yaml:"background" doc:"Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors, and Dream reviews and proposals), which yields to people and runs only while its model is resident or a card has room for it."`
 	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, styles, guides and people."`
 	Shares     *Shares           `yaml:"shares" doc:"Signs share links so owners can copy an existing link again; without it each link shows only when it is made."`
 	Plugins    map[string]Plugin `yaml:"plugins" doc:"The compiled-in plugins; Chat and Compare run unless turned off, the rest once enabled."`
@@ -90,6 +90,12 @@ type Background struct {
 	Timezone     string `yaml:"timezone" options:"timezone" doc:"The window's time zone." example:"Australia/Sydney" app:"true"`
 	IdleMinutes  int    `yaml:"idle-minutes" doc:"Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside the window too. 0 keeps them to the window." default:"15" app:"true"`
 	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"The most background requests a minute." default:"12" app:"true"`
+	// Each switch below turns one background task on or off.
+	Captions       bool `yaml:"captions" doc:"Caption, title and tag gallery media with models.vision." default:"true" app:"true"`
+	Titles         bool `yaml:"titles" doc:"Title, caption and tag finished results from their prompts with a chat model until captions reach them." default:"true" app:"true"`
+	Embeddings     bool `yaml:"embeddings" doc:"Embed gallery media with models.embedding for Similar; Taste embeds what it learns from either way." default:"true" app:"true"`
+	DreamReviews   bool `yaml:"dream-reviews" doc:"Review Dream project results with models.vision." default:"true" app:"true"`
+	DreamProposals bool `yaml:"dream-proposals" doc:"Suggest projects to Dream's Inbox; Suggest Now still works." default:"true" app:"true"`
 	// From and To are the window's times after midnight in Location.
 	From, To time.Duration  `yaml:"-"`
 	Location *time.Location `yaml:"-"`

@@ -54,6 +54,8 @@ type Services struct {
 	Cloud *Cloud
 	// Models are the vision and embedding models Studio's own AI work uses.
 	Models config.Models
+	// Switches say which background tasks run.
+	Switches config.Background
 	// Posts is filled in when the Reddit plugin loads; its function stays nil otherwise.
 	Posts *Posts
 	// Assistant chooses the chat model that writes next steps.

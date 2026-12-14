@@ -195,7 +195,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	background := radiance.NewBackground(client.FleetLoad, radiance.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)
 	background.SetIdle(time.Duration(pace.IdleMinutes) * time.Minute)
 	services := plugin.Services{Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL,
-		Models: cfg.Models, Assistant: &radiance.Assistant{Model: cfg.Assistant.Model, Fallback: cfg.Assistant.FallbackModel, Vision: cfg.Assistant.VisionModel}}
+		Models: cfg.Models, Switches: pace, Assistant: &radiance.Assistant{Model: cfg.Assistant.Model, Fallback: cfg.Assistant.FallbackModel, Vision: cfg.Assistant.VisionModel}}
 	if a := cfg.Agent; a != nil && a.URL != "" {
 		services.Agent = agent.NewClient(a.URL, a.APIKey)
 	} else if a != nil {
@@ -206,7 +206,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 			return fmt.Errorf("agent: %w", err)
 		}
 	}
-	described := gallery.New(db, files, client, background, hub, cfg.Models.Vision, cfg.Models.Embedding, services.Assistant)
+	described := gallery.New(db, files, client, background, hub, cfg.Models, pace, services.Assistant)
 	services.Gallery = described
 	registered, configs, err := withLibrary(cfg)
 	if err != nil {

@@ -19,6 +19,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -40,6 +41,8 @@ type Service struct {
 	hub        *events.Hub
 	vision     string
 	embedding  string
+	// titles is whether finished results are outlined from their prompts.
+	titles bool
 	// assistant chooses the chat model that outlines finished results.
 	assistant *radiance.Assistant
 	// Version names the caption instructions and model each caption is written under.
@@ -68,13 +71,21 @@ tags: up to 15 short lowercase tags of one or two words each, for what it shows.
 Leave out weights, model names and generation settings. Use American English spelling.`
 
 // New returns nil when neither model is set: the gallery then has no captions, tags or Similar.
-func New(db *store.Store, files *media.Files, client Radiance, background *radiance.Background, hub *events.Hub, vision, embedding string,
-	assistant *radiance.Assistant) *Service {
-	if vision == "" && embedding == "" {
+// A pass switched off runs as if its model were unset.
+func New(db *store.Store, files *media.Files, client Radiance, background *radiance.Background, hub *events.Hub, models config.Models,
+	switches config.Background, assistant *radiance.Assistant) *Service {
+	if models.Vision == "" && models.Embedding == "" {
 		return nil
 	}
+	vision, embedding := models.Vision, models.Embedding
+	if !switches.Captions {
+		vision = ""
+	}
+	if !switches.Embeddings {
+		embedding = ""
+	}
 	sum := sha256.Sum256([]byte(vision + "\x00" + instruction))
-	s := &Service{db: db, files: files, radiance: client, background: background, hub: hub, vision: vision, embedding: embedding, assistant: assistant,
+	s := &Service{db: db, files: files, radiance: client, background: background, hub: hub, vision: vision, embedding: embedding, titles: switches.Titles, assistant: assistant,
 		Version: hex.EncodeToString(sum[:6]), wakes: [2]chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)}, finished: make(chan store.Job, 64), vectors: newVectorCache(4)}
 	// New media wakes the passes, and so does a job ending, since captions wait for an idle queue.
 	for _, event := range []string{"media.created", "media.restored", "dream.card", "job.done", "job.failed", "job.cancelled"} {
@@ -252,6 +263,9 @@ func (s *Service) describe(ctx context.Context, item store.Media) error {
 // the assistant model or a chat model already open on Radiance, never the vision model. Without
 // one they wait for the vision pass.
 func (s *Service) outline(ctx context.Context, job store.Job) error {
+	if !s.titles {
+		return nil
+	}
 	var items []store.Media
 	for _, id := range job.ResultIDs {
 		item, err := s.db.Media(ctx, job.AccountID, id)

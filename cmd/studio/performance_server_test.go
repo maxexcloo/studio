@@ -112,7 +112,7 @@ func idlePerformance(t *testing.T, data perfDatabase) {
 	cfg := config.Config{
 		Server: loopbackServer(t), DataDir: data.dir, Auth: config.Auth{Mode: "single-user"},
 		Radiance:   config.Radiance{URL: "http://127.0.0.1:1", APIKey: "fixture"},
-		Background: config.Background{MaxPerMinute: 12},
+		Background: config.Background{MaxPerMinute: 12, Captions: true, Titles: true, Embeddings: true, DreamReviews: true, DreamProposals: true},
 		Models:     config.Models{Embedding: "fixture"},
 		Plugins: map[string]config.Plugin{
 			"taste": {Enabled: true},
@@ -120,7 +120,7 @@ func idlePerformance(t *testing.T, data perfDatabase) {
 		},
 	}
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey)
-	if _, err := plugin.Load(ctx, plugins, cfg.Plugins, plugin.Services{Store: data.db, Radiance: client, Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Models: cfg.Models}, events.New(), tools.Studio); err != nil {
+	if _, err := plugin.Load(ctx, plugins, cfg.Plugins, plugin.Services{Store: data.db, Radiance: client, Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Models: cfg.Models, Switches: cfg.Background}, events.New(), tools.Studio); err != nil {
 		t.Fatal(err)
 	}
 	err := data.db.Write(ctx, func(tx *sql.Tx) error {
