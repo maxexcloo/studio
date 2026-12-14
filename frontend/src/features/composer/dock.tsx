@@ -4,6 +4,7 @@ import { createEffect, createSignal, lazy, Loading, onCleanup, Show } from "soli
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { leave } from "../../lib/back";
 import { desktop } from "../../lib/viewport";
 import { useUpload } from "../../queries/composer";
 import { fetchItem } from "../../queries/media";
@@ -57,13 +58,9 @@ export function Dock() {
   const source = () => Number(location.pathname.match(/^\/create\/(\d+)/)?.[1]) || 0;
   let prompt!: HTMLTextAreaElement,
     from: StoreMedia | undefined,
-    popupOpen = false,
-    // Opened from within the app, so its entry sits above where the user was and Back returns there.
-    entered = false;
+    popupOpen = false;
   const close = (refocus = true) => {
-    if (entered) history.back();
-    else navigate(from ? viewerPath(from) : `/${page()}`, { replace: true });
-    entered = false;
+    leave(() => navigate(from ? viewerPath(from) : `/${page()}`, { replace: true }));
     from = undefined;
     // Desktops get the compact prompt back; phones drop focus so the keyboard closes.
     requestAnimationFrame(() =>
@@ -101,8 +98,7 @@ export function Dock() {
     },
   );
   // Desktops type straight away, caret at the end; phones focus only on a tap, so the keyboard stays down.
-  createEffect(open, (o, was) => {
-    if (o && was === false) entered = true;
+  createEffect(open, (o) => {
     if (o && desktop())
       requestAnimationFrame(() => {
         prompt.focus({ preventScroll: true });

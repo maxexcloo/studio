@@ -10,7 +10,7 @@ import { App } from "./features/shell/app";
 import { warmStart } from "./features/shell/warm";
 import { routeChange } from "./lib/back";
 import { lockPageGestures } from "./lib/lock";
-import { installedIos, trackKeyboard } from "./lib/viewport";
+import { trackKeyboard } from "./lib/viewport";
 import { registerServiceWorker, reloadForChunk } from "./pwa/register";
 import { queryClient } from "./queries/client";
 
@@ -25,12 +25,7 @@ function ToImages() {
 }
 const history = browserHistory();
 const Router = createRouter({
-  // In the installed iOS app every change replaces the entry, leaving the edge swipe no history to go back into.
-  history: {
-    ...history,
-    set: (to) =>
-      routeChange((replace) => history.set({ ...to, replace }), !!to.replace || installedIos),
-  },
+  history: { ...history, set: (to) => routeChange(to, history.set) },
   routes: [
     { path: "/sign-in", component: lazy(() => import("./features/auth/sign-in")) },
     { path: "/library/:section?", component: lazy(() => import("./features/library/library")) },
