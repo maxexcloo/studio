@@ -30,14 +30,14 @@ func (l library) list(w http.ResponseWriter, r *http.Request, a store.Account) {
 	}
 	query, after := r.URL.Query().Get("q"), r.URL.Query().Get("after")
 	items, err := entries(r.Context(), l.Store, owner, kind, query, after, a, limit+1)
-	if !respond(w, err) {
+	if !plugin.Respond(w, err, notFound) {
 		return
 	}
 	if kind == "loras" {
-		if items, err = l.withInstalled(r.Context(), items, query, after); !respond(w, err) {
+		if items, err = l.withInstalled(r.Context(), items, query, after); !plugin.Respond(w, err, notFound) {
 			return
 		}
-		if l.Enabled("civitai") && !respond(w, l.withLatest(r.Context(), items)) {
+		if l.Enabled("civitai") && !plugin.Respond(w, l.withLatest(r.Context(), items), notFound) {
 			return
 		}
 	}
@@ -53,11 +53,11 @@ func (l library) item(w http.ResponseWriter, r *http.Request, a store.Account) {
 	kind, id := r.PathValue("kind"), r.PathValue("id")
 	owner, ok := scope(kind, a)
 	if !ok || (r.Method != http.MethodGet && r.Method != http.MethodHead && owner == 0 && a.Role != store.Administrator) {
-		respond(w, store.ErrForbidden)
+		plugin.Respond(w, store.ErrForbidden, notFound)
 		return
 	}
 	ctx := r.Context()
-	if kind == modelKind && !respond(w, l.Store.CheckModel(ctx, a, id)) {
+	if kind == modelKind && !plugin.Respond(w, l.Store.CheckModel(ctx, a, id), notFound) {
 		return
 	}
 	switch r.Method {
@@ -66,7 +66,7 @@ func (l library) item(w http.ResponseWriter, r *http.Request, a store.Account) {
 		if err == nil && e.Uncensored && !a.Access.Features["uncensoredModels"] {
 			err = sql.ErrNoRows
 		}
-		if respond(w, err) {
+		if plugin.Respond(w, err, notFound) {
 			plugin.JSON(w, 200, e)
 		}
 	case http.MethodPut:
@@ -76,10 +76,10 @@ func (l library) item(w http.ResponseWriter, r *http.Request, a store.Account) {
 		}
 		form.Owner, form.Kind, form.ID = owner, kind, id
 		if form.Uncensored && !a.Access.Features["uncensoredModels"] {
-			respond(w, store.FeatureError("uncensoredModels"))
+			plugin.Respond(w, store.FeatureError("uncensoredModels"), notFound)
 			return
 		}
-		if !respond(w, validate(ctx, l.Store, &form)) {
+		if !plugin.Respond(w, validate(ctx, l.Store, &form), notFound) {
 			return
 		}
 		var saved Entry
@@ -88,7 +88,7 @@ func (l library) item(w http.ResponseWriter, r *http.Request, a store.Account) {
 			saved, err = save(ctx, tx, form, a.ID)
 			return err
 		})
-		if respond(w, err) {
+		if plugin.Respond(w, err, notFound) {
 			l.changed(ctx, "item.saved", saved)
 			status := 200
 			if form.Version == 0 {
@@ -111,7 +111,7 @@ func (l library) item(w http.ResponseWriter, r *http.Request, a store.Account) {
 			}
 			return err
 		})
-		if respond(w, err) {
+		if plugin.Respond(w, err, notFound) {
 			l.changed(ctx, "item.deleted", e)
 			w.WriteHeader(204)
 		}
@@ -125,11 +125,11 @@ func (l library) models(w http.ResponseWriter, r *http.Request, a store.Account)
 		return
 	}
 	records, err := l.modelRecords(r.Context())
-	if !respond(w, err) {
+	if !plugin.Respond(w, err, notFound) {
 		return
 	}
 	presets, err := l.modelPresets(r.Context(), a)
-	if !respond(w, err) {
+	if !plugin.Respond(w, err, notFound) {
 		return
 	}
 	type summary struct {
@@ -186,7 +186,7 @@ func (l library) loras(w http.ResponseWriter, r *http.Request, a store.Account) 
 		Object string                       `json:"object"`
 		Data   []map[string]json.RawMessage `json:"data"`
 	}
-	if !respond(w, json.Unmarshal(result, &list)) {
+	if !plugin.Respond(w, json.Unmarshal(result, &list), notFound) {
 		return
 	}
 	// Each adapter carries the base model family its catalogue entry names, where one does.
@@ -207,7 +207,7 @@ func (l library) loras(w http.ResponseWriter, r *http.Request, a store.Account) 
 		}
 		return rows.Err()
 	})
-	if !respond(w, err) {
+	if !plugin.Respond(w, err, notFound) {
 		return
 	}
 	for _, adapter := range list.Data {
@@ -222,14 +222,14 @@ func (l library) loras(w http.ResponseWriter, r *http.Request, a store.Account) 
 
 func (l library) canUseLoras(w http.ResponseWriter, ctx context.Context, a store.Account, model string) bool {
 	if !a.Access.Features["loras"] {
-		respond(w, store.FeatureError("loras"))
+		plugin.Respond(w, store.FeatureError("loras"), notFound)
 		return false
 	}
 	if model == "" {
 		plugin.Problem(w, 400, "Choose a model")
 		return false
 	}
-	return respond(w, l.Store.CheckModel(ctx, a, model))
+	return plugin.Respond(w, l.Store.CheckModel(ctx, a, model), notFound)
 }
 
 func (l library) modelPresets(ctx context.Context, a store.Account) (map[string][]Entry, error) {

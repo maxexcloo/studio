@@ -27,6 +27,16 @@ func Problem(w http.ResponseWriter, status int, message string) {
 	JSON(w, status, map[string]string{"error": message})
 }
 
+// InputError is a refused request, answered 400 with its text.
+type InputError string
+
+func (e InputError) Error() string { return string(e) }
+
+// ConflictError is a request the record's current state refuses, answered 409 with its text.
+type ConflictError string
+
+func (e ConflictError) Error() string { return string(e) }
+
 func Internal(w http.ResponseWriter, err error) {
 	slog.Error("Studio HTTP request", "error", err)
 	Problem(w, http.StatusInternalServerError, "Studio could not complete the request")
@@ -46,13 +56,13 @@ func Respond(w http.ResponseWriter, err error, notFound string) bool {
 	case errors.As(err, new(*radiance.HTTPError)):
 		Upstream(w, err)
 		return false
-	case errors.Is(err, queue.ErrJobState), errors.Is(err, queue.ErrLinkedJob), errors.Is(err, queue.ErrFinishing):
+	case errors.Is(err, queue.ErrJobState), errors.Is(err, queue.ErrLinkedJob), errors.Is(err, queue.ErrFinishing), errors.As(err, new(ConflictError)):
 		status = http.StatusConflict
 	case errors.Is(err, queue.ErrDailyLimit):
 		status = http.StatusTooManyRequests
 	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), errors.As(err, new(store.FeatureError)):
 		status = http.StatusForbidden
-	case queue.Refusal(err), errors.Is(err, ErrToolArguments), errors.As(err, new(ToolError)):
+	case queue.Refusal(err), errors.Is(err, ErrToolArguments), errors.As(err, new(ToolError)), errors.As(err, new(InputError)):
 		status = http.StatusBadRequest
 	case errors.Is(err, queue.ErrUpscaleUnavailable):
 		status = http.StatusServiceUnavailable

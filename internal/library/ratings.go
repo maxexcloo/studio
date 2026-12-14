@@ -63,7 +63,7 @@ func RateLoRAs(ctx context.Context, db *store.Store, account int64, ratings []lo
 
 func (l library) loraRatings(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !a.Access.Features["loras"] {
-		respond(w, store.FeatureError("loras"))
+		plugin.Respond(w, store.FeatureError("loras"), notFound)
 		return
 	}
 	ctx := r.Context()
@@ -71,13 +71,13 @@ func (l library) loraRatings(w http.ResponseWriter, r *http.Request, a store.Acc
 		var form struct {
 			Ratings []loraRating `json:"ratings"`
 		}
-		if !plugin.Decode(w, r, &form) || !respond(w, RateLoRAs(ctx, l.Store, a.ID, form.Ratings)) {
+		if !plugin.Decode(w, r, &form) || !plugin.Respond(w, RateLoRAs(ctx, l.Store, a.ID, form.Ratings), notFound) {
 			return
 		}
 		l.Publish(a.ID, "lora.rated", form.Ratings)
 	}
 	list, err := LoRARatings(ctx, l.Store, a.ID)
-	if respond(w, err) {
+	if plugin.Respond(w, err, notFound) {
 		plugin.JSON(w, http.StatusOK, map[string][]loraRating{"items": list})
 	}
 }

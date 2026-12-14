@@ -118,7 +118,7 @@ func TestVisitsCloseTogetherAreOne(t *testing.T) {
 		}
 		return out.Since
 	}
-	if visit() != nil || visit() != nil {
+	if first, second := visit(), visit(); first != nil || second != nil {
 		t.Fatal("views within one visit should have no visit before them")
 	}
 	const earlier = 1000

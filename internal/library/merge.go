@@ -16,11 +16,11 @@ func (l library) duplicates(w http.ResponseWriter, r *http.Request, a store.Acco
 	kind := r.PathValue("kind")
 	owner, ok := scope(kind, a)
 	if !ok || kind != modelKind {
-		respond(w, store.ErrForbidden)
+		plugin.Respond(w, store.ErrForbidden, notFound)
 		return
 	}
 	rows, err := allVisible(r.Context(), l.Store, owner, kind, a)
-	if !respond(w, err) {
+	if !plugin.Respond(w, err, notFound) {
 		return
 	}
 	groups := map[string][]Entry{}
@@ -44,7 +44,7 @@ type mergeEntry struct {
 func (l library) merge(w http.ResponseWriter, r *http.Request, a store.Account) {
 	kind := r.PathValue("kind")
 	if a.Role != store.Administrator || kind != modelKind {
-		respond(w, store.ErrForbidden)
+		plugin.Respond(w, store.ErrForbidden, notFound)
 		return
 	}
 	var form struct {
@@ -56,12 +56,12 @@ func (l library) merge(w http.ResponseWriter, r *http.Request, a store.Account) 
 	}
 	seen := map[string]bool{form.Target.ID: true}
 	if form.Target.ID == "" || form.Target.Version <= 0 || len(form.Sources) == 0 || len(form.Sources) > 20 {
-		respond(w, errInvalid)
+		plugin.Respond(w, errInvalid, notFound)
 		return
 	}
 	for _, source := range form.Sources {
 		if source.ID == "" || source.Version <= 0 || seen[source.ID] {
-			respond(w, errInvalid)
+			plugin.Respond(w, errInvalid, notFound)
 			return
 		}
 		seen[source.ID] = true
@@ -120,7 +120,7 @@ func (l library) merge(w http.ResponseWriter, r *http.Request, a store.Account) 
 		}
 		return nil
 	})
-	if respond(w, err) {
+	if plugin.Respond(w, err, notFound) {
 		l.changed(ctx, "item.saved", saved)
 		for _, r := range removed {
 			l.changed(ctx, "item.deleted", r)

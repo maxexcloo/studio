@@ -18,7 +18,7 @@ type loraUse struct {
 // loraUsage lists the account's LoRA use, for the composer's previews and Most Used sort.
 func (l library) loraUsage(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !a.Access.Features["loras"] {
-		respond(w, store.ErrForbidden)
+		plugin.Respond(w, store.ErrForbidden, notFound)
 		return
 	}
 	list := []loraUse{}
@@ -35,7 +35,7 @@ func (l library) loraUsage(w http.ResponseWriter, r *http.Request, a store.Accou
 		})
 		return err
 	})
-	if respond(w, err) {
+	if plugin.Respond(w, err, notFound) {
 		plugin.JSON(w, http.StatusOK, map[string][]loraUse{"items": list})
 	}
 }

@@ -145,7 +145,7 @@ func (l library) styles(w http.ResponseWriter, r *http.Request, a store.Account)
 		return
 	}
 	list, err := Styles(r.Context(), l.Store, a, kind)
-	if respond(w, err) {
+	if plugin.Respond(w, err, notFound) {
 		plugin.JSON(w, http.StatusOK, map[string][]Style{"items": list})
 	}
 }

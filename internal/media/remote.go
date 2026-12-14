@@ -70,23 +70,20 @@ func (f *Files) WarmRemoteThumb(ctx context.Context, key string, fetch func(cont
 	name := hex.EncodeToString(sum[:])
 	dir := filepath.Join(f.root, remoteDir)
 	path := filepath.Join(dir, name+".webp")
-	for {
-		if _, err := os.Stat(path); err == nil {
-			return path, nil
-		}
-		f.remote.mu.Lock()
-		if f.remote.making == nil {
-			f.remote.making = map[string]chan struct{}{}
-		}
-		done, busy := f.remote.making[name]
-		if !busy {
-			done = make(chan struct{})
-			f.remote.making[name] = done
-		}
-		f.remote.mu.Unlock()
-		if !busy {
-			break
-		}
+	if _, err := os.Stat(path); err == nil {
+		return path, nil
+	}
+	f.remote.mu.Lock()
+	if f.remote.making == nil {
+		f.remote.making = map[string]chan struct{}{}
+	}
+	done, busy := f.remote.making[name]
+	if !busy {
+		done = make(chan struct{})
+		f.remote.making[name] = done
+	}
+	f.remote.mu.Unlock()
+	if busy {
 		select {
 		case <-done:
 		case <-ctx.Done():

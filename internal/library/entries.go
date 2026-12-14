@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -14,8 +15,10 @@ const modelKind = "models"
 const presetKind = "presets"
 const peopleKind = "people"
 
-var errConflict = errors.New("This Library record changed since it was loaded")
-var errInvalid = errors.New("Provide a name and valid Library data")
+const notFound = "Library record not found"
+
+var errConflict error = plugin.ConflictError("This Library record changed since it was loaded")
+var errInvalid error = plugin.InputError("Provide a name and valid Library data")
 
 type Entry struct {
 	Owner       int64           `json:"-"`

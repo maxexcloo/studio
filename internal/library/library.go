@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"net/http"
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -198,18 +197,4 @@ func (l library) changed(ctx context.Context, event string, e Entry) {
 			l.Publish(id, event, payload)
 		}
 	}
-}
-
-func respond(w http.ResponseWriter, err error) bool {
-	switch {
-	case err == nil:
-		return true
-	case errors.Is(err, errInvalid):
-		plugin.Problem(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, errConflict):
-		plugin.Problem(w, http.StatusConflict, err.Error())
-	default:
-		return plugin.Respond(w, err, "Library record not found")
-	}
-	return false
 }

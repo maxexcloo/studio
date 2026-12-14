@@ -195,16 +195,11 @@ func (s *Store) PurgeGalleryBatch(ctx context.Context, actor, account int64, lim
 		if err != nil {
 			return err
 		}
-		for rows.Next() {
+		out, err = Collect(rows, func(rows *sql.Rows) (PurgedMedia, error) {
 			var m PurgedMedia
-			if err := rows.Scan(&m.ID, &m.Path); err != nil {
-				rows.Close()
-				return err
-			}
-			out = append(out, m)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
+			return m, rows.Scan(&m.ID, &m.Path)
+		})
+		if err != nil {
 			return err
 		}
 		for _, m := range out {
