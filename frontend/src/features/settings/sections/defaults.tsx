@@ -1,10 +1,9 @@
 import { For, Show } from "solid-js";
 
-import {
-  MAX_IMAGE_COUNT,
-  type DreamVersionedPolicy,
-  type StoreProvider,
-  type StoreWorkDefaults,
+import type {
+  DreamVersionedPolicy,
+  StoreProvider,
+  StoreWorkDefaults,
 } from "../../../api/types.gen";
 import {
   useAdmin,
@@ -13,58 +12,46 @@ import {
   useSaveDreamPolicy,
   useSaveWorkDefaults,
 } from "../../../queries/admin";
-import { modelName, useModels, type Model } from "../../../queries/models";
-import { hasPlugin, useMe, useStudioDefaults } from "../../../queries/settings";
+import { modelName, useModels } from "../../../queries/models";
+import {
+  hasPlugin,
+  isAdmin,
+  useMe,
+  usePreferences,
+  useSavePreferences,
+  useStudioDefaults,
+} from "../../../queries/settings";
 import { Group } from "../../../ui/group";
 import { Segmented } from "../../../ui/segmented";
-import { Select } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
 import { Row } from "../form";
+import { DefaultRows, DefaultsGroup } from "./default-rows";
 
-const NONE = "unset";
-const LENGTHS = [0, 5, 8, 10, 15].map((n) => ({
-  value: String(n),
-  label: n ? `${n} seconds` : "Auto",
-}));
-/** Choices for a count or length an account may leave to Studio's default (0). */
-export const withStudioDefault = (options: { value: string; label: string }[]) =>
-  options.map((o) => (o.value === "0" ? { ...o, label: "Studio Default" } : o));
-export { LENGTHS };
-
-/** A model picker over ids, showing their names; unset means `unset`, by default the first ready one. */
-export function ModelSelect(props: {
-  label: string;
-  unset?: string;
-  value: string;
-  models: Model[];
-  onChange: (id: string) => void;
-}) {
+/** Defaults: what new work starts with, yours over Studio's, and for administrators Studio's for everyone. */
+export default function Defaults() {
+  const me = useMe();
+  const preferences = usePreferences();
+  const savePreferences = useSavePreferences();
   return (
-    <Select
-      class="w-56 max-md:w-44"
-      label={props.label}
-      value={props.value || NONE}
-      options={[
-        { value: NONE, label: props.unset ?? "Default (First Ready)" },
-        ...props.models.map((m) => ({ value: m.id, label: m.name })),
-      ]}
-      onChange={(id) => props.onChange(id === NONE ? "" : id)}
-    />
+    <>
+      <DefaultsGroup
+        title="Yours"
+        value={preferences.data ?? {}}
+        onChange={(patch) => savePreferences.mutate(patch)}
+      />
+      <Show when={isAdmin(me)}>
+        <StudioDefaults />
+      </Show>
+    </>
   );
 }
 
-/** Defaults: the models new work starts with, for everyone. */
-export default function Defaults() {
+function StudioDefaults() {
+  const me = useMe();
   const work = useStudioDefaults();
-  const models = useModels();
   const save = useSaveWorkDefaults();
   const set = (patch: Partial<StoreWorkDefaults>) => save.mutate({ ...work.data!, ...patch });
-  const me = useMe();
-  const of = (kind: string, edit = false) =>
-    (models.data ?? []).filter(
-      (m) => m.capabilities.kind === kind && (!edit || m.capabilities.edit),
-    );
   const provider = (label: string, value: StoreProvider, onChange: (v: StoreProvider) => void) => (
     <Row label={label} stack>
       <Segmented<StoreProvider>
@@ -82,51 +69,8 @@ export default function Defaults() {
     <Show when={work.data}>
       {(w) => (
         <>
-          <Group title="Images">
-            <Row label="Model" stack>
-              <ModelSelect
-                label="Image Model"
-                value={w().imageModel}
-                models={of("image")}
-                onChange={(imageModel) => set({ imageModel })}
-              />
-            </Row>
-            <Row label="Count" hint="Images a run makes; 0 makes one.">
-              <Stepper
-                label="Image Count"
-                value={w().imageCount}
-                min={0}
-                max={MAX_IMAGE_COUNT}
-                onChange={(imageCount) => set({ imageCount })}
-              />
-            </Row>
-            <Row label="Edit Model" hint="Edit, Recreate and masks use it." stack>
-              <ModelSelect
-                label="Edit Model"
-                value={w().editModel}
-                models={of("image", true)}
-                onChange={(editModel) => set({ editModel })}
-              />
-            </Row>
-          </Group>
-          <Group title="Videos">
-            <Row label="Model" stack>
-              <ModelSelect
-                label="Video Model"
-                value={w().videoModel}
-                models={of("video")}
-                onChange={(videoModel) => set({ videoModel })}
-              />
-            </Row>
-            <Row label="Clip Length" stack>
-              <Select
-                class="w-40"
-                label="Clip Length"
-                value={String(w().videoSeconds)}
-                options={LENGTHS}
-                onChange={(v) => set({ videoSeconds: Number(v) })}
-              />
-            </Row>
+          <Group title="Studio" hint="What everyone starts with until they choose their own.">
+            <DefaultRows value={w()} onChange={set} />
           </Group>
           <Show when={hasPlugin(me, "dream") && hasPlugin(me, "cloud")}>
             <Group title="Dream">
@@ -138,16 +82,6 @@ export default function Defaults() {
               )}
             </Group>
           </Show>
-          <Group title="Text">
-            <Row label="Model" hint="Chats, prompt writing and captions." stack>
-              <ModelSelect
-                label="Text Model"
-                value={w().textModel}
-                models={of("chat")}
-                onChange={(textModel) => set({ textModel })}
-              />
-            </Row>
-          </Group>
         </>
       )}
     </Show>

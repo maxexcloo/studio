@@ -85,7 +85,10 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
           </p>
         }
       >
-        <For each={suggestions.data}>
+        <For
+          each={suggestions.data}
+          fallback={<p class="px-3 py-2 text-xs text-muted">No suggestions right now.</p>}
+        >
           {(s) => <Choice onClick={() => props.pick(s.text)}>{s.label}</Choice>}
         </For>
       </Loading>
@@ -117,7 +120,17 @@ export function Ideas(props: { model: string; pick: (idea: string) => void }) {
           </p>
         }
       >
-        <For each={ideas.data}>
+        <For
+          each={ideas.data}
+          fallback={
+            <p class="flex items-center justify-between gap-2 px-3 py-1 text-xs text-muted">
+              No ideas right now.
+              <Button size="sm" variant="ghost" onClick={() => void ideas.refetch()}>
+                Retry
+              </Button>
+            </p>
+          }
+        >
           {(i) => (
             <Choice onClick={() => props.pick(i.text)}>
               <span class="block">{i.label}</span>

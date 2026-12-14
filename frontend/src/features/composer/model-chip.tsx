@@ -7,12 +7,50 @@ import { Icon } from "../../ui/icon";
 import { TextField } from "../../ui/text-field";
 import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
-import { abilities, modelLabel, stateOf, type Profile } from "./profile";
+import { abilities, modelLabel, slots, stateOf, type Profile } from "./profile";
 import { useCurrent } from "./submit";
 
 const Dot = (props: { state: string }) => (
   <span class={["size-2 shrink-0 rounded-full", stateOf(props.state).dot]} />
 );
+
+/** Picks a model, keeping the prompt, references and LoRAs; its own defaults replace the settings. */
+function chooseModel(p: Profile) {
+  updateDraft({
+    model: p.id,
+    steps: undefined,
+    guidance: undefined,
+    sampler: undefined,
+    size: "",
+    seconds: 0,
+    quality: p.qualities?.[0],
+    mask: p.caps.inpaint ? draft().mask : "",
+  });
+}
+
+/** The models that take references, to switch to in one tap from one that doesn't. */
+export function ReferenceTakers(props: { close: () => void }) {
+  const { current, list } = useCurrent();
+  const takers = () => list().filter((p) => slots(p.caps).length);
+  return (
+    <div class="space-y-1">
+      <p class="px-3 pb-1 text-sm text-muted">
+        {current()?.name} doesn't take references.
+        {takers().length ? " Switch to a model that does:" : " No other model here does."}
+      </p>
+      <For each={takers()}>
+        {(p) => (
+          <Choice onClick={() => (chooseModel(p), props.close())}>
+            <span class="block truncate">{p.name}</span>
+            <Show when={abilities(p)}>
+              <span class="block truncate text-xs text-muted">{abilities(p)}</span>
+            </Show>
+          </Choice>
+        )}
+      </For>
+    </div>
+  );
+}
 
 /** The Model chip: search, families, a ready dot, abilities and the cloud's daily quota. */
 export function ModelChip() {
@@ -45,18 +83,8 @@ export function ModelChip() {
     }
     return p.state === "resident" ? "" : stateOf(p.state).label;
   };
-  // Picking a model keeps the prompt, references and LoRAs; its own defaults replace the settings.
   const pick = (p: Profile, close: () => void) => {
-    updateDraft({
-      model: p.id,
-      steps: undefined,
-      guidance: undefined,
-      sampler: undefined,
-      size: "",
-      seconds: 0,
-      quality: p.qualities?.[0],
-      mask: p.caps.inpaint ? draft().mask : "",
-    });
+    chooseModel(p);
     close();
   };
   return (

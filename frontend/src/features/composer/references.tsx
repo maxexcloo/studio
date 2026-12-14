@@ -20,6 +20,7 @@ import {
   updateDraft,
   type ReferenceField,
 } from "./draft";
+import { ReferenceTakers } from "./model-chip";
 import { clipSlots, slots, takesBoth, type VideoMode } from "./profile";
 import { fresh, ReferenceFilters, type PickerFilter } from "./reference-filters";
 import { Grid } from "./reference-grid";
@@ -114,11 +115,7 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
   return (
     <Show
       when={props.roles.length || kinds().length > 1}
-      fallback={
-        <p class="text-sm text-muted">
-          {current()?.name} doesn't take references. Pick an edit model to use them.
-        </p>
-      }
+      fallback={<ReferenceTakers close={props.close} />}
     >
       <div class="space-y-3">
         <Show when={takesBoth(current()?.caps ?? { kind: "video" })}>

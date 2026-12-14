@@ -81,7 +81,7 @@ export const useStyles = (kind: "change" | "improve") =>
   }));
 export const askAssistant = (input: ChatAssistantInputInput, signal?: AbortSignal) =>
   api.request("POST /api/plugins/chat/assistant", { body: input, signal });
-/** Suggested changes, or Taste's ideas for an empty prompt; none when the writer fails, so the menu just shows none. */
+/** Suggested changes, or Taste's ideas for an empty prompt; none when the writer fails, so the menu shows its empty note. */
 export const useChoices = (
   key: () => readonly unknown[],
   load: () => Promise<{ label: string; text: string }[]>,

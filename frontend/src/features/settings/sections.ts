@@ -62,6 +62,13 @@ export const SECTIONS: Section[] = [
     view: lazy(() => import("./sections/appearance")),
   },
   {
+    id: "defaults",
+    title: "Defaults",
+    group: "You",
+    icon: Wand,
+    view: of(defaults, (m) => m.default),
+  },
+  {
     id: "mcp",
     title: "MCP",
     group: "You",
@@ -116,14 +123,6 @@ export const SECTIONS: Section[] = [
     icon: SlidersHorizontal,
     admin: true,
     view: of(configuration, (m) => m.default),
-  },
-  {
-    id: "defaults",
-    title: "Defaults",
-    group: "Studio",
-    icon: Wand,
-    admin: true,
-    view: of(defaults, (m) => m.default),
   },
   {
     id: "dream-policy",
