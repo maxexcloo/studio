@@ -1,9 +1,8 @@
 name: Studio
 
-# Pull requests and the merge queue get quick checks. Each push to main runs the full suite. Main releases only on the
+# Pull requests get quick checks. Each push to main runs the full suite. Main releases only on the
 # schedule (every 3 hours, 08:00-23:00 in Sydney during daylight saving, an hour earlier otherwise) or by hand.
 on:
-  merge_group:
   pull_request:
   push:
     branches: [main]
@@ -80,7 +79,7 @@ jobs:
   race:
     name: Race
     needs: due
-    if: ${{ !contains(fromJSON('["merge_group","pull_request"]'), github.event_name) && needs.due.outputs.run == 'true' }}
+    if: github.event_name != 'pull_request' && needs.due.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -102,7 +101,7 @@ jobs:
   image:
     name: Image
     needs: due
-    if: ${{ !contains(fromJSON('["merge_group","pull_request"]'), github.event_name) && needs.due.outputs.run == 'true' }}
+    if: github.event_name != 'pull_request' && needs.due.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -279,13 +278,13 @@ jobs:
       - env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          jq -e --arg event "$GITHUB_EVENT_NAME" '[.browser, .check] + if $event == "pull_request" or $event == "merge_group" then [] else [.image, .race] end
+          jq -e --arg event "$GITHUB_EVENT_NAME" '[.browser, .check] + if $event == "pull_request" then [] else [.image, .race] end
             | all(.result == "success")' <<< "$RESULTS" > /dev/null
 
   release:
     name: Release
     needs: [due, image, verified]
-    if: ${{ contains(fromJSON('["schedule","workflow_dispatch"]'), github.event_name) && needs.due.outputs.new == 'true' }}
+    if: github.event_name != 'push' && needs.due.outputs.new == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
