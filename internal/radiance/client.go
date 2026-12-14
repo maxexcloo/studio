@@ -69,7 +69,7 @@ func (e *HTTPError) Error() string {
 }
 
 // loadFailures are what Radiance's load failure codes say to a person. The first three come with
-// a 503 and Retry-After, so a retry may succeed; the last two are a 500 that no retry changes.
+// a 503 and Retry-After, the last two with a 500.
 var loadFailures = map[string]string{
 	"insufficient_memory": "Not enough memory right now",
 	"load_failed":         "The model failed to load",
@@ -82,12 +82,13 @@ var loadFailures = map[string]string{
 func LoadFailure(code string) string { return loadFailures[code] }
 
 // Temporary is an error a retry may not meet again: 429, 503 or another 5xx but 500 and 501, which
-// say the request or model will never work, or a lost connection. What Studio or Radiance decided
-// about the request itself, such as a failed video or a missing reference, is permanent.
+// say the request or model will never work, or a lost connection. A failed model load is permanent
+// whatever its status, as another try only evicts the models in use to fail again, and so is what
+// Studio or Radiance decided about the request itself, such as a failed video or a missing reference.
 func Temporary(err error) bool {
 	var response *HTTPError
 	if errors.As(err, &response) {
-		return response.Status == 429 || response.Status > 501
+		return LoadFailure(response.Code) == "" && (response.Status == 429 || response.Status > 501)
 	}
 	return lost(err)
 }

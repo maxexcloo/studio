@@ -3,6 +3,7 @@ package queue
 import (
 	"cmp"
 	"context"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -132,26 +133,40 @@ func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 	return ordered
 }
 
-// waitsForLoad reports whether a job needs its model loaded while Radiance runs another of
-// Studio's models, someone's own for their own work, which the load would slow or evict. Past
-// affinityLimit it goes anyway; a release then comes by itself. q.mu is held.
-func (q *Queue) waitsForLoad(job store.Job) bool {
+// waitsForLoad says why a job waits, empty when it goes: it needs its model loaded while Radiance
+// runs another of Studio's models, someone's own for their own work, which the load would slow or
+// evict. Past affinityLimit it goes anyway; a release then comes by itself. q.mu is held.
+func (q *Queue) waitsForLoad(job store.Job) string {
 	known, warm := q.warm(job.Model)
-	if !known || warm || !q.otherModelRuns(job, ownWork(job)) {
+	other := q.otherModel(job, ownWork(job))
+	if !known || warm || other == "" {
 		delete(q.deferred, job.ID)
-		return false
+		return ""
 	}
+	why := "Waiting for " + cmp.Or(q.view.cards[other].Metadata.Name, other) + " to finish"
 	d, ok := q.deferred[job.ID]
 	if !ok {
 		q.deferred[job.ID] = deferral{time.Now(), ownWork(job), job.AccountID}
 		time.AfterFunc(affinityLimit, q.releaseNext)
-		return true
+		return why
 	}
 	if time.Since(d.since) < affinityLimit {
-		return true
+		return why
 	}
 	delete(q.deferred, job.ID)
-	return false
+	return ""
+}
+
+// showWait shows on a waiting job why it waits unless it already does. q.mu is held, which
+// updating a queued job doesn't take.
+func (q *Queue) showWait(job store.Job, why string) {
+	if job.Waiting == why {
+		return
+	}
+	job.Waiting = why
+	if err := q.update(&run{job: job}, job, "job.progress"); err != nil {
+		slog.Warn("show why a job waits", "job", job.ID, "error", err)
+	}
 }
 
 // pruneDeferred forgets deferrals of jobs that no longer wait to be released: of every account

@@ -58,7 +58,7 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 		input.GenerationModel = item.Model
 	}
 	if input.GenerationModel == "" {
-		return editResult{}, plugin.ToolError{Message: "This image has no model: name a generation model that edits images"}
+		return editResult{}, plugin.ToolError{Message: "This image has no model: name a generation model that edits images, or set an Edit Model in Settings › Defaults"}
 	}
 	if input.Mode == "edit" {
 		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
