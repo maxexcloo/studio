@@ -6,10 +6,11 @@ Studio's interface conventions. The shared components in `src/ui`, `theme/tokens
 
 - Tokens live in `theme/tokens.css`; screens consume them, never literal colours, sizes, radii or durations. Add no global class rules or per-call values that restate a default.
 - Reduced motion turns motion off. Touch screens keep 44 px targets at every density and icons are 16 px with a mouse, 20 px on touch.
-- Surfaces are solid and nothing blurs, which costs frames under scrolling or animating content: bars over media take `--color-chrome`, everything else the page, card or overlay surface; only the scrim and modal backdrop are translucent.
-- Shape is one ladder: tiles 4, thumbnails 6, controls, fields, chips, tabs and menu rows 12, menus, popovers, cards, toasts and every bar 16, sheets, dialogs, the expanded dock and Layer 24. `rounded-full` is for lone round objects only (viewer Close, tile Like, avatars, badges, dots, switches); chips are not pills. Segmented controls and tab lists are control height with their segments 8 px less.
+- Surfaces are solid and nothing blurs, which costs frames under scrolling or animating content: bars over media take `--color-chrome`, everything else the page, card or overlay surface; only the scrim and modal backdrop are translucent. Depth has two tiers, in either scheme: bars, the composer and banners take `--raised-shadow`; menus, popovers and dialogs `--overlay-shadow`.
+- Shape is one ladder: thumbnails 6, tiles 8, controls, fields, chips, tabs and menu rows 12, menus, popovers, cards, toasts and every bar 16, sheets, dialogs, the expanded dock and Layer 24. `rounded-full` is for lone round objects only (viewer Close, tile Like, avatars, badges, dots, switches); chips are not pills. Segmented controls and tab lists are control height with their segments 8 px less.
+- Type has one hierarchy: a dialog, sheet or popup title is 18 px semibold and a page's title 20 px, both larger than the controls beside them; a section heading inside a list stays a caption.
 - The brand orange fills primary buttons, Generate, stars and progress.
-- Motion goes through `theme/motion.ts` and animates only transform and opacity: no layout jumps, flashes, blocked input or decorative hover movement. Page, tab and section navigation is immediate.
+- Motion goes through `theme/motion.ts` and animates only transform and opacity: no layout jumps, flashes, blocked input or decorative hover movement. Pressed buttons shrink slightly (HeroUI's press scale) as feedback. Page, tab and section navigation is immediate.
 
 ## Spacing & Alignment
 
@@ -32,7 +33,7 @@ Studio's interface conventions. The shared components in `src/ui`, `theme/tokens
 - A primary is its bare verb (Save, Compare, Create), adding a noun only where ambiguous. A record's toolbar action New X opens a dialog titled New X with Create; editing is Edit X with Save. Clearing a form is a ✕ just before the primary (the composer's Recent sits between Clear and Generate). Whole-list actions (Clear All, and the Queue's Retry All and Stop All) sit in the dialog header beside Close. Consequential actions sit in a final Danger Zone or row menu and confirm through `ui/confirm.tsx`, titled with the action, no question mark.
 - A single-field dialog's title names the field; the field keeps its accessible name and description but no visible label.
 - A segmented control or radio group picks exactly one choice, a switch changes one setting, and toggle chips or a multi-select combine options. All and Any are choices, not deselection.
-- An empty state is one short subdued line and at most the action that fills the view, centred in the visible area; loading centres in the content with the shell mounted. Empty, loading and failure stay distinct. Loading disables a control rather than spinning or relabelling it; an item action whose work takes seconds also swaps its icon for a spinner and names the work. Popups and dialogs share a minimum height with empty text centred.
+- An empty state is one short subdued line and at most the action that fills the view, centred in the visible area; loading centres in the content with the shell mounted and fades in only after 150 ms. Empty, loading and failure stay distinct. Loading disables a control rather than spinning or relabelling it; an item action whose work takes seconds also swaps its icon for a spinner and names the work. Popups and dialogs share a minimum height with empty text centred.
 
 ## Actions & Menus
 
