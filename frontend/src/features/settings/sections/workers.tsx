@@ -1,4 +1,3 @@
-import { useNavigate } from "@solidjs/router";
 import { RefreshCw } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
@@ -25,16 +24,8 @@ export default function Workers() {
   const services = useServices();
   const queue = useQueueState();
   const hold = useHoldQueue();
-  const navigate = useNavigate();
   return (
     <>
-      <Group title="Models">
-        <Row label="Load, park and pin Radiance's models" hint="In Library › Models.">
-          <Button size="sm" variant="secondary" onClick={() => navigate("/library/models")}>
-            Open Models
-          </Button>
-        </Row>
-      </Group>
       <Group title="Queue">
         <SwitchRow
           label="Hold Queue"
@@ -45,8 +36,17 @@ export default function Workers() {
       </Group>
       <Group
         title="Services"
+        hint={
+          <>
+            Load, park and pin Radiance's models in{" "}
+            <a class="text-foreground hover:underline" href="/library/models">
+              Library › Models
+            </a>
+            .
+          </>
+        }
         action={
-          <Button size="sm" variant="tertiary" onClick={() => void services.refetch()}>
+          <Button size="sm" variant="secondary" onClick={() => void services.refetch()}>
             <Icon of={RefreshCw} />
             Refresh
           </Button>
@@ -93,6 +93,7 @@ export function Unfinished() {
               when={status() === "failed"}
               fallback={
                 <Button
+                  size="sm"
                   variant="secondary"
                   onClick={() => act.mutate({ action: "stop", ids: ids() })}
                 >
@@ -101,12 +102,17 @@ export function Unfinished() {
               }
             >
               <Button
+                size="sm"
                 variant="secondary"
                 onClick={() => act.mutate({ action: "retry", ids: ids() })}
               >
                 Retry All
               </Button>
-              <Button variant="ghost" onClick={() => act.mutate({ action: "clear", ids: ids() })}>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => act.mutate({ action: "clear", ids: ids() })}
+              >
                 Clear All
               </Button>
             </Show>
@@ -155,7 +161,7 @@ export function Unfinished() {
               </Button>
               <Button
                 size="sm"
-                variant="ghost"
+                variant="secondary"
                 onClick={() => act.mutate({ action: "clear", ids: [j.id] })}
               >
                 Clear

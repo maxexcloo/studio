@@ -29,18 +29,10 @@ export default function Upkeep() {
       {(u) => (
         <Group
           title="Background Work"
-          hint={u().nextRun ? `Next run at ${timeLabel(Date.parse(u().nextRun!))}.` : undefined}
-        >
-          <Row label="Captions" hint={u().captionsOn ? "Written for every new result." : "Off"}>
-            <span class="text-sm text-muted tabular-nums">{n(u().captions)}</span>
-          </Row>
-          <Row label="Couldn't Describe" hint="Retried on the next run.">
-            <span class="text-sm text-muted tabular-nums">{n(u().failed)}</span>
-          </Row>
-          <Row label="Search Vectors" hint={u().vectorsOn ? "Power search by description." : "Off"}>
-            <span class="text-sm text-muted tabular-nums">{n(u().vectors)}</span>
-          </Row>
-          <Row label="Catch Up" hint="Describe what is left now, retrying what failed.">
+          hint={`Catch Up describes what is left now, retrying what failed.${
+            u().nextRun ? ` Next run at ${timeLabel(Date.parse(u().nextRun!))}.` : ""
+          }`}
+          action={
             <Button
               size="sm"
               variant="secondary"
@@ -49,6 +41,16 @@ export default function Upkeep() {
             >
               Catch Up
             </Button>
+          }
+        >
+          <Row label="Captions" hint={u().captionsOn ? "Written for every new result." : "Off"}>
+            <span class="text-sm text-muted tabular-nums">{n(u().captions)}</span>
+          </Row>
+          <Row label="Couldn't Describe">
+            <span class="text-sm text-muted tabular-nums">{n(u().failed)}</span>
+          </Row>
+          <Row label="Search Vectors" hint={u().vectorsOn ? "Power search by description." : "Off"}>
+            <span class="text-sm text-muted tabular-nums">{n(u().vectors)}</span>
           </Row>
         </Group>
       )}

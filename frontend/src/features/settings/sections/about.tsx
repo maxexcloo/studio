@@ -92,12 +92,12 @@ export default function About() {
             {(r) => <Link href={`${REPOSITORY}/releases/tag/v${r()[1]}`}>{r()[1]!}</Link>}
           </Show>
         </Row>
-        <Row label="Diagnostics" hint="For a bug report: no prompts, images or names.">
-          <CopyButton text={diagnostics.data ? text() : ""} label="Copy Diagnostics" />
+        <Row label="Copy Diagnostics" hint="For a bug report: no prompts, images or names.">
+          <CopyButton text={diagnostics.data ? text() : ""} label="Copy" />
         </Row>
-        <Row label="Troubleshooting" hint="Reloads Studio to load the newest version.">
+        <Row label="Reload Studio" hint="Loads the newest version.">
           <Button size="sm" variant="secondary" onClick={() => location.reload()}>
-            Reload Studio
+            Reload
           </Button>
         </Row>
       </Group>
