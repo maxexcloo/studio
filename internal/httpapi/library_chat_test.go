@@ -165,7 +165,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/models":
-			io.WriteString(w, `{"data":[{"id":"chat-fixture","capabilities":{"chat":true,"tools":true}},{"id":"qwen-image-2.1-iq8r","capabilities":{"image_generation":true}}]}`)
+			io.WriteString(w, `{"data":[{"id":"chat-fixture","capabilities":{"chat":true,"tools":true}},{"id":"qwen-image-2.1-iq8r","capabilities":{"image_generation":true}},{"id":"krea-2-turbo-iq8r","capabilities":{"image_generation":true}}]}`)
 		case "/v1/chat/completions":
 			var body struct {
 				Messages []radiance.ChatMessage
@@ -190,7 +190,15 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 			case last.Content == "make an image":
 				generation := false
 				for _, tool := range body.Tools {
-					generation = generation || tool.Function.Name == "generate"
+					if tool.Function.Name != "generate" {
+						continue
+					}
+					// Chat's assistant never chooses the generation model.
+					if strings.Contains(string(tool.Function.Parameters), `"models"`) {
+						http.Error(w, "generate offered a model choice", 400)
+						return
+					}
+					generation = true
 				}
 				if !generation {
 					http.Error(w, "generation unavailable", 400)
@@ -200,7 +208,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 				for i := range 4 {
 					writeChunk(fmt.Sprintf(`{"choices":[{"delta":{"tool_calls":[{"index":%d,"id":"control%d","type":"function","function":{"name":"control_queue","arguments":"{\"action\":\"clear_failed\"}"}}]}}]}`, i, i))
 				}
-				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":4,"id":"call1","type":"function","function":{"name":"generate","arguments":"{\"kind\":\"image\",\"models\":[\"qwen-image-2.1-iq8r\"],"}}]}}]}`)
+				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":4,"id":"call1","type":"function","function":{"name":"generate","arguments":"{\"kind\":\"image\",\"models\":[\"krea-2-turbo-iq8r\"],"}}]}}]}`)
 				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":4,"function":{"arguments":"\"prompt\":\"A gum tree\"}"}}]},"finish_reason":"tool_calls"}]}`)
 			default:
 				reads := false
@@ -240,6 +248,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	if len(models.Data) != 1 || models.Data[0].ID != "chat-fixture" {
 		t.Fatalf("wrong chat models: %+v", models)
 	}
+	request(t, f, "PATCH", "/api/admin/accounts/1/work", `{"imageModel":"qwen-image-2.1-iq8r"}`, nil, 200).Body.Close()
 	conversation := readJSON[struct{ ID string }](t, request(t, f, "POST", base+"/conversations", `{"title":"Fixture","model":"chat-fixture"}`, nil, 201))
 	path := base + "/conversations/" + conversation.ID
 	ev := stream(t, f, "")
@@ -270,6 +279,9 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	// Replay from before generation so a fast job completion is visible even if it arrived first.
 	replay := stream(t, f, checkpoint)
 	done := readJSONBytes[store.Job](t, eventOf(t, replay, "job.done").data)
+	if done.Model != "qwen-image-2.1-iq8r" {
+		t.Fatalf("a model the assistant named replaced the account's default: %s", done.Model)
+	}
 	if made, err := f.db.Media(t.Context(), 1, done.Results[0].ID); err != nil || made.Origin != "chat" || made.OriginRef != conversation.ID ||
 		!strings.HasPrefix(setName(t, f, made.SetID), "chat:"+conversation.ID+":") {
 		t.Fatalf("a chat's result should name its conversation and turn: %+v %v", made, err)

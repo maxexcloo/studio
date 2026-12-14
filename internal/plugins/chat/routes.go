@@ -197,9 +197,14 @@ type listedTool struct {
 func (s *service) listTools(w http.ResponseWriter, r *http.Request, a store.Account) {
 	out := map[string]listedTool{}
 	for name, tool := range s.Tools {
-		if allowedTool(name, tool, a, true) {
-			out[name] = listedTool{radiance.ToolDefinition{Name: name, Description: tool.Description, Parameters: tool.Schema(a.Role == store.Administrator)}, tool.Title}
+		if !allowedTool(name, tool, a, true) {
+			continue
 		}
+		schema, err := assistantSchema(tool, a.Role == store.Administrator)
+		if !respond(w, err) {
+			return
+		}
+		out[name] = listedTool{radiance.ToolDefinition{Name: name, Description: tool.Description, Parameters: schema}, tool.Title}
 	}
 	plugin.JSON(w, 200, out)
 }

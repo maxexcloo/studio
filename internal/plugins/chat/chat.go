@@ -359,6 +359,46 @@ func allowedTool(name string, tool plugin.Tool, a store.Account, allowGeneration
 	return true
 }
 
+// assistantSchema is a tool's schema as Chat's assistant sees it, without the arguments that choose
+// the generation model: a model named in conversation shapes the prompt, never where it runs.
+func assistantSchema(tool plugin.Tool, admin bool) (json.RawMessage, error) {
+	schema := tool.Schema(admin)
+	if len(tool.Routing) == 0 {
+		return schema, nil
+	}
+	var parsed struct {
+		Type                 string                     `json:"type"`
+		AdditionalProperties bool                       `json:"additionalProperties"`
+		Properties           map[string]json.RawMessage `json:"properties"`
+		Required             []string                   `json:"required"`
+	}
+	if err := json.Unmarshal(schema, &parsed); err != nil {
+		return nil, err
+	}
+	for _, name := range tool.Routing {
+		delete(parsed.Properties, name)
+	}
+	parsed.Required = slices.DeleteFunc(parsed.Required, func(name string) bool { return slices.Contains(tool.Routing, name) })
+	return json.Marshal(parsed)
+}
+
+// assistantArguments drops the arguments choosing the generation model that Chat's assistant
+// passed anyway, so the call runs on the person's own choice.
+func assistantArguments(tool plugin.Tool, raw json.RawMessage) json.RawMessage {
+	var args map[string]json.RawMessage
+	if len(tool.Routing) == 0 || json.Unmarshal(raw, &args) != nil {
+		return raw
+	}
+	for _, name := range tool.Routing {
+		delete(args, name)
+	}
+	out, err := json.Marshal(args)
+	if err != nil {
+		return raw
+	}
+	return out
+}
+
 // taste is the account's steering for an area as lines for the system prompt, or nothing while
 // the Taste plugin is off.
 func (s *service) taste(ctx context.Context, account int64, area string) (string, error) {
