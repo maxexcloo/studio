@@ -191,7 +191,7 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
           class={[
             "pointer-events-auto! ml-auto shrink-0",
             // Narrower on phones, so it stays on the tools row.
-            { "opacity-50": !!gen.reasons().length, "px-3!": !desktop() },
+            { "px-3!": !desktop() },
           ]}
         >
           <Show
