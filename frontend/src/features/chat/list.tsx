@@ -177,7 +177,7 @@ function Rows(props: { q: string }) {
               aria-pressed={selecting() ? (selected().has(c.id) ? "true" : "false") : undefined}
               aria-current={!selecting() && c.id === current() ? "page" : undefined}
               class={[
-                "flex min-h-14 w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-default aria-[current]:bg-default aria-pressed:bg-default md:min-h-12",
+                "flex min-h-14 w-full items-center gap-3 rounded-md px-1 py-2 text-left hover:bg-default aria-[current]:bg-default aria-pressed:bg-default md:min-h-12",
                 selecting() ? "pr-2" : "pr-12",
               ]}
             >
