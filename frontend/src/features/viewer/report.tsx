@@ -7,10 +7,10 @@ import { useSubmit } from "../../queries/jobs";
 import { useInspect, useRating } from "../../queries/media";
 import { useVisionModel } from "../../queries/models";
 import { Button } from "../../ui/button";
+import { ToggleChip } from "../../ui/chips";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
-import { dataTrue } from "../../ui/state";
 import { TextField } from "../../ui/text-field";
 import { noop } from "../gallery/actions";
 import { ItemDialogs } from "../gallery/dialogs";
@@ -74,7 +74,6 @@ function Report(props: { item: StoreMedia; onClose: () => void }) {
     inspect.mutate(props.item.id).then((r) => {
       if (r.issue && r.issue in REASONS) setReason(r.issue);
     }, noop);
-  const chip = "toggle-button toggle-button--default";
   return (
     <Modal open onOpenChange={(o) => !o && props.onClose()} title="Report" size="lg">
       <div class="space-y-4 px-6 pb-5">
@@ -85,16 +84,9 @@ function Report(props: { item: StoreMedia; onClose: () => void }) {
         <div role="radiogroup" aria-label="Reason" class="flex flex-wrap gap-2">
           <For each={[...Object.keys(REASONS), "Other"]}>
             {(r) => (
-              <button
-                type="button"
-                role="radio"
-                aria-checked={reason() === r ? "true" : "false"}
-                data-selected={dataTrue(reason() === r)}
-                class={chip}
-                onClick={() => setReason(r)}
-              >
+              <ToggleChip radio pressed={reason() === r} onChange={() => setReason(r)}>
                 {r === "Other" ? "Other Issue…" : r}
-              </button>
+              </ToggleChip>
             )}
           </For>
         </div>

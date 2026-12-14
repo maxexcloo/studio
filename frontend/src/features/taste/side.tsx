@@ -1,10 +1,11 @@
-import { Ban, Plus, X } from "lucide";
+import { Ban, Plus } from "lucide";
 import { createSignal, For, Show, untrack } from "solid-js";
 
 import type { TasteRef, TasteSide } from "../../api/types.gen";
 import { useLibraryItems } from "../../queries/library";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
+import { Chip } from "../../ui/chips";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { TextArea } from "../../ui/text-field";
@@ -48,30 +49,20 @@ export function Side(props: {
             {(r) => {
               const name = () => refName(r.kind, r.id, models.data);
               return (
-                <span class="chip chip--md chip--default gap-1">
+                <Chip
+                  disabled={props.title !== "Dislikes"}
+                  title={r.never ? "Never: Studio avoids it entirely" : "Tap to mark Never"}
+                  pressed={!!r.never}
+                  onClick={() => save(refs().map((x) => (x === r ? { ...x, never: !x.never } : x)))}
+                  removeLabel={`Remove ${name()}`}
+                  onRemove={() => save(refs().filter((x) => x !== r))}
+                >
                   <Show when={r.never}>
                     <Icon of={Ban} class="size-3.5 text-danger" />
                   </Show>
-                  <button
-                    class="flex min-h-6 items-center gap-1"
-                    disabled={props.title !== "Dislikes"}
-                    title={r.never ? "Never: Studio avoids it entirely" : "Tap to mark Never"}
-                    aria-pressed={r.never ? "true" : "false"}
-                    onClick={() =>
-                      save(refs().map((x) => (x === r ? { ...x, never: !x.never } : x)))
-                    }
-                  >
-                    <span class="text-muted">{KIND[r.kind]}</span>
-                    {name()}
-                  </button>
-                  <button
-                    class="-mr-1 grid size-6 place-items-center rounded-full hover:bg-default"
-                    aria-label={`Remove ${name()}`}
-                    onClick={() => save(refs().filter((x) => x !== r))}
-                  >
-                    <Icon of={X} class="size-3" />
-                  </button>
-                </span>
+                  <span class="text-muted">{KIND[r.kind]}</span>
+                  {name()}
+                </Chip>
               );
             }}
           </For>

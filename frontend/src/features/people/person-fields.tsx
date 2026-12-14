@@ -5,6 +5,7 @@ import { thumbUrl } from "../../api/media";
 import { usePeopleIdeas } from "../../queries/library";
 import { useMediaList, useUpload } from "../../queries/media";
 import { Button } from "../../ui/button";
+import { Chip } from "../../ui/chips";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 
@@ -68,15 +69,14 @@ export function PersonFields(props: {
         <div class="flex flex-wrap gap-2">
           <For each={ideas.data?.options}>
             {(n) => (
-              <button
-                class="chip chip--md chip--default min-h-8 pointer-coarse:min-h-11"
+              <Chip
                 onClick={() => {
                   props.onName?.(n);
                   setTried((t) => [...t, ...(ideas.data?.options ?? [])]);
                 }}
               >
                 {n}
-              </button>
+              </Chip>
             )}
           </For>
         </div>
