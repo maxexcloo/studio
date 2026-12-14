@@ -14,6 +14,20 @@ const Dot = (props: { state: string }) => (
   <span class={["size-2 shrink-0 rounded-full", stateOf(props.state).dot]} />
 );
 
+/** Picks a model, keeping the prompt, references and LoRAs; its own defaults replace the settings. */
+export function chooseModel(p: Profile) {
+  updateDraft({
+    model: p.id,
+    steps: undefined,
+    guidance: undefined,
+    sampler: undefined,
+    size: "",
+    seconds: 0,
+    quality: p.qualities?.[0],
+    mask: p.caps.inpaint ? draft().mask : "",
+  });
+}
+
 /** The Model chip: search, families, a ready dot, abilities and the cloud's daily quota. */
 export function ModelChip() {
   const models = useModels(),
@@ -45,18 +59,8 @@ export function ModelChip() {
     }
     return p.state === "resident" ? "" : stateOf(p.state).label;
   };
-  // Picking a model keeps the prompt, references and LoRAs; its own defaults replace the settings.
   const pick = (p: Profile, close: () => void) => {
-    updateDraft({
-      model: p.id,
-      steps: undefined,
-      guidance: undefined,
-      sampler: undefined,
-      size: "",
-      seconds: 0,
-      quality: p.qualities?.[0],
-      mask: p.caps.inpaint ? draft().mask : "",
-    });
+    chooseModel(p);
     close();
   };
   return (
