@@ -30,7 +30,6 @@ export function DefaultRows(props: {
   const model = (key: ModelKey, label: string, kind: string, hint?: string, edit = false) => (
     <Row label={label} hint={hint} stack>
       <Select
-        class="w-56 max-md:w-44"
         label={label}
         value={props.value[key] || NONE}
         options={[
@@ -62,7 +61,6 @@ export function DefaultRows(props: {
       {model("videoModel", "Video Model", "video")}
       <Row label="Video Length" stack>
         <Select
-          class="w-40"
           label="Video Length"
           value={String(props.value.videoSeconds ?? 0)}
           options={[0, 5, 8, 10, 15].map((n) => ({

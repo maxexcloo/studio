@@ -67,9 +67,9 @@ export default function Settings() {
             <nav
               ref={list}
               aria-label="Settings Sections"
-              class="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pt-3 pb-(--safe-bottom) md:w-60 md:flex-none md:overflow-visible md:pt-0 md:pb-3"
+              class="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pt-3 pb-(--safe-bottom) md:w-60 md:flex-none md:pt-0 md:pb-3"
             >
-              <div class="space-y-4 md:min-h-0 md:flex-1 md:overflow-y-auto">
+              <div class="space-y-4">
                 <For each={["You", "Studio"] as const}>
                   {(group) => (
                     <Show when={visible().some((s) => s.group === group)}>
@@ -81,7 +81,7 @@ export default function Settings() {
                   )}
                 </For>
               </div>
-              <div class="mt-4 space-y-0.5 md:mt-0 md:shrink-0 md:border-t md:border-separator md:pt-2">
+              <div class="mt-4 space-y-0.5 md:mt-2 md:border-t md:border-separator md:pt-2">
                 <For each={visible().filter((s) => !s.group)}>{item}</For>
               </div>
             </nav>

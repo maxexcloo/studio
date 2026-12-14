@@ -31,7 +31,7 @@ export const Row = (props: {
     {/* Controls carry their own labels for screen readers; the row's label is the visible one. */}
     <div
       class={[
-        "flex shrink-0 items-center gap-2 [&_.number-field>.label]:sr-only",
+        "flex shrink-0 items-center gap-2 [&_.number-field>.label]:sr-only [&>.select]:w-56",
         {
           "max-md:w-full max-md:justify-between max-md:[&>.select]:flex-1 max-md:[&>[role=radiogroup]]:flex-1":
             props.stack,
