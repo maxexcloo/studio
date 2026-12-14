@@ -1,10 +1,4 @@
-/* HeroUI defaults turned off: press scale, and height, width and inset animations (replaced by transforms or opacity). */
-.button,
-.toggle-button,
-.number-field__increment-button,
-.number-field__decrement-button {
-  transform: none !important;
-}
+/* HeroUI's height, width and inset animations, replaced by transforms or opacity. */
 .switch__thumb {
   transition:
     translate var(--duration-base) var(--ease-spring),
@@ -51,11 +45,12 @@
   --field-radius: max(0px, calc(var(--nest-radius) - var(--nest-inset)));
   border-radius: var(--nest-radius);
 }
-/* The 16px bar with its controls 4px inside: toolbars, the selection bar and the viewer's bars. */
+/* The raised 16px bar with its controls 4px inside: toolbars, the selection bar and the viewer's bars. */
 @utility nest-bar {
   --nest-inset: 0.25rem;
   --nest-radius: var(--radius-lg);
   @apply nest;
+  box-shadow: var(--raised-shadow);
   padding: var(--nest-inset);
 }
 @layer components {
@@ -126,9 +121,10 @@
   --nest-radius: var(--radius-lg);
   @apply nest;
   --normal-bg: var(--surface);
-  --normal-border: var(--border);
+  /* The raised shadow draws its edge. */
+  --normal-border: transparent;
   --normal-text: var(--foreground);
-  box-shadow: var(--overlay-shadow);
+  box-shadow: var(--raised-shadow);
   font-size: var(--text-sm);
   min-height: 3.25rem;
   padding: 0.375rem 0.75rem;

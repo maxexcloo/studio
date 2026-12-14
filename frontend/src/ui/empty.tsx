@@ -17,12 +17,12 @@ export const Empty = (props: { children: JSX.Element; action?: JSX.Element; clas
   </div>
 );
 
-/** A centred loading line with HeroUI's spinner; `compact` fits it into a popup or dock. */
+/** A centred loading line with HeroUI's spinner, in reserved space, fading in only once loading takes a moment; `compact` fits it into a popup or dock. */
 export const LoadingState = (props: { label: string; compact?: boolean }) => (
   <div
     role="status"
     class={[
-      "flex items-center justify-center gap-2 text-sm text-muted",
+      "flex animate-[fade_var(--duration-fast)_var(--ease-out)_150ms_backwards] items-center justify-center gap-2 text-sm text-muted",
       props.compact ? "py-4" : "py-16",
     ]}
   >

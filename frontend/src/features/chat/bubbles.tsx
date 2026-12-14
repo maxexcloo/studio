@@ -222,7 +222,7 @@ export function Queued(props: { id: string; message: ChatMessage }) {
       <Show when={props.message.images?.length}>
         <div class="flex max-w-[85%] flex-wrap justify-end gap-1">
           <For each={props.message.images}>
-            {(id) => <img src={thumbUrl({ id })} alt="" class="size-16 rounded-md object-cover" />}
+            {(id) => <img src={thumbUrl({ id })} alt="" class="size-16 rounded-sm object-cover" />}
           </For>
         </div>
       </Show>

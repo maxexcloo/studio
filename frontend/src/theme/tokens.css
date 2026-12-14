@@ -11,25 +11,25 @@
   /* A list row: a 40px thumbnail and two lines (min-h-row). */
   --spacing-row: 3.5rem;
 
-  /* Five sizes: caption, body, phone body and inputs (16px keeps iOS from zooming), title, display. */
+  /* Six sizes: caption, body, phone body and inputs (16px keeps iOS from zooming), dialog and section title, page title, display. */
   --text-xs: 0.75rem;
   --text-xs--line-height: 1rem;
   --text-sm: 0.875rem;
   --text-sm--line-height: 1.25rem;
   --text-base: 1rem;
   --text-base--line-height: 1.5rem;
-  --text-lg: 1.25rem;
-  --text-lg--line-height: 1.75rem;
-  --text-lg--letter-spacing: -0.01em;
-  --text-xl: 1.75rem;
-  --text-xl--line-height: 2.125rem;
-  --text-xl--letter-spacing: -0.01em;
-  --text-2xl: var(--text-xl);
-  --text-2xl--line-height: var(--text-xl--line-height);
-  --text-2xl--letter-spacing: var(--text-xl--letter-spacing);
-  --text-3xl: var(--text-xl);
-  --text-3xl--line-height: var(--text-xl--line-height);
-  --text-3xl--letter-spacing: var(--text-xl--letter-spacing);
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.5rem;
+  --text-lg--letter-spacing: -0.015em;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-xl--letter-spacing: -0.015em;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 2.125rem;
+  --text-2xl--letter-spacing: -0.01em;
+  --text-3xl: var(--text-2xl);
+  --text-3xl--line-height: var(--text-2xl--line-height);
+  --text-3xl--letter-spacing: var(--text-2xl--letter-spacing);
 
   /* Controls and row titles are medium, titles semibold. */
   --font-weight-normal: 400;
@@ -37,7 +37,7 @@
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
 
-  /* One ladder, each container its inner radius plus its padding: thumbnails 6 (grid tiles 4), buttons, fields and menu rows 12, menus and cards 16 (12 + 4), sheets, dialogs and docks 24. */
+  /* One ladder, each container its inner radius plus its padding: thumbnails 6 (grid tiles 8), buttons, fields and menu rows 12, menus and cards 16 (12 + 4), sheets, dialogs and docks 24. */
   --radius-xs: 0.375rem;
   --radius-sm: 0.375rem;
   --radius-md: 0.75rem;
@@ -46,7 +46,7 @@
   --radius-2xl: 1.5rem;
   --radius-3xl: 1.5rem;
   /* Grid and work tiles. */
-  --radius-tile: 0.25rem;
+  --radius-tile: 0.5rem;
   --tile-inset: 0.375rem;
   /* Menus, selects and popovers. */
   --radius-overlay: var(--radius-lg);
@@ -114,6 +114,21 @@
   --brand: oklch(0.72 0.18 48);
   --brand-foreground: #000;
   --tooltip-delay: 600ms;
+  /* Bars, the composer and banners sit raised; menus, popovers and dialogs float above them. Each is a hairline, a top highlight, a contact shadow and a soft drop. */
+  --raised-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.06), inset 0 1px 0 rgb(255 255 255 / 0.6), 0 1px 2px rgb(0 0 0 / 0.06),
+    0 8px 26px rgb(0 0 0 / 0.08);
+  --overlay-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.06), inset 0 1px 0 rgb(255 255 255 / 0.6), 0 2px 4px rgb(0 0 0 / 0.06),
+    0 24px 64px rgb(0 0 0 / 0.16);
+}
+[data-theme="dark"] {
+  --raised-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 1px 2px rgb(0 0 0 / 0.5), 0 8px 26px rgb(0 0 0 / 0.5);
+  --overlay-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.1), inset 0 1px 0 rgb(255 255 255 / 0.08),
+    0 4px 8px rgb(0 0 0 / 0.5), 0 24px 80px rgb(0 0 0 / 0.7);
 }
 
 /* Studio: monochrome, true black and white. */
@@ -137,7 +152,6 @@
   --accent-soft-foreground: #0a0a0a;
   --focus: #0a0a0a;
   --surface-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
-  --overlay-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 12px 32px rgb(0 0 0 / 0.12);
 }
 [data-preset="studio"][data-theme="dark"] {
   --background: #000;
@@ -159,7 +173,6 @@
   --accent-soft-foreground: #f4f4f4;
   --focus: #d4d4d4;
   --surface-shadow: none;
-  --overlay-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 16px 40px rgb(0 0 0 / 0.6);
 }
 
 /* Key tokens of HeroUI Theme Builder presets Sky and Lavender (heroui.com/themes). */

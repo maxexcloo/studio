@@ -26,8 +26,8 @@ export function SelectionBar(props: {
       class={[
         "flex flex-wrap items-center gap-1 nest-bar border border-border bg-overlay",
         props.inline
-          ? "shrink-0"
-          : "fixed inset-x-(--page-inset) bottom-(--safe-bottom) z-30 shadow-(--overlay-shadow) md:right-auto md:left-1/2 md:w-max md:max-w-[calc(100vw-2*var(--page-inset))] md:-translate-x-1/2",
+          ? "shrink-0 shadow-none"
+          : "fixed inset-x-(--page-inset) bottom-(--safe-bottom) z-30 md:right-auto md:left-1/2 md:w-max md:max-w-[calc(100vw-2*var(--page-inset))] md:-translate-x-1/2",
       ]}
       style={{ animation: "rise 250ms var(--ease-spring)" }}
     >

@@ -34,7 +34,7 @@ export function Segmented<T extends string>(props: {
               <Show when={props.value === o.value}>
                 <span class="tabs__indicator" />
               </Show>
-              <SegmentedControl.ItemLabel class="block min-w-0 cursor-[inherit] truncate">
+              <SegmentedControl.ItemLabel class="block cursor-[inherit] whitespace-nowrap">
                 {o.label}
               </SegmentedControl.ItemLabel>
             </SegmentedControl.Item>
