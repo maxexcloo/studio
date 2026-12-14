@@ -101,8 +101,8 @@ func (s *service) validSettings(p personal, state accountState, patch map[string
 // accountState holds the account's saved settings and, read with the policy, the settings Dream
 // follows: the administrator's override and unseen limit apply when read and are never saved.
 type accountState struct {
-	// Paused is whether Dream is stopped for the account: its own pause, unless the administrator's
-	// override turns Dream on or off for everyone.
+	// Paused is whether Dream is stopped for the account: by its pause, or by the administrator's
+	// override turning Dream off for everyone.
 	Paused    bool     `json:"paused"`
 	Status    string   `json:"status"`
 	Error     string   `json:"error,omitempty"`
@@ -130,7 +130,8 @@ func (s *service) readState(ctx context.Context, tx *sql.Tx, account store.Accou
 	var saved []byte
 	err := tx.QueryRowContext(ctx, `SELECT paused,status,error,version,settings FROM dream_accounts WHERE account_id=?`, account.ID).
 		Scan(&a.Paused, &a.Status, &a.Error, &a.Version, &saved)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	fresh := errors.Is(err, sql.ErrNoRows)
+	if err != nil && !fresh {
 		return a, err
 	}
 	// Settings › Defaults are read outside tx, so only once its snapshot has started; they are then
@@ -144,8 +145,9 @@ func (s *service) readState(ctx context.Context, tx *sql.Tx, account store.Accou
 			return a, err
 		}
 	}
-	a.own = a.Paused
 	rules, err := s.readPolicy(ctx, tx)
+	// An account's new Dream starts paused, unless the override turns Dream on by default.
+	a.own = a.Paused && !(fresh && rules.Override == "on")
 	a.follow(rules)
 	return a, err
 }
@@ -154,7 +156,7 @@ func (s *service) readState(ctx context.Context, tx *sql.Tx, account store.Accou
 func (a *accountState) follow(rules policy) {
 	a.Effective = a.Settings.within(rules)
 	a.off = rules.Override == "off"
-	a.Paused = a.off || a.own && rules.Override != "on"
+	a.Paused = a.off || a.own
 }
 
 // within is the settings as the policy lets Dream follow them.
@@ -196,7 +198,7 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 	})
 	if replyError(w, err) {
 		locked := []string{}
-		if rules.Override != "" {
+		if rules.Override == "off" {
 			locked = append(locked, "paused")
 		}
 		_, tomorrow := localDay(now)
@@ -256,14 +258,7 @@ func (s *service) configure(w http.ResponseWriter, r *http.Request, a store.Acco
 }
 
 func (s *service) pause(w http.ResponseWriter, r *http.Request, a store.Account) {
-	s.change(w, r, a, func(tx *sql.Tx, state *accountState) error {
-		rules, err := s.readPolicy(r.Context(), tx)
-		if err != nil {
-			return err
-		}
-		if rules.Override != "" {
-			return invalid("An administrator has set whether Dream runs")
-		}
+	s.change(w, r, a, func(_ *sql.Tx, state *accountState) error {
 		state.own = strings.HasSuffix(r.URL.Path, "/pause")
 		return nil
 	})

@@ -35,7 +35,7 @@ func (s *service) worker(ctx context.Context) {
 
 func (s *service) startup(ctx context.Context) error {
 	return s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT a.account_id FROM dream_accounts a WHERE a.paused=0 OR (SELECT override FROM dream_policy WHERE id=1)='on' OR EXISTS
+		rows, err := tx.QueryContext(ctx, `SELECT a.account_id FROM dream_accounts a WHERE a.paused=0 OR EXISTS
 			(SELECT 1 FROM dream_cards c WHERE c.account_id=a.account_id AND c.status='generating')`)
 		if err != nil {
 			return err

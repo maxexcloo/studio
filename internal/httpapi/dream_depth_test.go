@@ -319,11 +319,15 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 		locked.Settings.PauseAfterUnseenImages != 500 || locked.Effective.PauseAfterUnseenImages != 1 || locked.Effective.PauseAfterUnseenVideos != 1 {
 		t.Fatalf("the override and unseen limit should apply when read, leaving the saved settings: %+v", locked)
 	}
-	request(t, f, "POST", dreamAPI+"/resume", "", nil, 400).Body.Close()
 	waitState(t, f, "off", "")
-	request(t, f, "PUT", dreamAPI+"/policy", `{"imageLimit":4,"videoLimit":1,"unseenLimit":1,"hardCeiling":true}`, nil, 200).Body.Close()
-	if state := readJSON[struct{ Paused bool }](t, request(t, f, "GET", dreamAPI+"/state", "", nil, 200)); state.Paused {
-		t.Fatal("lifting the override should leave the account's own Resume")
+	request(t, f, "PUT", dreamAPI+"/policy", `{"imageLimit":4,"videoLimit":1,"unseenLimit":1,"hardCeiling":true,"override":"on"}`, nil, 200).Body.Close()
+	request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()
+	waitState(t, f, "paused", "")
+	if state := readJSON[struct {
+		Paused bool
+		Locked []string
+	}](t, request(t, f, "GET", dreamAPI+"/state", "", nil, 200)); !state.Paused || len(state.Locked) != 0 {
+		t.Fatalf("a pause should stop Dream under the override On, unlocked: %+v", state)
 	}
 }
 
