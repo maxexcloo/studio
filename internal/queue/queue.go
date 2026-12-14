@@ -54,11 +54,12 @@ type Queue struct {
 	// group's latest, which its next job's waits for; q.mu guards both.
 	expansions map[int64]*expansion
 	expandTail map[int64]chan struct{}
-	// resident is which Radiance models were resident at the last release, nil while unknown, and
-	// deferred when each job that needs a load first waited for another model; q.mu guards both.
-	resident map[string]bool
-	deferred map[int64]time.Time
-	wg       sync.WaitGroup
+	// view is Radiance's fleet as last read, and deferred the jobs that wait for another model
+	// before their own loads; q.mu guards both. refreshing is set while the fleet is read.
+	view       *fleetView
+	deferred   map[int64]deferral
+	refreshing atomic.Bool
+	wg         sync.WaitGroup
 }
 
 type run struct {
@@ -103,7 +104,7 @@ var deadlines = map[string]time.Duration{"image": time.Hour, "video": 3 * time.H
 
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
 	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run),
-		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}, deferred: map[int64]time.Time{}}
+		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}, deferred: map[int64]deferral{}}
 }
 
 func (q *Queue) Resume() error {
@@ -375,10 +376,16 @@ func ownWork(job store.Job) bool {
 	return job.Origin != "dream" && (job.Provider == "" || job.Provider == store.ProviderRadiance)
 }
 
-// ownWorkRuns reports whether anyone's own work on Radiance is in flight; q.mu is held.
+// ownWorkRuns reports whether anyone's own work on Radiance is in flight or waits for another
+// model to finish before its own loads; q.mu is held.
 func (q *Queue) ownWorkRuns() bool {
 	for _, other := range q.active {
 		if other.own {
+			return true
+		}
+	}
+	for _, d := range q.deferred {
+		if d.own {
 			return true
 		}
 	}
@@ -429,13 +436,13 @@ func (q *Queue) modelBusy(job store.Job) bool {
 func (q *Queue) otherModelBusy(job store.Job) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	return q.otherModelRuns(job)
+	return q.otherModelRuns(job, false)
 }
 
-// otherModelRuns is otherModelBusy with q.mu held.
-func (q *Queue) otherModelRuns(job store.Job) bool {
+// otherModelRuns is otherModelBusy with q.mu held, counting only someone's own work when own is set.
+func (q *Queue) otherModelRuns(job store.Job, own bool) bool {
 	for _, other := range q.active {
-		if other.paced && other.model != job.Model {
+		if other.paced && other.model != job.Model && (!own || other.own) {
 			return true
 		}
 	}
@@ -455,7 +462,7 @@ func (q *Queue) freeModel(active *run) {
 
 // releaseNext starts the waiting jobs whose model is now free, the account's own work first.
 func (q *Queue) releaseNext() {
-	if err := q.releaseJobs(q.ctx, q.db.ReleasableAll); err != nil && q.ctx.Err() == nil {
+	if err := q.releaseJobs(q.ctx, 0, q.db.ReleasableAll); err != nil && q.ctx.Err() == nil {
 		slog.Error("start the next waiting job", "error", err)
 	}
 }
@@ -658,6 +665,11 @@ func (q *Queue) update(active *run, job store.Job, event string) error {
 		return err
 	}
 	active.job = updated
+	if updated.Status != "queued" {
+		q.mu.Lock()
+		delete(q.deferred, updated.ID)
+		q.mu.Unlock()
+	}
 	if event != "" {
 		q.hub.Publish(job.AccountID, event, updated)
 	}

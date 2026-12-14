@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -13,70 +14,154 @@ import (
 // of Studio's models before it goes anyway, so no model's work starves.
 var affinityLimit = 5 * time.Minute
 
-// residentReader is a provider that reads which Radiance models are resident.
-type residentReader interface {
-	resident(context.Context) (map[string]bool, error)
+// fleetFresh is how often the queue reads Radiance's fleet to steer by; past fleetStale it steers
+// by nothing, leaving every job free to load its model.
+const (
+	fleetFresh = 5 * time.Second
+	fleetStale = 30 * time.Second
+)
+
+// fleetReader is a provider that reads Radiance's fleet and model cards.
+type fleetReader interface {
+	fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error)
 }
 
-// readResident records which Radiance models are resident when Radiance jobs wait, or nothing
-// while that can't be read, which leaves every job free to load its model.
-func (q *Queue) readResident(ctx context.Context, jobs []store.Job) {
-	if !slices.ContainsFunc(jobs, paced) {
-		return
-	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	var resident map[string]bool
-	for _, provider := range q.providers {
-		if reader, ok := provider.(residentReader); ok {
-			resident, _ = reader.resident(ctx)
-			break
+type fleetView struct {
+	fleet radiance.Fleet
+	cards map[string]radiance.Model
+	at    time.Time
+}
+
+// deferral is a job waiting for another model to finish before its own loads.
+type deferral struct {
+	since   time.Time
+	own     bool
+	account int64
+}
+
+// modelRows are the fleet rows a request for model reaches: the model's by ID or alias, else
+// its pool members'.
+func modelRows(fleet radiance.Fleet, cards map[string]radiance.Model, model string) []radiance.FleetModel {
+	ids := append([]string{model}, cards[model].Pool...)
+	var rows []radiance.FleetModel
+	for _, m := range fleet.Models {
+		if !m.Adapter && slices.ContainsFunc(ids, func(id string) bool { return m.ID == id || slices.Contains(m.Aliases, id) }) {
+			rows = append(rows, m)
 		}
 	}
-	q.mu.Lock()
-	q.resident = resident
-	q.mu.Unlock()
+	return rows
 }
 
-// byAffinity orders waiting jobs so those whose model is resident go before those that need a
-// load, except a job that has waited affinityLimit for its load; Dream's still follow own work.
+func resident(m radiance.FleetModel) bool { return m.State == "resident" }
+
+// refreshFleet reads Radiance's fleet in the background once what the queue has is older than
+// fleetFresh, so a slow or unreachable Radiance never holds up a release.
+func (q *Queue) refreshFleet() {
+	q.mu.Lock()
+	fresh := q.view != nil && time.Since(q.view.at) < fleetFresh
+	q.mu.Unlock()
+	if fresh || !q.refreshing.CompareAndSwap(false, true) {
+		return
+	}
+	q.wg.Go(func() {
+		defer q.refreshing.Store(false)
+		q.readFleet(q.ctx)
+	})
+}
+
+func (q *Queue) readFleet(ctx context.Context) {
+	for _, provider := range q.providers {
+		if reader, ok := provider.(fleetReader); ok {
+			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			fleet, cards, err := reader.fleet(ctx)
+			if err == nil {
+				q.mu.Lock()
+				q.view = &fleetView{fleet, cards, time.Now()}
+				q.mu.Unlock()
+			}
+			return
+		}
+	}
+}
+
+// warm reports whether Radiance's fleet is known and shows a model a request for model reaches
+// resident; q.mu is held.
+func (q *Queue) warm(model string) (known, warm bool) {
+	if q.view == nil || time.Since(q.view.at) > fleetStale {
+		return false, false
+	}
+	return true, slices.ContainsFunc(modelRows(q.view.fleet, q.view.cards, model), resident)
+}
+
+// byAffinity orders each account's waiting jobs, own and Dream's apart, so those whose model is
+// resident go before those that need a load, except a job that has waited affinityLimit for its
+// load. Each keeps the turns ReleasableAll gives the accounts.
 func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if q.resident == nil {
-		return jobs
-	}
 	tier := func(job store.Job) int {
-		since, deferred := q.deferred[job.ID]
-		switch {
-		case deferred && time.Since(since) >= affinityLimit:
+		if d, ok := q.deferred[job.ID]; ok && time.Since(d.since) >= affinityLimit {
 			return 0
-		case !paced(job) || q.resident[job.Model]:
+		}
+		if known, warm := q.warm(job.Model); !paced(job) || !known || warm {
 			return 1
 		}
 		return 2
 	}
-	slices.SortStableFunc(jobs, func(a, b store.Job) int {
-		return cmp.Or(boolOrder(a.Origin == "dream")-boolOrder(b.Origin == "dream"), tier(a)-tier(b))
-	})
-	return jobs
+	type turn struct {
+		account int64
+		dream   bool
+	}
+	slots := map[turn][]int{}
+	for i, job := range jobs {
+		key := turn{job.AccountID, job.Origin == "dream"}
+		slots[key] = append(slots[key], i)
+	}
+	ordered := slices.Clone(jobs)
+	for _, indexes := range slots {
+		group := make([]store.Job, len(indexes))
+		for i, at := range indexes {
+			group[i] = jobs[at]
+		}
+		slices.SortStableFunc(group, func(a, b store.Job) int { return cmp.Compare(tier(a), tier(b)) })
+		for i, at := range indexes {
+			ordered[at] = group[i]
+		}
+	}
+	return ordered
 }
 
 // waitsForLoad reports whether a job needs its model loaded while Radiance runs another of
-// Studio's models, which the load would slow or evict; past affinityLimit it goes anyway. q.mu is held.
+// Studio's models, someone's own for their own work, which the load would slow or evict. Past
+// affinityLimit it goes anyway; a release then comes by itself. q.mu is held.
 func (q *Queue) waitsForLoad(job store.Job) bool {
-	if q.resident == nil || q.resident[job.Model] || !q.otherModelRuns(job) {
+	known, warm := q.warm(job.Model)
+	if !known || warm || !q.otherModelRuns(job, ownWork(job)) {
 		delete(q.deferred, job.ID)
 		return false
 	}
-	since, ok := q.deferred[job.ID]
+	d, ok := q.deferred[job.ID]
 	if !ok {
-		q.deferred[job.ID] = time.Now()
+		q.deferred[job.ID] = deferral{time.Now(), ownWork(job), job.AccountID}
+		time.AfterFunc(affinityLimit, q.releaseNext)
 		return true
 	}
-	if time.Since(since) < affinityLimit {
+	if time.Since(d.since) < affinityLimit {
 		return true
 	}
 	delete(q.deferred, job.ID)
 	return false
+}
+
+// pruneDeferred forgets deferrals of jobs that no longer wait to be released: of every account
+// when account is 0, else of that account's.
+func (q *Queue) pruneDeferred(jobs []store.Job, account int64) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for id, d := range q.deferred {
+		if (account == 0 || d.account == account) && !slices.ContainsFunc(jobs, func(job store.Job) bool { return job.ID == id }) {
+			delete(q.deferred, id)
+		}
+	}
 }

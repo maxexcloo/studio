@@ -70,17 +70,13 @@ func cards(ctx context.Context, client *radiance.Client) (map[string]radiance.Mo
 	return cards, nil
 }
 
-// resident reads which models Radiance's cards show resident; a pool is while any member is.
-func (p imageProvider) resident(ctx context.Context) (map[string]bool, error) {
-	cards, err := cards(ctx, p.client)
+func (p imageProvider) fleet(ctx context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
+	fleet, err := p.client.FleetLoad(ctx)
 	if err != nil {
-		return nil, err
+		return fleet, nil, err
 	}
-	resident := map[string]bool{}
-	for id, card := range cards {
-		resident[id] = card.State == "resident" || slices.ContainsFunc(card.Pool, func(member string) bool { return cards[member].State == "resident" })
-	}
-	return resident, nil
+	cards, err := cards(ctx, p.client)
+	return fleet, cards, err
 }
 
 // holdReason asks Radiance why it holds a request for model it hasn't started: the model, or a
@@ -93,14 +89,8 @@ func holdReason(client *radiance.Client, model string) func(context.Context) str
 			return ""
 		}
 		cards, _ := cards(ctx, client)
-		ids := append([]string{model}, cards[model].Pool...)
-		var rows []radiance.FleetModel
-		for _, m := range fleet.Models {
-			if !m.Adapter && slices.ContainsFunc(ids, func(id string) bool { return m.ID == id || slices.Contains(m.Aliases, id) }) {
-				rows = append(rows, m)
-			}
-		}
-		if slices.ContainsFunc(rows, func(m radiance.FleetModel) bool { return m.State == "resident" }) {
+		rows := modelRows(fleet, cards, model)
+		if slices.ContainsFunc(rows, resident) {
 			return ""
 		}
 		for _, m := range rows {
@@ -108,7 +98,7 @@ func holdReason(client *radiance.Client, model string) func(context.Context) str
 			case "loading":
 				return "Loading " + cmp.Or(cards[m.ID].Metadata.Name, m.ID)
 			case "waiting":
-				return "Waiting for memory"
+				return waitingForMemory
 			case "failed":
 				return cmp.Or(radiance.LoadFailure(m.ErrorCode), "The model failed to load")
 			}

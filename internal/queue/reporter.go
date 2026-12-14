@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 type Reporter struct {
@@ -186,6 +187,9 @@ const (
 	holdLimit = 15 * time.Minute
 )
 
+// waitingForMemory is a request held while its model waits for room to load.
+const waitingForMemory = "Waiting for memory"
+
 // heldError is a run Studio stopped once Radiance had held it holdLimit for why.
 type heldError struct{ why string }
 
@@ -194,11 +198,16 @@ func (e heldError) Error() string {
 }
 
 // hold shows on the job why Radiance holds it before starting it, or clears that when why is
-// empty, and returns heldError once the run has been held holdLimit since its first reason.
+// empty, and returns heldError once the run has been held holdLimit without a break. Waiting for
+// memory while another of Studio's requests runs doesn't count, as that request frees it.
 func (r *Reporter) hold(why string) error {
+	counts := why != "" && (why != waitingForMemory || !r.queue.otherModelBusy(store.Job{Model: r.run.model}))
 	r.run.mu.Lock()
 	defer r.run.mu.Unlock()
-	if why != "" && r.heldSince.IsZero() {
+	switch {
+	case !counts:
+		r.heldSince = time.Time{}
+	case r.heldSince.IsZero():
 		r.heldSince = time.Now()
 	}
 	job := r.run.job
@@ -208,7 +217,7 @@ func (r *Reporter) hold(why string) error {
 			return err
 		}
 	}
-	if why != "" && time.Since(r.heldSince) > holdLimit {
+	if counts && time.Since(r.heldSince) > holdLimit {
 		return heldError{why}
 	}
 	return nil
