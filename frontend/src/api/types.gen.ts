@@ -2574,7 +2574,7 @@ export type CloudDashboard = { "label": string; "url": string; };
 
 export type CloudFallbackModel = { "kind": string; "model": string; };
 
-export type CloudGenerationModel = { "id": string; "kind": string; "name": string; "qualities"?: Array<string>; };
+export type CloudGenerationModel = { "capabilities": QueueCapabilities; "id": string; "kind": string; "name": string; "qualities"?: Array<string>; };
 
 export type CloudQuotaStatus = { "limit": number; "resetsAt": string; "used": number; };
 

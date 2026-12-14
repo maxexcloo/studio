@@ -1,15 +1,19 @@
 package httpapi_test
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	imagepng "image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -171,6 +175,82 @@ func TestCloudQuotaAndGatewayJobs(t *testing.T) {
 		t.Fatalf("unexpected cloud estimate: %+v", estimate)
 	}
 	request(t, f, "POST", "/api/jobs", `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree"}}`, nil, 429).Body.Close()
+}
+
+func TestCloudReferencesReachGrok(t *testing.T) {
+	t.Parallel()
+	sent := make(chan map[string]json.RawMessage, 1)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/models":
+			io.WriteString(w, `{"data":[{"id":"grok-imagine-image-2.0"},{"id":"grok-imagine-video-1.5"}]}`)
+		case "POST /v1/images/edits", "POST /v1/videos/generations":
+			var body map[string]json.RawMessage
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			body["path"], _ = json.Marshal(r.URL.Path)
+			sent <- body
+			if strings.HasPrefix(r.URL.Path, "/v1/images") {
+				fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, png)
+				return
+			}
+			io.WriteString(w, `{"request_id":"fixture-video"}`)
+		case "GET /v1/videos/fixture-video":
+			fmt.Fprintf(w, `{"status":"done","video":{"url":%q}}`, "http://"+r.Host+"/assets/video")
+		case "GET /assets/video":
+			io.WriteString(w, "fixture video")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}}, map[string]config.Plugin{
+		"cloud": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 5}},
+	})
+	models := readJSON[struct {
+		Data []struct {
+			ID           string
+			Capabilities struct {
+				References      int
+				EndFrame, Audio bool
+			}
+		}
+	}](t, request(t, f, "GET", "/api/plugins/cloud/models", "", nil, 200))
+	if fmt.Sprint(models.Data) != "[{grok-imagine-image-2.0 {1 false false}} {grok-imagine-video-1.5 {1 true true}}]" {
+		t.Fatalf("Grok's models did not say what they take: %+v", models.Data)
+	}
+	var pixel bytes.Buffer
+	_ = imagepng.Encode(&pixel, image.NewRGBA(image.Rect(0, 0, 2, 2)))
+	item, err := f.files.Ingest(t.Context(), "grok-reference", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png"},
+		Body: io.NopCloser(&pixel)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jpeg := func(raw json.RawMessage) bool {
+		var p struct{ URL string }
+		return json.Unmarshal(raw, &p) == nil && strings.HasPrefix(p.URL, "data:image/jpeg;base64,")
+	}
+	ev := stream(t, f, "")
+	for _, test := range []struct{ kind, model, references, path string }{
+		{"image", "grok-imagine-image-2.0", `{"id":%d}`, "/v1/images/edits"},
+		{"video", "grok-imagine-video-1.5", `{"id":%d,"role":"start"},{"id":%[1]d,"role":"end"}`, "/v1/videos/generations"},
+	} {
+		body := fmt.Sprintf(`{"kind":%q,"provider":"cloud","model":%q,"request":{"prompt":"A gum tree","references":[%s]}}`,
+			test.kind, test.model, fmt.Sprintf(test.references, item.ID))
+		request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
+		if done := until(t, ev, func(e event) bool { return e.kind == "job.done" || e.kind == "job.failed" }); done.kind == "job.failed" {
+			t.Fatalf("%s job failed: %s", test.kind, done.data)
+		}
+		got := <-sent
+		if string(got["path"]) != strconv.Quote(test.path) || !jpeg(got["image"]) || (test.kind == "video") != jpeg(got["last_frame"]) {
+			t.Fatalf("%s references reached Grok as %s with image %.40s and last frame %.40s", test.kind, got["path"], got["image"], got["last_frame"])
+		}
+	}
+	// Grok Image 2.0 edits one picture.
+	problem := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+		`{"kind":"image","provider":"cloud","model":"grok-imagine-image-2.0","request":{"prompt":"x","references":[{"id":%d},{"id":%[1]d}]}}`, item.ID), nil, 400))
+	if problem["field"] != "request.references" {
+		t.Fatalf("a second picture was not refused on its field: %v", problem)
+	}
 }
 
 func TestChatOnCloudModels(t *testing.T) {

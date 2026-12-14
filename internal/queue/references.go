@@ -29,7 +29,7 @@ var defaultRoles = map[string]string{"image": "reference", "video": "start"}
 // roleReferences checks the job's references name media and gives each without a role the
 // kind's default.
 func roleReferences(job *store.Job) error {
-	fallback, known := defaultRoles[job.Route()]
+	fallback, known := defaultRoles[job.Kind]
 	for i, ref := range job.References {
 		if !known || ref.ID <= 0 {
 			return ErrReference
@@ -141,21 +141,24 @@ func (q *Queue) referenceFieldsFor(ctx context.Context, job store.Job) ([]string
 	if len(job.References) == 0 {
 		return nil, nil
 	}
-	if job.Route() != "image" && job.Route() != "video" {
+	if job.Kind != "image" && job.Kind != "video" {
 		return nil, ErrReference
 	}
 	card, _, err := q.knownCard(ctx, job.Model)
 	if err != nil {
 		return nil, err
 	}
-	if limit := cmp.Or(int(card.Capabilities.ImageMaxRefs), MaxReferences); job.Route() == "image" && len(job.References) > limit {
+	if limit := cmp.Or(int(card.Capabilities.ImageMaxRefs), MaxReferences); job.Kind == "image" && len(job.References) > limit {
 		return nil, fmt.Errorf("%w: this model takes up to %d references", ErrInvalidJob, limit)
 	}
 	roles := make([]string, len(job.References))
 	for i, ref := range job.References {
 		roles[i] = ref.Role
 	}
-	return referenceFields(job.Route(), roles, videoInputsOf(card))
+	inputs := videoInputsOf(card)
+	// A cloud video starts and ends on pictures; the Cloud plugin sends each model those it takes.
+	inputs.keyframes = inputs.keyframes || job.Provider == store.ProviderCloud
+	return referenceFields(job.Kind, roles, inputs)
 }
 
 func (q *Queue) validateReferences(ctx context.Context, account int64, job store.Job) error {
