@@ -1,0 +1,137 @@
+import { useNavigate } from "@solidjs/router";
+import { toast } from "solid-sonner";
+
+import { api } from "../../api/client";
+import type { StoreMedia } from "../../api/types.gen";
+import { useAssistantModel, useStyles } from "../../queries/composer";
+import { useMoreLikeThis } from "../../queries/edits";
+import { hasPlugin, useMe } from "../../queries/settings";
+import type { MenuItem } from "../../ui/menu";
+import { addItemReference, animate, recreate, updateDraft } from "../composer/draft";
+import { drafts, requestChange, useReviewFirst, type ChangeAsk } from "../viewer/change";
+import { useOpenViewer } from "../viewer/link";
+import { useAnimateMenu } from "./animate-menu";
+import { useEditMenu } from "./edit-menu";
+import { noop, useItemChoices, type Options, type useItemJobs } from "./item-jobs";
+import { useSavePreset } from "./item-saves";
+import { ready } from "./menu-parts";
+import { useRecreateMenu } from "./recreate-menu";
+import { shareActions } from "./share";
+import { useSuggestions } from "./suggestions";
+import { useUpscaleMenu } from "./upscale-menu";
+
+/**
+ * The submenus of an item's actions: Animate, Edit, Recreate, Upscale, Discover and Share, one
+ * definition for tiles, the viewer, the selection and Dream's deck. `want` asks for an item's
+ * suggestions as its Animate, Edit or Recreate menu is about to open.
+ */
+export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJobs>) {
+  const { again, base, edit, motion, writing } = jobs;
+  const navigate = useNavigate();
+  const openViewer = useOpenViewer();
+  const me = useMe(),
+    writer = useAssistantModel(),
+    review = useReviewFirst(),
+    choices = useItemChoices(),
+    templates = useStyles("change");
+  const share = shareActions(),
+    more = useMoreLikeThis();
+  const compose = (fill: () => void) => {
+    fill();
+    navigate("/create");
+  };
+  const savePreset = useSavePreset(base);
+
+  // The assistant writes the change; with Review Prompt on its proposal waits in the viewer's prompt.
+  const change = (m: StoreMedia, ask: ChangeAsk) => {
+    const model = writer();
+    if (!model || !hasPlugin(me, "chat")) {
+      if (!("change" in ask)) return;
+      return m.kind === "image"
+        ? edit(m, ask.change)
+        : again(m, { prompt: `${m.prompt}, ${ask.change}` });
+    }
+    void requestChange(m, ask, model, review.first(), m.prompt, choices.count()).then((out) => {
+      if (!out) return;
+      drafts.set(m.id, { text: out.text, proposal: out.proposal });
+      openViewer(m);
+    }, noop);
+  };
+  // An edit the assistant writes runs at once on the Edit menu's model, keeping the image.
+  const editChange = (m: StoreMedia, ask: ChangeAsk) => {
+    const model = writer();
+    if (!model || !hasPlugin(me, "chat")) return "change" in ask && edit(m, ask.change);
+    void api
+      .request("POST /api/plugins/chat/edit", {
+        body: { ...ask, id: m.id, mode: "edit", model, generationModel: choices.editModel() },
+      })
+      .then(
+        (r) => r.jobs?.[0] && options.onJob?.(r.jobs[0]),
+        (e: Error) => void toast.error(e.message),
+      );
+  };
+  const suggestions = useSuggestions((mode, m, request) =>
+    mode === "motion"
+      ? motion(m, request)
+      : mode === "edit"
+        ? editChange(m, { change: request })
+        : change(m, { change: request }),
+  );
+  const changeTemplates = () => ready(templates) ?? [];
+
+  const menus = {
+    animate: useAnimateMenu(jobs, suggestions, (m) =>
+      compose(() => {
+        animate(m);
+        updateDraft({
+          ...(choices.videoModel() && { model: choices.videoModel() }),
+          seconds: choices.length(),
+        });
+      }),
+    ),
+    upscale: useUpscaleMenu(jobs),
+    edit: useEditMenu({
+      options,
+      suggestions,
+      templates: changeTemplates,
+      writing,
+      change: editChange,
+      editInComposer: (m) => {
+        const model = choices.editModel();
+        compose(() => {
+          void addItemReference(m);
+          updateDraft({ model, prompt: "" });
+        });
+      },
+      referenceInComposer: (m) => compose(() => addItemReference(m)),
+    }),
+    recreate: useRecreateMenu({
+      jobs,
+      suggestions,
+      templates: changeTemplates,
+      writing,
+      change,
+      compare: (m) =>
+        compose(() => {
+          recreate(m);
+          updateDraft({ compare: { axis: "seed", values: ["", "", ""] } });
+        }),
+      recreateInComposer: (m) => compose(() => recreate(m)),
+      savePreset,
+    }),
+    discover: (m: StoreMedia): MenuItem[] => [
+      {
+        label: "More Like This",
+        disabled: !m.prompt || !writer() || !hasPlugin(me, "chat"),
+        onSelect: () => more.mutate({ id: m.id, model: writer()! }),
+      },
+    ],
+    share: share.menu,
+  };
+
+  return {
+    menus,
+    want: suggestions.want,
+    download: share.download,
+  };
+}

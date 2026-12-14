@@ -1,3 +1,5 @@
+import type { JSX } from "@solidjs/web";
+
 import type { LibraryStyle } from "../../api/types.gen";
 import type { MenuItem } from "../../ui/menu";
 
@@ -21,11 +23,13 @@ export function templateGroups(styles: LibraryStyle[], run: (s: LibraryStyle) =>
 /** A setting's submenu of choices, which stays open as one is picked. */
 export const choice = <T>(
   label: string,
+  icon: JSX.Element,
   options: { label: string; value: T; disabled?: boolean }[],
   current: T,
   set: (value: T) => void,
 ): MenuItem => ({
   label,
+  icon,
   items: options.map((o) => ({
     label: o.label,
     checked: o.value === current,

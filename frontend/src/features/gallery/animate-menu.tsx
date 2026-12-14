@@ -1,4 +1,4 @@
-import { Clapperboard, PenLine, ScanText, SlidersHorizontal } from "lucide";
+import { Clapperboard, FileCog, PenLine, ScanText, SlidersHorizontal, Timer } from "lucide";
 import { toast } from "solid-sonner";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -80,6 +80,7 @@ export function useAnimateMenu(
     return [
       choice(
         "Length",
+        <Icon of={Timer} />,
         [0, ...(caps ? lengths(caps).choices : [])].map((s) => ({
           label: s ? `${s} s` : "Default",
           value: s,
@@ -91,6 +92,7 @@ export function useAnimateMenu(
         ? [
             choice(
               "Model",
+              <Icon of={FileCog} />,
               video.map((x) => ({ label: x.name, value: x.id, disabled: x.state === "parked" })),
               choices.videoModel(),
               (id) => id && choices.setVideoModel(id),

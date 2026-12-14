@@ -5,6 +5,7 @@ import { useMoreLikeThis, useVariations } from "../../queries/dream";
 import type { MenuItem } from "../../ui/menu";
 import { useItemActions } from "../gallery/actions";
 import { askText } from "../gallery/dialogs";
+import type { Mode } from "../gallery/suggestions";
 import { openAsk } from "./ask";
 
 export type DeckMenus = {
@@ -14,6 +15,8 @@ export type DeckMenus = {
   more?: MenuItem[];
   recreate: MenuItem[];
   upscale: MenuItem[];
+  /** Asks for the result's suggestions as its Animate, Edit or Recreate menu is about to open. */
+  want: (mode: Mode) => void;
 };
 
 /** Dream's questions and steering for a card's result, which Details and the deck's More menu share. */
@@ -58,7 +61,7 @@ export function useCardAsks() {
 
 /** The deck's create menus for the result shown: the gallery's own, then Dream's questions. */
 export function useDeckMenus() {
-  const { menus } = useItemActions();
+  const { menus, want } = useItemActions();
   const asks = useCardAsks();
   return (card: DreamCard, media: StoreMedia): DeckMenus => ({
     animate: media.kind === "image" ? menus.animate(media) : undefined,
@@ -66,5 +69,6 @@ export function useDeckMenus() {
     more: asks(card, media).map((a) => ({ label: a.label, onSelect: a.run })),
     recreate: menus.recreate(media),
     upscale: menus.upscale(media),
+    want: (mode) => want(mode, media),
   });
 }
