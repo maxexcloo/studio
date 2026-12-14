@@ -251,7 +251,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	if len(models.Data) != 1 || models.Data[0].ID != "chat-fixture" {
 		t.Fatalf("wrong chat models: %+v", models)
 	}
-	request(t, f, "PATCH", "/api/admin/accounts/1/work", `{"imageModel":"qwen-image-2.1-iq8r"}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", "/api/admin/accounts/1/work", `{"imageModel":"qwen-image-2.1-iq8r","imageCount":4}`, nil, 200).Body.Close()
 	conversation := readJSON[struct{ ID string }](t, request(t, f, "POST", base+"/conversations", `{"title":"Fixture","model":"chat-fixture"}`, nil, 201))
 	path := base + "/conversations/" + conversation.ID
 	ev := stream(t, f, "")
@@ -284,6 +284,10 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	done := readJSONBytes[store.Job](t, eventOf(t, replay, "job.done").data)
 	if done.Model != "qwen-image-2.1-iq8r" {
 		t.Fatalf("a model the assistant named replaced the account's default: %s", done.Model)
+	}
+	// A generation that names no count makes one image, not the account's Image Count.
+	if n := string(requestOf(t, f, done.ID)["n"]); n != "1" {
+		t.Fatalf("a chat generation with no count makes %s images", n)
 	}
 	if made, err := f.db.Media(t.Context(), 1, done.Results[0].ID); err != nil || made.Origin != "chat" || made.OriginRef != conversation.ID ||
 		!strings.HasPrefix(setName(t, f, made.SetID), "chat:"+conversation.ID+":") {
