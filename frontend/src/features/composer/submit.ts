@@ -53,7 +53,9 @@ export function useCurrent() {
   });
   const names = createMemo(() => named(draft().prompt, people()).join("\n"));
   const person = createMemo(() => {
-    if (composer.kind !== "image" || !picked() || picked()!.caps.references || !names()) return;
+    const p = picked();
+    // Studio fills people's faces only on Radiance's edit models.
+    if (composer.kind !== "image" || !p || (p.caps.references && !p.cloud) || !names()) return;
     const editing = list().filter((p) => !p.cloud && p.caps.references);
     const keeper =
       editing.find((p) => p.id === work.data?.editModel) ??
@@ -82,6 +84,11 @@ const plain = (v: StoreJobInputInput) => JSON.parse(JSON.stringify(v)) as StoreJ
 export function request(d: Draft, p: Profile, count: number, seconds: number) {
   const video = p.caps.kind === "video";
   const enhance = previewed() ? "off" : d.enhance;
+  const roles = slots(p.caps, d.videoMode).map(roleOf);
+  const refs = [
+    ...d.references.slice(0, roles.length).map((id, i) => ({ id, role: roles[i]! })),
+    ...clipReferences(d, p.caps),
+  ];
   if (p.cloud)
     return plain({
       prompt: d.prompt.trim(),
@@ -89,13 +96,9 @@ export function request(d: Draft, p: Profile, count: number, seconds: number) {
       size: d.size || undefined,
       quality: d.quality && p.qualities?.includes(d.quality) ? d.quality : undefined,
       seconds: video ? seconds || undefined : undefined,
+      references: refs.length ? refs : undefined,
     });
   const loras = p.caps.loras ? d.loras.filter((l) => l.enabled) : [];
-  const roles = slots(p.caps, d.videoMode).map(roleOf);
-  const refs = [
-    ...d.references.slice(0, roles.length).map((id, i) => ({ id, role: roles[i]! })),
-    ...clipReferences(d, p.caps),
-  ];
   return plain({
     prompt: d.prompt.trim(),
     negative: p.caps.negative ? d.negative.trim() || undefined : undefined,
