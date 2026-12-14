@@ -11,11 +11,13 @@ import { drag, flung, pull, type Drag } from "./drag";
 export function createSheetMotion(snaps: () => number[], onDismiss: () => void) {
   let panel!: HTMLElement,
     backdrop!: HTMLElement,
-    y = 0;
+    y = 0,
+    slide: ReturnType<typeof animate> | undefined,
+    fade: ReturnType<typeof animate> | undefined;
   const move = (target: number, transition: typeof SNAP | typeof SLIDE = SNAP) => {
     const from = y;
     y = target;
-    return animate(
+    slide = animate(
       panel,
       { transform: [`translateY(${from}px)`, `translateY(${target}px)`] },
       transition,
@@ -23,17 +25,20 @@ export function createSheetMotion(snaps: () => number[], onDismiss: () => void) 
   };
   const open = () => {
     y = 0;
-    animate(backdrop, { opacity: [0, 1] }, { duration: 0.2 });
-    return animate(panel, { transform: ["translateY(100%)", "translateY(0px)"] }, SLIDE);
+    fade = animate(backdrop, { opacity: [0, 1] }, { duration: 0.2 });
+    slide = animate(panel, { transform: ["translateY(100%)", "translateY(0px)"] }, SLIDE);
   };
-  // The closed sheet's nodes slide out from wherever they were (`Leave` plays it).
+  // The closed sheet's nodes slide out from wherever they were (`Leave` plays it); only one
+  // closed mid-move measures where that is, so a close starts without a forced style pass.
   const exit = () => {
-    const at = getComputedStyle(panel).transform,
-      faded = getComputedStyle(backdrop).opacity;
-    for (const el of [panel, backdrop]) el.getAnimations().forEach((a) => a.cancel());
+    const moving = (a: typeof slide) => a?.state === "running";
+    const at = moving(slide) ? getComputedStyle(panel).transform : `translateY(${y}px)`,
+      faded = moving(fade) ? getComputedStyle(backdrop).opacity : "1";
+    slide?.cancel();
+    fade?.cancel();
     return [
       animate(backdrop, { opacity: [faded, "0"] }, { duration: 0.2 }).finished,
-      animate(panel, { transform: [at, `translateY(${panel.offsetHeight}px)`] }, SLIDE).finished,
+      animate(panel, { transform: [at, "translateY(100%)"] }, SLIDE).finished,
     ];
   };
   let from = 0;
