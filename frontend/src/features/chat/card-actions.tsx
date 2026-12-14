@@ -61,8 +61,9 @@ function ActMenu(props: {
 }
 
 /**
- * A result card's visible actions for one of its results: More Like This and Run Again, then the
- * gallery's Edit, Animate and Upscale menus, then everything else under More Actions.
+ * A result card's visible actions for one of its results: More Like This and Run Again (the run as
+ * it was with a new seed: its prompt, settings, model and count), then the gallery's Edit, Animate
+ * and Upscale menus, then everything else under More Actions.
  */
 export function CardActions(props: { id: number; actions: Actions }) {
   const item = useItem(() => props.id);
@@ -75,7 +76,6 @@ function Row(props: { m: StoreMedia; actions: Actions }) {
   const menus = () => props.actions.menus;
   const pick = (items: MenuItem[], label: string) => items.find((i) => i.label === label);
   const more = () => pick(menus().discover(props.m), "More Like This");
-  const again = () => pick(menus().recreate(props.m), "Run Again");
   const want = (mode: Mode) => () => props.actions.want(mode, props.m);
   return (
     <div role="toolbar" aria-label="Result Actions" class="-ml-2 flex flex-wrap items-center">
@@ -88,8 +88,8 @@ function Row(props: { m: StoreMedia; actions: Actions }) {
       <Act
         label="Run Again"
         icon={<Icon of={RefreshCw} />}
-        disabled={!again() || again()!.disabled}
-        onClick={() => again()?.onSelect?.()}
+        disabled={!props.m.prompt}
+        onClick={() => props.actions.again(props.m, { count: props.m.settings.count ?? 1 })}
       />
       <ActMenu
         label="Edit"
