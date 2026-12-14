@@ -17,7 +17,7 @@ const TOGGLE =
 export function Chip(props: {
   children: JSX.Element;
   size?: "sm" | "md";
-  tone?: "default" | "warning" | "danger";
+  tone?: "default" | "accent" | "warning" | "danger";
   onClick?: () => void;
   onRemove?: () => void;
   /** The remove button's accessible name. */

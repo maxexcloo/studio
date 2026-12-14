@@ -1,6 +1,6 @@
 import type { TastePreferenceEditInput, TasteProfile } from "../../api/types.gen";
 import { Chips } from "../../ui/chips";
-import { Group } from "../settings/form";
+import { Group } from "../../ui/group";
 import { Side } from "./side";
 
 const AREAS: [string, string][] = [

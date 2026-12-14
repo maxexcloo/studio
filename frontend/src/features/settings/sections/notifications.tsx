@@ -13,8 +13,9 @@ import {
   useSaveNotifications,
 } from "../../../queries/account";
 import { Button } from "../../../ui/button";
+import { Group } from "../../../ui/group";
 import { SwitchRow } from "../../../ui/switch";
-import { Group, Row } from "../form";
+import { Row } from "../form";
 
 const EVENTS: { key: keyof StorePushPreferences; label: string; hint: string }[] = [
   {

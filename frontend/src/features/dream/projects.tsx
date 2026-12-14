@@ -7,6 +7,7 @@ import type { DreamProject } from "../../api/types.gen";
 import { useDeleteProject, useProjects, useSaveProject } from "../../queries/dream-projects";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
+import { Chip } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -75,17 +76,17 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
               {p().name}
             </button>
           </h3>
-          <div class="mt-1 flex flex-wrap gap-1.5 text-xs">
+          <div class="mt-1 flex flex-wrap gap-1.5">
             <Show when={!p().enabled}>
-              <span class="rounded-full bg-default px-2 py-0.5 text-muted">Disabled</span>
+              <Chip size="sm">Disabled</Chip>
             </Show>
             <Show when={p().favoured}>
-              <span class="rounded-full bg-default px-2 py-0.5">Higher Priority</span>
+              <Chip size="sm">Higher Priority</Chip>
             </Show>
             <Show when={p().unseen}>
-              <span class="rounded-full bg-accent px-2 py-0.5 text-accent-foreground">
+              <Chip size="sm" tone="accent">
                 {p().unseen} New
-              </span>
+              </Chip>
             </Show>
             <For
               each={limitBadges(
@@ -93,9 +94,7 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
                 (id) => models.data?.find((m) => m.id === id)?.name ?? id,
               )}
             >
-              {(c) => (
-                <span class="rounded-full border border-border px-2 py-0.5 text-muted">{c}</span>
-              )}
+              {(c) => <Chip size="sm">{c}</Chip>}
             </For>
           </div>
         </div>

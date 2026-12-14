@@ -2,8 +2,9 @@ import { For } from "solid-js";
 
 import type { StoreWorkOverrides, StoreWorkOverridesInput } from "../../../api/types.gen";
 import { useModels } from "../../../queries/models";
+import { Group } from "../../../ui/group";
 import { Select } from "../../../ui/select";
-import { Group, Row } from "../form";
+import { Row } from "../form";
 import { COUNTS, LENGTHS, ModelSelect, withStudioDefault } from "./defaults";
 
 const MODELS = {

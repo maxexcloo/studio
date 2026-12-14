@@ -12,12 +12,13 @@ import {
 } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Chip } from "../../../ui/chips";
+import { Group } from "../../../ui/group";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { Select } from "../../../ui/select";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
 import { LEVELS, useEnhance } from "../../composer/enhance";
-import { Group, Row } from "../form";
+import { Row } from "../form";
 import { DefaultsGroup } from "./work-overrides";
 
 /** Account: what Studio offers this person, and who is signed in. */

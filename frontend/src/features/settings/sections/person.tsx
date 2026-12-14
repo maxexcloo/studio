@@ -3,10 +3,10 @@ import { Show } from "solid-js";
 import type { StoreAdminAccount } from "../../../api/types.gen";
 import { useAccountPreferences } from "../../../queries/admin";
 import { hasPlugin, useMe } from "../../../queries/settings";
+import { Group } from "../../../ui/group";
 import { Modal } from "../../../ui/modal";
 import { SwitchRow } from "../../../ui/switch";
 import { TastePreferences } from "../../taste/preferences";
-import { Group } from "../form";
 import { DefaultsGroup } from "./work-overrides";
 
 /** What an administrator sets for one person, with the components of their own Settings; each change saves at once. */

@@ -6,27 +6,6 @@ import { copy } from "../../lib/clipboard";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 
-/** A titled card of rows, all on one left edge. */
-export const Group = (props: {
-  title?: string;
-  hint?: JSX.Element;
-  action?: JSX.Element;
-  children: JSX.Element;
-}) => (
-  <section class="space-y-2">
-    <Show when={props.title || props.action}>
-      <div class="flex min-h-8 items-center justify-between gap-3 px-4">
-        <h3 class="text-xs text-muted">{props.title}</h3>
-        {props.action}
-      </div>
-    </Show>
-    <div class="divide-y divide-separator rounded-lg bg-surface px-4">{props.children}</div>
-    <Show when={props.hint}>
-      <p class="px-4 text-xs text-muted">{props.hint}</p>
-    </Show>
-  </section>
-);
-
 /** A label on the left and its control on the right; at least 44px tall on phones. */
 export const Row = (props: {
   label: JSX.Element;

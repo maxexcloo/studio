@@ -8,13 +8,14 @@ import { useFleet, useRenameFile, useVerifyFile } from "../../queries/fleet";
 import { useDeleteFile, useDownload, useFiles } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
+import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
 import { DownloadRow } from "./downloads";
 import { FleetDialog, type FleetEdit } from "./fleet";
-import { Heading, RecordRow, Rows, Toolbar } from "./parts";
+import { Toolbar } from "./parts";
 
 const FOLDERS: Record<string, string> = { loras: "LoRAs", models: "Models" };
 
@@ -43,8 +44,7 @@ export function Files() {
           Add File…
         </Button>
       </Toolbar>
-      <Heading>Disks</Heading>
-      <Rows>
+      <Group title="Disks">
         <For each={files.data?.disks}>
           {(d) => (
             <div class="space-y-1.5 py-3">
@@ -63,20 +63,16 @@ export function Files() {
             </div>
           )}
         </For>
-      </Rows>
+      </Group>
       <Show when={files.data?.downloads?.length}>
-        <Heading>Downloading / Importing</Heading>
-        <Rows>
+        <Group title="Downloading / Importing">
           <For each={files.data?.downloads}>{(d) => <DownloadRow download={d} />}</For>
-        </Rows>
+        </Group>
       </Show>
       <For each={["models", "loras"]}>
         {(dir) => (
           <Show when={shown(dir).length}>
-            <Heading>
-              {FOLDERS[dir]} · {bytes(shown(dir).reduce((n, f) => n + f.size, 0))}
-            </Heading>
-            <Rows>
+            <Group title={`${FOLDERS[dir]} · ${bytes(shown(dir).reduce((n, f) => n + f.size, 0))}`}>
               <For each={shown(dir)}>
                 {(f) => (
                   <RecordRow
@@ -107,7 +103,7 @@ export function Files() {
                   />
                 )}
               </For>
-            </Rows>
+            </Group>
           </Show>
         )}
       </For>

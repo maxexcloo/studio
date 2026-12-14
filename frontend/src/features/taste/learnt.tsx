@@ -7,9 +7,10 @@ import { useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
+import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
-import { Group, Row } from "../settings/form";
+import { Row } from "../settings/form";
 import { KIND, refName } from "./names";
 
 const MIN_VERDICTS = 10;

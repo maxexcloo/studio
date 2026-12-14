@@ -1,8 +1,9 @@
 import { For } from "solid-js";
 
 import { registeredShortcuts } from "../../../lib/shortcuts";
+import { Group } from "../../../ui/group";
 import { Keys } from "../../shell/shortcut-keys";
-import { Group, Row } from "../form";
+import { Row } from "../form";
 
 /** Keyboard Shortcuts: the keys each mounted surface registered; ? shows the surface in front. */
 export default function Shortcuts() {

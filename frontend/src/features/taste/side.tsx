@@ -6,10 +6,10 @@ import { useLibraryItems } from "../../queries/library";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
+import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { TextArea } from "../../ui/text-field";
-import { Group } from "../settings/form";
 import { KIND, refName, SHAPE_REFS } from "./names";
 
 /** One side's free text, saved as you type, and the models, LoRAs and shapes added to it. A tapped Dislike is marked Never. */

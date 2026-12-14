@@ -14,11 +14,12 @@ import {
 } from "../../../queries/admin";
 import { modelName, useModels, type Model } from "../../../queries/models";
 import { hasPlugin, useMe, useStudioDefaults } from "../../../queries/settings";
+import { Group } from "../../../ui/group";
 import { Segmented } from "../../../ui/segmented";
 import { Select } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
-import { Group, Row } from "../form";
+import { Row } from "../form";
 
 const NONE = "unset";
 const LENGTHS = [0, 5, 8, 10, 15].map((n) => ({

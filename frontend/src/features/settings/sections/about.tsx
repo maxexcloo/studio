@@ -6,8 +6,9 @@ import { settingsQueries } from "../../../data/core";
 import { standalone } from "../../../lib/viewport";
 import { useDeployment, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
+import { Group } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
-import { CopyButton, Group, Row } from "../form";
+import { CopyButton, Row } from "../form";
 
 const REPOSITORY = "https://github.com/maxexcloo/studio";
 

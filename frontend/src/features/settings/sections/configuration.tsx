@@ -7,12 +7,13 @@ import { useAppSettings, useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Empty } from "../../../ui/empty";
+import { Group } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { Select, type Choice } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
-import { Group, Locked, Row } from "../form";
+import { Locked, Row } from "../form";
 import { useSettingChoices } from "./config-choices";
 import { EditSetting } from "./config-edit";
 

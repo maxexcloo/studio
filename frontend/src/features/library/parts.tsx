@@ -1,8 +1,7 @@
 import { Portal, type JSX } from "@solidjs/web";
-import { Ellipsis, Search, Upload } from "lucide";
-import { createContext, createSignal, For, onSettled, Show, untrack, useContext } from "solid-js";
+import { Search, Upload } from "lucide";
+import { createContext, createSignal, onSettled, Show, untrack, useContext } from "solid-js";
 
-import { thumbUrl } from "../../api/media";
 import type { LibraryEntry } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
@@ -151,71 +150,4 @@ export const ImportExport = (props: { items: MenuItem[] }) => (
       )}
     />
   </Show>
-);
-
-/** A list's heading: its count, with any note at the right. */
-export const Heading = (props: { children: JSX.Element; action?: JSX.Element }) => (
-  <div class="flex min-h-8 items-end justify-between gap-3 px-4 pt-3 pb-2">
-    <h3 class="text-xs text-muted">{props.children}</h3>
-    {props.action}
-  </div>
-);
-
-/** A list row: thumbnail, name with its flags, a detail line, then trailing controls and the row menu. */
-export function RecordRow(props: {
-  name: string;
-  flags?: string[];
-  meta: JSX.Element;
-  onOpen?: () => void;
-  trailing?: JSX.Element;
-  menu: MenuItem[];
-  /** A media ID shown as the row's thumbnail. */
-  compareOnOff?: boolean;
-  cover?: number;
-  dim?: boolean;
-}) {
-  return (
-    <div class={["flex min-h-16 items-center gap-3 py-2", { "opacity-60": props.dim }]}>
-      <button
-        class="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left"
-        onClick={() => props.onOpen?.()}
-        disabled={!props.onOpen}
-      >
-        <Show when={props.cover}>
-          {(id) => (
-            <img
-              src={thumbUrl({ id: id() })}
-              alt=""
-              loading="lazy"
-              class="size-10 shrink-0 rounded-md object-cover"
-            />
-          )}
-        </Show>
-        <span class="min-w-0 flex-1">
-          <span class="flex items-center gap-2">
-            <span class="truncate text-base md:text-sm">{props.name}</span>
-            <For each={props.flags}>
-              {(f) => <span class="chip chip--sm chip--default shrink-0">{f}</span>}
-            </For>
-          </span>
-          <span class="block truncate text-xs text-muted">{props.meta}</span>
-        </span>
-      </button>
-      {props.trailing}
-      <Menu
-        label={`${props.name} Actions`}
-        trigger={(p) => (
-          <Button {...p} variant="ghost" label={`More for ${props.name}`}>
-            <Icon of={Ellipsis} />
-          </Button>
-        )}
-        items={props.menu}
-      />
-    </div>
-  );
-}
-
-/** A card of rows with dividers. */
-export const Rows = (props: { children: JSX.Element }) => (
-  <div class="divide-y divide-separator rounded-lg bg-surface px-4">{props.children}</div>
 );

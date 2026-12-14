@@ -1,4 +1,3 @@
-import { Ellipsis } from "lucide";
 import { createSignal, createStore, For, Show, snapshot } from "solid-js";
 
 import type { StoreFeature, StoreGroup } from "../../../api/types.gen";
@@ -7,12 +6,10 @@ import { modelName, useModels } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { Chips } from "../../../ui/chips";
 import { Confirm } from "../../../ui/confirm";
-import { Icon } from "../../../ui/icon";
-import { Menu } from "../../../ui/menu";
+import { Group, RecordRow } from "../../../ui/group";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
-import { Group } from "../form";
 
 /** Groups: which features and local models each group of people may use. */
 export default function Groups() {
@@ -34,43 +31,28 @@ export default function Groups() {
       >
         <For each={admin.data?.groups}>
           {(g) => (
-            <div class="flex min-h-14 items-center gap-3 py-2">
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-base md:text-sm">
-                  {g.name}
-                  <Show when={admin.data?.defaultGroup === g.id}>
-                    <span class="chip chip--sm chip--default ml-2">Default</span>
-                  </Show>
-                </p>
-                <p class="truncate text-xs text-muted">
-                  {people(g.id)} {people(g.id) === 1 ? "person" : "people"} ·{" "}
-                  {g.allModels ? "All models" : `${g.models?.length ?? 0} models`} ·{" "}
-                  {Object.values(g.features ?? {}).filter(Boolean).length} features
-                </p>
-              </div>
-              <Menu
-                label={`${g.name}'s actions`}
-                trigger={(p) => (
-                  <Button {...p} variant="ghost" label={`More for ${g.name}`}>
-                    <Icon of={Ellipsis} />
-                  </Button>
-                )}
-                items={[
-                  { label: "Edit", onSelect: () => setEditing(g) },
-                  {
-                    label: "Make Default",
-                    disabled: admin.data?.defaultGroup === g.id,
-                    onSelect: () => change.mutate({ op: "defaultGroup", group: g.id }),
-                  },
-                  {
-                    label: "Delete",
-                    danger: true,
-                    divider: true,
-                    onSelect: () => setDeleting(g),
-                  },
-                ]}
-              />
-            </div>
+            <RecordRow
+              name={g.name}
+              flags={[admin.data?.defaultGroup === g.id && "Default"]}
+              meta={`${people(g.id)} ${people(g.id) === 1 ? "person" : "people"} · ${
+                g.allModels ? "All models" : `${g.models?.length ?? 0} models`
+              } · ${Object.values(g.features ?? {}).filter(Boolean).length} features`}
+              onOpen={() => setEditing(g)}
+              menu={[
+                { label: "Edit", onSelect: () => setEditing(g) },
+                {
+                  label: "Make Default",
+                  disabled: admin.data?.defaultGroup === g.id,
+                  onSelect: () => change.mutate({ op: "defaultGroup", group: g.id }),
+                },
+                {
+                  label: "Delete",
+                  danger: true,
+                  divider: true,
+                  onSelect: () => setDeleting(g),
+                },
+              ]}
+            />
           )}
         </For>
       </Group>

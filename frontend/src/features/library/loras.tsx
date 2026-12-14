@@ -17,6 +17,7 @@ import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { FilterPopup } from "../../ui/filter-popup";
+import { Group, Heading, RecordRow } from "../../ui/group";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
@@ -25,7 +26,7 @@ import { Pending } from "./downloads";
 import { openEditor } from "./editor";
 import { LoraTest } from "./lora-test";
 import { useRecordMenu } from "./menu";
-import { dataOf, Heading, ImportExport, RecordRow, Rows, Toolbar } from "./parts";
+import { dataOf, ImportExport, Toolbar } from "./parts";
 
 type View = "installed" | "available" | "outdated";
 const RATINGS = [
@@ -81,7 +82,6 @@ export function Loras() {
     const d = dataOf(l);
     return [
       d.family,
-      d.hidden && "Hidden",
       l.outdated && l.latest && `${l.latest.name} available`,
       d.triggers?.[0] && `“${d.triggers[0]}”`,
     ]
@@ -182,12 +182,12 @@ export function Loras() {
           </Empty>
         }
       >
-        <Rows>
+        <Group>
           <For each={shown()}>
             {(l) => (
               <RecordRow
                 name={l.name}
-                flags={l.uncensored ? ["Uncensored"] : []}
+                flags={[l.uncensored && "Uncensored", dataOf(l).hidden && "Hidden"]}
                 cover={dataOf(l).cover}
                 meta={meta(l)}
                 onOpen={() => openEditor({ entry: l })}
@@ -214,7 +214,7 @@ export function Loras() {
               />
             )}
           </For>
-        </Rows>
+        </Group>
       </Show>
       <Show when={testing()}>
         {(l) => <LoraTest lora={l()} onClose={() => setTesting(undefined)} />}
