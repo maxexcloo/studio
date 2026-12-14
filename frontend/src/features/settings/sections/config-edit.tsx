@@ -3,6 +3,7 @@ import { createSignal, For, Show } from "solid-js";
 import type { HttpapiAppSetting } from "../../../api/types.gen";
 import { useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
+import { Checkbox } from "../../../ui/checkbox";
 import { Empty } from "../../../ui/empty";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { type Choice } from "../../../ui/select";
@@ -62,21 +63,13 @@ export function EditSetting(props: {
             <div class="max-h-64 space-y-0.5 overflow-y-auto">
               <For each={choices()} fallback={<Empty>Nothing to choose.</Empty>}>
                 {(c) => (
-                  <label class="flex min-h-9 items-center gap-3 text-sm pointer-coarse:min-h-11">
-                    <input
-                      type="checkbox"
-                      class="size-4"
-                      checked={picked().includes(c.value)}
-                      onChange={(e) =>
-                        setPicked((p) =>
-                          e.currentTarget.checked
-                            ? [...p, c.value]
-                            : p.filter((v) => v !== c.value),
-                        )
-                      }
-                    />
-                    {c.label}
-                  </label>
+                  <Checkbox
+                    label={c.label}
+                    checked={picked().includes(c.value)}
+                    onChange={(on) =>
+                      setPicked((p) => (on ? [...p, c.value] : p.filter((v) => v !== c.value)))
+                    }
+                  />
                 )}
               </For>
             </div>

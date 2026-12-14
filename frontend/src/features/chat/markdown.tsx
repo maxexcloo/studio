@@ -4,6 +4,7 @@ import { createSignal, For, Match, Show, Switch } from "solid-js";
 
 import { copy } from "../../lib/clipboard";
 import { Button } from "../../ui/button";
+import { Checkbox } from "../../ui/checkbox";
 import { Icon } from "../../ui/icon";
 
 const style = [
@@ -69,7 +70,12 @@ function List(props: { list: Tokens.List }) {
       {(item) => (
         <li>
           <Show when={item.task}>
-            <input type="checkbox" checked={item.checked} disabled class="mr-2" />
+            <Checkbox
+              label={item.checked ? "Done" : "To Do"}
+              hideLabel
+              checked={!!item.checked}
+              disabled
+            />
           </Show>
           <Blocks tokens={item.tokens} />
         </li>

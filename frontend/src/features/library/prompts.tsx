@@ -6,6 +6,7 @@ import { count } from "../../lib/format";
 import { useDeleteItem, useLibraryItems, useProposals, useSaveItem } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
+import { Checkbox } from "../../ui/checkbox";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -228,10 +229,9 @@ export function Prompts() {
                     onOpen={() => (picking() ? pick(e) : openEditor({ entry: e }))}
                     trailing={
                       picking() ? (
-                        <input
-                          type="checkbox"
-                          class="size-5 shrink-0"
-                          aria-label={`Select ${e.name}`}
+                        <Checkbox
+                          label={`Select ${e.name}`}
+                          hideLabel
                           checked={has(e)}
                           onChange={() => pick(e)}
                         />
