@@ -54,42 +54,45 @@ export function GenerationChip() {
   };
   const name = (p: Profile | undefined, k: Kind) => (p ? modelLabel(p, lists()[k]) : "Default");
   return (
-    <CompactChips value={() => !desktop()}>
-      <Chip
-        label="Generation Models"
-        icon={<Icon of={Image} />}
-        text={name(picked("image"), "image")}
-        class="w-80"
-      >
-        {(close) => (
-          <div class="space-y-2">
-            <Segmented<Kind>
-              label="Output"
-              class="w-full"
-              value={kind()}
-              onChange={setKind}
-              options={[
-                { value: "image", label: "Image" },
-                { value: "video", label: "Video" },
-              ]}
-            />
-            <p class="px-3 text-xs text-muted">
-              {kind() === "image" ? "Images" : "Videos"} in this chat run on{" "}
-              {name(picked(kind()), kind())}.
-            </p>
-            <For each={lists()[kind()]} fallback={<Empty class="py-6">No models.</Empty>}>
-              {(p) => (
-                <Choice on={picked(kind())?.id === p.id} onClick={() => pick(p, close)}>
-                  <span class="block truncate">{modelLabel(p, lists()[kind()])}</span>
-                  <span class="block truncate text-xs text-muted">
-                    {[p.family, abilities(p)].filter(Boolean).join(" · ")}
-                  </span>
-                </Choice>
-              )}
-            </For>
-          </div>
-        )}
-      </Chip>
-    </CompactChips>
+    // Named as a group, since on desktop the chip itself reads as its image model.
+    <span role="group" aria-label="Generation Models" class="contents">
+      <CompactChips value={() => !desktop()}>
+        <Chip
+          label="Generation Models"
+          icon={<Icon of={Image} />}
+          text={name(picked("image"), "image")}
+          class="w-80"
+        >
+          {(close) => (
+            <div class="space-y-2">
+              <Segmented<Kind>
+                label="Output"
+                class="w-full"
+                value={kind()}
+                onChange={setKind}
+                options={[
+                  { value: "image", label: "Image" },
+                  { value: "video", label: "Video" },
+                ]}
+              />
+              <p class="px-3 text-xs text-muted">
+                {kind() === "image" ? "Images" : "Videos"} in this chat run on{" "}
+                {name(picked(kind()), kind())}.
+              </p>
+              <For each={lists()[kind()]} fallback={<Empty class="py-6">No models.</Empty>}>
+                {(p) => (
+                  <Choice on={picked(kind())?.id === p.id} onClick={() => pick(p, close)}>
+                    <span class="block truncate">{modelLabel(p, lists()[kind()])}</span>
+                    <span class="block truncate text-xs text-muted">
+                      {[p.family, abilities(p)].filter(Boolean).join(" · ")}
+                    </span>
+                  </Choice>
+                )}
+              </For>
+            </div>
+          )}
+        </Chip>
+      </CompactChips>
+    </span>
   );
 }

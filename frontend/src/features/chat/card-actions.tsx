@@ -1,0 +1,124 @@
+import type { JSX } from "@solidjs/web";
+import { Clapperboard, Ellipsis, Maximize2, RefreshCw, Sparkles, WandSparkles } from "lucide";
+import { Show } from "solid-js";
+
+import type { StoreMedia } from "../../api/types.gen";
+import { desktop } from "../../lib/viewport";
+import { useItem } from "../../queries/media";
+import { Button } from "../../ui/button";
+import { Icon } from "../../ui/icon";
+import { Menu, type MenuItem } from "../../ui/menu";
+import type { useItemActions } from "../gallery/actions";
+import type { Mode } from "../gallery/suggestions";
+
+type Actions = ReturnType<typeof useItemActions>;
+/** The actions the row shows; the rest, but Chat About This, are under More Actions. */
+const SHOWN = new Set(["animate", "edit", "upscale", "chat"]);
+
+/** A compact action: its icon and name on desktop, its icon on phones. */
+function Act(props: {
+  label: string;
+  icon: JSX.Element;
+  menu?: boolean;
+  disabled?: boolean;
+  onClick?: () => void;
+  trigger?: object;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      label={desktop() ? undefined : props.label}
+      menu={props.menu && desktop()}
+      disabled={props.disabled}
+      class="text-muted"
+      {...(props.trigger ?? { onClick: props.onClick })}
+    >
+      {props.icon}
+      <Show when={desktop()}>{props.label}</Show>
+    </Button>
+  );
+}
+
+/** A named action's menu, which asks for its suggestions as it is about to open. */
+function ActMenu(props: {
+  label: string;
+  icon: JSX.Element;
+  items: MenuItem[];
+  want?: () => void;
+}) {
+  const want = () => props.want?.();
+  return (
+    <span class="contents" onPointerOver={want} onFocusIn={want} onClick={want}>
+      <Menu
+        label={props.label}
+        placement="bottom-start"
+        items={props.items}
+        trigger={(t) => <Act trigger={t} label={props.label} icon={props.icon} menu />}
+      />
+    </span>
+  );
+}
+
+/**
+ * A result card's visible actions for one of its results: More Like This and Run Again, then the
+ * gallery's Edit, Animate and Upscale menus, then everything else under More Actions.
+ */
+export function CardActions(props: { id: number; actions: Actions }) {
+  const item = useItem(() => props.id);
+  return (
+    <Show when={item.isSuccess && item.data}>{(m) => <Row m={m()} actions={props.actions} />}</Show>
+  );
+}
+
+function Row(props: { m: StoreMedia; actions: Actions }) {
+  const menus = () => props.actions.menus;
+  const pick = (items: MenuItem[], label: string) => items.find((i) => i.label === label);
+  const more = () => pick(menus().discover(props.m), "More Like This");
+  const again = () => pick(menus().recreate(props.m), "Run Again");
+  const want = (mode: Mode) => () => props.actions.want(mode, props.m);
+  return (
+    <div role="toolbar" aria-label="Result Actions" class="-ml-2 flex flex-wrap items-center">
+      <Act
+        label="More Like This"
+        icon={<Icon of={Sparkles} />}
+        disabled={!more() || more()!.disabled}
+        onClick={() => more()?.onSelect?.()}
+      />
+      <Act
+        label="Run Again"
+        icon={<Icon of={RefreshCw} />}
+        disabled={!again() || again()!.disabled}
+        onClick={() => again()?.onSelect?.()}
+      />
+      <ActMenu
+        label="Edit"
+        icon={<Icon of={WandSparkles} />}
+        items={menus().edit(props.m)}
+        want={want("edit")}
+      />
+      <Show when={props.m.kind === "image"}>
+        <ActMenu
+          label="Animate"
+          icon={<Icon of={Clapperboard} />}
+          items={menus().animate(props.m)}
+          want={want("motion")}
+        />
+      </Show>
+      <ActMenu label="Upscale" icon={<Icon of={Maximize2} />} items={menus().upscale(props.m)} />
+      <Menu
+        label="More Actions"
+        placement="bottom-start"
+        items={props.actions
+          .all(props.m)
+          .filter((a) => !SHOWN.has(a.id))
+          .map((a, i) => (i ? a : { ...a, divider: false }))}
+        trigger={(t) => (
+          <Button {...t} variant="ghost" size="sm" label="More Actions" class="text-muted">
+            <Icon of={Ellipsis} />
+          </Button>
+        )}
+      />
+    </div>
+  );
+}

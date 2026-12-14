@@ -5,6 +5,7 @@ import { createSignal, For, Show } from "solid-js";
 import { api } from "../../api/client";
 import { thumbUrl } from "../../api/media";
 import type { ChatMessage } from "../../api/types.gen";
+import { desktop } from "../../lib/viewport";
 import {
   thoughts,
   type Routing,
@@ -35,6 +36,20 @@ export const Thinking = (props: { text: string; secs?: number }) => (
   </details>
 );
 
+/**
+ * On phones a message's actions show on the last turn only; tapping another message shows its own.
+ */
+function useTapToShow() {
+  const [on, setOn] = createSignal(false);
+  return {
+    shows: (last: boolean) => desktop() || last || on(),
+    toggle: (e: MouseEvent) => {
+      const at = e.target as HTMLElement;
+      if (!desktop() && !at.closest("button,a,[role=button],textarea,summary")) setOn((v) => !v);
+    },
+  };
+}
+
 /** An assistant message: its reasoning, text and tool calls, whose results arrive as tool messages. */
 export function Reply(props: {
   id: string;
@@ -48,6 +63,7 @@ export function Reply(props: {
   busy: boolean;
 }) {
   const regenerate = useRegenerate();
+  const tap = useTapToShow();
   const chatModels = useChatModels();
   const models = useModels();
   const meta = () => {
@@ -74,7 +90,7 @@ export function Reply(props: {
     })),
   });
   return (
-    <div class="group relative space-y-2">
+    <div class="group relative space-y-2" onClick={tap.toggle}>
       <Show when={thoughts[props.message.id]}>
         {(t) => <Thinking text={t().text} secs={t().secs} />}
       </Show>
@@ -84,13 +100,12 @@ export function Reply(props: {
       <For each={props.message.tool_calls}>
         {(call) => (
           <Tool
-            chat={props.id}
             name={call.function.name}
             result={props.results.get(`${props.message.id}:${call.id}`)}
           />
         )}
       </For>
-      <Show when={props.ends}>
+      <Show when={props.ends && tap.shows(props.last)}>
         <div class="flex flex-wrap items-center gap-x-2">
           <Show when={meta()}>
             <p class="text-xs text-muted">{meta()}</p>
@@ -128,8 +143,10 @@ export function Mine(props: {
   message: ChatMessage;
   model?: string;
   routing: () => Routing;
+  last: boolean;
   busy: boolean;
 }) {
+  const tap = useTapToShow();
   const openViewer = useOpenViewer();
   const [editing, setEditing] = createSignal(false);
   const edit = useEditMessage(() => setEditing(false));
@@ -143,7 +160,7 @@ export function Mine(props: {
       routing: props.routing(),
     });
   return (
-    <div class="group relative flex flex-col items-end gap-1">
+    <div class="group relative flex flex-col items-end gap-1" onClick={tap.toggle}>
       <Show when={props.message.images?.length}>
         <div class="flex max-w-[85%] flex-wrap justify-end gap-1">
           <For each={props.message.images}>
@@ -169,23 +186,25 @@ export function Mine(props: {
                 {props.message.content}
               </p>
             </Show>
-            <Actions
-              id={props.id}
-              message={props.message}
-              text={props.message.content ?? ""}
-              align="end"
-              busy={props.busy}
-            >
-              <Button
-                variant="ghost"
-                size="sm"
-                label="Edit"
-                disabled={props.busy}
-                onClick={() => setEditing(true)}
+            <Show when={tap.shows(props.last)}>
+              <Actions
+                id={props.id}
+                message={props.message}
+                text={props.message.content ?? ""}
+                align="end"
+                busy={props.busy}
               >
-                <Icon of={Pencil} />
-              </Button>
-            </Actions>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  label="Edit"
+                  disabled={props.busy}
+                  onClick={() => setEditing(true)}
+                >
+                  <Icon of={Pencil} />
+                </Button>
+              </Actions>
+            </Show>
           </>
         }
       >

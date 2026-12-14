@@ -1,99 +1,141 @@
 import type { JSX } from "@solidjs/web";
-import { createSignal, For, Show } from "solid-js";
+import { useQueries } from "@tanstack/solid-query";
+import { Film } from "lucide";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
+import { thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import { queries } from "../../data/core";
+import { duration } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
-import { useChatJob } from "../../queries/chat";
 import { usePreviews, useQueueJobs } from "../../queries/jobs";
 import { cachedMedia, useItem } from "../../queries/media";
 import { ContextMenu } from "../../ui/context-menu";
 import { Spinner } from "../../ui/empty";
+import { Icon } from "../../ui/icon";
 import { useItemActions } from "../gallery/actions";
-import { Tile } from "../gallery/tile";
 import { openQueue } from "../queue/queue";
 import { useOpenViewer } from "../viewer/link";
+import { CardActions } from "./card-actions";
 
-type Tiler = (m: () => StoreMedia) => JSX.Element;
 const height = () => (desktop() ? 160 : 120);
-const ratioOf = (aspect?: string) => {
+const ratioOf = (w = 1, h = 1) => w / h || 1;
+const aspectOf = (aspect?: string) => {
   const [w, h] = (aspect || "1:1").split(":").map(Number);
-  return w / h || 1;
+  return ratioOf(w, h);
 };
 
+/** Queued runs as they stand; the queue's copy carries their place in line. */
+export function useJobs(ids: () => number[]) {
+  const queue = useQueueJobs();
+  const fetched = useQueries(() => ({ queries: ids().map((id) => queries.job(id)) }));
+  return () =>
+    ids().map(
+      (id, i) =>
+        (queue.isSuccess ? queue.data?.find((x) => x.id === id) : undefined) ??
+        (fetched[i]?.isSuccess ? fetched[i]!.data : undefined),
+    );
+}
+
 /**
- * A tool's results as the gallery shows them: each made item as its tile, which opens the viewer
- * over this chat's results and holds the gallery's item menu, and each run still in the queue as
- * a tile with its progress that opens the Queue. Runs queued from the menu join the row.
+ * A tool call's results in one wrapping grid: each made item as a compact tile that opens the
+ * viewer over the call's results and holds the gallery's item menu, and each result still to come
+ * as a tile with its progress that opens the Queue. Below them, the actions for the tile last
+ * pointed at, else the first; runs they queue join the grid.
  */
-export function Results(props: { chat: string; media: StoreMedia[]; jobs: number[] }) {
+export function Results(props: { media: StoreMedia[]; jobs: number[] }) {
   const openViewer = useOpenViewer();
   const [queued, setQueued] = createSignal<number[]>([]);
   const actions = useItemActions({ onJob: (j) => setQueued((q) => [...q, j.id]) });
-  const [target, setTarget] = createSignal<StoreMedia>();
+  const jobs = useJobs(() => [...props.jobs, ...queued()]);
+  const made = createMemo(() => [
+    ...props.media.map((m) => ({ id: m.id, ratio: ratioOf(m.width, m.height) })),
+    ...jobs().flatMap((j) =>
+      j?.status === "done"
+        ? (j.results ?? []).map((r) => ({ id: r.id, ratio: ratioOf(r.width, r.height) }))
+        : [],
+    ),
+  ]);
+  const [menuFor, setMenuFor] = createSignal<StoreMedia>();
+  const [pointed, setPointed] = createSignal<number>();
+  const target = () =>
+    made().find((m) => m.id === pointed())?.id ??
+    made()[0]?.id ??
+    (undefined as number | undefined);
   const at = (e: Event) =>
     cachedMedia(Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id));
-  const tile = (m: () => StoreMedia) => (
-    <Tile
-      item={m()}
-      box={{
-        left: 0,
-        top: 0,
-        width: Math.round(height() * ratioOf(`${m().width}:${m().height}`)),
-        height: height(),
-      }}
-      captions={false}
-      detail=""
-      byDay={false}
-      selecting={false}
-      selected={false}
-      eager={false}
-      onStar={actions.star}
-      onHide={actions.hide}
-      onStop={() => {}}
-    />
-  );
+  const point = (e: Event) => {
+    const id = (e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id;
+    if (id) setPointed(Number(id));
+  };
   return (
-    <ContextMenu
-      items={() =>
-        target() ? actions.all(target()!).filter((i) => i.label !== "Chat About This") : []
-      }
-    >
-      <div
-        class="flex flex-wrap gap-1 [-webkit-touch-callout:none]"
-        onClick={(e) => {
-          const m = at(e);
-          if (m) {
-            const ids = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-id]")].map((el) =>
-              Number(el.dataset.id),
-            );
-            return openViewer(m, [...new Set(ids)]);
-          }
-          const job = (e.target as HTMLElement).closest<HTMLElement>("[data-job]")?.dataset.job;
-          if (job) openQueue(Number(job));
-        }}
-        onKeyDown={(e) => {
-          const el = e.target as HTMLElement;
-          if ((e.key === "Enter" || e.key === " ") && (el.dataset.id || el.dataset.job)) {
-            e.preventDefault();
-            (e.target as HTMLElement).click();
-          }
-        }}
-        onContextMenu={(e) => {
-          const m = at(e);
-          if (!m) return e.preventDefault();
-          setTarget(m);
-        }}
+    <div class="space-y-1.5">
+      <ContextMenu
+        items={() =>
+          menuFor() ? actions.all(menuFor()!).filter((i) => i.label !== "Chat About This") : []
+        }
       >
-        <For each={props.media}>
-          {(m) => <Made id={m.id} ratio={ratioOf(`${m.width}:${m.height}`)} tile={tile} />}
-        </For>
-        <For each={[...props.jobs, ...queued()]}>{(id) => <Job id={id} tile={tile} />}</For>
-      </div>
-    </ContextMenu>
+        <div
+          class="flex flex-wrap gap-1 [-webkit-touch-callout:none]"
+          onPointerOver={point}
+          onFocusIn={point}
+          onClick={(e) => {
+            const m = at(e);
+            if (m)
+              return openViewer(
+                m,
+                made().map((x) => x.id),
+              );
+            const job = (e.target as HTMLElement).closest<HTMLElement>("[data-job]")?.dataset.job;
+            if (job) openQueue(Number(job));
+          }}
+          onKeyDown={(e) => {
+            const el = e.target as HTMLElement;
+            if ((e.key === "Enter" || e.key === " ") && (el.dataset.id || el.dataset.job)) {
+              e.preventDefault();
+              el.click();
+            }
+          }}
+          onContextMenu={(e) => {
+            const m = at(e);
+            if (!m) return e.preventDefault();
+            setMenuFor(m);
+          }}
+        >
+          <For each={made()}>
+            {(m) => (
+              <Made id={m.id} ratio={m.ratio} marked={made().length > 1 && target() === m.id} />
+            )}
+          </For>
+          <For each={jobs()}>
+            {(j) => (
+              <Show when={j && j.status !== "done" && j}>
+                {(x) => (
+                  <For each={pendingOf(x())}>{(index) => <Pending job={x()} index={index} />}</For>
+                )}
+              </Show>
+            )}
+          </For>
+        </div>
+      </ContextMenu>
+      <Show when={target()}>{(id) => <CardActions id={id()} actions={actions} />}</Show>
+    </div>
   );
 }
 
-/** A tile's place in the row: the row's height at the tile's own shape. */
+/** A result still to come per image a waiting or running run makes; one for a video or a run that ended. */
+const pendingOf = (x: StoreJob) =>
+  Array.from(
+    {
+      length:
+        x.kind === "video" || (x.status !== "queued" && x.status !== "running")
+          ? 1
+          : (x.requestSummary?.count ?? 1),
+    },
+    (_, i) => i,
+  );
+
+/** A tile's place in the grid: the row's height at the tile's own shape. */
 function Slot(props: { ratio: number; children: JSX.Element }) {
   return (
     <div
@@ -105,42 +147,8 @@ function Slot(props: { ratio: number; children: JSX.Element }) {
   );
 }
 
-/** A queued run as it stands; the queue's copy carries its place in line. */
-export function useJob(id: () => number) {
-  const job = useChatJob(id);
-  const queue = useQueueJobs();
-  return () =>
-    (queue.isSuccess ? queue.data?.find((x) => x.id === id()) : undefined) ??
-    (job.isSuccess ? job.data : undefined);
-}
-
-/** A queued run: a tile per result it will make while it waits or runs, then its results. */
-function Job(props: { id: number; tile: Tiler }) {
-  const j = useJob(() => props.id);
-  const pending = () => {
-    const x = j();
-    if (!x || x.status === "done") return [];
-    return Array.from(
-      {
-        length:
-          x.kind === "video" || (x.status !== "queued" && x.status !== "running")
-            ? 1
-            : (x.requestSummary?.count ?? 1),
-      },
-      (_, i) => i,
-    );
-  };
-  return (
-    <>
-      <For each={j()?.status === "done" ? (j()!.results ?? []) : []}>
-        {(r) => <Made id={r.id} ratio={ratioOf(`${r.width}:${r.height}`)} tile={props.tile} />}
-      </For>
-      <For each={pending()}>{(index) => <Pending job={j()!} index={index} />}</For>
-    </>
-  );
-}
-
-function Made(props: { id: number; ratio: number; tile: Tiler }) {
+/** A made item as a compact tile: its thumbnail and, for a video, its length. */
+function Made(props: { id: number; ratio: number; marked: boolean }) {
   const item = useItem(() => props.id);
   return (
     <Slot ratio={props.ratio}>
@@ -148,7 +156,37 @@ function Made(props: { id: number; ratio: number; tile: Tiler }) {
         when={item.isSuccess && item.data}
         fallback={<div class="size-full rounded-tile bg-default" />}
       >
-        {(m) => props.tile(m)}
+        {(m) => (
+          <div
+            data-id={m().id}
+            role="button"
+            tabindex="0"
+            aria-label={m().title || (m().kind === "video" ? "Video" : "Image")}
+            class={[
+              "absolute inset-0 cursor-pointer overflow-hidden rounded-tile outline-none focus-visible:ring-2 focus-visible:ring-focus",
+              { "ring-2 ring-foreground/40": props.marked },
+            ]}
+            style={{ background: warmedPlaceholderOf(m()) }}
+          >
+            <img
+              src={thumbUrl(m())}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              draggable="false"
+              class={[
+                "size-full object-cover select-none",
+                { "opacity-40": m().verdict === "hide" },
+              ]}
+            />
+            <Show when={m().kind === "video"}>
+              <span class="absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-full bg-background/70 px-1.5 py-0.5 text-xs tabular-nums [&_svg]:size-3">
+                <Icon of={Film} />
+                {duration(m().duration)}
+              </span>
+            </Show>
+          </div>
+        )}
       </Show>
     </Slot>
   );
@@ -178,7 +216,7 @@ function Pending(props: { job: StoreJob; index: number }) {
   const preview = () =>
     props.job.status === "running" ? previews(props.job.id)[props.index] : undefined;
   return (
-    <Slot ratio={ratioOf(props.job.requestSummary?.aspectRatio)}>
+    <Slot ratio={aspectOf(props.job.requestSummary?.aspectRatio)}>
       <div
         role="button"
         tabindex="0"

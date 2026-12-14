@@ -172,6 +172,28 @@ test.fixme("A file that is neither text nor an image is refused", async ({ page 
   await expect(page.getByText("notes.txt isn't a text file or an image.")).toBeVisible();
 });
 
+test("Chat generates on the image model its composer picks @shared", async ({ page, request }) => {
+  const { id, title } = await createChat(request, "Picked Model");
+  await openChat(page, title);
+  const sent = async () => {
+    await messageBox(page).fill("fixture:reply Noted.");
+    const request = page.waitForRequest(`**/api/plugins/chat/conversations/${id}/messages`);
+    await send(page).click();
+    return (await request).postDataJSON().imageModel as string;
+  };
+  const before = await sent();
+  await page
+    .getByRole("group", { name: "Generation Models", exact: true })
+    .getByRole("button")
+    .click();
+  const models = page.getByRole("dialog", { name: "Generation Models", exact: true });
+  await models.locator('button[aria-pressed="false"]').first().click();
+  const after = await sent();
+  expect(after).not.toBe(before);
+  await page.reload();
+  expect(await sent()).toBe(after);
+});
+
 test("Chat looks at gallery images through Review Images @shared", async ({ page, request }) => {
   const id = await upload(request, `${unique("Review")}.png`, [90, 160, 60]);
   const { title } = await createChat(request, "Review");
@@ -196,18 +218,22 @@ test("A chat's Results From This Chat lead to what it made", async ({ page, requ
   await expect(tiles).toHaveCount(2);
 });
 
-test("A chat result's tile rates it and opens the gallery's item menu", async ({
+test("A chat result's card shows its actions, and its tile opens the gallery's item menu", async ({
   page,
   request,
 }) => {
   const title = unique("Kite Tweaks");
   await chatRuns(request, title, [unique("A green kite")]);
   await openChat(page, title);
+  const actions = log(page).getByRole("toolbar", { name: "Result Actions", exact: true });
+  for (const name of ["More Like This", "Run Again", "Edit", "Animate", "Upscale"])
+    await expect(actions.getByRole("button", { name, exact: true })).toBeVisible();
+  await actions.getByRole("button", { name: "More Actions", exact: true }).click();
+  await pick(page, "Like");
+  await actions.getByRole("button", { name: "More Actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Unlike", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   const result = log(page).locator('[role="button"][data-id]');
-  // A mouse shows the thumbs on hover.
-  await result.hover();
-  await result.getByRole("button", { name: "Like", exact: true }).click();
-  await expect(result.getByRole("button", { name: "Unlike", exact: true })).toBeVisible();
   await result.click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "Animate", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Recreate", exact: true })).toBeVisible();

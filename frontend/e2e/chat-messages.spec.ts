@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, isPhone, test, unique } from "./fixtures";
-import { createChat, log, messageBox, openChat, say, send } from "./helpers-chat";
+import { createChat, earlier, log, messageBox, openChat, say, send } from "./helpers-chat";
 
 const thread = (request: APIRequestContext, id: string) =>
   request
@@ -109,8 +109,11 @@ test("Fork Chat Here opens a new chat with the messages up to that reply", async
   await say(page, "fixture:reply Second answer.");
   await expect(page.getByText("Second answer.", { exact: true })).toBeVisible();
 
-  // Each message has a menu: the first message's, then its reply's.
-  await log(page).getByRole("button", { name: "More", exact: true }).nth(1).click();
+  await (
+    await earlier(page, "First answer.")
+  )
+    .getByRole("button", { name: "More", exact: true })
+    .click();
   await page.getByRole("menuitem", { name: "Fork Chat Here", exact: true }).click();
   await expect(page.getByRole("heading", { name: `${title} (fork)`, exact: true })).toBeVisible();
   await expect(log(page).getByText("First answer.", { exact: true })).toBeVisible();
@@ -129,7 +132,11 @@ test("An earlier reply regenerates with a chosen model, and a reply deletes", as
   await say(page, "fixture:reply Second answer.");
   await expect(page.getByText("Second answer.", { exact: true })).toBeVisible();
 
-  await messages.getByRole("button", { name: "More", exact: true }).nth(1).click();
+  await (
+    await earlier(page, "First answer.")
+  )
+    .getByRole("button", { name: "More", exact: true })
+    .click();
   await page.getByRole("menuitem", { name: "Regenerate With", exact: true }).click();
   // Phones tap: a mouse jumping right from the trigger into a submenu flipped to its left reads to
   // Kobalte as leaving the menu, which closes the submenu.
@@ -232,7 +239,7 @@ test("A chat whose model is gone answers on an available one", async ({ page, re
   await expect(page.getByText("Still here.", { exact: true })).toBeVisible();
 });
 
-test("A reply streams in as it arrives, and its tool calls show as cards, however many run at once", async ({
+test("A reply streams in as it arrives, and each tool call shows as one card, however many run at once", async ({
   page,
   request,
 }) => {
@@ -247,13 +254,10 @@ test("A reply streams in as it arrives, and its tool calls show as cards, howeve
   await expect(send(page)).toBeVisible();
 
   const prompt = unique("A lighthouse at dusk");
-  // Each queued run gets its own card.
+  // A call's runs share its card and grid.
   const prompts = [prompt, `${prompt} again`];
-  await say(
-    page,
-    `fixture:tool generate ${JSON.stringify({ prompts, models: ["fixture-image"] })}`,
-  );
-  await expect(messages.getByText("Generate", { exact: true })).toHaveCount(2);
+  await say(page, `fixture:tool generate ${JSON.stringify({ prompts })}`);
+  await expect(messages.getByText("Generate", { exact: true })).toHaveCount(1);
   await expect(messages.locator('[role="button"][data-id]')).toHaveCount(2);
 
   // Ten calls at once stream under indices past any small limit.

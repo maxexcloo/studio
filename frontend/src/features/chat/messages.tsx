@@ -80,6 +80,7 @@ export function Messages(props: { id: string }) {
                     id={props.id}
                     message={m}
                     model={model()}
+                    last={m.turn === lastTurn()}
                     routing={routing}
                     busy={running()}
                   />
