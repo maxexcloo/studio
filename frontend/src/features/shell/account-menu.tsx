@@ -6,6 +6,7 @@ import { desktop } from "../../lib/viewport";
 import { isAdmin, signOut, useDeployment, useMe } from "../../queries/settings";
 import { useSaveTheme } from "../../theme/account";
 import { MODES, PRESETS, theme } from "../../theme/presets";
+import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { useBrowseItems } from "../browse/entries";
@@ -84,11 +85,10 @@ export function AccountMenu(props: { class: string }) {
         </Loading>
       }
       trigger={(t) => (
-        <button
+        <Button
           {...t}
-          type="button"
-          aria-label="Account"
-          title="Account"
+          variant="ghost"
+          label="Account"
           class={props.class}
           onPointerEnter={preloadSettings}
           onFocus={preloadSettings}
@@ -97,7 +97,7 @@ export function AccountMenu(props: { class: string }) {
           <span class="grid size-5 place-items-center rounded-full border-[1.5px] border-current text-[0.625rem] leading-none font-semibold">
             <Loading fallback="">{me.data?.name.slice(0, 1)}</Loading>
           </span>
-        </button>
+        </Button>
       )}
       items={items()}
     />
