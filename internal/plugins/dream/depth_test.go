@@ -47,6 +47,7 @@ func TestVerdictChoices(t *testing.T) {
 	}{
 		{feedback{Action: "members", Members: map[int64]string{1: "keep", 2: "pass", 3: "pass"}}, 0},
 		{feedback{Action: "members", Members: map[int64]string{1: "keep", 2: "pass", 3: "pass"}, Reason: "taste"}, passWeight / 3},
+		{feedback{Action: "members", Members: map[int64]string{1: "keep", 2: "dislike", 3: "pass"}}, passWeight / 3},
 		{feedback{Action: "neither", Reason: "glitch"}, 0},
 		{feedback{Action: "neither"}, -1.0 / 3},
 	} {
@@ -61,6 +62,7 @@ func TestVerdictChoices(t *testing.T) {
 	for _, bad := range []feedback{
 		{Action: "members", Members: map[int64]string{1: "keep"}},
 		{Action: "members", Members: map[int64]string{1: "keep", 2: "keep", 9: "keep"}},
+		{Action: "members", Members: map[int64]string{1: "keep", 2: "keep", 3: "maybe"}},
 		{Action: "keep", Reason: "taste"},
 		{Action: "dislike", Reason: "bored"},
 		{Action: "winner", WinnerID: 9},
