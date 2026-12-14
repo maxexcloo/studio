@@ -430,6 +430,19 @@ func (q *Queue) modelBusy(job store.Job) bool {
 	return false
 }
 
+// busyModels are the models with a Radiance request in flight.
+func (q *Queue) busyModels() map[string]bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	busy := map[string]bool{}
+	for _, other := range q.active {
+		if other.paced {
+			busy[other.model] = true
+		}
+	}
+	return busy
+}
+
 // otherModelBusy reports whether a Radiance request on another model than job's is in flight.
 func (q *Queue) otherModelBusy(job store.Job) bool {
 	q.mu.Lock()

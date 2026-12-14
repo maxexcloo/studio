@@ -30,11 +30,13 @@ func (q *Queue) dispatch(ctx context.Context, job store.Job) {
 // releaseJobs starts the waiting jobs list reads, every account's when account is 0, in its order.
 // One release runs at a time, so a run finishing during another can't start a later job first. It takes q.creating only to start
 // each job, never while a provider takes it, and each job reaches its provider before the next
-// starts, so providers receive queue order.
+// starts, so providers receive queue order. A model busy as the pass begins keeps its jobs
+// waiting for the whole pass: freeing it starts another pass, so a later job can't take it first.
 func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(context.Context) ([]store.Job, error)) error {
 	q.refreshFleet()
 	q.releasing.Lock()
 	defer q.releasing.Unlock()
+	busy := q.busyModels()
 	jobs, err := list(ctx)
 	if err != nil {
 		return err
@@ -47,7 +49,7 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if ownWaits && job.Origin == "dream" {
+		if ownWaits && job.Origin == "dream" || paced(job) && busy[job.Model] {
 			continue
 		}
 		q.creating.Lock()
