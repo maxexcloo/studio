@@ -87,7 +87,14 @@ export const promptField = (page: Page) => page.getByPlaceholder("Prompt…");
 /** Waits for the viewer's actions, which show once the item has loaded. */
 export const viewerReady = (page: Page) => expect(action(page, "Recreate")).toBeVisible();
 
-/** Escape until the viewer is gone: on desktop the first one closes the Details panel. */
+/** Runs one of the viewer's item actions: from the bar on desktop, through ⋯ on phones. */
+export async function viewerAction(page: Page, name: string) {
+  if (!isPhone(page)) return action(page, name).click();
+  await action(page, "More").click();
+  await pick(page, name);
+}
+
+/** Escape until the viewer is gone, the first one perhaps closing a menu or the prompt. */
 export const closeViewer = (page: Page) =>
   expect(async () => {
     await page.keyboard.press("Escape");

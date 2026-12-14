@@ -198,12 +198,7 @@ test("A compared result's Details open its comparison", async ({ page, request }
   const openComparison = page.getByRole("button", { name: "Open Comparison", exact: true });
   // Desktop keeps the Details panel open between viewers, so Details may close it.
   await expect(async () => {
-    if (!(await openComparison.isVisible())) {
-      if (isPhone(page)) {
-        await action(page, "More").click();
-        await pick(page, "Details");
-      } else await action(page, "Details").click();
-    }
+    if (!(await openComparison.isVisible())) await action(page, "Details").click();
     await expect(openComparison).toBeVisible({ timeout: 1_500 });
   }).toPass();
   // A phone's sheet slides up, so an early tap can miss.

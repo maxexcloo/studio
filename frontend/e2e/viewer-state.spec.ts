@@ -133,3 +133,22 @@ test("Like follows the shown item from one to the next and back", async ({
   await expect(thumb(first, "Unlike")).toHaveCount(1);
   await expect(thumb(second, "Like")).toHaveCount(1);
 });
+
+test("A click on an action or on the media neither closes nor zooms the viewer @shared", async ({
+  page,
+  request,
+}) => {
+  const media = await view(page, request);
+  const level = page.getByRole("button", { name: /^(Fit|Fill|Actual Size|Zoom)$/ });
+  await action(page, "Like").click();
+  await action(page, "Share").click();
+  await page.keyboard.press("Escape");
+  const before = await level.textContent();
+  // The middle of the media, left of the Details panel.
+  const { width, height } = page.viewportSize()!;
+  await page.mouse.click((width - 384) / 2, height / 2);
+  await expect(page).toHaveURL(new RegExp(`/images/${media}$`));
+  await expect(action(page, "Recreate")).toBeVisible();
+  await expect(level).toHaveText(before!);
+  await expect(action(page, "Unlike")).toHaveAttribute("aria-pressed", "true");
+});

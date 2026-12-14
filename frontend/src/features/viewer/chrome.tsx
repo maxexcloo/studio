@@ -1,9 +1,8 @@
 import { Portal } from "@solidjs/web";
-import { GalleryThumbnails, X } from "lucide";
+import { GalleryThumbnails, Info, X } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { dayLabel, duration, stepsLabel, timeLabel } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { modelName } from "../../queries/models";
 import { ActionButton } from "../../ui/action-bar";
@@ -16,26 +15,16 @@ import type { useItemActions } from "../gallery/actions";
 import { ViewerBar } from "./bar";
 import { CompareSides } from "./compare";
 import { Details, EditDetails } from "./details";
-import { ORIGINS, useOriginThread } from "./origin";
+import { Heading } from "./heading";
 import { PromptField } from "./prompt";
 import type { zoomShortcuts } from "./slides";
-import { comparing, runPosition, showResults, Strip } from "./strip";
+import { comparing, showResults, Strip } from "./strip";
 import { sound, saveSound } from "./video";
 import { ZoomControls } from "./zoom";
 
 export const PANEL = 384;
 // The header's raised controls, one height and surface with the action bar.
 const BAR = "pointer-events-auto nest-bar border border-white/10 bg-chrome text-white";
-const meta = (m: StoreMedia, models: Parameters<typeof modelName>[0]) =>
-  [
-    m.model && modelName(models, m.model),
-    stepsLabel(m.settings.steps, m.model ? modelName(models, m.model) : ""),
-    `${m.width}×${m.height}`,
-    m.duration ? duration(m.duration) : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
 /** The viewer's controls over the media: header, run progress, strip, actions and details. */
 export function ViewerChrome(props: {
   item: StoreMedia;
@@ -47,6 +36,8 @@ export function ViewerChrome(props: {
   job?: StoreJob;
   video?: HTMLVideoElement;
   ui: boolean;
+  /** The opening has ended, so Details and the strip may render. */
+  opened: boolean;
   wide: boolean;
   strip: boolean;
   onStrip: () => void;
@@ -62,11 +53,12 @@ export function ViewerChrome(props: {
   onPrompt: (on: boolean) => void;
 }) {
   const it = () => props.item;
-  const thread = useOriginThread();
-  const origin = () => (it().origin === "composer" ? "" : (ORIGINS[it().origin] ?? ""));
   return (
     <Portal>
+      {/* Dark, as the viewer is in either scheme. */}
       <div
+        data-theme="dark"
+        data-preset={document.documentElement.dataset.preset}
         class={[
           "pointer-events-none fixed inset-0 z-[45] text-white transition-opacity duration-(--duration-fast)",
           { "opacity-0 [&_*]:pointer-events-none!": !props.ui },
@@ -84,6 +76,7 @@ export function ViewerChrome(props: {
           </div>
         </Show>
         <div
+          data-chrome
           class="absolute inset-x-0 top-0 flex items-start gap-2 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:px-4 md:pt-4"
           style={{ right: props.wide ? `${PANEL}px` : 0 }}
         >
@@ -93,57 +86,16 @@ export function ViewerChrome(props: {
               <Icon of={X} />
             </ActionButton>
           </div>
-          <div class={[BAR, "min-w-0"]}>
-            <div class="flex min-h-12 flex-col justify-center px-3">
-              <p class="truncate text-sm font-medium">
-                {it().title}
-                <span class="font-normal text-white/60">
-                  {it().title ? " · " : ""}
-                  {timeLabel(it().createdAt)}, {dayLabel(it().createdAt)}
-                </span>
-              </p>
-              <p class="flex gap-2 text-xs text-white/60 tabular-nums">
-                <span class="min-w-0 flex-1 truncate">
-                  <Show when={origin()}>
-                    <Show when={thread(it())} fallback={<>{origin()} · </>}>
-                      {(t) => (
-                        <>
-                          <Show
-                            when={t().href}
-                            fallback={
-                              <button
-                                type="button"
-                                title={t().label}
-                                class="underline underline-offset-2"
-                                onClick={() => t().open?.()}
-                              >
-                                {origin()}
-                              </button>
-                            }
-                          >
-                            <a
-                              href={t().href}
-                              target="_blank"
-                              rel="noreferrer"
-                              title={t().label}
-                              class="underline underline-offset-2"
-                            >
-                              {origin()}
-                            </a>
-                          </Show>
-                          {" · "}
-                        </>
-                      )}
-                    </Show>
-                  </Show>
-                  {meta(it(), props.models)}
-                </span>
-                <span role="status" aria-label="Current Result" class="shrink-0">
-                  {runPosition(props.list, it()) ?? props.position}
-                </span>
-              </p>
+          <Show when={!props.wide}>
+            <div class={[BAR, "min-w-0"]}>
+              <Heading
+                item={it()}
+                list={props.list}
+                position={props.position}
+                models={props.models}
+              />
             </div>
-          </div>
+          </Show>
           <div class={[BAR, "ml-auto"]}>
             <ActionButton
               label="Thumbnails"
@@ -157,6 +109,16 @@ export function ViewerChrome(props: {
           <Show when={desktop() && it().kind === "image"}>
             <ZoomControls by={props.zoom} class={BAR} />
           </Show>
+          <div class={BAR}>
+            <ActionButton
+              label="Details"
+              on={desktop() ? props.wide : undefined}
+              class="aria-pressed:bg-white/15"
+              onClick={() => props.onDetails()}
+            >
+              <Icon of={Info} />
+            </ActionButton>
+          </div>
         </div>
         <Show when={props.retry}>
           {(retry) => (
@@ -188,6 +150,7 @@ export function ViewerChrome(props: {
           )}
         </Show>
         <div
+          data-chrome
           class="@container absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 px-2 pb-(--safe-bottom) md:pb-4"
           style={{ right: props.wide ? `${PANEL}px` : 0 }}
         >
@@ -206,7 +169,7 @@ export function ViewerChrome(props: {
               />
             )}
           </Show>
-          <Show when={props.strip || comparing(it())}>
+          <Show when={props.opened && (props.strip || comparing(it()))}>
             <Strip list={props.list} item={it()} onPick={props.onPick} onRun={props.onRun} />
           </Show>
           <Show when={props.prompting ? it() : undefined} keyed>
@@ -220,25 +183,29 @@ export function ViewerChrome(props: {
             item={it()}
             actions={props.actions}
             onStar={() => props.onStar()}
-            onDetails={() => props.onDetails()}
-            details={props.wide}
           />
         </div>
         <Show when={props.wide}>
           <aside
             aria-label="Details"
-            class="pointer-events-auto absolute inset-y-0 right-0 flex flex-col border-l border-border bg-surface text-foreground"
+            class="pointer-events-auto absolute inset-y-0 right-0 flex flex-col border-l border-border bg-background text-foreground"
             style={{ width: `${PANEL}px` }}
           >
-            <div class="flex h-12 shrink-0 items-center justify-between px-4 text-sm font-medium">
-              Details
-              <span class="flex items-center">
+            <Show when={props.opened}>
+              <div class="flex shrink-0 items-center gap-1 pt-2 pr-2 pl-1">
+                <Heading
+                  item={it()}
+                  list={props.list}
+                  position={props.position}
+                  models={props.models}
+                  panel
+                />
                 <EditDetails item={it()} />
-              </span>
-            </div>
-            <div class="min-h-0 overflow-y-auto px-4 pb-6">
-              <Details item={it()} />
-            </div>
+              </div>
+              <div class="min-h-0 overflow-y-auto px-4 pt-2 pb-6">
+                <Details item={it()} />
+              </div>
+            </Show>
           </aside>
         </Show>
       </div>

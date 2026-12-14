@@ -10,6 +10,7 @@ import {
   searchGallery,
   matching,
   tile,
+  viewerAction,
   viewerReady,
 } from "./helpers";
 
@@ -118,8 +119,7 @@ test.fixme("Save as Preset… keeps the viewer open and adds the preset to the L
 
 test("Chat About This starts a chat draft that names the image", async ({ page, request }) => {
   await view(page, request);
-  await action(page, "More").click();
-  await pick(page, "Chat About This");
+  await viewerAction(page, "Chat About This");
   await expect(page).toHaveURL(/\/chat\/new$/);
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).not.toHaveValue("");
 });
@@ -209,7 +209,7 @@ test("Details has Edit in its header, and the title shows after saving @shared",
 }) => {
   await view(page, request);
   const title = unique("A named jetty");
-  await action(page, "Details").click();
+  // Desktop opens with Details beside the media.
   const details = page.getByRole("complementary", { name: "Details", exact: true });
   await details.getByRole("button", { name: "Edit", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Title & Notes", exact: true });
@@ -229,7 +229,7 @@ test("Compare shows the item's comparison, and choosing a side opens it alone @s
   expect(made.ok()).toBe(true);
   await open(page, `/images/${results[0]}`);
   await viewerReady(page);
-  await action(page, "Thumbnails").click();
+  // Desktop opens with the strip.
   await page.getByRole("radio", { name: "Compare", exact: true }).click({ force: true });
   const sides = page.getByRole("button", { name: /^Show / });
   await expect(sides).toHaveCount(2);
@@ -249,8 +249,7 @@ test("A drag down closes the viewer", async ({ page, request }) => {
 test("Dragging the Details sheet's handle down closes it", async ({ page, request }) => {
   test.skip(!isPhone(page), "Desktop shows Details as a panel");
   await view(page, request);
-  await action(page, "More").click();
-  await pick(page, "Details");
+  await action(page, "Details").click();
   const sheet = page.getByRole("dialog", { name: "Details", exact: true });
   await expect(sheet).toBeVisible();
   // A grab while it slides in would hold it there, so press once it has arrived.

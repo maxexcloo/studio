@@ -114,19 +114,21 @@ export function useItemActions(options: Options = {}) {
         onSelect: () => openReport(m),
       },
       {
-        id: "discover",
-        group: "share",
-        label: "Discover",
-        icon: icon(Compass),
-        items: menus.discover(m),
-      },
-      {
         id: "download",
         group: "share",
         label: "Download",
         icon: icon(Download),
         onSelect: () => download(m),
       },
+      // Discover's one row, as a plain action, disabled until the rows load.
+      ((more = menus.discover(m)[0]) => ({
+        id: "discover",
+        group: "share" as const,
+        label: "More Like This",
+        icon: icon(Compass),
+        disabled: !more?.onSelect || more.disabled,
+        onSelect: () => more?.onSelect?.(),
+      }))(),
       {
         id: "share",
         group: "share",
