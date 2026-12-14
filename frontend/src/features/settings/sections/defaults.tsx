@@ -145,15 +145,13 @@ export function DreamPolicy() {
               />
             </Row>
           </Group>
-          <Group title="Ceiling">
+          <Group title="Delays & Limits">
             <SwitchRow
               label="Hard Ceiling"
               hint="Never pass the daily limits, even when someone asks for more."
               checked={p().hardCeiling}
               onChange={(hardCeiling) => set({ hardCeiling })}
             />
-          </Group>
-          <Group title="Delays & Limits">
             <For each={POLICY}>
               {(f) => (
                 <Row label={f.label} hint={f.hint}>

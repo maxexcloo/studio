@@ -101,9 +101,9 @@ function Settings(props: { match: (s: HttpapiAppSetting) => boolean }) {
           </Group>
         )}
       </For>
-      <Show when={settings.data?.some((s) => s.restart)}>
+      <Show when={groups().some((g) => g.list.some((s) => s.restart))}>
         <Group>
-          <Row label="Restart Studio" hint="Changed settings apply once Studio restarts.">
+          <Row label="Restart Studio" hint="Starts Studio again so changed settings apply.">
             <Button size="sm" variant="secondary" onClick={() => setRestarting(true)}>
               Restart
             </Button>
@@ -136,11 +136,10 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[] }) {
   };
   const hint = () => (
     <>
-      <span class="block">
-        {s().description}
-        {s().restart && !locked() ? " Applies once Studio restarts." : ""}
-      </span>
+      {s().description}
+      {s().restart && !locked() ? " Applies once Studio restarts." : ""}
       <Show when={locked()}>
+        {" "}
         <Locked />
       </Show>
     </>
@@ -151,7 +150,7 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[] }) {
       <Show
         when={s().kind === "switch"}
         fallback={
-          <Row label={label()} hint={hint()} stack={!!props.choices || s().kind !== "number"}>
+          <Row label={label()} hint={hint()} stack={!!props.choices && s().kind === "text"}>
             <Show
               when={s().kind === "number"}
               fallback={

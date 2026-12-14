@@ -49,7 +49,7 @@ export const Row = (props: {
 
 /** A row's value set in studio.yaml: shown, never editable here. */
 export const Locked = () => (
-  <span class="flex items-center gap-1 text-xs text-muted">
+  <span class="inline-flex items-center gap-1 align-middle whitespace-nowrap">
     <Icon of={Lock} class="size-3" />
     Set in studio.yaml
   </span>
