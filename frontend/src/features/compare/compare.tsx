@@ -4,7 +4,7 @@ import { ArrowLeft, Ellipsis } from "lucide";
 import { createMemo, createSignal, Errored, Loading, Show } from "solid-js";
 
 import { count } from "../../lib/format";
-import { useShortcuts } from "../../lib/shortcuts";
+import { RATING_KEYS, useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { useComparison, usePickWinner, useRetryVariant } from "../../queries/compare";
 import { modelName, useModels } from "../../queries/models";
@@ -111,7 +111,7 @@ function Workspace(props: { id: number; back: () => void }) {
       },
     })),
     {
-      keys: "0",
+      keys: RATING_KEYS.clear,
       label: "Clear Winner",
       run: () => void winner.mutate({ id: props.id, mediaId: undefined }),
     },

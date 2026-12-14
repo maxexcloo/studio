@@ -61,7 +61,8 @@ export function DeckBar(props: {
     return label === "Animate" ? m?.animate : label === "Edit" ? m?.edit : m?.recreate;
   };
   return (
-    <div class="max-md:w-full max-md:[&>*]:w-full max-md:[&>*]:justify-between">
+    // Phones size every action at the 44 px touch minimum and drop the separator to keep one row.
+    <div class="max-md:w-full max-md:[&>*]:w-full max-md:[&>*]:justify-between max-sm:[&_button]:size-11!">
       <ActionBar page>
         <For each={props.menus ? NAMED : []}>
           {([label, icon]) => (
@@ -87,7 +88,7 @@ export function DeckBar(props: {
             <Icon of={Undo2} />
           </ActionButton>
         </Show>
-        <span class="mx-1 h-6 w-px bg-border max-md:ml-auto" />
+        <span class="mx-1 h-6 w-px bg-border max-md:ml-auto max-sm:hidden" />
         <ActionButton
           label="Like"
           disabled={props.disabled}
@@ -137,7 +138,6 @@ export function DeckBar(props: {
         <ActionButton
           label={props.review ? "Skip" : "Accept"}
           variant="primary"
-          class="@max-xs:size-11!"
           disabled={props.disabled}
           onClick={props.accept}
         >

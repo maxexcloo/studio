@@ -1,4 +1,4 @@
-import { History, Search, Star, X } from "lucide";
+import { History, Pin, Search, X } from "lucide";
 import { createSignal, For, Loading, Show } from "solid-js";
 
 import { useClearRecent, useForget, usePin, useRecent } from "../../queries/composer";
@@ -13,7 +13,7 @@ import { draft, updateDraft } from "./draft";
 import { propose } from "./proposal";
 
 /**
- * Recent prompts, or negative prompts for their own field: search, starred first, use counts, Star,
+ * Recent prompts, or negative prompts for their own field: search, pinned first, use counts, Pin,
  * Forget, Clear and Keep. Loading a prompt replaces it with Undo.
  */
 export function RecentChip(props: { field?: "negative" | "prompt" }) {
@@ -95,10 +95,10 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
                     <Button
                       size="sm"
                       variant="ghost"
-                      label={p.pinned ? "Unstar" : "Star"}
+                      label={p.pinned ? "Unpin" : "Pin"}
                       onClick={() => pin.mutate(p)}
                     >
-                      <Icon of={Star} class={p.pinned ? "fill-star text-star" : ""} />
+                      <Icon of={Pin} class={p.pinned ? "fill-current" : ""} />
                     </Button>
                     <Button
                       size="sm"
