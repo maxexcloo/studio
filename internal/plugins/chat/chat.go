@@ -93,6 +93,7 @@ var errBlind = errors.New("This chat model cannot read images")
 var errIdle = errors.New("No reply is running in this conversation")
 var errStopped = errors.New("stopped by the user")
 var errRunning = errors.New("A reply is already running in this conversation")
+var errStopping = errors.New("Studio is stopping")
 var errUnavailable = errors.New("Not available yet: no chat model can write suggestions without holding up other work")
 
 type settings struct {
@@ -149,6 +150,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "POST", Path: "/conversations/{id}/messages", Handler: s.start},
 			{Method: "PUT", Path: "/conversations/{id}/messages/{messageId}", Handler: s.resend},
 			{Method: "DELETE", Path: "/conversations/{id}/messages/{messageId}", Handler: s.remove},
+			{Method: "POST", Path: "/conversations/{id}/messages/{messageId}/steer", Handler: s.steer},
 			{Method: "POST", Path: "/conversations/{id}/regenerate", Handler: s.regenerate},
 			{Method: "POST", Path: "/conversations/{id}/stop", Handler: s.stop},
 			{Method: "GET", Path: "/tools", Handler: s.listTools},
@@ -247,7 +249,7 @@ func respond(w http.ResponseWriter, err error) bool {
 		plugin.Problem(w, 504, "The chat model took too long to answer")
 	case errors.Is(err, errRunning), errors.Is(err, errIdle):
 		plugin.Problem(w, 409, err.Error())
-	case errors.Is(err, errUnavailable):
+	case errors.Is(err, errUnavailable), errors.Is(err, errStopping):
 		plugin.Problem(w, 503, err.Error())
 	default:
 		return plugin.Respond(w, err, "Chat record not found")

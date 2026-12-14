@@ -30,6 +30,11 @@ type Message struct {
 	// Images are the media IDs of the images a user message carries.
 	Images []int64 `json:"images,omitempty"`
 	Stats  *Stats  `json:"stats,omitempty"`
+	// Queue is "next" for a message waiting for the running turn to end and "steer" for one waiting
+	// for its next step; it is empty once the message is sent.
+	Queue string `json:"queue,omitempty"`
+	// AllowGeneration lets a queued message's turn generate.
+	AllowGeneration bool `json:"-"`
 }
 
 // Stats is how an assistant message was written: its model, its length in tokens (as the server
@@ -79,33 +84,37 @@ func (s *service) list(ctx context.Context, account int64, query string, afterTi
 	return out, err
 }
 
+// messageFields are a message's columns as scanMessage reads them.
+const messageFields = "id,turn,content,json_set(value,'$.role',role),queue"
+
+func scanMessage(row interface{ Scan(...any) error }) (Message, error) {
+	var m Message
+	var raw string
+	if err := row.Scan(&m.ID, &m.Turn, &m.Content, &raw, &m.Queue); err != nil {
+		return m, err
+	}
+	return m, json.Unmarshal([]byte(raw), &m)
+}
+
+// records reads a conversation's messages after an ID, queued ones included; for history, the sent
+// messages from its twelfth-last user message on.
 func (s *service) records(ctx context.Context, account int64, id string, after int64, history bool) ([]Message, error) {
 	out := []Message{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		query := `SELECT id,turn,content,json_set(value,'$.role',role) FROM chat_messages WHERE conversation_id=(SELECT id FROM chat_conversations
+		query := "SELECT " + messageFields + ` FROM chat_messages WHERE conversation_id=(SELECT id FROM chat_conversations
 			WHERE account_id=? AND id=?) AND id > ? ORDER BY id LIMIT 101`
 		args := []any{account, id, after}
 		if history {
-			query = `SELECT id,turn,content,json_set(value,'$.role',role) FROM chat_messages WHERE conversation_id=(SELECT id FROM chat_conversations
-				WHERE account_id=? AND id=?) AND id >= COALESCE((SELECT id FROM chat_messages
-				WHERE conversation_id=? AND role='user' ORDER BY id DESC LIMIT 1 OFFSET 11),0) ORDER BY id`
+			query = "SELECT " + messageFields + ` FROM chat_messages WHERE conversation_id=(SELECT id FROM chat_conversations
+				WHERE account_id=? AND id=?) AND queue='' AND id >= COALESCE((SELECT id FROM chat_messages
+				WHERE conversation_id=? AND role='user' AND queue='' ORDER BY id DESC LIMIT 1 OFFSET 11),0) ORDER BY id`
 			args = []any{account, id, id}
 		}
 		rows, err := tx.QueryContext(ctx, query, args...)
 		if err != nil {
 			return err
 		}
-		out, err = store.Collect(rows, func(rows *sql.Rows) (Message, error) {
-			var m Message
-			var raw string
-			if err := rows.Scan(&m.ID, &m.Turn, &m.Content, &raw); err != nil {
-				return m, err
-			}
-			if err := json.Unmarshal([]byte(raw), &m); err != nil {
-				return m, err
-			}
-			return m, nil
-		})
+		out, err = store.Collect(rows, func(rows *sql.Rows) (Message, error) { return scanMessage(rows) })
 		return err
 	})
 	return out, err
@@ -125,8 +134,8 @@ func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Me
 			return nil, err
 		}
 		m.Turn = c.Turn
-		err = tx.QueryRowContext(ctx, `INSERT INTO chat_messages(conversation_id,turn,role,content,value) VALUES (?,?,?,?,json_remove(?,'$.role'))
-			RETURNING id`, c.ID, c.Turn, m.Role, m.Content, string(data)).Scan(&m.ID)
+		err = tx.QueryRowContext(ctx, `INSERT INTO chat_messages(conversation_id,turn,role,content,value,queue,allow_generation)
+			VALUES (?,?,?,?,json_remove(?,'$.role'),?,?) RETURNING id`, c.ID, c.Turn, m.Role, m.Content, string(data), m.Queue, m.AllowGeneration).Scan(&m.ID)
 		if err != nil {
 			return nil, err
 		}
