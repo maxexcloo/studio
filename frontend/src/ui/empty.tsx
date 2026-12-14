@@ -6,7 +6,7 @@ import { Icon } from "./icon";
 
 /** An optional short title, one subdued line, and at most the action that fills the view. */
 export const Empty = (props: {
-  children: JSX.Element;
+  children?: JSX.Element;
   title?: string;
   action?: JSX.Element;
   class?: string;
