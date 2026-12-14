@@ -33,8 +33,15 @@ type Message struct {
 	// Queue is "next" for a message waiting for the running turn to end and "steer" for one waiting
 	// for its next step; it is empty once the message is sent.
 	Queue string `json:"queue,omitempty"`
-	// AllowGeneration lets a queued message's turn generate.
-	AllowGeneration bool `json:"-"`
+	// Generation is what a queued message's turn may generate, and on which models.
+	Generation generation `json:"-"`
+}
+
+// generation is whether a turn may generate and the image and video models the person picked for
+// it, which Studio applies to its tool calls; empty, a kind runs on the account's default.
+type generation struct {
+	Allowed      bool
+	Image, Video string
 }
 
 // Stats is how an assistant message was written: its model, its length in tokens (as the server
@@ -134,8 +141,9 @@ func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Me
 			return nil, err
 		}
 		m.Turn = c.Turn
-		err = tx.QueryRowContext(ctx, `INSERT INTO chat_messages(conversation_id,turn,role,content,value,queue,allow_generation)
-			VALUES (?,?,?,?,json_remove(?,'$.role'),?,?) RETURNING id`, c.ID, c.Turn, m.Role, m.Content, string(data), m.Queue, m.AllowGeneration).Scan(&m.ID)
+		err = tx.QueryRowContext(ctx, `INSERT INTO chat_messages(conversation_id,turn,role,content,value,queue,allow_generation,image_model,video_model)
+			VALUES (?,?,?,?,json_remove(?,'$.role'),?,?,?,?) RETURNING id`, c.ID, c.Turn, m.Role, m.Content, string(data), m.Queue,
+			m.Generation.Allowed, m.Generation.Image, m.Generation.Video).Scan(&m.ID)
 		if err != nil {
 			return nil, err
 		}

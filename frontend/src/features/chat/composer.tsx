@@ -19,6 +19,7 @@ import { Menu } from "../../ui/menu";
 import { TextArea } from "../../ui/text-field";
 import { Attachments, useAttachments } from "./attachments";
 import { chatPrefs, saveChatPrefs, saveDraft } from "./current";
+import { GenerationChip, useGenerationModels } from "./generation";
 import { handover, setHandover } from "./links";
 import { Mentions } from "./mentions";
 import { useChatModel } from "./model";
@@ -37,6 +38,7 @@ export function Composer(props: {
   onSend: () => void;
 }) {
   const { models, model } = useChatModel(() => props.conversation);
+  const { routing } = useGenerationModels();
   const stop = useStop();
   const navigate = useNavigate();
   const rename = useRenameChat();
@@ -109,6 +111,7 @@ export function Composer(props: {
         images: items.flatMap((a) => (a.id ? [a.id] : [])),
         model: model(),
         steer: steer || undefined,
+        ...routing(),
       });
     } catch (e) {
       // A failed send puts the text and attachments back.
@@ -216,6 +219,9 @@ export function Composer(props: {
                     : undefined,
               }))}
             />
+          </Loading>
+          <Loading fallback={null}>
+            <GenerationChip />
           </Loading>
           <span class="flex-1" />
           <Show when={replying()}>

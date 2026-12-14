@@ -12,6 +12,7 @@ import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Mine, Queued, Reply, Thinking } from "./bubbles";
 import { deletingMessage, setDeletingMessage } from "./current";
+import { useGenerationModels } from "./generation";
 import { Markdown } from "./markdown";
 import { useChatModel } from "./model";
 
@@ -20,6 +21,7 @@ export function Messages(props: { id: string }) {
   const chat = useChat(() => props.id);
   const { model } = useChatModel(() => chat.data.conversation);
   const regenerate = useRegenerate();
+  const { routing } = useGenerationModels();
   const remove = useDeleteMessage();
   const drafts = useDrafts();
   const draft = () => (drafts.isSuccess ? drafts.data[props.id] : undefined);
@@ -28,6 +30,7 @@ export function Messages(props: { id: string }) {
   const queued = createMemo(() => (chat.data.messages ?? []).filter((m) => m.queue));
   const running = () => chat.data.conversation.status === "running";
   const lastTurn = () => messages().at(-1)?.turn;
+  const lastAsk = () => messages().findLast((m) => m.role === "user")?.id ?? 0;
   // Tool messages show inside the call that asked for them, by the asking message and call ID,
   // since models may reuse call IDs from one reply to the next.
   const results = createMemo(() => {
@@ -74,7 +77,14 @@ export function Messages(props: { id: string }) {
             <div data-message={m.id}>
               <Switch>
                 <Match when={m.role === "user"}>
-                  <Mine id={props.id} message={m} model={model()} busy={running()} />
+                  <Mine
+                    id={props.id}
+                    message={m}
+                    model={model()}
+                    last={m.id === lastAsk()}
+                    routing={routing}
+                    busy={running()}
+                  />
                 </Match>
                 <Match when={m.role === "assistant"}>
                   <Reply
@@ -83,8 +93,10 @@ export function Messages(props: { id: string }) {
                     results={results()}
                     text={replyText(m.turn)}
                     model={model()}
+                    routing={routing}
                     ends={lastOfTurn(m) && !(running() && m.turn === lastTurn())}
                     last={m.turn === lastTurn()}
+                    recent={m.id > lastAsk()}
                     busy={running()}
                   />
                 </Match>
@@ -121,7 +133,7 @@ export function Messages(props: { id: string }) {
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => regenerate.mutate({ id: props.id, model: model() })}
+            onClick={() => regenerate.mutate({ id: props.id, model: model(), routing: routing() })}
           >
             Retry
           </Button>

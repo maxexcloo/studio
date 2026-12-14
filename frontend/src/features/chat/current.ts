@@ -7,9 +7,11 @@ import { persisted } from "../../lib/persisted";
 export const [current, setCurrent] = createSignal<string>();
 /** The chat the page shows while another page or the phone list covers it, which a swipe onto Chat opens. */
 export const [shown, setShown] = createSignal<string>();
-/** The last model picked, and each conversation's unsent draft. */
+/** The last chat model picked, the image and video models chats generate on, and each conversation's unsent draft. */
 export const [chatPrefs, saveChatPrefs] = persisted("chat", {
   model: "",
+  imageModel: "",
+  videoModel: "",
   drafts: {} as Record<string, string>,
 });
 export const saveDraft = (id: string, text: string) =>

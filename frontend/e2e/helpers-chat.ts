@@ -1,7 +1,7 @@
 // Chat in the Solid app: it has no address per chat, so a chat is opened from its list.
 import type { APIRequestContext, Page } from "@playwright/test";
 
-import { expect, open, unique } from "./fixtures";
+import { expect, isPhone, open, unique } from "./fixtures";
 
 export const messageBox = (page: Page) =>
   page.getByRole("textbox", { name: "Message", exact: true });
@@ -42,4 +42,13 @@ export async function newChat(page: Page) {
 export async function say(page: Page, text: string) {
   await messageBox(page).fill(text);
   await send(page).click();
+}
+
+/** An earlier reply with its actions showing: phones show only the last turn's until it's tapped. */
+export async function earlier(page: Page, text: string) {
+  const message = log(page)
+    .locator("[data-message]")
+    .filter({ has: page.getByText(text, { exact: true }) });
+  if (isPhone(page)) await message.getByText(text, { exact: true }).tap();
+  return message;
 }

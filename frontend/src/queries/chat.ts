@@ -93,10 +93,12 @@ onEvent("chat.turn", ({ conversationId, status }) => {
 /** Starts a chat; its first message follows straight away. */
 export const createChat = (model: string, title: string) =>
   api.request("POST /api/plugins/chat/conversations", { body: { model, title } });
+/** The image and video models a reply generates on, as the person picked them. */
+export type Routing = { imageModel?: string; videoModel?: string };
 /** Sends without the shared failure toast: the thread shows a failed send in place, with the text put back. */
 export const sendMessage = (
   id: string,
-  body: { content: string; images?: number[]; model?: string; steer?: boolean },
+  body: { content: string; images?: number[]; model?: string; steer?: boolean } & Routing,
 ) =>
   api.request("POST /api/plugins/chat/conversations/{id}/messages", {
     params: { id },
@@ -110,10 +112,10 @@ export const useStop = () =>
   }));
 export const useRegenerate = () =>
   useMutation(() => ({
-    mutationFn: ({ id, model, messageId }: { id: string; model?: string; messageId?: number }) =>
+    mutationFn: (v: { id: string; model?: string; messageId?: number; routing: Routing }) =>
       api.request("POST /api/plugins/chat/conversations/{id}/regenerate", {
-        params: { id },
-        body: { allowGeneration: true, model, messageId },
+        params: { id: v.id },
+        body: { allowGeneration: true, model: v.model, messageId: v.messageId, ...v.routing },
       }),
   }));
 /** Deletes a message with its reply, or a reply alone. */
@@ -127,7 +129,13 @@ export const useDeleteMessage = () =>
 export const useEditMessage = (onSuccess?: () => void) =>
   useMutation(() => ({
     onSuccess,
-    mutationFn: (v: { id: string; message: ChatMessage; content: string; model?: string }) =>
+    mutationFn: (v: {
+      id: string;
+      message: ChatMessage;
+      content: string;
+      model?: string;
+      routing: Routing;
+    }) =>
       api.request("PUT /api/plugins/chat/conversations/{id}/messages/{messageId}", {
         params: { id: v.id, messageId: String(v.message.id) },
         body: {
@@ -135,6 +143,7 @@ export const useEditMessage = (onSuccess?: () => void) =>
           content: v.content,
           images: v.message.images,
           model: v.model,
+          ...v.routing,
         },
       }),
   }));

@@ -5,8 +5,10 @@ import { createSignal, For, Show } from "solid-js";
 import { api } from "../../api/client";
 import { thumbUrl } from "../../api/media";
 import type { ChatMessage } from "../../api/types.gen";
+import { desktop } from "../../lib/viewport";
 import {
   thoughts,
+  type Routing,
   useChatModels,
   useDeleteMessage,
   useEditMessage,
@@ -34,6 +36,20 @@ export const Thinking = (props: { text: string; secs?: number }) => (
   </details>
 );
 
+/**
+ * On phones only the last exchange shows its actions; tapping an earlier message shows its own.
+ */
+function useTapToShow() {
+  const [on, setOn] = createSignal(false);
+  return {
+    shows: (last: boolean) => desktop() || last || on(),
+    toggle: (e: MouseEvent) => {
+      const at = e.target as HTMLElement;
+      if (!desktop() && !at.closest("button,a,[role=button],textarea,summary")) setOn(true);
+    },
+  };
+}
+
 /** An assistant message: its reasoning, text and tool calls, whose results arrive as tool messages. */
 export function Reply(props: {
   id: string;
@@ -41,11 +57,15 @@ export function Reply(props: {
   results: Map<string, string>;
   text: string;
   model?: string;
+  routing: () => Routing;
   ends: boolean;
   last: boolean;
+  /** After the last user message, so phones show its actions. */
+  recent: boolean;
   busy: boolean;
 }) {
   const regenerate = useRegenerate();
+  const tap = useTapToShow();
   const chatModels = useChatModels();
   const models = useModels();
   const meta = () => {
@@ -62,11 +82,17 @@ export function Reply(props: {
     disabled: props.busy,
     items: (chatModels.data ?? []).map((m) => ({
       label: m.name,
-      onSelect: () => regenerate.mutate({ id: props.id, model: m.id, messageId: props.message.id }),
+      onSelect: () =>
+        regenerate.mutate({
+          id: props.id,
+          model: m.id,
+          messageId: props.message.id,
+          routing: props.routing(),
+        }),
     })),
   });
   return (
-    <div class="group relative space-y-2">
+    <div class="group relative space-y-2" onClick={tap.toggle}>
       <Show when={thoughts[props.message.id]}>
         {(t) => <Thinking text={t().text} secs={t().secs} />}
       </Show>
@@ -76,13 +102,12 @@ export function Reply(props: {
       <For each={props.message.tool_calls}>
         {(call) => (
           <Tool
-            chat={props.id}
             name={call.function.name}
             result={props.results.get(`${props.message.id}:${call.id}`)}
           />
         )}
       </For>
-      <Show when={props.ends}>
+      <Show when={props.ends && tap.shows(props.recent)}>
         <div class="flex flex-wrap items-center gap-x-2">
           <Show when={meta()}>
             <p class="text-xs text-muted">{meta()}</p>
@@ -100,7 +125,9 @@ export function Reply(props: {
                 variant="ghost"
                 size="sm"
                 label="Regenerate"
-                onClick={() => regenerate.mutate({ id: props.id, model: props.model })}
+                onClick={() =>
+                  regenerate.mutate({ id: props.id, model: props.model, routing: props.routing() })
+                }
               >
                 <Icon of={RefreshCw} />
               </Button>
@@ -113,7 +140,15 @@ export function Reply(props: {
 }
 
 /** Your message; Edit replaces it and everything after it. */
-export function Mine(props: { id: string; message: ChatMessage; model?: string; busy: boolean }) {
+export function Mine(props: {
+  id: string;
+  message: ChatMessage;
+  model?: string;
+  routing: () => Routing;
+  last: boolean;
+  busy: boolean;
+}) {
+  const tap = useTapToShow();
   const openViewer = useOpenViewer();
   const [editing, setEditing] = createSignal(false);
   const edit = useEditMessage(() => setEditing(false));
@@ -124,9 +159,10 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
       message: props.message,
       content: text().trim(),
       model: props.model,
+      routing: props.routing(),
     });
   return (
-    <div class="group relative flex flex-col items-end gap-1">
+    <div class="group relative flex flex-col items-end gap-1" onClick={tap.toggle}>
       <Show when={props.message.images?.length}>
         <div class="flex max-w-[85%] flex-wrap justify-end gap-1">
           <For each={props.message.images}>
@@ -152,23 +188,25 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
                 {props.message.content}
               </p>
             </Show>
-            <Actions
-              id={props.id}
-              message={props.message}
-              text={props.message.content ?? ""}
-              align="end"
-              busy={props.busy}
-            >
-              <Button
-                variant="ghost"
-                size="sm"
-                label="Edit"
-                disabled={props.busy}
-                onClick={() => setEditing(true)}
+            <Show when={tap.shows(props.last)}>
+              <Actions
+                id={props.id}
+                message={props.message}
+                text={props.message.content ?? ""}
+                align="end"
+                busy={props.busy}
               >
-                <Icon of={Pencil} />
-              </Button>
-            </Actions>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  label="Edit"
+                  disabled={props.busy}
+                  onClick={() => setEditing(true)}
+                >
+                  <Icon of={Pencil} />
+                </Button>
+              </Actions>
+            </Show>
           </>
         }
       >
