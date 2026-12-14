@@ -43,7 +43,8 @@ test("A comparison opens from its card, and Back returns to the list @shared", a
   await expect(page).toHaveURL(new RegExp(`/compare/${id}(?:\\?|$)`));
   await expect(heading(page, title)).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(page).toHaveURL(/\/images$/);
+  // The list keeps its search, which it writes into the address once the filter applies.
+  await expect(page).toHaveURL(/\/images(?:\?q=|$)/);
 });
 
 test("Number keys pick the winner, and again clears it", async ({ page, request }) => {
