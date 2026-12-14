@@ -49,7 +49,7 @@ function Heading(props: { run: StoreGallerySet; count: number }) {
   const open = () => {
     const { origin, originRef: ref } = props.run;
     if (origin === "compare") navigate(`/compare/${ref}`);
-    else if (origin === "dream") navigate(`/dream/projects/${ref}`);
+    else if (origin === "dream") navigate(`/library/projects?project=${ref}`);
     else navigate(`/chat/${ref}`);
   };
   return (
