@@ -1,11 +1,30 @@
 import {
   elementScroll,
-  observeElementOffset,
   observeElementRect,
   Virtualizer,
   type VirtualItem,
 } from "@tanstack/virtual-core";
 import { createEffect, createSignal, onSettled } from "solid-js";
+
+import { onScrollFrame } from "./scroll-frame";
+
+type Instance = Virtualizer<HTMLElement, Element>;
+
+/** The offset from the scroller's one read a frame rather than a read per scroll event. */
+function observeElementOffset(v: Instance, cb: (offset: number, scrolling: boolean) => void) {
+  const el = v.scrollElement;
+  if (!el) return;
+  let idle = 0;
+  const off = onScrollFrame(el, (top) => {
+    cb(top, true);
+    clearTimeout(idle);
+    idle = window.setTimeout(() => cb(el.scrollTop, false), v.options.isScrollingResetDelay);
+  });
+  return () => {
+    off();
+    clearTimeout(idle);
+  };
+}
 
 /** TanStack Virtual for Solid 2 (@tanstack/solid-virtual targets Solid 1): visible rows and total size as signals. */
 export function createVirtualizer(
@@ -14,7 +33,7 @@ export function createVirtualizer(
 ) {
   const [items, setItems] = createSignal<VirtualItem[]>([], { ownedWrite: true });
   const [total, setTotal] = createSignal(0, { ownedWrite: true });
-  const sync = (v: Virtualizer<HTMLElement, Element>) => {
+  const sync = (v: Instance) => {
     setItems(v.getVirtualItems());
     setTotal(v.getTotalSize());
   };

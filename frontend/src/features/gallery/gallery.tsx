@@ -1,6 +1,7 @@
 import { createMemo, createSignal, lazy, Loading, Match, onSettled, Show, Switch } from "solid-js";
 
 import { useBack } from "../../lib/back";
+import { onScrollFrame } from "../../lib/scroll-frame";
 import { useTimeline } from "../../queries/media";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
@@ -11,7 +12,6 @@ import { FilterChips } from "./filter-chips";
 import { droppedFiles, useImport } from "./import";
 import { useNarrowHistory, useScrollMemory } from "./memory";
 import { Results } from "./results";
-import { onScrollFrame } from "./scroll-frame";
 import { selecting, setSelecting } from "./selection-state";
 import { activeCount, choices, filterOf, transient, type Kind } from "./state";
 import { Toolbar } from "./toolbar";
