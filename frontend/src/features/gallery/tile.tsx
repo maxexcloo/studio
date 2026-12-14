@@ -112,10 +112,7 @@ export function Tile(props: {
           draggable="false"
           onLoad={() => setLoaded(true)}
           onError={failed}
-          class={[
-            "size-full object-cover select-none transition-opacity duration-(--duration-fast)",
-            loaded() ? { "opacity-40": props.item.verdict === "hide" } : "opacity-0",
-          ]}
+          class={`size-full object-cover select-none transition-opacity duration-(--duration-fast) ${loaded() ? (props.item.verdict === "hide" ? "opacity-40" : "") : "opacity-0"}`}
         />
       </Show>
       <Show when={hover()}>
@@ -129,14 +126,12 @@ export function Tile(props: {
         />
       </Show>
       <div
-        class={[
-          "pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/50 to-transparent pt-6 pr-17 pb-0.5 pl-(--tile-inset) pointer-coarse:pr-19 pointer-coarse:pb-0 text-xs leading-4 text-white transition-opacity duration-(--duration-fast)",
+        class={`pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/50 to-transparent pt-6 pr-17 pb-0.5 pl-(--tile-inset) pointer-coarse:pr-19 pointer-coarse:pb-0 text-xs leading-4 text-white transition-opacity duration-(--duration-fast) ${
           // Unpinned, the caption shows only on hover or focus.
-          {
-            "opacity-0 group-focus-visible:opacity-100 [@media(hover:hover)]:group-hover:opacity-100":
-              !props.captions,
-          },
-        ]}
+          props.captions
+            ? ""
+            : "opacity-0 group-focus-visible:opacity-100 [@media(hover:hover)]:group-hover:opacity-100"
+        }`}
       >
         {/* Title and detail share the thumbs' row. */}
         <div class="flex h-9 flex-col justify-center pointer-coarse:h-11">
@@ -153,14 +148,12 @@ export function Tile(props: {
       </Show>
       <time
         datetime={new Date(props.item.createdAt).toISOString()}
-        class={[
-          "absolute top-(--tile-inset) right-(--tile-inset) flex max-w-3/4 items-center gap-1 rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 font-medium text-white tabular-nums transition-opacity duration-(--duration-fast)",
+        class={`absolute top-(--tile-inset) right-(--tile-inset) flex max-w-3/4 items-center gap-1 rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 font-medium text-white tabular-nums transition-opacity duration-(--duration-fast) ${
           // With a mouse, ⋯ takes its place on hover.
-          {
-            "[@media(hover:hover)]:group-focus-within:opacity-0 [@media(hover:hover)]:group-hover:opacity-0":
-              !props.selecting && !props.upscale,
-          },
-        ]}
+          props.selecting || props.upscale
+            ? ""
+            : "[@media(hover:hover)]:group-focus-within:opacity-0 [@media(hover:hover)]:group-hover:opacity-0"
+        }`}
       >
         <span class="truncate">
           {props.item.kind === "video" ? `${duration(props.item.duration)} · ` : ""}
@@ -181,12 +174,11 @@ export function Tile(props: {
       </Show>
       <Show when={props.selecting}>
         <span
-          class={[
-            "absolute top-(--tile-inset) left-(--tile-inset) grid size-6 place-items-center rounded-full border-2",
+          class={`absolute top-(--tile-inset) left-(--tile-inset) grid size-6 place-items-center rounded-full border-2 ${
             props.selected
               ? "tick border-white bg-accent text-accent-foreground"
-              : "border-white/80 bg-veil",
-          ]}
+              : "border-white/80 bg-veil"
+          }`}
         >
           <Show when={props.selected}>
             <Icon of={Check} class="size-3.5" />
