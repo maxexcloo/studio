@@ -11,8 +11,6 @@ export type Profile = {
   family: string;
   caps: QueueCapabilities;
   qualities?: string[];
-  /** A cold model, whose card Radiance reads on first use. */
-  unknown?: boolean;
 };
 
 /** Every model the composer can pick for an output: Radiance's, then the cloud's. */
@@ -31,7 +29,6 @@ export function profiles(
         cloud: false,
         family: m.familyName ?? "Other",
         caps: { ...m.capabilities, kind },
-        unknown: m.capabilities.kind === "unknown",
       })),
     ...cloud
       .filter((m) => m.kind === kind)
@@ -64,7 +61,6 @@ export function modelLabel(p: Profile, all: Profile[]) {
 
 /** "Edit · 4 References · LoRAs": what a model can do, for the picker. */
 export function abilities(p: Profile) {
-  if (p.unknown) return "Capabilities unknown until first use";
   const c = p.caps;
   return [
     c.edit && "Edit",

@@ -41,6 +41,5 @@ export const useCloudFallbacks = () =>
 /** A model's name: Studio's, else one read from its ID. */
 export const modelName = (models: Model[] | undefined, id: string) =>
   models?.find((m) => m.id === id)?.name || readable(id);
-/** Whether a model makes `kind`; Radiance reads a cold model's card on first use, so until then it may make either. */
-export const makes = (m: Model, kind: "image" | "video") =>
-  m.capabilities.kind === kind || m.capabilities.kind === "unknown";
+/** Whether a model's card says it makes `kind`; a card that states nothing yet (never opened) makes neither. */
+export const makes = (m: Model, kind: "image" | "video") => m.capabilities.kind === kind;
