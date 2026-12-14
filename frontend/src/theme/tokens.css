@@ -97,6 +97,8 @@
 :root {
   /* Above HeroUI's modal backdrop (100000), so popovers opened from a dialog show over it; a submenu sits one higher. */
   --layer-popover: 100001;
+  /* Above the content it sits over in its own stacking context: sticky bars and inline popovers. */
+  --layer-raised: 10;
   --radius: 0.625rem;
   --field-radius: var(--radius-md);
   /* Where a screen's content meets its edge. */

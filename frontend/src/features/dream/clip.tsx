@@ -77,7 +77,7 @@ export function Clip(props: { media: StoreMedia }) {
         muted={prefs.muted}
         onMute={(muted) => savePrefs({ muted })}
         play={() => void play()}
-        class="absolute inset-x-3 bottom-3 z-10"
+        class="absolute inset-x-3 bottom-3 z-(--layer-raised)"
       />
     </>
   );

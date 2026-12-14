@@ -98,7 +98,7 @@ export function Scrubber(props: {
       onPointerMove={move}
       onPointerUp={() => setActive()}
       onBlur={() => setActive()}
-      class="group absolute top-16 right-0 bottom-28 z-10 w-6 touch-none outline-none md:w-8"
+      class="group absolute top-16 right-0 bottom-28 z-(--layer-raised) w-6 touch-none outline-none md:w-8"
     >
       <For each={props.days}>
         {(d, i) => (

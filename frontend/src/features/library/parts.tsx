@@ -119,7 +119,7 @@ export function Toolbar(props: {
     <Show
       when={!desktop() && !stacked() && slot()}
       fallback={
-        <div class="sticky top-0 z-10 -mx-(--page-inset) flex min-h-16 flex-wrap items-center gap-2 bg-background px-(--page-inset) py-3 md:bg-overlay max-md:min-h-14 max-md:py-1.5">
+        <div class="sticky top-0 z-(--layer-raised) -mx-(--page-inset) flex min-h-16 flex-wrap items-center gap-2 bg-background px-(--page-inset) py-3 md:bg-overlay max-md:min-h-14 max-md:py-1.5">
           {bar()}
         </div>
       }
