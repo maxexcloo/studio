@@ -31,15 +31,22 @@ const ordered = (services: Service[] = []) =>
 export const running = (services: Service[] = []) =>
   ordered(services).filter((s) => s.state !== "disabled");
 const Dot = (props: { service: Service }) => (
-  <span class={["size-1.5 shrink-0 rounded-full", STATE[props.service.state]?.dot ?? "bg-muted"]} />
+  <span
+    class={[
+      "size-1.5 shrink-0 rounded-full",
+      props.service.paused ? "bg-warning" : (STATE[props.service.state]?.dot ?? "bg-muted"),
+    ]}
+  />
 );
 const stateLabel = (s: Service) => {
   const serving = s.state === "ready" || s.state === "configured";
-  return serving && s.loading
-    ? "Loading Model"
-    : serving && s.running
-      ? "Busy"
-      : (STATE[s.state]?.label ?? s.state);
+  return s.paused
+    ? "Paused"
+    : serving && s.loading
+      ? "Loading Model"
+      : serving && s.running
+        ? "Busy"
+        : (STATE[s.state]?.label ?? s.state);
 };
 /** A service's state as a word and a coloured dot. */
 export const ServiceState = (props: { service: Service }) => (

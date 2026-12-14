@@ -100,6 +100,19 @@ func TestRadianceRunsOneRequestPerModelOwnWorkFirst(t *testing.T) {
 	if !slices.Contains(started, dream.ID) || !slices.Contains(started, other.ID) {
 		t.Fatalf("jobs %v started, want Dream's %d and %d once own work finished", started, dream.ID, other.ID)
 	}
+	// Own work waiting for Dream's run on its model holds Dream's later work on a free model back.
+	waiting := admit("shared", "")
+	later := admit("third", "dream")
+	idle()
+	provider.finish["shared"] <- struct{}{}
+	if got := next(); got.ID != waiting.ID {
+		t.Fatalf("job %d started next, want the waiting own job %d ahead of Dream's %d", got.ID, waiting.ID, later.ID)
+	}
+	idle()
+	provider.finish["shared"] <- struct{}{}
+	if got := next(); got.ID != later.ID {
+		t.Fatalf("job %d started, want Dream's %d once own work finished", got.ID, later.ID)
+	}
 }
 
 // yielding runs images until the test finishes their model's run and follows videos until stopped,

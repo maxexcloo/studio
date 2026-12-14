@@ -20,10 +20,12 @@ type QueueState struct {
 	Done map[int64]int `json:"done"`
 }
 
-// A job waits while its account is paused, its group is paused or an administrator holds the queue.
+// A job waits while its account is paused, its group is paused, an administrator holds the queue
+// or pauses the Radiance service that runs it.
 const heldJob = `(EXISTS (SELECT 1 FROM queue_hold)
 	OR coalesce((SELECT paused FROM queue_controls WHERE account_id=jobs.account_id),0)
-	OR EXISTS (SELECT 1 FROM queue_group_holds h WHERE h.account_id=jobs.account_id AND h.group_id=coalesce(jobs.group_id,jobs.id)))`
+	OR EXISTS (SELECT 1 FROM queue_group_holds h WHERE h.account_id=jobs.account_id AND h.group_id=coalesce(jobs.group_id,jobs.id))
+	OR jobs.provider='radiance' AND EXISTS (SELECT 1 FROM service_holds WHERE kind=jobs.kind))`
 
 func (s *Store) QueueState(ctx context.Context, account int64) (QueueState, error) {
 	var state QueueState
@@ -44,12 +46,23 @@ func (s *Store) QueueState(ctx context.Context, account int64) (QueueState, erro
 }
 
 // JobHeld reports whether a waiting job must stay queued rather than reach its provider.
-func (s *Store) JobHeld(ctx context.Context, account, group int64) (bool, error) {
+func (s *Store) JobHeld(ctx context.Context, job Job) (bool, error) {
 	var held bool
 	err := s.read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM queue_hold)
 		OR coalesce((SELECT paused FROM queue_controls WHERE account_id=?1),0)
-		OR EXISTS (SELECT 1 FROM queue_group_holds WHERE account_id=?1 AND group_id=?2)`, account, group).Scan(&held)
+		OR EXISTS (SELECT 1 FROM queue_group_holds WHERE account_id=?1 AND group_id=?2)
+		OR ?3 AND EXISTS (SELECT 1 FROM service_holds WHERE kind=?4)`,
+		job.AccountID, job.GroupID, job.Provider == "" || job.Provider == ProviderRadiance, job.Kind).Scan(&held)
 	return held, err
+}
+
+// OwnWorkWaits reports whether anyone's own Radiance image or video work waits unheld, which
+// Dream's waits behind.
+func (s *Store) OwnWorkWaits(ctx context.Context) (bool, error) {
+	var waits bool
+	err := s.read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status='queued' AND origin<>'dream'
+		AND provider='radiance' AND kind IN ('image','video') AND NOT `+heldJob+`)`).Scan(&waits)
+	return waits, err
 }
 
 func (s *Store) SetQueuePaused(ctx context.Context, account int64, paused bool) error {
@@ -84,6 +97,29 @@ func (s *Store) SetQueueHold(ctx context.Context, held bool) error {
 		query = `INSERT OR IGNORE INTO queue_hold VALUES (1)`
 	}
 	_, err := s.write.ExecContext(ctx, query)
+	return err
+}
+
+// ServiceHolds lists the job kinds whose Radiance service an administrator paused.
+func (s *Store) ServiceHolds(ctx context.Context) ([]string, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT kind FROM service_holds ORDER BY kind`)
+	if err != nil {
+		return nil, err
+	}
+	return Collect(rows, func(rows *sql.Rows) (string, error) {
+		var kind string
+		err := rows.Scan(&kind)
+		return kind, err
+	})
+}
+
+// SetServiceHold pauses or resumes the Radiance service that runs kind's jobs.
+func (s *Store) SetServiceHold(ctx context.Context, kind string, held bool) error {
+	query := `DELETE FROM service_holds WHERE kind=?`
+	if held {
+		query = `INSERT OR IGNORE INTO service_holds VALUES (?)`
+	}
+	_, err := s.write.ExecContext(ctx, query, kind)
 	return err
 }
 

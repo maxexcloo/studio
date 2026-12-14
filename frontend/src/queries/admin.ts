@@ -182,5 +182,31 @@ export const useHoldQueue = () => {
     ),
   };
 };
+/** Pauses or resumes Studio's dispatch to a Radiance service, or stops the work running there. */
+export const useServiceAction = () =>
+  useMutation(() => ({
+    mutationFn: (p: { service: string; action: "pause" | "resume" | "stop" }): Promise<unknown> => {
+      const params = { service: p.service };
+      switch (p.action) {
+        case "pause":
+          return api.request("POST /api/admin/services/{service}/pause", { params });
+        case "resume":
+          return api.request("POST /api/admin/services/{service}/resume", { params });
+        case "stop":
+          return api.request("POST /api/admin/services/{service}/stop", { params });
+      }
+    },
+    onSettled: () => {
+      for (const queryKey of [keys.services, settingsKeys.jobs])
+        void queryClient.invalidateQueries({ queryKey });
+    },
+  }));
+/** Parks or unloads a Radiance model, or cancels its load; the fleet event refreshes the models. */
+export const useModelAction = () =>
+  useMutation(() => ({
+    mutationFn: (p: { name: string; action: "park" | "unload" }) =>
+      api.request("POST /api/plugins/library/radiance/models/{name}/{action}", { params: p }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: keys.services }),
+  }));
 export const useRestart = () =>
   useMutation(() => ({ mutationFn: () => api.request("POST /api/admin/restart") }));
