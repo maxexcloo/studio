@@ -28,7 +28,7 @@ const RUN_GROUPS: (keyof typeof RUN_SORTS)[][] = [
   ["name", "nameReverse"],
   ["newest", "oldest"],
 ];
-/** The View menu, search, Zoom, Sort, Filters, Select and Import; search expands over the row on phones. */
+/** The View menu and search, Zoom centred, then Sort, Filters, Select and Import; search expands over the row on phones. */
 export function Toolbar(props: {
   kind: Kind;
   count?: number;
@@ -103,19 +103,21 @@ export function Toolbar(props: {
           </>
         }
       >
-        <ViewMenu kind={props.kind} />
-        <div class="hidden md:flex md:w-64">{field(false)}</div>
-        <Button
-          class="md:hidden"
-          disabled={empty()}
-          variant={c().q ? "secondary" : "ghost"}
-          label="Search"
-          onClick={() => setSearching(true)}
-        >
-          <Icon of={Search} />
-        </Button>
-        <div class="ml-auto flex items-center gap-0.5 md:gap-1">
-          <Show when={desktop()}>
+        <div class="flex min-w-0 items-center gap-1 md:flex-1 md:basis-0 md:gap-2">
+          <ViewMenu kind={props.kind} />
+          <div class="hidden min-w-0 md:flex md:w-64">{field(false)}</div>
+          <Button
+            class="md:hidden"
+            disabled={empty()}
+            variant={c().q ? "secondary" : "ghost"}
+            label="Search"
+            onClick={() => setSearching(true)}
+          >
+            <Icon of={Search} />
+          </Button>
+        </div>
+        <Show when={desktop()}>
+          <div class="flex shrink-0 items-center gap-1">
             <Button
               variant="ghost"
               label="Zoom Out"
@@ -142,7 +144,9 @@ export function Toolbar(props: {
             >
               <Icon of={Plus} />
             </Button>
-          </Show>
+          </div>
+        </Show>
+        <div class="ml-auto flex items-center gap-0.5 md:flex-1 md:basis-0 md:justify-end md:gap-1">
           <Show
             when={grouped()}
             fallback={
