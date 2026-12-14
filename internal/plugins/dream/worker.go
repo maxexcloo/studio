@@ -204,6 +204,10 @@ func (s *service) readmit(ctx context.Context, a store.Account, card int64, labe
 	})
 }
 
+// yieldPoll is how often Dream looks again while people's work on Radiance keeps it waiting, as
+// only the account's own jobs wake it.
+const yieldPoll = 30 * time.Second
+
 // snapshot is what one scheduling step reads before it decides.
 type snapshot struct {
 	state      accountState
@@ -216,6 +220,9 @@ type snapshot struct {
 	// ownJob is when the account's own work last changed, and ownBusy whether any waits or runs.
 	ownJob  int64
 	ownBusy bool
+	// othersBusy is whether anyone's own work on Radiance waits or runs, while which Dream uses only
+	// resident models.
+	othersBusy bool
 }
 
 func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
@@ -231,8 +238,9 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		}
 		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='ready' AND source='comparison'),0),coalesce(sum(status='generating'),0),
 		    coalesce((SELECT max(updated_at) FROM jobs WHERE account_id=?1 AND origin!='dream'),0),
-		    EXISTS(SELECT 1 FROM jobs WHERE account_id=?1 AND origin!='dream' AND status IN ('queued','running','cancelling'))
-		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.comparing, &v.generating, &v.ownJob, &v.ownBusy); err != nil {
+		    EXISTS(SELECT 1 FROM jobs WHERE account_id=?1 AND origin!='dream' AND status IN ('queued','running','cancelling')),
+		    EXISTS(SELECT 1 FROM jobs WHERE origin!='dream' AND provider='radiance' AND status IN ('queued','running','cancelling'))
+		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.comparing, &v.generating, &v.ownJob, &v.ownBusy, &v.othersBusy); err != nil {
 			return err
 		}
 		if v.deck, err = s.deck(ctx, tx, account); err != nil {
@@ -413,10 +421,12 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return state.provider(kind)
 	}
 	// A kind takes its configured models that Radiance offers now, or with none configured every
-	// model of the kind Radiance offers, each pool once rather than its members; Studio asks
-	// Radiance once.
+	// model of the kind Radiance offers that a Library model record names, each pool once rather
+	// than its members; Studio asks Radiance once. While anyone's own work on Radiance waits or runs,
+	// only resident models, so Dream loads nothing then.
 	var cards map[string]queue.Capabilities
 	var listed []radiance.Model
+	var named map[string]string
 	selectable := func(kind string) ([]string, error) {
 		selected := slices.Clone(s.models(kind, where(kind)))
 		if where(kind) != store.ProviderRadiance {
@@ -430,12 +440,18 @@ func (s *service) step(ctx context.Context, id int64) error {
 			if cards, err = library.Capabilities(ctx, s.Store, listed); err != nil {
 				return nil, err
 			}
+			if named, err = library.ModelNames(ctx, s.Store); err != nil {
+				return nil, err
+			}
 		}
 		offered := map[string]bool{}
 		for _, model := range listed {
+			if v.othersBusy && model.State != "resident" {
+				continue
+			}
 			if kind == "video" && model.Capabilities.Video || kind == "image" && model.Capabilities.Image {
 				offered[model.ID] = true
-				if len(s.models(kind, store.ProviderRadiance)) == 0 && !model.Member {
+				if len(s.models(kind, store.ProviderRadiance)) == 0 && !model.Member && named[model.ID] != "" {
 					selected = append(selected, model.ID)
 				}
 			}
@@ -447,7 +463,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	// lean is read once a kind has models; a model the person never wants is left out.
 	var lean *leaning
 	var until, rested time.Time
-	var capped, unavailable bool
+	var capped, unavailable, yielding bool
 	for _, candidate := range kinds {
 		if due := time.UnixMilli(v.ownJob).Add(v.rules.idle(candidate)); v.rules.idle(candidate) > 0 && now.Before(due) {
 			if until.IsZero() || due.Before(until) {
@@ -465,6 +481,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "Radiance’s model catalogue is unavailable"))
 		}
 		if len(selected) == 0 {
+			yielding = yielding || v.othersBusy && where(candidate) == store.ProviderRadiance
 			unavailable = true
 			continue
 		}
@@ -503,6 +520,9 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		if capped {
 			return s.limited(ctx, id, state.Version, "Dream has made today’s share")
+		}
+		if yielding {
+			return s.wait(ctx, id, state.Version, now.Add(yieldPoll), "Dream waits while people’s work runs on Radiance")
 		}
 		if unavailable {
 			return errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "No configured Dream model is available to this account"))
@@ -568,6 +588,10 @@ func (s *service) step(ctx context.Context, id int64) error {
 		models = cloudModels
 	}
 	jobs, err := s.makeJobs(ctx, a, pending, models, families, cards, state.work.VideoSeconds, *lean)
+	// A card whose model isn't resident waits while people's work runs rather than failing.
+	if errors.Is(err, errLimits) && v.othersBusy && pending.Provider == store.ProviderRadiance {
+		return s.wait(ctx, id, state.Version, now.Add(yieldPoll), "Dream waits while people’s work runs on Radiance")
+	}
 	if errors.Is(err, errLimits) || errors.Is(err, errSource) {
 		return s.failCard(ctx, id, pending.ID, err.Error())
 	}

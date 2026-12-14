@@ -229,8 +229,58 @@ func TestDreamResumesWhenAConfiguredModelReturns(t *testing.T) {
 		t.Fatalf("Dream should resume once a configured model is offered: %v", err)
 	}
 	s.ImageModels = nil
+	if err := s.step(ctx, a.ID); !errors.Is(err, errRetry) {
+		t.Fatalf("Dream should leave out a model no Library record names: %v", err)
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version)
+			VALUES (0,'models',?,'Image','','{"kind":"image"}',0,1)`, radiancefake.ImageModel)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.step(ctx, a.ID); errors.Is(err, errRetry) {
 		t.Fatalf("Dream should use Radiance's own models when none is configured: %v", err)
+	}
+}
+
+func TestDreamLoadsNothingWhilePeoplesWorkRuns(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	other, err := db.SignIn(ctx, "fixture-other", "Other", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,error,settings)
+			VALUES (?,0,'learning','','{"mixComparisons":0}')`, a.ID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO jobs(account_id,kind,provider,model,request,status,created_at,updated_at)
+			VALUES (?,'image','radiance',?,'{}','queued',1,1)`, other.ID, radiancefake.ImageModel)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	s := service{Store: db, Radiance: radiance.New(upstream.URL, "fixture"), Publish: func(int64, string, any) error { return nil },
+		Queue: queue.New(ctx, db, nil, nil, nil), Enabled: func(string) bool { return false }, ImageLimit: 10,
+		ImageModels: []string{radiancefake.ColdModel}, scheduler: newScheduler()}
+	if err := s.step(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	var status, message string
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SELECT status,error FROM dream_accounts WHERE account_id=?", a.ID).Scan(&status, &message)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if status != waiting || message != "Dream waits while people’s work runs on Radiance" {
+		t.Fatalf("status %q %q; want Dream to wait rather than load a cold model", status, message)
 	}
 }
 
