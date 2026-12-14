@@ -141,7 +141,6 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 }
 
 func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string, projectID, cursor int64, limit int) ([]card, error) {
-	result := []card{}
 	rows, err := tx.QueryContext(ctx, `SELECT c.id,c.format,c.members,c.source,c.question,c.axis,c.subject,c.kind,c.status,c.prompt,c.reason,c.error,c.verdict,c.created_at,c.source_id,c.parent_card,
 		c.provider,c.project_id,c.notes,c.person_score,c.person_note,c.pass_reason,c.inputs,
 		(SELECT json_group_array(json_object('id',j.id,'model',j.model,'label',d.label,'status',j.status,'progress',j.progress,'mediaIds',json((SELECT json_group_array(m.id ORDER BY m.id) FROM media m WHERE m.job_id=j.id))) ORDER BY j.id)
@@ -156,7 +155,7 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 	if err != nil {
 		return nil, err
 	}
-	result, err = store.Collect(rows, func(rows *sql.Rows) (card, error) {
+	result, err := store.Collect(rows, func(rows *sql.Rows) (card, error) {
 		var c card
 		var jobs, choices, inputs []byte
 		if err := rows.Scan(&c.ID, &c.Format, &c.Members, &c.Source, &c.Question, &c.Axis, &c.Subject, &c.Kind, &c.Status, &c.Prompt, &c.Reason, &c.Error, &c.Verdict, &c.CreatedAt, &c.SourceID, &c.ParentCard,

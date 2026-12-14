@@ -94,9 +94,6 @@ type run struct {
 
 func (r *run) hear() { r.heard.Store(time.Now().UnixNano()) }
 
-// errStalled is a run Studio stopped after its deadline passed without a word from Radiance.
-var errStalled = errors.New("Radiance stopped reporting on the run")
-
 // deadlines are how long a run may go without a word from Radiance, waiting in its queue
 // included, before Studio stops it. Radiance restarts a stalled device and refuses a load it
 // can't make in time, so these only catch a run lost outright.

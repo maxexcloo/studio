@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"mime"
 	"net/http"
 	"path"
@@ -59,7 +60,7 @@ func (f *Files) Export(ctx context.Context, w http.ResponseWriter, name string, 
 		return
 	}
 	names := map[string]bool{}
-	_ = pages(func(items []store.Media) error {
+	err = pages(func(items []store.Media) error {
 		for _, item := range items {
 			if err := ctx.Err(); err != nil {
 				return err
@@ -76,6 +77,12 @@ func (f *Files) Export(ctx context.Context, w http.ResponseWriter, name string, 
 		}
 		return nil
 	})
+	if err != nil && ctx.Err() == nil {
+		slog.Error("export media", "name", name, "error", err)
+		if entry, err := archive.Create("incomplete.txt"); err == nil {
+			_, _ = io.WriteString(entry, "Studio could not read the rest of the media, so this archive is missing files.")
+		}
+	}
 }
 
 // entryName is the item's file name, numbered when an earlier entry already took it.
