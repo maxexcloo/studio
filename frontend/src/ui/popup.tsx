@@ -18,6 +18,8 @@ type PopupProps = {
   footer?: JSX.Element | ((close: () => void) => JSX.Element);
   /** Controls on the title's row. */
   actions?: JSX.Element;
+  /** As a phone's sheet, full height from the start, so content arriving doesn't resize it. */
+  tall?: boolean;
 };
 
 /** A chip popup: anchored on desktop, a bottom sheet on phones (studio's ChipPopup). */
@@ -44,6 +46,7 @@ export function Popup(props: PopupProps) {
             title={props.title}
             footer={footer()}
             actions={props.actions}
+            tall={props.tall}
           >
             {props.children(close)}
           </Sheet>

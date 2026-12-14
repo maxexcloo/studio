@@ -8,7 +8,7 @@ import { Icon } from "./icon";
 import { dataTrue } from "./state";
 
 const TOGGLE =
-  "toggle-button toggle-button--default gap-1.5 data-[selected=true]:bg-foreground! data-[selected=true]:text-background!";
+  "toggle-button toggle-button--default max-w-full gap-1.5 data-[selected=true]:bg-foreground! data-[selected=true]:text-background!";
 
 /**
  * A chip: a value, a tag or a record's flag. With `onClick` the chip is the button; with `onRemove`

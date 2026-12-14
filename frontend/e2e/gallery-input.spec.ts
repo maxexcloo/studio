@@ -1,5 +1,14 @@
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { closeViewer, pick, searchFor, searchGallery, tile, viewerReady } from "./helpers";
+import {
+  closeFilters,
+  closeViewer,
+  openFilters,
+  pick,
+  searchFor,
+  searchGallery,
+  tile,
+  viewerReady,
+} from "./helpers";
 
 test("Delete on a selection deletes it after asking @shared", async ({ page, request }) => {
   test.skip(isPhone(page), "Phones have no keyboard");
@@ -76,4 +85,23 @@ test("The gallery scrolls to follow the viewer, so closing lands on the item @sh
   const id = Number(new URL(page.url()).pathname.split("/").at(-1));
   await closeViewer(page);
   await expect(tile(page, id)).toBeInViewport();
+});
+
+test("Filters list the gallery's own values with counts, each time they open", async ({
+  page,
+  request,
+}) => {
+  const dune = unique("Dune");
+  for (const name of ["film-grain", "ink-wash"])
+    await generate(request, { prompt: dune, loras: [{ name, strength: 0.8 }] });
+  await open(page, "/images");
+  const search = await searchFor(page, dune, 2);
+  if (isPhone(page)) await search.press("Enter");
+  for (let opening = 0; opening < 2; opening++) {
+    const filters = await openFilters(page);
+    await expect(
+      filters.getByRole("group", { name: "LoRA", exact: true }).getByRole("button"),
+    ).toHaveText([/^film-grain\s*1$/, /^ink-wash\s*1$/]);
+    await closeFilters(filters);
+  }
 });
