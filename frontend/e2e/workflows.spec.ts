@@ -73,7 +73,8 @@ test("A deleted result is gone for good", async ({ page, request }) => {
     .getByRole("dialog", { name: "Delete Item", exact: true })
     .getByRole("button", { name: "Delete", exact: true })
     .click();
-  // Deleting leaves the viewer on a neighbour, so the gallery is opened afresh.
+  // Deleting leaves the viewer on a neighbour, so the gallery is opened afresh once it has.
+  await expect(page).not.toHaveURL(new RegExp(`/images/${media}$`));
   await open(page, "/images");
   await expect(tile(page, media!)).toBeHidden();
   expect((await request.get(`/api/media/${media}`)).status()).toBe(404);
