@@ -7,7 +7,7 @@ import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 /** ⋯ over a tile for a pointer that hovers; it opens the grid's context menu at the button. */
 export function TileActions() {
   return (
-    <div class="absolute top-(--tile-inset) right-(--tile-inset) hidden opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 starting:opacity-0 [@media(hover:hover)]:flex">
+    <div class="absolute top-(--tile-inset) right-(--tile-inset) hidden opacity-0 transition-opacity duration-(--duration-fast) group-focus-within:opacity-100 group-hover:opacity-100 starting:opacity-0 [@media(hover:hover)]:flex">
       <button
         type="button"
         tabindex="-1"
@@ -45,7 +45,7 @@ export function TileThumbs(props: {
   const liked = () => props.item.verdict === "star",
     disliked = () => props.item.verdict === "hide";
   return (
-    <span class="absolute right-0 bottom-0 flex opacity-100 pointer-coarse:-mr-1 pointer-coarse:-mb-1 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:starting:opacity-0">
+    <span class="absolute right-0 bottom-0 flex opacity-100 pointer-coarse:-mr-1 pointer-coarse:-mb-1 transition-opacity duration-(--duration-fast) group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:starting:opacity-0">
       <button
         type="button"
         tabindex="-1"

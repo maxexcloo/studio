@@ -22,6 +22,10 @@ const ACTION_MARKS: Record<string, typeof Check> = {
 /** The widest, in device pixels, a tile shows the 512 px thumbnail before it is soft. */
 const THUMB_REACH = 640;
 const RETRIES = 3;
+/** A corner mark's circle, matching Like and Dislike's. */
+const MARK = "grid size-6 place-items-center rounded-full bg-scrim";
+/** Tiles narrower than this show only the time, not the day. */
+const DAY_MIN_WIDTH = 240;
 /** With a pointer that hovers, a tile's buttons show on hover or focus, so they mount the first time either happens. */
 const hovers = matchMedia("(hover: hover)").matches;
 /** With a fine pointer a tile drags onto the composer. */
@@ -91,7 +95,7 @@ export function Tile(props: {
       onDragStart={(e) =>
         e.dataTransfer?.setData("application/x-studio-media", String(props.item.id))
       }
-      class="group absolute cursor-pointer overflow-hidden rounded-tile outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      class="group absolute cursor-pointer overflow-hidden rounded-tile outline-none after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-white/10 after:ring-inset focus-visible:ring-2 focus-visible:ring-focus"
       style={{ ...place(props.box), background: warmedPlaceholderOf(props.item) }}
       // Hovering a video tile plays it muted with a mouse; touch never autoplays.
       onPointerEnter={(e) => {
@@ -129,46 +133,53 @@ export function Tile(props: {
       </Show>
       <div
         class={[
-          "pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-1 p-(--tile-inset) pr-18 pointer-coarse:pr-22 text-xs text-white",
-          props.captions
-            ? "bg-linear-to-t from-black/50 to-transparent pt-4"
-            : "[@media(hover:hover)]:group-hover:bg-linear-to-t [@media(hover:hover)]:group-hover:from-black/50 [@media(hover:hover)]:group-hover:to-transparent [@media(hover:hover)]:group-hover:pt-4",
+          "pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-linear-to-t from-black/50 to-transparent p-(--tile-inset) pt-4 pr-18 pointer-coarse:pr-22 text-xs text-white transition-opacity duration-(--duration-fast)",
+          // Unpinned, the caption shows only on hover or focus.
+          {
+            "opacity-0 group-focus-visible:opacity-100 [@media(hover:hover)]:group-hover:opacity-100":
+              !props.captions,
+          },
         ]}
       >
-        <span
-          class={[
-            "truncate font-medium",
-            {
-              "opacity-0 [@media(hover:hover)]:group-hover:opacity-100": !props.captions,
-            },
-          ]}
-        >
+        <span class="truncate font-medium">
           {[props.item.title, props.detail].filter(Boolean).join(" · ")}
         </span>
         <time
           datetime={new Date(props.item.createdAt).toISOString()}
-          class="w-fit max-w-full truncate rounded-sm bg-scrim px-1.5 leading-6 tabular-nums transition-opacity group-focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
+          class="w-fit max-w-full truncate rounded-sm bg-scrim px-1.5 leading-6 tabular-nums opacity-0 transition-opacity duration-(--duration-fast) group-focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:hidden"
         >
           {timeLabel(props.item.createdAt)}
-          {props.byDay ? "" : `, ${dayLabel(props.item.createdAt)}`}
+          {props.byDay || props.box.width < DAY_MIN_WIDTH
+            ? ""
+            : `, ${dayLabel(props.item.createdAt)}`}
         </time>
       </div>
       <Show when={near() && !props.selecting && !props.upscale}>
         <TileThumbs item={props.item} onStar={props.onStar} onHide={props.onHide} />
       </Show>
       <Show when={props.item.kind === "video"}>
-        <span class="absolute top-(--tile-inset) right-(--tile-inset) rounded-sm bg-scrim px-1.5 text-xs leading-6 font-medium text-white tabular-nums transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-100">
+        <span class="absolute top-(--tile-inset) right-(--tile-inset) rounded-sm bg-scrim px-1.5 text-xs leading-6 font-medium text-white tabular-nums transition-opacity duration-(--duration-fast) group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-100">
           {duration(props.item.duration)}
         </span>
       </Show>
-      <div class="absolute top-(--tile-inset) left-(--tile-inset) flex h-6 items-center gap-1 text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.8)] [&_svg]:size-3.5">
+      <div class="absolute top-(--tile-inset) left-(--tile-inset) flex gap-1 text-white [&_svg]:size-3.5">
         <Show when={starred() && !props.selecting}>
-          <Icon of={LIKE} class="pop shrink-0 fill-star text-star [@media(hover:none)]:hidden" />
+          <span class={`${MARK} [@media(hover:none)]:hidden`}>
+            <Icon of={LIKE} class="pop fill-star text-star" />
+          </span>
         </Show>
         <Show when={props.item.verdict === "hide"}>
-          <Icon of={DISLIKE} />
+          <span class={MARK}>
+            <Icon of={DISLIKE} />
+          </span>
         </Show>
-        <Show when={!props.selecting && mark()}>{(m) => <Icon of={m()} />}</Show>
+        <Show when={!props.selecting && mark()}>
+          {(m) => (
+            <span class={MARK}>
+              <Icon of={m()} />
+            </span>
+          )}
+        </Show>
       </div>
       <Show when={hovers && near() && !props.selecting && !props.upscale}>
         <TileActions />
