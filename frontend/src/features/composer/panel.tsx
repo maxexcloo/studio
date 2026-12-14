@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { ArrowUp, Check, Film, Image, Undo2, X } from "lucide";
 import { animate } from "motion/mini";
 import { createMemo, createSignal, flush, onSettled, Show } from "solid-js";
@@ -28,8 +29,11 @@ import { CountChip, LengthChip, SeedChip, SettingsChip } from "./settings-chip";
 import { SizeChip } from "./size-chip";
 import { error, label, sent, useCount, useGenerate } from "./submit";
 
-/** "≈ 25 s · 2 Credits" before spending. */
-function Estimate(props: { job: StudioRequest<"POST /api/estimate"> }) {
+/** "≈ 25 s · 2 Credits" before spending, handed to what shows it. */
+function Estimate(props: {
+  job: StudioRequest<"POST /api/estimate">;
+  children: (text: () => string) => JSX.Element;
+}) {
   const estimate = useEstimate(() => props.job);
   const text = () => {
     const e = estimate.isSuccess ? estimate.data : undefined;
@@ -43,13 +47,13 @@ function Estimate(props: { job: StudioRequest<"POST /api/estimate"> }) {
       .filter(Boolean)
       .join(" · ");
   };
-  return <span class="hidden text-xs text-muted tabular-nums sm:inline">{text()}</span>;
+  return <>{props.children(text)}</>;
 }
 
 /**
  * The expanded composer under the prompt: the chips in Studio's order (Build, Model, References, Mask,
  * LoRAs, Size & Aspect, Count or Length, Seed, Settings, Enhance, Compare, Presets), then the output switch,
- * Clear, Recent, AI tools, the estimate and Generate.
+ * Clear, Recent, AI tools and Generate.
  */
 export default function Panel(props: { flush?: boolean; onSent: () => void }) {
   const me = useMe(),
@@ -87,6 +91,36 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
       SPRING,
     ).finished.then(() => (el.style.transform = ""));
   });
+
+  // Generate names only its verb, as the chips and the output switch already say what it makes;
+  // its tooltip gives the estimate or what blocks it.
+  const send = (estimate: () => string) => (
+    <Button
+      data-send
+      aria-label={sent() ? undefined : label(draft(), gen.current(), false, count())}
+      aria-disabled={gen.reasons().length || gen.pending() ? "true" : undefined}
+      title={desktop() ? gen.reasons()[0] || estimate() || undefined : undefined}
+      onClick={generate}
+      class={[
+        "pointer-events-auto! ml-auto shrink-0",
+        // Narrower on phones, so it stays on the tools row.
+        { "px-3!": !desktop() },
+      ]}
+    >
+      <Show
+        when={sent()}
+        fallback={
+          <>
+            {label(draft(), gen.current(), true, count())}
+            <Icon of={ArrowUp} />
+          </>
+        }
+      >
+        <Icon of={Check} />
+        Sent
+      </Show>
+    </Button>
+  );
 
   return (
     <div ref={el} class={["min-h-0 space-y-2 pt-1", { "px-1": !props.flush }]}>
@@ -198,33 +232,9 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
         <RecentChip />
         <AssistantChip />
         <span class="flex-1" />
-        <Show when={gen.current()}>
-          <Estimate job={gen.job()} />
+        <Show when={gen.current()} fallback={send(() => "")}>
+          <Estimate job={gen.job()}>{send}</Estimate>
         </Show>
-        <Button
-          data-send
-          aria-disabled={gen.reasons().length || gen.pending() ? "true" : undefined}
-          title={desktop() ? gen.reasons()[0] : undefined}
-          onClick={generate}
-          class={[
-            "pointer-events-auto! ml-auto shrink-0",
-            // Narrower on phones, so it stays on the tools row.
-            { "px-3!": !desktop() },
-          ]}
-        >
-          <Show
-            when={sent()}
-            fallback={
-              <>
-                {label(draft(), gen.current(), !desktop(), count())}
-                <Icon of={ArrowUp} />
-              </>
-            }
-          >
-            <Icon of={Check} />
-            Sent
-          </Show>
-        </Button>
       </div>
       <Show
         when={

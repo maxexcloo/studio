@@ -1,5 +1,5 @@
 import { Brush, Eraser, FlipHorizontal2, Hand, Redo2, SquareDashed, Trash2, Undo2 } from "lucide";
-import { createSignal, onSettled, Show } from "solid-js";
+import { createSignal, onSettled, Show, useContext } from "solid-js";
 
 import { fileUrl } from "../../api/media";
 import { Button } from "../../ui/button";
@@ -7,23 +7,29 @@ import { Icon } from "../../ui/icon";
 import { Modal } from "../../ui/modal";
 import { Segmented } from "../../ui/segmented";
 import { Slider } from "../../ui/slider";
+import { CompactChips } from "./chip";
 import { draft, updateDraft } from "./draft";
 
 /** The Mask chip for inpaint models: paint where the model may change the picture. */
 export function MaskChip() {
   const [open, setOpen] = createSignal(false);
+  const compact = useContext(CompactChips);
+  const name = () => (draft().mask ? "Edit Mask" : "Paint Mask");
   return (
     <>
       <button
         type="button"
         onClick={() => setOpen(true)}
+        aria-label={compact() ? name() : undefined}
+        title={compact() ? name() : undefined}
         class={[
           "button button--sm shrink-0 gap-1.5 [&_svg]:size-4",
           draft().mask ? "button--primary" : "button--secondary",
+          { "button--icon-only": compact() },
         ]}
       >
         <Icon of={SquareDashed} />
-        {draft().mask ? "Edit Mask" : "Paint Mask"}
+        <Show when={!compact()}>{name()}</Show>
       </button>
       <Modal
         open={open()}
