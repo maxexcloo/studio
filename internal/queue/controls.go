@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"maps"
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/store"
@@ -17,7 +18,7 @@ var ErrLinkedJob = errors.New("This job belongs to a Dream card or comparison; r
 // dispatch starts a committed job unless a pause, hold or busy model keeps it waiting. When the
 // hold can't be read, the job stays queued: a later resume or release starts it.
 func (q *Queue) dispatch(ctx context.Context, job store.Job) {
-	held, err := q.db.JobHeld(ctx, job.AccountID, job.GroupID)
+	held, err := q.db.JobHeld(ctx, job)
 	if err != nil {
 		slog.Error("read queue hold; the job stays queued", "job", job.ID, "error", err)
 	}
@@ -43,20 +44,18 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 	}
 	q.pruneDeferred(jobs, account)
 	jobs = q.byAffinity(jobs)
-	// Once someone's own work is left waiting, Dream's waits behind it rather than load another model.
-	var ownWaits bool
 	for _, job := range jobs {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if ownWaits && job.Origin == "dream" || paced(job) && busy[job.Model] {
+		if paced(job) && busy[job.Model] {
 			continue
 		}
 		q.creating.Lock()
 		current, err := q.db.JobRequest(ctx, job.AccountID, job.ID)
 		var held bool
 		if err == nil {
-			held, err = q.db.JobHeld(ctx, current.AccountID, current.GroupID)
+			held, err = q.db.JobHeld(ctx, current)
 		}
 		var active *run
 		switch {
@@ -66,7 +65,6 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 			return err
 		case !held && current.Status == "queued" && q.activeRun(job.ID) == nil && q.providers[current.Route()] != nil:
 			active = q.launch(current)
-			ownWaits = ownWaits || active == nil && ownWork(current) && paced(current)
 		}
 		q.creating.Unlock()
 		if active == nil {
@@ -306,4 +304,39 @@ func (q *Queue) cancelEach(ctx context.Context, account int64, list []store.Job,
 		}
 	}
 	return cancelled, nil
+}
+
+// PauseService pauses or resumes Studio's dispatch to the Radiance service that runs kind's jobs;
+// work already sent finishes. Resuming starts the jobs that waited for it, in queue order.
+func (q *Queue) PauseService(ctx context.Context, kind string, paused bool) error {
+	q.creating.Lock()
+	err := q.db.SetServiceHold(ctx, kind, paused)
+	q.creating.Unlock()
+	if err != nil || paused {
+		return err
+	}
+	return q.releaseJobs(ctx, 0, q.db.ReleasableAll)
+}
+
+// StopService stops every job running on the Radiance service that runs kind's jobs, as an
+// administrator's Stop does, and returns those it stopped.
+func (q *Queue) StopService(ctx context.Context, kind string) ([]store.Job, error) {
+	q.mu.Lock()
+	runs := slices.Collect(maps.Values(q.active))
+	q.mu.Unlock()
+	stopped := []store.Job{}
+	for _, active := range runs {
+		active.mu.Lock()
+		job := active.job
+		active.mu.Unlock()
+		if job.Route() != kind || job.Status != "running" {
+			continue
+		}
+		cancelled, err := q.cancelEach(ctx, job.AccountID, []store.Job{job}, false)
+		if err != nil {
+			return stopped, err
+		}
+		stopped = append(stopped, cancelled...)
+	}
+	return stopped, nil
 }

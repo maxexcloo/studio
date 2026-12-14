@@ -115,7 +115,7 @@ func (q *Queue) Resume() error {
 	})
 	for _, job := range jobs {
 		if job.Status == "queued" && q.providers[job.Route()] != nil {
-			held, err := q.db.JobHeld(q.ctx, job.AccountID, job.GroupID)
+			held, err := q.db.JobHeld(q.ctx, job)
 			if err != nil {
 				slog.Error("read queue hold; the job stays queued", "job", job.ID, "error", err)
 			}
@@ -264,7 +264,8 @@ func (q *Queue) Running() []int64 {
 // request is rewritten or another request on its model is in flight: Radiance renders every
 // request it holds for a model together, so a second would make both finish late rather than the
 // first sooner. A job that needs its model loaded waits while another model runs (waitsForLoad),
-// and Dream's waiting work also waits while anyone's own work runs, as every model shares the GPUs.
+// and Dream's waiting work also waits while anyone's own work runs or waits, as every model shares
+// the GPUs.
 func (q *Queue) launch(job store.Job) *run {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -356,7 +357,7 @@ func (q *Queue) startExpanded(job store.Job) {
 	}
 	var held bool
 	if err == nil {
-		held, err = q.db.JobHeld(q.ctx, current.AccountID, current.GroupID)
+		held, err = q.db.JobHeld(q.ctx, current)
 	}
 	if err != nil {
 		if q.ctx.Err() == nil {
@@ -374,8 +375,8 @@ func ownWork(job store.Job) bool {
 	return job.Origin != "dream" && (job.Provider == "" || job.Provider == store.ProviderRadiance)
 }
 
-// ownWorkRuns reports whether anyone's own work on Radiance is in flight or waits for another
-// model to finish before its own loads; q.mu is held.
+// ownWorkRuns reports whether anyone's own work on Radiance is in flight or waits unheld for its
+// turn; q.mu is held. When the queue can't be read, Dream's work waits for a later release.
 func (q *Queue) ownWorkRuns() bool {
 	for _, other := range q.active {
 		if other.own {
@@ -387,7 +388,11 @@ func (q *Queue) ownWorkRuns() bool {
 			return true
 		}
 	}
-	return false
+	waits, err := q.db.OwnWorkWaits(q.ctx)
+	if err != nil && q.ctx.Err() == nil {
+		slog.Error("read waiting work; Dream's waits", "error", err)
+	}
+	return waits || err != nil
 }
 
 // yieldDream stops Dream's running videos, which can take many minutes, and its requests Radiance
