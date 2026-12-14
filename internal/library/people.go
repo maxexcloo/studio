@@ -131,7 +131,7 @@ func (l library) describePerson(ctx context.Context, a store.Account, id int64) 
 	if err != nil {
 		return "", err
 	}
-	if item.DeletedAt != nil || item.Kind != "image" {
+	if item.Kind != "image" {
 		return "", plugin.ToolError{Message: "Choose an available image"}
 	}
 	image, err := l.Media.ThumbnailURL(item, 1<<20)

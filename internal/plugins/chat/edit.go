@@ -40,7 +40,7 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	if err != nil {
 		return editResult{}, err
 	}
-	if item.DeletedAt != nil || item.Kind != "image" {
+	if item.Kind != "image" {
 		return editResult{}, plugin.ToolError{Message: "Choose an available image"}
 	}
 	if input.GenerationModel == "" && input.Mode == "edit" {

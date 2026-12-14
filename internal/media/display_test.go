@@ -82,14 +82,11 @@ func TestDisplayCopy(t *testing.T) {
 		t.Fatalf("display copy made %d times, want once", made)
 	}
 
-	if err := files.Trash(ctx, a.ID, item.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := files.Purge(ctx, a.ID, item.ID, time.Now().Add(time.Hour).UnixMilli()); err != nil {
+	if err := files.Delete(ctx, a.ID, item.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(files.derivedPath(item.Path, displaySuffix)); !os.IsNotExist(err) {
-		t.Fatalf("purge kept the display copy: %v", err)
+		t.Fatalf("delete kept the display copy: %v", err)
 	}
 }
 

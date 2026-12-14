@@ -178,7 +178,7 @@ func (q *Queue) reference(ctx context.Context, account int64, ref store.Referenc
 	if clipRole(ref.Role) {
 		want = "video"
 	}
-	return item, err == nil && item.Kind == want && item.DeletedAt == nil
+	return item, err == nil && item.Kind == want
 }
 
 func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, error) {

@@ -20,16 +20,16 @@ test("Like and Dislike show their state at once @shared", async ({ page, request
   await expect(action(page, "Like")).toBeVisible();
 });
 
-test("Move to Trash leaves the trashed item and Undo restores it @shared", async ({
+test("Delete asks first, then deletes the item and leaves it @shared", async ({
   page,
   request,
 }) => {
   const media = await view(page, request);
   await page.keyboard.press("Delete");
-  await expect(page.getByText("Moved to Trash")).toBeVisible();
+  await page
+    .getByRole("dialog", { name: "Delete Item", exact: true })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
   await expect(page).not.toHaveURL(new RegExp(`/images/${media}$`));
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await expect
-    .poll(async () => (await (await request.get(`/api/media/${media}`)).json()).deletedAt)
-    .toBeUndefined();
+  await expect.poll(async () => (await request.get(`/api/media/${media}`)).status()).toBe(404);
 });

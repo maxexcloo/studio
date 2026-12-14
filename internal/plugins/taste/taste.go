@@ -49,7 +49,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}
 	return plugin.Contribution{
 		Observe: map[string]func(int64, any){
-			"media.created": wake, "media.deleted": wake, "media.updated": wake, "media.restored": wake,
+			"media.created": wake, "media.deleted": wake, "media.updated": wake,
 			"media.verdict": wake, "taste.changed": wake, "dream.card": s.dreamChanged,
 		},
 		Tools: map[string]plugin.Tool{

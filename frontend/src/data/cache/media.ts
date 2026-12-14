@@ -49,10 +49,8 @@ export function matches(filter: MediaFilter, item: StoreMedia): boolean | undefi
   const video = filter["has-video"] ? truthy(filter["has-video"]) : null;
   const checks = [
     !item.hidden,
-    // Uploads list only when asked for, or in a set, a collection or Trash (the server's rule).
-    Boolean(filter.origin || filter.set || filter.collection || truthy(filter.trash ?? "")) ||
-      !UPLOADS.includes(item.origin),
-    (item.deletedAt !== undefined) === truthy(filter.trash ?? ""),
+    // Uploads list only when asked for, or in a set or a collection (the server's rule).
+    Boolean(filter.origin || filter.set || filter.collection) || !UPLOADS.includes(item.origin),
     !filter.kind || item.kind === filter.kind,
     // Hidden items list only under the Hidden filter.
     filter.verdict ? item.verdict === filter.verdict : item.verdict !== "hide",
@@ -124,8 +122,7 @@ export function upsertMedia(client: QueryClient, item: StoreMedia) {
       part === "derived"
         ? derivedFrom(item, id)
         : item.parentId !== undefined && family.some((version) => version.id === item.parentId);
-    const listed = item.deletedAt === undefined && !item.hidden;
-    if (member && listed)
+    if (member && !item.hidden)
       patch(client, query.queryKey, (data: StoreMedia[]) =>
         data.map((v) => (v.id === item.id ? item : v)),
       );
@@ -142,7 +139,7 @@ export function upsertOwnMedia(client: QueryClient, item: StoreMedia) {
   else client.setQueryData(keys.item(item.id), item);
 }
 
-/** Removes a purged item everywhere. */
+/** Removes a deleted item everywhere. */
 export function purgeMedia(client: QueryClient, id: number) {
   client.removeQueries({ queryKey: keys.item(id) });
   for (const query of lists(client)) {

@@ -44,7 +44,7 @@ func (s *service) Inspect(ctx context.Context, a store.Account, model string, id
 	if err != nil {
 		return inspection{}, err
 	}
-	if item.Kind != "image" || item.DeletedAt != nil || item.Hidden {
+	if item.Kind != "image" || item.Hidden {
 		return inspection{}, sql.ErrNoRows
 	}
 	if _, err := s.model(ctx, a, model); err != nil {

@@ -120,7 +120,7 @@ type Recent struct {
 }
 
 // OwnerStats lists every account, and every removed one that still holds media, with its visible
-// gallery, the bytes of the files it holds (trash included, each file once) and its recent usage.
+// gallery, the bytes of the files it holds (each file once) and its recent usage.
 func (s *Store) OwnerStats(ctx context.Context, actor int64) ([]OwnerStats, error) {
 	out := []OwnerStats{}
 	err := s.Read(ctx, func(tx *sql.Tx) error {

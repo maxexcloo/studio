@@ -135,7 +135,7 @@ func (p *Upscale) check(ctx context.Context, a store.Account, job store.Job, par
 		return FieldError{"parentId", fmt.Errorf("%w: choose the image to upscale", ErrInvalidJob)}
 	}
 	source, err := p.db.Media(ctx, a.ID, *job.ParentID)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && (source.DeletedAt != nil || source.Hidden) {
+	if errors.Is(err, sql.ErrNoRows) || err == nil && source.Hidden {
 		return FieldError{"parentId", fmt.Errorf("%w: choose an image in your gallery to upscale", ErrInvalidJob)}
 	}
 	if err != nil {

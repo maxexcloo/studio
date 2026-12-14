@@ -1,7 +1,7 @@
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
 import { closeViewer, pick, searchFor, searchGallery, tile, viewerReady } from "./helpers";
 
-test("Delete on a selection moves it to Trash @shared", async ({ page, request }) => {
+test("Delete on a selection deletes it after asking @shared", async ({ page, request }) => {
   test.skip(isPhone(page), "Phones have no keyboard");
   const [media] = (await generate(request, { prompt: unique("A deleted dune") })).results;
   await open(page, "/images");
@@ -9,8 +9,8 @@ test("Delete on a selection moves it to Trash @shared", async ({ page, request }
   await tile(page, media!).click();
   await page.keyboard.press("Delete");
   await page
-    .getByRole("dialog", { name: "Move to Trash", exact: true })
-    .getByRole("button", { name: "Move to Trash", exact: true })
+    .getByRole("dialog", { name: "Delete Item", exact: true })
+    .getByRole("button", { name: "Delete", exact: true })
     .click();
   await expect(tile(page, media!)).toBeHidden();
 });

@@ -31,7 +31,6 @@ type Media struct {
 	SourceMetadata json.RawMessage `json:"sourceMetadata,omitempty"`
 	ParentID       *int64          `json:"parentId,omitempty"`
 	SetID          *int64          `json:"setId,omitempty"`
-	DeletedAt      *int64          `json:"deletedAt,omitempty"`
 	Title          string          `json:"title"`
 	Notes          string          `json:"notes"`
 	Verdict        string          `json:"verdict"`
@@ -91,7 +90,7 @@ func (s *Store) MediaTiming(ctx context.Context, account, id int64) (*Timing, er
 
 // mediaColumns names each column by table, as json_each joins share some names.
 const mediaColumns = `media.id, media.account_id, media.kind, media.path, media.width, media.height, media.duration, media.mime,
-	media.prompt, media.model, media.settings, media.source_metadata, media.fallback, media.parent_id, media.set_id, media.created_at, media.deleted_at, media.title, media.notes,
+	media.prompt, media.model, media.settings, media.source_metadata, media.fallback, media.parent_id, media.set_id, media.created_at, media.title, media.notes,
 	media.verdict, media.hidden, media.viewed_at, media.review, media.issue, media.origin,
 	media.caption, media.tags, media.origin_ref, media.origin_detail, media.action, media.upscale_id, media.thumbhash,
 	coalesce((SELECT title FROM sets WHERE id = media.set_id), ''),
@@ -111,7 +110,7 @@ func scanMedia(row scanner) (Media, error) {
 	var m Media
 	var settings, metadata, tags string
 	err := row.Scan(&m.ID, &m.AccountID, &m.Kind, &m.Path, &m.Width, &m.Height, &m.Duration,
-		&m.MIME, &m.Prompt, &m.Model, &settings, &metadata, &m.Fallback, &m.ParentID, &m.SetID, &m.CreatedAt, &m.DeletedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden, &m.ViewedAt, &m.Review, &m.Issue,
+		&m.MIME, &m.Prompt, &m.Model, &settings, &metadata, &m.Fallback, &m.ParentID, &m.SetID, &m.CreatedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden, &m.ViewedAt, &m.Review, &m.Issue,
 		&m.Origin, &m.Caption, &tags, &m.OriginRef, &m.OriginDetail, &m.Action, &m.UpscaleID, &m.Thumbhash, &m.SetTitle, &m.ComparisonID)
 	if err != nil {
 		return m, err
@@ -187,7 +186,7 @@ func ValidSelection(ids []int64) bool {
 	return true
 }
 
-// VisibleMedia reads the account's selected media and fails with sql.ErrNoRows if any is missing, trashed or hidden.
+// VisibleMedia reads the account's selected media and fails with sql.ErrNoRows if any is missing or hidden.
 func (s *Store) VisibleMedia(ctx context.Context, account int64, ids []int64) ([]Media, error) {
 	rows, err := s.read.QueryContext(ctx, "SELECT "+mediaColumns+" FROM media JOIN json_each(?) ids ON ids.value = media.id WHERE media.account_id = ? AND media.deleted_at IS NULL AND media.hidden = 0",
 		jsonIDs(ids), account)
@@ -236,36 +235,36 @@ func jsonIDs(ids []int64) string {
 	return string(b)
 }
 
-func (s *Store) TrashMedia(ctx context.Context, account, id int64) (Media, error) {
-	return scanMedia(s.write.QueryRowContext(ctx, "UPDATE media SET deleted_at = ? WHERE account_id = ? AND id = ? AND deleted_at IS NULL RETURNING "+mediaColumns,
-		time.Now().UnixMilli(), account, id))
+// DeleteMedia deletes an item and the upscaled copy it holds, queueing their files for removal.
+func (s *Store) DeleteMedia(ctx context.Context, account, id int64) ([]string, error) {
+	var paths []string
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		var err error
+		paths, err = deleteMedia(ctx, tx, `account_id = ? AND (id = ? OR id = (SELECT upscale_id FROM media WHERE account_id = ? AND id = ?))`, account, id, account, id)
+		if err == nil && len(paths) == 0 {
+			err = sql.ErrNoRows
+		}
+		return err
+	})
+	return paths, err
 }
 
-func (s *Store) RestoreMedia(ctx context.Context, account, id, oldest int64) (Media, error) {
-	return scanMedia(s.write.QueryRowContext(ctx, "UPDATE media SET deleted_at = NULL WHERE account_id = ? AND id = ? AND deleted_at > ? RETURNING "+mediaColumns,
-		account, id, oldest))
-}
-
-func (s *Store) ExpiredMedia(ctx context.Context, cutoff int64) ([]Media, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE deleted_at <= ? ORDER BY deleted_at LIMIT 100", cutoff)
+// deleteMedia deletes the media the condition picks and queues their files for removal.
+func deleteMedia(ctx context.Context, tx *sql.Tx, where string, args ...any) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, "DELETE FROM media WHERE "+where+" RETURNING path", args...)
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (Media, error) { return scanMedia(rows) })
-}
-
-func (s *Store) PurgeMedia(ctx context.Context, account, id, cutoff int64) (string, error) {
-	var path string
-	err := s.Write(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, "DELETE FROM media WHERE account_id = ? AND id = ? AND deleted_at <= ? RETURNING path",
-			account, id, cutoff).Scan(&path)
-		if err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, "INSERT OR IGNORE INTO media_garbage VALUES (?)", path)
-		return err
+	paths, err := Collect(rows, func(rows *sql.Rows) (string, error) {
+		var path string
+		return path, rows.Scan(&path)
 	})
-	return path, err
+	for _, path := range paths {
+		if err == nil {
+			_, err = tx.ExecContext(ctx, "INSERT OR IGNORE INTO media_garbage VALUES (?)", path)
+		}
+	}
+	return paths, err
 }
 
 func (s *Store) MediaPathInUse(ctx context.Context, path string) (bool, error) {
@@ -274,7 +273,7 @@ func (s *Store) MediaPathInUse(ctx context.Context, path string) (bool, error) {
 	return exists, err
 }
 
-// MediaBefore lists stored media with IDs below before, newest first, trashed media aside.
+// MediaBefore lists stored media with IDs below before, newest first.
 func (s *Store) MediaBefore(ctx context.Context, before int64, limit int) ([]Media, error) {
 	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE id < ? AND deleted_at IS NULL ORDER BY id DESC LIMIT ?", before, limit)
 }

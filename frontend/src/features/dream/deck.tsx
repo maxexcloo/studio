@@ -22,7 +22,7 @@ export type DeckCard = {
   kind: string;
   prompt: string;
   caption: string;
-  /** The card's one result, or none once it was trashed. */
+  /** The card's one result, or none once it was deleted. */
   media?: StoreMedia;
   /** The item this one was made from, for the Original toggle. */
   parent?: StoreMedia;

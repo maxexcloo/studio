@@ -69,18 +69,6 @@ test("a titled set renames its items and refreshes the sets", () => {
   expect(client.getQueryState(keys.sets)?.isInvalidated).toBe(true);
 });
 
-test("trash and restore move an item between the gallery and Trash", () => {
-  const trash: MediaFilter = { trash: "true" };
-  const client = seed([{}], pages([[media(9), media(5)]]));
-  client.setQueryData(keys.media(trash), pages([[]]));
-  send(client, { payload: media(5, { deletedAt: 1 }), type: "media.deleted" });
-  expect(ids(client, keys.media({}))).toEqual([[9]]);
-  expect(ids(client, keys.media(trash))).toEqual([[5]]);
-  send(client, { payload: media(5), type: "media.restored" });
-  expect(ids(client, keys.media({}))).toEqual([[9, 5]]);
-  expect(ids(client, keys.media(trash))).toEqual([[]]);
-});
-
 test("filters only the server can evaluate are refetched, not guessed", () => {
   vi.useFakeTimers();
   const search: MediaFilter = { q: "gum tree" };
@@ -114,14 +102,14 @@ test("facet filters and unordered sorts refetch rather than insert", () => {
   }
 });
 
-test("a purge removes the item everywhere and refreshes sets only when it had one", () => {
+test("a delete removes the item everywhere and refreshes sets only when it had one", () => {
   const client = seed([{}], pages([[media(9), media(5, { setId: 3 })]]));
   client.setQueryData(keys.item(5), media(5, { setId: 3 }));
   client.setQueryData(keys.versions(9), [media(9), media(5)]);
   client.setQueryData(keys.sets, pages([[]]));
-  send(client, { payload: { id: 9 }, type: "media.purged" });
+  send(client, { payload: { id: 9 }, type: "media.deleted" });
   expect(client.getQueryState(keys.sets)?.isInvalidated).toBe(false);
-  send(client, { payload: { id: 5 }, type: "media.purged" });
+  send(client, { payload: { id: 5 }, type: "media.deleted" });
   expect(ids(client, keys.media({}))).toEqual([[]]);
   expect(client.getQueryData(keys.item(5))).toBeUndefined();
   expect(client.getQueryState(keys.sets)?.isInvalidated).toBe(true);

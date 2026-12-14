@@ -229,13 +229,10 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	if list := readJSON[pages[json.RawMessage]](t, request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 1 {
 		t.Fatal("undo left gallery items visible")
 	}
-	// The withdrawn variations' finished results go to Trash rather than staying hidden for good.
+	// The withdrawn variations' finished results are deleted rather than staying hidden for good.
 	for _, job := range variation.Jobs {
 		for _, m := range job.Media {
-			id := m.ID
-			if item := readJSON[struct{ DeletedAt *int64 }](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", id), "", nil, 200)); item.DeletedAt == nil {
-				t.Fatalf("a withdrawn variation's result stayed out of Trash: %+v", item)
-			}
+			request(t, f, "GET", fmt.Sprintf("/api/media/%d", m.ID), "", nil, 404).Body.Close()
 		}
 	}
 	request(t, f, "PUT", verdict, fmt.Sprintf(`{"action":"winner","winnerId":%d}`, mediaID), nil, 204).Body.Close()
@@ -410,9 +407,9 @@ func TestDreamContinuesKeptClipsToTargetLength(t *testing.T) {
 	}
 }
 
-// A card whose result was trashed since it was drawn still takes its verdict on what remains, even
-// from a client that still shows the trashed take.
-func TestDreamJudgesACardMissingATrashedResult(t *testing.T) {
+// A card whose result was deleted since it was drawn still takes its verdict on what remains, even
+// from a client that still shows the deleted take.
+func TestDreamJudgesACardMissingADeletedResult(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)

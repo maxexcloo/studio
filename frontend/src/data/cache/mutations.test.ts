@@ -5,7 +5,7 @@ import { StudioError } from "../../api/client.ts";
 import type { StoreJob, StoreMedia } from "../../api/types.gen.ts";
 import { ids, job, media, pages } from "../fixtures.ts";
 import type { Pages } from "./lists.ts";
-import { cancelMutation, submitMutation, trashMutation, verdictMutation } from "./mutations.ts";
+import { cancelMutation, submitMutation, verdictMutation } from "./mutations.ts";
 import { keys } from "./queries.ts";
 
 /** Holds every request open until the test answers it. */
@@ -59,12 +59,15 @@ test("rollback leaves items that events changed meanwhile alone", async () => {
   const server = pending();
   const client = new QueryClient();
   client.setQueryData(keys.media({}), pages([[media(9), media(5)]]));
-  const trash = new MutationObserver(client, trashMutation(client)).mutate(5);
+  const hide = new MutationObserver(client, verdictMutation(client)).mutate({
+    id: 5,
+    verdict: "hide",
+  });
   await settle();
   expect(ids(client, keys.media({}))).toEqual([[9]]);
   client.setQueryData(keys.media({}), pages([[media(9, { title: "From an event" })]]));
   server.answer(404, { error: "Item not found" });
-  await expect(trash).rejects.toThrow("Item not found");
+  await expect(hide).rejects.toThrow("Item not found");
   const items = client.getQueryData<Pages<StoreMedia>>(keys.media({}))?.pages[0]?.items;
   expect(items?.map((item) => [item.id, item.title])).toEqual([
     [9, "From an event"],

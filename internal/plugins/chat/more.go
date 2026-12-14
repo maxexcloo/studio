@@ -43,7 +43,7 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 	if err != nil {
 		return nil, err
 	}
-	if item.DeletedAt != nil || strings.TrimSpace(item.Prompt) == "" || item.Model == "" {
+	if strings.TrimSpace(item.Prompt) == "" || item.Model == "" {
 		return nil, fmt.Errorf("%w: this item has no prompt to vary", errInput)
 	}
 	if _, err := s.model(ctx, a, input.Model); err != nil {

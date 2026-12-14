@@ -330,7 +330,7 @@ func (s *service) userMessage(ctx context.Context, account int64, content string
 	}
 	for i, id := range images {
 		item, err := s.Store.Media(ctx, account, id)
-		if errors.Is(err, sql.ErrNoRows) || err == nil && (item.DeletedAt != nil || item.Kind != "image" || slices.Contains(images[:i], id)) {
+		if errors.Is(err, sql.ErrNoRows) || err == nil && (item.Kind != "image" || slices.Contains(images[:i], id)) {
 			return Message{}, errImages
 		}
 		if err != nil {

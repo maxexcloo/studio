@@ -9,13 +9,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func TestReapExpiredTrash(t *testing.T) {
+func TestDeleteRemovesItemAndFile(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
 	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
@@ -49,7 +48,7 @@ func TestReapExpiredTrash(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer batch.Close()
-	for _, value := range []string{"expired fixture", "recent fixture"} {
+	for _, value := range []string{"deleted fixture", "kept fixture"} {
 		if err := batch.Add(ctx, Input{
 			Record: store.Media{Kind: "image", MIME: "image/png"},
 			Body:   io.NopCloser(strings.NewReader(value)),
@@ -61,42 +60,31 @@ func TestReapExpiredTrash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expired, err := db.Media(ctx, a.ID, j.Results[0].ID)
+	deleted, err := db.Media(ctx, a.ID, j.Results[0].ID)
 	if err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range j.ResultIDs {
-		if err := files.Trash(ctx, a.ID, id); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "UPDATE media SET deleted_at = ? WHERE id = ?", time.Now().Add(-retention-time.Hour).UnixMilli(), expired.ID)
-		return err
-	}); err != nil {
 		t.Fatal(err)
 	}
 	_, _, stream, _, unsubscribe := hub.Subscribe(a.ID, "fixture", "")
 	defer unsubscribe()
-	if err := files.reapExpired(ctx); err != nil {
+	if err := files.Delete(ctx, a.ID, deleted.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Media(ctx, a.ID, expired.ID); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("expired item was not purged: %v", err)
+	if _, err := db.Media(ctx, a.ID, deleted.ID); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("deleted item was kept: %v", err)
 	}
-	if f, err := files.Open(expired, false); !errors.Is(err, os.ErrNotExist) {
+	if f, err := files.Open(deleted, false); !errors.Is(err, os.ErrNotExist) {
 		f.Close()
-		t.Fatalf("expired blob was not removed: %v", err)
+		t.Fatalf("deleted blob was kept: %v", err)
 	}
 	if _, err := db.Media(ctx, a.ID, j.Results[1].ID); err != nil {
-		t.Fatal("recent Trash was removed")
+		t.Fatal("the other item was removed")
 	}
 	select {
 	case ev := <-stream:
-		if ev.Type != "media.purged" {
+		if ev.Type != "media.deleted" {
 			t.Fatal(ev.Type)
 		}
 	default:
-		t.Fatal("missing automatic purge event")
+		t.Fatal("missing delete event")
 	}
 }

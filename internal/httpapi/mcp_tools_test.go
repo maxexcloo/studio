@@ -324,7 +324,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		}
 		hints[tool.Name] = fmt.Sprint(tool.Annotations.ReadOnlyHint, tool.Annotations.DestructiveHint != nil && *tool.Annotations.DestructiveHint)
 	}
-	for name, want := range map[string]string{"search": "true false", "result": "true false", "gallery": "false false", "trash": "false true", "reset_taste": "false true"} {
+	for name, want := range map[string]string{"search": "true false", "result": "true false", "delete_media": "false true", "gallery": "false false", "reset_taste": "false true"} {
 		if hints[name] != want {
 			t.Fatalf("%s hints are %q, want %q", name, hints[name], want)
 		}

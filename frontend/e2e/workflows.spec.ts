@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { action, chooseView, pick, selectionBar, tile, viewerReady } from "./helpers";
+import { action, pick, selectionBar, tile, viewerReady } from "./helpers";
 import { createChat, log, openChat, say } from "./helpers-chat";
 
 /** Escape closes the details panel first when it is shown, then the viewer. */
@@ -62,26 +62,21 @@ test("The header's tabs switch between Images and Videos", async ({ page }) => {
   await expect(page).toHaveURL(/\/images$/);
 });
 
-test("A deleted result moves to Trash and comes back from it", async ({ page, request }) => {
+test("A deleted result is gone for good", async ({ page, request }) => {
   const [media] = (await generate(request, { prompt: unique("A tin lantern") })).results;
   await open(page, "/images");
   await tile(page, media!).click();
   await viewerReady(page);
   await action(page, "More").click();
-  await pick(page, "Move to Trash");
-  await expect(page.getByText("Moved to Trash", { exact: true })).toBeVisible();
+  await pick(page, "Delete");
+  await page
+    .getByRole("dialog", { name: "Delete Item", exact: true })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
   // Deleting leaves the viewer on a neighbour, so the gallery is opened afresh.
   await open(page, "/images");
   await expect(tile(page, media!)).toBeHidden();
-
-  await chooseView(page, "Trash");
-  await tile(page, media!).click();
-  await viewerReady(page);
-  await action(page, "More").click();
-  await pick(page, "Restore");
-  await open(page, "/images");
-  await chooseView(page, "All Images");
-  await expect(tile(page, media!)).toBeVisible();
+  expect((await request.get(`/api/media/${media}`)).status()).toBe(404);
 });
 
 test("The account menu opens Settings", async ({ page }) => {

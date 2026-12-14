@@ -39,7 +39,6 @@ type GalleryFilter struct {
 	MaxDuration *float64 `json:"maxDuration,omitempty"`
 	Set         int64    `json:"set,omitempty"`
 	Video       *bool    `json:"hasVideo,omitempty"`
-	Trash       bool     `json:"trash,omitempty"`
 	Search      string   `json:"q,omitempty"`
 	Sort        string   `json:"sort,omitempty"`
 	// Seed orders the shuffle sort.
@@ -208,8 +207,8 @@ func (s *Store) shuffleOrder(ctx context.Context, account int64, filter GalleryF
 }
 
 func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
-	where := []string{"media.account_id = ?", "(deleted_at IS NOT NULL) = ?"}
-	args := []any{account, filter.Trash}
+	where := []string{"media.account_id = ?", "(deleted_at IS NOT NULL) = 0"}
+	args := []any{account}
 	if !filter.Chosen {
 		where = append(where, "hidden = 0")
 	}
@@ -235,8 +234,8 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	switch {
 	case len(filter.Origins) > 0:
 		where = append(where, "origin IN ("+list(filter.Origins)+")")
-	// Uploads list only when asked for, or chosen, or in a set, a collection or Trash.
-	case !filter.Chosen && filter.Set == 0 && filter.Collection == "" && !filter.Trash:
+	// Uploads list only when asked for, or chosen, or in a set or a collection.
+	case !filter.Chosen && filter.Set == 0 && filter.Collection == "":
 		where = append(where, "origin NOT IN ("+list(uploadOrigins)+")")
 	}
 	if filter.OriginRef != "" {
@@ -443,16 +442,12 @@ func ValidSetSort(sort string) bool {
 // and covers are the whole set's visible items, which the sets table keeps.
 func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, offset, limit int) ([]GallerySet, error) {
 	where, args := galleryWhere(account, filter)
-	listed := "sets.members > 0 AND "
-	if filter.Trash {
-		listed = ""
-	}
 	// Without statistics, SQLite may search each set's items by the filter's indexes instead of by set.
 	rows, err := s.read.QueryContext(ctx, `SELECT sets.id, sets.title, sets.origin_ref, coalesce(nullif(sets.title, ''), nullif(f.title, ''), f.prompt, '') AS name,
 		sets.members, EXISTS (SELECT 1 FROM media AS v WHERE v.set_id = sets.id AND v.kind = 'video' AND v.hidden = 0 AND v.deleted_at IS NULL),
 		sets.latest, coalesce(sets.cover_id, 0), coalesce(f.origin, sets.origin), coalesce(f.origin_ref, ''), coalesce(f.origin_detail, ''), coalesce(f.model, '')
 		FROM sets LEFT JOIN media AS f ON f.id = sets.first_id
-		WHERE sets.account_id = ? AND `+listed+`EXISTS (SELECT 1 FROM media INDEXED BY media_set WHERE media.set_id = sets.id AND `+strings.Join(where, " AND ")+`)
+		WHERE sets.account_id = ? AND sets.members > 0 AND EXISTS (SELECT 1 FROM media INDEXED BY media_set WHERE media.set_id = sets.id AND `+strings.Join(where, " AND ")+`)
 		ORDER BY `+setOrders[filter.Sort]+`, sets.id LIMIT ? OFFSET ?`, append(append([]any{account}, args...), limit, offset)...)
 	if err != nil {
 		return nil, err

@@ -153,7 +153,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		if err != nil {
 			return result, err
 		}
-		if item.DeletedAt != nil || item.Kind != "image" && item.Kind != "video" {
+		if item.Kind != "image" && item.Kind != "video" {
 			return result, errInput
 		}
 		items = append(items, item)

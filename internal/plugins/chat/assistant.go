@@ -480,7 +480,7 @@ func (s *service) nextStepsItem(ctx context.Context, a store.Account, input assi
 	if err != nil {
 		return store.Media{}, savedKey{}, err
 	}
-	if item.DeletedAt != nil || item.Hidden || item.Kind != "image" && item.Kind != "video" {
+	if item.Hidden || item.Kind != "image" && item.Kind != "video" {
 		return store.Media{}, savedKey{}, sql.ErrNoRows
 	}
 	if item.Kind == "video" && input.Mode != "" {

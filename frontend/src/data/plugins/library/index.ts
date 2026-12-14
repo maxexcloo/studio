@@ -34,7 +34,6 @@ export default {
     "library.lora.rated": refresh,
     "library.proposal.changed": refresh,
     "media.deleted": used,
-    "media.restored": used,
   },
   id: "library",
 } satisfies StudioPlugin;

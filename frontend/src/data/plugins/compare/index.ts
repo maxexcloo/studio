@@ -37,9 +37,6 @@ export default {
     "job.done": settled,
     "job.failed": settled,
     "media.deleted": media,
-    "media.purged": media,
-    // A comparison leaves out its deleted media, so nothing says which one a restore returns to.
-    "media.restored": (_item, client) => void client.invalidateQueries({ queryKey: all }),
   },
   id: "compare",
 } satisfies StudioPlugin;

@@ -34,7 +34,7 @@ func (a API) videoEdit(w http.ResponseWriter, r *http.Request, session auth.Sess
 	if !lookup(w, err) {
 		return
 	}
-	if item.Kind != "video" || item.DeletedAt != nil {
+	if item.Kind != "video" {
 		plugin.Problem(w, 422, "Select an available video")
 		return
 	}
@@ -57,12 +57,12 @@ func (a API) gif(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	if !ok {
 		return
 	}
-	// The whole record: the file's name and whether it is in the trash, beyond what files need.
+	// The whole record, for the file's name.
 	item, err := a.DB.Media(r.Context(), session.Account.ID, n)
 	if !lookup(w, err) {
 		return
 	}
-	if item.Kind != "video" || item.DeletedAt != nil {
+	if item.Kind != "video" {
 		plugin.Problem(w, 422, "Only an available video downloads as a GIF")
 		return
 	}

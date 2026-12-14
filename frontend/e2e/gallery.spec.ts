@@ -112,7 +112,7 @@ test("Review opens while its timeline is still loading @shared", async ({ page, 
   await expect(page.getByRole("button", { name: "Like", exact: true })).toBeVisible();
 });
 
-test("Select deletes a selection to Trash", async ({ page, request }) => {
+test("Select deletes a selection after asking", async ({ page, request }) => {
   const [first] = (await generate(request, { prompt: unique("A selected shell") })).results;
   const [second] = (await generate(request, { prompt: unique("A selected stone") })).results;
   await open(page, "/images");
@@ -121,9 +121,9 @@ test("Select deletes a selection to Trash", async ({ page, request }) => {
   await tile(page, second!).click();
   const bar = selectionBar(page);
   await expect(bar).toContainText("2 Selected");
-  await bar.getByRole("button", { name: "Move to Trash", exact: true }).click();
-  const confirm = page.getByRole("dialog", { name: "Move 2 Items to Trash", exact: true });
-  await confirm.getByRole("button", { name: "Move to Trash", exact: true }).click();
+  await bar.getByRole("button", { name: "Delete", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete 2 Items", exact: true });
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(tile(page, first!)).toBeHidden();
   await expect(tile(page, second!)).toBeHidden();
 });
@@ -205,7 +205,7 @@ test.fixme("A selection becomes a new collection the View menu opens", async ({
   await chooseView(page, name);
   await expect(tile(page, kept!)).toBeVisible();
   await expect(tile(page, left!)).toBeHidden();
-  await chooseView(page, "All Images");
+  await chooseView(page, "All");
   await expect(tile(page, left!)).toBeVisible();
 });
 
@@ -268,8 +268,8 @@ test.fixme("Uploads shows uploads and shares without generations @shared", async
   await expect(tile(page, generated!)).toBeHidden();
 });
 
-test.fixme("Uploads and Trash have their own address, which Back leaves @shared", () => {
-  // Views are remembered choices, not addresses; /images/uploads and /images/trash do not exist.
+test.fixme("Uploads have their own address, which Back leaves @shared", () => {
+  // Views are remembered choices, not addresses; /images/uploads does not exist.
 });
 
 test("Failed and waiting work stay out of the gallery @shared", async ({ page, request }) => {
