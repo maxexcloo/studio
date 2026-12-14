@@ -11,8 +11,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode"
 )
+
+// ideas counts the ideas the fake wrote for Dream.
+var ideas atomic.Int64
 
 type adapterCatalogue struct {
 	mu    sync.Mutex
@@ -149,6 +153,10 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	// Recreate with AI's writer replies with a prompt for the picture it was told of.
 	if strings.Contains(string(input.Messages[0].Content), "prompt that recreates a picture") {
 		parts = []string{`{"prompt":"A small synthetic landscape with a bright foreground, soft daylight","negative":"blurry"}`}
+	}
+	// Dream's idea writer gets a new idea each time, as it turns a repeat away.
+	if strings.Contains(string(input.Messages[0].Content), "You write one new ") {
+		parts = []string{`{"prompt":"Fixture idea ` + strconv.FormatInt(ideas.Add(1), 10) + `, a small synthetic landscape with a bright foreground"}`}
 	}
 	// A test chooses the reply by sending it after this prefix.
 	if reply, ok := strings.CutPrefix(content, "fixture:reply "); ok {

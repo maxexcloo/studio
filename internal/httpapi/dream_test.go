@@ -86,7 +86,25 @@ func waitDream(t *testing.T, events *bufio.Reader, name, state string) {
 }
 
 func dreamModels(w http.ResponseWriter) {
-	io.WriteString(w, `{"data":[{"id":"fixture-image-a","capabilities":{"image_generation":true}},{"id":"fixture-image-b","capabilities":{"image_generation":true}},{"id":"fixture-video","capabilities":{"video_generation":true}}]}`)
+	io.WriteString(w, `{"data":[{"id":"fixture-image-a","capabilities":{"image_generation":true}},{"id":"fixture-image-b","capabilities":{"image_generation":true}},{"id":"fixture-video","capabilities":{"video_generation":true}},
+		{"id":"fixture-writer","state":"resident","capabilities":{"chat":true}}]}`)
+}
+
+// dreamIdeas counts the ideas dreamWriter wrote.
+var dreamIdeas atomic.Int64
+
+// dreamWriter answers Dream's idea writer with a new idea each time, as it turns a repeat away,
+// and finds no other chat.
+func dreamWriter(w http.ResponseWriter, r *http.Request) {
+	if body, _ := io.ReadAll(r.Body); !strings.Contains(string(body), "You write one new ") {
+		http.NotFound(w, r)
+		return
+	}
+	chatReply(w, dreamIdea())
+}
+
+func dreamIdea() string {
+	return fmt.Sprintf(`{"prompt":"Fixture idea %d, a reef at dawn"}`, dreamIdeas.Add(1))
 }
 
 func dreamEmbeddings(w http.ResponseWriter, r *http.Request) {
@@ -127,6 +145,8 @@ func TestDreamMakesImagesWhileNoVideoModelIsOffered(t *testing.T) {
 			io.WriteString(w, `{"data":[{"id":"fixture-image-a","capabilities":{"image_generation":true}},{"id":"fixture-image-b","capabilities":{"image_generation":true}}]}`)
 		case "/v1/images/generations":
 			dreamImage(w)
+		case "/v1/chat/completions":
+			dreamWriter(w, r)
 		case "/v1/embeddings":
 			dreamEmbeddings(w, r)
 		default:
@@ -162,6 +182,8 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 			}
 			jobs.Add(1)
 			dreamImage(w)
+		case "/v1/chat/completions":
+			dreamWriter(w, r)
 		case "/v1/embeddings":
 			dreamEmbeddings(w, r)
 		default:
@@ -266,6 +288,8 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 			io.WriteString(w, `{"id":"fixture-video-job","status":"completed","seconds":"2","size":"16x16"}`)
 		case "GET /v1/videos/fixture-video-job/content":
 			io.WriteString(w, "synthetic video")
+		case "POST /v1/chat/completions":
+			dreamWriter(w, r)
 		case "POST /v1/embeddings":
 			dreamEmbeddings(w, r)
 		default:
@@ -321,6 +345,8 @@ func TestDreamRunsATemporarilyFailedMemberOnceMore(t *testing.T) {
 				return
 			}
 			dreamImage(w)
+		case "POST /v1/chat/completions":
+			dreamWriter(w, r)
 		case "POST /v1/embeddings":
 			dreamEmbeddings(w, r)
 		default:
@@ -358,6 +384,8 @@ func TestDreamContinuesKeptClipsToTargetLength(t *testing.T) {
 			io.WriteString(w, `{"id":"fixture-video-job","status":"completed","seconds":"12","size":"16x16"}`)
 		case "GET /v1/videos/fixture-video-job/content":
 			io.WriteString(w, "synthetic video")
+		case "POST /v1/chat/completions":
+			dreamWriter(w, r)
 		case "POST /v1/embeddings":
 			dreamEmbeddings(w, r)
 		default:

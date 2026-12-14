@@ -56,6 +56,10 @@ func dreamUpstream(t *testing.T, review string) string {
 			if strings.Contains(string(body), "image_url") {
 				content = review
 			}
+			if strings.Contains(string(body), "You write one new ") {
+				chatReply(w, dreamIdea())
+				return
+			}
 			chatReply(w, content)
 		default:
 			http.NotFound(w, r)
@@ -292,7 +296,7 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 		t.Fatal(err)
 	}
 	request(t, f, "PUT", dreamAPI+"/policy", fmt.Sprintf(policy, 0), nil, 200).Body.Close()
-	waitState(t, f, "waiting", "your own work runs")
+	waitState(t, f, "waiting", "your own work is queued")
 	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
 		t.Fatalf("waiting own work should hold Dream: %+v", cards)
 	}
