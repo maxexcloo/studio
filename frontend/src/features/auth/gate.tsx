@@ -5,7 +5,10 @@ import { useMe, usePreferences } from "../../queries/settings";
 import { useThemeSync } from "../../theme/account";
 import { LoadingState } from "../../ui/empty";
 
-/** The shell waits for the account and its saved look, so it first paints in the right theme; a failure reaches the app's error screen. */
+/**
+ * The shell waits only for the account; the page already painted this device's last theme, and the
+ * account's saved one follows once its preferences load. A failure reaches the app's error screen.
+ */
 export function AccountGate(props: { children: JSX.Element }) {
   const me = useMe();
   const preferences = usePreferences();
@@ -17,8 +20,10 @@ export function AccountGate(props: { children: JSX.Element }) {
         </div>
       }
     >
-      <Show when={me.data && preferences.data}>
-        <Synced />
+      <Show when={me.data}>
+        <Show when={preferences.isSuccess}>
+          <Synced />
+        </Show>
         {props.children}
       </Show>
     </Loading>
