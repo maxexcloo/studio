@@ -8,21 +8,10 @@ import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Icon } from "../../../ui/icon";
 import { Menu } from "../../../ui/menu";
-import { DialogFooter, Modal } from "../../../ui/modal";
-import { Select } from "../../../ui/select";
-import { TextField } from "../../../ui/text-field";
-import { CopyButton, Group } from "../form";
+import { Modal } from "../../../ui/modal";
+import { Group } from "../form";
+import { AccountForm, type Dialog } from "./account-form";
 import { PersonSettings } from "./person";
-
-type Dialog = {
-  kind: "new" | "rename" | "password" | "settings" | "gallery" | "delete";
-  account?: StoreAdminAccount;
-};
-/** A readable generated password, shown once. */
-const generate = () =>
-  Array.from(crypto.getRandomValues(new Uint32Array(3)), (n) => n.toString(36).slice(0, 5)).join(
-    "-",
-  );
 
 /** The gallery's size and the last 30 days' work, for a line under the name. */
 const usage = (o?: StoreOwnerStats) =>
@@ -40,6 +29,26 @@ const usage = (o?: StoreOwnerStats) =>
         .join(" · ")
     : "";
 
+/** The account actions that ask first. */
+const confirmations = (a: StoreAdminAccount, change: ReturnType<typeof useAdminChange>) => ({
+  gallery: {
+    title: "Delete Gallery",
+    body: `Every image and video ${a.name} made goes, and can't come back. The account stays.`,
+    run: () => change.mutate({ op: "gallery", id: a.id }),
+  },
+  delete: {
+    title: "Delete User",
+    body: `${a.name} can no longer sign in, and their gallery goes with the account.`,
+    run: () => change.mutate({ op: "delete", id: a.id }),
+  },
+  disable: {
+    title: "Disable User",
+    body: `${a.name} can no longer sign in until you enable the account again. Their gallery stays.`,
+    run: () => change.mutate({ op: "update", id: a.id, account: { disabled: true } }),
+  },
+});
+type Confirmations = ReturnType<typeof confirmations>;
+
 /** Users: everyone with an account, their group and role. */
 export default function Users() {
   const admin = useAdmin();
@@ -49,6 +58,10 @@ export default function Users() {
   const groupName = (id: string | null) =>
     admin.data?.groups?.find((g) => g.id === id)?.name ?? "No Group";
   const close = () => setDialog(undefined);
+  const confirmation = () => {
+    const d = dialog();
+    return d?.account && confirmations(d.account, change)[d.kind as keyof Confirmations];
+  };
   return (
     <>
       <Group
@@ -128,7 +141,9 @@ export default function Users() {
                   {
                     label: a.disabled ? "Enable" : "Disable",
                     onSelect: () =>
-                      change.mutate({ op: "update", id: a.id, account: { disabled: !a.disabled } }),
+                      a.disabled
+                        ? change.mutate({ op: "update", id: a.id, account: { disabled: false } })
+                        : setDialog({ kind: "disable", account: a }),
                   },
                   {
                     label: "Delete",
@@ -169,127 +184,21 @@ export default function Users() {
         <Match when={dialog()?.kind === "settings"}>
           <PersonSettings account={dialog()!.account!} onClose={close} />
         </Match>
-        <Match when={dialog()?.kind === "gallery"}>
-          <Confirm
-            open
-            onOpenChange={close}
-            title="Delete Gallery"
-            action="Delete Gallery"
-            danger
-            onConfirm={() => change.mutate({ op: "gallery", id: dialog()!.account!.id })}
-          >
-            <p>
-              Every image and video {dialog()!.account!.name} made goes, and can't come back. The
-              account stays.
-            </p>
-          </Confirm>
-        </Match>
-        <Match when={dialog()?.kind === "delete"}>
-          <Confirm
-            open
-            onOpenChange={close}
-            title="Delete User"
-            action="Delete User"
-            danger
-            onConfirm={() => change.mutate({ op: "delete", id: dialog()!.account!.id })}
-          >
-            <p>
-              {dialog()!.account!.name} can no longer sign in, and their gallery goes with the
-              account.
-            </p>
-          </Confirm>
+        <Match when={confirmation()}>
+          {(c) => (
+            <Confirm
+              open
+              onOpenChange={close}
+              title={c().title}
+              action={c().title}
+              danger
+              onConfirm={c().run}
+            >
+              <p>{c().body}</p>
+            </Confirm>
+          )}
         </Match>
       </Switch>
     </>
-  );
-}
-
-function AccountForm(props: {
-  dialog: Dialog;
-  groups: string[];
-  groupId: (name: string) => string;
-  defaultGroup: string;
-  onDone: () => void;
-}) {
-  const change = useAdminChange();
-  const [name, setName] = createSignal(() => props.dialog.account?.name ?? "");
-  const [group, setGroup] = createSignal(() => props.defaultGroup);
-  const [password, setPassword] = createSignal<string>();
-  const submit = (e: SubmitEvent) => {
-    e.preventDefault();
-    const d = props.dialog,
-      generated = d.kind === "rename" ? undefined : generate();
-    const done = () => (generated ? setPassword(generated) : props.onDone());
-    if (d.kind === "new")
-      change.mutate({
-        op: "create",
-        account: {
-          name: name(),
-          groupId: props.groupId(group()),
-          role: "user",
-          password: generated,
-        },
-      });
-    else
-      change.mutate({
-        op: "update",
-        id: d.account!.id,
-        account: d.kind === "rename" ? { name: name() } : { password: generated },
-      });
-    done();
-  };
-  return (
-    <div class="space-y-4 px-6 pb-5">
-      <Show
-        when={password()}
-        fallback={
-          <form class="space-y-4" onSubmit={submit}>
-            <Show when={props.dialog.kind !== "password"}>
-              <TextField label="Name" value={name()} onChange={setName} />
-            </Show>
-            <Show when={props.dialog.kind === "new"}>
-              <div class="space-y-1.5">
-                <p class="label">Group</p>
-                <Select label="Group" value={group()} options={props.groups} onChange={setGroup} />
-              </div>
-            </Show>
-            <Show when={props.dialog.kind === "password"}>
-              <p class="text-sm text-muted">
-                Studio makes a new password for {props.dialog.account!.name} and shows it once.
-                Their other sessions end.
-              </p>
-            </Show>
-            <DialogFooter>
-              <Button variant="tertiary" onClick={() => props.onDone()}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={props.dialog.kind !== "password" && !name().trim()}>
-                {
-                  { new: "Create User", rename: "Rename", password: "Set Password" }[
-                    props.dialog.kind as "new"
-                  ]
-                }
-              </Button>
-            </DialogFooter>
-          </form>
-        }
-      >
-        {(p) => (
-          <>
-            <p class="text-sm text-muted">
-              Give this password to {name() || props.dialog.account?.name}. Studio shows it only
-              once.
-            </p>
-            <div class="flex items-center gap-2 rounded-md bg-default px-3 py-2">
-              <code class="min-w-0 flex-1 truncate text-base">{p()}</code>
-              <CopyButton text={p()} />
-            </div>
-            <DialogFooter>
-              <Button onClick={() => props.onDone()}>Done</Button>
-            </DialogFooter>
-          </>
-        )}
-      </Show>
-    </div>
   );
 }

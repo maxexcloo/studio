@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -77,6 +78,10 @@ func (f *Files) GIF(ctx context.Context, item store.Media) (*os.File, error) {
 
 // SaveFrame adds one frame of a video to the gallery as an image that keeps the video's prompt.
 func (f *Files) SaveFrame(ctx context.Context, item store.Media, seconds float64) (store.Media, error) {
+	return f.saveFrame(ctx, item, seconds, false)
+}
+
+func (f *Files) saveFrame(ctx context.Context, item store.Media, seconds float64, hidden bool) (store.Media, error) {
 	data, err := f.Frame(ctx, item, seconds)
 	if err != nil || len(data) == 0 {
 		return store.Media{}, ErrFrame
@@ -84,7 +89,43 @@ func (f *Files) SaveFrame(ctx context.Context, item store.Media, seconds float64
 	return f.Ingest(ctx, rand.Text(), Input{Body: io.NopCloser(bytes.NewReader(data)), Record: store.Media{
 		AccountID: item.AccountID, Kind: "image", MIME: "image/webp", Action: "frame", Title: item.Title,
 		Prompt: item.Prompt, Model: item.Model, Settings: item.Settings, SourceMetadata: item.SourceMetadata, ParentID: &item.ID,
+		Hidden: hidden,
 	}})
+}
+
+// StartClip finds the clip a video job starts from: the index of a start reference that is one of
+// the account's videos, and the video, or -1 when the job starts from a picture or nothing.
+func (f *Files) StartClip(ctx context.Context, account int64, job store.Job) (int, store.Media, error) {
+	if job.Kind != "video" {
+		return -1, store.Media{}, nil
+	}
+	for i, ref := range job.References {
+		if ref.Role != "" && ref.Role != "start" {
+			continue
+		}
+		clip, err := f.db.Media(ctx, account, ref.ID)
+		if errors.Is(err, sql.ErrNoRows) || err == nil && (clip.Kind != "video" || clip.DeletedAt != nil) {
+			// The queue rejects a missing reference; a picture starts the video as it is.
+			return -1, store.Media{}, nil
+		}
+		return i, clip, err
+	}
+	return -1, store.Media{}, nil
+}
+
+// Extend continues a clip: a video job that starts from a clip starts instead from its last frame,
+// kept out of the gallery as the extension's lineage, and becomes the clip's extension.
+func (f *Files) Extend(ctx context.Context, account int64, job *store.Job) error {
+	i, clip, err := f.StartClip(ctx, account, *job)
+	if err != nil || i < 0 {
+		return err
+	}
+	frame, err := f.saveFrame(ctx, clip, -0.1, true)
+	if err != nil {
+		return err
+	}
+	job.References[i].ID, job.ParentID, job.Action = frame.ID, &clip.ID, "extend"
+	return nil
 }
 
 var ErrFrame = errors.New("Studio could not read this video frame")

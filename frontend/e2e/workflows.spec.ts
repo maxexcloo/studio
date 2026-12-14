@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
-import { expect, generate, open, test, unique } from "./fixtures";
-import { action, chooseView, pick, tile, viewerReady } from "./helpers";
+import { expect, generate, isPhone, open, test, unique } from "./fixtures";
+import { action, chooseView, pick, selectionBar, tile, viewerReady } from "./helpers";
 import { createChat, log, openChat, say } from "./helpers-chat";
 
 /** Escape closes the details panel first when it is shown, then the viewer. */
@@ -89,6 +89,35 @@ test("The account menu opens Settings", async ({ page }) => {
   await page.getByRole("button", { name: "Account", exact: true }).click();
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
   await expect(page).toHaveURL(/\/settings/);
+});
+
+test("Compare on a selection compares the selected images as they are", async ({
+  page,
+  request,
+}) => {
+  const [first] = (await generate(request, { prompt: unique("A compared shell") })).results;
+  const [second] = (await generate(request, { prompt: unique("A compared stone") })).results;
+  await open(page, "/images");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await tile(page, first!).click();
+  await tile(page, second!).click();
+  const bar = selectionBar(page);
+  await expect(bar).toContainText("2 Selected");
+  const compare = page.getByRole("menuitem", { name: "Compare", exact: true });
+  if (isPhone(page)) {
+    await bar.getByRole("button", { name: "More Actions", exact: true }).click();
+    await pick(page, "Recreate");
+    // A mouse moving into the submenu reads to Kobalte as leaving the menu, so phones tap.
+    await compare.tap();
+  } else {
+    await bar.getByRole("button", { name: "Recreate", exact: true }).click();
+    await compare.click();
+  }
+  await expect(page).toHaveURL(/\/compare\/\d+$/);
+  const id = new URL(page.url()).pathname.split("/").pop();
+  const response = await request.get(`/api/plugins/compare/comparisons/${id}`);
+  const { variants } = (await response.json()) as { variants: { media: { id: number }[] }[] };
+  expect(variants.map((v) => v.media[0]?.id).sort()).toEqual([first, second].sort());
 });
 
 // Parity gap: tiles load lazily, so a cold start before any animation frame leaves pictures unloaded.

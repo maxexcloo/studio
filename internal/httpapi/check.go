@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -21,8 +22,16 @@ func (a API) checkJob(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	if !ok {
 		return
 	}
+	// Submitting swaps a starting clip for its last frame, which the check doesn't save.
+	clip, _, err := a.Media.StartClip(r.Context(), session.Account.ID, job)
+	if !lookup(w, err) {
+		return
+	}
+	if clip >= 0 {
+		job.References = slices.Delete(job.References, clip, clip+1)
+	}
 	problems := []submitProblem{}
-	err := a.Queue.Check(r.Context(), session.Account, job)
+	err = a.Queue.Check(r.Context(), session.Account, job)
 	var field queue.FieldError
 	switch {
 	case err == nil:

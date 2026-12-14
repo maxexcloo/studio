@@ -202,21 +202,12 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		if input.Seconds > 0 {
 			in.Seconds = &input.Seconds
 		}
-		source := item.ID
-		if item.Kind == "video" {
-			// The clip is extended from its real last frame, kept in the gallery as its reference.
-			frame, err := s.Media.SaveFrame(ctx, item, -0.1)
-			if err != nil {
-				result.Prompts[i].Error = "Studio couldn't read the clip's last frame"
-				continue
-			}
-			source = frame.ID
-		}
-		in.References = []store.Reference{{ID: source}}
+		in.References = []store.Reference{{ID: item.ID}}
 		job := in.Job("video", store.ProviderRadiance)
 		job.Model, job.ParentID, job.Action = input.GenerationModel, &item.ID, "animate"
-		if item.Kind == "video" {
-			job.Action = "extend"
+		if err := s.Media.Extend(ctx, a.ID, &job); err != nil {
+			result.Prompts[i].Error = "Studio couldn't read the clip's last frame"
+			continue
 		}
 		result.Jobs = append(result.Jobs, job)
 	}

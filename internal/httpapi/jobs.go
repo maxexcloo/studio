@@ -12,6 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -100,6 +101,12 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 func (a API) createJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	job, ok := jobInput(w, r)
 	if !ok {
+		return
+	}
+	if err := a.Media.Extend(r.Context(), session.Account.ID, &job); errors.Is(err, media.ErrFrame) {
+		plugin.Problem(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	} else if !lookup(w, err) {
 		return
 	}
 	job, err := a.Queue.Admit(r.Context(), session.Account, job)

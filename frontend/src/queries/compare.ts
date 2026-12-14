@@ -19,6 +19,12 @@ export const useCompareAgain = () =>
     mutationFn: (id: number) =>
       api.request("POST /api/plugins/compare/comparisons/{id}/again", { params: param(id) }),
   }));
+/** Compares existing images as they are, generating nothing. */
+export const useCompareMedia = () =>
+  useMutation(() => ({
+    mutationFn: (mediaIds: number[]) =>
+      api.request("POST /api/plugins/compare/comparisons", { body: { mediaIds, prompt: "" } }),
+  }));
 export const useRetryVariant = () =>
   useMutation(() => ({
     mutationFn: ({ id, position }: { id: number; position: number }) =>
