@@ -169,11 +169,16 @@ export function besideMedia(viewer: PhotoSwipe) {
   };
 }
 
-/** Our own gestures replace PhotoSwipe's tap actions; `inset` is the details panel's width. */
+/**
+ * Our own gestures replace PhotoSwipe's tap actions. On desktop the media sits clear of the header,
+ * the bar, the thumbnail strip and a video's controls while they show, and of the details panel
+ * (`inset`, its width).
+ */
 export const viewerOptions = (
   dataSource: SlideData[],
   index: number,
   inset: () => number,
+  strip = () => false,
 ): PhotoSwipeOptions => ({
   dataSource,
   index,
@@ -199,9 +204,15 @@ export const viewerOptions = (
   counter: false,
   arrowKeys: false,
   escKey: false,
-  paddingFn: () =>
+  // A 16 px edge inset and gap around the 58 px bars, 70 px for the strip and 56 px for video controls.
+  paddingFn: (_size, data) =>
     desktop()
-      ? { top: 56, bottom: 160, left: 24, right: inset() + 24 }
+      ? {
+          top: 90,
+          bottom: 90 + (strip() ? 70 : 0) + (data.type === "video" ? 56 : 0),
+          left: 24,
+          right: inset() + 24,
+        }
       : { top: 0, bottom: 0, left: 0, right: 0 },
 });
 
