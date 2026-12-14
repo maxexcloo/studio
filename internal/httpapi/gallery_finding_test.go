@@ -483,12 +483,19 @@ func TestGalleryHidesHiddenItems(t *testing.T) {
 func TestGalleryListsChosenItemsInOrder(t *testing.T) {
 	t.Parallel()
 	f := studio(t, t.TempDir(), "")
-	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "walk", "{}", 64, 64, 1000}, {"image", "Creek", "walk", "{}", 64, 64, 2000}, {"video", "Ridge", "", "{}", 64, 64, 3000}})
-	path := fmt.Sprintf("/api/media?id=%d&id=%d&id=%d", items[2], items[0], 999)
-	if got := ids(t, f, path); !slices.Equal(got, []int64{items[2], items[0]}) {
+	items := addItems(t, f, []fixtureItem{{"image", "Gum trees", "walk", "{}", 64, 64, 1000}, {"image", "Creek", "walk", "{}", 64, 64, 2000}, {"video", "Ridge", "", "{}", 64, 64, 3000}, {"image", "Foreign", "", "{}", 64, 64, 4000}})
+	other, err := f.db.Account(t.Context(), "second-owner", "Second owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, f, "UPDATE media SET hidden = 1 WHERE id IN (?, ?)", items[0], items[3])
+	exec(t, f, "UPDATE media SET origin = 'upload' WHERE id = ?", items[1])
+	exec(t, f, "UPDATE media SET account_id = ? WHERE id = ?", other.ID, items[3])
+	path := fmt.Sprintf("/api/media?id=%d&id=%d&id=%d&id=%d&id=%d", items[2], items[0], items[3], items[1], 999)
+	if got := ids(t, f, path); !slices.Equal(got, []int64{items[2], items[0], items[1]}) {
 		t.Fatalf("chosen items: %v", got)
 	}
-	if got := ids(t, f, path+"&kind=image"); !slices.Equal(got, []int64{items[0]}) {
+	if got := ids(t, f, path+"&kind=image"); !slices.Equal(got, []int64{items[0], items[1]}) {
 		t.Fatalf("chosen images: %v", got)
 	}
 	request(t, f, "GET", "/api/media?id=x", "", nil, 400).Body.Close()

@@ -25,6 +25,9 @@ export const viewerScope = (search: string): ViewerScope | undefined => {
     ? { from, ids: (p.get("ids") ?? "").split(",").filter(Boolean).map(Number) }
     : undefined;
 };
+/** The page's address, which stays the one a viewer opened over while it is open. */
+export const pagePath = (location: { pathname: string; search: string }) =>
+  viewerScope(location.search)?.from ?? location.pathname;
 /** Where a viewer closes to: the page it was opened from, else the item's gallery page. */
 export const viewerHome = (kind: string, scope?: ViewerScope) =>
   scope?.from ?? (kind === "video" ? "/videos" : "/images");

@@ -22,6 +22,7 @@ export function Stage(props: {
     props.sides.find((s) => s.media && s.media.id === props.winnerId) ??
     props.sides[0];
   const isWinner = (s?: SideOf) => !!s?.media && props.winnerId === s.media.id;
+  const ids = () => props.sides.flatMap((s) => (s.media ? [s.media.id] : []));
   return (
     <>
       <div class="min-h-0 flex-1 overflow-y-auto px-2 md:px-4">
@@ -45,6 +46,7 @@ export function Stage(props: {
                   <Side
                     side={s}
                     item={s.media}
+                    ids={ids()}
                     winner={isWinner(s)}
                     selected={props.sides.length > 1 && selected() === s}
                     tall={props.layout === "scroll"}
@@ -66,6 +68,7 @@ export function Stage(props: {
       <div class="flex shrink-0 justify-center px-2 pt-2 pb-(--safe-bottom)">
         <SideBar
           item={selected()?.media}
+          ids={ids()}
           winner={isWinner(selected())}
           onPick={() => props.onPick(selected()!)}
         />

@@ -66,6 +66,8 @@ export function SplitView(props: { items: { label: string; m?: StoreMedia }[] })
 export function Side(props: {
   side: SideOf;
   item?: StoreMedia;
+  /** The sides' items, which its viewer pages through. */
+  ids: number[];
   /** Absent where a side can't be retried. */
   onRetry?: () => void;
   winner: boolean;
@@ -121,7 +123,7 @@ export function Side(props: {
             type="button"
             aria-label={props.selected ? `Open ${props.side.label}` : `Select ${props.side.label}`}
             class="absolute inset-0"
-            onClick={() => (props.selected ? openViewer(m()) : props.onSelect())}
+            onClick={() => (props.selected ? openViewer(m(), props.ids) : props.onSelect())}
           >
             <Fitted item={m()} play sound={props.heard} />
           </button>
@@ -139,7 +141,13 @@ export function Side(props: {
 }
 
 /** The selected side's actions: Like, Dislike, Pick Winner and More. */
-export function SideBar(props: { item?: StoreMedia; winner: boolean; onPick: () => void }) {
+export function SideBar(props: {
+  item?: StoreMedia;
+  /** The sides' items, which its viewer pages through. */
+  ids: number[];
+  winner: boolean;
+  onPick: () => void;
+}) {
   const [details, setDetails] = createSignal(false);
   const navigate = useNavigate();
   const openViewer = useOpenViewer();
@@ -173,7 +181,7 @@ export function SideBar(props: { item?: StoreMedia; winner: boolean; onPick: () 
             label="Side"
             items={[
               { label: "Details", onSelect: () => setDetails(true) },
-              { label: "Open", onSelect: () => openViewer(m()) },
+              { label: "Open", onSelect: () => openViewer(m(), props.ids) },
               {
                 label: "Recreate in Composer",
                 onSelect: () => {

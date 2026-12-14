@@ -46,6 +46,8 @@ type GalleryFilter struct {
 	Seed string `json:"seed,omitempty"`
 	// IDs keeps only these items, in this order, such as Similar's ranking.
 	IDs []int64 `json:"-"`
+	// Chosen says the caller asked for IDs by name: they list even hidden or uploaded, as Dream's results and Chat's uploads are.
+	Chosen bool `json:"-"`
 }
 
 // GallerySizes are long-edge bands: each upper bound is inclusive.
@@ -206,8 +208,11 @@ func (s *Store) shuffleOrder(ctx context.Context, account int64, filter GalleryF
 }
 
 func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
-	where := []string{"media.account_id = ?", "hidden = 0", "(deleted_at IS NOT NULL) = ?"}
+	where := []string{"media.account_id = ?", "(deleted_at IS NOT NULL) = ?"}
 	args := []any{account, filter.Trash}
+	if !filter.Chosen {
+		where = append(where, "hidden = 0")
+	}
 	add := func(clause string, values ...any) {
 		where = append(where, clause)
 		args = append(args, values...)
@@ -230,8 +235,8 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	switch {
 	case len(filter.Origins) > 0:
 		where = append(where, "origin IN ("+list(filter.Origins)+")")
-	// Uploads list only when asked for, or in a set, a collection or Trash.
-	case filter.Set == 0 && filter.Collection == "" && !filter.Trash:
+	// Uploads list only when asked for, or chosen, or in a set, a collection or Trash.
+	case !filter.Chosen && filter.Set == 0 && filter.Collection == "" && !filter.Trash:
 		where = append(where, "origin NOT IN ("+list(uploadOrigins)+")")
 	}
 	if filter.OriginRef != "" {

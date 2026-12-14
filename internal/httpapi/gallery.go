@@ -91,6 +91,7 @@ func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 		}
 		f.IDs = append(f.IDs, id)
 	}
+	f.Chosen = len(f.IDs) > 0
 	limit, ok := pageLimit(w, r)
 	if !ok {
 		return

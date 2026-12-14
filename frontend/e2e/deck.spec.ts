@@ -1,23 +1,28 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
-import { expect, open, test, unique, upload } from "./fixtures";
+import { expect, generate, open, test, unique, upload } from "./fixtures";
 
 // Dream's cards come from a route: the fake Radiance makes none, and a verdict would change the account.
 test.use({ serviceWorkers: "block" });
 
-async function showCard(page: Page, api: APIRequestContext, kind: string, count = 1) {
-  const id = await upload(api, `${unique("Swipe")}.png`, [120, 90, 200]);
+/** Answers the deck with `count` ready cards of the item, prompted `prompt 1` onwards. */
+async function routeCards(
+  page: Page,
+  api: APIRequestContext,
+  id: number,
+  kind: string,
+  prompt: string,
+  count = 1,
+) {
   const media = { ...(await (await api.get(`/api/media/${id}`)).json()), kind };
   const card = {
     choices: null,
     createdAt: 1,
     format: "single",
-    id: 9001,
     inputs: {},
     jobs: [{ id: 1, model: "fixture-image", media: [media] }],
     kind,
     members: 1,
-    prompt: "A swiped card",
     provider: "radiance",
     reason: "",
     source: "explore",
@@ -29,11 +34,16 @@ async function showCard(page: Page, api: APIRequestContext, kind: string, count 
         cards: Array.from({ length: count }, (_, i) => ({
           ...card,
           id: 9001 + i,
-          prompt: `${card.prompt} ${i + 1}`,
+          prompt: `${prompt} ${i + 1}`,
         })),
       },
     }),
   );
+}
+
+async function showCard(page: Page, api: APIRequestContext, kind: string, count = 1) {
+  const id = await upload(api, `${unique("Swipe")}.png`, [120, 90, 200]);
+  await routeCards(page, api, id, kind, "A swiped card", count);
   await open(page, "/dream");
   const face = page.getByRole("button", { name: "Details" }).first();
   await expect(face).toBeVisible();
@@ -249,4 +259,41 @@ test("Dream's comparisons wait on their own page and are judged there @shared", 
   expect((await sent).postDataJSON()).toEqual({ action: "tie" });
   await expect(page).toHaveURL(/\/dream\/comparisons$/);
   await expect(page.getByText("No comparisons waiting.")).toBeVisible();
+});
+
+test("A viewer opened from Past pages through its results and closes on Escape @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A past reed");
+  const { results } = await generate(request, { prompt, count: 3 });
+  await page.route("**/api/plugins/dream/past?*", (route) =>
+    route.fulfill({
+      json: {
+        nextCursor: "",
+        results: results.map((mediaId, i) => ({
+          choice: "like",
+          decidedAt: 1,
+          hidden: false,
+          key: `past-${i}`,
+          kind: "image",
+          mediaId,
+          prompt: `${prompt} ${i + 1}`,
+        })),
+        week: { decided: 3, kept: 3, made: 3, reasons: null },
+      },
+    }),
+  );
+  // A card for the deck, which must not take Past's place, and the viewer's keys, under the viewer.
+  await routeCards(page, request, results[0]!, "image", "A waiting card");
+  await open(page, "/dream/past");
+  await page.getByRole("button", { name: `${prompt} 1`, exact: true }).click();
+  const at = page.getByRole("status", { name: "Current Result", exact: true });
+  await expect(at).toHaveText("1 / 3");
+  await page.keyboard.press("ArrowRight");
+  await expect(page).toHaveURL(new RegExp(`/images/${results[1]}\\?`));
+  await expect(at).toHaveText("2 / 3");
+  await expect(page.getByText("A waiting card")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/dream\/past$/);
 });
