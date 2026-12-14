@@ -51,7 +51,7 @@ test("A tapped menu row does not also tap the tile beneath it", async ({ page, r
   await open(page, "/images");
   await expect(page.locator('[role="button"][data-id]').first()).toBeVisible();
   await viewButton(page).tap();
-  const row = page.getByRole("menuitemradio", { name: /^All Images\b/ });
+  const row = page.getByRole("menuitemradio", { name: /^All\b/ });
   // A point on the current view's row that lies over a tile.
   const point = await row.evaluate((el) => {
     const r = el.getBoundingClientRect();

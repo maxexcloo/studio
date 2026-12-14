@@ -25,7 +25,7 @@ test("A sideways swipe moves between pages, except where cards take it", async (
   await chooseView(page, "Review");
   await swipe(page, true, 80);
   await expect(tab(page, "Images")).toHaveAttribute("aria-selected", "true");
-  await chooseView(page, "All Images");
+  await chooseView(page, "All");
 
   await tab(page, "Dream").click();
   await expect(page).toHaveURL(/\/dream$/);

@@ -7,12 +7,13 @@ import { ToggleChip } from "../../ui/chips";
 import { originName } from "./origins";
 import { choices, choose, filterOf, transient, type Facet, type Kind } from "./state";
 
+/** The facets' titles, in the filters' A–Z order. */
 export const TITLES: Record<Facet, string> = {
-  model: "Model",
-  lora: "LoRA",
   aspect: "Aspect Ratio",
-  size: "Size",
+  lora: "LoRA",
+  model: "Model",
   origin: "Origin",
+  size: "Size",
   tag: "Tag",
 };
 const KEYS: Record<Facet, "models" | "loras" | "aspects" | "sizes" | "origins" | "tags"> = {
@@ -52,7 +53,7 @@ function Values(props: {
   );
 }
 
-/** A facet's values, grouped by model family for Models. */
+/** A facet's values A–Z, grouped by model family for Models. */
 function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFacetValue[] }) {
   const models = useModels(),
     cloud = useCloudModels();
@@ -64,15 +65,21 @@ function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFacetValue[
         ? originName(v)
         : v;
   const groups = createMemo(() => {
-    if (props.facet !== "model") return [{ family: "", values: props.values }];
+    const label = new Map(props.values.map((v) => [v.value, name(v.value)]));
+    const sorted = props.values.toSorted((a, b) =>
+      label.get(a.value)!.localeCompare(label.get(b.value)!, undefined, { numeric: true }),
+    );
+    if (props.facet !== "model") return [{ family: "", values: sorted }];
     const by = new Map<string, StoreFacetValue[]>();
-    for (const v of props.values) {
+    for (const v of sorted) {
       const family = ready(cloud)?.some((m) => m.id === v.value)
         ? "Cloud"
         : (ready(models)?.find((m) => m.id === v.value)?.familyName ?? "Other");
       by.set(family, [...(by.get(family) ?? []), v]);
     }
-    return [...by].map(([family, values]) => ({ family, values }));
+    return [...by]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([family, values]) => ({ family, values }));
   });
   return (
     <div class="space-y-2">

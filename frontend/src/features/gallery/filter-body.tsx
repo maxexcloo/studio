@@ -26,23 +26,18 @@ export function FilterBody(props: { kind: Kind }) {
   const me = useMe();
   const facets = useShownFacets(() => props.kind);
   const set = (patch: Partial<Choices>) => choose(props.kind, patch);
+  // A–Z by title; each filter's choices keep their scale's order.
   const singles = (): FilterFacet[] => [
-    ...(c().view !== "review"
+    ...(hasPlugin(me, "compare")
       ? [
           {
-            title: "Rating",
-            value: c().rating,
-            options: RATING_OPTIONS,
-            onChange: (v: string) => set({ rating: v as Choices["rating"] }),
+            title: "Comparisons",
+            value: c().comparison,
+            options: options(COMPARISONS),
+            onChange: (v: string) => set({ comparison: v as Choices["comparison"] }),
           },
         ]
       : []),
-    {
-      title: "Viewed",
-      value: c().viewed,
-      options: options(VIEWED),
-      onChange: (v) => set({ viewed: v as Choices["viewed"] }),
-    },
     {
       title: "Date",
       value: c().date,
@@ -62,16 +57,22 @@ export function FilterBody(props: { kind: Kind }) {
           },
         ]
       : []),
-    ...(hasPlugin(me, "compare")
+    ...(c().view !== "review"
       ? [
           {
-            title: "Comparisons",
-            value: c().comparison,
-            options: options(COMPARISONS),
-            onChange: (v: string) => set({ comparison: v as Choices["comparison"] }),
+            title: "Rating",
+            value: c().rating,
+            options: RATING_OPTIONS,
+            onChange: (v: string) => set({ rating: v as Choices["rating"] }),
           },
         ]
       : []),
+    {
+      title: "Viewed",
+      value: c().viewed,
+      options: options(VIEWED),
+      onChange: (v) => set({ viewed: v as Choices["viewed"] }),
+    },
   ];
   return (
     <>
