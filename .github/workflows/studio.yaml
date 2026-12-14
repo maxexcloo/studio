@@ -1,10 +1,14 @@
 name: Studio
 
-# Pull requests get quick checks. Each push to main runs the full suite and, once it passes, releases.
+# Pull requests get quick checks. Each push to main runs the full suite. Main releases only on the
+# schedule (every 3 hours, 08:00-23:00 in Sydney during daylight saving, an hour earlier otherwise) or by hand.
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: 0 0,3,6,9,12,21 * * *
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -248,9 +252,28 @@ jobs:
           jq -e --arg event "$GITHUB_EVENT_NAME" '[.browser, .check] + if $event == "pull_request" then [] else [.image, .race] end
             | all(.result == "success")' <<< "$RESULTS" > /dev/null
 
+  # Scheduled and manual runs release only a main commit that no release has covered.
+  due:
+    name: Due
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      new: ${{ steps.compare.outputs.new }}
+    steps:
+      - id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          released="$(gh release view --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish 2> /dev/null || true)"
+          echo "new=$([[ "$released" != "$GITHUB_SHA" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
   release:
     name: Release
-    needs: [image, verified]
+    needs: [due, image, verified]
+    if: needs.due.outputs.new == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
