@@ -1,12 +1,11 @@
 import { expect, isPhone, open, test } from "./fixtures";
-import { action, pick, viewerReady } from "./helpers";
+import { action, viewerReady } from "./helpers";
 
 test("Download saves an upload under the name it came with @shared", async ({ page, seeded }) => {
   await open(page, `/images/${seeded.uploads[0]}`);
   await viewerReady(page);
-  await action(page, "Share").click();
   const saved = page.waitForEvent("download");
-  await pick(page, "Download");
+  await action(page, "Download").click();
   expect((await saved).suggestedFilename()).toBe("Coast.png");
 });
 
