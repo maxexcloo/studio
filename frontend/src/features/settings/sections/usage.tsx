@@ -51,7 +51,6 @@ export default function Usage() {
       >
         <Row label="Account" stack>
           <Select
-            class="w-44"
             label="Account"
             value={owner()}
             options={[

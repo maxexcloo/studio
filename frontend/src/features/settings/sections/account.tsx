@@ -46,7 +46,6 @@ export default function Account() {
             stack
           >
             <Select
-              class="w-44"
               label="Enhance Prompts"
               value={enhance.fallback()}
               options={[

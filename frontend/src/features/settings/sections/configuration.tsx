@@ -172,7 +172,6 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[] }) {
                   }
                 >
                   <Select
-                    class="w-44 max-md:w-full"
                     label={label()}
                     disabled={locked()}
                     value={typeof s().value === "string" ? (s().value as string) : NONE}

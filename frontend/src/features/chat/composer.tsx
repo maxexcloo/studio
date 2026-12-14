@@ -197,7 +197,7 @@ export function Composer(props: {
                   size="sm"
                   menu
                   disabled={replying()}
-                  class="max-w-48 gap-1 text-muted"
+                  class="min-w-0 gap-1 text-muted"
                 >
                   <span class="truncate">
                     {models.data.find((m) => m.id === model())?.name ?? "Model"}

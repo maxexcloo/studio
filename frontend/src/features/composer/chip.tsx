@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { Check, ChevronDown } from "lucide";
-import { Show } from "solid-js";
+import { createContext, Show, useContext } from "solid-js";
 
 import { Icon } from "../../ui/icon";
 import { Popup } from "../../ui/popup";
@@ -19,8 +19,13 @@ type ChipProps = {
   children: (close: () => void) => JSX.Element;
 };
 
+/** True while the chip row has outgrown its line, so chips with an icon drop their names. */
+export const CompactChips = createContext<() => boolean>(() => false);
+
 /** A composer chip: a pill that opens its picker, anchored on desktop and a sheet on phones. */
 export function Chip(props: ChipProps) {
+  const compact = useContext(CompactChips);
+  const named = () => !!props.text && !(props.icon && compact());
   return (
     <Popup
       title={props.label}
@@ -30,18 +35,18 @@ export function Chip(props: ChipProps) {
         <button
           {...p}
           type="button"
-          aria-label={props.text ? undefined : props.label}
-          title={props.text ? undefined : props.label}
+          aria-label={named() ? undefined : props.label}
+          title={named() ? undefined : props.label}
           class={[
             "button shrink-0 gap-1.5 [&_svg]:size-4",
             `button--${props.size ?? "sm"}`,
             props.active ? "button--primary" : "button--secondary",
-            { "button--icon-only": !props.text },
+            { "button--icon-only": !named() },
           ]}
         >
           {props.icon}
-          <Show when={props.text}>
-            <span class="max-w-44 truncate">{props.text}</span>
+          <Show when={named()}>
+            <span class="max-w-72 truncate">{props.text}</span>
             <Icon of={ChevronDown} class="size-3.5! opacity-60" />
           </Show>
         </button>
