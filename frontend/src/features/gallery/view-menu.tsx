@@ -37,7 +37,7 @@ const VIEWS: [string, string, "all" | "dream" | "review" | "uploads" | undefined
 const ready = <T,>(q: { isSuccess: boolean; data: T | undefined }) =>
   q.isSuccess ? q.data : undefined;
 
-/** The View menu: views, saved views, collections and Save View; its button names the view, with its count beside it. */
+/** The View menu: views, saved views, collections and Save View; its button names the view and its count. */
 export function ViewMenu(props: { kind: Kind }) {
   const c = () => choices(props.kind);
   const me = useMe(),
@@ -199,25 +199,23 @@ export function ViewMenu(props: { kind: Kind }) {
       : []),
   ];
   return (
-    <div class="flex min-w-0 items-center gap-1">
-      <Menu
-        label="View"
-        placement="bottom-start"
-        items={viewItems()}
-        trigger={(p) => (
-          <Button
-            {...p}
-            variant="ghost"
-            menu
-            class="-ml-1 min-w-0 gap-1 px-2! text-base font-medium md:text-sm"
-          >
-            <span class="truncate">{label()}</span>
-          </Button>
-        )}
-      />
-      <Show when={total() !== undefined}>
-        <span class="shrink-0 text-sm text-muted tabular-nums">{total()}</span>
-      </Show>
-    </div>
+    <Menu
+      label="View"
+      placement="bottom-start"
+      items={viewItems()}
+      trigger={(p) => (
+        <Button
+          {...p}
+          variant="ghost"
+          menu
+          class="-ml-1 min-w-0 gap-1.5 px-2! text-base font-medium md:text-sm"
+        >
+          <span class="truncate">{label()}</span>
+          <Show when={total() !== undefined}>
+            <span class="shrink-0 font-normal text-muted tabular-nums">{total()}</span>
+          </Show>
+        </Button>
+      )}
+    />
   );
 }
