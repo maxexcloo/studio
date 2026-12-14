@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
 import { chooseView, closeViewer, swipe, tile, viewerReady } from "./helpers";
+import { createChat, openChat } from "./helpers-chat";
 
 const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
 
@@ -31,6 +32,25 @@ test("A sideways swipe moves between pages, except where cards take it", async (
   await expect(page).toHaveURL(/\/dream$/);
   await swipe(page, false, 80);
   await expect(tab(page, "Dream")).toHaveAttribute("aria-selected", "true");
+});
+
+test("A swipe onto Chat opens the chat it shows, and a swipe back goes to the chat list", async ({
+  page,
+  request,
+  browserName,
+}) => {
+  test.skip(!isPhone(page), "Desktop has no pager swipe");
+  test.skip(browserName !== "chromium", "Touch swipes need Chromium's input");
+  const { id, title } = await createChat(request, "Swiped Onto");
+  await openChat(page, title);
+  await tab(page, "Images").click();
+  await expect(page).toHaveURL(/\/images$/);
+  await swipe(page, false, 80);
+  await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
+  await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  await swipe(page, false, 300);
+  await expect(page).toHaveURL(/\/chat$/);
+  await expect(page.getByRole("textbox", { name: "Search Chats", exact: true })).toBeVisible();
 });
 
 test.describe("in the installed iOS app", () => {

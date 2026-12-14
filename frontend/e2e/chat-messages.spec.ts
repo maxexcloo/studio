@@ -247,9 +247,14 @@ test("A reply streams in as it arrives, and its tool calls show as cards, howeve
   await expect(send(page)).toBeVisible();
 
   const prompt = unique("A lighthouse at dusk");
-  await say(page, `fixture:tool generate ${JSON.stringify({ prompt, models: ["fixture-image"] })}`);
-  await expect(messages.getByText("Generate", { exact: true })).toBeVisible();
-  await expect(messages.locator('[role="button"][data-id]')).toHaveCount(1);
+  // Each queued run gets its own card.
+  const prompts = [prompt, `${prompt} again`];
+  await say(
+    page,
+    `fixture:tool generate ${JSON.stringify({ prompts, models: ["fixture-image"] })}`,
+  );
+  await expect(messages.getByText("Generate", { exact: true })).toHaveCount(2);
+  await expect(messages.locator('[role="button"][data-id]')).toHaveCount(2);
 
   // Ten calls at once stream under indices past any small limit.
   await say(page, `fixture:tools 10 search {"query":"fixture"}`);
