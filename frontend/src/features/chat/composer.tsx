@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { ArrowUp, Paperclip, Square } from "lucide";
+import { ArrowUp, Square } from "lucide";
 import { createSignal, Loading, Show, untrack } from "solid-js";
 
 import type { ChatConversation } from "../../api/types.gen";
@@ -17,6 +17,7 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { TextArea } from "../../ui/text-field";
+import { AttachChip } from "./attach";
 import { Attachments, useAttachments } from "./attachments";
 import { chatPrefs, saveChatPrefs, saveDraft } from "./current";
 import { GenerationChip, useGenerationModels } from "./generation";
@@ -47,12 +48,11 @@ export function Composer(props: {
   const [text, setText] = createSignal(
     () => (fresh() && handover()?.text) || untrack(() => chatPrefs.drafts[props.id]) || "",
   );
-  const { attachments, setAttachments, attach, uploading } = useAttachments(() =>
+  const { attachments, setAttachments, add, attach, uploading } = useAttachments(() =>
     fresh() ? (handover()?.images ?? []) : [],
   );
   const [mention, setMention] = createSignal<string>();
   let box!: HTMLTextAreaElement,
-    picker!: HTMLInputElement,
     timer = 0;
   const replying = () => props.conversation?.status === "running";
 
@@ -174,21 +174,13 @@ export function Composer(props: {
           enterkeyhint={desktop() ? "send" : "enter"}
           class="max-h-48 min-h-9 border-0! bg-transparent! px-2.5 text-sm shadow-none! focus:ring-0! pointer-coarse:min-h-11 pointer-coarse:text-base"
         />
-        <div class="flex items-center gap-1">
-          <input
-            ref={picker}
-            type="file"
-            multiple
-            accept="image/*,text/*,.md,.json,.csv"
-            class="hidden"
-            onChange={(e) => {
-              if (e.currentTarget.files) attach(e.currentTarget.files);
-              e.currentTarget.value = "";
-            }}
+        <div class="flex items-center gap-1.5 p-1">
+          <AttachChip
+            items={attachments()}
+            onAdd={add}
+            onRemove={(id) => setAttachments((l) => l.filter((x) => x.id !== id))}
+            onFiles={attach}
           />
-          <Button variant="ghost" label="Attach Files" onClick={() => picker.click()}>
-            <Icon of={Paperclip} />
-          </Button>
           <Loading fallback={null}>
             <Menu
               placement="top-start"
@@ -196,11 +188,11 @@ export function Composer(props: {
               trigger={(t) => (
                 <Button
                   {...t}
-                  variant="ghost"
+                  variant="secondary"
                   size="sm"
                   menu
                   disabled={replying()}
-                  class="min-w-0 gap-1 text-muted"
+                  class="min-w-0"
                 >
                   <span class="truncate">
                     {models.data.find((m) => m.id === model())?.name ?? "Model"}

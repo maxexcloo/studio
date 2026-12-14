@@ -43,8 +43,10 @@ export function useAttachments(images: () => number[]) {
       setAttachments((l) => [...l, a]);
     }
   };
+  const add = (a: Omit<Attachment, "key">) =>
+    setAttachments((l) => [...l, { ...a, key: keySeq++ }]);
   const uploading = () => attachments().some((a) => a.url && !a.id && a.text === undefined);
-  return { attachments, setAttachments, attach, uploading };
+  return { attachments, setAttachments, add, attach, uploading };
 }
 
 /** The attachments waiting to be sent, each with Remove. */
