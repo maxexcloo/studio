@@ -67,8 +67,13 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 	initialize()
 	events := stream(t, f, "")
+	// The account's default Enhance is for prompts typed in Studio, not ones an agent wrote.
+	request(t, f, "PATCH", "/api/preferences", `{"enhance":"improve:tidy"}`, nil, 200).Body.Close()
 	var plain struct{ Jobs []struct{ ID int64 } }
 	ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","models":[%q]}`, radiancefake.ImageModel), &plain)
+	if queued, err := f.db.JobRequest(t.Context(), 1, plain.Jobs[0].ID); err != nil || queued.Enhance != "" {
+		t.Fatalf("an MCP prompt should skip the default Enhance: %q %v", queued.Enhance, err)
+	}
 	done := readJSONBytes[store.Job](t, eventOf(t, events, "job.done").data)
 	made, err := f.db.Media(t.Context(), 1, done.Results[0].ID)
 	if err != nil || done.ID != plain.Jobs[0].ID || made.Origin != "mcp" || made.OriginDetail != "LibreChat" ||
