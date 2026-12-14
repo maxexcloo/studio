@@ -3,9 +3,9 @@ import type { JSX } from "@solidjs/web";
 import { Check, ChevronRight } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
-import { useBack } from "../lib/back";
 import { swallowClick } from "./backdrop";
 import { Icon } from "./icon";
+import { focus, useOverlay } from "./overlay";
 
 /** A menu row: an action, a checked option or a submenu. `section` starts a labelled group. */
 export type MenuItem = {
@@ -104,7 +104,7 @@ export function Menu(props: {
   header?: JSX.Element;
 }) {
   const [open, setOpen] = createSignal(false);
-  useBack(open, () => setOpen(false));
+  useOverlay(open, () => setOpen(false));
   let content: HTMLElement | undefined;
   return (
     <DropdownMenu
@@ -123,7 +123,7 @@ export function Menu(props: {
           onCloseAutoFocus={() => {
             const at = document.activeElement;
             if (at instanceof HTMLElement && at !== document.body && !content?.contains(at))
-              queueMicrotask(() => at.focus({ preventScroll: true }));
+              queueMicrotask(() => focus(at));
           }}
           class="dropdown__popover popover z-(--layer-popover) max-h-(--kb-popper-content-available-height) min-w-52 overflow-y-auto"
         >

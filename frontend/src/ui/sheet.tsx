@@ -3,13 +3,12 @@ import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
 import { onSettled, Show } from "solid-js";
 
-import { useBack } from "../lib/back";
 import { Leave } from "../lib/leave";
 import { createSheetMotion } from "../lib/sheet";
 import { desktop } from "../lib/viewport";
-import { tapOut } from "./backdrop";
 import { Button } from "./button";
 import { Icon } from "./icon";
+import { openFocus, useOverlay } from "./overlay";
 
 type SheetProps = {
   open: boolean;
@@ -35,7 +34,7 @@ type SheetProps = {
 export function Sheet(props: SheetProps) {
   const dismiss = () => props.onOpenChange(false);
   const motion = createSheetMotion(() => props.snaps ?? [0], dismiss);
-  useBack(() => props.open && !props.routed, dismiss);
+  const tap = useOverlay(() => props.open && !props.routed, dismiss);
   const placement = () => (desktop() ? (props.placement ?? "bottom") : "bottom");
   let backdrop: HTMLElement | undefined, frame: HTMLDivElement | undefined;
   return (
@@ -43,7 +42,7 @@ export function Sheet(props: SheetProps) {
       <Dialog.Portal>
         <Leave nodes={() => [backdrop, frame]} play={motion.exit} />
         <Dialog.Overlay
-          ref={[motion.backdrop, (el: HTMLElement) => (backdrop = el), tapOut(() => dismiss())]}
+          ref={[motion.backdrop, (el: HTMLElement) => (backdrop = el), tap]}
           class="drawer__backdrop drawer__backdrop--opaque top-(--vvtop)! cursor-pointer"
         />
         <Panel
@@ -66,7 +65,6 @@ function Panel(
     frame: (el: HTMLDivElement) => void;
   },
 ) {
-  let panel!: HTMLDivElement;
   onSettled(() => {
     props.motion.open();
   });
@@ -80,18 +78,12 @@ function Panel(
       ]}
     >
       <Dialog.Content
-        ref={[(el: HTMLDivElement) => (panel = el), props.motion.panel]}
+        ref={props.motion.panel}
         data-placement={props.placement}
-        // On phones, focus the panel rather than its first field so the keyboard stays closed, unless
-        // asked; focus already inside, given in the frame Kobalte waits, stays.
-        onOpenAutoFocus={(e: Event) => {
-          e.preventDefault();
-          if (panel.contains(document.activeElement)) return;
-          (desktop() || props.keyboard
-            ? (panel.querySelector<HTMLElement>("textarea, input") ?? panel)
-            : panel
-          ).focus();
-        }}
+        // On phones the panel rather than its first field, so the keyboard stays closed, unless asked.
+        onOpenAutoFocus={openFocus((panel) =>
+          desktop() || props.keyboard ? panel.querySelector<HTMLElement>("textarea, input") : null,
+        )}
         class={[
           "drawer__dialog p-0!",
           {

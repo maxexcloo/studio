@@ -2,8 +2,8 @@ import { Popover } from "@kobalte/core/popover";
 import type { JSX } from "@solidjs/web";
 import { createSignal, merge, Show } from "solid-js";
 
-import { useBack } from "../lib/back";
 import { desktop } from "../lib/viewport";
+import { focus, useOverlay } from "./overlay";
 import { Sheet } from "./sheet";
 
 type PopupProps = {
@@ -26,7 +26,7 @@ export function Popup(props: PopupProps) {
   let trigger: HTMLElement | undefined;
   const close = () => setOpen(false);
   // Sheets take their own entry, so only the anchored popover needs one here.
-  useBack(() => open() && (desktop() || !!props.floating), close);
+  useOverlay(() => open() && (desktop() || !!props.floating), close);
   const footer = () => (typeof props.footer === "function" ? props.footer(close) : props.footer);
   return (
     <Show
@@ -66,7 +66,7 @@ export function Popup(props: PopupProps) {
           {/* Escape returns focus to the trigger, so a second Escape reaches the layer beneath. */}
           <Popover.Content
             tabindex="-1"
-            onEscapeKeyDown={() => trigger?.focus()}
+            onEscapeKeyDown={() => focus(trigger)}
             class={["popover z-(--layer-popover) max-w-[calc(100vw-1rem)]", props.class ?? "w-80"]}
           >
             <div class="popover__dialog max-h-[min(60vh,36rem)] overflow-y-auto">
