@@ -93,5 +93,5 @@ Studio's interface conventions. The shared components in `src/ui`, `theme/tokens
 ## Feedback
 
 - Failed forms show their mutation error inline; other failures, background loads included, use the query client's default notification, never a second surface.
-- Routine success shows where it happened (a saved row, a copy check, a brief label), never status text. Notifications serve failures, Undo and outcomes with nowhere else to show, as compact timed banners on the overlay surface at the very top of the screen, above the header and clear of media, that swipe sideways to dismiss. Submitted and running work shows in the Queue as soon as it reports it; the gallery shows finished work only.
+- Routine success shows where it happened (a saved row, a copy check, a brief label), never status text. Notifications serve failures, Undo and outcomes with nowhere else to show, as compact timed banners on the overlay surface, centred at the bottom of the screen just above whatever is docked there (the composer, chat's field, the viewer's bar and strip, the selection bar) so they cover neither media nor controls, that swipe down or sideways to dismiss. Submitted and running work shows in the Queue as soon as it reports it; the gallery shows finished work only.
 - Account groups own grants. Runtime definition edits keep conflict handling. Read back saved changes.
