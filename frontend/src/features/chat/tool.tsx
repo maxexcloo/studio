@@ -1,5 +1,5 @@
-import { CircleAlert, Sparkles } from "lucide";
-import { Errored, Loading, Show } from "solid-js";
+import { ChevronDown, CircleAlert, Sparkles } from "lucide";
+import { createSignal, Errored, For, Loading, Show } from "solid-js";
 
 import type { StoreJob } from "../../api/types.gen";
 import { useChatTools } from "../../queries/chat";
@@ -7,18 +7,20 @@ import { modelName, useModels } from "../../queries/models";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Results, useJobs } from "./results";
-import { toolOutcome, toolTitle } from "./tools";
+import { toolArguments, toolOutcome, toolTitle } from "./tools";
 
 /**
  * One tool call in a reply as one card: its name, the model and settings of the runs it queued
- * once, then all their results, or anything else it returned (an error, found media), in one grid.
+ * once, then all their results. Its arguments, and the media a call such as Search Gallery found,
+ * fold away under its name, which shows how many it found.
  */
-export function Tool(props: { name: string; result?: string }) {
+export function Tool(props: { name: string; arguments?: string; result?: string }) {
   const tools = useChatTools();
   const models = useModels();
   const outcome = () => toolOutcome(props.result);
   const jobs = useJobs(() => outcome().jobs);
   const known = () => jobs().filter((j): j is StoreJob => !!j);
+  const [open, setOpen] = createSignal(false);
   const title = () =>
     (tools.isSuccess ? tools.data?.[props.name]?.title : undefined) ?? toolTitle(props.name);
   const state = () => {
@@ -35,11 +37,18 @@ export function Tool(props: { name: string; result?: string }) {
         known().map((j) => modelName(models.isSuccess ? models.data : undefined, j.model)),
       ),
     ].join(", ");
+  // Media a call found rather than made; what it made shows below, unfolded.
+  const found = () => (outcome().jobs.length ? [] : outcome().media);
+  const count = () => {
+    const n = found().length;
+    return n ? `${n}${outcome().more ? "+" : ""} ${n === 1 ? "Item" : "Items"}` : "";
+  };
+  const args = () => toolArguments(props.arguments);
   const failed = () => state() === "failed";
   return (
     <div class="max-w-full min-w-0 space-y-2 rounded-lg border border-border bg-surface p-3">
-      <div class="min-w-0 space-y-0.5">
-        <p class="flex min-w-0 items-center gap-2 text-sm font-medium">
+      <details class="group min-w-0" onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary class="flex min-h-6 min-w-0 cursor-pointer list-none items-center gap-2 text-sm font-medium">
           <Show when={state() !== "busy"} fallback={<Spinner />}>
             <Icon
               of={failed() ? CircleAlert : Sparkles}
@@ -57,12 +66,43 @@ export function Tool(props: { name: string; result?: string }) {
               {detail()}
             </span>
           </Show>
-        </p>
-        <Show when={runInfo(known())}>
-          {(info) => <p class="pl-6 text-xs text-muted">{info()}</p>}
+          <Show when={count()}>
+            <span class="shrink-0 font-normal text-muted tabular-nums">{count()}</span>
+          </Show>
+          <span class="flex-1" />
+          <Icon
+            of={ChevronDown}
+            class="size-4 shrink-0 text-muted transition-transform group-open:rotate-180"
+          />
+        </summary>
+        <Show when={open()}>
+          <div class="space-y-2 pt-2 pl-6">
+            <Show when={args().length} fallback={<p class="text-xs text-muted">No arguments.</p>}>
+              <dl class="space-y-0.5 text-xs">
+                <For each={args()}>
+                  {([key, value]) => (
+                    <div class="flex gap-3">
+                      <dt class="w-24 shrink-0 text-muted">{key}</dt>
+                      <dd class="min-w-0 break-words whitespace-pre-wrap">{value}</dd>
+                    </div>
+                  )}
+                </For>
+              </dl>
+            </Show>
+            <Show when={found().length}>
+              <Errored fallback={null}>
+                <Loading fallback={null}>
+                  <Results media={found()} jobs={[]} small />
+                </Loading>
+              </Errored>
+            </Show>
+          </div>
         </Show>
-      </div>
-      <Show when={outcome().jobs.length || outcome().media.length}>
+      </details>
+      <Show when={runInfo(known())}>
+        {(info) => <p class="pl-6 text-xs text-muted">{info()}</p>}
+      </Show>
+      <Show when={outcome().jobs.length}>
         <Errored fallback={null}>
           <Loading fallback={null}>
             <Results media={outcome().media} jobs={outcome().jobs} />

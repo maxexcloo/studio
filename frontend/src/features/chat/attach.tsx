@@ -1,0 +1,116 @@
+import { Paperclip, Search, Upload } from "lucide";
+import { createSignal, Loading, Show } from "solid-js";
+
+import { thumbUrl } from "../../api/media";
+import type { StoreMedia } from "../../api/types.gen";
+import { Spinner } from "../../ui/empty";
+import { Icon } from "../../ui/icon";
+import { TabList } from "../../ui/tabs";
+import { TextField } from "../../ui/text-field";
+import { Chip } from "../composer/chip";
+import { referenceOf } from "../composer/draft";
+import { fresh, ReferenceFilters, type PickerFilter } from "../composer/reference-filters";
+import { Grid } from "../composer/reference-grid";
+import type { Attachment } from "./attachments";
+
+/**
+ * Attach Files: the composer's reference picker over the gallery and uploads, where a tap attaches
+ * an image (a video's last frame) or takes it off again, with an upload tile for images and text
+ * files.
+ */
+export function AttachChip(props: {
+  items: Attachment[];
+  onAdd: (a: Omit<Attachment, "key">) => void;
+  onRemove: (id: number) => void;
+  onFiles: (files: FileList) => void;
+}) {
+  const [tab, setTab] = createSignal<"gallery" | "uploads">("gallery");
+  const [q, setQ] = createSignal("");
+  const [filters, setFilters] = createSignal<PickerFilter>(fresh);
+  const ids = () => props.items.flatMap((a) => (a.id ? [a.id] : []));
+  const pick = async (m: StoreMedia) => {
+    if (ids().includes(m.id)) return props.onRemove(m.id);
+    const id = await referenceOf(m);
+    props.onAdd({ id, name: m.title || "Image", url: thumbUrl({ id }) });
+  };
+  return (
+    <Chip
+      label="Attach Files"
+      icon={<Icon of={Paperclip} />}
+      active={!!props.items.length}
+      size="md"
+      class="w-112"
+    >
+      {() => (
+        <div class="space-y-3">
+          <div class="flex items-center gap-2">
+            <TabList
+              label="Source"
+              value={tab()}
+              onChange={setTab}
+              options={[
+                { value: "gallery", label: "Gallery" },
+                { value: "uploads", label: "Uploads" },
+              ]}
+            />
+            <TextField
+              label="Search"
+              hideLabel
+              value={q()}
+              onChange={setQ}
+              placeholder="Search"
+              icon={<Icon of={Search} />}
+              inputmode="search"
+              class="text-sm pointer-coarse:text-base"
+            />
+          </div>
+          <Show when={tab() === "gallery"}>
+            <ReferenceFilters value={filters()} onChange={setFilters} />
+          </Show>
+          <Loading
+            fallback={
+              <p class="flex items-center gap-2 py-6 text-sm text-muted">
+                <Spinner />
+                Loading pictures…
+              </p>
+            }
+          >
+            <Grid
+              filter={
+                tab() === "uploads"
+                  ? { origin: "upload", q: q() || undefined }
+                  : { ...filters(), verdict: filters().verdict || undefined, q: q() || undefined }
+              }
+              picked={ids()}
+              onPick={(m) => void pick(m)}
+              onPreview={() => {}}
+              upload={
+                <label class="grid aspect-square cursor-pointer place-items-center rounded-md border border-dashed border-border text-center text-xs text-muted hover:bg-default">
+                  <span class="flex flex-col items-center gap-1 px-1">
+                    <Icon of={Upload} class="size-5" />
+                    Upload
+                  </span>
+                  {/* oxlint-disable-next-line studio/no-raw-control -- a file input has no src/ui control */}
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/*,text/*,.md,.json,.csv"
+                    aria-label="Upload Files"
+                    class="sr-only"
+                    onChange={(e) => {
+                      if (e.currentTarget.files) props.onFiles(e.currentTarget.files);
+                      e.currentTarget.value = "";
+                    }}
+                  />
+                </label>
+              }
+            />
+          </Loading>
+          <p class="text-xs text-muted">
+            Upload images or text files, or paste or drop them on the message box.
+          </p>
+        </div>
+      )}
+    </Chip>
+  );
+}

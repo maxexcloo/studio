@@ -103,6 +103,7 @@ export function Reply(props: {
         {(call) => (
           <Tool
             name={call.function.name}
+            arguments={call.function.arguments}
             result={props.results.get(`${props.message.id}:${call.id}`)}
           />
         )}

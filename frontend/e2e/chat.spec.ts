@@ -1,4 +1,4 @@
-import { chatRuns, expect, open, solidPng, test, unique, upload } from "./fixtures";
+import { chatRuns, expect, open, test, unique, upload } from "./fixtures";
 import { pick } from "./helpers";
 import { createChat, log, messageBox, newChat, openChat, say, send } from "./helpers-chat";
 
@@ -120,58 +120,6 @@ test("Typing @ in a chat message offers saved people and Enter picks one, not Se
   await expect(page.getByRole("heading", { name: "New Chat", exact: true })).toBeVisible();
 });
 
-// Parity gap: Attach Files opens no file chooser in CI.
-test.fixme("Images attached to a chat message reach a model that reads them", async ({ page }) => {
-  await newChat(page);
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Attach Files", exact: true }).click();
-  await (
-    await chooser
-  ).setFiles([
-    { name: "red.png", mimeType: "image/png", buffer: solidPng(48, 32, [200, 40, 40]) },
-    { name: "blue.png", mimeType: "image/png", buffer: solidPng(32, 48, [40, 40, 200]) },
-  ]);
-  await expect(page.getByRole("button", { name: "Remove blue.png", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Remove blue.png", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Remove blue.png", exact: true })).toHaveCount(0);
-
-  await say(page, "What is this?");
-  await expect(page.getByText(/^I see 1 image\./)).toBeVisible();
-  await log(page).getByRole("button", { name: "Open Image", exact: true }).click();
-  await expect(page).toHaveURL(/\/images\/\d+$/);
-});
-
-// Parity gap: Attach Files opens no file chooser in CI.
-test.fixme("A text file attached to a chat message goes into it as a fenced block", async ({
-  page,
-}) => {
-  await newChat(page);
-  await messageBox(page).fill("Summarise this.");
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Attach Files", exact: true }).click();
-  await (
-    await chooser
-  ).setFiles({ name: "shots.md", mimeType: "text/markdown", buffer: Buffer.from("# Shots\n") });
-  await expect(page.getByRole("button", { name: "Remove shots.md", exact: true })).toBeVisible();
-  await send(page).click();
-  await expect(
-    log(page).getByText("A deterministic Studio fixture reply.", { exact: true }),
-  ).toBeVisible();
-  await expect(log(page).getByText("# Shots")).toBeVisible();
-});
-
-// Parity gap: an attached text file is added when sent rather than shown in the message box, and a
-// file that is neither text nor an image is not refused.
-test.fixme("A file that is neither text nor an image is refused", async ({ page }) => {
-  await newChat(page);
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Attach Files", exact: true }).click();
-  await (
-    await chooser
-  ).setFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from([0, 1, 2]) });
-  await expect(page.getByText("notes.txt isn't a text file or an image.")).toBeVisible();
-});
-
 test("Chat generates on the image model its composer picks @shared", async ({ page, request }) => {
   const { id, title } = await createChat(request, "Picked Model");
   await openChat(page, title);
@@ -199,19 +147,25 @@ test("Chat looks at gallery images through Review Images @shared", async ({ page
   const { title } = await createChat(request, "Review");
   await openChat(page, title);
   await say(page, `fixture:tool review {"ids":[${id}]}`);
-  await expect(log(page).getByText("Review Images", { exact: true })).toBeVisible();
+  // The call folds its arguments and what it found under its name and count.
+  const call = log(page).getByText("Review Images", { exact: true });
+  await expect(call).toBeVisible();
+  await expect(log(page).getByText("1 Item", { exact: true })).toBeVisible();
+  await expect(log(page).locator('[role="button"][data-id]')).toHaveCount(0);
+  await call.click();
+  await expect(log(page).getByText(String(id), { exact: true })).toBeVisible();
   await expect(log(page).locator('[role="button"][data-id]')).toHaveCount(1);
   // The fake model says how many images reached it.
   await expect(log(page).getByText(/^I see 1 image\./)).toBeVisible();
 });
 
-test("A chat's Results From This Chat lead to what it made", async ({ page, request }) => {
+test("A chat's Results lead to what it made", async ({ page, request }) => {
   const title = unique("Kite Ideas");
   const [first, second] = [unique("A red kite"), unique("A blue kite")];
   await chatRuns(request, title, [first, second]);
   await openChat(page, title);
   await page.getByRole("button", { name: "Chat Menu", exact: true }).click();
-  await pick(page, "Results From This Chat");
+  await pick(page, "Results");
   await expect(page).toHaveURL(/\/images$/);
   // Chat stays mounted beside the gallery with its own tiles.
   const tiles = page.locator('[role="button"][data-id]:not([role="log"] *)');
@@ -273,6 +227,19 @@ test("Selecting chats deletes them together @shared", async ({ page, request }) 
   await expect(row(b.title)).toHaveCount(0);
   await expect(row(kept.title)).toBeVisible();
   await expect(page.getByRole("toolbar", { name: "Selection" })).toHaveCount(0);
+});
+
+test("A chat menu's Select starts selecting with that chat picked", async ({ page, request }) => {
+  const { title } = await createChat(request, "Pick Me");
+  await openChat(page, title);
+  await page.getByRole("button", { name: "Chat Menu", exact: true }).click();
+  await pick(page, "Select");
+  await expect(page.getByText("1 Selected")).toBeVisible();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Chats", exact: true })
+      .getByRole("button", { name: new RegExp(`^${title} `), pressed: true }),
+  ).toBeVisible();
 });
 
 test("Messages sent during a reply wait for it, and Stop leaves them to run next", async ({

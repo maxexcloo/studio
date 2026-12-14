@@ -137,7 +137,6 @@
         "src/features/browse/reddit-viewer.tsx",
         "src/features/browse/reddit.tsx",
         "src/features/chat/bubbles.tsx",
-        "src/features/chat/composer.tsx",
         "src/features/chat/list.tsx",
         "src/features/chat/mentions.tsx",
         "src/features/compare/side.tsx",
