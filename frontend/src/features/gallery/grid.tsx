@@ -78,22 +78,27 @@ export function Grid(props: GridProps) {
     captions = createSettled(() => props.captions),
     compactDays = createSettled(() => props.compactDays),
     names = createSettled(() => props.models && new Map(props.models.map((m) => [m.id, m.name])));
-  const built = createMemo((prev?: Layout) =>
-    width()
-      ? layout(
-          cells(),
-          width(),
-          TARGET[props.tile][desktop() ? 1 : 0],
-          props.days ? HEADING[desktop() ? 1 : 0] : 0,
-          lines(),
-          compactDays(),
-          prev,
-        )
-      : EMPTY,
-  );
+  // Items' sizes and dates are read untracked: they never change, and subscribing to each would
+  // make every page's arrival settle them all.
+  const built = createMemo((prev?: Layout) => {
+    if (!width()) return EMPTY;
+    const args = [
+      cells(),
+      width(),
+      TARGET[props.tile][desktop() ? 1 : 0],
+      props.days ? HEADING[desktop() ? 1 : 0] : 0,
+      lines(),
+      compactDays(),
+      prev,
+    ] as const;
+    return untrack(() => layout(...args));
+  });
   const rows = () => built().rows;
   const sizes = createMemo(() => rows().map((r) => r.height));
-  const order = createMemo(() => cells().flatMap((c) => (c.type === "media" ? [c.item.id] : [])));
+  const order = createMemo(() => {
+    const all = cells();
+    return untrack(() => all.flatMap((c) => (c.type === "media" ? [c.item.id] : [])));
+  });
   let grid!: HTMLDivElement;
   const virtual = createVirtualizer(
     () => props.scroller,

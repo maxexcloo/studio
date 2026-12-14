@@ -7,6 +7,7 @@ import {
   Match,
   Show,
   Switch,
+  untrack,
 } from "solid-js";
 
 import { warmPlaceholders } from "../../api/media";
@@ -95,7 +96,14 @@ export function Results(props: {
       ),
   );
   const cells = createMemo((): Cell[] => items().map((item) => ({ type: "media" as const, item })));
-  const lines = createMemo(() => differences(cells(), models.isSuccess ? models.data : undefined));
+  // Items are read untracked: their settings never change, and subscribing to every one would
+  // make each page's arrival settle them all.
+  const lines = createMemo(() => {
+    const all = cells(),
+      // Copied here, tracked, so a renamed model still relabels the lines.
+      known = models.isSuccess ? models.data?.map((m) => ({ ...m })) : undefined;
+    return untrack(() => differences(all, known));
+  });
   let grid: { scrollToDay: (day: string) => boolean } | undefined;
   const scrubbing = () =>
     (props.days?.length ?? 0) > 3 && (c().sort === "newest" || c().sort === "oldest");
