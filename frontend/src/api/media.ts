@@ -1,3 +1,4 @@
+import { createSignal } from "solid-js";
 import { thumbHashToDataURL } from "thumbhash";
 
 import { api } from "./client";
@@ -14,6 +15,8 @@ export const displayUrl = (m: Pick<StoreMedia, "id">) =>
 export const posterUrl = (m: Pick<StoreMedia, "id">) =>
   api.url("GET /api/media/{id}/frame", { ...params(m), query: { at: "0" } });
 const placeholders = new Map<string, string>();
+/** Counts the idle batches `warmPlaceholders` has made, for tiles waiting on one. */
+const [warmed, setWarmed] = createSignal(0);
 /** An item's ThumbHash as an image URL, or none until Studio has made one. */
 export function placeholderUrl(m: Pick<StoreMedia, "thumbhash">) {
   if (!m.thumbhash) return undefined;
@@ -30,6 +33,7 @@ export function warmPlaceholders(items: Pick<StoreMedia, "thumbhash">[]) {
   let next = 0;
   const work = (deadline: IdleDeadline) => {
     while (next < waiting.length && deadline.timeRemaining() > 1) placeholderUrl(waiting[next++]!);
+    setWarmed((n) => n + 1);
     if (next < waiting.length) requestIdleCallback(work);
   };
   if (waiting.length && "requestIdleCallback" in window) requestIdleCallback(work);
@@ -38,6 +42,12 @@ export function warmPlaceholders(items: Pick<StoreMedia, "thumbhash">[]) {
 export const placeholderOf = (m: Pick<StoreMedia, "thumbhash">) => {
   const url = placeholderUrl(m);
   return url && `url(${url}) center / cover`;
+};
+/** `placeholderOf` without decoding: none until `warmPlaceholders` has made it, then it follows. */
+export const warmedPlaceholderOf = (m: Pick<StoreMedia, "thumbhash">) => {
+  if (!m.thumbhash || placeholders.has(m.thumbhash)) return placeholderOf(m);
+  warmed();
+  return undefined;
 };
 const divisor = (w: number, h: number): number => (h ? divisor(h, w % h) : w);
 /** An item's aspect ratio, such as 16:9, as its settings name it or its size makes it. */

@@ -1,17 +1,19 @@
 import { SquareCheck } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
-import type { StoreJob } from "../../api/types.gen";
+import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import { modelName as readable } from "../../data/core";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
 import { useCancel } from "../../queries/jobs";
-import { modelName, type Model } from "../../queries/models";
+import { type Model } from "../../queries/models";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
 import { useItemActions } from "./actions";
 import { useGridInput } from "./grid-input";
-import { BAND, HEADING, layout, TARGET, type Cell } from "./layout";
+import { BAND, HEADING, layout, TARGET, type Box, type Cell } from "./layout";
 import { registerReveal } from "./reveal";
+import { nextScrollFrame, onScrollFrame } from "./scroll-frame";
 import { useSelectionMenu } from "./selection-menu";
 import { selecting, selection } from "./selection-state";
 import { type Kind } from "./state";
@@ -44,6 +46,19 @@ type GridProps = {
 const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
 
 /**
+ * `read`'s value as of its last settling. Query data refetching (a next page, an event's refresh)
+ * marks everything that reads it pending, and the Loading boundary tracks each such reader; tiles
+ * that read these copies instead are never pending.
+ */
+function createSettled<T>(read: () => T) {
+  const [value, setValue] = createSignal({ is: untrack(read) }, { ownedWrite: true });
+  createEffect(read, (is) => void setValue({ is }));
+  return () => value().is;
+}
+
+type Placed = { item: StoreMedia; box: Box };
+
+/**
  * The virtualised masonry grid. One delegated handler serves every tile: a tap opens the viewer
  * at once (or selects while selecting), a phone hold starts selecting, and the context menu acts
  * on the tile it was opened on.
@@ -53,37 +68,55 @@ export function Grid(props: GridProps) {
     cancel = useCancel();
   const [width, setWidth] = createSignal(0);
   const [margin, setMargin] = createSignal(0);
+  const cells = createSettled(() => props.cells),
+    lines = createSettled(() => props.lines),
+    upscaling = createSettled(() => props.upscaling),
+    captions = createSettled(() => props.captions),
+    compactDays = createSettled(() => props.compactDays),
+    names = createSettled(() => props.models && new Map(props.models.map((m) => [m.id, m.name])));
   const built = createMemo(() =>
     width()
       ? layout(
-          props.cells,
+          cells(),
           width(),
           TARGET[props.tile][desktop() ? 1 : 0],
           props.days ? HEADING[desktop() ? 1 : 0] : 0,
-          props.lines,
-          props.compactDays,
+          lines(),
+          compactDays(),
         )
       : { rows: [], height: 0, tops: new Map<number, number>(), days: new Map<string, number>() },
   );
   const rows = () => built().rows;
   const sizes = createMemo(() => rows().map((r) => r.height));
-  const order = createMemo(() =>
-    props.cells.flatMap((c) => (c.type === "media" ? [c.item.id] : [])),
-  );
+  const order = createMemo(() => cells().flatMap((c) => (c.type === "media" ? [c.item.id] : [])));
   let grid!: HTMLDivElement;
   const virtual = createVirtualizer(
     () => props.scroller,
     () => ({ sizes: sizes(), scrollMargin: margin() }),
   );
-  // Tiles render flat by item id, so a row shifting never remounts (and fades in) the tiles it holds.
-  const tiles = createMemo(() =>
-    virtual.items().flatMap((v) => {
+  // Tiles render flat by item id, so a row shifting never remounts (and fades in) the tiles it
+  // holds; a tile whose item and place are unchanged keeps its object, so its props don't rerun.
+  let placed = new Map<number, Placed>();
+  const tiles = createMemo(() => {
+    const next = new Map<number, Placed>();
+    for (const v of virtual.items()) {
       const row = rows()[v.index];
-      return row
-        ? row.tiles.map((t) => ({ item: t.cell.item, box: { ...t.box, top: row.top + t.box.top } }))
-        : [];
-    }),
-  );
+      for (const t of row?.tiles ?? []) {
+        const item = t.cell.item,
+          box = { ...t.box, top: row!.top + t.box.top },
+          was = placed.get(item.id);
+        const same =
+          was?.item === item &&
+          was.box.top === box.top &&
+          was.box.left === box.left &&
+          was.box.width === box.width &&
+          was.box.height === box.height;
+        next.set(item.id, same ? was : { item, box });
+      }
+    }
+    placed = next;
+    return [...next.values()];
+  });
 
   onSettled(() => {
     const resize = new ResizeObserver(() => {
@@ -107,7 +140,7 @@ export function Grid(props: GridProps) {
   createEffect(
     () => virtual.items()[0]?.index ?? 0,
     (first) => {
-      if (first < 4 && props.scroller.scrollTop > 0) props.onStart?.();
+      if (first < 4) nextScrollFrame(props.scroller, (top) => top > 0 && props.onStart?.());
     },
   );
   createEffect(
@@ -121,8 +154,8 @@ export function Grid(props: GridProps) {
   // New results arrive above: move the view by as much as the first tile in view moved, so the
   // grid holds its place. Appended pages move nothing, so a fling keeps going.
   let anchor: { key: number; top: number } | undefined;
-  const remember = () => {
-    const top = props.scroller.scrollTop - margin(),
+  const remember = (scrolled: number) => {
+    const top = scrolled - margin(),
       at = Math.floor(top / BAND);
     let first: { key: number; top: number } | undefined;
     for (const row of rows().slice(Math.max(0, at - 1), at + 2))
@@ -140,13 +173,10 @@ export function Grid(props: GridProps) {
     anchor = { key: a.key, top: y };
     requestAnimationFrame(() => (props.scroller.scrollTop += y - a.top));
   });
-  onSettled(() => {
-    props.scroller.addEventListener("scroll", remember, { passive: true });
-    return () => props.scroller.removeEventListener("scroll", remember);
-  });
+  onSettled(() => onScrollFrame(props.scroller, remember));
 
   const item = (id: number) =>
-    props.cells.find(
+    cells().find(
       (c): c is Extract<Cell, { type: "media" }> => c.type === "media" && c.item.id === id,
     )?.item;
   const selectionMenu = useSelectionMenu(() => props.kind);
@@ -228,7 +258,7 @@ export function Grid(props: GridProps) {
                       </h2>
                     )}
                   </For>
-                  <Lines tiles={row().tiles} lines={props.lines} />
+                  <Lines tiles={row().tiles} lines={lines()} />
                 </div>
               )}
             </Show>
@@ -239,13 +269,13 @@ export function Grid(props: GridProps) {
             <Tile
               item={t().item}
               box={t().box}
-              captions={props.captions}
-              detail={props.models ? modelName(props.models, t().item.model) : ""}
+              captions={captions()}
+              detail={names() ? names()!.get(t().item.model) || readable(t().item.model) : ""}
               byDay={props.days}
               selecting={selecting(props.kind)}
               selected={selection(props.kind).has(t().item.id)}
               eager={t().box.top < innerHeight}
-              upscale={props.upscaling.get(t().item.id)}
+              upscale={upscaling().get(t().item.id)}
               onStar={actions.star}
               onHide={actions.hide}
               onStop={(id) => cancel.mutate(id)}

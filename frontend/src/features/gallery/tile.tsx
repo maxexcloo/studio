@@ -1,7 +1,7 @@
 import { Check, Maximize2, MessageSquare, Pencil, Plug, WandSparkles } from "lucide";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 
-import { displayUrl, fileUrl, placeholderOf, thumbUrl } from "../../api/media";
+import { displayUrl, fileUrl, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { dayLabel, duration, timeLabel } from "../../lib/format";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
@@ -24,6 +24,8 @@ const THUMB_REACH = 640;
 const RETRIES = 3;
 /** With a pointer that hovers, a tile's buttons show on hover or focus, so they mount the first time either happens. */
 const hovers = matchMedia("(hover: hover)").matches;
+/** With a fine pointer a tile drags onto the composer. */
+const drags = matchMedia("(pointer: fine)").matches;
 export const place = (box: Box) => ({
   left: `${box.left}px`,
   top: `${box.top}px`,
@@ -85,12 +87,12 @@ export function Tile(props: {
       role="button"
       aria-label={props.item.title || (props.item.kind === "video" ? "Video" : "Image")}
       aria-pressed={props.selecting ? (props.selected ? "true" : "false") : undefined}
-      draggable={matchMedia("(pointer: fine)").matches ? "true" : "false"}
+      draggable={drags ? "true" : "false"}
       onDragStart={(e) =>
         e.dataTransfer?.setData("application/x-studio-media", String(props.item.id))
       }
       class="group absolute cursor-pointer overflow-hidden rounded-tile outline-none focus-visible:ring-2 focus-visible:ring-focus"
-      style={{ ...place(props.box), background: placeholderOf(props.item) }}
+      style={{ ...place(props.box), background: warmedPlaceholderOf(props.item) }}
       // Hovering a video tile plays it muted with a mouse; touch never autoplays.
       onPointerEnter={(e) => {
         setNear(true);
