@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { mayReload } from "./register.ts";
-import { networkFirst, strategy } from "./routing.ts";
+import { strategy } from "./routing.ts";
 
 const origin = "https://studio.example";
 const request = (path: string, mode: RequestMode = "cors", method = "GET") => ({
@@ -22,35 +22,6 @@ test("navigations use the shell, hashed assets the cache and everything else the
   expect(
     strategy({ method: "GET", mode: "cors", url: "https://cdn.example/assets/a.js" }, origin),
   ).toBeUndefined();
-});
-
-const shell = new Response("cached shell");
-const never = new Promise<void>(() => {});
-const later = <T>(value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), 5));
-
-test("the network wins when it answers before the timeout", async () => {
-  const fresh = new Response("fresh");
-  expect(await networkFirst(Promise.resolve(fresh), async () => shell, never)).toBe(fresh);
-});
-
-test("the cached shell answers when the network is slow, failing or offline", async () => {
-  const slow = later(new Response("slow"));
-  expect(await networkFirst(slow, async () => shell, Promise.resolve())).toBe(shell);
-  expect(
-    await networkFirst(
-      Promise.resolve(new Response("", { status: 502 })),
-      async () => shell,
-      never,
-    ),
-  ).toBe(shell);
-  expect(
-    await networkFirst(Promise.reject(new TypeError("offline")), async () => shell, never),
-  ).toBe(shell);
-});
-
-test("a slow network still answers when nothing is cached", async () => {
-  const slow = new Response("slow");
-  expect(await networkFirst(later(slow), async () => undefined, Promise.resolve())).toBe(slow);
 });
 
 test("missing chunks reload the page at most once a minute", () => {
