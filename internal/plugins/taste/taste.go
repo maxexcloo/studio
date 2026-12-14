@@ -56,7 +56,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			"taste": {Title: "Taste", Call: s.tasteTool("explain"), InputSchema: plugin.Schema("", ""),
 				Description: "Read the user's taste: their own likes and dislikes (text plus picked words, models, LoRAs, shapes and tags; a dislike marked never is a hard rule), the areas taste applies in and what Studio has learnt from their ratings."},
 			"edit_taste": {Title: "Edit Taste", Mutates: true, Call: s.editTasteTool, InputSchema: plugin.Schema(tasteEditSchema, ""),
-				Description: "Change the user's taste when they ask: likes, dislikes (marking never what must never appear) and the areas taste applies in. Each field given replaces the old one whole, so read the taste first and send it back changed."},
+				Description: "Change the user's taste when they ask: likes, dislikes (marking never what must never appear) and the areas taste applies in. Each field given replaces the old one whole, so read the taste first and send it back changed. Or keep notes of what they tell you about their taste with note."},
 			"refresh_taste": {Title: "Refresh Taste", Mutates: true, Call: s.tasteTool("refresh"), InputSchema: plugin.Schema("", ""),
 				Description: "Relearn the user's taste from their latest ratings now."},
 			"reset_taste": {Title: "Reset Taste", Mutates: true, Destructive: true, MCPOnly: true, Call: s.tasteTool("reset"), InputSchema: plugin.Schema("", ""),
@@ -74,6 +74,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/profile", Handler: s.readProfile},
 			{Method: "PATCH", Path: "/profile", Handler: s.editProfile},
 			{Method: "POST", Path: "/reset", Handler: s.resetLearnt},
+			{Method: "DELETE", Path: "/notes/{id}", Handler: s.removeNote},
 			{Method: "DELETE", Path: "/profile", Handler: s.clearProfile},
 			{Method: "POST", Path: "/accounts/{id}/reset", Handler: s.resetOwner},
 			{Method: "GET", Path: "/accounts/{id}/profile", Handler: s.ownerProfile},
@@ -119,12 +120,18 @@ const tasteSide = `{"type":"object","additionalProperties":false,"required":["te
 "never":{"type":"boolean","description":"Dislikes only: never include or use it, everywhere."}}}}}}`
 
 const tasteEditSchema = `"likes":` + tasteSide + `,"dislikes":` + tasteSide + `,
-"areas":{"type":"array","items":{"type":"string","enum":["chats","dream","suggestions","writing"]},"description":"Where taste applies."}`
+"areas":{"type":"array","items":{"type":"string","enum":["chats","dream","suggestions","writing"]},"description":"Where taste applies."},` + noteSchema
 
 func (s *service) editTasteTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	var edit preferenceEdit
+	var edit struct {
+		preferenceEdit
+		Note *noteAction `json:"note"`
+	}
 	if err := plugin.Arguments(raw, &edit); err != nil {
 		return nil, err
 	}
-	return plugin.Invoke(ctx, s.editProfile, a, http.MethodPatch, "/", nil, edit)
+	if edit.Note != nil {
+		return s.noteTool(ctx, a, *edit.Note)
+	}
+	return plugin.Invoke(ctx, s.editProfile, a, http.MethodPatch, "/", nil, edit.preferenceEdit)
 }

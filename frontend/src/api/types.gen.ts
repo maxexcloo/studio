@@ -236,6 +236,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/plugins/taste/notes/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "DELETE /api/plugins/taste/profile": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2648,9 +2656,9 @@ export type DreamPastResult = { "choice": string; "decidedAt": number; "hidden":
 
 export type DreamPastWeek = { "decided": number; "kept": number; "made": number; "reasons": Array<DreamReasonCount> | null; };
 
-export type DreamPersonal = { "enabled": boolean; "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
+export type DreamPersonal = { "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
-export type DreamPersonalInput = { "enabled": boolean; "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
+export type DreamPersonalInput = { "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
 export type DreamPolicy = { "hardCeiling": boolean; "imageIdleMinutes": number; "imageLimit": number; "imageSwitchMinutes": number; "override": string; "unseenLimit": number; "videoIdleMinutes": number; "videoLimit": number; };
 
@@ -2906,11 +2914,13 @@ export type StudioRPCResponse = { "id"?: string | number | null; "jsonrpc": "2.0
 
 export type TasteLearnt = { "disliked": Array<TasteTrait> | null; "liked": Array<TasteTrait> | null; "samples": number; "summary": string; };
 
+export type TasteNote = { "createdAt": number; "id": number; "text": string; };
+
 export type TastePreferenceEditInput = { "areas"?: Array<string> | null | null; "dislikes"?: TasteSideInput | null; "likes"?: TasteSideInput | null; };
 
 export type TastePreferences = { "areas": Array<string> | null; "dislikes": TasteSide; "likes": TasteSide; };
 
-export type TasteProfile = { "learnt": TasteLearnt; "preferences": TastePreferences; };
+export type TasteProfile = { "learnt": TasteLearnt; "notes": Array<TasteNote> | null; "preferences": TastePreferences; };
 
 export type TasteRatingInput = { "otherId"?: number; "score"?: number; "setId"?: number; "winnerId"?: number; };
 

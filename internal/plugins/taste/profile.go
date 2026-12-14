@@ -179,19 +179,23 @@ func (e preferenceEdit) apply(p *Preferences) bool {
 type profile struct {
 	Preferences Preferences `json:"preferences"`
 	Learnt      learnt      `json:"learnt"`
+	Notes       []Note      `json:"notes"`
 }
 
 func (s *service) profile(ctx context.Context, account int64) (profile, error) {
-	var p Preferences
+	var out profile
 	err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
-		p, err = readPreferences(ctx, tx, account)
+		if out.Preferences, err = readPreferences(ctx, tx, account); err != nil {
+			return err
+		}
+		out.Notes, err = Notes(ctx, tx, account, maxNotes)
 		return err
 	})
 	if err != nil {
 		return profile{}, err
 	}
-	learnt, err := s.explanation(ctx, account)
-	return profile{p, learnt}, err
+	out.Learnt, err = s.explanation(ctx, account)
+	return out, err
 }
 
 func (s *service) readProfile(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -286,7 +290,7 @@ func (s *service) forget(ctx context.Context, account int64, clear bool) error {
 				ON CONFLICT(account_id) DO UPDATE SET verdict_cursor=excluded.verdict_cursor`,
 		}
 		if clear {
-			statements = append(statements, "DELETE FROM taste_profiles WHERE account_id=?1")
+			statements = append(statements, "DELETE FROM taste_profiles WHERE account_id=?1", "DELETE FROM taste_notes WHERE account_id=?1")
 		}
 		for _, statement := range statements {
 			if _, err := tx.ExecContext(ctx, statement, account); err != nil {

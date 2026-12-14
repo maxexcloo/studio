@@ -41,3 +41,10 @@ export const useTasteAction = () =>
           ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: tasteKeys.all }),
   }));
+
+/** Removes a chat note; taste.changed rereads the profile. */
+export const useRemoveNote = () =>
+  useMutation(() => ({
+    mutationFn: (id: number) =>
+      api.request("DELETE /api/plugins/taste/notes/{id}", { params: { id: String(id) } }),
+  }));

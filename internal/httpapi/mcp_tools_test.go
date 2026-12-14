@@ -233,6 +233,14 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if explained.Preferences.Likes.Text != "Soft coastal light" || len(explained.Preferences.Dislikes.Refs) != 1 || !explained.Preferences.Dislikes.Refs[0].Never {
 		t.Fatalf("edit_taste did not change the user's taste: %+v", explained)
 	}
+	var note struct{ ID int64 }
+	ok("edit_taste", `{"note":{"action":"add","text":"No text in images"}}`, &note)
+	var notes []struct{ Text string }
+	ok("edit_taste", `{"note":{"action":"list"}}`, &notes)
+	if len(notes) != 1 || notes[0].Text != "No text in images" {
+		t.Fatalf("edit_taste did not keep the note: %+v", notes)
+	}
+	ok("edit_taste", fmt.Sprintf(`{"note":{"action":"delete","id":%d}}`, note.ID), &map[string]any{})
 	var person map[string]any
 	ok("save_person", fmt.Sprintf(`{"id":"ann","name":"Ann","description":"red hair","references":[%d]}`, uploaded.Media.ID), &person)
 	var withPerson struct{ Jobs []struct{ Prompt string } }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
+	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -177,6 +178,30 @@ func TestWriterHistoryLeavesOutDislikedTitlesAndKeepsRepeatedTags(t *testing.T) 
 	}
 	if strings.Join(w.motifs, ",") != "fog" || len(w.captions) != 5 || len(w.recent) != 6 {
 		t.Errorf("history should hold repeated tags, the latest captions and recent ideas: %+v", w)
+	}
+}
+
+func TestWriterBriefTakesTheLatestChatNotes(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	var w writing
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "CREATE TABLE taste_notes(id INTEGER PRIMARY KEY, account_id INTEGER, text TEXT, created_at INTEGER)"); err != nil {
+			return err
+		}
+		for _, text := range []string{"Loves trams", "No text in images", "More rainy streets"} {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO taste_notes(account_id,text,created_at) VALUES (?,?,0)", a.ID, text); err != nil {
+				return err
+			}
+		}
+		return builder{tx: tx, ctx: ctx, account: a, steering: taste.Steering{On: true}}.history(&w)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := w.messages("")[1].Content
+	if !strings.Contains(user, "- More rainy streets\n- No text in images") || strings.Contains(user, "Loves trams") {
+		t.Errorf("the brief should carry the latest 2 notes: %s", user)
 	}
 }
 
