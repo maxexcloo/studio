@@ -25,7 +25,38 @@ func migrations() fs.FS {
 }
 
 func Migrate(ctx context.Context, db *store.Store) error {
-	return db.MigratePlugin(ctx, "library", migrations())
+	if err := db.MigratePlugin(ctx, "library", migrations()); err != nil {
+		return err
+	}
+	return dropLegacyStyleCopies(ctx, db)
+}
+
+// dropLegacyStyleCopies deletes the previous app's unedited copies of the built-in styles,
+// imported as legacy:<built-in ID>, which listed each built-in twice under one name. A copy whose
+// kind or instruction differs from its built-in stays.
+func dropLegacyStyleCopies(ctx context.Context, db *store.Store) error {
+	return db.Write(ctx, func(tx *sql.Tx) error {
+		for _, style := range systemStyles {
+			id := "legacy:" + style.ID
+			res, err := tx.ExecContext(ctx, `DELETE FROM library_items WHERE kind='styles' AND id=?
+				AND data->>'kind'=? AND data->>'instruction'=?`, id, style.Kind, style.Instruction)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM library_item_versions WHERE kind='styles' AND id=?
+				AND NOT EXISTS (SELECT 1 FROM library_items WHERE kind='styles' AND id=?)`, id, id); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM library_proposals WHERE entry->>'kind'='styles'
+				AND entry->>'id'=?`, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // Plugin is Library, which every Studio runs, with the LoRA files Radiance doesn't list.
