@@ -157,11 +157,13 @@ test.describe(() => {
   });
 });
 
-test("Workers lists Radiance's models and its queue hold @shared", async ({ page }) => {
+test("Workers shows its services, queue hold and a way to Radiance's models @shared", async ({
+  page,
+}) => {
   await open(page, "/settings/workers");
   await expect(page.getByRole("switch", { name: "Hold Queue", exact: true })).not.toBeChecked();
   await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Models", level: 3 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Library › Models", exact: true })).toBeVisible();
 });
 
 test("Notifications offers its events", async ({ page }) => {

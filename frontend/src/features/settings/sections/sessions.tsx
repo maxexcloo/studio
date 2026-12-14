@@ -23,7 +23,7 @@ export default function Sessions() {
         title="Signed In"
         action={
           <Show when={others()}>
-            <Button size="sm" variant="tertiary" onClick={() => setConfirming(true)}>
+            <Button size="sm" variant="secondary" onClick={() => setConfirming(true)}>
               Sign Out Others
             </Button>
           </Show>
