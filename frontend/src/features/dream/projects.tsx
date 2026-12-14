@@ -14,7 +14,6 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { SwitchRow } from "../../ui/switch";
 import { limitBadges } from "./limits";
-import { Note } from "./note";
 import { ProjectForm } from "./project-form";
 import { ProjectSheet } from "./project-sheet";
 
@@ -35,11 +34,7 @@ export function Projects() {
       </div>
       <Show
         when={projects.data.length}
-        fallback={
-          <Empty>
-            <Note title="No Projects Yet">A project tells Dream what to explore.</Note>
-          </Empty>
-        }
+        fallback={<Empty title="No Projects Yet">A project tells Dream what to explore.</Empty>}
       >
         <div class="grid gap-3 md:grid-cols-2">
           <For each={projects.data}>

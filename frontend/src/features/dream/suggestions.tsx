@@ -19,7 +19,6 @@ import { DialogFooter } from "../../ui/modal";
 import { Popup } from "../../ui/popup";
 import { TextArea, TextField } from "../../ui/text-field";
 import { wordDiff } from "./diff";
-import { Note } from "./note";
 
 const [undoable, setUndoable] = createSignal<{ id: number; text: string }>();
 let undoTimer = 0;
@@ -71,11 +70,7 @@ export function Suggestions() {
       </Show>
       <For
         each={proposals.data}
-        fallback={
-          <Empty>
-            <Note title="No Suggestions">Dream suggests changes as you rate cards.</Note>
-          </Empty>
-        }
+        fallback={<Empty title="No Suggestions">Dream suggests changes as you rate cards.</Empty>}
       >
         {(p) => <Proposal proposal={p} />}
       </For>

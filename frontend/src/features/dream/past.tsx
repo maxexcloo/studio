@@ -10,7 +10,6 @@ import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { useOpenViewer } from "../viewer/link";
 import { KindSwitch } from "./deck-head";
-import { Note } from "./note";
 import { prefs } from "./state";
 import { REASONS } from "./verdict";
 
@@ -63,11 +62,7 @@ export function Past() {
       </div>
       <Show
         when={results().length}
-        fallback={
-          <Empty>
-            <Note title="Nothing This Week">Cards you judge this week show here.</Note>
-          </Empty>
-        }
+        fallback={<Empty title="Nothing This Week">Cards you judge this week show here.</Empty>}
       >
         <div class="grid grid-cols-3 gap-1 md:grid-cols-6">
           <For each={results()}>

@@ -4,15 +4,25 @@ import { Show } from "solid-js";
 
 import { Icon } from "./icon";
 
-/** One short subdued line, and at most the action that fills the view. */
-export const Empty = (props: { children: JSX.Element; action?: JSX.Element; class?: string }) => (
+/** An optional short title, one subdued line, and at most the action that fills the view. */
+export const Empty = (props: {
+  children: JSX.Element;
+  title?: string;
+  action?: JSX.Element;
+  class?: string;
+}) => (
   <div
     class={[
       "flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 py-8 text-center text-sm text-muted",
       props.class,
     ]}
   >
-    <p class="max-w-sm text-balance">{props.children}</p>
+    <p class="max-w-sm text-balance">
+      <Show when={props.title}>
+        <span class="mb-1 block text-base font-medium text-foreground">{props.title}</span>
+      </Show>
+      {props.children}
+    </p>
     <Show when={props.action}>{props.action}</Show>
   </div>
 );
