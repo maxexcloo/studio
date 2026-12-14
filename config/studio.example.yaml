@@ -95,8 +95,9 @@
 #   # How long Studio waits before running a failed generation again. (app)
 #   retry-delay-seconds: 30
 
-# # Paces background AI work (gallery captions and embeddings, Taste vectors and Dream reviews),
-# # which yields to people and runs only while its model is resident or a card has room for it.
+# # Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors,
+# # and Dream reviews and proposals), which yields to people and runs only while its model is
+# # resident or a card has room for it.
 # background:
 #   # The daily span of local time when captions and Dream reviews run; embeddings run whenever
 #   # Radiance is idle. Unset, any time. (app)
@@ -108,6 +109,18 @@
 #   idle-minutes: 15
 #   # The most background requests a minute. (app)
 #   max-per-minute: 12
+#   # Caption, title and tag gallery media with models.vision. (app)
+#   captions: true
+#   # Title, caption and tag finished results from their prompts with a chat model until captions
+#   # reach them. (app)
+#   titles: true
+#   # Embed gallery media with models.embedding for Similar; Taste embeds what it learns from either
+#   # way. (app)
+#   embeddings: true
+#   # Review Dream project results with models.vision. (app)
+#   dream-reviews: true
+#   # Suggest projects to Dream's Inbox; Suggest Now still works. (app)
+#   dream-proposals: true
 
 # # Library, Studio's records of models, LoRAs, styles, guides and people.
 # library:

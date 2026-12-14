@@ -135,9 +135,9 @@ func turn(n int, share float64) bool {
 	return math.Floor(float64(n+1)*share) > math.Floor(float64(n)*share)
 }
 
-// exploreShare is how often new ideas explore. Adaptive follows how well explored ideas keep
-// against learnt ones; Familiar and Adventurous lean to either side.
-func exploreShare(ctx context.Context, tx *sql.Tx, account int64, bias string) (float64, error) {
+// exploreShare is how often new ideas explore, following how well explored ideas keep against
+// learnt ones.
+func exploreShare(ctx context.Context, tx *sql.Tx, account int64) (float64, error) {
 	const start, low, high = .3, .1, .6
 	rates := map[bool][2]float64{}
 	rows, err := tx.QueryContext(ctx, `SELECT c.source='explore',
@@ -157,14 +157,7 @@ func exploreShare(ctx context.Context, tx *sql.Tx, account int64, bias string) (
 		rates[explored] = [2]float64{kept, total}
 	}
 	rate := func(explored bool) float64 { return (rates[explored][0] + 1) / (rates[explored][1] + 2) }
-	adaptive := min(high, max(low, start*rate(true)/rate(false)))
-	switch bias {
-	case "familiar":
-		return (adaptive + low) / 2, rows.Err()
-	case "adventurous":
-		return (adaptive + high) / 2, rows.Err()
-	}
-	return adaptive, rows.Err()
+	return min(high, max(low, start*rate(true)/rate(false))), rows.Err()
 }
 
 func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind string, provider store.Provider, models, cloud []string,
@@ -404,7 +397,7 @@ func (b builder) steered() (card, error) {
 // on a model drawn from the mix. Exploring takes turns over trying another model, an untried LoRA
 // and a new concept alone.
 func (b builder) idea() (card, error) {
-	share, err := exploreShare(b.ctx, b.tx, b.account.ID, b.settings.Exploration)
+	share, err := exploreShare(b.ctx, b.tx, b.account.ID)
 	if err != nil {
 		return card{}, err
 	}
@@ -714,7 +707,7 @@ func (b builder) comparison() (card, error) {
 		if len(axes) == 0 {
 			continue
 		}
-		x, sides := drawAxis(axes, b.settings, b.available)
+		x, sides := drawAxis(axes, b.available)
 		c := card{Format: "pair", Members: len(sides), Source: "comparison", Question: x.question, Axis: x.name, Subject: x.subject, SourceID: &source.id,
 			Reason: "Comparing a result you kept", Prompt: trimPrompt(source.prompt)}
 		if p != nil {
@@ -737,8 +730,8 @@ func (b builder) project(id *int64) (*project, error) {
 	return &p, err
 }
 
-// seriesShare is the percent of image turns that start a series from a liked or kept image.
-var seriesShare = map[string]float64{"off": 0, "occasional": .02, "moreOften": .08}
+// seriesShare is the share of image turns that start a series from a liked or kept image.
+const seriesShare = .02
 
 // outings are the series outings: a night out or a day out through its own places and times.
 var outings = []struct {
@@ -763,8 +756,7 @@ var outings = []struct {
 // series follows a liked or kept image's character through four places and times of one outing,
 // on its model with its LoRAs, size and references, each shot building on the ones before.
 func (b builder) series() (card, error) {
-	share := seriesShare[b.settings.ImageSeries]
-	if b.kind != "image" || b.settings.MixExisting == 0 || b.available < seriesLength || !turn(b.kindCount, share) {
+	if b.kind != "image" || b.settings.MixExisting == 0 || b.available < seriesLength || !turn(b.kindCount, seriesShare) {
 		return card{}, nil
 	}
 	bases, err := kept(b.ctx, b.tx, b.account.ID, "series", 20, true)
@@ -801,11 +793,11 @@ func (b builder) series() (card, error) {
 }
 
 // existing revisits a liked or kept image on its model with its LoRAs and size, changes one for
-// changeShare of image turns, or animates one; Clip Continuations' share of clips extends a kept or
-// liked clip instead.
+// changeShare of image turns, or animates one; continueShare of clips extends a kept or liked clip
+// instead.
 func (b builder) existing() (card, error) {
 	if b.kind == "video" {
-		if turn(b.kindCount, float64(b.settings.ClipContinuations)/100) {
+		if turn(b.kindCount, continueShare) {
 			if c, err := b.extend(0); err != nil || c.Prompt != "" {
 				return c, err
 			}
@@ -839,6 +831,9 @@ func (b builder) existing() (card, error) {
 
 // changeShare is the share of Existing Work image turns that change a kept or liked image.
 const changeShare = 1. / 3
+
+// continueShare is the share of Existing Work clips that extend a kept or liked clip.
+const continueShare = .5
 
 // change applies a Library change template to a kept or liked image: an edit on a model whose card
 // edits pictures, with the image as its reference, or else, where the template allows, a
@@ -950,7 +945,7 @@ const remasterShare = .1
 // remaster remakes a kept or liked clip from its own start frame on a model of a stronger tier, or
 // one framing it at least remasterScale times larger; never a downgrade.
 func (b builder) remaster() (card, error) {
-	if b.kind != "video" || b.settings.VideoRemasters != "whenEligible" || !turn(b.kindCount, remasterShare) {
+	if b.kind != "video" || !turn(b.kindCount, remasterShare) {
 		return card{}, nil
 	}
 	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.width,m.height,

@@ -263,7 +263,7 @@ func describedStudio(t *testing.T, window radiance.Window, radianceHandler http.
 	if assistant == nil {
 		assistant = &radiance.Assistant{}
 	}
-	service := gallery.New(db, files, client, background, hub, vision, radiancefake.EmbedModel, assistant)
+	service := gallery.New(db, files, client, background, hub, config.Models{Vision: vision, Embedding: radiancefake.EmbedModel}, switchesOn, assistant)
 	done := make(chan struct{})
 	go func() { service.Run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done; jobs.Wait() })

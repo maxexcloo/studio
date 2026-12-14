@@ -149,7 +149,7 @@ func TestDreamComparisonsHaveTheirOwnUnseenLimit(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":50,"mixComparisons":50,"mixExisting":0,"comparisonSize":"two"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":50,"mixComparisons":50,"mixExisting":0}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitState(t, f, "waiting", "1 images are unseen")
 	counts := func() (feed, comparisons int) {
@@ -182,7 +182,7 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 	t.Parallel()
 	f := depthFixture(t, dreamUpstream(t, ""), 2, "")
 	liked := likedImage(t, f, 2)
-	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":100,"mixExisting":0,"comparisonSize":"two"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":100,"mixExisting":0}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.state", "quota_reached")
@@ -266,7 +266,7 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 	if state.Settings.MixNew != 40 || !state.Settings.Images || !state.Settings.Videos || state.Settings.PauseAfterUnseenImages != 500 || state.Settings.PauseAfterUnseenVideos != 250 {
 		t.Fatalf("Dream should start from legacy's defaults: %+v", state)
 	}
-	for _, body := range []string{`{"bogus":1}`, `{"mixNew":90}`, `{"pauseAfterUnseenImages":5000}`, `{"exploration":"wild"}`, `{"videoSeconds":7}`} {
+	for _, body := range []string{`{"bogus":1}`, `{"mixNew":90}`, `{"pauseAfterUnseenImages":5000}`, `{"targetLength":25}`, `{"videoSeconds":7}`} {
 		request(t, f, "PUT", dreamAPI+"/settings", body, nil, 400).Body.Close()
 	}
 	policy := `{"imageLimit":4,"videoLimit":1,"unseenLimit":1,"hardCeiling":true,"override":"","imageIdleMinutes":%d,"imageSwitchMinutes":0,"videoIdleMinutes":0}`
@@ -483,14 +483,14 @@ func TestDreamFollowsTasteExclusionsAndSwitch(t *testing.T) {
 		t.Fatalf("Dream revisited an excluded subject: %+v", cards)
 	}
 	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"dislikes":{"text":"","refs":[]},"areas":["suggestions"]}`, nil, 200).Body.Close()
-	request(t, f, "PUT", dreamAPI+"/settings", `{"exploration":"familiar"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"targetLength":30}`, nil, 200).Body.Close()
 	waitState(t, f, "quota_reached", "cannot fit")
 	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
 		t.Fatalf("with Dream's taste off, a gallery like should not start Dream work: %+v", cards)
 	}
 	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"areas":["dream","suggestions"]}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
-	request(t, f, "PUT", dreamAPI+"/settings", `{"exploration":"adaptive"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/settings", `{"targetLength":20}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	cards := depthCards(t, f, "/cards")
 	if len(cards) != 1 || cards[0].Source != "revisit" || cards[0].SourceID == nil || *cards[0].SourceID != liked {

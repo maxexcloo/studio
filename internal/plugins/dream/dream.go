@@ -68,10 +68,11 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	proposals, reviews := newScheduler(), newScheduler()
 	s := &service{Services: deps, settings: cfg, scheduler: newScheduler(), proposals: &proposals, reviews: &reviews}
 	migrations, _ := fs.Sub(schema, "migrations")
-	tasks := []func(context.Context){s.worker, func(ctx context.Context) {
-		s.proposals.run(ctx, s.proposalStartup, s.proposalStep)
-	}}
-	if deps.Models.Vision != "" {
+	tasks := []func(context.Context){s.worker}
+	if deps.Switches.DreamProposals {
+		tasks = append(tasks, func(ctx context.Context) { s.proposals.run(ctx, s.proposalStartup, s.proposalStep) })
+	}
+	if deps.Models.Vision != "" && deps.Switches.DreamReviews {
 		tasks = append(tasks, func(ctx context.Context) { s.reviews.run(ctx, s.reviewStartup, s.reviewStep) })
 	}
 	return plugin.Contribution{

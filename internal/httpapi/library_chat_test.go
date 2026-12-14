@@ -35,6 +35,9 @@ func libraryStudio(t *testing.T, url string) fixture {
 		map[string]config.Plugin{"chat": {Enabled: true}, "library": {Enabled: true}})
 }
 
+// switchesOn runs every background task, as Studio does by default.
+var switchesOn = config.Background{Captions: true, Titles: true, Embeddings: true, DreamReviews: true, DreamProposals: true}
+
 func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin, flags map[string]config.Plugin, options ...func(*plugin.Services)) fixture {
 	t.Helper()
 	// Library runs in every Studio, as main adds it.
@@ -66,7 +69,7 @@ func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin,
 	server := httptest.NewUnstartedServer(nil)
 	origin := "http://" + server.Listener.Addr().String()
 	services := plugin.Services{Store: db, Radiance: client, Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Queue: jobs, Media: files, PublicURL: origin, Assistant: &radiance.Assistant{},
-		Models: config.Models{Embedding: radiancefake.EmbedModel}}
+		Models: config.Models{Embedding: radiancefake.EmbedModel}, Switches: switchesOn}
 	for _, option := range options {
 		option(&services)
 	}
