@@ -3,6 +3,7 @@ import { ExternalLink } from "lucide";
 import { Show } from "solid-js";
 
 import { settingsQueries } from "../../../data/core";
+import { standalone } from "../../../lib/viewport";
 import { useDeployment, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Icon } from "../../../ui/icon";
@@ -33,7 +34,7 @@ export default function About() {
         version: me.data?.version,
         browser: navigator.userAgent,
         screen: `${innerWidth}×${innerHeight} @${devicePixelRatio}x`,
-        installed: matchMedia("(display-mode: standalone)").matches,
+        installed: standalone,
         ...diagnostics.data,
       },
       null,

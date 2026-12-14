@@ -96,14 +96,9 @@ export function Actions() {
       <Menu
         label="Queue Actions"
         trigger={(p) => (
-          <button
-            {...p}
-            type="button"
-            aria-label="Queue Actions"
-            class="button button--ghost button--sm button--icon-only"
-          >
+          <Button {...p} variant="ghost" size="sm" label="Queue Actions">
             <Icon of={Ellipsis} />
-          </button>
+          </Button>
         )}
         items={[
           {

@@ -13,12 +13,9 @@ import {
 } from "./selection-state";
 import { choices, choose, type Kind } from "./state";
 
-/** A phone hold opens the menu: Kobalte's own long press waits 700 ms, so the hold dispatches the context menu sooner. */
-const HOLD_MS = 400;
-
 /**
  * One delegated set of handlers for every tile: a tap opens the viewer at once (or selects while
- * selecting), a phone hold opens the item menu, and the context menu acts on the tile it opened on.
+ * selecting), a pinch steps the tile size, and the context menu acts on the tile it opened on.
  */
 export function useGridInput(
   kind: () => Kind,
@@ -71,12 +68,9 @@ export function useGridInput(
       focus(next);
     }
   };
-  // A phone hold opens the item menu (Kobalte's long press); the tap that ends it must not open the viewer.
-  let hold = 0,
-    sx = 0,
-    sy = 0;
   // Two fingers or Ctrl with the wheel (a trackpad pinch) step the tile size.
   const fingers = new Map<number, { x: number; y: number }>();
+  // The tap that ends a pinch must not open the viewer.
   let span = 0,
     stepped = false;
   const gap = () => {
@@ -125,29 +119,10 @@ export function useGridInput(
       span = gap();
       stepped = false;
       held = true;
-      cool();
-      return void clearTimeout(hold);
+      return cool();
     }
     held = false;
-    clearTimeout(hold);
-    if (selecting(kind())) return e.stopPropagation();
-    const id = Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id);
-    if (!id || !e.isPrimary) return;
-    sx = e.clientX;
-    sy = e.clientY;
-    setTarget(item(id));
-    const tile = e.target as HTMLElement;
-    hold = window.setTimeout(() => {
-      held = true;
-      tile.dispatchEvent(
-        new MouseEvent("contextmenu", {
-          bubbles: true,
-          cancelable: true,
-          clientX: sx,
-          clientY: sy,
-        }),
-      );
-    }, HOLD_MS);
+    if (selecting(kind())) e.stopPropagation();
   };
   const onPointerMove = (e: PointerEvent) => {
     if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -158,9 +133,7 @@ export function useGridInput(
         step(ratio > 1, (a.x + b.x) / 2, (a.y + b.y) / 2);
         stepped = true;
       }
-      return;
     }
-    if (Math.hypot(e.clientX - sx, e.clientY - sy) > 8) clearTimeout(hold);
   };
   const select = (m: StoreMedia) => {
     setSelecting(kind(), true);
@@ -173,10 +146,7 @@ export function useGridInput(
     if (!id) return e.preventDefault();
     setTarget(item(id));
   };
-  const lift = (e: PointerEvent) => {
-    fingers.delete(e.pointerId);
-    clearTimeout(hold);
-  };
+  const lift = (e: PointerEvent) => fingers.delete(e.pointerId);
   const cancel = (e: PointerEvent) => {
     cool();
     lift(e);

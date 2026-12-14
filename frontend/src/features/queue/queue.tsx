@@ -5,6 +5,7 @@ import { desktop } from "../../lib/viewport";
 import { connection } from "../../queries/events";
 import { useQueueJobs, useQueueState } from "../../queries/jobs";
 import { useServices } from "../../queries/models";
+import { Button } from "../../ui/button";
 import { CountBadge } from "../../ui/count-badge";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
@@ -103,10 +104,10 @@ export function Queue(props: { class: string }) {
       placement="bottom-end"
       class="w-112"
       trigger={(p) => (
-        <button
+        <Button
           {...p}
-          type="button"
-          aria-label="Queue"
+          variant="ghost"
+          label="Queue"
           data-queue
           title={summary(state.isSuccess ? state.data : undefined, list())}
           class={props.class}
@@ -116,7 +117,7 @@ export function Queue(props: { class: string }) {
               <Glyph />
             </Loading>
           </Errored>
-        </button>
+        </Button>
       )}
       footer={(close) => (
         <Guard compact what="the services">

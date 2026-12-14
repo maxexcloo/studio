@@ -5,6 +5,7 @@ import { Errored, For, Loading, Show } from "solid-js";
 import { tapToTop } from "../../lib/taps";
 import { useDreamCount } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
+import { Button } from "../../ui/button";
 import { CountBadge } from "../../ui/count-badge";
 import { Icon } from "../../ui/icon";
 import { dataTrue } from "../../ui/state";
@@ -30,10 +31,11 @@ export function TopBar() {
       class="grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 px-(--page-inset) md:h-14"
       ref={tapToTop(() => scrollers.get(page()))}
     >
-      <button
+      <Button
+        variant="ghost"
         onClick={home}
         aria-label="Studio"
-        class="button button--ghost pointer-coarse:min-w-11 -ml-2.5 gap-1.5 justify-self-start px-2.5 text-foreground md:-ml-2 md:h-10 md:px-2"
+        class="pointer-coarse:min-w-11 -ml-2.5 gap-1.5 justify-self-start px-2.5 text-foreground md:-ml-2 md:h-10 md:px-2"
       >
         {/* Below 340 px the tabs leave no room for the wordmark, so the S from the icon stands in. */}
         <svg viewBox="16 16 36 32" class="h-5 min-[340px]:hidden" aria-hidden="true">
@@ -46,7 +48,7 @@ export function TopBar() {
         <span class="hidden text-lg font-semibold tracking-[-0.055em] min-[340px]:inline md:text-[1.625rem]">
           Studio<span class="text-brand">.</span>
         </span>
-      </button>
+      </Button>
       <Tabs value={page()} onChange={(p) => navigate(`/${p}`)}>
         <div class={`tabs__list-container ${INSET}`}>
           <Tabs.List class="tabs__list relative isolate" data-orientation="horizontal">
@@ -91,7 +93,7 @@ const INSET = "[--nest-inset:--spacing(0.5)] md:[--nest-inset:--spacing(1)]";
 
 /** A control in the header's right-hand pill: a tab's height, with a muted icon like an unselected tab. */
 const CELL =
-  "button button--ghost button--icon-only relative h-8 w-10 px-0 pointer-coarse:h-11 pointer-coarse:w-11 text-muted hover:text-foreground aria-expanded:text-foreground";
+  "relative h-8 w-10 px-0 pointer-coarse:h-11 pointer-coarse:w-11 text-muted hover:text-foreground aria-expanded:text-foreground";
 
 /** Dream's cards ready and comparisons waiting, on its tab. */
 function TabBadge() {

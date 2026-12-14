@@ -2,17 +2,16 @@ import { useNavigate } from "@solidjs/router";
 import { Keyboard, Layers, LogOut, Settings, Smartphone, Users } from "lucide";
 import { Loading } from "solid-js";
 
-import { desktop } from "../../lib/viewport";
+import { desktop, standalone } from "../../lib/viewport";
 import { isAdmin, signOut, useDeployment, useMe } from "../../queries/settings";
 import { useSaveTheme } from "../../theme/account";
 import { MODES, PRESETS, theme } from "../../theme/presets";
+import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { useBrowseItems } from "../browse/entries";
 import { preloadSettings } from "./preload";
 import { openInstall, openShortcuts } from "./sheets";
-
-const standalone = matchMedia("(display-mode: standalone)").matches;
 
 /** The avatar's menu: appearance, then Library, People, Settings, the outside browsers, shortcuts, install and sign-out. */
 export function AccountMenu(props: { class: string }) {
@@ -84,11 +83,10 @@ export function AccountMenu(props: { class: string }) {
         </Loading>
       }
       trigger={(t) => (
-        <button
+        <Button
           {...t}
-          type="button"
-          aria-label="Account"
-          title="Account"
+          variant="ghost"
+          label="Account"
           class={props.class}
           onPointerEnter={preloadSettings}
           onFocus={preloadSettings}
@@ -97,7 +95,7 @@ export function AccountMenu(props: { class: string }) {
           <span class="grid size-5 place-items-center rounded-full border-[1.5px] border-current text-[0.625rem] leading-none font-semibold">
             <Loading fallback="">{me.data?.name.slice(0, 1)}</Loading>
           </span>
-        </button>
+        </Button>
       )}
       items={items()}
     />
