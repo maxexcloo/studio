@@ -17,8 +17,8 @@ import (
 )
 
 // feedback is a card verdict: keep (Accept), like or dislike, or a comparison's tie, neither,
-// winner or rate. Members decides each result on its own: keep, like or pass (discard); Reason says
-// why a dislike or discard happened.
+// winner or rate. Members decides each result on its own: keep, like, dislike or pass (discard);
+// Reason says why a dislike or discard happened.
 type feedback struct {
 	Action   string            `json:"action"`
 	WinnerID int64             `json:"winnerId,omitempty"`
@@ -106,9 +106,13 @@ func (v feedback) choose(ids []int64) (map[int64]choice, error) {
 		// A result deleted since the card was drawn may still carry a choice; it is ignored.
 		for _, id := range ids {
 			verdict, ok := v.Members[id]
-			weight := map[string]float64{"keep": 1, "like": 2, "pass": pass}[verdict]
-			if !ok || (weight == 0 && verdict != "pass") {
+			weight, known := map[string]float64{"keep": 1, "like": 2, "pass": pass, "dislike": passWeight}[verdict]
+			if !ok || !known {
 				return nil, errVerdict
+			}
+			// A member's own Dislike passes it and dislikes it, whatever the card's reason.
+			if verdict == "dislike" {
+				verdict = "pass"
 			}
 			out[id] = choice{verdict, weight / n}
 		}

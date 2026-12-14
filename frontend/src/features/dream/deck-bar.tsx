@@ -3,6 +3,8 @@ import {
   Clapperboard,
   Ellipsis,
   Flag,
+  Info,
+  Maximize2,
   RefreshCw,
   SkipForward,
   Undo2,
@@ -10,24 +12,29 @@ import {
 } from "lucide";
 import { For, Show } from "solid-js";
 
-import { narrow } from "../../lib/viewport";
+import { desktop } from "../../lib/viewport";
 import { ActionBar, ActionButton, NamedAction } from "../../ui/action-bar";
 import { ContextMenu } from "../../ui/context-menu";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
+import { Menu, type MenuItem } from "../../ui/menu";
 import type { DeckMenus } from "./menus";
 import { REASONS, type Reason } from "./verdict";
 
 const NAMED = [
-  ["Animate", Clapperboard],
-  ["Edit", WandSparkles],
-  ["Recreate", RefreshCw],
+  ["Animate", "animate", Clapperboard],
+  ["Edit", "edit", WandSparkles],
+  ["Recreate", "recreate", RefreshCw],
+  ["Upscale", "upscale", Maximize2],
 ] as const;
 
+const Divider = () => <span class="mx-1 h-6 w-px shrink-0 bg-border max-md:mx-0 @max-xs:hidden" />;
+
 /**
- * The viewer's bar for a deck: Animate, Edit and Recreate then Undo on the left, Like, Dislike and
- * ⋯ and Accept (the one filled verdict) on the right. Holding or right-clicking Dislike offers its
- * reasons.
+ * A deck's bar, laid out as the viewer's: the create menus, then Like, Dislike, Details and ⋯, then
+ * the deck's own Undo and its answer (Accept, or Review's Skip). Phones keep Animate, Edit and
+ * Recreate as the viewer does and fold Upscale and Details into ⋯.
+ * Holding or right-clicking Dislike offers its reasons. Each create menu's trigger carries
+ * `data-menu`, so keys can open it.
  */
 export function DeckBar(props: {
   canUndo: boolean;
@@ -38,57 +45,58 @@ export function DeckBar(props: {
   like: () => void;
   accept: () => void;
   report: () => void;
+  details?: () => void;
   /** Gallery Review: Skip in place of Accept, and no reasons. */
   review?: boolean;
   menus?: DeckMenus;
 }) {
-  // The narrowest phones fit only seven slots, so Undo moves into ⋯.
-  const more = () => [
-    ...(narrow()
-      ? [
-          {
-            label: "Undo",
-            icon: <Icon of={Undo2} />,
-            onSelect: props.undo,
-            disabled: !props.canUndo,
-          },
-        ]
-      : []),
-    ...(props.menus?.more ?? []),
-  ];
-  const items = (label: string) => {
+  const named = () => (desktop() ? NAMED : NAMED.slice(0, 3));
+  const more = (): MenuItem[] => {
     const m = props.menus;
-    return label === "Animate" ? m?.animate : label === "Edit" ? m?.edit : m?.recreate;
+    const folded: MenuItem[] = [
+      ...(!desktop() && m
+        ? [{ label: "Upscale", icon: <Icon of={Maximize2} />, items: m.upscale }]
+        : []),
+      ...(!desktop() && props.details
+        ? [{ label: "Details", icon: <Icon of={Info} />, onSelect: props.details }]
+        : []),
+    ];
+    return [
+      ...folded,
+      ...(m?.more ?? []).map((i, n) => (n ? i : { ...i, divider: folded.length > 0 })),
+    ];
   };
   return (
-    // Phones size every action at the 44 px touch minimum and drop the separator to keep one row.
-    <div class="max-md:w-full max-md:[&>*]:w-full max-md:[&>*]:justify-between max-sm:[&_button]:size-11!">
+    // Phones spread one row across the width at the 44 px touch size, narrowing on the narrowest.
+    <div class="max-md:w-full max-md:[&_button]:size-11! max-md:[&_button]:min-w-0! max-md:[&>*]:w-full max-md:[&>*]:flex-nowrap max-md:[&>*]:justify-between max-md:[&>*]:gap-0 max-md:[&>*>div]:flex max-md:[&>*>div]:min-w-0">
       <ActionBar page>
-        <For each={props.menus ? NAMED : []}>
-          {([label, icon]) => (
-            <Menu
-              label={label}
-              placement="top-start"
-              items={items(label) ?? []}
-              trigger={(p) => (
-                <NamedAction
-                  {...p}
-                  label={label}
-                  icon={<Icon of={icon} />}
-                  menu
-                  disabled={!items(label)}
-                  class={label === "Animate" ? "@max-xs:hidden" : undefined}
-                />
-              )}
-            />
+        <Show when={props.menus}>
+          {(m) => (
+            <>
+              <For each={named()}>
+                {([label, key, icon]) => (
+                  <Menu
+                    label={label}
+                    placement="top-start"
+                    items={m()[key] ?? []}
+                    trigger={(p) => (
+                      <NamedAction
+                        {...p}
+                        data-menu={key}
+                        label={label}
+                        icon={<Icon of={icon} />}
+                        menu
+                        disabled={!m()[key]}
+                        class={key === "animate" ? "@max-xs:hidden" : undefined}
+                      />
+                    )}
+                  />
+                )}
+              </For>
+              <Divider />
+            </>
           )}
-        </For>
-        <Show when={!narrow()}>
-          <ActionButton label="Undo" disabled={!props.canUndo} onClick={props.undo}>
-            <Icon of={Undo2} />
-          </ActionButton>
         </Show>
-        <span class="mx-1 h-6 w-px bg-border max-md:ml-auto max-sm:hidden" />
         <ActionButton
           label="Like"
           disabled={props.disabled}
@@ -123,6 +131,13 @@ export function DeckBar(props: {
             <Icon of={DISLIKE} />
           </ActionButton>
         </ContextMenu>
+        <Show when={desktop() && props.details}>
+          {(open) => (
+            <ActionButton label="Details" disabled={props.disabled} onClick={() => open()()}>
+              <Icon of={Info} />
+            </ActionButton>
+          )}
+        </Show>
         <Show when={more().length}>
           <Menu
             label="More"
@@ -135,14 +150,17 @@ export function DeckBar(props: {
             )}
           />
         </Show>
-        <ActionButton
+        <Divider />
+        <ActionButton label="Undo" disabled={!props.canUndo} onClick={props.undo}>
+          <Icon of={Undo2} />
+        </ActionButton>
+        <NamedAction
           label={props.review ? "Skip" : "Accept"}
+          icon={<Icon of={props.review ? SkipForward : Check} />}
           variant="primary"
           disabled={props.disabled}
           onClick={props.accept}
-        >
-          <Icon of={props.review ? SkipForward : Check} />
-        </ActionButton>
+        />
       </ActionBar>
     </div>
   );
