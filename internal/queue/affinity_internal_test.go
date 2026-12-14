@@ -20,8 +20,9 @@ type residentHeld struct {
 }
 
 func (h residentHeld) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
-	reporter.Submitted()
+	// Recorded before the queue hears of the submit, so the next job's start can't overtake it.
 	h.started <- job
+	reporter.Submitted()
 	select {
 	case <-h.finish:
 	case <-ctx.Done():
