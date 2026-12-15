@@ -68,12 +68,13 @@ test("Configuration holds Dream's policy, which applies once Studio restarts @sh
 }) => {
   await open(page, "/settings/configuration");
   const ceiling = page.getByRole("switch", { name: "Hard Ceiling", exact: true });
-  await ceiling.click({ force: true });
+  // The switch's input is visually hidden, so it is toggled from the keyboard.
+  await ceiling.press("Space");
   await page.reload();
   await expect(ceiling).not.toBeChecked();
   await expect(page.getByText("Applies once Studio restarts.").first()).toBeVisible();
   // The seed keeps its hard ceiling for the other specs.
-  await ceiling.click({ force: true });
+  await ceiling.press("Space");
   await expect(ceiling).toBeChecked();
 });
 
