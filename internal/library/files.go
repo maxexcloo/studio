@@ -103,8 +103,9 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 		out.Files[n].File = file
 		id := strings.TrimSuffix(file.Name, path.Ext(file.Name))
 		if file.Directory == modelKind {
-			id = cmp.Or(byFile[file.Name], id)
-			out.Files[n].Orphaned = loaded != nil && byFile[file.Name] == "" && !loaded[file.Name]
+			// Radiance names a model's file by base name, so it can match only a top-level file exactly.
+			id = cmp.Or(byFile[file.Name], byFile[path.Base(file.Name)], id)
+			out.Files[n].Orphaned = loaded != nil && byFile[file.Name] == "" && !loaded[file.Path]
 		}
 		r := records[file.Directory+"/"+id]
 		if file.Directory == "loras" {

@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -24,8 +25,12 @@ func TestRadianceControlAndFleetEdits(t *testing.T) {
 	t.Cleanup(rad.Close)
 	models := t.TempDir()
 	file := filepath.Join(models, "radiance.yaml")
-	original := "models:\n  fixture-heavy:\n    model: " + models + "/video.rad\n  fixture-video:\n    model: " + models + "/video.rad\n"
-	for name, text := range map[string]string{"radiance.yaml": original, "video.rad": "weights", "new.rad": "weights"} {
+	original := "models:\n  fixture-heavy:\n    model: " + models + "/video.rad\n  fixture-video:\n    model: " + models + "/.v2/video.rad\n"
+	if err := os.Mkdir(filepath.Join(models, ".v2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"radiance.yaml": original, "video.rad": "weights", "new.rad": "weights",
+		".v2/video.rad": "weights", ".v2/stray.rad": "weights"} {
 		if err := os.WriteFile(filepath.Join(models, name), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -64,14 +69,18 @@ func TestRadianceControlAndFleetEdits(t *testing.T) {
 	if slices.Contains(ids, "gone-model") || !slices.Contains(ids, "fixture-parked") || !slices.Contains(ids, "grok-imagine-image") {
 		t.Fatalf("records after a fleet read: %v", ids)
 	}
-	// A model file no fleet entry loads is orphaned.
+	// A model file no fleet entry loads is orphaned, at the top of the folder or nested in it.
 	files := readJSON[struct {
 		Files []struct {
 			Name     string
 			Orphaned bool
 		}
 	}](t, request(t, f, "GET", "/api/plugins/library/files", "", nil, 200))
-	if len(files.Files) != 2 || files.Files[0].Name != "new.rad" || !files.Files[0].Orphaned || files.Files[1].Orphaned {
+	orphaned := map[string]bool{}
+	for _, file := range files.Files {
+		orphaned[file.Name] = file.Orphaned
+	}
+	if !maps.Equal(orphaned, map[string]bool{".v2/stray.rad": true, ".v2/video.rad": false, "new.rad": true, "video.rad": false}) {
 		t.Fatalf("files: %+v", files.Files)
 	}
 	if len(current.Models) != 2 || current.Models[0].Problem != "Model files missing" || current.Models[1].State != "cold" {
