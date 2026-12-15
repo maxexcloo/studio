@@ -43,7 +43,7 @@ type settings struct {
 	URL        string           `yaml:"url" doc:"The cloud gateway that makes cloud images and videos." example:"https://cloud-gateway.example.org" app:"true"`
 	Key        string           `yaml:"api-key-env" doc:"The environment variable holding the gateway's API key." example:"STUDIO_CLOUD_API_KEY"`
 	Limit      int              `yaml:"daily-limit" min:"1" max:"10000" doc:"Cloud jobs each account may run a day." example:"10" app:"true"`
-	Hosts      []string         `yaml:"media-hosts" doc:"Hosts Studio may download cloud results from." example:"[imagine-public.x.ai]" app:"true"`
+	Hosts      []string         `yaml:"media-hosts" doc:"Hosts Studio may download cloud results from." example:"[imagine-public.x.ai, vidgen.x.ai]" app:"true"`
 	Credits    []creditSource   `yaml:"text-credits" doc:"Text providers whose balances administrators can read on demand; optional."`
 	Dashboards []dashboard      `yaml:"dashboards" doc:"Links administrators to providers' own usage pages; optional."`
 	GrokUsage  *grokUsageSource `yaml:"grok-usage" doc:"Reads each Grok account's weekly credits through CLIProxyAPI's management API; once every account has used 80%, cloud work Studio starts for an account runs on its fallback model until the week resets. Optional."`

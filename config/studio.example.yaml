@@ -166,7 +166,7 @@
 #     # Cloud jobs each account may run a day. (app)
 #     daily-limit: 10
 #     # Hosts Studio may download cloud results from. (app)
-#     media-hosts: [imagine-public.x.ai]
+#     media-hosts: [imagine-public.x.ai, vidgen.x.ai]
 #     # Text providers whose balances administrators can read on demand; optional.
 #     text-credits:
 #         # The provider: deepseek or refuseless.

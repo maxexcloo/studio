@@ -92,9 +92,11 @@ func (b *boundedBody) Read(p []byte) (int, error) {
 // Download sends no upstream credentials. Hosts outside the upstream origin must be explicitly allowed.
 func (c *Client) Download(ctx context.Context, raw string, hosts []string) (io.ReadCloser, error) {
 	u, err := url.Parse(raw)
-	if err != nil || u.User != nil || u.Host == "" ||
-		((u.Scheme != c.Base.Scheme || u.Host != c.Base.Host) && (u.Scheme != "https" || u.Port() != "" || !slices.Contains(hosts, strings.ToLower(u.Hostname())))) {
-		return nil, fmt.Errorf("upstream media URL is outside the configured destinations")
+	if err != nil || u.User != nil || u.Host == "" {
+		return nil, fmt.Errorf("upstream media URL is invalid")
+	}
+	if (u.Scheme != c.Base.Scheme || u.Host != c.Base.Host) && (u.Scheme != "https" || u.Port() != "" || !slices.Contains(hosts, strings.ToLower(u.Hostname()))) {
+		return nil, fmt.Errorf("upstream media URL %s://%s is outside the configured destinations", u.Scheme, u.Host)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
