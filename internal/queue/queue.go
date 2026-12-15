@@ -360,6 +360,10 @@ func (q *Queue) expandAhead(job store.Job) {
 func (q *Queue) startExpanded(job store.Job) {
 	q.creating.Lock()
 	defer q.creating.Unlock()
+	// Checked before reading the job, as releaseJobs does.
+	if q.activeRun(job.ID) != nil {
+		return
+	}
 	current, err := q.db.JobRequest(q.ctx, job.AccountID, job.ID)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && current.Status != "queued" {
 		q.mu.Lock()
@@ -377,7 +381,7 @@ func (q *Queue) startExpanded(job store.Job) {
 		}
 		return
 	}
-	if !held && q.activeRun(job.ID) == nil {
+	if !held {
 		q.launch(current)
 	}
 }

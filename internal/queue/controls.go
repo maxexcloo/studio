@@ -52,6 +52,12 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 			continue
 		}
 		q.creating.Lock()
+		// A run leaves q.active only after recording its outcome, so checking it before reading the
+		// job keeps a run that just finished from starting again.
+		if q.activeRun(job.ID) != nil {
+			q.creating.Unlock()
+			continue
+		}
 		current, err := q.db.JobRequest(ctx, job.AccountID, job.ID)
 		var held bool
 		if err == nil {
@@ -63,7 +69,7 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 		case err != nil:
 			q.creating.Unlock()
 			return err
-		case !held && current.Status == "queued" && q.activeRun(job.ID) == nil && q.providers[current.Route()] != nil:
+		case !held && current.Status == "queued" && q.providers[current.Route()] != nil:
 			active = q.launch(current)
 		}
 		q.creating.Unlock()
