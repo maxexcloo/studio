@@ -116,7 +116,7 @@ export function SeedChip() {
   );
 }
 
-/** Settings: guidance, steps, sampler, seed and transparency, with the model's defaults as placeholders. Cloud models only pick a quality. */
+/** Settings: guidance, steps, sampler, seed and transparency, with the model's defaults as placeholders. Cloud models pick only a quality and, for a video with sound, Sound. */
 export function SettingsChip() {
   const { current } = useCurrent();
   const caps = () => current()?.caps ?? { kind: "image" };
@@ -149,12 +149,23 @@ export function SettingsChip() {
         <Show
           when={!current()?.cloud}
           fallback={
-            <Select
-              label="Quality"
-              value={draft().quality ?? current()!.qualities![0]}
-              options={current()!.qualities!}
-              onChange={(quality) => updateDraft({ quality })}
-            />
+            <div class="space-y-2">
+              <Show when={current()!.qualities?.length}>
+                <Select
+                  label="Quality"
+                  value={draft().quality ?? current()!.qualities![0]}
+                  options={current()!.qualities!}
+                  onChange={(quality) => updateDraft({ quality })}
+                />
+              </Show>
+              <Show when={caps().kind === "video" && caps().audio}>
+                <SwitchRow
+                  label="Sound"
+                  checked={draft().sound !== false}
+                  onChange={(sound) => updateDraft({ sound: sound ? undefined : false })}
+                />
+              </Show>
+            </div>
           }
         >
           <div class="space-y-2">

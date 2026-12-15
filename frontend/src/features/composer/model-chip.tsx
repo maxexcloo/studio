@@ -24,6 +24,8 @@ function chooseModel(p: Profile) {
     size: "",
     seconds: 0,
     quality: p.qualities?.[0],
+    resolution: undefined,
+    sound: undefined,
     mask: p.caps.inpaint ? draft().mask : "",
   });
 }

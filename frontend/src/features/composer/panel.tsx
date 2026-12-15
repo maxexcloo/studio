@@ -160,7 +160,13 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
             </Show>
           </Show>
           <SeedChip />
-          <Show when={!gen.current()?.cloud || gen.current()?.qualities?.length}>
+          <Show
+            when={
+              !gen.current()?.cloud ||
+              gen.current()?.qualities?.length ||
+              (composer.kind === "video" && gen.current()?.caps.audio)
+            }
+          >
             <SettingsChip />
           </Show>
           <EnhanceChip />
