@@ -63,11 +63,7 @@ func TestRadianceLoadFailuresFailAtOnce(t *testing.T) {
 	for prompt, reason := range map[string]string{"fixture:unsupported": "Not supported on this machine", "fixture:insufficient-memory": "Not enough memory right now"} {
 		sent.Store(0)
 		request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"`+prompt+`"}}`, nil, 202).Body.Close()
-		// A job that can't run again is announced failed a second time, so match this job's prompt.
-		failed := string(until(t, events, func(ev event) bool {
-			return ev.kind == "job.failed" && strings.Contains(string(ev.data), prompt)
-		}).data)
-		if !strings.Contains(failed, reason) || sent.Load() != 1 {
+		if failed := string(eventOf(t, events, "job.failed").data); !strings.Contains(failed, reason) || sent.Load() != 1 {
 			t.Fatalf("%s: %d requests, %s", prompt, sent.Load(), failed)
 		}
 	}
