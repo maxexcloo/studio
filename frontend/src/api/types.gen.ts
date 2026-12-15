@@ -889,7 +889,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: AgentListing;
+    response: LibraryFileListing;
     transport: "json";
   };
   "GET /api/plugins/library/fleet": {
@@ -2514,8 +2514,6 @@ export type AgentDownload = { "directory": string; "error"?: string; "finished"?
 
 export type AgentFile = { "directory": string; "family"?: string; "metadata"?: JSONValue; "modified": number; "name": string; "path": string; "size": number; "type"?: string; };
 
-export type AgentListing = { "disks": Array<AgentDisk> | null; "downloads": Array<AgentDownload> | null; "files": Array<AgentFile> | null; };
-
 export type ChatAnimateInputInput = { "generationModel": string; "ids": Array<number> | null; "instruction"?: string; "model"?: string; "modifiers"?: Array<string> | null; "prompt"?: string; "seconds"?: number; "theme"?: string; };
 
 export type ChatAnimateResult = { "jobs": Array<StoreJob> | null; "prompts": Array<ChatMotionDraft> | null; };
@@ -2716,6 +2714,8 @@ export type LibraryEntryInput = { "data": JSONValue; "description": string; "id"
 
 export type LibraryEntryVersion = { "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "savedAt": number; "savedBy": string; "source"?: LibrarySource; "uncensored": boolean; "version": number; };
 
+export type LibraryFileListing = { "disks": Array<AgentDisk> | null; "downloads": Array<AgentDownload> | null; "files": Array<LibraryListedFile> | null; };
+
 export type LibraryFleetChangeInput = { "aliases"?: Array<string> | null; "loraDir"?: string | null; "maxLoras"?: number | null; "metadata"?: Record<string, JSONValue> | null; "model"?: string; "name": string; "pin"?: boolean | null; "pool"?: Array<string> | null; "priority"?: number | null; "tp"?: number; "variants"?: Record<string, Record<string, JSONValue> | null> | null; "version": string; };
 
 export type LibraryFleetFile = { "models": Array<LibraryFleetModel> | null; "version": string; };
@@ -2725,6 +2725,8 @@ export type LibraryFleetModel = { "aliases"?: Array<string>; "loraDir"?: string;
 export type LibraryLatestVersion = { "checkedAt": number; "name": string; "versionId": number; };
 
 export type LibraryLatestVersionInput = { "checkedAt": number; "name": string; "versionId": number; };
+
+export type LibraryListedFile = { "directory": string; "family"?: string; "metadata"?: JSONValue; "modified": number; "name": string; "orphaned"?: boolean; "path": string; "size": number; "type"?: string; };
 
 export type LibraryLoraRating = { "name": string; "rating": string | null; };
 

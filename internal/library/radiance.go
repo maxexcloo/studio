@@ -68,6 +68,7 @@ func (l library) fleet(w http.ResponseWriter, r *http.Request, a store.Account) 
 		plugin.DownloadFailed(w, err)
 		return
 	}
+	l.pruneModels(r.Context(), f)
 	plugin.JSON(w, http.StatusOK, l.withStates(r.Context(), f))
 }
 
@@ -141,6 +142,7 @@ func (l library) changeFleet(w http.ResponseWriter, r *http.Request, preview fun
 		plugin.Upstream(w, err)
 		return
 	}
+	l.pruneModels(ctx, f)
 	l.fleetChanged(ctx)
 	plugin.JSON(w, http.StatusOK, l.withStates(ctx, f))
 }

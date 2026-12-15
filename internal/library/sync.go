@@ -1,0 +1,90 @@
+package library
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"path"
+	"slices"
+
+	"github.com/maxexcloo/studio/internal/agent"
+)
+
+// syncModels drops the Library records of models gone from Radiance, reading the fleet file first.
+func (l library) syncModels(ctx context.Context) {
+	f, err := l.Agent.Fleet(ctx)
+	if err != nil {
+		slog.Warn("Studio could not read Radiance's fleet file to drop records of removed models", "error", err)
+		return
+	}
+	l.pruneModels(ctx, f)
+}
+
+// pruneModels deletes the Library records of models neither the fleet file nor Radiance's model
+// list names. Only a model Radiance has listed with a card is Radiance's, so Cloud models' records
+// stay; media made with a model keeps it by name.
+func (l library) pruneModels(ctx context.Context, f agent.Fleet) {
+	raw, err := l.Radiance.Models(ctx)
+	var listed struct{ Data []struct{ ID string } }
+	if err == nil {
+		err = json.Unmarshal(raw, &listed)
+	}
+	if err != nil {
+		slog.Warn("Studio could not read Radiance's models to drop records of removed models", "error", err)
+		return
+	}
+	// An empty list is a Radiance or file still starting, not a fleet without models.
+	if len(f.Models) == 0 || len(listed.Data) == 0 {
+		return
+	}
+	present := map[string]bool{}
+	for _, m := range listed.Data {
+		present[m.ID] = true
+	}
+	for _, m := range f.Models {
+		present[m.Name] = true
+		for _, name := range slices.Concat(m.Aliases, m.Pool) {
+			present[name] = true
+		}
+	}
+	known, err := l.Store.KnownModels(ctx)
+	if err != nil {
+		slog.Error("Studio could not read the models Radiance listed", "error", err)
+		return
+	}
+	for id, k := range known {
+		if present[id] || k.Capabilities == nil {
+			continue
+		}
+		e := Entry{Kind: modelKind, ID: id}
+		err := l.Store.Write(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `DELETE FROM library_items WHERE owner_id=0 AND kind=? AND id=?
+				RETURNING version`, modelKind, id).Scan(&e.Version)
+		})
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+		case err != nil:
+			slog.Error("Studio could not drop the record of a removed model", "model", id, "error", err)
+		default:
+			slog.Info("Studio dropped the Library record of a model gone from Radiance", "model", id)
+			l.changed(ctx, "item.deleted", e)
+		}
+	}
+}
+
+// referenced names the model files a fleet entry or one of its variants loads, by base name, as
+// model files sit at the top of the models folder.
+func referenced(f agent.Fleet) map[string]bool {
+	files := map[string]bool{}
+	for _, m := range f.Models {
+		files[path.Base(m.Model)] = true
+		for _, variant := range m.Variants {
+			if model, ok := variant["model"].(string); ok {
+				files[path.Base(model)] = true
+			}
+		}
+	}
+	return files
+}

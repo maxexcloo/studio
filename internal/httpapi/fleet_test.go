@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"encoding/json"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -47,7 +48,32 @@ func TestRadianceControlAndFleetEdits(t *testing.T) {
 		Version string
 		Models  []struct{ Name, State, Problem string }
 	}
+	// Reading the fleet drops the record of a Radiance model gone from it, but not one Radiance
+	// still lists nor one Radiance never listed, such as a Cloud model's.
+	if err := f.db.SaveModelCapabilities(t.Context(), map[string]json.RawMessage{"gone-model": json.RawMessage(`{"image_generation":true}`)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"gone-model", "fixture-parked", "grok-imagine-image"} {
+		request(t, f, "PUT", "/api/plugins/library/items/models/"+id, `{"name":"Kept","data":{"kind":"image"}}`, nil, 201).Body.Close()
+	}
 	current := readJSON[view](t, request(t, f, "GET", "/api/plugins/library/fleet", "", nil, 200))
+	ids := []string{}
+	for _, e := range readJSON[struct{ Items []struct{ ID string } }](t, request(t, f, "GET", "/api/plugins/library/items/models", "", nil, 200)).Items {
+		ids = append(ids, e.ID)
+	}
+	if slices.Contains(ids, "gone-model") || !slices.Contains(ids, "fixture-parked") || !slices.Contains(ids, "grok-imagine-image") {
+		t.Fatalf("records after a fleet read: %v", ids)
+	}
+	// A model file no fleet entry loads is orphaned.
+	files := readJSON[struct {
+		Files []struct {
+			Name     string
+			Orphaned bool
+		}
+	}](t, request(t, f, "GET", "/api/plugins/library/files", "", nil, 200))
+	if len(files.Files) != 2 || files.Files[0].Name != "new.rad" || !files.Files[0].Orphaned || files.Files[1].Orphaned {
+		t.Fatalf("files: %+v", files.Files)
+	}
 	if len(current.Models) != 2 || current.Models[0].Problem != "Model files missing" || current.Models[1].State != "cold" {
 		t.Fatalf("fleet: %+v", current)
 	}

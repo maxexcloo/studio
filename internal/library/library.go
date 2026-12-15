@@ -73,7 +73,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 	var tasks []func(context.Context)
 	if l.Agent != nil {
 		shared.Download = l.download
-		tasks = append(tasks, l.followRunning)
+		tasks = append(tasks, l.followRunning, l.syncModels)
 	}
 	return plugin.Contribution{
 		Migrations: migrations(), Init: l.seed, Prepare: l.prepare, Expand: l.expand,

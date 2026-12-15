@@ -1,10 +1,10 @@
 import { api } from "../../../api/client.ts";
 import type {
   AgentDownload,
-  AgentListing,
   AgentFile,
   LibraryEntry,
   LibraryEntryVersion,
+  LibraryFileListing,
   LibraryFleetFile,
   LibraryFleetModel,
   LibraryProposal,
@@ -15,9 +15,9 @@ import { infiniteQueryOptions, queryOptions } from "../../cache/options.ts";
 export type {
   AgentDownload,
   AgentFile,
-  AgentListing,
   LibraryEntry,
   LibraryEntryVersion,
+  LibraryFileListing,
   LibraryFleetFile,
   LibraryFleetModel,
   LibraryProposal,
@@ -25,9 +25,9 @@ export type {
 
 /** The files listing with `download` in place of the one it updates, or added first. */
 export const withDownload = (
-  listing: AgentListing | undefined,
+  listing: LibraryFileListing | undefined,
   download: AgentDownload,
-): AgentListing | undefined =>
+): LibraryFileListing | undefined =>
   listing && {
     ...listing,
     downloads: [download, ...(listing.downloads ?? []).filter((each) => each.id !== download.id)],
