@@ -20,10 +20,10 @@ const (
 )
 
 var restorationCards = []card{
-	{ID: RestorationModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_upscale": true, "upscale_scales": []int{1, 2, 4}, "upscale_scale": 4,
-		"upscale_levels": 0, "upscale_steps": 1, "upscale_max_frames": 1, "upscale_max_output_pixels": 16 << 20}},
-	{ID: VideoRestorationModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_upscale": true, "upscale_scales": []int{1, 2, 4}, "upscale_scale": 4,
-		"upscale_levels": 0, "upscale_steps": 1, "upscale_max_frames": 8, "upscale_max_output_pixels": 2048 * 2048,
+	{ID: RestorationModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_upscale": true, "video_upscale": false, "upscale_scales": []int{1, 2, 4},
+		"upscale_scale": 4, "upscale_levels": 0, "upscale_steps": 1, "upscale_max_frames": 1, "upscale_max_output_pixels": 16 << 20}},
+	{ID: VideoRestorationModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_upscale": true, "video_upscale": true, "upscale_scales": []int{1, 2, 4},
+		"upscale_scale": 4, "upscale_levels": 0, "upscale_steps": 1, "upscale_max_frames": 8, "upscale_max_output_pixels": 2048 * 2048,
 		"upscale_max_clip_side": 64, "upscale_clip_size_multiple": 4}},
 }
 
@@ -102,7 +102,7 @@ func upscaleImage(w http.ResponseWriter, r *http.Request) {
 func upscaleVideo(capabilities map[string]any, fields map[string]any, parts map[string]bool) (string, string) {
 	scale, err := strconv.Atoi(fmt.Sprint(fields["scale"]))
 	switch {
-	case capabilities["upscale_max_frames"].(int) <= 1:
+	case capabilities["video_upscale"] != true:
 		return "", "this model cannot upscale videos"
 	case !parts["input_reference"]:
 		return "", "expected the clip as the input_reference file part"

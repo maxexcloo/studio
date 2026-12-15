@@ -5,7 +5,7 @@ import { Button } from "../../ui/button";
 import { TextField } from "../../ui/text-field";
 import { Chip } from "./chip";
 import { composer, draft, updateDraft } from "./draft";
-import { ASPECTS, customSize, dimensions, tiers } from "./profile";
+import { ASPECTS, customSize, dimensions, resolutionLabel, resolutions, tiers } from "./profile";
 import { useCurrent } from "./submit";
 
 /** A small outline of an aspect ratio. */
@@ -62,11 +62,15 @@ export function SizeChip() {
     const custom = customSize(Number(next.w ?? (w() || cw)), Number(next.h ?? (h() || ch)), caps());
     if (custom) updateDraft({ size: custom });
   };
-  const pick = (next: { aspect?: string; size: string }) => {
+  const pick = (next: { aspect?: string; size: string; resolution?: string }) => {
     setW("");
     setH("");
     updateDraft(next);
   };
+  // A cloud model with its own resolutions takes one instead of a size; unset, it picks its own.
+  const choices = () => (current()?.cloud ? resolutions(current()!, draft()) : []);
+  const resolution = () =>
+    draft().resolution && choices().includes(draft().resolution!) ? draft().resolution : undefined;
   const pickAspect = (a: string) => {
     const [cw, ch] = draft().size.split("x").map(Number);
     const pixels = cw && ch ? cw * ch : tiers(composer.kind)[1].pixels;
@@ -77,14 +81,20 @@ export function SizeChip() {
     <Chip
       label="Size & Aspect"
       icon={<Shape aspect={draft().size ? draft().aspect : "1:1"} size={14} />}
-      text={draft().size ? `${draft().aspect} · ${chosen()}` : "Auto"}
+      text={
+        resolution()
+          ? `${draft().size ? draft().aspect : "Auto"} · ${resolutionLabel(resolution()!)}`
+          : draft().size
+            ? `${draft().aspect} · ${chosen()}`
+            : "Auto"
+      }
       class="w-96"
       footer={(close) => (
         <Button
           variant="tertiary"
           class="mr-auto"
           onClick={() => {
-            pick({ size: "" });
+            pick({ size: "", resolution: undefined });
             close();
           }}
         >
@@ -113,6 +123,24 @@ export function SizeChip() {
               )}
             </For>
           </div>
+          <Show when={choices().length}>
+            <div
+              role="radiogroup"
+              aria-label="Resolution"
+              class="grid auto-cols-fr grid-flow-col gap-1.5"
+            >
+              <Tile on={!resolution()} onClick={() => updateDraft({ resolution: undefined })}>
+                Auto
+              </Tile>
+              <For each={choices()}>
+                {(r) => (
+                  <Tile on={resolution() === r} onClick={() => updateDraft({ resolution: r })}>
+                    {resolutionLabel(r)}
+                  </Tile>
+                )}
+              </For>
+            </div>
+          </Show>
           <Show when={!current()?.cloud}>
             <div
               role="radiogroup"

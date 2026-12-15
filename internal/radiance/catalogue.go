@@ -100,10 +100,11 @@ type Model struct {
 		Embedding  bool `json:"embedding"`
 		Rerank     bool `json:"rerank"`
 		// ImageUpscale is a model that upscales stills on /v1/images/edits, restoring at one of
-		// UpscaleScales and making at most UpscaleMaxPixels, unbounded at 0. One whose
-		// UpscaleMaxFrames is over 1 also upscales clips of up to that many frames on /v1/videos,
-		// making each side at most UpscaleMaxClipSide and a multiple of UpscaleClipMultiple.
+		// UpscaleScales and making at most UpscaleMaxPixels, unbounded at 0. VideoUpscale, nil while
+		// the card doesn't say, is one that also upscales clips of up to UpscaleMaxFrames frames on
+		// /v1/videos, making each side at most UpscaleMaxClipSide and a multiple of UpscaleClipMultiple.
 		ImageUpscale        bool  `json:"image_upscale"`
+		VideoUpscale        *bool `json:"video_upscale"`
 		UpscaleScales       []int `json:"upscale_scales"`
 		UpscaleMaxPixels    int   `json:"upscale_max_output_pixels"`
 		UpscaleMaxFrames    int   `json:"upscale_max_frames"`

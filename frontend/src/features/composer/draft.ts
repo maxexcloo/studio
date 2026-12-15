@@ -33,6 +33,9 @@ export type Draft = {
   seed: string;
   sampler?: string;
   quality?: string;
+  resolution?: string;
+  /** False makes a cloud video model that makes sound silent. */
+  sound?: boolean;
   transparent: boolean;
   loras: Lora[];
   references: number[];
@@ -158,6 +161,8 @@ export function recreate(m: StoreMedia) {
       guidance: p.guidance,
       seed: p.seed ? String(p.seed) : "",
       sampler: p.sampler,
+      resolution: p.resolution,
+      sound: p.sound,
       loras: (p.loras ?? []).map(({ name, strength }) => ({ name, strength, enabled: true })),
       ...byRole(roles),
       parentId: m.id,

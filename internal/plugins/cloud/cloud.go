@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -127,14 +128,18 @@ func (p provider) Authorize(_ context.Context, a store.Account, model string) er
 }
 func (p provider) Admit(ctx context.Context, tx *sql.Tx, j store.Job) error {
 	var request struct {
-		Prompt string
-		N      *int
+		Prompt     string
+		N          *int
+		Resolution string
 	}
 	if json.Unmarshal(j.Request, &request) != nil || strings.TrimSpace(request.Prompt) == "" || (request.N != nil && *request.N != 1) {
 		return fmt.Errorf("%w: cloud jobs require a prompt and make one result", queue.ErrInvalidJob)
 	}
 	if !takes(capabilities(p.kind, j.Model), j.References) {
 		return queue.FieldError{Field: "request.references", Err: fmt.Errorf("%w: %s doesn't take these references", queue.ErrInvalidJob, radiance.CloudModelName(j.Model))}
+	}
+	if r := request.Resolution; r != "" && !slices.Contains(resolutionsFor(j.Model, j.References), r) {
+		return queue.FieldError{Field: "request.resolution", Err: fmt.Errorf("%w: %s doesn't make %s here", queue.ErrInvalidJob, radiance.CloudModelName(j.Model), r)}
 	}
 	day := j.CreatedAt / 86400000
 	var n int
@@ -162,25 +167,44 @@ func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) 
 		for _, kind := range []string{"image", "video"} {
 			if matches(kind, id) {
 				items = append(items, generationModel{ID: id, Name: radiance.CloudModelName(id), Kind: kind,
-					Capabilities: capabilities(kind, id), Qualities: qualities[id]})
+					Capabilities: capabilities(kind, id), Qualities: qualities[id], Resolutions: resolutions[id]})
 			}
 		}
 	}
 	plugin.JSON(w, 200, map[string]any{"data": items})
 }
 
-// generationModel is a cloud generation model, what it takes and the qualities it offers beyond
-// its default.
+// generationModel is a cloud generation model, what it takes and the qualities and resolutions it
+// offers beyond its default.
 type generationModel struct {
 	ID           string             `json:"id"`
 	Name         string             `json:"name"`
 	Kind         string             `json:"kind"`
 	Capabilities queue.Capabilities `json:"capabilities"`
 	Qualities    []string           `json:"qualities,omitempty"`
+	Resolutions  []string           `json:"resolutions,omitempty"`
 }
 
 // qualities are the quality choices a Grok model takes; it picks one itself when given none.
 var qualities = map[string][]string{"grok-imagine-image-2.0": {"low", "medium"}}
+
+// resolutions are the resolutions a Grok model takes, as xAI documents them; it picks one itself
+// when given none.
+var resolutions = map[string][]string{
+	"grok-imagine-image-2.0":      {"1k", "2k"},
+	"grok-imagine-video":          {"480p", "720p"},
+	"grok-imagine-video-1.5":      {"480p", "720p", "1080p"},
+	"grok-imagine-video-1.5-lite": {"480p", "720p", "1080p"},
+}
+
+// resolutionsFor are the resolutions a job may ask of a model: a video that ends on a picture
+// makes at most 720p.
+func resolutionsFor(model string, refs []store.Reference) []string {
+	if slices.ContainsFunc(refs, func(r store.Reference) bool { return r.Role == "end" }) {
+		return slices.DeleteFunc(slices.Clone(resolutions[model]), func(r string) bool { return r == "1080p" })
+	}
+	return resolutions[model]
+}
 
 // capabilities are what a Grok model takes, which the gateway doesn't list: Image 2.0 edits one
 // picture; a video starts from a picture and lasts 1 to 15 seconds at 24 fps, Video 1.5 and its

@@ -24,6 +24,8 @@ type Settings struct {
 	Quality    string   `json:"quality,omitempty"`
 	Resolution string   `json:"resolution,omitempty"`
 	Background string   `json:"background,omitempty"`
+	// Sound is false for a silent clip from a cloud video model that makes sound; unset keeps its sound.
+	Sound *bool `json:"sound,omitempty"`
 	// Served is the pool member that ran the work, when it isn't the model asked for.
 	Served string `json:"served,omitempty"`
 	// Sent is the prompt Radiance ran where it differs from the one typed: enhanced, with trigger
@@ -78,14 +80,22 @@ func SettingsOf(request json.RawMessage, references []Reference, triggers map[st
 	s := Settings{Steps: integer("num_inference_steps", "steps"), Guidance: number("guidance_scale"), Negative: text("negative_prompt"),
 		Seed: seedOf(r["seed"]), Size: text("size"), Aspect: text("aspect_ratio"), Seconds: number("seconds", "duration"),
 		Count: integer("n"), Sampler: text("sampler"), Scheduler: text("scheduler"), Quality: text("quality"),
-		Resolution: text("resolution"), Background: text("background"), Served: text("served"), LoRAs: lorasOf(r),
-		References: references}
+		Resolution: text("resolution"), Background: text("background"), Sound: boolOf(r["generate_audio"]), Served: text("served"),
+		LoRAs: lorasOf(r), References: references}
 	for i, lora := range s.LoRAs {
 		if words, ok := triggers[lora.Name]; ok {
 			s.LoRAs[i].Triggers = append([]string{}, words...)
 		}
 	}
 	return s
+}
+
+func boolOf(raw json.RawMessage) *bool {
+	var b bool
+	if json.Unmarshal(raw, &b) != nil {
+		return nil
+	}
+	return &b
 }
 
 // seedOf reads a seed, which Radiance draws from the full unsigned range; a request's -1 for a
@@ -156,7 +166,7 @@ func lorasOf(r map[string]json.RawMessage) []LoRA {
 }
 
 // Fields are the settings as the request fields of a job of the kind on the provider, without its
-// references, which Studio sends itself. Only the cloud takes an aspect and a resolution.
+// references, which Studio sends itself. Only the cloud takes an aspect, a resolution and sound.
 func (s Settings) Fields(kind string, provider Provider) map[string]json.RawMessage {
 	out := map[string]json.RawMessage{}
 	set := func(key string, value any) { out[key], _ = json.Marshal(value) }
@@ -164,6 +174,9 @@ func (s Settings) Fields(kind string, provider Provider) map[string]json.RawMess
 		"quality": s.Quality, "background": s.Background}
 	if provider == ProviderCloud {
 		text["aspect_ratio"], text["resolution"] = s.Aspect, s.Resolution
+		if s.Sound != nil {
+			set("generate_audio", *s.Sound)
+		}
 	}
 	for key, value := range text {
 		if value != "" {

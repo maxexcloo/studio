@@ -11,7 +11,16 @@ import { useWorkDefaults } from "../../queries/settings";
 import { compareProblem, loraMixes, variantCount } from "./compare";
 import { composer, draft, type Draft } from "./draft";
 import { faces, named, usePeople } from "./people";
-import { clipReferences, lengths, profiles, roleOf, slots, stateOf, type Profile } from "./profile";
+import {
+  clipReferences,
+  lengths,
+  profiles,
+  resolutions,
+  roleOf,
+  slots,
+  stateOf,
+  type Profile,
+} from "./profile";
 import { busy, previewed } from "./proposal";
 
 /** The video length a run asks for: the draft's, else the defaults' when the model allows it, else the model's own (0). */
@@ -95,6 +104,9 @@ export function request(d: Draft, p: Profile, count: number, seconds: number) {
       enhance,
       size: d.size || undefined,
       quality: d.quality && p.qualities?.includes(d.quality) ? d.quality : undefined,
+      resolution:
+        d.resolution && resolutions(p, d).includes(d.resolution) ? d.resolution : undefined,
+      sound: video && p.caps.audio && d.sound === false ? false : undefined,
       seconds: video ? seconds || undefined : undefined,
       references: refs.length ? refs : undefined,
     });

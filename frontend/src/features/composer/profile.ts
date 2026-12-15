@@ -11,6 +11,7 @@ export type Profile = {
   family: string;
   caps: QueueCapabilities;
   qualities?: string[];
+  resolutions?: string[];
 };
 
 /** Every model the composer can pick for an output: Radiance's, then the cloud's. */
@@ -40,6 +41,7 @@ export function profiles(
         family: "Cloud",
         caps: m.capabilities,
         qualities: m.qualities,
+        resolutions: m.resolutions,
       })),
   ];
 }
@@ -73,6 +75,7 @@ export function abilities(p: Profile) {
     c.transparent && "Transparent",
     c.fixedSteps && `${c.fixedSteps} Steps`,
     p.qualities?.join(" · "),
+    p.resolutions?.map(resolutionLabel).join(" · "),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -200,3 +203,17 @@ export const clipReferences = (
 /** The role Studio's request names for a slot. */
 export const roleOf = (slot: string) =>
   slot.startsWith("Start") ? "start" : slot.startsWith("End") ? "end" : "reference";
+
+/** "2K" for "2k"; video resolutions read as written. */
+export const resolutionLabel = (r: string) => r.replace(/k$/, "K");
+
+/** A cloud model's resolutions for the draft: a video that ends on a picture makes at most 720p. */
+export function resolutions(
+  p: Profile,
+  d: { references: number[]; videoMode: VideoMode },
+): string[] {
+  const ends = slots(p.caps, d.videoMode).some(
+    (slot, i) => roleOf(slot) === "end" && d.references[i] !== undefined,
+  );
+  return (p.resolutions ?? []).filter((r) => !ends || r !== "1080p");
+}
