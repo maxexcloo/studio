@@ -1,7 +1,7 @@
 import { createSignal, For, Show, untrack } from "solid-js";
 import { toast } from "solid-sonner";
 
-import type { AgentFile } from "../../api/types.gen";
+import type { AgentFile, LibraryListedFile } from "../../api/types.gen";
 import { bytes, dayLabel } from "../../lib/format";
 import { useFleet, useRenameFile, useVerifyFile } from "../../queries/fleet";
 import { useDeleteFile, useFiles } from "../../queries/library";
@@ -17,7 +17,7 @@ import { Toolbar } from "./parts";
 /** Files: what studio-agent keeps on Radiance's disks, its downloads and the space left. */
 export function Files() {
   const [q, setQ] = createSignal("");
-  const [deleting, setDeleting] = createSignal<AgentFile>();
+  const [deleting, setDeleting] = createSignal<LibraryListedFile>();
   const files = useFiles();
   const remove = useDeleteFile();
   const fleet = useFleet();
@@ -68,6 +68,7 @@ export function Files() {
                 {(f) => (
                   <RecordRow
                     name={f.name}
+                    flags={[f.orphaned && "Orphaned"]}
                     meta={`${bytes(f.size)} · ${f.family ?? "Unknown family"} · ${dayLabel(f.modified)}`}
                     menu={[
                       ...(f.directory === "models" && fleet()
@@ -109,7 +110,9 @@ export function Files() {
         }
       >
         <p>
-          {deleting()?.name} goes from the disk. Radiance can't use it until it's downloaded again.
+          {deleting()?.orphaned
+            ? `No Radiance model loads ${deleting()?.name}; it goes from the disk.`
+            : `${deleting()?.name} goes from the disk. Radiance can't use it until it's downloaded again.`}
         </p>
       </Confirm>
       <Show when={renaming()} keyed>

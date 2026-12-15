@@ -159,7 +159,7 @@ export async function chatRuns(api: APIRequestContext, title: string, prompts: s
 /** Seeds one account's Library, gallery, result set, chat and Dream project, in a fixed order. */
 export async function seed(api: APIRequestContext): Promise<Seeded> {
   for (const [path, data] of [
-    ["models/fixture-image", { name: "Fixture Image", data: { kind: "image", family: "sdxl" } }],
+    ["models/fixture-image", { name: "Fixture Image", data: { kind: "image" } }],
     [
       "styles/golden-hour",
       {

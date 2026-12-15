@@ -73,7 +73,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 	var tasks []func(context.Context)
 	if l.Agent != nil {
 		shared.Download = l.download
-		tasks = append(tasks, l.followRunning)
+		tasks = append(tasks, l.followRunning, l.syncModels)
 	}
 	return plugin.Contribution{
 		Migrations: migrations(), Init: l.seed, Prepare: l.prepare, Expand: l.expand,
@@ -152,7 +152,6 @@ func (l library) seed(ctx context.Context) error {
 
 type modelData struct {
 	Kind     string                     `json:"kind"`
-	Family   string                     `json:"family"`
 	Defaults map[string]json.RawMessage `json:"defaults"`
 }
 

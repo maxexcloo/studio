@@ -18,11 +18,23 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// listedFile is a file beside Radiance; Orphaned marks a model file no fleet entry loads, known
+// only while the fleet file can be read.
+type listedFile struct {
+	agent.File
+	Orphaned bool `json:"orphaned,omitempty"`
+}
+
+type fileListing struct {
+	Files     []listedFile     `json:"files"`
+	Downloads []agent.Download `json:"downloads"`
+	Disks     []agent.Disk     `json:"disks"`
+}
+
 // files lists the model and LoRA files beside Radiance and the downloads in flight. A LoRA file
 // has type "lora" and its record's family, matched by the file's stem. A model file is matched to
 // the fleet model that names it, or by its stem while the fleet can't be read, and takes the type
-// and family its Library record names; without a record, its type is the kind of the card Studio
-// last saw. A model file's family is its card's, else its record's.
+// its Library record names, else the kind of the card Studio last saw, and its card's family.
 func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !l.Downloads(w, a) {
 		return
@@ -54,6 +66,12 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 			byFile[m.File] = m.ID
 		}
 	}
+	entries, err := l.Agent.Fleet(ctx)
+	loaded := referenced(entries)
+	if err != nil {
+		slog.Warn("Studio could not read Radiance's fleet file to find orphaned model files", "error", err)
+		loaded = nil
+	}
 	known, err := l.Store.KnownModels(ctx)
 	if !plugin.Respond(w, err, notFound) {
 		return
@@ -80,10 +98,13 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 	if !plugin.Respond(w, err, notFound) {
 		return
 	}
+	out := fileListing{Files: make([]listedFile, len(listing.Files)), Downloads: listing.Downloads, Disks: listing.Disks}
 	for n, file := range listing.Files {
+		out.Files[n].File = file
 		id := strings.TrimSuffix(file.Name, path.Ext(file.Name))
 		if file.Directory == modelKind {
 			id = cmp.Or(byFile[file.Name], id)
+			out.Files[n].Orphaned = loaded != nil && byFile[file.Name] == "" && !loaded[file.Name]
 		}
 		r := records[file.Directory+"/"+id]
 		if file.Directory == "loras" {
@@ -96,12 +117,12 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 				}
 			}
 		}
-		listing.Files[n].Type, listing.Files[n].Family = r.kind, r.family
+		out.Files[n].Type, out.Files[n].Family = r.kind, r.family
 		if file.Directory == modelKind {
-			listing.Files[n].Family = cmp.Or(families[id], r.family)
+			out.Files[n].Family = families[id]
 		}
 	}
-	plugin.JSON(w, 200, listing)
+	plugin.JSON(w, 200, out)
 }
 
 // addFile downloads an HTTPS link, such as a Hugging Face or Civitai one. Radiance finds a LoRA in its lora-dir on
