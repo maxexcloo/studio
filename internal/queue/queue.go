@@ -183,11 +183,8 @@ func (q *Queue) cancel(ctx context.Context, account, id int64, waitingOnly bool)
 		active = q.activeRun(id)
 		if active == nil {
 			job, err := q.db.Job(ctx, account, id)
-			if err == nil && !waitingOnly && (job.Status == "failed" || job.Status == "cancelled") {
-				// Stopping a finished job clears it from the queue.
-				if n, aerr := q.db.ArchiveJobs(ctx, account, []int64{id}); aerr == nil && n > 0 {
-					q.hub.Publish(account, "queue.cleared", map[string]int64{"cleared": n})
-				}
+			if err == nil && !waitingOnly {
+				q.clearSettled(ctx, job)
 			}
 			if err == nil && job.Status == "queued" {
 				q.mu.Lock()
@@ -214,6 +211,11 @@ func (q *Queue) cancel(ctx context.Context, account, id int64, waitingOnly bool)
 	if waitingOnly && job.Status != "queued" {
 		return job, nil
 	}
+	// A run that has recorded its failure stays registered while it wraps up.
+	if job.Status == "failed" || job.Status == "cancelled" {
+		q.clearSettled(ctx, job)
+		return job, nil
+	}
 	if active.finishing {
 		return job, ErrFinishing
 	}
@@ -227,6 +229,16 @@ func (q *Queue) cancel(ctx context.Context, account, id int64, waitingOnly bool)
 		active.cancel()
 	}
 	return active.job, nil
+}
+
+// clearSettled clears a failed or cancelled job from the queue, as stopping a finished job does.
+func (q *Queue) clearSettled(ctx context.Context, job store.Job) {
+	if job.Status != "failed" && job.Status != "cancelled" {
+		return
+	}
+	if n, err := q.db.ArchiveJobs(ctx, job.AccountID, []int64{job.ID}); err == nil && n > 0 {
+		q.hub.Publish(job.AccountID, "queue.cleared", map[string]int64{"cleared": n})
+	}
 }
 
 func (q *Queue) Wait() { q.wg.Wait() }
