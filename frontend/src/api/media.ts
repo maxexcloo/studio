@@ -49,6 +49,9 @@ export const warmedPlaceholderOf = (m: Pick<StoreMedia, "thumbhash">) => {
   warmed();
   return undefined;
 };
+/** How tiles and thumbnails name an item: its title, else its kind. */
+export const mediaLabel = (m: Pick<StoreMedia, "kind" | "title">) =>
+  m.title || (m.kind === "video" ? "Video" : "Image");
 const divisor = (w: number, h: number): number => (h ? divisor(h, w % h) : w);
 /** An item's aspect ratio, such as 16:9, as its settings name it or its size makes it. */
 export function aspectOf(m: StoreMedia) {
