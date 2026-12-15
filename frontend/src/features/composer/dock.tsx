@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import { ChevronDown } from "lucide";
-import { createEffect, createSignal, lazy, Loading, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, lazy, Loading, onCleanup, Show, untrack } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
@@ -95,11 +95,14 @@ export function Dock() {
     })();
   });
   // The collapsed one-line prompt reads from its start, whatever the caret last scrolled to; while
-  // the composer is open, phones type in the drawer, so it waits for the close.
+  // the composer is open, phones type in the drawer, so it waits for the close. It resets only on a
+  // close or new text, since setting scrollLeft forces a layout.
+  let shown: string | false = untrack(() => !open() && draft().prompt);
   createEffect(
     () => !open() && draft().prompt,
     (text) => {
-      if (text !== false && prompt) prompt.scrollLeft = 0;
+      if (text !== false && text !== shown && prompt) prompt.scrollLeft = 0;
+      shown = text;
     },
   );
   // Desktops type straight away, caret at the end; phones focus only on a tap, so the keyboard stays down.
