@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"path"
+	"path/filepath"
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/agent"
@@ -74,15 +74,15 @@ func (l library) pruneModels(ctx context.Context, f agent.Fleet) {
 	}
 }
 
-// referenced names the model files a fleet entry or one of its variants loads, by base name, as
-// model files sit at the top of the models folder.
+// referenced names the model files a fleet entry or one of its variants loads, by the path Radiance
+// sees, which studio-agent's listing reports as each file's path.
 func referenced(f agent.Fleet) map[string]bool {
 	files := map[string]bool{}
 	for _, m := range f.Models {
-		files[path.Base(m.Model)] = true
+		files[filepath.Clean(m.Model)] = true
 		for _, variant := range m.Variants {
 			if model, ok := variant["model"].(string); ok {
-				files[path.Base(model)] = true
+				files[filepath.Clean(model)] = true
 			}
 		}
 	}
