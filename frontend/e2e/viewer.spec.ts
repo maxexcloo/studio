@@ -9,6 +9,7 @@ import {
   promptField,
   searchGallery,
   matching,
+  swipe,
   tile,
   viewerAction,
   viewerReady,
@@ -134,21 +135,39 @@ test("The prompt field runs the viewer's edited prompt @shared", async ({ page, 
   await expect.poll(async () => prompts(request, edited)).toContain(edited);
 });
 
-test.fixme("Edit's Model is remembered across items", async ({ page, request }) => {
+test("Edit's Model is remembered across items", async ({ page, request, browserName }) => {
   // The composer behind the viewer has an Edit of its own, so the bar's is found by its menu.
   const edit = page.locator('[data-menu="edit"]');
   const model = page.getByRole("menuitemradio", { name: "Fixture Inpaint", exact: true });
-  await view(page, request);
+  const prompt = unique("A remembered jetty");
+  await generate(request, { prompt, count: 2 });
+  const [first, second] = await matching(request, prompt);
+  await open(page, "/images");
+  await searchGallery(page, prompt);
+  await tile(page, first!).click();
+  await viewerReady(page);
   await edit.click();
   await pick(page, "Model");
   // A mouse moving into the submenu reads to Kobalte as leaving the menu, so phones tap.
   await (isPhone(page) ? model.tap() : model.click());
-  await view(page, request);
+  await expect(model).toBeChecked();
+  // Closing the menu steps history back, so the next item opens in the viewer rather than by a new load.
+  await expect(async () => {
+    if (await page.getByRole("menu").count()) await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  }).toPass();
+  // Chromium phones swipe through touch input; elsewhere the arrow keys move.
+  const next = () =>
+    isPhone(page) && browserName === "chromium"
+      ? swipe(page, true, page.viewportSize()!.height / 2)
+      : page.keyboard.press("ArrowRight");
+  await expect(async () => {
+    if (!page.url().endsWith(`/images/${second}`)) await next();
+    await expect(page).toHaveURL(new RegExp(`/images/${second}$`), { timeout: 1000 });
+  }).toPass();
   await edit.click();
   await pick(page, "Model");
-  await expect(
-    page.getByRole("menuitemradio", { name: "Fixture Inpaint", exact: true }),
-  ).toBeChecked();
+  await expect(model).toBeChecked();
 });
 
 test("The viewer counts every matching item, not only those loaded @shared", async ({
