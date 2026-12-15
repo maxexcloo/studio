@@ -26,8 +26,15 @@ type settings struct {
 	CloudVideoModels []string `yaml:"cloud-video-models" options:"models:cloud:video" doc:"Cloud video models Dream may use, wherever Settings › Defaults has Dream make videos and for one in ten new ideas on Radiance while under half the Cloud limit is used; they need the Cloud plugin." example:"[grok-imagine-video]" app:"true"`
 	ImageModels      []string `yaml:"image-models" options:"models:image" doc:"Radiance image models Dream may use; with none, Dream uses every image model Radiance offers that a Library model record names once image-daily-limit is set. Dream needs Taste." example:"[image-model]" app:"true"`
 	VideoModels      []string `yaml:"video-models" options:"models:video" doc:"Radiance video models Dream may use, best first; the first remasters kept videos. With none, Dream uses every video model Radiance offers that a Library model record names once video-daily-limit is set." example:"[video-model]" app:"true"`
-	ImageLimit       int      `yaml:"image-daily-limit" min:"1" max:"10000" doc:"Dream's daily image allocation for each account until Dream Policy sets one; required with image models." example:"12" app:"true"`
-	VideoLimit       int      `yaml:"video-daily-limit" min:"1" max:"10000" doc:"Dream's daily video allocation for each account until Dream Policy sets one; required with video models." example:"4" app:"true"`
+	ImageLimit       int      `yaml:"image-daily-limit" min:"0" max:"10000" doc:"Dream's daily images for each account; 0 makes none." example:"12" app:"true"`
+	VideoLimit       int      `yaml:"video-daily-limit" min:"0" max:"10000" doc:"Dream's daily videos for each account; 0 makes none." example:"4" app:"true"`
+	HardCeiling      bool     `yaml:"hard-ceiling" doc:"Never pass the daily limits, even when someone resets their limit." default:"true" app:"true"`
+	// Override forces Dream on or off for every account; empty leaves each account's choice.
+	Override           string `yaml:"override" doc:"on or off turns Dream on or off for every account; unset leaves each account's choice." example:"off" app:"true"`
+	UnseenLimit        int    `yaml:"unseen-limit" min:"0" max:"2000" doc:"The most unseen images, and the most unseen videos, anyone can pause Dream at; 0 never pauses." default:"1000" app:"true"`
+	ImageIdleMinutes   int    `yaml:"image-idle-minutes" min:"0" max:"120" doc:"Minutes the queue is idle before Dream makes images." default:"5" app:"true"`
+	ImageSwitchMinutes int    `yaml:"image-switch-minutes" min:"0" max:"120" doc:"Minutes the queue is idle before Dream changes the Radiance image model loaded for other work." default:"5" app:"true"`
+	VideoIdleMinutes   int    `yaml:"video-idle-minutes" min:"0" max:"120" doc:"Minutes the queue is idle before Dream makes videos." default:"5" app:"true"`
 }
 
 func (Plugin) Settings() any { return &settings{} }
@@ -59,11 +66,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if len(cfg.ImageModels)+len(cfg.VideoModels)+len(cfg.CloudImageModels)+len(cfg.CloudVideoModels) == 0 && cfg.ImageLimit+cfg.VideoLimit <= 0 {
 		return plugin.Contribution{}, errors.New("image-daily-limit, video-daily-limit or a list of Dream models is required")
 	}
-	if len(cfg.ImageModels)+len(cfg.CloudImageModels) > 0 && cfg.ImageLimit <= 0 {
-		return plugin.Contribution{}, errors.New("image-daily-limit is required")
-	}
-	if len(cfg.VideoModels)+len(cfg.CloudVideoModels) > 0 && cfg.VideoLimit <= 0 {
-		return plugin.Contribution{}, errors.New("video-daily-limit is required")
+	if cfg.Override != "" && cfg.Override != "on" && cfg.Override != "off" {
+		return plugin.Contribution{}, errors.New("override must be on or off")
 	}
 	proposals, reviews := newScheduler(), newScheduler()
 	s := &service{Services: deps, settings: cfg, scheduler: newScheduler(), proposals: &proposals, reviews: &reviews}
@@ -86,11 +90,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/keep-rates", Handler: s.access(s.keepRates)},
 			{Method: "POST", Path: "/visit", Handler: s.access(s.visit)},
 			{Method: "PUT", Path: "/allocation", Handler: s.access(s.setAllocation)},
-			{Method: "GET", Path: "/policy", Handler: s.getPolicy},
-			{Method: "PUT", Path: "/policy", Handler: s.setPolicy},
 			{Method: "POST", Path: "/reset-limit", Handler: s.access(s.resetLimit)},
 			{Method: "PUT", Path: "/cards/{id}/notes", Handler: s.access(s.notes)},
-			{Method: "POST", Path: "/cards/{id}/ask", Handler: s.access(s.ask)},
 			{Method: "PUT", Path: "/cards/{id}/review", Handler: s.access(s.setReview)},
 			{Method: "GET", Path: "/projects", Handler: s.access(s.projects)},
 			{Method: "POST", Path: "/projects", Handler: s.access(s.createProject)},

@@ -229,12 +229,24 @@
 #     # Dream uses every video model Radiance offers that a Library model record names once
 #     # video-daily-limit is set. (app)
 #     video-models: [video-model]
-#     # Dream's daily image allocation for each account until Dream Policy sets one; required with
-#     # image models. (app)
+#     # Dream's daily images for each account; 0 makes none. (app)
 #     image-daily-limit: 12
-#     # Dream's daily video allocation for each account until Dream Policy sets one; required with
-#     # video models. (app)
+#     # Dream's daily videos for each account; 0 makes none. (app)
 #     video-daily-limit: 4
+#     # Never pass the daily limits, even when someone resets their limit. (app)
+#     hard-ceiling: true
+#     # on or off turns Dream on or off for every account; unset leaves each account's choice. (app)
+#     override: off
+#     # The most unseen images, and the most unseen videos, anyone can pause Dream at; 0 never
+#     # pauses. (app)
+#     unseen-limit: 1000
+#     # Minutes the queue is idle before Dream makes images. (app)
+#     image-idle-minutes: 5
+#     # Minutes the queue is idle before Dream changes the Radiance image model loaded for other
+#     # work. (app)
+#     image-switch-minutes: 5
+#     # Minutes the queue is idle before Dream makes videos. (app)
+#     video-idle-minutes: 5
 #   mcp:
 #     # Run this plugin. Chat and Compare run unless turned off; the rest need their settings first.
 #     # (app)

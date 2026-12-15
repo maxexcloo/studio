@@ -1,6 +1,7 @@
 package store
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -60,7 +61,6 @@ func TestMigrationsConstrainPluginTables(t *testing.T) {
 		`INSERT INTO dream_cards(id,account_id,format,kind,status,prompt,reason,created_at,provider,source,pass_reason,decided_by)
 			VALUES (7,1,'compare','image','ready','p','r',0,'local','','mystery','you'),(8,1,'pair','video','decided','p','r',0,'cloud','comparison','taste','dream')`,
 		"INSERT INTO dream_members(card_id,media_id) VALUES (7,1)",
-		"INSERT INTO dream_policy(id,image_limit,video_limit,override) VALUES (1,5,5,'maybe')",
 		`INSERT INTO dream_proposals(account_id,body,status,kind,created_at) VALUES (1,'{}','pending','brief',0)`,
 	} {
 		if _, err := db.write.ExecContext(ctx, statement); err != nil {
@@ -86,7 +86,6 @@ func TestMigrationsConstrainPluginTables(t *testing.T) {
 		"SELECT count(*) FROM dream_cards WHERE id=7 AND format='single' AND provider='radiance' AND source='explore' AND pass_reason=''":         1,
 		"SELECT count(*) FROM dream_cards WHERE id=8 AND format='pair' AND provider='cloud' AND decided_by='dream'":                               1,
 		"SELECT count(*) FROM dream_members WHERE card_id=7":                                                                                      1,
-		"SELECT count(*) FROM dream_policy WHERE override IS NULL":                                                                                1,
 		"SELECT count(*) FROM dream_proposals WHERE kind='brief'":                                                                                 1,
 		"SELECT count(*) FROM sqlite_master WHERE name IN ('dream_cards_rating','dream_members_rating','dream_steers_media','taste_dirty_media')": 4,
 	} {
@@ -103,5 +102,29 @@ func TestMigrationsConstrainPluginTables(t *testing.T) {
 		if _, err := db.write.ExecContext(ctx, statement); err == nil {
 			t.Errorf("accepted %s", statement)
 		}
+	}
+}
+
+func TestDreamPolicyMovesToDreamSettings(t *testing.T) {
+	db, err := Open(t.Context(), databaseBefore(t, "069",
+		"CREATE TABLE dream_policy (id INTEGER PRIMARY KEY, image_limit INTEGER NOT NULL, video_limit INTEGER NOT NULL, unseen_limit INTEGER, hard_ceiling INTEGER, override TEXT, image_idle_minutes INTEGER, image_switch_minutes INTEGER, video_idle_minutes INTEGER, version INTEGER NOT NULL DEFAULT 1)",
+		"INSERT INTO dream_policy VALUES (1,0,3,NULL,0,'off',10,NULL,0,4)",
+		`INSERT INTO studio_settings(key,value) VALUES ('plugins.dream.image-daily-limit','12')`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	stored, err := db.Settings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for key, value := range stored {
+		got[key] = string(value)
+	}
+	want := map[string]string{"plugins.dream.image-daily-limit": "0", "plugins.dream.video-daily-limit": "3", "plugins.dream.hard-ceiling": "false",
+		"plugins.dream.override": `"off"`, "plugins.dream.image-idle-minutes": "10", "plugins.dream.video-idle-minutes": "0"}
+	if !maps.Equal(got, want) {
+		t.Fatalf("the stored policy should carry over as Dream's settings: %v", got)
 	}
 }

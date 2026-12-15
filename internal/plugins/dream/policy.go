@@ -5,44 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// policy is the administrator's Dream policy for every account.
-type policy struct {
-	ImageLimit  int  `json:"imageLimit"`
-	VideoLimit  int  `json:"videoLimit"`
-	UnseenLimit int  `json:"unseenLimit"`
-	HardCeiling bool `json:"hardCeiling"`
-	// Override forces Dream on or off for every account; empty leaves each account's choice.
-	Override           string `json:"override"`
-	ImageIdleMinutes   int    `json:"imageIdleMinutes"`
-	ImageSwitchMinutes int    `json:"imageSwitchMinutes"`
-	VideoIdleMinutes   int    `json:"videoIdleMinutes"`
-	// version counts the policy's saves, 0 before the first.
-	version int64
-}
-
-// versionedPolicy is the policy with its version; a change naming a version saves only over it.
-type versionedPolicy struct {
-	policy
-	Version *int64 `json:"version,omitempty"`
-}
-
-const maxDelayMinutes = 120
-
-func (p policy) valid() bool {
-	delays := []int{p.ImageIdleMinutes, p.ImageSwitchMinutes, p.VideoIdleMinutes}
-	return validLimit(p.ImageLimit) && validLimit(p.VideoLimit) && p.UnseenLimit >= 0 && p.UnseenLimit <= 2000 &&
-		(p.Override == "" || p.Override == "on" || p.Override == "off") &&
-		slices.Min(delays) >= 0 && slices.Max(delays) <= maxDelayMinutes
-}
-
-func (p policy) idle(kind string) time.Duration {
+// idle is how long the queue stays idle before Dream makes the kind.
+func (p settings) idle(kind string) time.Duration {
 	if kind == "video" {
 		return time.Duration(p.VideoIdleMinutes) * time.Minute
 	}
@@ -70,20 +40,6 @@ func (q quota) available() int {
 	return max(0, min(q.Limit-q.Used, q.Ceiling-q.Admitted))
 }
 
-func (s *service) readPolicy(ctx context.Context, tx *sql.Tx) (policy, error) {
-	limits := policy{ImageLimit: s.ImageLimit, VideoLimit: s.VideoLimit, UnseenLimit: 1000, HardCeiling: true,
-		ImageIdleMinutes: 5, ImageSwitchMinutes: 5, VideoIdleMinutes: 5}
-	err := tx.QueryRowContext(ctx, `SELECT image_limit,video_limit,coalesce(unseen_limit,?),coalesce(hard_ceiling,?),coalesce(override,?),
-		coalesce(image_idle_minutes,?),coalesce(image_switch_minutes,?),coalesce(video_idle_minutes,?),version FROM dream_policy WHERE id=1`,
-		limits.UnseenLimit, limits.HardCeiling, limits.Override, limits.ImageIdleMinutes, limits.ImageSwitchMinutes, limits.VideoIdleMinutes).
-		Scan(&limits.ImageLimit, &limits.VideoLimit, &limits.UnseenLimit, &limits.HardCeiling, &limits.Override,
-			&limits.ImageIdleMinutes, &limits.ImageSwitchMinutes, &limits.VideoIdleMinutes, &limits.version)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = nil
-	}
-	return limits, err
-}
-
 func readAllocation(ctx context.Context, tx *sql.Tx, account int64) (allocation, error) {
 	var value allocation
 	err := tx.QueryRowContext(ctx, "SELECT image_limit,video_limit FROM dream_allocations WHERE account_id=?", account).
@@ -103,10 +59,7 @@ func localDay(now time.Time) (start, end time.Time) {
 
 func (s *service) allowance(ctx context.Context, tx *sql.Tx, account int64, kind string, now time.Time) (quota, error) {
 	start, end := localDay(now)
-	rules, err := s.readPolicy(ctx, tx)
-	if err != nil {
-		return quota{}, err
-	}
+	rules := s.settings
 	byAccount, err := readAllocation(ctx, tx, account)
 	if err != nil {
 		return quota{}, err
@@ -126,64 +79,6 @@ func (s *service) allowance(ctx context.Context, tx *sql.Tx, account int64, kind
 		WHERE j.account_id=?1 AND j.kind=?2 AND j.created_at>=?4 AND j.created_at<?5 AND j.status!='cancelled'`,
 		account, kind, start.Unix()/86400, start.UnixMilli(), end.UnixMilli()).Scan(&q.Admitted, &q.Used)
 	return q, err
-}
-
-func (s *service) getPolicy(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if a.Role != store.Administrator {
-		replyError(w, store.ErrForbidden)
-		return
-	}
-	var value policy
-	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
-		var err error
-		value, err = s.readPolicy(r.Context(), tx)
-		return err
-	})
-	if replyError(w, err) {
-		plugin.JSON(w, http.StatusOK, versionedPolicy{value, &value.version})
-	}
-}
-
-func (s *service) setPolicy(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if a.Role != store.Administrator {
-		replyError(w, store.ErrForbidden)
-		return
-	}
-	var input versionedPolicy
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	value := input.policy
-	if !value.valid() {
-		plugin.Problem(w, http.StatusBadRequest, "Set daily limits up to 10,000, the unseen limit up to 2,000, delays up to 120 minutes and the override to on, off or none")
-		return
-	}
-	ctx := r.Context()
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		if input.Version != nil {
-			current, err := s.readPolicy(ctx, tx)
-			if err != nil {
-				return err
-			}
-			if current.version != *input.Version {
-				return errConflict
-			}
-		}
-		return tx.QueryRowContext(ctx, `INSERT INTO dream_policy(id,image_limit,video_limit,unseen_limit,hard_ceiling,override,
-			image_idle_minutes,image_switch_minutes,video_idle_minutes) VALUES (1,?,?,?,?,?,?,?,?) ON CONFLICT(id)
-			DO UPDATE SET image_limit=excluded.image_limit,video_limit=excluded.video_limit,unseen_limit=excluded.unseen_limit,
-			hard_ceiling=excluded.hard_ceiling,override=excluded.override,image_idle_minutes=excluded.image_idle_minutes,
-			image_switch_minutes=excluded.image_switch_minutes,video_idle_minutes=excluded.video_idle_minutes,version=version+1
-			RETURNING version`,
-			value.ImageLimit, value.VideoLimit, value.UnseenLimit, value.HardCeiling, value.Override,
-			value.ImageIdleMinutes, value.ImageSwitchMinutes, value.VideoIdleMinutes).Scan(&value.version)
-	})
-	if replyError(w, err) {
-		// Admission always reads the committed policy, including when a restock was already due.
-		_ = s.startup(s.Context)
-		s.Publish(a.ID, "quota", map[string]any{"policy": value})
-		plugin.JSON(w, http.StatusOK, versionedPolicy{value, &value.version})
-	}
 }
 
 func validLimit(n int) bool { return n >= 0 && n <= 10_000 }
