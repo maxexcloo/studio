@@ -1,6 +1,6 @@
 import { createEffect, createMemo, For, Show } from "solid-js";
 
-import { placeholderOf, thumbUrl } from "../../api/media";
+import { mediaLabel, placeholderOf, thumbUrl } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { queueStatuses } from "../../data/core";
 import { persisted } from "../../lib/persisted";
@@ -163,9 +163,7 @@ export function Strip(props: {
             <button
               type="button"
               aria-label={
-                source() === "versions"
-                  ? `Show Version ${items().length - i()}`
-                  : m.title || `Item ${i() + 1}`
+                source() === "versions" ? `Show Version ${items().length - i()}` : mediaLabel(m)
               }
               aria-current={m.id === props.item.id ? "true" : undefined}
               onClick={() => props.onPick(m)}

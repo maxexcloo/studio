@@ -1,7 +1,7 @@
 import { Check, Maximize2, MessageSquare, Pencil, Plug, WandSparkles } from "lucide";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 
-import { displayUrl, fileUrl, thumbUrl, warmedPlaceholderOf } from "../../api/media";
+import { displayUrl, fileUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { dayLabel, duration, timeLabel } from "../../lib/format";
 import { Icon } from "../../ui/icon";
@@ -86,7 +86,7 @@ export function Tile(props: {
       data-id={props.item.id}
       tabindex="0"
       role="button"
-      aria-label={props.item.title || (props.item.kind === "video" ? "Video" : "Image")}
+      aria-label={mediaLabel(props.item)}
       aria-pressed={props.selecting ? (props.selected ? "true" : "false") : undefined}
       draggable={drags ? "true" : "false"}
       onDragStart={(e) =>
