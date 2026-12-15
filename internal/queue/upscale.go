@@ -199,8 +199,14 @@ func fits(model radiance.Model, pixels int) bool {
 	return model.Capabilities.UpscaleMaxPixels == 0 || pixels <= model.Capabilities.UpscaleMaxPixels
 }
 
-// upscalesVideo says whether an upscaler also upscales clips; Radiance's card has no flag for it.
-func upscalesVideo(model radiance.Model) bool { return model.Capabilities.UpscaleMaxFrames > 1 }
+// upscalesVideo says whether an upscaler also upscales clips: its card's video_upscale, else, on a
+// card from before Radiance stated it, a clip limit over one frame.
+func upscalesVideo(model radiance.Model) bool {
+	if v := model.Capabilities.VideoUpscale; v != nil {
+		return *v
+	}
+	return model.Capabilities.UpscaleMaxFrames > 1
+}
 
 // upscaleScale is the factor Radiance restores at before resizing to width x height: the smallest of
 // 1, 2 and 4 that covers it, or 0 when none does.
