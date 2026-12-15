@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Clapperboard, Flag, Maximize2, MessageSquare, RotateCcw } from "lucide";
+import { Clapperboard, Flag, Maximize2, RotateCcw } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -11,7 +11,6 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
-import { setHandover } from "../chat/links";
 import { animate, recreate } from "../composer/draft";
 import { useOpenViewer } from "../viewer/link";
 import { aiScore, modelOf, sourceLabel } from "./card";
@@ -137,17 +136,6 @@ export function Details(props: {
                         },
                       ]
                     : []),
-                  {
-                    label: "Chat About This",
-                    icon: MessageSquare,
-                    run: () => {
-                      setHandover({
-                        text: "Why did Dream make this, and what would make it better?",
-                        images: [m().id],
-                      });
-                      go("/chat");
-                    },
-                  },
                   ...asks(props.card, m()).map((a) => ({
                     ...a,
                     run: () => {

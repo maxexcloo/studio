@@ -19,7 +19,8 @@ func TestDreamUpscalesKeptResultsAtTheChosenScale(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
-		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel}, "image-daily-limit": 1}},
+		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel}, "image-daily-limit": 0,
+			"video-daily-limit": 0, "unseen-limit": 60, "image-idle-minutes": 0, "image-switch-minutes": 0, "video-idle-minutes": 0}},
 		"taste": {Enabled: true},
 	})
 	request(t, f, "PUT", dreamAPI+"/settings", `{"upscaleKept":"8x"}`, nil, 400).Body.Close()
@@ -38,7 +39,6 @@ func TestDreamUpscalesKeptResultsAtTheChosenScale(t *testing.T) {
 	request(t, f, "PUT", fmt.Sprintf("%s/cards/1/verdict", dreamAPI), `{"action":"keep"}`, nil, 204).Body.Close()
 
 	// Once Dream runs and the account's own work is idle, it upscales the kept result as its own work.
-	request(t, f, "PUT", dreamAPI+"/policy", `{"imageLimit":0,"videoLimit":0,"unseenLimit":60,"hardCeiling":true}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	var upscale store.Job
 	if json.Unmarshal(eventOf(t, events, "job.done").data, &upscale) != nil || upscale.Kind != "upscale" || upscale.Origin != "dream" ||

@@ -9,7 +9,6 @@ import {
   Keyboard,
   ListTodo,
   MonitorSmartphone,
-  Moon,
   Palette,
   Plug,
   Rss,
@@ -100,15 +99,6 @@ export const SECTIONS: Section[] = [
     admin: true,
     plugin: "cloud",
     view: of(usage, (m) => m.CloudCredits),
-  },
-  {
-    id: "dream-policy",
-    title: "Dream Policy",
-    group: "Generation",
-    icon: Moon,
-    admin: true,
-    plugin: "dream",
-    view: of(defaults, (m) => m.DreamPolicy),
   },
   {
     id: "model-policy",

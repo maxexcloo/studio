@@ -212,22 +212,6 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if maintenance.Unfinished == nil || settings.Work.VideoSeconds != 8 || settings.Version != read+1 {
 		t.Fatalf("admin maintenance and settings: %+v %+v", maintenance, settings)
 	}
-	var policy struct {
-		ImageLimit, VideoLimit int
-		Version                int64
-	}
-	ok("dream_policy", `{}`, &policy)
-	read = policy.Version
-	ok("set_dream_policy", fmt.Sprintf(`{"imageLimit":7,"version":%d}`, read), &policy)
-	for _, arguments := range []string{`{"imageLimit":5}`, fmt.Sprintf(`{"imageLimit":5,"version":%d}`, read)} {
-		if reply := call("set_dream_policy", arguments); !reply.IsError {
-			t.Fatalf("set_dream_policy saved %s over a newer version", arguments)
-		}
-	}
-	ok("dream_policy", `{}`, &policy)
-	if policy.ImageLimit != 7 || policy.Version != read+1 {
-		t.Fatalf("set_dream_policy: %+v", policy)
-	}
 	var explained struct {
 		Preferences struct {
 			Likes    struct{ Text string }

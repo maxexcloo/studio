@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import { ArrowUp, Square } from "lucide";
-import { createSignal, Loading, Show, untrack } from "solid-js";
+import { createEffect, createSignal, Loading, Show, untrack } from "solid-js";
 
 import type { ChatConversation } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
@@ -48,8 +48,8 @@ export function Composer(props: {
   const [text, setText] = createSignal(
     () => (fresh() && handover()?.text) || untrack(() => chatPrefs.drafts[props.id]) || "",
   );
-  const { attachments, setAttachments, add, attach, uploading } = useAttachments(() =>
-    fresh() ? (handover()?.images ?? []) : [],
+  const { attachments, setAttachments, add, attach, uploading } = useAttachments(
+    () => (fresh() && handover()) || { images: [] },
   );
   const [mention, setMention] = createSignal<string>();
   let box!: HTMLTextAreaElement,
@@ -121,6 +121,13 @@ export function Composer(props: {
       props.onFailure({ message: (e as Error).message, retry: () => void send(steer) });
     }
   };
+  // A handover that asks to send goes as soon as a chat model is chosen.
+  createEffect(
+    () => fresh() && handover()?.send && !!model(),
+    (ready) => {
+      if (ready) void send();
+    },
+  );
   const keyDown = (e: KeyboardEvent) => {
     if (
       e.key === "Enter" &&

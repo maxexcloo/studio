@@ -91,12 +91,7 @@ func TestDeckDealsNewestFirstAndItsBadgeRestsWhileOff(t *testing.T) {
 	if got := count(); got != 2 {
 		t.Fatalf("Dream on should count its unseen cards: %d", got)
 	}
-	if err := db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "INSERT INTO dream_policy(id,image_limit,video_limit,override) VALUES (1,0,0,'off')")
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
+	s.Override = "off"
 	if got := count(); got != 0 {
 		t.Fatalf("Dream off should show no unseen cards: %d", got)
 	}

@@ -65,7 +65,6 @@ export function Deck(props: {
   onShown?: (media: StoreMedia) => void;
   /** Verdicts wait, as while a new version of the card is being made. */
   hold?: boolean;
-  children?: JSX.Element;
 }) {
   const card = () => props.cards[0];
   const [liked, setLiked] = createSignal(false);
@@ -203,7 +202,6 @@ export function Deck(props: {
           details={props.details && (() => setDetails(true))}
         />
       </div>
-      {props.children}
       <Show when={props.active}>
         <DeckKeys
           accept={() => judge("accept")}

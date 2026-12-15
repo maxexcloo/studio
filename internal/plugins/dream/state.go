@@ -57,7 +57,7 @@ func (p personal) makes(kind string) bool {
 }
 
 // unseen is the number of waiting cards of kind Dream stops at; 0 never stops.
-func (p personal) unseen(rules policy, kind string) int {
+func (p personal) unseen(rules settings, kind string) int {
 	limit := p.PauseAfterUnseenImages
 	if kind == "video" {
 		limit = p.PauseAfterUnseenVideos
@@ -73,7 +73,7 @@ func (p personal) unseen(rules policy, kind string) int {
 const comparisonUnseen = 20
 
 // validUnseen allows from 1 to the administrator's limit, or only 0 (never wait) when the limit is 0.
-func validUnseen(n int, rules policy) bool {
+func validUnseen(n int, rules settings) bool {
 	if rules.UnseenLimit == 0 {
 		return n == 0
 	}
@@ -145,22 +145,22 @@ func (s *service) readState(ctx context.Context, tx *sql.Tx, account store.Accou
 			return a, err
 		}
 	}
-	rules, err := s.readPolicy(ctx, tx)
+	rules := s.settings
 	// An account's new Dream starts paused, unless the override turns Dream on by default.
 	a.own = a.Paused && !(fresh && rules.Override == "on")
 	a.follow(rules)
-	return a, err
+	return a, nil
 }
 
 // follow applies the policy to the account's own pause and settings.
-func (a *accountState) follow(rules policy) {
+func (a *accountState) follow(rules settings) {
 	a.Effective = a.Settings.within(rules)
 	a.off = rules.Override == "off"
 	a.Paused = a.off || a.own
 }
 
 // within is the settings as the policy lets Dream follow them.
-func (p personal) within(rules policy) personal {
+func (p personal) within(rules settings) personal {
 	p.PauseAfterUnseenImages, p.PauseAfterUnseenVideos = p.unseen(rules, "image"), p.unseen(rules, "video")
 	return p
 }
@@ -170,16 +170,13 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 	var images, videos quota
 	var counts deckCounts
 	var allocated allocation
-	var rules policy
+	rules := s.settings
 	var lastVisit *int64
 	now := time.Now()
 	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
 		ctx := r.Context()
 		var err error
 		if state, err = s.readState(ctx, tx, a); err != nil {
-			return err
-		}
-		if rules, err = s.readPolicy(ctx, tx); err != nil {
 			return err
 		}
 		if images, err = s.allowance(ctx, tx, a.ID, "image", now); err != nil {
@@ -223,10 +220,7 @@ func (s *service) configure(w http.ResponseWriter, r *http.Request, a store.Acco
 		return
 	}
 	s.change(w, r, a, func(tx *sql.Tx, state *accountState) error {
-		rules, err := s.readPolicy(r.Context(), tx)
-		if err != nil {
-			return err
-		}
+		rules := s.settings
 		current, err := json.Marshal(state.Settings)
 		if err != nil {
 			return err
@@ -305,11 +299,7 @@ func (s *service) change(w http.ResponseWriter, r *http.Request, a store.Account
 		if err = edit(tx, &state); err != nil {
 			return err
 		}
-		rules, err := s.readPolicy(ctx, tx)
-		if err != nil {
-			return err
-		}
-		state.follow(rules)
+		state.follow(s.settings)
 		state.Status, state.Error = learning, ""
 		if state.off {
 			state.Status = off

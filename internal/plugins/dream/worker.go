@@ -219,7 +219,6 @@ const yieldPoll = 30 * time.Second
 // snapshot is what one scheduling step reads before it decides.
 type snapshot struct {
 	state      accountState
-	rules      policy
 	pending    []card
 	deck       deckCounts
 	comparing  int
@@ -260,9 +259,6 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
 		if v.state, err = s.readState(ctx, tx, a); err != nil {
-			return err
-		}
-		if v.rules, err = s.readPolicy(ctx, tx); err != nil {
 			return err
 		}
 		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='ready' AND source='comparison'),0),coalesce(sum(status='generating'),0),
@@ -367,7 +363,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	// card ahead for each kind, so the next starts as soon as one finishes.
 	ahead := v.generating >= s.slots(ctx)
 	now := time.Now()
-	if err := s.upscaleNext(ctx, a, state, v.rules, v.ownJob, now); err != nil {
+	if err := s.upscaleNext(ctx, a, state, s.settings, v.ownJob, now); err != nil {
 		return err
 	}
 	// A pending card whose kind was turned off since, or whose provider can no longer make it, is
@@ -386,7 +382,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	// Each kind's feed cards and the comparisons stop at their own unseen limits; a full kind
 	// leaves the other going, and only comparisons can still use a full kind.
 	kinds := v.kinds(s)
-	limitOf := func(kind string) int { return state.Effective.unseen(v.rules, kind) }
+	limitOf := func(kind string) int { return state.Effective.unseen(s.settings, kind) }
 	readyOf := func(kind string) int {
 		if kind == "video" {
 			return v.deck.Video.Ready
@@ -499,7 +495,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	var until, rested time.Time
 	var capped, unavailable, yielding bool
 	for _, candidate := range kinds {
-		if due := time.UnixMilli(v.ownJob).Add(v.rules.idle(candidate)); v.rules.idle(candidate) > 0 && now.Before(due) {
+		if due := time.UnixMilli(v.ownJob).Add(s.settings.idle(candidate)); s.settings.idle(candidate) > 0 && now.Before(due) {
 			if until.IsZero() || due.Before(until) {
 				until = due
 			}
@@ -657,8 +653,8 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	if pending.Provider == store.ProviderRadiance && v.rules.ImageSwitchMinutes > 0 && kind == "image" {
-		if due, err := s.switchDue(ctx, jobs, v.rules); err != nil {
+	if pending.Provider == store.ProviderRadiance && s.settings.ImageSwitchMinutes > 0 && kind == "image" {
+		if due, err := s.switchDue(ctx, jobs, s.settings); err != nil {
 			return err
 		} else if now.Before(due) {
 			return s.wait(ctx, id, state.Version, due, "Dream waits for Studio to be idle before changing the model")
@@ -848,8 +844,8 @@ func (s *service) resting(ctx context.Context, account int64, kind string, now t
 }
 
 // switchDue is when Dream may change the Radiance image model: once the queue has been idle for the
-// policy's switch delay since the last work on another model.
-func (s *service) switchDue(ctx context.Context, jobs []store.Job, rules policy) (time.Time, error) {
+// switch delay since the last work on another model.
+func (s *service) switchDue(ctx context.Context, jobs []store.Job, rules settings) (time.Time, error) {
 	var loaded string
 	var busy bool
 	var idleSince int64

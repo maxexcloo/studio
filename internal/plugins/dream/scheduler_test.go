@@ -43,7 +43,7 @@ func TestFailedCardDoesNotHaltAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := service{Store: db, Publish: func(int64, string, any) error { return nil }, Enabled: func(string) bool { return false },
-		ImageLimit: 10, ImageModels: []string{"fixture"}, scheduler: newScheduler()}
+		ImageLimit: 10, UnseenLimit: 1000, ImageModels: []string{"fixture"}, scheduler: newScheduler()}
 	if err := s.step(ctx, a.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestIdleDreamDoesNotReadStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := service{Store: db, Publish: func(int64, string, any) error { return nil }, Enabled: func(string) bool { return false },
-		ImageLimit: 10, ImageModels: []string{"fixture"}, scheduler: newScheduler()}
+		ImageLimit: 10, UnseenLimit: 1000, ImageModels: []string{"fixture"}, scheduler: newScheduler()}
 	settled := make(chan error, 1)
 	finished := make(chan struct{})
 	go func() {

@@ -174,15 +174,6 @@ export const useVariations = () =>
         body: { count: 4, mediaId },
       }),
   }));
-export const askCard = (
-  card: DreamCard,
-  question: string,
-  history: { role: string; content: string }[],
-) =>
-  api.request("POST /api/plugins/dream/cards/{id}/ask", {
-    params: { id: String(card.id) },
-    body: { question, history },
-  });
 export const useCardNotes = () =>
   useMutation(() => ({
     mutationFn: ({ id, text }: { id: number; text: string }) =>

@@ -57,19 +57,6 @@ func (s *service) tools() map[string]plugin.Tool {
 "notes":{"type":"string","description":"notes: the card's notes."},
 "proposal":{"type":"integer","description":"accept or dismiss: the Inbox suggestion."}`, `"action"`),
 			Description: "Keep, like or dislike a Dream card with a reason, pick a pair's winner or rate a set, undo, write notes, pause or resume Dream, accept, dismiss or clear Inbox suggestions, and change the user's Dream settings."},
-		"dream_policy": {Title: "Dream Policy", Admin: true, Call: s.policyTool(false), InputSchema: plugin.Schema("", ""),
-			Description: "Read Dream's policy for everyone: daily image and video limits, the unseen limit and hard ceiling, the on/off override and the idle and switch delays."},
-		"set_dream_policy": {Title: "Change Dream Policy", Admin: true, Mutates: true, Call: s.policyTool(true), InputSchema: plugin.Schema(`
-"imageLimit":{"type":"integer","minimum":0,"maximum":10000,"description":"Daily Dream images per account."},
-"videoLimit":{"type":"integer","minimum":0,"maximum":10000,"description":"Daily Dream videos per account."},
-"unseenLimit":{"type":"integer","minimum":0,"maximum":2000,"description":"Pause each kind after this many unseen cards; 0 for none."},
-"hardCeiling":{"type":"boolean","description":"Stop at the daily limits even when an account resets them."},
-"override":{"enum":["","on","off"],"description":"Force Dream on or off for everyone; empty leaves each account's choice."},
-"imageIdleMinutes":{"type":"integer","minimum":0,"maximum":120,"description":"Idle minutes before Dream makes images."},
-"imageSwitchMinutes":{"type":"integer","minimum":0,"maximum":120,"description":"Minutes before Dream switches from images."},
-"videoIdleMinutes":{"type":"integer","minimum":0,"maximum":120,"description":"Idle minutes before Dream makes videos."},
-"version":{"type":"integer","minimum":0,"description":"The version dream_policy returned."}`, `"version"`),
-			Description: "Change Dream's policy for everyone. Read dream_policy first; fields not given keep their value. Only when asked."},
 		"dream_variations": {Title: "Dream Variations", Generates: true, Mutates: true, Call: s.dreamTool("variations"), InputSchema: plugin.Schema(card+`,
 "media":{"type":"integer","description":"The kept member of a pair or set to vary."},
 "count":{"type":"integer","minimum":1,"maximum":8,"description":"How many new seeds to queue."}`, `"card","count"`),
@@ -203,26 +190,4 @@ func (s *service) projectAction(ctx context.Context, a store.Account, raw json.R
 		return call(s.archiveProject, http.MethodDelete, "/", id, nil)
 	}
 	return nil, plugin.ToolError{Message: "Unknown action " + args.Action}
-}
-
-// policyTool reads Dream's policy or changes the fields given, through the policy routes.
-func (s *service) policyTool(write bool) func(context.Context, store.Account, json.RawMessage) (any, error) {
-	return func(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-		current, err := plugin.Invoke(ctx, s.getPolicy, a, http.MethodGet, "/", nil, nil)
-		if err != nil || !write {
-			return current, err
-		}
-		var args versionedPolicy
-		data, _ := json.Marshal(current)
-		if err := json.Unmarshal(data, &args.policy); err != nil {
-			return nil, err
-		}
-		if err := plugin.Arguments(raw, &args); err != nil {
-			return nil, err
-		}
-		if args.Version == nil {
-			return nil, plugin.ToolError{Message: "Pass the version dream_policy returned"}
-		}
-		return plugin.Invoke(ctx, s.setPolicy, a, http.MethodPut, "/", nil, args)
-	}
 }

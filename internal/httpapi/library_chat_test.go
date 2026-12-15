@@ -45,6 +45,21 @@ func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin,
 		registered["library"] = library.Plugin{}
 	}
 	flags["library"] = config.Plugin{Enabled: true}
+	// Studio fills each plugin setting left unset with its default, as main does.
+	for _, s := range config.Settings(plugin.SettingTypes(registered)) {
+		id, key, _ := strings.Cut(strings.TrimPrefix(s.Key, "plugins."), ".")
+		cfg, ok := flags[id]
+		if !ok || s.Default == nil || key == "enabled" || strings.Contains(key, ".") {
+			continue
+		}
+		if cfg.Settings == nil {
+			cfg.Settings = map[string]any{}
+		}
+		if _, set := cfg.Settings[key]; !set {
+			cfg.Settings[key] = s.Default
+		}
+		flags[id] = cfg
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	dir := t.TempDir()

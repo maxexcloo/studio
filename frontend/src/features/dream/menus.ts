@@ -1,12 +1,12 @@
-import { CircleHelp, Layers, MessageCircleQuestion, Sparkles, Wand } from "lucide";
+import { useNavigate } from "@solidjs/router";
+import { CircleHelp, Layers, MessageSquare, Sparkles, Wand } from "lucide";
 
 import type { DreamCard, StoreMedia } from "../../api/types.gen";
-import { useMoreLikeThis, useVariations } from "../../queries/dream";
+import { mediaOf, useMoreLikeThis, useVariations } from "../../queries/dream";
 import type { MenuItem } from "../../ui/menu";
+import { setHandover } from "../chat/links";
 import { useItemActions } from "../gallery/actions";
-import { askText } from "../gallery/dialogs";
 import type { Mode } from "../gallery/suggestions";
-import { openAsk } from "./ask";
 
 export type DeckMenus = {
   animate?: MenuItem[];
@@ -19,29 +19,66 @@ export type DeckMenus = {
   want: (mode: Mode) => void;
 };
 
+/** What Chat learns of a card, attached as a text file; its field names describe it to the model. */
+const details = (card: DreamCard) =>
+  JSON.stringify({
+    dreamCard: card.id,
+    kind: card.kind,
+    format: card.format,
+    ideaSource: card.source,
+    comparisonQuestion: card.question,
+    prompt: card.prompt,
+    whyShown: card.reason,
+    howItWasMade: card.inputs,
+    dreamProject: card.projectId,
+    personVerdict: card.verdict,
+    personPassReason: card.passReason,
+    personNotes: card.notes,
+    personScore: card.personScore,
+    personReview: card.personNote,
+    results: (card.jobs ?? []).flatMap((j) =>
+      (j.media ?? []).map((m) => {
+        const c = card.choices?.find((x) => x.mediaId === m.id);
+        return {
+          mediaId: m.id,
+          kind: m.kind,
+          model: j.model,
+          personChoice: c?.choice,
+          dreamReviewScore: c?.aiScore,
+          dreamReviewNote: c?.aiNote,
+        };
+      }),
+    ),
+  });
+
 /** Dream's questions and steering for a card's result, which Details and the deck's More menu share. */
 export function useCardAsks() {
   const more = useMoreLikeThis(),
-    variations = useVariations();
+    variations = useVariations(),
+    navigate = useNavigate();
+  // Opens a new chat with the card's details and up to four results, the one shown first; a question sends.
+  const chat = (card: DreamCard, media: StoreMedia, question = "") => {
+    const others = mediaOf(card).filter((m) => m.id !== media.id);
+    setHandover({
+      text: question,
+      images: [media, ...others].slice(0, 4).map((m) => m.id),
+      files: [{ name: `Dream card ${card.id}`, text: details(card) }],
+      send: !!question,
+    });
+    navigate("/chat");
+  };
   return (card: DreamCard, media: StoreMedia) => [
-    { label: "Why This Card?", icon: CircleHelp, run: () => openAsk(card, "Why This Card?") },
+    {
+      label: "Why This Card?",
+      icon: CircleHelp,
+      run: () => chat(card, media, "Why did Dream show me this card?"),
+    },
     {
       label: "What Would Make It Better?",
       icon: Wand,
-      run: () => openAsk(card, "What Would Make It Better?"),
+      run: () => chat(card, media, "What would make this card better?"),
     },
-    {
-      label: "Ask…",
-      icon: MessageCircleQuestion,
-      run: () =>
-        askText({
-          title: "Ask About This Card",
-          label: "Question",
-          action: "Ask",
-          placeholder: "Ask about this card",
-          run: (q) => openAsk(card, q),
-        }),
-    },
+    { label: "Chat About This", icon: MessageSquare, run: () => chat(card, media) },
     {
       label: "More Like This",
       icon: Sparkles,

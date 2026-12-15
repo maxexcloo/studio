@@ -37,7 +37,8 @@ func dreamFixture(t *testing.T, url string, limit int) fixture {
 	t.Helper()
 	return pluginStudio(t, url, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{"fixture-image-a", "fixture-image-b"}, "image-daily-limit": limit,
-			"video-models": []string{"fixture-video"}, "video-daily-limit": 1}},
+			"video-models": []string{"fixture-video"}, "video-daily-limit": 1, "unseen-limit": 60,
+			"image-idle-minutes": 0, "image-switch-minutes": 0, "video-idle-minutes": 0}},
 		"taste": {Enabled: true},
 	})
 }
@@ -155,7 +156,7 @@ func TestDreamMakesImagesWhileNoVideoModelIsOffered(t *testing.T) {
 	}))
 	defer upstream.Close()
 	f := dreamFixture(t, upstream.URL, 2)
-	likedImage(t, f, 2)
+	likedImage(t, f)
 	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":0,"mixComparisons":100,"mixExisting":0}`, nil, 200).Body.Close()
 	// A waiting video card puts videos first.
 	exec(t, f, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at) VALUES (1,'single',1,'video','pending','a wave','New idea',1)`)
@@ -191,8 +192,9 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 		}
 	}))
 	defer upstream.Close()
-	f := dreamFixture(t, upstream.URL, 2)
-	liked := likedImage(t, f, 2)
+	f := dreamFixture(t, upstream.URL, 4)
+	request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":2}`, nil, 200).Body.Close()
+	liked := likedImage(t, f)
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":100,"mixExisting":0}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
@@ -223,7 +225,7 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	if e := readJSON[struct{ Learnt struct{ Samples int } }](t, request(t, f, "GET", "/api/plugins/taste/profile", "", nil, 200)); e.Learnt.Samples != 3 {
 		t.Fatalf("love did not contribute feedback: %+v", e)
 	}
-	request(t, f, "PUT", dreamAPI+"/policy", `{"imageLimit":4,"videoLimit":1,"unseenLimit":60,"hardCeiling":true}`, nil, 200).Body.Close()
+	request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":4}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	// Two variations are two results to choose between, so they count with the comparisons.
 	cards = dreamCards(t, f)

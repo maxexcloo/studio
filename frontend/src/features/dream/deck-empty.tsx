@@ -35,7 +35,9 @@ export function DeckEmpty() {
           title="Dream Is Off"
           action={
             isAdmin(me) ? (
-              <Button onClick={() => navigate("/settings/dream-policy")}>Open Dream Policy</Button>
+              <Button onClick={() => navigate("/settings/configuration")}>
+                Open Configuration
+              </Button>
             ) : (
               switchKind
             )
