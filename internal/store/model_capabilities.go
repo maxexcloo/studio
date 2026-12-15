@@ -10,12 +10,10 @@ import (
 type KnownModel struct {
 	// Capabilities is the capabilities object of the model's last card Radiance listed.
 	Capabilities json.RawMessage
-	// Family is the model family a plugin's model entry names, as Radiance's cards name none.
-	Family string
 }
 
 func (s *Store) KnownModels(ctx context.Context) (map[string]KnownModel, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT model,card,coalesce(family,'') FROM model_capabilities")
+	rows, err := s.read.QueryContext(ctx, "SELECT model,card FROM model_capabilities")
 	if err != nil {
 		return nil, err
 	}
@@ -25,7 +23,7 @@ func (s *Store) KnownModels(ctx context.Context) (map[string]KnownModel, error) 
 		var model string
 		var card sql.NullString
 		k := KnownModel{}
-		if err := rows.Scan(&model, &card, &k.Family); err != nil {
+		if err := rows.Scan(&model, &card); err != nil {
 			return nil, err
 		}
 		if card.Valid {

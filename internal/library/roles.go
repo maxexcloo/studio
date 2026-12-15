@@ -217,11 +217,11 @@ func Combination(ctx context.Context, db *store.Store, client *radiance.Client, 
 	if err := db.Read(ctx, func(tx *sql.Tx) (err error) { k, err = ReadLoRAs(ctx, tx); return err }); err != nil {
 		return nil, err
 	}
-	known, err := db.KnownModels(ctx)
+	family, err := client.Family(ctx, model)
 	if err != nil {
 		return nil, err
 	}
-	return k.Combine(names, prompt, known[model].Family), nil
+	return k.Combine(names, prompt, family), nil
 }
 
 // LoRAFamilies are the families the Library's LoRA records are made for, lowercased.

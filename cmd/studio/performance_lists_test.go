@@ -126,14 +126,14 @@ func seedListPlugins(t *testing.T, path string) {
 					ELSE 'presets' END,
 				CASE WHEN i=0 THEN '` + radiancefake.ImageModel + `' ELSE printf('fixture-%03d', i) END,
 				'Fixture ' || i, 'A Library entry for measuring lists, with a description of moderate length.',
-				CASE WHEN i<20 THEN json_object('kind', 'image', 'family', 'qwen', 'defaults', json_object('num_inference_steps', 28))
+				CASE WHEN i<20 THEN json_object('kind', 'image', 'defaults', json_object('num_inference_steps', 28))
 					WHEN i<100 THEN json_object('family', 'qwen', 'trigger', 'fixture ' || i)
 					WHEN i<160 THEN json_object('kind', json_extract('["improve","animate","change"]', '$['||(i%3)||']'),
 						'instruction', 'Describe the scene in concrete visual terms and keep the subject.')
 					ELSE json_object('instruction', 'Keep the request within its stated subject.', 'model', 'qwen-image') END,
 				i%23=0, 1 FROM n WHERE true ON CONFLICT DO NOTHING`,
-			`INSERT INTO model_capabilities(model,card,family)
-				SELECT value, json_object('id', value, 'capabilities', json_object('image_generation', 1)), 'qwen'
+			`INSERT INTO model_capabilities(model,card)
+				SELECT value, json_object('id', value, 'capabilities', json_object('image_generation', 1))
 				FROM json_each('["qwen-image","flux-dev","flux-schnell","sdxl-base","hidream","wan-video","chroma","kolors"]') WHERE true
 				ON CONFLICT DO NOTHING`,
 			`INSERT INTO comparisons(account_id,title,prompt,created_at) SELECT account_id, 'Compare ' || id, request->>'prompt', created_at
