@@ -77,14 +77,22 @@ func studio(t *testing.T, dir, upstream string) fixture {
 		db.Close()
 	})
 	t.Cleanup(stop)
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client := &http.Client{Jar: jar, Timeout: 10 * time.Second}
-	f := fixture{url: server.URL, client: client, stop: stop, db: db, files: files}
+	f := fixture{url: server.URL, client: newClient(server), stop: stop, db: db, files: files}
 	request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
 	return f
+}
+
+// newClient signs in with its own cookies over the server's own transport, since
+// any httptest.Server.Close closes http.DefaultTransport's idle connections and
+// would break parallel tests' requests.
+func newClient(server *httptest.Server) *http.Client {
+	jar, _ := cookiejar.New(nil)
+	return &http.Client{Transport: server.Client().Transport, Jar: jar, Timeout: 10 * time.Second}
+}
+
+// guest is f without its sign-in.
+func (f fixture) guest() fixture {
+	return fixture{url: f.url, client: &http.Client{Transport: f.client.Transport, Timeout: f.client.Timeout}}
 }
 
 func request(t *testing.T, f fixture, method, path, body string, headers map[string]string, status int) *http.Response {

@@ -2,12 +2,9 @@ package httpapi_test
 
 import (
 	"context"
-	"net/http"
-	"net/http/cookiejar"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/config"
@@ -31,8 +28,7 @@ func signInStudio(t *testing.T, db *store.Store, cfg config.Auth) (browser func(
 	server := httptest.NewServer(httpapi.API{Auth: accounts, DB: db, Events: events.New(), PublicURL: "http://localhost"}.Handler())
 	t.Cleanup(server.Close)
 	return func() fixture {
-		jar, _ := cookiejar.New(nil)
-		return fixture{url: server.URL, client: &http.Client{Jar: jar, Timeout: 10 * time.Second}, db: db}
+		return fixture{url: server.URL, client: newClient(server), db: db}
 	}
 }
 

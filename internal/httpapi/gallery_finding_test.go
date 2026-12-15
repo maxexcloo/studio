@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -273,8 +272,7 @@ func describedStudio(t *testing.T, window radiance.Window, radianceHandler http.
 	t.Cleanup(func() { cancel(); <-done; jobs.Wait() })
 	server := httptest.NewServer(httpapi.API{Auth: accounts, DB: db, Events: hub, Media: files, Gallery: service, Queue: jobs, Radiance: client, PublicURL: "http://localhost"}.Handler())
 	t.Cleanup(func() { server.CloseClientConnections(); server.Close() })
-	jar, _ := cookiejar.New(nil)
-	f := fixture{url: server.URL, client: &http.Client{Jar: jar, Timeout: 10 * time.Second}, db: db, files: files}
+	f := fixture{url: server.URL, client: newClient(server), db: db, files: files}
 	request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
 	return described{f, service, hub, dir}
 }

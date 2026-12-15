@@ -56,7 +56,7 @@ func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
 			t.Fatalf("media type: %v", response.Header)
 		}
 	}
-	listed, err := http.Get(upstream.URL + "/v1/videos")
+	listed, err := upstream.Client().Get(upstream.URL + "/v1/videos")
 	if err != nil {
 		t.Fatal(err)
 	}

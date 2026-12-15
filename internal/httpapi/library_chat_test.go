@@ -7,7 +7,6 @@ import (
 	"github.com/maxexcloo/studio/internal/tools"
 	"io"
 	"net/http"
-	"net/http/cookiejar"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
@@ -108,8 +107,7 @@ func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin,
 	server.Config.Handler = httpapi.API{DB: db, Auth: authn, Events: hub, Media: files, Queue: jobs, Radiance: client, Plugins: enabled, PublicURL: origin, Version: "fixture"}.Handler()
 	server.Start()
 	t.Cleanup(func() { server.CloseClientConnections(); server.Close() })
-	jar, _ := cookiejar.New(nil)
-	f := fixture{url: server.URL, client: &http.Client{Jar: jar, Timeout: 8 * time.Second}, db: db, files: files}
+	f := fixture{url: server.URL, client: newClient(server), db: db, files: files}
 	request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
 	return f
 }
