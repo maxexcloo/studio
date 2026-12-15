@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -301,6 +302,7 @@ func (s *Server) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := root.Remove(name); err != nil {
+		slog.Error("studio-agent could not remove a file", "directory", directory, "name", name, "error", err)
 		problem(w, http.StatusInternalServerError, "Could not remove the file")
 		return
 	}
