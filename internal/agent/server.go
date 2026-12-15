@@ -202,6 +202,17 @@ func checkName(directory, name string) error {
 	return nil
 }
 
+// checkListed reports why a file can't be listed or removed, or nil. Beyond checkName, a file may
+// sit directly inside a top-level dot directory, where Radiance keeps some of its own models.
+func checkListed(directory, name string) error {
+	dir, base, ok := strings.Cut(name, "/")
+	if !ok || !strings.HasPrefix(dir, ".") || strings.Contains(base, "/") || !filepath.IsLocal(name) ||
+		path.Clean(name) != name || len(dir) > 255 || strings.ContainsAny(dir, "\\:\x00") {
+		return checkName(directory, name)
+	}
+	return checkName(directory, base)
+}
+
 func (s *Server) path(directory, name string) string {
 	return filepath.Join(s.cfg.Directories[directory], filepath.FromSlash(name))
 }
@@ -226,7 +237,7 @@ func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
 			case p == ".":
 				return nil
 			case strings.HasPrefix(entry.Name(), "."):
-				if entry.IsDir() {
+				if entry.IsDir() && strings.Contains(p, "/") {
 					return fs.SkipDir
 				}
 				return nil
@@ -235,7 +246,7 @@ func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
 					return fs.SkipDir
 				}
 				return nil
-			case !entry.Type().IsRegular() || checkName(directory, p) != nil:
+			case !entry.Type().IsRegular() || checkListed(directory, p) != nil:
 				return nil
 			}
 			info, err := entry.Info()
@@ -275,7 +286,7 @@ func (s *Server) busy(directory, name string) bool {
 
 func (s *Server) remove(w http.ResponseWriter, r *http.Request) {
 	directory, name := r.PathValue("directory"), r.PathValue("name")
-	if err := checkName(directory, name); err != nil {
+	if err := checkListed(directory, name); err != nil {
 		problem(w, http.StatusBadRequest, err.Error())
 		return
 	}
