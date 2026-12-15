@@ -97,7 +97,15 @@ function Settings(props: { match: (s: HttpapiAppSetting) => boolean }) {
       <For each={groups()} fallback={<Empty>No settings match.</Empty>}>
         {(g) => (
           <Group title={g.group}>
-            <For each={g.list}>{(s) => <Setting setting={s} choices={choices().get(s.key)} />}</For>
+            <For each={g.list}>
+              {(s) => (
+                <Setting
+                  setting={s}
+                  choices={choices().choices.get(s.key)}
+                  unavailable={choices().unavailable.has(s.key)}
+                />
+              )}
+            </For>
           </Group>
         )}
       </For>
@@ -124,7 +132,7 @@ function Settings(props: { match: (s: HttpapiAppSetting) => boolean }) {
   );
 }
 
-function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[] }) {
+function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[]; unavailable?: boolean }) {
   const save = useSaveSetting();
   const [editing, setEditing] = createSignal(false);
   const s = () => props.setting;
@@ -138,6 +146,7 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[] }) {
     <>
       {s().description}
       {s().restart && !locked() ? " Applies once Studio restarts." : ""}
+      {props.unavailable ? " Cloud models are unavailable." : ""}
       <Show when={locked()}>
         {" "}
         <Locked />

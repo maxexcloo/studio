@@ -20,9 +20,15 @@ function modelSource(options: string) {
 }
 
 const zones = () =>
-  Intl.supportedValuesOf("timeZone").map((z) => ({ value: z, label: z.replaceAll("_", " ") }));
+  Intl.supportedValuesOf("timeZone").map((z) => ({
+    value: z,
+    label: z.replaceAll("_", " "),
+  }));
 
-/** Each setting's choices by key, for the settings that name a source; its current values stay choosable. */
+/**
+ * Each setting's choices by key, for the settings that name a source; its current values stay choosable.
+ * `unavailable` holds the keys whose cloud models the gateway couldn't list.
+ */
 export function useSettingChoices(list: () => HttpapiAppSetting[]) {
   const me = useMe();
   const models = useModels();
@@ -48,7 +54,7 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
       });
     const remote = (kind: string): Choice[] =>
       kind === "image" || kind === "video"
-        ? (cloudModels.data ?? []).flatMap((m) => {
+        ? (cloudModels.isSuccess ? cloudModels.data : []).flatMap((m) => {
             const model = m as { id?: string; kind?: string };
             return model.id && model.kind === kind
               ? [{ value: model.id, label: modelName(model.id) }]
@@ -60,12 +66,15 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
               : [],
           );
     const choices = new Map<string, Choice[]>();
+    const unavailable = new Set<string>();
     for (const s of list()) {
       if (!s.options) continue;
       let offered: Choice[] = [];
       if (s.options === "timezone") offered = zones();
       else if (s.options.startsWith("models:")) {
         const source = modelSource(s.options);
+        if (source.cloud && cloudModels.isError && ["image", "video"].includes(source.kind))
+          unavailable.add(s.key);
         offered = [
           ...(source.local ? local(source.kind) : []),
           ...(source.cloud ? remote(source.kind) : []),
@@ -76,6 +85,6 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
           offered.push({ value: v, label: v });
       choices.set(s.key, offered);
     }
-    return choices;
+    return { choices, unavailable };
   };
 }
