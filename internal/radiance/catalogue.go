@@ -114,7 +114,7 @@ type Model struct {
 		LoRAs *bool `json:"loras"`
 	} `json:"capabilities"`
 	Card json.RawMessage `json:"-"`
-	// Family is the model family the card names, else its Library entry.
+	// Family is the model family the card names.
 	Family string `json:"-"`
 }
 
@@ -177,7 +177,7 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 		}
 		model.Card = card
 		if account.AllowsModel(model.ID) && !restricted[model.ID] && !restricted[pool] {
-			model.Family = cmp.Or(model.Metadata.FamilyName, known[model.ID].Family)
+			model.Family = model.Metadata.FamilyName
 			models = append(models, model)
 		}
 	}
@@ -188,6 +188,24 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 		}
 	}
 	return models, nil
+}
+
+// Family is the model family the model's card names, empty where Radiance doesn't list the model.
+func (c *Client) Family(ctx context.Context, model string) (string, error) {
+	raw, err := c.Models(ctx)
+	if err != nil {
+		return "", err
+	}
+	var envelope struct{ Data []Model }
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		return "", err
+	}
+	for _, m := range envelope.Data {
+		if m.ID == model {
+			return m.Metadata.FamilyName, nil
+		}
+	}
+	return "", nil
 }
 
 // Stated reports whether the model's card lists capabilities, which Radiance learns of a model
