@@ -194,6 +194,7 @@ func TestRefusedPaths(t *testing.T) {
 		{URL: url, Directory: "loras", Name: "a/b/c.safetensors"},
 		{URL: url, Directory: "loras", Name: "x.bin"},
 		{URL: url, Directory: "models", Name: "sub/x.rad"},
+		{URL: url, Directory: "models", Name: ".v2/x.rad"},
 		{URL: url, Directory: "elsewhere", Name: "x.rad"},
 		{URL: "http://example.com/x", Directory: "loras", Name: "x.safetensors"},
 		{URL: url, Directory: "loras", Name: "x.safetensors", SHA256: "abc"},
@@ -224,6 +225,31 @@ func TestRefusedPaths(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(outside, "secret.safetensors")); err != nil {
 		t.Fatal("a file outside the directory was removed")
+	}
+}
+
+func TestDotDirectory(t *testing.T) {
+	f := newFixture(t, 1<<20, huggingFace(t, content, checksum(content)), civitaiFiles(t, content))
+	for _, name := range []string{".v2/flux.gguf", ".v2/.flux.gguf" + tempSuffix, ".v2/deep/x.gguf", ".hidden.gguf", ".a/.b/x.gguf"} {
+		if err := os.MkdirAll(filepath.Join(f.models, filepath.Dir(name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(f.models, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	listing, err := f.client.List(t.Context())
+	if err != nil || len(listing.Files) != 1 || listing.Files[0].Name != ".v2/flux.gguf" {
+		t.Fatalf("unexpected listing: %+v %v", listing, err)
+	}
+	var refusal *Error
+	for _, name := range []string{".v2/.flux.gguf" + tempSuffix, ".v2/deep/x.gguf", ".hidden.gguf"} {
+		if err := f.client.Remove(t.Context(), "models", name); !errors.As(err, &refusal) || refusal.Status != 400 {
+			t.Errorf("%s: expected a refusal, got %v", name, err)
+		}
+	}
+	if err := f.client.Remove(t.Context(), "models", ".v2/flux.gguf"); err != nil {
+		t.Fatal(err)
 	}
 }
 
