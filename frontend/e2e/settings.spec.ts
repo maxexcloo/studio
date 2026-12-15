@@ -10,7 +10,6 @@ const SECTIONS = [
   ["notifications", "Notifications"],
   ["configuration", "Configuration"],
   ["defaults", "Defaults"],
-  ["dream-policy", "Dream Policy"],
   ["model-policy", "Model Policy"],
   ["workers", "Workers"],
   ["unfinished", "Unfinished Items"],
@@ -64,16 +63,18 @@ test("Appearance saves the theme to the account at once", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
-test("Dream Policy forces Dream on for every account and back to each account's choice", async ({
+test("Configuration holds Dream's policy, which applies once Studio restarts @shared", async ({
   page,
 }) => {
-  await open(page, "/settings/dream-policy");
-  await page.getByRole("radio", { name: "On", exact: true }).click({ force: true });
+  await open(page, "/settings/configuration");
+  const ceiling = page.getByRole("switch", { name: "Hard Ceiling", exact: true });
+  await ceiling.click({ force: true });
   await page.reload();
-  await expect(page.getByRole("radio", { name: "On", exact: true })).toBeChecked();
-  // The seed's Dream stays per account for the other specs.
-  await page.getByRole("radio", { name: "Per Account", exact: true }).click({ force: true });
-  await expect(page.getByRole("radio", { name: "Per Account", exact: true })).toBeChecked();
+  await expect(ceiling).not.toBeChecked();
+  await expect(page.getByText("Applies once Studio restarts.").first()).toBeVisible();
+  // The seed keeps its hard ceiling for the other specs.
+  await ceiling.click({ force: true });
+  await expect(ceiling).toBeChecked();
 });
 
 test("Groups creates, edits and deletes an access group @shared", async ({ page }) => {

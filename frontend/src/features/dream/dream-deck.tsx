@@ -8,7 +8,6 @@ import { useQueueJobs } from "../../queries/jobs";
 import { useMarks } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { page } from "../shell/pages";
-import { AskSheet } from "./ask";
 import { captionOf } from "./card";
 import { deal } from "./deal";
 import { Deck, type DeckCard } from "./deck";
@@ -156,9 +155,7 @@ export function DreamDeck() {
             )}
           </Show>
         )}
-      >
-        <AskSheet />
-      </Deck>
+      />
     </Show>
   );
 }

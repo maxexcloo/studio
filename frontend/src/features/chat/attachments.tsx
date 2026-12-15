@@ -11,12 +11,15 @@ import { Icon } from "../../ui/icon";
 export type Attachment = { key: number; name: string; url?: string; id?: number; text?: string };
 let keySeq = 0;
 
-/** Images, uploaded as they're added, and text files, read in, starting from the given images. */
-export function useAttachments(images: () => number[]) {
+/** Images, uploaded as they're added, and text files, read in, starting from the given ones. */
+export function useAttachments(
+  start: () => { images: number[]; files?: { name: string; text: string }[] },
+) {
   const upload = useUpload();
-  const [attachments, setAttachments] = createSignal<Attachment[]>(() =>
-    images().map((id) => ({ key: keySeq++, name: "Image", id, url: thumbUrl({ id }) })),
-  );
+  const [attachments, setAttachments] = createSignal<Attachment[]>(() => [
+    ...start().images.map((id) => ({ key: keySeq++, name: "Image", id, url: thumbUrl({ id }) })),
+    ...(start().files ?? []).map((f) => ({ key: keySeq++, ...f })),
+  ]);
   const attach = (files: FileList | File[]) => {
     for (const file of files) {
       const a: Attachment = { key: keySeq++, name: file.name };

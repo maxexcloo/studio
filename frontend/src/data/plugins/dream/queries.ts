@@ -16,7 +16,6 @@ export const dreamKeys = {
   inbox: ["plugin", "dream", "inbox"],
   keepRates: ["plugin", "dream", "keep-rates"],
   past: ["plugin", "dream", "past"],
-  policy: ["plugin", "dream", "policy"],
   project: (id: number) => ["plugin", "dream", "projects", id] as const,
   projects: ["plugin", "dream", "projects"],
   results: (id: number) => ["plugin", "dream", "projects", id, "results"] as const,
@@ -53,12 +52,6 @@ export const dreamQueries = {
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/plugins/dream/keep-rates", { signal }),
       queryKey: dreamKeys.keepRates,
-    }),
-  /** The administrator's Dream policy for every account, with its version. */
-  policy: () =>
-    queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/dream/policy", { signal }),
-      queryKey: dreamKeys.policy,
     }),
   state: () =>
     queryOptions({
