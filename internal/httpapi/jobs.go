@@ -56,10 +56,10 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		}
 		name := cmp.Or(model.Metadata.Name, names[model.ID], radiance.ModelName(model.ID))
 		var familyName string
-		if model.Family != "" {
-			familyName = cmp.Or(brands[model.Family], radiance.ModelName(model.Family))
+		if model.Metadata.FamilyName != "" {
+			familyName = cmp.Or(brands[model.Metadata.FamilyName], radiance.ModelName(model.Metadata.FamilyName))
 		}
-		entries = append(entries, entry{model.ID, name, model.State, cards[model.ID], model.Family, familyName, model.Metadata.Civitai})
+		entries = append(entries, entry{model.ID, name, model.State, cards[model.ID], model.Metadata.FamilyName, familyName, model.Metadata.Civitai})
 	}
 	plugin.JSON(w, http.StatusOK, map[string]any{"object": "list", "data": entries})
 }

@@ -64,12 +64,12 @@ func TestLoRAsFollowTheCardWithinALibraryFamily(t *testing.T) {
 		if err := json.Unmarshal([]byte(card), &model.Capabilities); err != nil {
 			t.Fatal(err)
 		}
-		model.Family = "krea2"
+		model.Metadata.FamilyName = "krea2"
 		if got := queue.ModelCapabilities(model).LoRAs; got != want {
 			t.Errorf("%s: LoRAs %v, want %v", card, got, want)
 		}
 		// LoRAs match by family, so a model without one offers none, whatever its card says.
-		model.Family = ""
+		model.Metadata.FamilyName = ""
 		if queue.ModelCapabilities(model).LoRAs {
 			t.Errorf("%s without a family offers LoRAs", card)
 		}

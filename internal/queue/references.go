@@ -124,11 +124,11 @@ func (v videoInputs) describe() string {
 // knownCard reads the model's last card Radiance listed, and whether Studio has seen one.
 func (q *Queue) knownCard(ctx context.Context, model string) (radiance.Model, bool, error) {
 	var card radiance.Model
-	known, err := q.db.KnownModels(ctx)
+	known, err := q.db.ModelCapabilities(ctx)
 	if err != nil {
 		return card, false, err
 	}
-	raw := known[model].Capabilities
+	raw := known[model]
 	if raw == nil {
 		return card, false, nil
 	}

@@ -49,13 +49,13 @@ func (l library) pruneModels(ctx context.Context, f agent.Fleet) {
 			present[name] = true
 		}
 	}
-	known, err := l.Store.KnownModels(ctx)
+	known, err := l.Store.ModelCapabilities(ctx)
 	if err != nil {
 		slog.Error("Studio could not read the models Radiance listed", "error", err)
 		return
 	}
-	for id, k := range known {
-		if present[id] || k.Capabilities == nil {
+	for id, capabilities := range known {
+		if present[id] || capabilities == nil {
 			continue
 		}
 		e := Entry{Kind: modelKind, ID: id}

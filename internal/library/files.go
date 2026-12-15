@@ -56,8 +56,8 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 	families := map[string]string{}
 	brands := radiance.Brands(models)
 	for _, m := range models {
-		if m.Family != "" {
-			families[m.ID] = cmp.Or(brands[m.Family], radiance.ModelName(m.Family))
+		if m.Metadata.FamilyName != "" {
+			families[m.ID] = cmp.Or(brands[m.Metadata.FamilyName], radiance.ModelName(m.Metadata.FamilyName))
 		}
 	}
 	byFile := map[string]string{}
@@ -72,7 +72,7 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 		slog.Warn("Studio could not read Radiance's fleet file to find orphaned model files", "error", err)
 		loaded = nil
 	}
-	known, err := l.Store.KnownModels(ctx)
+	known, err := l.Store.ModelCapabilities(ctx)
 	if !plugin.Respond(w, err, notFound) {
 		return
 	}
@@ -110,7 +110,7 @@ func (l library) files(w http.ResponseWriter, r *http.Request, a store.Account) 
 		r := records[file.Directory+"/"+id]
 		if file.Directory == "loras" {
 			r.kind = "lora"
-		} else if card := known[id].Capabilities; r.kind == "" && card != nil {
+		} else if card := known[id]; r.kind == "" && card != nil {
 			var m radiance.Model
 			if json.Unmarshal(card, &m.Capabilities) == nil {
 				if kind := queue.ModelCapabilities(m).Kind; kind != "unknown" {
