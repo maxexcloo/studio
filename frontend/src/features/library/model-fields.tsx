@@ -25,7 +25,7 @@ const NUMBERS = [
   ["seed", "Seed"],
 ] as const;
 
-/** A model record: the family its LoRAs and guide follow, and the request defaults Studio applies; Radiance's own stay where a field is empty. */
+/** A model record: the request defaults Studio applies, beside the family its Radiance card names; Radiance's own defaults stay where a field is empty. */
 export function ModelFields(props: {
   id: string;
   data: RecordData;
@@ -42,15 +42,14 @@ export function ModelFields(props: {
   const number = (key: string, v: string) => put(key, v.trim() === "" ? undefined : Number(v));
   const chat = () => props.data.kind === "chat";
   const models = useModels();
-  const caps = () => models.data?.find((m) => m.id === props.id)?.capabilities;
+  const model = () => models.data?.find((m) => m.id === props.id);
+  const caps = () => model()?.capabilities;
   return (
     <>
-      <TextField
-        label="Family"
-        value={props.data.family ?? ""}
-        onChange={(family) => props.set({ family: family.trim() || undefined })}
-      />
-      <p class="-mt-3 text-xs text-muted">The family its LoRAs and guide are chosen for.</p>
+      <TextField label="Family" value={model()?.familyName ?? "None"} readOnly />
+      <p class="-mt-3 text-xs text-muted">
+        From its Radiance card; its LoRAs and guide are chosen for it.
+      </p>
       <Show
         when={!chat()}
         fallback={<p class="text-sm text-muted">Chat models take no generation defaults.</p>}

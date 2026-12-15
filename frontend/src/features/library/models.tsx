@@ -139,7 +139,6 @@ export function Models() {
               name: modelName(names.data, m.id),
               data: { kind: output(m) ?? (m.capabilities?.chat ? "chat" : "image") },
             },
-            isNew: true,
           },
     );
   };

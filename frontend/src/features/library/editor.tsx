@@ -85,7 +85,7 @@ function Form(props: { request: Request; onClose: () => void }) {
       tall
       footer={
         <div class="flex items-center gap-2">
-          <Show when={!isNew()}>
+          <Show when={!isNew() && props.request.entry.version > 0}>
             <Button variant="ghost" onClick={() => setShowVersions((v) => !v)}>
               <Icon of={History} />
               Versions
