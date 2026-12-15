@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
 	"path"
@@ -48,16 +49,19 @@ func (s *Server) rename(w http.ResponseWriter, r *http.Request) {
 	}
 	if dir := path.Dir(req.Name); dir != "." {
 		if err := root.MkdirAll(dir, 0o755); err != nil {
+			slog.Error("studio-agent could not create a folder", "directory", directory, "name", dir, "error", err)
 			problem(w, http.StatusInternalServerError, "Could not create the folder")
 			return
 		}
 	}
 	if err := root.Rename(name, req.Name); err != nil {
+		slog.Error("studio-agent could not rename a file", "directory", directory, "name", name, "to", req.Name, "error", err)
 		problem(w, http.StatusInternalServerError, "Could not rename the file")
 		return
 	}
 	if directory == "loras" {
 		if err := root.Rename(metadataName(name), metadataName(req.Name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			slog.Error("studio-agent could not move a LoRA's metadata", "directory", directory, "name", name, "to", req.Name, "error", err)
 			problem(w, http.StatusInternalServerError, "Could not move the LoRA's metadata")
 			return
 		}
