@@ -230,12 +230,12 @@ func TestCloudReferencesReachGrok(t *testing.T) {
 		return json.Unmarshal(raw, &p) == nil && strings.HasPrefix(p.URL, "data:image/jpeg;base64,")
 	}
 	ev := stream(t, f, "")
-	for _, test := range []struct{ kind, model, references, path string }{
-		{"image", "grok-imagine-image-2.0", `{"id":%d}`, "/v1/images/edits"},
-		{"video", "grok-imagine-video-1.5", `{"id":%d,"role":"start"},{"id":%[1]d,"role":"end"}`, "/v1/videos/generations"},
+	for _, test := range []struct{ kind, model, references, settings, path string }{
+		{"image", "grok-imagine-image-2.0", `{"id":%d}`, `"resolution":"2k"`, "/v1/images/edits"},
+		{"video", "grok-imagine-video-1.5", `{"id":%d,"role":"start"},{"id":%[1]d,"role":"end"}`, `"resolution":"720p","sound":false`, "/v1/videos/generations"},
 	} {
-		body := fmt.Sprintf(`{"kind":%q,"provider":"cloud","model":%q,"request":{"prompt":"A gum tree","references":[%s]}}`,
-			test.kind, test.model, fmt.Sprintf(test.references, item.ID))
+		body := fmt.Sprintf(`{"kind":%q,"provider":"cloud","model":%q,"request":{"prompt":"A gum tree",%s,"references":[%s]}}`,
+			test.kind, test.model, test.settings, fmt.Sprintf(test.references, item.ID))
 		request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
 		if done := until(t, ev, func(e event) bool { return e.kind == "job.done" || e.kind == "job.failed" }); done.kind == "job.failed" {
 			t.Fatalf("%s job failed: %s", test.kind, done.data)
@@ -244,9 +244,18 @@ func TestCloudReferencesReachGrok(t *testing.T) {
 		if string(got["path"]) != strconv.Quote(test.path) || !jpeg(got["image"]) || (test.kind == "video") != jpeg(got["last_frame"]) {
 			t.Fatalf("%s references reached Grok as %s with image %.40s and last frame %.40s", test.kind, got["path"], got["image"], got["last_frame"])
 		}
+		if sound := string(got["generate_audio"]); got["resolution"] == nil || (test.kind == "video") != (sound == "false") {
+			t.Fatalf("%s settings reached Grok as resolution %s and generate_audio %s", test.kind, got["resolution"], sound)
+		}
+	}
+	// A video that ends on a picture makes at most 720p.
+	problem := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+		`{"kind":"video","provider":"cloud","model":"grok-imagine-video-1.5","request":{"prompt":"x","resolution":"1080p","references":[{"id":%d,"role":"start"},{"id":%[1]d,"role":"end"}]}}`, item.ID), nil, 400))
+	if problem["field"] != "request.resolution" {
+		t.Fatalf("1080p with an end frame was not refused on its field: %v", problem)
 	}
 	// Grok Image 2.0 edits one picture.
-	problem := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+	problem = readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 		`{"kind":"image","provider":"cloud","model":"grok-imagine-image-2.0","request":{"prompt":"x","references":[{"id":%d},{"id":%[1]d}]}}`, item.ID), nil, 400))
 	if problem["field"] != "request.references" {
 		t.Fatalf("a second picture was not refused on its field: %v", problem)

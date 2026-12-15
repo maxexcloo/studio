@@ -33,6 +33,8 @@ type request struct {
 	Resolution     string  `json:"resolution,omitempty"`
 	Quality        string  `json:"quality,omitempty"`
 	ResponseFormat string  `json:"response_format,omitempty"`
+	// GenerateAudio false makes a video model that makes sound silent.
+	GenerateAudio *bool `json:"generate_audio,omitempty"`
 	// Image is the picture an image edits or a video starts from, and LastFrame the one a video ends on.
 	Image     *picture `json:"image,omitempty"`
 	LastFrame *picture `json:"last_frame,omitempty"`
@@ -69,6 +71,9 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 		}
 	}
 	args.Model = j.Model
+	if !capabilities(p.kind, j.Model).Audio {
+		args.GenerateAudio = nil
+	}
 	width, height := radiance.Size(args.Size)
 	if (p.kind == "video" || args.Model == "grok-imagine-image-2.0") && width > 0 && height > 0 && args.Aspect == "" {
 		divisor := gcd(width, height)
