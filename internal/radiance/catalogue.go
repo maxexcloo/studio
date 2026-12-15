@@ -114,8 +114,6 @@ type Model struct {
 		LoRAs *bool `json:"loras"`
 	} `json:"capabilities"`
 	Card json.RawMessage `json:"-"`
-	// Family is the model family the card names.
-	Family string `json:"-"`
 }
 
 func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.Account) ([]Model, error) {
@@ -137,7 +135,7 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 			return nil, err
 		}
 	}
-	known, err := db.KnownModels(ctx)
+	known, err := db.ModelCapabilities(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +162,7 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 		}
 		pool, member := poolOf[model.ID]
 		model.Member = member
-		switch capabilities, stored := present(fields["capabilities"]), known[model.ID].Capabilities; {
+		switch capabilities, stored := present(fields["capabilities"]), known[model.ID]; {
 		case capabilities != nil && !bytes.Equal(capabilities, stored):
 			seen[model.ID] = capabilities
 		// Radiance forgets a model's capabilities when it restarts until the model opens again, so
@@ -177,7 +175,6 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 		}
 		model.Card = card
 		if account.AllowsModel(model.ID) && !restricted[model.ID] && !restricted[pool] {
-			model.Family = model.Metadata.FamilyName
 			models = append(models, model)
 		}
 	}
@@ -250,11 +247,11 @@ func Kin(models []Model, id string) []string {
 	family := ""
 	for _, m := range models {
 		if m.ID == id {
-			family = m.Family
+			family = m.Metadata.FamilyName
 		}
 	}
 	for _, m := range models {
-		if family != "" && m.Family == family && m.ID != id {
+		if family != "" && m.Metadata.FamilyName == family && m.ID != id {
 			kin = append(kin, m.ID)
 		}
 	}

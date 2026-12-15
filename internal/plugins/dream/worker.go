@@ -476,7 +476,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		offered := map[string]bool{}
 		for _, model := range listed {
-			if v.othersBusy && model.State != "resident" || slices.Contains(unconfirmed, model.Family) {
+			if v.othersBusy && model.State != "resident" || slices.Contains(unconfirmed, model.Metadata.FamilyName) {
 				continue
 			}
 			if kind == "video" && model.Capabilities.Video || kind == "image" && model.Capabilities.Image {
@@ -577,7 +577,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	families := map[string]string{}
 	for _, model := range listed {
 		if cards[model.ID].LoRAs {
-			families[model.ID] = model.Family
+			families[model.ID] = model.Metadata.FamilyName
 		}
 	}
 	var catalogue map[string][]string

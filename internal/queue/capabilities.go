@@ -119,7 +119,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 // takesLoRAs says whether a model offers LoRAs: one of a Library family, whose LoRAs Studio
 // matches by family, unless its card says it applies none.
 func takesLoRAs(m radiance.Model) bool {
-	return m.Family != "" && (m.Capabilities.LoRAs == nil || *m.Capabilities.LoRAs)
+	return m.Metadata.FamilyName != "" && (m.Capabilities.LoRAs == nil || *m.Capabilities.LoRAs)
 }
 
 // Tiers are a generation model's speeds, fastest first.
@@ -162,7 +162,7 @@ func (c Capabilities) settings() []string {
 // video models run without a lora-dir, LoRAs only where the Library has LoRAs for its family.
 func (c Capabilities) WithLibrary(m radiance.Model, guidance float64, families map[string]bool) Capabilities {
 	c = c.WithLibraryGuidance(m, guidance)
-	if c.Kind == "video" && m.Capabilities.LoRAs == nil && !families[strings.ToLower(m.Family)] {
+	if c.Kind == "video" && m.Capabilities.LoRAs == nil && !families[strings.ToLower(m.Metadata.FamilyName)] {
 		c.LoRAs = false
 	}
 	return c

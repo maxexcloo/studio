@@ -6,30 +6,24 @@ import (
 	"encoding/json"
 )
 
-// KnownModel is what Studio last learnt of a model, for checks that do not ask Radiance.
-type KnownModel struct {
-	// Capabilities is the capabilities object of the model's last card Radiance listed.
-	Capabilities json.RawMessage
-}
-
-func (s *Store) KnownModels(ctx context.Context) (map[string]KnownModel, error) {
+// ModelCapabilities maps each model to the capabilities object of its last card Radiance listed,
+// for checks that do not ask Radiance.
+func (s *Store) ModelCapabilities(ctx context.Context) (map[string]json.RawMessage, error) {
 	rows, err := s.read.QueryContext(ctx, "SELECT model,card FROM model_capabilities")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	known := map[string]KnownModel{}
+	known := map[string]json.RawMessage{}
 	for rows.Next() {
 		var model string
 		var card sql.NullString
-		k := KnownModel{}
 		if err := rows.Scan(&model, &card); err != nil {
 			return nil, err
 		}
 		if card.Valid {
-			k.Capabilities = json.RawMessage(card.String)
+			known[model] = json.RawMessage(card.String)
 		}
-		known[model] = k
 	}
 	return known, rows.Err()
 }

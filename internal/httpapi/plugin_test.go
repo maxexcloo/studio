@@ -14,7 +14,6 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/config"
@@ -114,7 +113,7 @@ func TestPluginContributions(t *testing.T) {
 	server := httptest.NewServer(api.Handler())
 	defer server.Close()
 	defer server.CloseClientConnections()
-	f := fixture{url: server.URL, client: &http.Client{Timeout: 10 * time.Second}}
+	f := fixture{url: server.URL, client: newClient(server)}
 	res := request(t, f, "GET", "/api/plugins/cloud/greeting", "", nil, 200)
 	body, _ := io.ReadAll(res.Body)
 	res.Body.Close()

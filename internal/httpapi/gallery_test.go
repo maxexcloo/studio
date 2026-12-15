@@ -96,11 +96,11 @@ func TestGalleryFiltersLineageAndShares(t *testing.T) {
 	if len(listed) != 2 || listed[0] != link || !strings.HasPrefix(link.URL, "http://localhost/share/") || listed[1].URL != "" {
 		t.Fatalf("share list does not repeat the signed link alone: %+v %+v", listed, link)
 	}
-	request(t, fixture{url: f.url, client: &http.Client{Timeout: f.client.Timeout}}, "GET", "/api/shares/unsigned-token", "", nil, 200).Body.Close()
+	request(t, f.guest(), "GET", "/api/shares/unsigned-token", "", nil, 200).Body.Close()
 	if others, err := f.db.Shares(t.Context(), 2, ids[0]); err != nil || len(others) != 0 {
 		t.Fatalf("another account sees the shares: %+v %v", others, err)
 	}
-	public := fixture{url: f.url, client: &http.Client{Timeout: f.client.Timeout}}
+	public := f.guest()
 	path := strings.TrimPrefix(link.URL, "http://localhost")
 	response := request(t, public, "GET", path, "", nil, 200)
 	page, _ := io.ReadAll(response.Body)

@@ -64,7 +64,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 	brief := animateBrief{Brief: motion.Brief{Model: input.GenerationModel, Audio: video.Audio, Seconds: input.Seconds}, writerModel: input.Model}
 	for _, m := range models {
 		if m.ID == input.GenerationModel {
-			brief.Family = m.Family
+			brief.Family = m.Metadata.FamilyName
 		}
 	}
 	if input.Seconds < 0 || input.Seconds > 60 || len(input.Instruction) > 2000 || len(input.Modifiers) > maxModifiers {

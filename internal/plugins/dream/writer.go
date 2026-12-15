@@ -418,7 +418,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 	brief.Seconds, _ = number(in.Params["seconds"])
 	for _, m := range models {
 		if m.ID == in.Model {
-			brief.Family = m.Family
+			brief.Family = m.Metadata.FamilyName
 		}
 	}
 	capabilities, err := library.Capabilities(ctx, s.Store, models)

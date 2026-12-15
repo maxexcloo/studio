@@ -96,7 +96,7 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 		}
 		return res.Result.Content[0].Text
 	}
-	guest := fixture{url: f.url, client: &http.Client{Timeout: f.client.Timeout}}
+	guest := f.guest()
 	var signed []struct{ File string }
 	if err := json.Unmarshal([]byte(call("result")), &signed); err != nil || len(signed) != 1 || !strings.HasPrefix(signed[0].File, f.url+"/mcp/media/") {
 		t.Fatal("result get did not return a signed link")

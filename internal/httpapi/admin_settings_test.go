@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -64,8 +63,7 @@ models: { vision: from-file }
 		Restart: func() { close(restarted) }}
 	server := httptest.NewServer(httpapi.API{Auth: accounts, DB: db, Events: events.New(), Settings: settings}.Handler())
 	defer server.Close()
-	jar, _ := cookiejar.New(nil)
-	f := fixture{url: server.URL, client: &http.Client{Jar: jar, Timeout: 10 * time.Second}, db: db}
+	f := fixture{url: server.URL, client: newClient(server), db: db}
 	find := func(list []appSetting, key string) appSetting {
 		for _, s := range list {
 			if s.Key == key {
@@ -137,8 +135,7 @@ func TestRadianceAddressIsSavedOnlyWhenItAnswers(t *testing.T) {
 	settings := &httpapi.Settings{File: file, List: list, Running: file.Values(list, nil), Check: func(config.Config) error { return nil }}
 	server := httptest.NewServer(httpapi.API{Auth: accounts, DB: db, Events: events.New(), Settings: settings, Radiance: radianceapi.New(radiance.URL, "")}.Handler())
 	defer server.Close()
-	jar, _ := cookiejar.New(nil)
-	f := fixture{url: server.URL, client: &http.Client{Jar: jar, Timeout: 10 * time.Second}, db: db}
+	f := fixture{url: server.URL, client: newClient(server), db: db}
 
 	request(t, f, "PUT", "/api/admin/settings/radiance.url", `{"value":"`+dead.URL+`"}`, nil, 400).Body.Close()
 	request(t, f, "PUT", "/api/admin/settings/radiance.url", `{"value":"`+radiance.URL+`"}`, nil, 200).Body.Close()
