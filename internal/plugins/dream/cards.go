@@ -20,26 +20,24 @@ type card struct {
 	// Source names where the idea came from (explore, taste, project, steer, comparison, series,
 	// revisit, change, remaster, animate, extend or love); a comparison's Question is what it asks,
 	// Axis the setting its sides vary and Subject what they show.
-	Source      string         `json:"source"`
-	Question    string         `json:"question,omitempty"`
-	Axis        string         `json:"axis,omitempty"`
-	Subject     string         `json:"subject,omitempty"`
-	Kind        string         `json:"kind"`
-	Status      string         `json:"status"`
-	Prompt      string         `json:"prompt"`
-	Reason      string         `json:"reason"`
-	Error       string         `json:"error,omitempty"`
-	Verdict     string         `json:"verdict,omitempty"`
-	CreatedAt   int64          `json:"createdAt"`
-	SourceID    *int64         `json:"sourceId,omitempty"`
-	ParentCard  *int64         `json:"parentCardId,omitempty"`
-	Jobs        []cardJob      `json:"jobs"`
-	Provider    store.Provider `json:"provider"`
-	ProjectID   *int64         `json:"projectId,omitempty"`
-	Notes       string         `json:"notes,omitempty"`
-	PersonScore *int           `json:"personScore,omitempty"`
-	PersonNote  string         `json:"personNote,omitempty"`
-	PassReason  string         `json:"passReason,omitempty"`
+	Source     string         `json:"source"`
+	Question   string         `json:"question,omitempty"`
+	Axis       string         `json:"axis,omitempty"`
+	Subject    string         `json:"subject,omitempty"`
+	Kind       string         `json:"kind"`
+	Status     string         `json:"status"`
+	Prompt     string         `json:"prompt"`
+	Reason     string         `json:"reason"`
+	Error      string         `json:"error,omitempty"`
+	Verdict    string         `json:"verdict,omitempty"`
+	CreatedAt  int64          `json:"createdAt"`
+	SourceID   *int64         `json:"sourceId,omitempty"`
+	ParentCard *int64         `json:"parentCardId,omitempty"`
+	Jobs       []cardJob      `json:"jobs"`
+	Provider   store.Provider `json:"provider"`
+	ProjectID  *int64         `json:"projectId,omitempty"`
+	Notes      string         `json:"notes,omitempty"`
+	PassReason string         `json:"passReason,omitempty"`
 	// Inputs records why the card was made: its project, the likes and styles drawn and its sides.
 	Inputs  json.RawMessage `json:"inputs"`
 	Choices []memberState   `json:"choices"`
@@ -138,7 +136,7 @@ func (s *service) cardsView(w http.ResponseWriter, r *http.Request, a store.Acco
 
 func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string, projectID, cursor int64, limit int) ([]card, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT c.id,c.format,c.members,c.source,c.question,c.axis,c.subject,c.kind,c.status,c.prompt,c.reason,c.error,c.verdict,c.created_at,c.source_id,c.parent_card,
-		c.provider,c.project_id,c.notes,c.person_score,c.person_note,c.pass_reason,c.inputs,
+		c.provider,c.project_id,c.notes,c.pass_reason,c.inputs,
 		(SELECT json_group_array(json_object('id',j.id,'model',j.model,'label',d.label,'status',j.status,'progress',j.progress,'mediaIds',json((SELECT json_group_array(m.id ORDER BY m.id) FROM media m WHERE m.job_id=j.id))) ORDER BY j.id)
 		FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active=1),
 		(SELECT json_group_array(json_object('mediaId',m.media_id,'choice',m.choice,'aiScore',m.ai_score,'aiNote',m.ai_note) ORDER BY m.media_id)
@@ -154,7 +152,7 @@ func readCards(ctx context.Context, tx *sql.Tx, account int64, view, kind string
 		var c card
 		var jobs, choices, inputs []byte
 		if err := rows.Scan(&c.ID, &c.Format, &c.Members, &c.Source, &c.Question, &c.Axis, &c.Subject, &c.Kind, &c.Status, &c.Prompt, &c.Reason, &c.Error, &c.Verdict, &c.CreatedAt, &c.SourceID, &c.ParentCard,
-			&c.Provider, &c.ProjectID, &c.Notes, &c.PersonScore, &c.PersonNote, &c.PassReason, &inputs, &jobs, &choices); err != nil {
+			&c.Provider, &c.ProjectID, &c.Notes, &c.PassReason, &inputs, &jobs, &choices); err != nil {
 			return c, err
 		}
 		c.Inputs = inputs

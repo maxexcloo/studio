@@ -10,7 +10,7 @@ import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextArea } from "../../ui/text-field";
 import { useReviewFirst } from "../viewer/change";
-import { applyPatch, Ideas, labelOf, Suggested } from "./assistant-parts";
+import { applyPatch, Ideas, labelOf, Suggested, Templates } from "./assistant-parts";
 import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
 import { busy, propose, setBusy, stoppable } from "./proposal";
@@ -62,10 +62,10 @@ function Tools() {
       setBusy("");
     }
   };
-  const askChange = (text: string, close?: () => void) =>
+  const askChange = (ask: { change?: string; templateId?: string }, close?: () => void) =>
     run(
       "Changing Prompt…",
-      input("ask-change", { change: text, ...(mode() && { mode: mode() }) }),
+      input("ask-change", { ...ask, ...(mode() && { mode: mode() }) }),
       close,
       (out) => {
         applyPatch(out.patch ?? {});
@@ -102,7 +102,22 @@ function Tools() {
             }
           >
             <div>
-              <Suggested model={model()} pick={(text) => askChange(text, close)} />
+              <Choice on={review.first()} onClick={review.toggle}>
+                Review Prompt
+              </Choice>
+              <Templates mode={mode()} pick={(templateId) => askChange({ templateId }, close)} />
+              <Suggested model={model()} pick={(change) => askChange({ change }, close)} />
+              <Choice
+                onClick={() => {
+                  close();
+                  setCustom(true);
+                }}
+              >
+                Custom…
+              </Choice>
+              <Show when={current()?.caps.audio || current()?.caps.negative}>
+                <hr class="my-1 border-separator" />
+              </Show>
               <Show when={current()?.caps.audio}>
                 <Choice
                   onClick={() =>
@@ -136,17 +151,6 @@ function Tools() {
                   Write Negative
                 </Choice>
               </Show>
-              <Choice
-                onClick={() => {
-                  close();
-                  setCustom(true);
-                }}
-              >
-                Custom…
-              </Choice>
-              <Choice on={review.first()} onClick={review.toggle}>
-                Review Prompt
-              </Choice>
             </div>
           </Show>
         )}
@@ -157,7 +161,7 @@ function Tools() {
           onSubmit={(e) => {
             e.preventDefault();
             setCustom(false);
-            void askChange(change());
+            void askChange({ change: change() });
             setChange("");
           }}
         >

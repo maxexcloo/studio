@@ -2,6 +2,7 @@ import { ChevronDown, CircleAlert, Sparkles } from "lucide";
 import { createSignal, Errored, For, Loading, Show } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import { count } from "../../lib/format";
 import { useChatTools } from "../../queries/chat";
 import { useMediaList } from "../../queries/media";
 import { modelName, useModels } from "../../queries/models";
@@ -41,7 +42,7 @@ export function Tool(props: { name: string; arguments?: string; result?: string;
     ].join(", ");
   // Media a call found rather than made; what it made shows below, unfolded.
   const found = () => (outcome().jobs.length ? [] : outcome().media);
-  const count = () => {
+  const foundLabel = () => {
     const n = found().length;
     return n ? `${n}${outcome().more ? "+" : ""} ${n === 1 ? "Item" : "Items"}` : "";
   };
@@ -86,8 +87,8 @@ export function Tool(props: { name: string; arguments?: string; result?: string;
                 {detail()}
               </span>
             </Show>
-            <Show when={count()}>
-              <span class="shrink-0 font-normal text-muted tabular-nums">{count()}</span>
+            <Show when={foundLabel()}>
+              <span class="shrink-0 font-normal text-muted tabular-nums">{foundLabel()}</span>
             </Show>
             <span class="flex-1" />
             <Icon
@@ -157,8 +158,8 @@ function runInfo(jobs: StoreJob[]) {
     s.size?.replace("x", "×") ?? s.aspectRatio,
     s.seconds && `${s.seconds} s`,
     s.steps && `${s.steps} Steps`,
-    images && `${images} ${images === 1 ? "Image" : "Images"}`,
-    videos && `${videos} ${videos === 1 ? "Video" : "Videos"}`,
+    images && count(images, "Image"),
+    videos && count(videos, "Video"),
   ]
     .filter(Boolean)
     .join(" · ");

@@ -87,3 +87,29 @@ export function onShown(viewer: PhotoSwipe, use: () => void) {
     else setTimeout(once, 1000);
   });
 }
+
+/**
+ * A sideways trackpad swipe pages, once per swipe however long its momentum runs; zoomed in, it
+ * pans instead. Upright wheel turns still zoom.
+ */
+export function swipeToPage(viewer: PhotoSwipe) {
+  let travel = 0,
+    spent = false,
+    rest: ReturnType<typeof setTimeout> | undefined;
+  viewer.on("wheel", ({ originalEvent: e }) => {
+    const slide = viewer.currSlide;
+    if (e.ctrlKey || !slide || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    clearTimeout(rest);
+    rest = setTimeout(() => ((travel = 0), (spent = false)), 200);
+    if (slide.currZoomLevel > slide.zoomLevels.initial) {
+      slide.panTo(slide.pan.x - e.deltaX, slide.pan.y);
+      return;
+    }
+    travel += e.deltaX;
+    if (spent || Math.abs(travel) < 60) return;
+    spent = true;
+    if (travel > 0) viewer.next();
+    else viewer.prev();
+  });
+}

@@ -4,7 +4,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { dayLabel, duration, stepsLabel, timeLabel } from "../../lib/format";
 import { modelName } from "../../queries/models";
 import { ORIGINS, useOriginThread } from "./origin";
-import { runPosition } from "./strip";
+import { useRunPosition } from "./strip";
 
 const meta = (m: StoreMedia, models: Parameters<typeof modelName>[0]) =>
   [
@@ -22,13 +22,13 @@ const meta = (m: StoreMedia, models: Parameters<typeof modelName>[0]) =>
  */
 export function Heading(props: {
   item: StoreMedia;
-  list: StoreMedia[];
   /** The item's place in the list, such as "3 / 804". */
   position: string;
   models: Parameters<typeof modelName>[0];
   panel?: boolean;
 }) {
   const it = () => props.item;
+  const runPosition = useRunPosition(it);
   const thread = useOriginThread();
   const origin = () => (it().origin === "composer" ? "" : (ORIGINS[it().origin] ?? ""));
   return (
@@ -89,7 +89,7 @@ export function Heading(props: {
           </Show>
         </span>
         <span role="status" aria-label="Current Result" class="shrink-0">
-          {runPosition(props.list, it()) ?? props.position}
+          {runPosition() ?? props.position}
         </span>
       </p>
     </div>

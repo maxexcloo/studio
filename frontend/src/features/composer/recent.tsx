@@ -1,7 +1,7 @@
 import { History, Pin, Search, X } from "lucide";
 import { createSignal, For, Loading, Show } from "solid-js";
 
-import { useClearRecent, useForget, usePin, useRecent } from "../../queries/composer";
+import { clearRecent, likePrompt, useForget, usePin, useRecent } from "../../queries/composer";
 import { usePreferences, useSavePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -15,17 +15,17 @@ import { propose } from "./proposal";
 
 /**
  * Recent prompts, or negative prompts for their own field: search, pinned first, use counts, Pin,
- * Forget, Clear and Keep. Loading a prompt replaces it with Undo.
+ * Forget, Like Current, Clear with Undo and Keep. Loading a prompt replaces it with Undo.
  */
 export function RecentChip(props: { field?: "negative" | "prompt" }) {
   const field = () => props.field ?? "prompt";
   const [q, setQ] = createSignal("");
   const recent = useRecent(field(), q);
   const forget = useForget(),
-    pin = usePin(),
-    clear = useClearRecent(field());
+    pin = usePin();
   const preferences = usePreferences(),
     save = useSavePreferences();
+  const current = () => (field() === "negative" ? draft().negative : draft().prompt);
   const use = (text: string) =>
     field() === "negative"
       ? updateDraft({ negative: text })
@@ -42,9 +42,23 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
             checked={preferences.data?.promptHistory ?? true}
             onChange={(promptHistory) => save.mutate({ promptHistory })}
           />
-          <Button variant="ghost" onClick={() => clear.mutate()}>
-            Clear
-          </Button>
+          <span class="flex gap-1">
+            <Button
+              variant="ghost"
+              disabled={!current().trim()}
+              title="Cmd or Ctrl+S"
+              onClick={() => void likePrompt(current().trim(), field())}
+            >
+              Like Current
+            </Button>
+            <Button
+              variant="ghost"
+              disabled={!(recent.data ?? []).some((p) => !p.pinned)}
+              onClick={() => clearRecent(field())}
+            >
+              Clear
+            </Button>
+          </span>
         </div>
       }
     >

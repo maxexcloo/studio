@@ -2,7 +2,7 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, Errored, lazy, Loading, Show } from "solid-js";
 
-import { useShortcuts } from "../../lib/shortcuts";
+import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { refetchFailed } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -126,13 +126,13 @@ function Shell(props: { children: JSX.Element }) {
     },
   );
   useShortcuts("Studio", [
-    { keys: "?", label: "Keyboard Shortcuts", run: openShortcuts },
+    { ...SHORTCUTS.Studio.help, run: openShortcuts },
     ...pages().map((p, i) => ({
       keys: String(i + 1),
       label: TABS[p].label,
       run: () => navigate(`/${p}`),
     })),
-    { keys: "n", label: "Open Composer", run: () => navigate("/create") },
+    { ...SHORTCUTS.Studio.composer, run: () => navigate("/create") },
   ]);
   return (
     <>

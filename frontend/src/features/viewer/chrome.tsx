@@ -1,5 +1,5 @@
 import { Portal } from "@solidjs/web";
-import { ChevronDown, ChevronUp, Info, X } from "lucide";
+import { ChevronDown, ChevronUp, Info, Keyboard, X } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
@@ -12,6 +12,7 @@ import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
 import { VideoControls } from "../../ui/video-controls";
 import type { useItemActions } from "../gallery/actions";
+import { openShortcuts } from "../shell/sheets";
 import { ViewerBar } from "./bar";
 import { CompareSides } from "./compare";
 import { Details, EditDetails } from "./details";
@@ -86,15 +87,15 @@ export function ViewerChrome(props: {
           </div>
           <Show when={!props.wide}>
             <div class={[BAR, "min-w-0"]}>
-              <Heading
-                item={it()}
-                list={props.list}
-                position={props.position}
-                models={props.models}
-              />
+              <Heading item={it()} position={props.position} models={props.models} />
             </div>
           </Show>
           <div class={[BAR, "ml-auto"]} style={PILL}>
+            <Show when={desktop()}>
+              <ActionButton label="Keyboard Shortcuts" onClick={openShortcuts}>
+                <Icon of={Keyboard} />
+              </ActionButton>
+            </Show>
             <ActionButton
               label="Details"
               on={desktop() ? props.wide : undefined}
@@ -193,13 +194,7 @@ export function ViewerChrome(props: {
           >
             <Show when={props.opened}>
               <div class="flex shrink-0 items-center gap-1 pt-2 pr-2 pl-1">
-                <Heading
-                  item={it()}
-                  list={props.list}
-                  position={props.position}
-                  models={props.models}
-                  panel
-                />
+                <Heading item={it()} position={props.position} models={props.models} panel />
                 <EditDetails item={it()} />
               </div>
               <div class="min-h-0 overflow-y-auto px-4 pt-2 pb-6">

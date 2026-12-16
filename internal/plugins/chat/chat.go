@@ -124,7 +124,6 @@ func (Plugin) Configure(deps plugin.Services, _ map[string]any) (plugin.Contribu
 			{Method: "POST", Path: "/conversations/{id}/regenerate", Handler: s.regenerate},
 			{Method: "POST", Path: "/conversations/{id}/stop", Handler: s.stop},
 			{Method: "GET", Path: "/tools", Handler: s.listTools},
-			{Method: "POST", Path: "/tools/{tool}", Handler: s.callTool},
 		},
 	}, nil
 }

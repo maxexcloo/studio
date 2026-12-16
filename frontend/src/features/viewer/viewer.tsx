@@ -4,7 +4,7 @@ import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js"
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { viewerGestures } from "../../lib/gestures";
-import { RATING_KEYS, useShortcuts } from "../../lib/shortcuts";
+import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { burst } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { ready } from "../../queries/client";
@@ -33,7 +33,7 @@ import {
 } from "./slides";
 import { comparing } from "./strip";
 import { togglePlay } from "./video";
-import { fillStage, onShown, zoomAtOnce } from "./zoom";
+import { fillStage, onShown, swipeToPage, zoomAtOnce } from "./zoom";
 
 /** The full-bleed PhotoSwipe viewer over the gallery, one route per item. */
 export default function Viewer() {
@@ -85,13 +85,14 @@ export default function Viewer() {
   };
   const openInComposer = (m: StoreMedia) => (recreate(m), navigate("/create"));
   const showDetails = () => (desktop() ? togglePanel() : setSheet(true));
-  const goTo = (m: StoreMedia) => {
+  // An item outside the list (a version, a new result) joins it after the current one; an upscale
+  // or its original takes the current one's place instead of paging.
+  const place = (m: StoreMedia, swap = false) => {
     let i = items.findIndex((x) => x.id === m.id);
-    // An item outside the list (a version, a new result) joins it after the current one.
-    if (i < 0 && pswp) {
-      i = pswp.potentialIndex + 1;
-      items.splice(i, 0, m);
-      (pswp.options.dataSource as SlideData[]).splice(i, 0, slide(m));
+    if ((i < 0 || swap) && pswp) {
+      i = swap ? pswp.currIndex : pswp.potentialIndex + 1;
+      items.splice(i, swap ? 1 : 0, m);
+      (pswp.options.dataSource as SlideData[]).splice(i, swap ? 1 : 0, slide(m));
       setList([...items]);
       for (let k = i; k < i + 3; k++) pswp.refreshSlideContent(k);
     }
@@ -131,6 +132,7 @@ export default function Viewer() {
     pswp = viewer;
     fillStage(viewer);
     zoomAtOnce(viewer);
+    swipeToPage(viewer);
     slideContent(viewer, () => items, setVideo);
     onSlide(viewer, (i) => {
       navigate(viewerPath(items[i], scope), { replace: true, scroll: false });
@@ -195,9 +197,13 @@ export default function Viewer() {
     setList([...items]);
     loadMore();
   });
+  // Shown from elsewhere, the item is paged to, or fetched first; an upscale or its original swaps in.
   createEffect(id, (n) => {
-    const m = items.find((x) => x.id === n) ?? cachedMedia(n);
-    if (pswp && m && items[pswp.potentialIndex]?.id !== n) goTo(m);
+    const at = pswp && items[pswp.potentialIndex];
+    if (!at || at.id === n) return;
+    void Promise.resolve(items.find((x) => x.id === n) ?? cachedMedia(n) ?? fetchItem(n)).then(
+      (m) => place(m, at.upscaleId === n || (at.action === "upscale" && at.parentId === n)),
+    );
   });
   createEffect(ui, (on) => void pswp?.element?.classList.toggle("pswp--ui-visible", on));
   // The Next arrow stays clear of the details panel.
@@ -225,17 +231,17 @@ export default function Viewer() {
     const f = untrack(following);
     if (!m || !f || m.parentId !== f.job.parentId) return;
     setFollowing();
-    if (f.on === untrack(id)) goTo(m);
+    if (f.on === untrack(id)) place(m);
   });
 
+  const k = SHORTCUTS.Viewer;
   useShortcuts("Viewer", [
     ...sideShortcuts(together, offered, (by) => (by < 0 ? pswp?.prev() : pswp?.next())),
-    { keys: RATING_KEYS.like, label: "Like", run: () => item() && star(item()!) },
-    { keys: RATING_KEYS.dislike, label: "Dislike", run: () => item() && actions.hide(item()!) },
-    { keys: "e", label: "Edit", run: () => openMenu("edit") },
+    { ...k.like, run: () => item() && star(item()!) },
+    { ...k.dislike, run: () => item() && actions.hide(item()!) },
+    { ...k.edit, run: () => openMenu("edit") },
     {
-      keys: RATING_KEYS.upscale,
-      label: "Upscale, or Show the Upscale or Original",
+      ...k.upscale,
       run: () => {
         const it = item(),
           to = it?.upscaleId ?? (it?.action === "upscale" ? it.parentId : undefined);
@@ -243,18 +249,18 @@ export default function Viewer() {
         else openMenu("upscale");
       },
     },
-    { keys: "r", label: "Run Again", run: () => item()?.prompt && actions.again(item()!) },
-    { keys: "p", label: "Open in Composer", run: () => item() && openInComposer(item()!) },
-    { keys: "k or  ", label: "Play or Pause", run: () => togglePlay(video()) },
-    { keys: "c", label: "Media Alone", run: () => setUi(!ui()) },
-    { keys: "t", label: "Thumbnails", run: toggleStrip },
-    { keys: RATING_KEYS.details, label: "Details", run: showDetails },
-    { keys: "Delete", label: "Delete", run: () => item() && actions.remove(item()!) },
+    { ...k.again, run: () => item()?.prompt && actions.again(item()!) },
+    { ...k.composer, run: () => item() && openInComposer(item()!) },
+    { ...k.play, run: () => togglePlay(video()) },
+    { ...k.alone, run: () => setUi(!ui()) },
+    { ...k.strip, run: toggleStrip },
+    { ...k.details, run: showDetails },
+    { ...k.remove, run: () => item() && actions.remove(item()!) },
     ...zoom,
     {
-      keys: "Escape",
-      label: "Show the Bars, Close Details, Then the Viewer",
-      run: () => (!ui() ? setUi(true) : sheet() ? setSheet(false) : pswp?.close()),
+      ...k.close,
+      run: () =>
+        !ui() ? setUi(true) : sheet() ? setSheet(false) : wide() ? togglePanel() : pswp?.close(),
     },
   ]);
 
@@ -277,7 +283,7 @@ export default function Viewer() {
             onStrip={toggleStrip}
             zoom={zoom}
             onClose={() => pswp?.close()}
-            onPick={goTo}
+            onPick={place}
             onRun={(j) => follow(j)}
             onStar={() => star(it())}
             onDetails={showDetails}

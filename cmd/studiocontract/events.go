@@ -71,6 +71,12 @@ func (g *generator) writeEvents(out *bytes.Buffer, pkgs []*packages.Package) err
 		fmt.Fprintf(out, "  %q: %s;\n", event, union(events[event]))
 	}
 	fmt.Fprintln(out, "}")
+	// EventSource hears only the event names it registers, so the client needs them as values.
+	fmt.Fprintln(out, "\nexport const STUDIO_EVENT_NAMES = [")
+	for _, event := range sortedKeys(events) {
+		fmt.Fprintf(out, "  %q,\n", event)
+	}
+	fmt.Fprintln(out, "] as const satisfies readonly StudioEventName[];")
 	return nil
 }
 

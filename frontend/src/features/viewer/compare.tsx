@@ -1,6 +1,7 @@
 import { For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { SHORTCUTS } from "../../lib/shortcuts";
 import { ready } from "../../queries/client";
 import { useComparison } from "../../queries/compare";
 import { modelName, useModels } from "../../queries/models";
@@ -29,23 +30,19 @@ export const sideShortcuts = (
   step: (by: number) => void,
 ) => [
   {
-    keys: "ArrowLeft",
-    label: "Previous, or the Side Before",
+    ...SHORTCUTS.Viewer.previous,
     run: () => (together() ? stepSide(-1) : step(-1)),
   },
   {
-    keys: "ArrowRight",
-    label: "Next, or the Side After",
+    ...SHORTCUTS.Viewer.next,
     run: () => (together() ? stepSide(1) : step(1)),
   },
   {
-    keys: "1 or 2 or 3 or 4 or 5 or 6 or 7 or 8 or 9",
-    label: "Show a Side Alone",
+    ...SHORTCUTS.Viewer.side,
     run: (e: KeyboardEvent) => together() && pickSide(Number(e.key)),
   },
   {
-    keys: "z",
-    label: "Show One Side, or All Sides",
+    ...SHORTCUTS.Viewer.sides,
     run: () => (together() ? soloSide() : offered() && showSides()),
   },
 ];

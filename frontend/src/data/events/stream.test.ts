@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { StudioEvent } from "../../api/types.gen.ts";
-import { server } from "../fixtures.ts";
-import { createParser, type Message } from "./parse.ts";
 import { openStream, retryDelay, type Lifecycle } from "./stream.ts";
 
 function lifecycle() {
@@ -23,114 +21,153 @@ function lifecycle() {
   return { set, value };
 }
 
+/** EventSource as the stream uses it: opens, sends named events, drops or is refused. */
+class FakeSource extends EventTarget {
+  static CLOSED = 2;
+  static opened: FakeSource[] = [];
+  onerror: (() => void) | null = null;
+  onopen: (() => void) | null = null;
+  readyState = 0;
+  constructor(readonly url: string) {
+    super();
+    FakeSource.opened.push(this);
+  }
+  close() {
+    this.readyState = FakeSource.CLOSED;
+  }
+  open() {
+    this.readyState = 1;
+    this.onopen?.();
+  }
+  send(type: string, data: object, lastEventId = "") {
+    this.dispatchEvent(new MessageEvent(type, { data: JSON.stringify(data), lastEventId }));
+  }
+  /** A refused stream closes; a dropped one keeps reconnecting by itself. */
+  error(refused: boolean) {
+    this.readyState = refused ? FakeSource.CLOSED : 0;
+    this.onerror?.();
+  }
+}
+const opened = () => FakeSource.opened;
 const flush = () => vi.advanceTimersByTimeAsync(0);
+const session = (status: number) => vi.fn(async () => new Response(null, { status }));
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(Math, "random").mockReturnValue(1);
+  FakeSource.opened = [];
+  vi.stubGlobal("EventSource", FakeSource);
 });
 
-afterEach(() => vi.useRealTimers());
-
-test("parses events split across chunks and skips heartbeats", () => {
-  const messages: Message[] = [];
-  const parse = createParser((message) => messages.push(message));
-  parse(": heartbeat\n\nid: a\nevent: job.queued\nda");
-  parse('ta: {"id":1}\r\n\nevent: reset\ndata: {}\n\n');
-  expect(messages).toEqual([
-    { data: '{"id":1}', event: "job.queued", id: "a" },
-    { data: "{}", event: "reset", id: undefined },
-  ]);
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
-test("resumes from the last event ID after the server closes the stream", async () => {
-  const { calls, fetch } = server();
+test("resumes from the last event ID after the stream is refused", async () => {
   const received: StudioEvent[] = [];
   const stream = openStream({
-    fetch,
+    fetch: session(503),
     lifecycle: lifecycle().value,
     receive: (e) => received.push(e),
+    session: "/api/me",
     url: "/api/events",
   });
-  await flush();
-  expect(calls[0]?.headers["Last-Event-ID"]).toBeUndefined();
-  calls[0]?.write(
-    'id: one\nevent: media.deleted\ndata: {"id":4}\n\nid: two\nevent: media.deleted\ndata: {"id":5}\n\n',
-  );
-  await flush();
-  calls[0]?.end();
+  opened()[0]!.open();
+  opened()[0]!.send("media.deleted", { id: 4 }, "one");
+  opened()[0]!.send("media.deleted", { id: 5 }, "two");
+  opened()[0]!.send("reset", {});
+  opened()[0]!.error(true);
   await flush();
   expect(stream.state().status).toBe("waiting");
   await vi.advanceTimersByTimeAsync(retryDelay(0, 1));
-  expect(calls[1]?.headers["Last-Event-ID"]).toBe("two");
-  expect(received.map((e) => e.payload)).toEqual([{ id: 4 }, { id: 5 }]);
+  expect(opened()[0]!.url).toBe("/api/events");
+  expect(opened()[1]!.url).toBe("/api/events?since=two");
+  expect(received.map((e) => e.payload)).toEqual([{ id: 4 }, { id: 5 }, {}]);
+  stream.close();
+});
+
+test("shows a dropped stream as reconnecting while EventSource reopens it", () => {
+  const stream = openStream({
+    fetch: session(200),
+    lifecycle: lifecycle().value,
+    receive: () => {},
+    session: "/api/me",
+    url: "/api/events",
+  });
+  opened()[0]!.open();
+  opened()[0]!.error(false);
+  expect(stream.state()).toEqual({ retrying: true, status: "connecting" });
+  opened()[0]!.open();
+  expect(stream.state().status).toBe("open");
+  expect(opened()).toHaveLength(1);
   stream.close();
 });
 
 test("closes while hidden or offline and reopens at once without polling", async () => {
-  const { calls, fetch } = server();
   const page = lifecycle();
   const stream = openStream({
-    fetch,
+    fetch: session(200),
     lifecycle: page.value,
     receive: () => {},
+    session: "/api/me",
     url: "/api/events",
   });
-  await flush();
-  calls[0]?.write("id: seen\nevent: reset\ndata: {}\n\n");
-  await flush();
+  opened()[0]!.open();
+  opened()[0]!.send("job.queued", {}, "seen");
   page.set({ visible: false });
-  expect(calls[0]?.signal.aborted).toBe(true);
+  expect(opened()[0]!.readyState).toBe(FakeSource.CLOSED);
   expect(stream.state().status).toBe("paused");
   expect(vi.getTimerCount()).toBe(0);
   page.set({ online: false, visible: true });
   expect(stream.state().status).toBe("offline");
   expect(vi.getTimerCount()).toBe(0);
   page.set({ online: true });
-  await flush();
-  expect(calls).toHaveLength(2);
-  expect(calls[1]?.headers["Last-Event-ID"]).toBe("seen");
-  expect(stream.state().status).toBe("open");
+  expect(opened()).toHaveLength(2);
+  expect(opened()[1]!.url).toBe("/api/events?since=seen");
   stream.close();
 });
 
-test("backs off exponentially while the server is down and stops when signed out", async () => {
+test("backs off exponentially while refused and stops when signed out", async () => {
   let failures = 2;
-  const fetch = vi.fn(async () =>
-    failures-- > 0 ? new Response(null, { status: 503 }) : new Response(null, { status: 401 }),
-  );
+  const fetch = vi.fn(async () => new Response(null, { status: failures-- > 0 ? 503 : 401 }));
   const stream = openStream({
     fetch,
     lifecycle: lifecycle().value,
     receive: () => {},
+    session: "/api/me",
     url: "/api/events",
   });
+  opened()[0]!.error(true);
   await flush();
-  expect(fetch).toHaveBeenCalledTimes(1);
   await vi.advanceTimersByTimeAsync(retryDelay(0, 1) - 1);
-  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(opened()).toHaveLength(1);
   await vi.advanceTimersByTimeAsync(1);
-  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(opened()).toHaveLength(2);
+  opened()[1]!.error(true);
+  await flush();
   await vi.advanceTimersByTimeAsync(retryDelay(1, 1));
-  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(opened()).toHaveLength(3);
+  opened()[2]!.error(true);
+  await flush();
   expect(stream.state().status).toBe("signed-out");
   expect(vi.getTimerCount()).toBe(0);
   stream.close();
 });
 
 test("reconnects when heartbeats stop", async () => {
-  const { calls, fetch } = server();
   const stream = openStream({
-    fetch,
+    fetch: session(200),
     lifecycle: lifecycle().value,
     receive: () => {},
+    session: "/api/me",
     url: "/api/events",
   });
-  await flush();
-  calls[0]?.write(": heartbeat\n\n");
+  opened()[0]!.open();
+  opened()[0]!.send("heartbeat", {});
   await vi.advanceTimersByTimeAsync(45_000);
-  expect(calls[0]?.signal.aborted).toBe(true);
+  expect(opened()[0]!.readyState).toBe(FakeSource.CLOSED);
   await vi.advanceTimersByTimeAsync(retryDelay(0, 1));
-  expect(calls).toHaveLength(2);
+  expect(opened()).toHaveLength(2);
   stream.close();
 });

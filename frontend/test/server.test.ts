@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
 import { MutationObserver } from "@tanstack/query-core";
+import { EventSource } from "eventsource";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 import type { StoreJob, StoreMedia } from "../src/api/types.gen.ts";
@@ -105,6 +106,15 @@ beforeAll(async () => {
   });
   await started();
   vi.stubGlobal("fetch", (input: string, init?: RequestInit) => realFetch(origin + input, init));
+  // Node has no EventSource; this one opens the app's relative URL on Studio.
+  vi.stubGlobal(
+    "EventSource",
+    class extends EventSource {
+      constructor(url: string) {
+        super(origin + url, { fetch: realFetch });
+      }
+    },
+  );
 }, 30_000);
 
 afterAll(async () => {

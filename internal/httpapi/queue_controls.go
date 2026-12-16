@@ -266,24 +266,6 @@ func (a API) moveJob(w http.ResponseWriter, r *http.Request, session auth.Sessio
 	}
 }
 
-func (a API) recreateMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var form struct {
-		mediaSelection
-		queue.Reuse
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	jobs, skipped, err := a.Queue.Recreate(r.Context(), session.Account, form.IDs, form.Reuse)
-	if lookup(w, err) {
-		// Skipped are the items Studio can't run again, such as uploads with no prompt.
-		plugin.JSON(w, 202, struct {
-			Jobs    []store.Job `json:"jobs"`
-			Skipped []int64     `json:"skipped"`
-		}{jobs, skipped})
-	}
-}
-
 func (a API) moreResults(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	var form struct {
 		Count  int     `json:"count"`

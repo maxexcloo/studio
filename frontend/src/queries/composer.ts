@@ -12,6 +12,8 @@ import type {
 } from "../api/types.gen";
 import { composerKeys, composerQueries, type PromptField } from "../data/core";
 import { libraryQueries } from "../data/plugins/library/queries";
+import { undoable } from "../lib/undo";
+import { toast } from "../ui/toast";
 import { useTextModel } from "./chat";
 import { optimistic, queryClient } from "./client";
 
@@ -35,15 +37,20 @@ const changeRecents = (
   queryClient.setQueriesData<Recents>(filters, (list) => list && change(list));
   return () => previous.forEach(([key, data]) => queryClient.setQueryData(key, data));
 };
-/** Forgets every recent prompt of the field that isn't starred. */
-export const useClearRecent = (field: PromptField) => {
-  const clear = useMutation(() => ({
-    mutationFn: () => api.request("DELETE /api/prompts", { query: { field } }),
-  }));
-  const run = optimistic<void>(clear, () =>
-    changeRecents((list) => list.filter((p) => p.pinned), field),
+/**
+ * Forgets every recent prompt of the field that isn't pinned, once its Undo has passed, so Undo
+ * only puts the list back.
+ */
+export const clearRecent = (field: PromptField) => {
+  const restore = changeRecents((list) => list.filter((p) => p.pinned), field);
+  const timer = setTimeout(
+    () => api.request("DELETE /api/prompts", { query: { field } }).catch(restore),
+    8000,
   );
-  return { mutate: () => run() };
+  undoable("Recent cleared", () => {
+    clearTimeout(timer);
+    restore();
+  });
 };
 export const useForget = () => {
   const forget = useMutation(() => ({
@@ -68,9 +75,11 @@ export const usePin = () => {
     ),
   };
 };
-/** Records a prompt's use on submit, so Recent counts it. */
-export const recordPrompt = (prompt: string) =>
-  api.request("POST /api/prompts", { body: { prompt } });
+/** Pins a prompt in Recent, adding it if it isn't there. */
+export const likePrompt = (prompt: string, field: PromptField = "prompt") =>
+  api
+    .request("POST /api/prompts", { query: { field }, body: { prompt } })
+    .then(() => toast("Pinned in Recent"));
 
 /** Library styles of one kind: the assistant's Improve Prompt styles, Animate themes and modifiers, or change templates. */
 export const useStyles = (kind: "animate" | "change" | "improve") =>

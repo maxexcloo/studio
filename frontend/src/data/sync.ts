@@ -54,6 +54,7 @@ export function startSync(client: QueryClient) {
             });
           }
       }),
+    session: "/api/me",
     url: "/api/events",
   });
   return {

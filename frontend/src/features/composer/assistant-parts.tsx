@@ -1,11 +1,12 @@
 import { Lightbulb, RefreshCw } from "lucide";
-import { createSignal, For, Loading } from "solid-js";
+import { createSignal, For, Loading, Show } from "solid-js";
 
-import type { JSONValue } from "../../api/types.gen";
-import { askAssistant, askIdeas, useChoices } from "../../queries/composer";
+import type { JSONValue, LibraryStyle } from "../../api/types.gen";
+import { askAssistant, askIdeas, useChoices, useStyles } from "../../queries/composer";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { allows, byLabel } from "../gallery/menu-parts";
 import { Choice } from "./chip";
 import { draft, updateDraft, type Draft } from "./draft";
 import { propose } from "./proposal";
@@ -45,7 +46,42 @@ export function applyPatch(patch: Record<string, JSONValue>) {
   if (typeof patch.prompt === "string") propose(patch.prompt);
 }
 
-/** Suggested changes, loaded as the tools open, with Refresh. */
+const Section = (props: { label: string }) => (
+  <p class="px-3 pt-2 pb-1 text-xs text-muted">{props.label}</p>
+);
+
+/** The Library's change templates that apply to the draft: ungrouped ones, then each group, A–Z. */
+export function Templates(props: { mode?: "edit" | "recreate"; pick: (id: string) => void }) {
+  const styles = useStyles("change");
+  const fit = () =>
+    props.mode ? byLabel((styles.data ?? []).filter((s) => allows(s, props.mode!))) : [];
+  const groups = () => {
+    const out = new Map<string, LibraryStyle[]>();
+    for (const s of fit()) if (s.group) out.set(s.group, [...(out.get(s.group) ?? []), s]);
+    return [...out].sort(([a], [b]) => a.localeCompare(b));
+  };
+  const row = (s: LibraryStyle) => <Choice onClick={() => props.pick(s.id)}>{s.name}</Choice>;
+  return (
+    <Show when={fit().length}>
+      <Section label="Templates" />
+      <For each={fit().filter((s) => !s.group)}>{row}</For>
+      <For each={groups()}>
+        {([label, list]) => (
+          <details>
+            <summary class="flex min-h-9 cursor-pointer items-center rounded-md px-3 py-2 text-sm hover:bg-default pointer-coarse:min-h-11">
+              {label}
+            </summary>
+            <div class="pl-3">
+              <For each={list}>{row}</For>
+            </div>
+          </details>
+        )}
+      </For>
+    </Show>
+  );
+}
+
+/** Suggested changes A–Z, loaded as the tools open, then Refresh. */
 export function Suggested(props: { model: string; pick: (text: string) => void }) {
   const { current } = useCurrent();
   const [round, setRound] = createSignal(0);
@@ -68,20 +104,7 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
   );
   return (
     <>
-      <div class="flex items-center justify-between px-3 pt-2">
-        <p class="text-xs text-muted">Suggested Changes</p>
-        <Button
-          size="sm"
-          variant="ghost"
-          label="Refresh Suggestions"
-          onClick={() => {
-            setOffered(suggestions.data?.map((s) => s.label) ?? []);
-            setRound((r) => r + 1);
-          }}
-        >
-          <Icon of={RefreshCw} />
-        </Button>
-      </div>
+      <Section label="Suggestions" />
       <Loading
         fallback={
           <p class="flex items-center gap-2 px-3 py-2 text-xs text-muted">
@@ -91,12 +114,23 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
         }
       >
         <For
-          each={suggestions.data}
+          each={byLabel(suggestions.data ?? [])}
           fallback={<p class="px-3 py-2 text-xs text-muted">No suggestions right now.</p>}
         >
           {(s) => <Choice onClick={() => props.pick(s.text)}>{s.label}</Choice>}
         </For>
       </Loading>
+      <Choice
+        onClick={() => {
+          setOffered(suggestions.data?.map((s) => s.label) ?? []);
+          setRound((r) => r + 1);
+        }}
+      >
+        <span class="flex items-center gap-2">
+          <Icon of={RefreshCw} />
+          Refresh
+        </span>
+      </Choice>
     </>
   );
 }
