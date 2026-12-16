@@ -62,7 +62,7 @@ export function ActiveFilters(props: {
         ]}
       >
         {props.children}
-        <Button size="sm" variant="ghost" class="shrink-0" onClick={props.onClear}>
+        <Button size="sm" variant="ghost" class="shrink-0 font-normal" onClick={props.onClear}>
           Clear All
         </Button>
       </div>
