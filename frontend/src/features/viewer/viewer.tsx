@@ -180,7 +180,11 @@ export default function Viewer() {
     return () => {
       const open = pswp;
       pswp = undefined;
-      open?.close();
+      if (!open) return;
+      if (open.opener.isOpen) return open.close();
+      // Left while it was still opening, when PhotoSwipe's close and destroy do nothing: remove it now.
+      open.isDestroying = true;
+      open.destroy();
     };
   }
 
@@ -203,7 +207,8 @@ export default function Viewer() {
   createEffect(
     () => [wide(), stripShown(), ui(), raise()] as const,
     ([on]) => {
-      if (pswp?.opener.isOpen) pswp.updateSize(true);
+      // Phones pad nothing, so a tap showing or hiding the bars must not resize a slide mid-zoom.
+      if (pswp?.opener.isOpen && desktop()) pswp.updateSize(true);
       placeArrow(on);
     },
   );

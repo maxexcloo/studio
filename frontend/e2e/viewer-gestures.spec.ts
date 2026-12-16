@@ -1,0 +1,39 @@
+import { expect, generate, isPhone, open, test, unique, upload } from "./fixtures";
+import { tile } from "./helpers";
+
+test("A double tap zooms in at the point and a second one back out to fit", async ({
+  page,
+  request,
+  browserName,
+}) => {
+  test.skip(!isPhone(page) || browserName !== "chromium", "Chromium phones tap through touch");
+  // Larger than the screen, so it has room to zoom.
+  const id = await upload(request, `${unique("Zoomed")}.png`, [40, 90, 160], [1600, 1200]);
+  await open(page, `/images/${id}`);
+  const media = page.locator(".pswp__item:not([aria-hidden='true']) .pswp__img").last();
+  await expect(media).toBeVisible();
+  const width = async () => (await media.boundingBox())!.width;
+  const fit = await width();
+  const { x, y } = (await media.boundingBox())!;
+  const doubleTap = async () => {
+    await page.touchscreen.tap(x + 40, y + 40);
+    await page.touchscreen.tap(x + 40, y + 40);
+  };
+  await doubleTap();
+  await expect.poll(width).toBeGreaterThan(fit * 1.5);
+  await doubleTap();
+  await expect.poll(async () => Math.abs((await width()) - fit)).toBeLessThan(2);
+});
+
+test("Leaving the viewer while it opens leaves the app usable @shared", async ({
+  page,
+  request,
+}) => {
+  const [media] = (await generate(request, { prompt: unique("A brief glance") })).results;
+  await open(page, "/images");
+  await tile(page, media!).click();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/images$/);
+  await expect(page.locator("[data-shell]")).not.toHaveAttribute("inert");
+  await expect(page.locator(".pswp")).toHaveCount(0);
+});
