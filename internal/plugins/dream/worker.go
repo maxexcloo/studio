@@ -228,6 +228,7 @@ type snapshot struct {
 	// othersBusy is whether anyone's own work on Radiance waits or runs, while which Dream uses only
 	// resident models.
 	othersBusy bool
+	run        run
 }
 
 // peopleBusy reports whether anyone's own work, anything a person asked for including Chat's,
@@ -262,6 +263,9 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.comparing, &v.generating, &v.ownJob); err != nil {
 			return err
 		}
+		if v.run, err = readRun(ctx, tx, account); err != nil {
+			return err
+		}
 		if v.othersBusy, err = peopleBusy(ctx, tx); err != nil {
 			return err
 		}
@@ -292,7 +296,8 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 	return v, err
 }
 
-// kinds lists the media kinds Dream may make next, the one furthest behind its daily limit first.
+// kinds lists the media kinds Dream may make next: the kind of an unfinished Radiance run, then
+// the one furthest behind its daily limit.
 func (v snapshot) kinds(s *service) []string {
 	var out []string
 	for _, kind := range []string{"image", "video"} {
@@ -300,7 +305,7 @@ func (v snapshot) kinds(s *service) []string {
 			out = append(out, kind)
 		}
 	}
-	share := func(kind string) float64 {
+	return ordered(out, func(kind string) float64 {
 		q := v.allowance[kind]
 		if q.Unlimited {
 			return 0
@@ -309,8 +314,13 @@ func (v snapshot) kinds(s *service) []string {
 			return 1
 		}
 		return float64(q.Used) / float64(q.Limit)
-	}
-	slices.SortStableFunc(out, func(a, b string) int {
+	}, v.run, func(kind string) bool { return v.state.provider(kind) == store.ProviderRadiance })
+}
+
+// ordered sorts kinds by share, least first, putting the kind of an unfinished run on Radiance
+// first.
+func ordered(kinds []string, share func(string) float64, r run, local func(string) bool) []string {
+	slices.SortStableFunc(kinds, func(a, b string) int {
 		switch {
 		case share(a) < share(b):
 			return -1
@@ -319,7 +329,10 @@ func (v snapshot) kinds(s *service) []string {
 		}
 		return 0
 	})
-	return out
+	if i := slices.Index(kinds, r.kind); i > 0 && r.continues(r.kind) && local(r.kind) {
+		kinds = slices.Insert(slices.Delete(kinds, i, i+1), 0, r.kind)
+	}
+	return kinds
 }
 
 func (s *service) step(ctx context.Context, id int64) error {
@@ -405,16 +418,19 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if len(v.pending) == 0 && state.Effective.MixNew+state.Effective.MixComparisons+state.Effective.MixExisting == 0 {
 		return s.transition(ctx, id, state.Version, waiting, "All Dream Mix sources are off")
 	}
-	// Kinds with a card already waiting go first, or last while Dream writes ahead.
+	// Kinds with a card already waiting go first, or last while Dream writes ahead; an unfinished
+	// run keeps its kind first.
 	has := func(kind string) bool {
 		return slices.ContainsFunc(v.pending, func(c card) bool { return c.Kind == kind })
 	}
-	slices.SortStableFunc(kinds, func(x, y string) int {
-		if ahead {
-			return boolOrder(has(x)) - boolOrder(has(y))
-		}
-		return boolOrder(has(y)) - boolOrder(has(x))
-	})
+	if ahead || len(kinds) == 0 || kinds[0] != v.run.kind || !v.run.continues(v.run.kind) || state.provider(v.run.kind) != store.ProviderRadiance {
+		slices.SortStableFunc(kinds, func(x, y string) int {
+			if ahead {
+				return boolOrder(has(x)) - boolOrder(has(y))
+			}
+			return boolOrder(has(y)) - boolOrder(has(x))
+		})
+	}
 	if len(kinds) == 0 {
 		for _, kind := range []string{"image", "video"} {
 			if state.Effective.makes(kind) {
