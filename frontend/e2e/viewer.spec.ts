@@ -236,7 +236,8 @@ test("Compare shows the item's comparison, and choosing a side opens it alone @s
   await viewerReady(page);
   await page.getByRole("button", { name: "Thumbnails", exact: true }).click();
   await page.getByRole("radio", { name: "Compare", exact: true }).click({ force: true });
-  const sides = page.getByRole("button", { name: /^Show / });
+  // Not Details' Show Run.
+  const sides = page.getByRole("button", { name: /^Show (?!Run$)/ });
   await expect(sides).toHaveCount(2);
   await sides.nth(1).click();
   await expect(page).toHaveURL(new RegExp(`/images/${results[1]}$`));
