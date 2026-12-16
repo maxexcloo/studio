@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { chatRuns, expect, isPhone, open, test, unique } from "./fixtures";
 
-/** Scrolls the tallest scroller in view down a little and returns a reader of its offset. */
+/** Scrolls the tallest scroller in view, the document included, down a little and returns a reader of its offset. */
 async function scrollDown(page: Page) {
   await expect
     .poll(() =>
@@ -11,9 +11,10 @@ async function scrollDown(page: Page) {
           .filter(
             (e) =>
               e.scrollHeight > e.clientHeight + 100 &&
-              e.offsetParent &&
-              !e.closest("[inert]") &&
-              /auto|scroll/.test(getComputedStyle(e).overflowY),
+              (e === document.scrollingElement ||
+                (e.offsetParent &&
+                  !e.closest("[inert]") &&
+                  /auto|scroll/.test(getComputedStyle(e).overflowY))),
           )
           .sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
         if (!el) return false;

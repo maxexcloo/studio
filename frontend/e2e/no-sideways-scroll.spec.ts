@@ -45,7 +45,7 @@ for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 800 });
     for (const route of [...routes, `/images/${seeded.media[0]}`]) {
       await open(page, route);
-      await expect(page.locator("#root button").first()).toBeVisible();
+      await expect(page.locator("button:visible").first()).toBeVisible();
       await settled(page);
       expect(await sideways(page), route).toEqual([]);
     }

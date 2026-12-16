@@ -221,6 +221,7 @@ html[data-scroll="document"] .layer-header {
 }
 /* A region that scrolls on its own, unless its page scrolls with the window. */
 @utility pane {
+  min-width: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
   html[data-scroll="document"] & {
