@@ -87,7 +87,7 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 		// An edit model whose card doesn't say its edits take a mask gets no mask editor, and
 		// takes MaxReferences pictures where the card doesn't say how many; its card's family
 		// offers LoRAs.
-		radiancefake.ImageModel:       `{"kind":"image","references":4,"edit":true,"loras":true}`,
+		radiancefake.ImageModel:       `{"kind":"image","references":4,"edit":true,"batch":16,"loras":true}`,
 		radiancefake.InpaintModel:     `{"kind":"image","references":2,"edit":true,"inpaint":true,"maxPixels":65536,"sizeMultiple":16,"negative":true,"transparent":true}`,
 		radiancefake.VideoModel:       `{"kind":"video","references":1,"promptTokens":512,"samplers":["euler","res_multistep"],"audio":true,"length":{"minFrames":17,"maxFrames":161,"frameStep":4,"fps":16},"startFrame":true}`,
 		radiancefake.FramesVideoModel: `{"kind":"video","references":1,"promptTokens":512,"length":{"minFrames":9,"maxFrames":241,"frameStep":8,"fps":23.976023976023978},"startFrame":true,"endFrame":true,"videoReferences":2,"videoClips":1,"videoSounds":1}`,
