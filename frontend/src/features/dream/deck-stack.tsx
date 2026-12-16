@@ -31,7 +31,9 @@ const PLACE: Record<Role | "hidden", string> = {
 
 /**
  * The deck's cards, each one element for as long as it is near the top, so the next card is
- * already laid out and decoded when the top one leaves and moving up is only a transition.
+ * already laid out and decoded when the top one leaves and moving up is only a transition. Cards and
+ * stamps keep their own layers throughout: WebKit redraws a layer's media when it gains or loses one,
+ * which shows as a flash if that happens as a drag starts or a card leaves.
  */
 export function Stack(props: {
   cards: DeckCard[];
@@ -104,7 +106,7 @@ export function Stack(props: {
               ref={(el) => els.set(id, el)}
               inert={r() !== "top"}
               class={[
-                "absolute inset-0 grid grid-cols-[minmax(0,1fr)] place-items-center transition-[transform,translate,scale,opacity] duration-(--duration-base) ease-(--ease-spring) motion-reduce:transition-none",
+                "absolute inset-0 grid grid-cols-[minmax(0,1fr)] place-items-center will-change-transform transition-[transform,translate,scale,opacity] duration-(--duration-base) ease-(--ease-spring) motion-reduce:transition-none",
                 PLACE[r() === "behind" && depth(id) > 1 ? "hidden" : r()],
                 { "motion-safe:animate-[arrive_var(--duration-fast)_var(--ease-out)]": arrives },
               ]}
@@ -141,7 +143,7 @@ const Stamp = (props: { to: Fling; class: string; children: string }) => (
   <span
     data-stamp={props.to}
     class={[
-      "pointer-events-none absolute rounded-md px-4 pt-0.5 pb-2 text-5xl leading-none font-black tracking-tight whitespace-nowrap opacity-0 shadow-lg transition-[opacity,scale] duration-(--duration-fast) ease-out motion-reduce:transition-none md:text-6xl",
+      "pointer-events-none absolute rounded-md px-4 pt-0.5 pb-2 text-5xl leading-none font-black tracking-tight whitespace-nowrap opacity-0 shadow-lg will-change-transform transition-[opacity,scale] duration-(--duration-fast) ease-out motion-reduce:transition-none md:text-6xl",
       TONE[props.to],
       props.class,
     ]}

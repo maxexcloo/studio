@@ -1,6 +1,6 @@
 import { useLocation } from "@solidjs/router";
 import { Pause, Play, Volume2, VolumeX } from "lucide";
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
 import { fileUrl, posterUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
@@ -38,6 +38,7 @@ export function Clip(props: {
   const [time, setTime] = createSignal(0, { ownedWrite: true });
   const [length, setLength] = createSignal(0, { ownedWrite: true });
   const [playing, setPlaying] = createSignal(false, { ownedWrite: true });
+  const [framed, setFramed] = createSignal(false, { ownedWrite: true });
   const [shown, setShown] = createSignal(!document.hidden, { ownedWrite: true });
   const visibility = () => setShown(!document.hidden);
   document.addEventListener("visibilitychange", visibility);
@@ -81,17 +82,29 @@ export function Clip(props: {
     <>
       <video
         ref={video}
-        poster={posterUrl(props.media)}
         preload="auto"
         muted={prefs.muted}
         loop
         playsinline
         onTimeUpdate={() => setTime(video.currentTime)}
         onPlay={() => setPlaying(true)}
+        onPlaying={() => setFramed(true)}
         onPause={() => setPlaying(false)}
         onLoadedMetadata={() => setLength(video.duration || 0)}
         class={["size-full", props.fill ? "object-cover" : "object-contain"]}
       />
+      {/* The still covers the video until its first frame plays: WebKit can paint a blank frame after a poster. */}
+      <Show when={!framed()}>
+        <img
+          src={posterUrl(props.media)}
+          alt=""
+          draggable="false"
+          class={[
+            "pointer-events-none absolute inset-0 size-full",
+            props.fill ? "object-cover" : "object-contain",
+          ]}
+        />
+      </Show>
       <button
         type="button"
         aria-label="Seek"
