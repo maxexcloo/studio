@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { StoreJob } from "../../api/types.gen";
-import { runs } from "./model.ts";
+import { entries, runJobTitle, runs, runState, runTitle } from "./model.ts";
 
 const job = (id: number, groupId: number, status: string, more: Partial<StoreJob> = {}) =>
   ({
@@ -28,4 +28,28 @@ test("runs list in queue order, keep failures while they have work, and end with
       job(8, 50, "queued"),
     ]),
   ).toEqual([[6, 8], [2, 7], [4, 1], [5], [3]]);
+});
+
+test("a run says what it is and its jobs what tells them apart, never the prompt", () => {
+  const [dream, compare, upscale] = entries([
+    job(1, 1, "running", { kind: "video", origin: "dream", model: "h3" }),
+    job(2, 1, "queued", { kind: "video", origin: "dream", model: "h3" }),
+    job(3, 2, "queued", { origin: "composer", model: "a" }),
+    job(4, 2, "queued", { origin: "composer", model: "b" }),
+    job(5, 3, "queued", { origin: "chat", model: "a", action: "upscale" }),
+    job(6, 3, "queued", { origin: "chat", model: "a", action: "upscale" }),
+  ]);
+  expect([runTitle(dream!), runTitle(compare!), runTitle(upscale!)]).toEqual([
+    "Dream · 2 Clips",
+    "Comparison",
+    "Chat · Upscale ×2",
+  ]);
+  expect(runJobTitle(dream!, dream!.jobs[1]!, "H3")).toBe("Clip 2");
+  expect(runJobTitle(compare!, compare!.jobs[1]!, "Model B")).toBe("Model B");
+});
+
+test("a running job shows one state", () => {
+  expect(runState(0, 50, undefined, true)).toBe("Loading Model");
+  expect(runState(0, 50)).toBe("Starting…");
+  expect(runState(86, 50, "About 10 s Left")).toBe("Step 43 of 50 · About 10 s Left");
 });

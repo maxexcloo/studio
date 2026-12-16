@@ -16,12 +16,13 @@ import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
+import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { createReorder } from "./drag";
-import { GroupRow } from "./group";
+import { RunGroup } from "./group";
 import { Notices } from "./health";
-import { entries, linePositions, movable, newPositions, shifted } from "./model";
+import { entries, linePositions, movable, newPositions, shifted, type Entry } from "./model";
 import { JobRow, type RowContext } from "./rows";
 
 function Jobs(props: { close: () => void }) {
@@ -66,26 +67,43 @@ function Jobs(props: { close: () => void }) {
     const next = [...order];
     return base().map((e) => (movable(e) ? byId.get(next.shift()!)! : e));
   });
+  // Runs of several jobs are groups of their own; the single jobs between them share one.
+  const blocks = createMemo(() => {
+    const out: { id: string; run?: Entry; singles: Entry[] }[] = [];
+    for (const e of rows()) {
+      const last = out.at(-1);
+      if (e.total > 1) out.push({ id: e.id, run: e, singles: [] });
+      else if (last && !last.run) last.singles.push(e);
+      else out.push({ id: `singles:${e.id}`, singles: [e] });
+    }
+    return out;
+  });
+  const drag = (e: Entry) => (movable(e) ? reorder.drag(e.id) : undefined);
   return (
     <>
       <Notices />
       <Show when={rows().length} fallback={<Empty class="py-6">The queue is empty.</Empty>}>
-        <ul aria-label="Jobs" class="divide-y divide-separator">
-          {/* Keyed by run, so a progress update keeps each row, and its open menu, in place. */}
-          <For each={rows()} keyed={(e) => e.id}>
-            {(e) => {
-              const drag = () => (movable(e()) ? reorder.drag(e().id) : undefined);
-              return (
+        <div aria-label="Jobs" role="list" class="space-y-3">
+          {/* Keyed, so a progress update keeps each row, and its open menu, in place. */}
+          <For each={blocks()} keyed={(b) => b.id}>
+            {(b) => (
+              <div role="listitem">
                 <Show
-                  when={e().total > 1}
-                  fallback={<JobRow job={e().jobs[0]!} ctx={ctx} drag={drag()} />}
+                  when={b().run}
+                  fallback={
+                    <Group>
+                      <For each={b().singles} keyed={(e) => e.id}>
+                        {(e) => <JobRow job={e().jobs[0]!} ctx={ctx} drag={drag(e())} />}
+                      </For>
+                    </Group>
+                  }
                 >
-                  <GroupRow entry={e()} ctx={ctx} drag={drag()} />
+                  {(run) => <RunGroup entry={run()} ctx={ctx} drag={drag(run())} />}
                 </Show>
-              );
-            }}
+              </div>
+            )}
           </For>
-        </ul>
+        </div>
       </Show>
     </>
   );

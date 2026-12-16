@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { ChevronDown, CircleAlert, Ellipsis, Film, Image, RotateCw, X } from "lucide";
+import { CircleAlert, Film, Image, RotateCw, X } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import type { StoreJob } from "../../api/types.gen";
@@ -7,12 +7,13 @@ import { duration } from "../../lib/format";
 import { useCancel, usePauseGroup, usePreviews, useRetry } from "../../queries/jobs";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
+import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
+import { type MenuItem } from "../../ui/menu";
 import { Progress } from "../../ui/progress";
 import { composerKind, fromJob } from "../composer/draft";
 import { Grip, type Drag } from "./drag";
-import { jobTitle, timeLeft, useNow } from "./model";
+import { jobTitle, origin, runJobTitle, runState, timeLeft, useNow, type Entry } from "./model";
 import { Sent } from "./sent";
 
 /** Shared context for rows: which runs are paused, places in line and moving one. */
@@ -22,10 +23,6 @@ export type RowContext = {
   shift: (id: number, by: -1 | 1) => void;
   close: () => void;
 };
-
-/** Where a job came from, for its detail line. */
-export const origin = (job: StoreJob) =>
-  job.origin === "dream" ? `Dream · ${job.originDetail}` : job.origin === "chat" ? "Chat" : "";
 
 const LEAD = "grid size-10 shrink-0 place-items-center overflow-hidden rounded-sm";
 /** A row's leading square: the live preview, the place in line or the failure mark. */
@@ -60,10 +57,12 @@ function Lead(props: { job: StoreJob; place?: number }) {
 }
 
 /**
- * One job: a lead, its title, one detail line (model, why it waits, origin), then its progress or
- * its failure, clamped until the row opens to the full error and what was sent.
+ * One job as a record row: a lead, its title, one detail line (model, why it waits, origin), one
+ * trailing action (Stop, Retry or the reorder grip) and its menu; beneath, its progress or failure,
+ * clamped until the row opens to the full error and what was sent. In a run it is titled by what
+ * tells it from the run's other jobs.
  */
-export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean; drag?: Drag }) {
+export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; drag?: Drag }) {
   const [open, setOpen] = createSignal(false);
   const now = useNow();
   const models = useModels();
@@ -79,16 +78,18 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
   const failed = () => job().status === "failed";
   const place = () => (queued() ? props.ctx.line.get(job().id) : undefined);
   const model = () => models.data?.find((m) => m.id === job().model);
+  const name = () => modelName(models.data, job().model);
   const steps = () => job().requestSummary?.steps ?? model()?.capabilities.defaultSteps ?? 20;
+  const loading = () => model()?.state === "loading";
   const retryIn = () => Math.max(0, Math.round(((job().retryAt ?? 0) - now()) / 1000));
-  // The section names the state, and a run's heading its origin.
+  const title = () => (props.run ? runJobTitle(props.run, job(), name()) : jobTitle(job()));
   const meta = () =>
     [
-      modelName(models.data, job().model),
-      queued() && (job().waiting || (model()?.state === "loading" && "Loading Model")),
+      !props.run?.comparison && name(),
+      queued() && (job().waiting || (loading() && "Loading Model")),
       queued() && held() && "Paused",
       failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),
-      !props.nested && origin(job()),
+      !props.run && origin(job()),
     ]
       .filter(Boolean)
       .join(" · ");
@@ -99,114 +100,95 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
   };
   const editItem = (): MenuItem[] =>
     composerKind(job().kind) ? [{ label: "Edit in Composer", onSelect: edit }] : [];
-  // Rows come as a getter, so a change rebuilds the rows rather than the menu, which stays open.
-  const menu = (items: () => MenuItem[]) => (
-    <Menu
-      label="Job Actions"
-      trigger={(p) => (
-        <Button {...p} variant="ghost" size="sm" label="Job Actions">
-          <Icon of={Ellipsis} />
-        </Button>
-      )}
-      items={items()}
-    />
+  const menu = (): MenuItem[] =>
+    queued()
+      ? [
+          {
+            label: "Move Earlier",
+            disabled: place() === 1,
+            onSelect: () => props.ctx.shift(job().id, -1),
+          },
+          { label: "Move Later", onSelect: () => props.ctx.shift(job().id, 1) },
+          {
+            label: held() ? "Resume Run" : "Pause Run",
+            onSelect: () => pause.mutate({ group: job().groupId, paused: !held() }),
+          },
+          ...editItem(),
+          { label: "Cancel", danger: true, divider: true, onSelect: () => cancel.mutate(job().id) },
+        ]
+      : failed()
+        ? [
+            ...editItem(),
+            {
+              label: "Clear",
+              divider: editItem().length > 0,
+              onSelect: () => cancel.mutate(job().id),
+            },
+          ]
+        : [
+            ...editItem(),
+            {
+              label: "Stop",
+              danger: true,
+              divider: editItem().length > 0,
+              disabled: job().status === "cancelling",
+              onSelect: () => cancel.mutate(job().id),
+            },
+          ];
+  const trailing = () => (
+    <Show
+      when={live()}
+      fallback={
+        <Show
+          when={failed()}
+          fallback={<Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>}
+        >
+          <Show when={job().retryable}>
+            <Button size="sm" variant="ghost" label="Retry" onClick={() => retry.mutate(job().id)}>
+              <Icon of={RotateCw} />
+            </Button>
+          </Show>
+        </Show>
+      }
+    >
+      <Button
+        size="sm"
+        variant="ghost"
+        label={job().status === "cancelling" ? "Stopping" : "Stop"}
+        disabled={job().status === "cancelling"}
+        onClick={() => cancel.mutate(job().id)}
+      >
+        <Icon of={X} />
+      </Button>
+    </Show>
   );
 
   return (
-    <li
-      data-queue-job={props.job.id}
-      class={props.nested ? "py-2 pl-4" : "py-3"}
-      {...props.drag?.li}
-    >
-      <div class="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => setOpen((o) => !o)}
-          aria-expanded={open() ? "true" : "false"}
-          aria-label={[jobTitle(job()), place() && `#${place()} in Line`, "Details"]
-            .filter(Boolean)
-            .join(", ")}
-          class="flex min-w-0 flex-1 items-center gap-3 text-left"
-        >
-          <Lead job={job()} place={place()} />
-          <span class="min-w-0 flex-1">
-            <span class="flex items-center gap-1 text-sm">
-              <span class="truncate">{jobTitle(job())}</span>
-              <Icon
-                of={ChevronDown}
-                class={[
-                  "size-3.5 shrink-0 text-muted transition-transform duration-(--duration-fast)",
-                  { "rotate-180": open() },
-                ]}
-              />
-            </span>
-            <span class="block truncate text-xs text-muted">{meta()}</span>
+    <div data-queue-job={props.job.id} {...props.drag?.li}>
+      <RecordRow
+        name={title()}
+        meta={
+          <>
+            {meta()}
+            <Show when={place()}>{(n) => <span class="sr-only">, #{n()} in Line</span>}</Show>
+          </>
+        }
+        lead={
+          // The title leads the row's name; its place in line follows the detail line.
+          <span aria-hidden="true" class="contents">
+            <Lead job={job()} place={place()} />
           </span>
-        </button>
-        <div class="flex shrink-0 items-center">
-          <Show when={live()}>
-            <Button
-              size="sm"
-              variant="ghost"
-              label={job().status === "cancelling" ? "Stopping" : "Stop"}
-              disabled={job().status === "cancelling"}
-              onClick={() => cancel.mutate(job().id)}
-            >
-              <Icon of={X} />
-            </Button>
-          </Show>
-          <Show when={queued()}>
-            <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
-            {menu(() => [
-              {
-                label: "Move Earlier",
-                disabled: place() === 1,
-                onSelect: () => props.ctx.shift(job().id, -1),
-              },
-              { label: "Move Later", onSelect: () => props.ctx.shift(job().id, 1) },
-              {
-                label: held() ? "Resume Run" : "Pause Run",
-                onSelect: () => pause.mutate({ group: job().groupId, paused: !held() }),
-              },
-              ...editItem(),
-              {
-                label: "Cancel",
-                danger: true,
-                divider: true,
-                onSelect: () => cancel.mutate(job().id),
-              },
-            ])}
-          </Show>
-          <Show when={failed()}>
-            <Show when={job().retryable}>
-              <Button
-                size="sm"
-                variant="ghost"
-                label="Retry"
-                onClick={() => retry.mutate(job().id)}
-              >
-                <Icon of={RotateCw} />
-              </Button>
-            </Show>
-            {menu(() => [
-              ...editItem(),
-              {
-                label: "Clear",
-                divider: editItem().length > 0,
-                onSelect: () => cancel.mutate(job().id),
-              },
-            ])}
-          </Show>
-        </div>
-      </div>
-      <div class="mt-2 space-y-1.5 pl-13 empty:hidden">
+        }
+        expanded={open()}
+        onOpen={() => setOpen((o) => !o)}
+        trailing={trailing()}
+        menu={menu()}
+      />
+      <div class="space-y-1.5 pb-2 pl-13 empty:hidden">
         <Show when={live()}>
           <Progress value={Math.round(job().progress)} label="Progress" />
-          <p class="flex justify-between gap-2 text-xs text-muted tabular-nums">
-            <span>
-              Step {Math.max(1, Math.round((job().progress / 100) * steps()))} of {steps()}
-            </span>
-            <span>{timeLeft(job(), now()) ?? "Starting…"}</span>
+          <p class="text-xs text-muted tabular-nums">
+            {runState(job().progress, steps(), timeLeft(job(), now()), loading())}
           </p>
           <Show when={Object.keys(previews()).length > 1}>
             <div class="flex gap-1.5">
@@ -235,6 +217,6 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
           <Sent job={job()} />
         </Show>
       </div>
-    </li>
+    </div>
   );
 }
