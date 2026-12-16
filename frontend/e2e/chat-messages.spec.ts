@@ -254,9 +254,8 @@ test("A reply streams in as it arrives, and each tool call shows as one card, ho
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(send(page)).toBeVisible();
 
-  const prompt = unique("A lighthouse at dusk");
   // A call's runs share its card and grid.
-  const prompts = [prompt, `${prompt} again`];
+  const prompts = [unique("A lighthouse at dusk"), unique("A red bicycle on a pier")];
   await say(page, `fixture:tool generate ${JSON.stringify({ prompts })}`);
   await expect(messages.getByText("Generate", { exact: true })).toHaveCount(1);
   await expect(messages.locator('[role="button"][data-id]')).toHaveCount(2);
