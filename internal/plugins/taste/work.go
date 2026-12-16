@@ -18,36 +18,6 @@ func (s *service) signal() {
 	}
 }
 
-func (s *service) candidates(ctx context.Context, account int64, ids []int64) ([]sample, error) {
-	input, _ := json.Marshal(ids)
-	var items []sample
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT media.id, coalesce(prompt,''),coalesce(title,''),coalesce(model,''),coalesce(kind,''),coalesce(path,''),coalesce(caption,''),coalesce(tags,'[]')
-			FROM (SELECT value AS id,min(key) AS sort FROM json_each(?) GROUP BY value) i
-			LEFT JOIN media ON media.id=i.id AND media.account_id=? AND media.deleted_at IS NULL
-			ORDER BY i.sort`, string(input), account)
-		if err != nil {
-			return err
-		}
-		items, err = store.Collect(rows, func(rows *sql.Rows) (sample, error) {
-			var id *int64
-			var item sample
-			var tags string
-			if err := rows.Scan(&id, &item.prompt, &item.title, &item.model, &item.kind, &item.path, &item.caption, &tags); err != nil {
-				return item, err
-			}
-			if id == nil {
-				return item, sql.ErrNoRows
-			}
-			item.id = *id
-			item.setTags(tags)
-			return item, nil
-		})
-		return err
-	})
-	return items, err
-}
-
 func (s *service) enqueue(ctx context.Context, tx *sql.Tx, account int64, entries []embedding) error {
 	if len(entries) == 0 {
 		return nil

@@ -125,34 +125,6 @@ func (s *service) notes(w http.ResponseWriter, r *http.Request, a store.Account)
 	}
 }
 
-func (s *service) setReview(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "card")
-	if !ok {
-		return
-	}
-	var input struct {
-		Score *int   `json:"score"`
-		Note  string `json:"note,omitempty"`
-	}
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	if (input.Score != nil && (*input.Score < 1 || *input.Score > 10)) || len(input.Note) > 16<<10 {
-		plugin.Problem(w, http.StatusBadRequest, "Provide a score from 1 to 10 and a note up to 16 KiB")
-		return
-	}
-	ctx := r.Context()
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `UPDATE dream_cards SET person_score=?,person_note=?
-			WHERE id=? AND account_id=? AND status IN ('ready','decided','failed') RETURNING id`,
-			input.Score, input.Note, id, a.ID).Scan(&id)
-	})
-	if replyError(w, err) {
-		s.Publish(a.ID, "card", map[string]any{"id": id, "personScore": input.Score, "personNote": input.Note})
-		w.WriteHeader(http.StatusNoContent)
-	}
-}
-
 type keepRate struct {
 	Name    string `json:"name"`
 	Kept    int    `json:"kept"`

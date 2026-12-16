@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -110,59 +109,6 @@ func (s *service) fromMedia(ctx context.Context, a store.Account, input runInput
 		s.changed(a.ID, out.ID, "created")
 	}
 	return out, err
-}
-
-// recreateOn compares one of the account's images with a version of it made on another model at
-// its seed, size and prompt.
-func (s *service) recreateOn(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var input struct {
-		MediaID int64  `json:"mediaId"`
-		Model   string `json:"model"`
-	}
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	ctx := r.Context()
-	items, err := s.Store.VisibleMedia(ctx, a.ID, []int64{input.MediaID})
-	if !plugin.Respond(w, err, notFound) {
-		return
-	}
-	item, model := items[0], strings.TrimSpace(input.Model)
-	if item.Kind != "image" || model == "" || model == item.Model {
-		plugin.Respond(w, errInput, notFound)
-		return
-	}
-	settings := store.Settings{Seed: item.Settings.Seed}
-	if item.Width > 0 && item.Height > 0 {
-		settings.Size = fmt.Sprintf("%dx%d", item.Width, item.Height)
-	}
-	job, err := queue.ReuseJob(item, queue.Reuse{Model: model, Settings: settings, Count: 1})
-	if !plugin.Respond(w, err, notFound) {
-		return
-	}
-	asked := store.JobInput{Settings: store.SettingsOf(job.Request, job.References, job.LoRATriggers), Prompt: item.Prompt}
-	out := submission{JobIDs: []int64{}}
-	err = s.Queue.AdmitBatch(ctx, a, []store.Job{job}, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
-		err := tx.QueryRowContext(ctx, `INSERT INTO comparisons(account_id,title,prompt,source_id,created_at) VALUES (?,'Comparison',?,?,?) RETURNING id`,
-			a.ID, item.Prompt, item.ID, time.Now().UnixMilli()).Scan(&out.ID)
-		if err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO comparison_variants(comparison_id,position,label,kind,provider,model,request,media_id)
-			VALUES (?,0,'Original',?,?,?,?,?)`, out.ID, item.Kind, queue.ReusedProvider(item.Kind, item.Model), item.Model, mediaRequest(item), item.ID)
-		if err != nil {
-			return err
-		}
-		return insertVariants(ctx, tx, &out, 1, []store.JobInput{asked}, jobs, []variantInput{{}})
-	})
-	if !plugin.Respond(w, err, notFound) {
-		return
-	}
-	s.changed(a.ID, out.ID, "queued")
-	created, err := s.one(ctx, a.ID, out.ID)
-	if plugin.Respond(w, err, notFound) {
-		plugin.JSON(w, http.StatusCreated, created)
-	}
 }
 
 // mediaRequest is what a variant of existing media records as its request: its settings and prompt.

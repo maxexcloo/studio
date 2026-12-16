@@ -7,12 +7,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
-	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/plugins/dream"
@@ -106,33 +104,6 @@ func TestCloudFallsBackToLocalModelOnlyForAgents(t *testing.T) {
 	}
 	if own := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, 202)); own.Model != "grok-imagine-image" || own.Fallback != "" {
 		t.Fatalf("a person's job past the daily limit should still run on the cloud: %+v", own)
-	}
-}
-
-// A person's Recreate of several cloud items stays on the cloud past the agents' daily limit.
-func TestCloudBatchStaysOnTheCloudForAPerson(t *testing.T) {
-	t.Parallel()
-	gateway := httptest.NewServer(http.NotFoundHandler())
-	defer gateway.Close()
-	local := httptest.NewServer(radiancefake.New())
-	defer local.Close()
-	f := pluginStudio(t, local.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}}, map[string]config.Plugin{
-		"cloud": {Enabled: true, Settings: map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 1,
-			"fallback": map[string]any{"image": radiancefake.ImageModel}}},
-	})
-	ids := []int64{}
-	for i := range 3 {
-		item, err := f.files.Ingest(t.Context(), fmt.Sprint("grok", i), media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
-			Model: "grok-imagine-image", Prompt: "a gum tree", Settings: store.Settings{Aspect: "16:9"}},
-			Body: io.NopCloser(strings.NewReader("fixture media"))})
-		if err != nil {
-			t.Fatal(err)
-		}
-		ids = append(ids, item.ID)
-	}
-	jobs := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate", fmt.Sprintf(`{"ids":[%d,%d,%d]}`, ids[0], ids[1], ids[2]), nil, 202)).Jobs
-	if len(jobs) != 3 || slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Route() != "cloud.image" || j.Fallback != "" }) {
-		t.Fatalf("a person's batch should all run on the cloud: %+v", jobs)
 	}
 }
 

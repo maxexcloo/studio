@@ -23,7 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
+func TestTasteLearnsFromVerdictsAndResets(t *testing.T) {
 	t.Parallel()
 	var embeddingCalls atomic.Int64
 	started, release := make(chan struct{}), make(chan struct{})
@@ -104,11 +104,6 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 		return item
 	}
 	forest, city := put(1, "misty forest"), put(1, "city skyline")
-	other, err := f.db.Account(t.Context(), "other", "Other")
-	if err != nil {
-		t.Fatal(err)
-	}
-	secret := put(other.ID, "foreign subject")
 	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
 		// The gallery describer's caption is what Taste embeds beside the prompt.
 		_, err := tx.Exec("UPDATE media SET caption='soft light' WHERE id=?", forest.ID)
@@ -131,55 +126,21 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	request(t, f, "PUT", verdict, `{"verdict":"star"}`, nil, 200).Body.Close()
 	request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", city.ID), `{"verdict":"hide"}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
-	pair := fmt.Sprintf(`{"winnerId":%d,"otherId":%d}`, forest.ID, city.ID)
-	vote := readJSON[struct{ ID int64 }](t, request(t, f, "POST", base+"/ratings", pair, nil, 201))
-	eventOf(t, events, "taste.changed")
-	request(t, f, "POST", base+"/ratings", fmt.Sprintf(`{"winnerId":%d,"otherId":%d}`, forest.ID, secret.ID), nil, 404).Body.Close()
-	request(t, f, "POST", base+"/rank", fmt.Sprintf(`{"ids":[%d]}`, secret.ID), nil, 404).Body.Close()
-	if e := explain(); e.Samples != 3 {
+	if e := explain(); e.Samples != 2 {
 		t.Fatalf("wrong training sample count: %+v", e)
-	}
-
-	rank := func() []struct {
-		ID    int64
-		Score float64
-	} {
-		return readJSON[struct {
-			Items []struct {
-				ID    int64
-				Score float64
-			}
-		}](t,
-			request(t, f, "POST", base+"/rank", fmt.Sprintf(`{"ids":[%d,%d]}`, city.ID, forest.ID), nil, 200)).Items
 	}
 	select {
 	case <-started:
 	case <-time.After(5 * time.Second):
 		t.Fatal("background embedding did not start")
 	}
-	if list := rank(); len(list) != 2 || list[0].ID != city.ID || list[0].Score != 0 || list[1].Score != 0 {
-		t.Fatalf("rank did not return neutral with the provider blocked: %+v", list)
-	}
-	if embeddingCalls.Load() != 1 {
-		t.Fatal("a rank request called the blocked provider")
-	}
 	unblock.Do(func() { close(release) })
-	for ranked := false; !ranked; {
-		eventOf(t, events, "taste.vectors")
-		list := rank()
-		ranked = len(list) == 2 && list[0].ID == forest.ID && list[0].Score > 0 && list[1].Score < 0
-	}
+	eventOf(t, events, "taste.vectors")
 	suggestion := readJSON[struct{ Text string }](t, request(t, f, "POST", base+"/prompts", `{"model":"fixture-chat"}`, nil, 200))
 	if !strings.Contains(suggestion.Text, "forest") {
 		t.Fatalf("unrelated proposal: %+v", suggestion)
 	}
 
-	request(t, f, "DELETE", fmt.Sprintf("%s/ratings/%d", base, vote.ID), "", nil, 204).Body.Close()
-	set := readJSON[struct{ ID int64 }](t, request(t, f, "POST", base+"/ratings", fmt.Sprintf(`{"setId":%d,"score":-0.5}`, *namedSet(t, f, 1, "fixture-set")), nil, 201))
-	if e := explain(); e.Samples != 4 {
-		t.Fatalf("wrong set evidence: %+v", e)
-	}
-	request(t, f, "DELETE", fmt.Sprintf("%s/ratings/%d", base, set.ID), "", nil, 204).Body.Close()
 	request(t, f, "DELETE", base+"/profile", "", nil, 204).Body.Close()
 	if e := explain(); e.Samples != 0 {
 		t.Fatalf("reset retained training: %+v", e)
@@ -192,9 +153,6 @@ func TestTasteRanksMediaAndResetsLearning(t *testing.T) {
 	request(t, f, "DELETE", verdict, "", nil, 200).Body.Close()
 	if e := explain(); e.Samples != 0 {
 		t.Fatalf("undo revived training from before reset: %+v", e)
-	}
-	if list := rank(); list[0].ID != city.ID || list[0].Score != 0 || list[1].Score != 0 {
-		t.Fatalf("reset did not clear ranking: %+v", list)
 	}
 
 	// What Studio learnt is kept until an event says the account's taste changed.

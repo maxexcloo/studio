@@ -6,49 +6,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
-
-func (s *service) rank(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var input struct {
-		IDs []int64
-	}
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	if len(input.IDs) == 0 || len(input.IDs) > 50 {
-		plugin.Problem(w, 400, "Provide between 1 and 50 media IDs")
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
-	defer cancel()
-	training, err := s.training(ctx, a.ID)
-	if !respond(w, err) {
-		return
-	}
-	candidates, err := s.candidates(ctx, a.ID, input.IDs)
-	if !respond(w, err) {
-		return
-	}
-	scores, err := s.scores(ctx, a.ID, training, candidates)
-	if !respond(w, err) {
-		return
-	}
-	type match struct {
-		ID    int64   `json:"id"`
-		Score float64 `json:"score"`
-	}
-	result := make([]match, len(scores))
-	for i, score := range scores {
-		result[i] = match{candidates[i].id, score}
-	}
-	slices.SortStableFunc(result, func(a, b match) int { return cmp.Compare(b.Score, a.Score) })
-	plugin.JSON(w, 200, map[string]any{"items": result, "samples": len(training)})
-}
 
 // learnt is what Studio learnt from an account's ratings, less what its preferences already say.
 type learnt struct {

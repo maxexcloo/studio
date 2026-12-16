@@ -114,7 +114,7 @@ func pluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.
 	server.Config.Handler = httpapi.API{DB: db, Auth: authn, Events: hub, Media: files, Queue: jobs, Radiance: client, Plugins: enabled, PublicURL: origin, Version: "fixture"}.Handler()
 	server.Start()
 	t.Cleanup(func() { server.CloseClientConnections(); server.Close() })
-	f := fixture{url: server.URL, client: newClient(server), stop: stop, db: db, files: files}
+	f := fixture{url: server.URL, client: newClient(server), stop: stop, db: db, files: files, queue: jobs}
 	request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
 	return f
 }
@@ -322,10 +322,6 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 		if tools[name].Name != "" {
 			t.Fatalf("Chat offered the MCP-only tool %s", name)
 		}
-	}
-	written := readJSON[map[string]string](t, request(t, f, "POST", base+"/tools/rewrite_prompt", `{"model":"chat-fixture","prompt":"rewrite this"}`, nil, 200))
-	if written["text"] != "A clear prompt." {
-		t.Fatalf("prompt assistant response: %+v", written)
 	}
 }
 

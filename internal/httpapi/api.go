@@ -135,7 +135,6 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/jobs", a.authenticated(a.adminJobs))
 	mux.HandleFunc("POST /api/jobs/{id}/retry", a.authenticated(a.retryJob))
 	mux.HandleFunc("PATCH /api/jobs/{id}/position", a.authenticated(a.moveJob))
-	mux.HandleFunc("POST /api/media/recreate", a.authenticated(a.recreateMedia))
 	mux.HandleFunc("POST /share", a.shareTarget)
 	mux.HandleFunc("GET /api/gallery/export", a.authenticated(a.export))
 	mux.HandleFunc("POST /api/media/import", a.authenticated(a.uploadMedia))
