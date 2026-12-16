@@ -117,6 +117,9 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	ok("generate", fmt.Sprintf(`{"prompts":["a gum tree","a wattle"],"models":[%q,"%s"],"count":2,"aspect":"16:9",
 		"loras":[{"name":%q,"strength":0.6}],"references":[%d],"seed":5}`,
 		radiancefake.ImageModel, radiancefake.ImageModel+"-b", radiancefake.Adapter, uploaded.Media.ID), &queued)
+	if reply := call("generate", fmt.Sprintf(`{"prompts":["a lighthouse"],"models":[%q],"loras":[{"name":"no-such-lora"}]}`, radiancefake.ImageModel)); !reply.IsError || !strings.Contains(reply.Content[0].Text, "no-such-lora") {
+		t.Fatalf("generate queued a LoRA the model doesn't have: %+v", reply)
+	}
 	if reply := call("generate", `{"prompt":"x","models":["a"],"tier":"fast"}`); !reply.IsError {
 		t.Fatal("models and a tier together were accepted")
 	}
