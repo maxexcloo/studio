@@ -6,6 +6,7 @@ import { ids, job, media, pages, queueState } from "../fixtures.ts";
 import { applyEvent } from "./events.ts";
 import type { Pages } from "./lists.ts";
 import { keys, type MediaFilter } from "./queries.ts";
+import { settingsKeys } from "./settings.ts";
 
 test("a gallery purge removes each item", () => {
   const client = new QueryClient();
@@ -22,6 +23,17 @@ test("a job changing state refreshes the models' live state", () => {
   applyEvent(client, { payload: job(4), type: "job.queued" });
   vi.advanceTimersByTime(500).useRealTimers();
   expect(client.getQueryState(keys.models)?.isInvalidated).toBe(true);
+});
+
+test("a job starting refreshes the models and counts, not usage or failures", () => {
+  vi.useFakeTimers();
+  const client = new QueryClient();
+  const stale = [keys.models, keys.queue, settingsKeys.usage, settingsKeys.failed];
+  for (const key of [...stale, keys.queueJobs]) client.setQueryData(key, [job(4)]);
+  applyEvent(client, { payload: job(4, { status: "running" }), type: "job.progress" });
+  vi.advanceTimersByTime(500).useRealTimers();
+  const refreshed = stale.map((key) => client.getQueryState(key)?.isInvalidated);
+  expect(refreshed).toEqual([true, true, false, false]);
 });
 
 test("queue counts go stale when a job changes state, not on its progress", () => {

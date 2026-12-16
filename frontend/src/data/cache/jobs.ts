@@ -17,9 +17,11 @@ export function upsertJob(client: QueryClient, job: StoreJob) {
   // Kept even when nothing shows the job, so a slower, older copy (a submit's answer arriving
   // after the job's events) is recognised as stale.
   client.setQueryData(keys.job(job.id), job);
+  // In place, so every other job keeps its cached copy and observers see only this one change.
   patch<StoreJob[]>(client, keys.queueJobs, (list) => {
-    const others = list.filter((each) => each.id !== job.id);
-    return queueStatuses.includes(job.status) ? [job, ...others] : others;
+    const at = list.findIndex((each) => each.id === job.id);
+    if (!queueStatuses.includes(job.status)) return at < 0 ? list : list.toSpliced(at, 1);
+    return at < 0 ? [job, ...list] : list.with(at, job);
   });
   if (finished(job)) dropPreview(client, job.id);
 }
