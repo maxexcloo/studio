@@ -62,6 +62,9 @@ function Values(props: {
   );
 }
 
+const az = (l: Map<string, string>, a: StoreFacetValue, b: StoreFacetValue) =>
+  l.get(a.value)!.localeCompare(l.get(b.value)!, undefined, { numeric: true });
+
 /**
  * A facet's values. Short ones run A–Z, Models grouped by family. Long ones run most used first,
  * then A–Z, with a search field, showing the top ones and the chosen until Show All.
@@ -81,18 +84,19 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
       : props.facet === "origin"
         ? originName(v.value)
         : v.value);
-  const az = (a: StoreFacetValue, b: StoreFacetValue) =>
-    name(a).localeCompare(name(b), undefined, { numeric: true });
+  const labels = createMemo(() => new Map(props.values.map((v) => [v.value, name(v)])));
   const shown = createMemo(() => {
-    const needle = q().trim().toLowerCase();
-    if (needle) return props.values.filter((v) => name(v).toLowerCase().includes(needle));
-    const used = props.values.toSorted((a, b) => b.count - a.count || az(a, b));
+    const needle = q().trim().toLowerCase(),
+      l = labels();
+    if (needle) return props.values.filter((v) => l.get(v.value)!.toLowerCase().includes(needle));
+    const used = props.values.toSorted((a, b) => b.count - a.count || az(l, a, b));
     if (all() || used.length <= TOP) return used;
     return used.filter((v, i) => i < TOP || c()[props.facet].includes(v.value));
   });
   const groups = createMemo(() => {
     if (long()) return [{ family: "", values: shown() }];
-    const sorted = props.values.toSorted(az);
+    const l = labels();
+    const sorted = props.values.toSorted((a, b) => az(l, a, b));
     if (props.facet !== "model") return [{ family: "", values: sorted }];
     const by = new Map<string, StoreFacetValue[]>();
     for (const v of sorted) {
