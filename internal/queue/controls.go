@@ -286,6 +286,37 @@ func (q *Queue) CancelGroup(ctx context.Context, account, group int64, waitingOn
 	return q.cancelEach(ctx, account, list, waitingOnly)
 }
 
+// StopAll stops every unfinished job the account may stop, Dream's included: its own, and every
+// account's for an administrator. Work already saving its results finishes.
+func (q *Queue) StopAll(ctx context.Context, account store.Account) ([]store.Job, error) {
+	owner := account.ID
+	if account.Role == store.Administrator {
+		owner = 0
+	}
+	list, err := q.db.Stoppable(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	// Work already sent goes last, so no waiting job starts in the place it frees.
+	waiting, sent := []store.Job{}, []store.Job{}
+	for _, job := range list {
+		if q.activeRun(job.ID) == nil {
+			waiting = append(waiting, job)
+		} else {
+			sent = append(sent, job)
+		}
+	}
+	stopped := []store.Job{}
+	for _, job := range append(waiting, sent...) {
+		cancelled, err := q.cancelEach(ctx, job.AccountID, []store.Job{job}, false)
+		stopped = append(stopped, cancelled...)
+		if err != nil {
+			return stopped, err
+		}
+	}
+	return stopped, nil
+}
+
 // CancelEach stops each of the account's named jobs that is still unfinished.
 func (q *Queue) CancelEach(ctx context.Context, account int64, ids []int64) ([]store.Job, error) {
 	list := make([]store.Job, 0, len(ids))

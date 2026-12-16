@@ -311,6 +311,11 @@ func (s *Store) Unfinished(ctx context.Context) ([]Job, error) {
 	return s.jobs(ctx, jobColumns, "WHERE status IN ('queued', 'running', 'cancelling') ORDER BY id")
 }
 
+// Stoppable lists the account's queued and running jobs, or every account's for 0.
+func (s *Store) Stoppable(ctx context.Context, account int64) ([]Job, error) {
+	return s.jobs(ctx, jobColumns, "WHERE status IN ('queued', 'running') AND (?1 = 0 OR account_id = ?1) ORDER BY id", account)
+}
+
 func (s *Store) jobs(ctx context.Context, columns, filter string, args ...any) ([]Job, error) {
 	rows, err := s.read.QueryContext(ctx, "SELECT "+columns+" FROM jobs "+filter, args...)
 	if err != nil {

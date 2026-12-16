@@ -84,9 +84,7 @@ export const useRetry = write((id: number) =>
 );
 export const useRetryFailed = write(() => api.request("POST /api/queue/retry-failed"));
 export const useClearFailed = write(() => api.request("DELETE /api/queue/failed"));
-export const useStopAll = write((ids: number[]) =>
-  api.request("POST /api/queue/cancel", { body: { ids } }),
-);
+export const useStopAll = write(() => api.request("POST /api/queue/cancel"));
 export const usePauseQueue = write((paused: boolean) =>
   api.request("PUT /api/queue", { body: { paused } }),
 );

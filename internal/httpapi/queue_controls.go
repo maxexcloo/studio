@@ -141,12 +141,8 @@ func (a API) retryFailed(w http.ResponseWriter, r *http.Request, session auth.Se
 	}
 }
 
-func (a API) cancelJobs(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	ids, ok := a.selectedJobs(w, r)
-	if !ok {
-		return
-	}
-	jobs, err := a.Queue.CancelEach(r.Context(), session.Account.ID, ids)
+func (a API) stopAll(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	jobs, err := a.Queue.StopAll(r.Context(), session.Account)
 	if lookup(w, err) {
 		plugin.JSON(w, 200, jobs)
 	}
