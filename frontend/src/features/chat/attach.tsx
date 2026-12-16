@@ -39,7 +39,7 @@ export function AttachChip(props: {
       icon={<Icon of={Paperclip} />}
       active={!!props.items.length}
       size="md"
-      class="w-112"
+      class="w-160"
     >
       {() => (
         <div class="space-y-3">
@@ -84,6 +84,7 @@ export function AttachChip(props: {
               picked={ids()}
               onPick={(m) => void pick(m)}
               onPreview={() => {}}
+              class="max-h-120 grid-cols-4 sm:grid-cols-6"
               upload={
                 <label class="grid aspect-square cursor-pointer place-items-center rounded-md border border-dashed border-border text-center text-xs text-muted hover:bg-default">
                   <span class="flex flex-col items-center gap-1 px-1">
@@ -106,9 +107,6 @@ export function AttachChip(props: {
               }
             />
           </Loading>
-          <p class="text-xs text-muted">
-            Upload images or text files, or paste or drop them on the message box.
-          </p>
         </div>
       )}
     </Chip>

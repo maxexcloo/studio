@@ -8,9 +8,11 @@ import type { StoreMedia } from "../../api/types.gen";
  */
 export const [handover, setHandover] = createSignal<{
   text: string;
+  /** Suggests what to ask, without writing it. */
+  placeholder?: string;
   images: number[];
   files?: { name: string; text: string }[];
   send?: boolean;
 }>();
 export const chatAbout = (m: StoreMedia) =>
-  setHandover({ text: "What would make this better?", images: [m.id] });
+  setHandover({ text: "", placeholder: "What would make this better?", images: [m.id] });
