@@ -10,6 +10,7 @@ import { CopyButton } from "../../../ui/copy-button";
 import { Group } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
+import { keyTitle } from "../form";
 
 const REPOSITORY = "https://github.com/maxexcloo/studio";
 
@@ -66,6 +67,11 @@ export default function About() {
                   : d().signIn === "oidc"
                     ? "Single sign-on"
                     : "Studio passwords"}
+              </span>
+            </Row>
+            <Row label="Plugins">
+              <span class="truncate text-sm text-muted">
+                {(me.data?.enabledPlugins ?? []).map((p) => keyTitle([p])).join(", ") || "None"}
               </span>
             </Row>
             <Row label="studio-agent" hint="Manages Radiance's files.">
