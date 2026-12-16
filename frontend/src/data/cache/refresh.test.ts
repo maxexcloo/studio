@@ -78,3 +78,23 @@ test("events during a next-page fetch apply to the pages it returns without refe
   expect(refetch.mock.calls.filter(([f]) => f?.queryKey?.[0] === "media")).toHaveLength(0);
   unsubscribe();
 });
+
+test("gallery summaries refresh only for changes they count", () => {
+  vi.useFakeTimers();
+  const client = new QueryClient();
+  const counts = keys.pageCounts("image");
+  const stale = () => {
+    vi.advanceTimersByTime(500);
+    const was = client.getQueryState(counts)?.isInvalidated;
+    client.setQueryData(counts, {});
+    return was;
+  };
+  client.setQueryData(counts, {});
+  client.setQueryData(keys.item(5), media(5, { viewedAt: 1 }));
+  applyEvent(client, { payload: media(6, { hidden: true }), type: "media.created" });
+  applyEvent(client, { payload: media(5, { viewedAt: 2 }), type: "media.marked" });
+  expect(stale()).toBe(false);
+  applyEvent(client, { payload: media(5, { tags: ["gum"], viewedAt: 2 }), type: "media.updated" });
+  expect(stale()).toBe(true);
+  vi.useRealTimers();
+});

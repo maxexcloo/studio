@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 import type { StoreJob, StoreMedia, StudioEvent } from "../../api/types.gen.ts";
 import { gallerySet, ids, job, media, pages, queueState } from "../fixtures.ts";
 import { applyEvent } from "./events.ts";
-import { type Previews, upsertJob } from "./jobs.ts";
+import { type Preview, upsertJob } from "./jobs.ts";
 import type { Pages } from "./lists.ts";
 import { keys, type MediaFilter } from "./queries.ts";
 
@@ -144,7 +144,7 @@ test("job events update the job, attach partial previews and drop them when fini
   partial(0, 2);
   send(client, { payload: {}, type: "reset" });
   expect(client.getQueryData<StoreJob>(keys.job(4))?.progress).toBe(25);
-  expect(client.getQueryData<Previews>(keys.previews)?.[4]?.map((p) => p.url)).toEqual([
+  expect(client.getQueryData<Preview[]>(keys.previews(4))?.map((p) => p.url)).toEqual([
     "/api/jobs/4/previews/0?step=2",
     "/api/jobs/4/previews/1?step=1",
   ]);
@@ -156,7 +156,7 @@ test("job events update the job, attach partial previews and drop them when fini
     }),
     type: "job.done",
   });
-  expect(client.getQueryData<Previews>(keys.previews)?.[4]).toBeUndefined();
+  expect(client.getQueryData<Preview[]>(keys.previews(4))).toBeUndefined();
   send(client, { payload: job(4, { status: "running", updatedAt: 10 }), type: "job.progress" });
   expect(client.getQueryData<StoreJob>(keys.job(4))?.status).toBe("done");
 });

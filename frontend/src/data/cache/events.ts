@@ -15,7 +15,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "reset":
       // Previews exist only as events; running jobs send newer ones.
       void client.invalidateQueries({
-        predicate: (query) => query.queryKey[0] !== keys.previews[0],
+        predicate: (query) => query.queryKey[0] !== keys.previewLists[0],
       });
       break;
     case "job.cancelled":
@@ -53,26 +53,30 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       break;
     case "media.created":
       upsertMedia(client, event.payload);
-      refreshSummaries(client);
+      if (!event.payload.hidden) refreshSummaries(client);
       if (event.payload.setId) void client.invalidateQueries({ queryKey: keys.sets });
       break;
-    case "media.marked":
+    case "media.marked": {
       // A viewed mark stays in the item's own record (see marksMutation); a list filtered on it
       // refetches when the viewer closes.
-      if (onlyViewedChanged(cachedMedia(client, event.payload.id), event.payload))
-        upsertOwnMedia(client, event.payload);
+      const before = cachedMedia(client, event.payload.id);
+      if (onlyViewedChanged(before, event.payload)) upsertOwnMedia(client, event.payload);
       else upsertMedia(client, event.payload);
-      refreshSummaries(client);
+      if (summarised(before, event.payload)) refreshSummaries(client);
       break;
+    }
     case "media.updated":
-    case "media.verdict":
+    case "media.verdict": {
+      const before = cachedMedia(client, event.payload.id);
       upsertMedia(client, event.payload);
-      refreshSummaries(client);
+      if (summarised(before, event.payload)) refreshSummaries(client);
       break;
+    }
     case "media.deleted": {
-      const setId = cachedMedia(client, event.payload.id)?.setId;
+      const before = cachedMedia(client, event.payload.id);
+      const setId = before?.setId;
       purgeMedia(client, event.payload.id);
-      refreshSummaries(client);
+      if (!before?.hidden) refreshSummaries(client);
       if (setId !== undefined) void client.invalidateQueries({ queryKey: keys.sets });
       break;
     }
@@ -188,9 +192,30 @@ function onlyViewedChanged(before: StoreMedia | undefined, after: StoreMedia) {
   return JSON.stringify(rest) === JSON.stringify(next);
 }
 
+/** Fields no summary reads; of `viewedAt`, only whether it is set counts. */
+const UNCOUNTED = new Set([
+  "fallback",
+  "issue",
+  "setTitle",
+  "sourceMetadata",
+  "thumbhash",
+  "timing",
+]);
+const counted = (item: StoreMedia) =>
+  JSON.stringify({ ...item, viewedAt: item.viewedAt !== undefined }, (key, value: unknown) =>
+    UNCOUNTED.has(key) ? undefined : value,
+  );
+
+/** Whether a change to an item can change the summaries, which count no hidden item. */
+function summarised(before: StoreMedia | undefined, after: StoreMedia) {
+  if (!before) return true;
+  if (before.hidden && after.hidden) return false;
+  return counted(before) !== counted(after);
+}
+
 /**
  * Facet counts, page counts, timelines and each account's gallery size summarise the whole gallery,
- * so any media change rereads them, once per burst of changes.
+ * so a change they can count rereads them, once per burst of changes.
  */
 function refreshSummaries(client: QueryClient) {
   for (const queryKey of [

@@ -224,11 +224,10 @@ const statusLabel = (job: StoreJob) => {
 
 /** One result still to come: its partial preview, status and progress; it opens the Queue, which holds Stop and Retry. */
 function Pending(props: { job: StoreJob; index: number }) {
-  const previews = usePreviews();
+  const previews = usePreviews(() => props.job.id);
   const failed = () => props.job.status === "failed";
   const active = () => props.job.status !== "failed" && props.job.status !== "cancelled";
-  const preview = () =>
-    props.job.status === "running" ? previews(props.job.id)[props.index] : undefined;
+  const preview = () => (props.job.status === "running" ? previews()[props.index] : undefined);
   return (
     <Slot ratio={aspectOf(props.job.requestSummary?.aspectRatio)}>
       <div

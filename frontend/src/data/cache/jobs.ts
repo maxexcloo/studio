@@ -5,8 +5,6 @@ import { patch } from "./lists.ts";
 import { keys, queueStatuses } from "./queries.ts";
 
 export type Preview = { index: number; step: number; url: string };
-/** The latest partial image of each output, by job ID, in output order. */
-export type Previews = Record<number, Preview[]>;
 
 export const finished = (job: StoreJob) => ["cancelled", "done", "failed"].includes(job.status);
 
@@ -23,7 +21,7 @@ export function upsertJob(client: QueryClient, job: StoreJob) {
     if (!queueStatuses.includes(job.status)) return at < 0 ? list : list.toSpliced(at, 1);
     return at < 0 ? [job, ...list] : list.with(at, job);
   });
-  if (finished(job)) dropPreview(client, job.id);
+  if (finished(job)) client.removeQueries({ exact: true, queryKey: keys.previews(job.id) });
 }
 
 /**
@@ -58,16 +56,10 @@ export function addPreview(client: QueryClient, partial: StudioEventMap["job.par
   const id = Number(/\/api\/jobs\/(\d+)\/previews\//.exec(partial.url)?.[1]);
   if (!id) return;
   const url = `${partial.url}?step=${partial.step}`;
-  client.setQueryData<Previews>(keys.previews, (previews) => {
-    const others = (previews?.[id] ?? []).filter((preview) => preview.index !== partial.index);
-    const outputs = [...others, { ...partial, url }].sort((a, b) => a.index - b.index);
-    return { ...previews, [id]: outputs };
-  });
-}
-
-function dropPreview(client: QueryClient, id: number) {
-  const previews = client.getQueryData<Previews>(keys.previews);
-  if (!previews?.[id]) return;
-  const { [id]: _, ...rest } = previews;
-  client.setQueryData(keys.previews, rest);
+  client.setQueryData<Preview[]>(keys.previews(id), (previews) =>
+    [
+      ...(previews ?? []).filter((preview) => preview.index !== partial.index),
+      { ...partial, url },
+    ].sort((a, b) => a.index - b.index),
+  );
 }

@@ -2,7 +2,7 @@
 // query-core `QueryClient`.
 export { composerKeys, composerQueries, type PromptField } from "./cache/composer.ts";
 export { cachedMedia, cachedVersions, upsertMedia } from "./cache/media.ts";
-export { cachedJob, finished, upsertJob, type Preview, type Previews } from "./cache/jobs.ts";
+export { cachedJob, finished, upsertJob, type Preview } from "./cache/jobs.ts";
 export {
   cancelMutation,
   marksMutation,
