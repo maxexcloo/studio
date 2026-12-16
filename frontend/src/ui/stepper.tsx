@@ -5,7 +5,7 @@ import { Icon } from "./icon";
 
 /** The field: a value between − and + buttons, 44 px buttons on phones, 36 px with a mouse. */
 const GROUP =
-  "grid h-9 w-32 grid-cols-[44px_1fr_44px] items-center overflow-hidden rounded-field border-(length:--border-width-field) border-field-border bg-field text-sm text-field-foreground shadow-field outline-none transition-[background-color,border-color,box-shadow] duration-150 ease-(--ease-smooth) motion-reduce:transition-none hover:not-focus-within:border-field-border-hover hover:not-focus-within:bg-field-hover focus-within:status-focused-field focus-within:border-field-border-focus focus-within:bg-(--field-focus) pointer-coarse:min-h-11 md:w-28 md:grid-cols-[36px_1fr_36px]";
+  "grid h-9 w-32 grid-cols-[44px_1fr_44px] items-center overflow-hidden rounded-field bg-field text-sm text-field-foreground outline-none transition-[background-color,box-shadow] duration-150 ease-(--ease-smooth) motion-reduce:transition-none hover:not-focus-within:bg-field-hover focus-within:status-focused-field focus-within:bg-(--field-focus) pointer-coarse:min-h-11 md:w-28 md:grid-cols-[36px_1fr_36px]";
 const STEP =
   "flex h-full w-full items-center justify-center border-(length:--border-width-field) border-field-placeholder/15 bg-transparent text-field-foreground outline-none transition-[background-color,border-color] duration-150 ease-(--ease-smooth) cursor-(--cursor-interactive) active:scale-97 active:bg-field-foreground/10 disabled:status-disabled motion-reduce:transition-none";
 
