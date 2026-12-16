@@ -7,6 +7,8 @@
  *   - `layer`: a Layer flows in the document with its header sticky, the app beneath hidden.
  *   - `page`: a header page flows in the document beneath the fixed top bar, the composer dock
  *     fixed over it and kept above the keyboard; the other pages stay out of the flow.
+ * - `ownsWindow(key)` tells a view whether it still owns the window, so it stops following the
+ *   window's scroll while a later owner, such as a layer, has taken it.
  * - Its content is in normal flow; an element with the `pane` utility stops scrolling on its own
  *   then, so the same markup serves desktop's panes. A page pads its own bottom for the dock.
  * - It reads and sets its position through the window (`scrollY`, `scrollTo`, the window's `scroll`
