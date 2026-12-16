@@ -1,5 +1,5 @@
-import { ChevronDown, ChevronRight, Ellipsis, Pause, Play } from "lucide";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { Ellipsis } from "lucide";
+import { createEffect, createMemo, For, Show } from "solid-js";
 
 import {
   useClearFailed,
@@ -10,30 +10,24 @@ import {
   useRetryFailed,
   useStopAll,
 } from "../../queries/jobs";
-import { useMe } from "../../queries/settings";
+import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { Chip } from "../../ui/chips";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { createReorder } from "./drag";
 import { GroupRow } from "./group";
-import { Connection } from "./health";
+import { Notices } from "./health";
 import {
   entries,
-  focused,
   linePositions,
   movable,
   newPositions,
   SECTIONS,
-  setFocused,
   shifted,
   type Section,
 } from "./model";
 import { JobRow, type RowContext } from "./rows";
-
-// Which sections are open, kept while the app runs.
-const [opened, setOpened] = createSignal<Partial<Record<Section, boolean>>>({});
 
 function Jobs(props: { close: () => void }) {
   const jobs = useQueueJobs(),
@@ -72,48 +66,29 @@ function Jobs(props: { close: () => void }) {
     (Object.keys(SECTIONS) as Section[]).filter((s) => rows().some((e) => e.section === s));
   return (
     <>
-      <Connection />
+      <Notices />
       <Show when={rows().length} fallback={<Empty class="py-6">The queue is empty.</Empty>}>
         <For each={sections()}>
           {(s) => {
             const list = () => rows().filter((e) => e.section === s);
-            // Running stays open by default so live progress shows at a glance.
-            const open = () =>
-              (opened()[s] ?? s === "running") ||
-              list().some((e) => e.jobs.some((j) => j.id === focused()));
-            const toggle = () => {
-              if (open()) setFocused(undefined);
-              setOpened((o) => ({ ...o, [s]: !open() }));
-            };
             return (
-              <section>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-expanded={open() ? "true" : "false"}
-                  onClick={toggle}
-                  class="w-full justify-start"
-                >
-                  <Icon of={open() ? ChevronDown : ChevronRight} class="text-muted" />
+              <section aria-label={SECTIONS[s]} class="pt-3 first:pt-1">
+                <h3 class="flex gap-1.5 text-xs text-muted">
                   {SECTIONS[s]}
-                  <Chip size="sm" tone={s === "failed" ? "danger" : "default"}>
-                    {list().reduce((n, e) => n + e.jobs.length, 0)}
-                  </Chip>
-                </Button>
-                <Show when={open()}>
-                  <ul class="divide-y divide-separator">
-                    <For each={list()}>
-                      {(e) => {
-                        const drag = () => (movable(e) ? reorder.drag(e.id) : undefined);
-                        return e.total > 1 ? (
-                          <GroupRow entry={e} ctx={ctx()} drag={drag()} />
-                        ) : (
-                          <JobRow job={e.jobs[0]} ctx={ctx()} drag={drag()} />
-                        );
-                      }}
-                    </For>
-                  </ul>
-                </Show>
+                  <span class="tabular-nums">{list().reduce((n, e) => n + e.jobs.length, 0)}</span>
+                </h3>
+                <ul class="divide-y divide-separator">
+                  <For each={list()}>
+                    {(e) => {
+                      const drag = () => (movable(e) ? reorder.drag(e.id) : undefined);
+                      return e.total > 1 ? (
+                        <GroupRow entry={e} ctx={ctx()} drag={drag()} />
+                      ) : (
+                        <JobRow job={e.jobs[0]} ctx={ctx()} drag={drag()} />
+                      );
+                    }}
+                  </For>
+                </ul>
               </section>
             );
           }}
@@ -123,7 +98,7 @@ function Jobs(props: { close: () => void }) {
   );
 }
 
-/** Pause or Resume (admins), then Retry Failed, Clear Failed and Stop All. */
+/** The whole queue's actions in one menu: Pause or Resume (administrators), Retry Failed, Clear Failed and Stop All. */
 export function Actions() {
   const me = useMe(),
     state = useQueueState(),
@@ -134,46 +109,47 @@ export function Actions() {
     stop = useStopAll();
   const failed = () => (jobs.data ?? []).some((j) => j.status === "failed");
   return (
-    <div class="flex items-center">
-      <Show when={me.data?.role === "administrator"}>
-        <Button size="sm" variant="ghost" onClick={() => pause.mutate(!state.data?.paused)}>
-          <Icon of={state.data?.paused ? Play : Pause} />
-          {state.data?.paused ? "Resume" : "Pause"}
+    <Menu
+      label="Queue Actions"
+      trigger={(p) => (
+        <Button {...p} variant="ghost" size="sm" label="Queue Actions">
+          <Icon of={Ellipsis} />
         </Button>
-      </Show>
-      <Menu
-        label="Queue Actions"
-        trigger={(p) => (
-          <Button {...p} variant="ghost" size="sm" label="Queue Actions">
-            <Icon of={Ellipsis} />
-          </Button>
-        )}
-        items={[
-          {
-            label: "Retry Failed",
-            disabled: !failed(),
-            onSelect: () => retry.mutate(undefined),
-          },
-          {
-            label: "Clear Failed",
-            disabled: !failed(),
-            onSelect: () => clear.mutate(undefined),
-          },
-          {
-            label: "Stop All",
-            danger: true,
-            divider: true,
-            disabled: !jobs.data?.length,
-            onSelect: () =>
-              stop.mutate((jobs.data ?? []).filter((j) => j.status !== "failed").map((j) => j.id)),
-          },
-        ]}
-      />
-    </div>
+      )}
+      items={[
+        ...(isAdmin(me)
+          ? [
+              {
+                label: state.data?.paused ? "Resume Queue" : "Pause Queue",
+                onSelect: () => pause.mutate(!state.data?.paused),
+              },
+            ]
+          : []),
+        {
+          label: "Retry Failed",
+          divider: isAdmin(me),
+          disabled: !failed(),
+          onSelect: () => retry.mutate(undefined),
+        },
+        {
+          label: "Clear Failed",
+          disabled: !failed(),
+          onSelect: () => clear.mutate(undefined),
+        },
+        {
+          label: "Stop All",
+          danger: true,
+          divider: true,
+          disabled: !jobs.data?.length,
+          onSelect: () =>
+            stop.mutate((jobs.data ?? []).filter((j) => j.status !== "failed").map((j) => j.id)),
+        },
+      ]}
+    />
   );
 }
 
-/** The queue's popover body: every job. */
+/** The queue's popover body: notices, then Running, Waiting and Failed, each with its count. */
 export default function QueuePanel(props: { close: () => void }) {
   return <Jobs close={props.close} />;
 }

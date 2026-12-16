@@ -35,13 +35,10 @@ const byQueueOrder = (a: StoreJob, b: StoreJob) =>
   (a.status === "failed" ? b.updatedAt - a.updatedAt : a.queuePosition - b.queuePosition);
 
 /** The queue's sections, in order. */
-export const SECTIONS = { running: "Running", pending: "Pending", failed: "Failed" } as const;
+export const SECTIONS = { running: "Running", waiting: "Waiting", failed: "Failed" } as const;
 export type Section = keyof typeof SECTIONS;
 const sectionOf = (job: StoreJob): Section =>
-  job.status === "queued" ? "pending" : job.status === "failed" ? "failed" : "running";
-
-// A job openQueue asked to show, whose section the list opens.
-export const [focused, setFocused] = createSignal<number>();
+  job.status === "queued" ? "waiting" : job.status === "failed" ? "failed" : "running";
 
 // Every job each run has shown, so a run keeps "N of M Done" after its finished jobs leave the list.
 const seen = new Map<number, Set<number>>();
@@ -128,15 +125,15 @@ export function timeLeft(job: StoreJob, at: number) {
     : `About ${Math.round(left / 60)} min Left`;
 }
 
-/** "Queue Paused · Generating · 2 Pending · 1 Failed". */
+/** "Paused · Generating · 2 Waiting · 1 Failed". */
 export function summary(state: StoreQueueState | undefined, jobs: StoreJob[]) {
-  const pending = jobs.filter((j) => j.status === "queued").length,
+  const waiting = jobs.filter((j) => j.status === "queued").length,
     failed = jobs.filter((j) => j.status === "failed").length;
   return (
     [
       state?.paused && "Paused",
       jobs.some((j) => j.status === "running") && "Generating",
-      pending && `${pending} Pending`,
+      waiting && `${waiting} Waiting`,
       failed && `${failed} Failed`,
     ]
       .filter(Boolean)
