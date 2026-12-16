@@ -120,6 +120,7 @@ export function useItemJobs(options: Options) {
     run({
       kind: "image",
       model: choices.editModel(),
+      provider: provider(choices.editModel()),
       parentId: m.id,
       action: "edit",
       request: {

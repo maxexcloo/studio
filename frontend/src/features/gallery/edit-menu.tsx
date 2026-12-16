@@ -14,7 +14,7 @@ import {
 import type { LibraryStyle, StoreMedia } from "../../api/types.gen";
 import { ready } from "../../queries/client";
 import { useSaveFrame, useVideoEdit } from "../../queries/edits";
-import { modelName, useModels } from "../../queries/models";
+import { modelName, useMediaModels, useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -49,6 +49,7 @@ export function useEditMenu(ctx: {
   const choices = useItemChoices(),
     me = useMe(),
     models = useModels(),
+    media = useMediaModels(),
     videoEdit = useVideoEdit(),
     saveFrame = useSaveFrame();
   const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
@@ -72,7 +73,7 @@ export function useEditMenu(ctx: {
   ];
   return (m: StoreMedia, suggest = true): MenuItem[] => {
     if (m.kind === "video") return video(m);
-    const editors = (ready(models) ?? []).filter((x) => x.capabilities?.edit);
+    const editors = media.loaded("image").filter((x) => x.caps.edit);
     const ideas =
       suggest && ctx.writing() ? ctx.suggestions.items("edit", m) : { options: [], refresh: [] };
     const groups = ctx.writing()
@@ -87,7 +88,12 @@ export function useEditMenu(ctx: {
             choice(
               "Model",
               icon(FileCog),
-              byLabel(editors.map((x) => ({ label: modelName(ready(models), x.id), value: x.id }))),
+              byLabel(
+                editors.map((x) => ({
+                  label: x.name || modelName(ready(models), x.id),
+                  value: x.id,
+                })),
+              ),
               choices.editModel(),
               (id) => id && choices.setEditModel(id),
             ),
