@@ -27,7 +27,10 @@ const aspectOf = (aspect?: string) => {
 
 /** Queued runs as they stand; the queue's copy carries their place in line. */
 export function useJobs(ids: () => number[]) {
-  const queue = useQueueJobs();
+  const queue = useQueueJobs((list) => {
+    const wanted = new Set(ids());
+    return list.filter((x) => wanted.has(x.id));
+  });
   const fetched = useQueries(() => ({ queries: ids().map((id) => queries.job(id)) }));
   return () =>
     ids().map(
@@ -103,19 +106,19 @@ export function Results(props: { media: StoreMedia[]; jobs: number[]; small?: bo
             setMenuFor(m);
           }}
         >
-          <For each={made()}>
+          <For each={made()} keyed={(m) => m.id}>
             {(m) => (
               <Made
-                id={m.id}
-                ratio={m.ratio}
+                id={m().id}
+                ratio={m().ratio}
                 small={props.small}
-                marked={!props.small && made().length > 1 && target() === m.id}
+                marked={!props.small && made().length > 1 && target() === m().id}
               />
             )}
           </For>
-          <For each={jobs()}>
+          <For each={jobs()} keyed={false}>
             {(j) => (
-              <Show when={j && j.status !== "done" && j}>
+              <Show when={j()?.status !== "done" && j()}>
                 {(x) => (
                   <For each={pendingOf(x())}>{(index) => <Pending job={x()} index={index} />}</For>
                 )}
