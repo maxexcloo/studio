@@ -6,7 +6,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/h3"
 )
 
 type Job struct {
@@ -36,13 +39,15 @@ type Job struct {
 	Action string `json:"action,omitempty"`
 	// Fallback says why a cloud job ran on a local model instead, such as "Cloud limit reached,
 	// ran locally on qwen-image".
-	Fallback       string             `json:"fallback,omitempty"`
-	ID             int64              `json:"id"`
-	AccountID      int64              `json:"-"`
-	Kind           string             `json:"kind"`
-	Provider       Provider           `json:"provider"`
-	Model          string             `json:"model"`
-	Prompt         string             `json:"prompt,omitempty"`
+	Fallback  string   `json:"fallback,omitempty"`
+	ID        int64    `json:"id"`
+	AccountID int64    `json:"-"`
+	Kind      string   `json:"kind"`
+	Provider  Provider `json:"provider"`
+	Model     string   `json:"model"`
+	Prompt    string   `json:"prompt,omitempty"`
+	// Title is the start of what the prompt describes, without a model's prompt format, for labels.
+	Title          string             `json:"title,omitempty"`
 	RequestSummary *JobRequestSummary `json:"requestSummary,omitempty"`
 	// Request is what Studio sends to Radiance, before Library expands its prompt and its
 	// references join it as pictures.
@@ -141,6 +146,8 @@ func scanJob(row scanner) (Job, error) {
 	for _, ref := range j.References {
 		s.References = append(s.References, ref.ID)
 	}
+	title := []rune(strings.Join(strings.Fields(h3.Descriptive(j.Prompt)), " "))
+	j.Title = string(title[:min(160, len(title))])
 	return j, err
 }
 

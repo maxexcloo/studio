@@ -7,10 +7,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -18,7 +18,7 @@ import (
 
 const (
 	H3Family     = radiance.H3Family
-	H3FirstFrame = radiance.H3FirstFrame
+	H3FirstFrame = h3.FirstFrame
 )
 
 // Brief is what the motion writer knows of a clip.
@@ -214,14 +214,4 @@ func (b Brief) Finish(reply string) string {
 		return text
 	}
 	return H3FirstFrame + "\n\n" + strings.TrimSpace(strings.TrimPrefix(text, H3FirstFrame))
-}
-
-// format is what an H3 motion prompt adds around its description: section labels, shot markers
-// and cut times, speaker IDs and dialogue tags.
-var format = regexp.MustCompile(`(?m)^(integrated_multimodal_description|overall_soundscape|non_diegetic_music):|\[Shot \d+\]|\bAt \d\d:\d\d\.\d{3},|\(S\d(?:,S\d)*\)|</?d>|\[[A-Z][a-z]+\]`)
-
-// Descriptive is a prompt without the format Studio and its motion writer add for H3, leaving
-// what it describes.
-func Descriptive(prompt string) string {
-	return format.ReplaceAllString(strings.ReplaceAll(prompt, H3FirstFrame, ""), " ")
 }

@@ -193,9 +193,9 @@ export function runState(progress: number, steps: number, left?: string, loading
     .join(" · ");
 }
 
-/** A job's short title: the prompt's first clause. */
+/** A job's short title: the first clause of what its prompt describes. */
 export const jobTitle = (job: StoreJob) =>
-  job.prompt?.split(/[,.]/)[0].trim() ||
+  job.title?.split(/[,.]/)[0].trim() ||
   (job.kind === "video" ? "Untitled Video" : "Untitled Image");
 
 /** Service states that mean a service is not serving. */

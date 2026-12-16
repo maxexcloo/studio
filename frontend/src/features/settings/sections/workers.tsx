@@ -213,7 +213,7 @@ export function Unfinished() {
         {(j) => (
           <div class="flex min-h-row items-center gap-3 py-2">
             <div class="min-w-0 flex-1">
-              <p class="truncate text-base md:text-sm">{j.prompt}</p>
+              <p class="truncate text-base md:text-sm">{j.title}</p>
               <p class="truncate text-xs text-muted">
                 {j.account} · {modelName(models.data, j.model)} ·{" "}
                 {j.status === "running" ? "Running" : j.status === "queued" ? "Queued" : j.error} ·{" "}

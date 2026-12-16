@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/h3"
 )
 
 // An upscale replaces its image's earlier copy, and one that finishes after its image was deleted
@@ -113,5 +115,29 @@ func TestQueueSummaryAndGroupProgress(t *testing.T) {
 	state, err := db.QueueState(ctx, a.ID)
 	if err != nil || !maps.Equal(state.Done, map[int64]int{1: 2}) {
 		t.Fatalf("done counts: %+v %v", state.Done, err)
+	}
+}
+
+// A job's title is what its prompt describes, without H3's prompt format.
+func TestJobTitleDropsPromptFormat(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	a, err := db.SignIn(ctx, "owner", "Owner", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompt := h3.FirstFrame + "\n\nintegrated_multimodal_description: [Shot 1] A harbour at dusk, gulls overhead."
+	var id int64
+	if err := db.write.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,prompt,status,created_at,updated_at)
+		VALUES (?,'video','h3','{}',?,'queued',0,0) RETURNING id`, a.ID, prompt).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	job, err := db.Job(ctx, a.ID, id)
+	if err != nil || job.Title != "A harbour at dusk, gulls overhead." {
+		t.Fatalf("title %q, %v", job.Title, err)
 	}
 }

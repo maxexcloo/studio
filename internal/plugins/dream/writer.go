@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -331,7 +332,7 @@ func (w writing) problem(prompt string) string {
 	if prompt == "" {
 		return "Your reply had no usable prompt."
 	}
-	if label.MatchString(prompt) || motion.Descriptive(prompt) != prompt {
+	if label.MatchString(prompt) || h3.Descriptive(prompt) != prompt {
 		return "Your prompt carries a format's labels or markers; write plain descriptive prose."
 	}
 	if m := layout.FindString(prompt); m != "" && (w.project == nil || !layout.MatchString(w.project.Brief.Description+" "+w.project.Brief.Styles)) {
@@ -629,7 +630,7 @@ func (s *service) recentClips(ctx context.Context, account int64) (plans []motio
 				plans = append(plans, plan)
 			}
 			if len(prompts) < shownClips && strings.TrimSpace(prompt) != "" {
-				prompts = append(prompts, clip(motion.Descriptive(prompt), 240))
+				prompts = append(prompts, clip(h3.Descriptive(prompt), 240))
 			}
 		}
 		return rows.Err()
