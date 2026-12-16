@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -267,6 +268,23 @@ func TestWriteChangeAppliesTheTemplateToTheSourcePrompt(t *testing.T) {
 	unchanged.writeChange(t.Context(), a, &c, w)
 	if c.Prompt != "template" {
 		t.Fatalf("a reply that changes nothing should keep the template: %q", c.Prompt)
+	}
+}
+
+func TestWriteSeriesMovesEachShotOnItsOwn(t *testing.T) {
+	t.Parallel()
+	s, a, sent := fakeChat(t, "resident", `{"prompt":"A dancer in a red dress in a jazz club at midnight."}`, `{"prompt":"A dancer in a red dress."}`)
+	w := writing{kind: "image", model: "editor", mode: "recreate", source: "A dancer in a red dress.",
+		shots: []string{"Move the scene to a jazz club, midnight.", "Move the scene to a diner, the small hours."}}
+	c := withInputs(card{}, inputs{Prompts: []string{"first", "second"}})
+	s.writeSeries(t.Context(), a, &c, w)
+	var in inputs
+	_ = json.Unmarshal(c.Inputs, &in)
+	if !slices.Equal(in.Prompts, []string{"A dancer in a red dress in a jazz club at midnight.", "second"}) {
+		t.Fatalf("each written shot should replace its own prompt, and an unusable one keep it: %q", in.Prompts)
+	}
+	if len(*sent) != 2 || !strings.Contains((*sent)[1], "a diner") || strings.Contains((*sent)[1], "jazz club") {
+		t.Fatalf("each shot should be written with its own place alone: %v", *sent)
 	}
 }
 

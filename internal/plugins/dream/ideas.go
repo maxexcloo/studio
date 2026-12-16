@@ -267,7 +267,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 					return err
 				}
 				if c.Prompt != "" && c.Members <= available {
-					if c.Source == "change" {
+					if c.Source == "change" || c.Source == "series" {
 						draft.excluded = b.steering.Phrases()
 					} else if c.Source != "explore" && c.Source != "taste" && c.Source != "project" {
 						draft = writing{}
@@ -289,6 +289,8 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		// The writer runs between the read and the write, before the card claims a model.
 		if draft.change != "" {
 			s.writeChange(ctx, a, &c, draft)
+		} else if len(draft.shots) > 0 {
+			s.writeSeries(ctx, a, &c, draft)
 		} else if draft.template != "" && !s.writeIdea(ctx, a, &c, draft) {
 			if skipNew {
 				return card{}, errUnwritten
@@ -838,21 +840,20 @@ func (b builder) series() (card, error) {
 	first := rand.IntN(len(outing.times) - seriesLength + 1)
 	in := inputs{Series: outing.title, SourceID: source.id, Model: source.model, Likes: []string{source.prompt},
 		Params: carried(source.params), References: source.references}
-	var earlier []string
+	// Each shot moves the character to one place alone: naming the source's setting or the other
+	// places beside it makes a model draw them as a collage of panels.
+	var shots []string
 	for i := range seriesLength {
 		place, at := places[i], outing.times[first+i]
-		shot := "The same character as in this scene, now at " + place[1] + ", " + at[1] + "."
-		if len(earlier) > 0 {
-			shot += " Earlier in the " + strings.ToLower(outing.title) + ": " + strings.Join(earlier, "; ") + "."
-		}
-		in.Prompts = append(in.Prompts, trimPrompt(source.prompt)+"\n"+shot)
-		earlier = append(earlier, place[1]+" at "+at[1])
+		shots = append(shots, "Move the scene to "+place[1]+", "+at[1]+": replace the whole setting, background and light with it, keep the same character with their look and clothing, and show one single scene.")
+		in.Prompts = append(in.Prompts, trimPrompt(source.prompt)+"\nThe same character, now at "+place[1]+", "+at[1]+".")
 	}
 	c := card{Format: "set", Members: seriesLength, Source: "series", SourceID: &source.id, Reason: "A " + strings.ToLower(outing.title) + " with a result you liked",
 		Prompt: trimPrompt(source.prompt)}
 	if p != nil {
 		c.ProjectID = &p.ID
 	}
+	*b.draft = writing{kind: b.kind, model: source.model, source: source.prompt, mode: "recreate", shots: shots}
 	return withInputs(c, in), nil
 }
 
