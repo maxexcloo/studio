@@ -19,15 +19,19 @@ test("Build adds phrases by label, applies a pack over their sections and remove
   await page.getByRole("button", { name: "Build", exact: true }).click();
   const build = page.getByRole("dialog", { name: "Build", exact: true });
   await build.getByRole("button", { name: "Golden Hour", exact: true }).click();
-  await expect(build.getByRole("button", { name: "Remove golden hour light" })).toBeVisible();
+  await expect(build.getByRole("button", { name: "Remove low golden hour sun" })).toBeVisible();
   await build.getByRole("button", { name: "Film Noir", exact: true }).click();
-  await build.getByRole("button", { name: "Remove low angle", exact: true }).click();
+  await build.getByRole("button", { name: "Remove low angle looking up", exact: true }).click();
   const prompt = build.getByRole("group", { name: "In the Prompt", exact: true });
   await expect(prompt).toContainText(own);
-  for (const kept of ["in a neon-lit alley", "cinematic still", "high-contrast chiaroscuro"])
+  for (const kept of [
+    "in a narrow alley lit by neon signs",
+    "cinematic film still",
+    "chiaroscuro light from a single source",
+  ])
     await expect(prompt.getByRole("button", { name: `Remove ${kept}` })).toBeVisible();
-  await expect(prompt.getByRole("button", { name: "Remove low angle" })).toBeHidden();
-  await expect(prompt.getByRole("button", { name: "Remove golden hour light" })).toBeHidden();
+  await expect(prompt.getByRole("button", { name: "Remove low angle looking up" })).toBeHidden();
+  await expect(prompt.getByRole("button", { name: "Remove low golden hour sun" })).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(build).toBeHidden();
 });

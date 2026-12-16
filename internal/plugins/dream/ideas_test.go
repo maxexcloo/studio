@@ -22,6 +22,10 @@ func TestChangesEditOnAnEditingModelOrRecreateWithTheSeed(t *testing.T) {
 	}
 	var source int64
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		// Relight, which allows both edit and recreate, is the only change template left to deal.
+		if _, err := tx.ExecContext(ctx, "DELETE FROM library_items WHERE kind='styles' AND id LIKE 'change:%' AND id<>'change:relight'"); err != nil {
+			return err
+		}
 		return tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict,settings)
 			VALUES (?,'image','x',1,1,0,'image/png','a lantern in fog','maker',0,'star','{"seed":42,"size":"832x1216"}') RETURNING id`, a.ID).Scan(&source)
 	}); err != nil {

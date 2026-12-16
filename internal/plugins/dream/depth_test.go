@@ -540,6 +540,9 @@ func TestProjectThemesGiveTheWriterAndTheVideoModelTheirLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, theme := range themes {
+		if theme.Modifier {
+			continue // A modifier adjusts a theme and has no video line of its own.
+		}
 		for _, stored := range []string{theme.ID, theme.Instruction} {
 			if found, err := b.theme(stored); err != nil || found.Video != theme.Video || found.Video == "" || found.Instruction != theme.Instruction {
 				t.Fatalf("theme %s: %+v %v", theme.ID, found, err)
