@@ -5,8 +5,8 @@ import { omit, Show, type ComponentProps } from "solid-js";
 import { Icon } from "./icon";
 
 export type ButtonProps = ComponentProps<typeof KButton> & {
-  /** `primary` is the one brand-coloured button of a view; the rest stay monochrome. */
-  variant?: "primary" | "secondary" | "tertiary" | "outline" | "ghost" | "danger";
+  /** `primary` is the one brand-coloured button of a view; `accent` is a selected chip, in the preset's accent; the rest stay monochrome. */
+  variant?: "primary" | "accent" | "secondary" | "tertiary" | "outline" | "ghost" | "danger";
   size?: "sm" | "md" | "lg";
   /** Makes the button icon-only, with this as its accessible name and tooltip. */
   label?: string;
@@ -15,6 +15,7 @@ export type ButtonProps = ComponentProps<typeof KButton> & {
 };
 
 export function Button(props: ButtonProps) {
+  const variant = () => props.variant ?? "primary";
   const rest = omit(props, "variant", "size", "label", "menu", "class", "children");
   return (
     <KButton
@@ -23,8 +24,8 @@ export function Button(props: ButtonProps) {
       {...rest}
       class={[
         "button",
-        `button--${props.variant ?? "primary"}`,
-        { "button--brand": (props.variant ?? "primary") === "primary" },
+        `button--${variant() === "accent" ? "primary" : variant()}`,
+        { "button--brand": variant() === "primary" },
         `button--${props.size ?? "md"}`,
         { "button--icon-only": !!props.label },
         props.class,

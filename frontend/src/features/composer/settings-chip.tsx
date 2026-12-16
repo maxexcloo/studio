@@ -108,15 +108,16 @@ export function LengthChip() {
 export function SeedChip() {
   return (
     <Show when={draft().seed}>
-      <button
-        type="button"
+      <Button
+        size="sm"
+        variant="secondary"
         aria-label={`Clear Seed ${draft().seed}`}
         onClick={() => updateDraft({ seed: "" })}
-        class="button button--secondary button--sm shrink-0 gap-1.5 tabular-nums"
+        class="shrink-0 gap-1.5 tabular-nums"
       >
         Seed {draft().seed}
         <Icon of={X} class="size-3.5 opacity-60" />
-      </button>
+      </Button>
     </Show>
   );
 }

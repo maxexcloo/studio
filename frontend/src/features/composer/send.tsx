@@ -1,5 +1,6 @@
 import { ArrowUp, Check } from "lucide";
 
+import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { sent, useGenerate } from "./submit";
 
@@ -7,21 +8,19 @@ import { sent, useGenerate } from "./submit";
 export function Send(props: { expand: () => void }) {
   const gen = useGenerate();
   return (
-    <button
-      type="button"
+    <Button
       data-send
-      aria-label={gen.reasons().length ? "Open the Composer" : sent() ? "Sent" : "Generate"}
+      variant={gen.reasons().length ? "tertiary" : "primary"}
+      label={gen.reasons().length ? "Open the Composer" : sent() ? "Sent" : "Generate"}
       disabled={gen.pending()}
-      onClick={async (e) => {
+      onClick={(e: MouseEvent) => {
         if (e.detail > 1) return; // A double tap's second tap sends nothing more.
-        if (gen.reasons().length || (await gen.run()) === false) props.expand();
+        if (gen.reasons().length) props.expand();
+        else void gen.run().then((ok) => ok === false && props.expand());
       }}
-      class={[
-        "button button--md button--icon-only mr-0.5 shrink-0",
-        gen.reasons().length ? "button--tertiary text-muted" : "button--primary button--brand",
-      ]}
+      class={["mr-0.5 shrink-0", { "text-muted": !!gen.reasons().length }]}
     >
       <Icon of={sent() ? Check : ArrowUp} />
-    </button>
+    </Button>
   );
 }

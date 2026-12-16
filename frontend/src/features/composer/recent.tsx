@@ -1,5 +1,5 @@
 import { History, Pin, Search, X } from "lucide";
-import { createSignal, For, Loading, Show } from "solid-js";
+import { createSignal, For, Loading } from "solid-js";
 
 import { clearRecent, likePrompt, useForget, usePin, useRecent } from "../../queries/composer";
 import { usePreferences, useSavePreferences } from "../../queries/settings";
@@ -9,7 +9,7 @@ import { Icon } from "../../ui/icon";
 import { pickerKeys } from "../../ui/picker-keys";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
-import { Chip } from "./chip";
+import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
 import { propose } from "./proposal";
 
@@ -86,20 +86,15 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
               >
                 {(p) => (
                   <li class="group flex items-center gap-1">
-                    <button
-                      type="button"
+                    <Choice
                       onClick={() => {
                         use(p.prompt);
                         close();
                       }}
-                      data-option
-                      class="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-default data-highlighted:bg-default pointer-coarse:min-h-11"
+                      hint={p.uses > 1 && `×${p.uses}`}
                     >
-                      <span class="min-w-0 flex-1 truncate">{p.prompt}</span>
-                      <Show when={p.uses > 1}>
-                        <span class="text-xs text-muted tabular-nums">×{p.uses}</span>
-                      </Show>
-                    </button>
+                      <span class="block truncate">{p.prompt}</span>
+                    </Choice>
                     <Button
                       size="sm"
                       variant="ghost"

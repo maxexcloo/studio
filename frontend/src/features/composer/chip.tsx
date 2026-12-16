@@ -2,6 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { Check, ChevronDown } from "lucide";
 import { createContext, Show, useContext } from "solid-js";
 
+import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Popup } from "../../ui/popup";
 
@@ -34,24 +35,19 @@ export function Chip(props: ChipProps) {
       class={props.wide ? "w-224" : "w-100"}
       footer={props.footer}
       trigger={(p) => (
-        <button
+        <Button
           {...p}
-          type="button"
-          aria-label={named() ? undefined : props.label}
-          title={named() ? undefined : props.label}
-          class={[
-            "button shrink-0 gap-1.5 [&_svg]:size-4",
-            `button--${props.size ?? "sm"}`,
-            props.active ? "button--primary" : "button--secondary",
-            { "button--icon-only": !named() },
-          ]}
+          size={props.size ?? "sm"}
+          variant={props.active ? "accent" : "secondary"}
+          label={named() ? undefined : props.label}
+          class="shrink-0 gap-1.5 [&_svg]:size-4"
         >
           {props.icon}
           <Show when={named()}>
             <span class="max-w-72 truncate">{props.text}</span>
             <Icon of={ChevronDown} class="shrink-0 opacity-60" />
           </Show>
-        </button>
+        </Button>
       )}
     >
       {props.children}

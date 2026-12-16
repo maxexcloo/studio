@@ -15,7 +15,7 @@ import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { LoraRating } from "../library/lora-rating";
-import { Chip } from "./chip";
+import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
 import { LoraStack, MAX } from "./lora-stack";
 import { useCurrent } from "./submit";
@@ -183,18 +183,13 @@ function Picker(props: { all: LibraryLora[]; usable: (name: string) => boolean }
           >
             {(l) => (
               <li class="flex items-center gap-1">
-                <button
-                  type="button"
+                <Choice
                   disabled={!props.usable(l.name)}
                   onClick={() => add(l)}
-                  data-option
-                  class="flex min-h-9 min-w-0 flex-1 items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-default disabled:opacity-40 data-highlighted:bg-default pointer-coarse:min-h-11"
+                  hint={l.kept !== null && `Kept ${l.kept}%`}
                 >
-                  <span class="min-w-0 flex-1 truncate">{l.name}</span>
-                  <Show when={l.kept !== null}>
-                    <span class="shrink-0 text-xs text-muted tabular-nums">Kept {l.kept}%</span>
-                  </Show>
-                </button>
+                  <span class="block truncate">{l.name}</span>
+                </Choice>
                 <LoraRating name={l.name} />
               </li>
             )}
