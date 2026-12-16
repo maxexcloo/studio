@@ -1,28 +1,14 @@
 /*
- * Presets: each restyles the same tokens in light and dark. Studio is also the root's, so a preset
- * Studio doesn't know paints as Studio. Its brand fills primary buttons, Generate, stars and progress.
+ * Presets: each gives its page, ink, muted text, status, brand and media colours in light and dark;
+ * the surfaces between page and ink are mixed from them below, so every theme steps the same way in
+ * its own hue. Studio is also the root's, so a preset Studio doesn't know paints as Studio. Its brand
+ * fills primary buttons, Generate, stars and progress.
  */
 :root,
 [data-preset="studio"] {
-  --background: #ffffff;
+  --page: #ffffff;
   --foreground: #0b0c0f;
-  --surface: #eeeff2;
-  --surface-secondary: #e4e6ea;
-  --surface-tertiary: #d0d3d9;
-  --overlay: #ffffff;
-  --default: #dddfe4;
-  --default-foreground: #0b0c0f;
-  --fill: #eeeff2;
-  --fill-hover: #e4e6ea;
-  --segment: #ffffff;
-  --field-background: #eeeff2;
-  --border: #cfd2d8;
-  --separator: #e1e3e7;
   --muted: #474b55;
-  --accent: #0b0c0f;
-  --accent-foreground: #ffffff;
-  --accent-soft-foreground: #0b0c0f;
-  --focus: #0b0c0f;
   --danger: #c8262c;
   --success: #14804a;
   --warning: #8f5a00;
@@ -30,29 +16,12 @@
   --brand-foreground: #0b0c0f;
   --chrome: #111214;
   --media: #000000;
-  --accent-soft: color-mix(in oklab, var(--foreground) 6%, transparent);
 }
 [data-theme="dark"],
 [data-preset="studio"][data-theme="dark"] {
-  --background: #000000;
+  --page: #000000;
   --foreground: #ffffff;
-  --surface: #17181c;
-  --surface-secondary: #202227;
-  --surface-tertiary: #373a42;
-  --overlay: #1b1c21;
-  --default: #2c2e35;
-  --default-foreground: #ffffff;
-  --fill: #17181c;
-  --fill-hover: #202227;
-  --segment: #41444d;
-  --field-background: #17181c;
-  --border: #33363d;
-  --separator: #23252a;
   --muted: #b9bdc7;
-  --accent: #ffffff;
-  --accent-foreground: #000000;
-  --accent-soft-foreground: #ffffff;
-  --focus: #ffffff;
   --danger: #ff6b6f;
   --success: #45dd92;
   --warning: #ffc94d;
@@ -60,28 +29,11 @@
   --brand-foreground: #0b0c0f;
   --chrome: #111214;
   --media: #000000;
-  --accent-soft: color-mix(in oklab, var(--foreground) 10%, transparent);
 }
 [data-preset="darkroom"] {
-  --background: #ebe1d1;
+  --page: #ebe1d1;
   --foreground: #1e140a;
-  --surface: #dfd2bd;
-  --surface-secondary: #d6c7b0;
-  --surface-tertiary: #c2ae90;
-  --overlay: #f4ede2;
-  --default: #cdbb9f;
-  --default-foreground: #1e140a;
-  --fill: #dfd2bd;
-  --fill-hover: #d6c7b0;
-  --segment: #f6f0e6;
-  --field-background: #f4ede2;
-  --border: #c4b297;
-  --separator: #d6c7b0;
   --muted: #55432f;
-  --accent: #1e140a;
-  --accent-foreground: #f4ede2;
-  --accent-soft-foreground: #1e140a;
-  --focus: #1e140a;
   --danger: #a3261a;
   --success: #3c6e22;
   --warning: #7a4a00;
@@ -89,28 +41,11 @@
   --brand-foreground: #1a0f02;
   --chrome: #1a120a;
   --media: #0e0905;
-  --accent-soft: color-mix(in oklab, var(--foreground) 6%, transparent);
 }
 [data-preset="darkroom"][data-theme="dark"] {
-  --background: #120c07;
+  --page: #120c07;
   --foreground: #f6e9d6;
-  --surface: #22180f;
-  --surface-secondary: #2b1f14;
-  --surface-tertiary: #463423;
-  --overlay: #281c12;
-  --default: #3a2a1b;
-  --default-foreground: #f6e9d6;
-  --fill: #22180f;
-  --fill-hover: #2b1f14;
-  --segment: #54402c;
-  --field-background: #22180f;
-  --border: #3d2d1e;
-  --separator: #2b1f14;
   --muted: #c9b293;
-  --accent: #f6e9d6;
-  --accent-foreground: #120c07;
-  --accent-soft-foreground: #f6e9d6;
-  --focus: #f6e9d6;
   --danger: #ff7a5c;
   --success: #9ad27a;
   --warning: #ffcc66;
@@ -118,28 +53,11 @@
   --brand-foreground: #1a0f02;
   --chrome: #1a120a;
   --media: #080503;
-  --accent-soft: color-mix(in oklab, var(--foreground) 10%, transparent);
 }
 [data-preset="deepsea"] {
-  --background: #f2f7fd;
+  --page: #f2f7fd;
   --foreground: #04142b;
-  --surface: #dce9f8;
-  --surface-secondary: #cfe0f4;
-  --surface-tertiary: #b3cbe8;
-  --overlay: #ffffff;
-  --default: #c3d7ef;
-  --default-foreground: #04142b;
-  --fill: #dce9f8;
-  --fill-hover: #cfe0f4;
-  --segment: #ffffff;
-  --field-background: #ffffff;
-  --border: #b7cce6;
-  --separator: #d3e2f3;
   --muted: #2f4868;
-  --accent: #04142b;
-  --accent-foreground: #ffffff;
-  --accent-soft-foreground: #04142b;
-  --focus: #04142b;
   --danger: #c41f3d;
   --success: #0a7a5a;
   --warning: #865800;
@@ -147,28 +65,11 @@
   --brand-foreground: #02121c;
   --chrome: #06142a;
   --media: #030a16;
-  --accent-soft: color-mix(in oklab, var(--foreground) 6%, transparent);
 }
 [data-preset="deepsea"][data-theme="dark"] {
-  --background: #06101f;
+  --page: #06101f;
   --foreground: #eef6ff;
-  --surface: #0e1f38;
-  --surface-secondary: #132849;
-  --surface-tertiary: #22406b;
-  --overlay: #102341;
-  --default: #1a3459;
-  --default-foreground: #eef6ff;
-  --fill: #0e1f38;
-  --fill-hover: #132849;
-  --segment: #29497a;
-  --field-background: #0e1f38;
-  --border: #1e3a62;
-  --separator: #13284a;
   --muted: #a9c1e0;
-  --accent: #eef6ff;
-  --accent-foreground: #06101f;
-  --accent-soft-foreground: #eef6ff;
-  --focus: #eef6ff;
   --danger: #ff6b85;
   --success: #3ce0a8;
   --warning: #ffd166;
@@ -176,28 +77,11 @@
   --brand-foreground: #02121c;
   --chrome: #06142a;
   --media: #020812;
-  --accent-soft: color-mix(in oklab, var(--foreground) 10%, transparent);
 }
 [data-preset="bloom"] {
-  --background: #f7f0ff;
+  --page: #f7f0ff;
   --foreground: #1f0b38;
-  --surface: #ecdfff;
-  --surface-secondary: #e3d1ff;
-  --surface-tertiary: #cdaff6;
-  --overlay: #ffffff;
-  --default: #dac2fb;
-  --default-foreground: #1f0b38;
-  --fill: #ecdfff;
-  --fill-hover: #e3d1ff;
-  --segment: #ffffff;
-  --field-background: #ffffff;
-  --border: #d3bcf3;
-  --separator: #e6d7fb;
   --muted: #55397a;
-  --accent: #1f0b38;
-  --accent-foreground: #ffffff;
-  --accent-soft-foreground: #1f0b38;
-  --focus: #1f0b38;
   --danger: #c2185b;
   --success: #147a5c;
   --warning: #865800;
@@ -205,28 +89,11 @@
   --brand-foreground: #ffffff;
   --chrome: #170826;
   --media: #0c0416;
-  --accent-soft: color-mix(in oklab, var(--foreground) 6%, transparent);
 }
 [data-preset="bloom"][data-theme="dark"] {
-  --background: #13081f;
+  --page: #13081f;
   --foreground: #fbf2ff;
-  --surface: #231236;
-  --surface-secondary: #2c1844;
-  --surface-tertiary: #472a6a;
-  --overlay: #28153d;
-  --default: #3a2058;
-  --default-foreground: #fbf2ff;
-  --fill: #231236;
-  --fill-hover: #2c1844;
-  --segment: #56347c;
-  --field-background: #231236;
-  --border: #41265f;
-  --separator: #2c1844;
   --muted: #cfb4ea;
-  --accent: #fbf2ff;
-  --accent-foreground: #13081f;
-  --accent-soft-foreground: #fbf2ff;
-  --focus: #fbf2ff;
   --danger: #ff6b6b;
   --success: #4fe0b0;
   --warning: #ffd166;
@@ -234,56 +101,46 @@
   --brand-foreground: #1f0413;
   --chrome: #170826;
   --media: #08030f;
-  --accent-soft: color-mix(in oklab, var(--foreground) 10%, transparent);
 }
 
 /*
- * True Black: when dark, a pure black page for OLED screens, with surfaces stepped just above it in the
- * theme's own hue; borders, controls, text and accent keep the theme's.
+ * The surface ladder, mixed from each scheme's page and ink: controls and cards one step above the
+ * page, default fills two, the selected segment three in dark (the overlay in light). Declared wherever
+ * a scheme is, so a dark island such as the viewer mixes from its own colours.
  */
-[data-preset="studio"][data-theme="dark"][data-black] {
-  --background: #000000;
-  --surface: #0e0f12;
-  --fill: #0e0f12;
-  --field-background: #0e0f12;
-  --surface-secondary: #14161a;
-  --fill-hover: #14161a;
-  --overlay: #131418;
-  --chrome: #08090a;
-  --media: #000000;
+:root,
+[data-theme] {
+  --background: var(--page);
+  --dim: 0%;
+  --ink: color-mix(in srgb, var(--foreground), #000000 var(--dim));
+  --ground: color-mix(in srgb, var(--page), #000000 var(--dim));
+  --step: 6%;
+  --surface: color-mix(in srgb, var(--ink) var(--step), var(--ground));
+  --fill: var(--surface);
+  --field-background: var(--surface);
+  --default: color-mix(in srgb, var(--ink) calc(var(--step) * 2), var(--ground));
+  --separator: color-mix(in srgb, var(--ink) calc(var(--step) * 1.6), var(--ground));
+  --border: color-mix(in srgb, var(--ink) calc(var(--step) * 2.5), var(--ground));
+  --overlay: color-mix(in srgb, #ffffff 60%, var(--ground));
+  --segment: var(--overlay);
+  --default-foreground: var(--foreground);
+  --accent: var(--foreground);
+  --accent-foreground: var(--background);
+  --accent-soft: color-mix(in oklab, var(--foreground) 6%, transparent);
+  --accent-soft-foreground: var(--foreground);
+  --focus: var(--foreground);
 }
-[data-preset="darkroom"][data-theme="dark"][data-black] {
-  --background: #000000;
-  --surface: #150e07;
-  --fill: #150e07;
-  --field-background: #150e07;
-  --surface-secondary: #1d140c;
-  --fill-hover: #1d140c;
-  --overlay: #1b120a;
-  --chrome: #0d0804;
-  --media: #000000;
+[data-theme="dark"] {
+  --step: 9%;
+  --overlay: color-mix(in srgb, var(--ink) calc(var(--step) * 1.2), var(--ground));
+  --segment: color-mix(in srgb, var(--ink) calc(var(--step) * 3), var(--ground));
+  --accent-soft: color-mix(in oklab, var(--foreground) 10%, transparent);
 }
-[data-preset="deepsea"][data-theme="dark"][data-black] {
+/* True Black: when dark, a pure black page for OLED screens under the theme's own surfaces, dimmed. */
+[data-theme="dark"][data-black] {
   --background: #000000;
-  --surface: #050f20;
-  --fill: #050f20;
-  --field-background: #050f20;
-  --surface-secondary: #08162b;
-  --fill-hover: #08162b;
-  --overlay: #071328;
-  --chrome: #020918;
   --media: #000000;
-}
-[data-preset="bloom"][data-theme="dark"][data-black] {
-  --background: #000000;
-  --surface: #140821;
-  --fill: #140821;
-  --field-background: #140821;
-  --surface-secondary: #1c0d2d;
-  --fill-hover: #1c0d2d;
-  --overlay: #190b29;
-  --chrome: #0e0419;
-  --media: #000000;
+  --dim: 40%;
 }
 
 /* Accent replaces the preset's brand colour; ink reads on each. */
