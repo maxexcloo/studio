@@ -16,8 +16,8 @@ const day = (d: number, n: number): Cell[] =>
 
 test("compact days share a row and keep their headings", () => {
   const cells = [...day(0, 1), ...day(1, 2), ...day(2, 1)];
-  const plain = layout(cells, 1000, 200, 40);
-  const compact = layout(cells, 1000, 200, 40, new Map(), true);
+  const plain = layout(cells, 1000, 5, 40);
+  const compact = layout(cells, 1000, 5, 40, new Map(), true);
   const headings = compact.rows.flatMap((r) => r.headings);
   expect(headings).toHaveLength(3);
   expect(new Set(headings.map((h) => h.top)).size).toBe(1);
@@ -44,9 +44,9 @@ test("a layout carried on from the last matches one made whole", () => {
       const lines = new Map(
         cells.slice(0, -13).map((c, i) => [c.item.id, i % 3 ? "Seed 1" : "Model Kromoss"]),
       );
-      const next = layout(cells, 1000, 200, heading, lines, compact, prev, wraps);
+      const next = layout(cells, 1000, 5, heading, lines, compact, prev, wraps);
       expect(whole(next)).toEqual(
-        whole(layout(cells, 1000, 200, heading, lines, compact, undefined, wraps)),
+        whole(layout(cells, 1000, 5, heading, lines, compact, undefined, wraps)),
       );
       if (prev && prev.rows.length > 2) expect(next.rows[0]).toBe(prev.rows[0]);
       prev = next;
@@ -56,8 +56,8 @@ test("a layout carried on from the last matches one made whole", () => {
       type: "media" as const,
       item: i === 70 ? { ...item, width: 9 } : item,
     }));
-    expect(whole(layout(cells, 1000, 200, heading, new Map(), compact, prev))).toEqual(
-      whole(layout(cells, 1000, 200, heading, new Map(), compact)),
+    expect(whole(layout(cells, 1000, 5, heading, new Map(), compact, prev))).toEqual(
+      whole(layout(cells, 1000, 5, heading, new Map(), compact)),
     );
   }
 });
@@ -67,15 +67,15 @@ test("a change above the view moves the tiles after it only as one", () => {
   const cells = day(0, 40).map((c, i) => ({ ...c, item: { ...c.item, height: 2 + (i % 5) } }));
   const shift = (a: ReturnType<typeof layout>, b: ReturnType<typeof layout>, ids: number[]) =>
     new Set(ids.map((id) => b.tops.get(id)! - a.tops.get(id)!));
-  const before = layout(cells.slice(1), 1000, 200, 40);
+  const before = layout(cells.slice(1), 1000, 5, 40);
   const later = cells.slice(1).map((c) => c.item.id);
   // An arrival at the top, then the first tile removed.
-  const arrived = layout(cells, 1000, 200, 40, new Map(), false, before, undefined, 2000);
+  const arrived = layout(cells, 1000, 5, 40, new Map(), false, before, undefined, 2000);
   expect(shift(before, arrived, later).size).toBe(1);
-  const removed = layout(cells.slice(2), 1000, 200, 40, new Map(), false, arrived, undefined, 2000);
+  const removed = layout(cells.slice(2), 1000, 5, 40, new Map(), false, arrived, undefined, 2000);
   expect(shift(before, removed, later.slice(1)).size).toBe(1);
   // At the top of the view, the tiles lay out afresh.
-  expect(layout(cells, 1000, 200, 40, new Map(), false, before).tops).toEqual(
-    layout(cells, 1000, 200, 40).tops,
+  expect(layout(cells, 1000, 5, 40, new Map(), false, before).tops).toEqual(
+    layout(cells, 1000, 5, 40).tops,
   );
 });
