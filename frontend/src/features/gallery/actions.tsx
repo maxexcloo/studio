@@ -4,11 +4,11 @@ import {
   Flag,
   Maximize2,
   MessageSquare,
+  Pencil,
   PenLine,
   RefreshCw,
   Share,
   Trash2,
-  WandSparkles,
 } from "lucide";
 // Item actions in one order with one label everywhere: tile context menus, the viewer and the
 // selection bar all build their menus here, A–Z within each group. Unavailable actions show
@@ -70,7 +70,7 @@ export function useItemActions(options: Options = {}) {
         id: "edit",
         group: "create",
         label: "Edit",
-        icon: icon(WandSparkles),
+        icon: icon(Pencil),
         items: menus.edit(m),
         onOpen: () => want("edit", m),
       },

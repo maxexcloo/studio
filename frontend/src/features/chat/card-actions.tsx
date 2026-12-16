@@ -1,13 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import {
-  Clapperboard,
-  Ellipsis,
-  GitBranch,
-  Maximize2,
-  RefreshCw,
-  Sparkles,
-  WandSparkles,
-} from "lucide";
+import { Clapperboard, Ellipsis, GitBranch, Maximize2, RefreshCw, Sparkles, Pencil } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -104,7 +96,7 @@ function Row(props: { m: StoreMedia; actions: Actions }) {
       />
       <ActMenu
         label="Edit"
-        icon={<Icon of={WandSparkles} />}
+        icon={<Icon of={Pencil} />}
         items={menus().edit(props.m)}
         want={want("edit")}
       />
