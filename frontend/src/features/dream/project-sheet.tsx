@@ -79,7 +79,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
   const limits = () =>
     limitBadges(p().constraints, (id) => models.data?.find((m) => m.id === id)?.name ?? id);
   const waiting = () => (proposals.data ?? []).filter((x) => x.projectId === p().id).length;
-  const items = () => results.data.flatMap(mediaOf).slice(0, 60);
+  const items = () => results.data.flatMap(mediaOf);
   return (
     <div class="space-y-5">
       <div class="flex items-center gap-2">
@@ -160,6 +160,17 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
             )}
           </For>
         </div>
+        <Show when={results.hasNextPage}>
+          <div class="flex justify-center">
+            <Button
+              variant="secondary"
+              disabled={results.isFetchingNextPage}
+              onClick={() => void results.fetchNextPage()}
+            >
+              Load More
+            </Button>
+          </div>
+        </Show>
       </section>
       <ProjectChanges project={p()} />
     </div>
