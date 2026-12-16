@@ -1,6 +1,7 @@
+import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { useQueries } from "@tanstack/solid-query";
-import { Film } from "lucide";
+import { Film, Images } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl, warmedPlaceholderOf } from "../../api/media";
@@ -10,6 +11,7 @@ import { duration } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { usePreviews, useQueueJobs } from "../../queries/jobs";
 import { cachedMedia, useItem } from "../../queries/media";
+import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -273,18 +275,25 @@ function Pending(props: { job: StoreJob; index: number }) {
 /** Show in Gallery for what a turn's runs made, narrowing the gallery to just those. */
 export function TurnResults(props: { jobs: number[] }) {
   const jobs = useJobs(() => props.jobs);
+  const navigate = useNavigate();
   const made = () => jobs().flatMap((j) => (j?.status === "done" ? (j.results ?? []) : []));
   const page = () => (made().every((r) => r.kind === "video") ? "videos" : "images");
   return (
     <Show when={made().length}>
-      <a
-        href={`/${page()}?ids=${made()
-          .map((r) => r.id)
-          .join(",")}`}
-        class="text-sm text-muted underline hover:text-foreground"
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() =>
+          navigate(
+            `/${page()}?ids=${made()
+              .map((r) => r.id)
+              .join(",")}`,
+          )
+        }
       >
+        <Icon of={Images} />
         Show in Gallery ({made().length})
-      </a>
+      </Button>
     </Show>
   );
 }
