@@ -16,6 +16,7 @@ import { useGenerationModels } from "./generation";
 import { Markdown } from "./markdown";
 import { useChatModel } from "./model";
 import { TurnResults } from "./results";
+import { ThreadJobsProvider } from "./thread-jobs";
 import { toolOutcome } from "./tools";
 
 /** A conversation's messages, the reply being written, any failure, and the line where the model's memory starts. */
@@ -68,110 +69,117 @@ export function Messages(props: { id: string }) {
     while (at > 0 && list[at - 1]!.role !== "user") at--;
     return list[at]?.versions;
   };
+  const threadJobs = createMemo(() =>
+    messages().flatMap((m) => (m.role === "tool" ? toolOutcome(m.content).jobs : [])),
+  );
   const lastOfTurn = (m: ChatMessage) => messages().findLast((x) => x.turn === m.turn)?.id === m.id;
   return (
-    <div
-      role="log"
-      aria-label="Messages"
-      aria-busy={running() ? "true" : undefined}
-      class="space-y-4"
-    >
-      <For each={messages()}>
-        {(m) => (
-          <>
-            <Show when={m.id === contextStart()}>
-              <div
-                role="separator"
-                class="flex items-center gap-3 text-xs text-muted before:h-px before:flex-1 before:bg-separator after:h-px after:flex-1 after:bg-separator"
-              >
-                Earlier messages are outside this model's context
+    <ThreadJobsProvider ids={threadJobs()}>
+      <div
+        role="log"
+        aria-label="Messages"
+        aria-busy={running() ? "true" : undefined}
+        class="space-y-4"
+      >
+        <For each={messages()}>
+          {(m) => (
+            <>
+              <Show when={m.id === contextStart()}>
+                <div
+                  role="separator"
+                  class="flex items-center gap-3 text-xs text-muted before:h-px before:flex-1 before:bg-separator after:h-px after:flex-1 after:bg-separator"
+                >
+                  Earlier messages are outside this model's context
+                </div>
+              </Show>
+              <div data-message={m.id}>
+                <Switch>
+                  <Match when={m.role === "user"}>
+                    <Mine
+                      id={props.id}
+                      message={m}
+                      model={model()}
+                      last={m.id === lastAsk()}
+                      routing={routing}
+                      busy={running()}
+                    />
+                  </Match>
+                  <Match when={m.role === "assistant"}>
+                    <Reply
+                      id={props.id}
+                      message={m}
+                      results={results()}
+                      text={replyText(m.turn)}
+                      model={model()}
+                      routing={routing}
+                      ends={lastOfTurn(m) && !(running() && m.turn === lastTurn())}
+                      last={m.turn === lastTurn()}
+                      recent={m.id > lastAsk()}
+                      busy={running()}
+                      versions={replyVersions(m)}
+                    />
+                  </Match>
+                </Switch>
+                <Show
+                  when={
+                    m.role === "assistant" && lastOfTurn(m) && !(running() && m.turn === lastTurn())
+                  }
+                >
+                  <TurnResults jobs={turnJobs(m.turn)} />
+                </Show>
               </div>
-            </Show>
-            <div data-message={m.id}>
-              <Switch>
-                <Match when={m.role === "user"}>
-                  <Mine
-                    id={props.id}
-                    message={m}
-                    model={model()}
-                    last={m.id === lastAsk()}
-                    routing={routing}
-                    busy={running()}
-                  />
-                </Match>
-                <Match when={m.role === "assistant"}>
-                  <Reply
-                    id={props.id}
-                    message={m}
-                    results={results()}
-                    text={replyText(m.turn)}
-                    model={model()}
-                    routing={routing}
-                    ends={lastOfTurn(m) && !(running() && m.turn === lastTurn())}
-                    last={m.turn === lastTurn()}
-                    recent={m.id > lastAsk()}
-                    busy={running()}
-                    versions={replyVersions(m)}
-                  />
-                </Match>
-              </Switch>
-              <Show
-                when={
-                  m.role === "assistant" && lastOfTurn(m) && !(running() && m.turn === lastTurn())
-                }
-              >
-                <TurnResults jobs={turnJobs(m.turn)} />
+            </>
+          )}
+        </For>
+        <Show when={draft()}>
+          {(r) => (
+            <div class="space-y-2">
+              <Show when={r().thinking}>
+                <Thinking text={r().thinking} secs={thoughtSecs(props.id)} />
+              </Show>
+              <Show when={r().text}>
+                <Markdown text={r().text} />
               </Show>
             </div>
-          </>
-        )}
-      </For>
-      <Show when={draft()}>
-        {(r) => (
-          <div class="space-y-2">
-            <Show when={r().thinking}>
-              <Thinking text={r().thinking} secs={thoughtSecs(props.id)} />
-            </Show>
-            <Show when={r().text}>
-              <Markdown text={r().text} />
-            </Show>
+          )}
+        </Show>
+        <Show when={running() && !draft()}>
+          <p class="animate-pulse text-sm text-muted">Replying…</p>
+        </Show>
+        <For each={queued()}>
+          {(m) => (
+            <div data-message={m.id}>
+              <Queued id={props.id} message={m} />
+            </div>
+          )}
+        </For>
+        <Show when={chat.data.conversation.status === "failed" && chat.data.conversation.error}>
+          <div role="alert" class="flex items-center gap-2 text-sm">
+            <span class="min-w-0 flex-1 text-danger">{chat.data.conversation.error}</span>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                regenerate.mutate({ id: props.id, model: model(), routing: routing() })
+              }
+            >
+              Retry
+            </Button>
           </div>
-        )}
-      </Show>
-      <Show when={running() && !draft()}>
-        <p class="animate-pulse text-sm text-muted">Replying…</p>
-      </Show>
-      <For each={queued()}>
-        {(m) => (
-          <div data-message={m.id}>
-            <Queued id={props.id} message={m} />
-          </div>
-        )}
-      </For>
-      <Show when={chat.data.conversation.status === "failed" && chat.data.conversation.error}>
-        <div role="alert" class="flex items-center gap-2 text-sm">
-          <span class="min-w-0 flex-1 text-danger">{chat.data.conversation.error}</span>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => regenerate.mutate({ id: props.id, model: model(), routing: routing() })}
-          >
-            Retry
-          </Button>
-        </div>
-      </Show>
-      <Confirm
-        open={!!deletingMessage()}
-        onOpenChange={(open) => !open && setDeletingMessage(undefined)}
-        title="Delete Message"
-        action="Delete"
-        danger
-        onConfirm={() => remove.mutate({ id: props.id, messageId: deletingMessage()!.id })}
-      >
-        {deletingMessage()?.role === "user"
-          ? "The message and its reply are deleted."
-          : "The reply is deleted."}
-      </Confirm>
-    </div>
+        </Show>
+        <Confirm
+          open={!!deletingMessage()}
+          onOpenChange={(open) => !open && setDeletingMessage(undefined)}
+          title="Delete Message"
+          action="Delete"
+          danger
+          onConfirm={() => remove.mutate({ id: props.id, messageId: deletingMessage()!.id })}
+        >
+          {deletingMessage()?.role === "user"
+            ? "The message and its reply are deleted."
+            : "The reply is deleted."}
+        </Confirm>
+      </div>
+    </ThreadJobsProvider>
   );
 }
