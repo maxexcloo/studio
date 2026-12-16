@@ -43,20 +43,18 @@ export function useAccountPreferences(
   const key = (name: string) => ["admin", "account", id(), name];
   const work = useQuery(() => ({
     queryKey: key("work"),
-    queryFn: ({ signal }) =>
-      api.request("GET /api/admin/accounts/{id}/work", { params: params(), signal }),
+    queryFn: () => api.request("GET /api/admin/accounts/{id}/work", { params: params() }),
   }));
   const taste = useQuery(() => ({
     enabled: plugins.taste,
     queryKey: key("taste"),
-    queryFn: ({ signal }) =>
-      api.request("GET /api/plugins/taste/accounts/{id}/profile", { params: params(), signal }),
+    queryFn: () =>
+      api.request("GET /api/plugins/taste/accounts/{id}/profile", { params: params() }),
   }));
   const dream = useQuery(() => ({
     enabled: plugins.dream,
     queryKey: key("dream"),
-    queryFn: ({ signal }) =>
-      api.request("GET /api/plugins/dream/accounts/{id}/state", { params: params(), signal }),
+    queryFn: () => api.request("GET /api/plugins/dream/accounts/{id}/state", { params: params() }),
   }));
   const saveWork = useMutation(() => ({
     mutationFn: (body: StoreWorkOverridesInput) =>

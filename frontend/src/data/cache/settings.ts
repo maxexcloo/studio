@@ -20,56 +20,55 @@ export const settingsQueries = {
   /** Studio's settings, each from studio.yaml, the app or its default. */
   configuration: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/admin/settings", { signal }),
+      queryFn: () => api.request("GET /api/admin/settings"),
       queryKey: settingsKeys.configuration,
     }),
   /** Gallery captions and similarity vectors: how many are missing or outdated. */
   descriptions: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/admin/gallery/descriptions", { signal }),
+      queryFn: () => api.request("GET /api/admin/gallery/descriptions"),
       queryKey: settingsKeys.descriptions,
     }),
   diagnostics: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/diagnostics", { signal }),
+      queryFn: () => api.request("GET /api/diagnostics"),
       queryKey: settingsKeys.diagnostics,
     }),
   /** Failed and cancelled work by account. */
   failed: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/admin/failed", { signal }),
+      queryFn: () => api.request("GET /api/admin/failed"),
       queryKey: settingsKeys.failed,
     }),
   /** Every account's unfinished work, then its failed and cancelled work still in the queue. */
   jobs: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/admin/jobs", { signal }),
+      queryFn: () => api.request("GET /api/admin/jobs"),
       queryKey: settingsKeys.jobs,
     }),
   /** Schema versions and the unfinished work across every account. */
   maintenance: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/maintenance", { signal }),
+      queryFn: () => api.request("GET /api/maintenance"),
       queryKey: settingsKeys.maintenance,
     }),
   /** Every account's gallery size and its last 30 days. */
   owners: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/gallery/owners", { signal }),
+      queryFn: () => api.request("GET /api/gallery/owners"),
       queryKey: settingsKeys.owners,
     }),
   sessions: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/sessions", { signal }),
+      queryFn: () => api.request("GET /api/sessions"),
       queryKey: settingsKeys.sessions,
     }),
   /** One account's runs, or everyone's without one, by day and model over the last `days` days. */
   usage: (owner: number | undefined, days: number) =>
     queryOptions({
-      queryFn: ({ signal }) =>
+      queryFn: () =>
         api.request("GET /api/usage-statistics", {
           query: { days: String(days), owner: owner === undefined ? undefined : String(owner) },
-          signal,
         }),
       queryKey: [...settingsKeys.usage, owner, days],
     }),

@@ -10,7 +10,7 @@ export const mcpQueries = {
   /** The account's MCP tokens by label; a token's secret shows only once, as it is issued. */
   tokens: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/mcp/tokens", { signal }),
+      queryFn: () => api.request("GET /api/plugins/mcp/tokens"),
       queryKey: mcpKeys.tokens,
     }),
 };

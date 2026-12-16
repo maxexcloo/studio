@@ -41,12 +41,11 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
     return {
       queryKey: k,
       enabled: !!w && on(),
-      queryFn: async ({ queryKey, signal }: { queryKey: unknown[]; signal: AbortSignal }) => {
+      queryFn: async ({ queryKey }: { queryKey: unknown[] }) => {
         const [, , , id, mode] = queryKey as [string, string, string, number, string];
         const answer = await api.request("GET /api/plugins/chat/next-steps/{id}", {
           params: { id: String(id) },
           query: { mode: mode || undefined },
-          signal,
         });
         // Their event can arrive before the answer that they are being written.
         const filled = queryClient.getQueryData<NextSteps>(queryKey);

@@ -7,7 +7,11 @@ import { applyEvent } from "./cache/events.ts";
 import { openStream, pageLifecycle } from "./events/stream.ts";
 import { createRegistry, type Registry } from "./plugins/registry.ts";
 
-/** Events keep cached data current, so queries never refetch on a timer, focus or reconnect. */
+/**
+ * Events keep cached data current, so queries never refetch on a timer, focus or reconnect. Query
+ * functions take no `signal`: with one, a fetch is aborted when its last observer unmounts, and a
+ * view still reading that query's data gets the cancellation as an error.
+ */
 export function createQueryClient(onMutationError: (error: Error) => void) {
   return new QueryClient({
     // Every failed change reaches the app's one failure notice, except a form's own, which it

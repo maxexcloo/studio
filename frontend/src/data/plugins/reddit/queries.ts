@@ -26,10 +26,9 @@ export const redditQueries = {
     infiniteQueryOptions({
       getNextPageParam: (last: { next: string }) => last.next || undefined,
       initialPageParam: "",
-      queryFn: ({ pageParam, signal }) =>
+      queryFn: ({ pageParam }) =>
         api.request("GET /api/plugins/reddit/listing", {
           query: { path, ...(pageParam && { after: pageParam }) },
-          signal,
         }),
       queryKey: redditKeys.listing(path),
       staleTime: 5 * 60_000,
@@ -37,37 +36,35 @@ export const redditQueries = {
   /** The account's saved subreddits and users. */
   bookmarks: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/reddit/bookmarks", { signal }),
+      queryFn: () => api.request("GET /api/plugins/reddit/bookmarks"),
       queryKey: redditKeys.bookmarks,
     }),
   feeds: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/reddit/feeds", { signal }),
+      queryFn: () => api.request("GET /api/plugins/reddit/feeds"),
       queryKey: redditKeys.feeds,
     }),
   /** The Redlib Open on Reddit opens; empty opens reddit.com. */
   site: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/reddit/site", { signal }),
+      queryFn: () => api.request("GET /api/plugins/reddit/site"),
       queryKey: redditKeys.site,
       staleTime: Infinity,
     }),
   /** The generation metadata (Automatic1111 or ComfyUI) a post's image carries, if any. */
   metadata: (path: string) =>
     queryOptions({
-      queryFn: ({ signal }) =>
-        api.request("GET /api/plugins/reddit/metadata", { query: { path }, signal }),
+      queryFn: () => api.request("GET /api/plugins/reddit/metadata", { query: { path } }),
       queryKey: redditKeys.metadata(path),
       staleTime: Infinity,
     }),
   /** One post, as a pasted link names it, with its comments, newest first. */
   post: (id: string, subreddit?: string) =>
     queryOptions({
-      queryFn: ({ signal }) =>
+      queryFn: () =>
         api.request("GET /api/plugins/reddit/posts/{id}", {
           params: { id },
           query: subreddit ? { subreddit } : {},
-          signal,
         }),
       queryKey: redditKeys.post(id),
       staleTime: 5 * 60_000,

@@ -53,28 +53,27 @@ export const libraryQueries = {
   /** Records of `kind` that share a name, by that name; models and profiles only. */
   duplicates: (kind: string) =>
     queryOptions({
-      queryFn: ({ signal }) =>
-        api.request("GET /api/plugins/library/duplicates/{kind}", { params: { kind }, signal }),
+      queryFn: () =>
+        api.request("GET /api/plugins/library/duplicates/{kind}", { params: { kind } }),
       queryKey: libraryKeys.duplicates(kind),
     }),
   /** The model and LoRA files beside Radiance and the downloads in flight; administrators only. */
   files: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/library/files", { signal }),
+      queryFn: () => api.request("GET /api/plugins/library/files"),
       queryKey: libraryKeys.files,
     }),
   /** Radiance's fleet file entries with their states; administrators with studio-agent only. */
   fleet: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/library/fleet", { signal }),
+      queryFn: () => api.request("GET /api/plugins/library/fleet"),
       queryKey: libraryKeys.fleet,
     }),
   item: (kind: string, id: string) =>
     queryOptions({
-      queryFn: ({ signal }) =>
+      queryFn: () =>
         api.request("GET /api/plugins/library/items/{kind}/{id...}", {
           params: { id, kind },
-          signal,
         }),
       queryKey: libraryKeys.item(kind, id),
     }),
@@ -82,21 +81,19 @@ export const libraryQueries = {
     infiniteQueryOptions({
       getNextPageParam: (page: LibraryPage) => page.nextCursor || undefined,
       initialPageParam: undefined as string | undefined,
-      queryFn: ({ pageParam, signal }) =>
+      queryFn: ({ pageParam }) =>
         api.request("GET /api/plugins/library/items/{kind}", {
           params: { kind },
           query: { after: pageParam },
-          signal,
         }),
       queryKey: libraryKeys.items(kind),
     }),
   /** Whether Radiance offers a LoRA for a model, and whether Studio manages it. */
   loraInfo: (name: string, model: string | null) =>
     queryOptions({
-      queryFn: ({ signal }) =>
+      queryFn: () =>
         api.request("GET /api/plugins/library/loras/info", {
           query: { id: name, model: model ?? "" },
-          signal,
         }),
       queryKey: libraryKeys.loraInfo(name, model),
     }),
@@ -104,37 +101,34 @@ export const libraryQueries = {
   /** How many of the account's results ran with each LoRA, and the newest of them. */
   loraUsage: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/library/loras/usage", { signal }),
+      queryFn: () => api.request("GET /api/plugins/library/loras/usage"),
       queryKey: libraryKeys.loraUsage,
     }),
   /** The LoRAs Radiance offers for a model. */
   loras: (model: string) =>
     queryOptions({
-      queryFn: ({ signal }) =>
-        api.request("GET /api/plugins/library/loras", { query: { model }, signal }),
+      queryFn: () => api.request("GET /api/plugins/library/loras", { query: { model } }),
       queryKey: libraryKeys.loras(model),
     }),
   /** Built-in and Library templates of one kind (Improve Prompt, Animate, change). */
   templates: (kind: string) =>
     queryOptions({
-      queryFn: ({ signal }) =>
-        api.request("GET /api/plugins/library/templates/{kind}", { params: { kind }, signal }),
+      queryFn: () => api.request("GET /api/plugins/library/templates/{kind}", { params: { kind } }),
       queryKey: libraryKeys.templates(kind),
     }),
   /** A record's saved versions, newest first, the current one included. */
   versions: (kind: string, id: string) =>
     queryOptions({
-      queryFn: ({ signal }) =>
+      queryFn: () =>
         api.request("GET /api/plugins/library/versions/{kind}/{id...}", {
           params: { id, kind },
-          signal,
         }),
       queryKey: libraryKeys.versions(kind, id),
     }),
   /** Radiance's models with their Library presets. */
   models: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/library/models", { signal }),
+      queryFn: () => api.request("GET /api/plugins/library/models"),
       queryKey: libraryKeys.models,
     }),
 };
