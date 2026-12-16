@@ -57,17 +57,18 @@ export function Thread(props: { id: string }) {
     if (top >= view.top && top < view.bottom) dismiss();
   };
   createEffect(unread, () => void requestAnimationFrame(seenUnread));
-  // Only a person's scroll up leaves the end: a scroll event can arrive after the thread has grown
-  // beneath it, and WebKit scrolls the page itself as a focused box grows and shrinks. A scroll to
-  // the top leaves it too, as iOS's status-bar tap sends no input. Reaching the end rejoins it.
+  // A scroll up leaves the end, as a scroll event can arrive after the thread has grown beneath it.
+  // On a phone it must be a finger's, as WebKit scrolls the page itself while the focused box grows
+  // and shrinks, or reach the top, as iOS's status-bar tap does. Reaching the end rejoins it.
   let lastTop = 0,
-    input = 0;
+    touched = 0;
   const scrolled = () => {
     if (!live()) return;
     const s = scroller(),
       top = s.scrollTop;
     if (s.scrollHeight - top - s.clientHeight < 80) atEnd = true;
-    else if (top < lastTop && (top < 80 || performance.now() - input < 1000)) atEnd = false;
+    else if (top < lastTop && (desktop() || top < 80 || performance.now() - touched < 1000))
+      atEnd = false;
     lastTop = top;
     setAway(!atEnd);
     seenUnread();
@@ -87,9 +88,8 @@ export function Thread(props: { id: string }) {
   onSettled(() => {
     if (desktop()) scrollers.set("chat", pane);
     addEventListener("scroll", scrolled, { passive: true });
-    const touched = () => (input = performance.now());
-    for (const type of ["touchmove", "wheel", "keydown"])
-      addEventListener(type, touched, { capture: true, passive: true });
+    const touch = () => (touched = performance.now());
+    addEventListener("touchmove", touch, { capture: true, passive: true });
     // A reader who leaves the end, or jumps to the top as earlier rows mount, stays where they went.
     const follow = new ResizeObserver(() => {
       if (atEnd) toEnd();
@@ -99,8 +99,7 @@ export function Thread(props: { id: string }) {
     follow.observe(pane);
     return () => {
       removeEventListener("scroll", scrolled);
-      for (const type of ["touchmove", "wheel", "keydown"])
-        removeEventListener(type, touched, { capture: true });
+      removeEventListener("touchmove", touch, { capture: true });
       follow.disconnect();
     };
   });
