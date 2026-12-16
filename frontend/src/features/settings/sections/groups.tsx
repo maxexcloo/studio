@@ -72,7 +72,7 @@ export default function Groups() {
             open
             onOpenChange={() => setEditing(undefined)}
             title={g() === "new" ? "New Group" : "Edit Group"}
-            class="w-[min(32rem,calc(100vw-2rem))]"
+            size="lg"
           >
             <GroupEditor
               group={g() === "new" ? undefined : (g() as StoreGroup)}
