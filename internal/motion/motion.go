@@ -106,6 +106,7 @@ func (b Brief) Instruction() string {
 	add("Name each person, animal or object by how it looks (\"the woman in the red wool coat\", \"the tabby cat\"), never \"the subject\". Keep everyone's identity, face, build and outfit, the place, the style and the light consistent in every shot unless the theme or request changes them.")
 	add("Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out \"photo\", \"photograph\", \"portrait\" and \"still\".")
 	add("Make it a small scene with intent, not a moving photograph: the setup " + opening + " already shows, an action or turn, and a beat it ends on (a reaction, a reveal, a punchline or a consequence). Find the action in what is particular to this scene: something done with the setting, a prop or another person or animal in frame, a reaction to a sound or movement, or a small surprise the place makes plausible. A new person enters only when the theme or request asks for one, from out of frame or through a door. Leave out idle motion (breathing, swaying, blinking, hair in the wind), smiling or looking into the lens and stock gestures, unless asked.")
+	add("Before writing, decide what is visibly different in the last frame from the first: an object moved, used or broken, a door or box open, someone turned, arrived or gone, a reaction on a face. Make the clip the action that causes it, and end the last shot held on that change, never mid-motion or on a slow drift.")
 	shots := Shots(seconds)
 	if b.Plan != nil {
 		shots = min(shots, max(1, b.Plan.Shots))
@@ -124,7 +125,7 @@ func (b Brief) Instruction() string {
 		add(fmt.Sprintf("The clip lasts %s seconds: plan it as up to %d shots, using at least two unless the theme or request asks for one continuous take. The first shot opens on %s exactly as it is and holds it at least 2 seconds; every later shot lasts at least 2 seconds and adds something new, such as a close-up of a hand or a detail, a reaction, a reverse angle on whoever is spoken to, a wide reveal of the place or a point of view. Cut on an action or a line. Let the last beat land by about %.1f seconds.", length, shots, opening, math.Round(seconds*8)/10))
 	}
 	if p := b.Plan; p != nil {
-		add("This clip's plan, which sets what kind of clip it is: energy " + p.Energy + "; event " + p.Event + "; tone " + p.Tone + "; camera " + p.Camera + ", used only where it reveals or follows the action, otherwise keep the viewpoint steady.")
+		add("This clip's plan, which sets what kind of clip it is where " + opening + " supports it: energy " + p.Energy + "; event " + p.Event + "; tone " + p.Tone + "; camera " + p.Camera + ", used only where it reveals or follows the action, otherwise keep the viewpoint steady. Where " + opening + " lacks what the event needs (a second person, a prop, room to move), choose the nearest event it does hold rather than adding it; start a fast or full-body action only from a pose and place that can launch it, otherwise build to the plan's energy from what the subject is doing.")
 	}
 	if len(b.Recent) > 0 {
 		add("Recent clips, as data. Choose a different action, event, camera path and spoken line, even under new names:\n- " + strings.Join(b.Recent, "\n- "))

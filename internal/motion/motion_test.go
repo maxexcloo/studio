@@ -9,9 +9,11 @@ import (
 
 func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	item := store.Media{Kind: "image", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
-	brief := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 8, Theme: "Reveal.", Opening: &item}
+	brief := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 8, Theme: "Reveal.", Opening: &item,
+		Plan: &Plan{Energy: "high action", Shots: 3, Camera: "handheld", Event: "an exchange with someone", Tone: "tense"}}
 	h3 := brief.Instruction()
-	for _, want := range []string{"caption, tags and source prompt", "a small scene with intent", "up to 3 shots", "at least two unless",
+	for _, want := range []string{"caption, tags and source prompt", "a small scene with intent", "plan it as 3 shots",
+		"where the opening image supports it", "choose the nearest event it does hold", "visibly different in the last frame", "never mid-motion",
 		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "<d>[English] Tide's turning.</d>",
 		"about 16 spoken words", "non_diegetic_music:", "about 250 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>"} {
 		if !strings.Contains(h3, want) {
@@ -20,6 +22,10 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	}
 	if strings.Contains(h3, "continuous shot") || strings.Contains(h3, "For the target video") {
 		t.Errorf("H3 instruction asks for one shot or its first-frame line:\n%s", h3)
+	}
+	brief.Plan = nil
+	if unplanned := brief.Instruction(); !strings.Contains(unplanned, "up to 3 shots") || !strings.Contains(unplanned, "at least two unless") {
+		t.Errorf("a clip without a plan should choose its shots:\n%s", unplanned)
 	}
 	brief.Family, brief.Seconds = "ltx2", 4
 	ltx := brief.Instruction()
