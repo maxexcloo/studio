@@ -2769,9 +2769,9 @@ export type StoreAdminAccount = { "disabled": boolean; "groupId": string | null;
 
 export type StoreAdminState = { "accounts": Array<StoreAdminAccount> | null; "defaultGroup": string; "features": Array<StoreFeature> | null; "groups": Array<StoreGroup> | null; "restrictedModels": Array<string> | null; };
 
-export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreColourScheme; "corners"?: StoreCorners; "density"?: StoreDensity; "layout"?: StoreLayout; "motion"?: StoreMotion; "preset"?: StorePreset; };
+export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreColourScheme; "corners"?: StoreCorners; "density"?: StoreDensity; "layout"?: StoreLayout; "motion"?: StoreMotion; "preset"?: StorePreset; "width"?: StoreWidth; };
 
-export type StoreAppearanceInput = { "accent"?: StoreAccent | null; "colourScheme"?: StoreColourScheme | null; "corners"?: StoreCorners | null; "density"?: StoreDensity | null; "layout"?: StoreLayout | null; "motion"?: StoreMotion | null; "preset"?: StorePreset | null; };
+export type StoreAppearanceInput = { "accent"?: StoreAccent | null; "colourScheme"?: StoreColourScheme | null; "corners"?: StoreCorners | null; "density"?: StoreDensity | null; "layout"?: StoreLayout | null; "motion"?: StoreMotion | null; "preset"?: StorePreset | null; "width"?: StoreWidth | null; };
 
 export type StoreChatRead = { "at": number; "message": number; };
 
@@ -2813,7 +2813,7 @@ export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number;
 
 export type StoreJobResult = { "height": number; "id": number; "kind": string; "width": number; };
 
-export type StoreLayout = "fixed" | "full";
+export type StoreLayout = "auto" | "bleed" | "flush" | "inset";
 
 export type StoreLoRA = { "name": string; "strength": number; "triggers"?: Array<string>; };
 
@@ -2866,6 +2866,8 @@ export type StoreTiming = { "finishedAt": number; "queuedAt": number; "startedAt
 export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "marked": number; "milliseconds": number; "model": string; "outputs": number; "provider": StoreProvider; "starred": number; };
 
 export type StoreView = { "count": number; "filters": JSONValue; "id": string; "name": string; };
+
+export type StoreWidth = "fixed" | "full";
 
 export type StoreWorkDefaults = { "dreamImageProvider": StoreProvider; "dreamVideoProvider": StoreProvider; "editModel": string; "imageCount": number; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
 

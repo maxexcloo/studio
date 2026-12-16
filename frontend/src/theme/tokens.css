@@ -441,9 +441,56 @@
   --spacing: 0.275rem;
 }
 /* Fixed Width holds the workspace to a readable width, centred. */
-:root[data-layout="fixed"] #root {
+:root[data-width="fixed"] #root {
   margin-inline: auto;
   max-width: 100rem;
+}
+
+/*
+ * Layout: how bars, docks, gutters and cards meet the screen's edge, in every theme. Inset is the
+ * root's; Flush docks bars on the edge and the safe area with a hairline and drops card boxes; Bleed
+ * runs media and lists to the edge under floating, borderless bars. Auto is Bleed on phones.
+ * Components read these, never the attribute.
+ */
+:root {
+  /* Where media grids and strips meet the edge; text keeps --page-inset. */
+  --media-inset: var(--page-inset);
+  /* Bars and docks at the bottom edge: their side and bottom gaps, padding under their controls, corner, edge and shadow. */
+  --dock-inset: var(--page-inset);
+  --dock-bottom: var(--safe-bottom);
+  --dock-pad-bottom: 0px;
+  --dock-radius: var(--radius-lg);
+  --dock-edge: 0 0 0 1px var(--border);
+  --dock-shadow: var(--raised-shadow);
+  --dock-surface: var(--overlay);
+  --dock-blur: none;
+  /* Lists' card boxes. */
+  --card-surface: var(--surface);
+  --card-radius: var(--radius-lg);
+  --card-edge: none;
+}
+:root[data-layout="flush"] {
+  --media-inset: 0px;
+  --dock-inset: 0px;
+  --dock-bottom: 0px;
+  --dock-pad-bottom: var(--safe-bottom);
+  --dock-radius: 0px;
+  --dock-edge: inset 0 1px 0 var(--separator);
+  --dock-shadow: none;
+  --card-surface: transparent;
+  --card-radius: 0px;
+  --card-edge: inset 0 1px 0 var(--separator), inset 0 -1px 0 var(--separator);
+}
+:root[data-layout="bleed"],
+:root[data-layout="auto"][data-phone] {
+  --media-inset: 0px;
+  --dock-inset: 0.375rem;
+  --dock-edge: none;
+  --dock-shadow: 0 0.375rem 1.5rem rgb(0 0 0 / 0.18);
+  --dock-surface: color-mix(in oklab, var(--overlay) 82%, transparent);
+  --dock-blur: blur(20px) saturate(1.5);
+  --card-surface: transparent;
+  --card-radius: 0px;
 }
 
 /* Accent replaces the preset's brand colour; ink reads on each. */

@@ -1,7 +1,8 @@
 import { RadioGroup } from "@kobalte/core/radio-group";
-import { For } from "solid-js";
+import { For, Show } from "solid-js";
 
 import type { StoreMotion } from "../../../api/types.gen";
+import { desktop } from "../../../lib/viewport";
 import { usePreferences, useSavePreferences } from "../../../queries/settings";
 import { useSaveTheme } from "../../../theme/account";
 import {
@@ -12,6 +13,7 @@ import {
   MODES,
   PRESETS,
   theme,
+  WIDTHS,
   type Theme,
 } from "../../../theme/presets";
 import { Group } from "../../../ui/group";
@@ -123,6 +125,7 @@ export default function Appearance() {
             options={PRESETS}
           />
         </Row>
+        <Show when={desktop()}>{segmented("width", "Width", WIDTHS)}</Show>
       </Group>
       <Group title="Gallery">
         <SwitchRow

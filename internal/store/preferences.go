@@ -64,12 +64,15 @@ type Appearance struct {
 	Corners *Corners `json:"corners,omitempty"`
 	// Density is how tightly controls are spaced; unset or theme keeps the preset's own.
 	Density *Density `json:"density,omitempty"`
-	// Layout is a full-width or fixed-width workspace; unset means full.
+	// Layout is how bars, docks, gutters and cards meet the screen's edge; unset or auto is bleed on
+	// phones and inset on desktop.
 	Layout *Layout `json:"layout,omitempty"`
 	// Motion is how fast animations run; unset means standard.
 	Motion *Motion `json:"motion,omitempty"`
 	// Preset is the app's theme; unset means studio.
 	Preset *Preset `json:"preset,omitempty"`
+	// Width is a full-width or fixed-width workspace on wide screens; unset means full.
+	Width *Width `json:"width,omitempty"`
 }
 
 type Preset string
@@ -125,8 +128,17 @@ const (
 type Layout string
 
 const (
-	LayoutFull  Layout = "full"
-	LayoutFixed Layout = "fixed"
+	LayoutAuto  Layout = "auto"
+	LayoutInset Layout = "inset"
+	LayoutFlush Layout = "flush"
+	LayoutBleed Layout = "bleed"
+)
+
+type Width string
+
+const (
+	WidthFull  Width = "full"
+	WidthFixed Width = "fixed"
 )
 
 type Motion string
@@ -159,7 +171,8 @@ func (a Appearance) Valid() bool {
 		choice(a.ColourScheme, ColourSchemeAuto, ColourSchemeLight, ColourSchemeDark) &&
 		choice(a.Corners, CornersTheme, CornersSquare, CornersSoft, CornersRound) &&
 		choice(a.Density, DensityTheme, DensityCompact, DensityStandard, DensityComfortable) &&
-		choice(a.Layout, LayoutFull, LayoutFixed) &&
+		choice(a.Layout, LayoutAuto, LayoutInset, LayoutFlush, LayoutBleed) &&
+		choice(a.Width, WidthFull, WidthFixed) &&
 		choice(a.Preset, PresetBloom, PresetDarkroom, PresetDeepSea, PresetStudio) &&
 		choice(a.Motion, MotionOff, MotionFast, MotionStandard, MotionRelaxed)
 }
