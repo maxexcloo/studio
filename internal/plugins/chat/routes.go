@@ -206,10 +206,7 @@ func (s *service) listTools(w http.ResponseWriter, r *http.Request, a store.Acco
 		if !allowedTool(name, tool, a, true) {
 			continue
 		}
-		schema, err := assistantSchema(tool, a.Role == store.Administrator)
-		if !respond(w, err) {
-			return
-		}
+		schema := tool.Schema(a.Role == store.Administrator)
 		out[name] = listedTool{radiance.ToolDefinition{Name: name, Description: tool.Description, Parameters: schema}, tool.Title}
 	}
 	plugin.JSON(w, 200, out)

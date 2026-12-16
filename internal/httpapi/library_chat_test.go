@@ -209,9 +209,9 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 					if tool.Function.Name != "generate" {
 						continue
 					}
-					// Chat's assistant never chooses the generation model.
-					if strings.Contains(string(tool.Function.Parameters), `"models"`) {
-						http.Error(w, "generate offered a model choice", 400)
+					// Chat's assistant may run a model the person names.
+					if !strings.Contains(string(tool.Function.Parameters), `"models"`) {
+						http.Error(w, "generate offered no model choice", 400)
 						return
 					}
 					generation = true
@@ -224,7 +224,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 				for i := range 4 {
 					writeChunk(fmt.Sprintf(`{"choices":[{"delta":{"tool_calls":[{"index":%d,"id":"control%d","type":"function","function":{"name":"control_queue","arguments":"{\"action\":\"clear_failed\"}"}}]}}]}`, i, i))
 				}
-				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":4,"id":"call1","type":"function","function":{"name":"generate","arguments":"{\"kind\":\"image\",\"models\":[\"krea-2-turbo-iq8r\"],"}}]}}]}`)
+				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":4,"id":"call1","type":"function","function":{"name":"generate","arguments":"{\"kind\":\"image\",\"models\":[\"qwen-image-2.1-iq8r\"],"}}]}}]}`)
 				writeChunk(`{"choices":[{"delta":{"tool_calls":[{"index":4,"function":{"arguments":"\"prompt\":\"A gum tree\"}"}}]},"finish_reason":"tool_calls"}]}`)
 			default:
 				reads := false
@@ -264,7 +264,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	if len(models.Data) != 1 || models.Data[0].ID != "chat-fixture" {
 		t.Fatalf("wrong chat models: %+v", models)
 	}
-	request(t, f, "PATCH", "/api/admin/accounts/1/work", `{"imageModel":"qwen-image-2.1-iq8r","imageCount":4}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", "/api/admin/accounts/1/work", `{"imageModel":"krea-2-turbo-iq8r","imageCount":4}`, nil, 200).Body.Close()
 	conversation := readJSON[struct{ ID string }](t, request(t, f, "POST", base+"/conversations", `{"title":"Fixture","model":"chat-fixture"}`, nil, 201))
 	path := base + "/conversations/" + conversation.ID
 	ev := stream(t, f, "")
@@ -296,7 +296,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	replay := stream(t, f, checkpoint)
 	done := readJSONBytes[store.Job](t, eventOf(t, replay, "job.done").data)
 	if done.Model != "qwen-image-2.1-iq8r" {
-		t.Fatalf("a model the assistant named replaced the account's default: %s", done.Model)
+		t.Fatalf("the model the assistant named didn't run: %s", done.Model)
 	}
 	// A generation that names no count makes one image, not the account's Image Count.
 	if n := string(requestOf(t, f, done.ID)["n"]); n != "1" {

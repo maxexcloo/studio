@@ -15,7 +15,7 @@ type Kind = "image" | "video";
 
 /**
  * The models Chat generates on: the person's pick for each kind, else Studio's default, else the
- * first that runs at once. Every reply sends them, so the assistant never chooses the model.
+ * first that runs at once. Every reply sends them; the assistant uses another only when the person names it.
  */
 export function useGenerationModels() {
   const models = useModels(),

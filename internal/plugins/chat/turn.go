@@ -504,10 +504,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				if !allowedTool(name, tool, a, gen.Allowed) || tool.ReturnsImages && !model.Capabilities.ImageInput {
 					continue
 				}
-				schema, err := assistantSchema(tool, a.Role == store.Administrator)
-				if err != nil {
-					return nil, err
-				}
+				schema := tool.Schema(a.Role == store.Administrator)
 				usable[name] = tool
 				offered = append(offered, radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{
 					Name: name, Description: tool.Description, Parameters: schema,
@@ -591,7 +588,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			name := call.Function.Name
 			result := any(map[string]string{"error": "This tool is unavailable"})
 			if tool, ok := usable[name]; ok && allowedTool(name, tool, a, gen.Allowed) {
-				args := assistantArguments(name, tool, json.RawMessage(call.Function.Arguments), gen)
+				args := assistantArguments(name, json.RawMessage(call.Function.Arguments), gen)
 				result, err = tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID}, c.ID+":"+c.Turn), a, args)
 				if err != nil {
 					result = map[string]string{"error": plugin.ToolRefusal(err)}
