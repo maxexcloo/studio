@@ -39,19 +39,19 @@ export const setIndicator = (el: HTMLSpanElement) => (indicator = el);
 
 /**
  * Pages side by side in a CSS scroll-snap pager; each keeps its own scroll and mounts on first
- * visit. Only a swipe animates the pager; a tab switches at once and the indicator springs there.
+ * visit or, on phones, beside it. Only a swipe animates the pager; a tab switches at once and the
+ * indicator springs there.
  */
 export function Pager() {
   const pages = usePages();
   const navigate = useNavigate();
   const location = useLocation();
   const [visited, setVisited] = createSignal<Page[]>([]);
-  const [seen, setSeen] = createSignal<Page>();
-  // Desktop never swipes, so a stray scroll (a jump while hidden) must not make the shown page inert.
-  const current = () => (desktop() ? page() : (seen() ?? page()));
   // The page the pager last came to rest on: a page that holds swipes stops the pager only once
   // it has settled there, so a swipe onto it still lands.
   const [rest, setRest] = createSignal<Page>();
+  // Desktop never swipes, so a stray scroll (a jump while hidden) must not make the shown page inert.
+  const current = () => (desktop() ? page() : (rest() ?? page()));
   const held = () => holdsSwipes(rest() ?? page());
   let el!: HTMLDivElement;
   const jump = (p: Page) =>
@@ -62,11 +62,25 @@ export function Pager() {
     () => void requestAnimationFrame(() => jump(page())),
   );
   let first = true;
-  // Settings and Library cover the pager, so a link straight to one mounts no page beneath it.
+  const mount = (ps: Page[]) => setVisited((v) => [...v, ...ps.filter((p) => !v.includes(p))]);
+  // Settings and Library cover the pager, so a link straight to one mounts no page beneath it. On
+  // phones the pages either side mount once the browser is idle, so a swipe never lands on one
+  // still to mount; Dream records a visit as it mounts, so it waits for its own.
   createEffect(
     () => (/^\/(settings|library)(\/|$)/.test(location.pathname) ? undefined : page()),
     (p) => {
-      if (p) setVisited((v) => (v.includes(p) ? v : [...v, p]));
+      if (!p) return;
+      mount([p]);
+      if (untrack(desktop)) return;
+      const all = untrack(pages);
+      const i = all.indexOf(p);
+      const near = [all[i - 1], all[i + 1]].filter((n): n is Page => !!n && n !== "dream");
+      if (!("requestIdleCallback" in window)) {
+        const timer = setTimeout(() => mount(near), 500);
+        return () => clearTimeout(timer);
+      }
+      const idle = requestIdleCallback(() => mount(near), { timeout: 2000 });
+      return () => cancelIdleCallback(idle);
     },
   );
   createEffect(page, (p) => {
@@ -94,13 +108,15 @@ export function Pager() {
     const onTouch = (e: TouchEvent) => {
       touching = e.touches.length > 0;
       if (touching) swiping = true;
-      else if (resting()) swiping = false;
+      // A swipe already at rest as the finger lifts brings no further scroll to settle it.
+      else onScroll();
+      // Chat still gliding in from another page is not yet the route.
       if (e.type === "touchstart")
         fromChat =
           !desktop() &&
           e.touches.length === 1 &&
-          page() === "chat" &&
-          /^\/chat(\/[^/]+)?$/.test(location.pathname)
+          pages()[Math.round(el.scrollLeft / el.clientWidth)] === "chat" &&
+          (page() !== "chat" || /^\/chat(\/[^/]+)?$/.test(location.pathname))
             ? e.touches[0]
             : undefined;
       else if (e.type === "touchend" && fromChat)
@@ -127,18 +143,18 @@ export function Pager() {
         const at = el.scrollLeft / el.clientWidth;
         if (indicator)
           indicator.style.transform = `translateX(${Math.min(pages().length - 1, Math.max(0, at)) * 100}%)`;
+        if (!resting()) return;
         const here = pages()[Math.round(at)];
-        setSeen(here);
-        const rested = resting();
-        if (rested) setRest(here);
+        setRest(here);
         if (!swiping) {
-          if (rested && here !== page()) jump(page());
+          if (here !== page()) jump(page());
           return;
         }
-        if (rested && !touching) swiping = false;
-        // Swiping past halfway updates the route, without a history entry, so the switcher follows;
-        // page sub-routes such as /chat/:id count, but an open viewer stays put. Chat opens
-        // the chat it shows rather than its list.
+        if (touching) return;
+        swiping = false;
+        // A swipe updates the route once the pager comes to rest, so neither the route change nor
+        // what it brings lands mid-swipe. It adds no history entry; page sub-routes such as
+        // /chat/:id count, but an open viewer stays put. Chat opens the chat it shows rather than its list.
         if (
           here &&
           here !== page() &&
