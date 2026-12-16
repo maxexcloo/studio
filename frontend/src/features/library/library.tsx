@@ -8,6 +8,7 @@ import {
   FolderKanban,
   HardDrive,
   Layers,
+  LayoutTemplate,
   Lightbulb,
   Sparkles,
   Users,
@@ -34,6 +35,7 @@ import { UseConfirm } from "./menu";
 import { Models } from "./models";
 import { BarSlot, SectionTitle } from "./parts";
 import { Prompts } from "./prompts";
+import { Templates } from "./templates";
 
 type Section = {
   id: string;
@@ -71,11 +73,12 @@ const SECTIONS: Section[] = [
   },
   { id: "models", title: "Models", icon: Cpu, view: Models, group: "Model Setup", admin: true },
   { id: "guides", title: "Guides", icon: BookOpen, view: Guides, group: "Prompting" },
+  { id: "prompts", title: "Prompts", icon: FileText, view: Prompts, group: "Prompting" },
   {
-    id: "prompts",
-    title: "Prompts & Templates",
-    icon: FileText,
-    view: Prompts,
+    id: "templates",
+    title: "Templates",
+    icon: LayoutTemplate,
+    view: Templates,
     group: "Prompting",
   },
   {

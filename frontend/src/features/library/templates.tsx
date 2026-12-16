@@ -1,0 +1,173 @@
+import { Plus } from "lucide";
+import { createMemo, createSignal, For, Show } from "solid-js";
+
+import type { JSONValue, LibraryEntry } from "../../api/types.gen";
+import { optimistic } from "../../queries/client";
+import { useLibraryItems, useSaveItem } from "../../queries/library";
+import { ActiveFilters, FilterChip } from "../../ui/active-filters";
+import { Button } from "../../ui/button";
+import { Empty } from "../../ui/empty";
+import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
+import { Group, RecordRow } from "../../ui/group";
+import { Icon } from "../../ui/icon";
+import { Switch } from "../../ui/switch";
+import { blank, openEditor } from "./editor";
+import { useRecordMenu } from "./menu";
+import { dataOf, Toolbar, useCanEdit } from "./parts";
+
+const KINDS = [
+  { value: "animate", label: "Animate" },
+  { value: "change", label: "Edit & Recreate" },
+  { value: "improve", label: "Improve Prompt" },
+];
+const MENUS = [
+  { value: "animate", label: "Animate" },
+  { value: "edit", label: "Edit" },
+  { value: "improve", label: "Improve Prompt" },
+  { value: "recreate", label: "Recreate" },
+];
+const STATUSES = [
+  { value: "enabled", label: "Enabled" },
+  { value: "disabled", label: "Disabled" },
+];
+/** Where a template shows: a change template's actions (both by default), else its type. */
+const usedIn = (e: LibraryEntry) => {
+  const d = dataOf(e);
+  if (d.kind !== "change") return [d.kind ?? "improve"];
+  return d.actions?.length ? d.actions : ["edit", "recreate"];
+};
+const labelOf = (list: { value: string; label: string }[], value: string) =>
+  list.find((o) => o.value === value)?.label ?? "";
+
+/** Templates: the instructions behind Animate, Edit, Recreate and Improve Prompt. */
+export function Templates() {
+  const [q, setQ] = createSignal("");
+  const [menuOf, setMenuOf] = createSignal("");
+  const [status, setStatus] = createSignal("");
+  // A switch shows its new value at once; it lapses when the saved version arrives or the save fails.
+  const [flipped, setFlipped] = createSignal<Record<string, { version: number; on: boolean }>>({});
+  const items = useLibraryItems(() => "styles");
+  const save = useSaveItem();
+  const menu = useRecordMenu();
+  const canEdit = useCanEdit();
+  const enabled = (e: LibraryEntry) => {
+    const f = flipped()[e.id];
+    return f && f.version === e.version ? f.on : dataOf(e).enabled !== false;
+  };
+  const shown = createMemo(() =>
+    (items.data ?? [])
+      .filter(
+        (e) =>
+          `${e.name} ${e.id} ${e.description}`.toLowerCase().includes(q().trim().toLowerCase()) &&
+          (!menuOf() || usedIn(e).includes(menuOf())) &&
+          (!status() || enabled(e) === (status() === "enabled")),
+      )
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  );
+  const groups = () =>
+    KINDS.map((k) => ({
+      title: k.label,
+      rows: shown().filter((e) => (dataOf(e).kind ?? "improve") === k.value),
+    })).filter((g) => g.rows.length);
+  const meta = (e: LibraryEntry) =>
+    [
+      MENUS.filter((m) => usedIn(e).includes(m.value))
+        .map((m) => m.label)
+        .join(" & "),
+      dataOf(e).modifier && "Modifier",
+      e.description,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  const toggle = (e: LibraryEntry, on: boolean) =>
+    void optimistic(save, () => {
+      setFlipped((f) => ({ ...f, [e.id]: { version: e.version, on } }));
+      return () =>
+        setFlipped((f) => Object.fromEntries(Object.entries(f).filter(([id]) => id !== e.id)));
+    })({
+      ...e,
+      data: { ...(e.data as object), enabled: on ? undefined : false } as JSONValue,
+    }).catch(() => {});
+  return (
+    <>
+      <Toolbar
+        q={q()}
+        onQ={setQ}
+        noun="Templates"
+        action={
+          <Show when={canEdit("styles")}>
+            <Button
+              variant="secondary"
+              onClick={() =>
+                openEditor({
+                  entry: { ...blank("styles"), data: { kind: "improve", instruction: "" } },
+                  isNew: true,
+                })
+              }
+            >
+              <Icon of={Plus} />
+              New Template
+            </Button>
+          </Show>
+        }
+      >
+        <FilterPopup active={+!!menuOf() + +!!status()}>
+          <FilterFacets
+            facets={[
+              { title: "Status", value: status(), options: STATUSES, onChange: setStatus },
+              { title: "Used In", value: menuOf(), options: MENUS, onChange: setMenuOf },
+            ]}
+          />
+        </FilterPopup>
+      </Toolbar>
+      <ActiveFilters
+        active={menuOf() || status()}
+        onClear={() => {
+          setMenuOf("");
+          setStatus("");
+        }}
+      >
+        <Show when={menuOf()}>
+          {(m) => <FilterChip label={labelOf(MENUS, m())} onRemove={() => setMenuOf("")} />}
+        </Show>
+        <Show when={status()}>
+          {(s) => <FilterChip label={labelOf(STATUSES, s())} onRemove={() => setStatus("")} />}
+        </Show>
+      </ActiveFilters>
+      <For
+        each={groups()}
+        keyed={(g) => g.title}
+        fallback={
+          <Empty>
+            {q().trim() || menuOf() || status() ? "No templates match." : "No templates yet."}
+          </Empty>
+        }
+      >
+        {(g) => (
+          <Group title={g().title}>
+            <For each={g().rows} keyed={(e) => e.id}>
+              {(e) => (
+                <RecordRow
+                  name={e().name}
+                  flags={[e().uncensored && "Uncensored"]}
+                  meta={meta(e())}
+                  onOpen={() => openEditor({ entry: e() })}
+                  trailing={
+                    <Show when={canEdit("styles")}>
+                      <Switch
+                        label={`Enable ${e().name}`}
+                        checked={enabled(e())}
+                        onChange={(on) => toggle(e(), on)}
+                      />
+                    </Show>
+                  }
+                  menu={menu(e())}
+                />
+              )}
+            </For>
+          </Group>
+        )}
+      </For>
+    </>
+  );
+}

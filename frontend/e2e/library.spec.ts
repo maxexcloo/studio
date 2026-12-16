@@ -30,6 +30,8 @@ test("Library opens on its sections and each one has its own address @shared", a
   await expect(nav).toBeVisible();
   for (const [section, address] of [
     ["Guides", "guides"],
+    ["Prompts", "prompts"],
+    ["Templates", "templates"],
     ["People", "people"],
     ["Models", "models"],
     ["LoRAs", "loras"],
@@ -122,10 +124,33 @@ test("LoRAs filters installed, available and outdated @shared", async ({ page })
   await expect(library(page)).toBeVisible();
 });
 
-test("Presets, templates, phrases and packs sit in one section @shared", async ({ page }) => {
+test("Prompts switches between presets, phrases and packs @shared", async ({ page }) => {
   await open(page, "/library/prompts");
-  for (const kind of ["Presets", "Templates", "Phrases", "Packs"]) {
+  for (const kind of ["Presets", "Phrases", "Packs"]) {
     await page.getByRole("radio", { name: kind, exact: true }).click({ force: true });
     await expect(page.getByRole("radio", { name: kind, exact: true })).toBeChecked();
   }
+  await expect(page.getByRole("radio", { name: "Templates", exact: true })).toHaveCount(0);
+});
+
+test("Templates lists a new template and filters it by where it is used @shared", async ({
+  page,
+}) => {
+  const name = unique("Harbour template");
+  await open(page, "/library/templates");
+  await page.getByRole("button", { name: "New Template", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New Template", exact: true });
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  await dialog.getByRole("textbox", { name: "Instruction", exact: true }).fill("Add harbor light.");
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await search(page, "Templates", name);
+  const row = page.getByRole("button", { name: `More for ${name}`, exact: true });
+  await expect(row).toBeVisible();
+  const panel = await openFilters(page);
+  await pickFilter(panel, "Used In", "Animate");
+  await page.keyboard.press("Escape");
+  await expect(row).toHaveCount(0);
+  await page.getByRole("button", { name: "Remove Animate", exact: true }).click();
+  await expect(row).toBeVisible();
 });

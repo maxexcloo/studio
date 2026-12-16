@@ -11,6 +11,7 @@ const routes = [
   "/library/models",
   "/library/people",
   "/library/prompts",
+  "/library/templates",
   "/settings/account",
   "/settings/configuration",
   "/settings/defaults",
