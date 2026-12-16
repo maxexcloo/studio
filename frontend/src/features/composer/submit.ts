@@ -192,9 +192,10 @@ export function useGenerate() {
         navigate(`/compare/${id}`);
       } else if (iterating()) {
         // Iterate adds the run to its trail as a step and clears the field for the next, as Chat does.
+        const typed = d.prompt;
         updateDraft({ prompt: "" });
         await sendStep({ ...body, parentId: null }, (job) => submit.mutate(job)).catch((e) => {
-          if (!draft().prompt) updateDraft({ prompt: d.prompt });
+          if (!draft().prompt) updateDraft({ prompt: typed });
           throw e;
         });
       } else {
