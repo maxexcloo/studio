@@ -1,8 +1,8 @@
 import { useNavigate } from "@solidjs/router";
 import { Clapperboard, Download, Paperclip, RefreshCw, type IconNode } from "lucide";
-import { toast } from "solid-sonner";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { toast } from "../../ui/toast";
 import { addItemReference, animate, recreate } from "../composer/draft";
 import { setBrowsing } from "./open";
 

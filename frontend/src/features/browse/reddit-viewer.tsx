@@ -1,6 +1,5 @@
 import { Download } from "lucide";
 import { createSignal, For, Show, untrack } from "solid-js";
-import { toast } from "solid-sonner";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
 import { ago } from "../../lib/format";
@@ -11,6 +10,7 @@ import {
   useRedditSite,
 } from "../../queries/browse";
 import { Spinner } from "../../ui/empty";
+import { toast } from "../../ui/toast";
 import { Embedded } from "./embedded";
 import { ExternalViewer, type ExternalItem } from "./external-viewer";
 import { redditUrl } from "./redlib";

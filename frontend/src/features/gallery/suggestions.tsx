@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/solid-query";
 import { RefreshCw } from "lucide";
 import { createSignal } from "solid-js";
-import { toast } from "solid-sonner";
 
 import { api } from "../../api/client";
 import type { ChatNextStep, StoreMedia } from "../../api/types.gen";
@@ -11,6 +10,7 @@ import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { toast } from "../../ui/toast";
 
 export type Mode = "edit" | "recreate" | "motion";
 type Written = Exclude<NextSteps, { status: string }> & { steps?: ChatNextStep[] };

@@ -1,8 +1,13 @@
 import { useLocation } from "@solidjs/router";
-import { createEffect, createSignal } from "solid-js";
-import { Toaster, useSonner } from "solid-sonner";
+import { CircleAlert, CircleCheck } from "lucide";
+import { createEffect, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 
-import { dark } from "../../theme/presets";
+import { drag, flung } from "../../lib/drag";
+import { animate, SLIDE } from "../../theme/motion";
+import { Button } from "../../ui/button";
+import { Spinner } from "../../ui/empty";
+import { Icon } from "../../ui/icon";
+import { notices, toast, type Notice } from "../../ui/toast";
 
 /** How close to the bottom edge a bar must end to count as docked there. */
 const DOCKED = 48;
@@ -32,29 +37,94 @@ function clearance() {
     : `calc(${innerHeight - floor}px + env(safe-area-inset-bottom) + 0.5rem)`;
 }
 
+/** How many show at once; older ones wait beneath until those above go. */
+const SHOWN = 3;
+
+/** One banner: it goes once its time is up (held while pointed at or touched), or swiped aside. */
+function Banner(props: { notice: Notice }) {
+  let el!: HTMLDivElement;
+  const go = (x = 0) =>
+    void animate(
+      el,
+      { opacity: [1, 0], transform: [`translateX(${x}px)`, `translateX(${x * 2}px)`] },
+      SLIDE,
+    ).finished.then(
+      () => toast.dismiss(props.notice.id),
+      () => {},
+    );
+  let timer = 0;
+  const hold = () => clearTimeout(timer);
+  const run = () => {
+    hold();
+    if (Number.isFinite(props.notice.duration))
+      timer = window.setTimeout(go, props.notice.duration);
+  };
+  createEffect(
+    () => props.notice,
+    () => run(),
+  );
+  onCleanup(hold);
+  onSettled(() =>
+    drag(el, {
+      move: (d) => (el.style.transform = `translateX(${d.x}px)`),
+      end: (d) => (flung(d.x, d.vx, el.offsetWidth / 3) ? go(d.x) : (el.style.transform = "")),
+      cancel: () => (el.style.transform = ""),
+    }),
+  );
+  return (
+    <div
+      ref={el}
+      role={props.notice.kind === "error" ? "alert" : "status"}
+      class="toast"
+      onPointerEnter={hold}
+      onPointerLeave={run}
+    >
+      <Show when={props.notice.kind !== "message"}>
+        <span class="shrink-0 text-muted">
+          {props.notice.kind === "loading" ? (
+            <Spinner />
+          ) : (
+            <Icon of={props.notice.kind === "error" ? CircleAlert : CircleCheck} />
+          )}
+        </span>
+      </Show>
+      <span class="min-w-0 flex-1">{props.notice.message}</span>
+      <Show when={props.notice.action}>
+        {(a) => (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              a().onClick();
+              toast.dismiss(props.notice.id);
+            }}
+          >
+            {a().label}
+          </Button>
+        )}
+      </Show>
+    </div>
+  );
+}
+
 /**
  * Notification banners, centred at the bottom of the screen just above whatever is docked there.
  * Mounted outside the shell's stacking context, so they show over the viewer too.
  */
 export function Notifications() {
   const location = useLocation();
-  const sonner = useSonner();
   const [bottom, setBottom] = createSignal(clearance());
   createEffect(
-    () => [sonner.toasts().length, location.pathname] as const,
+    () => [notices().length, location.pathname] as const,
     () => {
       requestAnimationFrame(() => setBottom(clearance()));
     },
   );
   return (
-    <Toaster
-      theme={dark() ? "dark" : "light"}
-      position="bottom-center"
-      swipeDirections={["bottom", "left", "right"]}
-      offset={{ bottom: bottom() }}
-      mobileOffset={{ bottom: bottom(), left: "var(--dock-inset)", right: "var(--dock-inset)" }}
-      style={{ "--width": "36rem" }}
-      toastOptions={{ class: "studio-toast" }}
-    />
+    <section aria-label="Notifications" class="toaster" style={{ bottom: bottom() }}>
+      <For each={notices().slice(-SHOWN)} keyed={(n) => n.id}>
+        {(n) => <Banner notice={n()} />}
+      </For>
+    </section>
   );
 }

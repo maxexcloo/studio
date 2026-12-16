@@ -1,12 +1,12 @@
 import type PhotoSwipe from "photoswipe";
 import type { PhotoSwipeOptions, SlideData } from "photoswipe";
 import { createSignal } from "solid-js";
-import { toast } from "solid-sonner";
 
 import { displayUrl, fileUrl, placeholderUrl, posterUrl, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { reducedMotion } from "../../theme/motion";
+import { toast } from "../../ui/toast";
 import { sound } from "./video";
 
 /** The active slide's zoom as a fraction of the media's own size. */

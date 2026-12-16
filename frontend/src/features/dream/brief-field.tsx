@@ -1,11 +1,11 @@
 import { Sparkles, Undo2 } from "lucide";
 import { createSignal, Show } from "solid-js";
-import { toast } from "solid-sonner";
 
 import { writeBrief } from "../../queries/dream-projects";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
+import { toast } from "../../ui/toast";
 
 /**
  * One text of a project's brief with its AI tool: Suggest writes it from the project's name and

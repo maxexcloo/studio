@@ -1,12 +1,12 @@
 import { FileText, X } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import { toast } from "solid-sonner";
 
 import { thumbUrl } from "../../api/media";
 import { useUpload } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { toast } from "../../ui/toast";
 
 export type Attachment = { key: number; name: string; url?: string; id?: number; text?: string };
 let keySeq = 0;

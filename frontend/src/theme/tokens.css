@@ -109,6 +109,8 @@
 :root {
   /* Above HeroUI's modal backdrop (100000), so popovers opened from a dialog show over it; a submenu sits one higher. */
   --layer-popover: 100001;
+  /* Notifications show over everything, the viewer and popovers included. */
+  --layer-toast: 100010;
   /* Above the content it sits over in its own stacking context: sticky bars and inline popovers. */
   --layer-raised: 10;
   /* The composer dock, over the pages' own raised parts. */

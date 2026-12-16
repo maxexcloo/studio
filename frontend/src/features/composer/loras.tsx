@@ -1,6 +1,5 @@
 import { Layers, Search, Sparkles } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { toast } from "solid-sonner";
 
 import { persisted } from "../../lib/persisted";
 import { undoable } from "../../lib/undo";
@@ -14,6 +13,7 @@ import { pickerKeys } from "../../ui/picker-keys";
 import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
+import { toast } from "../../ui/toast";
 import { LoraRating } from "../library/lora-rating";
 import { Chip } from "./chip";
 import { draft, updateDraft } from "./draft";

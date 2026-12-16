@@ -1,5 +1,4 @@
 import { useNavigate } from "@solidjs/router";
-import { toast } from "solid-sonner";
 
 import { api } from "../../api/client";
 import type { StoreMedia } from "../../api/types.gen";
@@ -8,6 +7,7 @@ import { useAssistantModel, useStyles } from "../../queries/composer";
 import { useMoreLikeThis } from "../../queries/edits";
 import { hasPlugin, useMe } from "../../queries/settings";
 import type { MenuItem } from "../../ui/menu";
+import { toast } from "../../ui/toast";
 import { addItemReference, animate, recreate, updateDraft } from "../composer/draft";
 import { proposeChange, queueChange, useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";

@@ -1,8 +1,8 @@
 import { createSignal } from "solid-js";
-import { toast } from "solid-sonner";
 
 import type { CivitaiItem } from "../../api/types.gen";
 import { useCivitaiImport, useCivitaiMetadata } from "../../queries/browse";
+import { toast } from "../../ui/toast";
 import { Embedded } from "./embedded";
 import { ExternalViewer, type ExternalItem } from "./external-viewer";
 import { useImported, USES } from "./use";

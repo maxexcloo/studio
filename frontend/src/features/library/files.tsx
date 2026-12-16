@@ -1,5 +1,4 @@
 import { createSignal, For, Show, untrack } from "solid-js";
-import { toast } from "solid-sonner";
 
 import type { AgentFile, LibraryListedFile } from "../../api/types.gen";
 import { bytes, dayLabel } from "../../lib/format";
@@ -11,6 +10,7 @@ import { Empty } from "../../ui/empty";
 import { Group, RecordRow } from "../../ui/group";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextField } from "../../ui/text-field";
+import { toast } from "../../ui/toast";
 import { AddFile, DownloadRow, FOLDERS } from "./downloads";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { Toolbar } from "./parts";

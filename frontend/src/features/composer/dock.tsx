@@ -40,7 +40,7 @@ const Panel = lazy(load);
 
 /** Layers above the dock (popovers, menus, sheets) don't count as leaving it. */
 const above = (el: Element | null) =>
-  !!el?.closest(".popover, [role=dialog], [role=menu], [role=listbox], [data-sonner-toaster]");
+  !!el?.closest(".popover, [role=dialog], [role=menu], [role=listbox], .toaster");
 /**
  * The composer docked at the bottom of Images and Videos. The same prompt field stays in place as
  * it expands, so nothing typed during the change is lost. `/create` expands it, and
