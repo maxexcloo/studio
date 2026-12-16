@@ -1,4 +1,4 @@
-import { For } from "solid-js";
+import { createSignal, For, onSettled, Show } from "solid-js";
 
 import { hasPlugin, useMe } from "../../queries/settings";
 import { type FilterFacet, FilterFacets, FilterSection } from "../../ui/filter-popup";
@@ -25,6 +25,12 @@ export function FilterBody(props: { kind: Kind }) {
   const me = useMe();
   const facets = useShownFacets(() => props.kind);
   const set = (patch: Partial<Choices>) => choose(props.kind, patch);
+  // The filters mount once the panel has painted, so opening Filters is one short frame.
+  const [painted, setPainted] = createSignal(false);
+  onSettled(() => {
+    const frame = requestAnimationFrame(() => requestAnimationFrame(() => setPainted(true)));
+    return () => cancelAnimationFrame(frame);
+  });
   // A–Z by title; each filter's choices keep their scale's order.
   const singles = (): FilterFacet[] => [
     ...(hasPlugin(me, "compare")
@@ -70,7 +76,7 @@ export function FilterBody(props: { kind: Kind }) {
     },
   ];
   return (
-    <>
+    <Show when={painted()}>
       <FilterFacets facets={singles()} />
       <SwitchRow
         label="Originals Only"
@@ -78,7 +84,6 @@ export function FilterBody(props: { kind: Kind }) {
         checked={c().originals}
         onChange={(originals) => set({ originals })}
       />
-      {/* The whole panel shows at once, under the popup's one loading state. */}
       <For each={facets.shown()}>
         {(f) => (
           <FilterSection title={TITLES[f]}>
@@ -86,6 +91,6 @@ export function FilterBody(props: { kind: Kind }) {
           </FilterSection>
         )}
       </For>
-    </>
+    </Show>
   );
 }
