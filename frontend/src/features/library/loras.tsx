@@ -89,7 +89,7 @@ export function Loras() {
         <SortMenu
           groups={SORTS}
           value={sorting.by}
-          onChange={(by) => setSorting({ by, descending: by === "added" })}
+          onChange={(by) => setSorting({ by })}
           descending={sorting.descending}
           onDescending={(descending) => setSorting({ descending })}
         />

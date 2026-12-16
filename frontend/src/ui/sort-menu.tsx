@@ -4,12 +4,12 @@ import { Button } from "./button";
 import { Icon } from "./icon";
 import { Menu, type MenuItem } from "./menu";
 
-/** A sort; `order` names its two directions, ascending first, where the menu offers Order. */
+/** A sort; `order` names its two directions, ascending first, where the menu offers both. */
 export type SortChoice<T extends string> = { value: T; label: string; order?: [string, string] };
 
 /**
- * Sort: choices in groups split by dividers, a check after the current one and, given
- * `onDescending`, an Order group naming the current sort's two directions.
+ * Sort: choices in groups split by dividers and a check after the current one; given
+ * `onDescending`, each choice is offered in both directions, such as Name A–Z and Name Z–A.
  */
 export function SortMenu<T extends string>(props: {
   groups: SortChoice<T>[][];
@@ -19,30 +19,30 @@ export function SortMenu<T extends string>(props: {
   onDescending?: (descending: boolean) => void;
   disabled?: boolean;
 }) {
-  const current = () => props.groups.flat().find((c) => c.value === props.value);
-  const items = (): MenuItem[] => {
-    const ordered = !!props.onDescending;
-    const choices = props.groups.flatMap((group, g) =>
-      group.map((c, i) => ({
-        label: c.label,
-        section: ordered && g === 0 && i === 0 ? "Sort By" : undefined,
-        divider: g > 0 && i === 0,
-        checked: c.value === props.value,
-        onSelect: () => props.onChange(c.value),
-      })),
+  const items = (): MenuItem[] =>
+    props.groups.flatMap((group, g) =>
+      group.flatMap((c, i) => {
+        const first = { divider: g > 0 && i === 0 };
+        if (!props.onDescending)
+          return [
+            {
+              ...first,
+              label: c.label,
+              checked: c.value === props.value,
+              onSelect: () => props.onChange(c.value),
+            },
+          ];
+        return (c.order ?? ["A–Z", "Z–A"]).map((direction, d) => ({
+          ...(d === 0 ? first : {}),
+          label: `${c.label} ${direction}`,
+          checked: c.value === props.value && !!props.descending === (d === 1),
+          onSelect: () => {
+            props.onChange(c.value);
+            props.onDescending!(d === 1);
+          },
+        }));
+      }),
     );
-    if (!ordered) return choices;
-    const [up, down] = current()?.order ?? ["Ascending", "Descending"];
-    return [
-      ...choices,
-      ...[up, down].map((label, i) => ({
-        label,
-        section: i === 0 ? "Order" : undefined,
-        checked: !!props.descending === (i === 1),
-        onSelect: () => props.onDescending!(i === 1),
-      })),
-    ];
-  };
   return (
     <Menu
       label="Sort"
