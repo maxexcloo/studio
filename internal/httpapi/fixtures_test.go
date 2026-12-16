@@ -151,7 +151,18 @@ type event struct {
 
 func stream(t *testing.T, f fixture, last string) *bufio.Reader {
 	t.Helper()
-	res := request(t, f, "GET", "/api/events", "", map[string]string{"Last-Event-ID": last}, 200)
+	// A stream outlasts the client's per-request timeout while a long job runs, so it has its own.
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	t.Cleanup(cancel)
+	r, err := http.NewRequestWithContext(ctx, "GET", f.url+"/api/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("Last-Event-ID", last)
+	res, err := (&http.Client{Transport: f.client.Transport, Jar: f.client.Jar}).Do(r)
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("GET /api/events: %v %v", res, err)
+	}
 	t.Cleanup(func() { res.Body.Close() })
 	return bufio.NewReader(res.Body)
 }
