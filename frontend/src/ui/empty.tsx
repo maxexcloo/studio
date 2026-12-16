@@ -48,7 +48,7 @@ export const Spinner = (props: { class?: string }) => (
   <Icon
     of={LoaderCircle}
     class={[
-      "pointer-events-none size-4 shrink-0 animate-spin-fast motion-reduce:animate-none",
+      "pointer-events-none shrink-0 animate-spin-fast motion-reduce:animate-none",
       props.class,
     ]}
   />
