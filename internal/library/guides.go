@@ -32,9 +32,8 @@ func guideFor(ctx context.Context, db *store.Store, a store.Account, kin []strin
 	return guide{}, nil
 }
 
-// GuideTexts are the instructions of a model's prompting guide. Guides serve every task, so the
-// task is unused.
-func GuideTexts(ctx context.Context, db *store.Store, a store.Account, kin []string, _ string) ([]string, error) {
+// GuideTexts are the instructions of a model's prompting guide.
+func GuideTexts(ctx context.Context, db *store.Store, a store.Account, kin []string) ([]string, error) {
 	g, err := guideFor(ctx, db, a, kin)
 	if err != nil || g.Instruction == "" {
 		return nil, err

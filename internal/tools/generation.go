@@ -544,7 +544,7 @@ func (s services) models(ctx context.Context, a store.Account, raw json.RawMessa
 		return nil, err
 	}
 	for i, m := range models {
-		if models[i].Guides, err = library.GuideTexts(ctx, s.Store, a, m.kin, "rewrite"); err != nil {
+		if models[i].Guides, err = library.GuideTexts(ctx, s.Store, a, m.kin); err != nil {
 			return nil, err
 		}
 	}
