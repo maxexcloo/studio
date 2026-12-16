@@ -89,8 +89,7 @@ export function Details(props: { item: StoreMedia }) {
   const generation = (): [string, string | undefined][] => [
     [
       "Model",
-      modelName(ready(models), props.item.model) +
-        (cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : ""),
+      props.item.modelName + (cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : ""),
     ],
     [
       "Ran On",
@@ -99,7 +98,10 @@ export function Details(props: { item: StoreMedia }) {
         : undefined,
     ],
     ["Fallback", props.item.fallback],
-    ...(p().loras ?? []).map((l): [string, string] => ["LoRA", `${l.name} · ${l.strength}`]),
+    ...(p().loras ?? []).map((l): [string, string] => [
+      "LoRA",
+      `${props.item.loraNames?.[l.name] ?? l.name} · ${l.strength}`,
+    ]),
     ...settingRows(props.item),
   ];
   return (
