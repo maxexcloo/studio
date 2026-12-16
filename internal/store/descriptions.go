@@ -19,23 +19,23 @@ func notRetrying(task string) string {
 	return " AND NOT EXISTS (SELECT 1 FROM gallery_retries r WHERE r.media_id = media.id AND r.task = '" + task + "' AND r.due > ?)"
 }
 
-// Undescribed is the newest visible item without a caption, else the newest whose caption was
+// Undescribed is the newest visible picture or video without a caption, else the newest whose caption was
 // written under other instructions than version, or sql.ErrNoRows.
 func (s *Store) Undescribed(ctx context.Context, version string) (Media, error) {
 	now := time.Now().UnixMilli()
-	item, err := scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE described = '' AND "+visibleMedia+
+	item, err := scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE described = '' AND kind <> 'audio' AND "+visibleMedia+
 		notRetrying("describe")+" ORDER BY id DESC LIMIT 1", now))
 	if !errors.Is(err, sql.ErrNoRows) {
 		return item, err
 	}
-	return scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE described <> ? AND "+visibleMedia+
+	return scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE described <> ? AND kind <> 'audio' AND "+visibleMedia+
 		notRetrying("describe")+" ORDER BY id DESC LIMIT 1", version, now))
 }
 
-// Unembedded lists the newest visible or staged items without a vector: staged results awaiting a
+// Unembedded lists the newest visible or staged pictures and videos without a vector: staged results awaiting a
 // verdict are compared by their vectors before they are shown.
 func (s *Store) Unembedded(ctx context.Context, limit int) ([]Media, error) {
-	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE embedded = 0 AND deleted_at IS NULL AND (hidden = 0 OR set_id IS NOT NULL)"+
+	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE embedded = 0 AND kind <> 'audio' AND deleted_at IS NULL AND (hidden = 0 OR set_id IS NOT NULL)"+
 		notRetrying("embed")+
 		" ORDER BY id DESC LIMIT ?", time.Now().UnixMilli(), limit)
 }

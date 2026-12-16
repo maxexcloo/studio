@@ -27,14 +27,14 @@ const MaxUpload = 128 << 20
 // server's usual read deadline.
 const UploadTime = 15 * time.Minute
 
-var ErrMediaType = errors.New("Studio accepts images and videos")
+var ErrMediaType = errors.New("Studio accepts images, videos and audio")
 
 type readCloser struct {
 	io.Reader
 	io.Closer
 }
 
-// Upload sniffs an uploaded image or video, titles it after filename and records where it came from.
+// Upload sniffs an uploaded image, video or audio file, titles it after filename and records where it came from.
 func Upload(input io.ReadCloser, owner int64, filename string, from store.Origin) (Input, error) {
 	body := bufio.NewReaderSize(input, 65536)
 	head, _ := body.Peek(512)
@@ -44,11 +44,17 @@ func Upload(input io.ReadCloser, owner int64, filename string, from store.Origin
 		format = "image/avif"
 	case len(head) > 4 && bytes.Equal(head[:4], []byte{0x1a, 0x45, 0xdf, 0xa3}):
 		format = "video/webm"
+	case len(head) > 12 && string(head[4:8]) == "ftyp" && string(head[8:12]) == "M4A ":
+		format = "audio/mp4"
 	case len(head) > 12 && string(head[4:8]) == "ftyp" && format == "application/octet-stream":
 		format = "video/mp4"
+	case len(head) > 4 && string(head[:4]) == "fLaC":
+		format = "audio/flac"
+	case format == "application/ogg":
+		format = "audio/ogg"
 	}
 	kind, _, _ := strings.Cut(format, "/")
-	if kind != "image" && kind != "video" {
+	if kind != "image" && kind != "video" && kind != "audio" {
 		input.Close()
 		return Input{}, ErrMediaType
 	}
@@ -76,7 +82,7 @@ func Upload(input io.ReadCloser, owner int64, filename string, from store.Origin
 	return Input{Record: record, Body: readCloser{Reader: body, Closer: input}}, nil
 }
 
-// Receive adds an uploaded or fetched image or video to the account's gallery.
+// Receive adds an uploaded or fetched image, video or audio file to the account's gallery.
 func (f *Files) Receive(ctx context.Context, body io.ReadCloser, account int64, filename string, from store.Origin) (store.Media, error) {
 	input, err := Upload(body, account, filename, from)
 	if err != nil {

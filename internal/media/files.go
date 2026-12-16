@@ -88,6 +88,23 @@ func webp(ctx context.Context, input, output string, edge, quality int) error {
 	return err
 }
 
+// waveform writes audio's picture: its embedded cover where it has one, otherwise its waveform.
+func waveform(ctx context.Context, input, output string) error {
+	if webp(ctx, input, output, 512, 75) == nil {
+		return nil
+	}
+	var stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-y",
+		"-protocol_whitelist", "file", "-threads", "1", "-i", input,
+		"-filter_complex", "showwavespic=s=512x256:colors=0x8a8a8a", "-frames:v", "1",
+		"-c:v", "libwebp", "-quality", "75", "-f", "webp", output)
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return nil
+}
+
 var ErrThumbnail = errors.New("Studio could not make a thumbnail")
 
 type staged struct {
@@ -121,15 +138,19 @@ func (f *Files) stage(ctx context.Context, dir string, index int, in Input) (sta
 
 // finish sizes a staged item that arrived without its size and makes its thumbnail.
 func (f *Files) finish(ctx context.Context, item *staged) error {
-	// Uploads, imports and cloud results arrive without a size, and videos without a length, which Animate's extend and the viewer need.
-	if item.record.Width <= 0 || item.record.Height <= 0 || item.record.Kind == "video" && item.record.Duration <= 0 {
+	// Uploads, imports and cloud results arrive without a size, and videos and audio without a length, which Animate's extend and the viewer need.
+	if item.record.Width <= 0 || item.record.Height <= 0 || item.record.Kind != "image" && item.record.Duration <= 0 {
 		if probed, err := probeMedia(ctx, item.file); err == nil {
 			item.record.Duration = cmp.Or(item.record.Duration, probed.duration)
 			item.record.Width = cmp.Or(item.record.Width, probed.width)
 			item.record.Height = cmp.Or(item.record.Height, probed.height)
 		}
 	}
-	if err := f.thumbnail(ctx, item.file, item.thumb); err != nil {
+	picture := f.thumbnail
+	if item.record.Kind == "audio" {
+		picture = waveform
+	}
+	if err := picture(ctx, item.file, item.thumb); err != nil {
 		return fmt.Errorf("%w: %w", ErrThumbnail, err)
 	}
 	// A placeholder is nice to have; a missing one is made when the thumbnail is first served.

@@ -17,7 +17,7 @@ func (f GalleryFilter) Valid(compare bool) bool {
 			return band.ID == id
 		})
 	}
-	return slices.Contains([]string{"", "image", "video"}, f.Kind) &&
+	return slices.Contains([]string{"", "image", "video", "audio"}, f.Kind) &&
 		slices.Contains([]string{"", "star", "hide", "neutral"}, f.Verdict) &&
 		slices.Contains([]string{"", "pending", "reviewed"}, f.Review) && len(f.Collection) <= 128 &&
 		slices.Contains(GallerySorts, f.Sort) &&

@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -409,5 +410,55 @@ func TestShareTargetOpensTheComposer(t *testing.T) {
 	}
 	if failed := share("notes.txt", strings.NewReader("not media")); !strings.HasPrefix(failed, "/create?shareFailed=") || failed == "/create?shareFailed=" {
 		t.Fatalf("failed share went to %q", failed)
+	}
+}
+
+func TestUploadKeepsAudio(t *testing.T) {
+	t.Parallel()
+	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
+	// A tenth of a second of 8 kHz mono silence.
+	samples := make([]byte, 1600)
+	wav := append([]byte("RIFF"), binary.LittleEndian.AppendUint32(nil, uint32(36+len(samples)))...)
+	wav = append(wav, "WAVEfmt "...)
+	wav = binary.LittleEndian.AppendUint32(wav, 16)
+	wav = binary.LittleEndian.AppendUint16(wav, 1)
+	wav = binary.LittleEndian.AppendUint16(wav, 1)
+	wav = binary.LittleEndian.AppendUint32(wav, 8000)
+	wav = binary.LittleEndian.AppendUint32(wav, 16000)
+	wav = binary.LittleEndian.AppendUint16(wav, 2)
+	wav = binary.LittleEndian.AppendUint16(wav, 16)
+	wav = append(append(wav, "data"...), binary.LittleEndian.AppendUint32(nil, uint32(len(samples)))...)
+	wav = append(wav, samples...)
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	part, err := form.CreateFormFile("files", "fixture.wav")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = part.Write(wav); err != nil {
+		t.Fatal(err)
+	}
+	if err = form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest("POST", f.url+"/api/media/import", &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	res, err := f.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uploaded := readJSON[[]struct {
+		Media *store.Media
+		Error string
+	}](t, res)
+	if len(uploaded) != 1 || uploaded[0].Media == nil || uploaded[0].Media.Kind != "audio" {
+		t.Fatalf("audio was not imported as audio: %+v", uploaded)
+	}
+	items := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?kind=audio&origin=upload", "", nil, 200))
+	if len(items.Items) != 1 || items.Items[0].ID != uploaded[0].Media.ID {
+		t.Fatalf("kind=audio missed the upload: %+v", items)
 	}
 }

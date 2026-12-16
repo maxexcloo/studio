@@ -38,7 +38,7 @@ func (a API) export(w http.ResponseWriter, r *http.Request, session auth.Session
 		// The archive's order doesn't matter, and newest first pages by time, so items
 		// arriving meanwhile shift nothing.
 		f.Sort, f.Seed = "newest", ""
-		name := map[string]string{"image": "Studio Images ", "video": "Studio Videos "}[f.Kind]
+		name := map[string]string{"image": "Studio Images ", "video": "Studio Videos ", "audio": "Studio Audio "}[f.Kind]
 		if name == "" {
 			name = "Studio Gallery "
 		}
