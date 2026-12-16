@@ -141,6 +141,7 @@ export function Results(props: {
           <Loading fallback={<LoadingState label="Loading Review" />}>
             <Review
               items={items()}
+              scope={JSON.stringify(filterOf(props.kind, c()))}
               page={props.kind === "video" ? "videos" : "images"}
               empty={
                 list.hasNextPage ? (

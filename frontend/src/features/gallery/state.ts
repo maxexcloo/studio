@@ -56,7 +56,13 @@ const fresh = (): Choices => ({
 const [imageChoices, saveImage] = persisted("gallery-image", fresh(), false, ["q"]);
 const [videoChoices, saveVideo] = persisted("gallery-video", fresh(), false, ["q"]);
 const stores = { image: [imageChoices, saveImage], video: [videoChoices, saveVideo] } as const;
-const reviewing = (): Choices => ({ ...fresh(), view: "review", viewed: "unviewed" });
+// Review deals unrated items unless another rating is chosen to look at again.
+const reviewing = (): Choices => ({
+  ...fresh(),
+  view: "review",
+  rating: "neutral",
+  viewed: "unviewed",
+});
 const [imageReview, saveImageReview] = persisted("gallery-review-image", reviewing(), false, ["q"]);
 const [videoReview, saveVideoReview] = persisted("gallery-review-video", reviewing(), false, ["q"]);
 const reviews = {

@@ -56,16 +56,12 @@ export function FilterBody(props: { kind: Kind }) {
           },
         ]
       : []),
-    ...(c().view !== "review"
-      ? [
-          {
-            title: "Rating",
-            value: c().rating,
-            options: RATING_OPTIONS,
-            onChange: (v: string) => set({ rating: v as Choices["rating"] }),
-          },
-        ]
-      : []),
+    {
+      title: "Rating",
+      value: c().rating,
+      options: RATING_OPTIONS,
+      onChange: (v: string) => set({ rating: v as Choices["rating"] }),
+    },
     {
       title: "Viewed",
       value: c().viewed,
