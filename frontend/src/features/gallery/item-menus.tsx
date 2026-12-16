@@ -3,6 +3,7 @@ import { toast } from "solid-sonner";
 
 import { api } from "../../api/client";
 import type { StoreMedia } from "../../api/types.gen";
+import { ready } from "../../queries/client";
 import { useAssistantModel, useStyles } from "../../queries/composer";
 import { useMoreLikeThis } from "../../queries/edits";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -13,7 +14,6 @@ import { useAnimateMenu, useAnimateRun } from "./animate-menu";
 import { useEditMenu } from "./edit-menu";
 import { useItemChoices, type Options, type useItemJobs } from "./item-jobs";
 import { useSavePreset } from "./item-saves";
-import { ready } from "./menu-parts";
 import { useRecreateMenu } from "./recreate-menu";
 import { reviewPrompt } from "./review-prompt";
 import { shareActions } from "./share";

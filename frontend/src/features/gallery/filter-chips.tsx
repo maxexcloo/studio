@@ -1,10 +1,11 @@
 import { For, lazy, Loading, Show } from "solid-js";
 
+import { ready } from "../../queries/client";
 import { modelName, useModels } from "../../queries/models";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { LoadingState } from "../../ui/empty";
 import type { Segmented as Choices } from "../../ui/segmented";
-import { FacetEdit, ready, TITLES } from "./facets";
+import { FacetEdit, TITLES } from "./facets";
 import { originName } from "./origins";
 import {
   choices,

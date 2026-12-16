@@ -1,6 +1,7 @@
 import { Clapperboard, FileCog, PenLine, ScanText, SlidersHorizontal, Timer } from "lucide";
 
 import type { ChatAnimateInputInput, StoreMedia } from "../../api/types.gen";
+import { ready } from "../../queries/client";
 import { useStyles } from "../../queries/composer";
 import { useMediaModels } from "../../queries/models";
 import { usePreferences, useSavePreferences } from "../../queries/settings";
@@ -9,7 +10,7 @@ import type { MenuItem } from "../../ui/menu";
 import { lengths } from "../composer/profile";
 import { askText } from "./dialogs";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
-import { byLabel, choice, group, ready, templateGroups } from "./menu-parts";
+import { byLabel, choice, group, templateGroups } from "./menu-parts";
 import { reviewPrompt } from "./review-prompt";
 import type { useSuggestions } from "./suggestions";
 

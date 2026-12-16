@@ -6,12 +6,11 @@ import { toast } from "solid-sonner";
 import { api } from "../../api/client";
 import type { ChatNextStep, StoreMedia } from "../../api/types.gen";
 import { chatKeys, type NextSteps } from "../../data/plugins/chat/queries";
-import { queryClient } from "../../queries/client";
+import { queryClient, ready } from "../../queries/client";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { ready } from "./menu-parts";
 
 export type Mode = "edit" | "recreate" | "motion";
 type Written = Exclude<NextSteps, { status: string }> & { steps?: ChatNextStep[] };

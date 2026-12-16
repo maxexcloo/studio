@@ -1,6 +1,7 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { StoreFacetValue } from "../../api/types.gen";
+import { ready } from "../../queries/client";
 import { useFacets } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -27,8 +28,6 @@ const KEYS: Record<Facet, "models" | "loras" | "aspects" | "sizes" | "origins" |
 };
 // Tags run to thousands; the most used show until Show All.
 const TAG_LIMIT = 20;
-export const ready = <T,>(q: { isSuccess: boolean; data: T | undefined }) =>
-  q.isSuccess ? q.data : undefined;
 
 /** Toggle chips with counts. */
 function Values(props: {

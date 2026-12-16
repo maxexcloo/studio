@@ -1,12 +1,12 @@
 import { For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { ready } from "../../queries/client";
 import { useComparison } from "../../queries/compare";
 import { modelName, useModels } from "../../queries/models";
 import { Spinner } from "../../ui/empty";
 import { sidesOf } from "../compare/sides";
 import { Fitted } from "../compare/split";
-import { ready } from "./rows";
 import { showSides } from "./strip";
 
 const sides = () => [...document.querySelectorAll<HTMLButtonElement>("[data-side]")];

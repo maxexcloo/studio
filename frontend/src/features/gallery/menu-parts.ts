@@ -3,10 +3,6 @@ import type { JSX } from "@solidjs/web";
 import type { LibraryStyle } from "../../api/types.gen";
 import type { MenuItem } from "../../ui/menu";
 
-/** Reads a query's data only once it has some, so menus never wait on it. */
-export const ready = <T>(q: { isSuccess: boolean; data: T | undefined }) =>
-  q.isSuccess ? q.data : undefined;
-
 /** Library styles A–Z: ungrouped ones as rows, the rest in a submenu per group. */
 export function templateGroups(styles: LibraryStyle[], run: (s: LibraryStyle) => void): MenuItem[] {
   const row = (s: LibraryStyle): MenuItem => ({ label: s.name, onSelect: () => run(s) });
