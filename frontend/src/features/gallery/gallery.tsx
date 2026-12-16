@@ -62,7 +62,7 @@ export function Gallery(props: { kind: Kind }) {
     timeline.isSuccess ? (timeline.data ?? []) : timeline.isError ? [] : last,
   );
   const [dragging, setDragging] = createSignal(false);
-  const { setAtTop, atTop, unseen } = useUnseen(() => props.kind);
+  const { setAtTop, atTop, unseen, dismiss } = useUnseen(() => props.kind);
   const imports = useImport(() => props.kind);
   useBack(
     () => selecting(props.kind),
@@ -143,10 +143,14 @@ export function Gallery(props: { kind: Kind }) {
           </Switch>
         </Page>
       </div>
-      <Show when={unseen() > 0 && !atTop()}>
+      {/* Pops up with what is new since the last visit, at the top too; a tap goes to it and dismisses it. */}
+      <Show when={unseen() > 0}>
         <NewPill
           count={unseen()}
-          onClick={() => view()?.scrollTo({ top: 0, behavior: "smooth" })}
+          onClick={() => {
+            view()?.scrollTo({ top: 0, behavior: "smooth" });
+            dismiss();
+          }}
         />
       </Show>
       <Show when={dragging()}>
