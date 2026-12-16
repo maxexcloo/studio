@@ -33,9 +33,9 @@ var (
 	errUnwritten  = errors.New("Dream's idea writer wrote no usable idea")
 )
 
-// unconfirmed are the model families, as Radiance's cards name them, that the Radiance lead
-// hasn't confirmed for Dream, which stay out of its mix.
-var unconfirmed = []string{"minimax_h3_image"}
+// unconfirmed are the model families and models, as Radiance's cards name them, that the Radiance
+// lead hasn't confirmed for Dream, which stay out of its mix.
+var unconfirmed = []string{"fasth3-8-step-v2-i8", "minimax_h3_image"}
 
 func (s *service) worker(ctx context.Context) {
 	s.run(ctx, s.startup, s.step)
@@ -667,7 +667,7 @@ func (r *radianceModels) selectable(ctx context.Context, s *service, kind string
 	}
 	offered := map[string]bool{}
 	for _, model := range r.listed {
-		if r.othersBusy && model.State != "resident" || slices.Contains(unconfirmed, model.Metadata.FamilyName) {
+		if r.othersBusy && model.State != "resident" || slices.Contains(unconfirmed, model.Metadata.FamilyName) || slices.Contains(unconfirmed, model.ID) {
 			continue
 		}
 		if kind == "video" && model.Capabilities.Video || kind == "image" && model.Capabilities.Image {
