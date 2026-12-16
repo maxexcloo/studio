@@ -136,6 +136,8 @@ type axis struct {
 type learnt struct {
 	scores   map[string]float64
 	subjects map[string]subjectRecord
+	// spread is how far apart each axis's next comparison reaches (subjectRecords).
+	spread   map[string]int
 	loras    library.LoRAs
 	families map[string]string
 	// distilled names the models run only at the guidance they were trained for (shape.distilled),
@@ -188,8 +190,19 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 		}
 		return false
 	})
-	// The models compared with the base are drawn by how often comparing them showed a preference.
-	priority := func(m string) float64 { return k.subjects[modelSubject(b.model, m)].priority() }
+	// The models compared with the base are drawn by how often comparing them showed a preference
+	// and, as unanimous model comparisons widen the spread, by how far they are from the base: of
+	// another family, or distilled against full.
+	priority := func(m string) float64 {
+		far := 0
+		if k.families[m] != "" && k.families[b.model] != "" && k.families[m] != k.families[b.model] {
+			far++
+		}
+		if k.distilled[m] != k.distilled[b.model] {
+			far++
+		}
+		return k.subjects[modelSubject(b.model, m)].priority() * float64(1+k.spread["model"]*far)
+	}
 	if len(others) > 0 {
 		other := drawn(rng, others, priority)
 		x := axis{name: "model", question: "Which model?", subject: modelSubject(b.model, other),
@@ -284,7 +297,9 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 	}
 	if cfg > 1 && !k.distilled[b.model] {
 		round := func(v float64) float64 { return math.Round(v*2) / 2 }
-		next, other := round(cfg*4/3), round(cfg*2/3)
+		// A third either way, or further as unanimous guidance comparisons widen the spread.
+		step := float64(k.spread["cfg"]+1) / 3
+		next, other := round(cfg*(1+step)), round(cfg/(1+2*step))
 		x := axis{name: "cfg", question: "Which guidance?", subject: "cfg:" + b.model}
 		for _, g := range []float64{cfg, next, other} {
 			g = clampRange(g, c.Ranges["cfg"])
@@ -303,6 +318,10 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 	for i := range out {
 		x := &out[i]
 		x.weight = cmp.Or(x.weight, axisWeights[x.name]) * k.subjects[x.subject].priority()
+		// Unanimous LoRA comparisons favour trying a LoRA or its rival over a strength tweak.
+		if x.name == "lora" {
+			x.weight *= float64(1 + k.spread["lora"])
+		}
 	}
 	return out
 }
@@ -710,25 +729,46 @@ func (r subjectRecord) priority() float64 {
 	return float64(shown) / float64(len(r)+1)
 }
 
-// subjectRecords reads how the account's recent comparisons of each subject ended. Accept All,
-// Like, Dislike All and a tie judge every side alike, as does a comparison Dream skipped as too
-// similar; judging one side differently shows a preference.
-func subjectRecords(ctx context.Context, tx *sql.Tx, account int64) (map[string]subjectRecord, error) {
+// spreadHistory is how many of an axis's latest comparisons set its spread, and maxSpread the
+// widest it gets: guidance three thirds either way, a far model or a LoRA axis three times as
+// likely.
+const (
+	spreadHistory = 6
+	maxSpread     = 2
+)
+
+// subjectRecords reads how the account's recent comparisons of each subject ended, and how far
+// apart each axis's next comparison spreads (model, lora with strength, and cfg): each comparison
+// among the axis's latest spreadHistory that judged every side alike widens it one step, up to
+// maxSpread, while one with a preference holds it and ages the others out. Accept All, Like, Dislike
+// All and a tie judge every side alike, as does a comparison Dream skipped as too similar; judging
+// one side differently shows a preference. A glitch says nothing of the sides.
+func subjectRecords(ctx context.Context, tx *sql.Tx, account int64) (map[string]subjectRecord, map[string]int, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT c.subject,(SELECT count(DISTINCT m.choice) FROM dream_members m WHERE m.card_id=c.id)>1
 		FROM dream_cards c WHERE c.account_id=? AND c.source='comparison' AND c.status='decided' AND c.decided_at>=? AND c.subject!=''
-		ORDER BY c.decided_at DESC,c.id DESC`, account, time.Now().Add(-halfLife).UnixMilli())
+		AND c.pass_reason!='glitch' ORDER BY c.decided_at DESC,c.id DESC`, account, time.Now().Add(-halfLife).UnixMilli())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
 	out := map[string]subjectRecord{}
+	seen, spread := map[string]int{}, map[string]int{}
 	for rows.Next() {
 		var subject string
 		var preferred bool
 		if err := rows.Scan(&subject, &preferred); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		out[subject] = append(out[subject], preferred)
+		kind, _, _ := strings.Cut(subject, ":")
+		if kind == "strength" {
+			kind = "lora"
+		}
+		if kind == "model" || kind == "lora" || kind == "cfg" {
+			if seen[kind]++; seen[kind] <= spreadHistory && !preferred {
+				spread[kind] = min(maxSpread, spread[kind]+1)
+			}
+		}
 	}
-	return out, rows.Err()
+	return out, spread, rows.Err()
 }
