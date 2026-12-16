@@ -14,7 +14,7 @@ export const useProjects = () =>
 export const useProjectResults = (id: () => number) =>
   useInfiniteQuery(() => ({
     ...dreamViews.results(id()),
-    select: (data) => data.pages[0]?.cards ?? [],
+    select: (data) => data.pages.flatMap((page) => page.cards ?? []),
   }));
 export const useProject = (id: () => number) => useQuery(() => dreamViews.project(id()));
 export const useProjectChanges = (id: () => number) =>
