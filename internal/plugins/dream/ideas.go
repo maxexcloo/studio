@@ -607,11 +607,8 @@ func (b builder) aspect(model string, params map[string]any) {
 		params["target"] = map[string]string{"aspect_ratio": aspectRatio(ratio)}
 		return
 	}
-	area := float64(own.width * own.height)
-	width := math.Floor(math.Sqrt(area*ratio)/16) * 16
-	height := math.Floor(area/width/16) * 16
-	if width >= 16 && height >= 16 && (int(width) != own.width || int(height) != own.height) {
-		params["size"] = fmt.Sprintf("%dx%d", int(width), int(height))
+	if size := b.cards[model].Fit(ratio, own.width*own.height); size != fmt.Sprintf("%dx%d", own.width, own.height) {
+		params["size"] = size
 	}
 }
 

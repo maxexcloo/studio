@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -95,8 +96,11 @@ func TestDeckMixAndTurns(t *testing.T) {
 	if turns != 25 {
 		t.Fatalf("a quarter share should take 25 of 100 turns, took %d", turns)
 	}
-	if got := aspectSize(1024*1024, "landscape"); got != "1248x848" {
-		t.Fatalf("landscape size: %s", got)
+	// Sides follow the model's grid: 16 unless its card says otherwise, 32 for Qwen-Image.
+	params := map[string]any{"size": "1024x1024"}
+	applyLimits(params, project{Constraints: constraints{Aspects: []string{"landscape"}}}, "image", true, 0, queue.Capabilities{SizeMultiple: 32})
+	if params["size"] != "1248x832" {
+		t.Fatalf("landscape size on a 32 grid: %v", params["size"])
 	}
 }
 
@@ -226,12 +230,12 @@ func TestProjectLimits(t *testing.T) {
 		{"resolution", constraints{Resolutions: sizes{Image: []string{"640x480"}, Video: []string{"848x480"}}}, "image", map[string]any{"size": "1024x1024"}, "size", "640x480"},
 		{"video resolution", constraints{Resolutions: sizes{Image: []string{"640x480"}, Video: []string{"848x480"}}}, "video", map[string]any{"size": "1280x720"}, "size", "848x480"},
 		{"image resolutions skip videos", constraints{Resolutions: sizes{Image: []string{"640x480"}}}, "video", map[string]any{"size": "1280x720"}, "size", "1280x720"},
-		{"aspect", constraints{Aspects: []string{"portrait"}}, "image", map[string]any{"size": "1024x1024"}, "size", "832x1264"},
+		{"aspect", constraints{Aspects: []string{"portrait"}}, "image", map[string]any{"size": "1024x1024"}, "size", "832x1248"},
 		{"no loras", constraints{NoLoRAs: true}, "image", map[string]any{"loras": []any{map[string]any{"name": "a"}}}, "loras", nil},
 		{"allowed loras", constraints{LoRAs: []string{"b"}}, "image", map[string]any{"loras": []any{map[string]any{"name": "a"}, map[string]any{"name": "b"}}}, "loras",
 			[]any{map[string]any{"name": "b"}}},
 	} {
-		applyLimits(test.params, project{Constraints: test.c}, test.kind, true, 0)
+		applyLimits(test.params, project{Constraints: test.c}, test.kind, true, 0, queue.Capabilities{})
 		got, _ := json.Marshal(test.params[test.key])
 		want, _ := json.Marshal(test.want)
 		if string(got) != string(want) {
@@ -239,7 +243,7 @@ func TestProjectLimits(t *testing.T) {
 		}
 	}
 	params := map[string]any{}
-	applyLimits(params, project{Brief: brief{LoRAs: []string{"fav"}}}, "image", true, 0)
+	applyLimits(params, project{Brief: brief{LoRAs: []string{"fav"}}}, "image", true, 0, queue.Capabilities{})
 	if got, _ := json.Marshal(params["loras"]); string(got) != `[{"name":"fav","weight":1}]` {
 		t.Errorf("a favourite LoRA should join a request without one: %s", got)
 	}
