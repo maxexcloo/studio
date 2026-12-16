@@ -73,7 +73,7 @@ function NewToken(props: { onDone: () => void }) {
   const create = useNewToken();
   const [label, setLabel] = createSignal("");
   return (
-    <div class="space-y-4 px-6 pb-5">
+    <div class="space-y-4">
       <Show
         when={create.data}
         fallback={

@@ -48,7 +48,7 @@ export function Sheet(props: SheetProps) {
         footer={props.footer}
         class={props.tall ? "h-[min(48rem,calc(100dvh-4rem))]" : undefined}
       >
-        <div class="px-6 pb-5">{props.children}</div>
+        {props.children}
       </Modal>
     </Show>
   );

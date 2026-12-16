@@ -34,7 +34,7 @@ export function MaskChip() {
         <Show
           when={draft().references[0]}
           fallback={
-            <p class="px-6 pb-6 text-sm text-muted">
+            <p class="text-sm text-muted">
               Add the picture to edit as the first reference, then paint its mask.
             </p>
           }

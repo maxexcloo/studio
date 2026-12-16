@@ -44,7 +44,7 @@ export function LoraTest(props: { lora: LibraryEntry; onClose: () => void }) {
   };
   return (
     <Modal open onOpenChange={() => props.onClose()} title={`Test ${props.lora.name}`} size="lg">
-      <div class="space-y-4 px-6 pb-5">
+      <div class="space-y-4">
         <div class="space-y-1.5">
           <p class="label">Model</p>
           <Select

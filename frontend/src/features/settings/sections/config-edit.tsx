@@ -42,7 +42,7 @@ export function EditSetting(props: {
   return (
     <Modal open onOpenChange={(open) => !open && props.onClose()} title={props.label} size="md">
       <form
-        class="space-y-4 px-6 pb-5"
+        class="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
           run(value());

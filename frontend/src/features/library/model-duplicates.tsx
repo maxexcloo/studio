@@ -49,7 +49,7 @@ function Dialog(props: { onClose: () => void }) {
         </DialogFooter>
       }
     >
-      <div class="space-y-3 px-6 pb-5">
+      <div class="space-y-3">
         <p class="text-sm text-muted">
           Merging keeps the first record, adds the settings only the others have and deletes the
           others.

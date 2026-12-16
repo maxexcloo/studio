@@ -147,10 +147,7 @@ export default function Library() {
           onSelect: () => open(s.id),
         }))}
         trigger={(p) => (
-          <button
-            {...p}
-            class="flex min-h-11 items-center gap-1.5 rounded-md text-base font-medium"
-          >
+          <button {...p} class="flex min-h-11 items-center gap-1.5 rounded-md">
             {current().title}
             <Icon of={ChevronDown} class="shrink-0 opacity-60" />
           </button>

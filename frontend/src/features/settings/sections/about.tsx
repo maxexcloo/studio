@@ -16,7 +16,7 @@ const REPOSITORY = "https://github.com/maxexcloo/studio";
 
 const Link = (props: { href: string; children: string }) => (
   <a
-    class="inline-flex items-center gap-1 text-sm text-muted hover:text-foreground"
+    class="inline-flex items-center gap-1 text-sm text-muted pointer-coarse:min-h-11 hover:text-foreground"
     href={props.href}
     target="_blank"
     rel="noreferrer"
@@ -69,8 +69,8 @@ export default function About() {
                     : "Studio passwords"}
               </span>
             </Row>
-            <Row label="Plugins">
-              <span class="truncate text-sm text-muted">
+            <Row label="Plugins" stack>
+              <span class="text-sm text-muted">
                 {(me.data?.enabledPlugins ?? []).map((p) => keyTitle([p])).join(", ") || "None"}
               </span>
             </Row>

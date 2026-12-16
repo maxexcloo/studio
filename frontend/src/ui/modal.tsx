@@ -102,7 +102,7 @@ export function Modal(props: {
                   </Button>
                 </Show>
               </div>
-              <div class="-mx-[3px] mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain p-[3px] text-sm leading-[1.43] text-foreground">
+              <div class="mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pt-[3px] pb-5 text-sm leading-[1.43] text-foreground">
                 {props.children}
               </div>
               <Show when={props.footer}>

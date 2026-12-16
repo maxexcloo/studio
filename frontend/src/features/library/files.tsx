@@ -158,7 +158,7 @@ function Rename(props: { file: AgentFile; onClose: () => void }) {
   return (
     <Modal open onOpenChange={() => props.onClose()} title="File Name" size="sm">
       <form
-        class="space-y-4 px-6 pb-5"
+        class="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
           void rename

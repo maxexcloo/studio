@@ -33,6 +33,7 @@ export function ContextMenu(props: {
   return (
     <KContextMenu
       slide
+      overlap
       overflowPadding={8}
       onOpenChange={(next) => {
         setOpen(next);

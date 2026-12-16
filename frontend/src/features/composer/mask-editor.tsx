@@ -140,7 +140,7 @@ export function Editor(props: { id: number; onDone: () => void }) {
   };
 
   return (
-    <div class="space-y-3 px-6 pb-5" onKeyDown={keys}>
+    <div class="space-y-3" onKeyDown={keys}>
       <div
         class="mx-auto w-fit overflow-hidden rounded-md"
         onWheel={(e) => {

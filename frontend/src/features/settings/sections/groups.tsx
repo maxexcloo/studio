@@ -112,7 +112,7 @@ function GroupEditor(props: { group?: StoreGroup; onDone: () => void }) {
     props.onDone();
   };
   return (
-    <form class="space-y-4 px-6 pb-5" onSubmit={save}>
+    <form class="space-y-4" onSubmit={save}>
       <TextField
         label="Name"
         value={group.name}

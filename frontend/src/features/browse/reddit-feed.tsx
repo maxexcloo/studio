@@ -44,7 +44,7 @@ export function FeedDialog(props: {
         </DialogFooter>
       }
     >
-      <div class="flex flex-col gap-4 px-6 pb-5">
+      <div class="flex flex-col gap-4">
         <TextField label="Name" value={name()} onChange={setName} autofocus />
         <TextField
           label="Subreddits"
