@@ -96,7 +96,7 @@ func TestComparisonsWithoutAPreferenceSettleTheirSubject(t *testing.T) {
 		t.Fatal(err)
 	}
 	var k learnt
-	if err := db.Read(ctx, func(tx *sql.Tx) (err error) { k.subjects, err = subjectRecords(ctx, tx, a.ID); return err }); err != nil {
+	if err := db.Read(ctx, func(tx *sql.Tx) (err error) { k.subjects, _, err = subjectRecords(ctx, tx, a.ID); return err }); err != nil {
 		t.Fatal(err)
 	}
 	if !k.subjects["lora:ink"].settled() {

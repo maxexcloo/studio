@@ -207,7 +207,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			if b.learnt.scores, err = axisScores(ctx, tx, a.ID); err != nil {
 				return err
 			}
-			if b.learnt.subjects, err = subjectRecords(ctx, tx, a.ID); err != nil {
+			if b.learnt.subjects, b.learnt.spread, err = subjectRecords(ctx, tx, a.ID); err != nil {
 				return err
 			}
 			if b.learnt.loras, err = s.readLoRAs(ctx, tx); err != nil {
