@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -28,8 +27,6 @@ type Style struct {
 	Actions  []string `json:"actions,omitempty"`
 	// Group is the menu a change template sits under; an ungrouped one sits under General.
 	Group StyleGroup `json:"group,omitempty"`
-	// System marks a built-in style, which can't be edited in place.
-	System bool `json:"system,omitempty"`
 }
 
 // StyleGroup is a menu change templates are grouped under.
@@ -74,19 +71,10 @@ func styleOf(e Entry) (Style, bool) {
 		Modifier: data.Modifier, Actions: data.Actions, Group: data.Group}, true
 }
 
-// Styles lists the built-in and Library styles of one kind (improve, animate or change) the account
-// may use. A Library style saved under a built-in's ID, or the previous app's legacy: copy of one,
-// takes the built-in's place.
+// Styles lists the enabled Library styles of one kind (improve, animate or change) the account
+// may use; the built-ins are Library records too.
 func Styles(ctx context.Context, db *store.Store, a store.Account, kind string) ([]Style, error) {
 	styles := []Style{}
-	builtIn := map[string]int{}
-	for _, style := range systemStyles {
-		if style.Kind == kind {
-			style.System = true
-			builtIn[style.ID] = len(styles)
-			styles = append(styles, style)
-		}
-	}
 	after := ""
 	for {
 		page, err := entries(ctx, db, 0, "styles", "", after, a, 100)
@@ -94,13 +82,7 @@ func Styles(ctx context.Context, db *store.Store, a store.Account, kind string) 
 			return nil, err
 		}
 		for _, e := range page {
-			style, ok := styleOf(e)
-			if !ok || style.Kind != kind {
-				continue
-			}
-			if i, ok := builtIn[strings.TrimPrefix(style.ID, "legacy:")]; ok {
-				styles[i] = style
-			} else {
+			if style, ok := styleOf(e); ok && style.Kind == kind {
 				styles = append(styles, style)
 			}
 		}
@@ -111,21 +93,19 @@ func Styles(ctx context.Context, db *store.Store, a store.Account, kind string) 
 	}
 }
 
-// FindStyle reads one enabled Library or built-in style of a kind; an uncensored style needs
-// Uncensored Models. Without a store (Library disabled) only built-in styles are found.
+// FindStyle reads one enabled Library style of a kind; an uncensored style needs Uncensored
+// Models. Without a store (Library disabled) the built-in styles stand in.
 func FindStyle(ctx context.Context, db *store.Store, a store.Account, kind, id string) (Style, error) {
-	var entry Entry
-	err := sql.ErrNoRows
-	if db != nil {
-		entry, err = get(ctx, db, 0, "styles", id)
-	}
-	if errors.Is(err, sql.ErrNoRows) {
+	if db == nil {
 		for _, style := range systemStyles {
 			if style.ID == id && style.Kind == kind {
-				style.System = true
 				return style, nil
 			}
 		}
+		return Style{}, ErrStyle
+	}
+	entry, err := get(ctx, db, 0, "styles", id)
+	if errors.Is(err, sql.ErrNoRows) {
 		return Style{}, ErrStyle
 	}
 	if err != nil {

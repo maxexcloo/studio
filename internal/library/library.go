@@ -28,31 +28,7 @@ func Migrate(ctx context.Context, db *store.Store) error {
 	if err := db.MigratePlugin(ctx, "library", migrations()); err != nil {
 		return err
 	}
-	return dropLegacyStyleCopies(ctx, db)
-}
-
-// dropLegacyStyleCopies deletes the previous app's unedited copies of the built-in styles,
-// imported as legacy:<built-in ID>, which listed each built-in twice under one name. A copy whose
-// kind or instruction differs from its built-in stays.
-func dropLegacyStyleCopies(ctx context.Context, db *store.Store) error {
-	return db.Write(ctx, func(tx *sql.Tx) error {
-		for _, style := range systemStyles {
-			id := "legacy:" + style.ID
-			res, err := tx.ExecContext(ctx, `DELETE FROM library_items WHERE kind='styles' AND id=?
-				AND data->>'kind'=? AND data->>'instruction'=?`, id, style.Kind, style.Instruction)
-			if err != nil {
-				return err
-			}
-			if n, _ := res.RowsAffected(); n == 0 {
-				continue
-			}
-			if _, err := tx.ExecContext(ctx, `DELETE FROM library_item_versions WHERE kind='styles' AND id=?
-				AND NOT EXISTS (SELECT 1 FROM library_items WHERE kind='styles' AND id=?)`, id, id); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	return seedStyles(ctx, db)
 }
 
 // Plugin is Library, which every Studio runs, with the LoRA files Radiance doesn't list.
@@ -98,6 +74,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "POST", Path: "/people/describe", Handler: l.personLooks},
 			{Method: "POST", Path: "/people/ideas", Handler: l.personIdeas},
 			{Method: "GET", Path: "/styles/{kind}", Handler: l.styles},
+			{Method: "POST", Path: "/styles/restore/{id}", Handler: l.restoreStyle},
 			{Method: "GET", Path: "/items/{kind}", Handler: l.list},
 			{Method: "GET", Path: "/items/{kind}/{id...}", Handler: l.item},
 			{Method: "PUT", Path: "/items/{kind}/{id...}", Handler: l.item},
@@ -112,6 +89,9 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 }
 
 func (l library) seed(ctx context.Context) error {
+	if err := seedStyles(ctx, l.Store); err != nil {
+		return err
+	}
 	return l.Store.Write(ctx, func(tx *sql.Tx) error {
 		var seeded, occupied bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM library_seeded),

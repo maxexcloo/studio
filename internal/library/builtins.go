@@ -1,0 +1,147 @@
+package library
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"reflect"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// builtIn is a built-in template as its Library record, enabled.
+func builtIn(id string) (Entry, bool) {
+	for _, s := range systemStyles {
+		if s.ID == id {
+			data, _ := json.Marshal(struct {
+				Kind        string     `json:"kind"`
+				Instruction string     `json:"instruction"`
+				Video       string     `json:"video,omitempty"`
+				Modifier    bool       `json:"modifier,omitempty"`
+				Actions     []string   `json:"actions,omitempty"`
+				Group       StyleGroup `json:"group,omitempty"`
+			}{s.Kind, s.Instruction, s.Video, s.Modifier, s.Actions, s.Group})
+			return Entry{Kind: "styles", ID: s.ID, Name: s.Name, Description: s.Description, Data: data}, true
+		}
+	}
+	return Entry{}, false
+}
+
+// sameWording reports whether a record says what the built-in says, whether or not it is enabled.
+func sameWording(record, original Entry) bool {
+	var a, b map[string]any
+	if json.Unmarshal(record.Data, &a) != nil || json.Unmarshal(original.Data, &b) != nil {
+		return false
+	}
+	delete(a, "enabled")
+	return record.Name == original.Name && record.Description == original.Description && !record.Uncensored && reflect.DeepEqual(a, b)
+}
+
+// withWording is the built-in's wording on a record, keeping whether it is enabled.
+func withWording(record, original Entry) Entry {
+	var enabled struct{ Enabled *bool }
+	if json.Unmarshal(record.Data, &enabled) == nil && enabled.Enabled != nil && !*enabled.Enabled {
+		var data map[string]any
+		_ = json.Unmarshal(original.Data, &data)
+		data["enabled"] = false
+		original.Data, _ = json.Marshal(data)
+	}
+	original.Version = record.Version
+	return original
+}
+
+// seedStyles keeps a Library record of each built-in template: it adds one the first time Studio
+// knows it, and moves one still worded as it was seeded to the current wording. A record someone
+// edited or deleted stays as it is.
+func seedStyles(ctx context.Context, db *store.Store) error {
+	return db.Write(ctx, func(tx *sql.Tx) error {
+		for _, style := range systemStyles {
+			current, _ := builtIn(style.ID)
+			wording, _ := json.Marshal(current)
+			var raw []byte
+			err := tx.QueryRowContext(ctx, "SELECT entry FROM library_style_seeds WHERE id=?", style.ID).Scan(&raw)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if fresh := errors.Is(err, sql.ErrNoRows); !fresh {
+				var before Entry
+				if err := json.Unmarshal(raw, &before); err != nil {
+					return err
+				}
+				if sameWording(current, before) {
+					continue
+				}
+				record, err := scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM library_items WHERE owner_id=0 AND kind='styles' AND id=?", style.ID))
+				if err != nil && !errors.Is(err, sql.ErrNoRows) {
+					return err
+				}
+				if err == nil && sameWording(record, before) {
+					if _, err := save(ctx, tx, withWording(record, current), 0); err != nil {
+						return err
+					}
+				}
+			} else if _, err := save(ctx, tx, current, 0); err != nil && !errors.Is(err, errConflict) {
+				// A record already under a built-in's ID is someone's own and stays.
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO library_style_seeds VALUES (?,?)
+				ON CONFLICT(id) DO UPDATE SET entry=excluded.entry`, style.ID, string(wording)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// markCustomised says, on each built-in template's record, whether it differs from the built-in.
+func markCustomised(items []Entry) {
+	for n, e := range items {
+		if original, ok := builtIn(e.ID); ok {
+			items[n].Customised = new(!sameWording(e, original))
+		}
+	}
+}
+
+// restoreStyle saves a built-in template's wording as its record's next version, or recreates a
+// deleted one at version 0; whether it is enabled stays.
+func (l library) restoreStyle(w http.ResponseWriter, r *http.Request, a store.Account) {
+	if a.Role != store.Administrator {
+		plugin.Respond(w, store.ErrForbidden, notFound)
+		return
+	}
+	original, ok := builtIn(r.PathValue("id"))
+	if !ok {
+		plugin.Problem(w, http.StatusNotFound, "Choose a built-in template")
+		return
+	}
+	var form struct {
+		Version int64 `json:"version"`
+	}
+	if !plugin.Decode(w, r, &form) {
+		return
+	}
+	ctx := r.Context()
+	var restored Entry
+	err := l.Store.Write(ctx, func(tx *sql.Tx) error {
+		record, err := scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM library_items WHERE owner_id=0 AND kind='styles' AND id=?", original.ID))
+		if errors.Is(err, sql.ErrNoRows) {
+			record, err = Entry{Data: json.RawMessage("{}")}, nil
+		}
+		if err != nil {
+			return err
+		}
+		if record.Version != form.Version {
+			return errConflict
+		}
+		restored, err = save(ctx, tx, withWording(record, original), a.ID)
+		return err
+	})
+	if plugin.Respond(w, err, notFound) {
+		l.changed(ctx, "item.saved", restored)
+		markCustomised([]Entry{restored})
+		plugin.JSON(w, http.StatusOK, restored)
+	}
+}
