@@ -63,37 +63,56 @@ func nextPlan(recent []motion.Plan, seconds float64, rng *rand.Rand) motion.Plan
 	if seconds >= threeShotSeconds {
 		shots = clipShots
 	}
+	parts := func(part func(motion.Plan) string) []string {
+		out := make([]string, len(recent))
+		for i, p := range recent {
+			out[i] = part(p)
+		}
+		return out
+	}
+	shotsHad := make([]int, len(recent))
+	for i, p := range recent {
+		shotsHad[i] = p.Shots
+	}
 	return motion.Plan{
-		Energy: balanced(clipEnergies, recent, func(p motion.Plan) string { return p.Energy }, rng),
-		Shots:  balanced(shots, recent, func(p motion.Plan) int { return p.Shots }, rng),
-		Camera: balanced(clipCameras, recent, func(p motion.Plan) string { return p.Camera }, rng),
-		Event:  balanced(clipEvents, recent, func(p motion.Plan) string { return p.Event }, rng),
-		Tone:   balanced(clipTones, recent, func(p motion.Plan) string { return p.Tone }, rng),
+		Energy: balanced(clipEnergies, parts(func(p motion.Plan) string { return p.Energy }), nil, rng),
+		Shots:  balanced(shots, shotsHad, nil, rng),
+		Camera: balanced(clipCameras, parts(func(p motion.Plan) string { return p.Camera }), nil, rng),
+		Event:  balanced(clipEvents, parts(func(p motion.Plan) string { return p.Event }), nil, rng),
+		Tone:   balanced(clipTones, parts(func(p motion.Plan) string { return p.Tone }), nil, rng),
 	}
 }
 
-func balanced[T comparable](choices []option[T], recent []motion.Plan, part func(motion.Plan) T, rng *rand.Rand) T {
-	var total float64
-	for _, c := range choices {
-		total += c.share
+// balanced is the option furthest below its target share among the recent values, ties drawn at
+// random; weight, where given, scales an option's target share.
+func balanced[T comparable](options []option[T], recent []T, weight func(T) float64, rng *rand.Rand) T {
+	share := func(o option[T]) float64 {
+		if weight == nil {
+			return o.share
+		}
+		return o.share * weight(o.value)
 	}
-	behind := func(c option[T]) float64 {
+	var total float64
+	for _, o := range options {
+		total += share(o)
+	}
+	behind := func(o option[T]) float64 {
 		n := 0
-		for _, p := range recent {
-			if part(p) == c.value {
+		for _, v := range recent {
+			if v == o.value {
 				n++
 			}
 		}
-		return c.share/total*float64(len(recent)+1) - float64(n)
+		return share(o)/total*float64(len(recent)+1) - float64(n)
 	}
 	var tied []T
-	most := behind(choices[0])
-	for _, c := range choices {
-		switch b := behind(c); {
+	most := behind(options[0])
+	for _, o := range options {
+		switch b := behind(o); {
 		case b > most+1e-9:
-			most, tied = b, []T{c.value}
+			most, tied = b, []T{o.value}
 		case b > most-1e-9:
-			tied = append(tied, c.value)
+			tied = append(tied, o.value)
 		}
 	}
 	return tied[rng.IntN(len(tied))]
