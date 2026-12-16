@@ -95,9 +95,9 @@ export function VideoControls(props: {
               step="0.05"
               value={time()}
               onInput={(e) => (props.video.currentTime = Number(e.currentTarget.value))}
-              class="h-11 min-w-0 flex-1 accent-white"
+              class="h-11 min-w-0 flex-1 accent-on-media"
             />
-            <span class="w-9 shrink-0 text-xs text-white/60 tabular-nums">
+            <span class="w-9 shrink-0 text-xs text-on-media/60 tabular-nums">
               {duration(length())}
             </span>
           </div>

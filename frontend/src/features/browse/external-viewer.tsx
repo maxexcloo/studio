@@ -187,7 +187,7 @@ export function ExternalViewer(props: {
     <Portal>
       <div
         class={[
-          "pointer-events-none fixed inset-0 z-[100003] text-white transition-opacity duration-(--duration-fast)",
+          "pointer-events-none fixed inset-0 z-[100003] text-on-media transition-opacity duration-(--duration-fast)",
           { "opacity-0 [&_*]:pointer-events-none!": !ui() },
         ]}
       >
@@ -204,7 +204,7 @@ export function ExternalViewer(props: {
               <div class="pointer-events-auto min-w-0 rounded-lg bg-chrome/90 px-4 py-1.5">
                 <p class="truncate text-sm font-medium">{it().title}</p>
                 <Show when={it().subtitle}>
-                  <p class="truncate text-xs text-white/60">{it().subtitle}</p>
+                  <p class="truncate text-xs text-on-media/60">{it().subtitle}</p>
                 </Show>
               </div>
             )}

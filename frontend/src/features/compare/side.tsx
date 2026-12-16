@@ -85,7 +85,7 @@ export function Side(props: {
       </div>
       <div
         class={[
-          "relative min-h-0 flex-1 overflow-hidden bg-black",
+          "relative min-h-0 flex-1 overflow-hidden bg-shade",
           props.tall ? "aspect-square" : "min-h-64",
           {
             "ring-2 ring-foreground ring-offset-2 ring-offset-background": props.selected,
@@ -95,7 +95,7 @@ export function Side(props: {
         <Show
           when={props.item}
           fallback={
-            <div class="flex h-full flex-col items-center justify-center gap-3 p-4 text-center text-sm text-white/70">
+            <div class="flex h-full flex-col items-center justify-center gap-3 p-4 text-center text-sm text-on-media/70">
               <Show
                 when={v().status === "failed"}
                 fallback={
@@ -111,7 +111,7 @@ export function Side(props: {
                   </>
                 }
               >
-                <span class="text-white">{v().error ?? "Failed"}</span>
+                <span class="text-on-media">{v().error ?? "Failed"}</span>
                 <Show when={props.onRetry}>
                   <Button size="sm" variant="secondary" onClick={() => props.onRetry!()}>
                     <Icon of={RotateCcw} />

@@ -59,7 +59,7 @@ export function CompareSides(props: { item: StoreMedia; onPick: (m: StoreMedia) 
     ready(comparison) ? sidesOf(comparison.data!, (id) => modelName(ready(models), id)) : [];
   return (
     <div
-      class="pointer-events-auto size-full bg-black py-2"
+      class="pointer-events-auto size-full bg-shade py-2"
       style={{
         "margin-top": `${bars().top}px`,
         height: `calc(100% - ${bars().top + bars().bottom}px)`,
@@ -76,11 +76,11 @@ export function CompareSides(props: { item: StoreMedia; onPick: (m: StoreMedia) 
                 aria-label={`Show ${s.label}`}
                 aria-current={s.media?.id === props.item.id ? "true" : undefined}
                 onClick={() => s.media && props.onPick(s.media)}
-                class="group flex h-full w-full shrink-0 snap-center flex-col gap-1 rounded-lg p-1 text-white outline-none focus-visible:ring-2 focus-visible:ring-white md:w-auto md:min-w-0 md:flex-1 md:shrink"
+                class="group flex h-full w-full shrink-0 snap-center flex-col gap-1 rounded-lg p-1 text-on-media outline-none focus-visible:ring-2 focus-visible:ring-on-media md:w-auto md:min-w-0 md:flex-1 md:shrink"
               >
-                <span class="self-center truncate rounded-full px-2.5 py-0.5 text-sm font-medium group-aria-[current=true]:bg-white/20">
+                <span class="self-center truncate rounded-full px-2.5 py-0.5 text-sm font-medium group-aria-[current=true]:bg-on-media/20">
                   {s.label}
-                  <span class="font-normal text-white/60 md:hidden">
+                  <span class="font-normal text-on-media/60 md:hidden">
                     {" "}
                     · {i() + 1} / {sides().length}
                   </span>

@@ -134,8 +134,8 @@ export function Stack(props: {
 /** A verdict's stamp in its own colours, the same over any media in either theme. */
 const TONE: Record<Fling, string> = {
   up: "bg-brand text-brand-foreground",
-  right: "bg-white text-black",
-  left: "bg-chrome text-white ring-1 ring-white/15",
+  right: "bg-on-media text-shade",
+  left: "bg-chrome text-on-media ring-1 ring-on-media/15",
 };
 
 /** The verdict a drag is heading for, in heavy display type; the drag lands it. */

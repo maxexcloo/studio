@@ -12,7 +12,7 @@ export function TileActions() {
         tabindex="-1"
         title="Actions"
         aria-label="Actions"
-        class="grid size-7 place-items-center rounded-full bg-scrim text-white hover:bg-black/75 focus-visible:ring-2 focus-visible:ring-focus"
+        class="grid size-7 place-items-center rounded-full bg-scrim text-on-media hover:bg-shade/75 focus-visible:ring-2 focus-visible:ring-focus"
         onClick={(e) => {
           e.stopPropagation();
           const r = e.currentTarget.getBoundingClientRect();
@@ -44,7 +44,7 @@ export function TileThumbs(props: {
     `${props.quiet ? (on ? "pointer-events-none" : "hidden") : "pointer-events-auto"} grid h-9 w-8 pointer-coarse:h-11 pointer-coarse:w-9 place-items-center rounded-full transition-opacity duration-(--duration-fast) starting:opacity-0 focus-visible:ring-2 focus-visible:ring-focus ${
       on
         ? `${color} [&_svg]:fill-current`
-        : "text-white [&>span]:bg-scrim [@media(hover:hover)]:hidden [@media(hover:hover)]:group-focus-within:grid [@media(hover:hover)]:group-hover:grid"
+        : "text-on-media [&>span]:bg-scrim [@media(hover:hover)]:hidden [@media(hover:hover)]:group-focus-within:grid [@media(hover:hover)]:group-hover:grid"
     }`;
   const liked = () => props.item.verdict === "star",
     disliked = () => props.item.verdict === "hide";
@@ -98,7 +98,7 @@ export function TileUpscale(props: { job: StoreJob }) {
       : "";
   return (
     <>
-      <div class="absolute inset-0 grid place-content-center justify-items-center gap-2 bg-veil text-xs text-white">
+      <div class="absolute inset-0 grid place-content-center justify-items-center gap-2 bg-veil text-xs text-on-media">
         <span class="rounded-full bg-scrim px-2 py-0.5 font-medium tabular-nums">
           {props.job.waiting || (PHASE[props.job.status] ?? "Upscaling") + percent()}
         </span>

@@ -16,7 +16,7 @@ export const ActionBar = (props: { page?: boolean; dock?: boolean; children: JSX
       props.dock ? "dock-bar" : "nest-bar",
       props.page
         ? "border-border bg-default text-foreground"
-        : "border-white/10 bg-chrome text-white",
+        : "border-on-media/10 bg-chrome text-on-media",
     ]}
   >
     {props.children}

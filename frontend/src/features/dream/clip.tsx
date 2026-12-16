@@ -10,7 +10,7 @@ import { prefs, savePrefs } from "./state";
 
 /** A quiet round control over a card's media, as its corners and a video's own controls use. */
 export const MEDIA_CONTROL =
-  "flex h-11 min-w-11 items-center justify-center rounded-full bg-scrim text-white focus-visible:status-focused";
+  "flex h-11 min-w-11 items-center justify-center rounded-full bg-scrim text-on-media focus-visible:status-focused";
 
 /**
  * Controls over media that show after a tap, as `on` says, and on desktop while the media is
@@ -108,7 +108,7 @@ export function Clip(props: {
         class="absolute inset-x-0 bottom-0 flex h-6 touch-none items-end"
       >
         <span
-          class="h-1 w-full origin-left bg-white shadow-[0_0_3px_rgb(0_0_0/0.8)] will-change-transform"
+          class="h-1 w-full origin-left bg-on-media shadow-[0_0_3px_rgb(0_0_0/0.8)] will-change-transform"
           style={{ transform: `scaleX(${length() ? time() / length() : 0})` }}
         />
       </button>

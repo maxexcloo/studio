@@ -64,7 +64,7 @@ export function ViewerChrome(props: {
         data-theme="dark"
         data-preset={document.documentElement.dataset.preset}
         class={[
-          "pointer-events-none fixed inset-0 z-[45] text-white transition-opacity duration-(--duration-fast)",
+          "pointer-events-none fixed inset-0 z-[45] text-on-media transition-opacity duration-(--duration-fast)",
           { "opacity-0 [&_*]:pointer-events-none!": !props.ui },
         ]}
       >
@@ -102,7 +102,7 @@ export function ViewerChrome(props: {
             <ActionButton
               label="Details"
               on={desktop() ? props.wide : undefined}
-              class="aria-pressed:bg-white/15"
+              class="aria-pressed:bg-on-media/15"
               onClick={() => props.onDetails()}
             >
               <Icon of={Info} />
@@ -170,7 +170,7 @@ export function ViewerChrome(props: {
                 <ActionButton
                   label="Thumbnails"
                   on={props.strip}
-                  class="aria-pressed:bg-white/15"
+                  class="aria-pressed:bg-on-media/15"
                   onClick={() => props.onStrip()}
                 >
                   <Icon of={GalleryHorizontal} />
