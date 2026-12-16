@@ -185,12 +185,16 @@ func (l LoRA) asked(prompt string) bool {
 	return false
 }
 
-// Combine keeps the LoRAs, in order, that make sense together for a prompt, logging each one it
-// leaves out and why.
-func (k LoRAs) Combine(names []string, prompt string) []string {
+// Combine keeps the LoRAs, in order, that make sense together for a prompt and, given fits, that
+// the model applies beside those kept before them, logging each one it leaves out and why.
+func (k LoRAs) Combine(names []string, prompt string, fits func([]string) bool) []string {
 	var out []string
 	for _, name := range names {
-		if why := k.Conflict(out, name, prompt); why != "" {
+		why := k.Conflict(out, name, prompt)
+		if why == "" && fits != nil && !fits(append(slices.Clone(out), name)) {
+			why = "the model doesn't apply it beside the LoRAs kept before it"
+		}
+		if why != "" {
 			slog.Info("Studio left a LoRA out of a combination", "lora", name, "reason", why, "kept", out)
 			continue
 		}
@@ -203,15 +207,14 @@ func (k LoRAs) Combine(names []string, prompt string) []string {
 // sense together for a prompt on it, from the shared LoRA records where the Library is on and
 // otherwise from their names.
 func Combination(ctx context.Context, db *store.Store, client *radiance.Client, names []string, prompt, model string) ([]string, error) {
-	names = slices.DeleteFunc(slices.Clone(names), func(name string) bool {
-		fits, _ := client.LoRAFits(ctx, model, name)
-		return !fits
-	})
 	var k LoRAs
 	if err := db.Read(ctx, func(tx *sql.Tx) (err error) { k, err = ReadLoRAs(ctx, tx); return err }); err != nil {
 		return nil, err
 	}
-	return k.Combine(names, prompt), nil
+	return k.Combine(names, prompt, func(stack []string) bool {
+		fits, _ := client.LoRAFits(ctx, model, stack...)
+		return fits
+	}), nil
 }
 
 // Capabilities are what Studio can send to each model, by model ID, adjusted for the Library.

@@ -47,7 +47,7 @@ func TestTwoLoRAsDoingOneJobNeverStack(t *testing.T) {
 	defer slog.SetDefault(slog.Default())
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	k := LoRAs{"ana": {Role: RoleCharacter, names: []string{"ana", "Ana"}}}
-	got := k.Combine([]string{"skin_realism", "ink", "photorealistic_v2", "ana"}, "a woman in fog")
+	got := k.Combine([]string{"skin_realism", "ink", "photorealistic_v2", "ana"}, "a woman in fog", nil)
 	if !slices.Equal(got, []string{"skin_realism", "ink"}) {
 		t.Fatalf("one realism LoRA, and no unasked character should stay: %v", got)
 	}
@@ -56,7 +56,7 @@ func TestTwoLoRAsDoingOneJobNeverStack(t *testing.T) {
 			t.Errorf("the skip should be logged with its reason %q: %s", reason, logs.String())
 		}
 	}
-	if got := k.Combine([]string{"ana"}, "ana in fog"); len(got) != 1 {
+	if got := k.Combine([]string{"ana"}, "ana in fog", nil); len(got) != 1 {
 		t.Fatalf("a character the prompt names should stay: %v", got)
 	}
 }

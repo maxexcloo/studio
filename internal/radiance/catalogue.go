@@ -308,11 +308,11 @@ func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, erro
 	return json.Marshal(list)
 }
 
-// LoRAFits reports whether an adapter applies to a model, as Radiance's /v1/loras/validate says
-// on the open model; known is false while it can't say, such as while the model isn't open.
-// What it says is kept for the client's life.
-func (c *Client) LoRAFits(ctx context.Context, model, name string) (fits, known bool) {
-	key := [2]string{model, name}
+// LoRAFits reports whether adapters apply to a model together, each exactly within its adapter
+// slots, as Radiance's /v1/loras/validate says on the open model; known is false while it can't
+// say, such as while the model isn't open. What it says is kept for the client's life.
+func (c *Client) LoRAFits(ctx context.Context, model string, names ...string) (fits, known bool) {
+	key := [2]string{model, strings.Join(names, "\x00")}
 	c.mu.Lock()
 	fits, known = c.fits[key]
 	c.mu.Unlock()
@@ -321,15 +321,19 @@ func (c *Client) LoRAFits(ctx context.Context, model, name string) (fits, known 
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	payload, _ := json.Marshal(map[string]any{"model": model, "loras": []map[string]string{{"name": name}}})
+	loras := make([]map[string]string, len(names))
+	for i, name := range names {
+		loras[i] = map[string]string{"name": name}
+	}
+	payload, _ := json.Marshal(map[string]any{"model": model, "loras": loras})
 	var answer struct{}
 	err := c.json(ctx, http.MethodPost, "/v1/loras/validate", payload, &answer)
 	var refusal *HTTPError
 	switch {
 	case err == nil:
 		fits = true
-	// Radiance refuses an adapter the model can't apply with 400 or 404, and any adapter on a model
-	// without adapter slots with 501.
+	// Radiance refuses an adapter the model can't apply, or a combination its slots would truncate,
+	// with 400 or 404, and any adapter on a model without adapter slots with 501.
 	case errors.As(err, &refusal) && slices.Contains([]int{400, 404, 501}, refusal.Status):
 	default:
 		return false, false

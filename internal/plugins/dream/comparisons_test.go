@@ -229,7 +229,7 @@ func TestDreamChoosesLoRAsMadeForTheModel(t *testing.T) {
 // takes none.
 func TestRequestsKeepOnlyLoRAsTheirModelTakes(t *testing.T) {
 	t.Parallel()
-	fits := func(name string) bool { return name != "other_base" }
+	fits := func(stack []string) bool { return !slices.Contains(stack, "other_base") }
 	for family, want := range map[string]int{"krea2": 2, "": 0} {
 		params := map[string]any{"loras": []lora{{Name: "ink", Weight: 1}, {Name: "unrecorded", Weight: 1}, {Name: "other_base", Weight: 1}}}
 		fitLoRAs(params, library.LoRAs{}, "a gum tree", family, fits)

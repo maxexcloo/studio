@@ -36,13 +36,14 @@ func (a *adapterCatalogue) list(w http.ResponseWriter, r *http.Request) {
 	data := []map[string]any{}
 	// Radiance lists the whole shared folder whatever the model.
 	for _, name := range slices.Sorted(maps.Keys(a.names)) {
-		data = append(data, map[string]any{"id": name, "object": "lora", "rank": 16, "metadata": map[string]any{"base_model": a.names[name]}})
+		data = append(data, map[string]any{"id": name, "object": "lora", "rank": adapterRank, "metadata": map[string]any{"base_model": a.names[name]}})
 	}
 	respond(w, http.StatusOK, map[string]any{"object": "list", "data": data})
 }
 
-// validate answers as Radiance does on the open image model: compatible for an adapter it has,
-// 404 for any other, and 409 on the cold model, which validating doesn't load.
+// validate answers as Radiance does on the open image model: compatible for adapters it has whose
+// ranks fit its max_lora_rank together, 400 for more, 404 for any other adapter, and 409 on the
+// cold model, which validating doesn't load.
 func (a *adapterCatalogue) validate(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Model string `json:"model"`
@@ -68,6 +69,10 @@ func (a *adapterCatalogue) validate(w http.ResponseWriter, r *http.Request) {
 			problem(w, http.StatusNotFound, "none of the adapters' modules is a module of this model")
 			return
 		}
+	}
+	if adapterRank*len(input.LoRAs) > imageLoRARank {
+		problem(w, http.StatusBadRequest, "adapter combination is not exact: a module was approximated")
+		return
 	}
 	respond(w, http.StatusOK, map[string]string{"model": input.Model, "compatibility": "compatible"})
 }
