@@ -1,8 +1,8 @@
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect } from "solid-js";
 
-import { api } from "../api/client";
-import type { LibraryEntry, LibraryLoraRating, StudioResponse } from "../api/types.gen";
+import { api, StudioError, unreachable } from "../api/client";
+import type { AgentFile, LibraryEntry, LibraryLoraRating, StudioResponse } from "../api/types.gen";
 import { settingsQueries } from "../data/core";
 import { keepRateMinimum } from "../data/plugins/dream/queries";
 import { libraryKeys, libraryQueries } from "../data/plugins/library/queries";
@@ -159,6 +159,49 @@ export const useDownload = () =>
   useMutation(() => ({
     mutationFn: (body: { url: string; directory: string; name?: string }) =>
       api.request("POST /api/plugins/library/files", { body }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
+  }));
+const uploadRoute = "PUT /api/plugins/library/files/{directory}/{name...}";
+/** Sends a file from this device into a folder beside Radiance, reporting the percentage sent; the dialog shows its error. */
+export const useUploadFile = () =>
+  useMutation(() => ({
+    meta: { inlineError: true },
+    mutationFn: (u: {
+      directory: string;
+      name: string;
+      file: File;
+      signal: AbortSignal;
+      onProgress: (pct: number) => void;
+    }) =>
+      // XMLHttpRequest, unlike fetch, reports upload progress.
+      new Promise<AgentFile>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open(
+          "PUT",
+          api.url(uploadRoute, {
+            params: { directory: u.directory, name: u.name },
+          }),
+        );
+        xhr.responseType = "json";
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) u.onProgress(Math.round((e.loaded / e.total) * 100));
+        };
+        xhr.onload = () =>
+          xhr.status < 300
+            ? resolve(xhr.response as AgentFile)
+            : reject(
+                new StudioError(
+                  uploadRoute,
+                  xhr.status,
+                  (xhr.response as { error?: string } | null)?.error ??
+                    `Upload failed (${xhr.status}).`,
+                ),
+              );
+        xhr.onerror = () => reject(new StudioError(uploadRoute, 0, unreachable));
+        xhr.onabort = () => reject(new StudioError(uploadRoute, 0, "Upload cancelled."));
+        u.signal.addEventListener("abort", () => xhr.abort(), { once: true });
+        xhr.send(u.file);
+      }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
   }));
 /** Stops a running download, keeping its partial file; on a stopped, failed or finished one, discards or clears it. */
