@@ -163,7 +163,7 @@ export function Mine(props: {
   return (
     <div class="group relative flex flex-col items-end gap-1" onClick={tap.toggle}>
       <Show when={props.message.images?.length}>
-        <div class="flex max-w-[85%] flex-wrap justify-end gap-1">
+        <div class="flex max-w-17/20 flex-wrap justify-end gap-1">
           <For each={props.message.images}>
             {(id) => (
               <button
@@ -183,7 +183,7 @@ export function Mine(props: {
         fallback={
           <>
             <Show when={props.message.content}>
-              <p class="max-w-[85%] rounded-xl rounded-br-xs bg-default px-4 py-2 text-base whitespace-pre-wrap [overflow-wrap:anywhere] md:text-sm">
+              <p class="max-w-17/20 rounded-xl rounded-br-xs bg-default px-4 py-2 text-base whitespace-pre-wrap [overflow-wrap:anywhere] md:text-sm">
                 {props.message.content}
               </p>
             </Show>
@@ -210,7 +210,7 @@ export function Mine(props: {
           </>
         }
       >
-        <div class="w-full max-w-[85%] space-y-2">
+        <div class="w-full max-w-17/20 space-y-2">
           <TextArea
             label="Edit Message"
             value={text()}
@@ -253,14 +253,14 @@ export function Queued(props: { id: string; message: ChatMessage }) {
   return (
     <div class="flex flex-col items-end gap-1 opacity-60">
       <Show when={props.message.images?.length}>
-        <div class="flex max-w-[85%] flex-wrap justify-end gap-1">
+        <div class="flex max-w-17/20 flex-wrap justify-end gap-1">
           <For each={props.message.images}>
             {(id) => <img src={thumbUrl({ id })} alt="" class="size-16 rounded-sm object-cover" />}
           </For>
         </div>
       </Show>
       <Show when={props.message.content}>
-        <p class="max-w-[85%] rounded-xl rounded-br-xs bg-default px-4 py-2 text-base whitespace-pre-wrap [overflow-wrap:anywhere] md:text-sm">
+        <p class="max-w-17/20 rounded-xl rounded-br-xs bg-default px-4 py-2 text-base whitespace-pre-wrap [overflow-wrap:anywhere] md:text-sm">
           {props.message.content}
         </p>
       </Show>

@@ -64,7 +64,7 @@ export function ViewerChrome(props: {
         data-theme="dark"
         data-preset={document.documentElement.dataset.preset}
         class={[
-          "pointer-events-none fixed inset-0 z-[45] text-on-media transition-opacity duration-(--duration-fast)",
+          "pointer-events-none fixed inset-0 z-(--layer-screen) text-on-media transition-opacity duration-(--duration-fast)",
           { "opacity-0 [&_*]:pointer-events-none!": !props.ui },
         ]}
       >

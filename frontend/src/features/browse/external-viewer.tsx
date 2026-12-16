@@ -233,7 +233,7 @@ export function ExternalViewer(props: {
           {(render) => (
             <aside
               aria-label="Details"
-              class="pointer-events-auto absolute inset-x-0 bottom-0 flex max-h-[70%] flex-col rounded-t-2xl border-t border-border bg-surface text-foreground md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:w-96 md:rounded-none md:border-t-0 md:border-l"
+              class="pointer-events-auto absolute inset-x-0 bottom-0 flex max-h-7/10 flex-col rounded-t-2xl border-t border-border bg-surface text-foreground md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:w-96 md:rounded-none md:border-t-0 md:border-l"
             >
               <div class="flex h-12 shrink-0 items-center justify-between px-4 text-sm font-medium">
                 Details
