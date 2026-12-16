@@ -33,8 +33,12 @@ export function statusTapToTop() {
     () => {
       // A drag's last momentum can reach 0 just after the finger lifts.
       if (scrollY > 0 || touches || performance.now() - lifted < 500) return;
-      if (!typing() && !document.querySelector(".pswp")) scrollTop(tops.at(-1)?.());
-      requestAnimationFrame(park);
+      const top = !typing() && !document.querySelector(".pswp");
+      // Parks before the smooth scroll starts, since scrolling the document stops it.
+      requestAnimationFrame(() => {
+        park();
+        if (top) scrollTop(tops.at(-1)?.());
+      });
     },
     { passive: true },
   );
