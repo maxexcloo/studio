@@ -517,8 +517,7 @@
   --card-outset: calc(-1 * var(--page-inset));
 }
 /* Cards in dialogs, sheets and popovers stay boxed in every layout; full-screen layers follow it. */
-.modal__dialog,
-.drawer__content,
+.boxed,
 .popover {
   --card-surface: var(--surface);
   --card-radius: var(--radius-lg);

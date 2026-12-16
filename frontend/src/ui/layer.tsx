@@ -64,7 +64,7 @@ export function Layer(props: LayerProps) {
         <Leave nodes={() => [overlay, frame]} play={exit} />
         <Dialog.Overlay
           ref={[(el: HTMLElement) => (overlay = el), backdrop]}
-          class="modal__backdrop modal__backdrop--opaque z-(--layer-overlay)! hidden cursor-pointer animate-[fade_var(--duration-sheet)_var(--ease-out)] md:flex"
+          class="fixed inset-0 z-(--layer-overlay) hidden h-(--visual-viewport-height) w-full cursor-pointer animate-[fade_var(--duration-sheet)_var(--ease-out)] items-center justify-center bg-backdrop md:flex"
         />
         <div
           ref={frame}

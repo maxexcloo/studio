@@ -18,10 +18,14 @@ const widths = {
   xl: "w-[min(40rem,calc(100vw-2rem))]",
 };
 
+/** Spread over the screen, centring the dialog. */
+const BACKDROP =
+  "fixed inset-0 z-(--z-index-overlay) flex h-(--visual-viewport-height) w-full items-center justify-center";
+
 /**
- * HeroUI's modal on a Kobalte dialog, scrolling inside. Kobalte has no entering or exiting state,
- * so the container carries HeroUI's `data-entering` from mount and plays the enter animation once,
- * and once closed its nodes play HeroUI's exit.
+ * A centred dialog on Kobalte's, scrolling inside. Kobalte has no entering or exiting state, so the
+ * container carries `data-entering` from mount and plays the enter animation once, and once closed
+ * its nodes play the exit.
  */
 export function Modal(props: {
   open: boolean;
@@ -57,17 +61,22 @@ export function Modal(props: {
         <Leave nodes={() => [overlay, frame]} play={exit} />
         <Dialog.Overlay
           ref={[(el: HTMLElement) => (overlay = el), backdrop]}
-          class="modal__backdrop modal__backdrop--opaque cursor-pointer"
+          class={[
+            BACKDROP,
+            "cursor-pointer bg-backdrop data-exiting:animate-[heroui-overlay-fade-out_100ms_var(--ease-out)] motion-reduce:animate-none",
+          ]}
         />
-        <div ref={frame} class="modal__backdrop pointer-events-none">
-          <div class="modal__container" data-entering="true" data-placement="center">
+        <div ref={frame} class={[BACKDROP, "pointer-events-none"]}>
+          <div
+            class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 data-entering:animate-[heroui-overlay-enter-105_250ms_var(--ease-out-quad)] data-exiting:animate-[heroui-overlay-exit_100ms_var(--ease-out-quad)] motion-reduce:animate-none sm:w-fit sm:p-10"
+            data-entering="true"
+          >
             <Dialog.Content
               class={[
-                "modal__dialog modal__dialog--scroll-inside p-0!",
+                "boxed pointer-events-auto relative my-auto flex max-h-full min-h-0 flex-col overflow-clip rounded-[min(32px,var(--radius-3xl))] bg-overlay shadow-overlay outline-none",
                 widths[props.size ?? "md"],
                 props.class,
               ]}
-              data-placement="center"
               {...backdropped}
               onInteractOutside={(e: Event) => props.modal === false && e.preventDefault()}
               // A field marked autofocus, else the first control, usually Close.
@@ -77,8 +86,8 @@ export function Modal(props: {
                   el.querySelector<HTMLElement>(CONTROL),
               )}
             >
-              <div class="modal__header flex-row! items-center px-6 pt-5 pb-2">
-                <Dialog.Title class="modal__heading flex-1 text-lg! font-semibold!">
+              <div class="flex items-center gap-3 px-6 pt-5 pb-2">
+                <Dialog.Title class="flex-1 align-middle text-lg font-semibold text-foreground">
                   {props.title}
                 </Dialog.Title>
                 {props.actions}
@@ -93,11 +102,11 @@ export function Modal(props: {
                   </Button>
                 </Show>
               </div>
-              <div class="modal__body modal__body--scroll-inside flex flex-col text-foreground">
+              <div class="-mx-[3px] mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain p-[3px] text-sm leading-[1.43] text-foreground">
                 {props.children}
               </div>
               <Show when={props.footer}>
-                <div class="modal__footer border-t border-separator px-6 pt-3 pb-5">
+                <div class="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-separator px-6 pt-3 pb-5">
                   {props.footer}
                 </div>
               </Show>
