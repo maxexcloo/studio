@@ -57,10 +57,16 @@ export function Thread(props: { id: string }) {
     if (top >= view.top && top < view.bottom) dismiss();
   };
   createEffect(unread, () => void requestAnimationFrame(seenUnread));
+  // Only a scroll up leaves the end, as a scroll event can arrive after the thread has grown
+  // beneath it; reaching the end again rejoins it.
+  let lastTop = 0;
   const scrolled = () => {
     if (!live()) return;
-    const s = scroller();
-    atEnd = s.scrollHeight - s.scrollTop - s.clientHeight < 80;
+    const s = scroller(),
+      top = s.scrollTop;
+    if (s.scrollHeight - top - s.clientHeight < 80) atEnd = true;
+    else if (top < lastTop) atEnd = false;
+    lastTop = top;
     setAway(!atEnd);
     seenUnread();
   };
@@ -79,8 +85,7 @@ export function Thread(props: { id: string }) {
   onSettled(() => {
     if (desktop()) scrollers.set("chat", pane);
     addEventListener("scroll", scrolled, { passive: true });
-    // A scroll settles whether the end is in view before any growth it brings is followed, so a
-    // reader who leaves the end, or jumps to the top as earlier rows mount, stays where they went.
+    // A reader who leaves the end, or jumps to the top as earlier rows mount, stays where they went.
     const follow = new ResizeObserver(() => {
       if (atEnd) toEnd();
       seenUnread();
