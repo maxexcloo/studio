@@ -1,8 +1,8 @@
 import { useLocation } from "@solidjs/router";
 import { Pause, Play, Volume2, VolumeX } from "lucide";
-import { createEffect, createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup } from "solid-js";
 
-import { fileUrl, posterUrl } from "../../api/media";
+import { fileUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { Icon } from "../../ui/icon";
 import { page } from "../shell/pages";
@@ -91,20 +91,13 @@ export function Clip(props: {
         onPlaying={() => setFramed(true)}
         onPause={() => setPlaying(false)}
         onLoadedMetadata={() => setLength(video.duration || 0)}
-        class={["size-full", props.fill ? "object-cover" : "object-contain"]}
+        // Clear until its first frame plays, showing the card's still: WebKit can paint a blank frame first.
+        class={[
+          "absolute inset-0 size-full",
+          props.fill ? "object-cover" : "object-contain",
+          { "opacity-0": !framed() },
+        ]}
       />
-      {/* The still covers the video until its first frame plays: WebKit can paint a blank frame after a poster. */}
-      <Show when={!framed()}>
-        <img
-          src={posterUrl(props.media)}
-          alt=""
-          draggable="false"
-          class={[
-            "pointer-events-none absolute inset-0 size-full",
-            props.fill ? "object-cover" : "object-contain",
-          ]}
-        />
-      </Show>
       <button
         type="button"
         aria-label="Seek"
