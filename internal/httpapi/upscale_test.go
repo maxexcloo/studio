@@ -58,9 +58,15 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	source := madeImage(t, f, events)
 
 	options := readJSON[queue.UpscaleOptions](t, request(t, f, "GET", "/api/upscale", "", nil, 200))
-	if fmt.Sprint(options) != "{[{fixture-imagesr Fixture ImageSR [2048 4096] false} {fixture-seedvr2 Fixture SeedVR2 [2048] true}]}" {
+	if fmt.Sprint(options) != "{[{fixture-imagesr Fixture ImageSR [1 2 4] [2048 4096] false} {fixture-seedvr2 Fixture SeedVR2 [1 2 4] [2048] true}]}" {
 		t.Fatalf("upscale options: %v", options)
 	}
+	// The account's chosen upscaler comes first, so it is the default everywhere.
+	request(t, f, "PATCH", "/api/preferences", `{"upscaleEngine":"fixture-seedvr2"}`, nil, 200)
+	if options := readJSON[queue.UpscaleOptions](t, request(t, f, "GET", "/api/upscale", "", nil, 200)); options.Engines[0].ID != "fixture-seedvr2" {
+		t.Fatalf("the chosen upscaler is not first: %v", options)
+	}
+	request(t, f, "PATCH", "/api/preferences", `{"upscaleEngine":null}`, nil, 200)
 	model := radiancefake.RestorationModel
 	for _, invalid := range []struct{ body, field string }{
 		{`{"kind":"upscale","model":"` + model + `","request":{}}`, "parentId"},

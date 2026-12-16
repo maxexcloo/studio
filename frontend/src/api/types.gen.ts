@@ -2670,7 +2670,7 @@ export type QueueCapabilities = { "audio"?: boolean; "batch"?: number; "defaultS
 
 export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
 
-export type QueueUpscaleEngine = { "id": string; "name": string; "targets": Array<number> | null; "videos": boolean; };
+export type QueueUpscaleEngine = { "id": string; "name": string; "scales": Array<number> | null; "targets": Array<number> | null; "videos": boolean; };
 
 export type QueueUpscaleOptions = { "engines": Array<QueueUpscaleEngine> | null; };
 

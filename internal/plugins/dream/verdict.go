@@ -318,18 +318,18 @@ func (s *service) upscaleNext(ctx context.Context, a store.Account, state accoun
 		slog.Warn("Dream could not read the upscalers for kept results", "account", a.ID, "error", err)
 		return nil
 	}
-	i := slices.IndexFunc(options.Engines, func(e queue.UpscaleEngine) bool { return item.Kind == "image" || e.Videos })
-	if i < 0 {
-		return nil
-	}
-	request := json.RawMessage(`{}`)
+	request, scale := json.RawMessage(`{}`), 2
 	switch {
 	case state.Effective.UpscaleKept == "4x":
-		request = json.RawMessage(`{"scale":4}`)
+		request, scale = json.RawMessage(`{"scale":4}`), 4
 	case state.Effective.UpscaleKept == "auto" && item.Kind == "image":
-		request = json.RawMessage(`{"target":4096}`)
+		request, scale = json.RawMessage(`{"target":4096}`), 0
 	}
-	job := store.Job{Kind: "upscale", Model: options.Engines[i].ID, Request: request, ParentID: &media, Origin: "dream"}
+	engine, ok := options.Engine(item.Kind == "video", scale)
+	if !ok {
+		return nil
+	}
+	job := store.Job{Kind: "upscale", Model: engine.ID, Request: request, ParentID: &media, Origin: "dream"}
 	if _, err := s.Queue.Admit(ctx, a, job); err != nil {
 		slog.Warn("Dream could not upscale a kept result", "media", media, "error", err)
 	}

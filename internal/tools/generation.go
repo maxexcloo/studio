@@ -653,15 +653,15 @@ func (s services) upscale(ctx context.Context, a store.Account, raw json.RawMess
 	if err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(options.Engines, func(e queue.UpscaleEngine) bool { return source.Kind != "video" || e.Videos })
-	if i < 0 {
+	engine, ok := options.Engine(source.Kind == "video", cmp.Or(args.Scale, 2))
+	if !ok {
 		return nil, invalid("no upscaler is available for this item")
 	}
 	request := json.RawMessage("{}")
 	if args.Scale != 0 {
 		request = json.RawMessage(`{"scale":` + strconv.Itoa(args.Scale) + `}`)
 	}
-	job, err := s.Queue.Admit(ctx, a, store.Job{Kind: "upscale", Model: options.Engines[i].ID, Request: request, ParentID: &args.ID})
+	job, err := s.Queue.Admit(ctx, a, store.Job{Kind: "upscale", Model: engine.ID, Request: request, ParentID: &args.ID})
 	if err != nil {
 		return nil, err
 	}
