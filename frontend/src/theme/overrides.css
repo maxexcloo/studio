@@ -221,10 +221,13 @@ body {
   }
 }
 
-/* A text area grows with its text from its `rows` lines; a min-height class overrides that. */
+/* A text area grows with its text from its `rows` lines; a min-height class overrides that. Its
+   text, an unbroken word included, wraps within it rather than widening it. */
 @layer components {
   .textarea {
     field-sizing: content;
+    min-width: 0;
+    overflow-wrap: anywhere;
     min-height: calc(var(--rows, 1) * 1lh + 1rem + 2 * var(--border-width-field));
   }
 }

@@ -75,7 +75,7 @@ export function TextArea(props: {
   enterkeyhint?: "send" | "enter";
 }) {
   return (
-    <KTextField value={props.value} onChange={props.onChange} class="textfield w-full">
+    <KTextField value={props.value} onChange={props.onChange} class="textfield w-full min-w-0">
       <KTextField.Label class="sr-only">{props.label}</KTextField.Label>
       <KTextField.TextArea
         ref={props.ref}
