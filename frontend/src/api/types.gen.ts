@@ -2529,7 +2529,7 @@ export type ChatRecreation = { "error"?: string; "loras"?: Array<ChatLoraPick>; 
 
 export type ChatStats = { "durationMs": number; "firstTokenMs"?: number; "model": string; "outputTokens": number; };
 
-export type ChatVersions = { "count": number; "index": number; };
+export type ChatVersions = { "count": number; "ids": Array<number> | null; "index": number; };
 
 export type CivitaiBookmark = { "id": number; "kind": string; "savedAt": number; };
 

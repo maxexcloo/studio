@@ -119,7 +119,7 @@ test("Fork Chat Here opens a new chat with the messages up to that reply", async
   await expect(log(page).getByText("Second answer.", { exact: true })).toHaveCount(0);
 });
 
-test("An earlier reply regenerates with a chosen model, and a reply deletes", async ({
+test("An earlier reply regenerates with a chosen model, and deleting it restores the earlier one", async ({
   page,
   request,
 }) => {
@@ -151,8 +151,10 @@ test("An earlier reply regenerates with a chosen model, and a reply deletes", as
     .getByRole("dialog", { name: "Delete Message", exact: true })
     .getByRole("button", { name: "Delete", exact: true })
     .click();
-  await expect(page.getByText("First answer.", { exact: true })).toHaveCount(0);
-  await expect(messages.getByText("fixture:reply First answer.", { exact: true })).toBeVisible();
+  // The earlier version takes its place, with the turn that followed it.
+  await expect(page.getByText("Second answer.", { exact: true })).toBeVisible();
+  await expect(page.getByText("First answer.", { exact: true })).toHaveCount(1);
+  await expect(messages.getByRole("group", { name: "Versions", exact: true })).toHaveCount(0);
 });
 
 test("Scroll to Newest shows once the thread is scrolled up, and jumps back to the end", async ({

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
@@ -185,18 +186,25 @@ func (s *service) version(w http.ResponseWriter, r *http.Request, a store.Accoun
 	if !respond(w, err) {
 		return
 	}
-	items, err := s.records(ctx, a.ID, c.ID, parent, false)
-	if !respond(w, err) {
-		return
+	if respond(w, s.showFrom(ctx, a.ID, c.ID, parent)) {
+		plugin.JSON(w, 200, c)
 	}
-	// The thread drops what followed the point and takes the chosen version's branch, as an edit does.
-	s.Publish(a.ID, "messages.removed", map[string]any{"conversationId": c.ID, "after": parent})
+}
+
+// showFrom tells the thread to drop what followed a message and take the branch on show from there,
+// as an edit does.
+func (s *service) showFrom(ctx context.Context, account int64, conversation string, after int64) error {
+	items, err := s.records(ctx, account, conversation, after, false)
+	if err != nil {
+		return err
+	}
+	s.Publish(account, "messages.removed", map[string]any{"conversationId": conversation, "after": after})
 	for _, m := range items {
 		if m.Queue == "" {
-			s.Publish(a.ID, "message", map[string]any{"conversationId": c.ID, "message": m})
+			s.Publish(account, "message", map[string]any{"conversationId": conversation, "message": m})
 		}
 	}
-	plugin.JSON(w, 200, c)
+	return nil
 }
 
 // fork copies a conversation up to and including a message, with the results of any tool calls it

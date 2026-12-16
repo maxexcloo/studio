@@ -41,10 +41,12 @@ type Message struct {
 	Versions *Versions `json:"versions,omitempty"`
 }
 
-// Versions is a message's place, from 1, among the Count versions at its point in the thread.
+// Versions is a message's place, from 1, among the Count versions at its point in the thread, which
+// IDs lists in order.
 type Versions struct {
-	Index int `json:"index"`
-	Count int `json:"count"`
+	Index int     `json:"index"`
+	Count int     `json:"count"`
+	IDs   []int64 `json:"ids"`
 }
 
 // generation is whether a turn may generate and the image and video models the person picked for
@@ -166,7 +168,7 @@ func versions(ctx context.Context, tx *sql.Tx, conversation string, items []Mess
 	}
 	for i, m := range items {
 		if p, ok := of[m.ID]; ok && len(siblings[p]) > 1 {
-			items[i].Versions = &Versions{Index: slices.Index(siblings[p], m.ID) + 1, Count: len(siblings[p])}
+			items[i].Versions = &Versions{Index: slices.Index(siblings[p], m.ID) + 1, Count: len(siblings[p]), IDs: siblings[p]}
 		}
 	}
 	return nil

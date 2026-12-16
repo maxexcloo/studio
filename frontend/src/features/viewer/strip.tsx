@@ -25,6 +25,7 @@ const [strip, saveStrip] = persisted("viewer-strip", {
 export const comparing = (m: StoreMedia) => !!m.comparisonId && strip.source === "compare";
 export const showResults = () => saveStrip({ source: "results" });
 export const showSides = () => saveStrip({ source: "compare" });
+export const showVersions = () => saveStrip({ source: "versions" });
 
 const runOf = (list: StoreMedia[], item: StoreMedia) =>
   item.setId ? list.filter((m) => m.setId === item.setId) : [item];

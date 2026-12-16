@@ -1,5 +1,13 @@
 import type { JSX } from "@solidjs/web";
-import { Clapperboard, Ellipsis, Maximize2, RefreshCw, Sparkles, WandSparkles } from "lucide";
+import {
+  Clapperboard,
+  Ellipsis,
+  GitBranch,
+  Maximize2,
+  RefreshCw,
+  Sparkles,
+  WandSparkles,
+} from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -10,6 +18,8 @@ import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import type { useItemActions } from "../gallery/actions";
 import type { Mode } from "../gallery/suggestions";
+import { useOpenViewer } from "../viewer/link";
+import { showVersions } from "../viewer/strip";
 
 type Actions = ReturnType<typeof useItemActions>;
 /** The actions the row shows; the rest, but Chat About This, are under More Actions. */
@@ -63,7 +73,7 @@ function ActMenu(props: {
 /**
  * A result card's visible actions for one of its results: More Like This and Run Again (the run as
  * it was with a new seed: its prompt, settings, model and count), then the gallery's Edit, Animate
- * and Upscale menus, then everything else under More Actions.
+ * and Upscale menus, Versions for an edit, then everything else under More Actions.
  */
 export function CardActions(props: { id: number; actions: Actions }) {
   const item = useItem(() => props.id);
@@ -77,6 +87,7 @@ function Row(props: { m: StoreMedia; actions: Actions }) {
   const pick = (items: MenuItem[], label: string) => items.find((i) => i.label === label);
   const more = () => pick(menus().discover(props.m), "More Like This");
   const want = (mode: Mode) => () => props.actions.want(mode, props.m);
+  const openViewer = useOpenViewer();
   return (
     <div role="toolbar" aria-label="Result Actions" class="-ml-2 flex flex-wrap items-center">
       <Act
@@ -106,6 +117,17 @@ function Row(props: { m: StoreMedia; actions: Actions }) {
         />
       </Show>
       <ActMenu label="Upscale" icon={<Icon of={Maximize2} />} items={menus().upscale(props.m)} />
+      {/* An edit has earlier versions, which the viewer steps through. */}
+      <Show when={props.m.parentId}>
+        <Act
+          label="Versions"
+          icon={<Icon of={GitBranch} />}
+          onClick={() => {
+            showVersions();
+            openViewer(props.m);
+          }}
+        />
+      </Show>
       <Menu
         label="More Actions"
         placement="bottom-start"
