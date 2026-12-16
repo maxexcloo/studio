@@ -175,7 +175,7 @@ export function recreate(m: StoreMedia) {
 export type ReferenceField = "references" | "clips" | "sounds";
 
 /** A request's references as the draft holds them: pictures, clips and sounds, in reference mode when any is not a frame. */
-export function byRole(refs: { id: number; role?: string }[]) {
+function byRole(refs: { id: number; role?: string }[]) {
   const of = (role: string) => refs.filter((r) => r.role === role).map((r) => r.id);
   return {
     references: refs.filter((r) => r.role !== "video" && r.role !== "audio").map((r) => r.id),

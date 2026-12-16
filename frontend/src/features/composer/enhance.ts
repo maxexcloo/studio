@@ -4,7 +4,7 @@ import { usePreferences } from "../../queries/settings";
 import { draft } from "./draft";
 import { previewed, propose, setBusy, stoppable } from "./proposal";
 
-export const OFF = "off";
+const OFF = "off";
 /** The levels, lightest first; any other Improve Prompt template also works as one. */
 export const LEVELS = [
   { id: OFF, name: "Off", hint: "Send as typed" },
