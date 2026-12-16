@@ -1,10 +1,7 @@
-import type { JSX } from "@solidjs/web";
 import { ArrowUp, Check, Ellipsis, Film, Image, Undo2, X } from "lucide";
 import { createMemo, createSignal, flush, onSettled, Show } from "solid-js";
 
-import type { StudioRequest } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
-import { useEstimate } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { animate, SPRING } from "../../theme/motion";
 import { Button } from "../../ui/button";
@@ -17,6 +14,7 @@ import { Chip, CompactChips } from "./chip";
 import { CompareChip } from "./compare-chip";
 import { clearDraft, composer, draft, revision, switchKind, updateDraft, type Kind } from "./draft";
 import { EnhanceChip } from "./enhance-chip";
+import { Estimate } from "./estimate";
 import { FieldClear } from "./field-clear";
 import { LorasChip } from "./loras";
 import { MaskChip } from "./mask";
@@ -27,27 +25,6 @@ import { ReferencesChip } from "./references";
 import { CountChip, LengthChip, SeedChip, SettingsChip } from "./settings-chip";
 import { SizeChip } from "./size-chip";
 import { error, label, sent, useCount, useGenerate } from "./submit";
-
-/** "≈ 25 s · 2 Credits" before spending, handed to what shows it. */
-function Estimate(props: {
-  job: StudioRequest<"POST /api/estimate">;
-  children: (text: () => string) => JSX.Element;
-}) {
-  const estimate = useEstimate(() => props.job);
-  const text = () => {
-    const e = estimate.isSuccess ? estimate.data : undefined;
-    if (!e) return "";
-    const n = draft().compare?.values.length ?? 1,
-      s = (e.seconds ?? 0) * n;
-    return [
-      s && `≈ ${s < 90 ? `${s} s` : `${Math.round(s / 60)} min`}`,
-      e.credits && `${e.credits * n} Credits`,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-  };
-  return <>{props.children(text)}</>;
-}
 
 /**
  * The expanded composer under the prompt: the chips in Studio's order (Build, Model, References, Mask,
@@ -144,7 +121,10 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
   );
 
   return (
-    <div ref={el} class={["min-h-0 space-y-2 pt-1", { "px-1": !props.flush }]}>
+    <div
+      ref={el}
+      class={["min-h-0 pt-1", desktop() ? "space-y-2" : "space-y-1", { "px-1": !props.flush }]}
+    >
       <Show when={caps()?.negative}>
         <div class="flex items-start gap-1">
           <TextArea
@@ -163,12 +143,12 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
           <RecentChip field="negative" />
         </div>
       </Show>
-      <div class={desktop() ? "flex items-start gap-1.5" : "space-y-2"}>
+      <div class={desktop() ? "flex items-start gap-1.5" : "space-y-1"}>
         <div
           ref={chips}
           role="group"
           aria-label="Generation Inputs"
-          class="flex min-w-0 flex-1 flex-wrap gap-1.5"
+          class={["flex min-w-0 flex-1 flex-wrap", desktop() ? "gap-1.5" : "gap-1"]}
         >
           <CompactChips value={compact}>
             <BuildChip />
