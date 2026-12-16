@@ -99,7 +99,7 @@ export function People() {
                         {p.description || "No description"}
                       </span>
                       <span class="block text-xs text-muted">
-                        {images().length} images
+                        {count(images().length, "image")}
                         {missing(images().length)
                           ? ` · ${missing(images().length)} more would help`
                           : ""}
