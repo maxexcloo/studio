@@ -234,7 +234,7 @@ test("Compare shows the item's comparison, and choosing a side opens it alone @s
   expect(made.ok()).toBe(true);
   await open(page, `/images/${results[0]}`);
   await viewerReady(page);
-  // Desktop opens with the strip.
+  await page.getByRole("button", { name: "Thumbnails", exact: true }).click();
   await page.getByRole("radio", { name: "Compare", exact: true }).click({ force: true });
   const sides = page.getByRole("button", { name: /^Show / });
   await expect(sides).toHaveCount(2);
@@ -243,16 +243,17 @@ test("Compare shows the item's comparison, and choosing a side opens it alone @s
   await expect(sides).toHaveCount(0);
 });
 
-test("Phones show the thumbnail strip with the bars, and a thumbnail opens its item", async ({
+test("The thumbnail strip opens from its handle, and a thumbnail opens its item", async ({
   page,
   request,
 }) => {
-  test.skip(!isPhone(page), "Desktop toggles the strip with Thumbnails");
   const { results } = await generate(request, { prompt: unique("A stripped quay"), count: 2 });
   await open(page, `/images/${results[0]}`);
   await viewerReady(page);
-  await expect(page.getByRole("button", { name: "Thumbnails" })).toHaveCount(0);
   const show = page.getByRole("radiogroup", { name: "Show" });
+  // Hidden until its handle shows it.
+  await expect(show).toHaveCount(0);
+  await page.getByRole("button", { name: "Thumbnails", exact: true }).click();
   await show.getByRole("radio", { name: "Run", exact: true }).click({ force: true });
   // The thumbnails sit beside the switch, in the strip that holds it.
   const thumbs = show.locator("xpath=../..").getByRole("button");

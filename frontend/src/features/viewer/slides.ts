@@ -241,14 +241,14 @@ export const viewerOptions = (
   arrowKeys: false,
   escKey: false,
   getViewportSizeFn: () => viewport,
-  // A 16 px edge inset and an 8 px gap around the 56 px header and bar, 78 px for the strip, 56 px
-  // for video controls and what `bars` gives for a bar wrapped onto more rows, or undefined when the
-  // bars are hidden, which gives their space to the media.
+  // A 16 px edge inset and an 8 px gap around the 56 px header and bar, 32 px for the strip's handle,
+  // 78 px for the strip, 56 px for video controls and what `bars` gives for a bar wrapped onto more
+  // rows, or undefined when the bars are hidden, which gives their space to the media.
   paddingFn: (_size, data) => {
     const raise = bars();
     if (!desktop()) return { top: 0, bottom: 0, left: 0, right: 0 };
     if (raise === undefined) return { top: 16, bottom: 16, left: 16, right: inset() + 16 };
-    const below = (strip() ? 78 : 0) + (data.type === "video" ? 56 : 0) + raise;
+    const below = 32 + (strip() ? 78 : 0) + (data.type === "video" ? 56 : 0) + raise;
     return { top: 80, bottom: 80 + below, left: 16, right: inset() + 16 };
   },
 });
