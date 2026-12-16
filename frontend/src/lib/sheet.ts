@@ -1,6 +1,4 @@
-import { animate } from "motion/mini";
-
-import { SLIDE, SNAP } from "../theme/motion";
+import { animate, SLIDE, SNAP } from "../theme/motion";
 import { drag, flung, pull, type Drag } from "./drag";
 
 /**
@@ -12,8 +10,8 @@ export function createSheetMotion(snaps: () => number[], onDismiss: () => void) 
   let panel!: HTMLElement,
     backdrop!: HTMLElement,
     y = 0,
-    slide: ReturnType<typeof animate> | undefined,
-    fade: ReturnType<typeof animate> | undefined;
+    slide: Animation | undefined,
+    fade: Animation | undefined;
   const move = (target: number, transition: typeof SNAP | typeof SLIDE = SNAP) => {
     const from = y;
     y = target;
@@ -25,19 +23,19 @@ export function createSheetMotion(snaps: () => number[], onDismiss: () => void) 
   };
   const open = () => {
     y = 0;
-    fade = animate(backdrop, { opacity: [0, 1] }, { duration: 0.2 });
+    fade = animate(backdrop, { opacity: [0, 1] }, SLIDE);
     slide = animate(panel, { transform: ["translateY(100%)", "translateY(0px)"] }, SLIDE);
   };
   // The closed sheet's nodes slide out from wherever they were (`Leave` plays it); only one
   // closed mid-move measures where that is, so a close starts without a forced style pass.
   const exit = () => {
-    const moving = (a: typeof slide) => a?.state === "running";
+    const moving = (a: typeof slide) => a?.playState === "running";
     const at = moving(slide) ? getComputedStyle(panel).transform : `translateY(${y}px)`,
       faded = moving(fade) ? getComputedStyle(backdrop).opacity : "1";
     slide?.cancel();
     fade?.cancel();
     return [
-      animate(backdrop, { opacity: [faded, "0"] }, { duration: 0.2 }).finished,
+      animate(backdrop, { opacity: [faded, "0"] }, SLIDE).finished,
       animate(panel, { transform: [at, "translateY(100%)"] }, SLIDE).finished,
     ];
   };

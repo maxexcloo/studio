@@ -1,10 +1,31 @@
-import { spring } from "motion";
+/** A no-bounce spring as a CSS `linear()` easing: it settles to within 0.1% by its end. */
+const settle = `linear(${Array.from({ length: 21 }, (_, i) => {
+  const t = (i / 20) * 9.23;
+  return i === 20 ? 1 : (1 - (1 + t) * Math.exp(-t)).toFixed(4);
+}).join(", ")})`;
 
-/** The spring behind sheets, the dock and the tab indicator; `--ease-spring` in tokens.css samples it. */
-export const SPRING = { type: spring, bounce: 0.15, duration: 0.4 } as const;
+/** The spring behind sheets, the dock and the tab indicator, as `--ease-spring` in tokens.css. */
+export const SPRING = { duration: 400, easing: "var(--ease-spring)" };
 /** Sheets slide in and out in 200ms, ease-out. */
-export const SLIDE = { duration: 0.2, ease: [0.22, 1, 0.36, 1] } as const;
+export const SLIDE = { duration: 200, easing: "var(--ease-out)" };
 /** A firmer spring for drags that settle on a snap point. */
-export const SNAP = { type: spring, bounce: 0, duration: 0.35 } as const;
+export const SNAP = { duration: 350, easing: settle };
 
 export const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+/**
+ * Animates `el` with the Web Animations API, leaving it styled as the last keyframe. An easing
+ * may name a custom property, as the theme's are, which Element.animate can't read itself.
+ */
+export function animate(
+  el: Element,
+  keyframes: Record<string, string[] | number[]>,
+  options: { duration: number; easing?: string },
+) {
+  const style = (el as HTMLElement).style;
+  for (const [k, v] of Object.entries(keyframes)) style.setProperty(k, String(v.at(-1)));
+  const easing = options.easing?.replace(/^var\((--[\w-]+)\)$/, (_, name: string) =>
+    getComputedStyle(document.documentElement).getPropertyValue(name).trim(),
+  );
+  return el.animate(keyframes, { ...options, easing });
+}

@@ -1,7 +1,6 @@
 import { Dialog } from "@kobalte/core/dialog";
 import type { JSX } from "@solidjs/web";
 import { ArrowLeft, X } from "lucide";
-import { animate } from "motion/mini";
 import { createEffect, onSettled, Show } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../lib/document-scroll";
@@ -9,7 +8,7 @@ import { Leave } from "../lib/leave";
 import { scrollsOnStatusTap } from "../lib/status-tap";
 import { tapToTop } from "../lib/taps";
 import { desktop } from "../lib/viewport";
-import { SLIDE } from "../theme/motion";
+import { animate, SLIDE } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { backdropped, openFocus, useOverlay } from "./overlay";

@@ -21,7 +21,6 @@
     "@tanstack/virtual-core": "^3.19.17",
     "lucide": "^1.89.0",
     "marked": "^18.4.1",
-    "motion": "^15.0.2",
     "photoswipe": "^5.4.4",
     "solid-js": "^2.0.5",
     "solid-sonner": "^1.0.0",
