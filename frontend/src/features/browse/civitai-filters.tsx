@@ -75,6 +75,16 @@ export function CivitaiFilters(props: {
     facet("Period", "period", "All Time", Object.keys(PERIODS)),
     ...(props.models ? [facet("Type", "type", "All Types", Object.keys(KINDS))] : []),
     facet("Base Model", "base", ALL, bases()),
+    ...(!props.models && props.value.version
+      ? [
+          {
+            title: "Version",
+            value: String(props.value.version.id),
+            options: [{ value: String(props.value.version.id), label: props.value.version.name }],
+            onChange: (v: string) => !v && props.onChange({ version: undefined }),
+          },
+        ]
+      : []),
     {
       title: "Rating",
       value: props.value.rating,

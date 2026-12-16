@@ -75,7 +75,12 @@ export default function Civitai() {
   );
   const kind = () => (tab() === "videos" ? "video" : "image");
   const images = useCivitaiMedia(
-    () => ({ ...filters(), sort: mediaSort(), kind: kind() }),
+    () => ({
+      ...filters(),
+      sort: mediaSort(),
+      kind: kind(),
+      ...(f().version ? { versionId: String(f().version!.id) } : {}),
+    }),
     isMedia,
   );
   const modelList = () => models.data?.pages.flatMap((p) => p.items ?? []) ?? [];
@@ -95,7 +100,10 @@ export default function Civitai() {
       if (q()) p.set("query", q());
       if (KINDS[f().type]) p.set("types", KINDS[f().type]!);
       if (f().tag) p.set("tag", f().tag);
-    } else if (q()) p.set("prompt", q());
+    } else {
+      if (q()) p.set("prompt", q());
+      if (f().version) p.set("modelVersionId", String(f().version!.id));
+    }
     if (f().base !== ALL) p.set("baseModels", f().base);
     if (f().creator) p.set("username", f().creator);
     if (f().rating) p.set("browsingLevel", f().rating);
@@ -267,6 +275,11 @@ export default function Civitai() {
         name={shown().find((m) => m.id === model())?.name}
         saved={model() !== undefined && marked().has(model()!)}
         onClose={() => setModel(undefined)}
+        onImages={(version) => {
+          setFilters({ version });
+          setModel(undefined);
+          switchTab("images");
+        }}
       />
       <Show when={media() !== undefined}>
         <CivitaiViewer

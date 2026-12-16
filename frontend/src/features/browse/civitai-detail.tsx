@@ -17,6 +17,8 @@ export function CivitaiModel(props: {
   name?: string;
   saved: boolean;
   onClose: () => void;
+  /** Lists the chosen version's images. */
+  onImages: (version: { id: number; name: string }) => void;
 }) {
   const model = useCivitaiModel(() => props.id),
     data = () => (model.isSuccess ? model.data : undefined),
@@ -70,6 +72,12 @@ export function CivitaiModel(props: {
                 onClick={() => install.mutate(current()!.id)}
               >
                 {m().installed ? "In Library" : install.isPending ? <Spinner /> : "Add to Library"}
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => props.onImages({ id: current()!.id, name: current()!.name })}
+              >
+                Images
               </Button>
               <Button
                 variant="tertiary"

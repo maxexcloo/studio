@@ -24,6 +24,8 @@ export type Filters = {
   rating: string;
   creator: string;
   tag: string;
+  /** The model version whose images the media tabs list. */
+  version?: { id: number; name: string };
 };
 export const noFilters = (type = "All Types"): Filters => ({
   period: "All Time",
@@ -52,6 +54,14 @@ export function readPage(saved: string) {
       rating: p.get("browsingLevel") ?? "",
       creator: p.get("username") ?? "",
       tag: p.get("tag") ?? "",
+      ...(p.get("modelVersionId")
+        ? {
+            version: {
+              id: Number(p.get("modelVersionId")),
+              name: `Version ${p.get("modelVersionId")}`,
+            },
+          }
+        : {}),
     },
   };
 }
