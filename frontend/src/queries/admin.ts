@@ -153,9 +153,11 @@ export const useAdminJobAction = () =>
       api.request("POST /api/admin/jobs", { body: p }),
     onSuccess: (jobs) => queryClient.setQueryData(settingsKeys.jobs, jobs),
   }));
+/** Deletes one account's failed items (its ID), or everyone's (empty owner). */
 export const useDeleteFailed = () =>
   useMutation(() => ({
-    mutationFn: () => api.request("DELETE /api/admin/failed", { query: {} }),
+    mutationFn: (owner: string) =>
+      api.request("DELETE /api/admin/failed", { query: owner ? { owner } : {} }),
     onSuccess: (f) => {
       queryClient.setQueryData(settingsKeys.failed, f);
       void queryClient.invalidateQueries({ queryKey: settingsKeys.jobs });
