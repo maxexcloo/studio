@@ -21,7 +21,6 @@ export const KINDS: Record<string, string> = {
 };
 const STATE: Record<string, { label: string; dot: string }> = {
   configured: { label: "Idle", dot: "bg-success" },
-  disabled: { label: "Off", dot: "bg-muted" },
   failed: { label: "Failed", dot: "bg-danger" },
   offline: { label: "Offline", dot: "bg-danger" },
   ready: { label: "Idle", dot: "bg-success" },
