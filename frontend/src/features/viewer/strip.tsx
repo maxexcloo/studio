@@ -59,8 +59,9 @@ export function Strip(props: {
   onPick: (m: StoreMedia) => void;
   onRun: (j: StoreJob) => void;
 }) {
-  let el!: HTMLDivElement;
-  // Only an end with more past it fades.
+  let el!: HTMLDivElement,
+    frame = 0;
+  // Only an end with more past it fades; read once a frame while the strip scrolls.
   const edges = (d: HTMLElement) => {
     d.style.setProperty("--fade-start", d.scrollLeft > 1 ? "" : "0px");
     d.style.setProperty(
@@ -145,7 +146,12 @@ export function Strip(props: {
           el = d;
           new ResizeObserver(() => edges(d)).observe(d);
         }}
-        onScroll={(e) => edges(e.currentTarget)}
+        onScroll={() => {
+          frame ||= requestAnimationFrame(() => {
+            frame = 0;
+            edges(el);
+          });
+        }}
         data-strip
         class={[
           "fade-x flex min-w-48 flex-1 gap-1 overflow-x-auto overscroll-x-contain px-1 py-0.5 [scrollbar-width:none]",
