@@ -170,6 +170,7 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
             <SettingsChip />
           </Show>
           <EnhanceChip />
+          <AssistantChip />
           <Show when={composer.kind === "image" && hasPlugin(me, "compare")}>
             <CompareChip />
           </Show>
@@ -236,7 +237,6 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
           )}
         </Show>
         <RecentChip />
-        <AssistantChip />
         <span class="flex-1" />
         <Show when={gen.current()} fallback={send(() => "")}>
           <Estimate job={gen.job()}>{send}</Estimate>
