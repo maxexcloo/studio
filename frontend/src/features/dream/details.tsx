@@ -162,11 +162,12 @@ export function Details(props: {
                     },
                   },
                 ]}
+                keyed={(a) => a.label}
               >
                 {(a) => (
-                  <Button variant="secondary" size="sm" onClick={a.run}>
-                    <Icon of={a.icon} />
-                    {a.label}
+                  <Button variant="secondary" size="sm" onClick={a().run}>
+                    <Icon of={a().icon} />
+                    {a().label}
                   </Button>
                 )}
               </For>
