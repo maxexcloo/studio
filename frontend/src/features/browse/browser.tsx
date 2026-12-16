@@ -29,7 +29,7 @@ export function Browser() {
           modal={!viewing()}
           onClose={() => setBrowsing(undefined)}
           // Above Library's and Settings' layer (60), below dialogs and popovers.
-          class="z-61!"
+          class="z-[calc(var(--layer-overlay)+1)]!"
         >
           <Loading
             fallback={

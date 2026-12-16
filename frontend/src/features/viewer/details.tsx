@@ -65,10 +65,10 @@ export function Details(props: { item: StoreMedia }) {
       return places.length ? [`${person.name}: ${places.join(", ")}`] : [];
     });
   const rows = (list: [string, string | undefined][]) => (
-    <For each={list.filter(([, v]) => v)}>
-      {([label, v]) => (
-        <Row dense label={label}>
-          {v}
+    <For each={list.filter(([, v]) => v)} keyed={([label, v]) => `${label} ${v}`}>
+      {(row) => (
+        <Row dense label={row()[0]}>
+          {row()[1]}
         </Row>
       )}
     </For>

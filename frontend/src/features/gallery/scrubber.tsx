@@ -34,8 +34,10 @@ export function Scrubber(props: {
     while (i + 1 < starts().length && starts()[i + 1] <= Math.min(0.999, f)) i++;
     return i;
   };
+  // The track measured once per press, not on every move.
+  let r: DOMRect | undefined;
   const dayAt = (y: number) => {
-    const r = track.getBoundingClientRect();
+    r ??= track.getBoundingClientRect();
     return dayOf(Math.max(0, (y - r.top) / r.height));
   };
   // Scrolling announces every frame; only another day changes the slider's value.
@@ -102,6 +104,7 @@ export function Scrubber(props: {
       onPointerDown={(e) => {
         track.setPointerCapture(e.pointerId);
         from = e.clientY;
+        r = undefined;
       }}
       onPointerMove={move}
       onPointerUp={release}

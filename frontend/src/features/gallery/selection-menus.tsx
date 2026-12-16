@@ -1,12 +1,10 @@
 import { useNavigate } from "@solidjs/router";
-import { ChevronDown } from "lucide";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { useCompareMedia } from "../../queries/compare";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useAddToCollection, useCollections, useRemoveFromCollection } from "../../queries/views";
 import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import type { useItemActions } from "./actions";
 import { askText } from "./dialogs";
@@ -24,9 +22,8 @@ type Applied = { picked: StoreMedia[]; actions: Actions; keep: (ids: number[]) =
 
 /** A ghost menu button with a chevron, as the selection bar's menus use. */
 const trigger = (label: string) => (p: object) => (
-  <Button {...p} variant="ghost" size="sm" class="shrink-0">
+  <Button {...p} variant="ghost" size="sm" menu class="shrink-0">
     {label}
-    <Icon of={ChevronDown} />
   </Button>
 );
 

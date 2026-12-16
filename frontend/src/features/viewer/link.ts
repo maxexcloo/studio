@@ -6,7 +6,7 @@ import { leave } from "../../lib/back";
 
 type Item = Pick<StoreMedia, "id" | "kind">;
 /** A viewer opened away from its gallery page: that page's address, and the ids it pages through. */
-export type ViewerScope = { from: string; ids: number[] };
+type ViewerScope = { from: string; ids: number[] };
 
 /**
  * An item's viewer route, which opens over its gallery page; opened from elsewhere, it keeps that
@@ -29,7 +29,7 @@ export const viewerScope = (search: string): ViewerScope | undefined => {
 export const pagePath = (location: { pathname: string; search: string }) =>
   viewerScope(location.search)?.from ?? location.pathname;
 /** Where a viewer closes to: the page it was opened from, else the item's gallery page. */
-export const viewerHome = (kind: string, scope?: ViewerScope) =>
+const viewerHome = (kind: string, scope?: ViewerScope) =>
   scope?.from ?? (kind === "video" ? "/videos" : "/images");
 /** A scope's items. */
 export const scopeFilter = (scope?: ViewerScope): MediaFilter | undefined =>
