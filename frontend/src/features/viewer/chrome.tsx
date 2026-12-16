@@ -25,6 +25,8 @@ import { ZoomControls } from "./zoom";
 export const PANEL = 384;
 // The header's raised controls, one height and surface with the action bar.
 const BAR = "pointer-events-auto nest-bar border border-white/10 bg-chrome text-white";
+// Icon bars are pills, so their buttons stay round within them.
+const PILL = { "--nest-radius": "9999px" };
 /** The viewer's controls over the media: header, run progress, strip, actions and details. */
 export function ViewerChrome(props: {
   item: StoreMedia;
@@ -80,8 +82,7 @@ export function ViewerChrome(props: {
           class="absolute inset-x-0 top-0 flex items-start gap-2 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:px-4 md:pt-4"
           style={{ right: props.wide ? `${PANEL}px` : 0 }}
         >
-          {/* A pill, so Close stays round within it. */}
-          <div class={BAR} style={{ "--nest-radius": "9999px" }}>
+          <div class={BAR} style={PILL}>
             <ActionButton label="Close" onClick={() => props.onClose()}>
               <Icon of={X} />
             </ActionButton>
@@ -97,7 +98,7 @@ export function ViewerChrome(props: {
             </div>
           </Show>
           <Show when={desktop()}>
-            <div class={[BAR, "ml-auto"]}>
+            <div class={[BAR, "ml-auto"]} style={PILL}>
               <ActionButton
                 label="Thumbnails"
                 on={props.strip}
@@ -108,10 +109,7 @@ export function ViewerChrome(props: {
               </ActionButton>
             </div>
           </Show>
-          <Show when={desktop() && it().kind === "image"}>
-            <ZoomControls by={props.zoom} class={BAR} />
-          </Show>
-          <div class={[BAR, { "ml-auto": !desktop() }]}>
+          <div class={[BAR, { "ml-auto": !desktop() }]} style={PILL}>
             <ActionButton
               label="Details"
               on={desktop() ? props.wide : undefined}
@@ -180,13 +178,24 @@ export function ViewerChrome(props: {
               <PromptField item={m} actions={props.actions} onDone={() => props.onPrompt(false)} />
             )}
           </Show>
-          <ViewerBar
-            prompting={props.prompting}
-            onPrompt={() => props.onPrompt(!props.prompting)}
-            item={it()}
-            actions={props.actions}
-            onStar={() => props.onStar()}
-          />
+          {/* Desktop centres the actions with Zoom at the right. */}
+          <div class="grid w-full grid-cols-[1fr_auto_1fr] items-end max-md:flex max-md:justify-center">
+            <span />
+            <ViewerBar
+              prompting={props.prompting}
+              onPrompt={() => props.onPrompt(!props.prompting)}
+              item={it()}
+              actions={props.actions}
+              onStar={() => props.onStar()}
+            />
+            <Show when={desktop() && it().kind === "image"}>
+              <ZoomControls
+                by={props.zoom}
+                class={[BAR, "justify-self-end"].join(" ")}
+                style={PILL}
+              />
+            </Show>
+          </div>
         </div>
         <Show when={props.wide}>
           <aside
