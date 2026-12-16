@@ -1,12 +1,11 @@
 import type { JSX } from "@solidjs/web";
-import { Check, Copy, Ellipsis, GitFork, Trash2 } from "lucide";
-import { createSignal } from "solid-js";
+import { Ellipsis, GitFork, Trash2 } from "lucide";
 
 import type { ChatMessage, ChatStats } from "../../api/types.gen";
-import { copy } from "../../lib/clipboard";
 import { count } from "../../lib/format";
 import { useForkChat } from "../../queries/chat";
 import { Button } from "../../ui/button";
+import { CopyButton } from "../../ui/copy-button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { setDeletingMessage } from "./current";
@@ -42,7 +41,6 @@ export function Actions(props: {
   extra?: MenuItem;
   children?: JSX.Element;
 }) {
-  const [copied, setCopied] = createSignal(false);
   const fork = useForkChat(useOpenChat());
   const menu = (): MenuItem[] => [
     {
@@ -68,18 +66,7 @@ export function Actions(props: {
         !props.inline && (props.align === "end" ? "md:-mr-2" : "md:-ml-2"),
       ]}
     >
-      <Button
-        variant="ghost"
-        size="sm"
-        label={copied() ? "Copied" : "Copy"}
-        onClick={() => {
-          void copy(props.text);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        }}
-      >
-        <Icon of={copied() ? Check : Copy} />
-      </Button>
+      <CopyButton text={props.text} />
       {props.children}
       <Menu
         label="Message Menu"

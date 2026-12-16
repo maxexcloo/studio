@@ -6,11 +6,12 @@ import { copy } from "../lib/clipboard";
 import { Button } from "./button";
 import { Icon } from "./icon";
 
-/** Copy, with a check in place for a moment as its only confirmation; any children show before the icon. */
+/** Copy, with a check and the name Copied for a moment as its only confirmation; any children show before the icon. */
 export function CopyButton(props: {
   text: string;
   label?: string;
   variant?: "ghost" | "secondary";
+  disabled?: boolean;
   class?: string;
   children?: JSX.Element;
 }) {
@@ -21,7 +22,8 @@ export function CopyButton(props: {
       size="sm"
       variant={props.variant ?? "ghost"}
       class={props.class}
-      aria-label={props.label ?? "Copy"}
+      disabled={props.disabled}
+      aria-label={done() === props.text ? "Copied" : (props.label ?? "Copy")}
       onClick={() => {
         void copy(props.text);
         setDone(props.text);

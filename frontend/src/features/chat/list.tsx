@@ -226,7 +226,7 @@ function Rows(props: { q: string }) {
               aria-pressed={selecting() ? (selected().has(c.id) ? "true" : "false") : undefined}
               aria-current={!selecting() && c.id === current() ? "page" : undefined}
               class={[
-                "flex min-h-14 w-full items-center gap-3 rounded-md py-2 pr-2 pl-1 text-left hover:bg-default aria-[current]:bg-default aria-pressed:bg-default",
+                "flex min-h-row w-full items-center gap-3 rounded-md py-2 pr-2 pl-1 text-left hover:bg-default aria-[current]:bg-default aria-pressed:bg-default",
               ]}
             >
               <Show when={selecting()}>
