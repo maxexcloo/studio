@@ -81,10 +81,9 @@ function civitai(path: string, query: URLSearchParams, response: ServerResponse)
   json(response, { error: "Not found" }, 404);
 }
 
-/** The cloud gateway lists one Grok video model; anything it would make fails, so nothing is generated. */
+/** The cloud gateway lists one Grok video model and never answers a generation, so a cloud job runs until cancelled and nothing is made. */
 function cloud(path: string, response: ServerResponse) {
   if (path === "/v1/models") return json(response, { data: [{ id: "grok-imagine-video" }] });
-  json(response, { error: "Not found" }, 404);
 }
 
 /** Starts the stand-in; its routes are `/civitai` and `/cloud` under the address. */
@@ -100,5 +99,5 @@ export async function startUpstream() {
   await once(server, "listening");
   const { port } = server.address() as { port: number };
   const origin = `http://127.0.0.1:${port}`;
-  return { origin, close: () => server.close() };
+  return { origin, close: () => (server.closeAllConnections(), server.close()) };
 }
