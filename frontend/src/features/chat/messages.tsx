@@ -1,4 +1,4 @@
-import { createMemo, For, Match, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, For, Match, Show, Switch } from "solid-js";
 
 import type { ChatMessage } from "../../api/types.gen";
 import {
@@ -18,8 +18,13 @@ import { useChatModel } from "./model";
 import { TurnResults } from "./results";
 import { toolOutcome } from "./tools";
 
+// Rows a chat mounts as it opens, about two screens, then one more at a time as the reader nears
+// the top, so each mount fits in a frame or two.
+const OPENING = 8;
+const MORE = 1;
+
 /** A conversation's messages, the reply being written, any failure, and the line where the model's memory starts. */
-export function Messages(props: { id: string }) {
+export function Messages(props: { id: string; scroller: () => HTMLElement; from?: number }) {
   const chat = useChat(() => props.id);
   const { model } = useChatModel(() => chat.data.conversation);
   const regenerate = useRegenerate();
@@ -68,6 +73,45 @@ export function Messages(props: { id: string }) {
     while (at > 0 && list[at - 1]!.role !== "user") at--;
     return list[at]?.versions;
   };
+  // Only the newest rows mount as a chat opens; earlier ones mount one at a time as the reader
+  // nears the top, keyed so mounted rows stay, with the view held in place. The window starts at a
+  // message, so new ones join it without unmounting any; a message to show (the first unread)
+  // mounts with all after it.
+  const [mounted, setMounted] = createSignal({ id: "", first: 0 }, { ownedWrite: true });
+  const start = () => {
+    const list = messages();
+    const first = mounted().id === props.id ? mounted().first : list.at(-OPENING)?.id;
+    const at = list.findIndex((m) => m.id >= Math.min(first ?? 0, props.from ?? Infinity));
+    return at < 0 ? Math.max(0, list.length - OPENING) : at;
+  };
+  // The window pins to its first message once the chat shows.
+  createEffect(
+    () => (mounted().id === props.id ? undefined : messages()[start()]?.id),
+    (first) => {
+      if (first) setMounted({ id: props.id, first });
+    },
+  );
+  const shown = createMemo(() => messages().slice(start()));
+  let top: HTMLDivElement | undefined;
+  createEffect(start, (at) => {
+    if (!at || !top) return;
+    const el = props.scroller();
+    const watch = new IntersectionObserver(
+      ([e]) => {
+        if (!e.isIntersecting) return;
+        // A reader already at the very top (a tap on the tab, a long fling) stays there as the
+        // earlier rows arrive, so it reaches the start; anyone else keeps their place.
+        const below = el.scrollTop > 0 ? el.scrollHeight - el.scrollTop : undefined;
+        setMounted({ id: props.id, first: messages()[Math.max(0, at - MORE)]!.id });
+        flush();
+        if (below !== undefined) el.scrollTop = el.scrollHeight - below;
+      },
+      { root: el, rootMargin: "1000px 0px 0px 0px" },
+    );
+    watch.observe(top);
+    return () => watch.disconnect();
+  });
+
   const lastOfTurn = (m: ChatMessage) => messages().findLast((x) => x.turn === m.turn)?.id === m.id;
   return (
     <div
@@ -76,10 +120,13 @@ export function Messages(props: { id: string }) {
       aria-busy={running() ? "true" : undefined}
       class="space-y-4"
     >
-      <For each={messages()}>
+      <Show when={start() > 0}>
+        <div ref={top} aria-hidden="true" class="h-px" />
+      </Show>
+      <For each={shown()} keyed={(m) => m.id}>
         {(m) => (
           <>
-            <Show when={m.id === contextStart()}>
+            <Show when={m().id === contextStart()}>
               <div
                 role="separator"
                 class="flex items-center gap-3 text-xs text-muted before:h-px before:flex-1 before:bg-separator after:h-px after:flex-1 after:bg-separator"
@@ -87,40 +134,42 @@ export function Messages(props: { id: string }) {
                 Earlier messages are outside this model's context
               </div>
             </Show>
-            <div data-message={m.id}>
+            <div data-message={m().id}>
               <Switch>
-                <Match when={m.role === "user"}>
+                <Match when={m().role === "user"}>
                   <Mine
                     id={props.id}
-                    message={m}
+                    message={m()}
                     model={model()}
-                    last={m.id === lastAsk()}
+                    last={m().id === lastAsk()}
                     routing={routing}
                     busy={running()}
                   />
                 </Match>
-                <Match when={m.role === "assistant"}>
+                <Match when={m().role === "assistant"}>
                   <Reply
                     id={props.id}
-                    message={m}
+                    message={m()}
                     results={results()}
-                    text={replyText(m.turn)}
+                    text={replyText(m().turn)}
                     model={model()}
                     routing={routing}
-                    ends={lastOfTurn(m) && !(running() && m.turn === lastTurn())}
-                    last={m.turn === lastTurn()}
-                    recent={m.id > lastAsk()}
+                    ends={lastOfTurn(m()) && !(running() && m().turn === lastTurn())}
+                    last={m().turn === lastTurn()}
+                    recent={m().id > lastAsk()}
                     busy={running()}
-                    versions={replyVersions(m)}
+                    versions={replyVersions(m())}
                   />
                 </Match>
               </Switch>
               <Show
                 when={
-                  m.role === "assistant" && lastOfTurn(m) && !(running() && m.turn === lastTurn())
+                  m().role === "assistant" &&
+                  lastOfTurn(m()) &&
+                  !(running() && m().turn === lastTurn())
                 }
               >
-                <TurnResults jobs={turnJobs(m.turn)} />
+                <TurnResults jobs={turnJobs(m().turn)} />
               </Show>
             </div>
           </>

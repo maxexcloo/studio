@@ -141,7 +141,7 @@ export function Thread(props: { id: string }) {
                 fallback={<Empty>Ask anything, or describe an image to make.</Empty>}
               >
                 <Loading fallback={<LoadingState label="Loading Chat" />}>
-                  <Messages id={props.id} />
+                  <Messages id={props.id} scroller={() => scroller} from={unread()?.first} />
                 </Loading>
               </Show>
               <Show when={noModels()}>

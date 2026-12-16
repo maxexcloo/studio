@@ -47,9 +47,18 @@ test("A long chat marks where earlier messages fall outside the model's context 
     await expect.poll(messages).toBe(turn * 2);
   }
   await openChat(page, title);
-  await expect(
-    page.getByText("Earlier messages are outside this model's context", { exact: true }),
-  ).toBeVisible();
+  // A chat opens on its newest messages; earlier ones, and the mark, mount on the way up.
+  const mark = page.getByText("Earlier messages are outside this model's context", { exact: true });
+  await expect
+    .poll(async () => {
+      await page
+        .getByRole("log", { name: "Messages", exact: true })
+        .evaluate((log) => log.parentElement!.closest(".overflow-y-auto")?.scrollTo({ top: 0 }));
+      return mark.count();
+    })
+    .toBe(1);
+  await mark.scrollIntoViewIfNeeded();
+  await expect(mark).toBeVisible();
 });
 
 test("Chat search finds a chat by what its reply said @shared", async ({ page, request }) => {
