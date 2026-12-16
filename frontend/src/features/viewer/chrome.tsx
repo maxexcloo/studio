@@ -30,7 +30,7 @@ const PILL = { "--nest-radius": "9999px" };
 export function ViewerChrome(props: {
   item: StoreMedia;
   list: StoreMedia[];
-  /** "3 / 804" for screen readers, as React announces it. */
+  /** The item's place in the list, such as "3 / 804". */
   position: string;
   models: Parameters<typeof modelName>[0];
   actions: ReturnType<typeof useItemActions>;
