@@ -119,7 +119,7 @@ export function Reply(props: {
             text={props.text}
             inline={!!meta()}
             busy={props.busy}
-            first={regenerateWith()}
+            extra={regenerateWith()}
           >
             <Show when={props.last}>
               <Button
