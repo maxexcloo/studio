@@ -48,10 +48,19 @@ test("A result arriving above leaves the tiles in view where they are", async ({
   for (let i = 0; i < 10; i++)
     made.unshift(...(await generate(request, { prompt: `${cove} ${i}`, count: 4 })).results);
   await open(page, "/images");
+  // A search scrolls the gallery to the top once its results arrive.
+  const searched = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === "/api/media" && r.url().includes("held"),
+  );
   await searchGallery(page, cove);
+  await searched;
   // Scrolled down, so the new result lands above the view.
   const held = tile(page, made[12]!);
-  await held.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  const top = () => held.evaluate((el) => el.getBoundingClientRect().top);
+  await expect(async () => {
+    await held.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    expect(await top()).toBeLessThan(200);
+  }).toPass();
   const before = await held.boundingBox();
   const [arrived] = (await generate(request, { prompt: `${cove} 10` })).results;
   await expect(tile(page, arrived!)).toBeAttached();
