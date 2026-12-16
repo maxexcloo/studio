@@ -257,6 +257,9 @@ func (s *service) saveLibreChat(ctx context.Context, account int64, c libreChatC
 		if _, err := tx.ExecContext(ctx, "DELETE FROM chat_messages WHERE conversation_id=?", c.ID); err != nil {
 			return err
 		}
+		if err := setHead(ctx, tx, c.ID, 0); err != nil {
+			return err
+		}
 		for _, m := range messages {
 			if m.Role == "assistant" {
 				m.Content = withoutResultLinks(m.Content)

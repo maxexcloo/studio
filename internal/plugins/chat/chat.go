@@ -151,6 +151,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "PUT", Path: "/conversations/{id}/messages/{messageId}", Handler: s.resend},
 			{Method: "DELETE", Path: "/conversations/{id}/messages/{messageId}", Handler: s.remove},
 			{Method: "POST", Path: "/conversations/{id}/messages/{messageId}/steer", Handler: s.steer},
+			{Method: "POST", Path: "/conversations/{id}/messages/{messageId}/version", Handler: s.version},
 			{Method: "POST", Path: "/conversations/{id}/regenerate", Handler: s.regenerate},
 			{Method: "POST", Path: "/conversations/{id}/stop", Handler: s.stop},
 			{Method: "GET", Path: "/tools", Handler: s.listTools},

@@ -162,6 +162,17 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	if reply, ok := strings.CutPrefix(content, "fixture:reply "); ok {
 		parts = []string{reply}
 	}
+	// "fixture:history" replies with the user messages sent, joined by "|", so a test can read the context.
+	if content == "fixture:history" {
+		var said []string
+		for _, m := range input.Messages {
+			var text string
+			if m.Role == "user" && json.Unmarshal(m.Content, &text) == nil {
+				said = append(said, text)
+			}
+		}
+		parts = []string{strings.Join(said, "|")}
+	}
 	// "fixture:system" replies with the system message, so a test can read the instruction sent.
 	if content == "fixture:system" {
 		var system string
