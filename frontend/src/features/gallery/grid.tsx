@@ -39,7 +39,7 @@ type GridProps = {
   differs: ReadonlyMap<number, Differs>;
   /** Upscales in progress, by the item they upscale. */
   upscaling: ReadonlyMap<number, StoreJob>;
-  scroller: HTMLElement;
+  scroller: () => HTMLElement;
   /** Asks for the next page as the end comes near. */
   onEnd: () => void;
   /** Asks for newer items as the start comes near; a date jump pages them in above. */
@@ -91,13 +91,13 @@ export function Grid(props: GridProps) {
       lineRows,
       // The view's top in the grid: changes above it keep the tiles after them as they were. A
       // jump's newer pages arrive above it even at its top.
-      Math.max(props.scroller.scrollTop - margin(), props.holdTop ? 1 : 0),
+      Math.max(props.scroller().scrollTop - margin(), props.holdTop ? 1 : 0),
     ] as const;
     return untrack(() => layout(...args));
   });
   const rows = () => built().rows;
   const pin = createHeldPlace(
-    () => props.scroller,
+    () => props.scroller(),
     margin,
     () => props.holdTop,
     built,
@@ -109,8 +109,11 @@ export function Grid(props: GridProps) {
   });
   let grid!: HTMLDivElement;
   const virtual = createVirtualizer(
-    () => props.scroller,
-    () => ({ sizes: sizes(), scrollMargin: margin() }),
+    () => props.scroller(),
+    () => ({
+      sizes: sizes(),
+      scrollMargin: margin(),
+    }),
   );
   // Tiles render flat by item id, so a row shifting never remounts (and fades in) the tiles it
   // holds; a tile whose item and place are unchanged keeps its object, so its props don't rerun.
@@ -136,20 +139,27 @@ export function Grid(props: GridProps) {
     return [...next.values()];
   });
 
+  // The grid's top in what scrolls: the window's when the page scrolls with it.
+  const measure = (s: HTMLElement) => {
+    setWidth(grid.clientWidth);
+    setMargin(
+      grid.getBoundingClientRect().top +
+        s.scrollTop -
+        (s === document.scrollingElement ? 0 : s.getBoundingClientRect().top),
+    );
+  };
+  createEffect(() => props.scroller(), measure);
   onSettled(() => {
-    const resize = new ResizeObserver(() => {
-      setWidth(grid.clientWidth);
-      setMargin(grid.offsetTop);
-    });
+    const resize = new ResizeObserver(() => measure(props.scroller()));
     resize.observe(grid);
-    resize.observe(props.scroller.firstElementChild!);
+    resize.observe(grid.closest(".pane")!.firstElementChild!);
     return () => resize.disconnect();
   });
   onSettled(() => {
     props.ref?.({
       scrollToDay: (day) => {
         const top = built().days.get(day);
-        if (top !== undefined) props.scroller.scrollTo({ top: top + margin() });
+        if (top !== undefined) props.scroller().scrollTo({ top: top + margin() });
         return top !== undefined;
       },
     });
@@ -158,7 +168,7 @@ export function Grid(props: GridProps) {
   createEffect(
     () => virtual.items()[0]?.index ?? 0,
     (first) => {
-      if (first < 4) nextScrollFrame(props.scroller, (top) => top > 0 && props.onStart?.());
+      if (first < 4) nextScrollFrame(props.scroller(), (top) => top > 0 && props.onStart?.());
     },
   );
   createEffect(
@@ -182,8 +192,9 @@ export function Grid(props: GridProps) {
     const height = rows()[Math.floor((top ?? 0) / BAND)]?.tiles.find((t) => t.cell.item.id === id)
       ?.box.height;
     if (top === undefined || height === undefined) return;
-    const s = props.scroller,
-      seen = s.clientHeight - parseFloat(getComputedStyle(s).scrollPaddingBottom),
+    const s = props.scroller(),
+      seen =
+        s.clientHeight - parseFloat(getComputedStyle(grid.closest(".pane")!).scrollPaddingBottom),
       view = s.scrollTop - margin();
     if (top >= view && top + height <= view + seen) return;
     s.scrollTo({ top: top + height / 2 + margin() - seen / 2, behavior: "instant" });

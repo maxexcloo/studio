@@ -37,7 +37,7 @@ export function useNarrowHistory(kind: () => Kind) {
 export function useScrollMemory(scroller: () => HTMLElement, key: () => string) {
   const places = new Map<string, number>();
   let top = 0;
-  onSettled(() => onScrollFrame(scroller(), (t) => (top = t)));
+  createEffect(scroller, (el) => onScrollFrame(el, (t) => (top = t)));
   createEffect(key, (next, prev) => {
     if (prev !== undefined) places.set(prev, top);
     // Two frames: the new list's rows have to lay out before the place can hold.

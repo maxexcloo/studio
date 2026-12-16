@@ -10,6 +10,15 @@ import { onScrollFrame } from "./scroll-frame";
 
 type Instance = Virtualizer<HTMLElement, Element>;
 
+/** The scroller's size; the document scroller's is the window's. */
+function observeRect(v: Instance, cb: (rect: { width: number; height: number }) => void) {
+  if (v.scrollElement !== document.scrollingElement) return observeElementRect(v, cb);
+  const size = () => cb({ width: innerWidth, height: innerHeight });
+  size();
+  addEventListener("resize", size);
+  return () => removeEventListener("resize", size);
+}
+
 /** The offset from the scroller's one read a frame rather than a read per scroll event. */
 function observeElementOffset(v: Instance, cb: (offset: number, scrolling: boolean) => void) {
   const el = v.scrollElement;
@@ -43,21 +52,25 @@ export function createVirtualizer(
     overscan: 3,
     getScrollElement: () => scroller() ?? null,
     scrollToFn: elementScroll,
-    observeElementRect,
+    observeElementRect: observeRect,
     observeElementOffset,
     onChange: sync,
   });
-  createEffect(options, ({ sizes, scrollMargin }) => {
-    v.setOptions({
-      ...v.options,
-      count: sizes.length,
-      estimateSize: (i) => sizes[i],
-      scrollMargin,
-    });
-    v.measure();
-    v._willUpdate();
-    sync(v);
-  });
+  createEffect(
+    () => ({ ...options(), el: scroller() }),
+    ({ sizes, scrollMargin }) => {
+      v.setOptions({
+        ...v.options,
+        count: sizes.length,
+        estimateSize: (i) => sizes[i],
+        scrollMargin,
+      });
+      v.measure();
+      // Attaches to a new scroller, such as the window once the page scrolls with it.
+      v._willUpdate();
+      sync(v);
+    },
+  );
   onSettled(() => v._didMount());
   return { items, total };
 }

@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import { count, shortDate } from "../../lib/format";
 import { onScrollFrame } from "../../lib/scroll-frame";
@@ -12,7 +12,7 @@ const label = (period: string) => shortDate(new Date(`${period}T12:00`));
  */
 export function Scrubber(props: {
   days: Day[];
-  scroller: HTMLElement;
+  scroller: () => HTMLElement;
   jump: (period: string) => void;
 }) {
   const total = createMemo(() => props.days.reduce((n, d) => n + d.items, 0));
@@ -48,16 +48,18 @@ export function Scrubber(props: {
     track.setAttribute("aria-valuetext", label(d.period));
   };
   // The thumb and the slider's value follow the scroll position directly, so scrolling never re-renders.
-  onSettled(() => {
-    const sync = (top: number) => {
-      const s = props.scroller,
-        at = top / Math.max(1, s.scrollHeight - s.clientHeight);
-      thumb.style.transform = `translateY(${at * (track.clientHeight - thumb.offsetHeight)}px)`;
-      if (active() === undefined) announce(dayOf(at));
-    };
-    sync(props.scroller.scrollTop);
-    return onScrollFrame(props.scroller, sync);
-  });
+  createEffect(
+    () => props.scroller(),
+    (s) => {
+      const sync = (top: number) => {
+        const at = top / Math.max(1, s.scrollHeight - s.clientHeight);
+        thumb.style.transform = `translateY(${at * (track.clientHeight - thumb.offsetHeight)}px)`;
+        if (active() === undefined) announce(dayOf(at));
+      };
+      sync(s.scrollTop);
+      return onScrollFrame(s, sync);
+    },
+  );
   const go = (i: number) => {
     const d = props.days[Math.max(0, Math.min(props.days.length - 1, i))];
     if (!d) return;
@@ -105,7 +107,7 @@ export function Scrubber(props: {
       onPointerUp={release}
       onPointerCancel={release}
       onBlur={release}
-      class="group absolute top-16 right-0 bottom-28 z-(--layer-raised) w-6 touch-none outline-none md:w-8"
+      class="group over-pane top-16 right-0 bottom-28 z-(--layer-raised) w-6 touch-none outline-none md:w-8"
     >
       <For each={props.days}>
         {(d, i) => (

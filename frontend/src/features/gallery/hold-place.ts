@@ -1,4 +1,4 @@
-import { createEffect, onSettled, type Accessor } from "solid-js";
+import { createEffect, type Accessor } from "solid-js";
 
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { BAND, type Layout } from "./layout";
@@ -34,7 +34,7 @@ export function createHeldPlace(
     anchor = { key: a.key, top: y };
     scroller().scrollTop += y - a.top;
   });
-  onSettled(() => onScrollFrame(scroller(), remember));
+  createEffect(scroller, (el) => onScrollFrame(el, remember));
   return (id: number) => {
     const top = built().tops.get(id);
     if (top !== undefined) anchor = { key: id, top };

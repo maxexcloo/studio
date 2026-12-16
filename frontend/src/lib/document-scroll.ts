@@ -16,9 +16,15 @@
  *   window again, as after a tab switch or a closed layer; a view whose content arrives later
  *   restores again itself.
  */
+import { createSignal } from "solid-js";
+
 type Owner = { mode: "layer" | "page"; key: string };
 
 const owners: Owner[] = [];
+const [owner, setOwner] = createSignal<string>();
+
+/** Whether the view `key` owns the window now, beneath no later owner such as a layer. */
+export const ownsWindow = (key: string) => owner() === key;
 const places = new Map<string, number>();
 let restoring = 0;
 
@@ -37,6 +43,7 @@ addEventListener(
 function settle() {
   const root = document.documentElement;
   const top = owners.at(-1);
+  setOwner(top?.key);
   if (top) root.dataset.scroll = top.mode;
   else delete root.dataset.scroll;
   // The layout change clamps the scroll first, which mustn't count as the new owner's place.

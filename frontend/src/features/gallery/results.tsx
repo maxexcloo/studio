@@ -45,7 +45,7 @@ const ACTIVE = ["queued", "running", "cancelling"];
 /** The grid of finished results, with the date scrubber and the selection bar. */
 export function Results(props: {
   kind: Kind;
-  scroller: HTMLElement;
+  scroller: () => HTMLElement;
   search: () => HTMLInputElement | undefined;
   /** Undefined until the timeline first arrives. */
   days: { period: string; items: number }[] | undefined;
@@ -131,7 +131,7 @@ export function Results(props: {
         label: dayLabel(new Date(y, m - 1, d).getTime()),
       },
     });
-    props.scroller.scrollTo({ top: 0 });
+    props.scroller().scrollTo({ top: 0 });
   };
   return (
     <Show
