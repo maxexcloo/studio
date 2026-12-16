@@ -21,10 +21,7 @@ import (
 // Frame reads the frame a video shows `seconds` in as WebP. Negative seconds, or a time past the
 // last frame's start (the clip's last moments), read its last frame.
 func (f *Files) Frame(ctx context.Context, item store.Media, seconds float64) ([]byte, error) {
-	source, err := f.original(item)
-	if err != nil {
-		return nil, err
-	}
+	source := f.original(item)
 	frame := func(seek []string, output ...string) *exec.Cmd {
 		args := append([]string{"-nostdin", "-v", "error", "-protocol_whitelist", "file"}, seek...)
 		args = append(args, "-threads", "1", "-i", source, "-map", "0:v:0", "-an",
@@ -57,10 +54,7 @@ func (f *Files) Frame(ctx context.Context, item store.Media, seconds float64) ([
 func (f *Files) GIF(ctx context.Context, item store.Media) (*os.File, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	source, err := f.original(item)
-	if err != nil {
-		return nil, err
-	}
+	source := f.original(item)
 	dir, err := os.MkdirTemp(f.root, ".staging-gif-")
 	if err != nil {
 		return nil, err
@@ -135,10 +129,7 @@ const MaxClip = 64 << 20
 
 // Clip reads a video's file as it is, and whether it has sound.
 func (f *Files) Clip(ctx context.Context, item store.Media) ([]byte, bool, error) {
-	path, err := f.original(item)
-	if err != nil {
-		return nil, false, err
-	}
+	path := f.original(item)
 	if info, err := os.Stat(path); err != nil {
 		return nil, false, err
 	} else if info.Size() > MaxClip {
@@ -181,10 +172,7 @@ func (f *Files) PNG(ctx context.Context, item store.Media, maxPixels int) ([]byt
 		defer file.Close()
 		return io.ReadAll(file)
 	}
-	source, err := f.original(item)
-	if err != nil {
-		return nil, err
-	}
+	source := f.original(item)
 	var data bytes.Buffer
 	// ffmpeg turns a photo upright from its EXIF orientation before the scale.
 	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
@@ -192,6 +180,6 @@ func (f *Files) PNG(ctx context.Context, item store.Media, maxPixels int) ([]byt
 		"-vf", fmt.Sprintf("scale=max(1\\,trunc(iw*%[1]f)):max(1\\,trunc(ih*%[1]f))", scale),
 		"-c:v", "png", "-f", "image2pipe", "pipe:1")
 	cmd.Stdout = &data
-	err = cmd.Run()
+	err := cmd.Run()
 	return data.Bytes(), err
 }

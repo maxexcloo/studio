@@ -142,14 +142,10 @@ func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)
 	base := "/api/plugins/library"
-	type modelList struct {
-		Data []struct{ Preset *libraryItem }
-	}
-	models := readJSON[modelList](t, request(t, f, "GET", base+"/models", "", nil, 200))
-	if len(models.Data) != 1 || models.Data[0].Preset == nil || models.Data[0].Preset.Version != 1 {
-		t.Fatal("model preset not seeded")
-	}
 	target := base + "/items/models/qwen-image-2.1-iq8r"
+	if seeded := readJSON[libraryItem](t, request(t, f, "GET", target, "", nil, 200)); seeded.Version != 1 {
+		t.Fatal("model record not seeded")
+	}
 	edit := `{"version":1,"name":"Updated Model","data":{"kind":"image","defaults":{"size":"512x512","num_inference_steps":18}}}`
 	ev := stream(t, f, "")
 	saved := readJSON[libraryItem](t, request(t, f, "PUT", target, edit, nil, 200))

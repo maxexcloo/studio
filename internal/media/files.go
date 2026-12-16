@@ -292,9 +292,7 @@ func FileName(record store.Media) string {
 }
 
 // original names the original file for ffmpeg.
-func (f *Files) original(record store.Media) (string, error) {
-	return filepath.Join(f.root, record.Path), nil
-}
+func (f *Files) original(record store.Media) string { return filepath.Join(f.root, record.Path) }
 
 func (f *Files) removeUnused(ctx context.Context, records []store.Media) {
 	for _, m := range records {

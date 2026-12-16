@@ -4,7 +4,7 @@ package library
 // Each is seeded as a Library record that can be edited and restored (seedTemplates).
 var systemTemplates = []Template{
 	{ID: "improve:tidy", Name: "Tidy", Description: "Fix the wording and merge notes, add nothing", Kind: "improve",
-		Instruction: `Tidy. Correct spelling, grammar and word order, and put the request into the order, format and length the model's guide asks for. Read loose notes and corrections such as "make it night" as one request: apply them all, let a later line win where two disagree, and describe each subject once. Add no subject, detail, style, light or mood the request doesn't state. Keep names, @mentions and quoted text exactly as written.`},
+		Instruction: `Tidy. Correct spelling, grammar and word order, and put the request into the order, format and length the model's guide asks for. Read loose notes and corrections such as "make it night" as one request: apply them all, let a later line win where two disagree, and describe each subject once. Add no subject, detail, style, light or mood the request doesn't state. Keep names and quoted text exactly as written.`},
 	{ID: "improve:enhance", Name: "Enhance", Description: "Make what's there specific", Kind: "improve",
 		Instruction: "Enhance. Make what the request already says specific instead of adding new ideas. Name the material, color and condition of the main subject, what it touches or holds, where it stands in the frame and where the light comes from. Add at most three such details, each one visible in the picture."},
 	{ID: "improve:fix", Name: "Fix Issues", Description: "Counts, contact, anatomy and legible text", Kind: "improve",
