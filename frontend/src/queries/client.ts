@@ -15,24 +15,6 @@ export const queryClient = createQueryClient((error) => reportError(error));
 export const reportError = (error: unknown) =>
   void toast.error(error instanceof Error ? error.message : String(error));
 
-/**
- * The projection that holds a query's data skips re-merging a page object it merged before, so an
- * infinite query returning to a cached key kept showing the last one's pages; fresh page objects
- * defeat that. Queries that select their own data are unaffected.
- */
-const { queries } = queryClient.getDefaultOptions();
-queryClient.setDefaultOptions({
-  queries: {
-    ...queries,
-    select: (data: unknown) => {
-      const pages = (data as { pages?: object[] } | undefined)?.pages;
-      return Array.isArray(pages)
-        ? { ...(data as object), pages: pages.map((page) => ({ ...page })) }
-        : data;
-    },
-  },
-});
-
 /** Refetches every query that failed, so a retry after an error boundary finds fresh data. */
 export const refetchFailed = () =>
   void queryClient.refetchQueries({ predicate: (q) => q.state.status === "error" });
