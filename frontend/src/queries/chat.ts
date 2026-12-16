@@ -16,7 +16,8 @@ import {
 import { optimistic, queryClient } from "./client";
 import { onEvent } from "./events";
 
-type ChatModel = { id: string; name: string; cloud: boolean };
+/** A chat model; `images` says its card reads images. */
+type ChatModel = { id: string; name: string; cloud: boolean; images: boolean };
 export type { Thread };
 /** An open conversation's query key. */
 export const chatKey = chatKeys.conversation;
@@ -37,8 +38,22 @@ export const useChatModels = () =>
     ...chatQueries.models(),
     select: (r) =>
       (r.data ?? []).flatMap((card) => {
-        const c = card as { id?: string; name?: string; cloud?: boolean } | null;
-        return c?.id ? [{ id: c.id, name: c.name || c.id, cloud: c.cloud === true }] : [];
+        const c = card as {
+          id?: string;
+          name?: string;
+          cloud?: boolean;
+          capabilities?: { image?: boolean };
+        } | null;
+        return c?.id
+          ? [
+              {
+                id: c.id,
+                name: c.name || c.id,
+                cloud: c.cloud === true,
+                images: c.capabilities?.image === true,
+              },
+            ]
+          : [];
       }) as ChatModel[],
   }));
 /** The text model writers and new chats use when nobody chose one: Studio's text default, else assistant.model, else a loaded one. */

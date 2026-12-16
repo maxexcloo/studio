@@ -30,6 +30,7 @@ test("Attach Files attaches gallery images from the reference picker @shared", a
   expect((await sent).postDataJSON().images).toHaveLength(1);
 });
 
+// Parity gap: an attached text file is added when sent rather than shown in the message box.
 test("A text file attached to a chat message goes into it as a fenced block @shared", async ({
   page,
 }) => {
@@ -50,9 +51,7 @@ test("A text file attached to a chat message goes into it as a fenced block @sha
   await expect(log(page).getByText("# Shots")).toBeVisible();
 });
 
-// Parity gap: an attached text file is added when sent rather than shown in the message box, and a
-// file that is neither text nor an image is not refused.
-test.fixme("A file that is neither text nor an image is refused", async ({ page }) => {
+test("A file that is neither text nor an image is refused", async ({ page }) => {
   await newChat(page);
   const picker = await attachFiles(page);
   await picker

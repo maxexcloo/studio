@@ -13,5 +13,6 @@ export function useChatModel(conversation: () => ChatConversation | undefined) {
     listed(text.data) ??
     models.data[0]?.id ??
     "";
-  return { models, model };
+  const readsImages = () => !!models.data.find((m) => m.id === model())?.images;
+  return { models, model, readsImages };
 }

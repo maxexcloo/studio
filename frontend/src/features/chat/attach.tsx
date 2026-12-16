@@ -11,18 +11,19 @@ import { Chip } from "../composer/chip";
 import { referenceOf } from "../composer/draft";
 import { fresh, ReferenceFilters, type PickerFilter } from "../composer/reference-filters";
 import { Grid } from "../composer/reference-grid";
-import type { Attachment } from "./attachments";
+import { type Attachment, textTypes } from "./attachments";
 
 /**
  * Attach Files: the composer's reference picker over the gallery and uploads, where a tap attaches
  * an image (a video's last frame) or takes it off again, with an upload tile for images and text
- * files.
+ * files. For a model that can't read images, only text files.
  */
 export function AttachChip(props: {
   items: Attachment[];
   onAdd: (a: Omit<Attachment, "key">) => void;
   onRemove: (id: number) => void;
   onFiles: (files: FileList) => void;
+  images: boolean;
 }) {
   const [tab, setTab] = createSignal<"gallery" | "uploads">("gallery");
   const [q, setQ] = createSignal("");
@@ -33,6 +34,26 @@ export function AttachChip(props: {
     const id = await referenceOf(m);
     props.onAdd({ id, name: m.title || "Image", url: thumbUrl({ id }) });
   };
+  const upload = () => (
+    <label class="grid aspect-square cursor-pointer place-items-center rounded-md border border-dashed border-border text-center text-xs text-muted hover:bg-default">
+      <span class="flex flex-col items-center gap-1 px-1">
+        <Icon of={Upload} class="size-5" />
+        Upload
+      </span>
+      {/* oxlint-disable-next-line studio/no-raw-control -- a file input has no src/ui control */}
+      <input
+        type="file"
+        multiple
+        accept={props.images ? `image/*,${textTypes}` : textTypes}
+        aria-label="Upload Files"
+        class="sr-only"
+        onChange={(e) => {
+          if (e.currentTarget.files) props.onFiles(e.currentTarget.files);
+          e.currentTarget.value = "";
+        }}
+      />
+    </label>
+  );
   return (
     <Chip
       label="Attach Files"
@@ -42,72 +63,65 @@ export function AttachChip(props: {
       class="w-160"
     >
       {() => (
-        <div class="space-y-3">
-          <div class="flex items-center gap-2">
-            <TabList
-              label="Source"
-              value={tab()}
-              onChange={setTab}
-              options={[
-                { value: "gallery", label: "Gallery" },
-                { value: "uploads", label: "Uploads" },
-              ]}
-            />
-            <TextField
-              label="Search"
-              hideLabel
-              value={q()}
-              onChange={setQ}
-              placeholder="Search"
-              icon={<Icon of={Search} />}
-              inputmode="search"
-              class="text-sm pointer-coarse:text-base"
-            />
-          </div>
-          <Show when={tab() === "gallery"}>
-            <ReferenceFilters value={filters()} onChange={setFilters} />
-          </Show>
-          <Loading
-            fallback={
-              <p class="flex items-center gap-2 py-6 text-sm text-muted">
-                <Spinner />
-                Loading pictures…
+        <Show
+          when={props.images}
+          fallback={
+            <div class="space-y-3">
+              <p class="text-sm text-muted">
+                This chat model can't read images, so only text files can be attached.
               </p>
-            }
-          >
-            <Grid
-              filter={
-                tab() === "uploads"
-                  ? { origin: "upload", q: q() || undefined }
-                  : { ...filters(), verdict: filters().verdict || undefined, q: q() || undefined }
+              <div class="grid w-24">{upload()}</div>
+            </div>
+          }
+        >
+          <div class="space-y-3">
+            <div class="flex items-center gap-2">
+              <TabList
+                label="Source"
+                value={tab()}
+                onChange={setTab}
+                options={[
+                  { value: "gallery", label: "Gallery" },
+                  { value: "uploads", label: "Uploads" },
+                ]}
+              />
+              <TextField
+                label="Search"
+                hideLabel
+                value={q()}
+                onChange={setQ}
+                placeholder="Search"
+                icon={<Icon of={Search} />}
+                inputmode="search"
+                class="text-sm pointer-coarse:text-base"
+              />
+            </div>
+            <Show when={tab() === "gallery"}>
+              <ReferenceFilters value={filters()} onChange={setFilters} />
+            </Show>
+            <Loading
+              fallback={
+                <p class="flex items-center gap-2 py-6 text-sm text-muted">
+                  <Spinner />
+                  Loading pictures…
+                </p>
               }
-              picked={ids()}
-              onPick={(m) => void pick(m)}
-              onPreview={() => {}}
-              class="max-h-120 grid-cols-4 sm:grid-cols-6"
-              upload={
-                <label class="grid aspect-square cursor-pointer place-items-center rounded-md border border-dashed border-border text-center text-xs text-muted hover:bg-default">
-                  <span class="flex flex-col items-center gap-1 px-1">
-                    <Icon of={Upload} class="size-5" />
-                    Upload
-                  </span>
-                  {/* oxlint-disable-next-line studio/no-raw-control -- a file input has no src/ui control */}
-                  <input
-                    type="file"
-                    multiple
-                    accept="image/*,text/*,.md,.json,.csv"
-                    aria-label="Upload Files"
-                    class="sr-only"
-                    onChange={(e) => {
-                      if (e.currentTarget.files) props.onFiles(e.currentTarget.files);
-                      e.currentTarget.value = "";
-                    }}
-                  />
-                </label>
-              }
-            />
-          </Loading>
-        </div>
+            >
+              <Grid
+                filter={
+                  tab() === "uploads"
+                    ? { origin: "upload", q: q() || undefined }
+                    : { ...filters(), verdict: filters().verdict || undefined, q: q() || undefined }
+                }
+                picked={ids()}
+                onPick={(m) => void pick(m)}
+                onPreview={() => {}}
+                class="max-h-120 grid-cols-4 sm:grid-cols-6"
+                upload={upload()}
+              />
+            </Loading>
+          </div>
+        </Show>
       )}
     </Chip>
   );

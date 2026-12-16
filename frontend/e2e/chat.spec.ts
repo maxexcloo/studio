@@ -193,15 +193,15 @@ test("A chat result's card shows its actions, and its tile opens the gallery's i
   await expect(page.getByRole("menuitem", { name: "Recreate", exact: true })).toBeVisible();
 });
 
-// Parity gap: a chat turn has no Show in Gallery link that narrows to that turn's results.
-test.fixme("A chat turn's Show in Gallery leads to what it made @shared", async ({
-  page,
-  request,
-}) => {
+test("A chat turn's Show in Gallery leads to what it made @shared", async ({ page, request }) => {
   const title = unique("Kite Turns");
   await chatRuns(request, title, [unique("A red kite"), unique("A blue kite")]);
   await openChat(page, title);
-  await expect(page.getByRole("link", { name: "Show in Gallery (1)", exact: true })).toHaveCount(2);
+  const links = page.getByRole("link", { name: "Show in Gallery (1)", exact: true });
+  await expect(links).toHaveCount(2);
+  await links.first().click();
+  await expect(page).toHaveURL(/\/images$/);
+  await expect(page.locator('[role="button"][data-id]:not([role="log"] *)')).toHaveCount(1);
 });
 
 test("Selecting chats deletes them together @shared", async ({ page, request }) => {
