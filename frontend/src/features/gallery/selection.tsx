@@ -3,6 +3,7 @@ import { onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
+import { ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -128,55 +129,42 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
           </Show>
           <RecreateMenu {...sel()} each={each} compare={compareSelected(sel())} />
           <UpscaleMenu each={each} actions={actions} />
+          <span class="mx-1 h-6 w-px shrink-0 bg-separator" />
         </Show>
-        <Button
-          variant={all("star") ? "secondary" : "ghost"}
-          size="sm"
-          aria-pressed={all("star") ? "true" : "false"}
-          label={desktop() ? undefined : like()}
-          class={btn}
+        <ActionButton
+          label={like()}
+          on={all("star")}
           onClick={() => run(all("star") ? "neutral" : "star")}
         >
           <Icon of={LIKE} />
-          <Show when={desktop()}>{like()}</Show>
-        </Button>
-        <Button
-          variant={all("hide") ? "secondary" : "ghost"}
-          size="sm"
-          aria-pressed={all("hide") ? "true" : "false"}
-          label={desktop() ? undefined : dislike()}
-          class={btn}
+        </ActionButton>
+        <ActionButton
+          label={dislike()}
+          on={all("hide")}
           onClick={() => run(all("hide") ? "neutral" : "hide")}
         >
           <Icon of={DISLIKE} />
-          <Show when={desktop()}>{dislike()}</Show>
-        </Button>
+        </ActionButton>
         <Show when={desktop()}>
-          <Button
-            variant="ghost"
-            size="sm"
-            class={btn}
+          <ActionButton
+            label="Download"
             onClick={() => {
               downloadAll(picked());
               keep([]);
             }}
           >
             <Icon of={Download} />
-            Download
-          </Button>
+          </ActionButton>
           <ShareSelected picked={picked()} done={() => keep([])} />
           <CollectionMenu ids={ids()} kind={props.kind} />
         </Show>
-        <Button
-          variant="ghost"
-          size="sm"
-          label={desktop() ? undefined : "Delete"}
-          class={[btn, "text-danger"]}
+        <ActionButton
+          label="Delete"
+          class="text-danger"
           onClick={() => confirmDelete(media().length, remove)}
         >
           <Icon of={Trash2} />
-          <Show when={desktop()}>Delete</Show>
-        </Button>
+        </ActionButton>
       </Show>
       <Show when={!desktop() && picked().length}>
         <Menu
@@ -184,9 +172,9 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
           placement="top-end"
           items={overflow()}
           trigger={(p) => (
-            <Button {...p} variant="ghost" label="More Actions" class={btn}>
+            <ActionButton {...p} label="More Actions">
               <Icon of={Ellipsis} />
-            </Button>
+            </ActionButton>
           )}
         />
       </Show>
