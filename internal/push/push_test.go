@@ -107,7 +107,7 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	if err = db.ClearPushUnread(ctx, owner.ID); err != nil {
 		t.Fatal(err)
 	}
-	prefs := store.PushPreferences{JobDone: true, JobFailed: true, DreamQuota: true, DreamPaused: true}
+	prefs := store.PushPreferences{ChatReply: true, JobDone: true, JobFailed: true, DreamQuota: true, DreamPaused: true}
 	if err = db.SetPushPreferences(ctx, owner.ID, prefs); err != nil {
 		t.Fatal(err)
 	}
@@ -145,11 +145,18 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 		sent[2].Badge != 0 {
 		t.Fatalf("bad Dream notifications: %+v", sent)
 	}
+	publish("chat.turn", map[string]string{"conversationId": "c1", "status": "idle", "title": "Lighthouse Ideas"})
+	flush()
+	publish("chat.turn", map[string]string{"conversationId": "c1", "status": "stopped", "title": "Lighthouse Ideas"})
+	empty()
+	if len(sent) != 5 || sent[4].Title != "Reply ready" || sent[4].Body != "Lighthouse Ideas" || sent[4].URL != "/chat/c1" || sent[4].Badge != 0 {
+		t.Fatalf("bad chat notification: %+v", sent)
+	}
 	status = http.StatusGone
 	publish("job.done", job)
 	flush()
-	if sent[4].Badge != 1 {
-		t.Fatalf("seen notifications still counted: %d", sent[4].Badge)
+	if sent[5].Badge != 1 {
+		t.Fatalf("seen notifications still counted: %d", sent[5].Badge)
 	}
 	subs, err := db.PushSubscriptions(ctx, owner.ID)
 	if err != nil || len(subs) != 0 {
