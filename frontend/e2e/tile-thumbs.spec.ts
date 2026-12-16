@@ -11,7 +11,8 @@ test("Like and Dislike rate a tile without opening the viewer", async ({ page, r
   const rate = async (id: number, name: string) => {
     if (isPhone(page)) {
       await tile(page, id).click({ button: "right" });
-      await page.getByRole("menuitem", { name, exact: true }).click();
+      // The item says its shortcut beside its name.
+      await page.getByRole("menu").getByText(name, { exact: true }).click();
     } else {
       await tile(page, id).hover();
       await tile(page, id).getByRole("button", { name, exact: true }).click();
