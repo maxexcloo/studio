@@ -30,6 +30,7 @@ export function Chip(props: ChipProps) {
   return (
     <Popup
       title={props.label}
+      untitled
       class={props.wide ? "w-224" : "w-100"}
       footer={props.footer}
       trigger={(p) => (

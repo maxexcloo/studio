@@ -20,6 +20,8 @@ type PopupProps = {
   actions?: JSX.Element;
   /** As a phone's sheet, full height from the start, so content arriving doesn't resize it. */
   tall?: boolean;
+  /** The trigger already names it, so the anchored popover shows no title (phones' sheets keep theirs). */
+  untitled?: boolean;
 };
 
 /** A chip popup: anchored on desktop, a bottom sheet on phones (studio's ChipPopup). */
@@ -73,10 +75,19 @@ export function Popup(props: PopupProps) {
             class={["popover z-(--layer-popover) max-w-[calc(100vw-1rem)]", props.class ?? "w-80"]}
           >
             <div class="popover__dialog max-h-[min(60vh,36rem)] overflow-y-auto overscroll-none">
-              <div class="flex min-h-8 items-center justify-between gap-2">
-                <Popover.Title class="truncate text-lg font-semibold">{props.title}</Popover.Title>
-                {props.actions}
-              </div>
+              <Show
+                when={!props.untitled || props.actions}
+                fallback={<Popover.Title class="sr-only">{props.title}</Popover.Title>}
+              >
+                <div class="flex min-h-8 items-center justify-between gap-2">
+                  <Popover.Title
+                    class={props.untitled ? "sr-only" : "truncate text-lg font-semibold"}
+                  >
+                    {props.title}
+                  </Popover.Title>
+                  {props.actions}
+                </div>
+              </Show>
               {props.children(close)}
               <Show when={footer()}>
                 <div class="mt-3 flex justify-end gap-2 border-t border-separator pt-3">
