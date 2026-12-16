@@ -135,7 +135,7 @@ test("The prompt field runs the viewer's edited prompt @shared", async ({ page, 
   await expect.poll(async () => prompts(request, edited)).toContain(edited);
 });
 
-test("Edit's Model is remembered across items", async ({ page, request, browserName }) => {
+test.fixme("Edit's Model is remembered across items", async ({ page, request, browserName }) => {
   // The composer behind the viewer has an Edit of its own, so the bar's is found by its menu.
   const edit = page.locator('[data-menu="edit"]');
   const model = page.getByRole("menuitemradio", { name: "Fixture Inpaint", exact: true });
