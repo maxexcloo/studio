@@ -1,5 +1,5 @@
 import { Download, Ellipsis, Trash2 } from "lucide";
-import { Show } from "solid-js";
+import { onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
@@ -11,6 +11,7 @@ import { SelectionBar as Bar } from "../../ui/selection-bar";
 import { useItemActions } from "./actions";
 import { useBulkRun } from "./bulk-run";
 import { confirmDelete } from "./dialogs";
+import { group } from "./menu-parts";
 import { selectAll } from "./select-all";
 import {
   animateItems,
@@ -25,7 +26,7 @@ import {
   useCollectionItems,
   useCompareSelected,
 } from "./selection-menus";
-import { selection, setSelecting, setSelection } from "./selection-state";
+import { selection, setSelecting, setSelection, setSelectionMenu } from "./selection-state";
 import { downloadAll, shareItem, ShareSelected } from "./share";
 import { type Kind } from "./state";
 
@@ -55,29 +56,54 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     { label: "All", onSelect: () => void selectAll(props.kind) },
     { label: "None", onSelect: () => setSelection(props.kind, []) },
   ];
-  // A phone's bar keeps the likes and Delete in reach; everything else is in one ⋯, A–Z.
+  const like = () => (all("star") ? "Undo Like" : "Like"),
+    dislike = () => (all("hide") ? "Undo Dislike" : "Dislike");
+  // The bulk actions in the shared item-action order, each group its own section.
+  const groups = (): Record<"create" | "rate" | "share" | "record" | "delete", MenuItem[]> => ({
+    create: [
+      { label: "Animate", items: animateItems(sel()) },
+      ...(props.kind === "image"
+        ? [{ label: "Edit", items: editItems(sel(), hasPlugin(me, "people")) }]
+        : []),
+      { label: "Recreate", items: recreateItems(sel(), each, compareSelected(sel())) },
+      { label: "Upscale", items: upscaleItems(each, actions) },
+    ],
+    rate: [
+      { label: like(), onSelect: () => run(all("star") ? "neutral" : "star") },
+      { label: dislike(), onSelect: () => run(all("hide") ? "neutral" : "hide") },
+    ],
+    share: [
+      {
+        label: "Download",
+        onSelect: () => {
+          downloadAll(picked());
+          keep([]);
+        },
+      },
+      ...shareItem(picked, keep),
+    ],
+    record: [{ label: "Add to Collection", items: collectionItems() }],
+    delete: [
+      { label: "Delete", danger: true, onSelect: () => confirmDelete(media().length, remove) },
+    ],
+  });
+  const sections = (keys: (keyof ReturnType<typeof groups>)[]) => {
+    const g = groups();
+    return picked().length ? keys.flatMap((k) => group(g[k])) : [];
+  };
+  // A phone's bar keeps the likes and Delete in reach; everything else is in one ⋯.
   const overflow = (): MenuItem[] => [
     { label: "Select", items: selectItems() },
-    ...(picked().length
-      ? [
-          { divider: true, label: "Add to Collection", items: collectionItems() },
-          { label: "Animate", items: animateItems(sel()) },
-          {
-            label: "Download",
-            onSelect: () => {
-              downloadAll(picked());
-              keep([]);
-            },
-          },
-          ...(props.kind === "image"
-            ? [{ label: "Edit", items: editItems(sel(), hasPlugin(me, "people")) }]
-            : []),
-          { label: "Recreate", items: recreateItems(sel(), each, compareSelected(sel())) },
-          ...shareItem(picked, keep),
-          { label: "Upscale", items: upscaleItems(each, actions) },
-        ]
-      : []),
+    ...sections(["create", "share", "record"]),
   ];
+  // Right-click while selecting offers everything the bar does.
+  setSelectionMenu(() => () => [
+    { label: "Exit Selection", onSelect: () => setSelecting(props.kind, false) },
+    { label: "Select All", onSelect: () => void selectAll(props.kind) },
+    { label: "Select None", onSelect: () => setSelection(props.kind, []) },
+    ...sections(["create", "rate", "share", "record", "delete"]),
+  ]);
+  onCleanup(() => setSelectionMenu(undefined));
 
   return (
     <Bar
@@ -89,35 +115,37 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
         <span class="mx-1 h-6 w-px shrink-0 bg-separator" />
       </Show>
       <Show when={picked().length}>
+        <Show when={desktop()}>
+          <AnimateMenu {...sel()} />
+          <Show when={props.kind === "image"}>
+            <EditMenu {...sel()} />
+          </Show>
+          <RecreateMenu {...sel()} each={each} compare={compareSelected(sel())} />
+          <UpscaleMenu each={each} actions={actions} />
+        </Show>
         <Button
           variant={all("star") ? "secondary" : "ghost"}
           size="sm"
           aria-pressed={all("star") ? "true" : "false"}
-          label={desktop() ? undefined : all("star") ? "Undo Like" : "Like"}
+          label={desktop() ? undefined : like()}
           class={btn}
           onClick={() => run(all("star") ? "neutral" : "star")}
         >
           <Icon of={LIKE} />
-          <Show when={desktop()}>{all("star") ? "Undo Like" : "Like"}</Show>
+          <Show when={desktop()}>{like()}</Show>
         </Button>
         <Button
           variant={all("hide") ? "secondary" : "ghost"}
           size="sm"
           aria-pressed={all("hide") ? "true" : "false"}
-          label={desktop() ? undefined : all("hide") ? "Undo Dislike" : "Dislike"}
+          label={desktop() ? undefined : dislike()}
           class={btn}
           onClick={() => run(all("hide") ? "neutral" : "hide")}
         >
           <Icon of={DISLIKE} />
-          <Show when={desktop()}>{all("hide") ? "Undo Dislike" : "Dislike"}</Show>
+          <Show when={desktop()}>{dislike()}</Show>
         </Button>
         <Show when={desktop()}>
-          <Show when={props.kind === "image"}>
-            <EditMenu {...sel()} />
-          </Show>
-          <AnimateMenu {...sel()} />
-          <UpscaleMenu each={each} actions={actions} />
-          <RecreateMenu {...sel()} each={each} compare={compareSelected(sel())} />
           <Button
             variant="ghost"
             size="sm"

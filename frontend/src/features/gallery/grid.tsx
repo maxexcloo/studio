@@ -17,8 +17,7 @@ import { BAND, HEADING, layout, TARGET, type Box, type Cell, type Layout } from 
 import { fonts, lineRows } from "./line-rows";
 import { group } from "./menu-parts";
 import { registerReveal } from "./reveal";
-import { useSelectionMenu } from "./selection-menu";
-import { selecting, selection } from "./selection-state";
+import { selecting, selection, selectionMenu } from "./selection-state";
 import { createSettled } from "./settled";
 import { type Kind } from "./state";
 import { Lines, Tile } from "./tile";
@@ -173,7 +172,6 @@ export function Grid(props: GridProps) {
     cells().find(
       (c): c is Extract<Cell, { type: "media" }> => c.type === "media" && c.item.id === id,
     )?.item;
-  const selectionMenu = useSelectionMenu(() => props.kind);
   const details = useTileDetails(differs);
   // Centres a tile unless all of it is in view, clear of the composer over the scroller's foot
   // (its scroll padding), instantly, from the layout, so a tile not rendered yet scrolls in too.
@@ -204,7 +202,7 @@ export function Grid(props: GridProps) {
     <ContextMenu
       items={() =>
         selecting(props.kind)
-          ? selectionMenu()
+          ? (selectionMenu()?.() ?? [])
           : target()
             ? [
                 ...(desktop() ? [] : [details.row(target()!)]),
