@@ -52,6 +52,8 @@ export function Reply(props: {
   busy: boolean;
   /** The reply's versions, which its first message carries. */
   versions?: ChatVersions;
+  /** The call, as message:call, that shows the chat's media for runs whose results weren't kept. */
+  lost?: string;
 }) {
   const regenerate = useRegenerate();
   const tap = useTapToShow();
@@ -94,6 +96,7 @@ export function Reply(props: {
             name={call.function.name}
             arguments={call.function.arguments}
             result={props.results.get(`${props.message.id}:${call.id}`)}
+            chat={props.lost === `${props.message.id}:${call.id}` ? props.id : undefined}
           />
         )}
       </For>

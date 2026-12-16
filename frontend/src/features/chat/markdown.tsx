@@ -204,7 +204,10 @@ function Inline(props: { tokens: Token[] }) {
             <Show
               when={studioMedia((t() as Tokens.Image).href)}
               fallback={
-                <Show when={web((t() as Tokens.Image).href)} fallback={(t() as Tokens.Image).text}>
+                <Show
+                  when={web((t() as Tokens.Image).href)}
+                  fallback={(t() as Tokens.Image).href && (t() as Tokens.Image).text}
+                >
                   <a href={(t() as Tokens.Image).href} target="_blank" rel="noreferrer">
                     {(t() as Tokens.Image).text || (t() as Tokens.Image).href}
                   </a>
