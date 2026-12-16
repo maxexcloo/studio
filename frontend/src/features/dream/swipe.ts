@@ -3,7 +3,7 @@ import { reducedMotion } from "../../theme/motion";
 import { FAR, lean, release, type Fling } from "./release";
 
 /** The top card and the one behind it, which comes forward as the top one is dragged. */
-export type Parts = { card: HTMLElement; next?: HTMLElement };
+export type Parts = { id: number; card: HTMLElement; next?: HTMLElement };
 
 /** A flung card leaves within these times (ms), at the finger's speed where they allow. */
 const LEAVE = { min: 120, max: 260 };
@@ -30,7 +30,8 @@ export function swipe(
   stage: HTMLElement,
   h: {
     parts: () => Parts | undefined;
-    commit: (to: Fling) => void;
+    /** A swipe committed toward `to` on the card `id` it grabbed. */
+    commit: (to: Fling, id: number) => void;
     details: () => void;
     /** The bar whose `data-fling` lights show with their stamp. */
     bar?: () => HTMLElement | undefined;
@@ -105,7 +106,7 @@ export function swipe(
     end: (d) => {
       const to = release(d);
       speed = Math.abs(to === "left" || to === "right" ? d.vx : d.vy);
-      if (to && to !== "details") return h.commit(to);
+      if (to && to !== "details" && parts) return h.commit(to, parts.id);
       if (to === "details") h.details();
       settle();
     },
