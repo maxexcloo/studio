@@ -99,10 +99,12 @@ export function Messages(props: { id: string; scroller: () => HTMLElement; from?
     const watch = new IntersectionObserver(
       ([e]) => {
         if (!e.isIntersecting) return;
-        const below = el.scrollHeight - el.scrollTop;
+        // A reader already at the very top (a tap on the tab, a long fling) stays there as the
+        // earlier rows arrive, so it reaches the start; anyone else keeps their place.
+        const below = el.scrollTop > 0 ? el.scrollHeight - el.scrollTop : undefined;
         setMounted({ id: props.id, first: messages()[Math.max(0, at - MORE)]!.id });
         flush();
-        el.scrollTop = el.scrollHeight - below;
+        if (below !== undefined) el.scrollTop = el.scrollHeight - below;
       },
       { root: el, rootMargin: "1000px 0px 0px 0px" },
     );
