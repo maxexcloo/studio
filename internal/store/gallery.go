@@ -255,10 +255,10 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		add("kind = ?", filter.Kind)
 	}
 	if len(filter.Models) > 0 {
-		where = append(where, "model IN ("+list(filter.Models)+")")
+		where = append(where, resolved("model", "media.model")+" IN ("+list(filter.Models)+")")
 	}
 	if len(filter.LoRAs) > 0 {
-		where = append(where, "EXISTS (SELECT 1 FROM media_loras l WHERE l.media_id = media.id AND l.name IN ("+list(filter.LoRAs)+"))")
+		where = append(where, "EXISTS (SELECT 1 FROM media_loras l WHERE l.media_id = media.id AND "+resolved("lora", "l.name")+" IN ("+list(filter.LoRAs)+"))")
 	}
 	if len(filter.Tags) > 0 {
 		where = append(where, "EXISTS (SELECT 1 FROM media_tags t WHERE t.media_id = media.id AND t.tag IN ("+list(filter.Tags)+"))")

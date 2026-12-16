@@ -203,7 +203,7 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 	request(t, f, "GET", "/api/gallery/timeline?timeZone=Nowhere/Else", "", nil, 400).Body.Close()
 
 	facets := readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
-	if !slices.Equal(facets.LoRAs, []store.FacetValue{{Value: "film-grain", Count: 2}, {Value: "watercolour", Count: 1}}) ||
+	if !slices.Equal(facets.LoRAs, []store.FacetValue{{Value: "film-grain", Count: 2, Label: "film-grain"}, {Value: "watercolour", Count: 1, Label: "watercolour"}}) ||
 		!slices.Equal(facets.Tags, []store.FacetValue{{Value: "coast", Count: 1}, {Value: "night", Count: 1}}) ||
 		!slices.Equal(facets.Sizes, []store.FacetValue{{Value: "up-to-1k", Count: 1}, {Value: "1k-1.5k", Count: 2}, {Value: "over-2k", Count: 1}}) ||
 		!slices.Equal(facets.Aspects, []store.FacetValue{{Value: "landscape", Count: 2}, {Value: "portrait", Count: 1}, {Value: "square", Count: 1}}) ||
