@@ -108,7 +108,7 @@ export const queries = {
       queryKey: keys.facets(filter),
     }),
   /** How many items each page of the gallery holds. */
-  pageCounts: (kind: "image" | "video") =>
+  pageCounts: (kind: string) =>
     queryOptions({
       queryFn: () => api.request("GET /api/gallery/counts", { query: { kind } }),
       queryKey: keys.pageCounts(kind),

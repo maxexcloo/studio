@@ -218,7 +218,7 @@ export function Tile(props: {
           }`}
         >
           <span class="truncate">
-            {props.item.kind === "video" ? `${duration(props.item.duration)} · ` : ""}
+            {props.item.kind !== "image" ? `${duration(props.item.duration)} · ` : ""}
             {timeLabel(props.item.createdAt)}
             {props.byDay || props.box.width < DAY_MIN_WIDTH
               ? ""

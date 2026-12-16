@@ -68,8 +68,7 @@ export const useFacets = (filter: () => MediaFilter) =>
 /** The gallery's days in the browser's time zone, for the scrubber and day headings. */
 export const timelineQuery = (filter: MediaFilter) =>
   queries.timeline({ ...filter, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
-export const usePageCounts = (kind: () => "image" | "video") =>
-  useQuery(() => queries.pageCounts(kind()));
+export const usePageCounts = (kind: () => string) => useQuery(() => queries.pageCounts(kind()));
 export const useTimeline = (filter: () => MediaFilter) => useQuery(() => timelineQuery(filter()));
 /** An item's original file name, size and timing, which only its own read carries. */
 export const fetchDetail = (id: number) => queryClient.fetchQuery(queries.detail(id));

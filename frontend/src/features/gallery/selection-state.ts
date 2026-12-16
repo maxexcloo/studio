@@ -1,21 +1,11 @@
 import { createSignal } from "solid-js";
 
 import type { MenuItem } from "../../ui/menu";
-import type { Kind } from "./state";
+import { perKind, type Kind } from "./state";
 
 /** The selection: one per output, so switching pages keeps each. */
-const [imageSelection, setImageSelection] = createSignal<ReadonlySet<number>>(new Set());
-const [videoSelection, setVideoSelection] = createSignal<ReadonlySet<number>>(new Set());
-const [imageSelecting, setImageSelecting] = createSignal(false);
-const [videoSelecting, setVideoSelecting] = createSignal(false);
-const selections = {
-  image: [imageSelection, setImageSelection],
-  video: [videoSelection, setVideoSelection],
-} as const;
-const modes = {
-  image: [imageSelecting, setImageSelecting],
-  video: [videoSelecting, setVideoSelecting],
-} as const;
+const selections = perKind(() => createSignal<ReadonlySet<number>>(new Set()));
+const modes = perKind(() => createSignal(false));
 export const selection = (kind: Kind) => selections[kind][0]();
 export const setSelection = (kind: Kind, ids: Iterable<number>) =>
   selections[kind][1](new Set(ids));

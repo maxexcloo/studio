@@ -149,7 +149,7 @@ export function CardFace(props: FaceProps) {
             <div class="absolute inset-0" onClick={(e) => props.onImageTap?.(e)}>
               {/* A video plays over its still, which stays mounted: a new image can paint blank for a frame on WebKit. */}
               <Still media={m()} fill={fills(m(), box())} />
-              <Show when={m().kind === "video" && props.loaded}>
+              <Show when={m().kind !== "image" && props.loaded}>
                 <Clip
                   media={m()}
                   active={!!props.front}
@@ -170,7 +170,7 @@ export function CardFace(props: FaceProps) {
 export const Still = (props: { media: StoreMedia; fill?: boolean }) => (
   <img
     onLoad={(e) => void e.currentTarget.decode().catch(() => {})}
-    src={props.media.kind === "video" ? posterUrl(props.media) : displayUrl(props.media)}
+    src={props.media.kind === "image" ? displayUrl(props.media) : posterUrl(props.media)}
     alt={props.media.title}
     draggable="false"
     decoding="async"

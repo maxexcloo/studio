@@ -24,7 +24,7 @@ import { droppedFiles, useImport } from "./import";
 import { useNarrowHistory, useScrollMemory } from "./memory";
 import { Results } from "./results";
 import { selecting, setSelecting } from "./selection-state";
-import { choices, filterOf, transient, type Kind } from "./state";
+import { choices, filterOf, transient, galleryPage, type Kind } from "./state";
 import { Toolbar } from "./toolbar";
 import { useUnseen } from "./unseen";
 
@@ -33,7 +33,7 @@ const Comparisons = lazy(() => import("../compare/list").then((m) => ({ default:
 
 /** Images or Videos: toolbar, active filters, and the grid, runs or comparisons the view asks for. */
 export function Gallery(props: { kind: Kind }) {
-  const pageName = () => (props.kind === "video" ? "videos" : "images");
+  const pageName = () => galleryPage(props.kind);
   let search: HTMLInputElement | undefined;
   // A signal, so what reads the scroller follows it from the start, before the pane mounts.
   const [pane, setPane] = createSignal<HTMLDivElement | undefined>(undefined, { ownedWrite: true });

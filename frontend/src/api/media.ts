@@ -12,8 +12,11 @@ export const fileUrl = (m: Pick<StoreMedia, "id">) =>
 /** The picture sized for the screen; videos and GIFs get their original. Zoom, download and share use `fileUrl`. */
 export const displayUrl = (m: Pick<StoreMedia, "id">) =>
   api.url("GET /api/media/{id}/file", { ...params(m), query: { size: "display" } });
-export const posterUrl = (m: Pick<StoreMedia, "id">) =>
-  api.url("GET /api/media/{id}/frame", { ...params(m), query: { at: "0" } });
+/** The still a video or audio item shows before it plays: a video's first frame, audio's thumbnail. */
+export const posterUrl = (m: Pick<StoreMedia, "id" | "kind">) =>
+  m.kind === "audio"
+    ? thumbUrl(m)
+    : api.url("GET /api/media/{id}/frame", { ...params(m), query: { at: "0" } });
 const placeholders = new Map<string, string>();
 /** Counts the idle batches `warmPlaceholders` has made, for tiles waiting on one. */
 const [warmed, setWarmed] = createSignal(0);
@@ -51,7 +54,7 @@ export const warmedPlaceholderOf = (m: Pick<StoreMedia, "thumbhash">) => {
 };
 /** How tiles and thumbnails name an item: its title, else its kind. */
 export const mediaLabel = (m: Pick<StoreMedia, "kind" | "title">) =>
-  m.title || (m.kind === "video" ? "Video" : "Image");
+  m.title || ({ audio: "Audio", video: "Video" }[m.kind] ?? "Image");
 const divisor = (w: number, h: number): number => (h ? divisor(h, w % h) : w);
 /** An item's aspect ratio, such as 16:9, as its settings name it or its size makes it. */
 export function aspectOf(m: StoreMedia) {

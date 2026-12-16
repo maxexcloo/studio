@@ -4,7 +4,7 @@ import { createEffect, createMemo, createSignal } from "solid-js";
 import type { StoreMedia } from "../../api/types.gen";
 import { reportError } from "../../queries/client";
 import { isDecided, sendReview, type ReviewAction } from "../../queries/dream";
-import { page } from "../shell/pages";
+import { page, type Page } from "../shell/pages";
 import { Deck, type DeckCard } from "./deck";
 import { useDeckMenus } from "./menus";
 
@@ -20,7 +20,7 @@ export function Review(props: {
   scope: string;
   empty: JSX.Element;
   /** The gallery page this review sits on, which the deck's keys wait for. */
-  page: "images" | "videos";
+  page: Page;
   onLow?: () => void;
 }) {
   const menus = useDeckMenus();

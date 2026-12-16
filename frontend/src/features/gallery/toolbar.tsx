@@ -7,6 +7,7 @@ import { LoadingState } from "../../ui/empty";
 import { FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
+import { TABS } from "../shell/pages";
 import { FilterChips } from "./filter-chips";
 import { ImportMenu } from "./import";
 import { selecting, setSelecting } from "./selection-state";
@@ -20,6 +21,7 @@ import {
   setColumns,
   type Kind,
   type Sort,
+  galleryPage,
 } from "./state";
 import { ViewMenu } from "./view-menu";
 
@@ -52,7 +54,7 @@ export function Toolbar(props: {
   search: (el: HTMLInputElement) => void;
 }) {
   const c = () => choices(props.kind);
-  const noun = () => (props.kind === "video" ? "Videos" : "Images");
+  const noun = () => TABS[galleryPage(props.kind)].label;
   const [searching, setSearching] = createSignal(false);
   const [text, setText] = createSignal(() => c().q);
   let timer = 0;

@@ -14,7 +14,7 @@ import { DetailSection as Section } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
 import { Row } from "../../ui/row";
 import { openRename } from "../gallery/dialogs";
-import { choose, setTransient } from "../gallery/state";
+import { choose, GALLERIES, setTransient, type Kind } from "../gallery/state";
 import { outputRows, referencesOf, settingRows, timingRows } from "./facts";
 import { Lineage } from "./lineage";
 import { useOpenViewer } from "./link";
@@ -41,10 +41,10 @@ export function Details(props: { item: StoreMedia }) {
   const expanded = () => more() === props.item.id;
   const versions = useVersions(() => props.item.id);
   const searchTag = (tag: string) => {
-    const kind = props.item.kind as "image" | "video";
+    const kind = props.item.kind as Kind;
     setTransient(kind, {});
     choose(kind, { view: "all", q: tag });
-    navigate(kind === "video" ? "/videos" : "/images");
+    navigate(GALLERIES[kind]);
   };
   // An import's embedded generation metadata: its tool and model name (the prompt and seed are its own).
   const embedded = () => {

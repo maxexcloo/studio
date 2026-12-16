@@ -461,4 +461,8 @@ func TestUploadKeepsAudio(t *testing.T) {
 	if len(items.Items) != 1 || items.Items[0].ID != uploaded[0].Media.ID {
 		t.Fatalf("kind=audio missed the upload: %+v", items)
 	}
+	counts := readJSON[store.GalleryCounts](t, request(t, f, "GET", "/api/gallery/counts?kind=audio", "", nil, 200))
+	if counts.Uploads != 1 {
+		t.Fatalf("Audio's page counts missed the upload: %+v", counts)
+	}
 }

@@ -14,7 +14,7 @@ import { useModels } from "../../queries/models";
 import { recreate } from "../composer/draft";
 import { useItemActions } from "../gallery/actions";
 import { followTile, revealTile } from "../gallery/reveal";
-import { choices, filterOf, transient, type Kind } from "../gallery/state";
+import { choices, filterOf, kindAt, transient, type Kind } from "../gallery/state";
 import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
 import { sideShortcuts } from "./compare";
 import { bars, stripShown, togglePanel, toggleStrip, wide } from "./layout";
@@ -42,7 +42,7 @@ export default function Viewer() {
     params = useParams(),
     models = useModels(),
     marks = useMarks();
-  const kind = (): Kind => (location.pathname.startsWith("/videos") ? "video" : "image");
+  const kind = (): Kind => kindAt(location.pathname.replace(/\/[^/]*$/, "")) ?? "image";
   const scope = viewerScope(location.search);
   const source = useMediaList(
     () => scopeFilter(scope) ?? filterOf(kind(), choices(kind()), transient(kind())),

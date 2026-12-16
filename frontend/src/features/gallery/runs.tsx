@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Film, Image, MessageSquare, Pencil } from "lucide";
+import { MessageSquare, Pencil } from "lucide";
 // The Runs view: a card per run, those from one chat, MCP conversation, Dream project or comparison under its heading.
 import { createMemo, For, Show } from "solid-js";
 
@@ -11,10 +11,11 @@ import { useRenameRun, useRuns } from "../../queries/runs";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { TABS } from "../shell/pages";
 import { Card } from "./card";
 import { askText } from "./dialogs";
 import { originName } from "./origins";
-import { choices, choose, setTransient, type Kind } from "./state";
+import { choices, choose, setTransient, galleryPage, type Kind } from "./state";
 
 /** Origins whose runs belong to a thread: a chat, an MCP conversation, a Dream project or comparison. */
 const THREADED = ["chat", "compare", "dream", "mcp"];
@@ -127,7 +128,7 @@ export function Runs(props: { kind: Kind; atTop: boolean }) {
                             when={r().cover}
                             fallback={
                               <Icon
-                                of={props.kind === "video" ? Film : Image}
+                                of={TABS[galleryPage(props.kind)].icon}
                                 class="size-8 text-muted"
                               />
                             }

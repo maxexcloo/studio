@@ -6,8 +6,16 @@ import type { StoreGalleryFilterInput, StoreMedia, StoreView } from "../../api/t
 import type { MediaFilter } from "../../data/core";
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
+import type { Page } from "../shell/pages";
 
-export type Kind = "image" | "video";
+/** Each kind's gallery page. */
+export const GALLERIES = { image: "/images", video: "/videos", audio: "/audio" } as const;
+export type Kind = keyof typeof GALLERIES;
+const KINDS = Object.keys(GALLERIES) as Kind[];
+/** A kind's gallery page. */
+export const galleryPage = (kind: Kind) => GALLERIES[kind].slice(1) as Page;
+/** The kind whose gallery page is at `path`. */
+export const kindAt = (path: string) => KINDS.find((k) => GALLERIES[k] === path);
 export type Facet = "model" | "lora" | "aspect" | "size" | "origin" | "tag";
 const FACETS: Facet[] = ["model", "lora", "aspect", "size", "origin", "tag"];
 export type Sort = "newest" | "oldest" | "starred" | "shuffle";
@@ -55,9 +63,10 @@ const fresh = (): Choices => ({
   origin: [],
   tag: [],
 });
-const [imageChoices, saveImage] = persisted("gallery-image", fresh(), false, ["q"]);
-const [videoChoices, saveVideo] = persisted("gallery-video", fresh(), false, ["q"]);
-const stores = { image: [imageChoices, saveImage], video: [videoChoices, saveVideo] } as const;
+/** One value per kind, made by `make`. */
+export const perKind = <T>(make: (kind: Kind) => T) =>
+  Object.fromEntries(KINDS.map((k) => [k, make(k)])) as Record<Kind, T>;
+const stores = perKind((k) => persisted(`gallery-${k}`, fresh(), false, ["q"]));
 // Review deals unrated items unless another rating is chosen to look at again.
 const reviewing = (): Choices => ({
   ...fresh(),
@@ -65,12 +74,7 @@ const reviewing = (): Choices => ({
   rating: "neutral",
   viewed: "unviewed",
 });
-const [imageReview, saveImageReview] = persisted("gallery-review-image", reviewing(), false, ["q"]);
-const [videoReview, saveVideoReview] = persisted("gallery-review-video", reviewing(), false, ["q"]);
-const reviews = {
-  image: [imageReview, saveImageReview],
-  video: [videoReview, saveVideoReview],
-} as const;
+const reviews = perKind((k) => persisted(`gallery-review-${k}`, reviewing(), false, ["q"]));
 const inReview = (kind: Kind) => stores[kind][0].view === "review";
 /** The page's choices; Review's filters and sort are kept apart, starting at Unviewed. */
 export const choices = (kind: Kind) => (inReview(kind) ? reviews[kind][0] : stores[kind][0]);
@@ -117,12 +121,7 @@ type Transient = {
   /** A date jump: the list starts at that local day (by `until`) and pages newer items in above. */
   jump?: { day: string; until: number; label: string };
 };
-const [imageTransient, setImageTransient] = createSignal<Transient>({});
-const [videoTransient, setVideoTransient] = createSignal<Transient>({});
-const transients = {
-  image: [imageTransient, setImageTransient],
-  video: [videoTransient, setVideoTransient],
-} as const;
+const transients = perKind(() => createSignal<Transient>({}));
 export const transient = (kind: Kind) => transients[kind][0]();
 export const setTransient = (kind: Kind, t: Transient) => transients[kind][1](t);
 /** Shows the items that look most like `m`, closest first, until the chip is removed. */

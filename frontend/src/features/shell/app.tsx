@@ -9,7 +9,7 @@ import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { AccountGate } from "../auth/gate";
 import { setBrowsing } from "../browse/open";
-import { narrowFromLink } from "../gallery/state";
+import { kindAt, narrowFromLink } from "../gallery/state";
 import { pagePath } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
 import { trackFinishedAway } from "./finished-away";
@@ -120,7 +120,7 @@ function Shell(props: { children: JSX.Element }) {
   createEffect(
     () => [location.pathname, location.search] as const,
     ([path, search]) => {
-      const kind = path === "/images" ? "image" : path === "/videos" ? "video" : undefined;
+      const kind = kindAt(path);
       if (kind && narrowFromLink(kind, search)) navigate(path, { replace: true, scroll: false });
     },
   );

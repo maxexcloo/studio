@@ -30,9 +30,9 @@ const Router = createRouter({
     { path: "/library/:section?", component: screens.library },
     { path: "/settings/:section?", component: screens.settings },
     { path: "/compare/:id", component: lazy(() => import("./features/compare/compare")) },
-    { path: ["/images/:id", "/videos/:id"], component: screens.viewer },
+    { path: ["/images/:id", "/videos/:id", "/audio/:id"], component: screens.viewer },
     { path: ["/create", "/create/:id"], component: none },
-    { path: ["/images", "/videos", "/chat/:id?", "/dream/*rest"], component: none },
+    { path: ["/images", "/videos", "/audio", "/chat/:id?", "/dream/*rest"], component: none },
     { path: "/*rest", component: ToImages },
   ],
 });

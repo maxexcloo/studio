@@ -235,6 +235,32 @@ test("Uploads shows uploads and shares without generations @shared", async ({ pa
   await expect(tile(page, generated!)).toBeHidden();
 });
 
+test("Imported audio lists under Audio's Uploads and plays in the viewer @shared", async ({
+  page,
+  request,
+}) => {
+  // A tenth of a second of 8-bit mono silence as a WAV file.
+  const wav = Buffer.alloc(844, 128);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(836, 4);
+  wav.write("WAVEfmt ", 8);
+  [16, 0x10001, 8000, 8000, 0x80001].forEach((v, i) => wav.writeUInt32LE(v, 16 + i * 4));
+  wav.write("data", 36);
+  wav.writeUInt32LE(800, 40);
+  const response = await request.post("/api/media/import", {
+    multipart: { file: { buffer: wav, mimeType: "audio/wav", name: `${unique("A tone")}.wav` } },
+  });
+  const [row] = (await response.json()) as { media: { id: number } }[];
+  const id = row!.media.id;
+  await open(page, "/audio");
+  await chooseView(page, "Uploads", "Audio");
+  await tile(page, id).click();
+  await expect(page).toHaveURL(new RegExp(`/audio/${id}$`));
+  await expect(page.locator(`video[src$="/api/media/${id}/file"]`)).toBeAttached();
+  await expect(action(page, "Like")).toBeVisible();
+  await expect(action(page, "Recreate")).toHaveCount(0);
+});
+
 test("Failed and waiting work stay out of the gallery @shared", async ({ page, request }) => {
   const prompt = unique("A hidden kettle");
   const [done] = (await generate(request, { prompt })).results;

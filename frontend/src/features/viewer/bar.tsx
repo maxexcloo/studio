@@ -37,8 +37,11 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
   // A menu's suggestions are asked for as it is about to open.
   const want = (key: (typeof NAMED)[number][1]) =>
     key !== "upscale" && props.actions.want(modes[key], props.item);
+  // Audio has none of them.
+  const creates = () =>
+    (desktop() ? NAMED : NAMED.slice(0, 3)).filter(([, key]) => all().some((a) => a.id === key));
   const named = () => (
-    <For each={desktop() ? NAMED : NAMED.slice(0, 3)}>
+    <For each={creates()}>
       {([label, key, icon]) => (
         <span
           class="contents"
@@ -132,7 +135,9 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
       class="flex flex-wrap items-center justify-center gap-0.5 max-md:w-full max-md:justify-between"
     >
       {named()}
-      <span class="mx-1 h-6 w-px bg-white/15" />
+      <Show when={creates().length}>
+        <span class="mx-1 h-6 w-px bg-white/15" />
+      </Show>
       <For each={shown()}>{(id) => action(id)}</For>
       <Show when={!desktop()}>
         <Menu

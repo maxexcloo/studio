@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import type { StoreMedia } from "../../api/types.gen";
 import type { MediaFilter } from "../../data/core";
 import { leave } from "../../lib/back";
+import { GALLERIES, type Kind } from "../gallery/state";
 
 type Item = Pick<StoreMedia, "id" | "kind">;
 /** A viewer opened away from its gallery page: that page's address, and the ids it pages through. */
@@ -13,7 +14,7 @@ type ViewerScope = { from: string; ids: number[] };
  * page underneath, pages through the ids given in their order and closes back to it.
  */
 export const viewerPath = (m: Item, scope?: ViewerScope) =>
-  `/${m.kind === "video" ? "videos" : "images"}/${m.id}${
+  `${GALLERIES[m.kind as Kind]}/${m.id}${
     scope ? `?from=${scope.from}&ids=${scope.ids.join(",")}` : ""
   }`;
 
@@ -29,8 +30,7 @@ export const viewerScope = (search: string): ViewerScope | undefined => {
 export const pagePath = (location: { pathname: string; search: string }) =>
   viewerScope(location.search)?.from ?? location.pathname;
 /** Where a viewer closes to: the page it was opened from, else the item's gallery page. */
-const viewerHome = (kind: string, scope?: ViewerScope) =>
-  scope?.from ?? (kind === "video" ? "/videos" : "/images");
+const viewerHome = (kind: string, scope?: ViewerScope) => scope?.from ?? GALLERIES[kind as Kind];
 /** A scope's items. */
 export const scopeFilter = (scope?: ViewerScope): MediaFilter | undefined =>
   scope && { id: scope.ids.map(String) };

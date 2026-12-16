@@ -19,7 +19,7 @@ import { useModels } from "../../queries/models";
 import { useMe, usePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
-import { page } from "../shell/pages";
+import { page, TABS } from "../shell/pages";
 import { warmPages } from "../shell/warm";
 import { differences, lineOf } from "./differences";
 import { Grid } from "./grid";
@@ -37,6 +37,7 @@ import {
   setTransient,
   transient,
   type Kind,
+  galleryPage,
 } from "./state";
 
 const SelectionBar = lazy(() => import("./selection").then((m) => ({ default: m.SelectionBar })));
@@ -56,7 +57,7 @@ export function Results(props: {
   const list = useMediaList(() => filterOf(props.kind, c(), transient(props.kind)));
   const listed = useItems(ids);
   const jumped = () => transient(props.kind).jump;
-  const noun = () => (props.kind === "video" ? "videos" : "images");
+  const noun = () => TABS[galleryPage(props.kind)].label.toLowerCase();
   // Filters, a search, or a run, thread, link or date jump narrowing the list.
   const narrowed = () =>
     !!activeCount(c()) || !!c().q.trim() || Object.keys(transient(props.kind)).length > 0;
@@ -138,7 +139,7 @@ export function Results(props: {
             <Review
               items={items()}
               scope={JSON.stringify(filterOf(props.kind, c()))}
-              page={props.kind === "video" ? "videos" : "images"}
+              page={galleryPage(props.kind)}
               empty={
                 list.hasNextPage ? (
                   <LoadingState label="Loading Review" />
@@ -244,7 +245,7 @@ export function Results(props: {
       <Show when={selecting(props.kind)}>
         <SelectionBar kind={props.kind} items={items()} />
       </Show>
-      <Show when={page() === (props.kind === "video" ? "videos" : "images")}>
+      <Show when={page() === galleryPage(props.kind)}>
         <GalleryKeys kind={props.kind} search={props.search} />
       </Show>
     </Show>

@@ -28,7 +28,7 @@ export function TopBar() {
   onSettled(() => scrollsOnStatusTap(() => scrollers.get(page())));
   return (
     <header
-      class="shell-top grid h-15 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 px-3 max-[389px]:px-2 md:px-4"
+      class="shell-top grid h-15 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 px-3 max-[389px]:px-2 max-[359px]:gap-0.5 max-[359px]:px-1 md:px-4"
       ref={tapToTop(() => scrollers.get(page()))}
     >
       <NoticeSlot class="col-span-2">
@@ -37,7 +37,7 @@ export function TopBar() {
           <div class={`tabs__list-container ${PILL}`}>
             <Tabs.List class="tabs__list relative isolate" data-orientation="horizontal">
               <span
-                class="tabs__indicator transition-transform duration-(--duration-sheet) ease-out inset-y-(--nest-inset) start-(--nest-inset) h-auto w-12 pointer-coarse:w-11 max-[389px]:w-10 pointer-coarse:max-[389px]:w-11 pointer-coarse:max-[359px]:w-10"
+                class="tabs__indicator transition-transform duration-(--duration-sheet) ease-out inset-y-(--nest-inset) start-(--nest-inset) h-auto w-12 pointer-coarse:w-11 max-[389px]:w-10 pointer-coarse:max-[389px]:w-11 max-[359px]:w-9 pointer-coarse:max-[359px]:w-9"
                 style={{ transform: `translateX(${pages().indexOf(page()) * 100}%)` }}
               />
               <For each={pages()}>
@@ -50,7 +50,7 @@ export function TopBar() {
                     onClick={() => page() === p && scrollToTop(p)}
                     onPointerEnter={() => preload(p)}
                     onFocus={() => preload(p)}
-                    class="tabs__tab relative h-9.5! w-12 px-0 pointer-coarse:h-11! pointer-coarse:w-11 max-[389px]:w-10 pointer-coarse:max-[389px]:w-11 pointer-coarse:max-[359px]:w-10"
+                    class="tabs__tab relative h-9.5! w-12 px-0 pointer-coarse:h-11! pointer-coarse:w-11 max-[389px]:w-10 pointer-coarse:max-[389px]:w-11 max-[359px]:w-9 pointer-coarse:max-[359px]:w-9"
                   >
                     <Icon of={TABS[p].icon} class="size-5" />
                     <Show when={p === "dream" && hasPlugin(me, "dream")}>
@@ -103,9 +103,9 @@ export function Wordmark(props: { items?: MenuItem[] }) {
       menu={menu && desktop()}
       class="-ml-2 shrink-0 gap-1 justify-self-start px-2 text-foreground pointer-coarse:min-w-11 md:h-10"
     >
-      {/* Below 375 px the tabs leave no room for the wordmark, so the S from the icon stands in. */}
-      <Mark class="h-5 min-[375px]:hidden" />
-      <span class="hidden text-[1.4375rem] font-[750] tracking-[-0.03em] font-stretch-[112%] min-[375px]:inline">
+      {/* Below 430 px the tabs leave no room for the wordmark, so the S from the icon stands in. */}
+      <Mark class="h-5 min-[430px]:hidden" />
+      <span class="hidden text-[1.4375rem] font-[750] tracking-[-0.03em] font-stretch-[112%] min-[430px]:inline">
         Studio<span class="text-brand">.</span>
       </span>
     </Button>

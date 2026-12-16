@@ -41,7 +41,11 @@ export function NothingYet(props: { noun: string }) {
         )
       }
     >
-      {gap()?.message ?? `No ${props.noun} yet. Write a prompt below to make one.`}
+      {gap()?.message ??
+        // Studio makes no audio yet, and imports list under Uploads.
+        (props.noun === "audio"
+          ? "No audio yet. Imported audio shows under Uploads."
+          : `No ${props.noun} yet. Write a prompt below to make one.`)}
     </Empty>
   );
 }

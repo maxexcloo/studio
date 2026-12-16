@@ -16,7 +16,7 @@ import { useItemChoices, type Options, type useItemJobs } from "./item-jobs";
 import { useRecreateMenu } from "./recreate-menu";
 import { reviewPrompt } from "./review-prompt";
 import { shareActions } from "./share";
-import { showSimilar } from "./state";
+import { GALLERIES, showSimilar, type Kind } from "./state";
 import { useSuggestions } from "./suggestions";
 import { useUpscaleMenu } from "./upscale-menu";
 
@@ -137,7 +137,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             .then(
               () => {
                 showSimilar(m);
-                navigate(m.kind === "video" ? "/videos" : "/images");
+                navigate(GALLERIES[m.kind as Kind]);
               },
               (e) => toast.error(e instanceof Error ? e.message : "Couldn't find similar items."),
             ),

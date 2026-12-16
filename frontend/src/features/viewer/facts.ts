@@ -25,7 +25,8 @@ export function settingRows(m: StoreMedia): Row[] {
 
 /** The file shown; `original` is what an upscale was made from. */
 export const outputRows = (m: StoreMedia, original?: StoreMedia): Row[] => [
-  ["Dimensions", `${m.width} × ${m.height}`],
+  // Audio is as large as its picture, which says nothing about it.
+  ["Dimensions", m.kind === "audio" ? undefined : `${m.width} × ${m.height}`],
   ["Original Size", original && `${original.width} × ${original.height}`],
   ["Length", m.duration ? duration(m.duration) : undefined],
   ["File", m.fileName],

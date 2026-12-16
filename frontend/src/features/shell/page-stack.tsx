@@ -22,6 +22,7 @@ const VIEWS: Record<Page, Component> = {
   chat: screens.chat,
   images: () => <Gallery kind="image" />,
   videos: () => <Gallery kind="video" />,
+  audio: () => <Gallery kind="audio" />,
   dream: screens.dream,
 };
 
