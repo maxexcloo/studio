@@ -3,7 +3,12 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { toast } from "solid-sonner";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
-import { useRedditListing, useRedditPost, useResolveShare } from "../../queries/browse";
+import {
+  useRedditListing,
+  useRedditPost,
+  useRedditSite,
+  useResolveShare,
+} from "../../queries/browse";
 import { Button } from "../../ui/button";
 import { Empty, Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -13,7 +18,7 @@ import { TextField } from "../../ui/text-field";
 import { Pending } from "./pending";
 import { RedditLists } from "./reddit-lists";
 import { importPost, PostsViewer } from "./reddit-viewer";
-import { redditLink } from "./redlib";
+import { redditLink, redditUrl } from "./redlib";
 
 const SORTS = ["hot", "new", "top"] as const;
 const isSort = (s?: string): s is (typeof SORTS)[number] => SORTS.some((x) => x === s);
@@ -35,6 +40,7 @@ export default function Reddit() {
   const [linked, setLinked] = createSignal<{ id: string; subreddit?: string }>();
   const [selected, setSelected] = createSignal<Set<string>>();
   const [importing, setImporting] = createSignal(false);
+  const site = useRedditSite();
   const user = () => place().startsWith("/user/");
   const path = createMemo(() => {
     if (user()) return place();
@@ -208,7 +214,7 @@ export default function Reddit() {
         <p class="pt-6 text-center text-xs text-muted">
           <a
             class="inline-flex items-center gap-1 hover:text-foreground"
-            href={`https://www.reddit.com${path()}`}
+            href={redditUrl(site.data?.redlibUrl, path())}
             target="_blank"
             rel="noreferrer"
           >

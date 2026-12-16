@@ -13,6 +13,7 @@ import {
 import { Spinner } from "../../ui/empty";
 import { Embedded } from "./embedded";
 import { ExternalViewer, type ExternalItem } from "./external-viewer";
+import { redditUrl } from "./redlib";
 import { useImported, USES } from "./use";
 
 /** Imports every image and video of a post as one run. */
@@ -144,24 +145,12 @@ export function PostsViewer(props: {
             </p>
             <a
               class="text-muted hover:text-foreground"
-              href={`https://www.reddit.com/r/${post().subreddit}/comments/${post().id}`}
+              href={redditUrl(site.data?.redlibUrl, `/r/${post().subreddit}/comments/${post().id}`)}
               target="_blank"
               rel="noreferrer"
             >
               Open on Reddit
             </a>
-            <Show when={site.data?.redlibUrl}>
-              {(url) => (
-                <a
-                  class="text-muted hover:text-foreground"
-                  href={`${url()}/r/${post().subreddit}/comments/${post().id}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Open in Redlib
-                </a>
-              )}
-            </Show>
             <Embedded metadata={embedded.data?.metadata} />
             <Comments post={post()} />
           </div>
