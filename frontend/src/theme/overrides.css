@@ -154,12 +154,14 @@ html[data-scroll="page"] .page-stack {
   flex: 1 0 auto;
   flex-direction: column;
 }
-html[data-scroll="page"] .page-stack > :not([inert]) {
+/* Each selector ends in a class: flipping data-scroll then restyles only these, not the whole page. */
+html[data-scroll="page"] .page-view:not([inert]) {
   position: relative;
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
-  & > * {
+  /* The page's root, which fills its section with h-full. */
+  & > .h-full {
     display: flex;
     flex: 1 0 auto;
     flex-direction: column;
