@@ -31,8 +31,7 @@ const (
 	ColdModel = "fixture-cold"
 	Adapter   = "fixture-adapter"
 	// PoolModel is a virtual pool over PoolOneCard, PoolRefs and PoolFast, which routes a request
-	// with more references than PoolOneCard takes to PoolRefs. Its metadata names PoolFast as its
-	// backlog member.
+	// with more references than PoolOneCard takes to PoolRefs.
 	PoolModel   = "fixture-pool"
 	PoolOneCard = "fixture-pool-1card"
 	PoolRefs    = "fixture-pool-refs"
@@ -133,7 +132,7 @@ var models = []card{
 		"image_max_ref_images": 2, "image_max_output_pixels": 256 * 256, "image_size_multiple": 16, "image_transparent": true}},
 	// Radiance writes a pool's widest reference limit as a float.
 	{ID: PoolModel, Object: "model", State: "resident", Virtual: true, Pool: []string{PoolOneCard, PoolRefs, PoolFast}, RoutesTo: PoolOneCard,
-		Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": json.Number("8.0")}, Metadata: map[string]any{"backlog": PoolFast}},
+		Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": json.Number("8.0")}},
 	{ID: PoolOneCard, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": poolOneCardReferences}},
 	{ID: PoolFast, Object: "model", State: "cold", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": poolOneCardReferences}},
 	{ID: PoolRefs, Object: "model", State: "cold", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": 8}},

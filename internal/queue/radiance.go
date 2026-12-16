@@ -35,24 +35,6 @@ func RadianceProviders(client *radiance.Client, videoInterval time.Duration) map
 	}
 }
 
-// backlogMember names a pool's backlog member, as its fleet metadata sets it, in the request while
-// more of the pool's work waits behind this job, nothing else of Studio's runs on Radiance and the
-// member's card fits the request. Radiance otherwise keeps a backlog on whichever member is
-// resident, which may hold one card of two.
-func backlogMember(ctx context.Context, cards map[string]radiance.Model, job store.Job, request map[string]json.RawMessage, reporter *Reporter) error {
-	backlog, err := reporter.Backlog(ctx)
-	if err != nil || !backlog {
-		return err
-	}
-	pool := cards[job.Model]
-	member, ok := cards[pool.Metadata.Backlog]
-	if !pool.Virtual || !ok || !slices.Contains(pool.Pool, member.ID) || !memberFits(member, request) {
-		return nil
-	}
-	request["model"], err = json.Marshal(member.ID)
-	return err
-}
-
 // cards reads Radiance's model cards by ID.
 func cards(ctx context.Context, client *radiance.Client) (map[string]radiance.Model, error) {
 	raw, err := client.Models(ctx)
@@ -107,26 +89,6 @@ func holdReason(client *radiance.Client, model string) func(context.Context) str
 	}
 }
 
-// memberFits reports whether a card's stated limits accept the request, as Radiance's pool routing reads
-// a member's card: its pictures, size and adapters.
-func memberFits(card radiance.Model, request map[string]json.RawMessage) bool {
-	c := card.Capabilities
-	var images []json.RawMessage
-	_ = json.Unmarshal(request["images"], &images)
-	if _, ok := request["image"]; ok {
-		images = append(images, request["image"])
-	}
-	if len(images) > 0 && (c.Image && !c.ImageEdit || c.ImageMaxRefs > 0 && float64(len(images)) > c.ImageMaxRefs) {
-		return false
-	}
-	var size string
-	_ = json.Unmarshal(request["size"], &size)
-	if width, height := radiance.Size(size); c.ImageMaxPixels > 0 && width*height > c.ImageMaxPixels {
-		return false
-	}
-	return c.LoRAs == nil || *c.LoRAs || !hasAdapter(request["loras"]) && !hasAdapter(request["lora"])
-}
-
 // Run sends the job's image request, which fails with why Radiance held it once it has waited holdLimit.
 func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
 	ctx, stop := context.WithCancelCause(ctx)
@@ -160,9 +122,6 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 	delete(request, "response_format")
 	cards, err := cards(ctx, p.client)
 	if err != nil {
-		return err
-	}
-	if err := backlogMember(ctx, cards, job, request, reporter); err != nil {
 		return err
 	}
 	var model string

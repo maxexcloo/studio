@@ -45,7 +45,6 @@ type simEngine struct {
 type simPool struct {
 	name    string
 	members []string
-	backlog string
 	balance bool
 }
 
@@ -245,9 +244,6 @@ func (s *simRadiance) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for name, pool := range s.pools {
 			card := map[string]any{"id": name, "object": "model", "virtual": true, "pool": pool.members,
 				"capabilities": map[string]any{"image_generation": true}}
-			if pool.backlog != "" {
-				card["metadata"] = map[string]any{"backlog": pool.backlog}
-			}
 			cards = append(cards, card)
 		}
 		s.mu.Unlock()
@@ -317,10 +313,7 @@ type simLayout struct {
 // Measured on Venus (see the queue design): an image of ~1 MP takes ~8 s on one card and ~4 s
 // on a two-card member set up for speed; a member loads in ~8 s.
 var simLayouts = []simLayout{
-	{"Venus, backlog member set", 2, []simEngine{{name: "img-fast", tp: 2, seconds: 4, lanes: 4}, {name: "img-1card", tp: 1, seconds: 8, lanes: 4},
-		{name: "other", tp: 1, seconds: 8, lanes: 4}, {name: "third", tp: 1, seconds: 8, lanes: 4}, {name: "video", tp: 1, seconds: 240, lanes: 1}},
-		[]simPool{{name: "img", members: []string{"img-fast", "img-1card"}, backlog: "img-fast"}}},
-	{"Venus, no backlog member", 2, []simEngine{{name: "img-fast", tp: 2, seconds: 4, lanes: 4}, {name: "img-1card", tp: 1, seconds: 8, lanes: 4},
+	{"Venus", 2, []simEngine{{name: "img-fast", tp: 2, seconds: 4, lanes: 4}, {name: "img-1card", tp: 1, seconds: 8, lanes: 4},
 		{name: "other", tp: 1, seconds: 8, lanes: 4}, {name: "third", tp: 1, seconds: 8, lanes: 4}, {name: "video", tp: 1, seconds: 240, lanes: 1}},
 		[]simPool{{name: "img", members: []string{"img-fast", "img-1card"}}}},
 	{"One GPU, no pools", 1, []simEngine{{name: "img", tp: 1, seconds: 8, lanes: 4}, {name: "other", tp: 1, seconds: 8, lanes: 4},
