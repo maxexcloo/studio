@@ -21,6 +21,7 @@ import (
 )
 
 func TestFailedCardDoesNotHaltAccount(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	err := db.Write(ctx, func(tx *sql.Tx) error {
@@ -62,6 +63,7 @@ func TestFailedCardDoesNotHaltAccount(t *testing.T) {
 }
 
 func TestCardWithAnyResultIsReadyButAComparisonNeedsBothSides(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	err := db.Write(ctx, func(tx *sql.Tx) error {
@@ -119,6 +121,7 @@ func TestCardWithAnyResultIsReadyButAComparisonNeedsBothSides(t *testing.T) {
 }
 
 func TestIdleDreamDoesNotReadStore(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	var counts testsqlite.Counts
 	db, err := testsqlite.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"), &counts)
@@ -197,6 +200,7 @@ func TestIdleDreamDoesNotReadStore(t *testing.T) {
 }
 
 func TestDreamResumesWhenAConfiguredModelReturns(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	if err := library.Migrate(ctx, db); err != nil {
@@ -247,6 +251,7 @@ func TestDreamResumesWhenAConfiguredModelReturns(t *testing.T) {
 }
 
 func TestDreamLoadsNothingWhilePeoplesWorkRuns(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	if err := library.Migrate(ctx, db); err != nil {
@@ -287,6 +292,7 @@ func TestDreamLoadsNothingWhilePeoplesWorkRuns(t *testing.T) {
 }
 
 func TestDreamWaitsWhilePeoplesWorkIsQueued(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	if err := library.Migrate(ctx, db); err != nil {
@@ -327,6 +333,7 @@ func TestDreamWaitsWhilePeoplesWorkIsQueued(t *testing.T) {
 }
 
 func TestAdmissionYieldsToWorkAskedForWhileDreamPrepared(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	other, err := db.SignIn(ctx, "fixture-other", "Other", false)
@@ -365,6 +372,7 @@ func TestAdmissionYieldsToWorkAskedForWhileDreamPrepared(t *testing.T) {
 }
 
 func TestModelsRestAfterThreeFailuresInARow(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	now := time.Now()
@@ -408,6 +416,7 @@ func TestModelsRestAfterThreeFailuresInARow(t *testing.T) {
 }
 
 func TestSeveralCardsGenerateAtOnceUntilOwnWorkIsQueued(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := screenStore(t)
 	if err := library.Migrate(ctx, db); err != nil {

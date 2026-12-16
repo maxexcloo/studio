@@ -19,6 +19,7 @@ import (
 )
 
 func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("a quiet harbour at dawn ", 60)
 	w := writing{kind: "image", model: "image-model", loras: []string{"ink"}, liked: []string{long}, direction: len(visualDirections) + 1,
 		aim:      "a new concept",
@@ -63,6 +64,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 }
 
 func TestWriterRejectsExclusionsAndRepeats(t *testing.T) {
+	t.Parallel()
 	w := writing{excluded: []string{"Clown"}, recent: []string{"A red boat drifts through fog at dawn, gulls circling the mast."}, liked: []string{"A cat on a windowsill"}}
 	for prompt, want := range map[string]string{
 		"":                       "no usable prompt",
@@ -103,6 +105,7 @@ func fakeChat(t *testing.T, state string, replies ...string) (*service, store.Ac
 }
 
 func TestWriteIdeaRewritesARepeatAndKeepsThePerson(t *testing.T) {
+	t.Parallel()
 	s, a, sent := fakeChat(t, "resident", `{"prompt":"A red boat in fog."}`, `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
 	w := writing{template: "A new idea exploring a new concept.", kind: "video", model: "video-model",
 		liked: []string{"A cat"}, recent: []string{"A red boat in fog"}, person: "Featuring Ada."}
@@ -124,6 +127,7 @@ func TestWriteIdeaRewritesARepeatAndKeepsThePerson(t *testing.T) {
 }
 
 func TestWriteIdeaAsksTheCloudAssistantFirst(t *testing.T) {
+	t.Parallel()
 	for _, model := range []string{"cloud/text", ""} {
 		s, a, sent := fakeChat(t, "resident", `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
 		var asked int
@@ -140,6 +144,7 @@ func TestWriteIdeaAsksTheCloudAssistantFirst(t *testing.T) {
 }
 
 func TestWriteIdeaReportsNoIdeaWithoutAUsableReply(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name, state string
 		replies     []string
@@ -162,6 +167,7 @@ func TestWriteIdeaReportsNoIdeaWithoutAUsableReply(t *testing.T) {
 }
 
 func TestWriterHistoryLeavesOutDislikedTitlesAndKeepsRepeatedTags(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	w := writing{project: &project{ID: 1}}
@@ -205,6 +211,7 @@ func TestWriterHistoryLeavesOutDislikedTitlesAndKeepsRepeatedTags(t *testing.T) 
 }
 
 func TestWriterBriefTakesTheLatestChatNotes(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	var w writing
@@ -229,6 +236,7 @@ func TestWriterBriefTakesTheLatestChatNotes(t *testing.T) {
 }
 
 func TestWriteChangeAppliesTheTemplateToTheSourcePrompt(t *testing.T) {
+	t.Parallel()
 	s, a, sent := fakeChat(t, "resident", `{"prompt":"A lantern in fog at dawn."}`)
 	w := writing{kind: "image", model: "editor", mode: "edit", change: "Move it to another time of day.", source: "A lantern in fog."}
 	c := card{Prompt: "A lantern in fog.\nChange: Another time of day."}
@@ -255,6 +263,7 @@ overall_soundscape: Waves break below the boardwalk, her trainers slap the wet b
 non_diegetic_music: N/A`
 
 func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s, a, sent := fakeChat(t, "resident", h3Reply)
 	if err := library.Migrate(ctx, s.Store); err != nil {

@@ -18,6 +18,7 @@ import (
 )
 
 func TestScreenSkipsNearlyIdenticalComparisons(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := screenStore(t)
 	var logs bytes.Buffer
