@@ -123,6 +123,8 @@
   --layer-overlay: 60;
   --layer-menu: 70;
   --layer-burst: 90;
+  /* Where a page's sticky bars start: under the top bar while the page scrolls with the window. */
+  --shell-top: 0px;
   --radius: 0.625rem;
   --field-radius: var(--radius-md);
   /* Where a screen's content meets its edge. */
