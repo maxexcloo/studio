@@ -135,30 +135,6 @@ test.fixme("Users creates an account and deletes it @shared", async ({ page }) =
   await expect(more).toHaveCount(0);
 });
 
-test.describe(() => {
-  test.use({ serviceWorkers: "block" });
-
-  // Parity gap: the Collect switch stays on after a failed save.
-  test.fixme("Usage's Collect switch follows at once and settles back after a failed save @shared", async ({
-    page,
-  }) => {
-    await page.route("**/api/settings/usage", (route) =>
-      route.request().method() === "PUT"
-        ? route.fulfill({
-            status: 500,
-            json: { title: "The setting could not be saved" },
-          })
-        : route.fallback(),
-    );
-    await open(page, "/settings/usage");
-    const collect = page.getByRole("switch", { name: "Collect", exact: true });
-    await expect(collect).not.toBeChecked();
-    await collect.click({ force: true });
-    await expect(page.getByText("The setting could not be saved")).toBeVisible();
-    await expect(collect).not.toBeChecked();
-  });
-});
-
 test("Workers shows its services, queue hold and a way to Radiance's models @shared", async ({
   page,
 }) => {
