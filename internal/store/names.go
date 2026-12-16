@@ -14,6 +14,7 @@ type LibraryName struct {
 
 // ReplaceLibraryNames replaces every known spelling of models and LoRAs.
 func (s *Store) ReplaceLibraryNames(ctx context.Context, names []LibraryName) error {
+	defer s.names.Add(1)
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM library_names"); err != nil {
 			return err

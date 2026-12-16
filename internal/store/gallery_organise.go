@@ -110,10 +110,11 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 	if err := s.read.QueryRowContext(ctx, "SELECT coalesce(max(revision), 0) FROM media_revisions WHERE account_id = ?", account).Scan(&revision); err != nil {
 		return GalleryFacets{}, err
 	}
+	// A result read while the names were rebuilt is kept under the names it read.
 	key, _ := json.Marshal(struct {
-		Account int64
-		Filter  GalleryFilter
-	}{account, filter})
+		Account, Names int64
+		Filter         GalleryFilter
+	}{account, s.names.Load(), filter})
 	keep := filter.Collection == "" && filter.Comparison == "" && filter.Viewed == nil && filter.Review == "" && filter.Search == ""
 	if hit, ok := s.facets.get(string(key)); ok && keep && hit.revision == revision {
 		return hit.value, nil
