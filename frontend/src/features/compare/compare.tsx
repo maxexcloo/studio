@@ -7,7 +7,7 @@ import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
-import { useComparison, usePickWinner, useRetryVariant } from "../../queries/compare";
+import { useComparison, useRetryVariant } from "../../queries/compare";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -16,7 +16,7 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { Screen } from "../../ui/screen";
 import { Segmented } from "../../ui/segmented";
 import { useComparisonMenu } from "./menu";
-import { type Side as SideOf, sidesOf } from "./sides";
+import { sidesOf } from "./sides";
 import { Stage } from "./stage";
 
 export type Layout = "sides" | "split" | "scroll";
@@ -77,29 +77,15 @@ function Workspace(props: { id: number; back: () => void }) {
   const sides = createMemo(() =>
     sidesOf(c(), (id) => modelName(models.isSuccess ? models.data : undefined, id)),
   );
-  const winner = usePickWinner(),
-    retry = useRetryVariant();
+  const retry = useRetryVariant();
   const menu = useComparisonMenu();
   const layout = () => prefs.layout,
     setLayout = (layout: Layout) => savePrefs({ layout });
-  const pick = (s: SideOf) => {
-    if (s.media)
-      void winner.mutate({
-        id: props.id,
-        mediaId: c().winnerId === s.media.id ? undefined : s.media.id,
-      });
-  };
   const summary = () =>
     [
       c().title ? c().prompt : "",
       count(c().variants?.length ?? 0, "Variant"),
-      c().archivedAt !== undefined
-        ? "Archived"
-        : c().winnerId
-          ? "Winner Picked"
-          : c().status === "running"
-            ? "Running"
-            : "No Winner Yet",
+      c().archivedAt !== undefined ? "Archived" : c().status === "running" ? "Running" : "",
       c().seed ? `Seed ${c().seed}` : "",
     ]
       .filter(Boolean)
@@ -107,17 +93,7 @@ function Workspace(props: { id: number; back: () => void }) {
   const first = () => sides().find((s) => s.media)?.media;
 
   const k = SHORTCUTS.Compare;
-  useShortcuts("Compare", [
-    {
-      ...k.pick,
-      run: (e) => {
-        const s = sides()[Number(e.key) - 1];
-        if (s) pick(s);
-      },
-    },
-    { ...k.clear, run: () => void winner.mutate({ id: props.id, mediaId: undefined }) },
-    { ...k.back, run: () => props.back() },
-  ]);
+  useShortcuts("Compare", [{ ...k.back, run: () => props.back() }]);
 
   return (
     <>
@@ -159,8 +135,6 @@ function Workspace(props: { id: number; back: () => void }) {
       <Stage
         sides={sides()}
         layout={layout()}
-        winnerId={c().winnerId}
-        onPick={pick}
         onRetry={(s) => void retry.mutate({ id: props.id, position: s.variant.position })}
       />
     </>

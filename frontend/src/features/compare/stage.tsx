@@ -6,22 +6,16 @@ import type { Side as SideOf } from "./sides";
 
 /**
  * The sides in the chosen layout over one action bar for the selected side: the one last tapped,
- * else the winner, else the first. Only a tapped side plays its sound.
+ * else the first. Only a tapped side plays its sound.
  */
 export function Stage(props: {
   sides: SideOf[];
   layout: Layout;
-  winnerId?: number;
-  onPick: (s: SideOf) => void;
   onSelect?: (s: SideOf) => void;
   onRetry?: (s: SideOf) => void;
 }) {
   const [tapped, setTapped] = createSignal<string>();
-  const selected = () =>
-    props.sides.find((s) => s.key === tapped()) ??
-    props.sides.find((s) => s.media && s.media.id === props.winnerId) ??
-    props.sides[0];
-  const isWinner = (s?: SideOf) => !!s?.media && props.winnerId === s.media.id;
+  const selected = () => props.sides.find((s) => s.key === tapped()) ?? props.sides[0];
   const ids = () => props.sides.flatMap((s) => (s.media ? [s.media.id] : []));
   return (
     <>
@@ -47,7 +41,6 @@ export function Stage(props: {
                     side={s}
                     item={s.media}
                     ids={ids()}
-                    winner={isWinner(s)}
                     selected={props.sides.length > 1 && selected() === s}
                     tall={props.layout === "scroll"}
                     heard={tapped() === s.key}
@@ -66,12 +59,7 @@ export function Stage(props: {
         </Show>
       </div>
       <div class="flex shrink-0 justify-center pt-2 dock-area">
-        <SideBar
-          item={selected()?.media}
-          ids={ids()}
-          winner={isWinner(selected())}
-          onPick={() => props.onPick(selected()!)}
-        />
+        <SideBar item={selected()?.media} ids={ids()} />
       </div>
     </>
   );

@@ -3,13 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
 import type { CompareVariantInputInput } from "../api/types.gen";
-import {
-  compareKeys,
-  compareQueries,
-  type Comparison,
-  type ComparisonFilter,
-} from "../data/plugins/compare/queries";
-import { optimistic, queryClient } from "./client";
+import { compareQueries, type ComparisonFilter } from "../data/plugins/compare/queries";
 
 export const useComparison = (id: () => number) => useQuery(() => compareQueries.comparison(id()));
 const param = (id: number) => ({ id: String(id) });
@@ -31,25 +25,6 @@ export const useRetryVariant = () =>
         params: { id: String(id), position: String(position) },
       }),
   }));
-export const usePickWinner = () => {
-  const pick = useMutation(() => ({
-    mutationFn: ({ id, mediaId }: { id: number; mediaId?: number }) =>
-      api.request("PUT /api/plugins/compare/comparisons/{id}/winner", {
-        params: param(id),
-        body: { mediaId: mediaId ?? null },
-      }),
-  }));
-  // The winner shows at once; the compare.changed event then refetches it.
-  return {
-    mutate: optimistic(pick, ({ id, mediaId }) => {
-      const key = compareKeys.comparison(id),
-        before = queryClient.getQueryData<Comparison>(key);
-      if (!before) return;
-      queryClient.setQueryData(key, { ...before, winnerId: mediaId });
-      return () => queryClient.setQueryData(key, before);
-    }),
-  };
-};
 export const useRenameComparison = () =>
   useMutation(() => ({
     mutationFn: ({ id, title }: { id: number; title: string }) =>

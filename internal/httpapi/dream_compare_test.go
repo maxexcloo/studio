@@ -56,7 +56,6 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	eventOf(t, events, "job.done")
 	type run struct {
 		ID       int64
-		WinnerID *int64
 		Seed     *int64
 		Status   string
 		Variants []struct {
@@ -73,22 +72,12 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	}); err != nil || seeds != "7,8" || got.Seed != nil {
 		t.Fatalf("variant seeds = %q, shared %v: %v", seeds, got.Seed, err)
 	}
-	winner := got.Variants[1].Media[0].ID
+	liked := got.Variants[1].Media[0].ID
 	ref := strconv.FormatInt(started.ID, 10)
-	if made, err := f.db.Media(t.Context(), 1, winner); err != nil || made.Origin != "compare" || made.OriginRef != ref || setName(t, f, made.SetID) != "compare:" {
+	if made, err := f.db.Media(t.Context(), 1, liked); err != nil || made.Origin != "compare" || made.OriginRef != ref || setName(t, f, made.SetID) != "compare:" {
 		t.Fatalf("a comparison's result should name it and share its run: %+v %v", made, err)
 	}
-	request(t, f, "PUT", path+"/winner", `{"mediaId":999999}`, nil, 404).Body.Close()
-	request(t, f, "PUT", path+"/winner", fmt.Sprintf(`{"mediaId":%d}`, winner), nil, 204).Body.Close()
-	if marked, err := f.db.Media(t.Context(), 1, winner); err != nil || marked.Verdict != "neutral" {
-		t.Fatalf("picking a winner should leave its rating alone: %+v %v", marked, err)
-	}
-	got = readJSON[run](t, request(t, f, "GET", path, "", nil, 200))
-	if got.WinnerID == nil || *got.WinnerID != winner {
-		t.Fatalf("winner was not stored: %+v", got)
-	}
-	request(t, f, "PUT", path+"/winner", `{"mediaId":null}`, nil, 204).Body.Close()
-	request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", winner), `{"verdict":"star"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", liked), `{"verdict":"star"}`, nil, 200).Body.Close()
 	request(t, f, "DELETE", fmt.Sprint("/api/media/", got.Variants[0].Media[0].ID), "", nil, 204).Body.Close()
 	if got = readJSON[run](t, request(t, f, "GET", path, "", nil, 200)); len(got.Variants[0].Media) != 0 {
 		t.Fatalf("comparison listed deleted media: %+v", got)
@@ -112,7 +101,7 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 		t.Fatalf("variant did not join the comparison: %+v", appended)
 	}
 	eventOf(t, events, "job.done")
-	found := readJSON[struct{ Comparisons []run }](t, request(t, f, "GET", fmt.Sprintf("%s?q=detail&media=%d&sort=most", url, winner), "", nil, 200))
+	found := readJSON[struct{ Comparisons []run }](t, request(t, f, "GET", fmt.Sprintf("%s?q=detail&media=%d&sort=most", url, liked), "", nil, 200))
 	if len(found.Comparisons) != 1 || found.Comparisons[0].ID != started.ID {
 		t.Fatalf("a result's comparison should be found by its media and a variant's label: %+v", found)
 	}
