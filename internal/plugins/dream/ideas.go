@@ -885,7 +885,7 @@ func (b builder) existing() (card, error) {
 const changeShare = 1. / 3
 
 // continueShare is the share of Existing Work clips that extend a kept or liked clip.
-const continueShare = .5
+const continueShare = .2
 
 // change applies a Library change template to a kept or liked image: an edit on a model whose card
 // edits pictures, with the image as its reference, or else, where the template allows, a

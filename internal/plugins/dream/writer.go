@@ -534,7 +534,10 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		}
 		*frame = &item
 	}
-	reply, ok, err := s.writerReply(ctx, models, brief.Messages())
+	reply, ok, err := s.seeingReply(ctx, models, brief)
+	if err == nil && !ok {
+		reply, ok, err = s.writerReply(ctx, models, brief.Messages())
+	}
 	if err != nil || !ok {
 		if err != nil {
 			slog.Warn("Dream's motion writer failed; the clip keeps its prompt", "error", err)
@@ -580,6 +583,34 @@ func (s *service) recentClips(ctx context.Context, account int64) (plans []motio
 		return rows.Err()
 	})
 	return plans, prompts, err
+}
+
+// seeingReply has a model that reads images write the clip while looking at the image it opens on:
+// the cloud vision model, else a resident Radiance one; ok is false without either, or for a clip
+// that opens on another clip.
+func (s *service) seeingReply(ctx context.Context, models []radiance.Model, brief motion.Brief) (string, bool, error) {
+	if brief.Opening == nil || brief.Opening.Kind != "image" || s.Media == nil {
+		return "", false, nil
+	}
+	image, err := s.Media.ThumbnailURL(*brief.Opening, 1<<20)
+	if err != nil {
+		slog.Warn("Dream's motion writer could not read the opening image; it writes from its caption", "media", brief.Opening.ID, "error", err)
+		return "", false, nil
+	}
+	messages := brief.Messages()
+	last := &messages[len(messages)-1]
+	last.Content += "\n\nThe opening image is attached: start the motion from what it actually shows."
+	last.Images = []string{image}
+	if reply, ok, err := s.Assistant.AskVision(ctx, messages); err != nil || ok {
+		return reply, ok, err
+	}
+	for _, m := range models {
+		if m.Capabilities.Chat && m.Capabilities.ImageInput && m.State == "resident" {
+			reply, err := s.Radiance.Chat(radiance.WithBackground(ctx), m.ID, messages, nil, nil)
+			return radiance.WithoutThinking(reply.Content), err == nil, err
+		}
+	}
+	return "", false, nil
 }
 
 // writerReply answers with the cloud assistant model, else a resident Radiance chat model; ok is
