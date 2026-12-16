@@ -37,3 +37,38 @@ test("New Trail starts an empty one @shared", async ({ page }) => {
   await expect(page.getByText("Start a Trail")).toBeVisible();
   await expect(page.getByRole("region", { name: first, exact: true })).toBeHidden();
 });
+
+test("A short change makes a second step headed by the rewritten prompt", async ({ page }) => {
+  await freshTrail(page);
+  const first = unique("A blue apple");
+  await send(page, first);
+  await expect(
+    page.getByRole("region", { name: first, exact: true }).locator("[data-id]").first(),
+  ).toBeVisible();
+  // The fake writer replies with the prompt this change asks for.
+  const rewritten = `${first} with wings`;
+  const change = `fixture:reply {"prompt":"${rewritten}"}`;
+  await send(page, change);
+  const second = page.getByRole("region", { name: rewritten, exact: true });
+  await expect(second).toBeVisible();
+  await expect(second.getByText(change, { exact: true })).toBeVisible();
+  await expect(second.locator("[data-id]").first()).toBeVisible();
+  // The first step stays below the second.
+  const regions = page.getByRole("region");
+  await expect(regions.nth(0)).toHaveAccessibleName(rewritten);
+  await expect(regions.nth(1)).toHaveAccessibleName(first);
+});
+
+test("A failed step says why above the composer @shared", async ({ page }) => {
+  await freshTrail(page);
+  await send(page, "fixture:fail");
+  const notice = page.getByRole("alert").filter({ hasText: "Couldn't Generate" });
+  await expect(notice).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "fixture:fail", exact: true })
+      .getByText("Failed", { exact: true }),
+  ).toBeVisible();
+  await notice.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await expect(notice).toBeHidden();
+});

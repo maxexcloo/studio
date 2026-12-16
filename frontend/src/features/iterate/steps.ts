@@ -10,6 +10,8 @@ export type Step = {
   key: string;
   prompt: string;
   change?: string;
+  /** While the writer turns the change into its prompt. */
+  writing?: boolean;
   items: StoreMedia[];
   job?: StoreJob;
   /** Results still to come, and their shape. */
@@ -51,7 +53,8 @@ export function useSteps() {
       return {
         key: `sent:${p.key}`,
         prompt: listed?.prompt ?? p.prompt,
-        change: listed?.change,
+        change: listed?.change ?? p.change,
+        writing: p.writing,
         items,
         job,
         waiting: making ? Math.max(0, p.count - items.length) : 0,
