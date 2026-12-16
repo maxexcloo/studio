@@ -65,7 +65,7 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 }
 
 // jobInput reads a job submission: a kind, a provider (Radiance when blank), a model, a request by
-// Studio's names and an optional parent.
+// Studio's names, an optional parent and an optional Iterate trail.
 func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
 	decoder := json.NewDecoder(r.Body)
@@ -77,6 +77,8 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 		ParentID *int64         `json:"parentId"`
 		// Action is what the job does to its parent, such as edit or animate.
 		Action string `json:"action,omitempty"`
+		// Trail is the Iterate trail the job adds a step to, kept as its origin reference.
+		Trail string `json:"trail,omitempty"`
 	}
 	decoder.DisallowUnknownFields()
 	err := decoder.Decode(&input)
@@ -85,7 +87,7 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 	}
 	if !errors.Is(err, io.EOF) || strings.TrimSpace(input.Model) == "" ||
 		!slices.Contains([]string{"audio", "image", "video", "upscale"}, input.Kind) || !slices.Contains([]store.Provider{"", store.ProviderRadiance, store.ProviderCloud}, input.Provider) ||
-		!slices.Contains(store.Actions, input.Action) || input.Action != "" && input.ParentID == nil {
+		!slices.Contains(store.Actions, input.Action) || input.Action != "" && input.ParentID == nil || len(input.Trail) > 64 {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			plugin.Problem(w, http.StatusRequestEntityTooLarge, "Job request exceeds 32 MiB")
 			return store.Job{}, false
@@ -94,7 +96,7 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 		return store.Job{}, false
 	}
 	job := input.Request.Job(input.Kind, input.Provider)
-	job.Model, job.ParentID, job.Action = input.Model, input.ParentID, input.Action
+	job.Model, job.ParentID, job.Action, job.OriginRef = input.Model, input.ParentID, input.Action, input.Trail
 	return job, true
 }
 
