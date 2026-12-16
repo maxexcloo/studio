@@ -18,7 +18,7 @@ export function PersonSettings(props: { account: StoreAdminAccount; onClose: () 
   );
   return (
     <Modal open onOpenChange={props.onClose} title={`${props.account.name}'s Settings`} size="md">
-      <div class="space-y-4 px-6 pb-5">
+      <div class="space-y-4">
         <Show when={work.data}>
           {(value) => (
             <DefaultsGroup

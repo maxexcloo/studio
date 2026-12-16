@@ -62,7 +62,7 @@ export function AccountForm(props: {
     else props.onDone();
   };
   return (
-    <div class="space-y-4 px-6 pb-5">
+    <div class="space-y-4">
       <Show
         when={password()}
         fallback={

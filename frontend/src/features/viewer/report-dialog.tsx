@@ -60,7 +60,7 @@ export default function Report(props: { item: StoreMedia; onClose: () => void })
     }, noop);
   return (
     <Modal open onOpenChange={(o) => !o && props.onClose()} title="Report" size="lg">
-      <div class="space-y-4 px-6 pb-5">
+      <div class="space-y-4">
         <p class="text-sm text-muted">
           What's wrong with {props.item.title}? Studio learns from reports and can fix it on another
           run.

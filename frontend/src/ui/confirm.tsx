@@ -21,7 +21,7 @@ export function Confirm(props: {
       size="sm"
       required
     >
-      <div class="space-y-4 px-6 pb-5 text-sm text-muted">
+      <div class="space-y-4 text-sm text-muted">
         {props.children}
         <DialogFooter>
           <Button variant="tertiary" onClick={() => props.onOpenChange(false)}>

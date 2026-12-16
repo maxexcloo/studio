@@ -76,7 +76,7 @@ export function ModelFilters(props: {
 /** A model's card as Radiance serves it. */
 export const RadianceCard = (props: { card: Card; title: string; onClose: () => void }) => (
   <Modal open onOpenChange={() => props.onClose()} title={props.title} size="lg">
-    <div class="space-y-3 px-6 pb-5 text-sm">
+    <div class="space-y-3 text-sm">
       <p class="text-muted">Radiance owns this card; Studio shows it as it is.</p>
       <pre class="max-h-72 overflow-auto rounded-md bg-default p-3 text-xs">
         {JSON.stringify(props.card, null, 2)}

@@ -28,7 +28,7 @@ function Form(props: { url: string }) {
   return (
     <Modal required open onOpenChange={() => {}} title="Connect to Radiance" size="lg">
       <form
-        class="space-y-4 px-6 pb-5"
+        class="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
           save.mutate(value().trim());

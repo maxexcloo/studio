@@ -48,7 +48,6 @@ export function SaveSearch(props: { path: () => string }) {
         }
       >
         <form
-          class="px-6 pb-5"
           onSubmit={(e) => {
             e.preventDefault();
             void submit();

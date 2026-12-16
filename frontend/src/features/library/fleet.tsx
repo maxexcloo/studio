@@ -59,7 +59,7 @@ export function FleetDialog(props: { edit: FleetEdit; onClose: () => void }) {
       title={entry ? "Edit Radiance" : "Add to Radiance"}
       size="lg"
     >
-      <form class="space-y-4 px-6 pb-5" onSubmit={submit}>
+      <form class="space-y-4" onSubmit={submit}>
         <TextField label="Model ID" value={name()} onChange={setName} readOnly={!!entry} />
         <p class="-mt-3 text-xs text-muted">The name requests use for this model.</p>
         {!entry && <Stepper label="Cards" value={tp()} min={1} max={64} onChange={setTp} />}

@@ -177,7 +177,7 @@ function Tools() {
       </Chip>
       <Modal open={custom()} onOpenChange={setCustom} title="Custom" size="md">
         <form
-          class="space-y-3 px-6 pb-5"
+          class="space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
             setCustom(false);

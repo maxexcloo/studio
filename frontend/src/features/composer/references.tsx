@@ -270,7 +270,7 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
         title="Preview"
         size="xl"
       >
-        <div class="px-6 pb-6">
+        <div>
           <Show when={preview()}>
             {(id) => (
               <Show

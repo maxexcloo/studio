@@ -104,7 +104,7 @@ function ChangePassword(props: { onDone: () => void }) {
       .finally(() => setBusy(false));
   };
   return (
-    <form onSubmit={submit} class="space-y-4 px-6 pb-5">
+    <form onSubmit={submit} class="space-y-4">
       <TextField
         label="Current Password"
         type="password"
