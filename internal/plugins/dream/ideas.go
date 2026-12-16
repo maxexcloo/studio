@@ -1056,19 +1056,14 @@ func (b builder) remaster() (card, error) {
 		refs          []int64
 		projectID     *int64
 	}
-	var clips []clip
-	for rows.Next() {
+	clips, err := store.Collect(rows, func(rows *sql.Rows) (clip, error) {
 		var c clip
 		var refs []byte
-		if err := rows.Scan(&c.id, &c.prompt, &c.model, &c.width, &c.height, &refs, &c.projectID); err != nil {
-			rows.Close()
-			return card{}, err
-		}
+		err := rows.Scan(&c.id, &c.prompt, &c.model, &c.width, &c.height, &refs, &c.projectID)
 		_ = json.Unmarshal(refs, &c.refs)
-		clips = append(clips, c)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+		return c, err
+	})
+	if err != nil {
 		return card{}, err
 	}
 	for _, clip := range clips {
@@ -1133,19 +1128,14 @@ func (b builder) extend(target int) (card, error) {
 	if err != nil {
 		return card{}, err
 	}
-	var clips []base
-	for rows.Next() {
+	clips, err := store.Collect(rows, func(rows *sql.Rows) (base, error) {
 		var clip base
 		var settings []byte
-		if err := rows.Scan(&clip.id, &clip.prompt, &clip.model, &settings, &clip.projectID); err != nil {
-			rows.Close()
-			return card{}, err
-		}
+		err := rows.Scan(&clip.id, &clip.prompt, &clip.model, &settings, &clip.projectID)
 		clip.params = requestOf(settings, "video")
-		clips = append(clips, clip)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+		return clip, err
+	})
+	if err != nil {
 		return card{}, err
 	}
 	for _, clip := range clips {

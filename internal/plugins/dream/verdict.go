@@ -417,19 +417,9 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 		if err != nil {
 			return err
 		}
-		for hidden.Next() {
-			var mediaID int64
-			if err := hidden.Scan(&mediaID); err != nil {
-				hidden.Close()
-				return err
-			}
-			galleryRemoved = append(galleryRemoved, mediaID)
-		}
-		if err := hidden.Err(); err != nil {
-			hidden.Close()
+		if galleryRemoved, err = store.Collect(hidden, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) }); err != nil {
 			return err
 		}
-		hidden.Close()
 		for _, query := range []string{
 			"UPDATE dream_cards SET status='withdrawn' WHERE parent_card=? AND status!='withdrawn'",
 			"DELETE FROM dream_steers WHERE card_id=?",

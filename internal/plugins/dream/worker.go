@@ -273,19 +273,13 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		if err != nil {
 			return err
 		}
-		for rows.Next() {
-			var c card
+		if v.pending, err = store.Collect(rows, func(rows *sql.Rows) (c card, err error) {
 			var inputs []byte
-			if err := rows.Scan(&c.ID, &c.Format, &c.Members, &c.Source, &c.Kind, &c.Prompt, &c.Reason,
-				&c.SourceID, &c.ParentCard, &c.ProjectID, &c.Provider, &inputs); err != nil {
-				rows.Close()
-				return err
-			}
+			err = rows.Scan(&c.ID, &c.Format, &c.Members, &c.Source, &c.Kind, &c.Prompt, &c.Reason,
+				&c.SourceID, &c.ParentCard, &c.ProjectID, &c.Provider, &inputs)
 			c.Inputs = inputs
-			v.pending = append(v.pending, c)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
+			return c, err
+		}); err != nil {
 			return err
 		}
 		for _, kind := range []string{"image", "video"} {
