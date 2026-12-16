@@ -1,0 +1,6 @@
+/* Studio's own component classes, in place of HeroUI's, keeping only what Studio uses. */
+@layer components {
+  .label {
+    @apply text-sm font-medium text-foreground;
+  }
+}
