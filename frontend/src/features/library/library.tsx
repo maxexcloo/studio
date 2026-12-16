@@ -166,7 +166,7 @@ export default function Library() {
             class="flex min-h-11 items-center gap-1.5 rounded-md text-base font-medium"
           >
             {current().title}
-            <Icon of={ChevronDown} class="text-muted" />
+            <Icon of={ChevronDown} class="shrink-0 opacity-60" />
           </button>
         )}
       />

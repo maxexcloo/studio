@@ -47,7 +47,7 @@ export function Chip(props: ChipProps) {
           {props.icon}
           <Show when={named()}>
             <span class="max-w-72 truncate">{props.text}</span>
-            <Icon of={ChevronDown} class="size-3.5! opacity-60" />
+            <Icon of={ChevronDown} class="shrink-0 opacity-60" />
           </Show>
         </button>
       )}
