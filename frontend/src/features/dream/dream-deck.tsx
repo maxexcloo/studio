@@ -132,6 +132,7 @@ export function DreamDeck() {
         void marks.mutate({ id: m.id, marks: { viewed: true } });
       }}
       active={page() === "dream"}
+      holds="dream"
       canUndo={!!lastJudged(prefs.kind)}
       onUndo={undoLast}
       headUndo
