@@ -124,6 +124,7 @@
   --page-inset: 1rem;
   /* The floor under anything that sits at the bottom edge, above the home indicator. */
   --safe-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  --safe-top: max(0.75rem, env(safe-area-inset-top));
   --kb: 0px;
   --vvtop: 0px;
   --tooltip-delay: 600ms;

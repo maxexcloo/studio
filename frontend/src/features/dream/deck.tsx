@@ -5,6 +5,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { useBack } from "../../lib/back";
 import { drag, flung } from "../../lib/drag";
 import { burst, doubleTapper } from "../../lib/taps";
+import { NoticeSlot } from "../../ui/notice-slot";
 import { openReport } from "../viewer/report";
 import { CardFace, Still } from "./card";
 import { Corners, type Sides } from "./corners";
@@ -219,6 +220,8 @@ export function Deck(props: {
           face={face}
         />
         <Show when={bare() && card()}>
+          {/* Full Screen covers the top bar, so a notification shows over the card's top edge. */}
+          <NoticeSlot class="pointer-events-auto absolute inset-x-3 top-(--safe-top) z-(--layer-raised) nest-bar rounded-full bg-chrome px-3 text-white" />
           <AloneVerdicts
             review={props.review}
             undo={{ can: props.canUndo, run: props.onUndo }}
