@@ -10,9 +10,10 @@ import { prefs, savePrefs } from "./state";
 /**
  * The shown take's video, with the shared video controls and a progress bar along its foot to seek
  * by. Switching takes keeps the playhead, so takes play in step; sound follows the remembered mute;
- * the clip also pauses when another page or a viewer shows.
+ * the clip also pauses when another page or a viewer shows. Cards behind the top one keep theirs
+ * loaded and paused, so the next one plays the moment it comes up.
  */
-export function Clip(props: { media: StoreMedia }) {
+export function Clip(props: { media: StoreMedia; active: boolean }) {
   const location = useLocation();
   let video!: HTMLVideoElement;
   const [time, setTime] = createSignal(0, { ownedWrite: true });
@@ -29,15 +30,16 @@ export function Clip(props: { media: StoreMedia }) {
       const at = video.currentTime;
       video.src = src;
       video.currentTime = at;
-      void play();
+      if (props.active) void play();
     },
   );
   onCleanup(() => video.pause());
   // The pager keeps Dream mounted while another page shows, and beneath a viewer opened from it.
   createEffect(
-    () => page() === "dream" && !/^\/(images|videos)\//.test(location.pathname),
-    (shown) => {
-      if (!shown) video.pause();
+    () => props.active && page() === "dream" && !/^\/(images|videos)\//.test(location.pathname),
+    (on) => {
+      if (on) void play();
+      else video.pause();
     },
   );
   const seek = (e: PointerEvent) => {
@@ -51,6 +53,7 @@ export function Clip(props: { media: StoreMedia }) {
       <video
         ref={video}
         poster={posterUrl(props.media)}
+        preload="auto"
         muted={prefs.muted}
         loop
         playsinline

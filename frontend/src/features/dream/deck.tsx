@@ -10,7 +10,7 @@ import { DeckBar } from "./deck-bar";
 import { DeckKeys } from "./deck-keys";
 import { Stack, type Role, type StackControl } from "./deck-stack";
 import type { DeckMenus } from "./menus";
-import type { Fling } from "./swipe";
+import type { Fling } from "./release";
 import type { Reason, Verdict } from "./verdict";
 
 const VERDICTS: Record<Fling, Verdict> = { right: "accept", left: "dislike", up: "like" };
@@ -123,10 +123,11 @@ export function Deck(props: {
     return (
       <CardFace
         front={top()}
+        loaded={role() !== "behind"}
         prompt={c().prompt}
         caption={c().caption}
         media={c().media}
-        bare={top() ? bare() : role() === "behind"}
+        bare={top() ? bare() : role() !== "leaving"}
         onImageTap={tapImage}
         onWhy={() => setDetails(true)}
       >

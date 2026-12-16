@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+
+import { FAR, release } from "./release";
+
+const still = { vx: 0, vy: 0 };
+
+describe("release", () => {
+  it("commits a drag past the threshold the way it leans", () => {
+    expect(release({ x: FAR + 1, y: 20, ...still })).toBe("right");
+    expect(release({ x: -FAR - 1, y: -20, ...still })).toBe("left");
+    expect(release({ x: 20, y: -FAR - 1, ...still })).toBe("up");
+  });
+
+  it("springs back short of the threshold", () => {
+    expect(release({ x: FAR - 1, y: 0, ...still })).toBeUndefined();
+    expect(release({ x: 0, y: -FAR + 1, ...still })).toBeUndefined();
+  });
+
+  it("commits a short flick its way, but not one flicked back", () => {
+    expect(release({ x: 40, y: 0, vx: 0.8, vy: 0 })).toBe("right");
+    expect(release({ x: 40, y: 0, vx: -0.8, vy: 0 })).toBeUndefined();
+    expect(release({ x: 0, y: -40, vx: 0, vy: -0.8 })).toBe("up");
+  });
+
+  it("opens the details for a pull down, never a verdict", () => {
+    expect(release({ x: 0, y: FAR / 2 + 1, ...still })).toBe("details");
+    expect(release({ x: 0, y: FAR * 3, ...still })).toBe("details");
+    expect(release({ x: 0, y: FAR / 2 - 1, ...still })).toBeUndefined();
+  });
+});

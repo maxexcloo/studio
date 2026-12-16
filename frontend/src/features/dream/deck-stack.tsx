@@ -2,13 +2,17 @@ import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 
 import type { DeckCard } from "./deck";
-import { swipe, type Fling } from "./swipe";
+import type { Fling } from "./release";
+import { swipe } from "./swipe";
 
 /** How many cards stay rendered: the top one and two behind it, their media decoded ahead. */
 export const DEPTH = 3;
 
-/** A card's place: flying off, on top, or waiting behind. */
-export type Role = "leaving" | "top" | "behind";
+/**
+ * A card's place: flying off, on top, next (right behind it, once nothing is flying off), or
+ * waiting behind.
+ */
+export type Role = "leaving" | "top" | "next" | "behind";
 
 export type StackControl = {
   /** Sends the top card off its way; the next takes its place at once. */
@@ -20,6 +24,7 @@ export type StackControl = {
 const PLACE: Record<Role | "hidden", string> = {
   leaving: "z-30 pointer-events-none",
   top: "z-20",
+  next: "z-10 translate-y-2.5 scale-95",
   behind: "z-10 translate-y-2.5 scale-95",
   hidden: "z-0 translate-y-2.5 scale-95 opacity-0",
 };
@@ -46,7 +51,11 @@ export function Stack(props: {
   const near = createMemo(() => props.cards.slice(0, DEPTH));
   const shown = createMemo(() => [...leaving(), ...near().filter((c) => !gone(c.id))]);
   const depth = (id: number) => near().findIndex((c) => c.id === id);
-  const role = (id: number): Role => (gone(id) ? "leaving" : depth(id) === 0 ? "top" : "behind");
+  const role = (id: number): Role => {
+    if (gone(id)) return "leaving";
+    const at = depth(id);
+    return at === 0 ? "top" : at === 1 && !leaving().length ? "next" : "behind";
+  };
   const parts = () => {
     const [top, next] = props.cards;
     const card = top && els.get(top.id);
@@ -101,7 +110,7 @@ export function Stack(props: {
               ]}
             >
               {untrack(() => props.face(card, r))}
-              <Show when={r() !== "behind"}>
+              <Show when={r() === "top" || r() === "leaving"}>
                 <Stamp to="right" class="top-16 left-6 origin-bottom-left -rotate-[9deg]">
                   {props.stamps.right}
                 </Stamp>

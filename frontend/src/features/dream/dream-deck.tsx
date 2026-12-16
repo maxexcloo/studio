@@ -7,6 +7,7 @@ import { useProjects } from "../../queries/dream-projects";
 import { useQueueJobs } from "../../queries/jobs";
 import { useMarks } from "../../queries/media";
 import { useModels } from "../../queries/models";
+import { LoadingState } from "../../ui/empty";
 import { page } from "../shell/pages";
 import { captionOf } from "./card";
 import { deal } from "./deal";
@@ -114,54 +115,57 @@ export function DreamDeck() {
       },
     );
   };
+  // Gated on a flag rather than on the cards, so a refetch never remounts the deck under the finger.
   return (
-    <Show when={cards.data}>
-      <Deck
-        cards={deck()}
-        empty={<DeckEmpty />}
-        hold={making(entries()[0]?.card)}
-        menus={(card, media) => {
-          const e = entryOf(card);
-          return e && menus(e.card, media);
-        }}
-        onShown={(m) => {
-          if (m.viewedAt || sent.has(m.id)) return;
-          sent.add(m.id);
-          void marks.mutate({ id: m.id, marks: { viewed: true } });
-        }}
-        active={page() === "dream"}
-        canUndo={!!lastJudged(prefs.kind)}
-        onUndo={undoLast}
-        revive={revive}
-        onJudge={(card, action, { liked, reason }) => {
-          const e = entryOf(card);
-          if (!e) return;
-          if (!e.several || !e.media) {
-            pushJudged({ card: e.card, liked });
-            return send(e.card, feedback(action, liked, reason));
-          }
-          const choice = member(action, liked, reason);
-          const members = { ...membersOf(e.card.id), [e.media.id]: choice };
-          setMember(e.card.id, e.media.id, choice);
-          pushJudged({ card: e.card, liked, media: e.media.id });
-          if (mediaOf(e.card).every((m) => members[m.id]))
-            send(e.card, { action: "members", members });
-        }}
-        details={(p) => (
-          <Show when={entryOf(p.card)}>
-            {(e) => (
-              <Details
-                open={p.open}
-                onOpenChange={p.onOpenChange}
-                card={e().card}
-                media={p.media}
-                project={projectOf(e().card.projectId)}
-                onReport={p.onReport}
-              />
-            )}
-          </Show>
-        )}
-      />
-    </Show>
+    <Deck
+      cards={deck()}
+      empty={
+        <Show when={cards.isSuccess} fallback={<LoadingState label="Loading Dream" />}>
+          <DeckEmpty />
+        </Show>
+      }
+      hold={making(entries()[0]?.card)}
+      menus={(card, media) => {
+        const e = entryOf(card);
+        return e && menus(e.card, media);
+      }}
+      onShown={(m) => {
+        if (m.viewedAt || sent.has(m.id)) return;
+        sent.add(m.id);
+        void marks.mutate({ id: m.id, marks: { viewed: true } });
+      }}
+      active={page() === "dream"}
+      canUndo={!!lastJudged(prefs.kind)}
+      onUndo={undoLast}
+      revive={revive}
+      onJudge={(card, action, { liked, reason }) => {
+        const e = entryOf(card);
+        if (!e) return;
+        if (!e.several || !e.media) {
+          pushJudged({ card: e.card, liked });
+          return send(e.card, feedback(action, liked, reason));
+        }
+        const choice = member(action, liked, reason);
+        const members = { ...membersOf(e.card.id), [e.media.id]: choice };
+        setMember(e.card.id, e.media.id, choice);
+        pushJudged({ card: e.card, liked, media: e.media.id });
+        if (mediaOf(e.card).every((m) => members[m.id]))
+          send(e.card, { action: "members", members });
+      }}
+      details={(p) => (
+        <Show when={entryOf(p.card)}>
+          {(e) => (
+            <Details
+              open={p.open}
+              onOpenChange={p.onOpenChange}
+              card={e().card}
+              media={p.media}
+              project={projectOf(e().card.projectId)}
+              onReport={p.onReport}
+            />
+          )}
+        </Show>
+      )}
+    />
   );
 }
