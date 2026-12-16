@@ -29,9 +29,10 @@ const KEYS: Record<Facet, "models" | "loras" | "aspects" | "sizes" | "origins" |
   origin: "origins",
   tag: "tags",
 };
-// A facet with more values than this is long: searchable, most used first, its top ones shown until Show All.
+// A facet with more values than this is long: searchable, most used first, its first screenful shown
+// (the chosen, then the most used) until Show All or a search mounts the rest.
 const LONG = 12;
-const TOP = 20;
+const TOP = 8;
 
 /** Toggle chips with counts. */
 function Values(props: {
@@ -62,8 +63,9 @@ function Values(props: {
   );
 }
 
+const collate = new Intl.Collator(undefined, { numeric: true }).compare;
 const az = (l: Map<string, string>, a: StoreFacetValue, b: StoreFacetValue) =>
-  l.get(a.value)!.localeCompare(l.get(b.value)!, undefined, { numeric: true });
+  collate(l.get(a.value)!, l.get(b.value)!);
 
 /**
  * A facet's values. Short ones run A–Z, Models grouped by family. Long ones run most used first,
@@ -89,9 +91,19 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
     const needle = q().trim().toLowerCase(),
       l = labels();
     if (needle) return props.values.filter((v) => l.get(v.value)!.toLowerCase().includes(needle));
-    const used = props.values.toSorted((a, b) => b.count - a.count || az(l, a, b));
-    if (all() || used.length <= TOP) return used;
-    return used.filter((v, i) => i < TOP || c()[props.facet].includes(v.value));
+    const used = (a: StoreFacetValue, b: StoreFacetValue) => b.count - a.count || az(l, a, b);
+    if (all() || props.values.length <= TOP) return props.values.toSorted(used);
+    // The chosen, then the most used, picked in one pass rather than sorting every value.
+    const chosen = c()[props.facet];
+    const top: StoreFacetValue[] = [];
+    for (const v of props.values) {
+      if (chosen.includes(v.value)) continue;
+      if (top.length === TOP && used(v, top[TOP - 1]!) >= 0) continue;
+      const at = top.findIndex((t) => used(v, t) < 0);
+      top.splice(at < 0 ? top.length : at, 0, v);
+      top.length = Math.min(top.length, TOP);
+    }
+    return [...props.values.filter((v) => chosen.includes(v.value)).sort(used), ...top];
   });
   const groups = createMemo(() => {
     if (long()) return [{ family: "", values: shown() }];

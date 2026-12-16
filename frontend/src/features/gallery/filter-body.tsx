@@ -29,10 +29,14 @@ export function FilterBody(props: { kind: Kind }) {
   const me = useMe();
   const facets = useShownFacets(() => props.kind);
   const set = (patch: Partial<Choices>) => choose(props.kind, patch);
-  // The filters mount once the panel has painted, so opening Filters is one short frame.
-  const [painted, setPainted] = createSignal(false);
+  // The filters mount once the panel has painted, then one facet a frame, so no frame is long.
+  const [step, setStep] = createSignal(0);
   onSettled(() => {
-    const frame = requestAnimationFrame(() => requestAnimationFrame(() => setPainted(true)));
+    let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(next)));
+    const next = () => {
+      setStep((n) => n + 1);
+      if (step() <= Object.keys(TITLES).length) frame = requestAnimationFrame(next);
+    };
     return () => cancelAnimationFrame(frame);
   });
   // A–Z by title; each filter's choices keep their scale's order.
@@ -80,7 +84,7 @@ export function FilterBody(props: { kind: Kind }) {
     },
   ];
   return (
-    <Show when={painted()}>
+    <Show when={step()}>
       <FilterFacets facets={singles()} />
       <SwitchRow
         label="Originals Only"
@@ -88,7 +92,7 @@ export function FilterBody(props: { kind: Kind }) {
         checked={c().originals}
         onChange={(originals) => set({ originals })}
       />
-      <For each={facets.shown()}>
+      <For each={facets.shown().slice(0, step() - 1)}>
         {(f) => (
           <FilterSection title={TITLES[f]}>
             <FacetValues kind={props.kind} facet={f} values={facets.values(f)} />
