@@ -180,3 +180,24 @@ test("Switching the view while the list loads shows the new list @shared", async
   await expect(tile(page, uploaded)).toBeVisible();
   await expect(page.getByText("Couldn't load the gallery.")).toHaveCount(0);
 });
+
+test("Unchoosing a filter value in the open panel brings the other values back @shared", async ({
+  page,
+  request,
+}) => {
+  const kite = unique("A facet kite");
+  await upload(request, `${kite} tall.png`, [40, 160, 90]);
+  await upload(request, `${kite} square.png`, [160, 40, 90], [512, 512]);
+  await open(page, "/images");
+  await chooseView(page, "Uploads");
+  await searchFor(page, kite, 2);
+  const filters = await openFilters(page);
+  const aspects = filters.getByRole("group", { name: "Aspect Ratio", exact: true });
+  const square = aspects.getByRole("button", { name: /^square/i });
+  const portrait = aspects.getByRole("button", { name: /^portrait/i });
+  await square.click();
+  await expect(portrait).toBeHidden();
+  await square.click();
+  await expect(portrait).toBeVisible();
+  await closeFilters(filters);
+});

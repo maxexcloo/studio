@@ -62,9 +62,17 @@ export const useVersions = (id: () => number) =>
   }));
 export const useDerived = (id: () => number) =>
   useQuery(() => ({ ...queries.derived(id()), select: (items) => items ?? [] }));
-/** Counts for a changed filter replace the last ones when they land, so the sheet never blanks. */
+/**
+ * Counts for a changed filter replace the last ones when they land, so the sheet never blanks. Each
+ * read is a fresh copy: solid-query's data store skips objects it has held before, so going back to
+ * a cached filter (a value chosen, then unchosen) would keep the narrower filter's counts.
+ */
 export const useFacets = (filter: () => MediaFilter) =>
-  useQuery(() => ({ ...queries.facets(filter()), placeholderData: keepPreviousData }));
+  useQuery(() => ({
+    ...queries.facets(filter()),
+    placeholderData: keepPreviousData,
+    select: (data) => structuredClone(data),
+  }));
 /** The gallery's days in the browser's time zone, for the scrubber and day headings. */
 export const timelineQuery = (filter: MediaFilter) =>
   queries.timeline({ ...filter, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
