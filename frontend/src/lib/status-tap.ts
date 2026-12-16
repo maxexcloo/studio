@@ -14,15 +14,18 @@ export function scrollsOnStatusTap(scroller: () => HTMLElement | undefined) {
  * iOS sends a status-bar tap only to the document's own scroll, and Studio scrolls inside its
  * pages, so on iOS the document is 1 px taller than the screen and parked 1 px down: the tap
  * scrolls it to 0, which scrolls the top scroller instead, and it parks again. A finger on the
- * screen, typing or the viewer leave it alone.
+ * screen, the keyboard or the viewer leave it alone.
  */
 export function statusTapToTop() {
   if (!ios) return;
   document.documentElement.dataset.statusTap = "";
   let touches = 0,
     lifted = 0;
-  const typing = () =>
-    !!document.activeElement?.matches("input, textarea, select, [contenteditable='true']");
+  // The keyboard shrinks the visual viewport; a field merely focused, as Chat's box is, does not.
+  const typing = () => {
+    const vv = window.visualViewport!;
+    return innerHeight - vv.height - vv.offsetTop > 100;
+  };
   const park = () => {
     if (!touches && !typing() && scrollY !== 1) scrollTo(0, 1);
   };
@@ -45,6 +48,7 @@ export function statusTapToTop() {
     },
     { passive: true },
   );
-  addEventListener("focusout", () => requestAnimationFrame(park));
+  // Parks again once the keyboard closes.
+  window.visualViewport!.addEventListener("resize", park, { passive: true });
   park();
 }
