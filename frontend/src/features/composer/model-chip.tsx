@@ -67,17 +67,21 @@ export function ModelList(props: {
     usage = useCloudUsage(),
     fallbacks = useCloudFallbacks();
   const [q, setQ] = createSignal("");
-  const name = (p: Profile) =>
-    modelLabel({ ...p, name: p.name || modelName(models.data, p.id) }, props.list);
+  const name = (p: Profile, all: Profile[]) =>
+    modelLabel({ ...p, name: p.name || modelName(models.data, p.id) }, all);
   const groups = createMemo(() => {
+    const all = props.list;
     const out = new Map<string, Profile[]>();
-    for (const p of props.list)
+    for (const p of all)
       if (`${p.name} ${p.family}`.toLowerCase().includes(q().toLowerCase()))
         out.set(p.family, [...(out.get(p.family) ?? []), p]);
     const rank = (f: string) => (f === "Cloud" ? 2 : f === "Other" ? 1 : 0);
     return [...out]
       .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
-      .map(([f, items]) => [f, items.sort((a, b) => name(a).localeCompare(name(b)))] as const);
+      .map(
+        ([f, items]) =>
+          [f, items.sort((a, b) => name(a, all).localeCompare(name(b, all)))] as const,
+      );
   });
   const status = (p: Profile) => {
     if (p.cloud) {
@@ -112,7 +116,7 @@ export function ModelList(props: {
                 <Choice on={props.current === p.id} onClick={() => props.onPick(p)}>
                   <span class="flex items-center gap-2">
                     <Dot state={p.state} />
-                    <span class="truncate">{name(p)}</span>
+                    <span class="truncate">{name(p, props.list)}</span>
                   </span>
                   <For each={[abilities(p), status(p)].filter(Boolean)}>
                     {(line) => <span class="block truncate pl-4 text-xs text-muted">{line}</span>}
