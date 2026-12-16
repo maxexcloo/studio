@@ -33,7 +33,7 @@ type SheetProps = {
 };
 
 /**
- * HeroUI's drawer on a Kobalte dialog, moved by Motion: it closes at once and slides out after. A
+ * A bottom sheet on a Kobalte dialog, moved by Motion: it closes at once and slides out after. A
  * right-hand sheet on desktop is a modal.
  */
 export function Sheet(props: SheetProps) {
@@ -65,7 +65,7 @@ function Drawer(props: SheetProps) {
         <Leave nodes={() => [backdrop, frame]} play={motion.exit} />
         <Dialog.Overlay
           ref={[motion.backdrop, (el: HTMLElement) => (backdrop = el), tap]}
-          class="drawer__backdrop drawer__backdrop--opaque top-(--vvtop)! cursor-pointer"
+          class="fixed inset-x-0 top-(--vvtop) bottom-0 z-(--z-index-overlay) h-(--visual-viewport-height) w-full cursor-pointer bg-backdrop"
         />
         <Panel {...props} motion={motion} dismiss={dismiss} frame={(el) => (frame = el)} />
       </Dialog.Portal>
@@ -86,19 +86,17 @@ function Panel(
   return (
     <div
       ref={props.frame}
-      class="drawer__content drawer__content--bottom top-(--vvtop)! md:justify-center"
+      class="pointer-events-none fixed inset-x-0 top-(--vvtop) bottom-0 z-(--z-index-overlay) flex h-(--visual-viewport-height) w-full min-w-0 items-end md:justify-center"
     >
       <Dialog.Content
         ref={props.motion.panel}
-        data-placement="bottom"
         {...backdropped}
         // On phones the panel rather than its first field, so the keyboard stays closed, unless asked.
         onOpenAutoFocus={openFocus((panel) =>
           desktop() || props.keyboard ? panel.querySelector<HTMLElement>("textarea, input") : null,
         )}
         class={[
-          "drawer__dialog p-0!",
-          "max-h-[calc(var(--visual-viewport-height)-2.5rem)]! md:mb-6 md:max-w-xl md:rounded-3xl",
+          "boxed pointer-events-auto relative flex max-h-[calc(var(--visual-viewport-height)-2.5rem)] w-full flex-col rounded-t-[min(32px,var(--radius-2xl))] bg-overlay shadow-overlay outline-none will-change-transform md:mb-6 md:max-w-xl md:rounded-3xl",
           { "h-[calc(var(--visual-viewport-height)-2.5rem)]": props.tall },
         ]}
       >
@@ -106,12 +104,12 @@ function Panel(
           ref={props.motion.handle}
           class="shrink-0 touch-none px-4 pt-2 select-none md:px-5 md:pt-3"
         >
-          <div class="drawer__handle">
-            <div data-slot="drawer-handle-bar" />
+          <div class="flex items-center justify-center pb-2">
+            <div class="h-1 w-9 rounded-xs bg-separator" />
           </div>
-          <div class="drawer__header flex-row! items-center">
+          <div class="flex items-center gap-3">
             <NoticeSlot class="flex-1">
-              <Dialog.Title class="drawer__heading flex-1 text-lg font-semibold">
+              <Dialog.Title class="flex-1 align-middle text-lg font-semibold text-foreground">
                 {props.title}
               </Dialog.Title>
               {props.actions}
@@ -123,12 +121,12 @@ function Panel(
         </div>
         <div
           ref={props.motion.body}
-          class="drawer__body mx-0 mt-1 px-4 pb-4 text-foreground md:px-5"
+          class="mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-[3px] pb-4 text-sm leading-[1.43] text-foreground md:px-5"
         >
           {props.children}
         </div>
         <Show when={props.footer}>
-          <div class="drawer__footer mt-0! border-t border-separator px-4 pt-3 pb-(--safe-bottom) md:px-5">
+          <div class="flex flex-wrap items-center justify-end gap-2 border-t border-separator px-4 pt-3 pb-(--safe-bottom) md:px-5">
             {props.footer}
           </div>
         </Show>
