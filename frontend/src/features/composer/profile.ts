@@ -68,7 +68,7 @@ export const ratio = (aspect: string) => {
   return w! / h! || 1;
 };
 
-/** Resolution tiers by pixel count, the second being the usual one. */
+/** Resolution tiers by pixel count, the second being the usual one where a card names no size. */
 const TIERS = {
   image: [
     { name: "Draft", pixels: 0.5e6 },
@@ -82,15 +82,56 @@ const TIERS = {
     { name: "1080p", pixels: 2.07e6 },
   ],
 };
-export const tiers = (kind: "image" | "video") => TIERS[kind];
 
-/** Width and height for an aspect at about `pixels`, on the model's size multiple. */
-export function dimensions(aspect: string, pixels: number, multiple = 16) {
+type Sizing = Pick<QueueCapabilities, "defaultSize" | "maxPixels" | "minPixels" | "sizeMultiple">;
+
+/** The size a model makes when a request names none, from its card. */
+export function ownSize(caps?: Sizing) {
+  const [w = 0, h = 0] = (caps?.defaultSize ?? "").split("x").map(Number);
+  return w && h ? { w, h, pixels: w * h } : undefined;
+}
+
+/** The pixels a model makes unasked: its own size's, else the usual tier's. */
+export const usualPixels = (kind: "image" | "video", caps?: Sizing) =>
+  ownSize(caps)?.pixels ?? TIERS[kind][1]!.pixels;
+
+/**
+ * The tiers a model offers within its card's limits: an image model's from its own size up, as
+ * smaller ones render poorly, and a video model's below its own size, then its own named by its
+ * short side.
+ */
+export function tiers(kind: "image" | "video", caps?: Sizing) {
+  const own = ownSize(caps);
+  const fits = (pixels: number) =>
+    (!caps?.maxPixels || pixels <= caps.maxPixels * 1.02) &&
+    (!caps?.minPixels || pixels >= caps.minPixels);
+  const list = TIERS[kind].filter((t) => fits(t.pixels));
+  if (!own) return list;
+  if (kind === "image") return list.filter((t) => t.pixels >= own.pixels * 0.95);
+  return [
+    ...list.filter((t) => t.pixels < own.pixels * 0.95),
+    { name: `${Math.min(own.w, own.h)}p`, pixels: own.pixels },
+  ];
+}
+
+/**
+ * Width and height for an aspect at about `pixels`, each side on the model's multiple, rounded
+ * down where that would pass the card's most and up where it would fall short of its least.
+ */
+export function dimensions(aspect: string, pixels: number, caps?: Sizing) {
   const r = ratio(aspect),
-    round = (v: number) => Math.max(multiple, Math.round(v / multiple) * multiple);
-  const h = round(Math.sqrt(pixels / r)),
-    w = round(h * r);
-  return { w, h, label: `${w} × ${h}` };
+    multiple = caps?.sizeMultiple || 16,
+    max = caps?.maxPixels || Infinity,
+    min = caps?.minPixels ?? 0,
+    area = Math.max(Math.min(pixels, max), min);
+  const at = (round: (v: number) => number) => {
+    const side = (v: number) => Math.max(multiple, round(v / multiple) * multiple);
+    return { w: side(Math.sqrt(area * r)), h: side(Math.sqrt(area / r)) };
+  };
+  let d = at(Math.round);
+  if (d.w * d.h > max) d = at(Math.floor);
+  else if (d.w * d.h < min) d = at(Math.ceil);
+  return { ...d, label: `${d.w} × ${d.h}` };
 }
 
 /** Snaps a typed size onto the model's multiple, scaled down to its maximum keeping the shape. */
@@ -112,7 +153,10 @@ export function lengths(caps: QueueCapabilities) {
   const choices: number[] = [];
   for (let s = Math.ceil((l.minFrames - 1) / l.fps); s * l.fps + 1 <= l.maxFrames; s++)
     choices.push(s);
-  return { choices, fallback: Math.round((l.minFrames + (l.maxFrames - l.minFrames) / 3) / l.fps) };
+  return {
+    choices,
+    fallback: Math.round((l.minFrames + (l.maxFrames - l.minFrames) / 3) / l.fps),
+  };
 }
 
 export type VideoMode = "frames" | "references";

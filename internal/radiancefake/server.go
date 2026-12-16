@@ -128,10 +128,10 @@ const imageBase, coldBase = "SDXL", "Flux"
 
 var models = []card{
 	{ID: ImageModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_batch": 16,
-		"image_default_steps": 50, "image_recommended_steps": []int{10, 30}, "image_recommended_guidance": []float64{3, 8}, "max_lora_rank": 64},
+		"image_default_steps": 50, "image_default_size": "1024x1024", "image_recommended_steps": []int{10, 30}, "image_recommended_guidance": []float64{3, 8}, "max_lora_rank": 64},
 		Metadata: map[string]any{"family_name": "sdxl", "lora_base_models": []string{imageBase}}, RequestDefaults: map[string]any{"num_inference_steps": 20, "guidance_scale": 5.0}},
 	{ID: VideoModel, Object: "model", State: "resident", Capabilities: map[string]any{"video_generation": true, "video_image_cond": true, "video_max_ref_images": 0, "video_max_text": 512, "video_samplers": []string{"euler", "res_multistep"}, "video_audio_shift": 5,
-		"video_min_frames": 17, "video_max_frames": 161, "video_frame_step": 4, "video_fps_num": 16, "video_fps_den": 1}},
+		"video_default_size": "1344x768", "video_min_frames": 17, "video_max_frames": 161, "video_frame_step": 4, "video_fps_num": 16, "video_fps_den": 1}},
 	{ID: FramesVideoModel, Object: "model", State: "resident", Capabilities: map[string]any{"video_generation": true, "video_image_cond": false, "video_keyframes": true, "video_max_ref_images": 2, "video_max_ref_videos": 1, "video_max_ref_audios": 1, "video_max_text": 512,
 		"video_min_frames": 9, "video_max_frames": 241, "video_frame_step": 8, "video_fps_num": 24000, "video_fps_den": 1001},
 		Metadata: map[string]any{"brand": "LTX-2", "civitai": "https://civitai.com/models/101?modelVersionId=202", "family_name": "ltx2"}},

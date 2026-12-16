@@ -5,7 +5,16 @@ import { Button } from "../../ui/button";
 import { TextField } from "../../ui/text-field";
 import { Chip } from "./chip";
 import { composer, draft, updateDraft } from "./draft";
-import { ASPECTS, customSize, dimensions, resolutionLabel, resolutions, tiers } from "./profile";
+import {
+  ASPECTS,
+  customSize,
+  dimensions,
+  ownSize,
+  resolutionLabel,
+  resolutions,
+  tiers,
+  usualPixels,
+} from "./profile";
 import { useCurrent } from "./submit";
 
 /** A small outline of an aspect ratio. */
@@ -13,7 +22,10 @@ export function Shape(props: { aspect: string; size?: number }) {
   const box = () => {
     const [w, h] = props.aspect.split(":").map(Number),
       s = props.size ?? 16;
-    return { width: `${(s * w) / Math.max(w, h)}px`, height: `${(s * h) / Math.max(w, h)}px` };
+    return {
+      width: `${(s * w) / Math.max(w, h)}px`,
+      height: `${(s * h) / Math.max(w, h)}px`,
+    };
   };
   return (
     <span class="inline-block shrink-0 rounded-xs border-[1.5px] border-current" style={box()} />
@@ -49,23 +61,15 @@ export function SizeChip() {
   // Size & Aspect shows for pictures, never audio.
   const kind = () => (composer.kind === "video" ? "video" : "image");
   const caps = () => current()?.caps ?? { kind: kind() };
-  const size = (pixels: number) => dimensions(draft().aspect, pixels, caps().sizeMultiple);
-  // An unset size is the model's own; typing one side of a custom size starts from the usual tier.
-  const usual = () => size(tiers(kind())[1].pixels);
+  const size = (pixels: number) => dimensions(draft().aspect, pixels, caps());
+  // An unset size is the model's own, else the usual tier's; typing one side of a custom size starts from it.
+  const own = () => ownSize(caps());
+  const usual = () => own() ?? size(usualPixels(kind(), caps()));
   const shown = () => draft().size || `${usual().w}x${usual().h}`;
-  // The tiers the model's card allows.
-  const fits = () =>
-    tiers(kind()).filter((t) => {
-      const d = size(t.pixels);
-      return (
-        (!caps().maxPixels || d.w * d.h <= caps().maxPixels! * 1.02) &&
-        (!caps().minPixels || d.w * d.h >= caps().minPixels!)
-      );
-    });
-  // Each aspect at the chosen size's area, else the usual tier's.
+  // Each aspect at the chosen size's area, else the model's own.
   const area = () => {
     const [cw, ch] = draft().size.split("x").map(Number);
-    return Math.min(cw && ch ? cw * ch : tiers(kind())[1].pixels, caps().maxPixels ?? Infinity);
+    return cw && ch ? cw * ch : usualPixels(kind(), caps());
   };
   const chosen = () => draft().size.replace("x", " × ");
   const [w, setW] = createSignal(""),
@@ -94,19 +98,26 @@ export function SizeChip() {
   const resolution = () =>
     draft().resolution && choices().includes(draft().resolution!) ? draft().resolution : undefined;
   const pickAspect = (a: string) => {
-    const d = dimensions(a, area(), caps().sizeMultiple);
+    const d = dimensions(a, area(), caps());
     pick({ aspect: a, size: `${d.w}x${d.h}` });
   };
   return (
     <Chip
       label="Size & Aspect"
-      icon={<Shape aspect={draft().size ? draft().aspect : "1:1"} size={14} />}
+      icon={
+        <Shape
+          aspect={draft().size ? draft().aspect : own() ? `${own()!.w}:${own()!.h}` : "1:1"}
+          size={14}
+        />
+      }
       text={
         resolution()
           ? `${draft().size ? draft().aspect : "Default"} · ${resolutionLabel(resolution()!)}`
           : draft().size
             ? `${draft().aspect} · ${chosen()}`
-            : "Default Size"
+            : own()
+              ? `Default · ${own()!.w} × ${own()!.h}`
+              : "Default Size"
       }
       footer={(close) => (
         <Button
@@ -133,7 +144,7 @@ export function SizeChip() {
                   </span>
                   <Show when={!current()?.cloud}>
                     <span class="whitespace-nowrap">
-                      {dimensions(a, area(), caps().sizeMultiple).label.replace(" × ", "×")}
+                      {dimensions(a, area(), caps()).label.replace(" × ", "×")}
                     </span>
                   </Show>
                 </Tile>
@@ -164,7 +175,7 @@ export function SizeChip() {
               aria-label="Size"
               class="grid auto-cols-fr grid-flow-col gap-1.5"
             >
-              <For each={fits()}>
+              <For each={tiers(kind(), caps())}>
                 {(t) => {
                   const d = () => size(t.pixels);
                   return (
@@ -190,7 +201,7 @@ export function SizeChip() {
                 value={w()}
                 onChange={(v) => typed({ w: v })}
                 inputmode="numeric"
-                placeholder={draft().size ? shown().split("x")[0] : "Default"}
+                placeholder={draft().size || own() ? shown().split("x")[0] : "Default"}
                 class="text-sm pointer-coarse:text-base"
               />
               <TextField
@@ -200,7 +211,7 @@ export function SizeChip() {
                 value={h()}
                 onChange={(v) => typed({ h: v })}
                 inputmode="numeric"
-                placeholder={draft().size ? shown().split("x")[1] : "Default"}
+                placeholder={draft().size || own() ? shown().split("x")[1] : "Default"}
                 class="text-sm pointer-coarse:text-base"
               />
             </div>

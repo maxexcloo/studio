@@ -32,6 +32,9 @@ type Capabilities struct {
 	MinPixels    int `json:"minPixels,omitempty"`
 	MaxPixels    int `json:"maxPixels,omitempty"`
 	SizeMultiple int `json:"sizeMultiple,omitempty"`
+	// DefaultSize is the "WxH" an image or video model makes when a request names none, once the
+	// card says.
+	DefaultSize string `json:"defaultSize,omitempty"`
 	// Batch is how many images one request makes, once the card says; Studio splits a larger
 	// count across requests.
 	Batch int `json:"batch,omitempty"`
@@ -124,7 +127,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 	case m.Capabilities.Image:
 		c := m.Capabilities
 		out := Capabilities{Kind: "image", Edit: c.ImageEdit, Inpaint: inpaints(m),
-			MinPixels: c.ImageMinPixels, MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, Batch: c.ImageMaxBatch, LoRAs: takesLoRAs(m),
+			MinPixels: c.ImageMinPixels, MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, DefaultSize: c.ImageDefaultSize, Batch: c.ImageMaxBatch, LoRAs: takesLoRAs(m),
 			FixedSteps: c.ImageFixedSteps, DefaultSteps: cmp.Or(int(requestDefault(m, "num_inference_steps")), c.ImageDefaultSteps),
 			StepRange: c.ImageRecommendedSteps, GuidanceRange: c.ImageRecommendedGuidance, LoRARank: c.MaxLoRARank, Transparent: c.ImageTransparent}
 		out.Guidance = requestDefault(m, "guidance_scale")
@@ -150,7 +153,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 			FixedSteps: m.Capabilities.VideoFixedSteps, MaxSteps: m.Capabilities.VideoMaxSteps,
 			DefaultSteps: cmp.Or(int(requestDefault(m, "num_inference_steps")), m.Capabilities.VideoDefaultSteps),
 			StepRange:    m.Capabilities.VideoRecommendedSteps, LoRARank: m.Capabilities.MaxLoRARank,
-			Length: videoLength(m), StartFrame: inputs.keyframes || !inputs.noPicture, EndFrame: inputs.keyframes,
+			Length: videoLength(m), DefaultSize: m.Capabilities.VideoDefaultSize, StartFrame: inputs.keyframes || !inputs.noPicture, EndFrame: inputs.keyframes,
 			VideoReferences: inputs.images, VideoClips: inputs.videos, VideoSounds: inputs.audios}
 	// A card from before Radiance stated audio_kind isn't offered for audio.
 	case m.Capabilities.Audio && m.Capabilities.AudioKind != "":
