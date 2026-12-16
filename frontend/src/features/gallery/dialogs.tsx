@@ -8,6 +8,7 @@ import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextArea, TextField } from "../../ui/text-field";
+import { ReviewPrompt } from "./review-prompt";
 import { SavePerson } from "./save-person";
 
 type Ask = {
@@ -64,6 +65,7 @@ export function ItemDialogs() {
   return (
     <>
       <SavePerson />
+      <ReviewPrompt />
       <Show when={ask()}>{(o) => <AskDialog ask={o().ask} onClose={() => setOpen()} />}</Show>
       <Show when={rename()}>
         {(o) => <RenameDialog item={o().item} onClose={() => setOpen()} />}

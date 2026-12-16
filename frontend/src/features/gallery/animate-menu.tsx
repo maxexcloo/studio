@@ -1,5 +1,4 @@
 import { Clapperboard, FileCog, PenLine, ScanText, SlidersHorizontal, Timer } from "lucide";
-import { toast } from "solid-sonner";
 
 import type { ChatAnimateInputInput, StoreMedia } from "../../api/types.gen";
 import { useStyles } from "../../queries/composer";
@@ -11,33 +10,28 @@ import { lengths } from "../composer/profile";
 import { askText } from "./dialogs";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
 import { byLabel, choice, group, ready, templateGroups } from "./menu-parts";
+import { reviewPrompt } from "./review-prompt";
 import type { useSuggestions } from "./suggestions";
 
 const MAX_MODIFIERS = 3;
 
 /**
- * How the assistant animates an item: at once, or, with Review Motion Prompt on, after the person
- * reviews the motion prompt it writes. Without the assistant a motion runs as written.
+ * How the assistant animates an item: at once, or, with Review Prompt on, from the motion prompt it
+ * writes in the Review Prompt dialog. Without the assistant a motion runs as written.
  */
 export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
-  const { animateWith, motion, motionPrompt, writing } = jobs;
+  const { animatePrompt, animateWith, motion, motionPrompt, writing } = jobs;
   const preferences = usePreferences(),
     save = useSavePreferences();
   const reviewing = () => preferences.data?.reviewMotion ?? false;
-  const run = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) => {
-    if (!reviewing()) return void animateWith(m, extra);
-    void motionPrompt(m, extra).then((d) => {
-      if (d?.error) return void toast.error(d.error);
-      askText({
-        title: "Motion Prompt",
-        label: "Motion Prompt",
-        action: "Animate",
-        initial: d?.prompt ?? "",
-        long: true,
-        run: (prompt) => void animateWith(m, { prompt }),
-      });
-    });
-  };
+  const run = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) =>
+    reviewing()
+      ? reviewPrompt({
+          kind: "video",
+          write: () => motionPrompt(m, extra),
+          run: (prompt) => animatePrompt(m, prompt),
+        })
+      : void animateWith(m, extra);
   return {
     run,
     reviewing,
@@ -48,8 +42,8 @@ export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
 }
 
 /**
- * An item's Animate menu: Length, Model, Modifiers and Review Motion Prompt; the Library's themes
- * and the assistant's motion ideas in one list, then Refresh; Custom…; then Animate in Composer.
+ * An item's Animate menu: Length, Model, Modifiers and Review Prompt; the Library's themes and the
+ * assistant's motion ideas A–Z, then Refresh and Custom…; then Animate in Composer.
  * Without the assistant a theme animates with its own video direction.
  */
 export function useAnimateMenu(
@@ -78,6 +72,7 @@ export function useAnimateMenu(
           {
             label: "Modifiers",
             icon: <Icon of={SlidersHorizontal} />,
+            hint: ticked.length ? String(ticked.length) : undefined,
             items: byLabel(offered).map((t) => ({
               label: t.name,
               checked: ticked.includes(t.id),
@@ -129,7 +124,7 @@ export function useAnimateMenu(
         ? [
             ...modifiers(),
             {
-              label: "Review Motion Prompt",
+              label: "Review Prompt",
               icon: <Icon of={ScanText} />,
               checked: animating.reviewing(),
               keepOpen: true,
@@ -137,29 +132,28 @@ export function useAnimateMenu(
             },
           ]
         : []),
-      ...group(
-        byLabel([
+      ...group([
+        ...byLabel([
           ...templateGroups(themes(), (t) =>
             writing() ? animating.run(m, { theme: t.id }) : animating.motion(m, t.video!),
           ),
           ...ideas.options,
         ]),
-      ),
-      ...ideas.refresh,
-      {
-        divider: true,
-        label: "Custom…",
-        icon: <Icon of={PenLine} />,
-        onSelect: () =>
-          askText({
-            title: "Custom Motion",
-            label: "Motion",
-            action: "Animate",
-            placeholder: "What should happen, like “she turns and smiles”",
-            long: true,
-            run: (t) => animating.motion(m, t),
-          }),
-      },
+        ...ideas.refresh,
+        {
+          label: "Custom…",
+          icon: <Icon of={PenLine} />,
+          onSelect: () =>
+            askText({
+              title: "Custom Motion",
+              label: "Motion",
+              action: "Animate",
+              placeholder: "What should happen, like “she turns and smiles”",
+              long: true,
+              run: (t) => animating.motion(m, t),
+            }),
+        },
+      ]),
       {
         divider: true,
         label: "Animate in Composer",
