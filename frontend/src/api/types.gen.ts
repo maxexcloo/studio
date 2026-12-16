@@ -2000,7 +2000,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: HttpapiJobSelectionInput;
+    request: void;
     response: Array<StoreJob> | null;
     transport: "json";
   };

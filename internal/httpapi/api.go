@@ -122,7 +122,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/queue/failed", a.authenticated(a.clearFailed))
 	mux.HandleFunc("POST /api/queue/retry", a.authenticated(a.retryJobs))
 	mux.HandleFunc("POST /api/queue/retry-failed", a.authenticated(a.retryFailed))
-	mux.HandleFunc("POST /api/queue/cancel", a.authenticated(a.cancelJobs))
+	mux.HandleFunc("POST /api/queue/cancel", a.authenticated(a.stopAll))
 	mux.HandleFunc("POST /api/queue/groups/{group}/pause", a.authenticated(a.pauseGroup))
 	mux.HandleFunc("POST /api/queue/groups/{group}/resume", a.authenticated(a.resumeGroup))
 	mux.HandleFunc("POST /api/queue/groups/{group}/cancel", a.authenticated(a.cancelGroup))

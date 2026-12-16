@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -84,8 +85,8 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 	}
 	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
 	waiting := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"missing","request":{"prompt":"a wattle"}}`, nil, 202))
-	stopped := readJSON[[]store.Job](t, request(t, f, "POST", "/api/queue/cancel", fmt.Sprintf(`{"ids":[%d]}`, waiting.ID), nil, 200))
-	if len(stopped) != 1 || stopped[0].Status != "cancelled" {
+	stopped := readJSON[[]store.Job](t, request(t, f, "POST", "/api/queue/cancel", "", nil, 200))
+	if len(stopped) != 1 || stopped[0].ID != waiting.ID || stopped[0].Status != "cancelled" {
 		t.Fatalf("bulk cancel wrong: %+v", stopped)
 	}
 
@@ -167,4 +168,48 @@ func TestAdminActsOnAnyAccountsJobs(t *testing.T) {
 		t.Fatalf("clear left %+v", cleared)
 	}
 	request(t, f, "POST", "/api/admin/jobs", `{"action":"delete","ids":[1]}`, nil, 400).Body.Close()
+}
+
+// An administrator's Stop All stops every unfinished job: their own, Dream's, another account's,
+// waiting ones and one still sending to Radiance.
+func TestStopAllStopsEveryUnfinishedJob(t *testing.T) {
+	t.Parallel()
+	sending := make(chan struct{}, 1)
+	fake := radiancefake.New()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/images/generations" {
+			// Reading the body lets the server notice when Studio closes the request.
+			_, _ = io.Copy(io.Discard, r.Body)
+			select {
+			case sending <- struct{}{}:
+			default:
+				t.Error("a waiting job started while Stop All ran")
+			}
+			<-r.Context().Done()
+			return
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	other, err := f.db.SignIn(t.Context(), "other", "Other", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	running := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree"}}`, nil, 202))
+	<-sending
+	for _, job := range []struct {
+		account int64
+		origin  string
+	}{{1, "composer"}, {1, "dream"}, {other.ID, "composer"}, {other.ID, "dream"}} {
+		exec(t, f, `INSERT INTO jobs(account_id,kind,model,origin,request,status,created_at,updated_at)
+			VALUES (?,'image',?,?,'{"prompt":"a wattle"}','queued',0,0)`, job.account, radiancefake.ImageModel, job.origin)
+	}
+	stopped := readJSON[[]store.Job](t, request(t, f, "POST", "/api/queue/cancel", "", nil, 200))
+	if len(stopped) != 5 || stopped[4].ID != running.ID {
+		t.Fatalf("Stop All stopped %+v", stopped)
+	}
+	if open, err := f.db.Stoppable(t.Context(), 0); err != nil || len(open) != 0 {
+		t.Fatalf("left unfinished: %+v %v", open, err)
+	}
 }

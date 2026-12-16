@@ -144,7 +144,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	mu.Unlock()
 	running := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, model, source), nil, 202))
 	<-held
-	request(t, f, "POST", "/api/queue/cancel", fmt.Sprintf(`{"ids":[%d]}`, running.ID), nil, 200).Body.Close()
+	request(t, f, "DELETE", fmt.Sprint("/api/jobs/", running.ID), "", nil, 202).Body.Close()
 	eventOf(t, events, "job.cancelled")
 	<-done
 

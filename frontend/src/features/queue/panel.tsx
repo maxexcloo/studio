@@ -1,6 +1,8 @@
 import { Ellipsis } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
+import { count } from "../../lib/format";
+import { useAdminJobs } from "../../queries/admin";
 import {
   useClearFailed,
   useMove,
@@ -10,6 +12,7 @@ import {
   useRetryFailed,
   useStopAll,
 } from "../../queries/jobs";
+import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
@@ -113,16 +116,20 @@ function Jobs(props: { close: () => void }) {
 /** The whole queue's actions in one menu: Pause or Resume, Retry Failed, Clear Failed and Stop All. */
 export function Actions() {
   const state = useQueueState(),
-    jobs = useQueueJobs();
+    jobs = useQueueJobs(),
+    me = useMe(),
+    everyone = useAdminJobs(() => isAdmin(me));
   const pause = usePauseQueue(),
     retry = useRetryFailed(),
     clear = useClearFailed(),
     stop = useStopAll();
   const [confirming, setConfirming] = createSignal(false);
   const failed = () => (jobs.data ?? []).filter((j) => j.status === "failed");
-  const open = () => (jobs.data ?? []).filter((j) => j.status !== "failed");
-  // Stop All leaves Dream's work to Dream's own pause.
-  const stopping = () => open().filter((j) => j.origin !== "dream");
+  // Stop All stops what is waiting or running, Dream's included, and everyone's for an administrator.
+  const stoppable = (j: { status: string }) => j.status === "queued" || j.status === "running";
+  const yours = () => (jobs.data ?? []).filter(stoppable).length;
+  const others = () =>
+    isAdmin(me) ? Math.max(0, (everyone.data ?? []).filter(stoppable).length - yours()) : 0;
   return (
     <>
       <Menu
@@ -152,7 +159,7 @@ export function Actions() {
             label: "Stop All",
             danger: true,
             divider: true,
-            disabled: !stopping().length,
+            disabled: !yours() && !others(),
             onSelect: () => setConfirming(true),
           },
         ]}
@@ -163,16 +170,15 @@ export function Actions() {
         title="Stop All Generations"
         action="Stop All"
         danger
-        onConfirm={() => stop.mutate(stopping().map((j) => j.id))}
+        onConfirm={() => stop.mutate(undefined)}
       >
         <p>
           {[
-            `Studio stops your ${stopping().length} unfinished generation${stopping().length === 1 ? "" : "s"}.`,
+            others()
+              ? `Studio stops every waiting and running generation: ${yours()} of yours and ${count(others(), "generation")} from other accounts, Dream's included.`
+              : `Studio stops your ${count(yours(), "waiting or running generation", "waiting and running generations")}, Dream's included.`,
             "Results already saving are kept.",
-            open().length > stopping().length && "Dream's work waits for Dream's own pause.",
-          ]
-            .filter(Boolean)
-            .join(" ")}
+          ].join(" ")}
         </p>
       </Confirm>
     </>

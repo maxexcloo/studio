@@ -151,7 +151,7 @@ test.describe(() => {
     await expect(queue.getByText("0 of 2 Done · Dream · Harbour", { exact: true })).toBeVisible();
     await expect(queue.getByRole("button", { name: /^Job 3/ })).toBeVisible();
   });
-  test("Stop All asks first and leaves Dream's work alone @shared", async ({ page }) => {
+  test("Stop All asks first and stops Dream's work too @shared", async ({ page }) => {
     const job = (id: number, origin: string) => ({
       createdAt: id,
       groupId: id,
@@ -171,18 +171,18 @@ test.describe(() => {
     await page.route("**/api/jobs?*", (route) =>
       route.fulfill({ json: { items: [job(1, "dream"), job(2, "composer")] } }),
     );
-    let stopped: unknown;
+    let stopped = false;
     await page.route("**/api/queue/cancel", (route) => {
-      stopped = route.request().postDataJSON();
+      stopped = true;
       return route.fulfill({ json: [] });
     });
     const queue = await openQueue(page);
     await queue.getByRole("button", { name: "Queue Actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Stop All" }).click();
     const confirm = page.getByRole("dialog", { name: "Stop All Generations" });
-    await expect(confirm.getByText(/Dream's work waits for Dream's own pause/)).toBeVisible();
+    await expect(confirm.getByText(/Dream's included/)).toBeVisible();
     await confirm.getByRole("button", { name: "Stop All", exact: true }).click();
-    await expect.poll(() => stopped).toEqual({ ids: [2] });
+    await expect.poll(() => stopped).toBe(true);
   });
 
   test("An administrator's hold explains itself @shared", async ({ page }) => {
