@@ -18,7 +18,7 @@ export function modelLabel(p: MediaModel, all: MediaModel[]) {
   return `${p.name} · ${own.slice(start, end).join("-")}`;
 }
 
-/** "Edit · 4 References · LoRAs": what a model can do, for the picker. */
+/** "Edit · 4 References · LoRAs · Up to 4.2 MP · 8 Steps": what a model can do, for the picker. */
 export function abilities(p: MediaModel) {
   const c = p.caps;
   return [
@@ -30,7 +30,8 @@ export function abilities(p: MediaModel) {
     c.videoReferences && "Video Reference",
     c.audio && "Sound",
     c.transparent && "Transparent",
-    c.fixedSteps && `${c.fixedSteps} Steps`,
+    c.maxPixels && `Up to ${Number((c.maxPixels / 1e6).toFixed(1))} MP`,
+    (c.fixedSteps ?? c.defaultSteps) && `${c.fixedSteps ?? c.defaultSteps} Steps`,
     p.qualities?.join(" · "),
     p.resolutions?.map(resolutionLabel).join(" · "),
   ]
