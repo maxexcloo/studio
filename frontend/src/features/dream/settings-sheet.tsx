@@ -146,7 +146,13 @@ function Fields() {
         checked={value("videos")}
         onChange={(videos) => save.mutate({ videos })}
       />
-      <Show when={state.data.limits.unseenLimit > 0}>
+      <SwitchRow
+        label="Never Pause"
+        hint="Keep making cards however many wait unseen."
+        checked={value("neverPause")}
+        onChange={(neverPause) => save.mutate({ neverPause })}
+      />
+      <Show when={state.data.limits.unseenLimit > 0 && !value("neverPause")}>
         <Range
           name="pauseAfterUnseenImages"
           label="Pause After Unseen Images"
@@ -166,24 +172,31 @@ function Fields() {
       <Range name="mixNew" label="New Ideas" min={0} max={100} step={5} unit="%" />
       <Range name="mixExisting" label="From Your Gallery" min={0} max={100} step={5} unit="%" />
       <Range name="mixComparisons" label="Comparisons" min={0} max={100} step={5} unit="%" />
-      <h3 class="pt-4 text-xs text-muted">Videos</h3>
-      <Choice name="targetLength" label="Target Length" options={lengths} />
+      <Choice name="targetLength" label="Extend Kept Videos To" options={lengths} />
       <h3 class="pt-4 text-xs text-muted">Kept Results</h3>
       <Choice name="upscaleKept" label="Upscale Kept Results" options={upscales} />
       <h3 class="pt-4 text-xs text-muted">Daily Limits</h3>
-      <For each={[["imageLimit", "Images"] as const, ["videoLimit", "Videos"] as const]}>
-        {([key, label]) => (
-          <Slider
-            label={label}
-            value={limit(key)}
-            min={0}
-            max={state.data.limits[key]}
-            format={(v) => `${v} a day`}
-            onChange={(v) => setLimit(key, v)}
-          />
-        )}
-      </For>
-      <p class="text-xs text-muted">Up to your administrator's daily limits.</p>
+      <SwitchRow
+        label="No Daily Limit"
+        hint="Keep making cards past the daily limits."
+        checked={value("noDailyLimit")}
+        onChange={(noDailyLimit) => save.mutate({ noDailyLimit })}
+      />
+      <Show when={!value("noDailyLimit")}>
+        <For each={[["imageLimit", "Images"] as const, ["videoLimit", "Videos"] as const]}>
+          {([key, label]) => (
+            <Slider
+              label={label}
+              value={limit(key)}
+              min={0}
+              max={state.data.limits[key]}
+              format={(v) => `${v} a day`}
+              onChange={(v) => setLimit(key, v)}
+            />
+          )}
+        </For>
+        <p class="text-xs text-muted">Up to your administrator's daily limits.</p>
+      </Show>
     </div>
   );
 }

@@ -59,7 +59,7 @@ export function DeckEmpty() {
           Resume it to make new cards.
         </Empty>
       </Match>
-      <Match when={quota().limit > 0 && quota().used >= quota().limit}>
+      <Match when={!quota().unlimited && quota().limit > 0 && quota().used >= quota().limit}>
         <Empty
           title="Daily Limit Reached"
           action={
