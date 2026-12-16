@@ -83,7 +83,7 @@ export function ModelTile(props: {
     <Tile selecting={props.selecting} selected={props.selected} onClick={() => props.onClick()}>
       <div class="relative aspect-4/5 overflow-hidden bg-default">
         <Thumb src={version()?.images?.[0]?.thumbnail} />
-        <Show when={props.model.installed}>
+        <Show when={props.model.imported}>
           <span class={`${pill} top-(--tile-inset) right-(--tile-inset)`}>In Library</span>
         </Show>
       </div>
