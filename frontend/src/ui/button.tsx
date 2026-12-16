@@ -6,7 +6,7 @@ import { Icon } from "./icon";
 
 export type ButtonProps = ComponentProps<typeof KButton> & {
   /** `primary` is the one brand-coloured button of a view; `accent` is a selected chip, in the preset's accent; the rest stay monochrome. */
-  variant?: "primary" | "accent" | "secondary" | "tertiary" | "outline" | "ghost" | "danger";
+  variant?: "primary" | "accent" | "secondary" | "tertiary" | "ghost" | "danger";
   size?: "sm" | "md" | "lg";
   /** Makes the button icon-only, with this as its accessible name and tooltip. */
   label?: string;
