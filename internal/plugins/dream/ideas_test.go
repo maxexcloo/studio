@@ -115,7 +115,7 @@ func TestNewIdeasTakeTurnsOnCloudModelsAndCharacters(t *testing.T) {
 	if err := library.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	a.Access.Features = map[string]bool{"characters": true}
+	a.Access.Features = map[string]bool{"people": true}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version)
 			VALUES (?,'people','ada','Ada','A sailor with a red scarf','{"referenceIds":[7,8,9]}',0,1)`, a.ID)

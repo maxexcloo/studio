@@ -22,7 +22,7 @@ import (
 )
 
 func (l library) personIdeas(w http.ResponseWriter, r *http.Request, a store.Account) {
-	for _, feature := range []string{"characters", "promptAssistant"} {
+	for _, feature := range []string{"people", "promptAssistant"} {
 		if !a.Access.Features[feature] {
 			plugin.Respond(w, store.FeatureError(feature), notFound)
 			return
@@ -92,8 +92,8 @@ func (l library) personIdeas(w http.ResponseWriter, r *http.Request, a store.Acc
 
 // personLooks prefills Save Person's Visual Description from its first image.
 func (l library) personLooks(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if !a.Access.Features["characters"] {
-		plugin.Respond(w, store.FeatureError("characters"), notFound)
+	if !a.Access.Features["people"] {
+		plugin.Respond(w, store.FeatureError("people"), notFound)
 		return
 	}
 	var form struct {
@@ -162,7 +162,7 @@ type mention struct {
 // person is named and described in words.
 func (l library) mentions(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
 	var prompt string
-	if json.Unmarshal(params["prompt"], &prompt) != nil || !strings.Contains(prompt, "@") || !a.Access.Features["characters"] {
+	if json.Unmarshal(params["prompt"], &prompt) != nil || !strings.Contains(prompt, "@") || !a.Access.Features["people"] {
 		return nil
 	}
 	people, err := savedPeople(ctx, l.Store, a)

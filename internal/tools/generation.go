@@ -266,7 +266,7 @@ func (s services) people(ctx context.Context, a store.Account, names []string) (
 	if len(names) > maxToolPeople {
 		return nil, plugin.ToolError{Message: fmt.Sprintf("Name at most %d saved people", maxToolPeople)}
 	}
-	if !a.Access.Features["characters"] {
+	if !a.Access.Features["people"] {
 		return nil, plugin.ToolError{Message: "Saved people aren't available to this account: " + strings.Join(names, ", ")}
 	}
 	saved, err := library.PeopleNames(ctx, s.Store, a)
