@@ -8,8 +8,10 @@ import { useLoraNames } from "../../queries/library";
 import { type MediaModel, useMediaModels } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/settings";
 import { toast } from "../../ui/toast";
+import { useReviewFirst } from "../viewer/change";
 import { compareProblem, loraMixes, variantCount } from "./compare";
 import { composer, draft, type Draft } from "./draft";
+import { useEnhanceReview } from "./enhance";
 import { faces, named, usePeople } from "./people";
 import { clipReferences, lengths, slots, stateOf } from "./profile";
 import { busy, previewed } from "./proposal";
@@ -132,6 +134,8 @@ export function useGenerate() {
     current()?.caps.loras && draft().loras.some((l) => l.enabled) ? current()?.id : undefined,
   );
   const reasons = () => blockers(draft(), current(), list(), fits.data);
+  const review = useReviewFirst(),
+    enhanceFirst = useEnhanceReview(() => (current()?.cloud ? undefined : current()?.id));
   const job = () => ({
     kind: composer.kind,
     provider: current()!.cloud ? ("cloud" as const) : ("radiance" as const),
@@ -205,6 +209,7 @@ export function useGenerate() {
     inFlight = true;
     setSending(true);
     try {
+      if (review.first() && !draft().compare && (await enhanceFirst())) return false;
       if (!(await submitDraft())) return false;
     } finally {
       inFlight = false;

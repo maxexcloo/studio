@@ -4,10 +4,10 @@ import type { ChatAnimateInputInput, StoreMedia } from "../../api/types.gen";
 import { ready } from "../../queries/client";
 import { useStyles } from "../../queries/composer";
 import { useMediaModels } from "../../queries/models";
-import { usePreferences, useSavePreferences } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { lengths } from "../composer/profile";
+import { useReviewFirst } from "../viewer/change";
 import { askText } from "./dialogs";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
 import { byLabel, choice, ideaSections, templateGroups } from "./menu-parts";
@@ -22,11 +22,9 @@ const MAX_MODIFIERS = 3;
  */
 export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
   const { animatePrompt, animateWith, motion, motionPrompt, writing } = jobs;
-  const preferences = usePreferences(),
-    save = useSavePreferences();
-  const reviewing = () => preferences.data?.reviewMotion ?? false;
+  const review = useReviewFirst();
   const run = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) =>
-    reviewing()
+    review.first()
       ? reviewPrompt({
           kind: "video",
           write: () => motionPrompt(m, extra),
@@ -35,8 +33,7 @@ export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
       : void animateWith(m, extra);
   return {
     run,
-    reviewing,
-    toggleReview: () => save.mutate({ reviewMotion: !reviewing() }),
+    review,
     motion: (m: StoreMedia, text: string) =>
       writing() ? run(m, { instruction: text, theme: "custom" }) : void motion(m, text),
   };
@@ -126,9 +123,9 @@ export function useAnimateMenu(
             {
               label: "Review Prompt",
               icon: <Icon of={ScanText} />,
-              checked: animating.reviewing(),
+              checked: animating.review.first(),
               keepOpen: true,
-              onSelect: animating.toggleReview,
+              onSelect: animating.review.toggle,
             },
           ]
         : []),

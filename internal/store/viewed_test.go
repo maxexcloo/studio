@@ -24,7 +24,7 @@ func TestItemsFromBeforeViewTrackingCountAsViewed(t *testing.T) {
 	}
 	for _, query := range []string{
 		"UPDATE schema_migrations SET applied_at = 1000000 WHERE scope = '' AND name = '009_parity.sql'",
-		"DELETE FROM schema_migrations WHERE scope = '' AND name = '074_viewed_before_tracking.sql'",
+		"DELETE FROM schema_migrations WHERE scope = '' AND name >= '074_viewed_before_tracking.sql'",
 		`INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,created_at,hidden,viewed_at) VALUES
 			(1,1,'image','old.png',1,1,0,'image/png','a lighthouse','fixture-model',500,0,NULL),
 			(2,1,'image','seen.png',1,1,0,'image/png','a lighthouse','fixture-model',500,0,700),
