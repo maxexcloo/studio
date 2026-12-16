@@ -95,7 +95,7 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 		// A pool lists once; its members are not offered.
 		radiancefake.PoolModel:             `{"kind":"image","references":8,"edit":true}`,
 		radiancefake.EmbedModel:            `{"kind":"embedding"}`,
-		radiancefake.ColdModel:             `{"kind":"image","loras":true}`,
+		radiancefake.ColdModel:             `{"kind":"image","loras":true,"loraRank":16}`,
 		radiancefake.RestorationModel:      `{"kind":"upscale"}`,
 		radiancefake.VideoRestorationModel: `{"kind":"upscale"}`,
 		radiancefake.MaskModel:             `{"kind":"mask"}`,

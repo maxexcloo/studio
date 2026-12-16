@@ -46,6 +46,8 @@ const poolOneCardReferences = 3
 const (
 	adapterRank   = 16
 	imageLoRARank = 64
+	// coldLoRARank holds one adapter, which the cold model's card states while it is closed.
+	coldLoRARank = 16
 )
 
 //go:embed testdata/image.png
@@ -144,7 +146,7 @@ var models = []card{
 		Metadata: map[string]any{"brand": "LTX-2", "civitai": "https://civitai.com/models/101?modelVersionId=202", "family_name": "ltx2"}},
 	{ID: ChatModel, Object: "model", State: "resident", Capabilities: map[string]any{"chat": true, "tools": true, "image": true}, MaxModelLen: ChatContext},
 	{ID: EmbedModel, Object: "model", State: "resident", Capabilities: map[string]any{"embedding": true}},
-	{ID: ColdModel, Object: "model", State: "cold", Capabilities: map[string]any{"image_generation": true}, Metadata: map[string]any{"lora_base_models": []string{coldBase}}},
+	{ID: ColdModel, Object: "model", State: "cold", Capabilities: map[string]any{"image_generation": true, "max_lora_rank": coldLoRARank}, Metadata: map[string]any{"lora_base_models": []string{coldBase}}},
 	{ID: InpaintModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_edit_mask": true, "image_negative_prompt": true,
 		"image_max_ref_images": 2, "image_max_output_pixels": 256 * 256, "image_size_multiple": 16, "image_transparent": true}},
 	// Radiance writes a pool's widest reference limit as a float.

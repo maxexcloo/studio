@@ -311,8 +311,9 @@ func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, erro
 }
 
 // LoRAFits reports whether adapters apply to a model together, each exactly within its adapter
-// slots, as Radiance's /v1/loras/validate says on the open model; known is false while it can't
-// say, such as while the model isn't open. What it says is kept for the client's life.
+// slots: their ranks must sum within the card's max_lora_rank, which needs no open model, and
+// Radiance's /v1/loras/validate must accept them on the open model. known is false while neither
+// can say, such as while the model isn't open. What it says is kept for the client's life.
 func (c *Client) LoRAFits(ctx context.Context, model string, names ...string) (fits, known bool) {
 	key := [2]string{model, strings.Join(names, "\x00")}
 	c.mu.Lock()
@@ -323,6 +324,12 @@ func (c *Client) LoRAFits(ctx context.Context, model string, names ...string) (f
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
+	if c.ranksExceed(ctx, model, names) {
+		c.mu.Lock()
+		c.fits[key] = false
+		c.mu.Unlock()
+		return false, true
+	}
 	loras := make([]map[string]string, len(names))
 	for i, name := range names {
 		loras[i] = map[string]string{"name": name}
@@ -344,4 +351,36 @@ func (c *Client) LoRAFits(ctx context.Context, model string, names ...string) (f
 	c.fits[key] = fits
 	c.mu.Unlock()
 	return fits, true
+}
+
+// ranksExceed reports whether adapters' ranks, as Radiance lists them without opening the model,
+// sum past the rank its card says its adapter slots hold; false where the card or list doesn't say.
+func (c *Client) ranksExceed(ctx context.Context, model string, names []string) bool {
+	raw, err := c.Models(ctx)
+	var cards struct{ Data []Model }
+	if err != nil || json.Unmarshal(raw, &cards) != nil {
+		return false
+	}
+	i := slices.IndexFunc(cards.Data, func(m Model) bool { return m.ID == model })
+	if i < 0 || cards.Data[i].Capabilities.MaxLoRARank <= 0 {
+		return false
+	}
+	var list struct {
+		Data []struct {
+			ID   string `json:"id"`
+			Rank int    `json:"rank"`
+		} `json:"data"`
+	}
+	if c.json(ctx, http.MethodGet, "/v1/loras?model="+url.QueryEscape(model), nil, &list) != nil {
+		return false
+	}
+	sum := 0
+	for _, name := range names {
+		for _, adapter := range list.Data {
+			if adapter.ID == name {
+				sum += adapter.Rank
+			}
+		}
+	}
+	return sum > cards.Data[i].Capabilities.MaxLoRARank
 }
