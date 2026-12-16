@@ -248,7 +248,13 @@ func TestDotDirectory(t *testing.T) {
 			t.Errorf("%s: expected a refusal, got %v", name, err)
 		}
 	}
-	if err := f.client.Remove(t.Context(), "models", ".v2/flux.gguf"); err != nil {
+	if _, err := f.client.Rename(t.Context(), "models", ".v2/flux.gguf", ".v2/moved.gguf"); !errors.As(err, &refusal) {
+		t.Errorf("a rename into a dot directory: expected a refusal, got %v", err)
+	}
+	if moved, err := f.client.Rename(t.Context(), "models", ".v2/flux.gguf", "flux.gguf"); err != nil || moved.Name != "flux.gguf" {
+		t.Fatalf("moving out of a dot directory: %+v %v", moved, err)
+	}
+	if err := f.client.Remove(t.Context(), "models", "flux.gguf"); err != nil {
 		t.Fatal(err)
 	}
 }

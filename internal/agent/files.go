@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -29,11 +30,10 @@ func (s *Server) rename(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "Invalid JSON request")
 		return
 	}
-	for _, n := range []string{name, req.Name} {
-		if err := checkName(directory, n); err != nil {
-			problem(w, http.StatusBadRequest, err.Error())
-			return
-		}
+	// A listed file, one in a dot directory included, may move to a name a new file could take.
+	if err := cmp.Or(checkListed(directory, name), checkName(directory, req.Name)); err != nil {
+		problem(w, http.StatusBadRequest, err.Error())
+		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
