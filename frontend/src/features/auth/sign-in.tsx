@@ -2,6 +2,7 @@ import { useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createSignal, Errored, Loading, onSettled, Show } from "solid-js";
 
+import { queryClient } from "../../queries/client";
 import { appPath, DESTINATION, signIn, useSignInInfo } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
@@ -39,7 +40,17 @@ export default function SignIn() {
           </p>
         )}
       </Show>
-      <Errored fallback={(_e, reset) => <Offline retry={reset} />}>
+      <Errored
+        fallback={(_e, reset) => (
+          <Offline
+            retry={() =>
+              void queryClient
+                .refetchQueries({ predicate: (q) => q.state.status === "error" })
+                .then(reset)
+            }
+          />
+        )}
+      >
         <Loading
           fallback={
             <Card>
@@ -136,12 +147,18 @@ function Form() {
       >
         <form class="space-y-4" onSubmit={submit}>
           <TextField
-            label="Name"
+            label="Username"
             autocomplete="username"
             value={name()}
             onChange={setName}
             autofocus
           />
+          <Show when={setUp()}>
+            <p class="text-xs text-muted">
+              Letters, digits, dots, dashes or underscores; the password needs at least 8
+              characters.
+            </p>
+          </Show>
           <TextField
             label="Password"
             type="password"
