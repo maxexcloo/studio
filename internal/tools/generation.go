@@ -197,7 +197,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	if len(jobs) > maxToolJobs || results > maxToolResults {
 		return nil, invalid(fmt.Sprintf("that is %d jobs and %d results; one call makes at most %d jobs and %d results, so queue the rest in further calls", len(jobs), results, maxToolJobs, maxToolResults))
 	}
-	key := fmt.Sprintf("%p/%d/%s", s.Store, a.ID, raw)
+	key := fmt.Sprintf("%p/%d/%s/%s", s.Store, a.ID, queue.Run(ctx), raw)
 	if earlier, ok := recentGenerates.get(key); ok {
 		return earlier, nil
 	}
@@ -220,8 +220,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	return out, err
 }
 
-// recentGenerates answers a generate call repeated within two minutes, as a client retrying a
-// call it thinks failed does, with the jobs the first one queued.
+// recentGenerates answers a generate call repeated within two minutes in the same run, as a client
+// retrying a call it thinks failed does, with the jobs the first one queued; a chat's next turn
+// asking for the same again queues it again.
 var recentGenerates = recentCalls{calls: map[string]recentCall{}}
 
 type recentCall struct {

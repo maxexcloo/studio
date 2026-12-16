@@ -310,3 +310,9 @@ type jobOrigin struct {
 func WithOrigin(ctx context.Context, from store.Origin, run string) context.Context {
 	return context.WithValue(ctx, originKey{}, jobOrigin{from, run})
 }
+
+// Run is the run WithOrigin gave ctx, such as a conversation's turn, or "".
+func Run(ctx context.Context) string {
+	from, _ := ctx.Value(originKey{}).(jobOrigin)
+	return from.run
+}
