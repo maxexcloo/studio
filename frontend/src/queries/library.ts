@@ -24,6 +24,8 @@ export type Lora = {
   /** Runs the account has made with it. */
   uses: number;
   rating: string | null;
+  /** Its rank, as Radiance lists it for a model. */
+  rank?: number;
 };
 
 const refresh = () => void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
@@ -62,10 +64,17 @@ export const useLoras = (model: () => string | undefined = () => undefined) => {
     return {
       // Radiance lists LoRAs per model; without one, the installed catalogue stands in.
       ...gated(libraryQueries.loras(chosen ?? ""), !!chosen, { data: [] }),
-      select: (listing: { data?: unknown[] | null }): Lora[] =>
-        (chosen
-          ? (listing.data ?? []).map((r) => String((r as { id?: unknown } | null)?.id))
-          : (entries.data ?? []).filter((e) => e.installed).map((e) => e.id)
+      select: (listing: { data?: unknown[] | null }): Lora[] => {
+        const ranks = new Map(
+          (listing.data ?? []).map((r) => {
+            const row = (r ?? {}) as { id?: unknown; rank?: unknown };
+            return [String(row.id), typeof row.rank === "number" ? row.rank : undefined];
+          }),
+        );
+        return (
+          chosen
+            ? [...ranks.keys()]
+            : (entries.data ?? []).filter((e) => e.installed).map((e) => e.id)
         ).map((name) => {
           const data = (entries.data?.find((e) => e.id === name)?.data ?? {}) as Partial<Lora>;
           return {
@@ -77,8 +86,10 @@ export const useLoras = (model: () => string | undefined = () => undefined) => {
             source: data.source,
             uses: usage.data?.get(name) ?? 0,
             rating: ratings.data?.get(name) ?? null,
+            rank: ranks.get(name),
           };
-        }),
+        });
+      },
     };
   });
 };
