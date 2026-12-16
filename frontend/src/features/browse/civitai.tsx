@@ -18,7 +18,17 @@ import { SortMenu } from "../../ui/sort-menu";
 import { TextField } from "../../ui/text-field";
 import { CivitaiModel } from "./civitai-detail";
 import { CivitaiFilters } from "./civitai-filters";
-import { ALL, KINDS, MEDIA_SORTS, MODEL_SORTS, named, PERIODS, readPage } from "./civitai-options";
+import {
+  ALL,
+  KINDS,
+  MEDIA_SORTS,
+  MODEL_SORTS,
+  named,
+  noFilters,
+  PERIODS,
+  readPage,
+  type Filters,
+} from "./civitai-options";
 import { NoSaved, SavedPages, SaveSearch } from "./civitai-saved";
 import { MediaTile, ModelTile } from "./civitai-tiles";
 import { CivitaiViewer } from "./civitai-viewer";
@@ -34,9 +44,7 @@ export default function Civitai() {
     [q, setQ] = createSignal("");
   const [modelSort, setModelSort] = createSignal(MODEL_SORTS[0]!),
     [mediaSort, setMediaSort] = createSignal(MEDIA_SORTS[0]!),
-    [type, setType] = createSignal(named(KINDS, civitaiKind() ?? "") ?? "All Types"),
-    [base, setBase] = createSignal(ALL),
-    [period, setPeriod] = createSignal("All Time");
+    [f, setF] = createSignal(noFilters(named(KINDS, civitaiKind() ?? "")));
   const [model, setModel] = createSignal<number>(),
     [media, setMedia] = createSignal<number>();
   const [selected, setSelected] = createSignal<Set<number>>();
@@ -48,16 +56,20 @@ export default function Civitai() {
     bookmark = useCivitaiBookmark(),
     importer = useCivitaiImport();
   const isMedia = () => tab() === "images" || tab() === "videos";
+  const setFilters = (patch: Partial<Filters>) => setF((x) => ({ ...x, ...patch }));
   const filters = () => ({
-    period: PERIODS[period()]!,
+    period: PERIODS[f().period]!,
     ...(q() ? { q: q() } : {}),
-    ...(base() !== ALL ? { baseModel: base() } : {}),
+    ...(f().base !== ALL ? { baseModel: f().base } : {}),
+    ...(f().rating ? { rating: f().rating } : {}),
+    ...(f().creator ? { username: f().creator } : {}),
   });
   const models = useCivitaiModels(
     () => ({
       ...filters(),
       sort: modelSort(),
-      ...(KINDS[type()] ? { kind: [KINDS[type()]!] } : {}),
+      ...(KINDS[f().type] ? { kind: [KINDS[f().type]!] } : {}),
+      ...(f().tag ? { tag: f().tag } : {}),
     }),
     () => !isMedia(),
   );
@@ -78,26 +90,27 @@ export default function Civitai() {
   };
   // The listing on screen as a saved page's path, which the plugin takes per kind.
   const path = createMemo(() => {
-    const f = new URLSearchParams();
+    const p = new URLSearchParams();
     if (tab() === "models") {
-      if (q()) f.set("query", q());
-      if (KINDS[type()]) f.set("types", KINDS[type()]!);
-    } else if (q()) f.set("prompt", q());
-    if (base() !== ALL) f.set("baseModels", base());
-    f.set("sort", isMedia() ? mediaSort() : modelSort());
-    f.set("period", PERIODS[period()]!);
-    return `/${tab() === "saved" ? "models" : tab()}?${f}`;
+      if (q()) p.set("query", q());
+      if (KINDS[f().type]) p.set("types", KINDS[f().type]!);
+      if (f().tag) p.set("tag", f().tag);
+    } else if (q()) p.set("prompt", q());
+    if (f().base !== ALL) p.set("baseModels", f().base);
+    if (f().creator) p.set("username", f().creator);
+    if (f().rating) p.set("browsingLevel", f().rating);
+    p.set("sort", isMedia() ? mediaSort() : modelSort());
+    p.set("period", PERIODS[f().period]!);
+    return `/${tab() === "saved" ? "models" : tab()}?${p}`;
   });
   const openPage = (saved: string) => {
     const page = readPage(saved);
     setTab(page.tab as Tab);
     setQ(page.q);
     setText(page.q);
-    setType(page.type);
-    setBase(page.base);
+    setF(page.filters);
     if (page.tab === "models") setModelSort(page.sort ?? MODEL_SORTS[0]!);
     else setMediaSort(page.sort ?? MEDIA_SORTS[0]!);
-    setPeriod(page.period);
   };
   const toggle = (id: number) =>
     setSelected((s) => {
@@ -167,12 +180,8 @@ export default function Civitai() {
             <CivitaiFilters
               models={tab() === "models"}
               bases={bases.data ?? []}
-              period={period()}
-              type={type()}
-              base={base()}
-              onPeriod={setPeriod}
-              onType={setType}
-              onBase={setBase}
+              value={f()}
+              onChange={setFilters}
             />
             <SaveSearch path={path} />
           </Show>

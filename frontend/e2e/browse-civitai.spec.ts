@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, open, test, unique, upload } from "./fixtures";
+import { openFilters, pickFilter } from "./helpers";
 import { browser, importSelected, openSource, sheet } from "./helpers-browse";
 import { civitaiMedia } from "./upstream";
 
@@ -106,10 +107,24 @@ test.fixme("Civitai's page survives a reload and opens from a link @shared", asy
   await expect(sheet(page, "Ink Wash")).toBeVisible();
 });
 
-// Parity gap: no Rating filter, and no tag or creator filters on images.
-test.fixme("Civitai's filters narrow the listing by rating and tag @shared", async ({ page }) => {
+test("Civitai's filters ask Civitai for a rating, creator and tag @shared", async ({ page }) => {
   await openSource(page, "Civitai");
-  await expect(browser(page).getByRole("group", { name: "Rating" })).toBeVisible();
+  const panel = await openFilters(page);
+  const asked = page.waitForRequest((r) => {
+    const url = new URL(r.url());
+    return (
+      url.pathname === "/api/plugins/civitai/models" &&
+      url.searchParams.get("rating") === "2" &&
+      url.searchParams.get("username") === "painter" &&
+      url.searchParams.get("tag") === "ink"
+    );
+  });
+  await pickFilter(panel, "Rating", "PG-13");
+  await panel.getByRole("textbox", { name: "Creator", exact: true }).fill("painter");
+  await panel.getByRole("textbox", { name: "Creator", exact: true }).press("Enter");
+  await panel.getByRole("textbox", { name: "Tag", exact: true }).fill("ink");
+  await panel.getByRole("textbox", { name: "Tag", exact: true }).press("Enter");
+  await asked;
 });
 
 test("Civitai lists videos in their own tab", async ({ page }) => {
