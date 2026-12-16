@@ -7,6 +7,7 @@ import type {
   StoreDensity,
   StoreLayout,
   StorePreset,
+  StoreWidth,
 } from "../api/types.gen";
 import { persisted } from "../lib/persisted";
 
@@ -49,6 +50,12 @@ export const DENSITIES: { value: StoreDensity; label: string }[] = [
   { value: "comfortable", label: "Comfortable" },
 ];
 export const LAYOUTS: { value: StoreLayout; label: string }[] = [
+  { value: "auto", label: "Auto" },
+  { value: "inset", label: "Inset" },
+  { value: "flush", label: "Flush" },
+  { value: "bleed", label: "Bleed" },
+];
+export const WIDTHS: { value: StoreWidth; label: string }[] = [
   { value: "full", label: "Full Width" },
   { value: "fixed", label: "Fixed Width" },
 ];
@@ -59,6 +66,7 @@ export type Theme = {
   layout: StoreLayout;
   mode: "auto" | "light" | "dark";
   preset: StorePreset;
+  width: StoreWidth;
 };
 /** The colour schemes, in one order wherever they are offered. */
 export const MODES: { value: Theme["mode"]; label: string; icon: IconNode }[] = [
@@ -73,9 +81,10 @@ export const [theme, paintTheme] = persisted<Theme>(
     accent: "studio",
     corners: "theme",
     density: "theme",
-    layout: "full",
+    layout: "auto",
     mode: "auto",
     preset: "studio",
+    width: "full",
   },
   true,
 );
@@ -100,9 +109,9 @@ createRoot(() => {
     },
   );
   createEffect(
-    () => [theme.accent, theme.corners, theme.density, theme.layout] as const,
-    ([accent, corners, density, layout]) => {
-      Object.assign(root.dataset, { accent, corners, density, layout });
+    () => [theme.accent, theme.corners, theme.density, theme.layout, theme.width] as const,
+    ([accent, corners, density, layout, width]) => {
+      Object.assign(root.dataset, { accent, corners, density, layout, width });
     },
   );
 });
