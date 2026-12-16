@@ -64,7 +64,8 @@ test("A header page that scrolls with the window holds it only while it shows, b
   // The top bar stays at the top, the page in the flow beneath it.
   expect((await bar.boundingBox())!.y).toBe(0);
   await page.getByRole("tab", { name: "Chat", exact: true }).click();
-  await expect(html).not.toHaveAttribute("data-scroll");
+  await expect(page.getByRole("textbox", { name: "Search Chats", exact: true })).toBeInViewport();
+  await expect(page.getByRole("region", { name: "Dream" })).toBeHidden();
   await page.getByRole("tab", { name: "Dream", exact: true }).click();
   await expect(html).toHaveAttribute("data-scroll", "page");
   await page.evaluate(() => {
@@ -93,7 +94,7 @@ test("The gallery scrolls with the window on a phone, keeps its place and goes t
   ).toBe(true);
   expect((await page.getByRole("banner").boundingBox())!.y).toBe(0);
   await page.getByRole("tab", { name: "Chat", exact: true }).click();
-  await expect(html).not.toHaveAttribute("data-scroll");
+  await expect(page.getByRole("textbox", { name: "Search Chats", exact: true })).toBeInViewport();
   await page.getByRole("tab", { name: "Images", exact: true }).click();
   await expect.poll(offset).toBe(100);
   await page.getByRole("tab", { name: "Images", exact: true }).tap();
@@ -127,7 +128,10 @@ test.describe("On iOS", () => {
     await settings.getByRole("button", { name: "Close", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-scroll", "page");
   });
-  test.fixme("iOS's status-bar tap scrolls the page to the top", async ({ page, request }) => {
+  test("A chat scrolls with the window, so iOS's status-bar tap takes it to the top", async ({
+    page,
+    request,
+  }) => {
     test.skip(!isPhone(page), "The status bar is a phone's");
     const id = await chatRuns(
       request,
@@ -135,11 +139,10 @@ test.describe("On iOS", () => {
       ["One", "Two", "Three", "Four"].map(unique),
     );
     await open(page, `/chat/${id}`);
-    await expect.poll(() => page.evaluate(() => scrollY)).toBe(1);
-    const offset = await scrollDown(page);
-    // The status-bar tap scrolls the parked document to its top.
+    await expect(page.locator("html")).toHaveAttribute("data-scroll", "page");
+    // It opens at its newest message, then the status-bar tap scrolls the document to its top.
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
     await page.evaluate(() => scrollTo(0, 0));
-    await expect.poll(offset).toBe(0);
-    await expect.poll(() => page.evaluate(() => scrollY)).toBe(1);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
   });
 });

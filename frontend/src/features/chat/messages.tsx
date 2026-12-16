@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, flush, For, Match, Show, Switch } from "solid-js";
 
 import type { ChatMessage } from "../../api/types.gen";
+import { desktop } from "../../lib/viewport";
 import {
   thoughtSecs,
   useChat,
@@ -24,7 +25,12 @@ const OPENING = 8;
 const MORE = 1;
 
 /** A conversation's messages, the reply being written, any failure, and the line where the model's memory starts. */
-export function Messages(props: { id: string; scroller: () => HTMLElement; from?: number }) {
+export function Messages(props: {
+  id: string;
+  /** The thread's scroller, none while another view has the window. */
+  scroller: () => HTMLElement | undefined;
+  from?: number;
+}) {
   const chat = useChat(() => props.id);
   const { model } = useChatModel(() => chat.data.conversation);
   const regenerate = useRegenerate();
@@ -107,10 +113,10 @@ export function Messages(props: { id: string; scroller: () => HTMLElement; from?
   let top: HTMLDivElement | undefined;
   createEffect(start, (at) => {
     if (!at || !top) return;
-    const el = props.scroller();
     const watch = new IntersectionObserver(
       ([e]) => {
-        if (!e.isIntersecting) return;
+        const el = props.scroller();
+        if (!e.isIntersecting || !el) return;
         // A reader already at the very top (a tap on the tab, a long fling) stays there as the
         // earlier rows arrive, so it reaches the start; anyone else keeps their place.
         const below = el.scrollTop > 0 ? el.scrollHeight - el.scrollTop : undefined;
@@ -118,7 +124,8 @@ export function Messages(props: { id: string; scroller: () => HTMLElement; from?
         flush();
         if (below !== undefined) el.scrollTop = el.scrollHeight - below;
       },
-      { root: el, rootMargin: "1000px 0px 0px 0px" },
+      // The window scrolls a phone's thread, whose root is then the viewport.
+      { root: desktop() ? props.scroller() : null, rootMargin: "1000px 0px 0px 0px" },
     );
     watch.observe(top);
     return () => watch.disconnect();

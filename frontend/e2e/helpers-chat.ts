@@ -31,6 +31,15 @@ export async function openChat(page: Page, title: string) {
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
 }
 
+/** Scrolls the open chat to its top: its pane on desktop, the window on a phone. */
+export const toTop = (page: Page) =>
+  log(page).evaluate((element) => {
+    const pane = element.closest<HTMLElement>(".pane")!;
+    const scroller =
+      getComputedStyle(pane).overflowY === "visible" ? document.scrollingElement! : pane;
+    scroller.scrollTop = 0;
+  });
+
 /** Opens an empty chat. */
 export async function newChat(page: Page) {
   await open(page, "/chat");

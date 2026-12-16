@@ -1,6 +1,6 @@
 import { chatRuns, expect, open, test, unique, upload } from "./fixtures";
 import { pick } from "./helpers";
-import { createChat, log, messageBox, newChat, openChat, say, send } from "./helpers-chat";
+import { createChat, log, messageBox, newChat, openChat, say, send, toTop } from "./helpers-chat";
 
 test("Chat lists each model once by its readable name @shared", async ({ page }) => {
   // The fake Radiance lists a chat/ alias beside its chat model, as Radiance does.
@@ -51,9 +51,7 @@ test("A long chat marks where earlier messages fall outside the model's context 
   const mark = page.getByText("Earlier messages are outside this model's context", { exact: true });
   await expect
     .poll(async () => {
-      await page
-        .getByRole("log", { name: "Messages", exact: true })
-        .evaluate((log) => log.parentElement!.closest(".overflow-y-auto")?.scrollTo({ top: 0 }));
+      await toTop(page);
       return mark.count();
     })
     .toBe(1);

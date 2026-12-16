@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, isPhone, test, unique } from "./fixtures";
-import { createChat, earlier, log, messageBox, openChat, say, send } from "./helpers-chat";
+import { createChat, earlier, log, messageBox, openChat, say, send, toTop } from "./helpers-chat";
 
 const thread = (request: APIRequestContext, id: string) =>
   request
@@ -170,9 +170,7 @@ test("Scroll to Newest shows once the thread is scrolled up, and jumps back to t
   const jump = page.getByRole("button", { name: "Scroll to Newest", exact: true });
   await expect(jump).toBeHidden();
 
-  await log(page).evaluate((element) => {
-    element.closest(".overflow-y-auto")!.scrollTop = 0;
-  });
+  await toTop(page);
   await expect(jump).toBeVisible();
   await jump.click();
   await expect(newest).toBeInViewport();

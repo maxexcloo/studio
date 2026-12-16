@@ -127,8 +127,8 @@ function ChatTools() {
 }
 
 /** Conversations newest first, searchable over titles and messages. */
-/** The chat list; `scroller` takes its scrolling list, for the top bar's tap-to-top. */
-export function ChatList(props: { scroller?: (el: HTMLElement) => void }) {
+/** The chat list. */
+export function ChatList() {
   const [typed, setTyped] = createSignal("");
   const [q, setQ] = createSignal("");
   let timer = 0;
@@ -155,41 +155,40 @@ export function ChatList(props: { scroller?: (el: HTMLElement) => void }) {
         icon={<Icon of={Search} />}
         class="[&_input]:text-base md:[&_input]:text-sm"
       />
-      <nav
-        ref={(el) => props.scroller?.(el)}
-        aria-label="Chats"
-        class="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain px-2"
-      >
+      <nav aria-label="Chats" class="pane -mx-2 flex min-h-0 flex-1 flex-col px-2">
         <Loading fallback={<LoadingState label="Loading Chats" />}>
           <Rows q={q()} />
         </Loading>
       </nav>
       <Show when={selecting()}>
-        <SelectionBar
-          inline
-          count={selected().size}
-          onExit={exitSelecting}
-          select={[
-            {
-              label: "All",
-              onSelect: () => setSelected(new Set(all().map((c) => c.id))),
-            },
-            { label: "None", onSelect: () => setSelected(new Set<string>()) },
-          ]}
-        >
-          <Show when={selected().size}>
-            <Button
-              variant="ghost"
-              size="sm"
-              class="shrink-0 text-danger"
-              disabled={all().some((c) => selected().has(c.id) && c.status === "running")}
-              onClick={() => setDeleting(all().filter((c) => selected().has(c.id)))}
-            >
-              <Icon of={Trash2} />
-              Delete
-            </Button>
-          </Show>
-        </SelectionBar>
+        {/* Held above the keyboard at the bottom while the list scrolls with the window. */}
+        <div class="sticky bottom-(--kb) bg-background">
+          <SelectionBar
+            inline
+            count={selected().size}
+            onExit={exitSelecting}
+            select={[
+              {
+                label: "All",
+                onSelect: () => setSelected(new Set(all().map((c) => c.id))),
+              },
+              { label: "None", onSelect: () => setSelected(new Set<string>()) },
+            ]}
+          >
+            <Show when={selected().size}>
+              <Button
+                variant="ghost"
+                size="sm"
+                class="shrink-0 text-danger"
+                disabled={all().some((c) => selected().has(c.id) && c.status === "running")}
+                onClick={() => setDeleting(all().filter((c) => selected().has(c.id)))}
+              >
+                <Icon of={Trash2} />
+                Delete
+              </Button>
+            </Show>
+          </SelectionBar>
+        </div>
       </Show>
     </div>
   );

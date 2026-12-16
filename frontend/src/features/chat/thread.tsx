@@ -2,6 +2,8 @@ import { useNavigate } from "@solidjs/router";
 import { ArrowDown, ArrowLeft, Ellipsis, MessageSquarePlus } from "lucide";
 import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
+import { documentScroller, ownsWindow } from "../../lib/document-scroll";
+import { desktop } from "../../lib/viewport";
 import { useChat, useChatModels } from "../../queries/chat";
 import { reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
@@ -36,21 +38,23 @@ export function Thread(props: { id: string }) {
   const [failure, setFailure] = createSignal<Failure>();
   // Scrolled up from the newest message, which then shows Scroll to Newest.
   const [away, setAway] = createSignal(false);
-  let scroller!: HTMLDivElement,
+  let pane!: HTMLDivElement,
     content!: HTMLDivElement,
     end!: HTMLDivElement,
     atEnd = true;
+  // On a phone the window scrolls the thread (chat.tsx), and only while it shows this chat.
+  const scroller = () => (desktop() ? pane : documentScroller());
+  const live = () => desktop() || ownsWindow(`chat:${props.id}`);
   const toEnd = () => {
-    scroller.scrollTop = scroller.scrollHeight;
+    if (live()) scroller().scrollTop = scroller().scrollHeight;
   };
-  const firstUnread = () =>
-    scroller.querySelector<HTMLElement>(`[data-message="${unread()?.first}"]`);
+  const firstUnread = () => pane.querySelector<HTMLElement>(`[data-message="${unread()?.first}"]`);
   // The pill goes once the first new message has scrolled into view.
   const seenUnread = () => {
-    const el = unread() && firstUnread();
+    const el = live() && unread() && firstUnread();
     if (!el) return;
     const { top } = el.getBoundingClientRect(),
-      view = scroller.getBoundingClientRect();
+      view = desktop() ? pane.getBoundingClientRect() : { top: 0, bottom: innerHeight };
     if (top >= view.top && top < view.bottom) dismiss();
   };
   createEffect(unread, () => void requestAnimationFrame(seenUnread));
@@ -62,8 +66,13 @@ export function Thread(props: { id: string }) {
       setFailure(undefined);
     },
   );
+  // A chat taking the window back goes to its end if it was there, as it may have grown meanwhile.
+  createEffect(live, (on) => {
+    if (on && atEnd) requestAnimationFrame(() => requestAnimationFrame(toEnd));
+  });
   onSettled(() => {
-    scrollers.set("chat", scroller);
+    if (desktop()) scrollers.set("chat", pane);
+    addEventListener("scroll", seenUnread, { passive: true });
     // Resize observations run before intersection ones in a frame, so a reply growing at the end
     // is followed before the end marker could read as left.
     const follow = new ResizeObserver(() => {
@@ -71,16 +80,18 @@ export function Thread(props: { id: string }) {
       seenUnread();
     });
     follow.observe(content);
-    follow.observe(scroller);
+    follow.observe(pane);
     const watch = new IntersectionObserver(
       ([e]) => {
+        if (!live()) return;
         atEnd = e.isIntersecting;
         setAway(!atEnd);
       },
-      { root: scroller, rootMargin: "0px 0px 80px 0px" },
+      { root: desktop() ? pane : null, rootMargin: "0px 0px 80px 0px" },
     );
     watch.observe(end);
     return () => {
+      removeEventListener("scroll", seenUnread);
       follow.disconnect();
       watch.disconnect();
     };
@@ -92,7 +103,10 @@ export function Thread(props: { id: string }) {
   };
   return (
     <div class="flex min-w-0 flex-1 flex-col">
-      <Page width="reading" class="flex h-12 shrink-0 items-center gap-1">
+      <Page
+        width="reading"
+        class="sticky top-(--shell-top) z-(--layer-raised) flex h-12 shrink-0 items-center gap-1 bg-background"
+      >
         <Button
           variant="ghost"
           label="Chats"
@@ -130,9 +144,9 @@ export function Thread(props: { id: string }) {
       </Page>
       <div class="relative flex min-h-0 flex-1 flex-col">
         <div
-          ref={scroller}
+          ref={pane}
           onScroll={seenUnread}
-          class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain [overflow-anchor:none]"
+          class="pane flex min-h-0 flex-1 flex-col [overflow-anchor:none]"
         >
           <Page width="reading" class="flex flex-1 flex-col">
             <div ref={content} class="flex flex-1 flex-col space-y-4 py-3">
@@ -141,7 +155,11 @@ export function Thread(props: { id: string }) {
                 fallback={<Empty>Ask anything, or describe an image to make.</Empty>}
               >
                 <Loading fallback={<LoadingState label="Loading Chat" />}>
-                  <Messages id={props.id} scroller={() => scroller} from={unread()?.first} />
+                  <Messages
+                    id={props.id}
+                    scroller={() => (live() ? scroller() : undefined)}
+                    from={unread()?.first}
+                  />
                 </Loading>
               </Show>
               <Show when={noModels()}>
@@ -170,7 +188,7 @@ export function Thread(props: { id: string }) {
             <Button
               variant="secondary"
               size="sm"
-              class="absolute top-2 left-1/2 -translate-x-1/2 shadow-md"
+              class="over-pane top-2 left-1/2 -translate-x-1/2 shadow-md"
               onClick={() => {
                 firstUnread()?.scrollIntoView({
                   block: "start",
@@ -184,15 +202,18 @@ export function Thread(props: { id: string }) {
             </Button>
           )}
         </Show>
+      </div>
+      {/* Held above the keyboard at the bottom while the thread scrolls with the window. */}
+      <Page width="reading" class="sticky bottom-(--kb) z-(--layer-raised) bg-background">
         <Show when={away()}>
           <Button
             variant="secondary"
             size="sm"
             label="Scroll to Newest"
-            class="absolute bottom-2 left-1/2 -translate-x-1/2 shadow-md"
+            class="absolute bottom-full left-1/2 mb-2 -translate-x-1/2 shadow-md"
             onClick={() =>
-              scroller.scrollTo({
-                top: scroller.scrollHeight,
+              scroller().scrollTo({
+                top: scroller().scrollHeight,
                 behavior: reducedMotion.matches ? "auto" : "smooth",
               })
             }
@@ -200,8 +221,6 @@ export function Thread(props: { id: string }) {
             <Icon of={ArrowDown} />
           </Button>
         </Show>
-      </div>
-      <Page width="reading">
         <Composer
           id={props.id}
           conversation={conversation()}
