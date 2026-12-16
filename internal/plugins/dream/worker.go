@@ -212,8 +212,7 @@ func (s *service) readmit(ctx context.Context, a store.Account, card int64, labe
 	})
 }
 
-// yieldPoll is how often Dream looks again while people's work on Radiance keeps it waiting, as
-// only the account's own jobs wake it.
+// yieldPoll is how often Dream looks again while people's work on Radiance keeps it waiting.
 const yieldPoll = 30 * time.Second
 
 // snapshot is what one scheduling step reads before it decides.
@@ -224,30 +223,27 @@ type snapshot struct {
 	comparing  int
 	generating int
 	allowance  map[string]quota
-	// ownJob is when the account's own work last changed, and ownBusy whether any is queued.
-	ownJob  int64
-	ownBusy bool
+	// ownJob is when the account's own work last changed.
+	ownJob int64
 	// othersBusy is whether anyone's own work on Radiance waits or runs, while which Dream uses only
 	// resident models.
 	othersBusy bool
 }
 
-// peopleBusy reports whether the account's own work, anything a person asked for including Chat's,
-// is queued, and whether anyone's own work on Radiance waits or runs. Dream's jobs wait behind
-// running own work in the queue, so only queued own work holds Dream's admissions.
-func peopleBusy(ctx context.Context, tx *sql.Tx, account int64) (own, others bool, err error) {
-	err = tx.QueryRowContext(ctx, `SELECT
-	    EXISTS(SELECT 1 FROM jobs WHERE account_id=? AND origin!='dream' AND status='queued'),
-	    EXISTS(SELECT 1 FROM jobs WHERE origin!='dream' AND provider='radiance' AND status IN ('queued','running','cancelling'))`, account).
-		Scan(&own, &others)
-	return own, others, err
+// peopleBusy reports whether anyone's own work, anything a person asked for including Chat's,
+// waits or runs on Radiance. Dream keeps writing and admitting cards meanwhile, as the queue holds
+// Dream's jobs until people's work is done.
+func peopleBusy(ctx context.Context, tx *sql.Tx) (busy bool, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM jobs WHERE origin!='dream' AND provider='radiance'
+	    AND status IN ('queued','running','cancelling'))`).Scan(&busy)
+	return busy, err
 }
 
-// yields is errPeopleBusy while the account's own work is queued, or anyone's own work on
-// Radiance does and a Radiance job's model isn't resident.
-func yields(ctx context.Context, tx *sql.Tx, account int64, provider store.Provider, jobs []store.Job, resident map[string]bool) error {
-	own, others, err := peopleBusy(ctx, tx, account)
-	if err == nil && (own || others && provider == store.ProviderRadiance && slices.ContainsFunc(jobs, func(j store.Job) bool { return !resident[j.Model] })) {
+// yields is errPeopleBusy while anyone's own work waits or runs on Radiance and a Radiance job's
+// model isn't resident, so Dream never loads a model under people's work.
+func yields(ctx context.Context, tx *sql.Tx, provider store.Provider, jobs []store.Job, resident map[string]bool) error {
+	others, err := peopleBusy(ctx, tx)
+	if err == nil && (others && provider == store.ProviderRadiance && slices.ContainsFunc(jobs, func(j store.Job) bool { return !resident[j.Model] })) {
 		err = errPeopleBusy
 	}
 	return err
@@ -266,7 +262,7 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.comparing, &v.generating, &v.ownJob); err != nil {
 			return err
 		}
-		if v.ownBusy, v.othersBusy, err = peopleBusy(ctx, tx, account); err != nil {
+		if v.othersBusy, err = peopleBusy(ctx, tx); err != nil {
 			return err
 		}
 		if v.deck, err = s.deck(ctx, tx, account); err != nil {
@@ -358,9 +354,6 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return nil
 	case !a.Access.Features["dream"]:
 		return s.transition(ctx, id, state.Version, paused, "Dream access is disabled")
-	case v.ownBusy:
-		// Only the account's jobs that end wake Dream (jobFinished), so it looks again once they start.
-		return s.wait(ctx, id, state.Version, time.Now().Add(yieldPoll), "Dream waits while your own work is queued")
 	}
 	// Dream keeps a card generating for each of Radiance's GPUs; once all are taken it writes one
 	// card ahead for each kind, so the next starts as soon as one finishes.
@@ -680,7 +673,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return errConflict
 		}
 		// People may have asked for work since the snapshot, while ideas were written.
-		if err := yields(ctx, tx, id, pending.Provider, jobs, resident); err != nil {
+		if err := yields(ctx, tx, pending.Provider, jobs, resident); err != nil {
 			return err
 		}
 		allowed, err := s.allowance(ctx, tx, id, pending.Kind, time.UnixMilli(jobs[0].CreatedAt))

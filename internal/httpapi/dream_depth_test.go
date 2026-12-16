@@ -298,12 +298,8 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 	ownJob(f, "queued")
 	request(t, f, "PUT", dreamAPI+"/settings", imagesOnly, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
-	waitState(t, f, "waiting", "your own work is queued")
-	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
-		t.Fatalf("waiting own work should hold Dream: %+v", cards)
-	}
 	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE jobs SET status='done' WHERE account_id=1`)
+		_, err := tx.Exec(`UPDATE jobs SET status='done' WHERE account_id=1 AND origin!='dream'`)
 		return err
 	}); err != nil {
 		t.Fatal(err)

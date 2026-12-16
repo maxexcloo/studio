@@ -327,8 +327,8 @@ func TestDreamWaitsWhilePeoplesWorkIsQueued(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if status != waiting || message != "Dream waits while your own work is queued" || dreamJobs != 0 {
-		t.Fatalf("status %q %q, %d Dream jobs; want Dream to wait while Chat's request is queued", status, message, dreamJobs)
+	if status != waiting || message != "Dream waits while people’s work runs on Radiance" || dreamJobs != 0 {
+		t.Fatalf("status %q %q, %d Dream jobs; want Dream to leave its cold model while Chat's request is queued", status, message, dreamJobs)
 	}
 }
 
@@ -343,7 +343,7 @@ func TestAdmissionYieldsToWorkAskedForWhileDreamPrepared(t *testing.T) {
 	resident := map[string]bool{radiancefake.ImageModel: true}
 	admits := func(model string) error {
 		return db.Read(ctx, func(tx *sql.Tx) error {
-			return yields(ctx, tx, a.ID, store.ProviderRadiance, []store.Job{{Model: model}}, resident)
+			return yields(ctx, tx, store.ProviderRadiance, []store.Job{{Model: model}}, resident)
 		})
 	}
 	ask := func(account int64) {
@@ -365,9 +365,13 @@ func TestAdmissionYieldsToWorkAskedForWhileDreamPrepared(t *testing.T) {
 	if err := admits(radiancefake.ImageModel); err != nil {
 		t.Fatalf("Dream should still use a resident model while others' work runs: %v", err)
 	}
+	// The queue holds Dream's job behind the account's own.
 	ask(a.ID)
-	if err := admits(radiancefake.ImageModel); !errors.Is(err, errPeopleBusy) {
-		t.Fatalf("Dream should admit nothing once the account asks for work: %v", err)
+	if err := admits(radiancefake.ImageModel); err != nil {
+		t.Fatalf("Dream should keep admitting on a resident model while the account's own work waits: %v", err)
+	}
+	if err := admits(radiancefake.ColdModel); !errors.Is(err, errPeopleBusy) {
+		t.Fatalf("Dream should not load a cold model while the account's own work waits: %v", err)
 	}
 }
 
@@ -415,7 +419,7 @@ func TestModelsRestAfterThreeFailuresInARow(t *testing.T) {
 	}
 }
 
-func TestSeveralCardsGenerateAtOnceUntilOwnWorkIsQueued(t *testing.T) {
+func TestSeveralCardsGenerateAtOnceBesideOwnWork(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := screenStore(t)
@@ -483,7 +487,8 @@ func TestSeveralCardsGenerateAtOnceUntilOwnWorkIsQueued(t *testing.T) {
 	if err := s.step(ctx, a.ID); err != nil {
 		t.Fatal(err)
 	}
-	if n := generating(); n != 0 {
-		t.Fatalf("%d cards generate; queued own work should hold Dream's admissions", n)
+	// The queue, not the worker, holds Dream's job behind the account's own.
+	if n := generating(); n != 1 {
+		t.Fatalf("%d cards generate; Dream should keep admitting on a resident model beside queued own work", n)
 	}
 }
