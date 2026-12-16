@@ -17,15 +17,21 @@ import { useCount, useCurrent, useLength } from "./submit";
 
 const randomSeed = () => String(Math.floor(Math.random() * 4e9));
 
-/** Count for local image models, one to eight in a tap or any number by the stepper; cloud models make one at a time. */
+/**
+ * Count for local image models: up to what one request makes (eight at most) in a tap, or any
+ * number by the stepper, split across requests; cloud models make one at a time.
+ */
 export function CountChip() {
   const count = useCount();
+  const { current } = useCurrent();
+  const taps = () =>
+    Array.from({ length: Math.min(8, current()?.caps.batch || 8) }, (_, i) => i + 1);
   return (
     <Chip label="Count" text={`${count()} Image${count() > 1 ? "s" : ""}`}>
       {(close) => (
         <div class="space-y-3">
           <div role="radiogroup" aria-label="Images" class="grid grid-cols-4 gap-1.5">
-            <For each={[1, 2, 3, 4, 5, 6, 7, 8]}>
+            <For each={taps()}>
               {(n) => (
                 <Tile
                   on={count() === n}

@@ -32,6 +32,9 @@ type Capabilities struct {
 	MinPixels    int `json:"minPixels,omitempty"`
 	MaxPixels    int `json:"maxPixels,omitempty"`
 	SizeMultiple int `json:"sizeMultiple,omitempty"`
+	// Batch is how many images one request makes, once the card says; Studio splits a larger
+	// count across requests.
+	Batch int `json:"batch,omitempty"`
 	// LoRAs is a generation model that offers LoRAs, as takesLoRAs decides.
 	LoRAs bool `json:"loras,omitempty"`
 	// Negative is a model that applies a negative prompt; unknown reads as false, so a negative
@@ -107,7 +110,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 	case m.Capabilities.Image:
 		c := m.Capabilities
 		out := Capabilities{Kind: "image", Edit: c.ImageEdit, Inpaint: inpaints(m),
-			MinPixels: c.ImageMinPixels, MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, LoRAs: takesLoRAs(m),
+			MinPixels: c.ImageMinPixels, MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, Batch: c.ImageMaxBatch, LoRAs: takesLoRAs(m),
 			FixedSteps: c.ImageFixedSteps, DefaultSteps: c.ImageDefaultSteps, Transparent: c.ImageTransparent}
 		if c.ImageGuidance != nil {
 			out.Guidance = *c.ImageGuidance

@@ -56,9 +56,10 @@ export const stateOf = (state: string) => {
   return { label, dot: DOTS[color] ?? "bg-muted", blocked: BLOCKED[label] };
 };
 
+/** Aspects in portrait and landscape pairs. */
 export const ASPECTS = {
-  image: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "9:16", "16:9"],
-  video: ["16:9", "9:16", "1:1", "4:3", "3:4"],
+  image: ["1:1", "4:5", "2:3", "3:2", "3:4", "4:3", "9:16", "16:9"],
+  video: ["16:9", "9:16", "3:2", "2:3", "4:3", "3:4", "1:1"],
 } as const;
 /** Width over height of an aspect such as "3:2", 1 for one that doesn't parse. */
 export const ratio = (aspect: string) => {
@@ -66,7 +67,7 @@ export const ratio = (aspect: string) => {
   return w! / h! || 1;
 };
 
-/** Resolution tiers by pixel count, the second being the usual one; tiers over the model's maximum are offered but disabled. */
+/** Resolution tiers by pixel count, the second being the usual one. */
 const TIERS = {
   image: [
     { name: "Draft", pixels: 0.5e6 },
