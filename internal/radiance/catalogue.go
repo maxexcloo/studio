@@ -42,6 +42,8 @@ type Model struct {
 		Brand      string `json:"brand"`
 		Civitai    string `json:"civitai"`
 		FamilyName string `json:"family_name"`
+		// LoRABaseModels are the adapter base_model values a generator takes; none without it.
+		LoRABaseModels []string `json:"lora_base_models"`
 	} `json:"metadata"`
 	Capabilities struct {
 		Image     bool `json:"image_generation"`
@@ -201,24 +203,6 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 	return models, nil
 }
 
-// Family is the model family the model's card names, empty where Radiance doesn't list the model.
-func (c *Client) Family(ctx context.Context, model string) (string, error) {
-	raw, err := c.Models(ctx)
-	if err != nil {
-		return "", err
-	}
-	var envelope struct{ Data []Model }
-	if err := json.Unmarshal(raw, &envelope); err != nil {
-		return "", err
-	}
-	for _, m := range envelope.Data {
-		if m.ID == model {
-			return m.Metadata.FamilyName, nil
-		}
-	}
-	return "", nil
-}
-
 // Stated reports whether the model's card lists capabilities, which Radiance learns of a model
 // only once it has opened.
 func (m Model) Stated() bool {
@@ -281,14 +265,43 @@ func present(raw json.RawMessage) json.RawMessage {
 	return out.Bytes()
 }
 
-// LoRAs lists a model's adapters. Radiance loads a cold model before it can answer, so the call
+// LoRAs lists the adapters a model takes: of Radiance's shared folder, those whose base_model
+// its card's lora_base_models names. Radiance loads a cold model before it can answer, so the call
 // waits up to loadWait.
 func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), loadWait)
 	defer cancel()
-	var out json.RawMessage
-	err := c.json(ctx, http.MethodGet, "/v1/loras?model="+url.QueryEscape(model), nil, &out)
-	return out, err
+	var list struct {
+		Object string            `json:"object"`
+		Data   []json.RawMessage `json:"data"`
+	}
+	if err := c.json(ctx, http.MethodGet, "/v1/loras?model="+url.QueryEscape(model), nil, &list); err != nil {
+		return nil, err
+	}
+	raw, err := c.Models(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var cards struct{ Data []Model }
+	if err := json.Unmarshal(raw, &cards); err != nil {
+		return nil, err
+	}
+	var bases []string
+	for _, m := range cards.Data {
+		if m.ID == model {
+			bases = m.Metadata.LoRABaseModels
+		}
+	}
+	list.Data = slices.DeleteFunc(list.Data, func(adapter json.RawMessage) bool {
+		var a struct {
+			Metadata struct {
+				BaseModel string `json:"base_model"`
+			} `json:"metadata"`
+		}
+		_ = json.Unmarshal(adapter, &a)
+		return !slices.Contains(bases, a.Metadata.BaseModel)
+	})
+	return json.Marshal(list)
 }
 
 // LoRAFits reports whether an adapter applies to a model, as Radiance's /v1/loras/validate says

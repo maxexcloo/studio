@@ -172,7 +172,7 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 	stack := b.loras()
 	allowed := func(name string) bool { return !c.NoLoRAs && (len(c.LoRAs) == 0 || slices.Contains(c.LoRAs, name)) }
 	stack = slices.DeleteFunc(stack, func(l lora) bool { return !allowed(l.Name) })
-	if fitting := k.loras.Combine(names(stack), b.prompt, k.families[b.model]); len(fitting) < len(stack) {
+	if fitting := k.loras.Combine(names(stack), b.prompt); len(fitting) < len(stack) {
 		stack = slices.DeleteFunc(stack, func(l lora) bool { return !slices.Contains(fitting, l.Name) })
 		params["loras"] = stack
 	}
@@ -183,7 +183,7 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 			return true
 		}
 		for _, l := range stack {
-			if !slices.Contains(catalogue[m], l.Name) || k.loras.Conflict(nil, l.Name, b.prompt, k.families[m]) != "" {
+			if !slices.Contains(catalogue[m], l.Name) || k.loras.Conflict(nil, l.Name, b.prompt) != "" {
 				slog.Info("Dream skipped a model comparison", "model", m, "lora", l.Name, "reason", "the model can't take the base's LoRAs")
 				return true
 			}
@@ -230,7 +230,7 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 	// A LoRA tried on the base must suit its model and prompt; one doing the job of a LoRA in the
 	// stack takes that LoRA's place.
 	trials = slices.DeleteFunc(trials, func(l lora) bool {
-		return !in(l.Name) && k.loras.Conflict(nil, l.Name, b.prompt, k.families[b.model]) != ""
+		return !in(l.Name) && k.loras.Conflict(nil, l.Name, b.prompt) != ""
 	})
 	// mix is the stack without some LoRAs and with others added or restrengthened, each in place of
 	// one doing its job.
@@ -603,14 +603,13 @@ func (s *service) loraCatalogue(ctx context.Context, a store.Account, models []s
 	return out
 }
 
-// suited keeps of each model's LoRAs those Dream may choose for it: made for its family, as the
-// Library records, and never an acceleration LoRA, which only suits its own step schedule.
-func suited(catalogue map[string][]string, k library.LoRAs, families map[string]string) map[string][]string {
+// suited keeps of each model's LoRAs those Dream may choose for it: never an acceleration LoRA,
+// which only suits its own step schedule.
+func suited(catalogue map[string][]string, k library.LoRAs) map[string][]string {
 	out := map[string][]string{}
 	for model, names := range catalogue {
 		out[model] = slices.DeleteFunc(slices.Clone(names), func(name string) bool {
-			l := k.Of(name)
-			return l.Role == library.RoleSpeed || l.Family == "" || !strings.EqualFold(l.Family, families[model])
+			return k.Of(name).Role == library.RoleSpeed
 		})
 	}
 	return out
@@ -621,9 +620,9 @@ func (s *service) readLoRAs(ctx context.Context, tx *sql.Tx) (library.LoRAs, err
 	return library.ReadLoRAs(ctx, tx)
 }
 
-// fitLoRAs leaves out of a request's LoRAs those that make no sense together for its prompt on
-// its model's family or that Radiance hasn't confirmed the model applies (fits), keeping each entry
-// as it was written; a model without a family takes none.
+// fitLoRAs leaves out of a request's LoRAs those that make no sense together for its prompt or
+// that Radiance hasn't confirmed the model applies (fits), keeping each entry as it was written; a
+// model without a family, which Dream gives only one that takes LoRAs, takes none.
 func fitLoRAs(params map[string]any, k library.LoRAs, prompt, family string, fits func(string) bool) {
 	if family == "" {
 		delete(params, "loras")
@@ -642,9 +641,7 @@ func fitLoRAs(params map[string]any, k library.LoRAs, prompt, family string, fit
 			named[i] = l.Name
 		}
 	}
-	// A LoRA the Library has no family for may not fit the model, so it stays off.
-	known := slices.DeleteFunc(slices.Clone(named), func(name string) bool { return k.Of(name).Family == "" || !fits(name) })
-	kept := k.Combine(known, prompt, family)
+	kept := k.Combine(slices.DeleteFunc(slices.Clone(named), func(name string) bool { return !fits(name) }), prompt)
 	if len(kept) == len(named) {
 		return
 	}

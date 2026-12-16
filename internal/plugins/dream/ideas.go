@@ -212,7 +212,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			if b.learnt.loras, err = s.readLoRAs(ctx, tx); err != nil {
 				return err
 			}
-			b.catalogue = suited(catalogue, b.learnt.loras, families)
+			b.catalogue = suited(catalogue, b.learnt.loras)
 			if b.mix, err = readMix(ctx, tx, a.ID, kind); err != nil {
 				return err
 			}
@@ -472,7 +472,7 @@ func (b builder) idea() (card, error) {
 		var fresh string
 		if b.kind == "image" && !onCloud {
 			fitting := slices.DeleteFunc(slices.Clone(b.catalogue[in.Model]), func(name string) bool {
-				return b.learnt.loras.Conflict(nil, name, "", b.learnt.families[in.Model]) != ""
+				return b.learnt.loras.Conflict(nil, name, "") != ""
 			})
 			if fresh = b.mix.untried(fitting, b.rng); fresh != "" {
 				open = append(open, "lora")

@@ -151,8 +151,8 @@ func (l library) lorasTool(ctx context.Context, a store.Account, raw json.RawMes
 	return nil, plugin.ToolError{Message: "Choose list or info"}
 }
 
-// loraList is a model's LoRAs as the assistant chooses from them: each one's name, family and the
-// start of its description; info reads the rest.
+// loraList is a model's LoRAs as the assistant chooses from them: each one's name and the start of
+// its description; info reads the rest.
 func (l library) loraList(ctx context.Context, a store.Account, model string) (any, error) {
 	result, err := plugin.Invoke(ctx, l.loras, a, http.MethodGet, "/?model="+url.QueryEscape(model), nil, nil)
 	if err != nil {
@@ -165,7 +165,6 @@ func (l library) loraList(ctx context.Context, a store.Account, model string) (a
 	var list struct {
 		Data []struct {
 			ID       string
-			Family   string
 			Metadata struct{ Studio struct{ Description string } }
 		}
 	}
@@ -174,7 +173,6 @@ func (l library) loraList(ctx context.Context, a store.Account, model string) (a
 	}
 	type lora struct {
 		Name        string `json:"name"`
-		Family      string `json:"family,omitempty"`
 		Description string `json:"description,omitempty"`
 	}
 	out := make([]lora, 0, len(list.Data))
@@ -183,7 +181,7 @@ func (l library) loraList(ctx context.Context, a store.Account, model string) (a
 		if len(description) > 160 {
 			description = append(description[:160], '…')
 		}
-		out = append(out, lora{d.ID, d.Family, string(description)})
+		out = append(out, lora{d.ID, string(description)})
 	}
 	return out, nil
 }

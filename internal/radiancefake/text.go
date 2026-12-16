@@ -19,8 +19,9 @@ import (
 var ideas atomic.Int64
 
 type adapterCatalogue struct {
-	mu    sync.Mutex
-	names map[string]bool
+	mu sync.Mutex
+	// names maps each adapter to its base_model.
+	names map[string]string
 }
 
 func (a *adapterCatalogue) list(w http.ResponseWriter, r *http.Request) {
@@ -31,11 +32,11 @@ func (a *adapterCatalogue) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.mu.Lock()
-	names := slices.Sorted(maps.Keys(a.names))
-	a.mu.Unlock()
-	data := make([]map[string]any, 0, len(names))
-	for _, name := range names {
-		data = append(data, map[string]any{"id": name, "object": "lora", "rank": 16})
+	defer a.mu.Unlock()
+	data := []map[string]any{}
+	// Radiance lists the whole shared folder whatever the model.
+	for _, name := range slices.Sorted(maps.Keys(a.names)) {
+		data = append(data, map[string]any{"id": name, "object": "lora", "rank": 16, "metadata": map[string]any{"base_model": a.names[name]}})
 	}
 	respond(w, http.StatusOK, map[string]any{"object": "list", "data": data})
 }
@@ -63,7 +64,7 @@ func (a *adapterCatalogue) validate(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, l := range input.LoRAs {
-		if !a.names[l.Name] {
+		if a.names[l.Name] != imageBase {
 			problem(w, http.StatusNotFound, "none of the adapters' modules is a module of this model")
 			return
 		}
@@ -84,10 +85,10 @@ func (a *adapterCatalogue) change(w http.ResponseWriter, r *http.Request, load b
 		return
 	}
 	a.mu.Lock()
-	known := a.names[input.Name]
+	_, known := a.names[input.Name]
 	action := "unloaded"
 	if load {
-		a.names[input.Name] = true
+		a.names[input.Name] = imageBase
 		action = "loaded"
 	} else {
 		delete(a.names, input.Name)

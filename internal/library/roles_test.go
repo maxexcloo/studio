@@ -46,17 +46,17 @@ func TestTwoLoRAsDoingOneJobNeverStack(t *testing.T) {
 	var logs bytes.Buffer
 	defer slog.SetDefault(slog.Default())
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-	k := LoRAs{"ana": {Role: RoleCharacter, names: []string{"ana", "Ana"}}, "pony_xl": {Family: "pony"}}
-	got := k.Combine([]string{"skin_realism", "ink", "photorealistic_v2", "ana", "pony_xl"}, "a woman in fog", "sdxl")
+	k := LoRAs{"ana": {Role: RoleCharacter, names: []string{"ana", "Ana"}}}
+	got := k.Combine([]string{"skin_realism", "ink", "photorealistic_v2", "ana"}, "a woman in fog")
 	if !slices.Equal(got, []string{"skin_realism", "ink"}) {
-		t.Fatalf("one realism LoRA, no unasked character and no other family should stay: %v", got)
+		t.Fatalf("one realism LoRA, and no unasked character should stay: %v", got)
 	}
-	for _, reason := range []string{"skin_realism already does its job (enhancer)", "a character the prompt doesn't ask for", "made for pony models"} {
+	for _, reason := range []string{"skin_realism already does its job (enhancer)", "a character the prompt doesn't ask for"} {
 		if !strings.Contains(logs.String(), reason) {
 			t.Errorf("the skip should be logged with its reason %q: %s", reason, logs.String())
 		}
 	}
-	if got := k.Combine([]string{"ana"}, "ana in fog", "sdxl"); len(got) != 1 {
+	if got := k.Combine([]string{"ana"}, "ana in fog"); len(got) != 1 {
 		t.Fatalf("a character the prompt names should stay: %v", got)
 	}
 }
