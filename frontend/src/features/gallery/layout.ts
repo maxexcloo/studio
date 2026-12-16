@@ -10,8 +10,6 @@ export const LINE = 18;
 export const LINE_MIN_WIDTH = 150;
 /** The height of a band, the unit the grid virtualises; taller than any tile's reach into the next. */
 export const BAND = 800;
-/** Target lane widths for Small, Medium and Large tiles: [phone, desktop]. */
-export const TARGET = { s: [120, 180], m: [190, 260], l: [390, 400] } as const;
 
 /** A grid tile: a finished result. */
 export type Cell = { type: "media"; item: StoreMedia };
@@ -82,7 +80,7 @@ export type Layout = {
 export function layout(
   cells: Cell[],
   width: number,
-  target: number,
+  columns: number,
   heading: number,
   lines: ReadonlyMap<number, string> = new Map(),
   compact = false,
@@ -90,7 +88,6 @@ export function layout(
   wraps: (line: string, width: number) => number = () => 1,
   hold = 0,
 ): Layout {
-  const columns = Math.max(1, Math.round((width + GAP) / (target + GAP)));
   const lane = (width - GAP * (columns - 1)) / columns;
   const days = heading > 0;
   const sharing = compact && days;
@@ -100,7 +97,7 @@ export function layout(
     return line ? LINE * wraps(line, lane) : 0;
   };
   const keyOf = (cell: Cell) => (days ? dayKey(cell.item.createdAt) : "");
-  const params = `${width} ${target} ${heading} ${compact}`;
+  const params = `${width} ${columns} ${heading} ${compact}`;
   const was =
     prev?.resume.params === params && (hold > 0 || !prev.resume.holds.size)
       ? prev.resume

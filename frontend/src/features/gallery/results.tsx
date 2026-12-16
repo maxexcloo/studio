@@ -32,6 +32,7 @@ import {
   activeCount,
   choices,
   clearFilters,
+  columnsOf,
   filterOf,
   setTransient,
   transient,
@@ -205,7 +206,7 @@ export function Results(props: {
               kind={props.kind}
               cells={cells()}
               days={c().sort === "newest" || c().sort === "oldest"}
-              tile={c().tile}
+              columns={columnsOf(c())}
               captions={!desktop() && prefs.data?.tileCaptions === true}
               compactDays={prefs.data?.compactDays === true}
               models={models.isSuccess ? models.data : undefined}

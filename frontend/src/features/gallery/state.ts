@@ -5,6 +5,7 @@ import { createSignal } from "solid-js";
 import type { StoreGalleryFilterInput, StoreView } from "../../api/types.gen";
 import type { MediaFilter } from "../../data/core";
 import { persisted } from "../../lib/persisted";
+import { desktop } from "../../lib/viewport";
 
 export type Kind = "image" | "video";
 export type Facet = "model" | "lora" | "aspect" | "size" | "origin" | "tag";
@@ -26,7 +27,8 @@ export type Choices = Record<Facet, string[]> & {
   comparison: "" | "compared" | "standalone";
   originals: boolean;
   length: Length;
-  tile: "s" | "m" | "l";
+  /** Columns across the grid: [phone, desktop]. */
+  columns: [number, number];
   /** How the Runs view orders its cards. */
   runSort: keyof typeof RUN_SORTS;
   /** The saved view these filters came from, until they change. */
@@ -44,7 +46,7 @@ const fresh = (): Choices => ({
   comparison: "",
   originals: false,
   length: "any",
-  tile: "m",
+  columns: [2, 5],
   runSort: "newest",
   model: [],
   lora: [],
@@ -78,7 +80,7 @@ export const choose = (kind: Kind, patch: Partial<Choices>) =>
     ...("saved" in patch ||
     "view" in patch ||
     "sort" in patch ||
-    "tile" in patch ||
+    "columns" in patch ||
     "runSort" in patch
       ? {}
       : { saved: undefined }),
@@ -148,8 +150,23 @@ export const RUN_SORTS = {
   name: "Name A–Z",
   nameReverse: "Name Z–A",
 } as const;
-/** Tile sizes, small to large. */
-export const TILES = ["s", "m", "l"] as const;
+/** The grid's column range: [phone, desktop], each [fewest, most]. */
+const COLUMN_RANGE = [
+  [1, 4],
+  [2, 8],
+] as const;
+/** The column range on this device. */
+export const columnRange = () => COLUMN_RANGE[desktop() ? 1 : 0];
+/** The grid's columns on this device. */
+export const columnsOf = (c: Choices) =>
+  Math.min(columnRange()[1], Math.max(columnRange()[0], c.columns[desktop() ? 1 : 0]));
+/** Sets the grid's columns on this device, within its range. */
+export function setColumns(kind: Kind, n: number) {
+  const [min, max] = columnRange();
+  const columns = [...choices(kind).columns] as Choices["columns"];
+  columns[desktop() ? 1 : 0] = Math.min(max, Math.max(min, n));
+  choose(kind, { columns });
+}
 export const RATINGS = { star: "Liked", neutral: "Unrated", hide: "Disliked" } as const;
 /** The rating filter's options wherever one is offered; Any (no rating filter) goes before them. */
 export const RATING_OPTIONS = (Object.keys(RATINGS) as (keyof typeof RATINGS)[]).map((value) => ({

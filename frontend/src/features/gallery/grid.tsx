@@ -13,7 +13,7 @@ import { useItemActions } from "./actions";
 import type { Differs } from "./differences";
 import { useGridInput } from "./grid-input";
 import { createHeldPlace } from "./hold-place";
-import { BAND, HEADING, layout, TARGET, type Box, type Cell, type Layout } from "./layout";
+import { BAND, HEADING, layout, type Box, type Cell, type Layout } from "./layout";
 import { fonts, lineRows } from "./line-rows";
 import { group } from "./menu-parts";
 import { registerReveal } from "./reveal";
@@ -27,7 +27,7 @@ type GridProps = {
   kind: Kind;
   cells: Cell[];
   days: boolean;
-  tile: "s" | "m" | "l";
+  columns: number;
   captions: boolean;
   /** Days too small for a row share one. */
   compactDays: boolean;
@@ -82,7 +82,7 @@ export function Grid(props: GridProps) {
     const args = [
       cells(),
       width(),
-      TARGET[props.tile][desktop() ? 1 : 0],
+      props.columns,
       props.days ? HEADING[desktop() ? 1 : 0] : 0,
       lines(),
       compactDays(),

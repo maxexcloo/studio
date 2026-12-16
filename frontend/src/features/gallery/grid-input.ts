@@ -11,7 +11,7 @@ import {
   setSelection,
   toggleSelected,
 } from "./selection-state";
-import { choices, choose, type Kind } from "./state";
+import { choices, columnsOf, setColumns, type Kind } from "./state";
 
 /**
  * One delegated set of handlers for every tile: a tap opens the viewer at once (or selects while
@@ -83,11 +83,7 @@ export function useGridInput(
       document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-id]")?.dataset.id,
     );
     if (id) pin(id);
-    const sizes = ["s", "m", "l"] as const;
-    const at = sizes.indexOf(choices(kind()).tile);
-    choose(kind(), {
-      tile: sizes[Math.min(2, Math.max(0, at + (bigger ? 1 : -1)))],
-    });
+    setColumns(kind(), columnsOf(choices(kind())) + (bigger ? -1 : 1));
   };
   let wheeled = 0;
   const onWheel = (e: WheelEvent) => {
