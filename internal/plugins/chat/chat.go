@@ -403,7 +403,7 @@ func (s *service) generationModels(ctx context.Context, account int64, gen gener
 				continue
 			}
 		}
-		guides, err := s.guides(ctx, a, models, picked.id, "rewrite")
+		guides, err := s.guides(ctx, a, models, picked.id)
 		if err != nil {
 			return "", err
 		}

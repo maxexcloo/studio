@@ -391,7 +391,7 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 	}
 	var guides []string
 	if w.kind != "video" {
-		if guides, err = library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, w.model), "rewrite"); err != nil {
+		if guides, err = library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, w.model)); err != nil {
 			slog.Warn("Dream's idea writer could not read the model's prompting guide", "model", w.model, "error", err)
 		}
 	}
@@ -497,7 +497,7 @@ func (s *service) changed(ctx context.Context, a store.Account, w writing) strin
 		slog.Warn("Dream's writer could not read Radiance's models; the change keeps its template", "error", err)
 		return ""
 	}
-	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, w.model), "rewrite")
+	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, w.model))
 	if err != nil {
 		slog.Warn("Dream's writer could not read the model's prompting guide", "model", w.model, "error", err)
 	}
@@ -573,7 +573,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		return
 	}
 	brief.Audio = capabilities[in.Model].Audio
-	if brief.Guides, err = library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, in.Model), "animate"); err != nil {
+	if brief.Guides, err = library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, in.Model)); err != nil {
 		slog.Warn("Dream's motion writer could not read the model's prompting guide", "model", in.Model, "error", err)
 	}
 	for id, frame := range map[int64]**store.Media{w.opening: &brief.Opening, w.closing: &brief.Closing} {

@@ -122,7 +122,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 		}
 		brief.Modifiers = append(brief.Modifiers, style.Instruction)
 	}
-	brief.Guides, err = s.guides(ctx, a, models, input.GenerationModel, "animate")
+	brief.Guides, err = s.guides(ctx, a, models, input.GenerationModel)
 	return brief, err
 }
 
