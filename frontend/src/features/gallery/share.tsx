@@ -9,6 +9,7 @@ import { copy } from "../../lib/clipboard";
 import { duration } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { fetchDetail, revokeShares, shareLink } from "../../queries/media";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -144,6 +145,7 @@ export function shareItem(chosen: () => StoreMedia[], keep: (ids: number[]) => v
 }
 
 export function shareActions() {
+  const me = useMe();
   const copied = (what: string, text: string | Promise<string>) =>
     void Promise.resolve(text)
       .then((t) => copy(t))
@@ -153,7 +155,9 @@ export function shareActions() {
     if (canShareFiles()) void prepare(m).catch(() => {});
     return [
       { label: "Copy Details", onSelect: () => copied("Details", details(m)) },
-      { label: "Copy Link", onSelect: () => copied("Link", shareLink(m.id)) },
+      ...(hasPlugin(me, "shares")
+        ? [{ label: "Copy Link", onSelect: () => copied("Link", shareLink(m.id)) }]
+        : []),
       { label: "Copy Prompt", disabled: !m.prompt, onSelect: () => copied("Prompt", m.prompt) },
       { divider: true, label: "Download", onSelect: () => download(m) },
       ...(m.kind === "video"
@@ -169,15 +173,19 @@ export function shareActions() {
           ]
         : []),
       { label: "Share…", onSelect: () => void shareFiles([m]) },
-      {
-        divider: true,
-        label: "Revoke Links",
-        onSelect: () =>
-          void revokeShares(m.id).then(
-            (n) => toast.success(n ? "Links revoked." : "Nothing is shared."),
-            () => toast.error("Couldn't revoke the links."),
-          ),
-      },
+      ...(hasPlugin(me, "shares")
+        ? [
+            {
+              divider: true,
+              label: "Revoke Links",
+              onSelect: () =>
+                void revokeShares(m.id).then(
+                  (n) => toast.success(n ? "Links revoked." : "Nothing is shared."),
+                  () => toast.error("Couldn't revoke the links."),
+                ),
+            },
+          ]
+        : []),
     ];
   };
   return { menu, download };

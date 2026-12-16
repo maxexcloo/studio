@@ -102,8 +102,8 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       client.setQueriesData<StoreMedia>({ queryKey: keys.items }, (item) => item && titled(item));
       break;
     }
-    case "media.share.created":
-    case "media.share.revoked":
+    case "shares.created":
+    case "shares.revoked":
       void client.invalidateQueries({ queryKey: keys.shares(event.payload.mediaId) });
       break;
     case "gallery.view.saved": {

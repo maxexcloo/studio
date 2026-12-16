@@ -230,7 +230,7 @@ export const queries = {
   shares: (id: number) =>
     queryOptions({
       queryFn: ({ signal }) =>
-        api.request("GET /api/media/{id}/shares", { params: { id: String(id) }, signal }),
+        api.request("GET /api/plugins/shares/media/{id}", { params: { id: String(id) }, signal }),
       queryKey: keys.shares(id),
     }),
   /** How the sign-in screen asks, which a signed-out browser may read. */

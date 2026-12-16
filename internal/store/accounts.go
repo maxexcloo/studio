@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"time"
 )
 
@@ -44,4 +46,10 @@ func (s *Store) Session(ctx context.Context, hash string) (Account, error) {
 func (s *Store) DeleteSession(ctx context.Context, hash string) error {
 	_, err := s.write.ExecContext(ctx, "DELETE FROM sessions WHERE token_hash = ?", hash)
 	return err
+}
+
+// TokenHash is what Studio stores of a share or session token, which it looks them up by.
+func TokenHash(token string) string {
+	h := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(h[:])
 }

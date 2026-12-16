@@ -1,0 +1,250 @@
+// Package shares gives a gallery item public links to a page that shows it.
+package shares
+
+import (
+	"cmp"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"html/template"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// Plugin is Shares, on unless studio.yaml turns it off.
+type Plugin struct{}
+
+func (Plugin) On() bool { return true }
+
+type settings struct {
+	SigningKeyEnv string `yaml:"signing-key-env" doc:"The environment variable holding at least 32 random bytes that sign share links, so owners can copy an existing link again; without it each link shows only when it is made." example:"STUDIO_SHARE_SIGNING_KEY"`
+}
+
+func (Plugin) Settings() any { return &settings{} }
+
+type service struct {
+	plugin.Services
+	// key signs share links so they can be listed again; without it each link is shown once.
+	key []byte
+}
+
+const notFound = "Item not found"
+
+func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin.Contribution, error) {
+	var cfg settings
+	if err := config.Decode(values, &cfg); err != nil {
+		return plugin.Contribution{}, err
+	}
+	s := &service{Services: services}
+	if cfg.SigningKeyEnv != "" {
+		key, err := plugin.Env("signing-key-env", cfg.SigningKeyEnv)
+		if err != nil {
+			return plugin.Contribution{}, err
+		}
+		if len(key) < 32 {
+			return plugin.Contribution{}, errors.New(cfg.SigningKeyEnv + ": expected at least 32 bytes")
+		}
+		s.key = []byte(key)
+	}
+	return plugin.Contribution{
+		Events: []string{"created", "revoked"},
+		Routes: []plugin.Route{
+			{Method: "GET", Path: "/media/{id}", Handler: s.shares},
+			{Method: "POST", Path: "/media/{id}", Handler: s.shares},
+			{Method: "DELETE", Path: "/media/{id}/{share}", Handler: s.shares},
+		},
+		Mounts: []plugin.Mount{
+			{Pattern: "GET /share/{token}", Handler: http.HandlerFunc(s.page)},
+			{Pattern: "GET /api/shares/{token}", Handler: http.HandlerFunc(s.public)},
+			{Pattern: "GET /api/shares/{token}/{part}", Handler: http.HandlerFunc(s.public)},
+		},
+	}, nil
+}
+
+type share struct {
+	ID        string `json:"id"`
+	CreatedAt int64  `json:"createdAt"`
+	// salt, with the share key, rebuilds the link's token; older and unsigned links have none.
+	salt string
+}
+
+type listed struct {
+	share
+	URL string `json:"url,omitempty"`
+}
+
+func (s *service) shares(w http.ResponseWriter, r *http.Request, a store.Account) {
+	item, ok := plugin.PathID(w, r, "id", "media")
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		var links []listed
+		err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+			var owned bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM media WHERE id=? AND account_id=?)`, item, a.ID).Scan(&owned); err != nil || !owned {
+				return cmp.Or(err, sql.ErrNoRows)
+			}
+			rows, err := tx.QueryContext(ctx, `SELECT id,created_at,salt FROM media_shares WHERE media_id=? ORDER BY created_at DESC,id`, item)
+			if err != nil {
+				return err
+			}
+			links, err = store.Collect(rows, func(rows *sql.Rows) (listed, error) {
+				var link listed
+				err := rows.Scan(&link.ID, &link.CreatedAt, &link.salt)
+				if err == nil && link.salt != "" {
+					link.URL = s.url(s.token(link.share))
+				}
+				return link, err
+			})
+			return err
+		})
+		if plugin.Respond(w, err, notFound) {
+			plugin.JSON(w, http.StatusOK, links)
+		}
+	case http.MethodPost:
+		link := share{ID: rand.Text(), CreatedAt: time.Now().UnixMilli()}
+		token := rand.Text() + rand.Text()
+		if s.key != nil {
+			link.salt = rand.Text()
+			token = s.token(link)
+		}
+		err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `INSERT INTO media_shares(id,token_hash,media_id,created_at,salt) SELECT ?,?,?,?,?
+				WHERE EXISTS (SELECT 1 FROM media WHERE account_id=? AND id=? AND deleted_at IS NULL AND hidden=0 AND EXISTS
+				(SELECT 1 FROM accounts WHERE id=media.account_id AND disabled=0 AND deleted=0)) RETURNING id`,
+				link.ID, store.TokenHash(token), item, link.CreatedAt, link.salt, a.ID, item).Scan(&link.ID)
+		})
+		if plugin.Respond(w, err, notFound) {
+			s.Publish(a.ID, "created", map[string]any{"id": link.ID, "mediaId": item})
+			plugin.JSON(w, http.StatusCreated, struct {
+				share
+				URL string `json:"url"`
+			}{link, s.url(token)})
+		}
+	case http.MethodDelete:
+		id := r.PathValue("share")
+		err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `DELETE FROM media_shares WHERE id=? AND
+				media_id=(SELECT id FROM media WHERE id=? AND account_id=?) RETURNING id`, id, item, a.ID).Scan(&id)
+		})
+		if plugin.Respond(w, err, notFound) {
+			s.Publish(a.ID, "revoked", map[string]any{"id": id, "mediaId": item})
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}
+}
+
+// token derives a signed link's token, so only its hash and salt are stored.
+func (s *service) token(link share) string {
+	mac := hmac.New(sha256.New, s.key)
+	mac.Write([]byte(link.ID + "\x00" + link.salt))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+func (s *service) url(token string) string {
+	return strings.TrimRight(s.PublicURL, "/") + "/share/" + token
+}
+
+// shared reads the item a link shows, while it and its owner's account are available.
+func (s *service) shared(r *http.Request, token string) (store.Media, error) {
+	var account, id int64
+	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(r.Context(), `SELECT account_id,id FROM media WHERE deleted_at IS NULL AND hidden=0
+			AND id=(SELECT media_id FROM media_shares WHERE token_hash=?)
+			AND EXISTS (SELECT 1 FROM accounts WHERE id=media.account_id AND disabled=0 AND deleted=0)`, store.TokenHash(token)).Scan(&account, &id)
+	})
+	if err != nil {
+		return store.Media{}, err
+	}
+	return s.Store.Media(r.Context(), account, id)
+}
+
+// title is what a shared item is called, which an untitled one lacks.
+func title(item store.Media) string { return cmp.Or(item.Title, "Shared Media") }
+
+func (s *service) public(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	token := r.PathValue("token")
+	item, err := s.shared(r, token)
+	if !plugin.Respond(w, err, notFound) {
+		return
+	}
+	base := "/api/shares/" + token
+	switch r.PathValue("part") {
+	case "file", "thumb":
+		thumb := r.PathValue("part") == "thumb"
+		file, err := s.Media.Open(item, thumb)
+		if errors.Is(err, os.ErrNotExist) {
+			plugin.Problem(w, http.StatusNotFound, "Media file not found")
+			return
+		}
+		if err != nil {
+			plugin.Internal(w, err)
+			return
+		}
+		defer file.Close()
+		name, mime := filepath.Base(item.Path), item.MIME
+		if thumb {
+			name, mime = name+".webp", "image/webp"
+		}
+		w.Header().Set("Content-Type", mime)
+		w.Header().Set("ETag", `"`+name+`"`)
+		http.ServeContent(w, r, name, time.Time{}, file)
+	case "":
+		plugin.JSON(w, http.StatusOK, map[string]any{
+			"title": title(item), "kind": item.Kind, "width": item.Width, "height": item.Height, "duration": item.Duration,
+			"mime": item.MIME, "fileName": media.FileName(item), "createdAt": item.CreatedAt,
+			"file": base + "/file", "thumbnail": base + "/thumb",
+		})
+	default:
+		plugin.Problem(w, http.StatusNotFound, "Share route not found")
+	}
+}
+
+var page = template.Must(template.New("share").Parse(`<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Title}} · Studio</title>
+<meta property="og:title" content="{{.Title}}">
+<meta property="og:image" content="{{.PosterURL}}">
+<meta name="referrer" content="no-referrer">
+</head>
+<body><main><h1>{{.Title}}</h1>
+{{if .Video}}<video controls playsinline poster="{{.Poster}}" src="{{.File}}" style="max-width:100%"></video>
+{{else}}<img src="{{.File}}" alt="{{.Title}}" style="max-width:100%">{{end}}
+</main></body></html>`))
+
+func (s *service) page(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	token := r.PathValue("token")
+	item, err := s.shared(r, token)
+	if !plugin.Respond(w, err, notFound) {
+		return
+	}
+	base := "/api/shares/" + token
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if r.Method == http.MethodHead {
+		return
+	}
+	_ = page.Execute(w, struct {
+		Title, Poster, PosterURL, File string
+		Video                          bool
+	}{title(item), base + "/thumb", strings.TrimRight(s.PublicURL, "/") + base + "/thumb", base + "/file", item.Kind == "video"})
+}
