@@ -4,7 +4,7 @@ import { createSignal, For, Loading, Show } from "solid-js";
 import { fileUrl, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { undoable } from "../../lib/undo";
-import { useUpload } from "../../queries/composer";
+import { useUploadReferences } from "../../queries/composer";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -81,7 +81,7 @@ export function ReferencesChip() {
 
 function Picker(props: { roles: string[]; media: Media; close: () => void }) {
   const { current } = useCurrent();
-  const upload = useUpload();
+  const upload = useUploadReferences();
   const [tab, setTab] = createSignal<"gallery" | "uploads">("gallery");
   const [q, setQ] = createSignal("");
   const [filters, setFilters] = createSignal<PickerFilter>(fresh);

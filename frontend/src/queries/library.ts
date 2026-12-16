@@ -89,7 +89,7 @@ export const useLoraNames = (model: () => string | undefined) =>
     select: (listing: { data?: unknown[] | null }) =>
       (listing.data ?? []).map((r) => String((r as { id?: unknown } | null)?.id)),
   }));
-export const useVersions = (kind: () => string, id: () => string) =>
+export const useRecordVersions = (kind: () => string, id: () => string) =>
   useQuery(() => ({
     ...libraryQueries.versions(kind(), id()),
     select: (r) => r.versions ?? [],

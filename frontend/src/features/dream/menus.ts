@@ -2,7 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { CircleHelp, Layers, MessageSquare, Sparkles, Wand } from "lucide";
 
 import type { DreamCard, StoreMedia } from "../../api/types.gen";
-import { mediaOf, useMoreLikeThis, useVariations } from "../../queries/dream";
+import { mediaOf, useSteerDream, useVariations } from "../../queries/dream";
 import type { MenuItem } from "../../ui/menu";
 import { setHandover } from "../chat/links";
 import { useItemActions } from "../gallery/actions";
@@ -55,7 +55,7 @@ const details = (card: DreamCard) =>
 
 /** Dream's questions and steering for a card's result, in Details. */
 export function useCardAsks() {
-  const more = useMoreLikeThis(),
+  const more = useSteerDream(),
     variations = useVariations(),
     navigate = useNavigate();
   // Opens a new chat with the card's details and up to four image results, the one shown first; a question sends.

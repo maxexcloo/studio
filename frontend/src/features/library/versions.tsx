@@ -2,7 +2,7 @@ import { For } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { dateTime } from "../../lib/format";
-import { useVersions } from "../../queries/library";
+import { useRecordVersions } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 
@@ -12,7 +12,7 @@ export function Versions(props: {
   id: string;
   onRestore: (v: LibraryEntry) => void;
 }) {
-  const versions = useVersions(
+  const versions = useRecordVersions(
     () => props.kind,
     () => props.id,
   );
