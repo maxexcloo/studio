@@ -1,7 +1,5 @@
 import type { StoreMedia } from "../../api/types.gen";
 import { useUpscalers } from "../../queries/edits";
-import { useCancel, useQueueJobs } from "../../queries/jobs";
-import { modelName, useModels } from "../../queries/models";
 import type { MenuItem } from "../../ui/menu";
 import { useOpenViewer } from "../viewer/link";
 import { openUpscaleCompare } from "../viewer/upscale";
@@ -11,22 +9,11 @@ import { ready } from "./menu-parts";
 /** A long side named as the composer names sizes: 2048 px reads 2K. */
 const edgeLabel = (edge: number) => (edge % 1024 ? `${edge} px` : `${edge / 1024}K`);
 
-/** An item's Upscale menu: scale or size and model, then Upscale and its result A–Z, then Stop. */
+/** An item's Upscale menu: scale or size and model, then Upscale and its result A–Z. */
 export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
   const openViewer = useOpenViewer();
   const choices = useItemChoices(),
-    upscalers = useUpscalers(),
-    models = useModels(),
-    queue = useQueueJobs(),
-    cancel = useCancel();
-  // An upscale of this item that is waiting or running.
-  const running = (m: StoreMedia) =>
-    (queue.isSuccess ? (queue.data ?? []) : []).find(
-      (j) =>
-        j.action === "upscale" &&
-        j.parentId === m.id &&
-        (j.status === "queued" || j.status === "running"),
-    );
+    upscalers = useUpscalers();
   // For an image, the long sides the engine reaches, as "To 2K".
   const targets = (m: StoreMedia): [string, string][] =>
     m.kind === "image"
@@ -44,10 +31,7 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
     }));
   // Each engine by its Radiance name, A–Z; twins that share one add their ID.
   const engines = () => {
-    const named = (ready(upscalers) ?? []).map((e) => ({
-      ...e,
-      name: modelName(ready(models), e.id),
-    }));
+    const named = ready(upscalers) ?? [];
     return named
       .map((e) => ({
         ...e,
@@ -80,11 +64,5 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
       onSelect: () => openViewer({ id: m.upscaleId!, kind: m.kind }),
     },
     { label: "Upscale", onSelect: () => jobs.upscale(m, choices.sizeRequest()) },
-    {
-      divider: true,
-      label: "Stop Upscale",
-      disabled: !running(m),
-      onSelect: () => void cancel.mutate(running(m)!.id),
-    },
   ];
 }

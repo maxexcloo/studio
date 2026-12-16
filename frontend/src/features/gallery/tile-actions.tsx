@@ -1,5 +1,4 @@
-import { Ellipsis, Square } from "lucide";
-import { Show } from "solid-js";
+import { Ellipsis } from "lucide";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
@@ -89,8 +88,8 @@ const PHASE: Record<string, string> = {
   running: "Upscaling",
 };
 
-/** A running upscale of this tile's image: its progress along the foot and a Stop. */
-export function TileUpscale(props: { job: StoreJob; title: string; onStop: () => void }) {
+/** A running upscale of this tile's image: its progress along the foot; the queue stops it. */
+export function TileUpscale(props: { job: StoreJob }) {
   const percent = () =>
     props.job.status === "running" && props.job.progress > 0
       ? ` · ${Math.round(props.job.progress)}%`
@@ -101,20 +100,6 @@ export function TileUpscale(props: { job: StoreJob; title: string; onStop: () =>
         <span class="rounded-full bg-scrim px-2 py-0.5 font-medium tabular-nums">
           {props.job.waiting || (PHASE[props.job.status] ?? "Upscaling") + percent()}
         </span>
-        <Show when={props.job.status !== "cancelling"}>
-          <button
-            type="button"
-            aria-label={`Stop Upscale of ${props.title}`}
-            class="flex items-center gap-1 rounded-full bg-scrim px-2.5 py-1 hover:bg-black/80"
-            onClick={(e) => {
-              e.stopPropagation();
-              props.onStop();
-            }}
-          >
-            <Icon of={Square} class="size-3 fill-current" />
-            Stop Upscale
-          </button>
-        </Show>
       </div>
       <span
         class="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-brand transition-transform duration-300"

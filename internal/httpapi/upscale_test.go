@@ -58,7 +58,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	source := madeImage(t, f, events)
 
 	options := readJSON[queue.UpscaleOptions](t, request(t, f, "GET", "/api/upscale", "", nil, 200))
-	if fmt.Sprint(options) != "{[{fixture-imagesr [2048 4096] false} {fixture-seedvr2 [2048] true}]}" {
+	if fmt.Sprint(options) != "{[{fixture-imagesr Fixture ImageSR [2048 4096] false} {fixture-seedvr2 Fixture SeedVR2 [2048] true}]}" {
 		t.Fatalf("upscale options: %v", options)
 	}
 	model := radiancefake.RestorationModel

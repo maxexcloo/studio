@@ -6,7 +6,6 @@ import { modelName as readable } from "../../data/core";
 import { nextScrollFrame, onScrollFrame } from "../../lib/scroll-frame";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
-import { useCancel } from "../../queries/jobs";
 import { type Model } from "../../queries/models";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
@@ -66,8 +65,7 @@ const EMPTY = layout([], 0, 1, 0);
  * on the tile it was opened on.
  */
 export function Grid(props: GridProps) {
-  const actions = useItemActions(),
-    cancel = useCancel();
+  const actions = useItemActions();
   const [width, setWidth] = createSignal(0);
   const [margin, setMargin] = createSignal(0);
   // Tiles within the first screen load first; read once, as reading it can force a layout.
@@ -288,7 +286,6 @@ export function Grid(props: GridProps) {
               upscale={upscaling().get(t().item.id)}
               onStar={actions.star}
               onHide={actions.hide}
-              onStop={(id) => cancel.mutate(id)}
             />
           )}
         </For>
