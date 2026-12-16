@@ -10,10 +10,8 @@ export const ready = <T>(q: { isSuccess: boolean; data: T | undefined }) =>
 /** Library styles A–Z: ungrouped ones as rows, the rest in a submenu per group. */
 export function templateGroups(styles: LibraryStyle[], run: (s: LibraryStyle) => void): MenuItem[] {
   const row = (s: LibraryStyle): MenuItem => ({ label: s.name, onSelect: () => run(s) });
-  const groups = Map.groupBy(
-    styles.filter((s) => s.group),
-    (s) => s.group!,
-  );
+  const groups = new Map<string, LibraryStyle[]>();
+  for (const s of styles) if (s.group) groups.set(s.group, [...(groups.get(s.group) ?? []), s]);
   return byLabel([
     ...styles.filter((s) => !s.group).map(row),
     ...[...groups].map(([label, list]) => ({ label, items: byLabel(list).map(row) })),
