@@ -67,9 +67,9 @@ func TestPushDevicesAndSettingsAPI(t *testing.T) {
 	request(t, f, "DELETE", "/api/push/subscriptions/"+first.ID, "", nil, 204).Body.Close()
 	request(t, f, "POST", "/api/push/seen", "", nil, 204).Body.Close()
 	const path = "/api/settings/notifications"
-	request(t, f, "PUT", path, `{"jobDone":true,"jobFailed":false,"dreamQuota":true,"dreamPaused":false}`, nil, 200).Body.Close()
+	request(t, f, "PUT", path, `{"chatReply":false,"jobDone":true,"jobFailed":false,"dreamQuota":true,"dreamPaused":false}`, nil, 200).Body.Close()
 	prefs := readJSON[store.PushPreferences](t, request(t, f, "GET", path, "", nil, 200))
-	if !prefs.JobDone || prefs.JobFailed || !prefs.DreamQuota || prefs.DreamPaused {
+	if prefs.ChatReply || !prefs.JobDone || prefs.JobFailed || !prefs.DreamQuota || prefs.DreamPaused {
 		t.Fatalf("wrong saved preferences: %+v", prefs)
 	}
 	request(t, f, "DELETE", "/api/push/subscriptions/"+sub.DeviceID, "", nil, 204).Body.Close()
