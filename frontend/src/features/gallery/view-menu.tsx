@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
 
+import { ready } from "../../queries/client";
 import { usePageCounts } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import {
@@ -34,8 +35,6 @@ const VIEWS: [string, string, "all" | "dream" | "review" | "uploads" | undefined
   ["runs", "Runs", undefined],
   ["uploads", "Uploads", "uploads"],
 ];
-const ready = <T,>(q: { isSuccess: boolean; data: T | undefined }) =>
-  q.isSuccess ? q.data : undefined;
 
 /** The View menu: views, saved views, collections and Save View; its button names the view and its count. */
 /** `left` is what Review's search and filters leave, which its button counts down. */

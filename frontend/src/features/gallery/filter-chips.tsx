@@ -96,15 +96,17 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
           />
         )}
       </Show>
-      <For each={facetChips()}>
-        {(x) => (
+      <For each={facetChips()} keyed={(x) => `${x.f} ${x.v}`}>
+        {(chip) => (
           <FilterChip
-            label={name(x.f, x.v)}
-            title={TITLES[x.f]}
-            onRemove={() => choose(props.kind, { [x.f]: c()[x.f].filter((v) => v !== x.v) })}
+            label={name(chip().f, chip().v)}
+            title={TITLES[chip().f]}
+            onRemove={() =>
+              choose(props.kind, { [chip().f]: c()[chip().f].filter((v) => v !== chip().v) })
+            }
             edit={() => (
               <Loading fallback={<LoadingState label="Counting" />}>
-                <FacetEdit kind={props.kind} facet={x.f} />
+                <FacetEdit kind={props.kind} facet={chip().f} />
               </Loading>
             )}
           />

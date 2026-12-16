@@ -14,14 +14,14 @@ const sides = () => [...document.querySelectorAll<HTMLButtonElement>("[data-side
 const current = () => sides().findIndex((b) => b === document.activeElement || b.ariaCurrent);
 
 /** Moves focus to the neighbouring side; ← and → while the sides show together. */
-export const stepSide = (by: number) =>
+const stepSide = (by: number) =>
   sides()
     .at(Math.max(0, Math.min(sides().length - 1, current() + by)))
     ?.focus();
 /** Shows the nth side alone, as a click on it does. */
-export const pickSide = (n: number) => sides()[n - 1]?.click();
+const pickSide = (n: number) => sides()[n - 1]?.click();
 /** Shows the focused side, or the current one, alone. */
-export const soloSide = () => sides()[current()]?.click();
+const soloSide = () => sides()[current()]?.click();
 
 /** The sides' keys: ← →, 1 – 9 and Z while the item has a comparison, else paging by `step`. */
 export const sideShortcuts = (
