@@ -7,7 +7,7 @@ import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
 import { PersonFields } from "../people/person-fields";
 import { ModelFields } from "./model-fields";
-import { PHRASE_SECTIONS, type RecordData } from "./parts";
+import type { RecordData } from "./parts";
 
 const TYPES = [
   { value: "animate", label: "Animate" },
@@ -232,37 +232,6 @@ export function Fields(props: {
       </Match>
       <Match when={props.kind === "models"}>
         <ModelFields id={props.id} data={d()} set={props.set} />
-      </Match>
-      <Match when={props.kind === "phrases"}>
-        <Labelled label="Section">
-          <Select
-            label="Section"
-            value={d().section ?? ""}
-            options={PHRASE_SECTIONS.map((s) => ({ value: s.id, label: s.name }))}
-            onChange={(section) => props.set({ section })}
-          />
-        </Labelled>
-        <TextField
-          label="Phrase"
-          placeholder="What the prompt gets"
-          value={d().phrase ?? ""}
-          onChange={(phrase) => props.set({ phrase })}
-        />
-      </Match>
-      <Match when={props.kind === "packs"}>
-        <For each={PHRASE_SECTIONS}>
-          {(s) => (
-            <TextField
-              label={s.name}
-              placeholder="Leave as it is"
-              value={d().phrases?.[s.id] ?? ""}
-              onChange={(v) => {
-                const { [s.id]: _, ...rest } = d().phrases ?? {};
-                props.set({ phrases: v ? { ...rest, [s.id]: v } : rest });
-              }}
-            />
-          )}
-        </For>
       </Match>
       <Match when={props.kind === "people"}>
         <PersonFields

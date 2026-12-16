@@ -92,15 +92,6 @@ test("LoRAs filters installed, available and outdated @shared", async ({ page })
   await expect(library(page)).toBeVisible();
 });
 
-test("Prompts switches between presets, phrases and packs @shared", async ({ page }) => {
-  await open(page, "/library/prompts");
-  for (const kind of ["Presets", "Phrases", "Packs"]) {
-    await page.getByRole("radio", { name: kind, exact: true }).click({ force: true });
-    await expect(page.getByRole("radio", { name: kind, exact: true })).toBeChecked();
-  }
-  await expect(page.getByRole("radio", { name: "Templates", exact: true })).toHaveCount(0);
-});
-
 test("Templates lists a new template and filters it by where it is used @shared", async ({
   page,
 }) => {
