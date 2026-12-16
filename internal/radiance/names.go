@@ -15,6 +15,8 @@ func ModelName(id string) string {
 		switch brand, known := modelBrands[strings.ToLower(word)]; {
 		case known:
 			out = append(out, brand)
+		case scale.MatchString(word):
+			out = append(out, word[:len(word)-1]+"×")
 		case qwenVersion.MatchString(word):
 			out = append(out, "Qwen "+word[len("qwen"):])
 		case quantisation.MatchString(word):
@@ -36,10 +38,13 @@ func ModelName(id string) string {
 var (
 	qwenVersion  = regexp.MustCompile(`(?i)^qwen\d+(\.\d+)*$`)
 	quantisation = regexp.MustCompile(`(?i)^iq\d+[a-z]*$`)
+	// scale is an upscaler's factor, "4x", which reads "4×".
+	scale = regexp.MustCompile(`(?i)^\d+x$`)
 )
 
 // modelBrands are names in model IDs that capitalising can't spell.
-var modelBrands = map[string]string{"fasth3": "FastH3", "imagesr": "ImageSR", "kromafine": "KromaFine", "seedvr2": "SeedVR2"}
+var modelBrands = map[string]string{"dat": "DAT", "esrgan": "ESRGAN", "fasth3": "FastH3", "flashvsr": "FlashVSR", "hq": "HQ",
+	"imagesr": "ImageSR", "kromafine": "KromaFine", "realplksr": "RealPLKSR", "seedvr2": "SeedVR2", "ultrasharp": "UltraSharp", "vsr": "VSR"}
 
 func isNumber(word string) bool {
 	return word != "" && !strings.ContainsFunc(word, func(r rune) bool { return !unicode.IsDigit(r) })

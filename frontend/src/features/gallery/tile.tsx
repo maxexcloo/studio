@@ -52,7 +52,6 @@ export function Tile(props: {
   upscale?: StoreJob;
   onStar: (m: StoreMedia) => void;
   onHide: (m: StoreMedia) => void;
-  onStop: (job: number) => void;
 }) {
   const [hover, setHover] = createSignal(false);
   const [near, setNear] = createSignal(!hovers);
@@ -167,11 +166,7 @@ export function Tile(props: {
       <Show when={hovers && near() && !props.selecting && !props.upscale}>
         <TileActions />
       </Show>
-      <Show when={props.upscale}>
-        {(job) => (
-          <TileUpscale job={job()} title={props.item.title} onStop={() => props.onStop(job().id)} />
-        )}
-      </Show>
+      <Show when={props.upscale}>{(job) => <TileUpscale job={job()} />}</Show>
       <Show when={props.selecting}>
         <span
           class={`absolute top-(--tile-inset) left-(--tile-inset) grid size-6 place-items-center rounded-full border-2 ${

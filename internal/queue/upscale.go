@@ -27,7 +27,9 @@ var ErrUpscaleUnavailable = errors.New("Upscaling is unavailable")
 // UpscaleEngine is a Radiance model that upscales, the long sides it can reach, and whether it
 // also upscales clips.
 type UpscaleEngine struct {
-	ID      string `json:"id"`
+	ID string `json:"id"`
+	// Name is the card's name, else one read from the ID.
+	Name    string `json:"name"`
 	Targets []int  `json:"targets"`
 	Videos  bool   `json:"videos"`
 }
@@ -80,7 +82,7 @@ func (q *Queue) UpscaleOptions(ctx context.Context, a store.Account) (UpscaleOpt
 					targets = append(targets, target)
 				}
 			}
-			engines = append(engines, UpscaleEngine{model.ID, targets, upscalesVideo(model)})
+			engines = append(engines, UpscaleEngine{model.ID, cmp.Or(model.Metadata.Name, radiance.ModelName(model.ID)), targets, upscalesVideo(model)})
 		}
 	}
 	// The first engine is an image's default: one made for stills before one that also upscales
