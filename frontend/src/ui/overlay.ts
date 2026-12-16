@@ -19,7 +19,7 @@ export function useOverlay(back: () => boolean, close: () => void) {
  */
 export const backdropped = { disableOutsidePointerEvents: false };
 
-/** Focuses without scrolling anything, the phone pager included, to bring the element into view. */
+/** Focuses without scrolling anything to bring the element into view. */
 export const focus = (el: HTMLElement | null | undefined) => el?.focus({ preventScroll: true });
 
 /**

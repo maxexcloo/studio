@@ -58,7 +58,7 @@ export function Clip(props: {
     },
   );
   onCleanup(() => video.pause());
-  // The pager keeps Dream mounted while another page shows, and beneath a viewer opened from it.
+  // Dream stays mounted while another page shows, and beneath a viewer opened from it.
   createEffect(
     () =>
       props.active &&

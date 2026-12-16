@@ -163,8 +163,7 @@ function Dialogs() {
 /**
  * A phone's list and open chat as two panes of one scroll-snap strip, so a swipe between them
  * follows the finger and the chat is already there to land on. The route picks the pane (`/chat` is
- * the list) and a swipe that comes to rest on the other changes it; a swipe past either end goes on
- * to the pager, so one forward from the chat reaches the next page.
+ * the list) and a swipe that comes to rest on the other changes it.
  */
 function PhonePanes() {
   const location = useLocation();
@@ -173,7 +172,7 @@ function PhonePanes() {
   const [rest, setRest] = createSignal(untrack(atList) ? 0 : 1);
   let el!: HTMLDivElement, list: HTMLElement | undefined, thread: HTMLElement | undefined;
   // Panes slide when Chat shows, as after a tap on a chat or Back; arriving from another page (its
-  // pager section still inert) they are simply in place.
+  // section still inert) they are simply in place.
   const seat = (slide: boolean) =>
     el.scrollTo({
       left: (atList() ? 0 : 1) * el.clientWidth,

@@ -13,7 +13,7 @@ import { narrowFromLink } from "../gallery/state";
 import { pagePath } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
 import { trackFinishedAway } from "./finished-away";
-import { Pager } from "./pager";
+import { PageStack } from "./page-stack";
 import { isPage, page, setPage, TABS, usePages } from "./pages";
 import { openShortcuts } from "./sheets";
 import { Notifications } from "./toaster";
@@ -143,7 +143,7 @@ function Shell(props: { children: JSX.Element }) {
         <TopBar />
         <UpdateBanner />
         <div class="relative flex min-h-0 flex-1 flex-col">
-          <Pager />
+          <PageStack />
           <Loading fallback={null}>
             <Dock />
           </Loading>

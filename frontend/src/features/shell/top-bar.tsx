@@ -16,7 +16,6 @@ import { dataTrue } from "../../ui/state";
 import { useBrowseItems } from "../browse/entries";
 import { Queue } from "../queue/queue";
 import { AccountMenu } from "./account-menu";
-import { setIndicator } from "./pager";
 import { page, scrollers, scrollToTop, TABS, usePages } from "./pages";
 import { preload } from "./preload";
 
@@ -36,8 +35,8 @@ export function TopBar() {
         <div class={`tabs__list-container ${PILL}`}>
           <Tabs.List class="tabs__list relative isolate" data-orientation="horizontal">
             <span
-              ref={setIndicator}
-              class="tabs__indicator inset-y-(--nest-inset) start-(--nest-inset) h-auto w-12 pointer-coarse:w-11 max-[389px]:w-10 pointer-coarse:max-[389px]:w-10"
+              class="tabs__indicator transition-transform duration-(--duration-sheet) ease-out inset-y-(--nest-inset) start-(--nest-inset) h-auto w-12 pointer-coarse:w-11 max-[389px]:w-10 pointer-coarse:max-[389px]:w-10"
+              style={{ transform: `translateX(${pages().indexOf(page()) * 100}%)` }}
             />
             <For each={pages()}>
               {(p) => (
