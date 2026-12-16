@@ -79,13 +79,11 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
       ...pickActions(rest, RECORD).map((i, n) => (n ? i : { ...i, divider: true })),
     ];
   };
-  const jobs = useQueueJobs();
   // Verdicts wait while a new version of this result is made.
-  const making = () =>
-    jobs.isSuccess &&
-    jobs.data.some(
-      (j) => j.parentId === props.item.id && queueStatuses.slice(0, 3).includes(j.status),
-    );
+  const queue = useQueueJobs((list) =>
+    list.some((j) => j.parentId === props.item.id && queueStatuses.slice(0, 3).includes(j.status)),
+  );
+  const making = () => queue.isSuccess && queue.data;
   // Each action keeps its button while its rows and state change, so an open menu stays open.
   const byId = createMemo(() => new Map(all().map((a) => [a.id, a])));
   const action = (id: string) => {

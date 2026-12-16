@@ -97,22 +97,22 @@ export function Runs(props: { kind: Kind }) {
       }
     >
       <div class="space-y-4">
-        <For each={fold(runs())}>
+        <For each={fold(runs())} keyed={(f) => f.runs[0]!.id}>
           {(f) => (
             <section class="space-y-2">
-              <Show when={f.thread}>
-                <Heading run={f.runs[0]} count={f.runs.length} />
+              <Show when={f().thread}>
+                <Heading run={f().runs[0]} count={f().runs.length} />
               </Show>
               <div class={grid}>
-                <For each={f.runs}>
+                <For each={f().runs} keyed={(r) => r.id}>
                   {(r) => (
                     <Card
-                      label={`Open ${runTitle(r)}`}
-                      onOpen={() => open(r)}
+                      label={`Open ${runTitle(r())}`}
+                      onOpen={() => open(r())}
                       cover={
                         <div class="grid aspect-4/3 place-items-center overflow-hidden rounded-md bg-default">
                           <Show
-                            when={r.cover}
+                            when={r().cover}
                             fallback={
                               <Icon
                                 of={props.kind === "video" ? Film : Image}
@@ -131,19 +131,19 @@ export function Runs(props: { kind: Kind }) {
                           </Show>
                         </div>
                       }
-                      title={runTitle(r)}
+                      title={runTitle(r())}
                       trailing={
                         <Button
                           variant="ghost"
                           size="sm"
-                          label={`Rename ${runTitle(r)}`}
+                          label={`Rename ${runTitle(r())}`}
                           onClick={() =>
                             askText({
                               title: "Rename Run",
                               label: "Title",
                               action: "Rename",
-                              initial: runTitle(r),
-                              run: (title) => void rename.mutate({ id: r.id, title }),
+                              initial: runTitle(r()),
+                              run: (title) => void rename.mutate({ id: r().id, title }),
                             })
                           }
                         >
@@ -151,12 +151,12 @@ export function Runs(props: { kind: Kind }) {
                         </Button>
                       }
                       details={[
-                        !f.thread && r.origin !== "composer"
-                          ? `${originName(r.origin)}${r.model ? " · " : ""}${r.model ? modelName(models.data, r.model) : ""}`
-                          : r.model
-                            ? modelName(models.data, r.model)
+                        !f().thread && r().origin !== "composer"
+                          ? `${originName(r().origin)}${r().model ? " · " : ""}${r().model ? modelName(models.data, r().model) : ""}`
+                          : r().model
+                            ? modelName(models.data, r().model)
                             : "",
-                        `${count(r.members, "Item")} · ${ago(r.latest)}`,
+                        `${count(r().members, "Item")} · ${ago(r().latest)}`,
                       ].filter(Boolean)}
                     />
                   )}

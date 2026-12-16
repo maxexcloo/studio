@@ -7,7 +7,9 @@ import type { StoreJob, StudioRequest } from "../api/types.gen";
 import { cancelMutation, keys, queries, submitMutation, type Previews } from "../data/core";
 import { queryClient, useRollback } from "./client";
 
-export const useQueueJobs = () => useQuery(() => queries.queueJobs());
+/** The queue's jobs, or what select takes from them, so a reader of a few jobs settles only those. */
+export const useQueueJobs = <T = StoreJob[]>(select?: (jobs: StoreJob[]) => T) =>
+  useQuery(() => ({ ...queries.queueJobs(), select: select ?? ((jobs) => jobs as T) }));
 export const useQueueState = () => useQuery(() => queries.queue());
 /** A running job's latest partial image of each output, by output index; job events fill them in. */
 export const usePreviews = () => {

@@ -47,7 +47,7 @@ export function Thread(props: { id: string }) {
     scroller.querySelector<HTMLElement>(`[data-message="${unread()?.first}"]`);
   // The pill goes once the first new message has scrolled into view.
   const seenUnread = () => {
-    const el = firstUnread();
+    const el = unread() && firstUnread();
     if (!el) return;
     const { top } = el.getBoundingClientRect(),
       view = scroller.getBoundingClientRect();

@@ -78,7 +78,9 @@ export function Results(props: {
     () => list.isSuccess && me.isSuccess && (thumbs() || !cells().length),
     (ready) => (ready ? warmPages() : undefined),
   );
-  const jobs = useQueueJobs(),
+  const upscaling = useQueueJobs((list) =>
+      list.filter((j) => j.action === "upscale" && j.parentId && ACTIVE.includes(j.status)),
+    ),
     prefs = usePreferences(),
     models = useModels();
   const items = createMemo(() =>
@@ -92,12 +94,7 @@ export function Results(props: {
   createEffect(items, warmPlaceholders);
   // An upscale shows on the tile it upscales, not as a tile of its own.
   const upscales = createMemo(
-    () =>
-      new Map(
-        (jobs.isSuccess ? (jobs.data ?? []) : [])
-          .filter((j) => j.action === "upscale" && j.parentId && ACTIVE.includes(j.status))
-          .map((j) => [j.parentId!, j]),
-      ),
+    () => new Map((upscaling.isSuccess ? upscaling.data : []).map((j) => [j.parentId!, j])),
   );
   const cells = createMemo((): Cell[] => items().map((item) => ({ type: "media" as const, item })));
   // Items are read untracked: their settings never change, and subscribing to every one would

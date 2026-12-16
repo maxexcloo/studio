@@ -25,8 +25,12 @@ export function Markdown(props: { text: string }) {
   );
 }
 
+// Each delta re-lexes the reply into new tokens, so the lists below go by place: an unchanged
+// block keeps its elements and only the growing one updates.
 const Blocks = (props: { tokens: Token[] }) => (
-  <For each={props.tokens}>{(t) => <Block token={t} />}</For>
+  <For each={props.tokens} keyed={false}>
+    {(t) => <Block token={t()} />}
+  </For>
 );
 
 function Block(props: { token: Token }) {
@@ -71,18 +75,18 @@ function Block(props: { token: Token }) {
 
 function List(props: { list: Tokens.List }) {
   const items = () => (
-    <For each={props.list.items}>
+    <For each={props.list.items} keyed={false}>
       {(item) => (
         <li>
-          <Show when={item.task}>
+          <Show when={item().task}>
             <Checkbox
-              label={item.checked ? "Done" : "To Do"}
+              label={item().checked ? "Done" : "To Do"}
               hideLabel
-              checked={!!item.checked}
+              checked={!!item().checked}
               disabled
             />
           </Show>
-          <Blocks tokens={item.tokens} />
+          <Blocks tokens={item().tokens} />
         </li>
       )}
     </For>
@@ -99,23 +103,23 @@ function Table(props: { table: Tokens.Table }) {
     <table>
       <thead>
         <tr>
-          <For each={props.table.header}>
+          <For each={props.table.header} keyed={false}>
             {(c) => (
-              <th style={{ "text-align": c.align ?? undefined }}>
-                <Inline tokens={c.tokens} />
+              <th style={{ "text-align": c().align ?? undefined }}>
+                <Inline tokens={c().tokens} />
               </th>
             )}
           </For>
         </tr>
       </thead>
       <tbody>
-        <For each={props.table.rows}>
+        <For each={props.table.rows} keyed={false}>
           {(row) => (
             <tr>
-              <For each={row}>
+              <For each={row()} keyed={false}>
                 {(c) => (
-                  <td style={{ "text-align": c.align ?? undefined }}>
-                    <Inline tokens={c.tokens} />
+                  <td style={{ "text-align": c().align ?? undefined }}>
+                    <Inline tokens={c().tokens} />
                   </td>
                 )}
               </For>
@@ -159,57 +163,57 @@ const studioMedia = (src: string) => /^\/api\/media\/\d+\//.test(src);
 
 function Inline(props: { tokens: Token[] }) {
   return (
-    <For each={props.tokens}>
+    <For each={props.tokens} keyed={false}>
       {(t) => (
-        <Switch fallback={(t as Tokens.Generic).raw}>
-          <Match when={t.type === "text" || t.type === "escape" || t.type === "html"}>
-            {(t as Tokens.Text).text}
+        <Switch fallback={(t() as Tokens.Generic).raw}>
+          <Match when={t().type === "text" || t().type === "escape" || t().type === "html"}>
+            {(t() as Tokens.Text).text}
           </Match>
-          <Match when={t.type === "strong"}>
+          <Match when={t().type === "strong"}>
             <strong>
-              <Inline tokens={(t as Tokens.Strong).tokens} />
+              <Inline tokens={(t() as Tokens.Strong).tokens} />
             </strong>
           </Match>
-          <Match when={t.type === "em"}>
+          <Match when={t().type === "em"}>
             <em>
-              <Inline tokens={(t as Tokens.Em).tokens} />
+              <Inline tokens={(t() as Tokens.Em).tokens} />
             </em>
           </Match>
-          <Match when={t.type === "del"}>
+          <Match when={t().type === "del"}>
             <del>
-              <Inline tokens={(t as Tokens.Del).tokens} />
+              <Inline tokens={(t() as Tokens.Del).tokens} />
             </del>
           </Match>
-          <Match when={t.type === "codespan"}>
-            <code>{(t as Tokens.Codespan).text}</code>
+          <Match when={t().type === "codespan"}>
+            <code>{(t() as Tokens.Codespan).text}</code>
           </Match>
-          <Match when={t.type === "br"}>
+          <Match when={t().type === "br"}>
             <br />
           </Match>
-          <Match when={t.type === "link"}>
+          <Match when={t().type === "link"}>
             <Show
-              when={web((t as Tokens.Link).href)}
-              fallback={<Inline tokens={(t as Tokens.Link).tokens} />}
+              when={web((t() as Tokens.Link).href)}
+              fallback={<Inline tokens={(t() as Tokens.Link).tokens} />}
             >
-              <a href={(t as Tokens.Link).href} target="_blank" rel="noreferrer">
-                <Inline tokens={(t as Tokens.Link).tokens} />
+              <a href={(t() as Tokens.Link).href} target="_blank" rel="noreferrer">
+                <Inline tokens={(t() as Tokens.Link).tokens} />
               </a>
             </Show>
           </Match>
-          <Match when={t.type === "image"}>
+          <Match when={t().type === "image"}>
             <Show
-              when={studioMedia((t as Tokens.Image).href)}
+              when={studioMedia((t() as Tokens.Image).href)}
               fallback={
-                <Show when={web((t as Tokens.Image).href)} fallback={(t as Tokens.Image).text}>
-                  <a href={(t as Tokens.Image).href} target="_blank" rel="noreferrer">
-                    {(t as Tokens.Image).text || (t as Tokens.Image).href}
+                <Show when={web((t() as Tokens.Image).href)} fallback={(t() as Tokens.Image).text}>
+                  <a href={(t() as Tokens.Image).href} target="_blank" rel="noreferrer">
+                    {(t() as Tokens.Image).text || (t() as Tokens.Image).href}
                   </a>
                 </Show>
               }
             >
               <img
-                src={(t as Tokens.Image).href}
-                alt={(t as Tokens.Image).text}
+                src={(t() as Tokens.Image).href}
+                alt={(t() as Tokens.Image).text}
                 loading="lazy"
                 class="max-h-96 max-w-full rounded-md"
               />

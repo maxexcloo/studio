@@ -32,12 +32,18 @@ import { JobRow, type RowContext } from "./rows";
 function Jobs(props: { close: () => void }) {
   const jobs = useQueueJobs(),
     state = useQueueState();
-  const ctx = (): RowContext => ({
-    held: state.data?.heldGroups ?? [],
-    line: linePositions(jobs.data ?? []),
+  // Places in line change only as jobs join, leave or move, so progress reuses them.
+  const line = createMemo(() => linePositions(jobs.data ?? []));
+  const ctx: RowContext = {
+    get held() {
+      return state.data?.heldGroups ?? [];
+    },
+    get line() {
+      return line();
+    },
     shift: (id, by) => move.mutate(shifted(jobs.data ?? [], id, by)),
-    close: props.close,
-  });
+    close: () => props.close(),
+  };
   const move = useMove();
   const base = createMemo(() => entries(jobs.data ?? []));
   // Progress leaves the movable rows as they are, so a drag in hand survives it.
@@ -87,9 +93,9 @@ function Jobs(props: { close: () => void }) {
                       return (
                         <Show
                           when={e().total > 1}
-                          fallback={<JobRow job={e().jobs[0]!} ctx={ctx()} drag={drag()} />}
+                          fallback={<JobRow job={e().jobs[0]!} ctx={ctx} drag={drag()} />}
                         >
-                          <GroupRow entry={e()} ctx={ctx()} drag={drag()} />
+                          <GroupRow entry={e()} ctx={ctx} drag={drag()} />
                         </Show>
                       );
                     }}

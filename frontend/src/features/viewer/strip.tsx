@@ -69,19 +69,17 @@ export function Strip(props: {
     );
   };
   const versions = useVersions(() => props.item.id);
-  const jobs = useQueueJobs();
   const all = createMemo(() =>
     versions.isSuccess ? (versions.data ?? [props.item]) : [props.item],
   );
-  const runs = createMemo(() => {
+  const jobs = useQueueJobs((list) => {
     const members = new Set(all().map((m) => m.id));
-    return jobs.isSuccess
-      ? jobs.data.filter(
-          (j) =>
-            j.parentId !== undefined && members.has(j.parentId) && queueStatuses.includes(j.status),
-        )
-      : [];
+    return list.filter(
+      (j) =>
+        j.parentId !== undefined && members.has(j.parentId) && queueStatuses.includes(j.status),
+    );
   });
+  const runs = () => (jobs.isSuccess ? jobs.data : []);
   const lists = createMemo((): Record<Source, StoreMedia[]> => ({
     results: props.list,
     run: runOf(props.list, props.item),
