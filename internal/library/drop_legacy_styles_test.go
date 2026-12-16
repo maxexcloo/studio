@@ -49,4 +49,18 @@ func TestUneditedLegacyStyleCopiesAreDeleted(t *testing.T) {
 	if left != "legacy:"+edited.ID || versions != 1 {
 		t.Fatalf("legacy styles %q with %d versions remain, want only the edited copy", left, versions)
 	}
+	// The kept copy takes its built-in's place rather than listing beside it.
+	styles, err := Styles(ctx, db, store.Account{}, edited.Kind)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := 0
+	for _, s := range styles {
+		if s.Name == edited.Name {
+			named++
+		}
+	}
+	if named != 1 {
+		t.Fatalf("%s listed %d times", edited.Name, named)
+	}
 }
