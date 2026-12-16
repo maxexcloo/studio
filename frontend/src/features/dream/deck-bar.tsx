@@ -41,7 +41,7 @@ const Light = (props: { to: Fling; class: string }) => (
 );
 
 /** The verdicts are circles, larger than the quiet tools and set apart from them. */
-const CIRCLE = "relative border border-border bg-surface";
+const CIRCLE = "relative border border-border bg-default";
 /** Rounds the verdicts' buttons whole, through the radius their controls read. */
 export const ROUND = { "--field-radius": "9999px" };
 
