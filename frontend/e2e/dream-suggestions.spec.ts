@@ -1,0 +1,56 @@
+import { expect, open, test, unique, upload } from "./fixtures";
+
+// Suggestions come from a route: Dream makes none against the fake Radiance.
+test.use({ serviceWorkers: "block" });
+
+test("A suggestion shows each field it changes, and its evidence opens @shared", async ({
+  page,
+  request,
+}) => {
+  const id = await upload(request, `${unique("Evidence")}.png`, [200, 120, 60]);
+  const brief = { description: "A lighthouse at dusk", avoid: "" };
+  const project = {
+    archived: false,
+    brief,
+    cards: 0,
+    constraints: {},
+    coverIds: [],
+    enabled: true,
+    favoured: false,
+    id: 9301,
+    localTaste: false,
+    name: unique("Coast"),
+    stats: {},
+    unseen: 0,
+    version: 1,
+  };
+  await page.route("**/api/plugins/dream/projects", (route) =>
+    route.fulfill({ json: { projects: [project] } }),
+  );
+  await page.route("**/api/plugins/dream/inbox?*", (route) =>
+    route.fulfill({
+      json: {
+        proposals: [
+          {
+            createdAt: 1,
+            draft: { ...project, brief: { ...brief, avoid: "fog" }, enabled: false },
+            evidence: [id],
+            id: 9302,
+            kind: "brief",
+            projectId: project.id,
+            status: "pending",
+            title: "Avoid fog",
+            why: "You reported fog in 3 of its results",
+          },
+        ],
+      },
+    }),
+  );
+  await open(page, "/library/suggestions");
+  const card = page.getByRole("article").filter({ hasText: "Avoid fog" });
+  await expect(card.getByText("Avoid", { exact: true })).toBeVisible();
+  await expect(card.getByText("Paused")).toBeVisible();
+  await expect(card.getByText("Brief", { exact: true })).toHaveCount(0);
+  await card.getByRole("button", { name: "Open Result" }).click();
+  await expect(page).toHaveURL(new RegExp(`/images/${id}`));
+});
