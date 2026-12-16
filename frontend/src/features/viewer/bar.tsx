@@ -1,4 +1,4 @@
-import { Clapperboard, Ellipsis, FileText, Maximize2, RefreshCw, WandSparkles } from "lucide";
+import { Clapperboard, Ellipsis, Maximize2, RefreshCw, WandSparkles } from "lucide";
 import { createMemo, For, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -29,13 +29,7 @@ const RECORD = ["chat", "rename", "delete"];
  * Recreate, Like and Dislike and fold the rest into ⋯. Each create menu's trigger carries
  * `data-menu`, so keys can open it.
  */
-export function ViewerBar(props: {
-  item: StoreMedia;
-  actions: Actions;
-  onStar: () => void;
-  prompting: boolean;
-  onPrompt: () => void;
-}) {
+export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: () => void }) {
   const modes = {
     animate: "motion",
     edit: "edit",
@@ -45,37 +39,25 @@ export function ViewerBar(props: {
   const want = (key: (typeof NAMED)[number][1]) =>
     key !== "upscale" && props.actions.want(modes[key], props.item);
   const named = () => (
-    <>
-      <For each={desktop() ? NAMED : NAMED.slice(0, 3)}>
-        {([label, key, icon]) => (
-          <span
-            class="contents"
-            onPointerOver={() => want(key)}
-            onFocusIn={() => want(key)}
-            onClick={() => want(key)}
-          >
-            <Menu
-              label={label}
-              placement="top-start"
-              items={props.actions.menus[key](props.item)}
-              trigger={(p) => (
-                <NamedAction {...p} data-menu={key} label={label} icon={<Icon of={icon} />} menu />
-              )}
-            />
-          </span>
-        )}
-      </For>
-      <Show when={desktop()}>
-        <NamedAction
-          label="Prompt"
-          icon={<Icon of={FileText} />}
-          on={props.prompting}
-          disabled={!props.item.prompt}
-          onClick={() => props.onPrompt()}
-          class="aria-pressed:bg-white/15"
-        />
-      </Show>
-    </>
+    <For each={desktop() ? NAMED : NAMED.slice(0, 3)}>
+      {([label, key, icon]) => (
+        <span
+          class="contents"
+          onPointerOver={() => want(key)}
+          onFocusIn={() => want(key)}
+          onClick={() => want(key)}
+        >
+          <Menu
+            label={label}
+            placement="top-start"
+            items={props.actions.menus[key](props.item)}
+            trigger={(p) => (
+              <NamedAction {...p} data-menu={key} label={label} icon={<Icon of={icon} />} menu />
+            )}
+          />
+        </span>
+      )}
+    </For>
   );
   const all = () => props.actions.all(props.item);
   const shown = createMemo(() =>
@@ -85,7 +67,7 @@ export function ViewerBar(props: {
       )
       .map((a) => a.id),
   );
-  // A phone's ⋯: what its bar leaves out, the prompt, then the item's record and Delete.
+  // A phone's ⋯: what its bar leaves out, then the item's record and Delete.
   const more = (): MenuItem[] => {
     const kept = ["animate", "edit", "recreate", ...PHONE_BAR];
     const rest = all().filter((a) => !kept.includes(a.id));
@@ -94,13 +76,6 @@ export function ViewerBar(props: {
         rest,
         rest.filter((a) => !RECORD.includes(a.id)).map((a) => a.id),
       ),
-      {
-        divider: true,
-        label: "Prompt",
-        icon: <Icon of={FileText} />,
-        disabled: !props.item.prompt,
-        onSelect: props.onPrompt,
-      },
       ...pickActions(rest, RECORD).map((i, n) => (n ? i : { ...i, divider: true })),
     ];
   };

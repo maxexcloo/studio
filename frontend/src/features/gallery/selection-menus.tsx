@@ -65,8 +65,8 @@ export const animateItems = (sel: Applied): MenuItem[] =>
     (i) =>
       i.checked !== undefined ||
       i.label.includes("Composer") ||
-      /^(Custom|Review Motion)/.test(i.label),
-  ).filter((i) => !i.label.includes("Composer") && !/^(Custom|Review Motion)/.test(i.label));
+      /^(Custom|Review Prompt)/.test(i.label),
+  ).filter((i) => !i.label.includes("Composer") && !/^(Custom|Review Prompt)/.test(i.label));
 
 export const editItems = (sel: Applied): MenuItem[] => {
   const people = sel.picked.filter((m) => m.kind === "image").map((m) => m.id);

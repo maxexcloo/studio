@@ -6,7 +6,6 @@ import {
   drag,
   closeViewer,
   pick,
-  promptField,
   searchGallery,
   matching,
   swipe,
@@ -68,14 +67,8 @@ test("R runs the shown image again and P recreates it in the composer @shared", 
   );
 });
 
-test("Escape leaves the prompt, then closes the viewer @shared", async ({ page, request }) => {
-  const { media, prompt } = await view(page, request);
-  await action(page, "Prompt").click();
-  const field = promptField(page);
-  await field.fill(`${prompt} at dusk`);
-  await page.keyboard.press("Escape");
-  await expect(field).toBeHidden();
-  await expect(page).toHaveURL(new RegExp(`/images/${media}$`));
+test("Escape closes the viewer and returns to its tile @shared", async ({ page, request }) => {
+  const { media } = await view(page, request);
   // The details panel, when shown, closes first.
   await closeViewer(page);
   await expect(tile(page, media)).toBeFocused();
@@ -123,16 +116,6 @@ test("Chat About This starts a chat draft that names the image", async ({ page, 
   await viewerAction(page, "Chat About This");
   await expect(page).toHaveURL(/\/chat\/new$/);
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).not.toHaveValue("");
-});
-
-test("The prompt field runs the viewer's edited prompt @shared", async ({ page, request }) => {
-  const { prompt } = await view(page, request);
-  await action(page, "Prompt").click();
-  const edited = `${prompt} at dusk`;
-  const field = promptField(page);
-  await field.fill(edited);
-  await action(page, "Generate").click();
-  await expect.poll(async () => prompts(request, edited)).toContain(edited);
 });
 
 test.fixme("Edit's Model is remembered across items", async ({ page, request, browserName }) => {

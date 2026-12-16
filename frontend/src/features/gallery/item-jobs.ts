@@ -96,10 +96,6 @@ export function useItemJobs(options: Options) {
     mutationFn: (body: ChatAnimateInputInput) =>
       api.request("POST /api/plugins/chat/animate", { body }),
   }));
-  const prompts = useMutation(() => ({
-    mutationFn: (body: ChatAnimateInputInput) =>
-      api.request("POST /api/plugins/chat/animate/prompts", { body }),
-  }));
   const run = (job: StudioRequest<"POST /api/jobs">) =>
     submit.mutate(job).then((j) => options.onJob?.(j), noop);
   /** The item's prompt and settings, without its seed, count, references or serving pool member. */
@@ -146,32 +142,36 @@ export function useItemJobs(options: Options) {
         seconds: choices.length() || undefined,
       }),
     });
+  const animateBody = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) => ({
+    generationModel: choices.videoModel()!,
+    ids: [m.id],
+    model: writer(),
+    modifiers: choices.modifiers(),
+    seconds: choices.length() || undefined,
+    ...extra,
+  });
   /** The assistant writes the motion from a theme, an instruction or a reviewed prompt. */
   const animateWith = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) =>
     write
-      .mutate({
-        generationModel: choices.videoModel()!,
-        ids: [m.id],
-        model: writer(),
-        modifiers: choices.modifiers(),
-        seconds: choices.length() || undefined,
-        ...extra,
-      })
+      .mutate(animateBody(m, extra))
       .then((r) => r.jobs?.[0] && options.onJob?.(r.jobs[0]), noop);
   const motion = (m: StoreMedia, text: string) =>
     writing() ? animateWith(m, { instruction: text, theme: "custom" }) : local(m, text);
-  /** The motion prompt the assistant would write from a theme or instruction, to review before animating. */
+  /** One item's animate request, which fails with the reason Studio gives for that item. */
+  const animateOne = (path: "/animate" | "/animate/prompts", body: ChatAnimateInputInput) =>
+    api.request(`POST /api/plugins/chat${path}`, { body }).then((r) => {
+      const error = r.prompts?.[0]?.error;
+      if (error) throw new Error(error);
+      return r;
+    });
+  /** The motion prompt the assistant would write from a theme or instruction; the caller shows a failure. */
   const motionPrompt = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) =>
-    prompts
-      .mutate({
-        generationModel: choices.videoModel()!,
-        ids: [m.id],
-        model: writer(),
-        modifiers: choices.modifiers(),
-        seconds: choices.length() || undefined,
-        ...extra,
-      })
-      .then((r) => r.prompts?.[0], noop);
+    animateOne("/animate/prompts", animateBody(m, extra)).then((r) => r.prompts?.[0]?.prompt ?? "");
+  /** Queues a reviewed motion prompt as it stands; the caller shows a failure. */
+  const animatePrompt = (m: StoreMedia, prompt: string) =>
+    animateOne("/animate", animateBody(m, { prompt })).then(
+      (r) => void (r.jobs?.[0] && options.onJob?.(r.jobs[0])),
+    );
   const upscale = (m: StoreMedia, size: Size = { scale: 2 }) =>
     run({
       kind: m.kind,
@@ -182,6 +182,7 @@ export function useItemJobs(options: Options) {
     });
   return {
     again,
+    animatePrompt,
     animateWith,
     base,
     edit,

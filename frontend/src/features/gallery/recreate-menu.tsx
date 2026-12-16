@@ -26,8 +26,8 @@ import type { useSuggestions } from "./suggestions";
 const COUNTS = [1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 
 /**
- * An item's Recreate menu: Count and Review Prompt, the change templates and the assistant's
- * suggestions A–Z then Refresh, Ask for a Change…, then the runs (Recreate On, Run Again, Same
+ * An item's Recreate menu: Count and Review Prompt; the change templates and the assistant's
+ * suggestions A–Z, then Refresh and Ask for a Change…; then the runs (Recreate On, Run Again, Same
  * Seed, Save as Preset) and the composer's (Compare, Recreate in Composer, Recreate with AI).
  */
 export function useRecreateMenu(ctx: {
@@ -85,22 +85,20 @@ export function useRecreateMenu(ctx: {
           ]
         : []),
     ];
-    const custom: MenuItem[] = [
-      {
-        label: "Ask for a Change…",
-        icon: icon(PenLine),
-        disabled: !m.prompt,
-        onSelect: () =>
-          askText({
-            title: "Ask for a Change",
-            label: "Change",
-            action: "Recreate",
-            placeholder: "Make it night, keep the framing",
-            long: true,
-            run: (change) => ctx.change(m, { change }),
-          }),
-      },
-    ];
+    const custom: MenuItem = {
+      label: "Ask for a Change…",
+      icon: icon(PenLine),
+      disabled: !m.prompt,
+      onSelect: () =>
+        askText({
+          title: "Ask for a Change",
+          label: "Change",
+          action: "Recreate",
+          placeholder: "Make it night, keep the framing",
+          long: true,
+          run: (change) => ctx.change(m, { change }),
+        }),
+    };
     const runs: MenuItem[] = [
       ...(sameKind(m).length
         ? [
@@ -174,8 +172,9 @@ export function useRecreateMenu(ctx: {
     ];
     return [
       ...settings,
-      ...group(m.prompt ? [...byLabel([...groups, ...ideas.options]), ...ideas.refresh] : []),
-      ...group(custom),
+      ...group(
+        m.prompt ? [...byLabel([...groups, ...ideas.options]), ...ideas.refresh, custom] : [custom],
+      ),
       ...group(runs),
       ...group(composer),
     ];
