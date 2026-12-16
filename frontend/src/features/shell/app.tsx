@@ -9,7 +9,6 @@ import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { AccountGate } from "../auth/gate";
 import { setBrowsing } from "../browse/open";
-import { Dock } from "../composer/dock";
 import { narrowFromLink } from "../gallery/state";
 import { pagePath } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
@@ -26,6 +25,9 @@ const Browser = lazy(() => import("../browse/browser").then((m) => ({ default: m
 const ConnectRadiance = lazy(() =>
   import("../settings/connect-radiance").then((m) => ({ default: m.ConnectRadiance })),
 );
+// The composer's dock shows at once, so its code starts loading with the shell's, in its own chunk.
+const dock = import("../composer/dock");
+const Dock = lazy(() => dock.then((m) => ({ default: m.Dock })));
 const InstallSheet = lazy(() => import("./install").then((m) => ({ default: m.InstallSheet })));
 const ShortcutsSheet = lazy(() =>
   import("./shortcuts-sheet").then((m) => ({ default: m.ShortcutsSheet })),
@@ -142,7 +144,9 @@ function Shell(props: { children: JSX.Element }) {
         <UpdateBanner />
         <div class="relative flex min-h-0 flex-1 flex-col">
           <Pager />
-          <Dock />
+          <Loading fallback={null}>
+            <Dock />
+          </Loading>
         </div>
         <Loading>{props.children}</Loading>
       </div>
