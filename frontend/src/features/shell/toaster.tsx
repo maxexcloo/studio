@@ -52,7 +52,7 @@ export function Notifications() {
       position="bottom-center"
       swipeDirections={["bottom", "left", "right"]}
       offset={{ bottom: bottom() }}
-      mobileOffset={{ bottom: bottom(), left: "var(--page-inset)", right: "var(--page-inset)" }}
+      mobileOffset={{ bottom: bottom(), left: "var(--dock-inset)", right: "var(--dock-inset)" }}
       style={{ "--width": "36rem" }}
       toastOptions={{ class: "studio-toast" }}
     />

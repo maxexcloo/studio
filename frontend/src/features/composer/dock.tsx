@@ -151,7 +151,7 @@ export function Dock() {
           choices(page() === "images" ? "image" : "video").view !== "review")
       }
     >
-      <div class="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex max-h-[75%] flex-col px-2 pb-[max(0.5rem,calc(env(safe-area-inset-bottom)-var(--kb)))] md:px-4 md:pb-4">
+      <div class="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex max-h-[75%] flex-col px-(--dock-inset) pb-(--dock-bottom)">
         <form
           aria-label="Composer"
           onPointerEnter={load}
@@ -193,7 +193,7 @@ export function Dock() {
           }}
           onDrop={onDrop}
           class={[
-            "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col bg-overlay shadow-(--raised-shadow) nest [--nest-inset:--spacing(1.5)] p-(--nest-inset)",
+            "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col border-border bg-(--dock-surface) shadow-(--dock-shadow) nest rounded-[min(var(--nest-radius),var(--dock-round))] [border-top-width:calc((1-var(--dock-outside))*1px)] [--nest-inset:--spacing(1.5)] p-(--nest-inset) pb-[calc(var(--nest-inset)+var(--dock-pad-bottom))] backdrop-(--dock-blur)",
             expanded() ? "[--nest-radius:var(--radius-xl)]" : "[--nest-radius:9999px]",
             { "outline-2 outline-foreground": dragging() },
           ]}

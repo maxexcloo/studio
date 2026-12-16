@@ -24,10 +24,10 @@ export function SelectionBar(props: {
       role="toolbar"
       aria-label="Selection"
       class={[
-        "flex flex-wrap items-center gap-1 nest-bar border border-border bg-overlay",
+        "flex flex-wrap items-center gap-1 nest-bar border-border",
         props.inline
-          ? "shrink-0 shadow-none"
-          : "fixed inset-x-(--page-inset) bottom-(--safe-bottom) z-30 md:right-auto md:left-1/2 md:w-max md:max-w-[calc(100vw-2*var(--page-inset))] md:-translate-x-1/2",
+          ? "shrink-0 bg-overlay shadow-none"
+          : "fixed inset-x-(--dock-inset) bottom-(--dock-bottom) z-30 bg-(--dock-surface) pb-[calc(var(--nest-inset)+var(--dock-pad-bottom))] md:right-auto md:left-1/2 md:w-max md:max-w-[calc(100vw-2*var(--dock-inset))] md:-translate-x-1/2",
       ]}
       style={{ animation: "rise 250ms var(--ease-spring)" }}
     >
