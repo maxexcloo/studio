@@ -11,7 +11,7 @@ import { toolArguments, toolOutcome, toolTitle } from "./tools";
 
 /**
  * One tool call in a reply as one card: its name, the model and settings of the runs it queued
- * once, then all their results. Its arguments, and the media a call such as Search Gallery found,
+ * once, then all their results; a lookup is one quiet line. Its arguments, and the media a call such as Search Gallery found,
  * fold away under its name, which shows how many it found.
  */
 export function Tool(props: { name: string; arguments?: string; result?: string }) {
@@ -45,71 +45,90 @@ export function Tool(props: { name: string; arguments?: string; result?: string 
   };
   const args = () => toolArguments(props.arguments);
   const failed = () => state() === "failed";
+  // A lookup (models, LoRAs, settings) neither makes nor finds media: one quiet line, as reasoning shows.
+  const lookup = () => !outcome().error && !outcome().jobs.length && !found().length;
   return (
-    <div class="max-w-full min-w-0 space-y-2 rounded-lg border border-border bg-surface p-3">
-      <details class="group min-w-0" onToggle={(e) => setOpen(e.currentTarget.open)}>
-        <summary class="flex min-h-6 min-w-0 cursor-pointer list-none items-center gap-2 text-sm font-medium">
+    <Show
+      when={!lookup()}
+      fallback={
+        <p class="flex min-h-6 min-w-0 items-center gap-2 text-sm text-muted">
           <Show when={state() !== "busy"} fallback={<Spinner />}>
-            <Icon
-              of={failed() ? CircleAlert : Sparkles}
-              class={["size-4 shrink-0", failed() ? "text-danger" : "text-muted"]}
-            />
+            <Icon of={Sparkles} class="size-4 shrink-0" />
           </Show>
           <span class="shrink-0">{title()}</span>
-          <Show when={detail()}>
-            <span
-              class={[
-                "min-w-0 truncate font-normal",
-                outcome().error ? "text-danger" : "text-muted",
-              ]}
-            >
-              {detail()}
-            </span>
-          </Show>
-          <Show when={count()}>
-            <span class="shrink-0 font-normal text-muted tabular-nums">{count()}</span>
-          </Show>
-          <span class="flex-1" />
-          <Icon
-            of={ChevronDown}
-            class="size-4 shrink-0 text-muted transition-transform group-open:rotate-180"
-          />
-        </summary>
-        <Show when={open()}>
-          <div class="space-y-2 pt-2 pl-6">
-            <Show when={args().length} fallback={<p class="text-xs text-muted">No arguments.</p>}>
-              <dl class="space-y-0.5 text-xs">
-                <For each={args()}>
-                  {([key, value]) => (
-                    <div class="flex gap-3">
-                      <dt class="w-24 shrink-0 text-muted">{key}</dt>
-                      <dd class="min-w-0 break-words whitespace-pre-wrap">{value}</dd>
-                    </div>
-                  )}
-                </For>
-              </dl>
+          <span class="min-w-0 truncate">
+            {args()
+              .map(([, v]) => v)
+              .join(" · ")}
+          </span>
+        </p>
+      }
+    >
+      <div class="max-w-full min-w-0 space-y-2 rounded-lg border border-border bg-surface p-3">
+        <details class="group min-w-0" onToggle={(e) => setOpen(e.currentTarget.open)}>
+          <summary class="flex min-h-6 min-w-0 cursor-pointer list-none items-center gap-2 text-sm font-medium">
+            <Show when={state() !== "busy"} fallback={<Spinner />}>
+              <Icon
+                of={failed() ? CircleAlert : Sparkles}
+                class={["size-4 shrink-0", failed() ? "text-danger" : "text-muted"]}
+              />
             </Show>
-            <Show when={found().length}>
-              <Errored fallback={null}>
-                <Loading fallback={null}>
-                  <Results media={found()} jobs={[]} small />
-                </Loading>
-              </Errored>
+            <span class="shrink-0">{title()}</span>
+            <Show when={detail()}>
+              <span
+                class={[
+                  "min-w-0 truncate font-normal",
+                  outcome().error ? "text-danger" : "text-muted",
+                ]}
+              >
+                {detail()}
+              </span>
             </Show>
-          </div>
+            <Show when={count()}>
+              <span class="shrink-0 font-normal text-muted tabular-nums">{count()}</span>
+            </Show>
+            <span class="flex-1" />
+            <Icon
+              of={ChevronDown}
+              class="size-4 shrink-0 text-muted transition-transform group-open:rotate-180"
+            />
+          </summary>
+          <Show when={open()}>
+            <div class="space-y-2 pt-2 pl-6">
+              <Show when={args().length} fallback={<p class="text-xs text-muted">No arguments.</p>}>
+                <dl class="space-y-0.5 text-xs">
+                  <For each={args()}>
+                    {([key, value]) => (
+                      <div class="flex gap-3">
+                        <dt class="w-24 shrink-0 text-muted">{key}</dt>
+                        <dd class="min-w-0 break-words whitespace-pre-wrap">{value}</dd>
+                      </div>
+                    )}
+                  </For>
+                </dl>
+              </Show>
+              <Show when={found().length}>
+                <Errored fallback={null}>
+                  <Loading fallback={null}>
+                    <Results media={found()} jobs={[]} small />
+                  </Loading>
+                </Errored>
+              </Show>
+            </div>
+          </Show>
+        </details>
+        <Show when={runInfo(known())}>
+          {(info) => <p class="pl-6 text-xs text-muted">{info()}</p>}
         </Show>
-      </details>
-      <Show when={runInfo(known())}>
-        {(info) => <p class="pl-6 text-xs text-muted">{info()}</p>}
-      </Show>
-      <Show when={outcome().jobs.length}>
-        <Errored fallback={null}>
-          <Loading fallback={null}>
-            <Results media={outcome().media} jobs={outcome().jobs} />
-          </Loading>
-        </Errored>
-      </Show>
-    </div>
+        <Show when={outcome().jobs.length}>
+          <Errored fallback={null}>
+            <Loading fallback={null}>
+              <Results media={outcome().media} jobs={outcome().jobs} />
+            </Loading>
+          </Errored>
+        </Show>
+      </div>
+    </Show>
   );
 }
 
