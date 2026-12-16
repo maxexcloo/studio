@@ -1,17 +1,65 @@
 import { Monitor, Moon, Sun, type IconNode } from "lucide";
 import { createEffect, createRoot, createSignal } from "solid-js";
 
-import type { StorePreset } from "../api/types.gen";
+import type {
+  StoreAccent,
+  StoreCorners,
+  StoreDensity,
+  StoreLayout,
+  StorePreset,
+} from "../api/types.gen";
 import { persisted } from "../lib/persisted";
 
-/** Studio's own look (Verdict), then HeroUI's default (blue) and two HeroUI Theme Builder presets. */
+/** The presets A–Z; each swatch is its light page, dark page and brand. */
 export const PRESETS: { value: StorePreset; label: string; swatch: string }[] = [
-  { value: "studio", label: "Studio", swatch: "linear-gradient(135deg, #17181d 50%, #f7852e 50%)" },
-  { value: "default", label: "Blue", swatch: "oklch(0.6204 0.195 253.83)" },
-  { value: "sky", label: "Sky", swatch: "#7dd3fc" },
-  { value: "lavender", label: "Lavender", swatch: "#c084fc" },
+  { value: "bloom", label: "Bloom", swatch: "#f7f0ff, #13081f, #ff4fa0" },
+  { value: "darkroom", label: "Darkroom", swatch: "#ebe1d1, #120c07, #ffae2e" },
+  { value: "deepsea", label: "Deep Sea", swatch: "#f2f7fd, #06101f, #2ee6f0" },
+  { value: "studio", label: "Studio", swatch: "#ffffff, #000000, #f7852e" },
+].map((p) => {
+  const [light, dark, brand] = p.swatch.split(", ");
+  return {
+    ...p,
+    swatch: `linear-gradient(135deg, ${light} 0 38%, ${dark} 38% 72%, ${brand} 72%)`,
+  } as { value: StorePreset; label: string; swatch: string };
+});
+/** Accents beside Theme, which keeps the preset's brand; tokens.css holds their colours. */
+export const ACCENTS: { value: StoreAccent; label: string }[] = [
+  { value: "studio", label: "Theme" },
+  { value: "blue", label: "Blue" },
+  { value: "cyan", label: "Cyan" },
+  { value: "grape", label: "Grape" },
+  { value: "green", label: "Green" },
+  { value: "orange", label: "Orange" },
+  { value: "pink", label: "Pink" },
+  { value: "red", label: "Red" },
+  { value: "teal", label: "Teal" },
+  { value: "violet", label: "Violet" },
 ];
-export type Theme = { mode: "auto" | "light" | "dark"; preset: StorePreset };
+export const CORNERS: { value: StoreCorners; label: string }[] = [
+  { value: "theme", label: "Theme" },
+  { value: "square", label: "Square" },
+  { value: "soft", label: "Soft" },
+  { value: "round", label: "Round" },
+];
+export const DENSITIES: { value: StoreDensity; label: string }[] = [
+  { value: "theme", label: "Theme" },
+  { value: "compact", label: "Compact" },
+  { value: "standard", label: "Standard" },
+  { value: "comfortable", label: "Comfortable" },
+];
+export const LAYOUTS: { value: StoreLayout; label: string }[] = [
+  { value: "full", label: "Full Width" },
+  { value: "fixed", label: "Fixed Width" },
+];
+export type Theme = {
+  accent: StoreAccent;
+  corners: StoreCorners;
+  density: StoreDensity;
+  layout: StoreLayout;
+  mode: "auto" | "light" | "dark";
+  preset: StorePreset;
+};
 /** The colour schemes, in one order wherever they are offered. */
 export const MODES: { value: Theme["mode"]; label: string; icon: IconNode }[] = [
   { value: "auto", label: "System", icon: Monitor },
@@ -21,7 +69,14 @@ export const MODES: { value: Theme["mode"]; label: string; icon: IconNode }[] = 
 /** The account's theme, which Studio keeps; this device's copy only tells index.html what to paint first. */
 export const [theme, paintTheme] = persisted<Theme>(
   "theme",
-  { mode: "auto", preset: "studio" },
+  {
+    accent: "studio",
+    corners: "theme",
+    density: "theme",
+    layout: "full",
+    mode: "auto",
+    preset: "studio",
+  },
   true,
 );
 
@@ -32,17 +87,22 @@ export const dark = () => (theme.mode === "auto" ? prefersDark() : theme.mode ==
 
 /** Keeps the root's theme attributes in step; index.html sets them before first paint. */
 createRoot(() => {
-  createEffect(dark, (on) => {
-    document.documentElement.dataset.theme = on ? "dark" : "light";
-    document.documentElement.classList.toggle("dark", on);
-    document
-      .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", on ? "#000000" : "#ffffff");
-  });
+  const root = document.documentElement;
   createEffect(
-    () => theme.preset,
-    (preset) => {
-      document.documentElement.dataset.preset = preset;
+    () => [dark(), theme.preset] as const,
+    ([on]) => {
+      root.dataset.theme = on ? "dark" : "light";
+      root.classList.toggle("dark", on);
+      root.dataset.preset = theme.preset;
+      document
+        .querySelector('meta[name="theme-color"]')
+        ?.setAttribute("content", getComputedStyle(root).getPropertyValue("--background"));
+    },
+  );
+  createEffect(
+    () => [theme.accent, theme.corners, theme.density, theme.layout] as const,
+    ([accent, corners, density, layout]) => {
+      Object.assign(root.dataset, { accent, corners, density, layout });
     },
   );
 });

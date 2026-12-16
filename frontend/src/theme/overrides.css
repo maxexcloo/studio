@@ -182,7 +182,7 @@ body {
 }
 .pswp {
   --pswp-root-z-index: 40;
-  --pswp-bg: #000;
+  --pswp-bg: var(--color-media);
 }
 .pswp .pswp__hide-on-close {
   transition: none;

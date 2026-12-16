@@ -56,31 +56,29 @@ type ChatRead struct {
 
 // Appearance is how the app looks for the account; each unset setting takes its default.
 type Appearance struct {
-	// Accent is the accent colour; unset means studio.
+	// Accent replaces the preset's brand colour; unset or studio keeps the preset's own.
 	Accent *Accent `json:"accent,omitempty"`
 	// ColourScheme is light, dark or the device's; unset means auto.
 	ColourScheme *ColourScheme `json:"colourScheme,omitempty"`
-	// Corners is how rounded corners are; unset means soft.
+	// Corners is how rounded corners are; unset or theme keeps the preset's own.
 	Corners *Corners `json:"corners,omitempty"`
-	// Density is how tightly controls are spaced; unset means standard.
+	// Density is how tightly controls are spaced; unset or theme keeps the preset's own.
 	Density *Density `json:"density,omitempty"`
 	// Layout is a full-width or fixed-width workspace; unset means full.
 	Layout *Layout `json:"layout,omitempty"`
 	// Motion is how fast animations run; unset means standard.
 	Motion *Motion `json:"motion,omitempty"`
-	// Preset is the Solid app's look; unset means studio.
+	// Preset is the app's theme; unset means studio.
 	Preset *Preset `json:"preset,omitempty"`
-	// Theme is the page surface; unset means default.
-	Theme *Theme `json:"theme,omitempty"`
 }
 
 type Preset string
 
 const (
+	PresetBloom    Preset = "bloom"
+	PresetDarkroom Preset = "darkroom"
+	PresetDeepSea  Preset = "deepsea"
 	PresetStudio   Preset = "studio"
-	PresetDefault  Preset = "default"
-	PresetSky      Preset = "sky"
-	PresetLavender Preset = "lavender"
 )
 
 type Accent string
@@ -109,6 +107,7 @@ const (
 type Corners string
 
 const (
+	CornersTheme  Corners = "theme"
 	CornersSquare Corners = "square"
 	CornersSoft   Corners = "soft"
 	CornersRound  Corners = "round"
@@ -117,6 +116,7 @@ const (
 type Density string
 
 const (
+	DensityTheme       Density = "theme"
 	DensityCompact     Density = "compact"
 	DensityStandard    Density = "standard"
 	DensityComfortable Density = "comfortable"
@@ -138,15 +138,6 @@ const (
 	MotionRelaxed  Motion = "relaxed"
 )
 
-type Theme string
-
-const (
-	ThemeDefault Theme = "default"
-	ThemeNeutral Theme = "neutral"
-	ThemeWarm    Theme = "warm"
-	ThemeCool    Theme = "cool"
-)
-
 // ErrPreferences explains what a preference accepts.
 var ErrPreferences = errors.New("Set each preference to one of its choices")
 
@@ -166,12 +157,11 @@ func (a Appearance) Valid() bool {
 	return choice(a.Accent, AccentStudio, AccentBlue, AccentCyan, AccentGrape, AccentGreen, AccentOrange,
 		AccentPink, AccentRed, AccentTeal, AccentViolet) &&
 		choice(a.ColourScheme, ColourSchemeAuto, ColourSchemeLight, ColourSchemeDark) &&
-		choice(a.Corners, CornersSquare, CornersSoft, CornersRound) &&
-		choice(a.Density, DensityCompact, DensityStandard, DensityComfortable) &&
+		choice(a.Corners, CornersTheme, CornersSquare, CornersSoft, CornersRound) &&
+		choice(a.Density, DensityTheme, DensityCompact, DensityStandard, DensityComfortable) &&
 		choice(a.Layout, LayoutFull, LayoutFixed) &&
-		choice(a.Preset, PresetStudio, PresetDefault, PresetSky, PresetLavender) &&
-		choice(a.Motion, MotionOff, MotionFast, MotionStandard, MotionRelaxed) &&
-		choice(a.Theme, ThemeDefault, ThemeNeutral, ThemeWarm, ThemeCool)
+		choice(a.Preset, PresetBloom, PresetDarkroom, PresetDeepSea, PresetStudio) &&
+		choice(a.Motion, MotionOff, MotionFast, MotionStandard, MotionRelaxed)
 }
 
 func choice[T comparable](value *T, choices ...T) bool {

@@ -7,20 +7,24 @@ import { paintTheme, type Theme } from "./presets";
 export function useThemeSync() {
   const preferences = usePreferences();
   createEffect(
-    () => preferences.data?.appearance?.colourScheme ?? "auto",
-    (mode) => paintTheme({ mode }),
-  );
-  createEffect(
-    () => preferences.data?.appearance?.preset ?? "studio",
-    (preset) => paintTheme({ preset }),
+    () => preferences.data?.appearance,
+    (a) =>
+      paintTheme({
+        accent: a?.accent ?? "studio",
+        corners: a?.corners ?? "theme",
+        density: a?.density ?? "theme",
+        layout: a?.layout ?? "full",
+        mode: a?.colourScheme ?? "auto",
+        preset: a?.preset ?? "studio",
+      }),
   );
 }
 
 /** Changes the theme at once on this device and saves it to the account. */
 export function useSaveTheme() {
   const save = useSavePreferences();
-  return ({ mode, preset }: Partial<Theme>) => {
-    paintTheme({ ...(mode && { mode }), ...(preset && { preset }) });
-    save.mutate({ appearance: { ...(mode && { colourScheme: mode }), ...(preset && { preset }) } });
+  return ({ mode, ...rest }: Partial<Theme>) => {
+    paintTheme({ ...rest, ...(mode && { mode }) });
+    save.mutate({ appearance: { ...rest, ...(mode && { colourScheme: mode }) } });
   };
 }
