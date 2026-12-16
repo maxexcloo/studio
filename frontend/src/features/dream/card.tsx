@@ -23,8 +23,10 @@ const SOURCES: Record<string, string> = {
   taste: "Familiar ground",
 };
 export const sourceLabel = (card: DreamCard) => SOURCES[card.source] ?? "Dream";
-export const modelOf = (card: DreamCard, models: Model[] | undefined) => {
-  const id = card.jobs?.[0]?.model;
+/** The model behind `media`, or the card's first. */
+export const modelOf = (card: DreamCard, models: Model[] | undefined, media?: number) => {
+  const id = (card.jobs?.find((j) => j.media?.some((m) => m.id === media)) ?? card.jobs?.[0])
+    ?.model;
   return id && modelName(models, id);
 };
 type Inputs = { sides?: { label?: string }[] } | null;

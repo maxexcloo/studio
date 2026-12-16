@@ -121,7 +121,9 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
       <Thumbs ids={p().coverIds ?? []} />
       <p class="text-xs text-muted tabular-nums">
         Kept {p().stats.kept} · Liked {p().stats.liked}
-        {p().stats.review === null ? "" : ` · Brief Score ${p().stats.review!.toFixed(2)}`} ·{" "}
+        {p().stats.review === null
+          ? ""
+          : ` · Brief Score ${p().stats.review!.toFixed(1)}/10`} ·{" "}
         {Math.round(p().stats.share * 100)}% of turns
       </p>
       <SwitchRow label="Enabled" checked={p().enabled} onChange={toggle} />

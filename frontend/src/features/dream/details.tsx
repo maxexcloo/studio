@@ -74,7 +74,7 @@ export function Details(props: {
           <Row label="Project">{props.project?.name}</Row>
           <Row label="Person">{props.project?.person}</Row>
           <Row label="Styles">{styles()}</Row>
-          <Row label="Model">{modelOf(props.card, models.data)}</Row>
+          <Row label="Model">{modelOf(props.card, models.data, props.media?.id)}</Row>
           <Row label="Score">{aiScore(props.card)}</Row>
           <Row label="Dream's Review">{review()}</Row>
           <Row label="Failed">{props.card.error}</Row>
@@ -84,7 +84,13 @@ export function Details(props: {
             <button
               type="button"
               class="mt-2 flex items-center gap-2 rounded-md text-sm text-muted hover:text-foreground focus-visible:status-focused"
-              onClick={() => go({ id: id(), kind: props.card.kind })}
+              onClick={() =>
+                go({
+                  id: id(),
+                  // Only remasters and extensions start from a video.
+                  kind: ["remaster", "extend"].includes(props.card.source) ? "video" : "image",
+                })
+              }
             >
               <img src={thumbUrl({ id: id() })} alt="" class="size-12 rounded-sm object-cover" />
               Drawn From
@@ -144,7 +150,7 @@ export function Details(props: {
                     },
                   })),
                   {
-                    label: "Report",
+                    label: "Report…",
                     icon: Flag,
                     run: () => {
                       props.onOpenChange(false);
