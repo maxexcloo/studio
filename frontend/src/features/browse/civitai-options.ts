@@ -16,6 +16,24 @@ export const KINDS: Record<string, string | undefined> = {
 };
 export const ALL = "All Bases";
 
+export type Filters = {
+  period: string;
+  type: string;
+  base: string;
+  /** A rating level, empty for every level the account may see. */
+  rating: string;
+  creator: string;
+  tag: string;
+};
+export const noFilters = (type = "All Types"): Filters => ({
+  period: "All Time",
+  type,
+  base: ALL,
+  rating: "",
+  creator: "",
+  tag: "",
+});
+
 export const named = (map: Record<string, string | undefined>, value: string) =>
   Object.keys(map).find((k) => map[k] === value);
 
@@ -26,9 +44,14 @@ export function readPage(saved: string) {
   return {
     tab: url.pathname.slice(1),
     q: p.get("query") ?? p.get("prompt") ?? "",
-    type: named(KINDS, p.get("types") ?? "") ?? "All Types",
-    base: p.get("baseModels") ?? ALL,
     sort: p.get("sort"),
-    period: named(PERIODS, p.get("period") ?? "") ?? "All Time",
+    filters: {
+      ...noFilters(named(KINDS, p.get("types") ?? "")),
+      base: p.get("baseModels") ?? ALL,
+      period: named(PERIODS, p.get("period") ?? "") ?? "All Time",
+      rating: p.get("browsingLevel") ?? "",
+      creator: p.get("username") ?? "",
+      tag: p.get("tag") ?? "",
+    },
   };
 }
