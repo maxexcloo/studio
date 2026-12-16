@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -248,7 +249,11 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	}
 	reason := holdReason(p.client, job.Model)
 	submit := submitVideo(ctx, reporter, reason, func(ctx context.Context) (radiance.Video, error) {
-		return p.client.StartVideo(ctx, request)
+		sent, err := p.alignFrames(ctx, job, request)
+		if err != nil {
+			return radiance.Video{}, err
+		}
+		return p.client.StartVideo(ctx, sent)
 	})
 	id := job.RadianceID
 	if id == "" {
@@ -260,6 +265,64 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 		duration, _ := strconv.ParseFloat(video.Seconds, 64)
 		return result(job, request, "video", "video/mp4", video.Size, duration, video.Seed, "")
 	})
+}
+
+// alignFrames is the request sent for an H3 clip with a start or end picture: its prompt led by
+// the line MiniMax's guide gives for those pictures, which H3 reads as <Picture 1> and <Picture 2>
+// only then. The job keeps the prompt as written.
+func (p videoProvider) alignFrames(ctx context.Context, job store.Job, request map[string]json.RawMessage) (map[string]json.RawMessage, error) {
+	var start, end bool
+	for _, ref := range job.References {
+		start, end = start || ref.Role == "start", end || ref.Role == "end"
+	}
+	if !start && !end {
+		return request, nil
+	}
+	cards, err := cards(ctx, p.client)
+	if err != nil {
+		return nil, err
+	}
+	return frameLine(cards[job.Model], start, end, request), nil
+}
+
+func frameLine(card radiance.Model, start, end bool, request map[string]json.RawMessage) map[string]json.RawMessage {
+	if card.Metadata.FamilyName != radiance.H3Family {
+		return request
+	}
+	line := radiance.H3FirstFrame
+	if end {
+		seconds, ok := clipSeconds(card, request["seconds"])
+		if !ok {
+			return request
+		}
+		last := fmt.Sprintf("%.2f", seconds)
+		line = "How the reference pictures align with the target video \u2014 <Picture 1> (from [Shot 1]) aligns with the " + last + "-second mark of the target video."
+		if start {
+			line = "How the reference pictures align with the target video \u2014 Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the " + last + "-second mark of the target video."
+		}
+	}
+	var prompt string
+	_ = json.Unmarshal(request["prompt"], &prompt)
+	// The motion writer already leads a first-frame prompt with the line.
+	prompt = strings.TrimSpace(strings.TrimPrefix(prompt, radiance.H3FirstFrame))
+	sent := maps.Clone(request)
+	sent["prompt"], _ = json.Marshal(line + "\n\n" + prompt)
+	return sent
+}
+
+// clipSeconds is how long the clip Radiance makes for the requested seconds runs: their frames
+// rounded up to the next length the card states.
+func clipSeconds(card radiance.Model, raw json.RawMessage) (float64, bool) {
+	seconds, err := requestSeconds(raw)
+	length := videoLength(card)
+	if err != nil || length == nil {
+		return seconds, err == nil
+	}
+	frames := max(int(math.Ceil(seconds*length.FPS-1e-9)), length.MinFrames)
+	if over := (frames - length.MinFrames) % length.FrameStep; over > 0 {
+		frames += length.FrameStep - over
+	}
+	return float64(frames) / length.FPS, true
 }
 
 // refusalLimit is how long Studio sends a request again while Radiance refuses it, longer than

@@ -16,6 +16,12 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// H3Family is MiniMax H3's model family (H3 and FastH3), whose prompts take its own format.
+const H3Family = "minimax_h3"
+
+// H3FirstFrame is the line MiniMax's guide leads a first-frame (I2VA) prompt with.
+const H3FirstFrame = "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced."
+
 type Model struct {
 	ID string `json:"id"`
 	// State is the model's place in Radiance's router: cold, loading, resident, closing, failed or parked.
