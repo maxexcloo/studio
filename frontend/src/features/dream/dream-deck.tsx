@@ -34,6 +34,8 @@ import {
 } from "./state";
 import { feedback, member } from "./verdict";
 
+const LOW = 8;
+
 /** What the deck deals: a card, or one result of a card with several, which is judged on its own. */
 type Entry = { card: DreamCard; media?: StoreMedia; several: boolean };
 
@@ -97,16 +99,20 @@ export function DreamDeck() {
   const send = (dream: DreamCard, verdict: DreamFeedbackInput) => {
     takeOff(dream.id, true);
     letGo(dream.id);
-    sendVerdict(dream, verdict).catch((error: unknown) => {
-      // Decided elsewhere already, it stays off with nothing to undo.
-      if (!isDecided(error)) {
-        bringBack(dream);
-        takeOff(dream.id, false);
-        reportError(error);
-      }
-      dropJudged(dream);
-      clearMembers(dream.id);
-    });
+    sendVerdict(dream, verdict).then(
+      // Studio sends the newest 20 ready cards, so a deck running low asks for the next ones.
+      () => shown().length < LOW && void cards.refetch(),
+      (error: unknown) => {
+        // Decided elsewhere already, it stays off with nothing to undo.
+        if (!isDecided(error)) {
+          bringBack(dream);
+          takeOff(dream.id, false);
+          reportError(error);
+        }
+        dropJudged(dream);
+        clearMembers(dream.id);
+      },
+    );
   };
   return (
     <Show when={cards.data}>
