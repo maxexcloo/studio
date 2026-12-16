@@ -35,11 +35,12 @@ export function Slots(props: {
   };
   const replacing = () => props.replacing;
   return (
-    <ol class="flex flex-wrap gap-2">
+    // Many slots scroll sideways rather than shrink.
+    <ol class="flex gap-2 overflow-x-auto">
       <For each={props.roles}>
         {(role, i) => (
           <li
-            class="w-20 text-center"
+            class="w-26 shrink-0 text-center"
             draggable={refs()[i()] !== undefined ? "true" : "false"}
             onDragStart={(e) => {
               e.stopPropagation();
@@ -85,7 +86,14 @@ export function Slots(props: {
                     { "ring-2 ring-foreground": replacing() === i() },
                   ]}
                 >
-                  <img src={thumbUrl({ id: id() })} alt={role} class="size-full object-cover" />
+                  <button
+                    type="button"
+                    aria-label={`Preview ${role}`}
+                    onClick={() => props.onPreview(id())}
+                    class="size-full"
+                  >
+                    <img src={thumbUrl({ id: id() })} alt={role} class="size-full object-cover" />
+                  </button>
                   <span class="absolute top-1 left-1 grid size-5 place-items-center rounded-full bg-scrim text-xs text-white tabular-nums">
                     {i() + 1}
                   </span>
