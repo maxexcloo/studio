@@ -34,7 +34,7 @@ export function BuildChip() {
         text={placed() ? `Build · ${placed()}` : "Build"}
         icon={<Icon of={Blocks} />}
         active={!!placed()}
-        class="w-128"
+        wide
       >
         {() => <Picker cat={cat()} segs={segs()} />}
       </Chip>

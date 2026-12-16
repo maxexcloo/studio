@@ -63,7 +63,6 @@ function Picker() {
       icon={<Icon of={Sparkles} />}
       text={text()}
       active={level() !== OFF || previewed()}
-      class="w-72"
     >
       {(close) => (
         <div>

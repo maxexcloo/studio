@@ -21,7 +21,7 @@ const randomSeed = () => String(Math.floor(Math.random() * 4e9));
 export function CountChip() {
   const count = useCount();
   return (
-    <Chip label="Count" text={`${count()} Image${count() > 1 ? "s" : ""}`} class="w-80">
+    <Chip label="Count" text={`${count()} Image${count() > 1 ? "s" : ""}`}>
       {(close) => (
         <div class="space-y-3">
           <div role="radiogroup" aria-label="Images" class="grid grid-cols-4 gap-1.5">
@@ -63,7 +63,6 @@ export function LengthChip() {
       text={
         draft().seconds ? `${draft().seconds} s` : length() ? `${length()} s` : "Default Length"
       }
-      class="w-60"
     >
       {(close) => (
         <div>
@@ -125,7 +124,6 @@ export function SettingsChip() {
       label="Settings"
       icon={<Icon of={SlidersHorizontal} />}
       active={draft().steps !== undefined || draft().guidance !== undefined || !!draft().sampler}
-      class="w-80"
       footer={() =>
         !current()?.cloud && (
           <Button

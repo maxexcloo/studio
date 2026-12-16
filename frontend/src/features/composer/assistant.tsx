@@ -87,7 +87,6 @@ function Tools() {
             <Spinner />
           </Show>
         }
-        class="w-80"
       >
         {(close) => (
           <Show
@@ -102,7 +101,7 @@ function Tools() {
               />
             }
           >
-            <div class="space-y-1">
+            <div>
               <Suggested model={model()} pick={(text) => askChange(text, close)} />
               <Show when={current()?.caps.audio}>
                 <Choice

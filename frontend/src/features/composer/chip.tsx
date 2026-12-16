@@ -14,7 +14,8 @@ type ChipProps = {
   active?: boolean;
   /** Chips beside full-height controls, such as the actions row, match them. */
   size?: "md" | "sm";
-  class?: string;
+  /** The wide popup, for pickers that browse a library; the rest share the standard width. */
+  wide?: boolean;
   footer?: JSX.Element | ((close: () => void) => JSX.Element);
   children: (close: () => void) => JSX.Element;
 };
@@ -29,7 +30,7 @@ export function Chip(props: ChipProps) {
   return (
     <Popup
       title={props.label}
-      class={props.class}
+      class={props.wide ? "w-224" : "w-100"}
       footer={props.footer}
       trigger={(p) => (
         <button

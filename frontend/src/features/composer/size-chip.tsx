@@ -94,7 +94,6 @@ export function SizeChip() {
             ? `${draft().aspect} · ${chosen()}`
             : "Auto"
       }
-      class="w-96"
       footer={(close) => (
         <Button
           variant="tertiary"
