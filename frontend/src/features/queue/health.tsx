@@ -115,13 +115,16 @@ export function Notices() {
   );
 }
 
-/** The cloud's daily usage once it nears its limit; until then it says nothing worth the space. */
+/**
+ * The daily usage of cloud work agents start (Chat, MCP, Dream) once it nears its limit; until then
+ * it says nothing worth the space. What a person starts is uncounted.
+ */
 const usage = (u: Service["usage"]) =>
   !u || u.used < u.limit * 0.8
     ? ""
     : u.used >= u.limit
-      ? `Limit Reached · ${resets(u.resetsAt)}`
-      : `${u.used} of ${u.limit} Today`;
+      ? `Agents' Limit Reached · ${resets(u.resetsAt)}`
+      : `Agents ${u.used} of ${u.limit} Today`;
 
 /** Per-kind health with what waits on each, and the cloud's daily usage near its limit. */
 export function Health(props: { close: () => void }) {

@@ -57,12 +57,13 @@ export function ReferenceTakers(props: { close: () => void }) {
 
 /**
  * Models to pick from, as every model picker lists them: a search, families A–Z then Other and Cloud,
- * a ready dot, abilities and the cloud's daily quota.
+ * a ready dot, abilities and, for work an agent starts (`limited`), the cloud's daily quota.
  */
 export function ModelList(props: {
   list: Profile[];
   current?: string;
   onPick: (p: Profile) => void;
+  limited?: boolean;
 }) {
   const models = useModels(),
     usage = useCloudUsage(),
@@ -85,7 +86,7 @@ export function ModelList(props: {
       );
   });
   const status = (p: Profile) => {
-    if (p.cloud) {
+    if (p.cloud && props.limited) {
       const u = usage.data,
         to = fallbacks.data?.find((f) => f.kind === p.caps.kind);
       const fallback = to ? ` · Falls back to ${modelName(models.data, to.model)}` : "";

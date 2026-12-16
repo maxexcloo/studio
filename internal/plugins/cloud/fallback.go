@@ -13,11 +13,12 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Fallback offers the kind's local model for a cloud job, when the settings name one the account
-// may use, so Dream and chats keep running past the daily limit, a refusal or Grok's weekly credits.
+// Fallback offers the kind's local model for a limited cloud job, when the settings name one the
+// account may use, so Dream, chats and MCP keep running past the daily limit, a refusal or Grok's
+// weekly credits.
 func (p provider) Fallback(ctx context.Context, a store.Account, j store.Job, reason string) (store.Job, bool) {
 	model := p.fallback[p.kind]
-	if model == "" || p.db.CheckModel(ctx, a, model) != nil {
+	if !limited(j) || model == "" || p.db.CheckModel(ctx, a, model) != nil {
 		return j, false
 	}
 	request, err := localRequest(j)
@@ -64,6 +65,9 @@ func (p provider) rerun(ctx context.Context, j store.Job, r *queue.Reporter, err
 
 // refund returns a refused job's cloud generations to the day it was charged to.
 func (p provider) refund(ctx context.Context, j store.Job) error {
+	if !limited(j) {
+		return nil
+	}
 	day := j.CreatedAt / 86400000
 	return p.db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE cloud_usage SET count=max(0,count-?) WHERE account_id=? AND day=?`, p.Credits(j), j.AccountID, day)

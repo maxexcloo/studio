@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,12 +16,15 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/plugins/dream"
+	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func TestCloudFallsBackToLocalModel(t *testing.T) {
+// What a person starts runs on the cloud model they chose and fails with its reason; what an agent
+// starts (here MCP) falls back to the local model when the cloud refuses or the day's limit is used.
+func TestCloudFallsBackToLocalModelOnlyForAgents(t *testing.T) {
 	t.Parallel()
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/images/generations" {
@@ -33,9 +37,10 @@ func TestCloudFallsBackToLocalModel(t *testing.T) {
 	defer gateway.Close()
 	local := httptest.NewServer(radiancefake.New())
 	defer local.Close()
-	f := pluginStudio(t, local.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}}, map[string]config.Plugin{
+	f := pluginStudio(t, local.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "mcp": mcp.Plugin{}}, map[string]config.Plugin{
 		"cloud": {Enabled: true, Settings: map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 1,
 			"fallback": map[string]any{"image": radiancefake.ImageModel}}},
+		"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
 	})
 	fallbacks := readJSON[struct {
 		Data []struct{ Kind, Model string }
@@ -43,29 +48,51 @@ func TestCloudFallsBackToLocalModel(t *testing.T) {
 	if len(fallbacks.Data) != 1 || fallbacks.Data[0].Kind != "image" || fallbacks.Data[0].Model != radiancefake.ImageModel {
 		t.Fatalf("fallbacks: %+v", fallbacks)
 	}
+	usage := func() int {
+		return readJSON[struct{ Used int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200)).Used
+	}
 	ev := stream(t, f, "")
 	body := `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree","seed":7,"aspect":"1:1"}}`
-	refused := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, 202))
-	if refused.Route() != "cloud.image" {
-		t.Fatalf("the first job should try the cloud: %+v", refused)
+	own := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, 202))
+	var failed store.Job
+	if err := json.Unmarshal(eventOf(t, ev, "job.failed").data, &failed); err != nil || failed.ID != own.ID ||
+		failed.Model != "grok-imagine-image" || failed.Fallback != "" || !strings.Contains(failed.Error, "429") {
+		t.Fatalf("a person's refused cloud job should fail on its model with the cloud's reason: %+v %v", failed, err)
 	}
+	if used := usage(); used != 0 {
+		t.Fatalf("a person's cloud jobs should not count against the daily limit: %d", used)
+	}
+
+	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
+	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
+		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
+	generate := func() int64 {
+		t.Helper()
+		reply := readJSON[struct{ Result toolReply }](t, request(t, f, "POST", "/mcp",
+			`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"generate","arguments":{"prompt":"a gum tree","models":["grok-imagine-image"],"aspect":"1:1"}}}`,
+			headers, 200)).Result
+		var out struct{ Jobs []struct{ ID int64 } }
+		if reply.IsError || len(reply.Content) == 0 || json.Unmarshal([]byte(reply.Content[0].Text), &out) != nil || len(out.Jobs) != 1 {
+			t.Fatalf("generate failed: %+v", reply)
+		}
+		return out.Jobs[0].ID
+	}
+	refused := generate()
 	var done store.Job
-	if err := json.Unmarshal(eventOf(t, ev, "job.done").data, &done); err != nil || done.ID != refused.ID ||
+	if err := json.Unmarshal(eventOf(t, ev, "job.done").data, &done); err != nil || done.ID != refused ||
 		done.Kind != "image" || done.Model != radiancefake.ImageModel || len(done.Results) != 1 {
-		t.Fatalf("refused cloud job did not rerun locally: %+v %v", done, err)
+		t.Fatalf("an agent's refused cloud job did not rerun locally: %+v %v", done, err)
 	}
 	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", done.Results[0].ID), "", nil, 200))
 	if timing := item.Timing; timing == nil || timing.QueuedAt != done.CreatedAt || timing.StartedAt == nil ||
 		*timing.StartedAt < timing.QueuedAt || timing.FinishedAt != done.UpdatedAt || timing.FinishedAt < *timing.StartedAt {
 		t.Fatalf("the result's generation timing is wrong: %+v for %+v", item.Timing, done)
 	}
-	if s := item.Settings; s.Seed == nil || *s.Seed != 7 || s.Aspect != "" || s.Size != "1024x1024" ||
-		done.Fallback != "Cloud limit reached, ran locally on "+radiancefake.ImageModel || item.Fallback != done.Fallback {
+	if done.Fallback != "Cloud limit reached, ran locally on "+radiancefake.ImageModel || item.Fallback != done.Fallback {
 		t.Fatalf("fallback was not recorded: %+v %+v", item, done)
 	}
-	usage := readJSON[struct{ Used int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200))
-	if usage.Used != 0 {
-		t.Fatalf("the refused job's credit was not refunded: %+v", usage)
+	if used := usage(); used != 0 {
+		t.Fatalf("the refused job's credit was not refunded: %d", used)
 	}
 	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(t.Context(), "UPDATE cloud_usage SET count=1")
@@ -73,15 +100,17 @@ func TestCloudFallsBackToLocalModel(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	admitted := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, 202))
-	if admitted.Kind != "image" || admitted.Model != radiancefake.ImageModel || admitted.Fallback == "" {
-		t.Fatalf("a job past the daily limit should queue locally: %+v", admitted)
+	admitted, err := f.db.Job(t.Context(), 1, generate())
+	if err != nil || admitted.Model != radiancefake.ImageModel || admitted.Fallback == "" {
+		t.Fatalf("an agent's job past the daily limit should queue locally: %+v %v", admitted, err)
 	}
-	eventOf(t, ev, "job.fallback")
-	eventOf(t, ev, "job.done")
+	if own := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, 202)); own.Model != "grok-imagine-image" || own.Fallback != "" {
+		t.Fatalf("a person's job past the daily limit should still run on the cloud: %+v", own)
+	}
 }
 
-func TestCloudBatchFallsBackPastTheLimit(t *testing.T) {
+// A person's Recreate of several cloud items stays on the cloud past the agents' daily limit.
+func TestCloudBatchStaysOnTheCloudForAPerson(t *testing.T) {
 	t.Parallel()
 	gateway := httptest.NewServer(http.NotFoundHandler())
 	defer gateway.Close()
@@ -102,9 +131,8 @@ func TestCloudBatchFallsBackPastTheLimit(t *testing.T) {
 		ids = append(ids, item.ID)
 	}
 	jobs := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate", fmt.Sprintf(`{"ids":[%d,%d,%d]}`, ids[0], ids[1], ids[2]), nil, 202)).Jobs
-	if len(jobs) != 3 || jobs[0].Route() != "cloud.image" || jobs[1].Route() != "image" || jobs[2].Route() != "image" ||
-		!strings.Contains(string(requestBody(t, f, jobs[2].ID)), `"size":"1360x768"`) {
-		t.Fatalf("a batch past the limit should run its overflow locally in landscape: %+v", jobs)
+	if len(jobs) != 3 || slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Route() != "cloud.image" || j.Fallback != "" }) {
+		t.Fatalf("a person's batch should all run on the cloud: %+v", jobs)
 	}
 }
 

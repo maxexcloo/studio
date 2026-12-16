@@ -79,6 +79,7 @@ export function GenerationChip() {
                 list={lists()[kind()]}
                 current={picked(kind())?.id}
                 onPick={(p) => pick(p, close)}
+                limited
               />
             </div>
           )}

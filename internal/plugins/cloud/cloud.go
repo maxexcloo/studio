@@ -42,14 +42,14 @@ type provider struct {
 type settings struct {
 	URL        string           `yaml:"url" doc:"The cloud gateway that makes cloud images and videos." example:"https://cloud-gateway.example.org" app:"true"`
 	Key        string           `yaml:"api-key-env" doc:"The environment variable holding the gateway's API key." example:"STUDIO_CLOUD_API_KEY"`
-	Limit      int              `yaml:"daily-limit" min:"1" max:"10000" doc:"Cloud jobs each account may run a day." example:"10" app:"true"`
+	Limit      int              `yaml:"daily-limit" min:"1" max:"10000" doc:"Cloud jobs Chat, MCP and Dream may start for each account a day; what a person starts from the composer or an item runs uncounted." example:"10" app:"true"`
 	Hosts      []string         `yaml:"media-hosts" doc:"Hosts Studio may download cloud results from." example:"[imagine-public.x.ai, vidgen.x.ai]" app:"true"`
 	Credits    []creditSource   `yaml:"text-credits" doc:"Text providers whose balances administrators can read on demand; optional."`
 	Dashboards []dashboard      `yaml:"dashboards" doc:"Links administrators to providers' own usage pages; optional."`
-	GrokUsage  *grokUsageSource `yaml:"grok-usage" doc:"Reads each Grok account's weekly credits through CLIProxyAPI's management API; once every account has used 80%, cloud work Studio starts for an account runs on its fallback model until the week resets. Optional."`
+	GrokUsage  *grokUsageSource `yaml:"grok-usage" doc:"Reads each Grok account's weekly credits through CLIProxyAPI's management API; once every account has used 80%, cloud work Chat, MCP and Dream start runs on its fallback model until the week resets. Optional."`
 	Fallback   struct {
-		Image string `yaml:"image" options:"models:image" doc:"The local image model that takes cloud image work Grok refuses, the daily limit leaves no room for or Grok's weekly credits hold back." example:"image-model" app:"true"`
-		Video string `yaml:"video" options:"models:video" doc:"The local video model that takes cloud video work Grok refuses, the daily limit leaves no room for or Grok's weekly credits hold back." example:"video-model" app:"true"`
+		Image string `yaml:"image" options:"models:image" doc:"The local image model that takes cloud image work Chat, MCP or Dream starts that Grok refuses, the daily limit leaves no room for or Grok's weekly credits hold back." example:"image-model" app:"true"`
+		Video string `yaml:"video" options:"models:video" doc:"The local video model that takes cloud video work Chat, MCP or Dream starts that Grok refuses, the daily limit leaves no room for or Grok's weekly credits hold back." example:"video-model" app:"true"`
 	} `yaml:"fallback" doc:"Local models that run cloud work Grok can't; optional."`
 	Chat *chatGateway `yaml:"chat" doc:"An OpenAI-compatible gateway serving cloud/ chat models, which Chat lists and the assistant may name; Studio sends their IDs as written. Optional."`
 }
@@ -141,6 +141,9 @@ func (p provider) Admit(ctx context.Context, tx *sql.Tx, j store.Job) error {
 	if r := request.Resolution; r != "" && !slices.Contains(resolutionsFor(j.Model, j.References), r) {
 		return queue.FieldError{Field: "request.resolution", Err: fmt.Errorf("%w: %s doesn't make %s here", queue.ErrInvalidJob, radiance.CloudModelName(j.Model), r)}
 	}
+	if !limited(j) {
+		return nil
+	}
 	day := j.CreatedAt / 86400000
 	var n int
 	err := tx.QueryRowContext(ctx, `INSERT INTO cloud_usage VALUES(?1,?2,?4)
@@ -152,6 +155,12 @@ func (p provider) Admit(ctx context.Context, tx *sql.Tx, j store.Job) error {
 	return err
 }
 func (provider) Credits(store.Job) int { return 1 }
+
+// limited reports whether the daily limit and the fallbacks apply to a job: they do to work Chat,
+// MCP and Dream start, but what a person starts from Studio's screens (the composer, an item's
+// Animate or Recreate, Compare) runs on the cloud model they chose, uncounted, or fails with the
+// provider's reason.
+func limited(j store.Job) bool { return j.Origin != "" && j.Origin != store.OriginComposer }
 func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !a.Access.Features["cloudModels"] {
 		plugin.Problem(w, 403, "Your group does not grant cloud model access")
