@@ -3,10 +3,10 @@ import {
   Clapperboard,
   Flag,
   Maximize2,
+  Pencil,
   RefreshCw,
   SkipForward,
   Undo2,
-  WandSparkles,
 } from "lucide";
 import { For, Show } from "solid-js";
 
@@ -20,7 +20,7 @@ import { REASONS, type Reason } from "./verdict";
 
 const NAMED = [
   ["Animate", "animate", Clapperboard],
-  ["Edit", "edit", WandSparkles],
+  ["Edit", "edit", Pencil],
   ["Recreate", "recreate", RefreshCw],
 ] as const;
 const MODES = { animate: "motion", edit: "edit", recreate: "recreate" } as const;
