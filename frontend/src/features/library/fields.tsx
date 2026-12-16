@@ -5,10 +5,9 @@ import { Select } from "../../ui/select";
 import { Slider } from "../../ui/slider";
 import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
-import { SECTIONS } from "../composer/phrases";
 import { PersonFields } from "../people/person-fields";
 import { ModelFields } from "./model-fields";
-import type { RecordData } from "./parts";
+import { PHRASE_SECTIONS, type RecordData } from "./parts";
 
 const TYPES = [
   { value: "animate", label: "Animate" },
@@ -239,7 +238,7 @@ export function Fields(props: {
           <Select
             label="Section"
             value={d().section ?? ""}
-            options={SECTIONS.map((s) => ({ value: s.id, label: s.name }))}
+            options={PHRASE_SECTIONS.map((s) => ({ value: s.id, label: s.name }))}
             onChange={(section) => props.set({ section })}
           />
         </Labelled>
@@ -251,7 +250,7 @@ export function Fields(props: {
         />
       </Match>
       <Match when={props.kind === "packs"}>
-        <For each={SECTIONS}>
+        <For each={PHRASE_SECTIONS}>
           {(s) => (
             <TextField
               label={s.name}
