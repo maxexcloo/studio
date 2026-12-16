@@ -1,5 +1,7 @@
 import { useNavigate } from "@solidjs/router";
+import { useQuery } from "@tanstack/solid-query";
 
+import { settingsQueries } from "../../data/core";
 import { useModels } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -10,10 +12,19 @@ export function NothingYet(props: { noun: string }) {
   const navigate = useNavigate();
   const models = useModels(),
     me = useMe();
+  // Only an administrator may read the address Radiance is configured at.
+  const address = useQuery(() => ({
+    ...settingsQueries.configuration(),
+    enabled: isAdmin(me) && models.isError,
+    select: (list) => list?.find((s) => s.key === "radiance.url")?.value,
+  }));
   const gap = () =>
     models.isError
       ? {
-          message: "Radiance isn't answering.",
+          message:
+            address.isSuccess && address.data
+              ? `Radiance isn't answering at ${String(address.data)}.`
+              : "Radiance isn't answering.",
           to: "/settings/configuration",
           label: "Open Configuration",
         }
