@@ -26,7 +26,7 @@ export function DetailsSheet(props: {
             dense
             label="Made"
           >{`${timeLabel(props.item.createdAt)}, ${dayLabel(props.item.createdAt)}`}</Row>
-          <Show when={props.item.kind === "video"}>
+          <Show when={props.item.kind !== "image"}>
             <Row dense label="Length">
               {duration(props.item.duration)}
             </Row>

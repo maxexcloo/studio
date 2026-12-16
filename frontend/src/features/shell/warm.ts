@@ -1,7 +1,7 @@
 import { queries } from "../../data/core";
 import { queryClient } from "../../queries/client";
 import { hasPlugin, meQuery } from "../../queries/settings";
-import { choices, filterOf, transient } from "../gallery/state";
+import { choices, filterOf, kindAt, transient } from "../gallery/state";
 import { FilterBody } from "../gallery/toolbar";
 import { PAGES, TABS } from "./pages";
 import { preload, preloadGallery, preloadLibrary, screens } from "./preload";
@@ -13,7 +13,7 @@ import { preload, preloadGallery, preloadLibrary, screens } from "./preload";
 export function warmStart() {
   if (location.pathname === "/sign-in") return;
   void queryClient.prefetchQuery(queries.preferences());
-  const kind = ({ "/images": "image", "/videos": "video" } as const)[location.pathname];
+  const kind = kindAt(location.pathname);
   if (kind && !location.search) preloadGallery(kind);
 }
 

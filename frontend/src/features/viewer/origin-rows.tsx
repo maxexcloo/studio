@@ -3,7 +3,7 @@ import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { Row } from "../../ui/row";
-import { narrow } from "../gallery/state";
+import { GALLERIES, narrow, type Kind } from "../gallery/state";
 import { ORIGINS, useOriginThread } from "./origin";
 
 const link = "underline underline-offset-2";
@@ -13,11 +13,11 @@ export function OriginRows(props: { item: StoreMedia }) {
   const navigate = useNavigate();
   const originThread = useOriginThread();
   const thread = () => originThread(props.item);
-  const kind = () => props.item.kind as "image" | "video";
+  const kind = () => props.item.kind as Kind;
   // A run's or a chat's results, in the gallery narrowed to them.
   const inGallery = (t: Parameters<typeof narrow>[1]) => {
     narrow(kind(), t);
-    navigate(kind() === "video" ? "/videos" : "/images");
+    navigate(GALLERIES[kind()]);
   };
   return (
     <>

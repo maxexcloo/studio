@@ -13,6 +13,7 @@ import {
 } from "../../queries/views";
 import { Button } from "../../ui/button";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { TABS } from "../shell/pages";
 import { askText, confirmAction } from "./dialogs";
 import {
   RATINGS,
@@ -25,6 +26,7 @@ import {
   setTransient,
   viewFilters,
   type Kind,
+  galleryPage,
 } from "./state";
 
 const VIEWS: [string, string, "all" | "dream" | "review" | "uploads" | undefined][] = [
@@ -55,7 +57,7 @@ export function ViewMenu(props: { kind: Kind; left?: number }) {
     choose(props.kind, { view });
   };
   const saved = () => ready(views)?.find((v) => v.id === c().saved);
-  const noun = () => (props.kind === "video" ? "Videos" : "Images");
+  const noun = () => TABS[galleryPage(props.kind)].label;
   const total = () => {
     const v = c().view;
     if (v === "review") return props.left;

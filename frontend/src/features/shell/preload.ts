@@ -7,7 +7,7 @@ import { queryClient } from "../../queries/client";
 import { timelineQuery } from "../../queries/media";
 import { current } from "../chat/current";
 import { prefs } from "../dream/state";
-import { choices, filterOf, transient } from "../gallery/state";
+import { choices, filterOf, transient, type Kind } from "../gallery/state";
 import type { Page } from "./pages";
 
 /**
@@ -23,7 +23,7 @@ export const screens = {
 };
 
 /** A gallery's first page, timeline and counts, as it reads them; Runs and Comparisons read their own. */
-export function preloadGallery(kind: "image" | "video") {
+export function preloadGallery(kind: Kind) {
   const c = choices(kind);
   if (c.view === "runs" || c.view === "comparisons") return;
   const filter = filterOf(kind, c, transient(kind));
@@ -52,6 +52,7 @@ const data: Record<Page, () => void> = {
   },
   images: () => preloadGallery("image"),
   videos: () => preloadGallery("video"),
+  audio: () => preloadGallery("audio"),
 };
 
 /** Fetches a page's code and, unless `light`, its first data, ahead of the visit. */

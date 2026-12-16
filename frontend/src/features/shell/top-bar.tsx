@@ -103,9 +103,9 @@ export function Wordmark(props: { items?: MenuItem[] }) {
       menu={menu && desktop()}
       class="-ml-2 shrink-0 gap-1 justify-self-start px-2 text-foreground pointer-coarse:min-w-11 md:h-10"
     >
-      {/* Below 375 px the tabs leave no room for the wordmark, so the S from the icon stands in. */}
-      <Mark class="h-5 min-[375px]:hidden" />
-      <span class="hidden text-[1.4375rem] font-[750] tracking-[-0.03em] font-stretch-[112%] min-[375px]:inline">
+      {/* Below 430 px the tabs leave no room for the wordmark, so the S from the icon stands in. */}
+      <Mark class="h-5 min-[430px]:hidden" />
+      <span class="hidden text-[1.4375rem] font-[750] tracking-[-0.03em] font-stretch-[112%] min-[430px]:inline">
         Studio<span class="text-brand">.</span>
       </span>
     </Button>

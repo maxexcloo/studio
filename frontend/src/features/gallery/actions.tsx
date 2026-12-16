@@ -48,6 +48,9 @@ const divide = (list: ItemAction[]): ItemAction[] =>
 export const pickActions = (list: ItemAction[], ids: string[]) =>
   divide(list.filter((a) => ids.includes(a.id)));
 
+// Audio has no picture to make from or ask about, only the waveform or cover standing in for one.
+const PICTURE_ONLY = ["animate", "chat", "discover", "edit", "recreate", "upscale"];
+
 export function useItemActions(options: Options = {}) {
   const navigate = useNavigate();
   const jobs = useItemJobs(options);
@@ -59,8 +62,7 @@ export function useItemActions(options: Options = {}) {
   const hide = (m: StoreMedia) => rating.hide(m);
   const remove = (m: StoreMedia) => confirmDelete(1, () => void del.mutate(m.id).catch(noop));
 
-  /** Every action for one item, as the context menu and the viewer's bar and More menu show them. */
-  const all = (m: StoreMedia): ItemAction[] =>
+  const every = (m: StoreMedia): ItemAction[] =>
     divide([
       {
         id: "animate",
@@ -169,6 +171,10 @@ export function useItemActions(options: Options = {}) {
         onSelect: () => remove(m),
       },
     ]);
+
+  /** Every action for one item, as the context menu and the viewer's bar and More menu show them. */
+  const all = (m: StoreMedia) =>
+    m.kind === "audio" ? divide(every(m).filter((a) => !PICTURE_ONLY.includes(a.id))) : every(m);
 
   /** The context menu's rows: every action, with Discover's and Share's options as unlabelled sections. */
   const context = (m: StoreMedia): MenuItem[] =>

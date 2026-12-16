@@ -58,7 +58,7 @@ export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Elem
     const input = Object.assign(document.createElement("input"), {
       type: "file",
       multiple: true,
-      accept: "image/*,video/*",
+      accept: "image/*,video/*,audio/*",
     });
     if (folder) input.webkitdirectory = true;
     input.onchange = () => imports.files([...(input.files ?? [])]);

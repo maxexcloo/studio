@@ -27,8 +27,9 @@ export const zoomName = () =>
         ? "Actual Size"
         : "Zoom";
 
+// Audio plays in a video element too, which keeps showing its poster.
 export const slide = (m: StoreMedia): SlideData =>
-  m.kind === "video"
+  m.kind !== "image"
     ? {
         type: "video",
         src: fileUrl(m),

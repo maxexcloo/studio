@@ -54,12 +54,15 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     dislike = () => (all("hide") ? "Undo Dislike" : "Dislike");
   // The bulk actions in the shared item-action order, each group its own section.
   const groups = (): Record<"create" | "rate" | "share" | "record" | "delete", MenuItem[]> => ({
-    create: [
-      { label: "Animate", items: animateItems(sel()) },
-      ...(props.kind === "image" ? [{ label: "Edit", items: editItems(sel()) }] : []),
-      { label: "Recreate", items: recreateItems(sel(), each, compareSelected(sel())) },
-      { label: "Upscale", items: upscaleItems(each, actions) },
-    ],
+    create:
+      props.kind === "audio"
+        ? []
+        : [
+            { label: "Animate", items: animateItems(sel()) },
+            ...(props.kind === "image" ? [{ label: "Edit", items: editItems(sel()) }] : []),
+            { label: "Recreate", items: recreateItems(sel(), each, compareSelected(sel())) },
+            { label: "Upscale", items: upscaleItems(each, actions) },
+          ],
     rate: [
       { label: like(), onSelect: () => run(all("star") ? "neutral" : "star") },
       { label: dislike(), onSelect: () => run(all("hide") ? "neutral" : "hide") },
@@ -118,7 +121,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       </Show>
       <span class="ml-auto" />
       <Show when={picked().length}>
-        <Show when={desktop()}>
+        <Show when={desktop() && props.kind !== "audio"}>
           <AnimateMenu {...sel()} />
           <Show when={props.kind === "image"}>
             <EditMenu {...sel()} />

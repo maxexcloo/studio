@@ -10,6 +10,7 @@ import { useQueueJobs } from "../../queries/jobs";
 import { useVersions } from "../../queries/media";
 import { Spinner } from "../../ui/empty";
 import { Segmented } from "../../ui/segmented";
+import type { Kind } from "../gallery/state";
 
 type Source = "results" | "run" | "compare" | "versions";
 const LABELS: Record<Source, string> = {
@@ -33,7 +34,7 @@ function useRun(item: () => StoreMedia) {
   const run = useInfiniteQuery(() => {
     const m = item();
     return {
-      ...queries.media({ kind: m.kind as "image" | "video", set: String(m.setId ?? 0) }),
+      ...queries.media({ kind: m.kind as Kind, set: String(m.setId ?? 0) }),
       enabled: !!m.setId,
       select: (data: { pages: { items: StoreMedia[] | null }[] }) =>
         data.pages.flatMap((page) => page.items ?? []),

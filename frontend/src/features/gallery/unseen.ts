@@ -3,7 +3,9 @@ import { createEffect, createMemo, createSignal } from "solid-js";
 import { useMediaList } from "../../queries/media";
 import { usePreferences, useSavePreferences } from "../../queries/settings";
 import { page } from "../shell/pages";
-import { activeCount, choices, transient, type Kind } from "./state";
+import { activeCount, choices, galleryPage, transient, type Kind } from "./state";
+
+const SEEN = { audio: "seenAudio", image: "seenImages", video: "seenVideos" } as const;
 
 /**
  * The results new since the last visit: later than the last-seen time as the page opened, plus any
@@ -17,7 +19,7 @@ export function useUnseen(kind: () => Kind) {
   const prefs = usePreferences();
   const save = useSavePreferences();
   const [atTop, setAtTop] = createSignal(true, { ownedWrite: true });
-  const key = () => (kind() === "video" ? "seenVideos" : "seenImages");
+  const key = () => SEEN[kind()];
   const plain = () =>
     c().view === "all" &&
     c().sort === "newest" &&
@@ -26,7 +28,7 @@ export function useUnseen(kind: () => Kind) {
     !Object.keys(transient(kind())).length;
   const items = () => list.items();
   const seen = () => (prefs.isSuccess ? prefs.data?.[key()] : undefined);
-  const shown = () => page() === (kind() === "video" ? "videos" : "images");
+  const shown = () => page() === galleryPage(kind());
   // The last-seen time as the page opened; leaving the page forgets it, so the next visit counts afresh.
   const [visit, setVisit] = createSignal<number | undefined>(undefined, { ownedWrite: true });
   createEffect(
