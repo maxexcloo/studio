@@ -26,7 +26,8 @@ export type Row = {
   headings: { top: number; height: number; label: string; left?: number; width?: number }[];
 };
 
-// Items without a known size (and odd aspect strings) lay out square.
+// Items without a known size (and odd aspect strings) lay out square. Heights are whole pixels, so
+// moving the view by a change above lands exactly.
 const ratioOf = (c: Cell) => Math.min(2.2, Math.max(0.5, c.item.width / c.item.height || 1));
 const dayKey = (t: number) => {
   const d = new Date(t);
@@ -62,6 +63,8 @@ export type Layout = {
     heads: Row["headings"];
     dayTops: [string, number][];
     marks: (Mark | undefined)[];
+    /** Tiles that start lanes of the shape they had before something above them changed. */
+    holds: Map<number, number[]>;
   };
 };
 
@@ -71,7 +74,10 @@ export type Layout = {
  * for the rows it `wraps` to across the lane. `tops` and `days` give each tile's and each day's place in the whole.
  *
  * Given `prev`, an earlier layout at the same size, it keeps what `prev` laid out for the cells the
- * two share from the start and lays out only the rest, so an appended page costs only itself.
+ * two share from the start and lays out only the rest, so an appended page costs only itself. A
+ * change starting above `hold` (the top of the view) moves the tiles after it only as one, down or
+ * up: they start again from the lanes' shape they had, past the changed tiles. With nothing held,
+ * it lays them out afresh.
  */
 export function layout(
   cells: Cell[],
@@ -82,6 +88,7 @@ export function layout(
   compact = false,
   prev?: Layout,
   wraps: (line: string, width: number) => number = () => 1,
+  hold = 0,
 ): Layout {
   const columns = Math.max(1, Math.round((width + GAP) / (target + GAP)));
   const lane = (width - GAP * (columns - 1)) / columns;
@@ -94,7 +101,10 @@ export function layout(
   };
   const keyOf = (cell: Cell) => (days ? dayKey(cell.item.createdAt) : "");
   const params = `${width} ${target} ${heading} ${compact}`;
-  const was = prev?.resume.params === params ? prev.resume : undefined;
+  const was =
+    prev?.resume.params === params && (hold > 0 || !prev.resume.holds.size)
+      ? prev.resume
+      : undefined;
   let from = 0;
   if (was) {
     const both = Math.min(cells.length, was.cells.length);
@@ -109,6 +119,18 @@ export function layout(
     while (from > 0 && !resumable(from)) from--;
   }
   const mark = from ? was!.marks[from] : undefined;
+  const holds = new Map(was?.holds);
+  if (was && hold > 0 && !sharing) {
+    const index = new Map(was.cells.map((c, j) => [c.item.id, j]));
+    for (let i = from; i < cells.length; i++) {
+      const j = index.get(cells[i].item.id);
+      if (j === undefined || cells[i - 1]?.item === was.cells[j - 1]?.item) continue;
+      // Where the change was: just below the tile that came before, or above everything.
+      const changed = j ? was.placed[j - 1].box.top : -1;
+      const shape = was.marks[j]?.lanes ?? Array<number>(columns).fill(0);
+      if (changed < hold && !holds.has(cells[i].item.id)) holds.set(cells[i].item.id, shape);
+    }
+  }
   const keys = was ? was.keys.slice(0, from) : [];
   for (let i = from; i < cells.length; i++) keys.push(keyOf(cells[i]));
   const placed = was ? was.placed.slice(0, from) : [];
@@ -151,7 +173,7 @@ export function layout(
         });
         dayTops.push([key, shared.top]);
         for (const c of cells.slice(i, end)) {
-          const height = lane / ratioOf(c);
+          const height = Math.round(lane / ratioOf(c));
           const top = shared.top + heading;
           placed.push({
             cell: c,
@@ -174,11 +196,16 @@ export function layout(
       // Past a row's worth of cells, more of the same day can't make it compact.
       marks[i] = snap();
     }
+    const shape = holds.get(cell.item.id);
+    if (shape) {
+      const by = Math.max(...lanes!.map((t, l) => t - shape[l]));
+      lanes = shape.map((t) => t + by);
+    }
     // Lanes within a gap of the shortest count as level, so a few pixels' difference doesn't
     // send a tile under the shorter lanes and leave a hole at the left.
     const shortest = Math.min(...lanes!);
     const at = lanes!.findIndex((t) => t <= shortest + GAP);
-    const height = lane / ratioOf(cell);
+    const height = Math.round(lane / ratioOf(cell));
     placed.push({ cell, box: { left: at * (lane + GAP), top: lanes![at], width: lane, height } });
     lanes![at] += height + lineOf(cell) + GAP;
   }
@@ -213,6 +240,6 @@ export function layout(
     height,
     tops: new Map(placed.map((p) => [p.cell.item.id, p.box.top])),
     days: new Map(dayTops),
-    resume: { params, cells, lines, keys, placed, heads, dayTops, marks },
+    resume: { params, cells, lines, keys, placed, heads, dayTops, marks, holds },
   };
 }

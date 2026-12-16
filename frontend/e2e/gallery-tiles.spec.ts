@@ -1,5 +1,5 @@
 import { expect, generate, isPhone, open, test, unique, viewer } from "./fixtures";
-import { searchFor, tile, viewButton } from "./helpers";
+import { searchFor, searchGallery, tile, viewButton } from "./helpers";
 
 test("A hovered tile likes and dislikes from its own buttons", async ({ page, request }) => {
   test.skip(isPhone(page), "Tile buttons show for a hovering pointer");
@@ -37,6 +37,27 @@ test("Related tiles show what sets them apart, in full in a phone's Details", as
   await expect(details.getByText("Differs From Its Run", { exact: true })).toBeVisible();
   await expect(details.getByText("Composer", { exact: true })).toBeVisible();
   await expect(details.getByText("8", { exact: true })).toBeVisible();
+});
+
+test("A result arriving above leaves the tiles in view where they are", async ({
+  page,
+  request,
+}) => {
+  const cove = unique("A held cove");
+  const made: number[] = [];
+  for (let i = 0; i < 10; i++)
+    made.unshift(...(await generate(request, { prompt: `${cove} ${i}`, count: 4 })).results);
+  await open(page, "/images");
+  await searchGallery(page, cove);
+  // Scrolled down, so the new result lands above the view.
+  const held = tile(page, made[12]!);
+  await held.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  const before = await held.boundingBox();
+  const [arrived] = (await generate(request, { prompt: `${cove} 10` })).results;
+  await expect(tile(page, arrived!)).toBeAttached();
+  const after = await held.boundingBox();
+  expect(Math.abs(after!.x - before!.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1);
 });
 
 test("Failed runs stay out of the gallery, Dream's and the rest @shared", async ({ page }) => {

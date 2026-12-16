@@ -1,0 +1,42 @@
+import { createEffect, onSettled, type Accessor } from "solid-js";
+
+import { onScrollFrame } from "../../lib/scroll-frame";
+import { BAND, type Layout } from "./layout";
+
+/**
+ * Holds the grid's place as results arrive or leave above the view: the view moves by as much as
+ * the first tile in it moved, in the same frame. Appended pages move nothing, so a fling keeps
+ * going. Returns `pin`, which keeps an item's tile where it is through the next change.
+ */
+export function createHeldPlace(
+  scroller: Accessor<HTMLElement>,
+  margin: Accessor<number>,
+  holdTop: Accessor<boolean | undefined>,
+  built: Accessor<Layout>,
+) {
+  let anchor: { key: number; top: number } | undefined;
+  const remember = (scrolled: number) => {
+    const top = scrolled - margin(),
+      at = Math.floor(top / BAND);
+    let first: { key: number; top: number } | undefined;
+    for (const row of built().rows.slice(Math.max(0, at - 1), at + 2))
+      for (const t of row.tiles) {
+        const y = row.top + t.box.top;
+        if (t.cell.type === "media" && y >= top && (!first || y < first.top))
+          first = { key: t.cell.item.id, top: y };
+      }
+    anchor = first && (top > 0 || holdTop()) ? first : undefined;
+  };
+  createEffect(built, (next) => {
+    const a = anchor;
+    const y = a && next.tops.get(a.key);
+    if (!a || y === undefined || y === a.top) return;
+    anchor = { key: a.key, top: y };
+    scroller().scrollTop += y - a.top;
+  });
+  onSettled(() => onScrollFrame(scroller(), remember));
+  return (id: number) => {
+    const top = built().tops.get(id);
+    if (top !== undefined) anchor = { key: id, top };
+  };
+}
