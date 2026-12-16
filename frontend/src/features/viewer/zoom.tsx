@@ -1,4 +1,3 @@
-import type { JSX } from "@solidjs/web";
 import { Minus, Plus } from "lucide";
 import type PhotoSwipe from "photoswipe";
 
@@ -8,13 +7,9 @@ import { Icon } from "../../ui/icon";
 import { zoom, zoomName, type zoomShortcuts } from "./slides";
 
 /** Desktop zoom: out, the current size (which cycles Fit, Fill and Actual Size) and in; phones pinch. */
-export function ZoomControls(props: {
-  by: ReturnType<typeof zoomShortcuts>;
-  class: string;
-  style?: JSX.CSSProperties;
-}) {
+export function ZoomControls(props: { by: ReturnType<typeof zoomShortcuts> }) {
   return (
-    <div class={["flex items-center", props.class]} style={props.style}>
+    <div class="flex items-center">
       <ActionButton label="Zoom Out" onClick={() => props.by[1].run()}>
         <Icon of={Minus} />
       </ActionButton>
