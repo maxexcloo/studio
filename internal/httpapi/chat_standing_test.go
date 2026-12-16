@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -29,13 +30,16 @@ func TestChatKeepsEarlierAsksInLaterTurns(t *testing.T) {
 			}
 			_ = json.Unmarshal(data, &body)
 			mu.Lock()
-			users = users[:0]
-			for _, m := range body.Messages {
-				switch m.Role {
-				case "system":
-					system = m.Content
-				case "user":
-					users = append(users, m.Content)
+			// The chat's title is written by its own request, which may come after a turn ends.
+			if !strings.HasPrefix(body.Messages[len(body.Messages)-1].Content, "User: ") {
+				users = users[:0]
+				for _, m := range body.Messages {
+					switch m.Role {
+					case "system":
+						system = m.Content
+					case "user":
+						users = append(users, m.Content)
+					}
 				}
 			}
 			mu.Unlock()
@@ -97,7 +101,9 @@ func TestChatSendsBackAReplyThatClaimsUnmadeResults(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(lasts) != 2 || !strings.Contains(lasts[1], "no tool ran") {
+	// The chat's title is written by its own request, which may come before the turn ends.
+	turn := slices.DeleteFunc(slices.Clone(lasts), func(last string) bool { return strings.HasPrefix(last, "User: ") })
+	if len(turn) != 2 || !strings.Contains(turn[1], "no tool ran") {
 		t.Fatalf("the model was sent %q", lasts)
 	}
 }
