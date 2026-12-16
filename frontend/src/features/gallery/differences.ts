@@ -1,5 +1,5 @@
 // What sets a tile apart from the related tiles beside it, such as a LoRA's strengths: only the
-// settings that differ within its run, labelled in a fixed order ("Detail 0.8 · CFG 4").
+// settings that differ within its run, labelled in a fixed order ("LoRA Detail 0.8 · CFG 4").
 import type { StoreMedia } from "../../api/types.gen";
 import { stepsLabel } from "../../lib/format";
 import { modelName, type Model } from "../../queries/models";
@@ -39,12 +39,12 @@ function factsOf(item: StoreMedia): Facts {
       ["lora", loras.length ? "" : "No LoRA"],
       ...loras.map((l): [string, string] => [
         `lora:${l.name}`,
-        `${l.name.replace(/\.safetensors$/i, "")} ${Number(Number(l.strength).toFixed(2))}`,
+        `LoRA ${l.name.replace(/\.safetensors$/i, "")} ${Number(Number(l.strength).toFixed(2))}`,
       ]),
     ],
     rest: [
       ["cfg", p.guidance && p.guidance > 0 ? `CFG ${p.guidance}` : ""],
-      ["size", `${item.width}×${item.height}`],
+      ["size", `Size ${item.width}×${item.height}`],
       ["seed", p.seed == null ? "" : `Seed ${p.seed}`],
     ],
   };
@@ -55,8 +55,8 @@ function factsOf(item: StoreMedia): Facts {
 /** The settings a variant can differ in, by key. */
 function settings(f: Facts, models: Model[] | undefined) {
   const entries: [string, string][] = [
+    ["model", `Model ${modelName(models, f.model)}`],
     ...f.loras,
-    ["model", modelName(models, f.model)],
     ["steps", stepsLabel(f.steps, modelName(models, f.model))],
     ...f.rest,
   ];
