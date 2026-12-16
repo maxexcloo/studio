@@ -99,7 +99,7 @@ test("Split shows two variants to compare @shared", async ({ page, request }) =>
   await expect(page.getByRole("slider")).toBeVisible();
 });
 
-test("The layout is remembered", async ({ page, request }) => {
+test("The layout is remembered @shared", async ({ page, request }) => {
   const id = await compare(request, unique("Two Lights"), [
     await upload(request, "Light A.png", [200, 80, 40]),
     await upload(request, "Light B.png", [40, 160, 90]),
