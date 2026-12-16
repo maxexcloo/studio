@@ -81,7 +81,7 @@ export function Gallery(props: { kind: Kind }) {
         }}
         onDrop={(e) => void onDrop(e)}
       >
-        <Page class="flex min-h-full max-w-[1800px] flex-col">
+        <Page class="flex min-h-full flex-col">
           <div
             class={[
               "top-0 z-10 bg-background",
