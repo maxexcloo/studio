@@ -93,6 +93,8 @@ type writing struct {
 	// change is a change card's template instruction, applied to its source prompt; mode is edit or
 	// recreate.
 	change, source, mode string
+	// shots are a series' changes, one for each shot, each applied to its source prompt.
+	shots []string
 }
 
 // history fills in what the writer learns from the account's taste and Dream's latest work.
@@ -446,15 +448,39 @@ func (w writing) changeMessages(guide string) []radiance.ChatMessage {
 // writeChange replaces a change card's template with its source prompt as the writer changes it;
 // without a chat model, or with an unusable reply, the template stays.
 func (s *service) writeChange(ctx context.Context, a store.Account, c *card, w writing) {
-	if s.Assistant == nil || s.Radiance == nil {
+	if prompt := s.changed(ctx, a, w); prompt != "" {
+		c.Prompt = prompt
+	}
+}
+
+// writeSeries replaces each series shot's prompt with its source prompt as the writer moves it to
+// the shot's place; a shot the writer can't write keeps its own.
+func (s *service) writeSeries(ctx context.Context, a store.Account, c *card, w writing) {
+	var in inputs
+	if json.Unmarshal(c.Inputs, &in) != nil {
 		return
+	}
+	for i, shot := range w.shots {
+		w.change = shot
+		if prompt := s.changed(ctx, a, w); prompt != "" && i < len(in.Prompts) {
+			in.Prompts[i] = prompt
+		}
+	}
+	*c = withInputs(*c, in)
+}
+
+// changed is the source prompt with w's change applied as the writer writes it, or "" without a
+// chat model or a usable reply.
+func (s *service) changed(ctx context.Context, a store.Account, w writing) string {
+	if s.Assistant == nil || s.Radiance == nil {
+		return ""
 	}
 	ctx, cancel := context.WithTimeout(ctx, writerWait)
 	defer cancel()
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		slog.Warn("Dream's writer could not read Radiance's models; the change keeps its template", "error", err)
-		return
+		return ""
 	}
 	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, w.model), "rewrite")
 	if err != nil {
@@ -465,16 +491,16 @@ func (s *service) writeChange(ctx context.Context, a store.Account, c *card, w w
 		if err != nil {
 			slog.Warn("Dream's writer failed; the change keeps its template", "error", err)
 		}
-		return
+		return ""
 	}
 	var written struct{ Prompt string }
 	_ = radiance.ReplyJSON(reply, &written)
 	prompt := strings.TrimSpace(written.Prompt)
 	if prompt == "" || normalised(prompt) == normalised(w.source) || excluded(prompt, w.excluded) {
 		slog.Warn("Dream's writer replied with an unusable change; the change keeps its template")
-		return
+		return ""
 	}
-	c.Prompt = trimPrompt(prompt)
+	return trimPrompt(prompt)
 }
 
 // clipWriting is what a video card's motion writer is given: the pictures its clip opens and ends
