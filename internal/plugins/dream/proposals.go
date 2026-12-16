@@ -226,17 +226,8 @@ func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]proposal, 
 	if err != nil {
 		return nil, err
 	}
-	var projects []project
-	for rows.Next() {
-		p, err := scanProject(rows)
-		if err != nil {
-			rows.Close()
-			return nil, err
-		}
-		projects = append(projects, p)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+	projects, err := store.Collect(rows, func(rows *sql.Rows) (project, error) { return scanProject(rows) })
+	if err != nil {
 		return nil, err
 	}
 	for _, p := range projects {
