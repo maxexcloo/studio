@@ -1,6 +1,6 @@
 import { useLocation } from "@solidjs/router";
 import { Pause, Play, Volume2, VolumeX } from "lucide";
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
 import { fileUrl, posterUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
@@ -80,13 +80,6 @@ export function Clip(props: {
   };
   return (
     <>
-      {/* The still shows until the first frame plays: WebKit can show a blank frame after a poster. */}
-      <img
-        src={posterUrl(props.media)}
-        alt=""
-        draggable="false"
-        class={["absolute inset-0 size-full", props.fill ? "object-cover" : "object-contain"]}
-      />
       <video
         ref={video}
         preload="auto"
@@ -98,12 +91,20 @@ export function Clip(props: {
         onPlaying={() => setFramed(true)}
         onPause={() => setPlaying(false)}
         onLoadedMetadata={() => setLength(video.duration || 0)}
-        class={[
-          "relative size-full",
-          props.fill ? "object-cover" : "object-contain",
-          { "opacity-0": !framed() },
-        ]}
+        class={["size-full", props.fill ? "object-cover" : "object-contain"]}
       />
+      {/* The still covers the video until its first frame plays: WebKit can paint a blank frame after a poster. */}
+      <Show when={!framed()}>
+        <img
+          src={posterUrl(props.media)}
+          alt=""
+          draggable="false"
+          class={[
+            "pointer-events-none absolute inset-0 size-full",
+            props.fill ? "object-cover" : "object-contain",
+          ]}
+        />
+      </Show>
       <button
         type="button"
         aria-label="Seek"
