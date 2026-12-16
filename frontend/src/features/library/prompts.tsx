@@ -14,8 +14,8 @@ import { Icon } from "../../ui/icon";
 import { SelectionBar } from "../../ui/selection-bar";
 import { dataOf as presetData, partsOf, partsSummary } from "../composer/preset-data";
 import { openEditor } from "./editor";
-import { useRecordMenu } from "./menu";
-import { dataOf, Toolbar } from "./parts";
+import { useImportRecord, useRecordMenu } from "./menu";
+import { dataOf, ImportExport, Toolbar } from "./parts";
 
 /** Prompts: composer presets. */
 export function Prompts() {
@@ -23,6 +23,7 @@ export function Prompts() {
   const items = useLibraryItems(() => "presets");
   const models = useModels();
   const menu = useRecordMenu();
+  const importRecord = useImportRecord("presets");
   const remove = useDeleteItem();
   const [picking, setPicking] = createSignal(false);
   const [picked, setPicked] = createSignal<LibraryEntry[]>([]);
@@ -63,6 +64,7 @@ export function Prompts() {
             <Icon of={CheckSquare} />
           </Button>
         </Show>
+        <ImportExport items={importRecord()} />
       </Toolbar>
       <Show
         when={shown().length}
