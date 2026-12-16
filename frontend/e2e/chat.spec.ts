@@ -197,7 +197,7 @@ test("A chat turn's Show in Gallery leads to what it made @shared", async ({ pag
   const title = unique("Kite Turns");
   await chatRuns(request, title, [unique("A red kite"), unique("A blue kite")]);
   await openChat(page, title);
-  const links = page.getByRole("link", { name: "Show in Gallery (1)", exact: true });
+  const links = page.getByRole("button", { name: "Show in Gallery (1)", exact: true });
   await expect(links).toHaveCount(2);
   await links.first().click();
   await expect(page).toHaveURL(/\/images$/);
