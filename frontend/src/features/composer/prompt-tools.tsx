@@ -1,11 +1,46 @@
 import { Check, Copy } from "lucide";
-import { createSignal } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
 import { copy } from "../../lib/clipboard";
 import { likePrompt } from "../../queries/composer";
 import { Button } from "../../ui/button";
+import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { draft } from "./draft";
+import { draft, updateDraft } from "./draft";
+import { busy, proposal, settleProposal, stopAssistance, undoProposal } from "./proposal";
+
+/** Typing over a proposal keeps it, as Undo no longer applies. */
+export const changePrompt = (text: string) => {
+  if (proposal() && text !== proposal()!.after) settleProposal();
+  updateDraft({ prompt: text });
+};
+
+/** The assistant at work, with Stop, or the change it proposed, with Undo. */
+export function AssistStatus(props: { class: string }) {
+  return (
+    <Show when={proposal() || busy()}>
+      <p role="status" class={`flex shrink-0 items-center gap-2 text-xs text-muted ${props.class}`}>
+        <Show
+          when={busy()}
+          fallback={
+            <>
+              <span class="min-w-0 flex-1 truncate">{proposal()!.summary}</span>
+              <button type="button" onClick={undoProposal} class="font-medium text-foreground">
+                Undo
+              </button>
+            </>
+          }
+        >
+          <Spinner />
+          <span class="min-w-0 flex-1 truncate">{busy()}</span>
+          <button type="button" onClick={stopAssistance} class="font-medium text-foreground">
+            Stop
+          </button>
+        </Show>
+      </p>
+    </Show>
+  );
+}
 
 /** Copy for the prompt; Clear in the actions row clears the draft. */
 export function PromptTools() {

@@ -30,8 +30,8 @@ import {
 } from "./draft";
 import { ComposerDrawer } from "./drawer";
 import { PromptMentions } from "./mentions";
-import { PromptTools, sendKey } from "./prompt-tools";
-import { busy, proposal, settleProposal, stopAssistance, undoProposal } from "./proposal";
+import { AssistStatus, changePrompt, PromptTools, sendKey } from "./prompt-tools";
+import { undoProposal } from "./proposal";
 import { Send } from "./send";
 import { useSharedImage } from "./share";
 
@@ -201,33 +201,8 @@ export function Dock() {
           <Show when={expanded()}>
             <PromptMentions field={() => prompt} onChange={(prompt) => updateDraft({ prompt })} />
           </Show>
-          <Show when={expanded() && (proposal() || busy())}>
-            <p
-              role="status"
-              class="flex shrink-0 items-center gap-2 px-3 pt-1.5 text-xs text-muted"
-            >
-              <Show
-                when={busy()}
-                fallback={
-                  <>
-                    <span class="min-w-0 flex-1 truncate">{proposal()!.summary}</span>
-                    <button
-                      type="button"
-                      onClick={undoProposal}
-                      class="font-medium text-foreground"
-                    >
-                      Undo
-                    </button>
-                  </>
-                }
-              >
-                <Spinner />
-                <span class="min-w-0 flex-1 truncate">{busy()}</span>
-                <button type="button" onClick={stopAssistance} class="font-medium text-foreground">
-                  Stop
-                </button>
-              </Show>
-            </p>
+          <Show when={expanded()}>
+            <AssistStatus class="px-3 pt-1.5" />
           </Show>
           <div class={["flex shrink-0 gap-1", expanded() ? "items-start" : "items-center"]}>
             <Show when={!expanded() && draft().references[0]}>
@@ -243,10 +218,7 @@ export function Dock() {
               label="Prompt"
               ref={(el) => (prompt = el)}
               value={draft().prompt}
-              onChange={(text) => {
-                if (proposal() && text !== proposal()!.after) settleProposal();
-                updateDraft({ prompt: text });
-              }}
+              onChange={changePrompt}
               rows={1}
               placeholder={composer.kind === "video" ? "Describe a video…" : "Describe an image…"}
               class={`border-0! bg-transparent! text-base! shadow-none! focus:ring-0! ${expanded() ? "max-h-[min(30vh,12rem)] min-h-14" : "max-h-11 min-h-11 overflow-hidden text-ellipsis whitespace-pre"}`}
