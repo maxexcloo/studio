@@ -153,6 +153,12 @@ func (f *Files) finish(ctx context.Context, item *staged) error {
 	if err := picture(ctx, item.file, item.thumb); err != nil {
 		return fmt.Errorf("%w: %w", ErrThumbnail, err)
 	}
+	// Audio takes its picture's size, so tiles and the viewer lay it out as they do any other item.
+	if item.record.Kind == "audio" && item.record.Width <= 0 {
+		if probed, err := probeMedia(ctx, item.thumb); err == nil {
+			item.record.Width, item.record.Height = probed.width, probed.height
+		}
+	}
 	// A placeholder is nice to have; a missing one is made when the thumbnail is first served.
 	item.record.Thumbhash, _ = thumbHash(ctx, item.thumb)
 	thumb, err := os.Stat(item.thumb)
