@@ -79,4 +79,47 @@
   .avatar {
     @apply flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[calc(var(--radius)*2)] bg-default text-xs font-medium;
   }
+
+  /* Menus, selects and popovers: the overlay surface, its rows nested 4px inside its radius. */
+  .popover {
+    --nest-inset: 0.25rem;
+    --nest-radius: var(--radius-overlay);
+    @apply nest origin-(--trigger-anchor-point) bg-overlay p-0 text-sm;
+    box-shadow: var(--overlay-shadow);
+  }
+
+  /* Tab lists and segmented controls, as tall as a control (36px, 44px on touch): segments 4px
+     inside a filled pill, the selected one on a raised indicator. */
+  .tabs__list-container {
+    --nest-inset: 0.25rem;
+    --nest-radius: var(--radius-lg);
+    @apply nest relative bg-fill;
+  }
+  .tabs__list {
+    @apply inline-flex w-max min-w-full;
+    padding: var(--nest-inset);
+  }
+  .tabs__tab {
+    @apply relative z-1 flex h-7 w-full items-center justify-center px-4 text-center text-sm font-medium text-muted outline-none no-highlight pointer-coarse:h-9 motion-reduce:transition-none;
+    border-radius: var(--field-radius);
+    cursor: var(--cursor-interactive);
+    transition:
+      color 150ms var(--ease-smooth),
+      opacity 150ms var(--ease-smooth);
+    &[data-selected="true"] {
+      @apply text-segment-foreground;
+    }
+    @media (hover: hover) {
+      &:not([data-selected="true"]):hover {
+        @apply opacity-70;
+      }
+    }
+    &:focus-visible {
+      @apply status-focused;
+    }
+  }
+  .tabs__indicator {
+    @apply absolute start-0 top-0 -z-1 size-full bg-segment shadow-surface;
+    border-radius: var(--field-radius);
+  }
 }

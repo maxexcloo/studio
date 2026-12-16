@@ -1,7 +1,4 @@
 /* HeroUI's height, width and inset animations, replaced by transforms or opacity. */
-.tabs__indicator {
-  transition: none;
-}
 .progress-bar .progress-bar__fill {
   width: 100%;
   transform-origin: left;
@@ -67,34 +64,11 @@
   letter-spacing: var(--text-xl--letter-spacing);
   line-height: var(--text-xl--line-height);
 }
-@layer components {
-  .tabs__list-container {
-    --nest-inset: 0.25rem;
-    --nest-radius: var(--radius-lg);
-    @apply nest;
-  }
-  .tabs__list {
-    padding: var(--nest-inset);
-  }
-}
 
-/* Controls, menu rows and tabs share the field shape; menus pack their 36px rows with no gap. */
+/* Controls share the field shape. */
 .button,
-.toggle-button,
-.tabs__tab,
-.tabs__indicator,
-.menu-item,
-.list-box-item {
+.toggle-button {
   border-radius: var(--field-radius);
-}
-.menu {
-  gap: 0;
-}
-:root:not([data-phone]) {
-  .menu-item,
-  .list-box-item {
-    min-height: 2.25rem;
-  }
 }
 [data-phone] {
   --page-inset: 0.5rem;
@@ -104,26 +78,13 @@
 @media (pointer: coarse) {
   .button,
   .toggle-button,
-  .select__trigger,
   .input,
-  .number-field__group,
-  .menu-item,
-  .list-box-item {
+  .number-field__group {
     min-height: 2.75rem;
   }
   .button--icon-only,
   .toggle-button--icon-only {
     min-width: 2.75rem;
-  }
-}
-
-/* A segmented control or tab list is as tall as a control (36px, 44px on touch); its segments sit 4px inside. */
-.tabs__tab {
-  height: 1.75rem;
-}
-@media (pointer: coarse) {
-  .tabs__tab {
-    height: 2.25rem;
   }
 }
 
@@ -365,14 +326,7 @@ body {
   animation: tick 220ms var(--ease-spring);
 }
 
-/* One radius for every menu, select and popover, and thin theme-aware scroll bars. */
-.popover,
-.dropdown__popover,
-.select__popover {
-  --nest-inset: 0.25rem;
-  --nest-radius: var(--radius-overlay);
-  @apply nest;
-}
+/* Thin theme-aware scroll bars. */
 * {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in oklab, var(--foreground) 30%, transparent) transparent;

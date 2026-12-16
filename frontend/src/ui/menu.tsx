@@ -6,6 +6,7 @@ import { createSignal, For, Show } from "solid-js";
 import { swallowClick } from "./backdrop";
 import { Icon } from "./icon";
 import { focus, useOverlay } from "./overlay";
+import { LIST_ITEM } from "./select";
 
 /** A menu row: an action, a checked option or a submenu. `section` starts a labelled group. */
 export type MenuItem = {
@@ -26,7 +27,11 @@ export type MenuItem = {
   divider?: boolean;
 };
 
-const row = "menu-item data-disabled:opacity-50";
+const row = `${LIST_ITEM} data-disabled:opacity-50`;
+/** A menu's panel and the list inside it, shared with context menus. */
+export const PANEL =
+  "popover flex max-w-[min(100%,calc(100svw-2rem))] flex-col overflow-y-auto overscroll-none outline-none";
+export const LIST = "relative flex w-full flex-col overflow-clip p-1";
 
 /** How far a finger may move and still tap, about WebKit's own allowance. */
 const SLOP = 10;
@@ -137,7 +142,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                   onSelect={() => item().onSelect?.()}
                   // Kobalte picks a row on pointerup and closes the menu before a phone's click arrives.
                   onPointerUp={swallowClick}
-                  class={[row, item().danger ? "menu-item--danger" : "menu-item--default"]}
+                  class={row}
                 >
                   {item().icon}
                   <span class="min-w-0 flex-1 truncate">{item().label}</span>
@@ -169,7 +174,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                       el.addEventListener("pointerleave", keepCoveredOpen, { capture: true });
                     }}
                     disabled={item().disabled}
-                    class={[row, "menu-item--default"]}
+                    class={row}
                   >
                     {item().icon}
                     <span class="min-w-0 flex-1 truncate">{item().label}</span>
@@ -181,9 +186,9 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                   <DropdownMenu.Portal>
                     <DropdownMenu.SubContent
                       ref={scrollList}
-                      class="dropdown__popover popover z-[calc(var(--layer-popover)+1)] max-h-[60vh] min-w-52 overflow-y-auto overscroll-none"
+                      class={[PANEL, "z-[calc(var(--layer-popover)+1)] max-h-[60vh] min-w-52"]}
                     >
-                      <div class="menu p-1">
+                      <div class={LIST}>
                         <Items items={sub()} side={side()} />
                       </div>
                     </DropdownMenu.SubContent>
@@ -229,9 +234,12 @@ export function Menu(props: {
             if (at instanceof HTMLElement && at !== document.body && !content?.contains(at))
               queueMicrotask(() => focus(at));
           }}
-          class="dropdown__popover popover z-(--layer-popover) max-h-(--kb-popper-content-available-height) min-w-52 overflow-y-auto overscroll-none"
+          class={[
+            PANEL,
+            "z-(--layer-popover) max-h-(--kb-popper-content-available-height) min-w-52",
+          ]}
         >
-          <div class="menu p-1">
+          <div class={LIST}>
             <Show when={props.header}>
               <div class="px-2 pt-2 pb-1.5">{props.header}</div>
               <DropdownMenu.Separator class="my-1 border-separator" />

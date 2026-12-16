@@ -8,6 +8,12 @@ import { scrollList } from "./menu";
 export type Choice = { value: string; label: string };
 const named = (o: string | Choice): Choice => (typeof o === "string" ? { value: o, label: o } : o);
 
+/** A row in a pop-up list: 36 px, 44 px on touch screens, shaded under the pointer. */
+export const LIST_ITEM =
+  "relative flex min-h-9 w-full items-center justify-start gap-3 rounded-field px-2 py-1.5 outline-none no-highlight cursor-(--cursor-interactive) transition-transform duration-250 ease-(--ease-out-quart) motion-reduce:transition-none hover:bg-default focus-visible:status-focused active:scale-98 pointer-coarse:min-h-11";
+const TRIGGER =
+  "relative isolate inline-flex min-h-9 w-full items-center justify-between rounded-field border-(length:--border-width-field) border-field-border bg-field py-2 ps-3 pe-7 text-sm text-field-foreground shadow-field outline-none select-none no-highlight cursor-(--cursor-interactive) transition-[background-color,border-color,box-shadow] duration-150 ease-(--ease-smooth) motion-reduce:transition-none hover:border-field-border-hover hover:bg-field-hover focus-visible:status-focused focus-visible:border-field-border-focus focus-visible:bg-(--field-focus) disabled:status-disabled pointer-coarse:min-h-11";
+
 export function Select(props: {
   value: string;
   onChange: (v: string) => void;
@@ -28,30 +34,33 @@ export function Select(props: {
       disallowEmptySelection
       disabled={props.disabled}
       gutter={4}
-      class={["select", props.class]}
+      class={["flex flex-col gap-1", props.class]}
       itemComponent={(item) => (
-        <KSelect.Item item={item.item} class="list-box-item list-box-item--default">
+        <KSelect.Item item={item.item} class={[LIST_ITEM, "has-data-[slot=indicator]:pe-7"]}>
           <KSelect.ItemLabel class="flex-1">{item.item.rawValue.label}</KSelect.ItemLabel>
-          <KSelect.ItemIndicator class="list-box-item__indicator">
+          <KSelect.ItemIndicator
+            data-slot="indicator"
+            class="absolute end-2 top-1/2 flex size-4 shrink-0 -translate-y-1/2 items-center justify-center text-default-foreground"
+          >
             <Icon of={Check} />
           </KSelect.ItemIndicator>
         </KSelect.Item>
       )}
     >
       <KSelect.Label class="sr-only">{props.label}</KSelect.Label>
-      <KSelect.Trigger class="select__trigger w-full items-center justify-between">
-        <KSelect.Value<Choice> class="select__value">
+      <KSelect.Trigger class={TRIGGER}>
+        <KSelect.Value<Choice> class="flex-1 text-start text-base wrap-break-word text-current sm:text-sm">
           {(s) => s.selectedOption()?.label}
         </KSelect.Value>
-        <KSelect.Icon class="select__indicator">
+        <KSelect.Icon class="absolute inset-y-0 end-2 my-auto flex shrink-0 items-center justify-center text-field-placeholder">
           <Icon of={ChevronDown} />
         </KSelect.Icon>
       </KSelect.Trigger>
       <KSelect.Portal>
-        <KSelect.Content class="select__popover popover z-(--layer-popover) min-w-(--kb-popper-anchor-width)">
+        <KSelect.Content class="popover z-(--layer-popover) flex min-w-(--kb-popper-anchor-width) flex-col overflow-y-auto overscroll-contain">
           <KSelect.Listbox
             ref={scrollList}
-            class="list-box max-h-72 overflow-y-auto overscroll-none"
+            class="relative max-h-72 w-full overflow-x-clip overflow-y-auto overscroll-none p-1 [&>*+*]:mt-1"
           />
         </KSelect.Content>
       </KSelect.Portal>
