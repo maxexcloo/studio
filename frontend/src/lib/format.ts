@@ -12,7 +12,11 @@ const weekday = new Intl.DateTimeFormat("en-AU", {
     month: "short",
     year: "numeric",
   }),
-  time = new Intl.DateTimeFormat("en-AU", { hour: "numeric", minute: "2-digit" });
+  time = new Intl.DateTimeFormat("en-AU", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
 
 /** "Today", "Yesterday", "Sun, 6 Dec", or "Sat, 6 Dec 2025" in other years. */
 export function dayLabel(t: number) {
