@@ -172,6 +172,17 @@ test("A chat's Results lead to what it made", async ({ page, request }) => {
   await expect(tiles).toHaveCount(2);
 });
 
+test("A chat's Copy Chat Link copies its address @shared", async ({ context, page, request }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { id, title } = await createChat(request, "Linked");
+  await openChat(page, title);
+  await page.getByRole("button", { name: "Chat Menu", exact: true }).click();
+  await pick(page, "Copy Chat Link");
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(new URL(`/chat/${id}`, page.url()).href);
+});
+
 test("A chat result's card shows its actions, and its tile opens the gallery's item menu", async ({
   page,
   request,

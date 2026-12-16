@@ -3,6 +3,7 @@ import {
   Check,
   Ellipsis,
   Images,
+  Link,
   MessageSquarePlus,
   Pencil,
   Search,
@@ -13,6 +14,7 @@ import { createSignal, For, Loading, onCleanup, onSettled, Show } from "solid-js
 
 import type { ChatConversation } from "../../api/types.gen";
 import { useBack } from "../../lib/back";
+import { copy } from "../../lib/clipboard";
 import { dayLabel, timeLabel } from "../../lib/format";
 import { chatItems, useChatModels, useChats } from "../../queries/chat";
 import { modelName, useModels } from "../../queries/models";
@@ -54,15 +56,20 @@ export function chatMenu(
         ]
       : []),
     {
-      label: "Results",
+      label: "Copy Chat Link",
       divider: row,
-      icon: <Icon of={Images} />,
-      onSelect: () => navigate(`/images?origin=chat&origin-ref=${c.id}`),
+      icon: <Icon of={Link} />,
+      onSelect: () => void copy(`${location.origin}/chat/${c.id}`),
     },
     {
       label: "Rename…",
       icon: <Icon of={Pencil} />,
       onSelect: () => setRenaming(c),
+    },
+    {
+      label: "Results",
+      icon: <Icon of={Images} />,
+      onSelect: () => navigate(`/images?origin=chat&origin-ref=${c.id}`),
     },
     {
       label: "Delete",
