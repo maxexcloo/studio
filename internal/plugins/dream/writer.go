@@ -68,6 +68,10 @@ type writing struct {
 	notes     []string
 	excluded  []string
 	direction int
+	// offered are LoRAs the writer may load one of where it suits the idea, and about what the
+	// Library says of each.
+	offered []lora
+	about   map[string]string
 	// medium and framing are the look and composition drawn for this idea (drawLook); medium is ""
 	// where the basis or brief sets the look.
 	medium, framing string
@@ -96,6 +100,17 @@ func (b builder) history(w *writing) error {
 	if w.kind == "image" {
 		if w.medium, w.framing, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, b.rng); err != nil {
 			return err
+		}
+	}
+	if len(w.offered) > 0 {
+		w.about = map[string]string{}
+		for _, l := range w.offered {
+			var name, description string
+			err := b.tx.QueryRowContext(b.ctx, `SELECT name,description FROM library_items WHERE owner_id=0 AND kind='loras' AND id=?`, l.Name).Scan(&name, &description)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			w.about[l.Name] = strings.TrimSpace(strings.TrimSuffix(cmp.Or(name, l.Name)+": "+description, ": "))
 		}
 	}
 	if w.recent, err = column(b.ctx, b.tx, `SELECT prompt FROM dream_cards WHERE account_id=? AND source IN ('explore','taste','project')
@@ -201,7 +216,11 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		system = append(system, "Describe the clip's opening scene in one consistent setting and light, in the medium and look their taste favors, with someone or something about to act; Studio writes what happens from it afterwards.",
 			"It is footage, never a photograph: leave out \"photo\", \"photograph\", \"portrait\", \"still\" and anyone posing for a picture.")
 	}
-	system = append(system, plugin.AmericanEnglish, `Reply with JSON only: {"prompt": "<the prompt>"}.`)
+	if len(w.offered) > 0 {
+		system = append(system, plugin.AmericanEnglish, `Reply with JSON only: {"prompt": "<the prompt>", "lora": "<the ID of the LoRA to load, or empty>"}.`)
+	} else {
+		system = append(system, plugin.AmericanEnglish, `Reply with JSON only: {"prompt": "<the prompt>"}.`)
+	}
 	if w.kind != "video" {
 		system = append(system, "Prompting guide: "+cmp.Or(guide, "(none)"))
 	}
@@ -267,6 +286,13 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		user = append(user, "Disliked subjects to avoid: "+strings.Join(w.disliked, " | "))
 	}
 	add("Other recent rendered shots; vary the viewpoint, camera distance, action or expression:", w.captions, ideaCharacters)
+	if len(w.offered) > 0 {
+		var lines []string
+		for _, l := range w.offered {
+			lines = append(lines, l.Name+" ("+w.about[l.Name]+")")
+		}
+		add("LoRAs you may load one of, by ID, only where what it does clearly suits the idea you write; most ideas need none, and a LoRA for a subject the idea doesn't show must stay off:", lines, likeCharacters)
+	}
 	if len(w.loras) > 0 {
 		user = append(user, "It loads these LoRAs; frame and dress the shot so what each one changes stays clearly visible: "+strings.Join(w.loras, "; "))
 	}
@@ -356,7 +382,7 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 			}
 			return false
 		}
-		var written struct{ Prompt string }
+		var written struct{ Prompt, LoRA string }
 		_ = radiance.ReplyJSON(reply, &written)
 		idea := strings.TrimSpace(written.Prompt)
 		wrong := w.problem(idea)
@@ -371,6 +397,12 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 				in.Likes = append(in.Likes, l.Prompt)
 			}
 			in.Medium, in.Framing = w.medium, w.framing
+			if i := slices.IndexFunc(w.offered, func(l lora) bool { return l.Name == strings.TrimSpace(written.LoRA) }); i >= 0 {
+				if in.Params == nil {
+					in.Params = map[string]any{}
+				}
+				in.Params["loras"] = []lora{w.offered[i]}
+			}
 			c.Inputs, _ = json.Marshal(in)
 			return true
 		}

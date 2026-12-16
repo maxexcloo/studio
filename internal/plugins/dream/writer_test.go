@@ -320,3 +320,29 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 		t.Fatalf("without a chat model the clip keeps its prompt: %q", c.Prompt)
 	}
 }
+
+// The writer loads an offered LoRA only where it chooses one that suits its idea.
+func TestWriterChoosesAnOfferedLoRAOnlyWhereItFits(t *testing.T) {
+	t.Parallel()
+	offered := []lora{{Name: "ink", Weight: .8}, {Name: "glow", Weight: 1}}
+	for reply, want := range map[string]string{
+		`{"prompt":"An ink drawing of a heron.","lora":"ink"}`:   `[{"name":"ink","weight":0.8}]`,
+		`{"prompt":"A lighthouse in a storm.","lora":""}`:        "null",
+		`{"prompt":"A lighthouse in a storm.","lora":"unknown"}`: "null",
+	} {
+		s, a, sent := fakeChat(t, "resident", reply)
+		w := writing{template: "A new idea.", kind: "image", model: "m", offered: offered, about: map[string]string{"ink": "Ink: line drawing"}}
+		c := card{Prompt: w.template, Inputs: json.RawMessage(`{}`)}
+		if !s.writeIdea(t.Context(), a, &c, w) {
+			t.Fatal("the writer should report the written idea")
+		}
+		var in inputs
+		_ = json.Unmarshal(c.Inputs, &in)
+		if got, _ := json.Marshal(in.Params["loras"]); string(got) != want {
+			t.Errorf("%s: loras %s, want %s", reply, got, want)
+		}
+		if !strings.Contains((*sent)[0], "ink (Ink: line drawing)") || !strings.Contains((*sent)[0], "most ideas need none") {
+			t.Errorf("the writer should be offered the LoRAs with what they do: %s", (*sent)[0])
+		}
+	}
+}
