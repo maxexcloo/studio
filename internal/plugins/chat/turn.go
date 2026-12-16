@@ -592,7 +592,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		}
 	}
 	contextFrom := c.ContextFrom
-	generated, nudged := false, false
+	generated, nudged, rewritten := false, false, false
 	for round := range maxRounds {
 		// Messages sent into the turn join it before each step.
 		steered, err := s.steered(ctx, account, c)
@@ -707,7 +707,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		items := []Message{{ChatMessage: reply, Stats: stats}}
 		// Images a tool returned follow its results as a message the model sees but chat doesn't keep.
 		var seen []string
-		for _, call := range reply.Calls {
+		for i, call := range reply.Calls {
 			a, err = s.Store.EnabledAccount(ctx, account)
 			if err != nil {
 				return nil, err
@@ -715,11 +715,25 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			name := call.Function.Name
 			result := any(map[string]string{"error": "This tool is unavailable"})
 			if tool, ok := usable[name]; ok && allowedTool(name, tool, a, gen.Allowed) {
-				generated = generated || tool.Generates
 				args := assistantArguments(name, json.RawMessage(call.Function.Arguments), gen)
-				result, err = tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID}, c.ID+":"+c.Turn), a, args)
-				if err != nil {
-					result = map[string]string{"error": plugin.ToolRefusal(err)}
+				// A call repeating earlier prompts goes back once to be rewritten; a second runs as sent.
+				var same []int
+				if name == "generate" && !rewritten {
+					earlier := slices.Clone(reply.Calls[:i])
+					for _, m := range records {
+						earlier = append(earlier, m.Calls...)
+					}
+					same = repeats(earlier, call.Function.Arguments)
+				}
+				if len(same) > 0 {
+					rewritten = true
+					result = repeatNudge(same)
+				} else {
+					generated = generated || tool.Generates
+					result, err = tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID}, c.ID+":"+c.Turn), a, args)
+					if err != nil {
+						result = map[string]string{"error": plugin.ToolRefusal(err)}
+					}
 				}
 			}
 			if images, ok := result.(plugin.Images); ok {
