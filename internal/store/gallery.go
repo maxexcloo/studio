@@ -207,6 +207,7 @@ func (s *Store) shuffleOrder(ctx context.Context, account int64, filter GalleryF
 }
 
 func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
+	// The gallery indexes match these terms as written.
 	where := []string{"media.account_id = ?", "(deleted_at IS NOT NULL) = 0"}
 	args := []any{account}
 	if !filter.Chosen {
