@@ -24,7 +24,7 @@ import {
 import { type Component, lazy } from "solid-js";
 
 /** Studio's groups, for administrators, A–Z. */
-export const STUDIO = ["Generation", "People", "Sources", "Upkeep"] as const;
+export const STUDIO = ["Generation", "Accounts", "Sources", "Upkeep"] as const;
 
 export type Section = {
   id: string;
@@ -119,7 +119,7 @@ export const SECTIONS: Section[] = [
   {
     id: "groups",
     title: "Groups",
-    group: "People",
+    group: "Accounts",
     icon: UsersRound,
     admin: true,
     accounts: true,
@@ -128,7 +128,7 @@ export const SECTIONS: Section[] = [
   {
     id: "users",
     title: "Users",
-    group: "People",
+    group: "Accounts",
     icon: Users,
     admin: true,
     accounts: true,
