@@ -116,7 +116,7 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 	if _, ok := request["partial_images"]; !ok {
 		request["partial_images"] = json.RawMessage("3")
 		// Nobody watches Dream's background jobs run.
-		if job.Origin == "dream" {
+		if job.Background() {
 			request["partial_images"] = json.RawMessage("0")
 		}
 	}
@@ -451,7 +451,7 @@ func parameters(job store.Job) (map[string]json.RawMessage, error) {
 	}
 	model, err := json.Marshal(job.Model)
 	request["model"] = model
-	if job.Origin == "dream" {
+	if job.Background() {
 		// Radiance admits Dream's requests after what people wait for.
 		request["priority"] = json.RawMessage("-1")
 	}
