@@ -2,7 +2,7 @@
 // Review keeps its own filters and sort apart. Transient narrowing (a run) is not remembered.
 import { createSignal } from "solid-js";
 
-import type { StoreGalleryFilterInput, StoreView } from "../../api/types.gen";
+import type { StoreGalleryFilterInput, StoreMedia, StoreView } from "../../api/types.gen";
 import type { MediaFilter } from "../../data/core";
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
@@ -112,6 +112,8 @@ type Transient = {
   /** Everything from one chat, or another thread of an origin. */
   thread?: { origin: string[]; ref: string };
   set?: { id: number; title: string };
+  /** The items that look most like this one, closest first. */
+  similar?: { id: number; title: string };
   /** A date jump: the list starts at that local day (by `until`) and pages newer items in above. */
   jump?: { day: string; until: number; label: string };
 };
@@ -123,6 +125,13 @@ const transients = {
 } as const;
 export const transient = (kind: Kind) => transients[kind][0]();
 export const setTransient = (kind: Kind, t: Transient) => transients[kind][1](t);
+/** Shows the items that look most like `m`, closest first, until the chip is removed. */
+export function showSimilar(m: StoreMedia) {
+  const kind = m.kind as Kind;
+  setTransient(kind, { similar: { id: m.id, title: m.title || "This Item" } });
+  choose(kind, { view: "all" });
+  clearFilters(kind);
+}
 /** A link's `?ids=` or `?origin=&origin-ref=` narrows the gallery until the chip is removed; true when it did. */
 export function narrowFromLink(kind: Kind, search: string) {
   const q = new URLSearchParams(search);
@@ -217,6 +226,7 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     "min-duration": kind === "video" ? span(c.length).min?.toString() : undefined,
     "max-duration": kind === "video" ? span(c.length).max?.toString() : undefined,
     set: t.set ? String(t.set.id) : undefined,
+    similar: t.similar ? String(t.similar.id) : undefined,
     until: t.jump ? String(t.jump.until) : undefined,
     "origin-ref": t.thread?.ref,
     ...Object.fromEntries(

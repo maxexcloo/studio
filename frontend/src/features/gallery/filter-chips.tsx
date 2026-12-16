@@ -80,6 +80,14 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
           onRemove={() => setTransient(props.kind, { ...t(), thread: undefined })}
         />
       </Show>
+      <Show when={t().similar}>
+        {(s) => (
+          <FilterChip
+            label={`Similar to ${s().title}`}
+            onRemove={() => setTransient(props.kind, { ...t(), similar: undefined })}
+          />
+        )}
+      </Show>
       <Show when={t().set}>
         {(s) => (
           <FilterChip
