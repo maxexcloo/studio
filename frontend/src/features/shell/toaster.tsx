@@ -58,7 +58,10 @@ function Banner(props: { notice: Notice }) {
     hold();
     if (Number.isFinite(props.notice.duration)) timer = setTimeout(go, props.notice.duration);
   };
-  createEffect(() => props.notice, run);
+  createEffect(
+    () => props.notice,
+    () => run(),
+  );
   onCleanup(hold);
   onSettled(() =>
     drag(el, {
