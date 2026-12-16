@@ -259,7 +259,7 @@ function Pending(props: { job: StoreJob; index: number }) {
             failed() ? "line-clamp-3 text-foreground" : "line-clamp-2 text-muted",
           ]}
         >
-          {failed() ? (props.job.error ?? "The run failed.") : props.job.prompt}
+          {failed() ? (props.job.error ?? "The run failed.") : props.job.title}
         </p>
         <Show when={active()}>
           <span

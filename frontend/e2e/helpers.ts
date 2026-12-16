@@ -125,6 +125,7 @@ export function queuedJob(prompt: string) {
     origin: "composer",
     progress: 0,
     prompt,
+    title: prompt,
     queuePosition: 1,
     results: null,
     retryable: false,

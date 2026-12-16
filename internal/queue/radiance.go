@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -289,7 +290,7 @@ func frameLine(card radiance.Model, start, end bool, request map[string]json.Raw
 	if card.Metadata.FamilyName != radiance.H3Family {
 		return request
 	}
-	line := radiance.H3FirstFrame
+	line := h3.FirstFrame
 	if end {
 		seconds, ok := clipSeconds(card, request["seconds"])
 		if !ok {
@@ -304,7 +305,7 @@ func frameLine(card radiance.Model, start, end bool, request map[string]json.Raw
 	var prompt string
 	_ = json.Unmarshal(request["prompt"], &prompt)
 	// The motion writer already leads a first-frame prompt with the line.
-	prompt = strings.TrimSpace(strings.TrimPrefix(prompt, radiance.H3FirstFrame))
+	prompt = strings.TrimSpace(strings.TrimPrefix(prompt, h3.FirstFrame))
 	sent := maps.Clone(request)
 	sent["prompt"], _ = json.Marshal(line + "\n\n" + prompt)
 	return sent

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -19,8 +20,8 @@ func TestH3FramesLeadThePrompt(t *testing.T) {
 		prompt     string
 		want       string
 	}{
-		{true, false, "a wave breaks", radiance.H3FirstFrame + "\n\na wave breaks"},
-		{true, false, radiance.H3FirstFrame + "\n\na wave breaks", radiance.H3FirstFrame + "\n\na wave breaks"},
+		{true, false, "a wave breaks", h3.FirstFrame + "\n\na wave breaks"},
+		{true, false, h3.FirstFrame + "\n\na wave breaks", h3.FirstFrame + "\n\na wave breaks"},
 		// 5 s at 24 fps is 120 frames, which runs as 121.
 		{false, true, "a wave breaks", "<Picture 1> (from [Shot 1]) aligns with the 5.04-second mark of the target video.\n\na wave breaks"},
 		{true, true, "a wave breaks", "Picture 2 (from Shot 1) aligns with the 5.04-second mark of the target video.\n\na wave breaks"},
