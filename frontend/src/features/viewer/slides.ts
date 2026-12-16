@@ -5,6 +5,7 @@ import { toast } from "solid-sonner";
 
 import { displayUrl, fileUrl, placeholderUrl, posterUrl, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { SHORTCUTS } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { reducedMotion } from "../../theme/motion";
 import { sound } from "./video";
@@ -255,18 +256,15 @@ export const viewerOptions = (
 
 export const zoomShortcuts = (pswp: () => PhotoSwipe | undefined) => [
   {
-    keys: "+ or =",
-    label: "Zoom In",
+    ...SHORTCUTS.Viewer.zoomIn,
     run: () => pswp()?.currSlide && pswp()!.zoomTo(pswp()!.currSlide!.currZoomLevel * 1.5),
   },
   {
-    keys: "-",
-    label: "Zoom Out",
+    ...SHORTCUTS.Viewer.zoomOut,
     run: () => pswp()?.currSlide && pswp()!.zoomTo(pswp()!.currSlide!.currZoomLevel / 1.5),
   },
   {
-    keys: "0",
-    label: "Cycle Fit, Fill & Actual Size",
+    ...SHORTCUTS.Viewer.fit,
     run: () => {
       const slide = pswp()?.currSlide;
       if (!slide) return;

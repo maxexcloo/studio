@@ -1,4 +1,4 @@
-import { RATING_KEYS, useShortcuts } from "../../lib/shortcuts";
+import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { cachedMedia, useRating } from "../../queries/media";
 import { useBulkRun } from "./bulk-run";
 import { confirmDelete } from "./dialogs";
@@ -14,33 +14,27 @@ export function GalleryKeys(props: { kind: Kind; search: () => HTMLInputElement 
     const id = Number(document.activeElement?.closest<HTMLElement>("[data-id]")?.dataset.id);
     return id ? cachedMedia(id) : undefined;
   };
+  const k = SHORTCUTS.Gallery;
   useShortcuts("Gallery", [
-    { keys: "/ or Mod+f", label: "Search", run: () => props.search()?.focus() },
+    { ...k.search, run: () => props.search()?.focus() },
+    { ...k.selectAll, run: () => void selectAll(props.kind) },
     {
-      keys: "Mod+a",
-      label: "Select All",
-      run: () => void selectAll(props.kind),
-    },
-    {
-      keys: RATING_KEYS.like,
-      label: "Like the Focused Item",
+      ...k.like,
       run: () => {
         const m = focused();
         if (m) rating.star(m);
       },
     },
     {
-      keys: RATING_KEYS.dislike,
-      label: "Dislike the Focused Item",
+      ...k.dislike,
       run: () => {
         const m = focused();
         if (m) rating.hide(m);
       },
     },
-    { keys: "Escape", label: "Exit Selection", run: () => setSelecting(props.kind, false) },
+    { ...k.exit, run: () => setSelecting(props.kind, false) },
     {
-      keys: "Delete or Backspace",
-      label: "Delete Selected",
+      ...k.remove,
       run: () => {
         if (selecting(props.kind) && media().length) confirmDelete(media().length, remove);
       },
