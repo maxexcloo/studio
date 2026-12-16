@@ -497,6 +497,39 @@ func TestNextStepsUseAResidentChatModelAndAreSaved(t *testing.T) {
 	}
 }
 
+// Refreshing next steps leans somewhere new and away from the labels the menu showed.
+func TestNextStepsRefreshAwayFromWhatTheyOffered(t *testing.T) {
+	t.Parallel()
+	fake := radiancefake.New()
+	var mu sync.Mutex
+	var instructions []string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/chat/completions" {
+			var body struct{ Messages []struct{ Content string } }
+			data, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(data, &body)
+			mu.Lock()
+			instructions = append(instructions, body.Messages[0].Content)
+			mu.Unlock()
+			r.Body = io.NopCloser(bytes.NewReader(data))
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(upstream.Close)
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}}, map[string]config.Plugin{"chat": {Enabled: true}})
+	item := generated(t, f, `fixture:reply {"steps":[{"label":"Add Rain","request":"Add light rain."}]}`)
+	refresh := fmt.Sprintf(`{"action":"next-steps","mediaId":%d,"mode":"edit"}`, item.ID)
+	request(t, f, "POST", "/api/plugins/chat/assistant", refresh, nil, 200).Body.Close()
+	request(t, f, "POST", "/api/plugins/chat/assistant", refresh, nil, 200).Body.Close()
+	mu.Lock()
+	defer mu.Unlock()
+	if len(instructions) != 2 || !strings.Contains(instructions[0], "This time lean toward: ") ||
+		strings.Contains(instructions[0], "Already offered") ||
+		!strings.Contains(instructions[1], "Already offered, so offer something else: Add Rain.") {
+		t.Fatalf("instructions %q, want each to lean and the second to avoid Add Rain", instructions)
+	}
+}
+
 func TestNextStepsWorkFromTheItemAndTasteOnlyWhenSuggestionsUseIt(t *testing.T) {
 	t.Parallel()
 	fake := radiancefake.New()
