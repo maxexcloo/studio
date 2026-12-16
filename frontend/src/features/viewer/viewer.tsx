@@ -85,13 +85,14 @@ export default function Viewer() {
   };
   const openInComposer = (m: StoreMedia) => (recreate(m), navigate("/create"));
   const showDetails = () => (desktop() ? togglePanel() : setSheet(true));
-  const goTo = (m: StoreMedia) => {
+  // An item outside the list (a version, a new result) joins it after the current one; an upscale
+  // or its original takes the current one's place instead of paging.
+  const place = (m: StoreMedia, swap = false) => {
     let i = items.findIndex((x) => x.id === m.id);
-    // An item outside the list (a version, a new result) joins it after the current one.
-    if (i < 0 && pswp) {
-      i = pswp.potentialIndex + 1;
-      items.splice(i, 0, m);
-      (pswp.options.dataSource as SlideData[]).splice(i, 0, slide(m));
+    if ((i < 0 || swap) && pswp) {
+      i = swap ? pswp.currIndex : pswp.potentialIndex + 1;
+      items.splice(i, swap ? 1 : 0, m);
+      (pswp.options.dataSource as SlideData[]).splice(i, swap ? 1 : 0, slide(m));
       setList([...items]);
       for (let k = i; k < i + 3; k++) pswp.refreshSlideContent(k);
     }
@@ -195,9 +196,13 @@ export default function Viewer() {
     setList([...items]);
     loadMore();
   });
+  // Shown from elsewhere, the item is paged to, or fetched first; an upscale or its original swaps in.
   createEffect(id, (n) => {
-    const m = items.find((x) => x.id === n) ?? cachedMedia(n);
-    if (pswp && m && items[pswp.potentialIndex]?.id !== n) goTo(m);
+    const at = pswp && items[pswp.potentialIndex];
+    if (!at || at.id === n) return;
+    void Promise.resolve(items.find((x) => x.id === n) ?? cachedMedia(n) ?? fetchItem(n)).then(
+      (m) => place(m, at.upscaleId === n || (at.action === "upscale" && at.parentId === n)),
+    );
   });
   createEffect(ui, (on) => void pswp?.element?.classList.toggle("pswp--ui-visible", on));
   // The Next arrow stays clear of the details panel.
@@ -225,7 +230,7 @@ export default function Viewer() {
     const f = untrack(following);
     if (!m || !f || m.parentId !== f.job.parentId) return;
     setFollowing();
-    if (f.on === untrack(id)) goTo(m);
+    if (f.on === untrack(id)) place(m);
   });
 
   useShortcuts("Viewer", [
@@ -277,7 +282,7 @@ export default function Viewer() {
             onStrip={toggleStrip}
             zoom={zoom}
             onClose={() => pswp?.close()}
-            onPick={goTo}
+            onPick={place}
             onRun={(j) => follow(j)}
             onStar={() => star(it())}
             onDetails={showDetails}
