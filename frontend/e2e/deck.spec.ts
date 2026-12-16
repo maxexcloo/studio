@@ -95,6 +95,22 @@ for (const [way, dx, dy, action] of [
   });
 }
 
+test("A swipe that starts downward and turns sideways judges by where it ends", async ({
+  page,
+  request,
+}) => {
+  const front = await showCard(page, request, "image");
+  const sent = await verdict(page);
+  const box = (await front.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 12, { steps: 3 });
+  await page.mouse.move(x - 180, y + 24, { steps: 10 });
+  await page.mouse.up();
+  expect(await sent()).toBe("dislike");
+});
+
 test("A short drag leaves the card in place", async ({ page, request }) => {
   const front = await showCard(page, request, "image");
   let judged = false;

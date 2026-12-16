@@ -5,7 +5,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { burst, doubleTapper } from "../../lib/taps";
 import { Page } from "../../ui/page";
 import { openReport } from "../viewer/report";
-import { CardFace } from "./card";
+import { CardFace, Still } from "./card";
 import { DeckBar } from "./deck-bar";
 import { DeckKeys } from "./deck-keys";
 import { Stack, type Role, type StackControl } from "./deck-stack";
@@ -125,11 +125,24 @@ export function Deck(props: {
         front={top()}
         prompt={c().prompt}
         caption={c().caption}
-        media={top() && original() && parent() ? parent() : c().media}
+        media={c().media}
         bare={top() ? bare() : role() === "behind"}
         onImageTap={tapImage}
         onWhy={() => setDetails(true)}
       >
+        {/* The original stays decoded over the result, so Original shows it at once. */}
+        <Show when={c().parent}>
+          {(p) => (
+            <div
+              class={[
+                "pointer-events-none absolute inset-0 bg-surface",
+                { "opacity-0": !(top() && original()) },
+              ]}
+            >
+              <Still media={p()} />
+            </div>
+          )}
+        </Show>
         <Show when={top() && parent()}>
           <button
             type="button"
