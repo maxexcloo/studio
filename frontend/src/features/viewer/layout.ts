@@ -18,3 +18,5 @@ export const toggleStrip = () => saveLayout({ strip: !layout.strip });
 export const [bars, setBars] = createSignal({ top: 0, bottom: 0 }, { ownedWrite: true });
 /** The height of a video's controls, which sit above the rest of the bottom bar. */
 export const VIDEO_CONTROLS = 56;
+/** PhotoSwipe's page arrow width. */
+export const ARROW = 75;

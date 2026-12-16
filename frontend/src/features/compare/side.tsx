@@ -16,7 +16,7 @@ import { recreate } from "../composer/draft";
 import { Details, EditDetails } from "../viewer/details";
 import { useOpenViewer } from "../viewer/link";
 import type { Side as SideOf } from "./sides";
-import { Fitted, Split } from "./split";
+import { Fitted, LABEL, Split } from "./split";
 
 /** Two sides over each other; with more than two, pickers choose which. */
 export function SplitView(props: { items: { label: string; m?: StoreMedia }[] }) {
@@ -26,9 +26,9 @@ export function SplitView(props: { items: { label: string; m?: StoreMedia }[] })
   const names = () => ready().map((x) => x.label);
   return (
     <Show when={ready().length > 1} fallback={<Empty>Split needs two finished sides.</Empty>}>
-      <div class="flex h-full flex-col gap-2">
+      <div class="flex h-full flex-col">
         <Show when={ready().length > 2}>
-          <div class="flex flex-wrap justify-between gap-2">
+          <div class="flex flex-wrap justify-between gap-2 pb-2">
             <Segmented
               label="Left Side"
               value={String(a())}
@@ -49,7 +49,7 @@ export function SplitView(props: { items: { label: string; m?: StoreMedia }[] })
             />
           </div>
         </Show>
-        <div class="min-h-0 flex-1 overflow-hidden rounded-lg bg-black">
+        <div class="min-h-0 flex-1">
           <Split
             left={ready()[a()].m}
             right={ready()[b()]?.m ?? ready()[0].m}
@@ -62,7 +62,7 @@ export function SplitView(props: { items: { label: string; m?: StoreMedia }[] })
   );
 }
 
-/** One side: the result or its progress or failure, named over it. A tap selects it; a tap on the selected side opens it. */
+/** One side: the result or its progress or failure, named above it. A tap selects it; a tap on the selected side opens it. */
 export function Side(props: {
   side: SideOf;
   item?: StoreMedia;
@@ -79,58 +79,63 @@ export function Side(props: {
   const openViewer = useOpenViewer();
   const v = () => props.side.variant;
   return (
-    <section
-      aria-label={props.side.label}
-      class={[
-        "relative min-h-0 overflow-hidden rounded-lg bg-black",
-        props.tall ? "aspect-square" : "min-h-64",
-        { "ring-2 ring-foreground ring-offset-2 ring-offset-background": props.selected },
-      ]}
-    >
-      <Show
-        when={props.item}
-        fallback={
-          <div class="flex h-full flex-col items-center justify-center gap-3 p-4 text-center text-sm text-white/70">
-            <Show
-              when={v().status === "failed"}
-              fallback={
-                <>
-                  <span>
-                    {v().status === "running"
-                      ? `Running · ${Math.round(v().progress)}%`
-                      : "Unavailable"}
-                  </span>
-                  <Show when={v().status === "running"}>
-                    <Progress value={Math.round(v().progress)} label="Progress" class="w-40" />
-                  </Show>
-                </>
-              }
-            >
-              <span class="text-white">{v().error ?? "Failed"}</span>
-              <Show when={props.onRetry}>
-                <Button size="sm" variant="secondary" onClick={() => props.onRetry!()}>
-                  <Icon of={RotateCcw} />
-                  Retry
-                </Button>
-              </Show>
-            </Show>
-          </div>
-        }
-      >
-        {(m) => (
-          <button
-            type="button"
-            aria-label={props.selected ? `Open ${props.side.label}` : `Select ${props.side.label}`}
-            class="absolute inset-0"
-            onClick={() => (props.selected ? openViewer(m(), props.ids) : props.onSelect())}
-          >
-            <Fitted item={m()} play sound={props.heard} />
-          </button>
-        )}
-      </Show>
-      <span class="pointer-events-none absolute top-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full bg-scrim px-2.5 py-1 text-xs font-medium text-white">
+    <section aria-label={props.side.label} class="flex min-h-0 flex-col">
+      <div class={[LABEL, { "font-semibold": props.selected }]}>
         <span class="truncate">{props.side.label}</span>
-      </span>
+      </div>
+      <div
+        class={[
+          "relative min-h-0 flex-1 overflow-hidden bg-black",
+          props.tall ? "aspect-square" : "min-h-64",
+          {
+            "ring-2 ring-foreground ring-offset-2 ring-offset-background": props.selected,
+          },
+        ]}
+      >
+        <Show
+          when={props.item}
+          fallback={
+            <div class="flex h-full flex-col items-center justify-center gap-3 p-4 text-center text-sm text-white/70">
+              <Show
+                when={v().status === "failed"}
+                fallback={
+                  <>
+                    <span>
+                      {v().status === "running"
+                        ? `Running · ${Math.round(v().progress)}%`
+                        : "Unavailable"}
+                    </span>
+                    <Show when={v().status === "running"}>
+                      <Progress value={Math.round(v().progress)} label="Progress" class="w-40" />
+                    </Show>
+                  </>
+                }
+              >
+                <span class="text-white">{v().error ?? "Failed"}</span>
+                <Show when={props.onRetry}>
+                  <Button size="sm" variant="secondary" onClick={() => props.onRetry!()}>
+                    <Icon of={RotateCcw} />
+                    Retry
+                  </Button>
+                </Show>
+              </Show>
+            </div>
+          }
+        >
+          {(m) => (
+            <button
+              type="button"
+              aria-label={
+                props.selected ? `Open ${props.side.label}` : `Select ${props.side.label}`
+              }
+              class="absolute inset-0"
+              onClick={() => (props.selected ? openViewer(m(), props.ids) : props.onSelect())}
+            >
+              <Fitted item={m()} play sound={props.heard} />
+            </button>
+          )}
+        </Show>
+      </div>
     </section>
   );
 }
