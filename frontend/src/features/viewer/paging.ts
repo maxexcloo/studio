@@ -21,7 +21,7 @@ export function loadNear(source: Source, index: number, count: number) {
 
 /**
  * The loaded items after the last open one the pages still hold, in the list's own order, so new
- * pages extend the open viewer whatever the sort and new items at the list's front stay out.
+ * pages extend the open viewer whatever the sort.
  */
 export function later(items: StoreMedia[], pages: StoreMedia[]) {
   const open = new Set(items.map((m) => m.id));
@@ -30,6 +30,33 @@ export function later(items: StoreMedia[], pages: StoreMedia[]) {
     if (at >= 0) return pages.slice(at + 1).filter((m) => !open.has(m.id));
   }
   return [];
+}
+
+/** The loaded items before the first open one the pages still hold: results that arrived since it opened. */
+export function earlier(items: StoreMedia[], pages: StoreMedia[]) {
+  const open = new Set(items.map((m) => m.id));
+  for (const m of items) {
+    const at = pages.findIndex((p) => p.id === m.id);
+    if (at >= 0) return pages.slice(0, at).filter((p) => !open.has(p.id));
+  }
+  return [];
+}
+
+/**
+ * Adds items at the front of the open viewer without moving it: PhotoSwipe places slides by their
+ * scroll position, not their index, so shifting the indices leaves the shown slide where it is.
+ */
+export function prepend(viewer: PhotoSwipe, items: StoreMedia[], more: StoreMedia[]) {
+  const n = more.length;
+  if (!n) return;
+  items.unshift(...more);
+  (viewer.options.dataSource as SlideData[]).unshift(...more.map(slide));
+  viewer.currIndex += n;
+  viewer.potentialIndex += n;
+  for (const h of viewer.mainScroll.itemHolders) if (h.slide) h.slide.index += n;
+  for (const c of viewer.contentLoader._cachedItems) c.index += n;
+  // The neighbour before the old front was left empty.
+  viewer.refreshSlideContent(viewer.currIndex - 1);
 }
 
 /** Adds items at the end of the open viewer, keeping the current slide and its zoom. */
