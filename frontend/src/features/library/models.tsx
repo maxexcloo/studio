@@ -182,7 +182,7 @@ export function Models() {
   };
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="Models">
+      <Toolbar q={q()} onQ={setQ} noun="Models" action={<AddFile folder="models" />}>
         <SortMenu
           groups={SORTS}
           value={sorting.by}
@@ -209,7 +209,6 @@ export function Models() {
             },
           ]}
         />
-        <AddFile folder="models" />
       </Toolbar>
       <ModelFilterChips filters={filters()} onFilter={onFilter} />
       <Pending directories={["models"]} />

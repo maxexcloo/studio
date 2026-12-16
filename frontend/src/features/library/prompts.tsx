@@ -140,7 +140,26 @@ export function Prompts() {
     });
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun={about().label}>
+      <Toolbar
+        q={q()}
+        onQ={setQ}
+        noun={about().label}
+        action={
+          <Show when={about().data}>
+            {(data) => (
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  openEditor({ entry: { ...blank(type()), data: data() }, isNew: true })
+                }
+              >
+                <Icon of={Plus} />
+                New {about().one}
+              </Button>
+            )}
+          </Show>
+        }
+      >
         <Segmented
           label="Type"
           value={type()}
@@ -158,17 +177,6 @@ export function Prompts() {
           >
             <Icon of={CheckSquare} />
           </Button>
-        </Show>
-        <Show when={about().data}>
-          {(data) => (
-            <Button
-              variant="secondary"
-              onClick={() => openEditor({ entry: { ...blank(type()), data: data() }, isNew: true })}
-            >
-              <Icon of={Plus} />
-              New {about().one}
-            </Button>
-          )}
         </Show>
       </Toolbar>
       <Pending directories={["library"]} />
@@ -192,7 +200,11 @@ export function Prompts() {
       <For
         each={groups()}
         fallback={
-          <Empty>{q().trim() ? `No ${about().label.toLowerCase()} match.` : about().empty}</Empty>
+          <Empty>
+            {q().trim()
+              ? `No ${about().label.toLowerCase()} match.`
+              : (about().empty ?? `No ${about().label.toLowerCase()} yet.`)}
+          </Empty>
         }
       >
         {(g) => (

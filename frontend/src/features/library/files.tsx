@@ -7,12 +7,15 @@ import { useFleet, useRenameFile, useVerifyFile } from "../../queries/fleet";
 import { useDeleteFile, useFiles } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
+import { Empty } from "../../ui/empty";
 import { Group, RecordRow } from "../../ui/group";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextField } from "../../ui/text-field";
 import { AddFile, DownloadRow, FOLDERS } from "./downloads";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { Toolbar } from "./parts";
+
+const DIRS = Object.keys(FOLDERS);
 
 /** Files: what studio-agent keeps on Radiance's disks, its downloads and the space left. */
 export function Files() {
@@ -35,13 +38,11 @@ export function Files() {
       : undefined;
   const shown = (dir: string) =>
     (files.data?.files ?? []).filter(
-      (f) => f.directory === dir && f.name.includes(q().toLowerCase()),
+      (f) => f.directory === dir && f.name.toLowerCase().includes(q().trim().toLowerCase()),
     );
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="Files">
-        <AddFile folder="loras" />
-      </Toolbar>
+      <Toolbar q={q()} onQ={setQ} noun="Files" action={<AddFile folder="loras" />} />
       <Group title="Disks">
         <For each={files.data?.disks}>
           {(d) => (
@@ -69,7 +70,10 @@ export function Files() {
           <For each={files.data?.downloads}>{(d) => <DownloadRow download={d} />}</For>
         </Group>
       </Show>
-      <For each={["models", "loras"]}>
+      <Show when={files.data && !DIRS.some((dir) => shown(dir).length)}>
+        <Empty>{q().trim() ? "No files match." : "No files yet."}</Empty>
+      </Show>
+      <For each={DIRS}>
         {(dir) => (
           <Show when={shown(dir).length}>
             <Group title={`${FOLDERS[dir]} · ${bytes(shown(dir).reduce((n, f) => n + f.size, 0))}`}>

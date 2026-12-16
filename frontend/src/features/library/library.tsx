@@ -220,7 +220,7 @@ export default function Library() {
                 >
                   <BarSlot value={() => (current().id === s.id ? bar() : undefined)}>
                     <SectionTitle value={s.title}>
-                      <Page width="reading" class="flex flex-1 flex-col">
+                      <Page class="flex flex-1 flex-col">
                         <Show when={s.plain && desktop()}>
                           <h2 class="flex min-h-16 items-center pl-4 text-lg font-medium">
                             {s.title}

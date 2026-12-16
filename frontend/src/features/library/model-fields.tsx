@@ -8,8 +8,8 @@ import type { RecordData } from "./parts";
 type Defaults = Record<string, string | number | undefined>;
 const FORMATS = [
   { value: "", label: "Default" },
-  { value: "png", label: "PNG" },
   { value: "jpeg", label: "JPEG" },
+  { value: "png", label: "PNG" },
   { value: "webp", label: "WebP" },
 ];
 const TEXT = [

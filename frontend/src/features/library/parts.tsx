@@ -51,13 +51,15 @@ const tooWide = new Set<string>();
 export const SectionTitle = createContext("");
 
 /**
- * A section's sticky top, one height in every section: on desktop the section's title, then search,
- * then the section's controls in one order: Sort, Filters, views, tools, Import & Export, New.
+ * A section's sticky top, the same in every section. Desktop puts the title and the section's New
+ * (`action`) on one row, then search and the section's controls on the next, in one order: Sort,
+ * Filters, views, tools, Import & Export. Phones put search, the controls and New in one row.
  */
 export function Toolbar(props: {
   q: string;
   onQ: (q: string) => void;
   noun: string;
+  action?: JSX.Element;
   children?: JSX.Element;
 }) {
   const slot = useContext(BarSlot);
@@ -83,56 +85,71 @@ export function Toolbar(props: {
   });
   // On phones search is an icon that takes the whole row while open or filled.
   const field = () => desktop() || open() || !!props.q;
-  const bar = () => (
-    <>
-      <Show when={desktop() && title}>
-        <h2 class="mr-2 shrink-0 pl-4 text-lg font-medium">{title}</h2>
-      </Show>
-      <Show
-        when={field()}
-        fallback={
+  const search = () => (
+    <TextField
+      class={desktop() ? "max-w-80 min-w-40 flex-1" : "min-w-0 flex-1"}
+      label={`Search ${props.noun}`}
+      hideLabel
+      placeholder={`Search ${props.noun}`}
+      icon={<Icon of={Search} />}
+      inputmode="search"
+      autofocus={!desktop()}
+      value={props.q}
+      onChange={props.onQ}
+      onBlur={() => setOpen(false)}
+    />
+  );
+  const phone = () => (
+    <Show
+      when={field()}
+      fallback={
+        <>
           <Button variant="ghost" label={`Search ${props.noun}`} onClick={() => setOpen(true)}>
             <Icon of={Search} />
           </Button>
-        }
-      >
-        <TextField
-          class="min-w-0 md:max-w-64 max-md:flex-1"
-          label={`Search ${props.noun}`}
-          hideLabel
-          placeholder={`Search ${props.noun}`}
-          icon={<Icon of={Search} />}
-          inputmode="search"
-          autofocus={!desktop()}
-          value={props.q}
-          onChange={props.onQ}
-          onBlur={() => setOpen(false)}
-        />
-      </Show>
-      <Show when={desktop() || !field()}>
-        <div class="contents md:ml-auto md:flex md:items-center md:gap-2">{props.children}</div>
-      </Show>
-    </>
+          {props.children}
+          {props.action}
+        </>
+      }
+    >
+      {search()}
+    </Show>
   );
   return (
     <Show
-      when={!desktop() && !stacked() && slot()}
+      when={desktop()}
       fallback={
-        <div class="sticky top-0 z-(--layer-raised) -mx-(--page-inset) flex min-h-16 flex-wrap items-center gap-2 bg-background px-(--page-inset) py-3 md:bg-overlay max-md:min-h-14 max-md:py-1.5">
-          {bar()}
-        </div>
+        <Show
+          when={!stacked() && slot()}
+          fallback={
+            <div class="sticky top-0 z-(--layer-raised) -mx-(--page-inset) flex min-h-14 flex-wrap items-center gap-2 bg-background px-(--page-inset) py-1.5">
+              {phone()}
+            </div>
+          }
+        >
+          {(el) => (
+            <Portal mount={el()}>
+              {/* Content wider than the slot overflows rightwards, where scrollWidth measures it. */}
+              <div ref={row} class="flex min-w-0 flex-1">
+                <div class={["flex items-center gap-1", field() ? "flex-1" : "ml-auto w-max"]}>
+                  {phone()}
+                </div>
+              </div>
+            </Portal>
+          )}
+        </Show>
       }
     >
-      {(el) => (
-        <Portal mount={el()}>
-          {/* Content wider than the slot overflows rightwards, where scrollWidth measures it. */}
-          <div ref={row} class="flex min-w-0 flex-1">
-            <div class={["flex items-center gap-1", field() ? "flex-1" : "ml-auto w-max"]}>
-              {bar()}
-            </div>
-          </div>
-        </Portal>
-      )}
+      <div class="sticky top-0 z-(--layer-raised) -mx-(--page-inset) bg-overlay px-(--page-inset) pb-3">
+        <div class="flex min-h-16 items-center gap-2">
+          <h2 class="min-w-0 flex-1 truncate pl-4 text-lg font-medium">{title}</h2>
+          {props.action}
+        </div>
+        <div class="flex items-center gap-2">
+          {search()}
+          <div class="ml-auto flex shrink-0 items-center gap-2">{props.children}</div>
+        </div>
+      </div>
     </Show>
   );
 }
