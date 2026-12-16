@@ -21,8 +21,8 @@ import {
   type Kind,
 } from "./state";
 
-/** Active filters as chips under the toolbar, with Clear All. */
-export function FilterChips(props: { kind: Kind }) {
+/** Active filters as chips, with Clear All: in the toolbar's row on desktop, under it on phones. */
+export function FilterChips(props: { kind: Kind; inline?: boolean }) {
   const models = useModels();
   const c = () => choices(props.kind);
   const t = () => transient(props.kind);
@@ -44,6 +44,7 @@ export function FilterChips(props: { kind: Kind }) {
     t().thread;
   return (
     <ActiveFilters
+      inline={props.inline}
       active={any()}
       onClear={() => {
         clearFilters(props.kind);

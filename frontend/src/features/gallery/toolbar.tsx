@@ -8,6 +8,7 @@ import { FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Slider } from "../../ui/slider";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
+import { FilterChips } from "./filter-chips";
 import { ImportMenu } from "./import";
 import { selecting, setSelecting } from "./selection-state";
 import { activeCount, choices, choose, RUN_SORTS, TILES, type Kind, type Sort } from "./state";
@@ -108,6 +109,9 @@ export function Toolbar(props: {
         <div class="flex min-w-0 items-center gap-1 md:flex-1 md:gap-3">
           <ViewMenu kind={props.kind} />
           <div class="hidden min-w-0 flex-1 md:flex md:max-w-72">{field(false)}</div>
+          <Show when={desktop()}>
+            <FilterChips kind={props.kind} inline />
+          </Show>
           <Button
             class="md:hidden"
             disabled={empty()}

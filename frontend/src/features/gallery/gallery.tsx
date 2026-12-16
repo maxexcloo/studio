@@ -2,6 +2,7 @@ import { createMemo, createSignal, lazy, Loading, Match, onSettled, Show, Switch
 
 import { useBack } from "../../lib/back";
 import { onScrollFrame } from "../../lib/scroll-frame";
+import { desktop } from "../../lib/viewport";
 import { useTimeline } from "../../queries/media";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
@@ -91,7 +92,9 @@ export function Gallery(props: { kind: Kind }) {
             ]}
           >
             <Toolbar kind={props.kind} count={total()} search={(el) => (search = el)} />
-            <FilterChips kind={props.kind} />
+            <Show when={!desktop()}>
+              <FilterChips kind={props.kind} />
+            </Show>
           </div>
           <Switch
             fallback={
