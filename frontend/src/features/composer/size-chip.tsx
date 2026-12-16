@@ -43,14 +43,31 @@ export function Tile(props: {
   );
 }
 
-/** Size & Aspect: aspect tiles, resolution tiers (too-big ones disabled), and a custom size, with Use Default in the footer. */
+/** Size & Aspect: aspects with their sizes, the tiers the card allows and a custom size; unset, the model draws its own. */
 export function SizeChip() {
   const { current } = useCurrent();
   const caps = () => current()?.caps ?? { kind: composer.kind };
   const size = (pixels: number) => dimensions(draft().aspect, pixels, caps().sizeMultiple);
-  // What an unset size shows: the placeholders and the marked tier.
+  // An unset size is the model's own; typing one side of a custom size starts from the usual tier.
   const usual = () => size(tiers(composer.kind)[1].pixels);
   const shown = () => draft().size || `${usual().w}x${usual().h}`;
+  // The tiers the model's card allows.
+  const fits = () =>
+    tiers(composer.kind).filter((t) => {
+      const d = size(t.pixels);
+      return (
+        (!caps().maxPixels || d.w * d.h <= caps().maxPixels! * 1.02) &&
+        (!caps().minPixels || d.w * d.h >= caps().minPixels!)
+      );
+    });
+  // Each aspect at the chosen size's area, else the usual tier's.
+  const area = () => {
+    const [cw, ch] = draft().size.split("x").map(Number);
+    return Math.min(
+      cw && ch ? cw * ch : tiers(composer.kind)[1].pixels,
+      caps().maxPixels ?? Infinity,
+    );
+  };
   const chosen = () => draft().size.replace("x", " × ");
   const [w, setW] = createSignal(""),
     [h, setH] = createSignal("");
@@ -78,9 +95,7 @@ export function SizeChip() {
   const resolution = () =>
     draft().resolution && choices().includes(draft().resolution!) ? draft().resolution : undefined;
   const pickAspect = (a: string) => {
-    const [cw, ch] = draft().size.split("x").map(Number);
-    const pixels = cw && ch ? cw * ch : tiers(composer.kind)[1].pixels;
-    const d = dimensions(a, Math.min(pixels, caps().maxPixels ?? Infinity), caps().sizeMultiple);
+    const d = dimensions(a, area(), caps().sizeMultiple);
     pick({ aspect: a, size: `${d.w}x${d.h}` });
   };
   return (
@@ -89,10 +104,10 @@ export function SizeChip() {
       icon={<Shape aspect={draft().size ? draft().aspect : "1:1"} size={14} />}
       text={
         resolution()
-          ? `${draft().size ? draft().aspect : "Auto"} · ${resolutionLabel(resolution()!)}`
+          ? `${draft().size ? draft().aspect : "Default"} · ${resolutionLabel(resolution()!)}`
           : draft().size
             ? `${draft().aspect} · ${chosen()}`
-            : "Auto"
+            : "Default Size"
       }
       footer={(close) => (
         <Button
@@ -109,21 +124,19 @@ export function SizeChip() {
     >
       {(close) => (
         <div class="space-y-3">
-          <div
-            role="radiogroup"
-            aria-label="Aspect"
-            class={[
-              "grid gap-1.5",
-              ASPECTS[composer.kind].length % 4 ? "grid-cols-5" : "grid-cols-4",
-            ]}
-          >
+          <div role="radiogroup" aria-label="Aspect" class="grid grid-cols-4 gap-1.5">
             <For each={ASPECTS[composer.kind]}>
               {(a) => (
-                <Tile on={draft().aspect === a} onClick={() => pickAspect(a)}>
-                  <span class="flex items-center gap-1.5">
+                <Tile on={!!draft().size && draft().aspect === a} onClick={() => pickAspect(a)}>
+                  <span class="flex items-center gap-1.5 font-medium">
                     <Shape aspect={a} size={14} />
                     {a}
                   </span>
+                  <Show when={!current()?.cloud}>
+                    <span class="whitespace-nowrap">
+                      {dimensions(a, area(), caps().sizeMultiple).label.replace(" × ", "×")}
+                    </span>
+                  </Show>
                 </Tile>
               )}
             </For>
@@ -152,16 +165,12 @@ export function SizeChip() {
               aria-label="Size"
               class="grid auto-cols-fr grid-flow-col gap-1.5"
             >
-              <For each={tiers(composer.kind)}>
+              <For each={fits()}>
                 {(t) => {
                   const d = () => size(t.pixels);
-                  const tooBig = () =>
-                    !!caps().maxPixels && d().w * d().h > caps().maxPixels! * 1.02;
                   return (
                     <Tile
-                      on={shown() === `${d().w}x${d().h}`}
-                      disabled={tooBig()}
-                      title={tooBig() ? "Too Big" : undefined}
+                      on={draft().size === `${d().w}x${d().h}`}
                       onClick={() => {
                         pick({ size: `${d().w}x${d().h}` });
                         close();
@@ -182,7 +191,7 @@ export function SizeChip() {
                 value={w()}
                 onChange={(v) => typed({ w: v })}
                 inputmode="numeric"
-                placeholder={shown().split("x")[0]}
+                placeholder={draft().size ? shown().split("x")[0] : "Default"}
                 class="text-sm pointer-coarse:text-base"
               />
               <TextField
@@ -192,7 +201,7 @@ export function SizeChip() {
                 value={h()}
                 onChange={(v) => typed({ h: v })}
                 inputmode="numeric"
-                placeholder={shown().split("x")[1]}
+                placeholder={draft().size ? shown().split("x")[1] : "Default"}
                 class="text-sm pointer-coarse:text-base"
               />
             </div>
