@@ -12,10 +12,9 @@ import { Empty } from "../../ui/empty";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
-import { SECTIONS } from "../composer/phrases";
 import { blank, openEditor } from "./editor";
 import { useRecordMenu } from "./menu";
-import { dataOf, Toolbar, useCanEdit } from "./parts";
+import { dataOf, PHRASE_SECTIONS, Toolbar, useCanEdit } from "./parts";
 
 type Type = "presets" | "phrases" | "packs";
 const TYPES: { value: Type; label: string; one: string; empty?: string; data?: JSONValue }[] = [
@@ -49,7 +48,7 @@ const holds = (parts?: string[]) => {
     ? `All but ${left.map((p) => PARTS[p]).join(" · ")}`
     : parts.map((p) => PARTS[p] ?? p).join(" · ");
 };
-/** Prompts: composer presets, and the Build chip's phrases and packs. */
+/** Prompts: composer presets, phrases and packs. */
 export function Prompts() {
   const [q, setQ] = createSignal("");
   const [type, setType] = createSignal<Type>("presets");
@@ -81,11 +80,11 @@ export function Prompts() {
   /** Phrases list by section, in prompt order; the rest in one group. */
   const groups = () => {
     const of = (id?: string) => shown().filter((e) => dataOf(e).section === id);
-    const known = (e: LibraryEntry) => SECTIONS.some((s) => s.id === dataOf(e).section);
+    const known = (e: LibraryEntry) => PHRASE_SECTIONS.some((s) => s.id === dataOf(e).section);
     return (
       type() === "phrases"
         ? [
-            ...SECTIONS.map((s) => ({ title: s.name, rows: of(s.id) })),
+            ...PHRASE_SECTIONS.map((s) => ({ title: s.name, rows: of(s.id) })),
             { title: "Other", rows: shown().filter((e) => !known(e)) },
           ]
         : [{ title: count(shown().length, about().one), rows: shown() }]
@@ -94,7 +93,8 @@ export function Prompts() {
   const meta = (e: LibraryEntry) => {
     const d = dataOf(e);
     if (e.kind === "phrases") return d.phrase;
-    if (e.kind === "packs") return SECTIONS.flatMap((s) => d.phrases?.[s.id] ?? []).join(", ");
+    if (e.kind === "packs")
+      return PHRASE_SECTIONS.flatMap((s) => d.phrases?.[s.id] ?? []).join(", ");
     return [
       d.kind === "video" ? "Video" : "Image",
       d.model && modelName(models.data, d.model),

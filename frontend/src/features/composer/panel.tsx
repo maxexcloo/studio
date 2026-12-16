@@ -12,7 +12,6 @@ import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { TextArea } from "../../ui/text-field";
 import { AssistantChip } from "./assistant";
-import { BuildChip } from "./build";
 import { Chip, CompactChips } from "./chip";
 import { CompareChip } from "./compare-chip";
 import { clearDraft, composer, draft, revision, switchKind, updateDraft, type Kind } from "./draft";
@@ -50,7 +49,7 @@ function Estimate(props: {
 }
 
 /**
- * The expanded composer under the prompt: the chips in Studio's order (Build, Model, References, Mask,
+ * The expanded composer under the prompt: the chips in Studio's order (Model, References, Mask,
  * LoRAs, Size & Aspect, Count or Length, Settings, then Seed, Enhance, AI Tools, Compare and
  * Presets), then the output switch, Clear, Recent and Generate. Desktops keep it all on one row:
  * chips drop their names first, then the last five move into More.
@@ -171,7 +170,6 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
           class="flex min-w-0 flex-1 flex-wrap gap-1.5"
         >
           <CompactChips value={compact}>
-            <BuildChip />
             <ModelChip />
             <ReferencesChip />
             <Show when={caps()?.inpaint}>
