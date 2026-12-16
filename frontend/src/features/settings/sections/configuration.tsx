@@ -14,25 +14,10 @@ import { Select, type Choice } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
-import { Locked } from "../form";
+import { keyTitle as title, Locked } from "../form";
 import { useSettingChoices } from "./config-choices";
 import { EditSetting } from "./config-edit";
 
-/** Words a key spells differently from its label. */
-const WORDS: Record<string, string> = {
-  api: "API",
-  dir: "Directory",
-  id: "ID",
-  lora: "LoRA",
-  loras: "LoRAs",
-  mcp: "MCP",
-  url: "URL",
-};
-const title = (words: string[]) =>
-  words
-    .flatMap((w) => w.split("-"))
-    .map((w) => WORDS[w] ?? w[0].toUpperCase() + w.slice(1))
-    .join(" ");
 /** A setting's group (its plugin or block; Studio for top-level keys) and its label within it. */
 const names = (key: string) => {
   const parts = key.split(".");
