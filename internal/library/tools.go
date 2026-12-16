@@ -163,13 +163,50 @@ func (l library) lorasTool(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	switch args.Action {
 	case "list":
-		return plugin.Invoke(ctx, l.loras, a, http.MethodGet, "/?model="+url.QueryEscape(args.Model), nil, nil)
+		return l.loraList(ctx, a, args.Model)
 	case "info":
 		return plugin.Invoke(ctx, l.adapterInfo, a, http.MethodGet, "/?model="+url.QueryEscape(args.Model)+"&id="+url.QueryEscape(args.Name), nil, nil)
 	case "ratings":
 		return LoRARatings(ctx, l.Store, a.ID)
 	}
 	return nil, plugin.ToolError{Message: "Choose list, info or ratings"}
+}
+
+// loraList is a model's LoRAs as the assistant chooses from them: each one's name, family and the
+// start of its description; info reads the rest.
+func (l library) loraList(ctx context.Context, a store.Account, model string) (any, error) {
+	result, err := plugin.Invoke(ctx, l.loras, a, http.MethodGet, "/?model="+url.QueryEscape(model), nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(result)
+	if err != nil {
+		return nil, err
+	}
+	var list struct {
+		Data []struct {
+			ID       string
+			Family   string
+			Metadata struct{ Studio struct{ Description string } }
+		}
+	}
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil, err
+	}
+	type lora struct {
+		Name        string `json:"name"`
+		Family      string `json:"family,omitempty"`
+		Description string `json:"description,omitempty"`
+	}
+	out := make([]lora, 0, len(list.Data))
+	for _, d := range list.Data {
+		description := []rune(d.Metadata.Studio.Description)
+		if len(description) > 160 {
+			description = append(description[:160], '…')
+		}
+		out = append(out, lora{d.ID, d.Family, string(description)})
+	}
+	return out, nil
 }
 
 func (l library) rateTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
