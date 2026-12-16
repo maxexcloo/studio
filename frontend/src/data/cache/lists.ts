@@ -19,19 +19,22 @@ export function find<T extends Identified>(data: Pages<T> | undefined, id: numbe
   return undefined;
 }
 
-function mapItems<T>(data: Pages<T>, change: (items: T[]) => T[]): Pages<T> {
-  return {
-    ...data,
-    pages: data.pages.map((page) => ({ ...page, items: change(page.items ?? []) })),
-  };
+/** Changes the items of each page holding `id`, keeping every other page as it was. */
+function onPages<T extends Identified>(data: Pages<T>, id: number, change: (items: T[]) => T[]) {
+  const pages = data.pages.map((page) =>
+    page.items?.some((item) => item.id === id) ? { ...page, items: change(page.items) } : page,
+  );
+  return pages.every((page, i) => page === data.pages[i]) ? data : { ...data, pages };
 }
 
 export function replace<T extends Identified>(data: Pages<T>, next: T) {
-  return mapItems(data, (items) => items.map((item) => (item.id === next.id ? next : item)));
+  return onPages(data, next.id, (items) =>
+    items.map((item) => (item.id === next.id ? next : item)),
+  );
 }
 
 export function remove<T extends Identified>(data: Pages<T>, id: number) {
-  return mapItems(data, (items) => items.filter((item) => item.id !== id));
+  return onPages(data, id, (items) => items.filter((item) => item.id !== id));
 }
 
 /**
@@ -39,18 +42,20 @@ export function remove<T extends Identified>(data: Pages<T>, id: number) {
  * belongs to a page not fetched yet, so it is left for that page to bring.
  */
 export function insert<T>(data: Pages<T>, next: T, before: (a: T, b: T) => boolean): Pages<T> {
-  const pages = data.pages.map((page) => ({ ...page, items: [...(page.items ?? [])] }));
-  for (const page of pages) {
-    const index = page.items.findIndex((item) => before(next, item));
-    if (index !== -1) {
-      page.items.splice(index, 0, next);
-      return { ...data, pages };
-    }
+  for (const [at, page] of data.pages.entries()) {
+    const index = (page.items ?? []).findIndex((item) => before(next, item));
+    if (index !== -1)
+      return {
+        ...data,
+        pages: data.pages.with(at, {
+          ...page,
+          items: (page.items ?? []).toSpliced(index, 0, next),
+        }),
+      };
   }
-  const last = pages.at(-1);
+  const last = data.pages.at(-1);
   if (!last || last.nextCursor) return data;
-  last.items.push(next);
-  return { ...data, pages };
+  return { ...data, pages: data.pages.with(-1, { ...last, items: [...(last.items ?? []), next] }) };
 }
 
 /** In-flight fetches already followed by a refresh. */
