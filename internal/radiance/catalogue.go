@@ -37,7 +37,8 @@ type Model struct {
 	Member bool `json:"-"`
 	// Metadata holds the facts radiance.yaml states for the model; Studio reads its own keys.
 	Metadata struct {
-		Name string `json:"name"`
+		// Name is the model's display name, which radiance.yaml states as display_name.
+		Name string `json:"display_name"`
 		// Brand is the family's display name, such as "Ideogram 4.6"; FamilyName is its key.
 		Brand      string `json:"brand"`
 		Civitai    string `json:"civitai"`

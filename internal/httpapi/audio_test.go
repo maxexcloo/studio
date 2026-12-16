@@ -19,6 +19,15 @@ func TestSpeechListsItsLibraryVoices(t *testing.T) {
 	}
 }
 
+func TestAudioModelsTakeTheirCardsDisplayName(t *testing.T) {
+	t.Parallel()
+	f := actionStudio(t)
+	models := readJSON[struct{ Data []struct{ ID, Name string } }](t, request(t, f, "GET", "/api/models", "", nil, 200))
+	if i := slices.IndexFunc(models.Data, func(m struct{ ID, Name string }) bool { return m.ID == radiancefake.MusicModel }); i < 0 || models.Data[i].Name != "Fixture Music3" {
+		t.Fatalf("models: %+v", models.Data)
+	}
+}
+
 func TestMusicNeedsItsStyleAndSavesTheSong(t *testing.T) {
 	t.Parallel()
 	f := actionStudio(t)
