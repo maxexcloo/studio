@@ -142,17 +142,17 @@ export function shareActions() {
     void Promise.resolve(text)
       .then((t) => copy(t))
       .catch(() => toast.error(`Couldn't copy the ${what.toLowerCase()}.`));
-  // Copies, then files, A–Z within each, then Revoke Links; Download is the item's own action.
+  // Copies, then files, A–Z within each, then Revoke Links.
   const menu = (m: StoreMedia): MenuItem[] => {
     if (canShareFiles()) void prepare(m).catch(() => {});
     return [
       { label: "Copy Details", onSelect: () => copied("Details", details(m)) },
       { label: "Copy Link", onSelect: () => copied("Link", shareLink(m.id)) },
       { label: "Copy Prompt", disabled: !m.prompt, onSelect: () => copied("Prompt", m.prompt) },
+      { divider: true, label: "Download", onSelect: () => download(m) },
       ...(m.kind === "video"
         ? [
             {
-              divider: true,
               label: "Download GIF",
               onSelect: () =>
                 save(
@@ -162,7 +162,7 @@ export function shareActions() {
             },
           ]
         : []),
-      { divider: m.kind !== "video", label: "Share…", onSelect: () => void shareFiles([m]) },
+      { label: "Share…", onSelect: () => void shareFiles([m]) },
       {
         divider: true,
         label: "Revoke Links",
