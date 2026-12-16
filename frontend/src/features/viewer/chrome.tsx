@@ -226,7 +226,6 @@ export function DetailsSheet(props: {
         onOpenChange={props.onOpenChange}
         title="Details"
         actions={<EditDetails item={props.item} />}
-        snaps={[0, 0.45]}
       >
         <Details item={props.item} />
       </Sheet>

@@ -1,0 +1,26 @@
+import type { JSX } from "@solidjs/web";
+import { Show } from "solid-js";
+
+import { CopyButton } from "./copy-button";
+
+/** A titled part of an item's details, with Copy for its text at the right of its heading. */
+export function DetailSection(props: {
+  title?: string;
+  /** What Copy puts on the clipboard, and its accessible name. */
+  copy?: { text: string; label: string };
+  children: JSX.Element;
+}) {
+  return (
+    <section class="py-2">
+      <Show when={props.title || props.copy}>
+        <div class="flex min-h-8 items-center justify-between gap-2 pb-1">
+          <h3 class="text-xs font-medium text-muted">{props.title}</h3>
+          <Show when={props.copy}>
+            {(c) => <CopyButton text={c().text} label={c().label} class="-mr-2" />}
+          </Show>
+        </div>
+      </Show>
+      {props.children}
+    </section>
+  );
+}
