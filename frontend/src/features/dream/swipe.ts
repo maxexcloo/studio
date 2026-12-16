@@ -1,20 +1,14 @@
-import { drag, flung } from "../../lib/drag";
+import { drag } from "../../lib/drag";
 import { reducedMotion } from "../../theme/motion";
-
-/** Where a judged card leaves: right Accept (or Skip), left Dislike, up Like. */
-export type Fling = "right" | "left" | "up";
+import { FAR, lean, release, type Fling } from "./release";
 
 /** The top card and the one behind it, which comes forward as the top one is dragged. */
 export type Parts = { card: HTMLElement; next?: HTMLElement };
 
-const FAR = 110;
 /** A flung card leaves within these times (ms), at the finger's speed where they allow. */
 const LEAVE = { min: 120, max: 260 };
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
-/** The way a drag leans: its larger offset decides. */
-const lean = (x: number, y: number): Fling | "down" =>
-  Math.abs(y) > Math.abs(x) ? (y < 0 ? "up" : "down") : x < 0 ? "left" : "right";
 const marked = (root: HTMLElement | undefined, attr: "stamp" | "fling") =>
   Object.fromEntries(
     [...(root?.querySelectorAll<HTMLElement>(`[data-${attr}]`) ?? [])].map((s) => [
@@ -108,13 +102,11 @@ export function swipe(
       if (!parts) grab();
       show(x, y);
     },
-    end: ({ x, y, vx, vy }) => {
-      const to = lean(x, y);
-      const across = to === "left" || to === "right";
-      speed = Math.abs(across ? vx : vy);
-      if (across && flung(x, vx, FAR)) return h.commit(to);
-      if (to === "up" && flung(y, vy, FAR)) return h.commit("up");
-      if (to === "down" && flung(y, vy, FAR / 2)) h.details();
+    end: (d) => {
+      const to = release(d);
+      speed = Math.abs(to === "left" || to === "right" ? d.vx : d.vy);
+      if (to && to !== "details") return h.commit(to);
+      if (to === "details") h.details();
       settle();
     },
     cancel: settle,

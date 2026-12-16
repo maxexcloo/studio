@@ -69,8 +69,10 @@ type FaceProps = {
   /** Beside the prompt; the row opens Details. */
   caption: string;
   media?: StoreMedia;
-  /** The top card: it plays and its chrome can hide. */
+  /** The top card: its clip plays and its chrome can hide. */
   front?: boolean;
+  /** Its clip loads: the top card, one flying off and the next once the last has gone. */
+  loaded?: boolean;
   bare?: boolean;
   onImageTap?: (e: MouseEvent) => void;
   onWhy?: () => void;
@@ -97,8 +99,8 @@ export function CardFace(props: FaceProps) {
         <Show when={props.media}>
           {(m) => (
             <div class="absolute inset-0" onClick={(e) => props.onImageTap?.(e)}>
-              <Show when={m().kind === "video" && props.front} fallback={<Still media={m()} />}>
-                <Clip media={m()} />
+              <Show when={m().kind === "video" && props.loaded} fallback={<Still media={m()} />}>
+                <Clip media={m()} active={!!props.front} />
               </Show>
             </div>
           )}
