@@ -177,8 +177,8 @@ for (const kind of ["image", "video"]) {
     await page.route("**/api/plugins/dream/cards/*/verdict", (route) =>
       route.fulfill({ json: {} }),
     );
-    // A tap on the media shows its controls, Full Screen among them.
-    await front.locator("img, video").first().click();
+    // A tap on the media shows its controls, Full Screen among them; a video lies over its still.
+    await front.locator("img, video").last().click();
     await page.getByRole("button", { name: "Full Screen", exact: true }).click();
     const leave = page.getByRole("button", { name: "Leave Full Screen", exact: true });
     await expect(leave).toBeAttached();
@@ -186,7 +186,7 @@ for (const kind of ["image", "video"]) {
     await page.getByRole("button", { name: "Pass", exact: true }).click();
     await expect(front).toContainText("A swiped card 2");
     await expect(leave).toBeAttached();
-    await front.locator("img, video").first().click();
+    await front.locator("img, video").last().click();
     await leave.click();
     await expect(page.getByRole("button", { name: "Animate", exact: true })).toBeVisible();
   });

@@ -147,10 +147,9 @@ export function CardFace(props: FaceProps) {
         <Show when={props.media}>
           {(m) => (
             <div class="absolute inset-0" onClick={(e) => props.onImageTap?.(e)}>
-              <Show
-                when={m().kind === "video" && props.loaded}
-                fallback={<Still media={m()} fill={fills(m(), box())} />}
-              >
+              {/* A video plays over its still, which stays mounted: a new image can paint blank for a frame on WebKit. */}
+              <Still media={m()} fill={fills(m(), box())} />
+              <Show when={m().kind === "video" && props.loaded}>
                 <Clip
                   media={m()}
                   active={!!props.front}
