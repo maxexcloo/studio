@@ -122,7 +122,10 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                   >
                     {item.icon}
                     <span class="min-w-0 flex-1 truncate">{item.label}</span>
-                    <Icon of={ChevronRight} class="ml-auto text-muted" />
+                    <Show when={item.hint}>
+                      <span class="truncate text-xs text-muted">{item.hint}</span>
+                    </Show>
+                    <Icon of={ChevronRight} class="ml-auto shrink-0 text-muted" />
                   </DropdownMenu.SubTrigger>
                   <DropdownMenu.Portal>
                     <DropdownMenu.SubContent class="dropdown__popover popover z-[calc(var(--layer-popover)+1)] max-h-[60vh] min-w-52 overflow-y-auto">
