@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// Waiting cards made on a broken MOSS record before its fix pass as glitches; later or other cards
-// stay.
+// Waiting cards made on a broken MOSS record before its fix, or at 8 steps on a MOSS model trained
+// for more, pass as glitches; later or other cards stay.
 func TestBrokenMossCardsRetireAsGlitches(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -15,13 +15,15 @@ func TestBrokenMossCardsRetireAsGlitches(t *testing.T) {
 	cards := map[string]int64{}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		for name, made := range map[string]struct {
-			model, status string
-			at            int64
+			model, status, request string
+			at                     int64
 		}{
-			"broken":  {"kromoss", "ready", fixed - 1},
-			"after":   {"kromoss", "ready", fixed},
-			"other":   {"krea2", "ready", fixed - 1},
-			"decided": {"moss-image-sft-turbo", "decided", fixed - 1},
+			"broken":   {"kromoss", "ready", `{"num_inference_steps":8}`, fixed - 1},
+			"after":    {"kromoss", "ready", `{"num_inference_steps":8}`, fixed},
+			"other":    {"krea2", "ready", `{"num_inference_steps":8}`, fixed - 1},
+			"decided":  {"moss-image-sft-turbo", "decided", "{}", fixed - 1},
+			"eight":    {"moss-image-mix-v2", "ready", `{"num_inference_steps":8}`, fixed},
+			"recorded": {"moss-image-mix-v2", "ready", "{}", fixed},
 		} {
 			var id, job int64
 			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source)
@@ -29,7 +31,7 @@ func TestBrokenMossCardsRetireAsGlitches(t *testing.T) {
 				return err
 			}
 			if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
-				VALUES (?,'image',?,'{}','done',?,0) RETURNING id`, a.ID, made.model, made.at).Scan(&job); err != nil {
+				VALUES (?,'image',?,?,'done',?,0) RETURNING id`, a.ID, made.model, made.request, made.at).Scan(&job); err != nil {
 				return err
 			}
 			if _, err := tx.ExecContext(ctx, "INSERT INTO dream_jobs(card_id,job_id) VALUES (?,?)", id, job); err != nil {
@@ -41,12 +43,16 @@ func TestBrokenMossCardsRetireAsGlitches(t *testing.T) {
 			}
 			cards[name] = id
 		}
-		migration, err := schema.ReadFile("migrations/020_retire_moss_glitches.sql")
-		if err != nil {
-			return err
+		for _, name := range []string{"020_retire_moss_glitches.sql", "021_retire_moss_eight_steps.sql"} {
+			migration, err := schema.ReadFile("migrations/" + name)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, string(migration)); err != nil {
+				return err
+			}
 		}
-		_, err = tx.ExecContext(ctx, string(migration))
-		return err
+		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +69,7 @@ func TestBrokenMossCardsRetireAsGlitches(t *testing.T) {
 			t.Fatal(err)
 		}
 		retired := status == "decided" && verdict == "dislike" && reason == "glitch" && by == "dream" && members == 1 && !rating.Valid
-		if retired != (name == "broken") {
+		if retired != (name == "broken" || name == "eight") {
 			t.Errorf("%s: %s %q %q by %s, %d passed", name, status, verdict, reason, by, members)
 		}
 	}
@@ -71,7 +77,7 @@ func TestBrokenMossCardsRetireAsGlitches(t *testing.T) {
 	_ = db.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "SELECT count(*) FROM media WHERE hidden=1 AND verdict='neutral'").Scan(&hidden)
 	})
-	if hidden != 4 {
+	if hidden != 6 {
 		t.Errorf("retiring should leave every result's verdict and visibility alone: %d", hidden)
 	}
 }
