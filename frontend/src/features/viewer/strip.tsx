@@ -1,8 +1,10 @@
+import { useInfiniteQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo, For, Show } from "solid-js";
 
 import { mediaLabel, placeholderOf, thumbUrl } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { queueStatuses } from "../../data/core";
+import { queries } from "../../data/core";
 import { persisted } from "../../lib/persisted";
 import { useQueueJobs } from "../../queries/jobs";
 import { useVersions } from "../../queries/media";
@@ -26,15 +28,33 @@ export const showResults = () => saveStrip({ source: "results" });
 export const showSides = () => saveStrip({ source: "compare" });
 export const showVersions = () => saveStrip({ source: "versions" });
 
-const runOf = (list: StoreMedia[], item: StoreMedia) =>
-  item.setId ? list.filter((m) => m.setId === item.setId) : [item];
+/** The item's whole run, newest first as the gallery lists it, read whether or not the gallery has loaded it. */
+function useRun(item: () => StoreMedia) {
+  const run = useInfiniteQuery(() => {
+    const m = item();
+    return {
+      ...queries.media({ kind: m.kind as "image" | "video", set: String(m.setId ?? 0) }),
+      enabled: !!m.setId,
+      select: (data: { pages: { items: StoreMedia[] | null }[] }) =>
+        data.pages.flatMap((page) => page.items ?? []),
+    };
+  });
+  createEffect(
+    () => run.hasNextPage && !run.isFetchingNextPage,
+    (more) => void (more && run.fetchNextPage()),
+  );
+  return () => (item().setId && run.isSuccess ? run.data : [item()]);
+}
 
 /** "2 / 4" within the item's run while the strip shows it, else undefined. */
-export function runPosition(list: StoreMedia[], item: StoreMedia) {
-  const run = runOf(list, item);
-  return strip.source === "run" && run.length > 1
-    ? `${run.findIndex((m) => m.id === item.id) + 1} / ${run.length}`
-    : undefined;
+export function useRunPosition(item: () => StoreMedia) {
+  const run = useRun(item);
+  return () => {
+    const list = run();
+    return strip.source === "run" && list.length > 1
+      ? `${list.findIndex((m) => m.id === item().id) + 1} / ${list.length}`
+      : undefined;
+  };
 }
 
 /** Each version's generations from the original, marked only where the tree branches. */
@@ -70,6 +90,7 @@ export function Strip(props: {
     );
   };
   const versions = useVersions(() => props.item.id);
+  const run = useRun(() => props.item);
   const all = createMemo(() =>
     versions.isSuccess ? (versions.data ?? [props.item]) : [props.item],
   );
@@ -83,7 +104,7 @@ export function Strip(props: {
   const runs = () => (jobs.isSuccess ? jobs.data : []);
   const lists = createMemo((): Record<Source, StoreMedia[]> => ({
     results: props.list,
-    run: runOf(props.list, props.item),
+    run: run(),
     compare: [],
     versions: [...all()].reverse(),
   }));
