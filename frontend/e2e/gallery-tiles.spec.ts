@@ -1,5 +1,5 @@
 import { expect, generate, isPhone, open, test, unique, viewer } from "./fixtures";
-import { tile, viewButton } from "./helpers";
+import { searchFor, tile, viewButton } from "./helpers";
 
 test("A hovered tile likes and dislikes from its own buttons", async ({ page, request }) => {
   test.skip(isPhone(page), "Tile buttons show for a hovering pointer");
@@ -14,6 +14,29 @@ test("A hovered tile likes and dislikes from its own buttons", async ({ page, re
   await tile(page, hidden!).hover();
   await tile(page, hidden!).getByRole("button", { name: "Dislike", exact: true }).click();
   await expect(tile(page, hidden!)).toBeHidden();
+});
+
+test("Related tiles show what sets them apart, in full in a phone's Details", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A stepped cove");
+  const [eight] = (await generate(request, { prompt, seed: 1, steps: 8 })).results;
+  await generate(request, { prompt, seed: 1, steps: 4 });
+  await open(page, "/images");
+  await searchFor(page, prompt, 2);
+  if (!isPhone(page)) {
+    // Desktop writes the line under the tile.
+    await expect(page.getByText("8 Steps", { exact: true })).toBeVisible();
+    return;
+  }
+  await expect(tile(page, eight!)).toContainText("8 Steps");
+  await tile(page, eight!).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Details", exact: true }).click();
+  const details = page.getByRole("dialog", { name: "Details", exact: true });
+  await expect(details.getByText("Differs From Its Run", { exact: true })).toBeVisible();
+  await expect(details.getByText("Composer", { exact: true })).toBeVisible();
+  await expect(details.getByText("8", { exact: true })).toBeVisible();
 });
 
 test("Failed runs stay out of the gallery, Dream's and the rest @shared", async ({ page }) => {

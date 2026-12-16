@@ -4,6 +4,7 @@ import { createSignal, For, onCleanup, Show } from "solid-js";
 import { displayUrl, fileUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { dayLabel, duration, timeLabel } from "../../lib/format";
+import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { LINE, LINE_MIN_WIDTH, type Box, type Cell } from "./layout";
@@ -36,7 +37,11 @@ export const place = (box: Box) => ({
   height: `${box.height}px`,
 });
 
-/** A result: thumbnail on its ThumbHash, its time then its origin top right, and a caption (pinned, or on hover with a mouse) in its verdict's row. */
+/**
+ * A result: thumbnail on its ThumbHash, its time then its origin top right, and a caption (pinned,
+ * or on hover with a mouse) in its verdict's row. A phone tile keeps only a given verdict and its
+ * badge; its menu's Details holds the rest.
+ */
 export function Tile(props: {
   item: StoreMedia;
   box: Box;
@@ -51,6 +56,8 @@ export function Tile(props: {
   eager: boolean;
   /** Its upscale while queued or running. */
   upscale?: StoreJob;
+  /** On a phone, what sets it apart from its run (`badgeOf`). */
+  badge?: string;
   onStar: (m: StoreMedia) => void;
   onHide: (m: StoreMedia) => void;
 }) {
@@ -176,27 +183,50 @@ export function Tile(props: {
           </Show>
         </div>
       </div>
-      <Show when={(near() || props.item.verdict) && !props.selecting && !props.upscale}>
-        <TileThumbs item={props.item} onStar={props.onStar} onHide={props.onHide} />
-      </Show>
-      <time
-        datetime={new Date(props.item.createdAt).toISOString()}
-        class={`absolute top-(--tile-inset) right-(--tile-inset) flex max-w-3/4 items-center gap-1 rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 font-medium text-white tabular-nums transition-opacity duration-(--duration-fast) ${
-          // With a mouse, ⋯ takes its place on hover.
-          props.selecting || props.upscale
-            ? ""
-            : "[@media(hover:hover)]:group-focus-within:opacity-0 [@media(hover:hover)]:group-hover:opacity-0"
-        }`}
+      <Show
+        when={
+          !props.selecting &&
+          !props.upscale &&
+          // A phone shows only a given verdict.
+          (desktop() ? near() || props.item.verdict : props.item.verdict !== "neutral")
+        }
       >
-        <span class="truncate">
-          {props.item.kind === "video" ? `${duration(props.item.duration)} · ` : ""}
-          {timeLabel(props.item.createdAt)}
-          {props.byDay || props.box.width < DAY_MIN_WIDTH
-            ? ""
-            : `, ${dayLabel(props.item.createdAt)}`}
-        </span>
-        <Show when={mark()}>{(m) => <Icon of={m()} class="size-3.5 shrink-0" />}</Show>
-      </time>
+        <TileThumbs
+          item={props.item}
+          onStar={props.onStar}
+          onHide={props.onHide}
+          quiet={!desktop()}
+        />
+      </Show>
+      <Show when={!desktop() && !props.captions && props.badge}>
+        {(badge) => (
+          <span class="pointer-events-none absolute right-11 bottom-(--tile-inset) left-(--tile-inset) flex">
+            <span class="truncate rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 text-white">
+              {badge()}
+            </span>
+          </span>
+        )}
+      </Show>
+      <Show when={desktop()}>
+        <time
+          datetime={new Date(props.item.createdAt).toISOString()}
+          class={`absolute top-(--tile-inset) right-(--tile-inset) flex max-w-3/4 items-center gap-1 rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 font-medium text-white tabular-nums transition-opacity duration-(--duration-fast) ${
+            // With a mouse, ⋯ takes its place on hover.
+            props.selecting || props.upscale
+              ? ""
+              : "[@media(hover:hover)]:group-focus-within:opacity-0 [@media(hover:hover)]:group-hover:opacity-0"
+          }`}
+        >
+          <span class="truncate">
+            {props.item.kind === "video" ? `${duration(props.item.duration)} · ` : ""}
+            {timeLabel(props.item.createdAt)}
+            {props.byDay || props.box.width < DAY_MIN_WIDTH
+              ? ""
+              : `, ${dayLabel(props.item.createdAt)}`}
+          </span>
+          <Show when={mark()}>{(m) => <Icon of={m()} class="size-3.5 shrink-0" />}</Show>
+        </time>
+      </Show>
       <Show when={hovers && near() && !props.selecting && !props.upscale}>
         <TileActions />
       </Show>
@@ -219,41 +249,6 @@ export function Tile(props: {
       </Show>
     </div>
   );
-}
-
-/** Bumped once the web fonts load, as lines measured before then used a fallback's widths. */
-export const [fonts, setFonts] = createSignal(0);
-void document.fonts.ready.then(() => setFonts(1));
-let measure: CanvasRenderingContext2D | null | undefined;
-const measured = new Map<string, number>();
-
-/** How many rows a Differences line wraps to across a tile `width` wide, breaking as its text does. */
-export function lineRows(line: string, width: number) {
-  measure ??= document.createElement("canvas").getContext("2d");
-  if (!measure) return 1;
-  const key = `${fonts()} ${width} ${line}`;
-  let rows = measured.get(key);
-  if (rows) return rows;
-  const root = getComputedStyle(document.documentElement);
-  measure.font = `${parseFloat(root.getPropertyValue("--text-xs")) * parseFloat(root.fontSize)}px ${root.fontFamily}`;
-  // Less the line's own padding (px-0.5).
-  const room = width - 4,
-    space = measure.measureText(" ").width;
-  rows = 1;
-  let used = 0;
-  for (const word of line.split(" ")) {
-    let w = measure.measureText(word).width;
-    if (used && used + space + w <= room) {
-      used += space + w;
-      continue;
-    }
-    if (used) rows++;
-    // A word wider than the line breaks anywhere.
-    for (; w > room; w -= room) rows++;
-    used = w;
-  }
-  measured.set(key, rows);
-  return rows;
 }
 
 /** The Differences line under each tile of a row that has one, wrapped in full. */

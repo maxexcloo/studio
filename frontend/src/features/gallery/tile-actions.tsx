@@ -31,15 +31,17 @@ export function TileActions() {
   );
 }
 
-/** Like and Dislike in the bottom-right corner: always there on touch; with a mouse, on hover, and the one given stays. */
+/** Like and Dislike in the bottom-right corner: with a mouse on hover, and the one given stays; quiet, only the given one. */
 export function TileThumbs(props: {
   item: StoreMedia;
   onStar: (m: StoreMedia) => void;
   onHide: (m: StoreMedia) => void;
+  /** Only the given one, as a mark a tap passes through to the tile. */
+  quiet?: boolean;
 }) {
   // One string, set at once, rather than a list the renderer adds token by token.
   const thumb = (on: boolean, color: string) =>
-    `pointer-events-auto grid h-9 w-8 pointer-coarse:h-11 pointer-coarse:w-9 place-items-center rounded-full transition-opacity duration-(--duration-fast) starting:opacity-0 focus-visible:ring-2 focus-visible:ring-focus ${
+    `${props.quiet ? (on ? "pointer-events-none" : "hidden") : "pointer-events-auto"} grid h-9 w-8 pointer-coarse:h-11 pointer-coarse:w-9 place-items-center rounded-full transition-opacity duration-(--duration-fast) starting:opacity-0 focus-visible:ring-2 focus-visible:ring-focus ${
       on
         ? `${color} [&_svg]:fill-current`
         : "text-white [&>span]:bg-scrim [@media(hover:hover)]:hidden [@media(hover:hover)]:group-focus-within:grid [@media(hover:hover)]:group-hover:grid"

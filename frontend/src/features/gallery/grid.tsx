@@ -10,14 +10,18 @@ import { type Model } from "../../queries/models";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
 import { useItemActions } from "./actions";
+import type { Differs } from "./differences";
 import { useGridInput } from "./grid-input";
 import { BAND, HEADING, layout, TARGET, type Box, type Cell, type Layout } from "./layout";
+import { fonts, lineRows } from "./line-rows";
 import { group } from "./menu-parts";
 import { registerReveal } from "./reveal";
 import { useSelectionMenu } from "./selection-menu";
 import { selecting, selection } from "./selection-state";
+import { createSettled } from "./settled";
 import { type Kind } from "./state";
-import { fonts, lineRows, Lines, Tile } from "./tile";
+import { Lines, Tile } from "./tile";
+import { useTileDetails } from "./tile-details";
 
 type GridProps = {
   kind: Kind;
@@ -30,6 +34,8 @@ type GridProps = {
   /** Model names for captions; the line under a tile by item id. */
   models?: Model[];
   lines: ReadonlyMap<number, string>;
+  /** What each tile differs in from its run, for a phone's badge and Details. */
+  differs: ReadonlyMap<number, Differs>;
   /** Upscales in progress, by the item they upscale. */
   upscaling: ReadonlyMap<number, StoreJob>;
   scroller: HTMLElement;
@@ -44,17 +50,6 @@ type GridProps = {
 };
 
 const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
-
-/**
- * `read`'s value as of its last settling. Query data refetching (a next page, an event's refresh)
- * marks everything that reads it pending, and the Loading boundary tracks each such reader; tiles
- * that read these copies instead are never pending.
- */
-function createSettled<T>(read: () => T) {
-  const [value, setValue] = createSignal({ is: untrack(read) }, { ownedWrite: true });
-  createEffect(read, (is) => void setValue({ is }));
-  return () => value().is;
-}
 
 type Placed = { item: StoreMedia; box: Box };
 const EMPTY = layout([], 0, 1, 0);
@@ -72,6 +67,7 @@ export function Grid(props: GridProps) {
   const fold = innerHeight;
   const cells = createSettled(() => props.cells),
     lines = createSettled(() => props.lines),
+    differs = createSettled(() => props.differs),
     upscaling = createSettled(() => props.upscaling),
     captions = createSettled(() => props.captions),
     compactDays = createSettled(() => props.compactDays),
@@ -192,6 +188,7 @@ export function Grid(props: GridProps) {
       (c): c is Extract<Cell, { type: "media" }> => c.type === "media" && c.item.id === id,
     )?.item;
   const selectionMenu = useSelectionMenu(() => props.kind);
+  const details = useTileDetails(differs);
   // Focuses a tile, scrolling it in first when it is not rendered.
   const reveal = (id: number) => {
     const tile = () => grid.querySelector<HTMLElement>(`[data-id="${id}"]`);
@@ -227,6 +224,7 @@ export function Grid(props: GridProps) {
           ? selectionMenu()
           : target()
             ? [
+                ...(desktop() ? [] : [details.row(target()!)]),
                 {
                   label: "Select",
                   icon: icon(SquareCheck),
@@ -288,12 +286,14 @@ export function Grid(props: GridProps) {
               selected={selection(props.kind).has(t().item.id)}
               eager={t().box.top < fold}
               upscale={upscaling().get(t().item.id)}
+              badge={differs().get(t().item.id)?.badge}
               onStar={actions.star}
               onHide={actions.hide}
             />
           )}
         </For>
       </div>
+      <details.Sheet />
     </ContextMenu>
   );
 }
