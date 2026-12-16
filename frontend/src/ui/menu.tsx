@@ -211,17 +211,25 @@ export function Menu(props: {
   useOverlay(open, () => setOpen(false));
   let content: HTMLElement | undefined;
   return (
+    // Not modal: a modal menu locks the page's scroll, makes the body ignore the pointer and hides
+    // everything else from screen readers, each restyling the whole page beneath as it opens.
     <DropdownMenu
       open={open()}
       onOpenChange={setOpen}
+      modal={false}
       placement={props.placement ?? "bottom-end"}
       gutter={6}
     >
       <DropdownMenu.Trigger as={props.trigger} />
       <DropdownMenu.Portal>
+        {/* Catches the tap that closes it, which would otherwise act on what lies beneath. */}
+        <Show when={open()}>
+          <div class="fixed inset-0 z-(--layer-popover)" />
+        </Show>
         <DropdownMenu.Content
           ref={[(el: HTMLElement) => (content = el), scrollList]}
           aria-label={props.label}
+          onPointerDownOutside={swallowClick}
           // Kobalte refocuses the trigger even when a picked row moved focus on, such as into the
           // dialog it opened, so focus goes straight back there.
           onCloseAutoFocus={() => {
