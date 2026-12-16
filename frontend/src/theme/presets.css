@@ -105,8 +105,9 @@
 
 /*
  * The surface ladder, mixed from each scheme's page and ink: controls and cards one step above the
- * page, default fills two, the selected segment three in dark (the overlay in light). Declared wherever
- * a scheme is, so a dark island such as the viewer mixes from its own colours.
+ * page, default fills and fields two, the selected segment three in dark (the page in light, where
+ * menus and dialogs are the page too). Declared wherever a scheme is, so a dark island such as the
+ * viewer mixes from its own colours.
  */
 :root,
 [data-theme] {
@@ -117,11 +118,11 @@
   --step: 6%;
   --surface: color-mix(in srgb, var(--ink) var(--step), var(--ground));
   --fill: var(--surface);
-  --field-background: var(--surface);
+  --field-background: var(--default);
   --default: color-mix(in srgb, var(--ink) calc(var(--step) * 2), var(--ground));
   --separator: color-mix(in srgb, var(--ink) calc(var(--step) * 1.6), var(--ground));
-  --border: color-mix(in srgb, var(--ink) calc(var(--step) * 2.5), var(--ground));
-  --overlay: color-mix(in srgb, #ffffff 60%, var(--ground));
+  --border: color-mix(in srgb, var(--ink) calc(var(--step) * 2), var(--ground));
+  --overlay: var(--ground);
   --segment: var(--overlay);
   --default-foreground: var(--foreground);
   --accent: var(--foreground);
@@ -129,12 +130,15 @@
   --accent-soft: color-mix(in oklab, var(--foreground) 6%, transparent);
   --accent-soft-foreground: var(--foreground);
   --focus: var(--foreground);
+  /* Lifts the selected segment off its light track; dark steps it by fill alone. */
+  --surface-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
 }
 [data-theme="dark"] {
   --step: 9%;
   --overlay: color-mix(in srgb, var(--ink) calc(var(--step) * 1.2), var(--ground));
   --segment: color-mix(in srgb, var(--ink) calc(var(--step) * 3), var(--ground));
   --accent-soft: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --surface-shadow: none;
 }
 /* True Black: when dark, a pure black page for OLED screens under the theme's own surfaces, dimmed. */
 [data-theme="dark"][data-black] {

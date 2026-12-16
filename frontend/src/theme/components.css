@@ -126,21 +126,18 @@
   /* Text inputs and text areas: the field surface, its hover and focus, kept through autofill. */
   .field {
     --field-bg: var(--color-field);
-    @apply rounded-field border-(length:--border-width-field) border-field-border bg-(--field-bg) px-3 py-2 text-base text-field-foreground shadow-field outline-none placeholder:text-field-placeholder motion-reduce:transition-none sm:text-sm;
+    @apply rounded-field bg-(--field-bg) px-3 py-2 text-base text-field-foreground outline-none placeholder:text-field-placeholder motion-reduce:transition-none sm:text-sm;
     transition:
       background-color 150ms var(--ease-smooth),
-      border-color 150ms var(--ease-smooth),
       box-shadow 150ms var(--ease-out);
     @media (hover: hover) {
       &:hover:not(:focus) {
         --field-bg: var(--color-field-hover);
-        border-color: var(--field-border-hover);
       }
     }
     &:focus {
       @apply status-focused-field;
       --field-bg: var(--field-focus);
-      border-color: var(--field-border-focus);
     }
     &:disabled {
       @apply status-disabled;
@@ -162,7 +159,7 @@
     field-sizing: content;
     min-width: 0;
     overflow-wrap: anywhere;
-    min-height: calc(var(--rows, 1) * 1lh + 1rem + 2 * var(--border-width-field));
+    min-height: calc(var(--rows, 1) * 1lh + 1rem);
   }
 
   /* Buttons: a variant sets the fill through --button-bg, a size the height; 44px on any touch

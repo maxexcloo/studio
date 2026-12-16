@@ -282,10 +282,11 @@
   --card-radius: 0px;
   --card-outset: calc(-1 * var(--page-inset));
 }
-/* Cards in dialogs, sheets and popovers stay boxed in every layout; full-screen layers follow it. */
+/* Cards in dialogs, sheets and popovers stay boxed in every layout, a half step above the overlay
+   so they show in dark too; full-screen layers follow the layout. */
 .boxed,
 .popover {
-  --card-surface: var(--surface);
+  --card-surface: color-mix(in srgb, var(--ink) calc(var(--step) * 0.5), var(--overlay));
   --card-radius: var(--radius-lg);
   --card-edge: none;
   --card-outset: 0px;
