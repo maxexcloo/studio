@@ -8,7 +8,9 @@ import { dateTime } from "../../lib/format";
 import { useCardNotes } from "../../queries/dream";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
+import { DetailSection as Section } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
+import { Row } from "../../ui/row";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
 import { animate, recreate } from "../composer/draft";
@@ -16,12 +18,12 @@ import { useOpenViewer } from "../viewer/link";
 import { aiScore, modelOf, sourceLabel } from "./card";
 import { useCardAsks } from "./menus";
 
-const Row = (props: { label: string; children: string | undefined }) => (
+/** A detail's row, shown only with a value. */
+const Detail = (props: { label: string; children: string | undefined }) => (
   <Show when={props.children}>
-    <div class="flex gap-4 py-1.5 text-sm">
-      <dt class="w-24 shrink-0 text-muted">{props.label}</dt>
-      <dd class="min-w-0 flex-1">{props.children}</dd>
-    </div>
+    <Row dense label={props.label}>
+      {props.children}
+    </Row>
   </Show>
 );
 
@@ -66,23 +68,27 @@ export function Details(props: {
   };
   return (
     <Sheet open={props.open} onOpenChange={props.onOpenChange} title="Details" placement="right">
-      <section class="space-y-1">
-        <h3 class="text-xs text-muted">Why Dream Made This</h3>
+      <Section title="Why Dream Made This">
         <p class="text-sm">{props.card.reason}</p>
-        <Show when={props.card.prompt}>
-          <h3 class="pt-2 text-xs text-muted">Prompt</h3>
-          <p class="text-sm leading-relaxed select-text">{props.card.prompt}</p>
-        </Show>
-        <dl class="divide-y divide-separator">
-          <Row label="Source">{sourceLabel(props.card)}</Row>
-          <Row label="Project">{props.project?.name}</Row>
-          <Row label="Person">{props.project?.person}</Row>
-          <Row label="Styles">{styles()}</Row>
-          <Row label="Model">{modelOf(props.card, models.data, props.media?.id)}</Row>
-          <Row label="Score">{aiScore(props.card)}</Row>
-          <Row label="Dream's Review">{review()}</Row>
-          <Row label="Failed">{props.card.error}</Row>
-        </dl>
+      </Section>
+      <Show when={props.card.prompt}>
+        {(prompt) => (
+          <Section title="Prompt" copy={{ text: prompt(), label: "Copy Prompt" }}>
+            <p class="text-sm leading-relaxed select-text">{prompt()}</p>
+          </Section>
+        )}
+      </Show>
+      <Section>
+        <div class="divide-y divide-separator">
+          <Detail label="Source">{sourceLabel(props.card)}</Detail>
+          <Detail label="Project">{props.project?.name}</Detail>
+          <Detail label="Person">{props.project?.person}</Detail>
+          <Detail label="Styles">{styles()}</Detail>
+          <Detail label="Model">{modelOf(props.card, models.data, props.media?.id)}</Detail>
+          <Detail label="Score">{aiScore(props.card)}</Detail>
+          <Detail label="Dream's Review">{review()}</Detail>
+          <Detail label="Failed">{props.card.error}</Detail>
+        </div>
         <Show when={props.card.sourceId}>
           {(id) => (
             <button
@@ -101,9 +107,8 @@ export function Details(props: {
             </button>
           )}
         </Show>
-      </section>
-      <section class="mt-4 space-y-2">
-        <h3 class="text-xs text-muted">Card Notes</h3>
+      </Section>
+      <Section title="Card Notes">
         <TextArea
           label="Card Notes"
           value={text()}
@@ -111,17 +116,16 @@ export function Details(props: {
           placeholder="Tell Dream what to change next time"
           class="text-sm pointer-coarse:text-base"
         />
-      </section>
+      </Section>
       <Show when={props.media}>
         {(m) => (
-          <section class="mt-4 space-y-1">
-            <h3 class="text-xs text-muted">{m().title}</h3>
-            <dl class="divide-y divide-separator">
-              <Row label="Size">{`${m().width} × ${m().height}`}</Row>
-              <Row label="Seed">{m().settings.seed?.toString()}</Row>
-              <Row label="Steps">{m().settings.steps?.toString()}</Row>
-              <Row label="Made">{dateTime(m().createdAt)}</Row>
-            </dl>
+          <Section title={m().title}>
+            <div class="divide-y divide-separator">
+              <Detail label="Size">{`${m().width} × ${m().height}`}</Detail>
+              <Detail label="Seed">{m().settings.seed?.toString()}</Detail>
+              <Detail label="Steps">{m().settings.steps?.toString()}</Detail>
+              <Detail label="Made">{dateTime(m().createdAt)}</Detail>
+            </div>
             <div class="flex flex-wrap gap-2 pt-3">
               <For
                 each={[
@@ -172,7 +176,7 @@ export function Details(props: {
                 )}
               </For>
             </div>
-          </section>
+          </Section>
         )}
       </Show>
     </Sheet>
