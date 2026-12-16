@@ -25,6 +25,11 @@ const lengths: [string, string][] = [
   ["20", "20 s"],
   ["30", "30 s"],
 ];
+const explorations: [string, string][] = [
+  ["familiar", "Familiar"],
+  ["adaptive", "Adaptive"],
+  ["adventurous", "Adventurous"],
+];
 const upscales: [string, string][] = [
   ["off", "Off"],
   ["auto", "Auto"],
@@ -107,9 +112,10 @@ function Fields() {
     </Show>
   );
   const Choice = (p: {
-    name: "targetLength" | "upscaleKept";
+    name: "exploration" | "targetLength" | "upscaleKept";
     label: string;
     options: [string, string][];
+    hint?: string;
   }) => (
     <Show
       when={!locked(p.name)}
@@ -121,7 +127,7 @@ function Fields() {
       }
     >
       <div class="space-y-1 py-1">
-        <span class="text-sm">{p.label}</span>
+        <span class="block text-sm">{p.label}</span>
         <Segmented
           label={p.label}
           value={String(value(p.name))}
@@ -129,12 +135,11 @@ function Fields() {
             value,
             label,
           }))}
-          onChange={(v) =>
-            save.mutate(
-              p.name === "targetLength" ? { targetLength: Number(v) } : { upscaleKept: v },
-            )
-          }
+          onChange={(v) => save.mutate({ [p.name]: p.name === "targetLength" ? Number(v) : v })}
         />
+        <Show when={p.hint}>
+          <p class="text-xs text-muted">{p.hint}</p>
+        </Show>
       </div>
     </Show>
   );
@@ -212,7 +217,37 @@ function Fields() {
       <Range name="mixComparisons" label="Comparisons" min={0} max={100} step={5} unit="%" />
       <Range name="mixExisting" label="From Your Gallery" min={0} max={100} step={5} unit="%" />
       <Range name="mixNew" label="New Ideas" min={0} max={100} step={5} unit="%" />
+      <Today />
+      <Choice
+        name="exploration"
+        label="Exploration"
+        options={explorations}
+        hint="How far new ideas stray from what you liked; Adaptive follows what you keep."
+      />
     </div>
+  );
+}
+
+/** What Dream made today in each mix group, as shares to set beside the sliders. */
+function Today() {
+  const state = useDreamState();
+  const line = (kind: "image" | "video", label: string) => {
+    const s = state.data.today?.[kind];
+    const total = s ? s.comparison + s.existing + s.new : 0;
+    if (!s || !total) return undefined;
+    const pct = (n: number) => `${Math.round((n / total) * 100)}%`;
+    return `${label}: ${total} made, ${pct(s.comparison)} comparisons, ${pct(s.existing)} from your gallery, ${pct(s.new)} new`;
+  };
+  const lines = () => [line("image", "Images"), line("video", "Videos")].filter(Boolean);
+  return (
+    <Show when={lines().length}>
+      <div class="py-1 text-xs text-muted">
+        <span class="text-foreground">Today</span>
+        <For each={lines()} keyed={false}>
+          {(l) => <p>{l()}</p>}
+        </For>
+      </div>
+    </Show>
   );
 }
 
