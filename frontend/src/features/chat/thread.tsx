@@ -39,6 +39,7 @@ export function Thread(props: { id: string }) {
   // Scrolled up from the newest message, which then shows Scroll to Newest.
   const [away, setAway] = createSignal(false);
   let pane!: HTMLDivElement,
+    box!: HTMLDivElement,
     content!: HTMLDivElement,
     atEnd = true;
   // On a phone the window scrolls the thread (chat.tsx), and only while it shows this chat.
@@ -57,18 +58,17 @@ export function Thread(props: { id: string }) {
     if (top >= view.top && top < view.bottom) dismiss();
   };
   createEffect(unread, () => void requestAnimationFrame(seenUnread));
-  // A scroll up leaves the end, as a scroll event can arrive after the thread has grown beneath it.
-  // On a phone it must be a finger's, as WebKit scrolls the page itself while the focused box grows
-  // and shrinks, or reach the top, as iOS's status-bar tap does. Reaching the end rejoins it.
+  // Only a scroll up leaves the end, as a scroll event can arrive after the thread has grown
+  // beneath it, and not one just after the box resized, which clamps the window when it shrinks.
+  // Reaching the end rejoins it.
   let lastTop = 0,
-    touched = 0;
+    resized = 0;
   const scrolled = () => {
     if (!live()) return;
     const s = scroller(),
       top = s.scrollTop;
     if (s.scrollHeight - top - s.clientHeight < 80) atEnd = true;
-    else if (top < lastTop && (desktop() || top < 80 || performance.now() - touched < 1000))
-      atEnd = false;
+    else if (top < lastTop && performance.now() - resized > 250) atEnd = false;
     lastTop = top;
     setAway(!atEnd);
     seenUnread();
@@ -88,8 +88,6 @@ export function Thread(props: { id: string }) {
   onSettled(() => {
     if (desktop()) scrollers.set("chat", pane);
     addEventListener("scroll", scrolled, { passive: true });
-    const touch = () => (touched = performance.now());
-    addEventListener("touchmove", touch, { capture: true, passive: true });
     // A reader who leaves the end, or jumps to the top as earlier rows mount, stays where they went.
     const follow = new ResizeObserver(() => {
       if (atEnd) toEnd();
@@ -97,10 +95,17 @@ export function Thread(props: { id: string }) {
     });
     follow.observe(content);
     follow.observe(pane);
+    // On a phone the box is fixed over the window's foot, so the thread clears its height itself.
+    const clear = new ResizeObserver(() => {
+      pane.style.paddingBottom = desktop() ? "" : `${box.offsetHeight}px`;
+      resized = performance.now();
+      if (atEnd) toEnd();
+    });
+    clear.observe(box);
     return () => {
       removeEventListener("scroll", scrolled);
-      removeEventListener("touchmove", touch, { capture: true });
       follow.disconnect();
+      clear.disconnect();
     };
   });
   const sent = () => {
@@ -209,31 +214,33 @@ export function Thread(props: { id: string }) {
           )}
         </Show>
       </div>
-      {/* Held above the keyboard at the bottom while the thread scrolls with the window. */}
-      <Page width="reading" class="sticky bottom-(--kb) z-(--layer-raised) bg-background">
-        <Show when={away()}>
-          <Button
-            variant="secondary"
-            size="sm"
-            label="Scroll to Newest"
-            class="absolute bottom-full left-1/2 mb-2 -translate-x-1/2 shadow-md"
-            onClick={() =>
-              scroller().scrollTo({
-                top: scroller().scrollHeight,
-                behavior: reducedMotion.matches ? "auto" : "smooth",
-              })
-            }
-          >
-            <Icon of={ArrowDown} />
-          </Button>
-        </Show>
-        <Composer
-          id={props.id}
-          conversation={conversation()}
-          onFailure={setFailure}
-          onSend={sent}
-        />
-      </Page>
+      {/* Fixed above the keyboard while the thread scrolls with the window (theme/overrides.css). */}
+      <div ref={box} class="composer-dock inset-x-0 z-(--layer-raised) bg-background">
+        <Page width="reading" class="relative">
+          <Show when={away()}>
+            <Button
+              variant="secondary"
+              size="sm"
+              label="Scroll to Newest"
+              class="absolute bottom-full left-1/2 mb-2 -translate-x-1/2 shadow-md"
+              onClick={() =>
+                scroller().scrollTo({
+                  top: scroller().scrollHeight,
+                  behavior: reducedMotion.matches ? "auto" : "smooth",
+                })
+              }
+            >
+              <Icon of={ArrowDown} />
+            </Button>
+          </Show>
+          <Composer
+            id={props.id}
+            conversation={conversation()}
+            onFailure={setFailure}
+            onSend={sent}
+          />
+        </Page>
+      </div>
     </div>
   );
 }
