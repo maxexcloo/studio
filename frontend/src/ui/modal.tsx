@@ -93,7 +93,9 @@ export function Modal(props: {
                   </Button>
                 </Show>
               </div>
-              <div class="modal__body flex flex-col text-foreground">{props.children}</div>
+              <div class="modal__body modal__body--scroll-inside flex flex-col text-foreground">
+                {props.children}
+              </div>
               <Show when={props.footer}>
                 <div class="modal__footer border-t border-separator px-6 pt-3 pb-5">
                   {props.footer}
