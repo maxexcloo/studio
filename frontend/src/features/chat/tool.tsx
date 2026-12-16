@@ -1,8 +1,9 @@
 import { ChevronDown, CircleAlert, Sparkles } from "lucide";
 import { createSignal, Errored, For, Loading, Show } from "solid-js";
 
-import type { StoreJob } from "../../api/types.gen";
+import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { useChatTools } from "../../queries/chat";
+import { useMediaList } from "../../queries/media";
 import { modelName, useModels } from "../../queries/models";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -14,7 +15,8 @@ import { toolArguments, toolOutcome, toolTitle } from "./tools";
  * once, then all their results; a lookup is one quiet line. Its arguments, and the media a call such as Search Gallery found,
  * fold away under its name, which shows how many it found.
  */
-export function Tool(props: { name: string; arguments?: string; result?: string }) {
+/** `chat` names the chat whose media this call shows in place of a result it no longer has. */
+export function Tool(props: { name: string; arguments?: string; result?: string; chat?: string }) {
   const tools = useChatTools();
   const models = useModels();
   const outcome = () => toolOutcome(props.result);
@@ -46,7 +48,7 @@ export function Tool(props: { name: string; arguments?: string; result?: string 
   const args = () => toolArguments(props.arguments);
   const failed = () => state() === "failed";
   // A lookup (models, LoRAs, settings) neither makes nor finds media: one quiet line, as reasoning shows.
-  const lookup = () => !outcome().error && !outcome().jobs.length && !found().length;
+  const lookup = () => !props.chat && !outcome().error && !outcome().jobs.length && !found().length;
   return (
     <Show
       when={!lookup()}
@@ -120,6 +122,15 @@ export function Tool(props: { name: string; arguments?: string; result?: string 
         <Show when={runInfo(known())}>
           {(info) => <p class="pl-6 text-xs text-muted">{info()}</p>}
         </Show>
+        <Show when={props.chat}>
+          {(chat) => (
+            <Errored fallback={null}>
+              <Loading fallback={null}>
+                <ChatMedia chat={chat()} />
+              </Loading>
+            </Errored>
+          )}
+        </Show>
         <Show when={outcome().jobs.length}>
           <Errored fallback={null}>
             <Loading fallback={null}>
@@ -151,4 +162,16 @@ function runInfo(jobs: StoreJob[]) {
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** What a chat made, oldest first, for a call whose own result an earlier Studio didn't keep. */
+function ChatMedia(props: { chat: string }) {
+  const list = useMediaList(() => ({ "origin-ref": props.chat, sort: "oldest" }));
+  const media = () =>
+    list.data?.pages.flatMap((p) => p.items).filter((m): m is StoreMedia => !!m) ?? [];
+  return (
+    <Show when={media().length}>
+      <Results media={media()} jobs={[]} />
+    </Show>
+  );
 }

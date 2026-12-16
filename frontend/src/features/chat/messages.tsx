@@ -50,6 +50,18 @@ export function Messages(props: { id: string; scroller: () => HTMLElement; from?
     }
     return map;
   });
+  // Chats an earlier Studio imported kept their calls but not what they returned: the first
+  // Generate call left with no runs shows the chat's media.
+  const lost = createMemo(() => {
+    for (const m of messages())
+      for (const call of m.tool_calls ?? []) {
+        const key = `${m.id}:${call.id}`;
+        const result = results().get(key);
+        if (call.function.name !== "generate" || result === undefined) continue;
+        const outcome = toolOutcome(result);
+        if (!outcome.error && !outcome.jobs.length) return key;
+      }
+  });
   const replyText = (turn: string) =>
     messages()
       .filter((m) => m.turn === turn && m.role === "assistant" && m.content)
@@ -159,6 +171,7 @@ export function Messages(props: { id: string; scroller: () => HTMLElement; from?
                     recent={m().id > lastAsk()}
                     busy={running()}
                     versions={replyVersions(m())}
+                    lost={lost()}
                   />
                 </Match>
               </Switch>
