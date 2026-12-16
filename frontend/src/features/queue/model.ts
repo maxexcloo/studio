@@ -169,7 +169,7 @@ export const origin = (job: StoreJob) =>
     ? ""
     : [originName(job.origin), job.originDetail].filter(Boolean).join(" · ");
 
-/** What a run is: who asked, then a comparison, its action and count, or its count ("Dream · 2 Clips"). */
+/** What a run is: who asked, then a comparison, its action and count, or its count ("Chat · Harbours · 2 Images"). */
 export function runTitle(e: Entry) {
   const job = e.jobs[0],
     action = ACTIONS[job.action ?? ""];
@@ -178,7 +178,7 @@ export function runTitle(e: Entry) {
     : action
       ? `${action} ×${e.total}`
       : `${e.total} ${job.kind === "video" ? "Clips" : "Images"}`;
-  return [job.origin !== "composer" && originName(job.origin), what].filter(Boolean).join(" · ");
+  return [origin(job), what].filter(Boolean).join(" · ");
 }
 
 /** What tells a run's job from the others: its model in a comparison, else its place ("Clip 2"). */

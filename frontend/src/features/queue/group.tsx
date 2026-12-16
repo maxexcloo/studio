@@ -25,17 +25,25 @@ export function RunGroup(props: { entry: Entry; ctx: RowContext; drag?: Drag }) 
     clear = useGroupClearFailed();
   const id = () => props.entry.group;
   const held = () => props.ctx.held.includes(id());
+  // A chat's run opens its chat.
+  const chat = () => props.entry.jobs[0].origin === "chat" && props.entry.jobs[0].originRef;
+  const title = () =>
+    [runTitle(props.entry), `${props.entry.done} of ${props.entry.total} Done`, held() && "Paused"]
+      .filter(Boolean)
+      .join(" · ");
   const has = (status: string) => props.entry.jobs.some((j) => j.status === status);
   return (
     <div {...props.drag?.li}>
       <Group
-        title={[
-          runTitle(props.entry),
-          `${props.entry.done} of ${props.entry.total} Done`,
-          held() && "Paused",
-        ]
-          .filter(Boolean)
-          .join(" · ")}
+        title={
+          <Show when={chat()} fallback={title()}>
+            {(ref) => (
+              <a href={`/chat/${ref()}`} onClick={() => props.ctx.close()} class="hover:underline">
+                {title()}
+              </a>
+            )}
+          </Show>
+        }
         action={
           <div class="flex items-center">
             <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>

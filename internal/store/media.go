@@ -53,7 +53,8 @@ type Media struct {
 	// OriginRef is what within the origin: a chat or MCP conversation (else the MCP token), a Dream
 	// project, a comparison or an imported page's URL.
 	OriginRef string `json:"originRef,omitempty"`
-	// OriginDetail is a name from outside Studio: the MCP client, such as LibreChat, a site or a subreddit.
+	// OriginDetail names where in its origin the work came from: the chat's title, the MCP client, such as
+	// LibreChat, a site or a subreddit.
 	OriginDetail string `json:"originDetail,omitempty"`
 	// Action is what made the item from its parent, one of Actions.
 	Action  string   `json:"action,omitempty"`
