@@ -1,20 +1,30 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { createEffect, createSignal, Errored, Loading, onSettled, Show, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  Errored,
+  Loading,
+  onSettled,
+  Show,
+} from "solid-js";
 
+import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
+import { drag, flung } from "../../lib/drag";
 import { desktop } from "../../lib/viewport";
 import { chatItems, useChats, useDeleteChats } from "../../queries/chat";
-import { reducedMotion } from "../../theme/motion";
+import { animate, reducedMotion, SLIDE } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { LoadingState } from "../../ui/empty";
-import { scrollers } from "../shell/pages";
+import { page, scrollers } from "../shell/pages";
 import { current, deleting, setCurrent, setDeleting, setShown, shown } from "./current";
 import { handover, setHandover } from "./links";
 import { ChatList } from "./list";
 import { selecting, setSelected, setSelecting } from "./selection";
 import { Thread } from "./thread";
 
-/** Chat: the list as a sidebar beside the thread on desktop; on phones the list and the thread side by side, one showing at a time. */
+/** Chat: the list as a sidebar beside the thread on desktop; on phones the list or the thread. */
 export default function Chat() {
   return (
     <div class="flex h-full">
@@ -44,8 +54,10 @@ function Open() {
   createEffect(linked, (chat) => {
     if (chat) setCurrent(chat);
   });
-  const id = () =>
-    handover() ? "new" : (linked() ?? current() ?? chatItems(chats.data)[0]?.id ?? "new");
+  // A memo, so the thread hears only a change of chat, not every route change that leaves it.
+  const id = createMemo(() =>
+    handover() ? "new" : (linked() ?? current() ?? chatItems(chats.data)[0]?.id ?? "new"),
+  );
   createEffect(id, (chat) => void setShown(chat));
   // A bare `/chat` takes the address of the chat it shows; on phones it is the list.
   createEffect(
@@ -116,93 +128,95 @@ function Dialogs() {
 }
 
 /**
- * A phone's list and open chat as two panes of one scroll-snap strip, so a swipe between them
- * follows the finger and the chat is already there to land on. The route picks the pane (`/chat` is
- * the list) and a swipe that comes to rest on the other changes it.
+ * A phone's list and open chat, one showing at a time in the page's flow so the window scrolls it
+ * (lib/document-scroll.ts), each keeping its own place. The route picks the pane (`/chat` is the
+ * list); a sideways drag slides the other in beside it, and one carried far enough or flicked
+ * changes the route.
  */
 function PhonePanes() {
   const location = useLocation();
   const navigate = useNavigate();
   const atList = () => location.pathname === "/chat" && !handover();
-  const [rest, setRest] = createSignal(untrack(atList) ? 0 : 1);
-  let el!: HTMLDivElement, list: HTMLElement | undefined, thread: HTMLElement | undefined;
-  // Panes slide when Chat shows, as after a tap on a chat or Back; arriving from another page (its
-  // section still inert) they are simply in place.
-  const seat = (slide: boolean) =>
-    el.scrollTo({
-      left: (atList() ? 0 : 1) * el.clientWidth,
-      behavior: slide && !reducedMotion.matches ? "smooth" : "instant",
-    });
-  let ready = false;
-  createEffect(atList, () => {
-    if (ready) seat(!el.closest("[inert]"));
-  });
+  // The pane being dragged in, shown beside the current one until the drag settles.
+  const [peek, setPeek] = createSignal(false, { ownedWrite: true });
+  let list!: HTMLElement, thread!: HTMLElement;
+  createEffect(
+    () => (page() === "chat" ? (atList() ? "chat:list" : `chat:${shown() ?? "new"}`) : undefined),
+    (key) => {
+      if (!key) return;
+      scrollers.set("chat", documentScroller());
+      return scrollWithWindow("page", key);
+    },
+  );
   onSettled(() => {
-    seat(false);
-    ready = true;
-    let touching = false,
-      swiping = false,
-      frame = 0;
-    const settle = () => {
-      frame ||= requestAnimationFrame(() => {
-        frame = 0;
-        const at = el.scrollLeft / el.clientWidth;
-        if (Math.abs(at - Math.round(at)) > 0.01) return;
-        const pane = Math.round(at);
-        setRest(pane);
-        if (touching || !swiping) return;
-        swiping = false;
-        if ((pane === 0) === atList()) return;
-        if (pane === 1)
-          return navigate(`/chat/${shown() ?? "new"}`, { replace: true, scroll: false });
-        setHandover(undefined);
-        navigate("/chat", { replace: true, scroll: false });
-      });
+    const panes = () => (atList() ? [list, thread] : [thread, list]);
+    const place = (x: number) => {
+      const [from, to] = panes();
+      from.style.transform = `translateX(${x}px)`;
+      to.style.transform = `translateX(${x + (atList() ? 1 : -1) * innerWidth}px)`;
     };
-    const touch = (e: TouchEvent) => {
-      touching = e.touches.length > 0;
-      if (touching) swiping = true;
-      // A swipe already at rest as the finger lifts brings no further scroll to settle it.
-      else settle();
+    const reset = () => {
+      for (const p of [list, thread]) p.style.transform = "";
+      setPeek(false);
     };
-    // The thread registers its scroller as it mounts, even beneath the list, so a tap-to-top is
-    // pointed at the pane shown first.
-    const point = () => {
-      const now = scrollers.get("chat");
-      if (now !== list) thread = now;
-      const shownPane = rest() === 0 ? list : thread;
-      if (shownPane) scrollers.set("chat", shownPane);
-    };
-    el.addEventListener("scroll", settle, { passive: true });
-    for (const type of ["touchstart", "touchend", "touchcancel"] as const)
-      el.addEventListener(type, touch, { passive: true });
-    document.addEventListener("click", point, { capture: true });
-    // Only a width change re-seats the panes; the keyboard changing their height must not.
-    let width = el.clientWidth;
-    const resize = new ResizeObserver(() => {
-      if (el.clientWidth === width) return;
-      width = el.clientWidth;
-      seat(false);
+    // Only toward the other pane: leftwards from the list, rightwards from a chat.
+    const along = (x: number) => (atList() ? Math.min(0, x) : Math.max(0, x));
+    drag(list.parentElement!, {
+      start: (e) => e.pointerType === "touch",
+      move: (d) => {
+        if (d.axis !== "x") return;
+        setPeek(true);
+        place(along(d.x));
+      },
+      end: (d) => {
+        const x = along(d.x);
+        if (d.axis !== "x" || !flung(x, d.vx, innerWidth / 3)) return reset();
+        const to = atList() ? -innerWidth : innerWidth;
+        const done = () => {
+          reset();
+          if (atList())
+            return navigate(`/chat/${shown() ?? "new"}`, { replace: true, scroll: false });
+          setHandover(undefined);
+          navigate("/chat", { replace: true, scroll: false });
+        };
+        if (reducedMotion.matches) return done();
+        const [from, other] = panes();
+        const back = atList() ? 1 : -1;
+        void animate(
+          other,
+          { transform: [`translateX(${x + back * innerWidth}px)`, "translateX(0px)"] },
+          SLIDE,
+        );
+        void animate(
+          from,
+          { transform: [`translateX(${x}px)`, `translateX(${to}px)`] },
+          SLIDE,
+        ).finished.then(done, reset);
+      },
+      cancel: reset,
     });
-    resize.observe(el);
-    return () => {
-      document.removeEventListener("click", point, { capture: true });
-      resize.disconnect();
-    };
   });
+  // The pane sliding in is fixed beside the shown one, a chat showing its newest end.
+  const beside = "fixed inset-x-0 top-(--shell-top) bottom-0 overflow-hidden";
   return (
-    <div
-      ref={el}
-      class="flex min-w-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
-    >
+    <div class="flex min-w-0 flex-1 touch-pan-y">
       <section
+        ref={list}
         aria-label="Chats"
-        class="flex h-full w-full shrink-0 snap-start snap-always flex-col px-3 pt-2 pb-(--safe-bottom)"
-        inert={rest() !== 0}
+        hidden={!atList() && !peek()}
+        inert={!atList()}
+        class={["flex min-w-0 flex-1 flex-col", !atList() && beside]}
       >
-        <ChatList scroller={(s) => scrollers.set("chat", (list = s))} />
+        <div class="flex flex-1 flex-col px-3 pt-2 pb-(--safe-bottom)">
+          <ChatList />
+        </div>
       </section>
-      <section class="flex h-full w-full shrink-0 snap-start snap-always" inert={rest() !== 1}>
+      <section
+        ref={thread}
+        hidden={atList() && !peek()}
+        inert={atList()}
+        class={["flex min-w-0 flex-1 flex-col", atList() && [beside, "justify-end"]]}
+      >
         <Loading fallback={<LoadingState label="Loading Chat" />}>
           <Open />
         </Loading>
