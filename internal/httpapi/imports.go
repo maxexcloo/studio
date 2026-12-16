@@ -1,10 +1,12 @@
 package httpapi
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -120,8 +122,7 @@ func (a API) importURL(w http.ResponseWriter, r *http.Request, session auth.Sess
 }
 
 // shareTarget takes files shared into the installed app and opens the composer with the first,
-// or with the gallery's note that the share failed. A signed-out share lands on the gallery's
-// sign-in.
+// or with why the share failed. A signed-out share lands on the gallery's sign-in.
 func (a API) shareTarget(w http.ResponseWriter, r *http.Request) {
 	session, err := a.Auth.Authenticate(w, r)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -132,12 +133,17 @@ func (a API) shareTarget(w http.ResponseWriter, r *http.Request) {
 		plugin.Internal(w, err)
 		return
 	}
-	results, _ := a.receiveUploads(w, r, session.Account.ID, "share")
+	results, problem := a.receiveUploads(w, r, session.Account.ID, "share")
+	reason := "Share a picture or video"
+	if problem != nil {
+		reason = problem.message
+	}
 	for _, result := range results {
 		if result.Media != nil {
 			http.Redirect(w, r, "/create?shared="+strconv.FormatInt(result.Media.ID, 10), http.StatusSeeOther)
 			return
 		}
+		reason = cmp.Or(result.Error, reason)
 	}
-	http.Redirect(w, r, "/create?shareFailed=1", http.StatusSeeOther)
+	http.Redirect(w, r, "/create?shareFailed="+url.QueryEscape(reason), http.StatusSeeOther)
 }
