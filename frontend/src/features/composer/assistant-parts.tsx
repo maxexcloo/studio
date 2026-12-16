@@ -49,6 +49,8 @@ export function applyPatch(patch: Record<string, JSONValue>) {
 export function Suggested(props: { model: string; pick: (text: string) => void }) {
   const { current } = useCurrent();
   const [round, setRound] = createSignal(0);
+  // Refresh moves away from the changes it showed.
+  const [offered, setOffered] = createSignal<string[]>([]);
   const suggestions = useChoices(
     () => ["suggest", current()?.id, draft().prompt.trim(), round()],
     async () =>
@@ -59,7 +61,7 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
             model: props.model,
             generationModel: current()?.id,
             prompt: draft().prompt,
-            issue: String(round()),
+            offered: offered(),
           })
         ).steps ?? []
       ).map((s) => ({ label: s.label, text: s.request })),
@@ -72,7 +74,10 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
           size="sm"
           variant="ghost"
           label="Refresh Suggestions"
-          onClick={() => setRound((r) => r + 1)}
+          onClick={() => {
+            setOffered(suggestions.data?.map((s) => s.label) ?? []);
+            setRound((r) => r + 1);
+          }}
         >
           <Icon of={RefreshCw} />
         </Button>

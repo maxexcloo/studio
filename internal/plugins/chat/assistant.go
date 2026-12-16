@@ -74,6 +74,8 @@ type assistantInput struct {
 	// LoRAs and ReferenceIDs are the draft's, which the prompt works with.
 	LoRAs        []string `json:"loras,omitempty"`
 	ReferenceIDs []int64  `json:"referenceIds,omitempty"`
+	// Offered are the labels ideas or suggest already showed, which a refresh moves away from.
+	Offered []string `json:"offered,omitempty"`
 }
 
 // changeAction is how a change is carried out: edit the image itself, recreate it from the
@@ -210,6 +212,9 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	}
 	if steering != "" && input.Action == "rewrite" {
 		steering = "\nWhere the style lets you add details, lean toward the person's taste." + steering
+	}
+	if pool := map[string][]string{"ideas": leanIdeas, "suggest": leanChanges}[input.Action]; pool != nil {
+		extra += vary(pool, input.Offered)
 	}
 	messages := written(instruction+extra+draftContext(input)+steering, text)
 	if writer.Capabilities.ImageInput {
@@ -515,15 +520,30 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 	// on one Radiance model when the cloud can't write them.
 	ctx = radiance.WithMaxTokens(ctx, nextStepsTokens)
 	local := sync.OnceValues(func() (string, error) { return s.localModel(ctx, a, model) })
+	// Each call leans somewhere new and away from what the menus last offered.
+	before, _ := s.saved.get(key)
+	labels := func(list []nextStep) []string {
+		out := make([]string, len(list))
+		for i, step := range list {
+			out[i] = step.Label
+		}
+		return out
+	}
+	pool := map[changeAction][]string{"": leanChanges, actionEdit: leanEdits, actionRecreate: leanRecreate}[key.mode]
+	if item.Kind == "video" {
+		pool = leanMotion
+	}
 	var draft assistantDraft
 	var motionErr error
 	var wg sync.WaitGroup
 	if item.Kind == "image" && key.mode == "" {
 		wg.Go(func() {
-			draft.Motion, motionErr = s.suggestNext(ctx, local, nextStepsInstruction(item, key.mode, true)+steering, text, true)
+			instruction := nextStepsInstruction(item, key.mode, true) + vary(leanMotion, labels(before.Motion)) + steering
+			draft.Motion, motionErr = s.suggestNext(ctx, local, instruction, text, true)
 		})
 	}
-	draft.Steps, err = s.suggestNext(ctx, local, nextStepsInstruction(item, key.mode, false)+steering, text, false)
+	instruction := nextStepsInstruction(item, key.mode, false) + vary(pool, labels(before.Steps)) + steering
+	draft.Steps, err = s.suggestNext(ctx, local, instruction, text, false)
 	wg.Wait()
 	if err = cmp.Or(err, motionErr); err != nil {
 		return assistantDraft{}, err
