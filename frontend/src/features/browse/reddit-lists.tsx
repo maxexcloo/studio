@@ -48,7 +48,9 @@ export function RedditLists(props: { place: string; onOpen: (place: string) => v
     onSelect: () => props.onOpen(memberPath(m)),
   });
   const group = (label: string, kind: Member["kind"]): MenuItem[] =>
-    saved(kind).length ? [{ label, divider: true, items: saved(kind).toSorted(byName).map(open) }] : [];
+    saved(kind).length
+      ? [{ label, divider: true, items: saved(kind).toSorted(byName).map(open) }]
+      : [];
   const lists = (): MenuItem[] => [
     { label: "Front Page", checked: props.place === "", onSelect: () => props.onOpen("") },
     ...all()

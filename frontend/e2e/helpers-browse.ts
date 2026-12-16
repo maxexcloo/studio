@@ -28,5 +28,6 @@ export const importSelected = (page: Page) =>
 /** Picks an item from Studio's mark, the browser's way to Studio's pages and its other source. */
 export async function pickFromMark(page: Page, item: string) {
   await browser(page).getByRole("button", { name: "Studio", exact: true }).click();
-  await page.getByRole("menuitem", { name: item, exact: true }).click();
+  // The browsers are radio rows (the one shown is checked); Studio's pages are plain rows.
+  await page.getByRole("menu").getByText(item, { exact: true }).click();
 }
