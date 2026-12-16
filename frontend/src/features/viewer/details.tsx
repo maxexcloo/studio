@@ -9,15 +9,15 @@ import { useLibraryItems } from "../../queries/library";
 import { useVersions } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
-import { CopyButton } from "../../ui/copy-button";
+import { DetailSection as Section } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
+import { Row } from "../../ui/row";
 import { openRename } from "../gallery/dialogs";
 import { choose, setTransient } from "../gallery/state";
 import { outputRows, referencesOf, settingRows, timingRows } from "./facts";
 import { Lineage } from "./lineage";
 import { useOpenViewer } from "./link";
 import { ORIGINS, useOriginThread } from "./origin";
-import { Row, Section } from "./rows";
 
 const link = "underline underline-offset-2";
 
@@ -33,7 +33,7 @@ export const EditDetails = (props: { item: StoreMedia }) => (
 function LoraRow(props: { name: string; strength: number }) {
   const loras = useLibraryItems(() => "loras");
   return (
-    <Row label="LoRA">
+    <Row dense label="LoRA">
       {loras.data?.find((e) => e.id === props.name)?.name || props.name} · {props.strength}
     </Row>
   );
@@ -75,8 +75,43 @@ export function Details(props: { item: StoreMedia }) {
       return places.length ? [`${person.name}: ${places.join(", ")}`] : [];
     });
   const rows = (list: [string, string | undefined][]) => (
-    <For each={list.filter(([, v]) => v)}>{([label, v]) => <Row label={label}>{v}</Row>}</For>
+    <For each={list.filter(([, v]) => v)}>
+      {([label, v]) => (
+        <Row dense label={label}>
+          {v}
+        </Row>
+      )}
+    </For>
   );
+  const output = () =>
+    outputRows(
+      props.item,
+      props.item.action === "upscale"
+        ? ready(versions)?.find((v) => v.id === props.item.parentId)
+        : undefined,
+    );
+  // A section's rows as Copy gives them: one "Label: value" line each.
+  const text = (list: [string, string | undefined][]) =>
+    list
+      .filter(([, v]) => v)
+      .map(([label, v]) => `${label}: ${v}`)
+      .join("\n");
+  const generation = (): [string, string | undefined][] => [
+    [
+      "Model",
+      modelName(ready(models), props.item.model) +
+        (cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : ""),
+    ],
+    [
+      "Ran On",
+      p().served && p().served !== props.item.model
+        ? modelName(ready(models), p().served!)
+        : undefined,
+    ],
+    ["Fallback", props.item.fallback],
+    ...(p().loras ?? []).map((l): [string, string] => ["LoRA", `${l.name} · ${l.strength}`]),
+    ...settingRows(props.item),
+  ];
   return (
     <div class="divide-y divide-separator">
       <Show
@@ -121,7 +156,7 @@ export function Details(props: { item: StoreMedia }) {
         </section>
       </Show>
       <Lineage item={props.item}>
-        <Row label="Origin">
+        <Row dense label="Origin">
           <Show
             when={thread()}
             fallback={
@@ -147,7 +182,7 @@ export function Details(props: { item: StoreMedia }) {
         </Row>
         <Show when={props.item.comparisonId}>
           {(id) => (
-            <Row label="Comparison">
+            <Row dense label="Comparison">
               <button type="button" class={link} onClick={() => navigate(`/compare/${id()}`)}>
                 Open Comparison
               </button>
@@ -156,33 +191,22 @@ export function Details(props: { item: StoreMedia }) {
         </Show>
       </Lineage>
       <Show when={props.item.prompt}>
-        <Section title="Prompt">
+        <Section title="Prompt" copy={{ text: props.item.prompt, label: "Copy Prompt" }}>
           <p class="text-sm leading-relaxed">{props.item.prompt}</p>
-          <div class="-ml-3">
-            <CopyButton text={props.item.prompt} label="Copy Prompt">
-              Copy Prompt
-            </CopyButton>
-          </div>
           <Show when={p().negative}>
             <p class="mt-2 text-sm text-muted">
               <span class="text-foreground">Negative: </span>
               {p().negative}
             </p>
           </Show>
-          <Show when={p().sent}>
-            {(sent) => (
-              <div class="mt-3">
-                <p class="text-xs text-muted">Sent</p>
-                <p class="text-sm leading-relaxed">{sent()}</p>
-                <div class="-ml-3">
-                  <CopyButton text={sent()} label="Copy Sent Prompt">
-                    Copy Sent Prompt
-                  </CopyButton>
-                </div>
-              </div>
-            )}
-          </Show>
         </Section>
+      </Show>
+      <Show when={p().sent}>
+        {(sent) => (
+          <Section title="Sent Prompt" copy={{ text: sent(), label: "Copy Sent Prompt" }}>
+            <p class="text-sm leading-relaxed">{sent()}</p>
+          </Section>
+        )}
       </Show>
       <Show when={referencesOf(props.item).length}>
         <Section title="References">
@@ -208,16 +232,20 @@ export function Details(props: { item: StoreMedia }) {
         </Section>
       </Show>
       <Show when={props.item.model}>
-        <Section title="Generation">
-          <Row label="Model">
+        <Section title="Generation" copy={{ text: text(generation()), label: "Copy Generation" }}>
+          <Row dense label="Model">
             {modelName(ready(models), props.item.model)}
             {cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : ""}
           </Row>
           <Show when={p().served && p().served !== props.item.model}>
-            <Row label="Ran On">{modelName(ready(models), p().served!)}</Row>
+            <Row dense label="Ran On">
+              {modelName(ready(models), p().served!)}
+            </Row>
           </Show>
           <Show when={props.item.fallback}>
-            <Row label="Fallback">{props.item.fallback}</Row>
+            <Row dense label="Fallback">
+              {props.item.fallback}
+            </Row>
           </Show>
           <For each={p().loras}>{(l) => <LoraRow name={l.name} strength={l.strength} />}</For>
           {rows(settingRows(props.item))}
@@ -225,7 +253,16 @@ export function Details(props: { item: StoreMedia }) {
       </Show>
       <Show when={embedded()}>
         {(e) => (
-          <Section title="Embedded Metadata">
+          <Section
+            title="Embedded Metadata"
+            copy={{
+              text: text([
+                ["Made With", e().tool],
+                ["Model", e().model],
+              ]),
+              label: "Copy Embedded Metadata",
+            }}
+          >
             {rows([
               ["Made With", e().tool],
               ["Model", e().model],
@@ -233,18 +270,13 @@ export function Details(props: { item: StoreMedia }) {
           </Section>
         )}
       </Show>
-      <Section title="Output">
-        {rows(
-          outputRows(
-            props.item,
-            props.item.action === "upscale"
-              ? ready(versions)?.find((v) => v.id === props.item.parentId)
-              : undefined,
-          ),
-        )}
+      <Section title="Output" copy={{ text: text(output()), label: "Copy Output" }}>
+        {rows(output())}
       </Section>
       <Show when={props.item.timing}>
-        <Section title="Timing">{rows(timingRows(props.item))}</Section>
+        <Section title="Timing" copy={{ text: text(timingRows(props.item)), label: "Copy Timing" }}>
+          {rows(timingRows(props.item))}
+        </Section>
       </Show>
     </div>
   );

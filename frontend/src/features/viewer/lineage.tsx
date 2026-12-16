@@ -5,8 +5,8 @@ import { aspectOf, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { ready } from "../../queries/client";
 import { useDerived, useVersions } from "../../queries/media";
+import { DetailSection as Section } from "../../ui/detail-section";
 import { useOpenViewer } from "./link";
-import { Section } from "./rows";
 
 const ACTIONS: Record<string, string> = {
   edit: "Edit",

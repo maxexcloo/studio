@@ -204,7 +204,6 @@ export function SideBar(props: {
             onOpenChange={setDetails}
             title="Details"
             actions={<EditDetails item={m()} />}
-            snaps={[0, 0.6]}
           >
             <Details item={m()} />
           </Sheet>
