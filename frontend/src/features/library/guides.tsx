@@ -29,17 +29,22 @@ export function Guides() {
       .map((b) => modelName(models.data, (b.data as { model: string }).model));
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="Guides">
-        <Button
-          variant="secondary"
-          onClick={() =>
-            openEditor({ entry: { ...blank("guides"), data: { instruction: "" } }, isNew: true })
-          }
-        >
-          <Icon of={Plus} />
-          New Guide
-        </Button>
-      </Toolbar>
+      <Toolbar
+        q={q()}
+        onQ={setQ}
+        noun="Guides"
+        action={
+          <Button
+            variant="secondary"
+            onClick={() =>
+              openEditor({ entry: { ...blank("guides"), data: { instruction: "" } }, isNew: true })
+            }
+          >
+            <Icon of={Plus} />
+            New Guide
+          </Button>
+        }
+      />
       <Show
         when={shown().length}
         fallback={<Empty>{q().trim() ? "No guides match." : "No guides yet."}</Empty>}

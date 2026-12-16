@@ -39,9 +39,7 @@ export function Files() {
     );
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="Files">
-        <AddFile folder="loras" />
-      </Toolbar>
+      <Toolbar q={q()} onQ={setQ} noun="Files" action={<AddFile folder="loras" />} />
       <Group title="Disks">
         <For each={files.data?.disks}>
           {(d) => (
