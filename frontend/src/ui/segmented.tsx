@@ -5,8 +5,8 @@ import { For, Show } from "solid-js";
 import { dataTrue } from "./state";
 
 /**
- * A segmented control: Kobalte's radio semantics in HeroUI's tab styling. The indicator sits in the
- * selected item, as in HeroUI's markup; Kobalte's own misplaces itself in a modal that is scaling in.
+ * A segmented control: Kobalte's radio semantics drawn as a tab list. The indicator sits in the
+ * selected item, as in a tab list; Kobalte's own misplaces itself in a modal that is scaling in.
  */
 export function Segmented<T extends string>(props: {
   value: T;

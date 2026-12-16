@@ -1,7 +1,4 @@
 /* HeroUI's height, width and inset animations, replaced by transforms or opacity. */
-.tabs__indicator {
-  transition: none;
-}
 .progress-bar .progress-bar__fill {
   width: 100%;
   transform-origin: left;
@@ -67,22 +64,10 @@
   letter-spacing: var(--text-xl--letter-spacing);
   line-height: var(--text-xl--line-height);
 }
-@layer components {
-  .tabs__list-container {
-    --nest-inset: 0.25rem;
-    --nest-radius: var(--radius-lg);
-    @apply nest;
-  }
-  .tabs__list {
-    padding: var(--nest-inset);
-  }
-}
 
-/* Controls and tabs share the field shape. */
+/* Controls share the field shape. */
 .button,
-.toggle-button,
-.tabs__tab,
-.tabs__indicator {
+.toggle-button {
   border-radius: var(--field-radius);
 }
 [data-phone] {
@@ -100,16 +85,6 @@
   .button--icon-only,
   .toggle-button--icon-only {
     min-width: 2.75rem;
-  }
-}
-
-/* A segmented control or tab list is as tall as a control (36px, 44px on touch); its segments sit 4px inside. */
-.tabs__tab {
-  height: 1.75rem;
-}
-@media (pointer: coarse) {
-  .tabs__tab {
-    height: 2.25rem;
   }
 }
 

@@ -3,7 +3,7 @@ import { For, Show } from "solid-js";
 
 import { dataTrue } from "./state";
 
-/** HeroUI's tab list on Kobalte tabs; content is the caller's, switched by `value`. */
+/** A tab list on Kobalte tabs; content is the caller's, switched by `value`. */
 export function TabList<T extends string>(props: {
   value: T;
   onChange: (v: T) => void;
