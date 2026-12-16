@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Ellipsis, RotateCcw, Trophy } from "lucide";
+import { Ellipsis, RotateCcw } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -70,7 +70,6 @@ export function Side(props: {
   ids: number[];
   /** Absent where a side can't be retried. */
   onRetry?: () => void;
-  winner: boolean;
   selected: boolean;
   tall: boolean;
   /** Plays the side's sound. */
@@ -130,23 +129,17 @@ export function Side(props: {
         )}
       </Show>
       <span class="pointer-events-none absolute top-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full bg-scrim px-2.5 py-1 text-xs font-medium text-white">
-        <Show when={props.winner}>
-          <Icon of={Trophy} class="size-3.5 shrink-0" />
-          <span class="sr-only">Winner:</span>
-        </Show>
         <span class="truncate">{props.side.label}</span>
       </span>
     </section>
   );
 }
 
-/** The selected side's actions: Like, Dislike, Pick Winner and More. */
+/** The selected side's actions: Like, Dislike and More. */
 export function SideBar(props: {
   item?: StoreMedia;
   /** The sides' items, which its viewer pages through. */
   ids: number[];
-  winner: boolean;
-  onPick: () => void;
 }) {
   const [details, setDetails] = createSignal(false);
   const navigate = useNavigate();
@@ -172,13 +165,6 @@ export function SideBar(props: {
               of={DISLIKE}
               class={m().verdict === "hide" ? "pop fill-danger text-danger" : "opacity-60"}
             />
-          </ActionButton>
-          <ActionButton
-            label={props.winner ? "Winner" : "Pick Winner"}
-            on={props.winner}
-            onClick={() => props.onPick()}
-          >
-            <Icon of={Trophy} class={{ "fill-current": props.winner }} />
           </ActionButton>
           <Menu
             label="Side"

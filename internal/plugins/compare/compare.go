@@ -44,7 +44,6 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "GET", Path: "/comparisons/{id}/recreate", Handler: s.recreate},
 			{Method: "POST", Path: "/comparisons/{id}/variants", Handler: s.variants},
 			{Method: "POST", Path: "/comparisons/{id}/variants/{position}/retry", Handler: s.retryVariant},
-			{Method: "PUT", Path: "/comparisons/{id}/winner", Handler: s.winner},
 		},
 		Tools: s.tools(),
 	}, nil

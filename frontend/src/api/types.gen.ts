@@ -2180,14 +2180,6 @@ export interface StudioRoutes {
     response: { "items": Array<CivitaiSavedPage> | null; };
     transport: "json";
   };
-  "PUT /api/plugins/compare/comparisons/{id}/winner": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "mediaId"?: number | null; };
-    response: void;
-    transport: "json";
-  };
   "PUT /api/plugins/dream/allocation": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2546,7 +2538,7 @@ export type CloudTextCredit = { "amounts"?: Array<CloudCreditAmount>; "dashboard
 
 export type CompareChange = { "action": string; "id": number; };
 
-export type CompareComparison = { "archivedAt"?: number; "createdAt": number; "id": number; "parentId"?: number; "prompt": string; "seed"?: number; "setId"?: number; "sourceId"?: number; "status": string; "title": string; "variants": Array<CompareVariant> | null; "winnerId"?: number; };
+export type CompareComparison = { "archivedAt"?: number; "createdAt": number; "id": number; "parentId"?: number; "prompt": string; "seed"?: number; "setId"?: number; "sourceId"?: number; "status": string; "title": string; "variants": Array<CompareVariant> | null; };
 
 export type CompareRunInput = { "mediaIds"?: Array<number>; "prompt": string; "sourceId"?: number; "title"?: string; "variants"?: Array<CompareVariantInput>; "vary"?: CompareVariation; };
 

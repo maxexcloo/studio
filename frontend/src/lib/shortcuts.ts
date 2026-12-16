@@ -33,8 +33,6 @@ export const SHORTCUTS = {
     remove: { keys: "Delete or Backspace", label: "Delete Selected" },
   },
   Compare: {
-    pick: { keys: SIDES, label: "Pick a Side" },
-    clear: { keys: RATING_KEYS.clear, label: "Clear Winner" },
     back: { keys: "Escape", label: "Back" },
   },
   Viewer: {

@@ -576,7 +576,6 @@ func TestGalleryFiltersComparedItems(t *testing.T) {
 		!slices.Equal(mediaIDs(got.Variants[1].Media), more[:1]) || got.Variants[0].Status != "done" {
 		t.Fatalf("comparison from media: %+v", got)
 	}
-	request(t, f, "PUT", path+"/winner", fmt.Sprintf(`{"mediaId":%d}`, more[0]), nil, 204).Body.Close()
 	template := readJSON[struct {
 		Variants []struct{ Settings map[string]json.RawMessage }
 	}](t, request(t, f, "GET", path+"/recreate", "", nil, 200))

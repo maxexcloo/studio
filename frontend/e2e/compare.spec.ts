@@ -1,9 +1,9 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
-import { expect, generate, isPhone, open, test, unique, upload } from "./fixtures";
+import { expect, generate, open, test, unique, upload } from "./fixtures";
 import { action, chooseView, pick, searchGallery, viewerReady } from "./helpers";
 
-type Comparison = { id: number; winnerId?: number };
+type Comparison = { id: number };
 
 /** Compares images as they are; each side is named by its model and letter. */
 async function compare(api: APIRequestContext, title: string, mediaIds: number[]) {
@@ -44,23 +44,6 @@ test("A comparison opens from its card, and Back returns to the list @shared", a
   await expect(heading(page, title)).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page).toHaveURL(/\/images(?:\?q=|$)/);
-});
-
-test("Number keys pick the winner, and again clears it", async ({ page, request }) => {
-  const title = unique("Harbour Pair");
-  const [first] = (await generate(request, { prompt: unique("A red buoy"), seed: 5 })).results;
-  const [second] = (await generate(request, { prompt: unique("A blue buoy"), seed: 6 })).results;
-  const id = await compare(request, title, [first!, second!]);
-  await open(page, `/compare/${id}`);
-  // Desktop shows the sides side by side; phones choose their layout from More.
-  if (!isPhone(page))
-    await expect(page.getByRole("radio", { name: "Side by Side", exact: true })).toBeChecked();
-  await expect(heading(page, title)).toBeVisible();
-  await page.keyboard.press("2");
-  await expect.poll(async () => (await read(request, id)).winnerId).toBe(second);
-  await expect(page.getByText("2 Variants · Winner Picked")).toBeVisible();
-  await page.keyboard.press("2");
-  await expect.poll(async () => (await read(request, id)).winnerId).toBeUndefined();
 });
 
 test("A comparison with a starred variant is found by the Liked filter @shared", async ({
