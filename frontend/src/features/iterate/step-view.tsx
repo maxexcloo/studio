@@ -1,9 +1,12 @@
+import { Play } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { usePreviews } from "../../queries/jobs";
+import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
+import { Icon } from "../../ui/icon";
 import { Page } from "../../ui/page";
 import type { Step } from "./steps";
 
@@ -61,7 +64,7 @@ export function StepView(props: { step: Step }) {
   );
 }
 
-/** A result: its thumbnail over its ThumbHash, fading in once loaded; the page's handlers open it or its menu. */
+/** A result: its thumbnail over its ThumbHash, fading in once loaded, and on a picture a play button that animates it; the page's handlers open it, its menu or Animate. */
 function Made(props: { item: StoreMedia; aspect: string }) {
   const [loaded, setLoaded] = createSignal(false);
   return (
@@ -84,6 +87,17 @@ function Made(props: { item: StoreMedia; aspect: string }) {
           loaded() ? (props.item.verdict === "hide" ? "opacity-40" : "") : "opacity-0",
         ]}
       />
+      <Show when={props.item.kind === "image"}>
+        <Button
+          data-animate
+          variant="tertiary"
+          size="sm"
+          label="Animate"
+          class="absolute bottom-(--tile-inset) left-(--tile-inset) rounded-full bg-scrim text-on-media"
+        >
+          <Icon of={Play} />
+        </Button>
+      </Show>
     </div>
   );
 }

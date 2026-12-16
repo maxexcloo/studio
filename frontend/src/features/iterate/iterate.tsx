@@ -14,6 +14,8 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Page } from "../../ui/page";
 import { useItemActions } from "../gallery/actions";
+import { useAnimateRun } from "../gallery/animate-menu";
+import { useItemJobs } from "../gallery/item-jobs";
 import { page, scrollers } from "../shell/pages";
 import { useOpenViewer } from "../viewer/link";
 import { StepView } from "./step-view";
@@ -47,6 +49,7 @@ export default function Iterate() {
   const { steps, list } = useSteps();
   const openViewer = useOpenViewer();
   const actions = useItemActions();
+  const animating = useAnimateRun(useItemJobs({}));
   const room = useDockRoom();
   const [menuFor, setMenuFor] = createSignal<StoreMedia>();
   const me = useMe();
@@ -128,7 +131,10 @@ export default function Iterate() {
             class="[-webkit-touch-callout:none]"
             onClick={(e) => {
               const m = at(e);
-              if (m) openViewer(m, ids());
+              if (!m) return;
+              // A picture's play button animates it as the item menu's Animate does; the rest of the tile opens it.
+              if ((e.target as HTMLElement).closest("[data-animate]")) animating.run(m, {});
+              else openViewer(m, ids());
             }}
             onKeyDown={(e) => {
               const el = e.target as HTMLElement;
