@@ -948,14 +948,6 @@ export interface StudioRoutes {
     response: { "data": Array<{ "model": JSONValue; "preset"?: LibraryEntry; "presets"?: Array<LibraryEntry>; }> | null; };
     transport: "json";
   };
-  "GET /api/plugins/library/proposals": {
-    params: Record<string, never>;
-    query: { "status"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: Array<LibraryProposal> | null;
-    transport: "json";
-  };
   "GET /api/plugins/library/styles/{kind}": {
     params: { "kind": string; };
     query: Record<string, never>;
@@ -1892,22 +1884,6 @@ export interface StudioRoutes {
     response: { "options": Array<string> | null; };
     transport: "json";
   };
-  "POST /api/plugins/library/proposals": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: LibraryEntryInput;
-    response: LibraryProposal;
-    transport: "json";
-  };
-  "POST /api/plugins/library/proposals/{id}/decision": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "decision": string; "version": number; };
-    response: LibraryProposal;
-    transport: "json";
-  };
   "POST /api/plugins/library/radiance/models/{name}/{action}": {
     params: { "action": string; "name": string; };
     query: Record<string, never>;
@@ -2454,7 +2430,6 @@ export interface StudioEventMap {
   "library.item.deleted": { "id": string; "kind": string; "version": number; };
   "library.item.saved": { "id": string; "kind": string; "version": number; };
   "library.lora.rated": Array<LibraryLoraRating> | null;
-  "library.proposal.changed": { "id": string; "status": string; "version": number; };
   "mcp.token.changed": McpToken | { "id": string; };
   "media.created": StoreMedia;
   "media.deleted": { "id": number; };
@@ -2709,8 +2684,6 @@ export type LibraryLoraRatingInput = { "name": string; "rating"?: string | null;
 export type LibraryLoraUse = { "latest": number; "name": string; "uses": number; };
 
 export type LibraryMergeEntryInput = { "id": string; "version": number; };
-
-export type LibraryProposal = { "accountId": number; "createdAt": number; "entry": LibraryEntry; "id": string; "status": string; "version": number; };
 
 export type LibrarySource = { "baseModel"?: string; "checkedAt": number; "creator"?: string; "description"?: string; "licence"?: string; "name"?: string; "previews"?: Array<string>; "triggerWords"?: Array<string>; "url": string; "version"?: string; };
 

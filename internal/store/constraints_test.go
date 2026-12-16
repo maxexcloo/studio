@@ -57,7 +57,6 @@ func TestMigrationsConstrainPluginTables(t *testing.T) {
 		`INSERT INTO chat_recreations VALUES (1,'a picture','{"model":"flux","prompt":"p"}')`,
 		"INSERT INTO library_items VALUES (0,'loras','a','A','',json('{}'),0,1),(0,'instructions','b','B','',json('{}'),0,1)",
 		"UPDATE library_item_versions SET saved_by=99",
-		`INSERT INTO library_proposals VALUES ('p',1,'{}','pending',1,0)`,
 		`INSERT INTO dream_cards(id,account_id,format,kind,status,prompt,reason,created_at,provider,source,pass_reason,decided_by)
 			VALUES (7,1,'compare','image','ready','p','r',0,'local','','mystery','you'),(8,1,'pair','video','decided','p','r',0,'cloud','comparison','taste','dream')`,
 		"INSERT INTO dream_members(card_id,media_id) VALUES (7,1)",
@@ -82,7 +81,6 @@ func TestMigrationsConstrainPluginTables(t *testing.T) {
 		"SELECT count(*) FROM chat_recreations WHERE model='flux' AND description='a picture'":                                                    1,
 		"SELECT count(*) FROM library_items WHERE id IN ('a','b')":                                                                                1,
 		"SELECT count(*) FROM library_item_versions WHERE saved_by IS NOT NULL":                                                                   0,
-		"SELECT count(*) FROM library_proposals":                                                                                                  1,
 		"SELECT count(*) FROM dream_cards WHERE id=7 AND format='single' AND provider='radiance' AND source='explore' AND pass_reason=''":         1,
 		"SELECT count(*) FROM dream_cards WHERE id=8 AND format='pair' AND provider='cloud' AND decided_by='dream'":                               1,
 		"SELECT count(*) FROM dream_members WHERE card_id=7":                                                                                      1,

@@ -50,10 +50,6 @@ func dropLegacyStyleCopies(ctx context.Context, db *store.Store) error {
 				AND NOT EXISTS (SELECT 1 FROM library_items WHERE kind='styles' AND id=?)`, id, id); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, `DELETE FROM library_proposals WHERE entry->>'kind'='styles'
-				AND entry->>'id'=?`, id); err != nil {
-				return err
-			}
 		}
 		return nil
 	})
@@ -78,7 +74,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 	return plugin.Contribution{
 		Migrations: migrations(), Init: l.seed, Prepare: l.prepare, Expand: l.expand,
 		Library: shared, Tools: l.tools(), Tasks: tasks,
-		Events: []string{"item.saved", "item.deleted", "proposal.changed", "adapter.changed", "lora.rated", "download", "file.removed", "fleet.changed"},
+		Events: []string{"item.saved", "item.deleted", "adapter.changed", "lora.rated", "download", "file.removed", "fleet.changed"},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: l.models},
 			{Method: "GET", Path: "/loras", Handler: l.loras},
@@ -111,9 +107,6 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "GET", Path: "/export/{kind}", Handler: l.export},
 			{Method: "GET", Path: "/duplicates/{kind}", Handler: l.duplicates},
 			{Method: "POST", Path: "/merge/{kind}", Handler: l.merge},
-			{Method: "GET", Path: "/proposals", Handler: l.proposals},
-			{Method: "POST", Path: "/proposals", Handler: l.proposals},
-			{Method: "POST", Path: "/proposals/{id}/decision", Handler: l.decide},
 		},
 	}, nil
 }

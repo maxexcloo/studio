@@ -40,12 +40,11 @@ func (l library) tools() map[string]plugin.Tool {
 		"library": {Title: "Library", Call: l.tool(nil, l.lookup), InputSchema: lookup(userKinds), AdminSchema: lookup(userKinds + `,"profiles"`),
 			Description: "Search Studio Library or read one record with its history: model definitions, Animate themes, change templates, guides, shared presets, LoRAs, and the Build chip's prompt phrases (data.section, data.phrase) and packs (data.phrases by section)."},
 		"edit_library": {Title: "Edit Library", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool(nil, l.edit),
-			InputSchema: plugin.Schema(readAction(`"save","delete","revert","proposals","accept","decline"`, "save or delete a record at the version you read, restore an older version, or list, accept or decline AI drafts.")+`,
+			InputSchema: plugin.Schema(readAction(`"save","delete","revert"`, "save or delete a record at the version you read, or restore an older version.")+`,
 "kind":{"enum":[`+userKinds+`,"profiles"],"description":"The collection."},
 `+recordFields+`,
 "uncensored":{"type":"boolean","description":"Only for accounts with Uncensored Models."},
-"from":{"type":"integer","description":"revert: the older version to restore."},
-"proposal":{"type":"string","description":"accept or decline: the proposal ID."}`, `"action"`),
+"from":{"type":"integer","description":"revert: the older version to restore."}`, `"action"`),
 			Description: "Change Library records for everyone. Only when the user asks, after reading the record."},
 		"presets": {Title: "Presets", Call: l.tool([]string{"list", "get"}, l.collection(presetKind)),
 			InputSchema: plugin.Schema(readAction(`"list","get"`, "list the presets or read one.")+`,`+queryField+`,`+recordID, `"action"`),
@@ -87,7 +86,6 @@ type recordArgs struct {
 	Version     int64           `json:"version"`
 	Uncensored  bool            `json:"uncensored"`
 	From        int64           `json:"from"`
-	Proposal    string          `json:"proposal"`
 	References  []int64         `json:"references"`
 	Image       int64           `json:"image"`
 }
@@ -149,11 +147,6 @@ func (l library) record(ctx context.Context, a store.Account, kind string, args 
 
 func (l library) edit(ctx context.Context, a store.Account, args recordArgs) (any, error) {
 	switch args.Action {
-	case "proposals":
-		return plugin.Invoke(ctx, l.proposals, a, http.MethodGet, "/?status=pending", nil, nil)
-	case "accept", "decline":
-		return plugin.Invoke(ctx, l.decide, a, http.MethodPost, "/", map[string]string{"id": args.Proposal},
-			map[string]any{"Decision": args.Action, "Version": args.Version})
 	case "revert":
 		return plugin.Invoke(ctx, l.revert, a, http.MethodPost, "/", map[string]string{"kind": args.Kind, "id": args.ID},
 			map[string]int64{"version": args.Version, "from": args.From})

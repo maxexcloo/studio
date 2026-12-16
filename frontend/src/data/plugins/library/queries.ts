@@ -7,7 +7,6 @@ import type {
   LibraryFileListing,
   LibraryFleetFile,
   LibraryFleetModel,
-  LibraryProposal,
   StudioResponse,
 } from "../../../api/types.gen.ts";
 import { infiniteQueryOptions, queryOptions } from "../../cache/options.ts";
@@ -20,7 +19,6 @@ export type {
   LibraryFileListing,
   LibraryFleetFile,
   LibraryFleetModel,
-  LibraryProposal,
 };
 
 /** The files listing with `download` in place of the one it updates, or added first. */
@@ -48,7 +46,6 @@ export const libraryKeys = {
   loras: (model: string) => ["plugin", "library", "loras", model],
   models: ["plugin", "library", "models"],
   personIdeas: (assetIds: number[]) => ["plugin", "library", "person-ideas", ...assetIds],
-  proposals: ["plugin", "library", "proposals"],
   styles: (kind: string) => ["plugin", "library", "styles", kind],
   versions: (kind: string, id: string) => ["plugin", "library", "versions", kind, id],
 } as const;
@@ -122,12 +119,6 @@ export const libraryQueries = {
       queryFn: ({ signal }) =>
         api.request("GET /api/plugins/library/loras", { query: { model }, signal }),
       queryKey: libraryKeys.loras(model),
-    }),
-  /** Proposed changes to shared records: an account's own, or every one for administrators. */
-  proposals: () =>
-    queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/library/proposals", { signal }),
-      queryKey: libraryKeys.proposals,
     }),
   /** Built-in and Library styles of one kind (Improve Prompt, Animate, change). */
   styles: (kind: string) =>
