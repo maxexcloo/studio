@@ -5,10 +5,8 @@ import { Select } from "../../ui/select";
 import { Slider } from "../../ui/slider";
 import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
-import type { Data } from "../composer/preset-data";
 import { ModelFields } from "./model-fields";
 import { Labelled, type RecordData } from "./parts";
-import { PresetFields } from "./preset-fields";
 
 const TYPES = [
   { value: "animate", label: "Animate" },
@@ -227,9 +225,6 @@ export function Fields(props: {
       </Match>
       <Match when={props.kind === "models"}>
         <ModelFields id={props.id} data={d()} set={props.set} />
-      </Match>
-      <Match when={props.kind === "presets"}>
-        <PresetFields data={d() as Data} set={props.set as (patch: Partial<Data>) => void} />
       </Match>
     </Switch>
   );

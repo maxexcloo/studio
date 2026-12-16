@@ -17,7 +17,6 @@ import { FieldClear } from "./field-clear";
 import { LorasChip } from "./loras";
 import { MaskChip } from "./mask";
 import { ModelChip } from "./model-chip";
-import { PresetsChip } from "./presets";
 import { RecentChip } from "./recent";
 import { ReferencesChip } from "./references";
 import { CountChip, LengthChip, SeedChip, SettingsChip } from "./settings-chip";
@@ -26,8 +25,8 @@ import { error, label, sent, useCount, useGenerate } from "./submit";
 
 /**
  * The expanded composer under the prompt: the chips in Studio's order (Model, References, Mask,
- * LoRAs, Size & Aspect, Count or Length, Settings, then Seed, Enhance, AI Tools, Compare and
- * Presets), then the output switch, Clear, Recent and Generate. Desktops keep it all on one row:
+ * LoRAs, Size & Aspect, Count or Length, Settings, then Seed, Enhance, AI Tools and
+ * Compare), then the output switch, Clear, Recent and Generate. Desktops keep it all on one row:
  * chips drop their names first, then the last five move into More.
  */
 export default function Panel(props: { flush?: boolean; onSent: () => void }) {
@@ -113,7 +112,6 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
       <Show when={composer.kind === "image" && hasPlugin(me, "compare")}>
         <CompareChip />
       </Show>
-      <PresetsChip />
     </>
   );
 

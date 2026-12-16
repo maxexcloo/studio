@@ -184,7 +184,6 @@ export function useItemJobs(options: Options) {
     again,
     animatePrompt,
     animateWith,
-    base,
     edit,
     motion,
     motionPrompt,

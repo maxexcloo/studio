@@ -23,7 +23,7 @@ const (
 "data":{"type":"object","description":"Its settings, as library returns them."},
 ` + recordVersion
 	queryField = `"query":{"type":"string","description":"Words to search for."}`
-	userKinds  = `"models","styles","guides","shared-presets","loras"`
+	userKinds  = `"models","styles","guides","loras"`
 )
 
 func readAction(actions, about string) string {
@@ -38,7 +38,7 @@ func (l library) tools() map[string]plugin.Tool {
 	}
 	return map[string]plugin.Tool{
 		"library": {Title: "Library", Call: l.tool(nil, l.lookup), InputSchema: lookup(userKinds), AdminSchema: lookup(userKinds + `,"profiles"`),
-			Description: "Search Studio Library or read one record with its history: model definitions, Improve Prompt, Animate and change templates, guides, shared presets and LoRAs."},
+			Description: "Search Studio Library or read one record with its history: model definitions, Improve Prompt, Animate and change templates, guides and LoRAs."},
 		"edit_library": {Title: "Edit Library", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool(nil, l.edit),
 			InputSchema: plugin.Schema(readAction(`"save","delete","revert"`, "save or delete a record at the version you read, or restore an older version.")+`,
 "kind":{"enum":[`+userKinds+`,"profiles"],"description":"The collection."},
@@ -46,13 +46,6 @@ func (l library) tools() map[string]plugin.Tool {
 "uncensored":{"type":"boolean","description":"Only for accounts with Uncensored Models."},
 "from":{"type":"integer","description":"revert: the older version to restore."}`, `"action"`),
 			Description: "Change Library records for everyone. Only when the user asks, after reading the record."},
-		"presets": {Title: "Presets", Call: l.tool([]string{"list", "get"}, l.collection(presetKind)),
-			InputSchema: plugin.Schema(readAction(`"list","get"`, "list the presets or read one.")+`,`+queryField+`,`+recordID, `"action"`),
-			Description: "List or read the user's generation presets, including LoRA stack presets."},
-		"save_preset": {Title: "Save Preset", Mutates: true, Call: l.tool([]string{"save"}, l.collection(presetKind)), InputSchema: plugin.Schema(recordFields, `"id","name","data"`),
-			Description: "Save a generation preset: data holds model and the request settings; a LoRA stack preset has parts [\"loras\"], a family and loras."},
-		"delete_preset": {Title: "Delete Preset", Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool([]string{"delete"}, l.collection(presetKind)),
-			InputSchema: plugin.Schema(recordID+`,`+recordVersion, `"id","version"`), Description: "Delete one of the user's presets. Only when the user asks."},
 		"loras": {Title: "LoRAs", Call: l.lorasTool, InputSchema: plugin.Schema(readAction(`"list","info"`, "list a model's LoRAs or read one.")+`,
 "model":{"type":"string","description":"list and info: the generation model."},
 "name":{"type":"string","description":"info: the LoRA."}`, `"action"`),
@@ -135,15 +128,6 @@ func (l library) edit(ctx context.Context, a store.Account, args recordArgs) (an
 			map[string]int64{"version": args.Version, "from": args.From})
 	}
 	return l.record(ctx, a, args.Kind, args)
-}
-
-func (l library) collection(kind string) func(context.Context, store.Account, recordArgs) (any, error) {
-	return func(ctx context.Context, a store.Account, args recordArgs) (any, error) {
-		if args.Action == "list" {
-			return plugin.Invoke(ctx, l.list, a, http.MethodGet, "/?q="+url.QueryEscape(args.Query), map[string]string{"kind": kind}, nil)
-		}
-		return l.record(ctx, a, kind, args)
-	}
 }
 
 func (l library) lorasTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

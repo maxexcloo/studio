@@ -29,7 +29,7 @@ export type Lora = {
 const refresh = () => void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
 
 /** The kinds Studio keeps: records of each are saved under these names. */
-export type LibraryKind = "guides" | "loras" | "models" | "presets" | "styles";
+export type LibraryKind = "guides" | "loras" | "models" | "styles";
 
 /** Every record of a kind, pages joined; records are A–Z by ID as Studio sends them. */
 export const useLibraryItems = (kind: () => LibraryKind) => {

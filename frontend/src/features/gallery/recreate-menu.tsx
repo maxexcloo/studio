@@ -1,6 +1,5 @@
 import {
   Blend,
-  Bookmark,
   Hash,
   PenLine,
   Repeat,
@@ -27,8 +26,8 @@ const COUNTS = [1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 
 /**
  * An item's Recreate menu: Count and Review Prompt; the change templates and the assistant's
- * suggestions A–Z, then Refresh and Ask for a Change…; then the runs (Recreate On, Run Again, Same
- * Seed, Save as Preset) and the composer's (Compare, Recreate in Composer, Recreate with AI).
+ * suggestions A–Z, then Refresh and Ask for a Change…; then the runs (Recreate On, Run Again and Same
+ * Seed) and the composer's (Compare, Recreate in Composer, Recreate with AI).
  */
 export function useRecreateMenu(ctx: {
   jobs: ReturnType<typeof useItemJobs>;
@@ -38,7 +37,6 @@ export function useRecreateMenu(ctx: {
   change: (m: StoreMedia, ask: ChangeAsk) => void;
   compare: (m: StoreMedia) => void;
   recreateInComposer: (m: StoreMedia) => void;
-  savePreset: (m: StoreMedia, name: string) => void;
 }) {
   const { again } = ctx.jobs;
   const me = useMe(),
@@ -125,19 +123,6 @@ export function useRecreateMenu(ctx: {
         icon: icon(Repeat),
         disabled: !m.prompt || !m.settings.seed,
         onSelect: () => again(m, { seed: m.settings.seed }),
-      },
-      {
-        label: "Save as Preset…",
-        icon: icon(Bookmark),
-        disabled: !m.prompt,
-        onSelect: () =>
-          askText({
-            title: "Save as Preset",
-            label: "Name",
-            action: "Save",
-            initial: m.title,
-            run: (name) => ctx.savePreset(m, name),
-          }),
       },
     ];
     const composer: MenuItem[] = [

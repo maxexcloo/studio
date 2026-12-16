@@ -18,7 +18,6 @@ test("Library opens on its sections and each one has its own address @shared", a
   const nav = page.getByRole("navigation", { name: "Library Sections", exact: true });
   await expect(nav).toBeVisible();
   for (const [section, address] of [
-    ["Prompts", "prompts"],
     ["Templates", "templates"],
     ["Models", "models"],
     ["LoRAs", "loras"],

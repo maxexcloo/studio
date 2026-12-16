@@ -3,7 +3,6 @@ import { Dynamic } from "@solidjs/web";
 import {
   ChevronDown,
   Cpu,
-  FileText,
   FolderKanban,
   HardDrive,
   Layers,
@@ -27,10 +26,8 @@ import { page } from "../shell/pages";
 import { Editor } from "./editor";
 import { Files } from "./files";
 import { Loras } from "./loras";
-import { UseConfirm } from "./menu";
 import { Models } from "./models";
 import { BarSlot, SectionTitle } from "./parts";
-import { Prompts } from "./prompts";
 import { Templates } from "./templates";
 
 type Section = {
@@ -68,7 +65,6 @@ const SECTIONS: Section[] = [
     feature: "loras",
   },
   { id: "models", title: "Models", icon: Cpu, view: Models, group: "Model Setup", admin: true },
-  { id: "prompts", title: "Prompts", icon: FileText, view: Prompts, group: "Prompting" },
   {
     id: "templates",
     title: "Templates",
@@ -231,7 +227,6 @@ export default function Library() {
             )}
           </For>
           <Editor />
-          <UseConfirm />
         </Loading>
       </Guard>
     </Layer>

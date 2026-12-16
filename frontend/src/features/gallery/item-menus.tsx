@@ -13,7 +13,6 @@ import { proposeChange, queueChange, useReviewFirst, type ChangeAsk } from "../v
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
 import { useEditMenu } from "./edit-menu";
 import { useItemChoices, type Options, type useItemJobs } from "./item-jobs";
-import { useSavePreset } from "./item-saves";
 import { useRecreateMenu } from "./recreate-menu";
 import { reviewPrompt } from "./review-prompt";
 import { shareActions } from "./share";
@@ -27,7 +26,7 @@ import { useUpscaleMenu } from "./upscale-menu";
  * suggestions as its Animate, Edit or Recreate menu is about to open.
  */
 export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJobs>) {
-  const { again, base, edit, writing } = jobs;
+  const { again, edit, writing } = jobs;
   const navigate = useNavigate();
   const me = useMe(),
     writer = useAssistantModel(),
@@ -40,7 +39,6 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     fill();
     navigate("/create");
   };
-  const savePreset = useSavePreset(base);
 
   // The assistant writes the change; with Review Prompt on, or for a video, its
   // proposal opens for review and runs as it stands.
@@ -121,7 +119,6 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
           updateDraft({ compare: { axis: "seed", values: ["", "", ""] } });
         }),
       recreateInComposer: (m) => compose(() => recreate(m)),
-      savePreset,
     }),
     discover: (m: StoreMedia): MenuItem[] => [
       {

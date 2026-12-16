@@ -124,7 +124,7 @@ export const libraryQueries = {
         }),
       queryKey: libraryKeys.versions(kind, id),
     }),
-  /** Radiance's models with their Library presets. */
+  /** Radiance's models with their Library records. */
   models: () =>
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/library/models"),

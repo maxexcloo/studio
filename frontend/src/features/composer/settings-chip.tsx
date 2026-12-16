@@ -10,7 +10,7 @@ import { Stepper } from "../../ui/stepper";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
 import { Chip, Choice } from "./chip";
-import { draft, updateDraft } from "./draft";
+import { composer, draft, updateDraft } from "./draft";
 import { lengths } from "./profile";
 import { Tile } from "./size-chip";
 import { useCount, useCurrent, useLength } from "./submit";
@@ -150,87 +150,97 @@ export function SettingsChip() {
       }
     >
       {() => (
-        <Show
-          when={!current()?.cloud}
-          fallback={
-            <div class="space-y-2">
-              <Show when={current()!.qualities?.length}>
-                <Select
-                  label="Quality"
-                  value={draft().quality ?? current()!.qualities![0]}
-                  options={current()!.qualities!}
-                  onChange={(quality) => updateDraft({ quality })}
-                />
-              </Show>
-              <Show when={caps().kind === "video" && caps().audio}>
-                <SwitchRow
-                  label="Sound"
-                  checked={draft().sound !== false}
-                  onChange={(sound) => updateDraft({ sound: sound ? undefined : false })}
-                />
-              </Show>
-            </div>
-          }
-        >
-          <div class="space-y-2">
-            <Show when={caps().guidance !== undefined}>
-              <Slider
-                label="Guidance"
-                value={draft().guidance ?? caps().guidance!}
-                onChange={(guidance) => updateDraft({ guidance })}
-                min={1}
-                max={10}
-                step={0.5}
-                format={(v) => (draft().guidance === undefined ? `${v} · Default` : String(v))}
-              />
-            </Show>
-            <Show when={!caps().fixedSteps}>
-              <Slider
-                label="Steps"
-                value={draft().steps ?? caps().defaultSteps ?? 20}
-                onChange={(steps) => updateDraft({ steps })}
-                min={1}
-                max={caps().maxSteps ?? 60}
-                format={(v) => (draft().steps === undefined ? `${v} · Default` : String(v))}
-              />
-            </Show>
-            <Show when={caps().samplers?.length}>
-              <div class="space-y-1">
-                <p class="text-sm">Sampler</p>
-                <Select
-                  label="Sampler"
-                  value={draft().sampler ?? caps().samplers![0]}
-                  options={caps().samplers!}
-                  onChange={(sampler) => updateDraft({ sampler })}
-                />
+        <div class="space-y-2">
+          <Show
+            when={!current()?.cloud}
+            fallback={
+              <div class="space-y-2">
+                <Show when={current()!.qualities?.length}>
+                  <Select
+                    label="Quality"
+                    value={draft().quality ?? current()!.qualities![0]}
+                    options={current()!.qualities!}
+                    onChange={(quality) => updateDraft({ quality })}
+                  />
+                </Show>
+                <Show when={caps().kind === "video" && caps().audio}>
+                  <SwitchRow
+                    label="Sound"
+                    checked={draft().sound !== false}
+                    onChange={(sound) => updateDraft({ sound: sound ? undefined : false })}
+                  />
+                </Show>
               </div>
-            </Show>
-            <div class="flex items-end gap-2">
-              <TextField
-                label="Seed"
-                value={draft().seed}
-                onChange={(seed) => updateDraft({ seed: seed.replace(/\D/g, "") })}
-                inputmode="numeric"
-                placeholder="Random"
-                class="text-base tabular-nums md:text-sm"
-              />
-              <Button
-                variant="secondary"
-                label="Random Seed"
-                onClick={() => updateDraft({ seed: randomSeed() })}
-              >
-                <Icon of={Dices} />
-              </Button>
+            }
+          >
+            <div class="space-y-2">
+              <Show when={caps().guidance !== undefined}>
+                <Slider
+                  label="Guidance"
+                  value={draft().guidance ?? caps().guidance!}
+                  onChange={(guidance) => updateDraft({ guidance })}
+                  min={1}
+                  max={10}
+                  step={0.5}
+                  format={(v) => (draft().guidance === undefined ? `${v} · Default` : String(v))}
+                />
+              </Show>
+              <Show when={!caps().fixedSteps}>
+                <Slider
+                  label="Steps"
+                  value={draft().steps ?? caps().defaultSteps ?? 20}
+                  onChange={(steps) => updateDraft({ steps })}
+                  min={1}
+                  max={caps().maxSteps ?? 60}
+                  format={(v) => (draft().steps === undefined ? `${v} · Default` : String(v))}
+                />
+              </Show>
+              <Show when={caps().samplers?.length}>
+                <div class="space-y-1">
+                  <p class="text-sm">Sampler</p>
+                  <Select
+                    label="Sampler"
+                    value={draft().sampler ?? caps().samplers![0]}
+                    options={caps().samplers!}
+                    onChange={(sampler) => updateDraft({ sampler })}
+                  />
+                </div>
+              </Show>
+              <div class="flex items-end gap-2">
+                <TextField
+                  label="Seed"
+                  value={draft().seed}
+                  onChange={(seed) => updateDraft({ seed: seed.replace(/\D/g, "") })}
+                  inputmode="numeric"
+                  placeholder="Random"
+                  class="text-base tabular-nums md:text-sm"
+                />
+                <Button
+                  variant="secondary"
+                  label="Random Seed"
+                  onClick={() => updateDraft({ seed: randomSeed() })}
+                >
+                  <Icon of={Dices} />
+                </Button>
+              </div>
+              <Show when={caps().transparent}>
+                <SwitchRow
+                  label="Transparent Background"
+                  checked={draft().transparent}
+                  onChange={(transparent) => updateDraft({ transparent })}
+                />
+              </Show>
             </div>
-            <Show when={caps().transparent}>
-              <SwitchRow
-                label="Transparent Background"
-                checked={draft().transparent}
-                onChange={(transparent) => updateDraft({ transparent })}
-              />
-            </Show>
-          </div>
-        </Show>
+          </Show>
+          <Show when={composer.kind === "image"}>
+            <SwitchRow
+              label="Draft Then Upscale"
+              hint="Fast drafts; liked ones upscale 2×."
+              checked={draft().upscale}
+              onChange={(upscale) => updateDraft({ upscale })}
+            />
+          </Show>
+        </div>
       )}
     </Chip>
   );

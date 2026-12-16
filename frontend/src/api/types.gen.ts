@@ -913,7 +913,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<{ "model": JSONValue; "preset"?: LibraryEntry; "presets"?: Array<LibraryEntry>; }> | null; };
+    response: { "data": Array<{ "model": JSONValue; "preset"?: LibraryEntry; }> | null; };
     transport: "json";
   };
   "GET /api/plugins/library/templates/{kind}": {
