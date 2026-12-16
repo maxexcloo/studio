@@ -59,8 +59,6 @@ Open WebUI: in Admin Settings › External Tools, add a server of type MCP (Stre
 
 Use [Mise](https://mise.jdx.dev/): `mise run setup`, then `mise run check` for the Go and web checks and `mise run build` for a binary with the web app. `go run ./cmd/fake-radiance` serves images, videos, chat and embeddings on <http://127.0.0.1:8090> without a model or GPU. With a Studio running, `STUDIO_ORIGIN=http://127.0.0.1:8787 npm run dev --prefix frontend` serves the web app with hot reload. `mise run browser` runs the browser specs in the Playwright container (Podman or Docker).
 
-Earlier apps are archived on the [`archive/pre-rewrite`](https://github.com/maxexcloo/studio/tree/archive/pre-rewrite) and [`archive/react`](https://github.com/maxexcloo/studio/tree/archive/react) branches.
-
 ## Credits & Licence
 
 Studio is a hard fork of [HEISS UI](https://github.com/tristmeister/HEISS-UI), based on [J-AI Studio](https://github.com/jasperdevs/J-AI-Studio). Studio is licensed under [AGPL-3.0](LICENSE). The HEISS UI and J-AI Studio code keeps its MIT copyright and licence notice in [NOTICE](NOTICE). Studio's typeface is [Mona Sans](https://github.com/github/mona-sans) by GitHub, under the SIL Open Font License, also in [NOTICE](NOTICE).
