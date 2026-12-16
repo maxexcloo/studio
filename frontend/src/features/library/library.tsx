@@ -30,6 +30,7 @@ import { Editor } from "./editor";
 import { Files } from "./files";
 import { Guides } from "./guides";
 import { Loras } from "./loras";
+import { UseConfirm } from "./menu";
 import { Models } from "./models";
 import { BarSlot, SectionTitle } from "./parts";
 import { Prompts } from "./prompts";
@@ -239,6 +240,7 @@ export default function Library() {
             )}
           </For>
           <Editor />
+          <UseConfirm />
         </Loading>
       </Guard>
     </Layer>

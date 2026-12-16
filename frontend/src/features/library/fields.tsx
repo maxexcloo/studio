@@ -32,7 +32,12 @@ const Labelled = (props: { label: string; children: import("@solidjs/web").JSX.E
     {props.children}
   </div>
 );
-const Text = (props: { label: string; value?: string; onChange: (v: string) => void }) => (
+const Text = (props: {
+  label: string;
+  hint?: string;
+  value?: string;
+  onChange: (v: string) => void;
+}) => (
   <Labelled label={props.label}>
     <TextArea
       label={props.label}
@@ -41,8 +46,12 @@ const Text = (props: { label: string; value?: string; onChange: (v: string) => v
       rows={4}
       class="text-base md:text-sm"
     />
+    <Show when={props.hint}>
+      <p class="text-xs text-muted">{props.hint}</p>
+    </Show>
   </Labelled>
 );
+const FOR_MODEL = "Written for the text model, in American English.";
 const words = (v: string) =>
   v
     .split(",")
@@ -121,6 +130,7 @@ export function Fields(props: {
         </Show>
         <Text
           label="Instruction"
+          hint={FOR_MODEL}
           value={d().instruction}
           onChange={(instruction) => props.set({ instruction })}
         />
@@ -128,6 +138,7 @@ export function Fields(props: {
       <Match when={props.kind === "guides"}>
         <Text
           label="Instruction"
+          hint={FOR_MODEL}
           value={d().instruction}
           onChange={(instruction) => props.set({ instruction })}
         />

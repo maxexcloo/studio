@@ -1,21 +1,17 @@
 import { useNavigate } from "@solidjs/router";
-import { Copy } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
-import { desktop } from "../../lib/viewport";
 import { useUsage } from "../../queries/admin";
 import { useFleet, useRemoveFleetModel } from "../../queries/fleet";
 import { useLibraryItems, useLibraryModels, useRadianceAction } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
 import { useMe } from "../../queries/settings";
-import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { Group, RecordRow } from "../../ui/group";
-import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { SortMenu } from "../../ui/sort-menu";
 import { useBrowseItems } from "../browse/entries";
@@ -54,7 +50,6 @@ export function Models() {
   const navigate = useNavigate();
   const [q, setQ] = createSignal("");
   const [card, setCard] = createSignal<Card>();
-  const [dupes, setDupes] = createSignal(false);
   const [filters, setFilters] = createSignal<Filters>({});
   const browse = useBrowseItems();
   const models = useLibraryModels();
@@ -191,14 +186,7 @@ export function Models() {
           onDescending={(descending) => setSorting({ descending })}
         />
         <ModelFilters filters={filters()} onFilter={onFilter} options={options()} />
-        <Button
-          variant="ghost"
-          label={desktop() ? undefined : "Duplicates"}
-          onClick={() => setDupes(true)}
-        >
-          <Icon of={Copy} />
-          <Show when={desktop()}>Duplicates</Show>
-        </Button>
+        <Duplicates />
         <ImportExport
           items={[
             ...browse({ civitai: "model", reddit: false }),
@@ -291,9 +279,6 @@ export function Models() {
       >
         <p>Radiance stops serving {removing()}; its file stays in Library › Files.</p>
       </Confirm>
-      <Show when={dupes()}>
-        <Duplicates onClose={() => setDupes(false)} />
-      </Show>
     </>
   );
 }
