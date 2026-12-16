@@ -19,10 +19,9 @@ export const compareKeys = {
 export const compareQueries = {
   comparison: (id: number) =>
     queryOptions({
-      queryFn: ({ signal }) =>
+      queryFn: () =>
         api.request("GET /api/plugins/compare/comparisons/{id}", {
           params: { id: String(id) },
-          signal,
         }),
       queryKey: compareKeys.comparison(id),
     }),
@@ -30,10 +29,9 @@ export const compareQueries = {
     infiniteQueryOptions({
       getNextPageParam: (page: ComparisonPage) => page.nextCursor || undefined,
       initialPageParam: undefined as string | undefined,
-      queryFn: ({ pageParam, signal }) =>
+      queryFn: ({ pageParam }) =>
         api.request("GET /api/plugins/compare/comparisons", {
           query: { ...filter, cursor: pageParam },
-          signal,
         }),
       queryKey: compareKeys.list(filter),
     }),

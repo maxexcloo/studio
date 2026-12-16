@@ -58,15 +58,15 @@ const nextCursor = <T>(page: Page<T>) => page.nextCursor;
 export const queries = {
   admin: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/admin", { signal }),
+      queryFn: () => api.request("GET /api/admin"),
       queryKey: keys.admin,
     }),
   /** Every set a filter keeps, read 100 at a time, for counts that mustn't depend on paging. */
   allSets: (filter: SetFilter) =>
     queryOptions({
-      queryFn: async ({ signal }) => {
+      queryFn: async () => {
         const read = (cursor?: string) =>
-          api.request("GET /api/sets", { query: { ...filter, cursor, limit: "100" }, signal });
+          api.request("GET /api/sets", { query: { ...filter, cursor, limit: "100" } });
         const page = await read();
         const items = page.items ?? [];
         for (let cursor = page.nextCursor; cursor;) {
@@ -80,39 +80,37 @@ export const queries = {
     }),
   collections: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/gallery/collections", { signal }),
+      queryFn: () => api.request("GET /api/gallery/collections"),
       queryKey: keys.collections,
     }),
   deployment: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/settings/deployment", { signal }),
+      queryFn: () => api.request("GET /api/settings/deployment"),
       queryKey: keys.deployment,
     }),
   /** The results that took an item as a reference without being made from it. */
   derived: (id: number) =>
     queryOptions({
-      queryFn: ({ signal }) =>
-        api.request("GET /api/media/{id}/derived", { params: { id: String(id) }, signal }),
+      queryFn: () => api.request("GET /api/media/{id}/derived", { params: { id: String(id) } }),
       queryKey: keys.derived(id),
     }),
   /** An item's original file and timing, which only the item's own read carries. */
   detail: (id: number) =>
     queryOptions({
-      queryFn: ({ signal }) =>
-        api.request("GET /api/media/{id}", { params: { id: String(id) }, signal }),
+      queryFn: () => api.request("GET /api/media/{id}", { params: { id: String(id) } }),
       queryKey: keys.detail(id),
       select: ({ fileName, fileSize, timing }) => ({ fileName, fileSize, timing }),
     }),
   /** How many items in the filter carry each facet value. */
   facets: (filter: FacetFilter) =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/gallery/filters", { query: filter, signal }),
+      queryFn: () => api.request("GET /api/gallery/filters", { query: filter }),
       queryKey: keys.facets(filter),
     }),
   /** How many items each page of the gallery holds. */
   pageCounts: (kind: "image" | "video") =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/gallery/counts", { query: { kind }, signal }),
+      queryFn: () => api.request("GET /api/gallery/counts", { query: { kind } }),
       queryKey: keys.pageCounts(kind),
     }),
   /** Failed jobs, newest first, for retrying or clearing them together. */
@@ -120,84 +118,80 @@ export const queries = {
     infiniteQueryOptions({
       getNextPageParam: nextCursor,
       initialPageParam: undefined as string | undefined,
-      queryFn: ({ pageParam, signal }) =>
-        api.request("GET /api/jobs", { query: { cursor: pageParam, status: "failed" }, signal }),
+      queryFn: ({ pageParam }) =>
+        api.request("GET /api/jobs", { query: { cursor: pageParam, status: "failed" } }),
       queryKey: keys.failedJobs,
     }),
   item: (id: number) =>
     queryOptions({
-      queryFn: ({ signal }) =>
-        api.request("GET /api/media/{id}", { params: { id: String(id) }, signal }),
+      queryFn: () => api.request("GET /api/media/{id}", { params: { id: String(id) } }),
       queryKey: keys.item(id),
     }),
   /** The models that upscale, none while Radiance serves none; it fails while Studio cannot reach it. */
   upscale: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/upscale", { signal }),
+      queryFn: () => api.request("GET /api/upscale"),
       queryKey: keys.upscale,
       retry: false,
     }),
   job: (id: number) =>
     queryOptions({
-      queryFn: ({ signal }) =>
-        api.request("GET /api/jobs/{id}", { params: { id: String(id) }, signal }),
+      queryFn: () => api.request("GET /api/jobs/{id}", { params: { id: String(id) } }),
       queryKey: keys.job(id),
     }),
   /** A group's first job; a group has no name of its own, so its first run names it. */
   jobGroup: (group: number) =>
     queryOptions({
-      queryFn: ({ signal }) =>
-        api.request("GET /api/jobs", { query: { group: String(group), limit: "1" }, signal }),
+      queryFn: () => api.request("GET /api/jobs", { query: { group: String(group), limit: "1" } }),
       queryKey: keys.jobGroup(group),
     }),
   me: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/me", { signal }),
+      queryFn: () => api.request("GET /api/me"),
       queryKey: keys.me,
     }),
   media: (filter: MediaFilter) =>
     infiniteQueryOptions({
       getNextPageParam: nextCursor,
       initialPageParam: undefined as string | undefined,
-      queryFn: ({ pageParam, signal }) =>
-        api.request("GET /api/media", { query: { ...filter, cursor: pageParam }, signal }),
+      queryFn: ({ pageParam }) =>
+        api.request("GET /api/media", { query: { ...filter, cursor: pageParam } }),
       queryKey: keys.media(filter),
     }),
   models: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/models", { signal }),
+      queryFn: () => api.request("GET /api/models"),
       queryKey: keys.models,
     }),
   notifications: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/push/preferences", { signal }),
+      queryFn: () => api.request("GET /api/plugins/push/preferences"),
       queryKey: keys.notifications,
     }),
   preferences: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/preferences", { signal }),
+      queryFn: () => api.request("GET /api/preferences"),
       queryKey: keys.preferences,
     }),
   pushDevices: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/push/subscriptions", { signal }),
+      queryFn: () => api.request("GET /api/plugins/push/subscriptions"),
       queryKey: keys.pushDevices,
     }),
   queue: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/queue", { signal }),
+      queryFn: () => api.request("GET /api/queue"),
       queryKey: keys.queue,
     }),
   /** Every unfinished or failed job, newest first, a page at a time. */
   queueJobs: () =>
     queryOptions({
-      queryFn: async ({ signal }) => {
+      queryFn: async () => {
         const jobs: StoreJob[] = [];
         let cursor: string | undefined;
         do {
           const page = await api.request("GET /api/jobs", {
             query: { cursor, limit: "100", status: queueStatuses.join(",") },
-            signal,
           });
           jobs.push(...(page.items ?? []));
           cursor = page.nextCursor;
@@ -209,13 +203,13 @@ export const queries = {
   /** How many items in the filter fall in each day or month. */
   timeline: (filter: TimelineFilter) =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/gallery/timeline", { query: filter, signal }),
+      queryFn: () => api.request("GET /api/gallery/timeline", { query: filter }),
       queryKey: keys.timeline(filter),
     }),
   /** What Radiance serves by kind, with the account's work on each. */
   services: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/services/status", { signal }),
+      queryFn: () => api.request("GET /api/services/status"),
       queryKey: keys.services,
     }),
   /** Sets of the items a filter keeps, in its set order (newest, most, name and so on). */
@@ -223,31 +217,30 @@ export const queries = {
     infiniteQueryOptions({
       getNextPageParam: nextCursor,
       initialPageParam: undefined as string | undefined,
-      queryFn: ({ pageParam, signal }) =>
-        api.request("GET /api/sets", { query: { ...filter, cursor: pageParam }, signal }),
+      queryFn: ({ pageParam }) =>
+        api.request("GET /api/sets", { query: { ...filter, cursor: pageParam } }),
       queryKey: [...keys.sets, filter],
     }),
   shares: (id: number) =>
     queryOptions({
-      queryFn: ({ signal }) =>
-        api.request("GET /api/plugins/shares/media/{id}", { params: { id: String(id) }, signal }),
+      queryFn: () =>
+        api.request("GET /api/plugins/shares/media/{id}", { params: { id: String(id) } }),
       queryKey: keys.shares(id),
     }),
   /** How the sign-in screen asks, which a signed-out browser may read. */
   signIn: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/sign-in", { signal }),
+      queryFn: () => api.request("GET /api/sign-in"),
       queryKey: keys.signIn,
     }),
   versions: (id: number) =>
     queryOptions({
-      queryFn: ({ signal }) =>
-        api.request("GET /api/media/{id}/versions", { params: { id: String(id) }, signal }),
+      queryFn: () => api.request("GET /api/media/{id}/versions", { params: { id: String(id) } }),
       queryKey: keys.versions(id),
     }),
   views: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/gallery/views", { signal }),
+      queryFn: () => api.request("GET /api/gallery/views"),
       queryKey: keys.views,
     }),
 };

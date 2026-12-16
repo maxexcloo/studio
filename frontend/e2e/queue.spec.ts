@@ -3,7 +3,8 @@ import type { Page } from "@playwright/test";
 import { expect, generate, open, test } from "./fixtures";
 
 // Pausing or clearing the queue would reach every spec on the shared account, so these read the
-// seeded failure and leave it in place.
+// seeded failure and leave it in place. Another spec's `fixture:fail` can list above it for a moment,
+// so they read the last, oldest, failure.
 
 /** Opens the header's Queue popover. */
 async function openQueue(page: Page) {
@@ -24,9 +25,10 @@ test("The queue lists a failure with Radiance's reason", async ({ page }) => {
   const queue = await openQueue(page);
   const failure = queue
     .getByRole("list", { name: "Jobs", exact: true })
-    .getByRole("button", { name: /^fixture:fail/ });
+    .getByRole("button", { name: /^fixture:fail/ })
+    .last();
   await expect(failure).toBeVisible();
-  await expect(queue.getByText(/fixture image generation failed/)).toBeVisible();
+  await expect(queue.getByText(/fixture image generation failed/).last()).toBeVisible();
   await queue.getByRole("button", { name: "Queue Actions", exact: true }).click();
   await expect(page.getByText("Clear Failed", { exact: true })).toBeVisible();
 });
@@ -40,7 +42,7 @@ test("Clearing a failed job takes it out of the queue @shared", async ({ request
 
 test("A queue row expands to its details and collapses again @shared", async ({ page }) => {
   const queue = await openQueue(page);
-  const failure = queue.getByRole("button", { name: /^fixture:fail/ });
+  const failure = queue.getByRole("button", { name: /^fixture:fail/ }).last();
   await failure.click();
   await expect(failure).toHaveAttribute("aria-expanded", "true");
   await failure.click();

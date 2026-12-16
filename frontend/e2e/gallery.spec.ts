@@ -224,10 +224,9 @@ test("Uploads shows uploads and shares without generations @shared", async ({ pa
     },
   });
   expect(share.status()).toBe(303);
-  const { items } = await (await request.get("/api/media?origin=share")).json();
-  const sharedId = items.find(
-    (each: { sourceMetadata?: { fileName?: string } }) => each.sourceMetadata?.fileName === shared,
-  ).id;
+  const sharedId = Number(
+    new URL(share.headers().location!, "http://studio").searchParams.get("shared"),
+  );
   await open(page, "/images");
   await expect(tile(page, generated!)).toBeVisible();
   await chooseView(page, "Uploads");

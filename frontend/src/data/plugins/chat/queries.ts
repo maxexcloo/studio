@@ -45,12 +45,11 @@ export const chatQueries = {
   /** The conversation with every message, read 100 at a time. */
   conversation: (id: string) =>
     queryOptions({
-      queryFn: async ({ client, signal }) => {
+      queryFn: async ({ client }) => {
         const read = (after?: number) =>
           api.request("GET /api/plugins/chat/conversations/{id}", {
             params: { id },
             query: { after: after ? String(after) : undefined },
-            signal,
           });
         const thread = await read();
         // A reply already under way shows from what it has streamed so far.
@@ -70,10 +69,9 @@ export const chatQueries = {
     infiniteQueryOptions({
       getNextPageParam: (page: ConversationPage) => page.nextAfter || undefined,
       initialPageParam: undefined as string | undefined,
-      queryFn: ({ pageParam, signal }) =>
+      queryFn: ({ pageParam }) =>
         api.request("GET /api/plugins/chat/conversations", {
           query: { after: pageParam, q: query || undefined },
-          signal,
         }),
       queryKey: query ? chatKeys.search(query) : chatKeys.conversations,
     }),
@@ -82,13 +80,13 @@ export const chatQueries = {
     queryOptions<Drafts>({ queryFn: () => ({}), queryKey: chatKeys.drafts, staleTime: Infinity }),
   models: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/chat/models", { signal }),
+      queryFn: () => api.request("GET /api/plugins/chat/models"),
       queryKey: chatKeys.models,
     }),
   /** The tools chat offers, by name, with their titles. */
   tools: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/chat/tools", { signal }),
+      queryFn: () => api.request("GET /api/plugins/chat/tools"),
       queryKey: chatKeys.tools,
       staleTime: Infinity,
     }),

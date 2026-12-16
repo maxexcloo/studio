@@ -21,10 +21,9 @@ export const composerQueries = {
   /** Recent prompts or negative prompts, pinned first; a search reads the matches. */
   prompts: (field: PromptField, search = "") =>
     queryOptions({
-      queryFn: ({ signal }) =>
+      queryFn: () =>
         api.request("GET /api/prompts", {
           query: search ? { field, q: search } : { field },
-          signal,
         }),
       queryKey: composerKeys.prompts(field, search),
     }),
@@ -32,14 +31,14 @@ export const composerQueries = {
     infiniteQueryOptions({
       getNextPageParam: (page: { nextCursor?: string }) => page.nextCursor || undefined,
       initialPageParam: undefined as string | undefined,
-      queryFn: ({ pageParam, signal }) =>
-        api.request("GET /api/reference-assets", { query: { cursor: pageParam }, signal }),
+      queryFn: ({ pageParam }) =>
+        api.request("GET /api/reference-assets", { query: { cursor: pageParam } }),
       queryKey: composerKeys.references,
     }),
   /** Studio's default models and video length, which start new work. */
   work: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/settings/work", { signal }),
+      queryFn: () => api.request("GET /api/settings/work"),
       queryKey: composerKeys.work,
     }),
 };

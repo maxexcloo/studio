@@ -31,8 +31,7 @@ export const keepRateMinimum = 10;
 export const dreamQueries = {
   cards: (kind: DreamKind) =>
     queryOptions({
-      queryFn: ({ signal }) =>
-        api.request("GET /api/plugins/dream/cards", { query: { kind }, signal }),
+      queryFn: () => api.request("GET /api/plugins/dream/cards", { query: { kind } }),
       queryKey: [...dreamKeys.cards, kind],
     }),
   /**
@@ -41,21 +40,21 @@ export const dreamQueries = {
    */
   count: () =>
     queryOptions({
-      queryFn: async ({ signal }) => {
+      queryFn: async () => {
         const asOf = performance.now();
-        return { ...(await api.request("GET /api/plugins/dream/count", { signal })), asOf };
+        return { ...(await api.request("GET /api/plugins/dream/count")), asOf };
       },
       queryKey: dreamKeys.count,
     }),
   /** How often recent verdicts kept each model's and LoRA's results. */
   keepRates: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/dream/keep-rates", { signal }),
+      queryFn: () => api.request("GET /api/plugins/dream/keep-rates"),
       queryKey: dreamKeys.keepRates,
     }),
   state: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/dream/state", { signal }),
+      queryFn: () => api.request("GET /api/plugins/dream/state"),
       queryKey: dreamKeys.state,
     }),
 };

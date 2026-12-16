@@ -13,18 +13,18 @@ export const cloudQueries = {
   /** Text providers' balances, read from each provider when asked (administrators). */
   credits: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/cloud/text-credits", { signal }),
+      queryFn: () => api.request("GET /api/plugins/cloud/text-credits"),
       queryKey: cloudKeys.credits,
     }),
   /** The local model each cloud kind runs on when the cloud refuses work or the limit is used. */
   fallbacks: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/cloud/fallbacks", { signal }),
+      queryFn: () => api.request("GET /api/plugins/cloud/fallbacks"),
       queryKey: cloudKeys.fallbacks,
     }),
   models: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/cloud/models", { signal }),
+      queryFn: () => api.request("GET /api/plugins/cloud/models"),
       queryKey: cloudKeys.models,
       // A gateway that failed once is asked again when the connection returns, not only on reload.
       refetchOnReconnect: (query) => (query.state.status === "error" ? "always" : false),
@@ -32,7 +32,7 @@ export const cloudQueries = {
   /** The account's cloud generations today against its daily limit. */
   usage: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/cloud/usage", { signal }),
+      queryFn: () => api.request("GET /api/plugins/cloud/usage"),
       queryKey: cloudKeys.usage,
     }),
 };

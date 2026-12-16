@@ -15,11 +15,14 @@ export function createHeldPlace(
   built: Accessor<Layout>,
 ) {
   let anchor: { key: number; top: number } | undefined;
-  const remember = (scrolled: number) => {
+  let recorded = 0,
+    laid: Layout | undefined;
+  const remember = (scrolled: number, layout = built()) => {
+    recorded = scrolled;
     const top = scrolled - margin(),
       at = Math.floor(top / BAND);
     let first: { key: number; top: number } | undefined;
-    for (const row of built().rows.slice(Math.max(0, at - 1), at + 2))
+    for (const row of layout.rows.slice(Math.max(0, at - 1), at + 2))
       for (const t of row.tiles) {
         const y = row.top + t.box.top;
         if (t.cell.type === "media" && y >= top && (!first || y < first.top))
@@ -28,11 +31,16 @@ export function createHeldPlace(
     anchor = first && (top > 0 || holdTop()) ? first : undefined;
   };
   createEffect(built, (next) => {
+    // A scroll whose frame hasn't run yet is read against the layout it was made in.
+    const scrolled = scroller().scrollTop;
+    if (laid && scrolled !== recorded) remember(scrolled, laid);
+    laid = next;
     const a = anchor;
     const y = a && next.tops.get(a.key);
     if (!a || y === undefined || y === a.top) return;
     anchor = { key: a.key, top: y };
     scroller().scrollTop += y - a.top;
+    recorded = scroller().scrollTop;
   });
   createEffect(scroller, (el) => onScrollFrame(el, remember));
   return (id: number) => {

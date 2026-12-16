@@ -53,13 +53,13 @@ export const civitaiQueries = {
   /** The account's saved models and media, newest first. */
   bookmarks: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/civitai/bookmarks", { signal }),
+      queryFn: () => api.request("GET /api/plugins/civitai/bookmarks"),
       queryKey: civitaiKeys.bookmarks,
     }),
   /** Civitai's base models, for the filters. */
   enums: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/civitai/enums", { signal }),
+      queryFn: () => api.request("GET /api/plugins/civitai/enums"),
       queryKey: civitaiKeys.enums,
       staleTime: Infinity,
     }),
@@ -67,10 +67,9 @@ export const civitaiQueries = {
     infiniteQueryOptions({
       getNextPageParam: nextPage,
       initialPageParam: {} as Cursor,
-      queryFn: ({ pageParam, signal }): Promise<CivitaiMediaPage> =>
+      queryFn: ({ pageParam }): Promise<CivitaiMediaPage> =>
         api.request("GET /api/plugins/civitai/media", {
           query: { ...query, ...pageParam },
-          signal,
         }),
       queryKey: civitaiKeys.media(query),
       staleTime: fresh,
@@ -78,25 +77,24 @@ export const civitaiQueries = {
   /** The generation metadata an image's file carries, else what Civitai lists for it. */
   metadata: (id: number) =>
     queryOptions({
-      queryFn: ({ signal }) =>
+      queryFn: () =>
         api.request("GET /api/plugins/civitai/media/{id}/metadata", {
           params: { id: String(id) },
-          signal,
         }),
       queryKey: civitaiKeys.metadata(id),
       staleTime: Infinity,
     }),
   mediaItem: (id: number) =>
     queryOptions({
-      queryFn: ({ signal }) =>
-        api.request("GET /api/plugins/civitai/media/{id}", { params: { id: String(id) }, signal }),
+      queryFn: () =>
+        api.request("GET /api/plugins/civitai/media/{id}", { params: { id: String(id) } }),
       queryKey: civitaiKeys.mediaItem(id),
       staleTime: fresh,
     }),
   model: (id: number) =>
     queryOptions({
-      queryFn: ({ signal }) =>
-        api.request("GET /api/plugins/civitai/models/{id}", { params: { id: String(id) }, signal }),
+      queryFn: () =>
+        api.request("GET /api/plugins/civitai/models/{id}", { params: { id: String(id) } }),
       queryKey: civitaiKeys.model(id),
       staleTime: fresh,
     }),
@@ -104,10 +102,9 @@ export const civitaiQueries = {
     infiniteQueryOptions({
       getNextPageParam: nextPage,
       initialPageParam: {} as Cursor,
-      queryFn: ({ pageParam, signal }) =>
+      queryFn: ({ pageParam }) =>
         api.request("GET /api/plugins/civitai/models", {
           query: { ...query, ...pageParam },
-          signal,
         }),
       queryKey: civitaiKeys.models(query),
       staleTime: fresh,
@@ -115,16 +112,15 @@ export const civitaiQueries = {
   /** The account's saved creators and searches. */
   pages: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/civitai/pages", { signal }),
+      queryFn: () => api.request("GET /api/plugins/civitai/pages"),
       queryKey: civitaiKeys.pages,
     }),
   /** One model version with its model's name and type, as an image's resources name them. */
   version: (id: number) =>
     queryOptions({
-      queryFn: ({ signal }) =>
+      queryFn: () =>
         api.request("GET /api/plugins/civitai/model-versions/{id}", {
           params: { id: String(id) },
-          signal,
         }),
       queryKey: civitaiKeys.version(id),
       retry: false,

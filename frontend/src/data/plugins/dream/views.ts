@@ -14,17 +14,15 @@ export const dreamViews = {
   /** The deck of one kind: pending, ready and failed cards, oldest first. */
   changes: (id: number) =>
     queryOptions({
-      queryFn: ({ signal }) =>
+      queryFn: () =>
         api.request("GET /api/plugins/dream/projects/{id}/changes", {
           params: { id: String(id) },
-          signal,
         }),
       queryKey: dreamKeys.changes(id),
     }),
   inbox: () =>
     queryOptions({
-      queryFn: ({ signal }) =>
-        api.request("GET /api/plugins/dream/inbox", { query: { status: "pending" }, signal }),
+      queryFn: () => api.request("GET /api/plugins/dream/inbox", { query: { status: "pending" } }),
       queryKey: dreamKeys.inbox,
     }),
   /** Decided results of one kind, newest first. */
@@ -32,33 +30,31 @@ export const dreamViews = {
     infiniteQueryOptions({
       getNextPageParam: pageOf,
       initialPageParam: undefined as string | undefined,
-      queryFn: ({ pageParam, signal }) =>
+      queryFn: ({ pageParam }) =>
         api.request("GET /api/plugins/dream/past", {
           query: { choice: choice || undefined, cursor: pageParam, kind },
-          signal,
         }),
       queryKey: [...dreamKeys.past, kind, choice],
     }),
   project: (id: number) =>
     queryOptions({
-      queryFn: ({ signal }) =>
-        api.request("GET /api/plugins/dream/projects/{id}", { params: { id: String(id) }, signal }),
+      queryFn: () =>
+        api.request("GET /api/plugins/dream/projects/{id}", { params: { id: String(id) } }),
       queryKey: dreamKeys.project(id),
     }),
   projects: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/dream/projects", { signal }),
+      queryFn: () => api.request("GET /api/plugins/dream/projects"),
       queryKey: dreamKeys.projects,
     }),
   results: (id: number) =>
     infiniteQueryOptions({
       getNextPageParam: pageOf,
       initialPageParam: undefined as string | undefined,
-      queryFn: ({ pageParam, signal }) =>
+      queryFn: ({ pageParam }) =>
         api.request("GET /api/plugins/dream/projects/{id}/results", {
           params: { id: String(id) },
           query: { cursor: pageParam },
-          signal,
         }),
       queryKey: dreamKeys.results(id),
     }),

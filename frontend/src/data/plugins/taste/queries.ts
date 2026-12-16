@@ -12,7 +12,7 @@ export const tasteKeys = {
 export const tasteQueries = {
   profile: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/plugins/taste/profile", { signal }),
+      queryFn: () => api.request("GET /api/plugins/taste/profile"),
       queryKey: tasteKeys.profile,
     }),
 };
