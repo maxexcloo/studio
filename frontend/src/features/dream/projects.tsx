@@ -27,7 +27,7 @@ export function Projects() {
     <div class="flex w-full flex-1 flex-col space-y-3 pb-8">
       <div class="flex items-center gap-2 py-1">
         <p class="flex-1 text-sm text-muted">Dream takes turns between your enabled projects.</p>
-        <Button size="sm" onClick={() => setEditing("new")}>
+        <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
           <Icon of={Plus} />
           New Project
         </Button>
@@ -70,7 +70,7 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
           <h3 class="truncate text-base font-medium">
             <button
               type="button"
-              class="max-w-full truncate rounded-sm text-left focus-visible:status-focused"
+              class="max-w-full truncate rounded-sm text-left focus-visible:status-focused pointer-coarse:min-h-11"
               onClick={open}
             >
               {p().name}

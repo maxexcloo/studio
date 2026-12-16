@@ -251,7 +251,10 @@ export default function Civitai() {
             </Show>
           }
         >
-          <Show when={mediaList().length} fallback={<Empty>Nothing matches these filters.</Empty>}>
+          <Show
+            when={mediaList().length}
+            fallback={<Empty>No {kind()}s match these filters.</Empty>}
+          >
             <div class="columns-2 gap-2 sm:columns-3 lg:columns-4 xl:columns-5">
               <For each={mediaList()}>
                 {(m, i) => (

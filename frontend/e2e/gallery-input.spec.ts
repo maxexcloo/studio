@@ -112,7 +112,7 @@ test("A search with nothing to show offers Clear Filters @shared", async ({ page
   const [id] = (await generate(request, { prompt: unique("A found key") })).results;
   await open(page, "/images");
   await searchGallery(page, unique("Nothing like this"));
-  await expect(page.getByText("No matches.", { exact: true })).toBeVisible();
+  await expect(page.getByText("No images match.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Clear Filters", exact: true }).click();
   await expect(tile(page, id!)).toBeVisible();
 });

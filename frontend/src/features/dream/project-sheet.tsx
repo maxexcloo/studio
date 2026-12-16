@@ -141,7 +141,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
             keyed={(m) => m.id}
             fallback={
               <Empty compact class="col-span-4">
-                No results.
+                No results yet.
               </Empty>
             }
           >
