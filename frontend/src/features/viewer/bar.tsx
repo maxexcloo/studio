@@ -1,4 +1,4 @@
-import { Clapperboard, Ellipsis, Maximize2, RefreshCw, WandSparkles } from "lucide";
+import { Clapperboard, Ellipsis, Maximize2, Pencil, RefreshCw } from "lucide";
 import { createMemo, For, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -14,7 +14,7 @@ import { setRaise } from "./layout";
 type Actions = ReturnType<typeof useItemActions>;
 const NAMED = [
   ["Animate", "animate", Clapperboard],
-  ["Edit", "edit", WandSparkles],
+  ["Edit", "edit", Pencil],
   ["Recreate", "recreate", RefreshCw],
   ["Upscale", "upscale", Maximize2],
 ] as const;

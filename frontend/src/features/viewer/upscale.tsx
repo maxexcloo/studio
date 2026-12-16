@@ -23,7 +23,7 @@ function Overlay(props: { original: StoreMedia }) {
     <Screen
       label="Compare Upscale"
       onClose={() => setOriginal()}
-      class="z-60! bg-black! text-white!"
+      class="z-(--layer-overlay)! bg-black! text-white!"
     >
       <div class="flex items-center gap-2 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
         <ActionButton label="Close" onClick={() => setOriginal()}>
