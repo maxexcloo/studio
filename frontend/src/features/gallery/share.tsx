@@ -9,7 +9,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { duration } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
-import { revokeShares, shareLink } from "../../queries/media";
+import { fetchDetail, revokeShares, shareLink } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -21,8 +21,14 @@ export function save(url: string, name: string) {
 }
 /** An item's download is its upscale when it has one. */
 const fileOf = (m: StoreMedia) => fileUrl({ id: m.upscaleId || m.id });
-export const download = (m: StoreMedia) =>
-  save(fileOf(m), m.fileName || `${m.title}.${m.kind === "video" ? "mp4" : "webp"}`);
+// A list's copy of an item lacks the name its original came with until the item's own read lands.
+export const download = async (m: StoreMedia) =>
+  save(
+    fileOf(m),
+    m.fileName ||
+      (await fetchDetail(m.id).catch(() => undefined))?.fileName ||
+      `${m.title}.${m.kind === "video" ? "mp4" : "webp"}`,
+  );
 
 /** One item downloads as itself; several, as ZIPs of up to 100 that Studio streams, upscales in place. */
 export function downloadAll(list: StoreMedia[]) {
