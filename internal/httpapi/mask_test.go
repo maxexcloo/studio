@@ -153,3 +153,23 @@ func TestModelCardLimitsShapeImageJobs(t *testing.T) {
 		t.Fatalf("opaque model sent: %s", got)
 	}
 }
+
+func TestMaskModelMasksAPicturesSubject(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	picture := madeImage(t, f, stream(t, f, ""))
+	response := request(t, f, "POST", fmt.Sprintf("/api/media/%d/mask", picture), "", nil, 200)
+	defer response.Body.Close()
+	mask, err := pngcodec.Decode(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if size := mask.Bounds().Size(); size != image.Pt(64, 48) {
+		t.Fatalf("mask size: %v", size)
+	}
+	if y, _, _, _ := mask.At(32, 24).RGBA(); y == 0 {
+		t.Fatal("the subject is not masked")
+	}
+}

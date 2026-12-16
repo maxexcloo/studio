@@ -2,14 +2,17 @@ package httpapi
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -38,6 +41,46 @@ func (a API) file(w http.ResponseWriter, r *http.Request, session auth.Session) 
 	if item, ok := a.ownMedia(w, r, session); ok {
 		a.serveMedia(w, r, item, r.URL.Query().Get("size"))
 	}
+}
+
+// mask answers a grey PNG mask of a picture's subject, from the first mask model Radiance lists.
+func (a API) mask(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	item, ok := a.ownMedia(w, r, session)
+	if !ok {
+		return
+	}
+	if item.Kind != "image" {
+		plugin.Problem(w, http.StatusBadRequest, "Only a picture can be masked")
+		return
+	}
+	models, err := a.Radiance.Catalogue(r.Context(), a.DB, session.Account)
+	if err != nil {
+		plugin.Upstream(w, err)
+		return
+	}
+	i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.Capabilities.Mask })
+	if i < 0 {
+		plugin.Problem(w, http.StatusNotFound, "Radiance has no mask model")
+		return
+	}
+	file, err := a.Media.Open(item, false)
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	defer file.Close()
+	picture, err := io.ReadAll(file)
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	png, err := a.Radiance.Mask(r.Context(), models[i].ID, picture, item.MIME)
+	if err != nil {
+		plugin.Upstream(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	_, _ = w.Write(png)
 }
 
 func (a API) thumb(w http.ResponseWriter, r *http.Request, session auth.Session) {

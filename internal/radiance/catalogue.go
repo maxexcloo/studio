@@ -119,6 +119,8 @@ type Model struct {
 		UpscaleMaxFrames    int   `json:"upscale_max_frames"`
 		UpscaleMaxClipSide  int   `json:"upscale_max_clip_side"`
 		UpscaleClipMultiple int   `json:"upscale_clip_size_multiple"`
+		// Mask is a model that masks a picture's subject on /v1/images/mask.
+		Mask bool `json:"image_mask"`
 		// LoRAs says whether a generation model applies LoRAs; nil while the card doesn't say.
 		// MaxLoRARank is the rank its LoRA combination is sized for, past which Radiance truncates.
 		LoRAs       *bool `json:"loras"`

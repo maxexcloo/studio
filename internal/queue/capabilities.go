@@ -14,8 +14,8 @@ import (
 
 // Capabilities is what a job request can set for a Radiance model, read from its model card.
 type Capabilities struct {
-	// Kind is image, video, audio, chat, embedding (rerankers included), upscale, other or unknown, for a
-	// model whose card lists no capabilities until Radiance first opens it.
+	// Kind is image, video, audio, chat, embedding (rerankers included), upscale, mask, other or
+	// unknown, for a model whose card lists no capabilities until Radiance first opens it.
 	Kind string `json:"kind"`
 	// References is how many pictures a request takes: an edit model's card limit, else
 	// MaxReferences; a video model's one start picture.
@@ -166,6 +166,8 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 		return Capabilities{Kind: "embedding"}
 	case m.Capabilities.ImageUpscale:
 		return Capabilities{Kind: "upscale"}
+	case m.Capabilities.Mask:
+		return Capabilities{Kind: "mask"}
 	case m.Stated():
 		return Capabilities{Kind: "other"}
 	}

@@ -78,7 +78,7 @@ function StudioDefaults() {
   );
 }
 
-/** Model Policy: which local models may run uncensored prompts. */
+/** Model Policy: which local models may run uncensored prompts; mask models take none. */
 export function ModelPolicy() {
   const admin = useAdmin();
   const models = useModels();
@@ -88,7 +88,12 @@ export function ModelPolicy() {
       title="Uncensored Models"
       hint="People who turn on Uncensored in Account see only these models' uncensored use."
     >
-      <For each={byName(models.data, (m) => modelName(models.data, m.id))}>
+      <For
+        each={byName(
+          models.data?.filter((m) => m.capabilities.kind !== "mask"),
+          (m) => modelName(models.data, m.id),
+        )}
+      >
         {(m) => (
           <SwitchRow
             label={modelName(models.data, m.id)}

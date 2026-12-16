@@ -88,6 +88,7 @@ func serve(chatLoad *loader, fleet *Fleet) http.Handler {
 		}
 		images(w, r, "image_edit")
 	})
+	mux.HandleFunc("POST /v1/images/mask", mask)
 	mux.HandleFunc("POST /v1/videos", videos.start)
 	mux.HandleFunc("GET /v1/videos", videos.list)
 	mux.HandleFunc("GET /v1/videos/{id}", videos.status)
@@ -155,7 +156,7 @@ var models = []card{
 }
 
 func modelCatalogue(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
-	cards := slices.Concat(models, restorationCards, audioCards)
+	cards := slices.Concat(models, restorationCards, audioCards, []card{maskCard})
 	for i := range cards {
 		if cards[i].ID == ChatModel && chatLoad != nil {
 			cards[i].State = chatLoad.current()
