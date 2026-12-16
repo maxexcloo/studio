@@ -6,6 +6,7 @@ import { toast } from "solid-sonner";
 import type { StoreJobInputInput } from "../../api/types.gen";
 import { checkJob, recordPrompt, uploading, useCompareRun } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
+import { useLoraNames } from "../../queries/library";
 import { useCloudModels, useCloudUsage, useModels } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/settings";
 import { compareProblem, loraMixes, variantCount } from "./compare";
@@ -142,8 +143,11 @@ function blockers(
   p: Profile | undefined,
   all: Profile[],
   usage?: { used: number; limit: number } | null,
+  loras?: string[],
 ) {
   if (!p) return ["Loading models…"];
+  const unusable =
+    p.caps.loras && loras ? d.loras.filter((l) => l.enabled && !loras.includes(l.name)).length : 0;
   const unused = d.references.length - slots(p.caps, d.videoMode).length;
   const clips = d.clips.length + d.sounds.length;
   const unusedClips = clips - clipReferences(d, p.caps).length;
@@ -155,6 +159,7 @@ function blockers(
         : `${p.name} doesn't take references.`),
     unusedClips > 0 &&
       `Remove ${unusedClips} clip or sound${unusedClips > 1 ? "s" : ""} ${p.name} can't use here.`,
+    unusable > 0 && `Turn off ${unusable} LoRA${unusable > 1 ? "s" : ""} ${p.name} can't use.`,
     stateOf(p.state).blocked && `${p.name} ${stateOf(p.state).blocked}`,
     p.cloud && usage && usage.used >= usage.limit && "Today's cloud limit is used up.",
     uploading() && "Wait for the reference upload to finish.",
@@ -190,7 +195,11 @@ export function useGenerate() {
   const { current, list, missing } = useCurrent();
   const count = useCount();
   const length = useLength(current);
-  const reasons = () => blockers(draft(), current(), list(), usage.data);
+  // Only fetched while an enabled LoRA could be one the model can't use.
+  const fits = useLoraNames(() =>
+    current()?.caps.loras && draft().loras.some((l) => l.enabled) ? current()?.id : undefined,
+  );
+  const reasons = () => blockers(draft(), current(), list(), usage.data, fits.data);
   const job = () => ({
     kind: composer.kind,
     provider: current()!.cloud ? ("cloud" as const) : ("radiance" as const),

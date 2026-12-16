@@ -3,6 +3,7 @@ import { createSignal, For, Loading, Show } from "solid-js";
 
 import { fileUrl, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { undoable } from "../../lib/undo";
 import { useUpload } from "../../queries/composer";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
@@ -56,6 +57,20 @@ export function ReferencesChip() {
       }
       text={refs().length ? `References · ${refs().length}` : "References"}
       class="w-112"
+      footer={
+        <Button
+          variant="ghost"
+          class="ml-auto"
+          disabled={!refs().length}
+          onClick={() => {
+            const { references, clips, sounds } = draft();
+            updateDraft({ references: [], clips: [], sounds: [] });
+            undoable("References cleared", () => updateDraft({ references, clips, sounds }));
+          }}
+        >
+          Clear
+        </Button>
+      }
     >
       {(close) => (
         <Picker roles={roles()} media={clipSlots(caps(), draft().videoMode)} close={close} />

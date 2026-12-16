@@ -133,13 +133,16 @@ export function dimensions(aspect: string, pixels: number, multiple = 16) {
   return { w, h, label: `${w} × ${h}` };
 }
 
-/** Snaps a typed size onto the model's multiple; null when it is over the model's maximum. */
+/** Snaps a typed size onto the model's multiple, scaled down to its maximum keeping the shape. */
 export function customSize(w: number, h: number, caps: QueueCapabilities) {
   const m = caps.sizeMultiple ?? 16,
     sw = Math.round(w / m) * m,
     sh = Math.round(h / m) * m;
-  if (!sw || !sh || (caps.maxPixels && sw * sh > caps.maxPixels)) return null;
-  return `${sw}x${sh}`;
+  if (!sw || !sh) return null;
+  if (!caps.maxPixels || sw * sh <= caps.maxPixels) return `${sw}x${sh}`;
+  const scale = Math.sqrt(caps.maxPixels / (w * h)),
+    side = (v: number) => Math.max(m, Math.floor((v * scale) / m) * m);
+  return `${side(w)}x${side(h)}`;
 }
 
 /** The video lengths a model's card allows, in whole seconds, and its default. */

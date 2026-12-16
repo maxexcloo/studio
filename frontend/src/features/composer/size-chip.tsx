@@ -62,6 +62,12 @@ export function SizeChip() {
     const custom = customSize(Number(next.w ?? (w() || cw)), Number(next.h ?? (h() || ch)), caps());
     if (custom) updateDraft({ size: custom });
   };
+  // A typed size over the model's maximum was scaled down to fit.
+  const scaled = () => {
+    if (!w() && !h()) return false;
+    const [cw, ch] = draft().size.split("x").map(Number);
+    return !!caps().maxPixels && Number(w() || cw) * Number(h() || ch) > caps().maxPixels!;
+  };
   const pick = (next: { aspect?: string; size: string; resolution?: string }) => {
     setW("");
     setH("");
@@ -194,7 +200,7 @@ export function SizeChip() {
             <p class="text-xs text-muted">
               Multiples of {caps().sizeMultiple ?? 16}
               <Show when={caps().maxPixels}>, up to {(caps().maxPixels! / 1e6).toFixed(1)} MP</Show>
-              .
+              .<Show when={scaled()}> Scaled to {chosen()}.</Show>
             </p>
           </Show>
         </div>
