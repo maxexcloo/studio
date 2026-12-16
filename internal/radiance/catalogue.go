@@ -39,9 +39,6 @@ type Model struct {
 		Brand      string `json:"brand"`
 		Civitai    string `json:"civitai"`
 		FamilyName string `json:"family_name"`
-		// Backlog is, on a pool's card, the member its owner set up for a run of requests, such as
-		// one engine across both cards.
-		Backlog string `json:"backlog"`
 	} `json:"metadata"`
 	Capabilities struct {
 		Image     bool `json:"image_generation"`
