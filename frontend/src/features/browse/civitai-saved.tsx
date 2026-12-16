@@ -8,7 +8,7 @@ import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextField } from "../../ui/text-field";
 
-export type SavedPage = { id: string; name: string; path: string };
+type SavedPage = { id: string; name: string; path: string };
 
 /** Saves the listing on screen under a name, to open again from Saved. */
 export function SaveSearch(props: { path: () => string }) {

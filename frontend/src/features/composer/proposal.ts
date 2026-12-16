@@ -15,7 +15,7 @@ export { busy, proposal, setBusy };
 
 let controller: AbortController | undefined;
 /** A signal for the assistant request now running, which Stop Assistance ends. */
-export const assistSignal = () => (controller = new AbortController()).signal;
+const assistSignal = () => (controller = new AbortController()).signal;
 export const stopAssistance = () => controller?.abort();
 /** Runs a request that Stop Assistance may end; a stopped one answers nothing. */
 export async function stoppable<T>(request: (signal: AbortSignal) => Promise<T>) {

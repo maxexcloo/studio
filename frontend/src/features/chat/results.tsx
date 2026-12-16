@@ -4,7 +4,7 @@ import { useQueries } from "@tanstack/solid-query";
 import { Film, Images } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { thumbUrl, warmedPlaceholderOf } from "../../api/media";
+import { mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { queries } from "../../data/core";
 import { duration } from "../../lib/format";
@@ -174,7 +174,7 @@ function Made(props: { id: number; ratio: number; small?: boolean; marked: boole
             data-id={m().id}
             role="button"
             tabindex="0"
-            aria-label={m().title || (m().kind === "video" ? "Video" : "Image")}
+            aria-label={mediaLabel(m())}
             class={[
               "absolute inset-0 cursor-pointer overflow-hidden rounded-tile outline-none focus-visible:ring-2 focus-visible:ring-focus",
               { "ring-2 ring-foreground/40": props.marked },
