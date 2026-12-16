@@ -259,7 +259,8 @@ export default function Viewer() {
     ...zoom,
     {
       ...k.close,
-      run: () => (!ui() ? setUi(true) : sheet() ? setSheet(false) : pswp?.close()),
+      run: () =>
+        !ui() ? setUi(true) : sheet() ? setSheet(false) : wide() ? togglePanel() : pswp?.close(),
     },
   ]);
 
