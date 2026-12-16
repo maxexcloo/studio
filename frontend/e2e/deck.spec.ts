@@ -262,7 +262,6 @@ test("Dream's Discards keep a discarded result @shared", async ({ page, request 
             prompt,
           },
         ],
-        week: { decided: 1, kept: 0, made: 1, reasons: null },
       },
     }),
   );

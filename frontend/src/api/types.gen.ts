@@ -817,7 +817,7 @@ export interface StudioRoutes {
     query: { "choice"?: string; "cursor"?: string; "kind"?: string; };
     headers: Record<string, never>;
     request: void;
-    response: { "nextCursor": string; "results": Array<DreamPastResult> | null; "week": DreamPastWeek; };
+    response: { "nextCursor": string; "results": Array<DreamPastResult> | null; };
     transport: "json";
   };
   "GET /api/plugins/dream/projects": {
@@ -2625,8 +2625,6 @@ export type DreamMemberState = { "aiNote"?: string; "aiScore"?: number; "choice"
 
 export type DreamPastResult = { "choice": string; "decidedAt": number; "hidden": boolean; "key": string; "kind": string; "mediaId": number; "prompt": string; };
 
-export type DreamPastWeek = { "decided": number; "kept": number; "made": number; "reasons": Array<DreamReasonCount> | null; };
-
 export type DreamPersonal = { "exploration": string; "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "noDailyLimit": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
 export type DreamPersonalInput = { "exploration": string; "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "noDailyLimit": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
@@ -2644,8 +2642,6 @@ export type DreamProjectStats = { "discarded": number; "kept": number; "liked": 
 export type DreamProposal = { "appliedId"?: number; "createdAt": number; "draft": DreamProjectInput; "evidence": Array<number> | null; "id": number; "kind": string; "projectId"?: number; "reason"?: string; "status": string; "title": string; "why"?: string; };
 
 export type DreamQuota = { "admitted": number; "ceiling": number; "hard": boolean; "limit": number; "unlimited": boolean; "used": number; };
-
-export type DreamReasonCount = { "count": number; "reason": string; };
 
 export type DreamSizes = { "image"?: Array<string>; "video"?: Array<string>; };
 

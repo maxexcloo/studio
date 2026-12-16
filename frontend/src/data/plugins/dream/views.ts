@@ -27,7 +27,7 @@ export const dreamViews = {
         api.request("GET /api/plugins/dream/inbox", { query: { status: "pending" }, signal }),
       queryKey: dreamKeys.inbox,
     }),
-  /** Decided results of one kind, newest first, with the week's counts. */
+  /** Decided results of one kind, newest first. */
   past: (kind: DreamKind, choice: DreamPastChoice) =>
     infiniteQueryOptions({
       getNextPageParam: pageOf,

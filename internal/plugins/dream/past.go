@@ -3,7 +3,6 @@ package dream
 import (
 	"database/sql"
 	"net/http"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -21,22 +20,8 @@ type pastResult struct {
 	Hidden bool `json:"hidden"`
 }
 
-// pastWeek counts the last seven days of one kind's cards, and why its dislikes and discards
-// happened, most common first.
-type pastWeek struct {
-	Made    int           `json:"made"`
-	Decided int           `json:"decided"`
-	Kept    int           `json:"kept"`
-	Reasons []reasonCount `json:"reasons"`
-}
-
-type reasonCount struct {
-	Reason string `json:"reason"`
-	Count  int    `json:"count"`
-}
-
 // past is Dream › Past: decided results of one kind, newest first, all, kept (kept or liked) or
-// discarded, with the week's counts.
+// discarded.
 func (s *service) past(w http.ResponseWriter, r *http.Request, a store.Account) {
 	query := r.URL.Query()
 	kind, choice := query.Get("kind"), query.Get("choice")
@@ -50,32 +35,8 @@ func (s *service) past(w http.ResponseWriter, r *http.Request, a store.Account) 
 	}
 	const limit = 50
 	results := []pastResult{}
-	week := pastWeek{Reasons: []reasonCount{}}
 	ctx := r.Context()
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		from := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -6).UnixMilli()
-		if err := tx.QueryRowContext(ctx, `SELECT count(*),coalesce(sum(c.status='decided'),0),
-			coalesce(sum(c.status='decided' AND EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.choice IN ('keep','like'))),0)
-			FROM dream_cards c WHERE c.account_id=? AND c.kind=? AND c.created_at>=? AND c.status!='withdrawn'`,
-			a.ID, kind, from).Scan(&week.Made, &week.Decided, &week.Kept); err != nil {
-			return err
-		}
-		why, err := tx.QueryContext(ctx, `SELECT pass_reason,count(*) FROM dream_cards WHERE account_id=? AND kind=? AND decided_at>=? AND pass_reason!=''
-			GROUP BY pass_reason ORDER BY 2 DESC,1`, a.ID, kind, from)
-		if err != nil {
-			return err
-		}
-		defer why.Close()
-		for why.Next() {
-			var row reasonCount
-			if err := why.Scan(&row.Reason, &row.Count); err != nil {
-				return err
-			}
-			week.Reasons = append(week.Reasons, row)
-		}
-		if err := why.Err(); err != nil {
-			return err
-		}
 		rows, err := tx.QueryContext(ctx, `WITH past(key,media,choice,decided,prompt) AS (
 			SELECT 'next:'||printf('%020d:%020d',c.id,m.media_id),m.media_id,m.choice,c.decided_at,c.prompt
 			FROM dream_cards c JOIN dream_members m ON m.card_id=c.id
@@ -101,6 +62,6 @@ func (s *service) past(w http.ResponseWriter, r *http.Request, a store.Account) 
 			results = results[:limit]
 			next = results[limit-1].Key
 		}
-		plugin.JSON(w, http.StatusOK, map[string]any{"results": results, "nextCursor": next, "week": week})
+		plugin.JSON(w, http.StatusOK, map[string]any{"results": results, "nextCursor": next})
 	}
 }
