@@ -15,7 +15,8 @@ func TestAccountStreamResumesFromOpeningHeartbeatAndReset(t *testing.T) {
 		t.Fatal("fresh stream did not send a cursor")
 	}
 	request(t, f, "PATCH", "/api/preferences", `{"promptHistory":false}`, nil, 200).Body.Close()
-	reconnected := request(t, f, "GET", "/api/events", "", map[string]string{"Last-Event-ID": first.id}, 200)
+	// A new EventSource resumes from its URL.
+	reconnected := request(t, f, "GET", "/api/events?since="+first.id, "", nil, 200)
 	reader := bufio.NewReader(reconnected.Body)
 	missed := until(t, reader, func(event) bool { return true })
 	caughtUp := eventOf(t, reader, "heartbeat")
@@ -24,7 +25,8 @@ func TestAccountStreamResumesFromOpeningHeartbeatAndReset(t *testing.T) {
 		t.Fatalf("opening heartbeat skipped or failed to cover a missed event: %+v %+v", missed, caughtUp)
 	}
 
-	stale := request(t, f, "GET", "/api/events", "", map[string]string{"Last-Event-ID": "before-restart"}, 200)
+	// EventSource's own reconnect sends the header, which wins over the URL it was opened with.
+	stale := request(t, f, "GET", "/api/events?since="+first.id, "", map[string]string{"Last-Event-ID": "before-restart"}, 200)
 	reset := eventOf(t, bufio.NewReader(stale.Body), "reset")
 	stale.Body.Close()
 	if reset.id != missed.id {
