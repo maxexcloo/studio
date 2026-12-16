@@ -153,7 +153,7 @@ export function SideBar(props: {
   return (
     <Show when={props.item}>
       {(m) => (
-        <ActionBar dock>
+        <ActionBar dock page>
           <ActionButton
             label={m().verdict === "star" ? "Undo Like" : "Like"}
             on={m().verdict === "star"}

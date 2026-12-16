@@ -9,7 +9,7 @@ import { copy } from "../../lib/clipboard";
 import { desktop } from "../../lib/viewport";
 import { fetchDetail, revokeShares, shareLink } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { Button } from "../../ui/button";
+import { ActionButton } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
@@ -118,16 +118,13 @@ export function ShareSelected(props: { picked: StoreMedia[]; done: () => void })
   );
   return (
     <Show when={canShareFiles()}>
-      <Button
-        variant="ghost"
-        size="sm"
-        class="shrink-0"
+      <ActionButton
+        label="Share"
         disabled={!fits()}
         onClick={() => void shareFiles(props.picked).then((shared) => shared && props.done())}
       >
         <Icon of={Share} />
-        Share
-      </Button>
+      </ActionButton>
     </Show>
   );
 }

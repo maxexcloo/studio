@@ -27,7 +27,7 @@ export function SelectionBar(props: {
         "flex animate-rise flex-wrap items-center gap-1 nest-bar border-border",
         props.inline
           ? "shrink-0 bg-overlay shadow-none"
-          : "fixed inset-x-(--dock-inset) bottom-(--dock-bottom) z-(--layer-dock) bg-(--dock-surface) pb-[calc(var(--nest-inset)+var(--dock-pad-bottom))] md:right-auto md:left-1/2 md:w-max md:max-w-[calc(100vw-2*var(--dock-inset))] md:-translate-x-1/2",
+          : "pointer-events-auto fixed inset-x-(--dock-inset) bottom-(--dock-bottom) bg-(--dock-surface) pb-[calc(var(--nest-inset)+var(--dock-pad-bottom))] md:right-auto md:left-1/2 md:w-max md:max-w-[calc(100vw-2*var(--dock-inset))] md:-translate-x-1/2",
       ]}
     >
       <Show when={props.onExit}>
@@ -57,7 +57,10 @@ export function SelectionBar(props: {
   );
   return (
     <Show when={!props.inline} fallback={bar}>
-      <Portal>{bar}</Portal>
+      <Portal>
+        {/* A container, so bar actions name themselves on a wide screen; as wide as the screen, so the bar sits where it would. */}
+        <div class="pointer-events-none fixed inset-0 z-(--layer-dock) @container">{bar}</div>
+      </Portal>
     </Show>
   );
 }
