@@ -114,7 +114,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		prompts = append([]string{args.Prompt}, prompts...)
 	}
 	if len(prompts) == 0 || len(prompts) > maxToolJobs {
-		return nil, invalid(fmt.Sprintf("give one to %d prompts", maxToolJobs))
+		return nil, invalid(fmt.Sprintf("give one to %d prompts per call; queue the rest in further calls", maxToolJobs))
 	}
 	if args.Kind == "" {
 		args.Kind = "image"
@@ -207,7 +207,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		}
 	}
 	if len(jobs) > maxToolJobs || results > maxToolResults {
-		return nil, invalid(fmt.Sprintf("that is %d jobs and %d results; one call makes at most %d jobs and %d results", len(jobs), results, maxToolJobs, maxToolResults))
+		return nil, invalid(fmt.Sprintf("that is %d jobs and %d results; one call makes at most %d jobs and %d results, so queue the rest in further calls", len(jobs), results, maxToolJobs, maxToolResults))
 	}
 	key := fmt.Sprintf("%p/%d/%s", s.Store, a.ID, raw)
 	if earlier, ok := recentGenerates.get(key); ok {
