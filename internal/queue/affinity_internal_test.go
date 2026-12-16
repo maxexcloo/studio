@@ -116,38 +116,32 @@ func TestResidentModelsGoFirstUntilALoadHasWaitedItsTurn(t *testing.T) {
 	cold := f.admit("cold", "")
 	warm := f.admit("warm", "")
 	f.idle()
+	if job, _ := f.q.db.Job(t.Context(), f.account.ID, cold.ID); job.Waiting != "Waiting for warm to finish" {
+		t.Errorf("a deferred load shows %q", job.Waiting)
+	}
 	f.provider.finish <- struct{}{}
 	if got := f.next(); got != warm.ID {
 		t.Fatalf("job %d started, want the resident model's %d before the load", got, warm.ID)
 	}
 	f.idle()
 
-	// Once the load has waited its turn it goes ahead of the resident model's later work.
+	// Once the load has waited its turn the resident model starts nothing new: the load goes when
+	// the model's run ends, and the model's later work waits until the load has run.
 	setAffinityLimit(t, f.q, 10*time.Millisecond)
 	time.Sleep(20 * time.Millisecond)
 	later := f.admit("warm", "")
+	f.idle()
 	f.provider.finish <- struct{}{}
 	if got := f.next(); got != cold.ID {
 		t.Fatalf("job %d started, want the load %d that waited its turn", got, cold.ID)
 	}
-	if got := f.next(); got != later.ID {
-		t.Fatalf("job %d started, want the resident model's %d beside the load", got, later.ID)
-	}
-}
-
-func TestALoadGoesOnceItHasWaitedWithoutAnotherRelease(t *testing.T) {
-	f := newAffinityFixture(t)
-	setAffinityLimit(t, f.q, 100*time.Millisecond)
-	if first := f.admit("warm", ""); f.next() != first.ID {
-		t.Fatal("the first job should start at once")
-	}
-	cold := f.admit("cold", "")
 	f.idle()
-	if job, _ := f.q.db.Job(t.Context(), f.account.ID, cold.ID); job.Waiting != "Waiting for warm to finish" {
-		t.Errorf("a deferred load shows %q", job.Waiting)
+	if job, _ := f.q.db.Job(t.Context(), f.account.ID, later.ID); job.Waiting != "Waiting for cold to load" {
+		t.Errorf("work behind an overdue load shows %q", job.Waiting)
 	}
-	if got := f.next(); got != cold.ID {
-		t.Fatalf("job %d started, want the load %d once it waited its turn", got, cold.ID)
+	f.provider.finish <- struct{}{}
+	if got := f.next(); got != later.ID {
+		t.Fatalf("job %d started, want the resident model's %d after the load", got, later.ID)
 	}
 	if job, _ := f.q.db.Job(t.Context(), f.account.ID, cold.ID); job.Waiting != "" {
 		t.Errorf("a released load still shows %q", job.Waiting)

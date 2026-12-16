@@ -12,7 +12,8 @@ import (
 )
 
 // affinityLimit is how long a job that needs its model loaded waits while Radiance runs another
-// of Studio's models before it goes anyway, so no model's work starves.
+// of Studio's models before it is overdue: other models then start nothing new until it has gone,
+// so no model's work starves and Radiance never juggles two of Studio's models at once.
 var affinityLimit = 5 * time.Minute
 
 // fleetFresh is how often the queue reads Radiance's fleet to steer by; past fleetStale it steers
@@ -38,6 +39,7 @@ type deferral struct {
 	since   time.Time
 	own     bool
 	account int64
+	model   string
 }
 
 // modelRows are the fleet rows a request for model reaches: the model's by ID or alias, else
@@ -96,8 +98,7 @@ func (q *Queue) warm(model string) (known, warm bool) {
 }
 
 // byAffinity orders each account's waiting jobs, own and Dream's apart, so those whose model is
-// resident go before those that need a load, except a job that has waited affinityLimit for its
-// load. Each keeps the turns ReleasableAll gives the accounts.
+// resident go before those that need a load, except a load that is overdue. Each keeps the turns ReleasableAll gives the accounts.
 func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -135,26 +136,42 @@ func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 
 // waitsForLoad says why a job waits, empty when it goes: it needs its model loaded while Radiance
 // runs another of Studio's models, someone's own for their own work, which the load would slow or
-// evict. Past affinityLimit it goes anyway; a release then comes by itself. q.mu is held.
+// evict; or the longest overdue load is another model's, which goes once Radiance's work on other
+// models ends. Dream's work gives way to any overdue load, someone's own only to own. q.mu is held.
 func (q *Queue) waitsForLoad(job store.Job) string {
+	var due *deferral
+	for id, d := range q.deferred {
+		// An overdue load holds the other models until Radiance has run it.
+		if r := q.active[id]; r != nil && !r.paced {
+			continue
+		}
+		if (d.own || !ownWork(job)) && time.Since(d.since) >= affinityLimit && (due == nil || d.since.Before(due.since)) {
+			due = &d
+		}
+	}
+	if due != nil && due.model != job.Model {
+		return "Waiting for " + q.modelName(due.model) + " to load"
+	}
 	known, warm := q.warm(job.Model)
 	other := q.otherModel(job, ownWork(job))
 	if !known || warm || other == "" {
-		delete(q.deferred, job.ID)
+		if d, ok := q.deferred[job.ID]; !ok || time.Since(d.since) < affinityLimit {
+			delete(q.deferred, job.ID)
+		}
 		return ""
 	}
-	why := "Waiting for " + cmp.Or(q.view.cards[other].Metadata.Name, other) + " to finish"
-	d, ok := q.deferred[job.ID]
-	if !ok {
-		q.deferred[job.ID] = deferral{time.Now(), ownWork(job), job.AccountID}
-		time.AfterFunc(affinityLimit, q.releaseNext)
-		return why
+	if _, ok := q.deferred[job.ID]; !ok {
+		q.deferred[job.ID] = deferral{time.Now(), ownWork(job), job.AccountID, job.Model}
 	}
-	if time.Since(d.since) < affinityLimit {
-		return why
+	return "Waiting for " + q.modelName(other) + " to finish"
+}
+
+// modelName is a model as its card names it; q.mu is held.
+func (q *Queue) modelName(model string) string {
+	if q.view == nil {
+		return model
 	}
-	delete(q.deferred, job.ID)
-	return ""
+	return cmp.Or(q.view.cards[model].Metadata.Name, model)
 }
 
 // showWait shows on a waiting job why it waits unless it already does. q.mu is held, which
@@ -169,12 +186,15 @@ func (q *Queue) showWait(job store.Job, why string) {
 	}
 }
 
-// pruneDeferred forgets deferrals of jobs that no longer wait to be released: of every account
-// when account is 0, else of that account's.
+// pruneDeferred forgets deferrals of jobs that no longer wait to be released, except an overdue
+// load Radiance is running: of every account when account is 0, else of that account's.
 func (q *Queue) pruneDeferred(jobs []store.Job, account int64) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for id, d := range q.deferred {
+		if r := q.active[id]; r != nil && r.paced {
+			continue
+		}
 		if (account == 0 || d.account == account) && !slices.ContainsFunc(jobs, func(job store.Job) bool { return job.ID == id }) {
 			delete(q.deferred, id)
 		}
