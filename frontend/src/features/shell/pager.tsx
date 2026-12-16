@@ -80,18 +80,21 @@ export function Pager() {
       requestAnimationFrame(() => setTimeout(() => mount([p])));
     },
   );
-  // On a phone, the pages either side of the one at rest mount once the browser is idle, so a swipe
-  // uncovers a page already built rather than building it mid-gesture.
+  // On a phone, Chat beside the page at rest mounts once the browser is idle (Safari, lacking an idle
+  // callback, waits a moment instead), so a swipe uncovers it already built; the galleries mount fast
+  // enough on their own, and Dream records a visit as it mounts.
   createEffect(
     () => (desktop() ? undefined : (rest() ?? page())),
     (p) => {
-      if (!p || !("requestIdleCallback" in window)) return;
+      if (!p) return;
       const i = untrack(pages).indexOf(p);
-      const idle = requestIdleCallback(
-        () =>
-          mount([pages()[i - 1], pages()[i + 1]].filter((n): n is Page => !!n && n !== "dream")),
-        { timeout: 3000 },
-      );
+      if (![pages()[i - 1], pages()[i + 1]].includes("chat")) return;
+      const run = () => mount(["chat"]);
+      if (!("requestIdleCallback" in window)) {
+        const timer = setTimeout(run, 1500);
+        return () => clearTimeout(timer);
+      }
+      const idle = requestIdleCallback(run, { timeout: 3000 });
       return () => cancelIdleCallback(idle);
     },
   );
