@@ -14,6 +14,7 @@ import {
 import type { LibraryStyle, StoreMedia } from "../../api/types.gen";
 import { useSaveFrame, useVideoEdit } from "../../queries/edits";
 import { modelName, useModels } from "../../queries/models";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import type { ChangeAsk } from "../viewer/change";
@@ -45,6 +46,7 @@ export function useEditMenu(ctx: {
   referenceInComposer: (m: StoreMedia) => void;
 }) {
   const choices = useItemChoices(),
+    me = useMe(),
     models = useModels(),
     videoEdit = useVideoEdit(),
     saveFrame = useSaveFrame();
@@ -115,7 +117,9 @@ export function useEditMenu(ctx: {
         onSelect: () => ctx.editInComposer(m),
       },
       reference(m),
-      { label: "Save Person…", icon: icon(UserPlus), onSelect: () => openSavePerson([m.id]) },
+      ...(hasPlugin(me, "people")
+        ? [{ label: "Save Person…", icon: icon(UserPlus), onSelect: () => openSavePerson([m.id]) }]
+        : []),
     ];
   };
 }

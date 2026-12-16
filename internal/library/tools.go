@@ -53,18 +53,6 @@ func (l library) tools() map[string]plugin.Tool {
 			Description: "Save a generation preset: data holds model and the request settings; a LoRA stack preset has parts [\"loras\"], a family and loras."},
 		"delete_preset": {Title: "Delete Preset", Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool([]string{"delete"}, l.collection(presetKind)),
 			InputSchema: plugin.Schema(recordID+`,`+recordVersion, `"id","version"`), Description: "Delete one of the user's presets. Only when the user asks."},
-		"people": {Title: "People", Call: l.tool([]string{"list", "get", "describe"}, l.peopleAction),
-			InputSchema: plugin.Schema(readAction(`"list","get","describe"`, "list saved people, read one, or describe a person's appearance from an image.")+`,`+queryField+`,`+recordID+`,
-"image":{"type":"integer","description":"describe: a gallery image of the person."}`, `"action"`),
-			Description: "Read the saved people the user mentions as @Name, or describe someone's lasting appearance from a gallery image."},
-		"save_person": {Title: "Save Person", Mutates: true, Call: l.tool([]string{"save"}, l.peopleAction), InputSchema: plugin.Schema(recordID+`,
-"name":{"type":"string","description":"The name the user mentions as @Name."},
-"description":{"type":"string","description":"Their lasting appearance, in American English."},
-"references":{"type":"array","items":{"type":"integer"},"maxItems":12,"description":"Gallery image IDs of them; the first is the primary."},
-`+recordVersion, `"id","name"`),
-			Description: "Save a person the user can mention as @Name, with a description and reference images."},
-		"delete_person": {Title: "Delete Person", Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool([]string{"delete"}, l.peopleAction),
-			InputSchema: plugin.Schema(recordID+`,`+recordVersion, `"id","version"`), Description: "Delete a saved person. Only when the user asks."},
 		"loras": {Title: "LoRAs", Call: l.lorasTool, InputSchema: plugin.Schema(readAction(`"list","info","ratings"`, "list a model's LoRAs, read one, or read the user's stars and hides.")+`,
 "model":{"type":"string","description":"list and info: the generation model."},
 "name":{"type":"string","description":"info: the LoRA."}`, `"action"`),
@@ -86,8 +74,6 @@ type recordArgs struct {
 	Version     int64           `json:"version"`
 	Uncensored  bool            `json:"uncensored"`
 	From        int64           `json:"from"`
-	References  []int64         `json:"references"`
-	Image       int64           `json:"image"`
 }
 
 // tool reads a record tool's arguments. A tool limited to one action implies it; nil allows any.
@@ -111,7 +97,7 @@ func (l library) lookup(ctx context.Context, a store.Account, args recordArgs) (
 	if len(args.Query) > 512 {
 		return nil, plugin.ToolError{Message: "Keep the query under 512 bytes"}
 	}
-	owner, ok := scope(args.Kind, a)
+	owner, ok := l.scope(args.Kind, a)
 	if !ok {
 		return nil, store.ErrForbidden
 	}
@@ -161,29 +147,6 @@ func (l library) collection(kind string) func(context.Context, store.Account, re
 		}
 		return l.record(ctx, a, kind, args)
 	}
-}
-
-func (l library) peopleAction(ctx context.Context, a store.Account, args recordArgs) (any, error) {
-	if !a.Access.Features["people"] {
-		return nil, store.FeatureError("people")
-	}
-	switch args.Action {
-	case "list":
-		return plugin.Invoke(ctx, l.list, a, http.MethodGet, "/?q="+url.QueryEscape(args.Query), map[string]string{"kind": peopleKind}, nil)
-	case "describe":
-		description, err := l.describePerson(ctx, a, args.Image)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]string{"description": description}, nil
-	case "save":
-		data := map[string]any{"referenceIds": args.References}
-		if len(args.References) == 0 {
-			data["referenceIds"] = []int64{}
-		}
-		args.Data, _ = json.Marshal(data)
-	}
-	return l.record(ctx, a, peopleKind, args)
 }
 
 func (l library) lorasTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -258,14 +221,4 @@ func ModelDefaults(ctx context.Context, db *store.Store) (map[string]ModelDefaul
 		return rows.Err()
 	})
 	return out, err
-}
-
-// PeopleNames lists the names of all the account's saved people.
-func PeopleNames(ctx context.Context, db *store.Store, a store.Account) ([]string, error) {
-	people, err := savedPeople(ctx, db, a)
-	names := make([]string, 0, len(people))
-	for _, p := range people {
-		names = append(names, p.name)
-	}
-	return names, err
 }

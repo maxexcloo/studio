@@ -27,6 +27,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/civitai"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
+	"github.com/maxexcloo/studio/internal/plugins/people"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -35,8 +36,9 @@ import (
 func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 	t.Parallel()
 	f := pluginStudio(t, "http://127.0.0.1:1",
-		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "library": library.Plugin{}},
-		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}, "chat": {Enabled: true}, "library": {Enabled: true}})
+		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "library": library.Plugin{}, "people": people.Plugin{}},
+		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}, "chat": {Enabled: true}, "library": {Enabled: true},
+			"people": {Enabled: true}})
 	item, err := f.files.Ingest(t.Context(), "fixture", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
 		Title: "Gum Tree"}, Body: io.NopCloser(strings.NewReader("fixture media"))})
 	if err != nil {

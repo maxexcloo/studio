@@ -15,7 +15,7 @@ import (
 
 func (l library) duplicates(w http.ResponseWriter, r *http.Request, a store.Account) {
 	kind := r.PathValue("kind")
-	owner, ok := scope(kind, a)
+	owner, ok := l.scope(kind, a)
 	if !ok || kind != modelKind {
 		plugin.Respond(w, store.ErrForbidden, notFound)
 		return

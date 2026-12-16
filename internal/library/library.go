@@ -8,8 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"maps"
-	"slices"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -41,7 +39,7 @@ type library struct {
 
 func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Contribution, error) {
 	l := library{Services: services, adapterPaths: p.AdapterPaths}
-	shared := &plugin.Library{}
+	shared := &plugin.Library{List: l.list, Item: l.item}
 	tasks := []func(context.Context){l.refreshNames}
 	if l.Agent != nil {
 		shared.Download = l.download
@@ -71,8 +69,6 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "DELETE", Path: "/fleet/models/{name}", Handler: l.removeFleetModel},
 			{Method: "POST", Path: "/radiance/models/{name}/{action}", Handler: l.modelAction},
 			{Method: "DELETE", Path: "/downloads/{id}", Handler: l.cancelDownload},
-			{Method: "POST", Path: "/people/describe", Handler: l.personLooks},
-			{Method: "POST", Path: "/people/ideas", Handler: l.personIdeas},
 			{Method: "GET", Path: "/styles/{kind}", Handler: l.styles},
 			{Method: "POST", Path: "/styles/restore/{id}", Handler: l.restoreStyle},
 			{Method: "GET", Path: "/items/{kind}", Handler: l.list},
@@ -129,7 +125,7 @@ type modelData struct {
 	Defaults map[string]json.RawMessage `json:"defaults"`
 }
 
-// prepare fills in the model's defaults beneath the supplied settings, then expands people.
+// prepare fills in the model's defaults beneath the supplied settings.
 func (l library) prepare(ctx context.Context, account store.Account, job *store.Job, params map[string]json.RawMessage) error {
 	e, err := get(ctx, l.Store, 0, modelKind, job.Model)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -153,14 +149,9 @@ func (l library) prepare(ctx context.Context, account store.Account, job *store.
 		}
 	}
 	if route := job.Route(); route == "image" || route == "video" {
-		if err := l.holdSteps(ctx, account, job.Model, route, params); err != nil {
-			return err
-		}
+		return l.holdSteps(ctx, account, job.Model, route, params)
 	}
-	// Mentions expand only when the job runs; this checks they fit, on a copy.
-	probe := *job
-	probe.References = slices.Clone(job.References)
-	return l.mentions(ctx, account, &probe, maps.Clone(params))
+	return nil
 }
 
 // holdSteps holds a model's steps to its card: a fixed schedule runs the one count, which the job

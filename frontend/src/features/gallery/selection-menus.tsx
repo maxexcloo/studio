@@ -68,8 +68,8 @@ export const animateItems = (sel: Applied): MenuItem[] =>
       /^(Custom|Review Prompt)/.test(i.label),
   ).filter((i) => !i.label.includes("Composer") && !/^(Custom|Review Prompt)/.test(i.label));
 
-export const editItems = (sel: Applied): MenuItem[] => {
-  const people = sel.picked.filter((m) => m.kind === "image").map((m) => m.id);
+export const editItems = (sel: Applied, people: boolean): MenuItem[] => {
+  const images = sel.picked.filter((m) => m.kind === "image").map((m) => m.id);
   return [
     ...applied(
       sel,
@@ -81,12 +81,16 @@ export const editItems = (sel: Applied): MenuItem[] => {
         i.label !== "Ask for a Change…" &&
         i.label !== "Save Person…",
     ),
-    {
-      divider: true,
-      label: "Save Person…",
-      disabled: !people.length || people.length > 12,
-      onSelect: () => openSavePerson(people),
-    },
+    ...(people
+      ? [
+          {
+            divider: true,
+            label: "Save Person…",
+            disabled: !images.length || images.length > 12,
+            onSelect: () => openSavePerson(images),
+          },
+        ]
+      : []),
   ];
 };
 
@@ -215,7 +219,13 @@ export function CollectionMenu(props: { ids: number[]; kind: Kind }) {
 }
 
 export function EditMenu(props: Applied) {
+  const me = useMe();
   return (
-    <Menu label="Edit" placement="top-start" items={editItems(props)} trigger={trigger("Edit")} />
+    <Menu
+      label="Edit"
+      placement="top-start"
+      items={editItems(props, hasPlugin(me, "people"))}
+      trigger={trigger("Edit")}
+    />
   );
 }

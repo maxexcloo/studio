@@ -84,7 +84,7 @@ const SECTIONS: Section[] = [
     icon: Users,
     view: People,
     group: "Yours",
-    feature: "people",
+    plugin: "people",
   },
   {
     id: "projects",

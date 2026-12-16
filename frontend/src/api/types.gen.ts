@@ -1876,22 +1876,6 @@ export interface StudioRoutes {
     response: LibraryEntry;
     transport: "json";
   };
-  "POST /api/plugins/library/people/describe": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "mediaId": number; };
-    response: { "description": string; };
-    transport: "json";
-  };
-  "POST /api/plugins/library/people/ideas": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "assetIds": Array<number> | null; "avoid": Array<string> | null; "request": string; };
-    response: { "options": Array<string> | null; };
-    transport: "json";
-  };
   "POST /api/plugins/library/radiance/models/{name}/{action}": {
     params: { "action": string; "name": string; };
     query: Record<string, never>;
@@ -1922,6 +1906,22 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "label": string; };
     response: { "createdAt": number; "id": string; "label": string; "token": string; };
+    transport: "json";
+  };
+  "POST /api/plugins/people/describe": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "mediaId": number; };
+    response: { "description": string; };
+    transport: "json";
+  };
+  "POST /api/plugins/people/ideas": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "assetIds": Array<number> | null; "avoid": Array<string> | null; "request": string; };
+    response: { "options": Array<string> | null; };
     transport: "json";
   };
   "POST /api/plugins/reddit/posts/{id}/import": {

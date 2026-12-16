@@ -30,7 +30,7 @@ func scanVersion(row interface{ Scan(...any) error }) (entryVersion, error) {
 
 func (l library) versions(w http.ResponseWriter, r *http.Request, a store.Account) {
 	kind, id := r.PathValue("kind"), r.PathValue("id")
-	owner, ok := scope(kind, a)
+	owner, ok := l.scope(kind, a)
 	if !ok {
 		plugin.Respond(w, store.ErrForbidden, notFound)
 		return
@@ -76,7 +76,7 @@ func (l library) versions(w http.ResponseWriter, r *http.Request, a store.Accoun
 
 func (l library) revert(w http.ResponseWriter, r *http.Request, a store.Account) {
 	kind, id := r.PathValue("kind"), r.PathValue("id")
-	owner, ok := scope(kind, a)
+	owner, ok := l.scope(kind, a)
 	if !ok || (owner == 0 && a.Role != store.Administrator) {
 		plugin.Respond(w, store.ErrForbidden, notFound)
 		return
@@ -125,7 +125,7 @@ func (l library) revert(w http.ResponseWriter, r *http.Request, a store.Account)
 
 func (l library) export(w http.ResponseWriter, r *http.Request, a store.Account) {
 	kind := r.PathValue("kind")
-	owner, ok := scope(kind, a)
+	owner, ok := l.scope(kind, a)
 	if !ok {
 		plugin.Respond(w, store.ErrForbidden, notFound)
 		return

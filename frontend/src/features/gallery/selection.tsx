@@ -3,6 +3,7 @@ import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -45,6 +46,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const btn = "shrink-0";
   const collectionItems = useCollectionItems(ids, () => props.kind);
   const compareSelected = useCompareSelected();
+  const me = useMe();
   const sel = () => ({ picked: picked(), actions, keep });
   const selectItems = (): MenuItem[] => [
     { label: "All", onSelect: () => void selectAll(props.kind) },
@@ -64,7 +66,9 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
               keep([]);
             },
           },
-          ...(props.kind === "image" ? [{ label: "Edit", items: editItems(sel()) }] : []),
+          ...(props.kind === "image"
+            ? [{ label: "Edit", items: editItems(sel(), hasPlugin(me, "people")) }]
+            : []),
           { label: "Recreate", items: recreateItems(sel(), each, compareSelected(sel())) },
           ...shareItem(picked, keep),
           { label: "Upscale", items: upscaleItems(each, actions) },

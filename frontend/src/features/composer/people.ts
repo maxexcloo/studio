@@ -3,13 +3,16 @@
 import { createMemo } from "solid-js";
 
 import { useLibraryItems } from "../../queries/library";
+import { hasPlugin, useMe } from "../../queries/settings";
 
 export type Person = { name: string; description: string; image?: number };
 
+/** The saved people, none while the People plugin is off. */
 export function usePeople() {
-  const people = useLibraryItems(() => "people");
+  const me = useMe(),
+    people = useLibraryItems(() => "people");
   return createMemo<Person[]>(() =>
-    (people.data ?? []).map((p) => ({
+    (hasPlugin(me, "people") ? (people.data ?? []) : []).map((p) => ({
       name: p.name,
       description: p.description,
       image: (p.data as { referenceIds?: number[] } | null)?.referenceIds?.[0],

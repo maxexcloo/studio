@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai"
+	"github.com/maxexcloo/studio/internal/plugins/people"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -59,8 +60,8 @@ func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
 	}))
 	defer provider.Close()
 	f := pluginStudio(t, provider.URL,
-		map[string]plugin.Plugin{"library": library.Plugin{AdapterPaths: map[string]string{"fixture-adapter": "/worker/adapters/fixture.safetensors"}}},
-		map[string]config.Plugin{}, func(s *plugin.Services) { s.Models.Vision = "vision-fixture" })
+		map[string]plugin.Plugin{"library": library.Plugin{AdapterPaths: map[string]string{"fixture-adapter": "/worker/adapters/fixture.safetensors"}}, "people": people.Plugin{}},
+		map[string]config.Plugin{"people": {Enabled: true}}, func(s *plugin.Services) { s.Models.Vision = "vision-fixture" })
 	base := "/api/plugins/library"
 	request(t, f, "PUT", base+"/items/models/image-fixture", `{"name":"Forest","data":{"kind":"image","target":1}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", base+"/items/models/vision-fixture", `{"name":"Forest","data":{"kind":"image","fromSource":2}}`, nil, 201).Body.Close()
@@ -114,15 +115,15 @@ func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
 		form, _ := json.Marshal(map[string]any{"assetIds": []int64{image.ID}, "avoid": []string{"Cedar"}})
 		return string(form)
 	}()
-	request(t, f, "POST", base+"/people/ideas", ideas, nil, 404).Body.Close()
+	request(t, f, "POST", "/api/plugins/people/ideas", ideas, nil, 404).Body.Close()
 	if _, err := f.db.AddReference(t.Context(), 1, image.ID); err != nil {
 		t.Fatal(err)
 	}
-	names := readJSON[struct{ Options []string }](t, request(t, f, "POST", base+"/people/ideas", ideas, nil, 200))
+	names := readJSON[struct{ Options []string }](t, request(t, f, "POST", "/api/plugins/people/ideas", ideas, nil, 200))
 	if len(names.Options) != 1 || names.Options[0] != "Rowan" {
 		t.Fatalf("character suggestions ignored preferences: %+v", names.Options)
 	}
-	looks := readJSON[struct{ Description string }](t, request(t, f, "POST", base+"/people/describe", fmt.Sprintf(`{"mediaId":%d}`, image.ID), nil, 200))
+	looks := readJSON[struct{ Description string }](t, request(t, f, "POST", "/api/plugins/people/describe", fmt.Sprintf(`{"mediaId":%d}`, image.ID), nil, 200))
 	if looks.Description == "" {
 		t.Fatal("a person's looks were not described")
 	}

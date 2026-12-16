@@ -8,17 +8,15 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// expand rewrites a job's prompt just before it runs: its LoRAs' trigger words, then its
-// @-mentioned people.
-func (l library) expand(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
-	if err := l.triggers(ctx, job.LoRATriggers, params); err != nil {
-		return err
-	}
-	return l.mentions(ctx, a, job, params)
+// expand leads a job's prompt with its LoRAs' trigger words just before it runs.
+func (l library) expand(ctx context.Context, _ store.Account, job *store.Job, params map[string]json.RawMessage) error {
+	return l.triggers(ctx, job.LoRATriggers, params)
 }
 
 // triggers leads the prompt with the trigger words of each LoRA the job names, in stack order,
@@ -123,4 +121,14 @@ func saysTrigger(text, trigger string) bool {
 		}
 	}
 	return false
+}
+
+func wordRune(rest string) bool {
+	r, _ := utf8.DecodeRuneInString(rest)
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'
+}
+
+func wordBefore(text string) bool {
+	r, _ := utf8.DecodeLastRuneInString(text)
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'
 }
