@@ -3,7 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../api/types.gen";
 import { count } from "../../lib/format";
-import { useDeleteItem, useLibraryItems, useProposals, useSaveItem } from "../../queries/library";
+import { useDeleteItem, useLibraryItems, useProposals } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";
@@ -12,26 +12,18 @@ import { Empty } from "../../ui/empty";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
-import { Switch } from "../../ui/switch";
 import { SECTIONS } from "../composer/phrases";
-import { Pending } from "./downloads";
 import { blank, openEditor } from "./editor";
 import { useRecordMenu } from "./menu";
 import { dataOf, Toolbar, useCanEdit } from "./parts";
 
-type Type = "presets" | "styles" | "phrases" | "packs";
+type Type = "presets" | "phrases" | "packs";
 const TYPES: { value: Type; label: string; one: string; empty?: string; data?: JSONValue }[] = [
   {
     value: "presets",
     label: "Presets",
     one: "Preset",
     empty: "No presets yet. Save one from the composer's Presets.",
-  },
-  {
-    value: "styles",
-    label: "Templates",
-    one: "Template",
-    data: { kind: "improve", instruction: "" },
   },
   {
     value: "phrases",
@@ -41,12 +33,6 @@ const TYPES: { value: Type; label: string; one: string; empty?: string; data?: J
   },
   { value: "packs", label: "Packs", one: "Pack", data: { phrases: {} } },
 ];
-const MENUS = [
-  { value: "animate", label: "Animate" },
-  { value: "edit", label: "Edit" },
-  { value: "improve", label: "Improve Prompt" },
-  { value: "recreate", label: "Recreate" },
-];
 const PARTS: Record<string, string> = {
   loras: "LoRAs",
   negative: "Negative",
@@ -54,12 +40,6 @@ const PARTS: Record<string, string> = {
   references: "References",
   settings: "Model & Settings",
   size: "Size",
-};
-/** Where a template shows: a change template's actions (both by default), else its type. */
-const usedIn = (e: LibraryEntry) => {
-  const d = dataOf(e);
-  if (d.kind !== "change") return [d.kind ?? "improve"];
-  return d.actions?.length ? d.actions : ["edit", "recreate"];
 };
 /** What a preset holds: "Everything", "All but References" or the parts it keeps. */
 const holds = (parts?: string[]) => {
@@ -69,14 +49,13 @@ const holds = (parts?: string[]) => {
     ? `All but ${left.map((p) => PARTS[p]).join(" · ")}`
     : parts.map((p) => PARTS[p] ?? p).join(" · ");
 };
-/** Prompts & Templates: composer presets, the Animate, Edit & Recreate and Improve Prompt templates, and the Build chip's phrases and packs. */
+/** Prompts: composer presets, and the Build chip's phrases and packs. */
 export function Prompts() {
   const [q, setQ] = createSignal("");
   const [type, setType] = createSignal<Type>("presets");
   const items = useLibraryItems(type);
   const proposals = useProposals();
   const models = useModels();
-  const save = useSaveItem();
   const menu = useRecordMenu();
   const canEdit = useCanEdit();
   const remove = useDeleteItem();
@@ -96,7 +75,10 @@ export function Prompts() {
       .toLowerCase()
       .includes(q().trim().toLowerCase());
   const rows = createMemo(() => items.data ?? []);
-  const shown = () => rows().filter(match);
+  const shown = () =>
+    rows()
+      .filter(match)
+      .sort((a, b) => a.name.localeCompare(b.name));
   /** Phrases list by section, in prompt order; the rest in one group. */
   const groups = () => {
     const of = (id?: string) => shown().filter((e) => dataOf(e).section === id);
@@ -116,29 +98,14 @@ export function Prompts() {
     const d = dataOf(e);
     if (e.kind === "phrases") return d.phrase;
     if (e.kind === "packs") return SECTIONS.flatMap((s) => d.phrases?.[s.id] ?? []).join(", ");
-    if (e.kind === "presets")
-      return [
-        d.kind === "video" ? "Video" : "Image",
-        d.model && modelName(models.data, d.model),
-        holds(d.parts),
-      ]
-        .filter(Boolean)
-        .join(" · ");
     return [
-      MENUS.filter((m) => usedIn(e).includes(m.value))
-        .map((m) => m.label)
-        .join(" & "),
-      d.modifier && "Modifier",
-      e.description,
+      d.kind === "video" ? "Video" : "Image",
+      d.model && modelName(models.data, d.model),
+      holds(d.parts),
     ]
       .filter(Boolean)
       .join(" · ");
   };
-  const toggle = (e: LibraryEntry, on: boolean) =>
-    save.mutate({
-      ...e,
-      data: { ...(e.data as object), enabled: on ? undefined : false } as JSONValue,
-    });
   return (
     <>
       <Toolbar
@@ -180,7 +147,6 @@ export function Prompts() {
           </Button>
         </Show>
       </Toolbar>
-      <Pending directories={["library"]} />
       <Show when={drafts().length}>
         <Group title="Waiting for You">
           <For each={drafts()}>
@@ -240,12 +206,6 @@ export function Prompts() {
                           hideLabel
                           checked={has(e)}
                           onChange={() => pick(e)}
-                        />
-                      ) : e.kind === "styles" && canEdit(e.kind) ? (
-                        <Switch
-                          label={`Enable ${e.name}`}
-                          checked={dataOf(e).enabled !== false}
-                          onChange={(on) => toggle(e, on)}
                         />
                       ) : undefined
                     }
