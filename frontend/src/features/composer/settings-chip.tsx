@@ -180,17 +180,7 @@ export function SettingsChip() {
                 format={(v) => (draft().guidance === undefined ? `${v} · Default` : String(v))}
               />
             </Show>
-            <Show
-              when={!caps().fixedSteps}
-              fallback={
-                <TextField
-                  label="Steps"
-                  value={String(caps().fixedSteps)}
-                  readOnly
-                  onChange={() => {}}
-                />
-              }
-            >
+            <Show when={!caps().fixedSteps}>
               <Slider
                 label="Steps"
                 value={draft().steps ?? caps().defaultSteps ?? 20}
