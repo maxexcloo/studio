@@ -17,6 +17,8 @@ const ACTIONS = { accept: "skip", dislike: "dislike", like: "like" } as const;
  */
 export function Review(props: {
   items: StoreMedia[];
+  /** The list's search and filters: a change deals a new deck. */
+  scope: string;
   empty: JSX.Element;
   /** The gallery page this review sits on, which the deck's keys wait for. */
   page: "images" | "videos";
@@ -43,7 +45,24 @@ export function Review(props: {
       reportError(error);
     });
   };
-  const left = createMemo(() => props.items.filter((m) => !done().some((d) => d.id === m.id)));
+  // Showing a card marks it viewed, which drops it from an Unviewed review's list before its verdict, so
+  // dealt cards stay until the scope changes.
+  let dealt = { scope: "", items: [] as StoreMedia[] };
+  const kept = createMemo(() => {
+    const { items, scope } = props;
+    if (dealt.scope !== scope) return (dealt = { scope, items }).items;
+    const now = new Map(items.map((m) => [m.id, m]));
+    const known = new Set(dealt.items.map((m) => m.id));
+    dealt = {
+      scope,
+      items: [
+        ...dealt.items.map((m) => now.get(m.id) ?? m),
+        ...items.filter((m) => !known.has(m.id)),
+      ],
+    };
+    return dealt.items;
+  });
+  const left = createMemo(() => kept().filter((m) => !done().some((d) => d.id === m.id)));
   const cards = createMemo(() => left().map(deckCard));
   createEffect(
     () => left().length,

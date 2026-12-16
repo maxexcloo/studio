@@ -38,7 +38,8 @@ const ready = <T,>(q: { isSuccess: boolean; data: T | undefined }) =>
   q.isSuccess ? q.data : undefined;
 
 /** The View menu: views, saved views, collections and Save View; its button names the view and its count. */
-export function ViewMenu(props: { kind: Kind }) {
+/** `left` is what Review's search and filters leave, which its button counts down. */
+export function ViewMenu(props: { kind: Kind; left?: number }) {
   const c = () => choices(props.kind);
   const me = useMe(),
     views = useViews(),
@@ -58,6 +59,7 @@ export function ViewMenu(props: { kind: Kind }) {
   const noun = () => (props.kind === "video" ? "Videos" : "Images");
   const total = () => {
     const v = c().view;
+    if (v === "review") return props.left;
     if (c().saved) return saved()?.count;
     if (v.startsWith("collection:"))
       return ready(collections)?.find((x) => `collection:${x.id}` === v)?.count;
@@ -228,7 +230,9 @@ export function ViewMenu(props: { kind: Kind }) {
         >
           <span class="truncate">{label()}</span>
           <Show when={total() !== undefined}>
-            <span class="shrink-0 font-normal text-muted tabular-nums">{total()}</span>
+            <span class="shrink-0 font-normal text-muted tabular-nums">
+              {c().view === "review" ? `${total()} Left` : total()}
+            </span>
           </Show>
         </Button>
       )}
