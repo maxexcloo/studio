@@ -187,10 +187,16 @@ export function byRole(refs: { id: number; role?: string }[]) {
   };
 }
 
-/** Adds an item as a reference to the image draft (Reference in Composer, drag or paste). */
+/**
+ * Adds an item as a reference to the image draft (Reference in Composer, drag or paste), into an
+ * empty Start Frame (0) left before an End Frame if there is one.
+ */
 export function addReference(id: number) {
   setComposer((c) => {
-    if (!c[c.kind].references.includes(id)) c[c.kind].references.push(id);
+    const refs = c[c.kind].references;
+    if (refs.includes(id)) return;
+    if (refs[0] === 0) refs[0] = id;
+    else refs.push(id);
   });
   touch();
 }

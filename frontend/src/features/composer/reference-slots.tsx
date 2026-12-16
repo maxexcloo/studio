@@ -7,11 +7,23 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { draft, droppedId, droppedReference, updateDraft, type ReferenceField } from "./draft";
 
+/**
+ * Moves a slot's item, into an empty slot too: a gap before it holds 0, as an End Frame with no
+ * Start Frame does, and trailing gaps go.
+ */
 const move = (list: number[], from: number, to: number) => {
   const next = [...list];
+  while (next.length <= to) next.push(0);
   next.splice(to, 0, ...next.splice(from, 1));
+  while (next.at(-1) === 0) next.pop();
   return next;
 };
+
+/** The list without slot `i`'s item; a Start Frame before an End Frame leaves its slot empty (0). */
+export const withoutAt = (list: number[], roles: string[], i: number) =>
+  roles[i] === "Start Frame" && i < list.length - 1
+    ? list.map((r, k) => (k === i ? 0 : r))
+    : list.filter((_, k) => k !== i).filter((r, k, all) => r || all.slice(k).some(Boolean));
 
 /** A dropped item as a clip or sound: only a video. */
 const droppedClip = async (id: number) => ((await fetchItem(id)).kind === "video" ? id : 0);
@@ -29,11 +41,17 @@ export function Slots(props: {
   const [dragging, setDragging] = createSignal(-1);
   const drop = (to: number) => {
     const from = dragging();
-    if (from < 0 || from === to || to >= refs().length) return;
+    if (
+      from < 0 ||
+      from === to ||
+      to >= (props.roles[to] === "End Frame" ? props.roles.length : refs().length)
+    )
+      return;
     set(move(refs(), from, to));
     setDragging(to);
   };
   const replacing = () => props.replacing;
+  const remove = (i: number) => set(withoutAt(refs(), props.roles, i));
   return (
     // Many slots scroll sideways rather than shrink.
     <ol class="flex gap-2 overflow-x-auto">
@@ -60,7 +78,9 @@ export function Slots(props: {
                       ? refs()
                       : i() < refs().length
                         ? refs().map((r, k) => (k === i() ? ref : r))
-                        : [...refs(), ref],
+                        : props.roles[i()] === "End Frame"
+                          ? move([...refs(), ref], refs().length, i())
+                          : [...refs(), ref],
                   ),
               );
             }}
@@ -100,7 +120,7 @@ export function Slots(props: {
                   <button
                     type="button"
                     aria-label={`Remove ${role}`}
-                    onClick={() => set(refs().filter((_, k) => k !== i()))}
+                    onClick={() => remove(i())}
                     class="absolute top-0.5 right-0.5 grid size-7 place-items-center rounded-full bg-scrim text-white"
                   >
                     <Icon of={X} />
@@ -126,7 +146,8 @@ export function Slots(props: {
                       },
                       {
                         label: "Move Later",
-                        disabled: i() >= refs().length - 1,
+                        disabled:
+                          i() >= (role === "Start Frame" ? props.roles.length : refs().length) - 1,
                         onSelect: () => set(move(refs(), i(), i() + 1)),
                       },
                       { label: "Preview", onSelect: () => props.onPreview(id()) },
@@ -135,7 +156,7 @@ export function Slots(props: {
                         label: "Remove",
                         danger: true,
                         divider: true,
-                        onSelect: () => set(refs().filter((_, k) => k !== i())),
+                        onSelect: () => remove(i()),
                       },
                     ]}
                   />

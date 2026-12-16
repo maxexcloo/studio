@@ -122,6 +122,13 @@ test("a video request sends its length and frames but no count or upscale", () =
   });
 });
 
+test("an End Frame with no Start Frame is sent alone", () => {
+  const video = model({ kind: "video", startFrame: true, endFrame: true });
+  expect(request({ ...draft, references: [0, 12] }, video, 1, 5).references).toEqual([
+    { id: 12, role: "end" },
+  ]);
+});
+
 test("a cloud request keeps only the prompt, size, its own choices and references", () => {
   const image = model(
     { kind: "image", edit: true, references: 1 },

@@ -176,7 +176,7 @@ export function resolutions(
   d: { references: number[]; videoMode: VideoMode },
 ): string[] {
   const ends = slots(p.caps, d.videoMode).some(
-    (slot, i) => roleOf(slot) === "end" && d.references[i] !== undefined,
+    (slot, i) => roleOf(slot) === "end" && !!d.references[i],
   );
   return (p.resolutions ?? []).filter((r) => !ends || r !== "1080p");
 }

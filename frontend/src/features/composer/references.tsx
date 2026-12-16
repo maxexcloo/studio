@@ -25,7 +25,7 @@ import { ReferenceTakers } from "./model-chip";
 import { clipSlots, slots, takesBoth, type VideoMode } from "./profile";
 import { fresh, ReferenceFilters, type PickerFilter } from "./reference-filters";
 import { Grid } from "./reference-grid";
-import { Slots } from "./reference-slots";
+import { Slots, withoutAt } from "./reference-slots";
 import { useCurrent } from "./submit";
 
 type Media = { clips: string[]; sounds: string[] };
@@ -35,7 +35,7 @@ export function ReferencesChip() {
   const { current } = useCurrent();
   const caps = () => current()?.caps ?? { kind: composer.kind };
   const roles = () => slots(caps(), draft().videoMode);
-  const refs = () => [...draft().references, ...draft().clips, ...draft().sounds];
+  const refs = () => [...draft().references, ...draft().clips, ...draft().sounds].filter(Boolean);
   return (
     <Chip
       label="References"
@@ -97,7 +97,7 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
   const roles = () => (clip() ? props.media[field() as keyof Media] : props.roles);
   const refs = () => draft()[field()];
   const set = (list: number[]) => updateDraft({ [field()]: list });
-  const full = () => refs().length >= roles().length && replacing() === null;
+  const full = () => refs().filter(Boolean).length >= roles().length && replacing() === null;
   const pick = async (m: StoreMedia) => {
     if (clip() && m.kind !== "video") return;
     const at = replacing();
@@ -107,7 +107,7 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
       setReplacing(null);
       return;
     }
-    if (refs().includes(m.id)) return set(refs().filter((r) => r !== m.id));
+    if (refs().includes(m.id)) return set(withoutAt(refs(), roles(), refs().indexOf(m.id)));
     if (full()) return;
     if (clip()) set([...refs(), m.id]);
     else await addItemReference(m);

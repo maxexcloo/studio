@@ -12,7 +12,10 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
   const video = p.caps.kind === "video";
   const roles = slots(p.caps, d.videoMode).map(roleOf);
   const refs = [
-    ...d.references.slice(0, roles.length).map((id, i) => ({ id, role: roles[i]! })),
+    ...d.references
+      .slice(0, roles.length)
+      .map((id, i) => ({ id, role: roles[i]! }))
+      .filter((r) => r.id),
     ...clipReferences(d, p.caps),
   ];
   if (p.cloud)
