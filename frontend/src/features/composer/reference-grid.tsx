@@ -14,6 +14,8 @@ export function Grid(props: {
   /** Space previews a tile. */
   onPreview: (id: number) => void;
   upload: JSX.Element;
+  /** Its height and columns, for a larger picker. */
+  class?: string;
 }) {
   const list = useMediaList(() => props.filter);
   const items = createMemo(() => (list.data?.pages ?? []).flatMap((p) => p.items ?? []));
@@ -36,7 +38,7 @@ export function Grid(props: {
     <div
       role="group"
       aria-label="Pictures"
-      class="grid max-h-72 grid-cols-4 gap-1.5 overflow-y-auto sm:grid-cols-5"
+      class={["grid gap-1.5 overflow-y-auto", props.class ?? "max-h-72 grid-cols-4 sm:grid-cols-5"]}
     >
       {props.upload}
       <For each={items()} fallback={<Empty class="col-span-3 py-6">Nothing matches.</Empty>}>

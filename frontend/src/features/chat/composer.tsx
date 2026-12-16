@@ -177,7 +177,7 @@ export function Composer(props: {
           onChange={type}
           onKeyDown={keyDown}
           rows={1}
-          placeholder="Message Studio"
+          placeholder={(fresh() && handover()?.placeholder) || "Message Studio"}
           enterkeyhint={desktop() ? "send" : "enter"}
           class="max-h-48 min-h-9 border-0! bg-transparent! px-2.5 text-sm shadow-none! focus:ring-0! pointer-coarse:min-h-11 pointer-coarse:text-base"
         />

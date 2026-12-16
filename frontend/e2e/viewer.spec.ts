@@ -115,7 +115,10 @@ test("Chat About This starts a chat draft that names the image", async ({ page, 
   await view(page, request);
   await viewerAction(page, "Chat About This");
   await expect(page).toHaveURL(/\/chat\/new$/);
-  await expect(page.getByRole("textbox", { name: "Message", exact: true })).not.toHaveValue("");
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveAttribute(
+    "placeholder",
+    "What would make this better?",
+  );
 });
 
 test.fixme("Edit's Model is remembered across items", async ({ page, request, browserName }) => {
