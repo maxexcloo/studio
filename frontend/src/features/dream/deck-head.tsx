@@ -17,6 +17,7 @@ import {
   pushJudged,
   reviveLater,
   savePrefs,
+  setFront,
   setMember,
   takeOff,
 } from "./state";
@@ -59,7 +60,10 @@ export function undoLast() {
   if (!j) return;
   popJudged(prefs.kind);
   reviveLater(j);
-  if (j.media !== undefined) setMember(j.card.id, j.media);
+  if (j.media !== undefined) {
+    setMember(j.card.id, j.media);
+    setFront(j.card.id, j.media);
+  }
   // A result of a card still being judged was never sent.
   if (j.media !== undefined && !isOff(j.card.id)) return;
   bringBack(j.card);

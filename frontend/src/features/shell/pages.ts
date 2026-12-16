@@ -1,5 +1,5 @@
 import { Film, Image, MessageSquare, WandSparkles } from "lucide";
-import { createSignal, onCleanup, onSettled } from "solid-js";
+import { createSignal, onCleanup, onSettled, untrack } from "solid-js";
 
 import { scrollTop } from "../../lib/taps";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -39,4 +39,10 @@ export function holdSwipes(p: Page) {
   // Once mounted: a signal written while a component renders fails in development.
   onSettled(() => void setHeld((h) => [...h, p]));
   onCleanup(() => setHeld((h) => h.filter((_, i) => i !== h.indexOf(p))));
+}
+
+/** Holds the page's swipes while it is mounted. */
+export function HoldSwipes(props: { page: Page }) {
+  holdSwipes(untrack(() => props.page));
+  return null;
 }

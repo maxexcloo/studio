@@ -33,6 +33,12 @@ export const setMember = (card: number, media: number, choice?: Member) =>
   });
 export const clearMembers = (card: number) => setMembers(({ [card]: _, ...rest }) => rest);
 
+/** Each comparison's side picked to show, by media id, until it is judged. */
+const [fronts, setFronts] = createSignal<Record<number, number>>({});
+export const frontOf = (card: number) => fronts()[card];
+export const setFront = (card: number, media: number) =>
+  setFronts((all) => ({ ...all, [card]: media }));
+
 /** Judged cards per kind, newest last, so Undo works through the session even on an empty deck. */
 const [judged, setJudged] = createSignal<Record<DreamKind, Judgement[]>>({ image: [], video: [] });
 export const lastJudged = (kind: DreamKind) => judged()[kind].at(-1);

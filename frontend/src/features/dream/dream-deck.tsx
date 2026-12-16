@@ -9,7 +9,8 @@ import { useMarks } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { LoadingState } from "../../ui/empty";
 import { page } from "../shell/pages";
-import { captionOf } from "./card";
+import { captionOf, sideOf, whyLine } from "./card";
+import type { Sides } from "./corners";
 import { deal } from "./deal";
 import { Deck, type DeckCard } from "./deck";
 import { DeckEmpty } from "./deck-empty";
@@ -20,6 +21,7 @@ import { useDeckMenus } from "./menus";
 import {
   bringBack,
   clearMembers,
+  frontOf,
   deckId,
   dropJudged,
   isOff,
@@ -30,6 +32,7 @@ import {
   pushJudged,
   revive,
   revivedOf,
+  setFront,
   setMember,
   takeOff,
 } from "./state";
@@ -37,6 +40,13 @@ import { feedback, member } from "./verdict";
 
 const LOW = 8;
 
+/** The settings a comparison varies, as its switch names them. */
+const AXES: Record<string, string> = {
+  cfg: "Guidance",
+  lora: "LoRA",
+  model: "Model",
+  strength: "Strength",
+};
 /** What the deck deals: a card, or one result of a card with several, which is judged on its own. */
 type Entry = { card: DreamCard; media?: StoreMedia; several: boolean };
 
@@ -61,7 +71,12 @@ export function DreamDeck() {
       const media = mediaOf(card);
       if (media.length < 2) return [{ card, media: media[0], several: false }];
       const judged = membersOf(card.id);
-      return media.filter((m) => !judged[m.id]).map((m) => ({ card, media: m, several: true }));
+      // A comparison's side picked to show comes first.
+      const front = frontOf(card.id);
+      return media
+        .filter((m) => !judged[m.id])
+        .sort((a, b) => Number(b.id === front) - Number(a.id === front))
+        .map((m) => ({ card, media: m, several: true }));
     }),
   );
   const models = useModels();
@@ -84,15 +99,37 @@ export function DreamDeck() {
     id: idOf(e),
     kind: e.card.kind,
     prompt: e.card.prompt,
-    caption: captionOf(
-      e.card,
-      models.data,
-      projectOf(e.card.projectId)?.name,
-      e.several ? e.media : undefined,
-    ),
+    // A comparison's switch shows its side and place, so its header asks its question instead.
+    caption:
+      e.card.axis && e.card.question
+        ? [e.card.question, whyLine(e.card, projectOf(e.card.projectId)?.name)].join(" · ")
+        : captionOf(
+            e.card,
+            models.data,
+            projectOf(e.card.projectId)?.name,
+            e.several ? e.media : undefined,
+          ),
     media: e.media,
-    parent: e.card.parent,
+    // A comparison's base isn't one of its sides, so it offers no Original.
+    parent: e.card.axis ? undefined : e.card.parent,
+    sides: e.card.axis && e.media ? sidesOf(e.card, e.media) : undefined,
   });
+  const sidesOf = (card: DreamCard, shown: StoreMedia): Sides => {
+    const all = mediaOf(card);
+    const judged = membersOf(card.id);
+    const labels = all.map((m, i) => sideOf(card, m, models.data) || `Side ${i + 1}`);
+    return {
+      question: card.question,
+      axis: AXES[card.axis!] ?? card.axis!,
+      // Two sides never read the same.
+      all: all.map((m, i) => ({
+        label: labels.indexOf(labels[i]!) === i ? labels[i]! : `${labels[i]} (${i + 1})`,
+        judged: !!judged[m.id],
+      })),
+      shown: all.findIndex((m) => m.id === shown.id),
+      pick: (i) => setFront(card.id, all[i]!.id),
+    };
+  };
   const deck = createMemo(() => entries().map(deckCard));
   const entryOf = (card: DeckCard) => entries().find((e) => idOf(e) === card.id);
   createEffect(() => shown().slice(1, 7), prefetchCards);

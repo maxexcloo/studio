@@ -1,14 +1,14 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, lazy, Show, untrack } from "solid-js";
+import { createEffect, createSignal, lazy, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { useBack } from "../../lib/back";
 import { drag, flung } from "../../lib/drag";
 import { burst, doubleTapper } from "../../lib/taps";
-import { holdSwipes, type Page as Screen } from "../shell/pages";
+import { HoldSwipes, type Page as Screen } from "../shell/pages";
 import { openReport } from "../viewer/report";
 import { CardFace, Still } from "./card";
-import { Corners } from "./corners";
+import { Corners, type Sides } from "./corners";
 import { DeckBar } from "./deck-bar";
 import { DeckKeys } from "./deck-keys";
 import { Stack, type Role, type StackControl } from "./deck-stack";
@@ -29,6 +29,8 @@ export type DeckCard = {
   media?: StoreMedia;
   /** The item this one was made from, for the Original toggle. */
   parent?: StoreMedia;
+  /** A comparison's sides, for its switch. */
+  sides?: Sides;
 };
 
 export type DeckDetails = (p: {
@@ -179,6 +181,7 @@ export function Deck(props: {
         </Show>
         <Show when={top()}>
           <Corners
+            sides={c().sides}
             original={
               parent() ? { on: original(), toggle: () => setOriginal((o) => !o) } : undefined
             }
@@ -291,9 +294,4 @@ export function Deck(props: {
       </Show>
     </div>
   );
-}
-
-function HoldSwipes(props: { page: Screen }) {
-  holdSwipes(untrack(() => props.page));
-  return null;
 }

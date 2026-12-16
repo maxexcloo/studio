@@ -1,7 +1,8 @@
-import { Expand, Shrink } from "lucide";
+import { ChevronDown, Expand, Shrink } from "lucide";
 import { Show } from "solid-js";
 
 import { Icon } from "../../ui/icon";
+import { Menu } from "../../ui/menu";
 import { MEDIA_CONTROL, revealed } from "./clip";
 
 /** The media's bottom corners, the same on every kind, above a video's seek strip. */
@@ -11,12 +12,23 @@ const corner = (alone: boolean) =>
     ? "absolute bottom-20 z-(--layer-raised) mb-(--safe-bottom)"
     : "absolute bottom-6 z-(--layer-raised)";
 
+/** A comparison's sides: what it asks, the setting they vary, each side by its value, and the one shown. */
+export type Sides = {
+  question?: string;
+  axis: string;
+  all: { label: string; judged: boolean }[];
+  shown: number;
+  pick: (side: number) => void;
+};
+
 /**
- * A card's bottom corners: what is showing at the left, always there when there is a choice, and
+ * A card's bottom corners: what is showing at the left, always there when there is a choice (a
+ * comparison's side, or Current and Original), and
  * Full Screen at the right, shown with the media's other controls, which opens and leaves Media
  * Alone.
  */
 export function Corners(props: {
+  sides?: Sides;
   original?: { on: boolean; toggle: () => void };
   alone: boolean;
   controls: boolean;
@@ -24,7 +36,42 @@ export function Corners(props: {
 }) {
   return (
     <>
-      <Show when={props.original}>
+      <Show when={props.sides}>
+        {(s) => (
+          <Menu
+            label={`${s().axis} Sides`}
+            placement="top-start"
+            items={s().all.map((side, i) => ({
+              label: side.label,
+              section: i === 0 ? (s().question ?? s().axis) : undefined,
+              checked: i === s().shown,
+              disabled: side.judged,
+              hint: side.judged ? "Judged" : undefined,
+              onSelect: () => s().pick(i),
+            }))}
+            trigger={(p) => (
+              <button
+                {...p}
+                type="button"
+                data-no-swipe
+                class={[
+                  MEDIA_CONTROL,
+                  corner(props.alone),
+                  "left-3 max-w-3/4 gap-1.5 px-4 text-sm",
+                ]}
+              >
+                <span class="text-xs opacity-70">{s().axis}</span>
+                <span class="min-w-0 truncate">{s().all[s().shown]?.label}</span>
+                <span class="text-xs opacity-70 tabular-nums">
+                  {s().shown + 1} of {s().all.length}
+                </span>
+                <Icon of={ChevronDown} class="size-4 shrink-0 opacity-70" />
+              </button>
+            )}
+          />
+        )}
+      </Show>
+      <Show when={!props.sides && props.original}>
         {(o) => (
           <button
             type="button"

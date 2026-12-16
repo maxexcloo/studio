@@ -32,16 +32,26 @@ export const modelOf = (card: DreamCard, models: Model[] | undefined, media?: nu
   return id && modelName(models, id);
 };
 type Inputs = { sides?: { label?: string }[] } | null;
-/** One result of a card with several: its place among them and what sets it apart, its side's setting or model. */
-const resultOf = (card: DreamCard, media: StoreMedia, models: Model[] | undefined) => {
-  const all = mediaOf(card);
+/**
+ * What sets one result of a card with several apart: its job's label, as Dream named its side, or
+ * on a comparison of models the model's name, which the label gives only as its id.
+ */
+export const sideOf = (card: DreamCard, media: StoreMedia, models: Model[] | undefined) => {
   const side = (card.jobs ?? []).findIndex((j) => j.media?.some((m) => m.id === media.id));
   const job = card.jobs?.[side];
+  if (job && card.axis === "model") return modelName(models, job.model);
+  return (
+    job?.label ||
+    (card.inputs as Inputs)?.sides?.[side]?.label ||
+    (job && modelName(models, job.model))
+  );
+};
+/** One result of a card with several: its place among them and what sets it apart. */
+const resultOf = (card: DreamCard, media: StoreMedia, models: Model[] | undefined) => {
+  const all = mediaOf(card);
   return [
     `${all.findIndex((m) => m.id === media.id) + 1} of ${all.length}`,
-    (card.inputs as Inputs)?.sides?.[side]?.label ||
-      job?.label ||
-      (job && modelName(models, job.model)),
+    sideOf(card, media, models),
   ];
 };
 /**
