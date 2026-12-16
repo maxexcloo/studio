@@ -7,7 +7,7 @@ import type { StoreJobInputInput } from "../../api/types.gen";
 import { checkJob, recordPrompt, uploading, useCompareRun } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
 import { useLoraNames } from "../../queries/library";
-import { useCloudModels, useCloudUsage, useModels } from "../../queries/models";
+import { useCloudModels, useModels } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/settings";
 import { compareProblem, loraMixes, variantCount } from "./compare";
 import { composer, draft, type Draft } from "./draft";
@@ -138,13 +138,7 @@ export function request(d: Draft, p: Profile, count: number, seconds: number) {
 }
 
 /** Why Generate can't run yet, most useful first. */
-function blockers(
-  d: Draft,
-  p: Profile | undefined,
-  all: Profile[],
-  usage?: { used: number; limit: number } | null,
-  loras?: string[],
-) {
+function blockers(d: Draft, p: Profile | undefined, all: Profile[], loras?: string[]) {
   if (!p) return ["Loading models…"];
   const unusable =
     p.caps.loras && loras ? d.loras.filter((l) => l.enabled && !loras.includes(l.name)).length : 0;
@@ -161,7 +155,6 @@ function blockers(
       `Remove ${unusedClips} clip or sound${unusedClips > 1 ? "s" : ""} ${p.name} can't use here.`,
     unusable > 0 && `Turn off ${unusable} LoRA${unusable > 1 ? "s" : ""} ${p.name} can't use.`,
     stateOf(p.state).blocked && `${p.name} ${stateOf(p.state).blocked}`,
-    p.cloud && usage && usage.used >= usage.limit && "Today's cloud limit is used up.",
     uploading() && "Wait for the reference upload to finish.",
     busy() && "Wait for the assistant to finish.",
     d.compare && compareProblem(d.compare, d, p, all),
@@ -190,8 +183,7 @@ export { error, sent };
 export function useGenerate() {
   const navigate = useNavigate();
   const submit = useSubmit(),
-    compare = useCompareRun(),
-    usage = useCloudUsage();
+    compare = useCompareRun();
   const { current, list, missing } = useCurrent();
   const count = useCount();
   const length = useLength(current);
@@ -199,7 +191,7 @@ export function useGenerate() {
   const fits = useLoraNames(() =>
     current()?.caps.loras && draft().loras.some((l) => l.enabled) ? current()?.id : undefined,
   );
-  const reasons = () => blockers(draft(), current(), list(), usage.data, fits.data);
+  const reasons = () => blockers(draft(), current(), list(), fits.data);
   const job = () => ({
     kind: composer.kind,
     provider: current()!.cloud ? ("cloud" as const) : ("radiance" as const),

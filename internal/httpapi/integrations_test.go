@@ -166,7 +166,7 @@ func TestCloudQuotaAndGatewayJobs(t *testing.T) {
 		eventOf(t, ev, "job.done")
 	}
 	usage := readJSON[struct{ Used, Limit int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200))
-	if usage.Used != 2 || usage.Limit != 2 {
+	if usage.Used != 0 || usage.Limit != 2 {
 		t.Fatalf("unexpected cloud usage: %+v", usage)
 	}
 	estimate := readJSON[struct{ Samples, Credits int }](t, request(t, f, "POST", "/api/estimate",
@@ -174,7 +174,8 @@ func TestCloudQuotaAndGatewayJobs(t *testing.T) {
 	if estimate.Samples != 1 || estimate.Credits != 1 {
 		t.Fatalf("unexpected cloud estimate: %+v", estimate)
 	}
-	request(t, f, "POST", "/api/jobs", `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree"}}`, nil, 429).Body.Close()
+	// A person's cloud jobs are uncounted, so the day's limit never refuses them.
+	request(t, f, "POST", "/api/jobs", `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree"}}`, nil, 202).Body.Close()
 }
 
 func TestCloudReferencesReachGrok(t *testing.T) {

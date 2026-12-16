@@ -63,9 +63,9 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 	if strings.TrimSpace(args.Prompt) == "" {
 		return errors.New("A cloud generation prompt is required")
 	}
-	// Near the end of Grok's week, work Studio chose for the account (Dream, chats, MCP) runs locally,
-	// leaving what remains for work a person picks Grok for in the composer.
-	if j.RadianceID == "" && j.Origin != store.OriginComposer && p.grok.held(ctx) {
+	// Near the end of Grok's week, limited work runs locally, leaving what remains for work a person
+	// picks Grok for.
+	if j.RadianceID == "" && p.grok.held(ctx) {
 		if moved, err := r.Fallback(ctx, j, "credits"); moved || err != nil {
 			return errors.Join(err, p.refund(ctx, j))
 		}

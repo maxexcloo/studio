@@ -163,7 +163,8 @@
 #     url: https://cloud-gateway.example.org
 #     # The environment variable holding the gateway's API key.
 #     api-key-env: STUDIO_CLOUD_API_KEY
-#     # Cloud jobs each account may run a day. (app)
+#     # Cloud jobs Chat, MCP and Dream may start for each account a day; what a person starts from
+#     # the composer or an item runs uncounted. (app)
 #     daily-limit: 10
 #     # Hosts Studio may download cloud results from. (app)
 #     media-hosts: [imagine-public.x.ai, vidgen.x.ai]
@@ -184,8 +185,8 @@
 #         # The page.
 #         url: https://cloud-gateway.example.org/management.html
 #     # Reads each Grok account's weekly credits through CLIProxyAPI's management API; once every
-#     # account has used 80%, cloud work Studio starts for an account runs on its fallback model
-#     # until the week resets. Optional.
+#     # account has used 80%, cloud work Chat, MCP and Dream start runs on its fallback model until
+#     # the week resets. Optional.
 #     grok-usage:
 #       # CLIProxyAPI's address.
 #       url: https://cloud-gateway.example.org
@@ -193,11 +194,11 @@
 #       management-key-env: STUDIO_CLIPROXY_MANAGEMENT_KEY
 #     # Local models that run cloud work Grok can't; optional.
 #     fallback:
-#       # The local image model that takes cloud image work Grok refuses, the daily limit leaves no
-#       # room for or Grok's weekly credits hold back. (app)
+#       # The local image model that takes cloud image work Chat, MCP or Dream starts that Grok
+#       # refuses, the daily limit leaves no room for or Grok's weekly credits hold back. (app)
 #       image: image-model
-#       # The local video model that takes cloud video work Grok refuses, the daily limit leaves no
-#       # room for or Grok's weekly credits hold back. (app)
+#       # The local video model that takes cloud video work Chat, MCP or Dream starts that Grok
+#       # refuses, the daily limit leaves no room for or Grok's weekly credits hold back. (app)
 #       video: video-model
 #     # An OpenAI-compatible gateway serving cloud/ chat models, which Chat lists and the assistant
 #     # may name; Studio sends their IDs as written. Optional.
