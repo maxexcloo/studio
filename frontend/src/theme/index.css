@@ -9,7 +9,6 @@
 @import "@heroui/styles/components/drawer.css" layer(components);
 @import "@heroui/styles/components/dropdown.css" layer(components);
 @import "@heroui/styles/components/input.css" layer(components);
-@import "@heroui/styles/components/label.css" layer(components);
 @import "@heroui/styles/components/list-box.css" layer(components);
 @import "@heroui/styles/components/list-box-item.css" layer(components);
 @import "@heroui/styles/components/menu.css" layer(components);
@@ -29,6 +28,7 @@
 @import "@heroui/styles/variants";
 @import "photoswipe/style.css";
 @import "./tokens.css";
+@import "./components.css";
 @import "./overrides.css";
 
 /* Phones, which lib/viewport.ts marks on the root, include short touch screens held sideways. */
