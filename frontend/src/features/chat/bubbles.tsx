@@ -154,6 +154,11 @@ export function Mine(props: {
   const [editing, setEditing] = createSignal(false);
   const edit = useEditMessage(() => setEditing(false));
   const [text, setText] = createSignal(() => props.message.content ?? "");
+  const changed = () => !!text().trim() && text() !== (props.message.content ?? "");
+  const cancel = () => {
+    setEditing(false);
+    edit.reset();
+  };
   const save = () =>
     edit.mutate({
       id: props.id,
@@ -216,6 +221,13 @@ export function Mine(props: {
             label="Edit Message"
             value={text()}
             onChange={setText}
+            ref={(el) => requestAnimationFrame(() => el.focus())}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                cancel();
+              } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && changed()) save();
+            }}
             class="text-sm pointer-coarse:text-base"
           />
           <Show when={edit.error}>
@@ -224,17 +236,10 @@ export function Mine(props: {
             </p>
           </Show>
           <div class="flex justify-end gap-2">
-            <Button
-              variant="tertiary"
-              size="sm"
-              onClick={() => {
-                setEditing(false);
-                edit.reset();
-              }}
-            >
+            <Button variant="tertiary" size="sm" onClick={cancel}>
               Cancel
             </Button>
-            <Button size="sm" disabled={!text().trim() || edit.isPending} onClick={save}>
+            <Button size="sm" disabled={!changed() || edit.isPending} onClick={save}>
               Send
             </Button>
           </div>
