@@ -16,7 +16,7 @@ import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
-import { Group, Heading, RecordRow } from "../../ui/group";
+import { Group, RecordRow } from "../../ui/group";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { useBrowseItems } from "../browse/entries";
@@ -88,7 +88,7 @@ export function Loras() {
   };
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="LoRAs">
+      <Toolbar q={q()} onQ={setQ} noun="LoRAs" action={<AddFile folder="loras" />}>
         <SortMenu
           groups={SORTS}
           value={sorting.by}
@@ -112,6 +112,11 @@ export function Loras() {
         <ImportExport
           items={[
             ...browse({ civitai: "lora", reddit: false }),
+            {
+              section: "Export",
+              label: "Export LoRAs",
+              onSelect: () => location.assign("/api/plugins/library/export/loras"),
+            },
             ...(hasPlugin(me, "civitai")
               ? [
                   {
@@ -125,14 +130,8 @@ export function Loras() {
                   },
                 ]
               : []),
-            {
-              section: "Export",
-              label: "Export LoRAs",
-              onSelect: () => location.assign("/api/plugins/library/export/loras"),
-            },
           ]}
         />
-        <AddFile folder="loras" />
       </Toolbar>
       <ActiveFilters
         active={status() || rating()}
@@ -152,7 +151,6 @@ export function Loras() {
         </Show>
       </ActiveFilters>
       <Pending directories={["loras"]} />
-      <Heading>{shown().length ? count(shown().length, "LoRA") : ""}</Heading>
       <Show
         when={shown().length}
         fallback={
@@ -168,7 +166,7 @@ export function Loras() {
           </Empty>
         }
       >
-        <Group>
+        <Group title={count(shown().length, "LoRA")}>
           <For each={shown()}>
             {(l) => (
               <RecordRow
