@@ -68,7 +68,7 @@ export type Layout = {
 /**
  * A masonry of lanes: each tile joins the leftmost of the shortest lanes, under a `heading`-tall
  * heading per day unless it is 0. A tile with a line (by item id) leaves room
- * for it. `tops` and `days` give each tile's and each day's place in the whole.
+ * for the rows it `wraps` to across the lane. `tops` and `days` give each tile's and each day's place in the whole.
  *
  * Given `prev`, an earlier layout at the same size, it keeps what `prev` laid out for the cells the
  * two share from the start and lays out only the rest, so an appended page costs only itself.
@@ -81,13 +81,17 @@ export function layout(
   lines: ReadonlyMap<number, string> = new Map(),
   compact = false,
   prev?: Layout,
+  wraps: (line: string, width: number) => number = () => 1,
 ): Layout {
   const columns = Math.max(1, Math.round((width + GAP) / (target + GAP)));
   const lane = (width - GAP * (columns - 1)) / columns;
   const days = heading > 0;
   const sharing = compact && days;
   const lined = lane >= LINE_MIN_WIDTH;
-  const lineOf = (cell: Cell) => (lined && lines.has(cell.item.id) ? LINE : 0);
+  const lineOf = (cell: Cell) => {
+    const line = lined && lines.get(cell.item.id);
+    return line ? LINE * wraps(line, lane) : 0;
+  };
   const keyOf = (cell: Cell) => (days ? dayKey(cell.item.createdAt) : "");
   const params = `${width} ${target} ${heading} ${compact}`;
   const was = prev?.resume.params === params ? prev.resume : undefined;
@@ -95,7 +99,7 @@ export function layout(
   if (was) {
     const both = Math.min(cells.length, was.cells.length);
     const same = (c: Cell, w: Cell) =>
-      c.item === w.item && (!lined || lines.has(c.item.id) === was.lines.has(c.item.id));
+      c.item === w.item && (!lined || lines.get(c.item.id) === was.lines.get(c.item.id));
     while (from < both && same(cells[from], was.cells[from])) from++;
     // Back to a cell the masonry can carry on before: one in a day's lanes, or a day's first that
     // still starts a day.

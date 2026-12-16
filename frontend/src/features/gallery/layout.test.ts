@@ -30,6 +30,8 @@ test("a layout carried on from the last matches one made whole", () => {
     day(d, n).map((c, i) => ({ ...c.item, width: 2 + ((i * 7) % 5), height: 3 })),
   );
   const whole = (r: ReturnType<typeof layout>) => ({ ...r, resume: undefined });
+  // A longer line wraps to a second row.
+  const wraps = (line: string) => (line.length > 6 ? 2 : 1);
   for (const [heading, compact] of [
     [0, false],
     [40, false],
@@ -39,9 +41,13 @@ test("a layout carried on from the last matches one made whole", () => {
     for (let n = 13; n < items.length + 13; n += 13) {
       // Each page brings new cells, and the cells before it gain lines.
       const cells = items.slice(0, n).map((item) => ({ type: "media" as const, item }));
-      const lines = new Map(cells.slice(0, -13).map((c) => [c.item.id, "Seed 1"]));
-      const next = layout(cells, 1000, 200, heading, lines, compact, prev);
-      expect(whole(next)).toEqual(whole(layout(cells, 1000, 200, heading, lines, compact)));
+      const lines = new Map(
+        cells.slice(0, -13).map((c, i) => [c.item.id, i % 3 ? "Seed 1" : "Model Kromoss"]),
+      );
+      const next = layout(cells, 1000, 200, heading, lines, compact, prev, wraps);
+      expect(whole(next)).toEqual(
+        whole(layout(cells, 1000, 200, heading, lines, compact, undefined, wraps)),
+      );
       if (prev && prev.rows.length > 2) expect(next.rows[0]).toBe(prev.rows[0]);
       prev = next;
     }

@@ -17,7 +17,7 @@ import { registerReveal } from "./reveal";
 import { useSelectionMenu } from "./selection-menu";
 import { selecting, selection } from "./selection-state";
 import { type Kind } from "./state";
-import { Lines, Tile } from "./tile";
+import { fonts, lineRows, Lines, Tile } from "./tile";
 
 type GridProps = {
   kind: Kind;
@@ -78,8 +78,11 @@ export function Grid(props: GridProps) {
     names = createSettled(() => props.models && new Map(props.models.map((m) => [m.id, m.name])));
   // Items' sizes and dates are read untracked: they never change, and subscribing to each would
   // make every page's arrival settle them all.
+  let font = 0;
   const built = createMemo((prev?: Layout) => {
     if (!width()) return EMPTY;
+    // Lines measured in the fallback font are measured afresh.
+    const kept = font === (font = fonts()) ? prev : undefined;
     const args = [
       cells(),
       width(),
@@ -87,7 +90,8 @@ export function Grid(props: GridProps) {
       props.days ? HEADING[desktop() ? 1 : 0] : 0,
       lines(),
       compactDays(),
-      prev,
+      kept,
+      lineRows,
     ] as const;
     return untrack(() => layout(...args));
   });
