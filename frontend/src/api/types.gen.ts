@@ -900,14 +900,6 @@ export interface StudioRoutes {
     response: { "available": boolean; "catalogue": LibraryEntry | null; "id": string; "managed": boolean; };
     transport: "json";
   };
-  "GET /api/plugins/library/loras/ratings": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "items": Array<LibraryLoraRating> | null; };
-    transport: "json";
-  };
   "GET /api/plugins/library/loras/usage": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2268,14 +2260,6 @@ export interface StudioRoutes {
     response: LibraryEntry;
     transport: "json";
   };
-  "PUT /api/plugins/library/loras/ratings": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "ratings": Array<LibraryLoraRatingInput> | null; };
-    response: { "items": Array<LibraryLoraRating> | null; };
-    transport: "json";
-  };
   "PUT /api/plugins/push/preferences": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2363,7 +2347,6 @@ export interface StudioEventMap {
   "library.fleet.changed": Record<string, never>;
   "library.item.deleted": { "id": string; "kind": string; "version": number; };
   "library.item.saved": { "id": string; "kind": string; "version": number; };
-  "library.lora.rated": Array<LibraryLoraRating> | null;
   "mcp.token.changed": McpToken | { "id": string; };
   "media.created": StoreMedia;
   "media.deleted": { "id": number; };
@@ -2438,7 +2421,6 @@ export const STUDIO_EVENT_NAMES = [
   "library.fleet.changed",
   "library.item.deleted",
   "library.item.saved",
-  "library.lora.rated",
   "mcp.token.changed",
   "media.created",
   "media.deleted",
@@ -2681,10 +2663,6 @@ export type LibraryLatestVersion = { "checkedAt": number; "name": string; "versi
 export type LibraryLatestVersionInput = { "checkedAt": number; "name": string; "versionId": number; };
 
 export type LibraryListedFile = { "directory": string; "family"?: string; "metadata"?: JSONValue; "modified": number; "name": string; "orphaned"?: boolean; "path": string; "size": number; "type"?: string; };
-
-export type LibraryLoraRating = { "name": string; "rating": string | null; };
-
-export type LibraryLoraRatingInput = { "name": string; "rating"?: string | null; };
 
 export type LibraryLoraUse = { "latest": number; "name": string; "uses": number; };
 

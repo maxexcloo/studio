@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 )
 
@@ -57,12 +56,9 @@ type mix struct {
 	lean     leaning
 }
 
-// leaning is how much the person's Taste and Library LoRA ratings favour each model and LoRA;
-// Dream never uses one at 0.
+// leaning is how much the person's Taste favours each model and LoRA; Dream never uses one at 0.
 type leaning struct {
 	steering taste.Steering
-	// ratings are the account's Library LoRA ratings: star or hide.
-	ratings map[string]string
 }
 
 func (l leaning) of(key string) float64 {
@@ -71,32 +67,17 @@ func (l leaning) of(key string) float64 {
 	case "model":
 		return l.steering.Lean("models", id)
 	case "lora":
-		switch w := l.steering.Lean("loras", id); l.ratings[id] {
-		case "hide":
-			return 0
-		case "star":
-			return 2 * w
-		default:
-			return w
-		}
+		return l.steering.Lean("loras", id)
 	}
 	return 1
 }
 
 func (l leaning) allows(key string) bool { return l.of(key) > 0 }
 
-// readLeaning reads the account's Taste steering for Dream and its Library LoRA ratings.
+// readLeaning reads the account's Taste steering for Dream.
 func (s *service) readLeaning(ctx context.Context, account int64) (leaning, error) {
 	steering, err := taste.SteeringFor(ctx, s.Store, account, "dream")
-	if err != nil {
-		return leaning{}, err
-	}
-	ratings, err := library.LoRARatings(ctx, s.Store, account)
-	l := leaning{steering: steering, ratings: map[string]string{}}
-	for _, r := range ratings {
-		l.ratings[r.Name] = *r.Rating
-	}
-	return l, err
+	return leaning{steering}, err
 }
 
 // readMix reads the mix for an account's kind. Judged results are the person's own keeps and

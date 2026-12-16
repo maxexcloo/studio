@@ -4,9 +4,10 @@ import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { ago, count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
-import { useCheckUpdates, useLibraryItems, useLoraRatings } from "../../queries/library";
+import { useCheckUpdates, useLibraryItems } from "../../queries/library";
 import { useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
+import { useLoraRatings } from "../../queries/taste";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Empty } from "../../ui/empty";
 import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
@@ -114,7 +115,16 @@ export function Loras() {
                 options: Object.entries(STATUSES).map(([value, label]) => ({ value, label })),
                 onChange: (v) => setStatus(v as Status | ""),
               },
-              { title: "Rating", value: rating(), options: RATING_OPTIONS, onChange: setRating },
+              ...(hasPlugin(me, "taste")
+                ? [
+                    {
+                      title: "Rating",
+                      value: rating(),
+                      options: RATING_OPTIONS,
+                      onChange: setRating,
+                    },
+                  ]
+                : []),
             ]}
           />
         </FilterPopup>

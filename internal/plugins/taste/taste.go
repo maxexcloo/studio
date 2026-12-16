@@ -2,11 +2,13 @@ package taste
 
 import (
 	"context"
+	"database/sql"
 	"embed"
 	"encoding/json"
 	"errors"
 	"io/fs"
 	"net/http"
+	"slices"
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -57,6 +59,9 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 				Description: "Read the user's taste: their own likes and dislikes (text plus picked words, models, LoRAs, shapes and tags; a dislike marked never is a hard rule), the areas taste applies in and what Studio has learnt from their ratings."},
 			"edit_taste": {Title: "Edit Taste", Mutates: true, Call: s.editTasteTool, InputSchema: plugin.Schema(tasteEditSchema, ""),
 				Description: "Change the user's taste when they ask: likes, dislikes (marking never what must never appear) and the areas taste applies in. Each field given replaces the old one whole, so read the taste first and send it back changed. Or keep notes of what they tell you about their taste with note."},
+			"rate_lora": {Title: "Rate LoRA", Mutates: true, Call: s.rateLoRATool, InputSchema: plugin.Schema(`"name":{"type":"string","description":"The LoRA."},
+"rating":{"enum":["like","dislike","none"],"description":"none clears it."}`, `"name","rating"`),
+				Description: "Like or dislike a LoRA in the user's taste, or clear it."},
 			"refresh_taste": {Title: "Refresh Taste", Mutates: true, Call: s.tasteTool("refresh"), InputSchema: plugin.Schema("", ""),
 				Description: "Relearn the user's taste from their latest ratings now."},
 			"reset_taste": {Title: "Reset Taste", Mutates: true, Destructive: true, MCPOnly: true, Call: s.tasteTool("reset"), InputSchema: plugin.Schema("", ""),
@@ -131,4 +136,33 @@ func (s *service) editTasteTool(ctx context.Context, a store.Account, raw json.R
 		return s.noteTool(ctx, a, *edit.Note)
 	}
 	return plugin.Invoke(ctx, s.editProfile, a, http.MethodPatch, "/", nil, edit.preferenceEdit)
+}
+
+func (s *service) rateLoRATool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		Name   string `json:"name"`
+		Rating string `json:"rating"`
+	}
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	var p Preferences
+	err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+		p, err = readPreferences(ctx, tx, a.ID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	lora := Ref{Kind: "loras", ID: args.Name}
+	for _, side := range []*Side{&p.Likes, &p.Dislikes} {
+		side.Refs = slices.DeleteFunc(side.Refs, lora.same)
+	}
+	switch args.Rating {
+	case "like":
+		p.Likes.Refs = append(p.Likes.Refs, lora)
+	case "dislike":
+		p.Dislikes.Refs = append(p.Dislikes.Refs, lora)
+	}
+	return plugin.Invoke(ctx, s.editProfile, a, http.MethodPatch, "/", nil, preferenceEdit{Likes: &p.Likes, Dislikes: &p.Dislikes})
 }

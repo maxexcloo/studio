@@ -265,10 +265,14 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if !strings.HasPrefix(archive.Archive, f.url+"/mcp/export?") {
 		t.Fatalf("export did not return a signed absolute link: %s", archive.Archive)
 	}
-	var ratings []struct{ Name string }
-	ok("rate_lora", `{"name":"soft","rating":"star"}`, &ratings)
-	if len(ratings) != 1 || ratings[0].Name != "soft" {
-		t.Fatalf("LoRA rating: %+v", ratings)
+	var taste struct {
+		Preferences struct {
+			Likes struct{ Refs []struct{ Kind, ID string } }
+		}
+	}
+	ok("rate_lora", `{"name":"soft","rating":"like"}`, &taste)
+	if refs := taste.Preferences.Likes.Refs; len(refs) != 1 || refs[0].Kind != "loras" || refs[0].ID != "soft" {
+		t.Fatalf("LoRA rating: %+v", taste)
 	}
 	if reply := call("edit_library", `{"action":"save","kind":"styles","id":"animate:mist","name":"Mist","data":{"kind":"animate","instruction":"Mist rolls in."}}`); reply.IsError {
 		t.Fatalf("an administrator could not edit Library: %+v", reply)

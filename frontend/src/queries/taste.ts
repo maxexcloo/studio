@@ -1,9 +1,11 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import type { TastePreferenceEditInput, TasteProfile } from "../api/types.gen";
+import type { TastePreferenceEditInput, TasteProfile, TasteSide } from "../api/types.gen";
 import { tasteKeys, tasteQueries } from "../data/plugins/taste/queries";
 import { optimistic, queryClient } from "./client";
+import { gated } from "./gate";
+import { hasPlugin, useMe } from "./settings";
 
 const key = tasteKeys.profile;
 
@@ -25,6 +27,39 @@ export const useSaveTaste = () => {
       });
       return () => queryClient.setQueryData(key, previous);
     }),
+  };
+};
+
+const loraRefs = (side?: TasteSide) =>
+  (side?.refs ?? []).filter((r) => r.kind === "loras").map((r) => r.id);
+
+/** LoRAs liked ("star") and disliked ("hide") in Taste, by name; none while Taste is off. */
+export const useLoraRatings = () => {
+  const me = useMe();
+  return useQuery(() => ({
+    ...gated(tasteQueries.profile(), hasPlugin(me, "taste"), null),
+    select: (p: TasteProfile | null) =>
+      new Map<string, string>([
+        ...loraRefs(p?.preferences.dislikes).map((id) => [id, "hide"] as const),
+        ...loraRefs(p?.preferences.likes).map((id) => [id, "star"] as const),
+      ]),
+  }));
+};
+
+/** Likes, Dislikes or clears (null) a LoRA in Taste. */
+export const useRateLora = () => {
+  const save = useSaveTaste();
+  return (name: string, rating: "star" | "hide" | null) => {
+    const p = queryClient.getQueryData<TasteProfile>(key)?.preferences;
+    if (!p) return;
+    const without = (side: TasteSide) => ({
+      ...side,
+      refs: (side.refs ?? []).filter((r) => r.kind !== "loras" || r.id !== name),
+    });
+    const likes = without(p.likes),
+      dislikes = without(p.dislikes);
+    if (rating) (rating === "star" ? likes : dislikes).refs.push({ kind: "loras", id: name });
+    save.mutate({ likes, dislikes });
   };
 };
 
