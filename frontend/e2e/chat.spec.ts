@@ -108,28 +108,6 @@ test("The chat list stays beside the thread on desktop and opens it over the lis
   }
 });
 
-test("Typing @ in a chat message offers saved people and Enter picks one, not Send @shared", async ({
-  page,
-  request,
-}) => {
-  const name = unique("Wren").replace(" ", "");
-  const saved = await request.put(
-    `/api/plugins/library/items/people/${name.toLowerCase().replace(/\W+/g, "-")}`,
-    { data: { data: { referenceIds: [] }, description: "Short grey hair", name, version: 0 } },
-  );
-  expect(saved.ok()).toBe(true);
-  await newChat(page);
-  const message = messageBox(page);
-  await message.pressSequentially(`Draw @${name.slice(0, 7)}`);
-  const people = page.getByRole("listbox", { name: "People", exact: true });
-  await expect(people.getByRole("option")).toHaveCount(1);
-  await expect(people.getByRole("option")).toContainText("Short grey hair");
-  await message.press("Enter");
-  await expect(people).toBeHidden();
-  await expect(message).toHaveValue(`Draw @${name} `);
-  await expect(page.getByRole("heading", { name: "New Chat", exact: true })).toBeVisible();
-});
-
 test("Chat generates on the image model its composer picks @shared", async ({ page, request }) => {
   const { id, title } = await createChat(request, "Picked Model");
   await openChat(page, title);

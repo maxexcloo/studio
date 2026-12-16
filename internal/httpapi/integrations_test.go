@@ -27,7 +27,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/civitai"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
-	"github.com/maxexcloo/studio/internal/plugins/people"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -36,9 +35,8 @@ import (
 func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 	t.Parallel()
 	f := pluginStudio(t, "http://127.0.0.1:1",
-		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "library": library.Plugin{}, "people": people.Plugin{}},
-		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}, "chat": {Enabled: true}, "library": {Enabled: true},
-			"people": {Enabled: true}})
+		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "library": library.Plugin{}},
+		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}, "chat": {Enabled: true}, "library": {Enabled: true}})
 	item, err := f.files.Ingest(t.Context(), "fixture", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
 		Title: "Gum Tree"}, Body: io.NopCloser(strings.NewReader("fixture media"))})
 	if err != nil {
@@ -70,7 +68,7 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 	}
 	chat := readJSON[map[string]radiance.ToolDefinition](t, request(t, f, "GET", "/api/plugins/chat/tools", "", nil, 200))
 	// MCP alone offers the upload tools and every destructive one.
-	mcpOnly := []string{"clear_failed_items", "delete_media", "delete_person", "delete_preset", "edit_library", "handover", "unfinished_items", "upload", "upload_link"}
+	mcpOnly := []string{"clear_failed_items", "delete_media", "delete_preset", "edit_library", "handover", "unfinished_items", "upload", "upload_link"}
 	for _, name := range mcpOnly {
 		if !names[name] || chat[name].Name != "" {
 			t.Fatalf("%s should be offered to MCP only", name)

@@ -24,14 +24,14 @@ var ErrInvalidJob = errors.New("Invalid generation request")
 
 var ErrDailyLimit = errors.New("Your daily cloud generation limit has been reached")
 
-// Prepare completes a job's request before admission: Library fills in the model's defaults
-// beneath the supplied settings and expands @-mentioned people, who may add references.
+// Prepare completes a job's request before admission, as Library fills in the model's defaults
+// beneath the supplied settings.
 type Prepare func(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error
 
 func (q *Queue) SetPrepare(hooks ...Prepare) { q.prepareHook = chain(hooks) }
 
 // SetExpand sets the hooks that rewrite a job's request just before it runs, in order, such as
-// Chat enhancing the prompt and Library turning @-mentions into words and references. The stored
+// Chat enhancing the prompt and Library adding LoRA triggers and negatives. The stored
 // request keeps what the person typed.
 func (q *Queue) SetExpand(hooks ...Prepare) { q.expandHook = chain(hooks) }
 

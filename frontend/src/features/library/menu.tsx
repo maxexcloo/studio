@@ -88,12 +88,11 @@ export function useRecordMenu() {
   return (e: LibraryEntry, extra: MenuItem[] = [], group: MenuItem[] = []): MenuItem[] => {
     const edit = canEdit(e.kind);
     const own: MenuItem[] = [...extra];
-    if (e.kind !== "people")
-      own.push(
-        { label: "Copy ID", onSelect: () => void copy(e.id) },
-        { label: "Download", onSelect: () => exportEntry(e) },
-      );
-    if (edit && !["loras", "models", "people"].includes(e.kind))
+    own.push(
+      { label: "Copy ID", onSelect: () => void copy(e.id) },
+      { label: "Download", onSelect: () => exportEntry(e) },
+    );
+    if (edit && !["loras", "models"].includes(e.kind))
       own.push({
         label: "Duplicate…",
         onSelect: () => openEditor({ entry: blank(e.kind, e), isNew: true }),

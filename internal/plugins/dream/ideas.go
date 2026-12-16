@@ -33,7 +33,6 @@ type inputs struct {
 	Project    string   `json:"project,omitempty"`
 	Likes      []string `json:"likes,omitempty"`
 	Styles     string   `json:"styles,omitempty"`
-	Person     string   `json:"person,omitempty"`
 	Sides      []side   `json:"sides,omitempty"`
 	Prompts    []string `json:"prompts,omitempty"`
 	Model      string   `json:"model,omitempty"`
@@ -446,19 +445,12 @@ func (b builder) idea() (card, error) {
 		}
 	}
 	in := inputs{Model: b.mix.model(b.models, b.learnt.scores, b.rng)}
-	// A turn on a cloud model or featuring a character keeps its model while exploring.
+	// A turn on a cloud model keeps its model while exploring.
 	onCloud := len(b.cloud) > 0 && turn(b.count, cloudShare)
 	if onCloud {
 		in.Model = b.mix.model(b.cloud, b.learnt.scores, b.rng)
 	}
-	var person string
-	if !onCloud && turn(b.count+characterOffset, characterShare) {
-		var err error
-		if person, err = b.character(&in); err != nil {
-			return card{}, err
-		}
-	}
-	fixedModel := onCloud || person != ""
+	fixedModel := onCloud
 	params := map[string]any{}
 	var c card
 	var aim string
@@ -518,11 +510,8 @@ func (b builder) idea() (card, error) {
 	if onCloud {
 		c.Provider = store.ProviderCloud
 	}
-	if person != "" {
-		c.Prompt = trimPrompt(c.Prompt + "\n" + person)
-	}
 	*b.draft = writing{template: c.Prompt, kind: b.kind, model: in.Model, loras: names(stackOf(params["loras"])),
-		aim: aim, basis: basis, liked: b.liked(c.Source == "explore", basis), person: person, offered: offered}
+		aim: aim, basis: basis, liked: b.liked(c.Source == "explore", basis), offered: offered}
 	return withInputs(c, in), nil
 }
 
@@ -566,76 +555,6 @@ func (b builder) offer(model string, learnt []lora) []lora {
 // cloudShare is how often a Radiance kind's new idea runs on a cloud model while the Cloud limit
 // has room to spare.
 const cloudShare = .1
-
-// characterShare is how often a new idea features one of the account's Library characters, on a
-// model whose card takes their reference pictures; characterOffset keeps its turns off the cloud's.
-const (
-	characterShare  = .1
-	characterOffset = 5
-)
-
-// character features one of the account's Library characters with reference pictures in a new
-// idea: it draws a model whose card takes reference pictures (an editing image model, or a video
-// model's reference images) and sets the references it takes. It returns the line that names them,
-// or "" without a character or a model to carry one.
-func (b builder) character(in *inputs) (string, error) {
-	if !b.account.Access.Features["people"] {
-		return "", nil
-	}
-	limits := map[string]int{}
-	for _, model := range b.models {
-		card := b.cards[model]
-		switch {
-		case b.kind == "image" && card.Edit:
-			limits[model] = min(4, card.References)
-		case b.kind == "video":
-			limits[model] = card.VideoReferences
-		}
-		if limits[model] <= 0 {
-			delete(limits, model)
-		}
-	}
-	if len(limits) == 0 {
-		return "", nil
-	}
-	rows, err := b.tx.QueryContext(b.ctx, `SELECT name,description,data FROM library_items WHERE owner_id=? AND kind='people' ORDER BY id`, b.account.ID)
-	if err != nil {
-		if strings.Contains(err.Error(), "no such table") {
-			return "", nil
-		}
-		return "", err
-	}
-	type person struct {
-		name, description string
-		refs              []int64
-	}
-	var people []person
-	for rows.Next() {
-		var p person
-		var data []byte
-		if err := rows.Scan(&p.name, &p.description, &data); err != nil {
-			rows.Close()
-			return "", err
-		}
-		var refs struct{ ReferenceIDs []int64 }
-		_ = json.Unmarshal(data, &refs)
-		if p.refs = refs.ReferenceIDs; len(p.refs) > 0 {
-			people = append(people, p)
-		}
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil || len(people) == 0 {
-		return "", err
-	}
-	p := people[b.rng.IntN(len(people))]
-	in.Model = b.mix.model(slices.Sorted(maps.Keys(limits)), b.learnt.scores, b.rng)
-	in.Person, in.References, in.Roles = p.name, p.refs[:min(limits[in.Model], len(p.refs))], nil
-	if b.kind == "video" {
-		for range in.References {
-			in.Roles = append(in.Roles, "reference")
-		}
-	}
-	return "Featuring " + p.name + ". " + sentence(p.description), nil
-}
 
 // aspect sets a new idea's shape, drawn from the model's own, landscape, portrait and the shapes
 // the person likes or Taste learnt they like, each weighted by its learnt score and how they mark
@@ -725,25 +644,6 @@ func (b builder) projectIdea(p project) (card, error) {
 		in.Model = b.mix.model(models, b.learnt.scores, b.rng)
 	}
 	draft := writing{kind: b.kind, model: in.Model, liked: b.liked(false, ""), project: &p}
-	if p.Person != "" && b.account.Access.Features["people"] {
-		var name, description string
-		var data []byte
-		err := b.tx.QueryRowContext(b.ctx, `SELECT name,description,data FROM library_items WHERE owner_id=? AND kind='people' AND id=?`,
-			b.account.ID, p.Person).Scan(&name, &description, &data)
-		if err == nil {
-			var refs struct{ ReferenceIDs []int64 }
-			_ = json.Unmarshal(data, &refs)
-			limit := 4
-			if b.kind == "video" {
-				limit = 1
-			}
-			in.Person, in.References = name, refs.ReferenceIDs[:min(limit, len(refs.ReferenceIDs))]
-			draft.person = "Featuring " + name + ". " + sentence(description)
-			prompt += "\n" + draft.person
-		} else if !errors.Is(err, sql.ErrNoRows) && !strings.Contains(err.Error(), "no such table") {
-			return card{}, err
-		}
-	}
 	c := card{Source: "project", ProjectID: &p.ID, Reason: "Following the project brief for " + p.Name, Prompt: trimPrompt(prompt)}
 	draft.template = c.Prompt
 	*b.draft = draft

@@ -18,7 +18,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/compare"
 	"github.com/maxexcloo/studio/internal/plugins/dream"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
-	"github.com/maxexcloo/studio/internal/plugins/people"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -35,9 +34,9 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	f := pluginStudio(t, upstream.URL,
 		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "library": library.Plugin{}, "compare": compare.Plugin{},
-			"dream": dream.Plugin{}, "people": people.Plugin{}, "taste": taste.Plugin{}},
+			"dream": dream.Plugin{}, "taste": taste.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
-			"chat": {Enabled: true}, "library": {Enabled: true}, "compare": {Enabled: true}, "people": {Enabled: true},
+			"chat": {Enabled: true}, "library": {Enabled: true}, "compare": {Enabled: true},
 			"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel}, "image-daily-limit": 1}},
 			"taste": {Enabled: true}})
 	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
@@ -243,17 +242,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("edit_taste did not keep the note: %+v", notes)
 	}
 	ok("edit_taste", fmt.Sprintf(`{"note":{"action":"delete","id":%d}}`, note.ID), &map[string]any{})
-	var person map[string]any
-	ok("save_person", fmt.Sprintf(`{"id":"ann","name":"Ann","description":"red hair","references":[%d]}`, uploaded.Media.ID), &person)
-	var withPerson struct{ Jobs []struct{ Prompt string } }
-	ok("generate", fmt.Sprintf(`{"prompt":"waves","models":[%q],"people":["ann"]}`, radiancefake.ImageModel), &withPerson)
-	// The job keeps the typed mention; it expands only in the request Radiance receives.
-	if len(withPerson.Jobs) != 1 || withPerson.Jobs[0].Prompt != "@Ann waves" {
-		t.Fatalf("generate did not mention the saved person: %+v", withPerson)
-	}
 	for arguments, refusal := range map[string]string{
-		`{"prompt":"waves","people":["Bea"]}`:                       "No saved person is named Bea",
-		`{"prompt":"waves","people":["Ann","Ann","Ann"]}`:           "Name at most 2 saved people",
 		`{"prompt":"waves","loras":[{"name":"soft","strength":0}]}`: "non-zero strength",
 	} {
 		if reply := call("generate", arguments); !reply.IsError || !strings.Contains(reply.Content[0].Text, refusal) {

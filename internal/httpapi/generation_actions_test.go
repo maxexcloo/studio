@@ -24,7 +24,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/plugins/compare"
-	"github.com/maxexcloo/studio/internal/plugins/people"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -43,9 +42,9 @@ func actionStudio(t *testing.T) fixture {
 func actionStudioAt(t *testing.T, url string) fixture {
 	t.Helper()
 	return pluginStudio(t, url,
-		map[string]plugin.Plugin{"chat": chat.Plugin{}, "library": library.Plugin{}, "compare": compare.Plugin{}, "people": people.Plugin{}, "taste": taste.Plugin{}},
+		map[string]plugin.Plugin{"chat": chat.Plugin{}, "library": library.Plugin{}, "compare": compare.Plugin{}, "taste": taste.Plugin{}},
 		map[string]config.Plugin{"chat": {Enabled: true}, "library": {Enabled: true}, "compare": {Enabled: true},
-			"people": {Enabled: true}, "taste": {Enabled: true}})
+			"taste": {Enabled: true}})
 }
 
 func generated(t *testing.T, f fixture, prompt string) store.Media {
@@ -212,47 +211,10 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	}
 }
 
-func TestComposerPeopleChecksComparisonsAndLoRAs(t *testing.T) {
+func TestComposerChecksComparisonsAndLoRAs(t *testing.T) {
 	t.Parallel()
-	rec, url := recordingRadiance(t)
-	f := actionStudioAt(t, url)
+	f := actionStudio(t)
 	face := generated(t, f, "a portrait")
-	request(t, f, "PUT", "/api/plugins/library/items/people/ann", fmt.Sprintf(
-		`{"name":"Ann Lee","description":"a tall woman with red hair","data":{"referenceIds":[%d]}}`, face.ID), nil, 201).Body.Close()
-	events := stream(t, f, "")
-	// run queues a job and returns its typed request, its result and the request Radiance received
-	// at path.
-	generateRun := func(kind, model, prompt, path string) (map[string]json.RawMessage, store.Media, map[string]json.RawMessage) {
-		t.Helper()
-		job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs",
-			fmt.Sprintf(`{"kind":%q,"model":%q,"request":{"prompt":%q}}`, kind, model, prompt), nil, 202))
-		until(t, events, func(ev event) bool {
-			if ev.kind == "job.failed" {
-				t.Fatalf("job failed: %s", ev.data)
-			}
-			return ev.kind == "job.done" && strings.Contains(string(ev.data), fmt.Sprintf(`"id":%d,`, job.ID))
-		})
-		done, err := f.db.Job(t.Context(), 1, job.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		item, err := f.db.Media(t.Context(), 1, done.Results[0].ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		sent, _ := rec.sent(path)
-		return requestOf(t, f, job.ID), item, sent
-	}
-	typed, item, sent := generateRun("image", radiancefake.ImageModel, "@ann lee waves beside @Annie and mail@Ann Lee", "/v1/images/edits")
-	if typed["references"] != nil || item.Prompt != "@ann lee waves beside @Annie and mail@Ann Lee" || !strings.Contains(string(sent["prompt"]),
-		"The person from reference image 1, a tall woman with red hair, with the same face, hair and build. the person from reference image 1 waves beside @Annie and mail@Ann Lee") {
-		t.Fatalf("an image edit model did not keep the mentioned face, or the typed prompt was lost: %s %q %s", typed, item.Prompt, sent)
-	}
-	_, _, sent = generateRun("video", radiancefake.VideoModel, "@Ann Lee walks", "/v1/videos")
-	if string(sent["prompt"]) != `"Ann Lee, a tall woman with red hair walks"` {
-		t.Fatalf("a video model did not get the person in words: %s", sent)
-	}
-
 	type problems struct {
 		Problems []struct{ Field, Message string }
 	}

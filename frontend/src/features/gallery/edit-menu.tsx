@@ -7,7 +7,6 @@ import {
   Pencil,
   Rewind,
   Snail,
-  UserPlus,
   Waves,
 } from "lucide";
 
@@ -15,14 +14,12 @@ import type { LibraryTemplate, StoreMedia } from "../../api/types.gen";
 import { ready } from "../../queries/client";
 import { useSaveFrame, useVideoEdit } from "../../queries/edits";
 import { modelName, useMediaModels, useModels } from "../../queries/models";
-import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import type { ChangeAsk } from "../viewer/change";
 import { askText } from "./dialogs";
 import { noop, useItemChoices, type Options } from "./item-jobs";
 import { allows, byLabel, choice, ideaSections, templateGroups } from "./menu-parts";
-import { openSavePerson } from "./save-person";
 import type { useSuggestions } from "./suggestions";
 
 const VIDEO_EDITS = [
@@ -34,7 +31,7 @@ const VIDEO_EDITS = [
 
 /**
  * An item's Edit menu. An image: Model; the change templates and the assistant's suggestions A–Z,
- * then Refresh and Ask for a Change…; then the composer and Save Person…. A video: new versions of
+ * then Refresh and Ask for a Change…; then the composer. A video: new versions of
  * it, then its frame.
  */
 export function useEditMenu(ctx: {
@@ -47,7 +44,6 @@ export function useEditMenu(ctx: {
   referenceInComposer: (m: StoreMedia) => void;
 }) {
   const choices = useItemChoices(),
-    me = useMe(),
     models = useModels(),
     media = useMediaModels(),
     videoEdit = useVideoEdit(),
@@ -120,9 +116,6 @@ export function useEditMenu(ctx: {
         onSelect: () => ctx.editInComposer(m),
       },
       reference(m),
-      ...(hasPlugin(me, "people")
-        ? [{ label: "Save Person…", icon: icon(UserPlus), onSelect: () => openSavePerson([m.id]) }]
-        : []),
     ];
   };
 }

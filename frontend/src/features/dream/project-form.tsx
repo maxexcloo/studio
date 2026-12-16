@@ -2,10 +2,8 @@ import { createSignal } from "solid-js";
 
 import type { DreamConstraints, DreamProject } from "../../api/types.gen";
 import { useSaveProject } from "../../queries/dream-projects";
-import { useLibraryItems } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { DialogFooter } from "../../ui/modal";
-import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
@@ -18,19 +16,16 @@ type Form = {
   styles: string;
   avoid: string;
   animationTheme: string;
-  person: string;
   favoured: boolean;
   constraints: DreamConstraints;
   loras: string[];
 };
-const NONE = "No One";
 const blank: Form = {
   name: "",
   description: "",
   styles: "",
   avoid: "",
   animationTheme: "",
-  person: NONE,
   favoured: false,
   constraints: {},
   loras: [],
@@ -43,7 +38,6 @@ const formOf = (p?: DreamProject): Form =>
         styles: p.brief.styles ?? "",
         avoid: p.brief.avoid ?? "",
         animationTheme: p.animationTheme ?? "",
-        person: p.person || NONE,
         favoured: p.favoured,
         constraints: p.constraints,
         loras: p.brief.loras ?? [],
@@ -54,7 +48,6 @@ const formOf = (p?: DreamProject): Form =>
 export function ProjectForm(props: { project?: DreamProject | "new"; onClose: () => void }) {
   const existing = () => (props.project === "new" ? undefined : props.project);
   const [form, setForm] = createSignal<Form>(() => formOf(existing()));
-  const people = useLibraryItems(() => "people");
   const save = useSaveProject();
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
   const submit = () => {
@@ -67,7 +60,6 @@ export function ProjectForm(props: { project?: DreamProject | "new"; onClose: ()
         enabled: p?.enabled ?? true,
         favoured: f.favoured,
         animationTheme: f.animationTheme || undefined,
-        person: f.person === NONE ? undefined : f.person,
         brief: { description: f.description, styles: f.styles, avoid: f.avoid, loras: f.loras },
         constraints: f.constraints,
         localTaste: p?.localTaste,
@@ -137,15 +129,6 @@ export function ProjectForm(props: { project?: DreamProject | "new"; onClose: ()
           onChange={(animationTheme) => set({ animationTheme })}
           placeholder="slow tide"
         />
-        <div class="space-y-1.5">
-          <span class="label">Pinned Person</span>
-          <Select
-            label="Pinned Person"
-            value={form().person}
-            onChange={(person) => set({ person })}
-            options={[NONE, ...(people.data ?? []).map((p) => p.name)]}
-          />
-        </div>
         <ProjectLimits
           value={form().constraints}
           favourites={form().loras}

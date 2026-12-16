@@ -9,7 +9,6 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import type { useItemActions } from "./actions";
 import { askText } from "./dialogs";
 import { noop } from "./item-jobs";
-import { openSavePerson } from "./save-person";
 import { setSelection } from "./selection-state";
 import { choices, type Kind } from "./state";
 
@@ -65,31 +64,12 @@ export const animateItems = (sel: Applied): MenuItem[] =>
       /^(Custom|Review Prompt)/.test(i.label),
   ).filter((i) => !i.label.includes("Composer") && !/^(Custom|Review Prompt)/.test(i.label));
 
-export const editItems = (sel: Applied, people: boolean): MenuItem[] => {
-  const images = sel.picked.filter((m) => m.kind === "image").map((m) => m.id);
-  return [
-    ...applied(
-      sel,
-      (m) => sel.actions.menus.edit(m, false),
-      (i) => i.checked !== undefined || !!i.section?.includes("Model"),
-    ).filter(
-      (i) =>
-        !i.label.includes("Composer") &&
-        i.label !== "Ask for a Change…" &&
-        i.label !== "Save Person…",
-    ),
-    ...(people
-      ? [
-          {
-            divider: true,
-            label: "Save Person…",
-            disabled: !images.length || images.length > 12,
-            onSelect: () => openSavePerson(images),
-          },
-        ]
-      : []),
-  ];
-};
+export const editItems = (sel: Applied): MenuItem[] =>
+  applied(
+    sel,
+    (m) => sel.actions.menus.edit(m, false),
+    (i) => i.checked !== undefined || !!i.section?.includes("Model"),
+  ).filter((i) => !i.label.includes("Composer") && i.label !== "Ask for a Change…");
 
 export const upscaleItems = (each: Each, actions: Actions): MenuItem[] => [
   { label: "2×", onSelect: each((m) => actions.upscale(m, { scale: 2 })) },
@@ -216,13 +196,7 @@ export function CollectionMenu(props: { ids: number[]; kind: Kind }) {
 }
 
 export function EditMenu(props: Applied) {
-  const me = useMe();
   return (
-    <Menu
-      label="Edit"
-      placement="top-start"
-      items={editItems(props, hasPlugin(me, "people"))}
-      trigger={trigger("Edit")}
-    />
+    <Menu label="Edit" placement="top-start" items={editItems(props)} trigger={trigger("Edit")} />
   );
 }

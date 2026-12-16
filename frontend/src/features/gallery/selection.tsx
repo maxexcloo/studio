@@ -3,7 +3,6 @@ import { onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
-import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -50,7 +49,6 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     picked().length > 0 && picked().every((m) => m.verdict === verdict);
   const collectionItems = useCollectionItems(ids, () => props.kind);
   const compareSelected = useCompareSelected();
-  const me = useMe();
   const sel = () => ({ picked: picked(), actions, keep });
   const like = () => (all("star") ? "Undo Like" : "Like"),
     dislike = () => (all("hide") ? "Undo Dislike" : "Dislike");
@@ -58,9 +56,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const groups = (): Record<"create" | "rate" | "share" | "record" | "delete", MenuItem[]> => ({
     create: [
       { label: "Animate", items: animateItems(sel()) },
-      ...(props.kind === "image"
-        ? [{ label: "Edit", items: editItems(sel(), hasPlugin(me, "people")) }]
-        : []),
+      ...(props.kind === "image" ? [{ label: "Edit", items: editItems(sel()) }] : []),
       { label: "Recreate", items: recreateItems(sel(), each, compareSelected(sel())) },
       { label: "Upscale", items: upscaleItems(each, actions) },
     ],

@@ -26,10 +26,8 @@ import {
   droppedReference,
   recreate,
   switchKind,
-  updateDraft,
 } from "./draft";
 import { ComposerDrawer } from "./drawer";
-import { PromptMentions } from "./mentions";
 import { AssistStatus, changePrompt, PromptTools, sendKey } from "./prompt-tools";
 import { undoProposal } from "./proposal";
 import { Send } from "./send";
@@ -198,9 +196,6 @@ export function Dock() {
             { "outline-2 outline-foreground": dragging() },
           ]}
         >
-          <Show when={expanded()}>
-            <PromptMentions field={() => prompt} onChange={(prompt) => updateDraft({ prompt })} />
-          </Show>
           <Show when={expanded()}>
             <AssistStatus class="px-3 pt-1.5" />
           </Show>

@@ -69,10 +69,7 @@ type writing struct {
 	loras      []string
 	liked      []taste.Liked
 	project    *project
-	// person is the line naming the project's person or a featured character, kept after the
-	// written idea.
-	person   string
-	steering []string
+	steering   []string
 	// notes are the latest things the person told Chat about their taste.
 	notes     []string
 	excluded  []string
@@ -269,14 +266,8 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		if p.Brief.Avoid != "" {
 			brief = append(brief, "Avoid: "+p.Brief.Avoid)
 		}
-		if w.person != "" {
-			brief = append(brief, "Person: "+w.person)
-		}
 		add("Project brief ("+p.Name+"):", brief, 2000)
 		add("The project's recent ideas:", w.projectIdeas, ideaCharacters)
-	}
-	if w.person != "" && w.project == nil {
-		user = append(user, "The idea features this person, whose reference pictures the model sees; give them a natural role in the scene: "+clip(w.person, likeCharacters))
 	}
 	if len(w.liked) == 0 && w.aim == "" {
 		user = append(user, "Liked prompts: (none yet)")
@@ -416,9 +407,6 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		idea := strings.TrimSpace(written.Prompt)
 		wrong := w.problem(idea)
 		if wrong == "" {
-			if w.person != "" {
-				idea += "\n" + w.person
-			}
 			c.Prompt = trimPrompt(idea)
 			var in inputs
 			_ = json.Unmarshal(c.Inputs, &in)

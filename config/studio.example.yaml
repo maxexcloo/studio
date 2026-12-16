@@ -241,10 +241,6 @@
 #     enabled: false
 #     # The environment variable holding at least 32 random bytes that sign MCP tokens.
 #     signing-key-env: STUDIO_MCP_SIGNING_KEY
-#   people:
-#     # Run this plugin. Chat, Compare, People, Push and Shares run unless turned off; the rest need
-#     # their settings first. (app)
-#     enabled: true
 #   push:
 #     # Run this plugin. Chat, Compare, People, Push and Shares run unless turned off; the rest need
 #     # their settings first. (app)

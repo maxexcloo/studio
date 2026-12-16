@@ -12,7 +12,6 @@ import { useReviewFirst } from "../viewer/change";
 import { compareProblem, loraMixes, variantCount } from "./compare";
 import { composer, draft, type Draft } from "./draft";
 import { useEnhanceReview } from "./enhance";
-import { faces, named, usePeople } from "./people";
 import { clipReferences, lengths, slots, stateOf } from "./profile";
 import { busy, previewed } from "./proposal";
 import { request } from "./request";
@@ -33,15 +32,10 @@ export function useCount() {
   return () => draft().count || work.data?.imageCount || 1;
 }
 
-/**
- * The models for the current output and the one the run uses: the draft's, or, while its prompt
- * names people and that model can't edit, Studio's edit model, which keeps their faces. The draft
- * keeps its own model, which returns once the prompt names no one.
- */
+/** The models for the current output and the one the run uses. */
 export function useCurrent() {
   const models = useMediaModels();
   const work = useWorkDefaults();
-  const people = usePeople();
   const list = createMemo(() => models.list(composer.kind));
   // The model picked, else Studio's default for the output, else the first one that runs at once.
   const picked = createMemo(() => {
@@ -53,30 +47,14 @@ export function useCurrent() {
       list()[0]
     );
   });
-  const names = createMemo(() => named(draft().prompt, people()).join("\n"));
-  const person = createMemo(() => {
-    const p = picked();
-    // Studio fills people's faces only on Radiance's edit models.
-    if (composer.kind !== "image" || !p || (p.caps.references && !p.cloud) || !names()) return;
-    const editing = list().filter((p) => !p.cloud && p.caps.references);
-    const keeper =
-      editing.find((p) => p.id === work.data?.editModel) ??
-      editing.find((p) => p.state === "resident");
-    if (!keeper) return;
-    const kept = faces(names().split("\n"));
-    return {
-      keeper,
-      why: `${picked()!.name} can't take people, so Studio uses ${keeper.name} for this run to keep ${kept}.`,
-    };
-  });
-  const current = () => person()?.keeper ?? picked();
+  const current = picked;
   // The model asked for, by the draft or Studio's default, when Radiance has no such card to run.
   const missing = () => {
     const wanted =
       draft().model || (composer.kind === "video" ? work.data?.videoModel : work.data?.imageModel);
     return wanted && picked() && picked()!.id !== wanted ? wanted : "";
   };
-  return { list, current, person, missing };
+  return { list, current, missing };
 }
 
 /** Why Generate can't run yet, most useful first. */

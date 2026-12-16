@@ -68,8 +68,6 @@ var resolution = regexp.MustCompile(`^[1-9][0-9]{1,4}x[1-9][0-9]{1,4}$`)
 type options struct {
 	LoRAs       []string    `json:"loras,omitempty"`
 	Constraints constraints `json:"constraints"`
-	// Person is a Library person the project's ideas feature, with their references.
-	Person string `json:"person,omitempty"`
 	// AnimationTheme is the motion direction for the project's animated images.
 	AnimationTheme string `json:"animationTheme,omitempty"`
 }
@@ -89,7 +87,6 @@ type project struct {
 	Name           string      `json:"name"`
 	Brief          brief       `json:"brief"`
 	Constraints    constraints `json:"constraints"`
-	Person         string      `json:"person,omitempty"`
 	AnimationTheme string      `json:"animationTheme,omitempty"`
 	// LocalTaste keeps the project's verdicts out of the account's taste.
 	LocalTaste bool  `json:"localTaste"`
@@ -109,7 +106,6 @@ type projectInput struct {
 	Name           string      `json:"name"`
 	Brief          brief       `json:"brief"`
 	Constraints    constraints `json:"constraints"`
-	Person         string      `json:"person,omitempty"`
 	AnimationTheme string      `json:"animationTheme,omitempty"`
 	LocalTaste     bool        `json:"localTaste,omitempty"`
 	// Favoured doubles the project's share of project turns.
@@ -142,7 +138,7 @@ func (f *projectInput) valid() bool {
 		validNames(f.Brief.LoRAs, 256) && validNames(c.Models, 256) && validNames(c.LoRAs, 256) &&
 		!(c.NoLoRAs && len(c.LoRAs) > 0) && validSizes(c.Resolutions.Image) && validSizes(c.Resolutions.Video) &&
 		!slices.ContainsFunc(c.Aspects, func(v string) bool { return !slices.Contains(aspects, v) }) &&
-		len(f.Person) <= 256 && len(f.AnimationTheme) <= 2048
+		len(f.AnimationTheme) <= 2048
 }
 
 func validSizes(values []string) bool {
@@ -150,13 +146,13 @@ func validSizes(values []string) bool {
 }
 
 func (f projectInput) options() string {
-	raw, _ := json.Marshal(options{LoRAs: f.Brief.LoRAs, Constraints: f.Constraints, Person: f.Person,
+	raw, _ := json.Marshal(options{LoRAs: f.Brief.LoRAs, Constraints: f.Constraints,
 		AnimationTheme: f.AnimationTheme})
 	return string(raw)
 }
 
 func (p project) input() projectInput {
-	return projectInput{Name: p.Name, Brief: p.Brief, Constraints: p.Constraints, Person: p.Person,
+	return projectInput{Name: p.Name, Brief: p.Brief, Constraints: p.Constraints,
 		AnimationTheme: p.AnimationTheme, LocalTaste: p.LocalTaste, Favoured: p.Favoured, Enabled: p.Enabled}
 }
 
@@ -188,7 +184,7 @@ func scanProject(row interface{ Scan(...any) error }) (project, error) {
 	if err := json.Unmarshal(raw, &o); err != nil {
 		return p, err
 	}
-	p.Brief.LoRAs, p.Constraints, p.Person, p.AnimationTheme = o.LoRAs, o.Constraints, o.Person, o.AnimationTheme
+	p.Brief.LoRAs, p.Constraints, p.AnimationTheme = o.LoRAs, o.Constraints, o.AnimationTheme
 	if stats != nil {
 		err = json.Unmarshal(stats, &p.Stats)
 	}
@@ -543,11 +539,11 @@ func (s *service) projectChanges(w http.ResponseWriter, r *http.Request, a store
 			if err := json.Unmarshal(raw, &o); err != nil {
 				return err
 			}
-			p.Brief.LoRAs, p.Constraints, p.Person, p.AnimationTheme = o.LoRAs, o.Constraints, o.Person, o.AnimationTheme
+			p.Brief.LoRAs, p.Constraints, p.AnimationTheme = o.LoRAs, o.Constraints, o.AnimationTheme
 			c.Before = p.input()
 			before := fields(c.Before, false)
 			c.Fields = []string{}
-			for _, key := range []string{"name", "brief", "constraints", "person", "animationTheme", "localTaste", "favoured", "enabled", "archived"} {
+			for _, key := range []string{"name", "brief", "constraints", "animationTheme", "localTaste", "favoured", "enabled", "archived"} {
 				if string(before[key]) != string(after[key]) {
 					c.Fields = append(c.Fields, key)
 				}

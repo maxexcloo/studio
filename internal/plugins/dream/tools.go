@@ -35,7 +35,6 @@ func (s *service) tools() map[string]plugin.Tool {
 "transparent":{"type":"boolean","description":"Images with or without a transparent background."},
 "ranges":{"type":"object","description":"Bounds for steps, cfg, seconds and count.","propertyNames":{"enum":["steps","cfg","seconds","count"]},
 "additionalProperties":{"type":"object","additionalProperties":false,"properties":{"min":{"type":"number","description":"Lowest value."},"max":{"type":"number","description":"Highest value."}}}}}},
-"person":{"type":"string","description":"A saved person's ID the project's ideas feature."},
 "animationTheme":{"type":"string","description":"An Animate theme ID for the project's videos."},
 "localTaste":{"type":"boolean","description":"Keep the project's verdicts out of the user's taste."},
 "favoured":{"type":"boolean","description":"Give the project twice its share of Dream's project turns."},
@@ -70,7 +69,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "action":{"enum":["create","update","undo"],"description":"Create a project, update one at the version you read, or undo its last change."},
 `+project+`,
 `+fields, `"action"`),
-			Description: "Create or edit a Dream project: its brief, limits, person, Animate template, favoured and taste switches; or undo its last change."},
+			Description: "Create or edit a Dream project: its brief, limits, Animate template, favoured and taste switches; or undo its last change."},
 		"delete_project": {Title: "Delete Dream Project", Mutates: true, Destructive: true, MCPOnly: true, Call: s.projectTool("delete"),
 			InputSchema: plugin.Schema(project, `"id"`), Description: "Delete a Dream project. Only when the user asks."},
 	}
