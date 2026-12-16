@@ -17,8 +17,7 @@ export const [chatPrefs, saveChatPrefs] = persisted("chat", {
 export const saveDraft = (id: string, text: string) =>
   saveChatPrefs({ drafts: { ...chatPrefs.drafts, [id]: text } });
 
-/** Rename and Delete are asked once, by the dialogs Chat mounts, from the list, its selection and the thread. */
-export const [renaming, setRenaming] = createSignal<ChatConversation>();
+/** Delete is asked once, by the dialogs Chat mounts, from the list, its selection and the thread. */
 export const [deleting, setDeleting] = createSignal<ChatConversation[]>();
 /** The message whose Delete is being confirmed in the open thread. */
 export const [deletingMessage, setDeletingMessage] = createSignal<ChatMessage>();
