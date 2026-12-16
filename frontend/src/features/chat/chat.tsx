@@ -8,7 +8,7 @@ import { Confirm } from "../../ui/confirm";
 import { LoadingState } from "../../ui/empty";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextField } from "../../ui/text-field";
-import { holdSwipes } from "../shell/pages";
+import { holdSwipes, scrollers } from "../shell/pages";
 import {
   current,
   deleting,
@@ -173,7 +173,7 @@ function PhoneList() {
   holdSwipes("chat");
   return (
     <div class="flex min-w-0 flex-1 flex-col px-3 pt-2 pb-(--safe-bottom)">
-      <ChatList />
+      <ChatList scroller={(el) => scrollers.set("chat", el)} />
     </div>
   );
 }

@@ -107,7 +107,8 @@ function ChatTools() {
 }
 
 /** Conversations newest first, searchable over titles and messages. */
-export function ChatList() {
+/** The chat list; `scroller` takes its scrolling list, for the top bar's tap-to-top. */
+export function ChatList(props: { scroller?: (el: HTMLElement) => void }) {
   const [typed, setTyped] = createSignal("");
   const [q, setQ] = createSignal("");
   let timer = 0;
@@ -135,6 +136,7 @@ export function ChatList() {
         class="[&_input]:text-base md:[&_input]:text-sm"
       />
       <nav
+        ref={(el) => props.scroller?.(el)}
         aria-label="Chats"
         class="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain px-2"
       >
