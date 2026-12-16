@@ -2409,7 +2409,7 @@ export interface StudioEventMap {
   "chat.next-steps": ChatNextStepsWritten;
   "chat.recreation": ChatRecreation;
   "chat.thinking": { "conversationId": string; "text": string; "turn": string; };
-  "chat.turn": { "conversationId": string; "error": string; "status": string; "turn": string; };
+  "chat.turn": { "conversationId": string; "error": string; "status": string; "title": string; "turn": string; };
   "civitai.bookmark.changed": { "action": string; "id": number; "kind": string; };
   "civitai.imported": { "id": string; "kind": string; };
   "civitai.model.linked": { "id": number; };
@@ -2835,9 +2835,9 @@ export type StoreProvider = "cloud" | "radiance";
 
 export type StorePushDevice = { "id": string; "label": string; "subscribedAt": number; };
 
-export type StorePushPreferences = { "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
+export type StorePushPreferences = { "chatReply": boolean; "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
 
-export type StorePushPreferencesInput = { "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
+export type StorePushPreferencesInput = { "chatReply": boolean; "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
 
 export type StoreQueueState = { "done": Record<string, number> | null; "failed": number; "held": boolean; "heldGroups": Array<number> | null; "paused": boolean; "queued": number; "running": number; };
 
