@@ -38,7 +38,10 @@ type ConflictError string
 func (e ConflictError) Error() string { return string(e) }
 
 func Internal(w http.ResponseWriter, err error) {
-	slog.Error("Studio HTTP request", "error", err)
+	// A request its client left isn't Studio's error.
+	if !errors.Is(err, context.Canceled) {
+		slog.Error("Studio HTTP request", "error", err)
+	}
 	Problem(w, http.StatusInternalServerError, "Studio could not complete the request")
 }
 
