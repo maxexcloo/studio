@@ -1,14 +1,14 @@
 import { Image } from "lucide";
-import { createMemo, createSignal, For } from "solid-js";
+import { createMemo, createSignal } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { useCloudModels, useModels } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/settings";
-import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
-import { Chip, Choice, CompactChips } from "../composer/chip";
-import { abilities, modelLabel, profiles, type Profile } from "../composer/profile";
+import { Chip, CompactChips } from "../composer/chip";
+import { ModelList } from "../composer/model-chip";
+import { modelLabel, profiles, type Profile } from "../composer/profile";
 import { chatPrefs, saveChatPrefs } from "./current";
 
 type Kind = "image" | "video";
@@ -61,7 +61,7 @@ export function GenerationChip() {
           label="Generation Models"
           icon={<Icon of={Image} />}
           text={name(picked("image"), "image")}
-          class="w-80"
+          class="w-96"
         >
           {(close) => (
             <div class="space-y-2">
@@ -75,20 +75,11 @@ export function GenerationChip() {
                   { value: "video", label: "Video" },
                 ]}
               />
-              <p class="px-3 text-xs text-muted">
-                {kind() === "image" ? "Images" : "Videos"} in this chat run on{" "}
-                {name(picked(kind()), kind())}.
-              </p>
-              <For each={lists()[kind()]} fallback={<Empty class="py-6">No models.</Empty>}>
-                {(p) => (
-                  <Choice on={picked(kind())?.id === p.id} onClick={() => pick(p, close)}>
-                    <span class="block truncate">{modelLabel(p, lists()[kind()])}</span>
-                    <span class="block truncate text-xs text-muted">
-                      {[p.family, abilities(p)].filter(Boolean).join(" · ")}
-                    </span>
-                  </Choice>
-                )}
-              </For>
+              <ModelList
+                list={lists()[kind()]}
+                current={picked(kind())?.id}
+                onPick={(p) => pick(p, close)}
+              />
             </div>
           )}
         </Chip>

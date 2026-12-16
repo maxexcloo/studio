@@ -54,21 +54,26 @@ export function ReferenceTakers(props: { close: () => void }) {
   );
 }
 
-/** The Model chip: search, families, a ready dot, abilities and the cloud's daily quota. */
-export function ModelChip() {
+/**
+ * Models to pick from, as every model picker lists them: a search, families A–Z then Other and Cloud,
+ * a ready dot, abilities and the cloud's daily quota.
+ */
+export function ModelList(props: {
+  list: Profile[];
+  current?: string;
+  onPick: (p: Profile) => void;
+}) {
   const models = useModels(),
     usage = useCloudUsage(),
     fallbacks = useCloudFallbacks();
-  const { list, current, person } = useCurrent();
   const [q, setQ] = createSignal("");
   const name = (p: Profile) =>
-    modelLabel({ ...p, name: p.name || modelName(models.data, p.id) }, list());
+    modelLabel({ ...p, name: p.name || modelName(models.data, p.id) }, props.list);
   const groups = createMemo(() => {
     const out = new Map<string, Profile[]>();
-    for (const p of list())
+    for (const p of props.list)
       if (`${p.name} ${p.family}`.toLowerCase().includes(q().toLowerCase()))
         out.set(p.family, [...(out.get(p.family) ?? []), p]);
-    // Families A to Z, then Other, then Cloud.
     const rank = (f: string) => (f === "Cloud" ? 2 : f === "Other" ? 1 : 0);
     return [...out]
       .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
@@ -86,10 +91,48 @@ export function ModelChip() {
     // The dot shows readiness; only a state that blocks a run is named.
     return stateOf(p.state).blocked ? stateOf(p.state).label : "";
   };
-  const pick = (p: Profile, close: () => void) => {
-    chooseModel(p);
-    close();
-  };
+  return (
+    <>
+      <TextField
+        label="Search Models"
+        hideLabel
+        value={q()}
+        onChange={setQ}
+        placeholder="Search Models"
+        icon={<Icon of={Search} />}
+        inputmode="search"
+        class="text-sm pointer-coarse:text-base"
+      />
+      <For each={groups()} fallback={<Empty class="py-6">No models match.</Empty>}>
+        {([family, items]) => (
+          <div>
+            <p class="px-3 pt-2 pb-1 text-xs text-muted">{family}</p>
+            <For each={items}>
+              {(p) => (
+                <Choice on={props.current === p.id} onClick={() => props.onPick(p)}>
+                  <span class="flex items-center gap-2">
+                    <Dot state={p.state} />
+                    <span class="truncate">{name(p)}</span>
+                  </span>
+                  <For each={[abilities(p), status(p)].filter(Boolean)}>
+                    {(line) => <span class="block truncate pl-4 text-xs text-muted">{line}</span>}
+                  </For>
+                </Choice>
+              )}
+            </For>
+          </div>
+        )}
+      </For>
+    </>
+  );
+}
+
+/** The Model chip: the draft's model, and whether it keeps faces. */
+export function ModelChip() {
+  const models = useModels();
+  const { list, current, person } = useCurrent();
+  const name = (p: Profile) =>
+    modelLabel({ ...p, name: p.name || modelName(models.data, p.id) }, list());
   return (
     <Chip
       label="Model"
@@ -107,38 +150,14 @@ export function ModelChip() {
       {(close) => (
         <div class="space-y-2">
           <Show when={person()}>{(p) => <p class="px-3 text-xs text-muted">{p().why}</p>}</Show>
-          <TextField
-            label="Search Models"
-            hideLabel
-            value={q()}
-            onChange={setQ}
-            placeholder="Search Models"
-            icon={<Icon of={Search} />}
-            inputmode="search"
-            class="text-sm pointer-coarse:text-base"
+          <ModelList
+            list={list()}
+            current={current()?.id}
+            onPick={(p) => {
+              chooseModel(p);
+              close();
+            }}
           />
-          <For each={groups()} fallback={<Empty class="py-6">No models match.</Empty>}>
-            {([family, items]) => (
-              <div>
-                <p class="px-3 pt-2 pb-1 text-xs text-muted">{family}</p>
-                <For each={items}>
-                  {(p) => (
-                    <Choice on={current()?.id === p.id} onClick={() => pick(p, close)}>
-                      <span class="flex items-center gap-2">
-                        <Dot state={p.state} />
-                        <span class="truncate">{name(p)}</span>
-                      </span>
-                      <For each={[abilities(p), status(p)].filter(Boolean)}>
-                        {(line) => (
-                          <span class="block truncate pl-4 text-xs text-muted">{line}</span>
-                        )}
-                      </For>
-                    </Choice>
-                  )}
-                </For>
-              </div>
-            )}
-          </For>
         </div>
       )}
     </Chip>
