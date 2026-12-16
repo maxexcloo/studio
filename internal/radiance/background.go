@@ -115,15 +115,15 @@ type Background struct {
 	last  time.Time
 	until time.Time
 	blind bool
-	// held is why each model's background work last waited, until it goes again.
-	held map[string]string
+	// held is why each model's background work of each kind last waited, until it goes again.
+	held map[heldKey]string
 }
 
 func NewBackground(load func(context.Context) (Fleet, error), window Window, perMinute int) *Background {
 	b := &Background{
 		load: load, window: window, spacing: time.Minute / time.Duration(perMinute),
 		backoff: Backoff{Min: 20 * time.Second, Max: 5 * time.Minute, jitter: rand.Float64},
-		poll:    30 * time.Second, now: time.Now, turn: make(chan struct{}, 1), held: map[string]string{},
+		poll:    30 * time.Second, now: time.Now, turn: make(chan struct{}, 1), held: map[heldKey]string{},
 	}
 	b.Touch()
 	return b
@@ -148,7 +148,7 @@ func (b *Background) Do(ctx context.Context, work Work, model string, call func(
 		}
 		<-b.turn
 		if why != "" {
-			b.hold(model, why)
+			b.hold(model, work, why)
 		}
 		timer := time.NewTimer(min(wait, b.poll))
 		select {
@@ -159,7 +159,7 @@ func (b *Background) Do(ctx context.Context, work Work, model string, call func(
 		}
 	}
 	defer func() { <-b.turn }()
-	b.hold(model, "")
+	b.hold(model, work, "")
 	err := call(WithBackground(ctx))
 	b.finish(err)
 	return err
@@ -186,14 +186,21 @@ func (b *Background) open(now time.Time) bool {
 	return b.window.open(now) || b.idle > 0 && now.Sub(time.Unix(0, b.touched.Load())) >= b.idle
 }
 
-// hold logs why model's background work waits, or that it goes again, once each time it changes.
-func (b *Background) hold(model, why string) {
+type heldKey struct {
+	model string
+	work  Work
+}
+
+// hold logs why model's background work of a kind waits, or that it goes again, once each time it
+// changes. Kinds are apart, as one model's text work may go while its vision work waits.
+func (b *Background) hold(model string, work Work, why string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.held[model] == why {
+	key := heldKey{model, work}
+	if b.held[key] == why {
 		return
 	}
-	b.held[model] = why
+	b.held[key] = why
 	if why == "" {
 		slog.Info("Background AI work goes", "model", model)
 	} else {

@@ -268,7 +268,7 @@ func TestBackgroundChatAsksForLowerPriority(t *testing.T) {
 	if err := ask(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	b := &Background{turn: make(chan struct{}, 1), held: map[string]string{}, now: time.Now, load: func(context.Context) (Fleet, error) {
+	b := &Background{turn: make(chan struct{}, 1), held: map[heldKey]string{}, now: time.Now, load: func(context.Context) (Fleet, error) {
 		return Fleet{Models: []FleetModel{{ID: "chat", State: "resident"}}}, nil
 	}}
 	if err := b.Do(t.Context(), Text, "chat", ask); err != nil {
