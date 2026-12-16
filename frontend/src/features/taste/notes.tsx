@@ -6,7 +6,7 @@ import { useRemoveNote } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { Group } from "../../ui/group";
-import { Row } from "../settings/form";
+import { Row } from "../../ui/row";
 
 /** What you told Chat about your taste, which Dream draws on, each with Remove. */
 export function ChatNotes(props: { notes: TasteNote[] }) {

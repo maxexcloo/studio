@@ -10,7 +10,7 @@ import { Empty } from "../../ui/empty";
 import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
-import { Row } from "../settings/form";
+import { Row } from "../../ui/row";
 import { KIND, refName } from "./names";
 
 const MIN_VERDICTS = 10;

@@ -15,8 +15,9 @@ import {
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group } from "../../../ui/group";
+import { Row } from "../../../ui/row";
 import { SwitchRow } from "../../../ui/switch";
-import { byName, Row } from "../form";
+import { byName } from "../form";
 
 const EVENTS: { key: keyof StorePushPreferences; label: string; hint: string }[] = [
   {

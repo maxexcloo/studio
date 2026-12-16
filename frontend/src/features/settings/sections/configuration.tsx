@@ -9,11 +9,12 @@ import { Confirm } from "../../../ui/confirm";
 import { Empty } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
+import { Row } from "../../../ui/row";
 import { Select, type Choice } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
-import { Locked, Row } from "../form";
+import { Locked } from "../form";
 import { useSettingChoices } from "./config-choices";
 import { EditSetting } from "./config-edit";
 

@@ -17,9 +17,9 @@ import {
   type Theme,
 } from "../../../theme/presets";
 import { Group } from "../../../ui/group";
+import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
-import { Row } from "../form";
 
 /** A row of swatches picking one choice, named by their labels. */
 function Swatches<T extends string>(props: {

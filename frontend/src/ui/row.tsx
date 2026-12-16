@@ -1,0 +1,44 @@
+import type { JSX } from "@solidjs/web";
+import { Show } from "solid-js";
+
+/** A label on the left and its control or value on the right: a setting at least 44px tall on phones, or with `dense` a detail. */
+export const Row = (props: {
+  label: JSX.Element;
+  hint?: JSX.Element;
+  children?: JSX.Element;
+  class?: string;
+  /** On phones, the control goes under the label, selects and segmented choices full width. */
+  stack?: boolean;
+  /** A detail's size, as in the viewer and Dream: a muted label and its value on one small line. */
+  dense?: boolean;
+}) => (
+  <div
+    class={[
+      "flex items-center justify-between gap-4",
+      props.dense ? "min-h-8 py-1 text-sm" : "min-h-13 py-2 md:min-h-12",
+      { "max-md:flex-col max-md:items-stretch max-md:gap-2": props.stack },
+      props.class,
+    ]}
+  >
+    <div class={props.dense ? "shrink-0 text-muted" : "min-w-0"}>
+      <div class={props.dense ? undefined : "text-base md:text-sm"}>{props.label}</div>
+      <Show when={props.hint}>
+        <div class="text-xs text-muted">{props.hint}</div>
+      </Show>
+    </div>
+    {/* Controls carry their own labels for screen readers; the row's label is the visible one. */}
+    <div
+      class={[
+        props.dense
+          ? "min-w-0 truncate text-right"
+          : "flex shrink-0 items-center gap-2 [&_.number-field>.label]:sr-only [&>.select]:w-56",
+        {
+          "max-md:w-full max-md:justify-between max-md:[&>.select]:flex-1 max-md:[&>[role=radiogroup]]:flex-1":
+            props.stack,
+        },
+      ]}
+    >
+      {props.children}
+    </div>
+  </div>
+);

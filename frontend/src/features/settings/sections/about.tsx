@@ -9,7 +9,7 @@ import { Button } from "../../../ui/button";
 import { CopyButton } from "../../../ui/copy-button";
 import { Group } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
-import { Row } from "../form";
+import { Row } from "../../../ui/row";
 
 const REPOSITORY = "https://github.com/maxexcloo/studio";
 

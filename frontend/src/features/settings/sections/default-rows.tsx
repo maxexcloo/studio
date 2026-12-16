@@ -2,9 +2,9 @@ import { MAX_IMAGE_COUNT, type StoreWorkOverrides } from "../../../api/types.gen
 import { modelName, useModels } from "../../../queries/models";
 import { useStudioDefaults } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
+import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";
-import { Row } from "../form";
 
 type ModelKey = "imageModel" | "editModel" | "videoModel" | "textModel";
 const NONE = "unset";
