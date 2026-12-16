@@ -181,6 +181,17 @@ func (c *Client) Rename(ctx context.Context, directory, name, to string) (File, 
 	return f, c.do(ctx, http.MethodPatch, "/v1/files/"+url.PathEscape(directory)+"/"+escapeName(name), map[string]string{"name": to}, &f)
 }
 
+// Upload streams a new file into a directory; the agent refuses a name already taken.
+func (c *Client) Upload(ctx context.Context, directory, name string, body io.Reader) (File, error) {
+	var f File
+	res, err := c.send(ctx, http.MethodPut, "/v1/files/"+url.PathEscape(directory)+"/"+escapeName(name), "", body)
+	if err != nil {
+		return f, err
+	}
+	defer res.Body.Close()
+	return f, json.NewDecoder(res.Body).Decode(&f)
+}
+
 // Checksum reads a file through for its SHA-256, which takes as long as the disk needs.
 func (c *Client) Checksum(ctx context.Context, directory, name string) (string, error) {
 	var out struct{ SHA256 string }

@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -58,6 +59,37 @@ func TestRenameChecksumAndMetadata(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(f.loras, "flux", "ink.metadata.json")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("removing a LoRA left its metadata")
 	}
+}
+
+func TestUpload(t *testing.T) {
+	f := newFixture(t, 64, huggingFace(t, content, checksum(content)), civitaiFiles(t, content))
+	file, err := f.client.Upload(t.Context(), "loras", "flux/ink.safetensors", strings.NewReader(content))
+	if err != nil || file.Size != int64(len(content)) {
+		t.Fatalf("upload: %+v %v", file, err)
+	}
+	if raw, _ := os.ReadFile(filepath.Join(f.loras, "flux", "ink.safetensors")); string(raw) != content {
+		t.Fatalf("uploaded %q", raw)
+	}
+	large := strings.Repeat("x", 65)
+	var refusal *Error
+	for name, c := range map[string]struct {
+		directory, name string
+		body            io.Reader
+		status          int
+	}{
+		"existing": {"loras", "flux/ink.safetensors", strings.NewReader(content), 409},
+		"bad name": {"models", "nested/model.rad", strings.NewReader(content), 400},
+		"stated":   {"models", "large.rad", strings.NewReader(large), 413},
+		"streamed": {"models", "large.rad", io.MultiReader(strings.NewReader(large)), 413},
+	} {
+		if _, err := f.client.Upload(t.Context(), c.directory, c.name, c.body); !errors.As(err, &refusal) || refusal.Status != c.status {
+			t.Errorf("%s: want HTTP %d, got %v", name, c.status, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(f.models, "large.rad")); !errors.Is(err, os.ErrNotExist) {
+		t.Error("an over-limit upload landed")
+	}
+	noTemps(t, f.loras, f.models)
 }
 
 func TestFleetEdits(t *testing.T) {

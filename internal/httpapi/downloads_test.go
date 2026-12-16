@@ -117,6 +117,11 @@ func TestModelFileDownloads(t *testing.T) {
 	if !slices.ContainsFunc(listing.Files, func(file agent.File) bool { return bytes.Contains(file.Metadata, []byte(`"modelId":`)) }) {
 		t.Fatalf("no metadata beside the installed LoRA: %+v", listing.Files)
 	}
+	uploaded := readJSON[agent.File](t, request(t, f, "PUT", "/api/plugins/library/files/loras/uploaded.safetensors", weights, nil, 201))
+	if data, err := os.ReadFile(filepath.Join(loras, "uploaded.safetensors")); err != nil || string(data) != weights || uploaded.Size != int64(len(weights)) {
+		t.Fatalf("upload not stored: %+v %v", uploaded, err)
+	}
+	request(t, f, "PUT", "/api/plugins/library/files/loras/uploaded.safetensors", weights, nil, 409).Body.Close()
 	moved := readJSON[agent.File](t, request(t, f, "PATCH", "/api/plugins/library/files/loras/other.safetensors", `{"name":"styles/other.safetensors"}`, nil, 200))
 	eventOf(t, events, "library.file.removed")
 	read := readJSON[map[string]string](t, request(t, f, "POST", "/api/plugins/library/checksums", `{"directory":"loras","name":"`+moved.Name+`"}`, nil, 200))
@@ -138,6 +143,7 @@ func TestModelFileDownloads(t *testing.T) {
 	request(t, f, "GET", "/api/plugins/library/files", "", nil, 403).Body.Close()
 	request(t, f, "POST", "/api/plugins/library/files", link, nil, 403).Body.Close()
 	request(t, f, "DELETE", "/api/plugins/library/files/loras/fixture.safetensors", "", nil, 403).Body.Close()
+	request(t, f, "PUT", "/api/plugins/library/files/loras/denied.safetensors", weights, nil, 403).Body.Close()
 	request(t, f, "GET", "/api/plugins/library/fleet", "", nil, 403).Body.Close()
 	request(t, f, "POST", "/api/plugins/civitai/model-versions/38/install", "", nil, 403).Body.Close()
 }

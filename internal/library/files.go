@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -156,6 +157,21 @@ func (l library) addFile(w http.ResponseWriter, r *http.Request, a store.Account
 		return
 	}
 	plugin.JSON(w, 202, d)
+}
+
+// uploadFile streams a file from the browser onto Radiance's disks, which may take far longer
+// than the server's usual read deadline.
+func (l library) uploadFile(w http.ResponseWriter, r *http.Request, a store.Account) {
+	if !l.Downloads(w, a) {
+		return
+	}
+	_ = http.NewResponseController(w).SetReadDeadline(time.Time{})
+	file, err := l.Agent.Upload(r.Context(), r.PathValue("directory"), r.PathValue("name"), r.Body)
+	if err != nil {
+		plugin.DownloadFailed(w, err)
+		return
+	}
+	plugin.JSON(w, 201, file)
 }
 
 func (l library) removeFile(w http.ResponseWriter, r *http.Request, a store.Account) {
