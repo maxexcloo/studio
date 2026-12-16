@@ -2,6 +2,7 @@ import { Select as KSelect } from "@kobalte/core/select";
 import { Check, ChevronDown } from "lucide";
 
 import { Icon } from "./icon";
+import { scrollList } from "./menu";
 
 /** An option shown by its label; a plain string is its own label. */
 export type Choice = { value: string; label: string };
@@ -48,7 +49,10 @@ export function Select(props: {
       </KSelect.Trigger>
       <KSelect.Portal>
         <KSelect.Content class="select__popover popover z-(--layer-popover) min-w-(--kb-popper-anchor-width)">
-          <KSelect.Listbox class="list-box max-h-72 overflow-y-auto" />
+          <KSelect.Listbox
+            ref={scrollList}
+            class="list-box max-h-72 overflow-y-auto overscroll-none"
+          />
         </KSelect.Content>
       </KSelect.Portal>
     </KSelect>

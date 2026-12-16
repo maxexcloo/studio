@@ -80,3 +80,32 @@ test("A tapped menu row does not also tap the tile beneath it", async ({ page, r
   await expect(page).toHaveURL(/\/images$/);
   await expect(viewer(page)).toBeHidden();
 });
+
+test("A drag across a menu scrolls it and chooses nothing", async ({ page }) => {
+  test.skip(!isPhone(page), "Touch drags belong to touch screens");
+  await open(page, "/images");
+  await viewButton(page).tap();
+  const menu = page.getByRole("menu");
+  const row = menu.locator('[role="menuitemradio"][aria-checked="false"]').first();
+  const before = await menu.locator('[aria-checked="true"]').allTextContents();
+  // A finger that lands on a row and drags up the list, as WebKit reports it when the list can't
+  // scroll any further: the touch keeps the row it pressed and ends there.
+  await row.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const at = (y: number) => ({
+      bubbles: true,
+      cancelable: true,
+      clientX: r.left + r.width / 2,
+      clientY: y,
+      isPrimary: true,
+      pointerId: 7,
+      pointerType: "touch",
+    });
+    const y = r.top + r.height / 2;
+    el.dispatchEvent(new PointerEvent("pointerdown", at(y)));
+    el.dispatchEvent(new PointerEvent("pointermove", at(y - 40)));
+    el.dispatchEvent(new PointerEvent("pointerup", at(y - 40)));
+  });
+  await expect(menu).toBeVisible();
+  await expect(menu.locator('[aria-checked="true"]')).toHaveText(before);
+});

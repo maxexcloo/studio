@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { createSignal } from "solid-js";
 
 import { useBack } from "../lib/back";
-import { Items, type MenuItem } from "./menu";
+import { Items, type MenuItem, scrollList } from "./menu";
 
 /** A phone hold opens the menu sooner than Kobalte's own 700 ms long press. */
 const HOLD_MS = 400;
@@ -87,7 +87,10 @@ export function ContextMenu(props: {
         {props.children}
       </KContextMenu.Trigger>
       <KContextMenu.Portal>
-        <KContextMenu.Content class="dropdown__popover popover z-[70] max-h-[min(32rem,70vh)] min-w-56 overflow-y-auto">
+        <KContextMenu.Content
+          ref={scrollList}
+          class="dropdown__popover popover z-[70] max-h-[min(32rem,70vh)] min-w-56 overflow-y-auto overscroll-none"
+        >
           <div class="menu p-1">
             <Items items={props.items()} />
           </div>
