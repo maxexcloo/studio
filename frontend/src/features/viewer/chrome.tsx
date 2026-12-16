@@ -1,5 +1,5 @@
 import { Portal } from "@solidjs/web";
-import { ChevronDown, ChevronUp, Info, X } from "lucide";
+import { ChevronDown, ChevronUp, Info, Keyboard, X } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
@@ -12,6 +12,7 @@ import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
 import { VideoControls } from "../../ui/video-controls";
 import type { useItemActions } from "../gallery/actions";
+import { openShortcuts } from "../shell/sheets";
 import { ViewerBar } from "./bar";
 import { CompareSides } from "./compare";
 import { Details, EditDetails } from "./details";
@@ -95,6 +96,11 @@ export function ViewerChrome(props: {
             </div>
           </Show>
           <div class={[BAR, "ml-auto"]} style={PILL}>
+            <Show when={desktop()}>
+              <ActionButton label="Keyboard Shortcuts" onClick={openShortcuts}>
+                <Icon of={Keyboard} />
+              </ActionButton>
+            </Show>
             <ActionButton
               label="Details"
               on={desktop() ? props.wide : undefined}
