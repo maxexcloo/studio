@@ -60,6 +60,18 @@
   backdrop-filter: var(--dock-blur);
   padding: var(--nest-inset);
 }
+/* Where a bar docks at the screen's bottom edge, holding a `dock-bar`. */
+@utility dock-area {
+  padding-inline: var(--dock-inset);
+  padding-bottom: var(--dock-bottom);
+}
+/* A bar docked at the bottom edge: as wide as the layout makes it, with the safe area inside when it sits on the edge. */
+@utility dock-bar {
+  @apply nest-bar;
+  justify-content: center;
+  padding-bottom: calc(var(--nest-inset) + var(--dock-pad-bottom));
+  width: var(--dock-width);
+}
 /* A page's title; the wordmark is wider still. */
 @utility page-title {
   font-size: var(--text-xl);

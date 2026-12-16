@@ -6,13 +6,14 @@ import { Button, type ButtonProps } from "./button";
 /**
  * The icon-only action bar shared by the viewer, Compare and Dream; opaque, so nothing blurs over
  * moving media. Over media it takes the chrome surface; `page` gives a bar on the page, as Dream's,
- * the page's control surface instead.
+ * the page's control surface instead. `dock` docks it at the bottom edge, inside a `dock-area`.
  */
-export const ActionBar = (props: { page?: boolean; children: JSX.Element }) => (
+export const ActionBar = (props: { page?: boolean; dock?: boolean; children: JSX.Element }) => (
   <div
     role="toolbar"
     class={[
-      "pointer-events-auto flex flex-wrap items-center gap-0.5 nest-bar",
+      "pointer-events-auto flex flex-wrap items-center gap-0.5",
+      props.dock ? "dock-bar" : "nest-bar",
       props.page
         ? "border-border bg-default text-foreground"
         : "border-white/10 bg-chrome text-white",
