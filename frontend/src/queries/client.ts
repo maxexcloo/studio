@@ -20,22 +20,32 @@ export const reportError = (error: unknown) =>
   void toast.error(error instanceof Error ? error.message : String(error));
 
 /**
- * The projection that holds a query's data skips re-merging a page object it merged before, so an
- * infinite query returning to a cached key kept showing the last one's pages; fresh page objects
- * defeat that. Queries that select their own data are unaffected.
+ * A fresh copy of a query's data. The store that holds a view's data in @tanstack/solid-query
+ * 6.0.0-rc.6 skips any object it has held before, so a query going back to a cached key (a filter
+ * chosen then cleared, a list's earlier pages) kept showing the last key's data. Arrays and plain
+ * objects are copied; records with an `id` are kept, as the store matches those by id, which keeps
+ * the copy cheap on long lists.
  */
-const { queries } = queryClient.getDefaultOptions();
-queryClient.setDefaultOptions({
-  queries: {
-    ...queries,
-    select: (data: unknown) => {
-      const pages = (data as { pages?: object[] } | undefined)?.pages;
-      return Array.isArray(pages)
-        ? { ...(data as object), pages: pages.map((page) => ({ ...page })) }
-        : data;
-    },
-  },
-});
+const fresh = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(fresh)
+    : typeof value === "object" &&
+        value &&
+        Object.getPrototypeOf(value) === Object.prototype &&
+        !("id" in value)
+      ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fresh(v)]))
+      : value;
+/** Every query hands its view a fresh copy, whatever its own `select`. */
+const wrapped = new WeakSet<object>();
+const defaults = queryClient.defaultQueryOptions.bind(queryClient);
+queryClient.defaultQueryOptions = ((options) => {
+  const o = defaults(options);
+  const own = o.select;
+  if (own && wrapped.has(own)) return o;
+  const select = (data: never) => fresh(own ? own(data) : data);
+  wrapped.add(select);
+  return { ...o, select };
+}) as typeof queryClient.defaultQueryOptions;
 
 /** Refetches every query that failed, so a retry after an error boundary finds fresh data. */
 export const refetchFailed = () =>
