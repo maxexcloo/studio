@@ -38,8 +38,8 @@ export function Thread(props: { id: string }) {
   const [away, setAway] = createSignal(false);
   let scroller!: HTMLDivElement,
     content!: HTMLDivElement,
-    atEnd = true,
-    seen = "";
+    end!: HTMLDivElement,
+    atEnd = true;
   const toEnd = () => {
     scroller.scrollTop = scroller.scrollHeight;
   };
@@ -54,7 +54,6 @@ export function Thread(props: { id: string }) {
     if (top >= view.top && top < view.bottom) dismiss();
   };
   createEffect(unread, () => void requestAnimationFrame(seenUnread));
-  const size = () => `${scroller.scrollHeight}x${scroller.clientHeight}`;
   createEffect(
     () => props.id,
     () => {
@@ -65,26 +64,31 @@ export function Thread(props: { id: string }) {
   );
   onSettled(() => {
     scrollers.set("chat", scroller);
+    // Resize observations run before intersection ones in a frame, so a reply growing at the end
+    // is followed before the end marker could read as left.
     const follow = new ResizeObserver(() => {
-      seen = size();
       if (atEnd) toEnd();
       seenUnread();
     });
     follow.observe(content);
     follow.observe(scroller);
-    return () => follow.disconnect();
+    const watch = new IntersectionObserver(
+      ([e]) => {
+        atEnd = e.isIntersecting;
+        setAway(!atEnd);
+      },
+      { root: scroller, rootMargin: "0px 0px 80px 0px" },
+    );
+    watch.observe(end);
+    return () => {
+      follow.disconnect();
+      watch.disconnect();
+    };
   });
   const sent = () => {
     atEnd = true;
     setAway(false);
     toEnd();
-  };
-  // A scroll that follows a resize is the browser clamping to it, not the reader leaving the end.
-  const onScroll = () => {
-    if (size() !== seen) return;
-    atEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
-    setAway(!atEnd);
-    seenUnread();
   };
   return (
     <div class="flex min-w-0 flex-1 flex-col">
@@ -127,7 +131,7 @@ export function Thread(props: { id: string }) {
       <div class="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={scroller}
-          onScroll={onScroll}
+          onScroll={seenUnread}
           class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain [overflow-anchor:none]"
         >
           <Page width="reading" class="flex flex-1 flex-col">
@@ -158,6 +162,7 @@ export function Thread(props: { id: string }) {
                 )}
               </Show>
             </div>
+            <div ref={end} aria-hidden="true" class="h-px shrink-0" />
           </Page>
         </div>
         <Show when={unread()}>
