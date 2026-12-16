@@ -1,17 +1,15 @@
-import { Sparkles, Undo2 } from "lucide";
-import { createSignal, Show } from "solid-js";
-import { toast } from "solid-sonner";
+import { createSignal } from "solid-js";
 
 import type { DreamConstraints, DreamProject } from "../../api/types.gen";
-import { suggestAvoid, useSaveProject } from "../../queries/dream-projects";
+import { useSaveProject } from "../../queries/dream-projects";
 import { useLibraryItems } from "../../queries/library";
 import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
 import { DialogFooter } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
-import { TextArea, TextField } from "../../ui/text-field";
+import { TextField } from "../../ui/text-field";
+import { BriefField } from "./brief-field";
 import { ProjectLimits } from "./project-limits";
 
 type Form = {
@@ -56,20 +54,9 @@ const formOf = (p?: DreamProject): Form =>
 export function ProjectForm(props: { project?: DreamProject | "new"; onClose: () => void }) {
   const existing = () => (props.project === "new" ? undefined : props.project);
   const [form, setForm] = createSignal<Form>(() => formOf(existing()));
-  const [before, setBefore] = createSignal<string>();
-  const [busy, setBusy] = createSignal(false);
   const people = useLibraryItems(() => "people");
   const save = useSaveProject();
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
-  const suggest = async () => {
-    setBusy(true);
-    const text = await suggestAvoid(form().description)
-      .catch((e: Error) => void toast.error(e.message))
-      .finally(() => setBusy(false));
-    if (text === undefined) return;
-    setBefore(form().avoid);
-    set({ avoid: text });
-  };
   const submit = () => {
     const f = form(),
       p = existing();
@@ -114,58 +101,36 @@ export function ProjectForm(props: { project?: DreamProject | "new"; onClose: ()
           onChange={(name) => set({ name })}
           placeholder="Coastal Light"
         />
-        <label class="block space-y-1.5">
-          <span class="label">Brief</span>
-          <TextArea
-            label="Brief"
-            value={form().description}
-            onChange={(description) => set({ description })}
-            rows={3}
-            placeholder="What Dream should explore"
-            class="text-sm pointer-coarse:text-base"
-          />
-        </label>
-        <TextField
+        <BriefField
+          field="description"
+          label="Brief"
+          name={form().name}
+          brief={form().description}
+          value={form().description}
+          onChange={(description) => set({ description })}
+          rows={3}
+          placeholder="What Dream should explore"
+        />
+        <BriefField
+          field="styles"
           label="Styles"
+          name={form().name}
+          brief={form().description}
           value={form().styles}
           onChange={(styles) => set({ styles })}
+          rows={2}
           placeholder="soft haze, muted film tones"
         />
-        <div class="space-y-1.5">
-          <div class="flex items-center gap-1">
-            <span class="label flex-1">Avoid</span>
-            <Show when={before() !== undefined}>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  set({ avoid: before()! });
-                  setBefore(undefined);
-                }}
-              >
-                <Icon of={Undo2} />
-                Undo
-              </Button>
-            </Show>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={busy() || !form().description.trim()}
-              onClick={() => void suggest()}
-            >
-              <Icon of={Sparkles} />
-              {busy() ? "Suggesting…" : "AI Suggest"}
-            </Button>
-          </div>
-          <TextArea
-            label="Avoid"
-            value={form().avoid}
-            onChange={(avoid) => set({ avoid })}
-            rows={2}
-            placeholder="people, text"
-            class="text-sm pointer-coarse:text-base"
-          />
-        </div>
+        <BriefField
+          field="avoid"
+          label="Avoid"
+          name={form().name}
+          brief={form().description}
+          value={form().avoid}
+          onChange={(avoid) => set({ avoid })}
+          rows={2}
+          placeholder="people, text"
+        />
         <TextField
           label="Animation Theme"
           value={form().animationTheme}
