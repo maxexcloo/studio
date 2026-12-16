@@ -152,6 +152,10 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 	request["stream"] = json.RawMessage("true")
 	if _, ok := request["partial_images"]; !ok {
 		request["partial_images"] = json.RawMessage("3")
+		// Nobody watches Dream's background jobs run.
+		if job.Origin == "dream" {
+			request["partial_images"] = json.RawMessage("0")
+		}
 	}
 	delete(request, "response_format")
 	cards, err := cards(ctx, p.client)
