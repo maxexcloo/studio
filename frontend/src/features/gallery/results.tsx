@@ -21,7 +21,7 @@ import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { page } from "../shell/pages";
 import { warmPages } from "../shell/warm";
-import { differences } from "./differences";
+import { differences, lineOf } from "./differences";
 import { Grid } from "./grid";
 import { GalleryKeys } from "./keys";
 import type { Cell } from "./layout";
@@ -99,12 +99,16 @@ export function Results(props: {
   const cells = createMemo((): Cell[] => items().map((item) => ({ type: "media" as const, item })));
   // Items are read untracked: their settings never change, and subscribing to every one would
   // make each page's arrival settle them all.
-  const lines = createMemo(() => {
+  const differs = createMemo(() => {
     const all = cells(),
       // Copied here, tracked, so a renamed model still relabels the lines.
       known = models.isSuccess ? models.data?.map((m) => ({ ...m })) : undefined;
     return untrack(() => differences(all, known));
   });
+  // Desktop writes them under the tiles; a phone tile shows a badge instead.
+  const lines = createMemo(
+    () => new Map(desktop() ? [...differs()].map(([id, d]) => [id, lineOf(d.parts)] as const) : []),
+  );
   let grid: { scrollToDay: (day: string) => boolean } | undefined;
   const scrubbing = () =>
     (props.days?.length ?? 0) > 3 && (c().sort === "newest" || c().sort === "oldest");
@@ -205,6 +209,7 @@ export function Results(props: {
               compactDays={prefs.data?.compactDays === true}
               models={models.isSuccess ? models.data : undefined}
               lines={lines()}
+              differs={differs()}
               upscaling={upscales()}
               scroller={props.scroller}
               onEnd={more}

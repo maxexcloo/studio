@@ -86,9 +86,10 @@ Studio's interface conventions. The shared components in `src/ui`, `theme/tokens
 
 ## Tiles
 
-- Tile overlays sit in the corners on `--tile-inset`, each on the scrim: the selection tick top-left, the time (after a video's duration) then the origin mark top-right in one pill, Like and Dislike bottom-right as round pills, a given Like in orange and a given Dislike in red, with the caption's title and detail in their row. Every tile shows its mark, time and verdict; with a mouse, hovering swaps the time for ⋯ and fades in Like and Dislike, which touch always shows.
+- Tile overlays sit in the corners on `--tile-inset`, each on the scrim: the selection tick top-left, the time (after a video's duration) then the origin mark top-right in one pill, Like and Dislike bottom-right as round pills, a given Like in orange and a given Dislike in red, with the caption's title and detail in their row. On desktop every tile shows its mark, time and verdict, hovering swaps the time for ⋯ and fades in Like and Dislike, and related tiles (one prompt or parent, a few apart) carry a line beneath naming each setting they differ in, labelled and wrapped in full.
+- A phone tile keeps only a given Like or Dislike and one badge bottom-left with what sets it apart from its related tiles (`badgeOf`): the settings that differ, in the line's order (model, LoRAs, steps, CFG, size, seed), in short form (a model's or LoRA's name, 8 Steps, CFG 3), as many as fit in 22 characters, a lone first one truncating. There is no badge when only the seed differs, a tile stands alone or captions are pinned. Its menu's Details sheet holds the rest: time, length, origin, verdict and every differing setting; Like and Dislike are in the menu and the viewer.
 - Unseen results off-screen raise `ui/new-pill.tsx` (N New ↑), which scrolls to them; the account's last-seen time advances when the newest results show at the top.
-- A tap on a gallery tile opens the viewer at once and nothing on a tile waits for a second tap, so a tile has no double-tap; liking there is the thumbs buttons. A phone hold opens the item menu after 400 ms.
+- A tap on a gallery tile opens the viewer at once and nothing on a tile waits for a second tap, so a tile has no double-tap; liking there is the thumbs buttons, or on a phone the item menu. A phone hold opens the item menu after 400 ms.
 
 ## Dismissing
 

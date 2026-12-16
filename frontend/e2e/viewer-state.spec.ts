@@ -131,7 +131,7 @@ test("Like follows the shown item from one to the next and back", async ({
   const thumb = (id: string | null, name: string) =>
     tile(page, Number(id)).getByRole("button", { name, exact: true });
   await expect(thumb(first, "Unlike")).toHaveCount(1);
-  await expect(thumb(second, "Like")).toHaveCount(1);
+  await expect(thumb(second, "Unlike")).toHaveCount(0);
 });
 
 test("A click on an action or on the media neither closes nor zooms the viewer @shared", async ({

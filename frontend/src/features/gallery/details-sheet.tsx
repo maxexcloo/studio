@@ -1,0 +1,50 @@
+import { For, Show } from "solid-js";
+
+import type { StoreMedia } from "../../api/types.gen";
+import { dayLabel, duration, timeLabel } from "../../lib/format";
+import { Sheet } from "../../ui/sheet";
+import { ORIGINS } from "../viewer/origin";
+import { Row, Section } from "../viewer/rows";
+import type { Part } from "./differences";
+
+const ACTIONS: Record<string, string> = { edit: "Edit", upscale: "Upscale" };
+const VERDICTS: Record<string, string> = { hide: "Disliked", star: "Liked" };
+
+/** A phone tile's Details: what the tile leaves off itself and every setting it differs in. */
+export function DetailsSheet(props: {
+  item: StoreMedia;
+  parts?: Part[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Sheet open={props.open} onOpenChange={props.onOpenChange} title="Details">
+      <>
+        <dl class="divide-y divide-separator">
+          <Row label="Made">{`${timeLabel(props.item.createdAt)}, ${dayLabel(props.item.createdAt)}`}</Row>
+          <Show when={props.item.kind === "video"}>
+            <Row label="Length">{duration(props.item.duration)}</Row>
+          </Show>
+          <Row label="Origin">
+            {[
+              ORIGINS[props.item.origin] ?? props.item.origin,
+              props.item.action && ACTIONS[props.item.action!],
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </Row>
+          <Row label="Verdict">{VERDICTS[props.item.verdict] ?? "None"}</Row>
+        </dl>
+        <Show when={props.parts}>
+          {(differs) => (
+            <Section title="Differs From Its Run">
+              <dl class="divide-y divide-separator">
+                <For each={differs()}>{(p) => <Row label={p.label}>{p.value}</Row>}</For>
+              </dl>
+            </Section>
+          )}
+        </Show>
+      </>
+    </Sheet>
+  );
+}
