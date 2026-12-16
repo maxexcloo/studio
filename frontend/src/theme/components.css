@@ -3,4 +3,75 @@
   .label {
     @apply text-sm font-medium text-foreground;
   }
+
+  /* A switch: a pill that turns accent when on, its thumb sliding across by transform. */
+  .switch {
+    @apply flex flex-col items-start gap-1 no-highlight;
+    cursor: var(--cursor-interactive);
+    /* An off switch reads against the page in light mode too. */
+    --switch-off: color-mix(in oklab, var(--foreground) 32%, var(--background));
+  }
+  .switch__content {
+    @apply relative inline-flex cursor-[inherit] items-center gap-3 text-sm font-medium text-foreground outline-none select-none no-highlight;
+  }
+  .switch__control {
+    @apply relative flex h-5 w-10 shrink-0 items-center overflow-hidden rounded-xl motion-reduce:transition-none;
+    background-color: var(--switch-off);
+    transition:
+      background-color 250ms var(--ease-smooth),
+      box-shadow 150ms var(--ease-out);
+    .switch:is(:hover, :active) & {
+      background-color: color-mix(in oklab, var(--switch-off), transparent 20%);
+    }
+    .switch[data-selected="true"] & {
+      background-color: var(--accent);
+    }
+    .switch[data-selected="true"]:is(:hover, :active) & {
+      background-color: var(--accent-hover);
+    }
+  }
+  .switch__thumb {
+    @apply relative ms-0.5 flex h-4 w-[1.375rem] origin-center transform-gpu rounded-lg bg-white text-black shadow-field motion-reduce:transition-none;
+    transition:
+      translate var(--duration-base) var(--ease-spring),
+      background-color var(--duration-fast) var(--ease-out);
+    .switch[data-selected="true"] & {
+      @apply bg-accent-foreground text-accent;
+      translate: 0.875rem;
+      box-shadow:
+        0 0 5px 0 rgb(0 0 0 / 0.02),
+        0 2px 10px 0 rgb(0 0 0 / 0.06),
+        0 0 1px 0 rgb(0 0 0 / 0.3);
+    }
+  }
+
+  /* A slider: a label and its value above a thin track with a round thumb. */
+  .slider {
+    @apply grid w-full grid-cols-[1fr_auto] gap-1 py-1.5;
+    grid-template-areas:
+      "label output"
+      "track track";
+  }
+  .slider__label {
+    @apply w-fit text-base font-normal md:text-sm;
+    grid-area: label;
+  }
+  .slider__output {
+    @apply text-sm font-medium text-muted tabular-nums;
+    grid-area: output;
+  }
+  .slider__track {
+    @apply relative h-1.5 w-full touch-none rounded-full bg-default;
+    grid-area: track;
+  }
+  .slider__fill {
+    @apply pointer-events-none absolute h-full rounded-full bg-muted;
+  }
+  .slider__thumb {
+    @apply absolute top-1/2 z-2 flex size-4 -translate-y-1/2 cursor-grab items-center justify-center rounded-full bg-foreground no-highlight motion-reduce:transition-none;
+    transition:
+      background-color 250ms var(--ease-smooth),
+      transform 250ms var(--ease-out),
+      box-shadow 150ms var(--ease-out);
+  }
 }

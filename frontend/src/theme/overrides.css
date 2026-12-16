@@ -1,19 +1,6 @@
 /* HeroUI's height, width and inset animations, replaced by transforms or opacity. */
-.switch__thumb {
-  transition:
-    translate var(--duration-base) var(--ease-spring),
-    background-color var(--duration-fast) var(--ease-out);
-}
-.switch[data-selected="true"] .switch__thumb {
-  inset-inline-start: 0;
-  translate: 0.875rem;
-}
 .tabs__indicator {
   transition: none;
-}
-/* An off switch reads against the page in light mode too. */
-.switch {
-  --switch-control-bg: color-mix(in oklab, var(--foreground) 32%, var(--background));
 }
 .progress-bar .progress-bar__fill {
   width: 100%;
