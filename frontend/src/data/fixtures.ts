@@ -1,6 +1,5 @@
 // Test fixtures shared by unit tests.
 import type { QueryClient } from "@tanstack/query-core";
-import { vi } from "vitest";
 
 import type { StoreGallerySet, StoreJob, StoreMedia } from "../api/types.gen.ts";
 import type { Pages } from "./cache/lists.ts";
@@ -70,34 +69,6 @@ export function ids(client: QueryClient, key: readonly unknown[]) {
   return client
     .getQueryData<Pages<{ id: number }>>(key)
     ?.pages.map((page) => page.items?.map((item) => item.id));
-}
-
-/** A fetch whose every call returns a stream the test writes to and ends. */
-export function server() {
-  const calls: {
-    headers: Record<string, string>;
-    signal: AbortSignal;
-    url: string;
-    write: (text: string) => void;
-    end: () => void;
-  }[] = [];
-  const fetch = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-    let controller!: ReadableStreamDefaultController<Uint8Array>;
-    const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
-    const signal = init?.signal as AbortSignal;
-    signal.addEventListener("abort", () =>
-      controller.error(new DOMException("Aborted", "AbortError")),
-    );
-    calls.push({
-      end: () => controller.close(),
-      headers: init?.headers as Record<string, string>,
-      signal,
-      url: String(url),
-      write: (text) => controller.enqueue(new TextEncoder().encode(text)),
-    });
-    return new Response(body, { status: 200 });
-  });
-  return { calls, fetch: fetch as unknown as typeof globalThis.fetch };
 }
 
 /** Queue counts with nothing waiting, overridden by `counts`. */

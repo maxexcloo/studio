@@ -30,6 +30,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.11",
     "eslint-plugin-solid": "^0.20.1",
+    "eventsource": "^5.1.7",
     "oxlint": "^1.96.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
