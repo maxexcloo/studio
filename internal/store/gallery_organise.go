@@ -88,6 +88,8 @@ func (s *Store) Timeline(ctx context.Context, account int64, filter GalleryFilte
 type FacetValue struct {
 	Value string `json:"value"`
 	Count int    `json:"count"`
+	// Label names a model or LoRA as its record does; Value is the record, else the stored spelling.
+	Label string `json:"label,omitempty"`
 }
 
 // GalleryFacets lists what the filters can choose among the items a filter keeps, with counts.
@@ -125,7 +127,7 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 
 func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFilter) (GalleryFacets, error) {
 	where, args := galleryWhere(account, filter)
-	kept := "WITH kept AS (SELECT id, model, width, height, origin FROM media WHERE " + strings.Join(where, " AND ") + ") "
+	kept := "WITH kept AS (SELECT id, " + resolved("model", "media.model") + " AS model, width, height, origin FROM media WHERE " + strings.Join(where, " AND ") + ") "
 	var sizes strings.Builder
 	sizes.WriteString("CASE WHEN width <= 0 OR height <= 0 THEN ''")
 	for _, band := range GallerySizes {
@@ -138,6 +140,7 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 	}
 	out := GalleryFacets{Models: []FacetValue{}, LoRAs: []FacetValue{}, Tags: []FacetValue{}, Sizes: []FacetValue{}, Aspects: []FacetValue{}, Origins: []FacetValue{}}
 	counts := map[*[]FacetValue]map[string]int{&out.Models: {}, &out.Sizes: {}, &out.Aspects: {}, &out.Origins: {}}
+	labels := map[string]string{}
 	scan := func(db interface {
 		QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 	}, query string, row func(*sql.Rows) error) error {
@@ -184,7 +187,23 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 			}); err != nil {
 			return err
 		}
-		return scan(tx, "SELECT l.name, count(*) FROM kept JOIN media_loras l ON l.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1", listed(&out.LoRAs))
+		if err := scan(tx, "SELECT "+resolved("lora", "l.name")+", count(*) FROM kept JOIN media_loras l ON l.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1",
+			listed(&out.LoRAs)); err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, "SELECT kind, id, name FROM library_names WHERE alias = id AND name <> ''")
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var kind, id, name string
+			if err := rows.Scan(&kind, &id, &name); err != nil {
+				return err
+			}
+			labels[kind+"\x00"+id] = name
+		}
+		return rows.Err()
 	})
 	if tagErr := <-tagged; err == nil {
 		err = tagErr
@@ -197,9 +216,17 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 			return band.ID == id
 		})
 	}
+	label := func(kind, value string) string { return cmp.Or(labels[kind+"\x00"+value], value) }
+	for i, v := range out.LoRAs {
+		out.LoRAs[i].Label = label("lora", v.Value)
+	}
 	for target, values := range counts {
 		for value, n := range values {
-			*target = append(*target, FacetValue{value, n})
+			v := FacetValue{Value: value, Count: n}
+			if target == &out.Models {
+				v.Label = label("model", value)
+			}
+			*target = append(*target, v)
 		}
 		slices.SortFunc(*target, func(a, b FacetValue) int {
 			switch target {

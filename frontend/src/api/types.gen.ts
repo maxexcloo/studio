@@ -2781,7 +2781,7 @@ export type StoreCorners = "round" | "soft" | "square" | "theme";
 
 export type StoreDensity = "comfortable" | "compact" | "standard" | "theme";
 
-export type StoreFacetValue = { "count": number; "value": string; };
+export type StoreFacetValue = { "count": number; "label"?: string; "value": string; };
 
 export type StoreFeature = { "key": string; "label": string; };
 
@@ -2815,7 +2815,7 @@ export type StoreLoRA = { "name": string; "strength": number; "triggers"?: Array
 
 export type StoreLoRAInput = { "name": string; "strength": number; "triggers"?: Array<string> | null; };
 
-export type StoreMedia = { "action"?: string; "caption": string; "comparisonId"?: number; "createdAt": number; "duration": number; "fallback"?: string; "fileName"?: string; "fileSize"?: number; "height": number; "hidden"?: boolean; "id": number; "issue"?: string; "kind": string; "mime": string; "model": string; "notes": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "prompt": string; "review": string; "setId"?: number; "setTitle"?: string; "settings": StoreSettings; "sourceMetadata"?: JSONValue; "tags": Array<string> | null; "thumbhash"?: string; "timing"?: StoreTiming; "title": string; "upscaleId"?: number; "verdict": string; "viewedAt"?: number; "width": number; };
+export type StoreMedia = { "action"?: string; "caption": string; "comparisonId"?: number; "createdAt": number; "duration": number; "fallback"?: string; "fileName"?: string; "fileSize"?: number; "height": number; "hidden"?: boolean; "id": number; "issue"?: string; "kind": string; "loraNames": Record<string, string> | null; "mime": string; "model": string; "modelName": string; "notes": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "prompt": string; "review": string; "setId"?: number; "setTitle"?: string; "settings": StoreSettings; "sourceMetadata"?: JSONValue; "tags": Array<string> | null; "thumbhash"?: string; "timing"?: StoreTiming; "title": string; "upscaleId"?: number; "verdict": string; "viewedAt"?: number; "width": number; };
 
 export type StoreMediaMarksInput = { "review"?: string | null; "viewed"?: boolean | null; };
 

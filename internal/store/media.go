@@ -39,6 +39,10 @@ type Media struct {
 	SetTitle string `json:"setTitle,omitempty"`
 	// ComparisonID is the newest comparison that includes this item or the job that made it.
 	ComparisonID *int64 `json:"comparisonId,omitempty"`
+	// ModelName is the model as its record names it, else Model as stored; LoRANames is each of
+	// Settings.LoRAs by its stored name, likewise.
+	ModelName string            `json:"modelName"`
+	LoRANames map[string]string `json:"loraNames"`
 	// Thumbhash is the thumbnail's ThumbHash in base64, a placeholder to show while it loads; empty
 	// until Studio has made one.
 	Thumbhash string `json:"thumbhash,omitempty"`
@@ -94,7 +98,7 @@ const mediaColumns = `media.id, media.account_id, media.kind, media.path, media.
 	media.verdict, media.hidden, media.viewed_at, media.review, media.issue, media.origin,
 	media.caption, media.tags, media.origin_ref, media.origin_detail, media.action, media.upscale_id, media.thumbhash,
 	coalesce((SELECT title FROM sets WHERE id = media.set_id), ''),
-	` + comparisonID
+	` + comparisonID + ", " + mediaNames
 
 // compared says a comparison includes the item or the job that made it.
 const compared = `(EXISTS (SELECT 1 FROM compared_media WHERE media_id = media.id)
@@ -108,11 +112,14 @@ type scanner interface {
 
 func scanMedia(row scanner) (Media, error) {
 	var m Media
-	var settings, metadata, tags string
+	var settings, metadata, tags, loras string
 	err := row.Scan(&m.ID, &m.AccountID, &m.Kind, &m.Path, &m.Width, &m.Height, &m.Duration,
 		&m.MIME, &m.Prompt, &m.Model, &settings, &metadata, &m.Fallback, &m.ParentID, &m.SetID, &m.CreatedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden, &m.ViewedAt, &m.Review, &m.Issue,
-		&m.Origin, &m.Caption, &tags, &m.OriginRef, &m.OriginDetail, &m.Action, &m.UpscaleID, &m.Thumbhash, &m.SetTitle, &m.ComparisonID)
+		&m.Origin, &m.Caption, &tags, &m.OriginRef, &m.OriginDetail, &m.Action, &m.UpscaleID, &m.Thumbhash, &m.SetTitle, &m.ComparisonID, &m.ModelName, &loras)
 	if err != nil {
+		return m, err
+	}
+	if err := json.Unmarshal([]byte(loras), &m.LoRANames); err != nil {
 		return m, err
 	}
 	if metadata != "{}" {
@@ -148,7 +155,11 @@ func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 			return err
 		}
 	}
-	return nil
+	var loras string
+	if err := tx.QueryRowContext(ctx, "SELECT "+mediaNames+" FROM media WHERE id = ?", m.ID).Scan(&m.ModelName, &loras); err != nil {
+		return err
+	}
+	return json.Unmarshal([]byte(loras), &m.LoRANames)
 }
 
 func (s *Store) Media(ctx context.Context, account, id int64) (Media, error) {

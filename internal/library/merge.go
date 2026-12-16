@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -105,6 +106,19 @@ func (l library) merge(w http.ResponseWriter, r *http.Request, a store.Account) 
 			maps.Copy(data, values)
 		}
 		maps.Copy(data, canonical)
+		// What media made with a merged record holds keeps resolving to the one it merged into.
+		var aliases []string
+		for _, e := range append([]Entry{target}, removed...) {
+			var held struct{ Aliases []string }
+			_ = json.Unmarshal(e.Data, &held)
+			aliases = append(aliases, held.Aliases...)
+			if e.ID != target.ID {
+				aliases = append(aliases, e.ID)
+			}
+		}
+		if slices.Sort(aliases); len(aliases) > 0 {
+			data["aliases"], _ = json.Marshal(slices.Compact(aliases))
+		}
 		target.Data, err = json.Marshal(data)
 		if err != nil {
 			return err
