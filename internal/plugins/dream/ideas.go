@@ -1021,10 +1021,11 @@ func (b builder) continuation() (card, error) {
 
 // extend continues a kept or liked clip from its last frame on its own model with its LoRAs and
 // size, once per clip and never one already extended. With a target it takes only clips kept or
-// liked in Dream this past week whose chain of extends is shorter than target seconds.
+// liked in Dream this past week whose chain of extends is shorter than target seconds; with
+// autoLength, only such clips that aren't continuations themselves.
 func (b builder) extend(target int) (card, error) {
 	var since int64
-	if target > 0 {
+	if target != 0 {
 		since = time.Now().Add(-7 * 24 * time.Hour).UnixMilli()
 	}
 	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.settings,
@@ -1035,7 +1036,8 @@ func (b builder) extend(target int) (card, error) {
 			WHERE dm.media_id=m.id AND dm.choice IN ('keep','like') AND coalesce(c.decided_at,0)>=?2))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source='extend')
 		AND NOT EXISTS(SELECT 1 FROM media e WHERE e.parent_id=m.id AND e.action='extend' AND e.deleted_at IS NULL)
-		ORDER BY m.verdict='star' DESC,m.id DESC LIMIT 20`, b.account.ID, since)
+		AND (?3=0 OR m.action!='extend')
+		ORDER BY m.verdict='star' DESC,m.id DESC LIMIT 20`, b.account.ID, since, target == autoLength)
 	if err != nil {
 		return card{}, err
 	}
