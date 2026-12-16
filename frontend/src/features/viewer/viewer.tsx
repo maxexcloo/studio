@@ -101,8 +101,8 @@ export default function Viewer() {
     pswp?.goTo(i);
   };
 
-  // Opens once the list loads, as a tap from the grid would; an item past it is fetched alone.
-  const listed = createMemo(() => !source.isPending);
+  // Opens once the list first loads, as a tap would; a later list (a search applying) only extends it.
+  const listed = createMemo<boolean>((was) => !!was || !source.isPending);
   createEffect(listed, (ready) => {
     if (!ready) return;
     const pages = untrack(paged);
