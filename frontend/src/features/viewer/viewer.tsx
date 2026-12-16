@@ -51,6 +51,8 @@ export default function Viewer() {
   const [list, setList] = createSignal<StoreMedia[]>([], { ownedWrite: true });
   // The bars come in as the media starts zooming from its tile, not over the grid before it.
   const [ui, setUi] = createSignal(false);
+  // The chrome mounts as the opening zoom starts, so PhotoSwipe's start doesn't wait on it.
+  const [started, setStarted] = createSignal(false);
   // Details and the strip fill in once the opening zoom ends, so they never hold up the media.
   const [opened, setOpened] = createSignal(false);
   const [sheet, setSheet] = createSignal(false);
@@ -105,13 +107,12 @@ export default function Viewer() {
     if (!ready) return;
     const pages = untrack(paged);
     const start = pages.find((m) => m.id === untrack(id)) ?? cachedMedia(untrack(id));
-    if (start) return show(start, pages);
     let close: (() => void) | undefined,
       stale = false;
-    fetchItem(untrack(id)).then(
-      (m) => stale || (close = show(m, pages)),
-      () => stale || closeViewer(navigate, kind(), scope),
-    );
+    const open = (m: StoreMedia) => stale || (close = show(m, pages));
+    // PhotoSwipe starts in the next frame, so the viewer's own setup paints first.
+    if (start) requestAnimationFrame(() => open(start));
+    else fetchItem(untrack(id)).then(open, () => stale || closeViewer(navigate, kind(), scope));
     return () => ((stale = true), close?.());
   });
 
@@ -174,7 +175,7 @@ export default function Viewer() {
       },
       onVerticalDrag: () => false,
     });
-    viewer.on("openingAnimationStart", () => setUi(true));
+    viewer.on("openingAnimationStart", () => (setUi(true), setStarted(true)));
     onShown(viewer, () => setOpened(true));
     viewer.init();
     modal(viewer);
@@ -265,7 +266,7 @@ export default function Viewer() {
   ]);
 
   return (
-    <Show when={item()}>
+    <Show when={started() && item()}>
       {(it) => (
         <>
           <ViewerChrome

@@ -36,11 +36,14 @@ export type ItemAction = MenuItem & {
   id: string;
   group: "create" | "rate" | "share" | "record" | "delete";
 };
-const divide = (list: ItemAction[]) =>
-  list.map((a, i) => ({
-    ...a,
-    divider: i > 0 && a.group !== list[i - 1]!.group,
-  }));
+// Copies keep each action's `items` getter, so a menu's rows are built only when it opens.
+const divide = (list: ItemAction[]): ItemAction[] =>
+  list.map((a, i) =>
+    Object.defineProperties({} as ItemAction, {
+      ...Object.getOwnPropertyDescriptors(a),
+      divider: { value: i > 0 && a.group !== list[i - 1]!.group, enumerable: true },
+    }),
+  );
 /** The actions with these ids, in the shared order. */
 export const pickActions = (list: ItemAction[], ids: string[]) =>
   divide(list.filter((a) => ids.includes(a.id)));
@@ -64,7 +67,9 @@ export function useItemActions(options: Options = {}) {
         group: "create",
         label: "Animate",
         icon: icon(Clapperboard),
-        items: menus.animate(m),
+        get items() {
+          return menus.animate(m);
+        },
         onOpen: () => want("motion", m),
       },
       {
@@ -72,7 +77,9 @@ export function useItemActions(options: Options = {}) {
         group: "create",
         label: "Edit",
         icon: icon(Pencil),
-        items: menus.edit(m),
+        get items() {
+          return menus.edit(m);
+        },
         onOpen: () => want("edit", m),
       },
       {
@@ -80,7 +87,9 @@ export function useItemActions(options: Options = {}) {
         group: "create",
         label: "Recreate",
         icon: icon(RefreshCw),
-        items: menus.recreate(m),
+        get items() {
+          return menus.recreate(m);
+        },
         onOpen: () => want("recreate", m),
       },
       {
@@ -88,7 +97,9 @@ export function useItemActions(options: Options = {}) {
         group: "create",
         label: "Upscale",
         icon: icon(Maximize2),
-        items: menus.upscale(m),
+        get items() {
+          return menus.upscale(m);
+        },
       },
       // Like then Dislike stay a pair, out of A–Z.
       {
@@ -119,14 +130,18 @@ export function useItemActions(options: Options = {}) {
         group: "share",
         label: "Discover",
         icon: icon(Compass),
-        items: menus.discover(m),
+        get items() {
+          return menus.discover(m);
+        },
       },
       {
         id: "share",
         group: "share",
         label: "Share",
         icon: icon(Share),
-        items: menus.share(m),
+        get items() {
+          return menus.share(m);
+        },
       },
       {
         id: "chat",

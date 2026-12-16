@@ -116,8 +116,9 @@ export function Notifications() {
   const [bottom, setBottom] = createSignal(clearance());
   createEffect(
     () => [notices().length, location.pathname] as const,
-    () => {
-      requestAnimationFrame(() => setBottom(clearance()));
+    ([count]) => {
+      // Measuring the docked bars forces a layout, so it waits for a notice to place.
+      if (count) requestAnimationFrame(() => setBottom(clearance()));
     },
   );
   return (
