@@ -1,5 +1,5 @@
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { searchFor, tile } from "./helpers";
+import { closeFilters, openFilters, pickFilter, searchFor, tile } from "./helpers";
 
 test("Like and Dislike rate a tile without opening the viewer, and a Dislike undoes from the Disliked filter", async ({
   page,
@@ -9,7 +9,7 @@ test("Like and Dislike rate a tile without opening the viewer, and a Dislike und
   const [liked] = (await generate(request, { prompt: `${harbour} liked` })).results;
   const [disliked] = (await generate(request, { prompt: `${harbour} disliked` })).results;
   await open(page, "/images");
-  await searchFor(page, harbour, 2);
+  const search = await searchFor(page, harbour, 2);
   // A hovering pointer has the tile's own buttons; a phone tile's menu holds them.
   const rate = async (id: number, name: string) => {
     if (isPhone(page)) {
@@ -30,9 +30,11 @@ test("Like and Dislike rate a tile without opening the viewer, and a Dislike und
   // A disliked tile leaves at once; the Disliked filter finds it to undo.
   await rate(disliked!, "Dislike");
   await expect(tile(page, disliked!)).toBeHidden();
-  await page.getByRole("button", { name: "Filters", exact: true }).click();
-  await page.getByRole("radio", { name: "Disliked", exact: true }).click();
-  await page.keyboard.press("Escape");
+  // A phone's Search key gives the toolbar back with the query kept.
+  if (isPhone(page)) await search.press("Enter");
+  const filters = await openFilters(page);
+  await pickFilter(filters, "Rating", "Disliked");
+  await closeFilters(filters);
   await rate(disliked!, "Undo Dislike");
   await page.getByRole("button", { name: "Remove Disliked", exact: true }).click();
   await expect(tile(page, disliked!)).toBeVisible();
