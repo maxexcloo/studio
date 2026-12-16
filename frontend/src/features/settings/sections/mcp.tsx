@@ -4,6 +4,7 @@ import { dayLabel } from "../../../lib/format";
 import { useMcpTokens, useNewToken, useRevokeToken } from "../../../queries/account";
 import { useDeployment } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
+import { Confirm } from "../../../ui/confirm";
 import { Empty } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
 import { DialogFooter, Modal } from "../../../ui/modal";
@@ -16,6 +17,7 @@ export default function Mcp() {
   const tokens = useMcpTokens();
   const revoke = useRevokeToken();
   const [creating, setCreating] = createSignal(false);
+  const [revoking, setRevoking] = createSignal<{ id: string; label: string }>();
   const endpoint = () => `${deployment.data?.publicUrl ?? location.origin}/mcp`;
   return (
     <>
@@ -41,7 +43,7 @@ export default function Mcp() {
         >
           {(t) => (
             <Row label={t.label} hint={`Created ${dayLabel(t.createdAt)}`}>
-              <Button size="sm" variant="secondary" onClick={() => revoke.mutate(t.id)}>
+              <Button size="sm" variant="secondary" onClick={() => setRevoking(t)}>
                 Revoke
               </Button>
             </Row>
@@ -51,6 +53,16 @@ export default function Mcp() {
       <Modal open={creating()} onOpenChange={setCreating} title="New Token" size="md">
         <NewToken onDone={() => setCreating(false)} />
       </Modal>
+      <Confirm
+        open={!!revoking()}
+        onOpenChange={(open) => !open && setRevoking(undefined)}
+        title="Revoke Token"
+        action="Revoke"
+        danger
+        onConfirm={() => revoke.mutate(revoking()!.id)}
+      >
+        MCP clients using {revoking()?.label} lose access at once.
+      </Confirm>
     </>
   );
 }
