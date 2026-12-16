@@ -9,6 +9,7 @@ import (
 	_ "image/png"
 	"math"
 	"os/exec"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -39,21 +40,26 @@ func thumbHash(ctx context.Context, thumb string) (string, error) {
 	return base64.StdEncoding.EncodeToString(encodeThumbHash(bounds.Dx(), bounds.Dy(), rgba)), nil
 }
 
-// EnsureThumbhash makes the ThumbHash an item stored before Studio kept them, once the first
-// thumbnail request asks. It skips the work while two others are already making one.
+// EnsureThumbhash makes, in the background, the ThumbHash of an item stored before Studio kept
+// them, once the first thumbnail request asks, so the request never waits for it. It skips the
+// work while two others are already making one.
 func (f *Files) EnsureThumbhash(ctx context.Context, item store.Media) {
 	if item.Thumbhash != "" {
 		return
 	}
 	select {
 	case f.hashing <- struct{}{}:
-		defer func() { <-f.hashing }()
 	default:
 		return
 	}
-	if hash, err := thumbHash(ctx, f.thumbPath(item.Path)); err == nil {
-		_ = f.db.SetThumbhash(ctx, item.Path, hash)
-	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	go func() {
+		defer func() { <-f.hashing }()
+		defer cancel()
+		if hash, err := thumbHash(ctx, f.thumbPath(item.Path)); err == nil {
+			_ = f.db.SetThumbhash(ctx, item.Path, hash)
+		}
+	}()
 }
 
 // encodeThumbHash is Evan Wallace's ThumbHash (https://evanw.github.io/thumbhash/) of an image no
