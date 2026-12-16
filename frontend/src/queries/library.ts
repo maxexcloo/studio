@@ -91,6 +91,13 @@ export const useLoras = (model: () => string | undefined = () => undefined) => {
     };
   });
 };
+/** The names of the LoRAs Radiance offers for a model, gated until one is wanted. */
+export const useLoraNames = (model: () => string | undefined) =>
+  useQuery(() => ({
+    ...gated(libraryQueries.loras(model() ?? ""), !!model(), { data: [] }),
+    select: (listing: { data?: unknown[] | null }) =>
+      (listing.data ?? []).map((r) => String((r as { id?: unknown } | null)?.id)),
+  }));
 export const useProposals = () =>
   useQuery(() => ({ ...libraryQueries.proposals(), select: (r) => r ?? [] }));
 export const useVersions = (kind: () => string, id: () => string) =>
