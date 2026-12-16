@@ -20,18 +20,15 @@ export function Slider(props: {
       maxValue={props.max}
       step={props.step ?? 1}
       getValueLabel={(v) => (props.format ?? String)(v.values[0])}
-      class={["slider py-1.5", props.class]}
+      class={["slider", props.class]}
     >
-      <KSlider.Label
-        data-slot="label"
-        class={props.hideLabel ? "sr-only" : "text-base font-normal md:text-sm"}
-      >
+      <KSlider.Label data-slot="label" class={props.hideLabel ? "sr-only" : "slider__label"}>
         {props.label}
       </KSlider.Label>
-      <KSlider.ValueLabel class={props.hideLabel ? "sr-only" : "slider__output text-muted"} />
-      <KSlider.Track class="slider__track h-1.5 touch-none rounded-full border-0">
-        <KSlider.Fill class="slider__fill rounded-full bg-muted" />
-        <KSlider.Thumb class="slider__thumb size-4 -translate-y-1/2 rounded-full bg-foreground after:hidden">
+      <KSlider.ValueLabel class={props.hideLabel ? "sr-only" : "slider__output"} />
+      <KSlider.Track class="slider__track">
+        <KSlider.Fill class="slider__fill" />
+        <KSlider.Thumb class="slider__thumb">
           <KSlider.Input />
         </KSlider.Thumb>
       </KSlider.Track>
