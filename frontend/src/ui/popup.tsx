@@ -72,7 +72,7 @@ export function Popup(props: PopupProps) {
             onEscapeKeyDown={() => focus(trigger)}
             class={["popover z-(--layer-popover) max-w-[calc(100vw-1rem)]", props.class ?? "w-80"]}
           >
-            <div class="popover__dialog max-h-[min(60vh,36rem)] overflow-y-auto">
+            <div class="popover__dialog max-h-[min(60vh,36rem)] overflow-y-auto overscroll-none">
               <div class="flex min-h-8 items-center justify-between gap-2">
                 <Popover.Title class="truncate text-lg font-semibold">{props.title}</Popover.Title>
                 {props.actions}

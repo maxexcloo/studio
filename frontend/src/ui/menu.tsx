@@ -28,6 +28,55 @@ export type MenuItem = {
 
 const row = "menu-item data-disabled:opacity-50";
 
+/** How far a finger may move and still tap, about WebKit's own allowance. */
+const SLOP = 10;
+
+/**
+ * Lets a menu's list scroll as a phone's own lists do. Kobalte holds the page still by cancelling
+ * each touch move the list can't take, judged once from the first move, so a drag that starts
+ * against either end is cancelled whole: WebKit never scrolls or sends pointercancel, and Kobalte
+ * picks the row the finger lifts over. A list that scrolls takes its own moves instead, without
+ * chaining or bouncing, and a press that moved, scrolled the list or stopped its momentum picks
+ * nothing.
+ */
+export const scrollList = (el: HTMLElement) => {
+  let x = 0,
+    y = 0,
+    top = 0,
+    scrolled = 0,
+    still = false;
+  el.addEventListener("scroll", () => (scrolled = performance.now()), {
+    capture: true,
+    passive: true,
+  });
+  el.addEventListener(
+    "touchmove",
+    (e) => el.scrollHeight > el.clientHeight && e.stopPropagation(),
+    { passive: true },
+  );
+  el.addEventListener(
+    "pointerdown",
+    (e) => {
+      x = e.clientX;
+      y = e.clientY;
+      top = el.scrollTop;
+      still = performance.now() - scrolled > 100;
+    },
+    { capture: true },
+  );
+  el.addEventListener(
+    "pointerup",
+    (e) => {
+      if (e.pointerType === "mouse") return;
+      const tap = Math.hypot(e.clientX - x, e.clientY - y) <= SLOP && el.scrollTop === top;
+      if (still && tap) return;
+      e.stopPropagation();
+      swallowClick();
+    },
+    { capture: true },
+  );
+};
+
 /**
  * A submenu that opens over its trigger (a phone's overlap) makes WebKit report the still pointer
  * as leaving the trigger, which Kobalte reads as moving away and closes the submenu, so that leave
@@ -130,7 +179,10 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                     <Icon of={ChevronRight} class="ml-auto shrink-0 text-muted" />
                   </DropdownMenu.SubTrigger>
                   <DropdownMenu.Portal>
-                    <DropdownMenu.SubContent class="dropdown__popover popover z-[calc(var(--layer-popover)+1)] max-h-[60vh] min-w-52 overflow-y-auto">
+                    <DropdownMenu.SubContent
+                      ref={scrollList}
+                      class="dropdown__popover popover z-[calc(var(--layer-popover)+1)] max-h-[60vh] min-w-52 overflow-y-auto overscroll-none"
+                    >
                       <div class="menu p-1">
                         <Items items={sub()} side={side()} />
                       </div>
@@ -168,7 +220,7 @@ export function Menu(props: {
       <DropdownMenu.Trigger as={props.trigger} />
       <DropdownMenu.Portal>
         <DropdownMenu.Content
-          ref={content}
+          ref={[(el: HTMLElement) => (content = el), scrollList]}
           aria-label={props.label}
           // Kobalte refocuses the trigger even when a picked row moved focus on, such as into the
           // dialog it opened, so focus goes straight back there.
@@ -177,7 +229,7 @@ export function Menu(props: {
             if (at instanceof HTMLElement && at !== document.body && !content?.contains(at))
               queueMicrotask(() => focus(at));
           }}
-          class="dropdown__popover popover z-(--layer-popover) max-h-(--kb-popper-content-available-height) min-w-52 overflow-y-auto"
+          class="dropdown__popover popover z-(--layer-popover) max-h-(--kb-popper-content-available-height) min-w-52 overflow-y-auto overscroll-none"
         >
           <div class="menu p-1">
             <Show when={props.header}>
