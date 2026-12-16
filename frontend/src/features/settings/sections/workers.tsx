@@ -1,6 +1,7 @@
 import { RefreshCw } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
+import type { StoreAccountJob } from "../../../api/types.gen";
 import { ago, count } from "../../../lib/format";
 import {
   useAdminJobAction,
@@ -150,7 +151,7 @@ export default function Workers() {
   );
 }
 
-/** Unfinished Items: every account's queued, running and failed work, with Stop, Retry and Clear. */
+/** Unfinished Items: each person's queued, running and failed work, with Stop, Retry and Clear. */
 export function Unfinished() {
   const jobs = useAdminJobs();
   const act = useAdminJobAction();
@@ -159,7 +160,16 @@ export function Unfinished() {
   const [status, setStatus] = createSignal<"waiting" | "failed">("waiting");
   const shown = () =>
     (jobs.data ?? []).filter((j) => (status() === "failed") === (j.status === "failed"));
-  const ids = () => shown().map((j) => j.id);
+  const people = () => {
+    const by = new Map<string, StoreAccountJob[]>();
+    for (const j of shown()) by.set(j.account, [...(by.get(j.account) ?? []), j]);
+    return [...by].sort(([a], [b]) => a.localeCompare(b));
+  };
+  const button = (label: string, action: "stop" | "retry" | "clear", ids: number[]) => (
+    <Button size="sm" variant="secondary" onClick={() => act.mutate({ action, ids })}>
+      {label}
+    </Button>
+  );
   return (
     <Group
       title={status() === "failed" ? "Failed" : "Running and Queued"}
@@ -168,89 +178,58 @@ export function Unfinished() {
         `${count(maintenance.data.unfinished, "item")} waiting or running for everyone`
       }
       action={
-        <div class="flex items-center gap-2">
-          <Show when={shown().length > 1}>
-            <Show
-              when={status() === "failed"}
-              fallback={
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => act.mutate({ action: "stop", ids: ids() })}
-                >
-                  Stop All
-                </Button>
-              }
-            >
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => act.mutate({ action: "retry", ids: ids() })}
-              >
-                Retry All
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => act.mutate({ action: "clear", ids: ids() })}
-              >
-                Clear All
-              </Button>
-            </Show>
-          </Show>
-          <Segmented
-            label="Show"
-            value={status()}
-            onChange={setStatus}
-            options={[
-              { value: "waiting", label: "Waiting" },
-              { value: "failed", label: "Failed" },
-            ]}
-          />
-        </div>
+        <Segmented
+          label="Show"
+          value={status()}
+          onChange={setStatus}
+          options={[
+            { value: "waiting", label: "Waiting" },
+            { value: "failed", label: "Failed" },
+          ]}
+        />
       }
     >
-      <Preview items={shown()} limit={6} fallback={<Empty>Nothing here.</Empty>}>
-        {(j) => (
-          <div class="flex min-h-row items-center gap-3 py-2">
-            <div class="min-w-0 flex-1">
-              <p class="truncate text-base md:text-sm">{j.title}</p>
-              <p class="truncate text-xs text-muted">
-                {j.account} · {modelName(models.data, j.model)} ·{" "}
-                {j.status === "running" ? "Running" : j.status === "queued" ? "Queued" : j.error} ·{" "}
-                {ago(j.createdAt)}
-              </p>
-            </div>
-            <Show
-              when={j.status === "failed"}
-              fallback={
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => act.mutate({ action: "stop", ids: [j.id] })}
-                >
-                  Stop
-                </Button>
-              }
-            >
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => act.mutate({ action: "retry", ids: [j.id] })}
-              >
-                Retry
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => act.mutate({ action: "clear", ids: [j.id] })}
-              >
-                Clear
-              </Button>
-            </Show>
-          </div>
-        )}
-      </Preview>
+      <For each={people()} fallback={<Empty>Nothing here.</Empty>}>
+        {([account, list]) => {
+          const ids = () => list.map((j) => j.id);
+          return (
+            <>
+              <Row label={account} hint={count(list.length, "item")}>
+                <Show when={list.length > 1}>
+                  <div class="flex gap-2">
+                    <Show when={status() === "failed"} fallback={button("Stop All", "stop", ids())}>
+                      {button("Retry All", "retry", ids())}
+                      {button("Clear All", "clear", ids())}
+                    </Show>
+                  </div>
+                </Show>
+              </Row>
+              <Preview items={list} limit={6}>
+                {(j) => (
+                  <div class="flex min-h-row items-center gap-3 py-2">
+                    <div class="min-w-0 flex-1">
+                      <p class="truncate text-base md:text-sm">{j.title}</p>
+                      <p class="truncate text-xs text-muted">
+                        {modelName(models.data, j.model)} ·{" "}
+                        {j.status === "running"
+                          ? "Running"
+                          : j.status === "queued"
+                            ? "Queued"
+                            : j.error}{" "}
+                        · {ago(j.createdAt)}
+                      </p>
+                    </div>
+                    <Show when={j.status === "failed"} fallback={button("Stop", "stop", [j.id])}>
+                      {button("Retry", "retry", [j.id])}
+                      {button("Clear", "clear", [j.id])}
+                    </Show>
+                  </div>
+                )}
+              </Preview>
+            </>
+          );
+        }}
+      </For>
     </Group>
   );
 }
