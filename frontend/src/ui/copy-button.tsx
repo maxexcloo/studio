@@ -17,13 +17,16 @@ export function CopyButton(props: {
 }) {
   // The text copied, so the check stays with it rather than with a later item.
   const [done, setDone] = createSignal<string>();
+  const name = () => (done() === props.text ? "Copied" : (props.label ?? "Copy"));
   return (
     <Button
       size="sm"
       variant={props.variant ?? "ghost"}
       class={props.class}
       disabled={props.disabled}
-      aria-label={done() === props.text ? "Copied" : (props.label ?? "Copy")}
+      // Icon-only without text, at the touch width of the other icon buttons.
+      label={props.children ? undefined : name()}
+      aria-label={name()}
       onClick={() => {
         void copy(props.text);
         setDone(props.text);
