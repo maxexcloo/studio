@@ -27,8 +27,8 @@ const COUNTS = [1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 
 /**
  * An item's Recreate menu: Count and Review Prompt, the change templates and the assistant's
- * suggestions A–Z, Ask for a Change…, then the runs (Recreate On, Run Again, Same Seed, Save as
- * Preset) and the composer's (Compare, Recreate in Composer, Recreate with AI).
+ * suggestions A–Z then Refresh, Ask for a Change…, then the runs (Recreate On, Run Again, Same
+ * Seed, Save as Preset) and the composer's (Compare, Recreate in Composer, Recreate with AI).
  */
 export function useRecreateMenu(ctx: {
   jobs: ReturnType<typeof useItemJobs>;
@@ -100,7 +100,6 @@ export function useRecreateMenu(ctx: {
             run: (change) => ctx.change(m, { change }),
           }),
       },
-      ...(m.prompt ? ideas.refresh : []),
     ];
     const runs: MenuItem[] = [
       ...(sameKind(m).length
@@ -175,7 +174,7 @@ export function useRecreateMenu(ctx: {
     ];
     return [
       ...settings,
-      ...group(m.prompt ? byLabel([...groups, ...ideas.options]) : []),
+      ...group(m.prompt ? [...byLabel([...groups, ...ideas.options]), ...ideas.refresh] : []),
       ...group(custom),
       ...group(runs),
       ...group(composer),
