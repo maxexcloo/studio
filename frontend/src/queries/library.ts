@@ -29,15 +29,7 @@ type Ratings = StudioResponse<"GET /api/plugins/library/loras/ratings">;
 const refresh = () => void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
 
 /** The kinds Studio keeps: records of each are saved under these names. */
-export type LibraryKind =
-  | "guides"
-  | "loras"
-  | "models"
-  | "packs"
-  | "people"
-  | "phrases"
-  | "presets"
-  | "styles";
+export type LibraryKind = "guides" | "loras" | "models" | "people" | "presets" | "styles";
 
 /** Every record of a kind, pages joined; records are A–Z by ID as Studio sends them. */
 export const useLibraryItems = (kind: () => LibraryKind) => {

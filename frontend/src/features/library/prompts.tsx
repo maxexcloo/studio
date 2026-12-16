@@ -1,7 +1,7 @@
-import { CheckSquare, Plus } from "lucide";
+import { CheckSquare } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import type { JSONValue, LibraryEntry } from "../../api/types.gen";
+import type { LibraryEntry } from "../../api/types.gen";
 import { count } from "../../lib/format";
 import { useDeleteItem, useLibraryItems } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
@@ -11,27 +11,10 @@ import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
-import { Segmented } from "../../ui/segmented";
-import { blank, openEditor } from "./editor";
+import { openEditor } from "./editor";
 import { useRecordMenu } from "./menu";
-import { dataOf, PHRASE_SECTIONS, Toolbar, useCanEdit } from "./parts";
+import { dataOf, Toolbar } from "./parts";
 
-type Type = "presets" | "phrases" | "packs";
-const TYPES: { value: Type; label: string; one: string; empty?: string; data?: JSONValue }[] = [
-  {
-    value: "presets",
-    label: "Presets",
-    one: "Preset",
-    empty: "No presets yet. Save one from the composer's Presets.",
-  },
-  {
-    value: "phrases",
-    label: "Phrases",
-    one: "Phrase",
-    data: { section: "subject", phrase: "" },
-  },
-  { value: "packs", label: "Packs", one: "Pack", data: { phrases: {} } },
-];
 const PARTS: Record<string, string> = {
   loras: "LoRAs",
   negative: "Negative",
@@ -48,14 +31,12 @@ const holds = (parts?: string[]) => {
     ? `All but ${left.map((p) => PARTS[p]).join(" · ")}`
     : parts.map((p) => PARTS[p] ?? p).join(" · ");
 };
-/** Prompts: composer presets, phrases and packs. */
+/** Prompts: composer presets. */
 export function Prompts() {
   const [q, setQ] = createSignal("");
-  const [type, setType] = createSignal<Type>("presets");
-  const items = useLibraryItems(type);
+  const items = useLibraryItems(() => "presets");
   const models = useModels();
   const menu = useRecordMenu();
-  const canEdit = useCanEdit();
   const remove = useDeleteItem();
   const [picking, setPicking] = createSignal(false);
   const [picked, setPicked] = createSignal<LibraryEntry[]>([]);
@@ -67,34 +48,15 @@ export function Prompts() {
     setPicking(false);
     setPicked([]);
   };
-  const about = () => TYPES.find((t) => t.value === type())!;
   const match = (e: LibraryEntry) =>
-    `${e.name} ${e.id} ${e.description} ${dataOf(e).phrase ?? ""}`
-      .toLowerCase()
-      .includes(q().trim().toLowerCase());
+    `${e.name} ${e.id} ${e.description}`.toLowerCase().includes(q().trim().toLowerCase());
   const rows = createMemo(() => items.data ?? []);
   const shown = () =>
     rows()
       .filter(match)
       .sort((a, b) => a.name.localeCompare(b.name));
-  /** Phrases list by section, in prompt order; the rest in one group. */
-  const groups = () => {
-    const of = (id?: string) => shown().filter((e) => dataOf(e).section === id);
-    const known = (e: LibraryEntry) => PHRASE_SECTIONS.some((s) => s.id === dataOf(e).section);
-    return (
-      type() === "phrases"
-        ? [
-            ...PHRASE_SECTIONS.map((s) => ({ title: s.name, rows: of(s.id) })),
-            { title: "Other", rows: shown().filter((e) => !known(e)) },
-          ]
-        : [{ title: count(shown().length, about().one), rows: shown() }]
-    ).filter((g) => g.rows.length);
-  };
   const meta = (e: LibraryEntry) => {
     const d = dataOf(e);
-    if (e.kind === "phrases") return d.phrase;
-    if (e.kind === "packs")
-      return PHRASE_SECTIONS.flatMap((s) => d.phrases?.[s.id] ?? []).join(", ");
     return [
       d.kind === "video" ? "Video" : "Image",
       d.model && modelName(models.data, d.model),
@@ -105,36 +67,8 @@ export function Prompts() {
   };
   return (
     <>
-      <Toolbar
-        q={q()}
-        onQ={setQ}
-        noun={about().label}
-        action={
-          <Show when={canEdit(type()) && about().data}>
-            {(data) => (
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  openEditor({ entry: { ...blank(type()), data: data() }, isNew: true })
-                }
-              >
-                <Icon of={Plus} />
-                New {about().one}
-              </Button>
-            )}
-          </Show>
-        }
-      >
-        <Segmented
-          label="Type"
-          value={type()}
-          onChange={(t) => {
-            stopPicking();
-            setType(t);
-          }}
-          options={TYPES}
-        />
-        <Show when={type() === "presets" && rows().length}>
+      <Toolbar q={q()} onQ={setQ} noun="Presets">
+        <Show when={rows().length}>
           <Button
             variant={picking() ? "secondary" : "ghost"}
             label={picking() ? "Done Selecting" : "Select Presets"}
@@ -144,59 +78,55 @@ export function Prompts() {
           </Button>
         </Show>
       </Toolbar>
-      <For
-        each={groups()}
+      <Show
+        when={shown().length}
         fallback={
           <Empty>
             {q().trim()
-              ? `No ${about().label.toLowerCase()} match.`
-              : (about().empty ?? `No ${about().label.toLowerCase()} yet.`)}
+              ? "No presets match."
+              : "No presets yet. Save one from the composer's Presets."}
           </Empty>
         }
       >
-        {(g) => (
-          <>
-            <Group
-              action={
-                <Show when={picking()}>
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    disabled={!picked().length}
-                    onClick={() => setDeleting(true)}
-                  >
-                    Delete {picked().length || ""}
-                  </Button>
-                </Show>
-              }
-              title={g.title}
-            >
-              <For each={g.rows}>
-                {(e) => (
-                  <RecordRow
-                    name={e.name}
-                    flags={[e.uncensored && "Uncensored"]}
-                    cover={dataOf(e).cover}
-                    meta={meta(e)}
-                    onOpen={() => (picking() ? pick(e) : openEditor({ entry: e }))}
-                    trailing={
-                      picking() ? (
-                        <Checkbox
-                          label={`Select ${e.name}`}
-                          hideLabel
-                          checked={has(e)}
-                          onChange={() => pick(e)}
-                        />
-                      ) : undefined
-                    }
-                    menu={menu(e)}
-                  />
-                )}
-              </For>
-            </Group>
-          </>
-        )}
-      </For>
+        <Group
+          action={
+            <Show when={picking()}>
+              <Button
+                size="sm"
+                variant="danger"
+                disabled={!picked().length}
+                onClick={() => setDeleting(true)}
+              >
+                Delete {picked().length || ""}
+              </Button>
+            </Show>
+          }
+          title={count(shown().length, "Preset")}
+        >
+          <For each={shown()}>
+            {(e) => (
+              <RecordRow
+                name={e.name}
+                flags={[e.uncensored && "Uncensored"]}
+                cover={dataOf(e).cover}
+                meta={meta(e)}
+                onOpen={() => (picking() ? pick(e) : openEditor({ entry: e }))}
+                trailing={
+                  picking() ? (
+                    <Checkbox
+                      label={`Select ${e.name}`}
+                      hideLabel
+                      checked={has(e)}
+                      onChange={() => pick(e)}
+                    />
+                  ) : undefined
+                }
+                menu={menu(e)}
+              />
+            )}
+          </For>
+        </Group>
+      </Show>
       <Confirm
         open={deleting()}
         onOpenChange={setDeleting}

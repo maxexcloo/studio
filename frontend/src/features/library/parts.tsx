@@ -29,8 +29,6 @@ export type RecordData = {
   negative?: string;
   note?: string;
   parts?: string[];
-  phrase?: string;
-  phrases?: Record<string, string>;
   referenceIds?: number[];
   role?: string;
   section?: string;
@@ -175,13 +173,3 @@ export const ImportExport = (props: { items: MenuItem[] }) => (
     />
   </Show>
 );
-
-/** A phrase's sections, in the order its prompt text takes; records name them by ID. */
-export const PHRASE_SECTIONS = [
-  { id: "subject", name: "Subject" },
-  { id: "action", name: "Action" },
-  { id: "setting", name: "Setting" },
-  { id: "style", name: "Style" },
-  { id: "light", name: "Light" },
-  { id: "camera", name: "Camera" },
-];
