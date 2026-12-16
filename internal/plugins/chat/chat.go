@@ -94,10 +94,10 @@ var errUnavailable = errors.New("Not available yet: no chat model can write sugg
 
 func (Plugin) Configure(deps plugin.Services, _ map[string]any) (plugin.Contribution, error) {
 	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]bool{}}, recreating: map[string]bool{}, running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}}
-	tasks := []func(context.Context){s.shutdown}
+	tasks := []func(context.Context){s.shutdown, s.resume}
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
-		Migrations: migrations, Init: s.initial, Tools: s.tools(), Prepare: s.prepareEnhance, Expand: s.enhance,
+		Migrations: migrations, Tools: s.tools(), Prepare: s.prepareEnhance, Expand: s.enhance,
 		Events: []string{"conversation.changed", "conversation.deleted", "message", "messages.deleted", "messages.removed", "delta", "thinking", "turn", "next-steps", "recreation"},
 		Tasks:  tasks,
 		Routes: []plugin.Route{
@@ -262,6 +262,10 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 func (s *service) finish(ctx context.Context, a store.Account, c Conversation, last *Message, failure error) {
 	// A stopped turn leaves the conversation idle, its partial reply saved.
 	stopped := failure != nil && errors.Is(context.Cause(ctx), errStopped)
+	// A turn Studio's shutdown cut stays running, and resumes when Studio starts again.
+	if failure != nil && !stopped && s.Context.Err() != nil {
+		return
+	}
 	if ctx.Err() != nil {
 		ctx = context.WithoutCancel(ctx)
 	}
