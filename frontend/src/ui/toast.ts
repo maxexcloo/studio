@@ -11,27 +11,24 @@ type Options = {
 export type Notice = Required<Pick<Options, "id" | "duration">> &
   Pick<Options, "action"> & { kind: Kind; message: string };
 
-const [notices, setNotices] = createSignal<Notice[]>([]);
+const [notice, setNotice] = createSignal<Notice>();
 let last = 0;
 
+/** One notification at a time: a new one replaces the one showing. */
 function show(kind: Kind, message: string, options: Options = {}) {
-  const notice: Notice = {
-    id: options.id ?? ++last,
+  const id = options.id ?? ++last;
+  setNotice({
+    id,
     duration: options.duration ?? (kind === "loading" ? Infinity : 4000),
     action: options.action,
     kind,
     message,
-  };
-  setNotices((all) =>
-    all.some((n) => n.id === notice.id)
-      ? all.map((n) => (n.id === notice.id ? notice : n))
-      : [...all, notice],
-  );
-  return notice.id;
+  });
+  return id;
 }
 
-/** The notifications showing, oldest first; `shell/toaster.tsx` renders them. */
-export { notices };
+/** The notification showing; `ui/notice-slot.tsx` renders it in the header on top. */
+export { notice };
 
 /** Shows a notification and returns its id. */
 export const toast = Object.assign(
@@ -40,6 +37,6 @@ export const toast = Object.assign(
     success: (message: string, options?: Options) => show("success", message, options),
     error: (message: string, options?: Options) => show("error", message, options),
     loading: (message: string, options?: Options) => show("loading", message, options),
-    dismiss: (id: string | number) => setNotices((all) => all.filter((n) => n.id !== id)),
+    dismiss: (id: string | number) => setNotice((n) => (n?.id === id ? undefined : n)),
   },
 );

@@ -1,0 +1,85 @@
+import type { JSX } from "@solidjs/web";
+import { CircleAlert, CircleCheck } from "lucide";
+import { createEffect, createSignal, onCleanup, onSettled, Show } from "solid-js";
+
+import { Button } from "./button";
+import { Spinner } from "./empty";
+import { Icon } from "./icon";
+import { notice, toast } from "./toast";
+
+/** Mounted slots, oldest first; the last, the header on top, shows the notification. */
+const [slots, setSlots] = createSignal<symbol[]>([]);
+
+/**
+ * A header's title, which a notification replaces for a moment (held while pointed at), its action
+ * beside it. The slot is also the live region that announces it.
+ */
+export function NoticeSlot(props: { children?: JSX.Element; class?: JSX.ClassValue }) {
+  const slot = Symbol();
+  onSettled(() => {
+    setSlots((s) => [...s, slot]);
+    return () => setSlots((s) => s.filter((x) => x !== slot));
+  });
+  const shown = () => (slots().at(-1) === slot ? notice() : undefined);
+  let timer = 0;
+  const hold = () => clearTimeout(timer);
+  const run = () => {
+    hold();
+    const n = shown();
+    if (n && Number.isFinite(n.duration))
+      timer = window.setTimeout(() => toast.dismiss(n.id), n.duration);
+  };
+  createEffect(shown, run);
+  onCleanup(hold);
+  return (
+    <>
+      <div class={shown() ? "hidden" : "contents"}>{props.children}</div>
+      <div
+        role="status"
+        aria-live={shown()?.kind === "error" ? "assertive" : "polite"}
+        class={
+          shown()
+            ? [
+                "flex min-w-0 animate-[fade_var(--duration-fast)_var(--ease-out)] items-center gap-2 text-sm",
+                props.class,
+              ]
+            : "sr-only"
+        }
+        onPointerEnter={hold}
+        onPointerLeave={run}
+      >
+        <Show when={shown()}>
+          {(n) => (
+            <>
+              <Show when={n().kind !== "message"}>
+                <span class="shrink-0 text-muted">
+                  {n().kind === "loading" ? (
+                    <Spinner />
+                  ) : (
+                    <Icon of={n().kind === "error" ? CircleAlert : CircleCheck} />
+                  )}
+                </span>
+              </Show>
+              <span class="line-clamp-2 min-w-0">{n().message}</span>
+              <Show when={n().action}>
+                {(a) => (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    class="shrink-0"
+                    onClick={() => {
+                      a().onClick();
+                      toast.dismiss(n().id);
+                    }}
+                  >
+                    {a().label}
+                  </Button>
+                )}
+              </Show>
+            </>
+          )}
+        </Show>
+      </div>
+    </>
+  );
+}

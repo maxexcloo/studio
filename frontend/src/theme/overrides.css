@@ -127,36 +127,6 @@
   }
 }
 
-/* Notification banners (shell/toaster.tsx), shaped like the update banner: its surface, radius and padding. */
-.toaster {
-  position: fixed;
-  inset-inline: var(--page-inset);
-  z-index: var(--layer-toast);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-  pointer-events: none;
-}
-.toast {
-  /* Its buttons are 32px in a 52px banner. */
-  --nest-inset: 0.625rem;
-  --nest-radius: var(--radius-lg);
-  @apply nest;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: min(100%, 36rem);
-  min-height: 3.25rem;
-  padding: 0.375rem 0.75rem;
-  background: var(--surface);
-  box-shadow: var(--raised-shadow);
-  color: var(--foreground);
-  font-size: var(--text-sm);
-  pointer-events: auto;
-  touch-action: pan-y;
-  animation: rise 250ms var(--ease-spring);
-}
 html,
 body,
 #root {
@@ -175,7 +145,7 @@ html[data-status-tap] body {
 /*
  * A view that scrolls with the window (lib/document-scroll.ts): html and body unlock and panes stop
  * scrolling on their own. A Layer flows in the document with its header held at the top and the
- * app beneath hidden (its toasts still show); a header page flows beneath the top bar, with the
+ * app beneath hidden; a header page flows beneath the top bar, with the
  * composer dock fixed over it above the keyboard and the other pages out of the flow.
  */
 html[data-scroll],
@@ -187,9 +157,6 @@ html[data-scroll="layer"] #root {
   position: fixed;
   inset: 0;
   visibility: hidden;
-}
-html[data-scroll="layer"] .toaster {
-  visibility: visible;
 }
 html[data-scroll="layer"] .layer {
   position: relative;
