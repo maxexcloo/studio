@@ -14,7 +14,10 @@ export function Guard(props: {
 }) {
   return (
     <Errored
-      fallback={(_e, reset) => {
+      fallback={(error, reset) => {
+        // The one place a caught failure is named, for a person's console and a test's trace.
+        // oxlint-disable-next-line no-console
+        console.error(error());
         const retry = (
           <Button
             size={props.compact ? "sm" : undefined}

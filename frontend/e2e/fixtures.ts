@@ -23,6 +23,14 @@ export interface Seeded {
 // oxlint-disable no-empty-pattern
 export const test = base.extend<{ seeded: Seeded }>({
   baseURL: async ({}, use) => use(process.env.STUDIO_URL),
+  // An uncaught error or a crashed page fails the test with its message, not a later timeout.
+  page: async ({ page }, use) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
+    page.on("crash", () => errors.push("The page crashed"));
+    await use(page);
+    expect(errors, "uncaught page errors").toEqual([]);
+  },
   seeded: async ({}, use) => use(JSON.parse(process.env.STUDIO_FIXTURES!) as Seeded),
 });
 // oxlint-enable no-empty-pattern
