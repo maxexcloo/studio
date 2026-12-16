@@ -17,8 +17,7 @@ var (
 		{"an oil or acrylic painting", 1},
 		{"a watercolor or gouache illustration", 1},
 		{"a 3D render", 1},
-		{"an anime or manga illustration", 1},
-		{"a graphic poster or print", 1},
+		{"an anime illustration", 1},
 	}
 	ideaFramings = []option[string]{
 		{"a wide view that sets the subject in its surroundings", 1},
