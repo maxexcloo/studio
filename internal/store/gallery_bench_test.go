@@ -80,7 +80,7 @@ func BenchmarkGallery(b *testing.B) {
 			return err
 		},
 		"Facets": func(ctx context.Context) error {
-			_, err := db.Facets(ctx, account, store.GalleryFilter{Kind: "image", Search: "gum"})
+			_, err := db.Facets(ctx, account, store.GalleryFilter{Kind: "image", Review: "reviewed"})
 			return err
 		},
 	} {
