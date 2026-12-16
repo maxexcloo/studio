@@ -29,7 +29,9 @@ export function People() {
   const missing = (n: number) => Math.max(0, ENOUGH - n);
   const shown = () =>
     [...(people.data ?? [])]
-      .filter((p) => p.name.toLowerCase().includes(q().trim().toLowerCase()))
+      .filter((p) =>
+        `${p.name} ${p.id} ${p.description}`.toLowerCase().includes(q().trim().toLowerCase()),
+      )
       .filter((p) => filter() === "all" || missing(dataOf(p).referenceIds?.length ?? 0))
       .sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
   return (
