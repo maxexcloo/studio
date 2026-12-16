@@ -71,11 +71,11 @@ export function DeckBar(props: {
   const more = (): MenuItem[] => {
     const m = props.menus;
     const folded: MenuItem[] = [
-      ...(!desktop() && m
-        ? [{ label: "Upscale", icon: <Icon of={Maximize2} />, items: m.upscale }]
-        : []),
       ...(!desktop() && props.details
         ? [{ label: "Details", icon: <Icon of={Info} />, onSelect: props.details }]
+        : []),
+      ...(!desktop() && m
+        ? [{ label: "Upscale", icon: <Icon of={Maximize2} />, items: m.upscale }]
         : []),
     ];
     return [
