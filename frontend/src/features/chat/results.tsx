@@ -15,6 +15,7 @@ import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { ratio } from "../composer/profile";
 import { useItemActions } from "../gallery/actions";
 import { openQueue } from "../queue/queue";
 import { useOpenViewer } from "../viewer/link";
@@ -22,10 +23,6 @@ import { CardActions } from "./card-actions";
 
 const height = (small?: boolean) => (small ? 64 : desktop() ? 160 : 120);
 const ratioOf = (w = 1, h = 1) => w / h || 1;
-const aspectOf = (aspect?: string) => {
-  const [w, h] = (aspect || "1:1").split(":").map(Number);
-  return ratioOf(w, h);
-};
 
 /** Queued runs as they stand; the queue's copy carries their place in line. */
 export function useJobs(ids: () => number[]) {
@@ -231,7 +228,7 @@ function Pending(props: { job: StoreJob; index: number }) {
   const active = () => props.job.status !== "failed" && props.job.status !== "cancelled";
   const preview = () => (props.job.status === "running" ? previews()[props.index] : undefined);
   return (
-    <Slot ratio={aspectOf(props.job.requestSummary?.aspectRatio)}>
+    <Slot ratio={ratio(props.job.requestSummary?.aspectRatio ?? "1:1")}>
       <div
         role="button"
         tabindex="0"

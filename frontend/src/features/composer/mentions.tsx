@@ -1,18 +1,21 @@
 import { createSignal, For, onSettled, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
-import { updateDraft } from "./draft";
 import { usePeople, type Person } from "./people";
 
 // What follows an `@` before the caret: a name's start, which may hold spaces ("Anna Lee").
 const TOKEN = /(?:^|[\s("'])@([\p{L}\p{N}_][\p{L}\p{N}_ .'-]{0,59})?$/u;
 
 /**
- * The `@` people list above the prompt: typing `@` and a name's start at the caret lists matching
- * people; arrows move, Enter or Tab picks, Escape closes. A pick replaces the typed start with
- * `@Name ` and keeps the caret after it.
+ * The `@` people list above a prompt or message: typing `@` and a name's start at the caret lists
+ * matching people; arrows move, Enter or Tab picks, Escape closes. A pick replaces the typed start
+ * with `@Name ` and keeps the caret after it.
  */
-export function PromptMentions(props: { field: () => HTMLTextAreaElement; below?: boolean }) {
+export function PromptMentions(props: {
+  field: () => HTMLTextAreaElement;
+  onChange: (text: string) => void;
+  below?: boolean;
+}) {
   const people = usePeople();
   const [typed, setTyped] = createSignal<{ start: number; end: number; query: string }>();
   const [active, setActive] = createSignal(0);
@@ -39,7 +42,7 @@ export function PromptMentions(props: { field: () => HTMLTextAreaElement; below?
     const inserted = `@${p.name} `,
       after = f.value.slice(t.end).replace(/^ /, "");
     setTyped(undefined);
-    updateDraft({ prompt: f.value.slice(0, t.start) + inserted + after });
+    props.onChange(f.value.slice(0, t.start) + inserted + after);
     const caret = t.start + inserted.length;
     requestAnimationFrame(() => {
       f.focus({ preventScroll: true });

@@ -71,7 +71,7 @@ export function ComposerDrawer(props: { onClose: () => void }) {
             <PromptTools />
           </div>
         </div>
-        <PromptMentions below field={() => prompt} />
+        <PromptMentions below field={() => prompt} onChange={(prompt) => updateDraft({ prompt })} />
         <Loading fallback={<LoadingState compact label="Loading Models" />}>
           <Guard what="the composer">
             <Panel flush onSent={props.onClose} />

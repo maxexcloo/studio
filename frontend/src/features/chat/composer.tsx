@@ -17,12 +17,12 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { TextArea } from "../../ui/text-field";
+import { PromptMentions } from "../composer/mentions";
 import { AttachChip } from "./attach";
 import { Attachments, useAttachments } from "./attachments";
 import { chatPrefs, saveChatPrefs, saveDraft } from "./current";
 import { GenerationChip, useGenerationModels } from "./generation";
 import { handover, setHandover } from "./links";
-import { Mentions } from "./mentions";
 import { useChatModel } from "./model";
 
 export type Failure = { message: string; retry: () => void };
@@ -54,26 +54,15 @@ export function Composer(props: {
   );
   // Images already attached when the model changes to one that can't read them stop the send.
   const blind = () => !readsImages() && attachments().some((a) => a.url);
-  const [mention, setMention] = createSignal<string>();
   let box!: HTMLTextAreaElement,
     timer = 0;
   const replying = () => props.conversation?.status === "running";
 
   const type = (v: string) => {
     setText(v);
-    setMention(/(?:^|\s)@([\w-]*)$/.exec(v.slice(0, box.selectionStart))?.[1]);
     clearTimeout(timer);
     const id = props.id;
     timer = window.setTimeout(() => saveDraft(id, v), 500);
-  };
-  const mentionPick = (name: string) => {
-    const at = box.selectionStart,
-      before = text()
-        .slice(0, at)
-        .replace(/@[\w-]*$/, `@${name} `);
-    type(before + text().slice(at));
-    setMention(undefined);
-    box.focus();
   };
   const pickModel = (id: string) => {
     saveChatPrefs({ model: id });
@@ -132,13 +121,7 @@ export function Composer(props: {
     },
   );
   const keyDown = (e: KeyboardEvent) => {
-    if (
-      e.key === "Enter" &&
-      !e.shiftKey &&
-      !e.isComposing &&
-      !touch.matches &&
-      mention() === undefined
-    ) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !touch.matches) {
       e.preventDefault();
       void send(e.altKey && replying());
     }
@@ -163,11 +146,7 @@ export function Composer(props: {
         if (e.dataTransfer?.files.length) attach(e.dataTransfer.files);
       }}
     >
-      <Show when={mention() !== undefined}>
-        <Loading fallback={null}>
-          <Mentions query={mention()!} onPick={mentionPick} onClose={() => setMention(undefined)} />
-        </Loading>
-      </Show>
+      <PromptMentions field={() => box} onChange={type} />
       <div class="border border-border bg-surface nest [--nest-radius:var(--radius-xl)] [--nest-inset:--spacing(1.5)] p-(--nest-inset) focus-within:border-foreground/30">
         <Attachments
           items={attachments()}
