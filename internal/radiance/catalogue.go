@@ -114,9 +114,19 @@ type Model struct {
 		UpscaleMaxClipSide  int   `json:"upscale_max_clip_side"`
 		UpscaleClipMultiple int   `json:"upscale_clip_size_multiple"`
 		// LoRAs says whether a generation model applies LoRAs; nil while the card doesn't say.
-		LoRAs *bool `json:"loras"`
+		// MaxLoRARank is the rank its LoRA combination is sized for, past which Radiance truncates.
+		LoRAs       *bool `json:"loras"`
+		MaxLoRARank int   `json:"max_lora_rank"`
+		// The Recommended ranges are the [low, high] steps and guidance an image model works well
+		// in, and a video model's steps; nil while the card doesn't say, and guidance for an unguided model.
+		ImageRecommendedSteps    []float64 `json:"image_recommended_steps"`
+		ImageRecommendedGuidance []float64 `json:"image_recommended_guidance"`
+		VideoRecommendedSteps    []float64 `json:"video_recommended_steps"`
 	} `json:"capabilities"`
-	Card json.RawMessage `json:"-"`
+	// RequestDefaults is what Radiance fills into a request that leaves a field out, such as
+	// num_inference_steps and guidance_scale; a field the request sends wins.
+	RequestDefaults map[string]json.RawMessage `json:"request_defaults"`
+	Card            json.RawMessage            `json:"-"`
 }
 
 func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.Account) ([]Model, error) {

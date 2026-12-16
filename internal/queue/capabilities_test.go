@@ -93,3 +93,23 @@ func TestTierReadsTheCardUnlessLibrarySetsSteps(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultsAreWhatRadianceFillsIn(t *testing.T) {
+	var m radiance.Model
+	card := `{"id":"turbo","request_defaults":{"num_inference_steps":8,"guidance_scale":1.0,"size":"1024x1024"},
+		"capabilities":{"image_generation":true,"image_default_steps":50,"image_default_guidance":3.0,
+		"image_recommended_steps":[4,8],"image_recommended_guidance":[1,1],"max_lora_rank":64}}`
+	if err := json.Unmarshal([]byte(card), &m); err != nil {
+		t.Fatal(err)
+	}
+	c := queue.ModelCapabilities(m)
+	got := fmt.Sprintln(c.DefaultSteps, c.Guidance, c.StepRange, c.GuidanceRange, c.LoRARank, c.Tier(0))
+	if want := "8 1 [4 8] [1 1] 64 fast\n"; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+	// Without request_defaults the card's own defaults stand.
+	m.RequestDefaults = nil
+	if c := queue.ModelCapabilities(m); c.DefaultSteps != 50 || c.Guidance != 3 {
+		t.Errorf("without request_defaults: %d steps, guidance %g", c.DefaultSteps, c.Guidance)
+	}
+}
