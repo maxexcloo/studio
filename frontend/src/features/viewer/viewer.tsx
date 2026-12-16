@@ -33,7 +33,7 @@ import {
 } from "./slides";
 import { comparing } from "./strip";
 import { togglePlay } from "./video";
-import { fillStage, onShown, zoomAtOnce } from "./zoom";
+import { fillStage, onShown, swipeToPage, zoomAtOnce } from "./zoom";
 
 /** The full-bleed PhotoSwipe viewer over the gallery, one route per item. */
 export default function Viewer() {
@@ -131,6 +131,7 @@ export default function Viewer() {
     pswp = viewer;
     fillStage(viewer);
     zoomAtOnce(viewer);
+    swipeToPage(viewer);
     slideContent(viewer, () => items, setVideo);
     onSlide(viewer, (i) => {
       navigate(viewerPath(items[i], scope), { replace: true, scroll: false });
