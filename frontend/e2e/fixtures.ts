@@ -24,12 +24,21 @@ export interface Seeded {
 export const test = base.extend<{ seeded: Seeded }>({
   baseURL: async ({}, use) => use(process.env.STUDIO_URL),
   // An uncaught error or a crashed page fails the test with its message, not a later timeout.
+  // The page reports its own: WebKit's "pageerror" also carries what the console logs, such as a
+  // caught fetch that a reload cut short.
   page: async ({ page }, use) => {
     const errors: string[] = [];
-    page.on("pageerror", (error) => {
-      // WebKit reports a skipped ResizeObserver delivery, which browsers otherwise ignore.
-      if (!error.message.startsWith("ResizeObserver loop"))
-        errors.push(`${error.name}: ${error.message}\n${error.stack}`);
+    await page.exposeFunction("reportUncaught", (text: string) => errors.push(text));
+    await page.addInitScript(() => {
+      const report = (reason: unknown) =>
+        (window as unknown as { reportUncaught: (text: string) => void }).reportUncaught(
+          reason instanceof Error
+            ? `${reason.name}: ${reason.message}\n${reason.stack}`
+            : String(reason),
+        );
+      // Without an error object it is a browser notice, such as a ResizeObserver loop.
+      addEventListener("error", (event) => event.error !== null && report(event.error));
+      addEventListener("unhandledrejection", (event) => report(event.reason));
     });
     page.on("crash", () => errors.push("The page crashed"));
     await use(page);
