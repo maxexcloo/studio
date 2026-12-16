@@ -482,8 +482,16 @@ func (b builder) idea() (card, error) {
 		c.Prompt = "A new idea exploring " + aim + "."
 	}
 	// What comparisons taught steers ideas only while Dream's taste is on.
+	var offered []lora
 	if b.steering.On && b.kind == "image" && !onCloud {
+		_, exploring := params["loras"]
 		prefer(params, in.Model, b.learnt.scores, b.catalogue[in.Model], b.rng.Float64(), b.mix, b.learnt.distilled[in.Model])
+		// A learnt LoRA, with a few others for the model, is only offered to the writer, which loads
+		// one where it suits the idea it writes; a LoRA being explored is the idea's point.
+		if learnt := stackOf(params["loras"]); !exploring && len(learnt) > 0 {
+			offered = b.offer(in.Model, learnt)
+			delete(params, "loras")
+		}
 	}
 	if !onCloud {
 		b.aspect(in.Model, params)
@@ -498,8 +506,24 @@ func (b builder) idea() (card, error) {
 		c.Prompt = trimPrompt(c.Prompt + "\n" + person)
 	}
 	*b.draft = writing{template: c.Prompt, kind: b.kind, model: in.Model, loras: names(stackOf(params["loras"])),
-		aim: aim, basis: basis, liked: b.liked(c.Source == "explore", basis), person: person}
+		aim: aim, basis: basis, liked: b.liked(c.Source == "explore", basis), person: person, offered: offered}
 	return withInputs(c, in), nil
+}
+
+// offeredLoRAs is how many LoRAs a writer is offered: the learnt one and others for the model.
+const offeredLoRAs = 3
+
+// offer is the learnt LoRA stack's first and up to offeredLoRAs-1 others of the model's catalogue,
+// drawn by their weight in the mix.
+func (b builder) offer(model string, learnt []lora) []lora {
+	out := learnt[:1]
+	others := slices.DeleteFunc(slices.Clone(b.catalogue[model]), func(name string) bool { return name == out[0].Name })
+	for len(out) < offeredLoRAs && len(others) > 0 {
+		name := drawn(b.rng, others, func(name string) float64 { return b.mix.weight("lora:" + name) })
+		others = slices.DeleteFunc(others, func(n string) bool { return n == name })
+		out = append(out, lora{Name: name, Weight: 1})
+	}
+	return out
 }
 
 // cloudShare is how often a Radiance kind's new idea runs on a cloud model while the Cloud limit
