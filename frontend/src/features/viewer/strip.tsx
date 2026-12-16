@@ -100,11 +100,10 @@ export function Strip(props: {
     () => items().findIndex((m) => m.id === props.item.id),
     (i) => {
       const runsShown = source() === "versions" ? runs().length : 0;
-      (el.children[i + runsShown] as HTMLElement | undefined)?.scrollIntoView({
-        inline: "center",
-        block: "nearest",
-        behavior: "smooth",
-      });
+      const thumb = el.children[i + runsShown] as HTMLElement | undefined;
+      thumb?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+      // Focus left on the thumbnail paged from would ring it beside the current one.
+      if (el.contains(document.activeElement)) thumb?.focus({ preventScroll: true });
     },
   );
   return (
