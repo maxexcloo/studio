@@ -25,7 +25,14 @@ export function Files() {
   const [renaming, setRenaming] = createSignal<AgentFile>();
   const [fleetEdit, setFleetEdit] = createSignal<FleetEdit>();
   const check = (f: AgentFile) =>
-    void verify.mutate(f).then(({ sha256 }) => toast(`${f.name}: SHA-256 ${sha256}`));
+    void verify
+      .mutate({ directory: f.directory, name: f.name })
+      .then(({ sha256 }) => toast(`${f.name}: SHA-256 ${sha256}`));
+  // The fleet entry that loads a model file, which Add to Radiance would repeat.
+  const entryOf = (f: AgentFile) =>
+    f.directory === "models"
+      ? fleet()?.models?.find((e) => e.model === f.path || e.model?.endsWith(`/${f.name}`))
+      : undefined;
   const shown = (dir: string) =>
     (files.data?.files ?? []).filter(
       (f) => f.directory === dir && f.name.includes(q().toLowerCase()),
@@ -40,7 +47,9 @@ export function Files() {
           {(d) => (
             <div class="space-y-1.5 py-3">
               <div class="flex justify-between gap-3 text-sm">
-                <span class="font-mono">{d.directory}</span>
+                <span class="font-mono">
+                  {(files.data?.disks?.length ?? 0) > 1 ? d.directory : ""}
+                </span>
                 <span class="text-muted tabular-nums">
                   {bytes(d.free)} free of {bytes(d.total)}
                 </span>
@@ -68,10 +77,13 @@ export function Files() {
                 {(f) => (
                   <RecordRow
                     name={f.name}
-                    flags={[f.orphaned && "Orphaned"]}
+                    flags={[
+                      f.orphaned && "Orphaned",
+                      f.directory === "models" && !!fleet() && !f.orphaned && "In Radiance",
+                    ]}
                     meta={`${bytes(f.size)} · ${f.family ?? "Unknown family"} · ${dayLabel(f.modified)}`}
                     menu={[
-                      ...(f.directory === "models" && fleet()
+                      ...(f.directory === "models" && fleet() && f.orphaned
                         ? [
                             {
                               label: "Add to Radiance…",
@@ -80,6 +92,15 @@ export function Files() {
                                   version: fleet()!.version,
                                   file: { name: f.name, path: f.path },
                                 }),
+                            },
+                          ]
+                        : []),
+                      ...(entryOf(f)
+                        ? [
+                            {
+                              label: "Edit Radiance…",
+                              onSelect: () =>
+                                setFleetEdit({ version: fleet()!.version, entry: entryOf(f)! }),
                             },
                           ]
                         : []),
