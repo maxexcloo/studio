@@ -182,6 +182,7 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 	var images, videos quota
 	var counts deckCounts
 	var allocated allocation
+	var today map[string]split
 	rules := s.settings
 	var lastVisit *int64
 	now := time.Now()
@@ -203,6 +204,9 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 		if allocated, err = readAllocation(ctx, tx, a.ID); err != nil {
 			return err
 		}
+		if today, err = madeToday(ctx, tx, a.ID, now); err != nil {
+			return err
+		}
 		return tx.QueryRowContext(ctx, "SELECT (SELECT since FROM dream_visits WHERE account_id=?)", a.ID).Scan(&lastVisit)
 	})
 	if replyError(w, err) {
@@ -216,8 +220,45 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 			"limits": map[string]any{"imageLimit": rules.ImageLimit, "videoLimit": rules.VideoLimit, "unseenLimit": rules.UnseenLimit, "hardCeiling": rules.HardCeiling},
 			"ready":  counts.Image.Ready + counts.Video.Ready, "pending": counts.Image.Pending + counts.Video.Pending, "counts": counts,
 			"allocation": allocated, "lastVisit": lastVisit, "image": images, "video": videos,
-			"resetsAt": tomorrow})
+			"resetsAt": tomorrow, "today": today})
 	}
+}
+
+// split is how many cards of each mix group Dream made.
+type split struct {
+	New        int `json:"new"`
+	Comparison int `json:"comparison"`
+	Existing   int `json:"existing"`
+}
+
+// madeToday is the mix of the cards Dream made today, by kind.
+func madeToday(ctx context.Context, tx *sql.Tx, account int64, now time.Time) (map[string]split, error) {
+	start, end := localDay(now)
+	rows, err := tx.QueryContext(ctx, `SELECT kind,source,count(*) FROM dream_cards WHERE account_id=? AND created_at>=? AND created_at<?
+		GROUP BY kind,source`, account, start.UnixMilli(), end.UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]split{"image": {}, "video": {}}
+	for rows.Next() {
+		var kind, source string
+		var n int
+		if err := rows.Scan(&kind, &source, &n); err != nil {
+			return nil, err
+		}
+		s := out[kind]
+		switch category(source) {
+		case "new":
+			s.New += n
+		case "comparison":
+			s.Comparison += n
+		case "existing":
+			s.Existing += n
+		}
+		out[kind] = s
+	}
+	return out, rows.Err()
 }
 
 // invalid is a settings change Dream refuses, with the reason shown to the person.
