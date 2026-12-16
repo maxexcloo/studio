@@ -78,13 +78,17 @@ function Jobs(props: { close: () => void }) {
                   <span class="tabular-nums">{list().reduce((n, e) => n + e.jobs.length, 0)}</span>
                 </h3>
                 <ul class="divide-y divide-separator">
-                  <For each={list()}>
+                  {/* Keyed by entry, so a progress update keeps each row, and its open menu, in place. */}
+                  <For each={list()} keyed={(e) => e.id}>
                     {(e) => {
-                      const drag = () => (movable(e) ? reorder.drag(e.id) : undefined);
-                      return e.total > 1 ? (
-                        <GroupRow entry={e} ctx={ctx()} drag={drag()} />
-                      ) : (
-                        <JobRow job={e.jobs[0]} ctx={ctx()} drag={drag()} />
+                      const drag = () => (movable(e()) ? reorder.drag(e().id) : undefined);
+                      return (
+                        <Show
+                          when={e().total > 1}
+                          fallback={<JobRow job={e().jobs[0]!} ctx={ctx()} drag={drag()} />}
+                        >
+                          <GroupRow entry={e()} ctx={ctx()} drag={drag()} />
+                        </Show>
                       );
                     }}
                   </For>

@@ -85,7 +85,9 @@ export function GroupRow(props: { entry: Entry; ctx: RowContext; drag?: Drag }) 
         </div>
       </div>
       <ul class="mt-1">
-        <For each={props.entry.jobs}>{(job) => <JobRow job={job} ctx={props.ctx} nested />}</For>
+        <For each={props.entry.jobs} keyed={(j) => j.id}>
+          {(job) => <JobRow job={job()} ctx={props.ctx} nested />}
+        </For>
       </ul>
     </li>
   );
