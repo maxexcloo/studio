@@ -148,7 +148,7 @@ export function Models() {
         <SortMenu
           groups={SORTS}
           value={sorting.by}
-          onChange={(by) => setSorting({ by, descending: by === "Runs" })}
+          onChange={(by) => setSorting({ by })}
           descending={sorting.descending}
           onDescending={(descending) => setSorting({ descending })}
         />

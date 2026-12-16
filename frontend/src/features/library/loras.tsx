@@ -18,7 +18,6 @@ import { Empty } from "../../ui/empty";
 import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { Group, Heading, RecordRow } from "../../ui/group";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
-import { Segmented } from "../../ui/segmented";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { useBrowseItems } from "../browse/entries";
 import { RATING_OPTIONS, RATINGS } from "../gallery/state";
@@ -28,7 +27,8 @@ import { LoraTest } from "./lora-test";
 import { useRecordMenu } from "./menu";
 import { dataOf, ImportExport, Toolbar } from "./parts";
 
-type View = "installed" | "available" | "outdated";
+const STATUSES = { installed: "Installed", available: "Available", outdated: "Outdated" } as const;
+type Status = keyof typeof STATUSES;
 type Sort = "added" | "family" | "name";
 const SORTS: SortChoice<Sort>[][] = [
   [
@@ -52,7 +52,7 @@ const compare = (by: Sort) => (a: LibraryEntry, b: LibraryEntry) =>
 /** LoRAs: those installed, those on Civitai not yet downloaded, and those with a newer version. */
 export function Loras() {
   const [q, setQ] = createSignal("");
-  const [view, setView] = createSignal<View>("installed");
+  const [status, setStatus] = createSignal<Status | "">("");
   const [rating, setRating] = createSignal("");
   const [testing, setTesting] = createSignal<LibraryEntry>();
   const loras = useLibraryItems(() => "loras");
@@ -62,15 +62,18 @@ export function Loras() {
   const menu = useRecordMenu();
   const browse = useBrowseItems();
   const models = useModels();
-  const of = (v: View) =>
-    (loras.data ?? []).filter(
-      (l) =>
-        `${l.name} ${l.id}`.toLowerCase().includes(q().trim().toLowerCase()) &&
-        (!rating() || (ratings.data?.get(l.id) ?? "neutral") === rating()) &&
-        (v === "available" ? !l.installed : l.installed && (v === "installed" || l.outdated)),
-    );
   const shown = createMemo(() =>
-    of(view()).sort((a, b) => (sorting.descending ? -1 : 1) * compare(sorting.by)(a, b)),
+    (loras.data ?? [])
+      .filter(
+        (l) =>
+          `${l.name} ${l.id}`.toLowerCase().includes(q().trim().toLowerCase()) &&
+          (!rating() || (ratings.data?.get(l.id) ?? "neutral") === rating()) &&
+          (!status() ||
+            (status() === "available"
+              ? !l.installed
+              : l.installed && (status() === "installed" || l.outdated))),
+      )
+      .sort((a, b) => (sorting.descending ? -1 : 1) * compare(sorting.by)(a, b)),
   );
   const checked = () => Math.max(0, ...(loras.data ?? []).map((l) => l.latest?.checkedAt ?? 0));
   const meta = (l: LibraryEntry) => {
@@ -89,13 +92,19 @@ export function Loras() {
         <SortMenu
           groups={SORTS}
           value={sorting.by}
-          onChange={(by) => setSorting({ by, descending: by === "added" })}
+          onChange={(by) => setSorting({ by })}
           descending={sorting.descending}
           onDescending={(descending) => setSorting({ descending })}
         />
-        <FilterPopup active={+!!rating()}>
+        <FilterPopup active={+!!status() + +!!rating()}>
           <FilterFacets
             facets={[
+              {
+                title: "Status",
+                value: status(),
+                options: Object.entries(STATUSES).map(([value, label]) => ({ value, label })),
+                onChange: (v) => setStatus(v as Status | ""),
+              },
               { title: "Rating", value: rating(), options: RATING_OPTIONS, onChange: setRating },
             ]}
           />
@@ -124,49 +133,37 @@ export function Loras() {
           ]}
         />
       </Toolbar>
-      <ActiveFilters active={rating()} onClear={() => setRating("")}>
-        <FilterChip
-          label={RATINGS[rating() as keyof typeof RATINGS]}
-          onRemove={() => setRating("")}
-        />
+      <ActiveFilters
+        active={status() || rating()}
+        onClear={() => {
+          setStatus("");
+          setRating("");
+        }}
+      >
+        <Show when={status()}>
+          {(s) => <FilterChip label={STATUSES[s() as Status]} onRemove={() => setStatus("")} />}
+        </Show>
+        <Show when={rating()}>
+          <FilterChip
+            label={RATINGS[rating() as keyof typeof RATINGS]}
+            onRemove={() => setRating("")}
+          />
+        </Show>
       </ActiveFilters>
       <Pending directories={["loras"]} />
-      <Heading
-        action={
-          <Segmented
-            label="Show"
-            value={view()}
-            onChange={setView}
-            options={[
-              {
-                value: "installed",
-                label: <span class="whitespace-nowrap">Installed {of("installed").length}</span>,
-              },
-              {
-                value: "available",
-                label: <span class="whitespace-nowrap">Available {of("available").length}</span>,
-              },
-              {
-                value: "outdated",
-                label: <span class="whitespace-nowrap">Outdated {of("outdated").length}</span>,
-              },
-            ]}
-          />
-        }
-      >
-        {shown().length ? count(shown().length, "LoRA") : ""}
-      </Heading>
+      <Heading>{shown().length ? count(shown().length, "LoRA") : ""}</Heading>
       <Show
         when={shown().length}
         fallback={
           <Empty>
-            {q().trim()
+            {q().trim() || rating()
               ? "No LoRAs match."
               : {
+                  "": "No LoRAs yet.",
                   installed: "No LoRAs installed yet.",
                   available: "No LoRAs available.",
                   outdated: "Every LoRA is up to date.",
-                }[view()]}
+                }[status()]}
           </Empty>
         }
       >
