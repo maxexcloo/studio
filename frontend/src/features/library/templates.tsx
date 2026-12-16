@@ -3,7 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../api/types.gen";
 import { optimistic } from "../../queries/client";
-import { useLibraryItems, useSaveItem } from "../../queries/library";
+import { useLibraryItems, useRestoreStyle, useSaveItem } from "../../queries/library";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
@@ -39,7 +39,7 @@ const usedIn = (e: LibraryEntry) => {
 const labelOf = (list: { value: string; label: string }[], value: string) =>
   list.find((o) => o.value === value)?.label ?? "";
 
-/** Templates: the instructions behind Animate, Edit, Recreate and Improve Prompt. */
+/** Templates: the instructions behind Animate, Edit, Recreate and Improve Prompt, the built-ins among them. */
 export function Templates() {
   const [q, setQ] = createSignal("");
   const [menuOf, setMenuOf] = createSignal("");
@@ -48,6 +48,7 @@ export function Templates() {
   const [flipped, setFlipped] = createSignal<Record<string, { version: number; on: boolean }>>({});
   const items = useLibraryItems(() => "styles");
   const save = useSaveItem();
+  const restore = useRestoreStyle();
   const menu = useRecordMenu();
   const canEdit = useCanEdit();
   const enabled = (e: LibraryEntry) => {
@@ -161,7 +162,18 @@ export function Templates() {
                       />
                     </Show>
                   }
-                  menu={menu(e())}
+                  menu={menu(
+                    e(),
+                    [],
+                    e().customised && canEdit("styles")
+                      ? [
+                          {
+                            label: "Restore Built-In Wording",
+                            onSelect: () => void restore.mutate(e()).catch(() => {}),
+                          },
+                        ]
+                      : [],
+                  )}
                 />
               )}
             </For>

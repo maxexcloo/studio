@@ -41,6 +41,9 @@ func (l library) list(w http.ResponseWriter, r *http.Request, a store.Account) {
 			return
 		}
 	}
+	if kind == "styles" {
+		markCustomised(items)
+	}
 	cursor := ""
 	if len(items) > limit {
 		items = items[:limit]

@@ -140,6 +140,16 @@ export const useSaveItem = (inline = false) =>
       }),
     onSuccess: refresh,
   }));
+/** Puts a built-in template's wording back on its record, keeping whether it is enabled. */
+export const useRestoreStyle = () =>
+  useMutation(() => ({
+    mutationFn: (item: Pick<LibraryEntry, "id" | "version">) =>
+      api.request("POST /api/plugins/library/styles/restore/{id}", {
+        params: { id: item.id },
+        body: { version: item.version },
+      }),
+    onSuccess: refresh,
+  }));
 export const useDeleteItem = () =>
   useMutation(() => ({
     mutationFn: (item: Pick<LibraryEntry, "kind" | "id" | "version">) =>

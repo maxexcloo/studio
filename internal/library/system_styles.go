@@ -1,7 +1,7 @@
 package library
 
 // systemStyles are the built-in Improve Prompt styles, Animate themes and Edit & Recreate change
-// templates. They are read-only and listed beside Library styles; copy one into Library to edit it.
+// templates. Each is seeded as a Library record that can be edited and restored (seedStyles).
 var systemStyles = []Style{
 	{ID: "improve:candid", Name: "Candid", Description: "Unposed, mid-moment, natural light", Kind: "improve",
 		Instruction: "Candid. Find the instant just before or after the requested action. Use an unposed gesture, a natural eye line and the light the location already provides. Name one real surface or object the subject interacts with. Keep the requested medium, people and setting."},
