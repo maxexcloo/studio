@@ -16,6 +16,7 @@ export function useThemeSync() {
         layout: a?.layout ?? "auto",
         mode: a?.colourScheme ?? "auto",
         preset: a?.preset ?? "studio",
+        trueBlack: a?.trueBlack ?? false,
         width: a?.width ?? "full",
       }),
   );

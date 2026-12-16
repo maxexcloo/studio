@@ -69,6 +69,8 @@ type Appearance struct {
 	Layout *Layout `json:"layout,omitempty"`
 	// Motion is how fast animations run; unset means standard.
 	Motion *Motion `json:"motion,omitempty"`
+	// TrueBlack makes the dark scheme a pure black page for OLED screens; unset means off.
+	TrueBlack *bool `json:"trueBlack,omitempty"`
 	// Preset is the app's theme; unset means studio.
 	Preset *Preset `json:"preset,omitempty"`
 	// Width is a full-width or fixed-width workspace on wide screens; unset means full.

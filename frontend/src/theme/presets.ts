@@ -66,6 +66,7 @@ export type Theme = {
   layout: StoreLayout;
   mode: "auto" | "light" | "dark";
   preset: StorePreset;
+  trueBlack: boolean;
   width: StoreWidth;
 };
 /** The colour schemes, in one order wherever they are offered. */
@@ -84,6 +85,7 @@ export const [theme, paintTheme] = persisted<Theme>(
     layout: "auto",
     mode: "auto",
     preset: "studio",
+    trueBlack: false,
     width: "full",
   },
   true,
@@ -98,11 +100,12 @@ export const dark = () => (theme.mode === "auto" ? prefersDark() : theme.mode ==
 createRoot(() => {
   const root = document.documentElement;
   createEffect(
-    () => [dark(), theme.preset] as const,
-    ([on]) => {
+    () => [dark(), theme.preset, theme.trueBlack] as const,
+    ([on, preset, black]) => {
       root.dataset.theme = on ? "dark" : "light";
       root.classList.toggle("dark", on);
-      root.dataset.preset = theme.preset;
+      root.dataset.preset = preset;
+      root.toggleAttribute("data-black", black);
       document
         .querySelector('meta[name="theme-color"]')
         ?.setAttribute("content", getComputedStyle(root).getPropertyValue("--background"));
