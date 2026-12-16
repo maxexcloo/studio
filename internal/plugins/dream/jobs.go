@@ -139,7 +139,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			params["seed"] = memberSeed
 		}
 		if c.Kind == "video" {
-			clipSettings(params, cards[memberModel], c.Source, seconds)
+			clipSettings(params, cards[memberModel], seconds)
 		}
 		request, err := json.Marshal(params)
 		if err != nil {
@@ -157,6 +157,9 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		if c.ProjectID != nil {
 			job.OriginRef = strconv.FormatInt(*c.ProjectID, 10)
 		}
+		if c.Kind == "image" && cards[memberModel].Negative {
+			s.steerFaces(ctx, a, &job)
+		}
 		if p != nil {
 			if job, err = s.constrain(ctx, a, job, *p, i); err != nil {
 				return nil, err
@@ -171,6 +174,30 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 	return jobs, nil
 }
 
+// faceNegative is added to the negative prompt of a model that applies one, as image models
+// overdo expressions.
+const faceNegative = "exaggerated expression, grimace, distorted face, tongue out, gaping mouth"
+
+// steerFaces adds faceNegative to an image job's negative prompt, after the model's own default.
+func (s *service) steerFaces(ctx context.Context, a store.Account, job *store.Job) {
+	var params map[string]any
+	if json.Unmarshal(job.Request, &params) != nil {
+		return
+	}
+	negative, set := params["negative_prompt"].(string)
+	if !set {
+		if prepared, err := s.Queue.Prepare(ctx, a, *job); err == nil {
+			var defaults struct {
+				Negative string `json:"negative_prompt"`
+			}
+			_ = json.Unmarshal(prepared.Request, &defaults)
+			negative = defaults.Negative
+		}
+	}
+	params["negative_prompt"] = strings.TrimPrefix(strings.TrimSpace(negative)+", "+faceNegative, ", ")
+	job.Request, _ = json.Marshal(params)
+}
+
 // clipLengths are the lengths in seconds Dream draws a clip's from, shortest first, where Settings ›
 // Defaults sets none and the model's card states what it makes. The longest the card allows takes
 // longerShare of the draws, so clips lean long.
@@ -179,9 +206,8 @@ var clipLengths = []float64{5, 8, 10}
 const longerShare = 0.7
 
 // clipSettings sets a clip's length: Settings › Defaults' length, else one the model's card makes
-// drawn from clipLengths, unless the card carries its source's. A remaster runs at the most steps
-// the model's card allows.
-func clipSettings(params map[string]any, card queue.Capabilities, source string, seconds int) {
+// drawn from clipLengths, unless the card carries its source's.
+func clipSettings(params map[string]any, card queue.Capabilities, seconds int) {
 	_, carried := params["seconds"]
 	switch l := card.Length; {
 	case seconds > 0:
@@ -198,9 +224,6 @@ func clipSettings(params map[string]any, card queue.Capabilities, source string,
 			}
 			params["seconds"] = strconv.Itoa(int(lengths[pick]))
 		}
-	}
-	if source == "remaster" && card.FixedSteps == 0 && card.MaxSteps > card.DefaultSteps {
-		params["num_inference_steps"] = card.MaxSteps
 	}
 }
 

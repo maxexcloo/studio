@@ -20,7 +20,7 @@ import (
 )
 
 // axisWeights are how often each kind of comparison is drawn where the base offers it, in percent.
-var axisWeights = map[string]float64{"model": 35, "lora": 30, "strength": 25, "steps": 3, "cfg": 2}
+var axisWeights = map[string]float64{"model": 35, "lora": 30, "strength": 25, "cfg": 2}
 
 // tripleEvery: one comparison in this many compares three sides, where the base and allowance allow.
 const tripleEvery = 4
@@ -109,10 +109,11 @@ func requestOf(settings []byte, kind string) map[string]any {
 	return out
 }
 
-// carried is what new work keeps from its source: its LoRAs, size, steps and guidance.
+// carried is what new work keeps from its source: its LoRAs, size and guidance. Steps always come
+// from the model's record.
 func carried(params map[string]any) map[string]any {
 	out := map[string]any{}
-	for _, key := range []string{"loras", "size", "num_inference_steps", "guidance_scale"} {
+	for _, key := range []string{"loras", "size", "guidance_scale"} {
 		if value, ok := params[key]; ok {
 			out[key] = value
 		}
@@ -137,13 +138,15 @@ type learnt struct {
 	subjects map[string]subjectRecord
 	loras    library.LoRAs
 	families map[string]string
-	// fixedSteps names the models whose card gives one step count, which they won't vary.
-	fixedSteps map[string]bool
+	// distilled names the models run only at the guidance they were trained for (shape.distilled),
+	// and guidance is each model's default guidance, as its card states.
+	distilled map[string]bool
+	guidance  map[string]float64
 }
 
 // comparisonAxes lists what a comparison from this base can vary, within its project's limits:
 // the model, a LoRA (with or without it, in place of one doing its job, or added to another), a
-// LoRA's strength, steps and guidance. Each side's LoRAs make sense together, and sides differ in
+// LoRA's strength and guidance. Each side's LoRAs make sense together, and sides differ in
 // one way only. A settled subject is left out, and the rest weigh by how often their comparisons showed a
 // preference.
 func comparisonAxes(b base, models []string, catalogue map[string][]string, p *project, k learnt, rng *rand.Rand) []axis {
@@ -273,28 +276,15 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 		out = append(out, axis{name: "strength", question: "Which LoRA strength?", subject: "strength:" + target.Name, wide: true,
 			weight: axisWeights["strength"] * share, sides: []side{at(target.Weight), at(changed[0])}, third: &third})
 	}
-	steps, ok := number(params["num_inference_steps"])
-	if ok && steps > 0 && !k.fixedSteps[b.model] {
-		next, other := math.Round(steps/2), steps*2
-		if steps <= 12 {
-			next, other = steps*2, math.Round(steps/2)
-		}
-		x := axis{name: "steps", question: "Which steps?", subject: "steps:" + b.model}
-		for _, n := range []float64{steps, next, other} {
-			n = clampRange(n, c.Ranges["steps"])
-			if n >= 2 && n <= 60 && !slices.ContainsFunc(x.sides, func(s side) bool { return s.Params["num_inference_steps"] == n }) {
-				x.sides = append(x.sides, same(fmt.Sprintf("%g Steps", n), b.model, map[string]any{"num_inference_steps": n}))
-			}
-		}
-		out = append(out, splitThird(x))
-	}
+	// Guidance steps a third either side of the base's, else the card's default, so the ladder keeps
+	// to the model's own scale; an unguided or distilled model has none.
 	cfg, ok := number(params["guidance_scale"])
-	if ok && cfg > 1 {
+	if !ok {
+		cfg = k.guidance[b.model]
+	}
+	if cfg > 1 && !k.distilled[b.model] {
 		round := func(v float64) float64 { return math.Round(v*2) / 2 }
-		next, other := round(cfg+2), round(cfg-2)
-		if cfg >= 4 {
-			next, other = round(cfg-2), round(cfg+2)
-		}
+		next, other := round(cfg*4/3), round(cfg*2/3)
 		x := axis{name: "cfg", question: "Which guidance?", subject: "cfg:" + b.model}
 		for _, g := range []float64{cfg, next, other} {
 			g = clampRange(g, c.Ranges["cfg"])
@@ -448,9 +438,6 @@ func attributes(model string, params map[string]any) []string {
 	for _, l := range stack {
 		out = append(out, "lora:"+l.Name, fmt.Sprintf("strength:%s@%.1f", l.Name, l.Weight))
 	}
-	if steps, ok := number(params["num_inference_steps"]); ok {
-		out = append(out, fmt.Sprintf("steps:%s:%g", model, steps))
-	}
 	if cfg, ok := number(params["guidance_scale"]); ok {
 		out = append(out, fmt.Sprintf("cfg:%s:%g", model, math.Round(cfg*2)/2))
 	}
@@ -463,7 +450,7 @@ const halfLife = 60 * 24 * time.Hour
 // axisScores learns from the account's answered comparisons: the
 // things that differed between sides gain where the kept sides had them and lose where the passed
 // ones did; keeping every side (or none) moves them together. Dream reads the scores to choose
-// models, LoRAs, strengths, steps and guidance. A comparison Dream's screen passed teaches nothing.
+// models, LoRAs, strengths and guidance. A comparison Dream's screen passed teaches nothing.
 func axisScores(ctx context.Context, tx *sql.Tx, account int64) (map[string]float64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT c.inputs,c.decided_at,(SELECT json_group_array(json_object('media',m.media_id,'choice',m.choice))
 		FROM dream_members m WHERE m.card_id=c.id),(SELECT json_group_array(json_object('model',j.model,'request',json(j.request),'media',json((SELECT json_group_array(m.id ORDER BY m.id) FROM media m WHERE m.job_id=j.id))))
@@ -597,6 +584,19 @@ func (s *service) loraCatalogue(ctx context.Context, a store.Account, models []s
 	return out
 }
 
+// suited keeps of each model's LoRAs those Dream may choose for it: made for its family, as the
+// Library records, and never an acceleration LoRA, which only suits its own step schedule.
+func suited(catalogue map[string][]string, k library.LoRAs, families map[string]string) map[string][]string {
+	out := map[string][]string{}
+	for model, names := range catalogue {
+		out[model] = slices.DeleteFunc(slices.Clone(names), func(name string) bool {
+			l := k.Of(name)
+			return l.Role == library.RoleSpeed || l.Family == "" || !strings.EqualFold(l.Family, families[model])
+		})
+	}
+	return out
+}
+
 // readLoRAs reads what the Library knows of LoRAs, which nothing does while it is off.
 func (s *service) readLoRAs(ctx context.Context, tx *sql.Tx) (library.LoRAs, error) {
 	return library.ReadLoRAs(ctx, tx)
@@ -646,8 +646,8 @@ const loraShare = .4
 
 // prefer steers a new idea's request by what comparisons taught: a favoured LoRA at its favoured
 // strength for loraShare of ideas, one making much of the latest images weighing less, else one
-// the person likes or stars, and the model's favoured steps and guidance.
-func prefer(params map[string]any, model string, scores map[string]float64, catalogue []string, roll float64, m mix) {
+// the person likes or stars, and the model's favoured guidance.
+func prefer(params map[string]any, model string, scores map[string]float64, catalogue []string, roll float64, m mix, distilled bool) {
 	best := func(prefix string) (string, float64) {
 		var name string
 		top := 0.0
@@ -677,8 +677,9 @@ func prefer(params map[string]any, model string, scores map[string]float64, cata
 			params["loras"] = []lora{{Name: name, Weight: weight}}
 		}
 	}
-	if steps, _ := best("steps:" + model + ":"); steps != "" {
-		params["num_inference_steps"], _ = strconv.ParseFloat(steps, 64)
+	// A distilled model keeps the guidance it was trained for, whatever comparisons taught.
+	if distilled {
+		return
 	}
 	if cfg, _ := best("cfg:" + model + ":"); cfg != "" {
 		params["guidance_scale"], _ = strconv.ParseFloat(cfg, 64)

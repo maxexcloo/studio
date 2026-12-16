@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"math"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -172,19 +174,55 @@ func TestLoRACatalogueFailsClosed(t *testing.T) {
 	}
 }
 
-func TestFixedStepsModelsAreNotComparedOnSteps(t *testing.T) {
+// Dream never compares steps; a guided model compares guidance a third either side of its card's
+// default, and a distilled one keeps the guidance it was trained for.
+func TestDistilledModelsKeepTheirGuidance(t *testing.T) {
 	t.Parallel()
-	source := base{model: "a", params: map[string]any{"num_inference_steps": 8.0}}
-	steps := func(k learnt) bool {
+	source := base{model: "a", params: map[string]any{"num_inference_steps": 30.0}}
+	sides := func(k learnt, name string) []string {
 		for _, x := range comparisonAxes(source, []string{"a"}, nil, nil, k, seeded()) {
-			if x.name == "steps" {
-				return true
+			if x.name == name {
+				var out []string
+				for _, side := range append(x.sides, derefSide(x.third)...) {
+					out = append(out, side.Label)
+				}
+				slices.Sort(out)
+				return out
 			}
 		}
-		return false
+		return nil
 	}
-	if !steps(learnt{}) || steps(learnt{fixedSteps: map[string]bool{"a": true}}) {
-		t.Fatal("steps should be compared except on a model whose card fixes them")
+	guided := learnt{guidance: map[string]float64{"a": 3}}
+	if sides(guided, "steps") != nil || fmt.Sprint(sides(guided, "cfg")) != "[Guidance 2 Guidance 3 Guidance 4]" {
+		t.Fatalf("a guided model should compare guidance on its card's scale and never steps: %v %v", sides(guided, "steps"), sides(guided, "cfg"))
+	}
+	distilled := learnt{guidance: map[string]float64{"a": 3}, distilled: map[string]bool{"a": true}}
+	if sides(distilled, "cfg") != nil {
+		t.Fatal("a distilled model was compared on guidance")
+	}
+	params := map[string]any{"num_inference_steps": 8.0}
+	scores := map[string]float64{"steps:a:4": 3, "cfg:a:2": 3}
+	prefer(params, "a", scores, nil, 1, mix{}, true)
+	if params["num_inference_steps"] != 8.0 || params["guidance_scale"] != nil {
+		t.Fatalf("a distilled model took learnt steps or guidance: %v", params)
+	}
+}
+
+func derefSide(s *side) []side {
+	if s == nil {
+		return nil
+	}
+	return []side{*s}
+}
+
+// Dream chooses only LoRAs recorded for the model's family, and never an acceleration LoRA.
+func TestDreamChoosesLoRAsMadeForTheModel(t *testing.T) {
+	t.Parallel()
+	k := library.LoRAs{"ink": {Family: "krea2", Role: library.RoleStyle}, "dmd": {Family: "krea2", Role: library.RoleSpeed},
+		"moss_skin": {Family: "moss_image"}}
+	got := suited(map[string][]string{"m": {"ink", "dmd", "moss_skin", "unrecorded"}}, k, map[string]string{"m": "Krea2"})
+	if fmt.Sprint(got["m"]) != "[ink]" {
+		t.Fatalf("wrong LoRAs to choose from: %v", got)
 	}
 }
 

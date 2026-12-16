@@ -290,7 +290,11 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 		t.Fatalf("learnt kept picked or excluded traits, or excluded a different word: %s", n)
 	}
 
-	prompts, err := taste.Inspiration(t.Context(), f.db, 1, "dream")
+	liked, err := taste.Inspiration(t.Context(), f.db, 1, "dream")
+	var prompts []string
+	for _, l := range liked {
+		prompts = append(prompts, l.Prompt)
+	}
 	if err != nil || fmt.Sprint(prompts) != "[clownfish reef misty forest lantern]" && fmt.Sprint(prompts) != "[misty forest lantern clownfish reef]" {
 		t.Fatalf("Dream inspiration ignored never-marked dislikes or carried likes text: %q %v", prompts, err)
 	}

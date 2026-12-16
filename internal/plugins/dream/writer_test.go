@@ -21,7 +21,7 @@ import (
 func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("a quiet harbour at dawn ", 60)
-	w := writing{kind: "image", model: "image-model", loras: []string{"ink"}, liked: []string{long}, direction: len(visualDirections) + 1,
+	w := writing{kind: "image", model: "image-model", loras: []string{"ink"}, liked: []taste.Liked{{Prompt: long, Caption: "A harbour in mist"}}, direction: len(visualDirections) + 1,
 		aim:      "a new concept",
 		steering: []string{"What they like: boats"}, motifs: []string{"fog"}, disliked: []string{"Clowns"}, captions: []string{"A pier in fog"},
 		project: &project{Name: "Harbours", Brief: brief{Description: "Working harbours", Avoid: "cars"}}, person: "Featuring Ada."}
@@ -48,10 +48,16 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	if w.project = nil; !strings.Contains(w.messages("")[0].Content, "Choose a subject unlike any recent idea's") {
 		t.Error("an idea outside a project should choose a new subject")
 	}
-	w.kind = "video"
-	if video := w.messages("guide")[0].Content; !strings.Contains(video, "live-action footage of a physical activity") || !strings.Contains(video, "never a photograph") ||
+	w.basis = long
+	built := w.messages("")
+	if !strings.Contains(built[0].Content, "Build on the liked prompt marked as the basis") || strings.Contains(built[0].Content, "Choose a subject unlike") ||
+		!strings.Contains(built[1].Content, "- Basis: a quiet harbour") || !strings.Contains(built[1].Content, "Rendered: A harbour in mist") {
+		t.Errorf("a taste idea should build on its liked prompt, shown with its caption:\n%s\n%s", built[0].Content, built[1].Content)
+	}
+	w.basis, w.kind = "", "video"
+	if video := w.messages("guide")[0].Content; !strings.Contains(video, "the medium and look their taste favors") || !strings.Contains(video, "never a photograph") ||
 		strings.Contains(video, "Prompting guide") {
-		t.Errorf("a video idea's opening scene should be live-action footage, without the model's format:\n%s", video)
+		t.Errorf("a video idea's opening scene should follow their taste, without the model's format:\n%s", video)
 	}
 	if n := strings.Count(user, "- a quiet harbour"); n != shownIdeas+1 {
 		t.Errorf("the writer should see %d recent ideas and the liked prompt, not %d", shownIdeas, n)
@@ -65,16 +71,17 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 
 func TestWriterRejectsExclusionsAndRepeats(t *testing.T) {
 	t.Parallel()
-	w := writing{excluded: []string{"Clown"}, recent: []string{"A red boat drifts through fog at dawn, gulls circling the mast."}, liked: []string{"A cat on a windowsill"}}
+	w := writing{excluded: []string{"Clown"}, recent: []string{"A red boat drifts through fog at dawn, gulls circling the mast."}, liked: []taste.Liked{{Prompt: "A cat on a windowsill, watching rain run down the glass at dusk"}}}
 	for prompt, want := range map[string]string{
 		"":                       "no usable prompt",
 		"A sad clown at a fair.": `"Clown"`,
-		"a red boat drifts through fog at dawn; gulls circling the mast!": "repeated",
-		"A cat on a windowsill.": "repeated",
-		"A red boat drifts through fog at dawn while a ferry passes.": "repeated",
-		"A lighthouse keeper repairs a lamp in a storm.":              "",
-		"integrated_multimodal_description: A keeper climbs a tower.": "format",
-		"[Shot 1] A keeper climbs a lighthouse tower at night.":       "format",
+		"a red boat drifts through fog at dawn; gulls circling the mast!":             "repeated",
+		"A cat on a windowsill, watching rain run down the glass at dusk.":            "copied",
+		"A cat on a windowsill, watching rain run down the glass while a dog sleeps.": "",
+		"A red boat drifts through fog at dawn while a ferry passes.":                 "repeated",
+		"A lighthouse keeper repairs a lamp in a storm.":                              "",
+		"integrated_multimodal_description: A keeper climbs a tower.":                 "format",
+		"[Shot 1] A keeper climbs a lighthouse tower at night.":                       "format",
 	} {
 		if got := w.problem(prompt); want == "" && got != "" || want != "" && !strings.Contains(got, want) {
 			t.Errorf("%q: problem %q, want %q", prompt, got, want)
@@ -108,7 +115,7 @@ func TestWriteIdeaRewritesARepeatAndKeepsThePerson(t *testing.T) {
 	t.Parallel()
 	s, a, sent := fakeChat(t, "resident", `{"prompt":"A red boat in fog."}`, `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
 	w := writing{template: "A new idea exploring a new concept.", kind: "video", model: "video-model",
-		liked: []string{"A cat"}, recent: []string{"A red boat in fog"}, person: "Featuring Ada."}
+		liked: []taste.Liked{{Prompt: "A cat"}}, recent: []string{"A red boat in fog"}, person: "Featuring Ada."}
 	c := card{Prompt: w.template, Reason: "Exploring a new concept", Inputs: json.RawMessage(`{"model":"video-model"}`)}
 	if !s.writeIdea(t.Context(), a, &c, w) {
 		t.Fatal("the writer should report the written idea")
@@ -172,10 +179,12 @@ func TestWriterHistoryLeavesOutDislikedTitlesAndKeepsRepeatedTags(t *testing.T) 
 	db, a := dreamStore(t)
 	w := writing{project: &project{ID: 1}}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
-		for i, title := range []string{"Harbour", "Clown", "Harbour", "Pier", "Market", "Bridge"} {
+		for i, title := range []string{"Harbour", "Clown", "Harbour", "Pier", "Market", "Bridge", "Kite"} {
 			var card, job, media int64
-			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,decided_at,source)
-				VALUES (?,'single','image','decided',?,'fixture',0,?,'explore') RETURNING id`, a.ID, "idea "+title, i).Scan(&card); err != nil {
+			// A plain dislike (skip) says nothing about the subject; Not My Taste does.
+			reason := map[string]string{"Clown": "taste", "Kite": "skip"}[title]
+			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,decided_at,source,pass_reason)
+				VALUES (?,'single','image','decided',?,'fixture',0,?,'explore',?) RETURNING id`, a.ID, "idea "+title, i, reason).Scan(&card); err != nil {
 				return err
 			}
 			if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
@@ -190,7 +199,7 @@ func TestWriterHistoryLeavesOutDislikedTitlesAndKeepsRepeatedTags(t *testing.T) 
 				return err
 			}
 			choice := "keep"
-			if title == "Clown" {
+			if title == "Clown" || title == "Kite" {
 				choice = "pass"
 			}
 			if _, err := tx.ExecContext(ctx, "INSERT INTO dream_members(card_id,media_id,choice) VALUES (?,?,?)", card, media, choice); err != nil {
@@ -202,10 +211,10 @@ func TestWriterHistoryLeavesOutDislikedTitlesAndKeepsRepeatedTags(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(w.disliked, ",") != "Clown" || strings.Join(w.subjects, ",") != "Bridge,Market,Pier,Harbour" {
+	if strings.Join(w.disliked, ",") != "Clown" || strings.Join(w.subjects, ",") != "Kite,Bridge,Market,Pier,Harbour" {
 		t.Errorf("subjects should be the latest distinct titles without disliked ones: %v, %v", w.subjects, w.disliked)
 	}
-	if strings.Join(w.motifs, ",") != "fog" || len(w.captions) != shownCaptions || len(w.recent) != 6 {
+	if strings.Join(w.motifs, ",") != "fog" || len(w.captions) != shownCaptions || len(w.recent) != 7 {
 		t.Errorf("history should hold repeated tags, the latest captions and recent ideas: %+v", w)
 	}
 }
@@ -300,7 +309,8 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 	c = card{Kind: "video", Source: "explore", Prompt: "A woman runs along a wet boardwalk at dawn.", Inputs: json.RawMessage(`{"model":"h3"}`)}
 	s.writeClip(ctx, a, &c, cards, 8)
 	if !strings.HasPrefix(c.Prompt, "integrated_multimodal_description: [Shot 1]") || len(*sent) != 1 ||
-		!strings.Contains((*sent)[0], `openingScene`) || !strings.Contains((*sent)[0], "receives only your prompt") {
+		!strings.Contains((*sent)[0], `openingScene`) || !strings.Contains((*sent)[0], "receives only your prompt") ||
+		!strings.Contains((*sent)[0], "This clip's plan") || !strings.Contains(string(c.Inputs), `"motion"`) {
 		t.Fatalf("a new idea's clip opens on its scene, without a first-frame line:\n%s\n%v", c.Prompt, *sent)
 	}
 

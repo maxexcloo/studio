@@ -21,7 +21,7 @@ const (
 	spreadImages  = 20
 	// spreadFloor is the least weight a model or LoRA keeps however much of the latest images it made.
 	spreadFloor = .2
-	// Exploring passes over a model kept less than poorRate of at least poorAfter judged results.
+	// Dream passes over a model kept less than poorRate of at least poorAfter judged results.
 	poorAfter = 20
 	poorRate  = .3
 	// lastClipWeight is the weight left to the model of Dream's last clip, so consecutive clips change model.
@@ -98,14 +98,14 @@ func (s *service) readLeaning(ctx context.Context, account int64) (leaning, erro
 }
 
 // readMix reads the mix for an account's kind. Judged results are the person's own keeps and
-// passes of ordinary cards: comparisons and series are alike by design, and a pass as too similar
-// or a glitch says nothing of taste.
+// dislikes of ordinary cards: comparisons and series are alike by design, and a pass as too
+// similar or a glitch says nothing of taste.
 func readMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (mix, error) {
 	m := mix{judged: map[string]tally{}, used: map[string]int{}, runs: map[string]int{}}
 	rows, err := tx.QueryContext(ctx, `SELECT x.model,dm.choice!='pass',(SELECT json_group_array(l.name) FROM media_loras l WHERE l.media_id=x.id)
 		FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id JOIN media x ON x.id=dm.media_id
 		WHERE c.account_id=?1 AND x.account_id=?1 AND c.kind=?2 AND c.status='decided' AND c.decided_by='you' AND dm.choice!=''
-		AND c.source NOT IN ('comparison','series') AND c.pass_reason IN ('','taste')
+		AND c.source NOT IN ('comparison','series') AND c.pass_reason IN ('','taste','skip')
 		ORDER BY c.decided_at DESC,c.id DESC LIMIT ?3`, account, kind, judgedResults)
 	if err != nil {
 		return m, err
@@ -195,50 +195,18 @@ func (m mix) spread(key string) float64 {
 func (m mix) weight(key string) float64 { return m.judged[key].rate() * m.spread(key) * m.lean.of(key) }
 
 // model draws a model by its weight and what comparisons taught of it, leaving the last clip's
-// model lastClipWeight.
+// model lastClipWeight and passing over models that keep poorly while any other remains.
 func (m mix) model(models []string, scores map[string]float64, rng *rand.Rand) string {
-	weights := make([]float64, len(models))
-	for i, model := range models {
-		weights[i] = m.weight("model:"+model) * max(.1, 1+scores["model:"+model])
+	if good := slices.DeleteFunc(slices.Clone(models), func(model string) bool { return m.judged["model:"+model].poor() }); len(good) > 0 {
+		models = good
+	}
+	return drawn(rng, models, func(model string) float64 {
+		w := m.weight("model:"+model) * max(.1, 1+scores["model:"+model])
 		if model == m.last {
-			weights[i] *= lastClipWeight
+			w *= lastClipWeight
 		}
-	}
-	share := map[string]float64{}
-	for i, s := range fair(weights) {
-		share[models[i]] = s
-	}
-	return drawn(rng, models, func(model string) float64 { return share[model] })
-}
-
-// fair bounds each model's share of the mix, among those it may draw, to between half an even
-// share and the larger of half the mix and twice an even share, so however well one keeps or the
-// person leans to it, the others still take their turns.
-func fair(weights []float64) []float64 {
-	shares := slices.Clone(weights)
-	n := 0
-	for _, w := range shares {
-		if w > 0 {
-			n++
-		}
-	}
-	if n < 2 {
-		return shares
-	}
-	low, high := .5/float64(n), max(.5, 2/float64(n))
-	// Clamping and renormalising a few times settles every share within its bounds.
-	for range 10 {
-		var total float64
-		for _, w := range shares {
-			total += w
-		}
-		for i, w := range shares {
-			if w > 0 {
-				shares[i] = min(high, max(low, w/total))
-			}
-		}
-	}
-	return shares
+		return w
+	})
 }
 
 // explore draws a model other than chosen by its keep rate, those Dream ran least over runDays

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -48,6 +49,8 @@ type inputs struct {
 	Mode   string `json:"mode,omitempty"`
 	// Roles are the references' roles, in order; without one a reference takes its kind's default.
 	Roles []string `json:"referenceRoles,omitempty"`
+	// Motion is a clip's plan, which later clips balance against.
+	Motion *motion.Plan `json:"motion,omitempty"`
 }
 
 // side is one variant of a comparison: same idea and seed, one setting changed.
@@ -124,9 +127,9 @@ func turn(n int, share float64) bool {
 }
 
 // exploreShare is how often new ideas explore, following how well explored ideas keep against
-// learnt ones.
+// learnt ones: most ideas are new concepts, and fewer build on liked work.
 func exploreShare(ctx context.Context, tx *sql.Tx, account int64) (float64, error) {
-	const start, low, high = .3, .1, .6
+	const start, low, high = .95, .45, .98
 	rates := map[bool][2]float64{}
 	rows, err := tx.QueryContext(ctx, `SELECT c.source='explore',
 		count(CASE WHEN EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.choice IN ('keep','like')) THEN 1 END),count(*)
@@ -154,9 +157,12 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 	if err != nil {
 		return card{}, err
 	}
-	fixed := map[string]bool{}
+	distilled, guidance := map[string]bool{}, map[string]float64{}
 	for model, sh := range shapes {
-		fixed[model] = sh.fixedSteps
+		distilled[model] = sh.distilled
+	}
+	for model, card := range cards {
+		guidance[model] = card.Guidance
 	}
 	// The card is drafted in a read, which may take a while over a large gallery, and written
 	// afterwards only if Dream's state hasn't changed meanwhile. A new idea the writer can't write
@@ -176,7 +182,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			}
 			b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
 				models: models, cloud: cloud, cards: cards, available: available, prompts: prompts, catalogue: catalogue, shapes: shapes, steering: lean.steering,
-				learnt: learnt{families: families, fixedSteps: fixed}, dropSteers: &dropSteers, draft: &draft,
+				learnt: learnt{families: families, distilled: distilled, guidance: guidance}, dropSteers: &dropSteers, draft: &draft,
 				rng: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))}
 			if err := tx.QueryRowContext(ctx, `SELECT count(*),count(CASE kind WHEN ? THEN 1 END) FROM dream_cards WHERE account_id=?`, kind, a.ID).
 				Scan(&b.count, &b.kindCount); err != nil {
@@ -191,6 +197,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			if b.learnt.loras, err = s.readLoRAs(ctx, tx); err != nil {
 				return err
 			}
+			b.catalogue = suited(catalogue, b.learnt.loras, families)
 			if b.mix, err = readMix(ctx, tx, a.ID, kind); err != nil {
 				return err
 			}
@@ -317,7 +324,7 @@ type builder struct {
 	// cards are the Radiance models' capabilities.
 	cards     map[string]queue.Capabilities
 	available int
-	prompts   []string
+	prompts   []taste.Liked
 	catalogue map[string][]string
 	shapes    map[string]shape
 	learnt    learnt
@@ -399,6 +406,13 @@ func (b builder) steered() (card, error) {
 // on a model drawn from the mix. Exploring takes turns over trying another model, an untried LoRA
 // and a new concept alone.
 func (b builder) idea() (card, error) {
+	// A new clip animates a liked or kept image not yet animated, so it starts from what they like;
+	// only without one is a clip's opening scene written.
+	if b.kind == "video" {
+		if c, err := b.animate(); err != nil || c.Prompt != "" {
+			return c, err
+		}
+	}
 	share, err := exploreShare(b.ctx, b.tx, b.account.ID)
 	if err != nil {
 		return card{}, err
@@ -430,11 +444,12 @@ func (b builder) idea() (card, error) {
 	params := map[string]any{}
 	var c card
 	var aim string
+	var basis string
 	if len(b.prompts) > 0 && !exploring {
-		like := b.prompts[b.count%len(b.prompts)]
+		basis = b.prompts[b.count%len(b.prompts)].Prompt
 		c = card{Source: "taste", Reason: "Learnt from your ratings",
-			Prompt: trimPrompt(like) + "\nTry " + framing[b.count%len(framing)] + "."}
-		in.Likes = []string{like}
+			Prompt: trimPrompt(basis) + "\nTry " + framing[b.count%len(framing)] + "."}
+		in.Likes = []string{basis}
 	} else {
 		c = card{Source: "explore"}
 		var open []string
@@ -464,7 +479,7 @@ func (b builder) idea() (card, error) {
 	}
 	// What comparisons taught steers ideas only while Dream's taste is on.
 	if b.steering.On && b.kind == "image" && !onCloud {
-		prefer(params, in.Model, b.learnt.scores, b.catalogue[in.Model], b.rng.Float64(), b.mix)
+		prefer(params, in.Model, b.learnt.scores, b.catalogue[in.Model], b.rng.Float64(), b.mix, b.learnt.distilled[in.Model])
 	}
 	if !onCloud {
 		b.aspect(in.Model, params)
@@ -479,7 +494,7 @@ func (b builder) idea() (card, error) {
 		c.Prompt = trimPrompt(c.Prompt + "\n" + person)
 	}
 	*b.draft = writing{template: c.Prompt, kind: b.kind, model: in.Model, loras: names(stackOf(params["loras"])),
-		aim: aim, liked: b.liked(c.Source == "explore"), person: person}
+		aim: aim, basis: basis, liked: b.liked(c.Source == "explore", basis), person: person}
 	return withInputs(c, in), nil
 }
 
@@ -644,7 +659,7 @@ func (b builder) projectIdea(p project) (card, error) {
 	if len(models) > 0 {
 		in.Model = b.mix.model(models, b.learnt.scores, b.rng)
 	}
-	draft := writing{kind: b.kind, model: in.Model, liked: b.liked(false), project: &p}
+	draft := writing{kind: b.kind, model: in.Model, liked: b.liked(false, ""), project: &p}
 	if p.Person != "" && b.account.Access.Features["characters"] {
 		var name, description string
 		var data []byte
@@ -670,19 +685,32 @@ func (b builder) projectIdea(p project) (card, error) {
 	return withInputs(c, in), nil
 }
 
-// liked are the liked prompts a new idea's writer sees, taking turns through the account's best
-// liked; fewer for exploring.
-func (b builder) liked(explore bool) []string {
-	n := min(len(b.prompts), 3)
+// liked are the liked prompts a new idea's writer sees, with their rendered captions, drawn
+// afresh from the account's best liked so no idea works through them all: likedPrompts of them,
+// exploreLikedPrompts for a new concept. A taste idea's basis always comes first.
+func (b builder) liked(explore bool, basis string) []taste.Liked {
+	least, most := likedPrompts[0], likedPrompts[1]
 	if explore {
-		n = min(n, 1)
+		least, most = exploreLikedPrompts[0], exploreLikedPrompts[1]
 	}
-	out := make([]string, n)
-	for i := range out {
-		out[i] = b.prompts[(b.count+i)%len(b.prompts)]
+	n := min(len(b.prompts), least+b.rng.IntN(most-least+1))
+	var out []taste.Liked
+	for _, i := range b.rng.Perm(len(b.prompts)) {
+		if b.prompts[i].Prompt == basis {
+			out = append([]taste.Liked{b.prompts[i]}, out...)
+		} else if len(out) < n {
+			out = append(out, b.prompts[i])
+		}
 	}
-	return out
+	return out[:max(n, min(len(out), 1))]
 }
+
+// How many liked prompts a new idea's writer sees, fewest and most; a new concept sees fewer, so
+// familiar motifs don't lead it.
+var (
+	likedPrompts        = [2]int{4, 6}
+	exploreLikedPrompts = [2]int{0, 2}
+)
 
 // comparison is a kept or liked image made two or three ways with one seed, varying one thing;
 // its project's limits bound every side.
@@ -1107,7 +1135,12 @@ func (b builder) animate() (card, error) {
 		if err != nil {
 			return card{}, err
 		}
-		models, prompt := b.models, trimPrompt(source.prompt)
+		// Only a model that starts from a picture can animate one.
+		models := slices.DeleteFunc(slices.Clone(b.models), func(m string) bool { return !b.cards[m].StartFrame })
+		if len(models) == 0 {
+			return card{}, nil
+		}
+		prompt := trimPrompt(source.prompt)
 		var theme library.Style
 		if p != nil {
 			if len(p.Constraints.Models) > 0 {
@@ -1139,8 +1172,9 @@ func (b builder) animate() (card, error) {
 type shape struct {
 	rank          int
 	width, height int
-	// fixedSteps is true when the card gives one step count, which the model runs and refuses to change.
-	fixedSteps bool
+	// distilled is a model run at one step count, as its card fixes, or at a fast tier's few steps,
+	// which it was trained for: Dream never changes its guidance.
+	distilled bool
 }
 
 // remasterScale is the least a remaster's frame grows its source's pixels on a model of the same tier.
@@ -1178,7 +1212,9 @@ func (s *service) shapes(ctx context.Context, a store.Account, kind string, prov
 		steps, _ := number(params["num_inference_steps"])
 		size, _ := params["size"].(string)
 		width, height := radiance.Size(size)
-		out[model] = shape{rank: slices.Index(queue.Tiers, cards[model].Tier(int(steps))), width: width, height: height, fixedSteps: cards[model].FixedSteps > 0}
+		rank := slices.Index(queue.Tiers, cards[model].Tier(int(steps)))
+		out[model] = shape{rank: rank, width: width, height: height,
+			distilled: cards[model].FixedSteps > 0 || queue.Tiers[rank] == "turbo" || queue.Tiers[rank] == "fast"}
 	}
 	return out
 }
