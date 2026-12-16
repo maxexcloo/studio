@@ -24,12 +24,13 @@ import (
 
 var ErrUpscaleUnavailable = errors.New("Upscaling is unavailable")
 
-// UpscaleEngine is a Radiance model that upscales, the long sides it can reach, and whether it
-// also upscales clips.
+// UpscaleEngine is a Radiance model that upscales, the long sides and factors it can reach, and
+// whether it also upscales clips.
 type UpscaleEngine struct {
 	ID string `json:"id"`
 	// Name is the card's name, else one read from the ID.
 	Name    string `json:"name"`
+	Scales  []int  `json:"scales"`
 	Targets []int  `json:"targets"`
 	Videos  bool   `json:"videos"`
 }
@@ -37,6 +38,17 @@ type UpscaleEngine struct {
 // UpscaleOptions are the models an account can upscale with; none while Radiance serves none.
 type UpscaleOptions struct {
 	Engines []UpscaleEngine `json:"engines"`
+}
+
+// Engine is the first engine that upscales an image, or a clip when video, by scale; 0 takes any.
+func (o UpscaleOptions) Engine(video bool, scale int) (UpscaleEngine, bool) {
+	i := slices.IndexFunc(o.Engines, func(e UpscaleEngine) bool {
+		return (!video || e.Videos) && (scale == 0 || slices.Contains(e.Scales, scale))
+	})
+	if i < 0 {
+		return UpscaleEngine{}, false
+	}
+	return o.Engines[i], true
 }
 
 var upscaleTargets = []int{2048, 4096}
@@ -73,6 +85,10 @@ func (q *Queue) UpscaleOptions(ctx context.Context, a store.Account) (UpscaleOpt
 	if err != nil {
 		return UpscaleOptions{}, fmt.Errorf("%w: %v", ErrUpscaleUnavailable, err)
 	}
+	preferences, err := p.db.Preferences(ctx, a.ID)
+	if err != nil {
+		return UpscaleOptions{}, err
+	}
 	engines := []UpscaleEngine{}
 	for _, model := range models {
 		if model.Capabilities.ImageUpscale {
@@ -82,13 +98,21 @@ func (q *Queue) UpscaleOptions(ctx context.Context, a store.Account) (UpscaleOpt
 					targets = append(targets, target)
 				}
 			}
-			engines = append(engines, UpscaleEngine{model.ID, cmp.Or(model.Metadata.Name, radiance.ModelName(model.ID)), targets, upscalesVideo(model)})
+			engines = append(engines, UpscaleEngine{model.ID, cmp.Or(model.Metadata.Name, radiance.ModelName(model.ID)), model.Capabilities.UpscaleScales, targets, upscalesVideo(model)})
 		}
 	}
-	// The first engine is an image's default: one made for stills before one that also upscales
-	// videos, which is slower on a still.
+	// The first engine is the default: the account's chosen one, then one made for stills before
+	// one that also upscales videos, which is slower on a still.
+	chosen := func(e UpscaleEngine) bool {
+		return preferences.UpscaleEngine != nil && e.ID == *preferences.UpscaleEngine
+	}
 	slices.SortStableFunc(engines, func(a, b UpscaleEngine) int {
 		switch {
+		case chosen(a) != chosen(b):
+			if chosen(a) {
+				return -1
+			}
+			return 1
 		case a.Videos == b.Videos:
 			return 0
 		case b.Videos:
@@ -100,7 +124,7 @@ func (q *Queue) UpscaleOptions(ctx context.Context, a store.Account) (UpscaleOpt
 }
 
 // upscaleAfter queues a 2× upscale of each image a finished job made, with the account's first
-// upscaler: the second half of a draft then upscale.
+// upscaler that makes 2×: the second half of a draft then upscale.
 func (q *Queue) upscaleAfter(job store.Job) {
 	if job.Route() != "image" {
 		return
@@ -112,12 +136,13 @@ func (q *Queue) upscaleAfter(job store.Job) {
 		return
 	}
 	options, err := q.UpscaleOptions(ctx, a)
-	if err != nil || len(options.Engines) == 0 {
+	engine, ok := options.Engine(false, 2)
+	if err != nil || !ok {
 		slog.Warn("upscale after a draft", "job", job.ID, "engines", len(options.Engines), "error", err)
 		return
 	}
 	for _, id := range job.ResultIDs {
-		_, err := q.Admit(ctx, a, store.Job{Kind: "upscale", Model: options.Engines[0].ID, Request: json.RawMessage("{}"), ParentID: &id})
+		_, err := q.Admit(ctx, a, store.Job{Kind: "upscale", Model: engine.ID, Request: json.RawMessage("{}"), ParentID: &id})
 		if err != nil {
 			slog.Error("upscale after a draft", "job", job.ID, "media", id, "error", err)
 		}
