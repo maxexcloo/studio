@@ -4,6 +4,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { modelName, useCloudFallbacks, useCloudUsage, useModels } from "../../queries/models";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { pickerKeys } from "../../ui/picker-keys";
 import { TextField } from "../../ui/text-field";
 import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
@@ -96,7 +97,7 @@ export function ModelList(props: {
     return stateOf(p.state).blocked ? stateOf(p.state).label : "";
   };
   return (
-    <>
+    <div {...pickerKeys}>
       <TextField
         label="Search Models"
         hideLabel
@@ -132,7 +133,7 @@ export function ModelList(props: {
           </div>
         )}
       </For>
-    </>
+    </div>
   );
 }
 

@@ -10,6 +10,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
+import { pickerKeys } from "../../ui/picker-keys";
 import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
@@ -159,48 +160,51 @@ function Picker(props: { all: LibraryLora[]; usable: (name: string) => boolean }
           </Button>
         </Show>
       </div>
-      <TextField
-        label="Search LoRAs"
-        hideLabel
-        value={q()}
-        onChange={setQ}
-        placeholder="Search LoRAs"
-        icon={<Icon of={Search} />}
-        inputmode="search"
-        class="text-sm pointer-coarse:text-base"
-      />
-      <ul class="space-y-0.5">
-        <For
-          each={list()}
-          fallback={
-            <li>
-              <Empty compact>No more LoRAs here.</Empty>
-            </li>
-          }
-        >
-          {(l) => (
-            <li>
-              <button
-                type="button"
-                disabled={!props.usable(l.name)}
-                onClick={() => add(l)}
-                class="flex min-h-9 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-default disabled:opacity-40 pointer-coarse:min-h-11"
-              >
-                <span class="min-w-0 flex-1 truncate">{l.name}</span>
-                <Show when={l.kept !== null}>
-                  <span class="shrink-0 text-xs text-muted tabular-nums">Kept {l.kept}%</span>
-                </Show>
-                <Show when={l.rating === "star"}>
-                  <Icon of={LIKE} class="size-3.5 fill-star text-star" />
-                </Show>
-                <Show when={l.rating === "hide"}>
-                  <Icon of={DISLIKE} class="size-3.5 text-muted" />
-                </Show>
-              </button>
-            </li>
-          )}
-        </For>
-      </ul>
+      <div class="contents" {...pickerKeys}>
+        <TextField
+          label="Search LoRAs"
+          hideLabel
+          value={q()}
+          onChange={setQ}
+          placeholder="Search LoRAs"
+          icon={<Icon of={Search} />}
+          inputmode="search"
+          class="text-sm pointer-coarse:text-base"
+        />
+        <ul class="space-y-0.5">
+          <For
+            each={list()}
+            fallback={
+              <li>
+                <Empty compact>No more LoRAs here.</Empty>
+              </li>
+            }
+          >
+            {(l) => (
+              <li>
+                <button
+                  type="button"
+                  disabled={!props.usable(l.name)}
+                  onClick={() => add(l)}
+                  data-option
+                  class="flex min-h-9 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-default disabled:opacity-40 data-highlighted:bg-default pointer-coarse:min-h-11"
+                >
+                  <span class="min-w-0 flex-1 truncate">{l.name}</span>
+                  <Show when={l.kept !== null}>
+                    <span class="shrink-0 text-xs text-muted tabular-nums">Kept {l.kept}%</span>
+                  </Show>
+                  <Show when={l.rating === "star"}>
+                    <Icon of={LIKE} class="size-3.5 fill-star text-star" />
+                  </Show>
+                  <Show when={l.rating === "hide"}>
+                    <Icon of={DISLIKE} class="size-3.5 text-muted" />
+                  </Show>
+                </button>
+              </li>
+            )}
+          </For>
+        </ul>
+      </div>
     </div>
   );
 }
