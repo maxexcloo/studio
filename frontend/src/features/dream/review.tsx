@@ -7,6 +7,7 @@ import { isDecided, sendReview, type ReviewAction } from "../../queries/dream";
 import { useModels, modelName } from "../../queries/models";
 import { holdSwipes, page } from "../shell/pages";
 import { Deck, type DeckCard } from "./deck";
+import { useDeckMenus } from "./menus";
 
 const ACTIONS = { accept: "skip", dislike: "dislike", like: "like" } as const;
 
@@ -23,6 +24,7 @@ export function Review(props: {
 }) {
   holdSwipes(untrack(() => props.page));
   const models = useModels();
+  const menus = useDeckMenus();
   const deckCard = (m: StoreMedia): DeckCard => ({
     id: m.id,
     kind: m.kind,
@@ -52,6 +54,7 @@ export function Review(props: {
   return (
     <Deck
       review
+      menus={menus}
       cards={cards()}
       empty={props.empty}
       active={page() === props.page}
