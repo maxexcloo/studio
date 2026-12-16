@@ -99,7 +99,8 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
   };
   const editItem = (): MenuItem[] =>
     composerKind(job().kind) ? [{ label: "Edit in Composer", onSelect: edit }] : [];
-  const menu = (items: MenuItem[]) => (
+  // Rows come as a getter, so a change rebuilds the rows rather than the menu, which stays open.
+  const menu = (items: () => MenuItem[]) => (
     <Menu
       label="Job Actions"
       trigger={(p) => (
@@ -107,7 +108,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
           <Icon of={Ellipsis} />
         </Button>
       )}
-      items={items}
+      items={items()}
     />
   );
 
@@ -156,7 +157,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
           </Show>
           <Show when={queued()}>
             <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
-            {menu([
+            {menu(() => [
               {
                 label: "Move Earlier",
                 disabled: place() === 1,
@@ -187,7 +188,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
                 <Icon of={RotateCw} />
               </Button>
             </Show>
-            {menu([
+            {menu(() => [
               ...editItem(),
               {
                 label: "Clear",
@@ -209,11 +210,12 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
           </p>
           <Show when={Object.keys(previews(job().id)).length > 1}>
             <div class="flex gap-1.5">
-              <For each={Object.entries(previews(job().id))}>
-                {([i, url]) => (
+              {/* By place, so a new partial swaps the image's source rather than remounting it. */}
+              <For each={Object.entries(previews(job().id))} keyed={false}>
+                {(entry) => (
                   <img
-                    src={url}
-                    alt={`Output ${Number(i) + 1} So Far`}
+                    src={entry()[1]}
+                    alt={`Output ${Number(entry()[0]) + 1} So Far`}
                     class="size-10 rounded-sm object-cover"
                   />
                 )}

@@ -26,22 +26,9 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "job.moved":
     case "job.progress":
     case "job.queued": {
-      // Queue counts and each service's load change when a job changes state (queued, started,
-      // finished), not on progress.
-      const moved = cachedJob(client, event.payload.id)?.status !== event.payload.status;
+      const was = cachedJob(client, event.payload.id)?.status;
       upsertJob(client, event.payload);
-      // So do the unfinished count, the failed count and each model's usage, read once per burst.
-      if (moved)
-        for (const queryKey of [
-          keys.models,
-          keys.queue,
-          keys.services,
-          settingsKeys.failed,
-          settingsKeys.jobs,
-          settingsKeys.maintenance,
-          settingsKeys.usage,
-        ])
-          refreshSoon(client, queryKey);
+      for (const queryKey of affected(was, event.payload.status)) refreshSoon(client, queryKey);
       if (event.type === "job.failed") void client.invalidateQueries({ queryKey: keys.failedJobs });
       break;
     }
@@ -170,6 +157,28 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       );
       break;
   }
+}
+
+const unfinished = (status?: string) => ["queued", "running", "cancelling"].includes(status ?? "");
+
+/**
+ * What a job's change of state (not its progress) changes beyond the queue, read once per burst:
+ * queue counts, each service's load and the jobs list on any change; a model's state as a job
+ * starts or ends; the unfinished count as a job joins or leaves it; usage as a job is added or
+ * ends; the failed list as a job fails or leaves failure. An unknown earlier state changes all.
+ */
+function affected(was: string | undefined, now: string) {
+  if (was === now) return [];
+  const ended = !unfinished(now);
+  return [
+    keys.queue,
+    keys.services,
+    settingsKeys.jobs,
+    ...(!was || now === "running" || ended ? [keys.models] : []),
+    ...(!was || unfinished(was) !== unfinished(now) ? [settingsKeys.maintenance] : []),
+    ...(!was || ended ? [settingsKeys.usage] : []),
+    ...(!was || was === "failed" || now === "failed" ? [settingsKeys.failed] : []),
+  ];
 }
 
 function onlyViewedChanged(before: StoreMedia | undefined, after: StoreMedia) {

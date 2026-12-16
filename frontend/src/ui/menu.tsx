@@ -58,42 +58,44 @@ const sideFor = (trigger: HTMLElement, parent: Side): Side => {
 /** The rows of a menu; Kobalte shares them between dropdown and context menus. */
 export function Items(props: { items: MenuItem[]; side?: Side }) {
   return (
-    <For each={props.items}>
+    // Keyed by section and label: callers rebuild their rows on each update, which must not remount
+    // an open row or submenu.
+    <For each={props.items} keyed={(m) => `${m.section ?? ""}\n${m.label}`}>
       {(item, i) => {
         const [side, setSide] = createSignal<Side>("right");
         let trigger: HTMLElement | undefined;
         return (
           <>
-            <Show when={(item.divider || item.section) && i() > 0}>
+            <Show when={(item().divider || item().section) && i() > 0}>
               <DropdownMenu.Separator class="my-1 border-separator" />
             </Show>
-            <Show when={item.section}>
-              <p class="px-2 pt-1 pb-0.5 text-xs text-muted">{item.section}</p>
+            <Show when={item().section}>
+              <p class="px-2 pt-1 pb-0.5 text-xs text-muted">{item().section}</p>
             </Show>
             <Show
-              when={item.items}
+              when={item().items}
               fallback={
                 <DropdownMenu.Item
-                  disabled={item.disabled}
-                  closeOnSelect={!item.keepOpen}
+                  disabled={item().disabled}
+                  closeOnSelect={!item().keepOpen}
                   // A checked option is one choice of its section.
-                  role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+                  role={item().checked === undefined ? "menuitem" : "menuitemradio"}
                   aria-checked={
-                    item.checked === undefined
+                    item().checked === undefined
                       ? undefined
-                      : (String(item.checked) as "true" | "false")
+                      : (String(item().checked) as "true" | "false")
                   }
-                  onSelect={() => item.onSelect?.()}
+                  onSelect={() => item().onSelect?.()}
                   // Kobalte picks a row on pointerup and closes the menu before a phone's click arrives.
                   onPointerUp={swallowClick}
-                  class={[row, item.danger ? "menu-item--danger" : "menu-item--default"]}
+                  class={[row, item().danger ? "menu-item--danger" : "menu-item--default"]}
                 >
-                  {item.icon}
-                  <span class="min-w-0 flex-1 truncate">{item.label}</span>
-                  <Show when={item.hint}>
-                    <span class="text-xs text-muted">{item.hint}</span>
+                  {item().icon}
+                  <span class="min-w-0 flex-1 truncate">{item().label}</span>
+                  <Show when={item().hint}>
+                    <span class="text-xs text-muted">{item().hint}</span>
                   </Show>
-                  <Show when={item.checked}>
+                  <Show when={item().checked}>
                     <Icon of={Check} class="ml-auto" />
                   </Show>
                 </DropdownMenu.Item>
@@ -109,7 +111,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                   onOpenChange={(open) => {
                     if (!open) return;
                     if (trigger) setSide(sideFor(trigger, props.side ?? "right"));
-                    item.onOpen?.();
+                    item().onOpen?.();
                   }}
                 >
                   <DropdownMenu.SubTrigger
@@ -117,13 +119,13 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                       trigger = el;
                       el.addEventListener("pointerleave", keepCoveredOpen, { capture: true });
                     }}
-                    disabled={item.disabled}
+                    disabled={item().disabled}
                     class={[row, "menu-item--default"]}
                   >
-                    {item.icon}
-                    <span class="min-w-0 flex-1 truncate">{item.label}</span>
-                    <Show when={item.hint}>
-                      <span class="truncate text-xs text-muted">{item.hint}</span>
+                    {item().icon}
+                    <span class="min-w-0 flex-1 truncate">{item().label}</span>
+                    <Show when={item().hint}>
+                      <span class="truncate text-xs text-muted">{item().hint}</span>
                     </Show>
                     <Icon of={ChevronRight} class="ml-auto shrink-0 text-muted" />
                   </DropdownMenu.SubTrigger>

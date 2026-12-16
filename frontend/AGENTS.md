@@ -16,6 +16,7 @@
 - Kobalte's tab list swallows Escape.
 - A throw in a computation without an `Errored` boundary halts reactivity (`[REACTIVITY_HALTED]` in the console), so a failing query is caught by a boundary or handled.
 - Never destructure props; read them through `props`.
+- Key any `<For>` over a derived array, by identity (`keyed={(x) => x.id}`) or by place (`keyed={false}`); otherwise each rebuild remounts every row.
 
 ## Code & Data
 
