@@ -268,7 +268,7 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
         open={preview() !== null}
         onOpenChange={(o) => !o && setPreview(null)}
         title="Preview"
-        class="w-[min(40rem,calc(100vw-2rem))]"
+        size="xl"
       >
         <div class="px-6 pb-6">
           <Show when={preview()}>

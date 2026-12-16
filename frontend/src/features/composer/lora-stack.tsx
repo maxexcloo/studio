@@ -62,15 +62,17 @@ export function LoraStack(props: { all: LibraryLora[]; usable: (name: string) =>
                 </div>
                 <Show when={info(l().name)?.source}>
                   {(href) => (
-                    <a
+                    <Button
+                      as="a"
                       href={href()}
                       target="_blank"
                       rel="noreferrer"
-                      aria-label={`View Source for ${l().name}`}
-                      class="button button--ghost button--sm button--icon-only"
+                      size="sm"
+                      variant="ghost"
+                      label={`View Source for ${l().name}`}
                     >
                       <Icon of={ExternalLink} />
-                    </a>
+                    </Button>
                   )}
                 </Show>
                 <Menu

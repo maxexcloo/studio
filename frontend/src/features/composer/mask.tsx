@@ -17,20 +17,16 @@ export function MaskChip() {
   const name = () => (draft().mask ? "Edit Mask" : "Paint Mask");
   return (
     <>
-      <button
-        type="button"
+      <Button
+        size="sm"
+        variant={draft().mask ? "accent" : "secondary"}
+        label={compact() ? name() : undefined}
         onClick={() => setOpen(true)}
-        aria-label={compact() ? name() : undefined}
-        title={compact() ? name() : undefined}
-        class={[
-          "button button--sm shrink-0 gap-1.5 [&_svg]:size-4",
-          draft().mask ? "button--primary" : "button--secondary",
-          { "button--icon-only": compact() },
-        ]}
+        class="shrink-0 gap-1.5 [&_svg]:size-4"
       >
         <Icon of={SquareDashed} />
         <Show when={!compact()}>{name()}</Show>
-      </button>
+      </Button>
       <Modal
         open={open()}
         onOpenChange={setOpen}
