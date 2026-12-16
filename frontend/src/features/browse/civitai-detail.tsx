@@ -8,6 +8,7 @@ import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { Row } from "../../ui/row";
 import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 
@@ -99,43 +100,48 @@ export function CivitaiModel(props: {
                 Downloading {install.data!.name}; Library › Files shows its progress.
               </p>
             </Show>
-            <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
-              <dt class="text-muted">Base</dt>
-              <dd>{current()?.baseModel}</dd>
-              <dt class="text-muted">Licence</dt>
-              <dd>{licence()}</dd>
-              <dt class="text-muted">Mature</dt>
-              <dd>{m().nsfw ? "Yes" : "No"}</dd>
+            <div>
+              <Row dense label="Base">
+                {current()?.baseModel}
+              </Row>
+              <Row dense label="Licence">
+                {licence()}
+              </Row>
+              <Row dense label="Mature">
+                {m().nsfw ? "Yes" : "No"}
+              </Row>
               <Show when={m().stats}>
                 {(st) => (
                   <>
-                    <dt class="text-muted">Downloads</dt>
-                    <dd>{st().downloadCount.toLocaleString("en-AU")}</dd>
-                    <dt class="text-muted">Likes</dt>
-                    <dd>{st().thumbsUpCount.toLocaleString("en-AU")}</dd>
+                    <Row dense label="Downloads">
+                      {st().downloadCount.toLocaleString("en-AU")}
+                    </Row>
+                    <Row dense label="Likes">
+                      {st().thumbsUpCount.toLocaleString("en-AU")}
+                    </Row>
                     <Show when={st().ratingCount}>
-                      <dt class="text-muted">Rating</dt>
-                      <dd>
+                      <Row dense label="Rating">
                         {st().rating.toFixed(1)} from {count(st().ratingCount, "rating")}
-                      </dd>
+                      </Row>
                     </Show>
                   </>
                 )}
               </Show>
               <Show when={current()?.trainedWords?.length}>
-                <dt class="text-muted">Triggers</dt>
-                <dd class="flex flex-wrap gap-1">
-                  <For each={current()!.trainedWords}>
-                    {(w) => (
-                      <Chip onClick={() => copy(w)}>
-                        {w}
-                        <Icon of={Copy} class="size-3" />
-                      </Chip>
-                    )}
-                  </For>
-                </dd>
+                <Row dense label="Triggers">
+                  <div class="flex flex-wrap justify-end gap-1">
+                    <For each={current()!.trainedWords}>
+                      {(w) => (
+                        <Chip onClick={() => copy(w)}>
+                          {w}
+                          <Icon of={Copy} class="size-3" />
+                        </Chip>
+                      )}
+                    </For>
+                  </div>
+                </Row>
               </Show>
-            </dl>
+            </div>
             <p class="text-muted">{m().description}</p>
             <div class="grid grid-cols-2 gap-2">
               <For each={current()?.images ?? m().modelVersions?.[0]?.images}>
