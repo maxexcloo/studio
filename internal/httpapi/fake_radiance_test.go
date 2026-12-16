@@ -98,6 +98,10 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 		radiancefake.ColdModel:             `{"kind":"image"}`,
 		radiancefake.RestorationModel:      `{"kind":"upscale"}`,
 		radiancefake.VideoRestorationModel: `{"kind":"upscale"}`,
+		radiancefake.MusicModel:            `{"kind":"audio","audioKind":"music","maxSeconds":360,"instructions":true,"instructionsRequired":true}`,
+		radiancefake.SpeechModel:           `{"kind":"audio","audioKind":"speech","maxSeconds":41,"instructions":true,"voice":true,"voiceLibrary":true}`,
+		// A card from before audio_kind isn't offered for audio.
+		radiancefake.PlainAudioModel: `{"kind":"other"}`,
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("capabilities: %v", got)

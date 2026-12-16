@@ -18,6 +18,14 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
       .filter((r) => r.id),
     ...clipReferences(d, p.caps),
   ];
+  if (p.caps.kind === "audio")
+    return plain({
+      prompt: d.prompt.trim(),
+      instructions: p.caps.instructions ? d.instructions?.trim() || undefined : undefined,
+      voice: p.caps.voice || p.caps.voiceLibrary ? d.voice || undefined : undefined,
+      seconds: d.seconds || undefined,
+      seed: d.seed ? Number(d.seed) : undefined,
+    });
   if (p.cloud)
     return plain({
       prompt: d.prompt.trim(),

@@ -24,6 +24,10 @@ type Settings struct {
 	Quality    string   `json:"quality,omitempty"`
 	Resolution string   `json:"resolution,omitempty"`
 	Background string   `json:"background,omitempty"`
+	// Instructions shape an audio model's voice or, for music, its style; Voice names the voice
+	// that speaks.
+	Instructions string `json:"instructions,omitempty"`
+	Voice        string `json:"voice,omitempty"`
 	// Sound is false for a silent clip from a cloud video model that makes sound; unset keeps its sound.
 	Sound *bool `json:"sound,omitempty"`
 	// Served is the pool member that ran the work, when it isn't the model asked for.
@@ -83,7 +87,7 @@ func SettingsOf(request json.RawMessage, references []Reference, triggers map[st
 	s := Settings{Steps: integer("num_inference_steps", "steps"), Guidance: number("guidance_scale"), Negative: text("negative_prompt"),
 		Seed: seedOf(r["seed"]), Size: text("size"), Aspect: text("aspect_ratio"), Seconds: number("seconds", "duration"),
 		Count: integer("n"), Sampler: text("sampler"), Scheduler: text("scheduler"), Quality: text("quality"),
-		Resolution: text("resolution"), Background: text("background"), Sound: boolOf(r["generate_audio"]), Served: text("served"),
+		Resolution: text("resolution"), Background: text("background"), Instructions: text("instructions"), Voice: text("voice"), Sound: boolOf(r["generate_audio"]), Served: text("served"),
 		LoRAs: lorasOf(r), References: references}
 	for i, lora := range s.LoRAs {
 		if words, ok := triggers[lora.Name]; ok {
@@ -174,7 +178,7 @@ func (s Settings) Fields(kind string, provider Provider) map[string]json.RawMess
 	out := map[string]json.RawMessage{}
 	set := func(key string, value any) { out[key], _ = json.Marshal(value) }
 	text := map[string]string{"negative_prompt": s.Negative, "size": s.Size, "sampler": s.Sampler, "scheduler": s.Scheduler,
-		"quality": s.Quality, "background": s.Background}
+		"quality": s.Quality, "background": s.Background, "instructions": s.Instructions, "voice": s.Voice}
 	if provider == ProviderCloud {
 		text["aspect_ratio"], text["resolution"] = s.Aspect, s.Resolution
 		if s.Sound != nil {
@@ -199,7 +203,7 @@ func (s Settings) Fields(kind string, provider Provider) map[string]json.RawMess
 		set("n", *s.Count)
 	}
 	if s.Seconds != nil {
-		if provider == ProviderCloud {
+		if provider == ProviderCloud || kind == "audio" {
 			set("duration", *s.Seconds)
 		} else {
 			set("seconds", strconv.FormatFloat(*s.Seconds, 'f', -1, 64))

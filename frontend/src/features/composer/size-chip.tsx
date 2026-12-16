@@ -46,14 +46,16 @@ export function Tile(props: {
 /** Size & Aspect: aspects with their sizes, the tiers the card allows and a custom size; unset, the model draws its own. */
 export function SizeChip() {
   const { current } = useCurrent();
-  const caps = () => current()?.caps ?? { kind: composer.kind };
+  // Size & Aspect shows for pictures, never audio.
+  const kind = () => (composer.kind === "video" ? "video" : "image");
+  const caps = () => current()?.caps ?? { kind: kind() };
   const size = (pixels: number) => dimensions(draft().aspect, pixels, caps().sizeMultiple);
   // An unset size is the model's own; typing one side of a custom size starts from the usual tier.
-  const usual = () => size(tiers(composer.kind)[1].pixels);
+  const usual = () => size(tiers(kind())[1].pixels);
   const shown = () => draft().size || `${usual().w}x${usual().h}`;
   // The tiers the model's card allows.
   const fits = () =>
-    tiers(composer.kind).filter((t) => {
+    tiers(kind()).filter((t) => {
       const d = size(t.pixels);
       return (
         (!caps().maxPixels || d.w * d.h <= caps().maxPixels! * 1.02) &&
@@ -63,10 +65,7 @@ export function SizeChip() {
   // Each aspect at the chosen size's area, else the usual tier's.
   const area = () => {
     const [cw, ch] = draft().size.split("x").map(Number);
-    return Math.min(
-      cw && ch ? cw * ch : tiers(composer.kind)[1].pixels,
-      caps().maxPixels ?? Infinity,
-    );
+    return Math.min(cw && ch ? cw * ch : tiers(kind())[1].pixels, caps().maxPixels ?? Infinity);
   };
   const chosen = () => draft().size.replace("x", " × ");
   const [w, setW] = createSignal(""),
@@ -125,7 +124,7 @@ export function SizeChip() {
       {(close) => (
         <div class="space-y-3">
           <div role="radiogroup" aria-label="Aspect" class="grid grid-cols-4 gap-1.5">
-            <For each={ASPECTS[composer.kind]}>
+            <For each={ASPECTS[kind()]}>
               {(a) => (
                 <Tile on={!!draft().size && draft().aspect === a} onClick={() => pickAspect(a)}>
                   <span class="flex items-center gap-1.5 font-medium">

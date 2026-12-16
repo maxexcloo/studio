@@ -85,6 +85,8 @@ func serve(chatLoad *loader, fleet *Fleet) http.Handler {
 	mux.HandleFunc("GET /v1/videos/{id}", videos.status)
 	mux.HandleFunc("GET /v1/videos/{id}/content", videos.content)
 	mux.HandleFunc("DELETE /v1/videos/{id}", videos.cancel)
+	mux.HandleFunc("POST /v1/audio/speech", speech)
+	mux.HandleFunc("GET /v1/audio/voices", voices)
 	mux.HandleFunc("GET /v1/loras", adapters.list)
 	mux.HandleFunc("POST /v1/loras/validate", adapters.validate)
 	mux.HandleFunc("POST /v1/load_lora_adapter", func(w http.ResponseWriter, r *http.Request) {
@@ -142,7 +144,7 @@ var models = []card{
 }
 
 func modelCatalogue(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
-	cards := slices.Concat(models, restorationCards)
+	cards := slices.Concat(models, restorationCards, audioCards)
 	for i := range cards {
 		if cards[i].ID == ChatModel && chatLoad != nil {
 			cards[i].State = chatLoad.current()

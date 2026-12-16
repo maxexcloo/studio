@@ -163,6 +163,12 @@ export const queries = {
       queryFn: () => api.request("GET /api/models"),
       queryKey: keys.models,
     }),
+  /** The library voices Radiance offers an audio model. */
+  voices: (model: string) =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/audio/voices", { query: { model } }),
+      queryKey: ["voices", model],
+    }),
   notifications: () =>
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/push/preferences"),

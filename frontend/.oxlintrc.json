@@ -207,6 +207,7 @@
     {
       "files": [
         "src/features/chat/composer.tsx",
+        "src/features/composer/audio.tsx",
         "src/features/composer/dock.tsx",
         "src/features/composer/drawer.tsx",
         "src/features/composer/panel.tsx"

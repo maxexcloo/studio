@@ -207,6 +207,11 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 			return job, err
 		}
 	}
+	if audio, ok := q.providers[job.Route()].(*Audio); ok {
+		if err := audio.check(ctx, job, params); err != nil {
+			return job, err
+		}
+	}
 	if err := roleReferences(&job); err != nil {
 		return job, FieldError{"request.references", err}
 	}

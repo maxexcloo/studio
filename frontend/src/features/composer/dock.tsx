@@ -8,6 +8,7 @@ import { leave } from "../../lib/back";
 import { desktop } from "../../lib/viewport";
 import { useUploadReferences } from "../../queries/composer";
 import { fetchItem } from "../../queries/media";
+import { useMediaModels } from "../../queries/models";
 import { swallowClick } from "../../ui/backdrop";
 import { Button } from "../../ui/button";
 import { LoadingState, Spinner } from "../../ui/empty";
@@ -15,23 +16,16 @@ import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
 import { selecting } from "../gallery/selection-state";
-import { choices } from "../gallery/state";
+import { choices, kindAt } from "../gallery/state";
 import { page } from "../shell/pages";
 import { viewerPath } from "../viewer/link";
-import {
-  addReference,
-  composer,
-  draft,
-  droppedId,
-  droppedReference,
-  recreate,
-  switchKind,
-} from "./draft";
+import { addReference, draft, droppedId, droppedReference, recreate, switchKind } from "./draft";
 import { ComposerDrawer } from "./drawer";
 import { AssistStatus, changePrompt, PromptTools, sendKey } from "./prompt-tools";
 import { undoProposal } from "./proposal";
 import { Send } from "./send";
 import { useSharedImage } from "./share";
+import { usePromptText } from "./submit";
 
 const load = () => import("./panel");
 const Panel = lazy(load);
@@ -48,6 +42,7 @@ export function Dock() {
   const location = useLocation();
   const navigate = useNavigate();
   const upload = useUploadReferences();
+  const text = usePromptText();
   const [dragging, setDragging] = createSignal(false);
   useSharedImage();
   const open = () => location.pathname.startsWith("/create");
@@ -82,8 +77,14 @@ export function Dock() {
   document.addEventListener("pointerdown", onPointerDown);
   onCleanup(() => document.removeEventListener("pointerdown", onPointerDown));
 
-  createEffect(page, (p) => {
-    if (p === "images" || p === "videos") switchKind(p === "images" ? "image" : "video");
+  // The gallery shown, which the composer makes; Audio only once a model's card says it makes audio.
+  const models = useMediaModels();
+  const gallery = () => {
+    const kind = kindAt(`/${page()}`);
+    return kind === "audio" && !models.list("audio").length ? undefined : kind;
+  };
+  createEffect(gallery, (kind) => {
+    if (kind) switchKind(kind);
   });
   createEffect(source, (id) => {
     if (!id) return;
@@ -143,10 +144,7 @@ export function Dock() {
   return (
     <Show
       when={
-        open() ||
-        ((page() === "images" || page() === "videos") &&
-          !selecting(page() === "images" ? "image" : "video") &&
-          choices(page() === "images" ? "image" : "video").view !== "review")
+        open() || (gallery() && !selecting(gallery()!) && choices(gallery()!).view !== "review")
       }
     >
       <div class="composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-(--layer-dock) flex max-h-[75%] flex-col px-(--dock-inset) pb-(--dock-bottom)">
@@ -210,12 +208,12 @@ export function Dock() {
               )}
             </Show>
             <TextArea
-              label="Prompt"
+              label={text().label}
               ref={(el) => (prompt = el)}
               value={draft().prompt}
               onChange={changePrompt}
               rows={1}
-              placeholder={composer.kind === "video" ? "Describe a video…" : "Describe an image…"}
+              placeholder={text().placeholder}
               class={`border-0! bg-transparent! text-base! shadow-none! focus:ring-0! ${expanded() ? "max-h-[min(30vh,12rem)] min-h-14" : "max-h-11 min-h-11 overflow-hidden text-ellipsis whitespace-pre"}`}
             />
             <Show when={expanded()}>

@@ -4,8 +4,9 @@ import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
-import { composer, draft } from "./draft";
+import { draft } from "./draft";
 import { AssistStatus, changePrompt, PromptTools, sendKey } from "./prompt-tools";
+import { usePromptText } from "./submit";
 
 const Panel = lazy(() => import("./panel"));
 
@@ -15,6 +16,7 @@ const Panel = lazy(() => import("./panel"));
  */
 export function ComposerDrawer(props: { onClose: () => void }) {
   let prompt!: HTMLTextAreaElement;
+  const text = usePromptText();
   // The panel builds once the sheet has slid in, so building it doesn't drop the slide's frames.
   const [slid, setSlid] = createSignal(false);
   onSettled(() => {
@@ -47,12 +49,12 @@ export function ComposerDrawer(props: { onClose: () => void }) {
           onClick={() => prompt.focus()}
         >
           <TextArea
-            label="Prompt"
+            label={text().label}
             ref={(el) => (prompt = el)}
             value={draft().prompt}
             onChange={changePrompt}
             rows={4}
-            placeholder={composer.kind === "video" ? "Describe a video…" : "Describe an image…"}
+            placeholder={text().placeholder}
             class="min-h-0 flex-1 border-0! bg-transparent! pr-10! pl-0! text-base! shadow-none! focus:ring-0!"
           />
           <div class="absolute top-0 right-0">
