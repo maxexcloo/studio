@@ -1,0 +1,25 @@
+import { describe, expect, it } from "vitest";
+
+import type { DreamProject, DreamProjectInput } from "../../api/types.gen";
+import { fieldChanges } from "./proposal-diff";
+
+const project = {
+  brief: { description: "A lighthouse at dusk", avoid: "" },
+  constraints: {},
+  enabled: true,
+  favoured: false,
+} as unknown as DreamProject;
+
+describe("fieldChanges", () => {
+  it("lists only the fields a suggestion changes, beyond the brief", () => {
+    const draft = {
+      ...project,
+      brief: { ...project.brief, avoid: "fog" },
+      enabled: false,
+    } as DreamProjectInput;
+    expect(fieldChanges(project, draft, (id) => id)).toEqual([
+      { label: "Avoid", before: "", after: "fog", text: "avoid" },
+      { label: "Turns", before: "On", after: "Paused" },
+    ]);
+  });
+});

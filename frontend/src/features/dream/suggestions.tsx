@@ -13,6 +13,7 @@ import {
   useSuggest,
   useUndoDecision,
 } from "../../queries/dream-projects";
+import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
@@ -20,7 +21,9 @@ import { Icon } from "../../ui/icon";
 import { DialogFooter } from "../../ui/modal";
 import { Popup } from "../../ui/popup";
 import { TextArea, TextField } from "../../ui/text-field";
+import { useOpenViewer } from "../viewer/link";
 import { wordDiff } from "./diff";
+import { fieldChanges, textOf, withText } from "./proposal-diff";
 
 /** Dream Suggestions: brief changes Dream proposes from your ratings, each with its evidence. */
 export function Suggestions() {
@@ -73,7 +76,20 @@ function Proposal(props: { proposal: DreamProposal; undo: (id: number) => void }
   const projects = useProjects();
   const decide = useDecide();
   const [editing, setEditing] = createSignal(false);
-  const [text, setText] = createSignal(() => props.proposal.draft.brief.description);
+  const models = useModels();
+  const openViewer = useOpenViewer();
+  const changes = () =>
+    fieldChanges(
+      project(),
+      props.proposal.draft,
+      (id) => models.data?.find((m) => m.id === id)?.name ?? id,
+    );
+  // Edit rewrites the first text the suggestion changes.
+  const field = () => changes().find((c) => c.text)?.text;
+  const [text, setText] = createSignal(() => {
+    const f = field();
+    return f ? textOf(props.proposal.draft, f) : "";
+  });
   const [reason, setReason] = createSignal("");
   const project = () => projects.data.find((x) => x.id === props.proposal.projectId);
   const done = (action: "accept" | "dismiss", extra: { reason?: string } = {}) => {
@@ -83,8 +99,8 @@ function Proposal(props: { proposal: DreamProposal; undo: (id: number) => void }
       action,
       ...extra,
       draft:
-        action === "accept" && editing()
-          ? { ...p.draft, brief: { ...p.draft.brief, description: text() } }
+        action === "accept" && editing() && field()
+          ? withText(p.draft, field()!, text())
           : undefined,
     });
     const undo = props.undo;
@@ -99,39 +115,53 @@ function Proposal(props: { proposal: DreamProposal; undo: (id: number) => void }
         </p>
       </div>
       <p class="text-sm text-muted">{props.proposal.why}</p>
-      <div class="flex gap-1">
-        <For each={props.proposal.evidence ?? []}>
-          {(id) => (
-            <img
-              src={thumbUrl({ id })}
-              alt=""
-              loading="lazy"
-              class="size-14 rounded-sm bg-default object-cover"
-            />
-          )}
-        </For>
-      </div>
+      <Show when={props.proposal.evidence?.length}>
+        <div class="flex gap-1">
+          <For each={props.proposal.evidence ?? []}>
+            {(id) => (
+              // oxlint-disable-next-line studio/no-raw-control
+              <button
+                type="button"
+                aria-label="Open Result"
+                class="size-14 overflow-hidden rounded-sm bg-default focus-visible:status-focused"
+                onClick={() => openViewer({ id, kind: "image" }, props.proposal.evidence ?? [])}
+              >
+                <img src={thumbUrl({ id })} alt="" loading="lazy" class="size-full object-cover" />
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
       <Show
-        when={editing()}
+        when={editing() && field()}
         fallback={
-          <p class="rounded-md bg-default p-3 text-sm leading-relaxed">
-            <For each={wordDiff(project()?.brief.description ?? "", text())}>
-              {(part) => (
-                <span
-                  class={{
-                    "mr-1 text-muted line-through": part.op === "del",
-                    "rounded-xs bg-foreground/15": part.op === "add",
-                  }}
-                >
-                  {part.text}
-                </span>
+          <div class="space-y-2 rounded-md bg-default p-3 text-sm leading-relaxed">
+            <For each={changes()}>
+              {(c) => (
+                <div>
+                  <p class="text-xs text-muted">{c.label}</p>
+                  <p>
+                    <For each={wordDiff(c.before, c.after)}>
+                      {(part) => (
+                        <span
+                          class={{
+                            "mr-1 text-muted line-through": part.op === "del",
+                            "rounded-xs bg-foreground/15": part.op === "add",
+                          }}
+                        >
+                          {part.text}
+                        </span>
+                      )}
+                    </For>
+                  </p>
+                </div>
               )}
             </For>
-          </p>
+          </div>
         }
       >
         <TextArea
-          label="Proposed Brief"
+          label={`Proposed ${changes().find((c) => c.text === field())?.label}`}
           value={text()}
           onChange={setText}
           rows={3}
@@ -139,10 +169,12 @@ function Proposal(props: { proposal: DreamProposal; undo: (id: number) => void }
         />
       </Show>
       <div class="flex flex-wrap justify-end gap-2">
-        <Button variant="ghost" size="sm" onClick={() => setEditing((e) => !e)}>
-          <Icon of={Pencil} />
-          {editing() ? "Show Changes" : "Edit"}
-        </Button>
+        <Show when={field()}>
+          <Button variant="ghost" size="sm" onClick={() => setEditing((e) => !e)}>
+            <Icon of={Pencil} />
+            {editing() ? "Show Changes" : "Edit"}
+          </Button>
+        </Show>
         <Popup
           title="Decline"
           placement="top-end"
