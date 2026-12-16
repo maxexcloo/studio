@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"math"
 	"strconv"
 	"strings"
 
@@ -110,7 +108,7 @@ func fallbackMessage(model, reason string) string {
 	return "Cloud limit reached, ran locally on " + model
 }
 
-// sizeFor keeps an aspect ratio such as 16:9 at about one megapixel, in multiples of 16.
+// sizeFor keeps an aspect ratio such as 16:9 at the standard canvas.
 func sizeFor(aspect string) (string, bool) {
 	w, h, ok := strings.Cut(aspect, ":")
 	x, errX := strconv.ParseFloat(w, 64)
@@ -118,7 +116,5 @@ func sizeFor(aspect string) (string, bool) {
 	if !ok || errX != nil || errY != nil || x <= 0 || y <= 0 || x/y > 4 || y/x > 4 {
 		return "", false
 	}
-	round := func(v float64) int { return max(16, int(math.Round(v/16))*16) }
-	const area = 1024 * 1024
-	return fmt.Sprintf("%dx%d", round(math.Sqrt(area*x/y)), round(math.Sqrt(area*y/x))), true
+	return queue.Capabilities{}.Fit(x/y, queue.StandardPixels), true
 }

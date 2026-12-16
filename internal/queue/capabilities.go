@@ -3,6 +3,8 @@ package queue
 import (
 	"cmp"
 	"encoding/json"
+	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,8 +27,9 @@ type Capabilities struct {
 	// card says.
 	Edit    bool `json:"edit,omitempty"`
 	Inpaint bool `json:"inpaint,omitempty"`
-	// MaxPixels caps an image's width × height and SizeMultiple divides each side, once the
-	// card says.
+	// MinPixels and MaxPixels bound an image's width × height and SizeMultiple divides each side,
+	// once the card says.
+	MinPixels    int `json:"minPixels,omitempty"`
 	MaxPixels    int `json:"maxPixels,omitempty"`
 	SizeMultiple int `json:"sizeMultiple,omitempty"`
 	// LoRAs is a generation model that offers LoRAs, as takesLoRAs decides.
@@ -75,12 +78,36 @@ func videoLength(m radiance.Model) *VideoLength {
 		FPS: float64(c.VideoFPSNum) / float64(c.VideoFPSDen)}
 }
 
+// StandardPixels is the canvas Chat and MCP make when nobody asks for a size or for quality.
+const StandardPixels = 1024 * 1024
+
+// Fit is a width:height ratio at about area pixels, within the pixels the card allows, each side
+// a multiple of its size multiple, else 16.
+func (c Capabilities) Fit(ratio float64, area int) string {
+	if c.MaxPixels > 0 {
+		area = min(area, c.MaxPixels)
+	}
+	area = max(area, c.MinPixels)
+	multiple := cmp.Or(c.SizeMultiple, 16)
+	w, h := math.Sqrt(float64(area)*ratio), math.Sqrt(float64(area)/ratio)
+	side := func(v float64, round func(float64) float64) int {
+		return max(multiple, int(round(v/float64(multiple)))*multiple)
+	}
+	// Sides round down so the canvas never passes the most, and up where that falls short of the
+	// least.
+	width, height := side(w, math.Floor), side(h, math.Floor)
+	if width*height < c.MinPixels {
+		width, height = side(w, math.Ceil), side(h, math.Ceil)
+	}
+	return fmt.Sprintf("%dx%d", width, height)
+}
+
 func ModelCapabilities(m radiance.Model) Capabilities {
 	switch {
 	case m.Capabilities.Image:
 		c := m.Capabilities
 		out := Capabilities{Kind: "image", Edit: c.ImageEdit, Inpaint: inpaints(m),
-			MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, LoRAs: takesLoRAs(m),
+			MinPixels: c.ImageMinPixels, MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, LoRAs: takesLoRAs(m),
 			FixedSteps: c.ImageFixedSteps, DefaultSteps: c.ImageDefaultSteps, Transparent: c.ImageTransparent}
 		if c.ImageGuidance != nil {
 			out.Guidance = *c.ImageGuidance
