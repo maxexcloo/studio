@@ -17,7 +17,7 @@ import { SECTIONS } from "../composer/phrases";
 import { Pending } from "./downloads";
 import { blank, openEditor } from "./editor";
 import { useRecordMenu } from "./menu";
-import { dataOf, Toolbar } from "./parts";
+import { dataOf, Toolbar, useCanEdit } from "./parts";
 
 type Type = "presets" | "styles" | "phrases" | "packs";
 const TYPES: { value: Type; label: string; one: string; empty?: string; data?: JSONValue }[] = [
@@ -78,6 +78,7 @@ export function Prompts() {
   const models = useModels();
   const save = useSaveItem();
   const menu = useRecordMenu();
+  const canEdit = useCanEdit();
   const remove = useDeleteItem();
   const [picking, setPicking] = createSignal(false);
   const [picked, setPicked] = createSignal<LibraryEntry[]>([]);
@@ -145,7 +146,7 @@ export function Prompts() {
         onQ={setQ}
         noun={about().label}
         action={
-          <Show when={about().data}>
+          <Show when={canEdit(type()) && about().data}>
             {(data) => (
               <Button
                 variant="secondary"
@@ -240,7 +241,7 @@ export function Prompts() {
                           checked={has(e)}
                           onChange={() => pick(e)}
                         />
-                      ) : e.kind === "styles" ? (
+                      ) : e.kind === "styles" && canEdit(e.kind) ? (
                         <Switch
                           label={`Enable ${e.name}`}
                           checked={dataOf(e).enabled !== false}
@@ -263,8 +264,13 @@ export function Prompts() {
         action="Delete"
         danger
         onConfirm={() => {
-          for (const e of picked()) remove.mutate(e);
-          stopPicking();
+          // Each failure is reported on its own; the presets it kept stay selected.
+          const chosen = picked();
+          void Promise.allSettled(chosen.map((e) => remove.mutate(e))).then((done) => {
+            const kept = chosen.filter((_, i) => done[i]!.status === "rejected");
+            if (kept.length) setPicked(kept);
+            else stopPicking();
+          });
         }}
       >
         <p>{count(picked().length, "preset")} will be deleted.</p>

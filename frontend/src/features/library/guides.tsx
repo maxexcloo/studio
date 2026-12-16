@@ -10,7 +10,7 @@ import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { blank, openEditor } from "./editor";
 import { useRecordMenu } from "./menu";
-import { dataOf, Toolbar } from "./parts";
+import { dataOf, Toolbar, useCanEdit } from "./parts";
 
 /** Guides: how to prompt each model family, and which models use each. */
 export function Guides() {
@@ -19,6 +19,7 @@ export function Guides() {
   const bindings = useLibraryItems(() => "guide-bindings");
   const models = useModels();
   const menu = useRecordMenu();
+  const canEdit = useCanEdit();
   const shown = () =>
     (guides.data ?? []).filter((g) =>
       `${g.name} ${g.id} ${g.description}`.toLowerCase().includes(q().trim().toLowerCase()),
@@ -34,15 +35,20 @@ export function Guides() {
         onQ={setQ}
         noun="Guides"
         action={
-          <Button
-            variant="secondary"
-            onClick={() =>
-              openEditor({ entry: { ...blank("guides"), data: { instruction: "" } }, isNew: true })
-            }
-          >
-            <Icon of={Plus} />
-            New Guide
-          </Button>
+          <Show when={canEdit("guides")}>
+            <Button
+              variant="secondary"
+              onClick={() =>
+                openEditor({
+                  entry: { ...blank("guides"), data: { instruction: "" } },
+                  isNew: true,
+                })
+              }
+            >
+              <Icon of={Plus} />
+              New Guide
+            </Button>
+          </Show>
         }
       />
       <Show

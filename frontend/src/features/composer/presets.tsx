@@ -209,15 +209,29 @@ export function PresetsChip() {
           </div>
         )}
       </Chip>
-      <Confirm
-        open={!!pending()}
-        onOpenChange={(o) => !o && setPending(null)}
-        title={`Load ${pending()?.name ?? "Preset"}`}
-        action="Replace"
-        onConfirm={() => apply(data(pending()!))}
-      >
-        <p>It replaces the prompt, LoRAs or references you have now.</p>
-      </Confirm>
+      <LoadConfirm preset={pending()} onClose={() => setPending(null)} />
     </>
+  );
+}
+
+/** Asks before a preset replaces the prompt, LoRAs or references the composer holds. */
+export function LoadConfirm(props: {
+  preset: LibraryEntry | null;
+  onClose: () => void;
+  onLoaded?: () => void;
+}) {
+  return (
+    <Confirm
+      open={!!props.preset}
+      onOpenChange={(o) => !o && props.onClose()}
+      title={`Load ${props.preset?.name ?? "Preset"}`}
+      action="Replace"
+      onConfirm={() => {
+        apply(dataOf(props.preset!));
+        props.onLoaded?.();
+      }}
+    >
+      <p>It replaces the prompt, LoRAs or references you have now.</p>
+    </Confirm>
   );
 }
