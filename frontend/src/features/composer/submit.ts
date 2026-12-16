@@ -8,9 +8,10 @@ import { useLoraNames } from "../../queries/library";
 import { type MediaModel, useMediaModels } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/settings";
 import { toast } from "../../ui/toast";
+import { iterating, sendStep } from "../iterate/trail";
 import { useReviewFirst } from "../viewer/change";
 import { compareProblem, loraMixes, variantCount } from "./compare";
-import { composer, draft, type Draft } from "./draft";
+import { composer, draft, updateDraft, type Draft } from "./draft";
 import { useEnhanceReview } from "./enhance";
 import { clipReferences, lengths, slots, stateOf } from "./profile";
 import { busy, previewed } from "./proposal";
@@ -189,6 +190,13 @@ export function useGenerate() {
             : { vary }),
         });
         navigate(`/compare/${id}`);
+      } else if (iterating()) {
+        // Iterate adds the run to its trail as a step and clears the field for the next, as Chat does.
+        updateDraft({ prompt: "" });
+        await sendStep({ ...body, parentId: null }, (job) => submit.mutate(job)).catch((e) => {
+          if (!draft().prompt) updateDraft({ prompt: d.prompt });
+          throw e;
+        });
       } else {
         // Studio checks the request as it admits it, so a refusal comes back as this call's error.
         await submit.mutate({

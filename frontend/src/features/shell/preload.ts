@@ -17,6 +17,7 @@ import type { Page } from "./pages";
 export const screens = {
   chat: lazy(() => import("../chat/chat")),
   dream: lazy(() => import("../dream/dream")),
+  iterate: lazy(() => import("../iterate/iterate")),
   library: lazy(() => import("../library/library")),
   settings: lazy(() => import("../settings/settings")),
   viewer: lazy(() => import("../viewer/viewer")),
@@ -50,6 +51,10 @@ const data: Record<Page, () => void> = {
       queryClient.prefetchQuery(m.dreamViews.projects()),
     );
   },
+  iterate: () =>
+    void import("../iterate/trail").then((m) =>
+      queryClient.prefetchInfiniteQuery(queries.media({ "origin-ref": m.trail() })),
+    ),
   images: () => preloadGallery("image"),
   videos: () => preloadGallery("video"),
   audio: () => preloadGallery("audio"),
@@ -57,7 +62,7 @@ const data: Record<Page, () => void> = {
 
 /** Fetches a page's code and, unless `light`, its first data, ahead of the visit. */
 export function preload(p: Page, light = false) {
-  if (p === "chat" || p === "dream") void screens[p].preload();
+  if (p === "chat" || p === "dream" || p === "iterate") void screens[p].preload();
   if (!light) data[p]();
 }
 
