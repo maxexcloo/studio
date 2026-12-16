@@ -549,4 +549,16 @@ func TestProjectThemesGiveTheWriterAndTheVideoModelTheirLines(t *testing.T) {
 	if found, _ := b.theme("Write something lively."); found.Instruction != "Write something lively." || found.Video != "" {
 		t.Fatalf("an unknown theme should reach only the writer: %+v", found)
 	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version)
+			VALUES (0,'styles','slow-mo','Slow Motion','','{"kind":"animate","instruction":"Play it in slow motion.","modifier":true}',0,1)`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, stored := range []string{"slow-mo", "Play it in slow motion."} {
+		if found, err := b.theme(stored); err != nil || found.Instruction != "" || found.Video != "" {
+			t.Fatalf("a modifier is no project theme: %+v %v", found, err)
+		}
+	}
 }

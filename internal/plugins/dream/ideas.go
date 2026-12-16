@@ -81,6 +81,10 @@ func (b builder) theme(theme string) (library.Style, error) {
 	}
 	for _, style := range themes {
 		if style.ID == theme || style.Instruction == theme {
+			// A modifier only adjusts a theme, so it gives a project none.
+			if style.Modifier {
+				return library.Style{}, nil
+			}
 			return style, nil
 		}
 	}
