@@ -168,14 +168,15 @@ func TestCivitaiAndRedditDiscovery(t *testing.T) {
 		t.Fatalf("media filters did not preserve the cursor: %+v", page)
 	}
 	request(t, f, "GET", c+"/media/8", "", nil, 404).Body.Close()
-	request(t, f, "POST", c+"/models/42/import", "", nil, 201).Body.Close()
-	request(t, f, "POST", c+"/models/42/link", `{"model":"image-fixture"}`, nil, 200).Body.Close()
+	if err := library.Import(t.Context(), f.db, []library.Entry{{Kind: "loras", ID: "fixture", Name: "Fixture", Data: json.RawMessage("{}")}}); err != nil {
+		t.Fatal(err)
+	}
 	model := readJSON[struct {
-		Installed bool
-		Versions  []struct{ Imported bool } `json:"modelVersions"`
+		Imported bool
+		Versions []struct{ Imported bool } `json:"modelVersions"`
 	}](t, request(t, f, "GET", c+"/models/42", "", nil, 200))
-	if !model.Installed || len(model.Versions) != 1 || !model.Versions[0].Imported {
-		t.Fatalf("expected independently installed model and imported version: %+v", model)
+	if !model.Imported || len(model.Versions) != 1 || !model.Versions[0].Imported {
+		t.Fatalf("a LoRA record should mark its Civitai version imported: %+v", model)
 	}
 	request(t, f, "PUT", c+"/bookmarks/media/6", "", nil, 204).Body.Close()
 	saved := readJSON[struct{ Items []struct{ ID int } }](t, request(t, f, "GET", c+"/bookmarks", "", nil, 200))

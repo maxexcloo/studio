@@ -49,7 +49,6 @@ type model struct {
 	Versions              []modelVersion  `json:"modelVersions"`
 	Source                string          `json:"source,omitempty"`
 	Imported              bool            `json:"imported"`
-	Installed             *bool           `json:"installed,omitempty"`
 }
 
 type creator struct {
@@ -120,7 +119,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations,
-		Events:     []string{"imported", "bookmark.changed", "model.linked", "pages.changed", "updates.checked"},
+		Events:     []string{"bookmark.changed", "pages.changed", "updates.checked"},
 		Tasks:      []func(context.Context){s.checkDaily},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models}, {Method: "GET", Path: "/models/{id}", Handler: s.detail},
@@ -130,8 +129,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/media/{id}/metadata", Handler: s.metadata},
 			{Method: "GET", Path: "/thumb", Handler: s.thumb},
 			{Method: "GET", Path: "/enums", Handler: s.enums},
-			{Method: "POST", Path: "/models/{id}/import", Handler: s.importReference},
-			{Method: "POST", Path: "/models/{id}/link", Handler: s.link},
 			{Method: "GET", Path: "/model-versions/{id}", Handler: s.versionDetail},
 			{Method: "POST", Path: "/model-versions/{id}/install", Handler: s.install},
 			{Method: "POST", Path: "/updates/check", Handler: s.checkNow},
@@ -270,7 +267,7 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 // model page loads the rest, which runs to megabytes a page.
 func listed(m model) model {
 	tile := model{ID: m.ID, Name: m.Name, Type: m.Type, NSFW: m.NSFW, Creator: m.Creator, Stats: m.Stats,
-		Source: m.Source, Imported: m.Imported, Installed: m.Installed, Versions: []modelVersion{}}
+		Source: m.Source, Imported: m.Imported, Versions: []modelVersion{}}
 	if len(m.Versions) > 0 {
 		v := m.Versions[0]
 		tile.Versions = []modelVersion{{ID: v.ID, Name: v.Name, BaseModel: v.BaseModel, Imported: v.Imported, Images: v.Images[:min(len(v.Images), 1)]}}
@@ -338,25 +335,4 @@ func (s *service) detail(w http.ResponseWriter, r *http.Request, a store.Account
 		}
 		plugin.JSON(w, 200, items[0])
 	}
-}
-func (s *service) importReference(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if a.Role != store.Administrator {
-		plugin.Problem(w, 403, "Administrator access required")
-		return
-	}
-	m, ok := s.load(w, r, a)
-	if !ok {
-		return
-	}
-	result, err := s.saveReference(r.Context(), m, 0)
-	if errors.Is(err, errNoFile) {
-		plugin.Problem(w, 404, err.Error())
-		return
-	}
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	s.publishImport(r.Context(), result.Kind, result.ID)
-	plugin.JSON(w, 201, result)
 }

@@ -69,10 +69,16 @@ export function CivitaiModel(props: {
                 onChange={setVersion}
               />
               <Button
-                disabled={m().installed || install.isPending}
+                disabled={current()?.imported || install.isPending}
                 onClick={() => install.mutate(current()!.id)}
               >
-                {m().installed ? "In Library" : install.isPending ? <Spinner /> : "Add to Library"}
+                {current()?.imported ? (
+                  "In Library"
+                ) : install.isPending ? (
+                  <Spinner />
+                ) : (
+                  "Add to Library"
+                )}
               </Button>
               <Button
                 variant="secondary"

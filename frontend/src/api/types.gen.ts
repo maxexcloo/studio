@@ -1628,22 +1628,6 @@ export interface StudioRoutes {
     response: AgentDownload;
     transport: "json";
   };
-  "POST /api/plugins/civitai/models/{id}/import": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: CivitaiReference;
-    transport: "json";
-  };
-  "POST /api/plugins/civitai/models/{id}/link": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "model": string; };
-    response: { "id": number; "model": string; };
-    transport: "json";
-  };
   "POST /api/plugins/civitai/updates/check": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2347,8 +2331,6 @@ export interface StudioEventMap {
   "chat.thinking": { "conversationId": string; "text": string; "turn": string; };
   "chat.turn": { "conversationId": string; "error": string; "status": string; "title": string; "turn": string; };
   "civitai.bookmark.changed": { "action": string; "id": number; "kind": string; };
-  "civitai.imported": { "id": string; "kind": string; };
-  "civitai.model.linked": { "id": number; };
   "civitai.pages.changed": { "action": string; "id": string; };
   "civitai.updates.checked": Record<string, never>;
   "compare.changed": CompareChange;
@@ -2424,8 +2406,6 @@ export const STUDIO_EVENT_NAMES = [
   "chat.thinking",
   "chat.turn",
   "civitai.bookmark.changed",
-  "civitai.imported",
-  "civitai.model.linked",
   "civitai.pages.changed",
   "civitai.updates.checked",
   "compare.changed",
@@ -2556,15 +2536,13 @@ export type CivitaiMediaStats = { "commentCount": number; "cryCount": number; "h
 
 export type CivitaiMediaTag = { "id": number; "name": string; };
 
-export type CivitaiModel = { "allowCommercialUse"?: JSONValue; "allowDerivatives"?: boolean; "allowDifferentLicense"?: boolean; "allowNoCredit"?: boolean; "creator"?: CivitaiCreator; "description"?: string; "id": number; "imported": boolean; "installed"?: boolean; "modelVersions": Array<CivitaiModelVersion> | null; "name": string; "nsfw": boolean; "source"?: string; "stats"?: CivitaiModelStats; "tags": Array<string> | null; "type": string; };
+export type CivitaiModel = { "allowCommercialUse"?: JSONValue; "allowDerivatives"?: boolean; "allowDifferentLicense"?: boolean; "allowNoCredit"?: boolean; "creator"?: CivitaiCreator; "description"?: string; "id": number; "imported": boolean; "modelVersions": Array<CivitaiModelVersion> | null; "name": string; "nsfw": boolean; "source"?: string; "stats"?: CivitaiModelStats; "tags": Array<string> | null; "type": string; };
 
 export type CivitaiModelFile = { "downloadUrl"?: string; "hashes": { "SHA256"?: string; }; "id": number; "name": string; "primary"?: boolean; "sizeKB": number; "type": string; };
 
 export type CivitaiModelStats = { "downloadCount": number; "rating": number; "ratingCount": number; "thumbsUpCount": number; };
 
 export type CivitaiModelVersion = { "baseModel": string; "files"?: Array<CivitaiModelFile>; "id": number; "images"?: Array<CivitaiVersionImage>; "imported": boolean; "name": string; "publishedAt"?: string; "trainedWords"?: Array<string>; };
-
-export type CivitaiReference = { "id": string; "kind": string; "source": string; };
 
 export type CivitaiSavedPage = { "id": string; "name": string; "path": string; };
 

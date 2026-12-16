@@ -370,11 +370,6 @@ func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
 	request(t, f, "GET", "/api/plugins/civitai/models?kind=lora", "", nil, 200).Body.Close()
 	request(t, f, "GET", "/api/plugins/civitai/models/42", "", nil, 200).Body.Close()
 	request(t, f, "GET", "/api/plugins/civitai/media?modelId=42", "", nil, 200).Body.Close()
-	request(t, f, "POST", "/api/plugins/civitai/models/42/import", "", nil, 201).Body.Close()
-	libraryItem := readJSON[struct{ Name string }](t, request(t, f, "GET", "/api/plugins/library/items/loras/fixture_lora", "", nil, 200))
-	if libraryItem.Name != "Fixture LoRA" {
-		t.Fatal("reference not imported")
-	}
 	ev := stream(t, f, "")
 	const gum = `{"index":0,"kind":"image","path":"/img/image.png","title":"Gum Tree","author":"fixture","subreddit":"AustralianPlants"}`
 	request(t, f, "POST", "/api/plugins/reddit/posts/po12/import", strings.Replace(gum, "/img/", "/r/", 1), nil, 400).Body.Close()
