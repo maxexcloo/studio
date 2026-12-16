@@ -275,6 +275,7 @@ func (s *service) remove(w http.ResponseWriter, r *http.Request, a store.Account
 		return
 	}
 	removed := []int64{}
+	var shown *int64
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var queued bool
 		err := tx.QueryRowContext(ctx, "SELECT queue<>'' FROM chat_messages WHERE conversation_id=? AND id=?", c.ID, id).Scan(&queued)
@@ -292,23 +293,29 @@ func (s *service) remove(w http.ResponseWriter, r *http.Request, a store.Account
 			removed = append(removed, id)
 			return err
 		}
-		removed, err = removeTurn(ctx, tx, c.ID, id)
+		removed, shown, err = removeTurn(ctx, tx, c.ID, id)
 		return err
 	})
-	if respond(w, err) {
-		s.Publish(a.ID, "messages.deleted", map[string]any{"conversationId": c.ID, "ids": removed})
-		w.WriteHeader(204)
+	if !respond(w, err) {
+		return
 	}
+	s.Publish(a.ID, "messages.deleted", map[string]any{"conversationId": c.ID, "ids": removed})
+	// Another version takes the deleted one's place.
+	if shown != nil && !respond(w, s.showFrom(ctx, a.ID, c.ID, *shown)) {
+		return
+	}
+	w.WriteHeader(204)
 }
 
 // removeTurn deletes a user message with its reply, or a reply alone, on the conversation's branch.
 // One with other versions goes with everything after it, and the thread shows its newest other
 // version. One without keeps later turns, which follow what came before it, while any other replies
 // within the deleted part go with it.
-func removeTurn(ctx context.Context, tx *sql.Tx, conversation string, id int64) ([]int64, error) {
+// When another version takes its place, shown is the message the thread shows it after.
+func removeTurn(ctx context.Context, tx *sql.Tx, conversation string, id int64) (removed []int64, shown *int64, err error) {
 	rows, err := tx.QueryContext(ctx, branch+`SELECT id,parent,role FROM chat_messages WHERE id IN branch ORDER BY id`, conversation)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	type node struct {
 		id, parent int64
@@ -319,11 +326,11 @@ func removeTurn(ctx context.Context, tx *sql.Tx, conversation string, id int64) 
 		return n, rows.Scan(&n.id, &n.parent, &n.role)
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	at := slices.IndexFunc(line, func(n node) bool { return n.id == id })
 	if at < 0 || line[at].role != "user" && line[at].role != "assistant" {
-		return nil, errInput
+		return nil, nil, errInput
 	}
 	from := at
 	if line[at].role == "assistant" {
@@ -342,14 +349,14 @@ func removeTurn(ctx context.Context, tx *sql.Tx, conversation string, id int64) 
 	rows, err = tx.QueryContext(ctx, `SELECT id FROM chat_messages WHERE conversation_id=? AND queue='' AND parent=? AND role=? AND id<>? ORDER BY id`,
 		conversation, line[from].parent, line[from].role, line[from].id)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	versions, err := store.Collect(rows, func(rows *sql.Rows) (int64, error) {
 		var id int64
 		return id, rows.Scan(&id)
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(versions) > 0 {
 		to = len(line)
@@ -361,14 +368,14 @@ func removeTurn(ctx context.Context, tx *sql.Tx, conversation string, id int64) 
 	// moves up, and anything else is another reply, which goes with all that follows it.
 	rows, err = tx.QueryContext(ctx, `SELECT id,parent,role FROM chat_messages WHERE conversation_id=? AND queue='' ORDER BY id`, conversation)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	all, err := store.Collect(rows, func(rows *sql.Rows) (node, error) {
 		var n node
 		return n, rows.Scan(&n.id, &n.parent, &n.role)
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	moved := []int64{}
 	for _, n := range all {
@@ -383,13 +390,13 @@ func removeTurn(ctx context.Context, tx *sql.Tx, conversation string, id int64) 
 	up := line[from].parent
 	for _, n := range moved {
 		if _, err := tx.ExecContext(ctx, "UPDATE chat_messages SET parent=? WHERE id=?", up, n); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	removed := slices.Sorted(maps.Keys(gone))
+	removed = slices.Sorted(maps.Keys(gone))
 	for _, n := range removed {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM chat_messages WHERE id=?", n); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	switch {
@@ -400,10 +407,11 @@ func removeTurn(ctx context.Context, tx *sql.Tx, conversation string, id int64) 
 		if err == nil {
 			err = setHead(ctx, tx, conversation, head)
 		}
+		shown = &up
 	case to == len(line):
 		err = setHead(ctx, tx, conversation, up)
 	}
-	return removed, err
+	return removed, shown, err
 }
 
 func (s *service) stop(w http.ResponseWriter, r *http.Request, a store.Account) {

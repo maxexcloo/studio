@@ -133,6 +133,14 @@ export const useRegenerate = () =>
         body: { allowGeneration: true, model: v.model, messageId: v.messageId, ...v.routing },
       }),
   }));
+/** Shows another version of a message; the thread follows it. */
+export const useShowVersion = () =>
+  useMutation(() => ({
+    mutationFn: (v: { id: string; messageId: number }) =>
+      api.request("POST /api/plugins/chat/conversations/{id}/messages/{messageId}/version", {
+        params: { id: v.id, messageId: String(v.messageId) },
+      }),
+  }));
 /** Deletes a message with its reply, or a reply alone. */
 export const useDeleteMessage = () =>
   useMutation(() => ({

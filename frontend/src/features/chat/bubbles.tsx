@@ -4,8 +4,7 @@ import { createSignal, For, Show } from "solid-js";
 
 import { api } from "../../api/client";
 import { thumbUrl } from "../../api/media";
-import type { ChatMessage } from "../../api/types.gen";
-import { desktop } from "../../lib/viewport";
+import type { ChatMessage, ChatVersions } from "../../api/types.gen";
 import {
   thoughts,
   type Routing,
@@ -22,7 +21,9 @@ import { TextArea } from "../../ui/text-field";
 import { useOpenViewer } from "../viewer/link";
 import { Actions, statsLine } from "./actions";
 import { Markdown } from "./markdown";
+import { useTapToShow } from "./tap-to-show";
 import { Tool } from "./tool";
+import { VersionSteps } from "./versions";
 
 /** Reasoning folded away: "Thinking…" while it runs, then how long it took. */
 export const Thinking = (props: { text: string; secs?: number }) => (
@@ -35,20 +36,6 @@ export const Thinking = (props: { text: string; secs?: number }) => (
     <p class="mt-1 border-l-2 border-border pl-3 whitespace-pre-wrap">{props.text}</p>
   </details>
 );
-
-/**
- * On phones only the last exchange shows its actions; tapping an earlier message shows its own.
- */
-function useTapToShow() {
-  const [on, setOn] = createSignal(false);
-  return {
-    shows: (last: boolean) => desktop() || last || on(),
-    toggle: (e: MouseEvent) => {
-      const at = e.target as HTMLElement;
-      if (!desktop() && !at.closest("button,a,[role=button],textarea,summary")) setOn(true);
-    },
-  };
-}
 
 /** An assistant message: its reasoning, text and tool calls, whose results arrive as tool messages. */
 export function Reply(props: {
@@ -63,6 +50,8 @@ export function Reply(props: {
   /** After the last user message, so phones show its actions. */
   recent: boolean;
   busy: boolean;
+  /** The reply's versions, which its first message carries. */
+  versions?: ChatVersions;
 }) {
   const regenerate = useRegenerate();
   const tap = useTapToShow();
@@ -121,6 +110,7 @@ export function Reply(props: {
             busy={props.busy}
             extra={regenerateWith()}
           >
+            <VersionSteps id={props.id} versions={props.versions} busy={props.busy} />
             <Show when={props.last}>
               <Button
                 variant="ghost"
@@ -140,7 +130,7 @@ export function Reply(props: {
   );
 }
 
-/** Your message; Edit replaces it and everything after it. */
+/** Your message; Edit answers it again as a new version, keeping this one. */
 export function Mine(props: {
   id: string;
   message: ChatMessage;
@@ -202,6 +192,7 @@ export function Mine(props: {
                 align="end"
                 busy={props.busy}
               >
+                <VersionSteps id={props.id} versions={props.message.versions} busy={props.busy} />
                 <Button
                   variant="ghost"
                   size="sm"

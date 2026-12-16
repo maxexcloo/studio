@@ -61,6 +61,13 @@ export function Messages(props: { id: string }) {
     messages().flatMap((m) =>
       m.turn === turn && m.role === "tool" ? toolOutcome(m.content).jobs : [],
     );
+  // A reply's versions are on its first message, after the user message it answers.
+  const replyVersions = (m: ChatMessage) => {
+    const list = messages();
+    let at = list.findIndex((x) => x.id === m.id);
+    while (at > 0 && list[at - 1]!.role !== "user") at--;
+    return list[at]?.versions;
+  };
   const lastOfTurn = (m: ChatMessage) => messages().findLast((x) => x.turn === m.turn)?.id === m.id;
   return (
     <div
@@ -104,6 +111,7 @@ export function Messages(props: { id: string }) {
                     last={m.turn === lastTurn()}
                     recent={m.id > lastAsk()}
                     busy={running()}
+                    versions={replyVersions(m)}
                   />
                 </Match>
               </Switch>
