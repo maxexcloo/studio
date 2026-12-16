@@ -1,5 +1,5 @@
 import { expect, generate, isPhone, open, test, unique, upload } from "./fixtures";
-import { tile } from "./helpers";
+import { searchFor, tile } from "./helpers";
 
 test("A double tap zooms in at the point and a second one back out to fit", async ({
   page,
@@ -29,8 +29,11 @@ test("Leaving the viewer while it opens leaves the app usable @shared", async ({
   page,
   request,
 }) => {
-  const [media] = (await generate(request, { prompt: unique("A brief glance") })).results;
+  const prompt = unique("A brief glance");
+  const [media] = (await generate(request, { prompt })).results;
   await open(page, "/images");
+  // Other specs' results can push it below the fold, so it is found by its prompt.
+  await searchFor(page, prompt, 1);
   await tile(page, media!).click();
   await page.goBack();
   await expect(page).toHaveURL(/\/images$/);

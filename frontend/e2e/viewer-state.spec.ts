@@ -182,7 +182,10 @@ test.fixme("Closing the viewer after paging far lands on the last item shown", a
     }
   ).items.map((m) => m.id);
   await open(page, "/images");
+  // The viewer keeps the list it opens on, so the tap waits for the search to apply.
+  const searched = page.waitForResponse((r) => new URL(r.url()).searchParams.get("q") === prompt);
   await searchGallery(page, prompt);
+  await searched;
   await tile(page, order[0]!).click();
   await viewerReady(page);
   // Chromium phones swipe through touch input; elsewhere the arrow keys move.
