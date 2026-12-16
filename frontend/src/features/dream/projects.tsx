@@ -37,8 +37,8 @@ export function Projects() {
         fallback={<Empty title="No Projects Yet">A project tells Dream what to explore.</Empty>}
       >
         <div class="grid gap-3 md:grid-cols-2">
-          <For each={projects.data}>
-            {(p) => <ProjectCard project={p} onEdit={() => setEditing(p)} />}
+          <For each={projects.data} keyed={(p) => p.id}>
+            {(p) => <ProjectCard project={p()} onEdit={() => setEditing(p())} />}
           </For>
         </div>
       </Show>

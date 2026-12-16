@@ -94,25 +94,25 @@ function List() {
         fallback={<Empty title="No Discards">Cards you discard this week show here.</Empty>}
       >
         <div class="grid grid-cols-3 gap-1">
-          <For each={results()}>
+          <For each={results()} keyed={(r) => r.mediaId}>
             {(r) => (
               <div class="relative aspect-square overflow-hidden rounded-sm bg-default">
                 {/* A thumbnail that opens the viewer, as gallery tiles do. */}
                 {/* oxlint-disable-next-line studio/no-raw-control */}
                 <button
                   type="button"
-                  aria-label={r.prompt}
-                  onClick={() => open(r.mediaId, r.kind)}
+                  aria-label={r().prompt}
+                  onClick={() => open(r().mediaId, r().kind)}
                   class="size-full outline-none focus-visible:status-focused"
                 >
                   <img
-                    src={thumbUrl({ id: r.mediaId })}
+                    src={thumbUrl({ id: r().mediaId })}
                     alt=""
                     loading="lazy"
                     class="size-full object-cover opacity-50"
                   />
                 </button>
-                <Show when={r.hidden}>
+                <Show when={r().hidden}>
                   <Icon of={DISLIKE} class="pointer-events-none absolute bottom-1 left-1" />
                 </Show>
                 <Button
@@ -120,7 +120,7 @@ function List() {
                   size="sm"
                   label="Keep"
                   class="absolute top-1 right-1"
-                  onClick={() => accept.mutate(r.mediaId)}
+                  onClick={() => accept.mutate(r().mediaId)}
                 >
                   <Icon of={Check} />
                 </Button>

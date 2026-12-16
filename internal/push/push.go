@@ -1,6 +1,7 @@
 package push
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -71,6 +72,7 @@ func New(dir, publicURL string, db *store.Store, hub *events.Hub) (*Service, err
 		hub.Observe(kind, func(account int64, value any) { s.job(account, kind, value) })
 	}
 	hub.Observe("dream.state", s.dream)
+	hub.Observe("chat.turn", s.chat)
 	return s, nil
 }
 
@@ -140,6 +142,20 @@ func (s *Service) dream(account int64, value any) {
 	}
 }
 
+// chat tells of a chat reply that finished; a stopped or failed one says nothing.
+func (s *Service) chat(account int64, value any) {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return
+	}
+	var turn struct{ ConversationID, Status, Title string }
+	if json.Unmarshal(raw, &turn) != nil || turn.Status != "idle" || turn.ConversationID == "" {
+		return
+	}
+	body := cmp.Or(turn.Title, "Your chat has a new reply.")
+	s.enqueue(pending{account, "chat.reply", Notification{Title: "Reply ready", Body: body, URL: "/chat/" + turn.ConversationID}})
+}
+
 // enqueue skips accounts with an open event stream: an open app shows the event itself.
 func (s *Service) enqueue(item pending) {
 	if s.hub.HasConnections(item.account) {
@@ -180,7 +196,7 @@ func (s *Service) deliver(ctx context.Context, item pending) {
 	if err != nil {
 		return
 	}
-	on := map[string]bool{"job.done": prefs.JobDone, "job.failed": prefs.JobFailed, "dream.quota_reached": prefs.DreamQuota, "dream.paused": prefs.DreamPaused}
+	on := map[string]bool{"chat.reply": prefs.ChatReply, "job.done": prefs.JobDone, "job.failed": prefs.JobFailed, "dream.quota_reached": prefs.DreamQuota, "dream.paused": prefs.DreamPaused}
 	if !on[item.kind] {
 		return
 	}

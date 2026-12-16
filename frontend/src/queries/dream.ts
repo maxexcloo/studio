@@ -14,11 +14,6 @@ import { cardSeen, dreamKeys, dreamQueries, type DreamKind } from "../data/plugi
 import { queryClient } from "./client";
 
 export type { DreamKind };
-const refreshCounts = () =>
-  Promise.all([
-    queryClient.invalidateQueries({ queryKey: dreamKeys.count }),
-    queryClient.invalidateQueries({ queryKey: dreamKeys.state }),
-  ]);
 
 export const useDreamState = () => useQuery(() => dreamQueries.state());
 export const useCards = (kind: () => DreamKind) =>
@@ -164,7 +159,6 @@ export const useMoreLikeThis = () =>
         params: { id: String(card.id) },
         body: { mediaId },
       }),
-    onSettled: refreshCounts,
   }));
 export const useVariations = () =>
   useMutation(() => ({
@@ -189,25 +183,21 @@ export const usePause = () =>
       pause
         ? api.request("POST /api/plugins/dream/pause")
         : api.request("POST /api/plugins/dream/resume"),
-    onSettled: refreshCounts,
   }));
 export const useResetLimit = () =>
   useMutation(() => ({
     mutationFn: (kind: DreamKind) =>
       api.request("POST /api/plugins/dream/reset-limit", { body: { kind } }),
-    onSettled: refreshCounts,
   }));
 export const useSaveDreamSettings = () =>
   useMutation(() => ({
     mutationFn: (patch: Partial<DreamPersonalInput>) =>
       api.request("PUT /api/plugins/dream/settings", { body: patch }),
-    onSettled: refreshCounts,
   }));
 export const useSaveAllocation = () =>
   useMutation(() => ({
     mutationFn: (body: DreamAllocationInput) =>
       api.request("PUT /api/plugins/dream/allocation", { body }),
-    onSettled: refreshCounts,
   }));
 /** Notes a visit; projects count what arrived since the visit before. */
 export const recordVisit = () =>

@@ -21,6 +21,7 @@ type PushSubscription struct {
 }
 
 type PushPreferences struct {
+	ChatReply   bool `json:"chatReply"`
 	JobDone     bool `json:"jobDone"`
 	JobFailed   bool `json:"jobFailed"`
 	DreamQuota  bool `json:"dreamQuota"`
@@ -84,9 +85,9 @@ func (s *Store) ExpirePushSubscription(ctx context.Context, account int64, sub P
 
 func (s *Store) PushPreferences(ctx context.Context, account int64) (PushPreferences, error) {
 	// An account that never chose hears about its own generations.
-	prefs := PushPreferences{JobDone: true, JobFailed: true}
-	err := s.read.QueryRowContext(ctx, `SELECT job_done,job_failed,dream_quota,dream_paused FROM push_preferences WHERE account_id=?`, account).
-		Scan(&prefs.JobDone, &prefs.JobFailed, &prefs.DreamQuota, &prefs.DreamPaused)
+	prefs := PushPreferences{ChatReply: true, JobDone: true, JobFailed: true}
+	err := s.read.QueryRowContext(ctx, `SELECT chat_reply,job_done,job_failed,dream_quota,dream_paused FROM push_preferences WHERE account_id=?`, account).
+		Scan(&prefs.ChatReply, &prefs.JobDone, &prefs.JobFailed, &prefs.DreamQuota, &prefs.DreamPaused)
 	if errors.Is(err, sql.ErrNoRows) {
 		return prefs, nil
 	}
@@ -107,8 +108,8 @@ func (s *Store) ClearPushUnread(ctx context.Context, account int64) error {
 }
 
 func (s *Store) SetPushPreferences(ctx context.Context, account int64, prefs PushPreferences) error {
-	_, err := s.write.ExecContext(ctx, `INSERT INTO push_preferences(account_id,job_done,job_failed,dream_quota,dream_paused) VALUES (?,?,?,?,?)
-		ON CONFLICT(account_id) DO UPDATE SET job_done=excluded.job_done,job_failed=excluded.job_failed,
-		dream_quota=excluded.dream_quota,dream_paused=excluded.dream_paused`, account, prefs.JobDone, prefs.JobFailed, prefs.DreamQuota, prefs.DreamPaused)
+	_, err := s.write.ExecContext(ctx, `INSERT INTO push_preferences(account_id,chat_reply,job_done,job_failed,dream_quota,dream_paused) VALUES (?,?,?,?,?,?)
+		ON CONFLICT(account_id) DO UPDATE SET chat_reply=excluded.chat_reply,job_done=excluded.job_done,job_failed=excluded.job_failed,
+		dream_quota=excluded.dream_quota,dream_paused=excluded.dream_paused`, account, prefs.ChatReply, prefs.JobDone, prefs.JobFailed, prefs.DreamQuota, prefs.DreamPaused)
 	return err
 }

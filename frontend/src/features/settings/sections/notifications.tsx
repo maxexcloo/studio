@@ -19,6 +19,11 @@ import { SwitchRow } from "../../../ui/switch";
 import { byName, Row } from "../form";
 
 const EVENTS: { key: keyof StorePushPreferences; label: string; hint: string }[] = [
+  {
+    key: "chatReply",
+    label: "Chat Reply Ready",
+    hint: "When a chat reply finishes while Studio is in the background.",
+  },
   { key: "dreamPaused", label: "Dream Paused", hint: "When Dream waits for your review." },
   { key: "dreamQuota", label: "Dream Quota Reached", hint: "When Dream reaches today's limit." },
   { key: "jobFailed", label: "Failed", hint: "When a generation fails after its retries." },
