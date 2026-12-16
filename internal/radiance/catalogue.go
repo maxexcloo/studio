@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
@@ -241,21 +242,21 @@ func Brands(models []Model) map[string]string {
 	return brands
 }
 
-// Kin lists a model, then the other models of its family, which share its prompting style.
+// CloudFamily is the family every cloud generation model is in: each is a grok-imagine- model.
+const CloudFamily = "grok-imagine"
+
+// Kin is the key a model's prompting guide is filed under: its card's family, the cloud models'
+// family, or its own ID when it has neither.
 func Kin(models []Model, id string) []string {
-	kin := []string{id}
-	family := ""
-	for _, m := range models {
-		if m.ID == id {
-			family = m.Metadata.FamilyName
-		}
+	if strings.HasPrefix(id, CloudFamily+"-") {
+		return []string{CloudFamily}
 	}
 	for _, m := range models {
-		if family != "" && m.Metadata.FamilyName == family && m.ID != id {
-			kin = append(kin, m.ID)
+		if m.ID == id && m.Metadata.FamilyName != "" {
+			return []string{m.Metadata.FamilyName}
 		}
 	}
-	return kin
+	return []string{id}
 }
 
 // present compacts a card's capabilities object, or returns nil when the card states none.

@@ -23,7 +23,7 @@ const (
 "data":{"type":"object","description":"Its settings, as library returns them."},
 ` + recordVersion
 	queryField = `"query":{"type":"string","description":"Words to search for."}`
-	userKinds  = `"models","styles","guides","guide-bindings","shared-presets","loras","phrases","packs"`
+	userKinds  = `"models","styles","guides","shared-presets","loras","phrases","packs"`
 )
 
 func readAction(actions, about string) string {

@@ -1,29 +1,24 @@
-import { createSignal, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
 
 import { count } from "../../lib/format";
 import { useLibraryItems } from "../../queries/library";
 import { useCloudModels } from "../../queries/models";
 import { Group, RecordRow } from "../../ui/group";
-import { GuideDialog } from "./guide-dialog";
+import { openGuide } from "./guide";
 
 /** The cloud models, which take a guide like Radiance's; Models' search applies, its filters hide them. */
 export function CloudModels(props: { q: string; filtered: boolean }) {
   const cloud = useCloudModels();
-  const bindings = useLibraryItems(() => "guide-bindings");
   const guides = useLibraryItems(() => "guides");
-  const [guiding, setGuiding] = createSignal<string>();
-  const bindingOf = (id: string) => bindings.data?.find((b) => b.id === id);
-  const guideOf = (id: string) => {
-    const g = (bindingOf(id)?.data as { guide?: string } | undefined)?.guide;
-    return guides.data?.find((e) => e.id === g)?.name;
-  };
+  const guideOf = (family: string) => guides.data?.find((g) => g.id === family)?.name;
+  const guide = (m: { family: string; name: string }) => openGuide(guides.data, m.family, m.name);
   // A model offering images and videos is listed once, with both kinds.
   const rows = () => {
     const search = props.q.trim().toLowerCase();
-    const byId = new Map<string, { id: string; name: string; kinds: string[] }>();
+    const byId = new Map<string, { id: string; name: string; family: string; kinds: string[] }>();
     for (const m of cloud.data ?? []) {
       if (!`${m.id} ${m.name}`.toLowerCase().includes(search)) continue;
-      const row = byId.get(m.id) ?? { id: m.id, name: m.name, kinds: [] };
+      const row = byId.get(m.id) ?? { id: m.id, name: m.name, family: m.family, kinds: [] };
       row.kinds.push(m.kind === "video" ? "Video" : "Image");
       byId.set(m.id, row);
     }
@@ -37,18 +32,13 @@ export function CloudModels(props: { q: string; filtered: boolean }) {
             {(m) => (
               <RecordRow
                 name={m().name}
-                meta={["Cloud", ...m().kinds, guideOf(m().id)].filter(Boolean).join(" · ")}
-                onOpen={() => setGuiding(m().id)}
-                menu={[{ label: "Guide…", onSelect: () => setGuiding(m().id) }]}
+                meta={["Cloud", ...m().kinds, guideOf(m().family)].filter(Boolean).join(" · ")}
+                onOpen={() => guide(m())}
+                menu={[{ label: "Guide…", onSelect: () => guide(m()) }]}
               />
             )}
           </For>
         </Group>
-      </Show>
-      <Show when={guiding()} keyed>
-        {(id) => (
-          <GuideDialog model={id} binding={bindingOf(id)} onClose={() => setGuiding(undefined)} />
-        )}
       </Show>
     </>
   );

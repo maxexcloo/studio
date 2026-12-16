@@ -20,7 +20,7 @@ import { useModelInComposer } from "./compose";
 import { AddFile, Pending } from "./downloads";
 import { blank, openEditor } from "./editor";
 import { FleetDialog, type FleetEdit } from "./fleet";
-import { GuideDialog } from "./guide-dialog";
+import { openGuide } from "./guide";
 import { useRecordMenu } from "./menu";
 import { Duplicates } from "./model-duplicates";
 import {
@@ -58,14 +58,10 @@ export function Models() {
   const act = useRadianceAction();
   const fleet = useFleet();
   const records = useLibraryItems(() => "models");
-  const bindings = useLibraryItems(() => "guide-bindings");
   const guides = useLibraryItems(() => "guides");
-  const [guiding, setGuiding] = createSignal<string>();
-  const bindingOf = (id: string) => bindings.data?.find((b) => b.id === id);
-  const guideOf = (id: string) => {
-    const g = (bindingOf(id)?.data as { guide?: string } | undefined)?.guide;
-    return guides.data?.find((e) => e.id === g)?.name;
-  };
+  // A model's guide is filed under its family, or its own ID without one.
+  const keyOf = (id: string) => named(id)?.family || id;
+  const guideOf = (id: string) => guides.data?.find((g) => g.id === keyOf(id))?.name;
   const [edit, setEdit] = createSignal<FleetEdit>();
   const [removing, setRemoving] = createSignal<string>();
   const removeEntry = useRemoveFleetModel();
@@ -123,7 +119,11 @@ export function Models() {
   const recordMenu = useRecordMenu();
   // The model's own items, A–Z, and its Radiance group in lifecycle order.
   const extras = (m: Card): MenuItem[] => [
-    { label: "Guide…", onSelect: () => setGuiding(m.id) },
+    {
+      label: "Guide…",
+      onSelect: () =>
+        openGuide(guides.data, keyOf(m.id), named(m.id)?.familyName ?? modelName(names.data, m.id)),
+    },
     {
       label: "Open Source Page",
       disabled: !named(m.id)?.civitai,
@@ -261,11 +261,6 @@ export function Models() {
             title={modelName(names.data, m().id)}
             onClose={() => setCard(undefined)}
           />
-        )}
-      </Show>
-      <Show when={guiding()} keyed>
-        {(id) => (
-          <GuideDialog model={id} binding={bindingOf(id)} onClose={() => setGuiding(undefined)} />
         )}
       </Show>
       <Show when={edit()} keyed>

@@ -114,7 +114,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 }
 
 func matches(kind, model string) bool {
-	prefix := "grok-imagine-" + kind
+	prefix := radiance.CloudFamily + "-" + kind
 	return model == prefix || strings.HasPrefix(model, prefix+"-")
 }
 func (p provider) Authorize(_ context.Context, a store.Account, model string) error {
@@ -166,7 +166,7 @@ func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) 
 	for _, id := range ids {
 		for _, kind := range []string{"image", "video"} {
 			if matches(kind, id) {
-				items = append(items, generationModel{ID: id, Name: radiance.CloudModelName(id), Kind: kind,
+				items = append(items, generationModel{ID: id, Name: radiance.CloudModelName(id), Kind: kind, Family: radiance.CloudFamily,
 					Capabilities: capabilities(kind, id), Qualities: qualities[id], Resolutions: resolutions[id]})
 			}
 		}
@@ -177,9 +177,11 @@ func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) 
 // generationModel is a cloud generation model, what it takes and the qualities and resolutions it
 // offers beyond its default.
 type generationModel struct {
-	ID           string             `json:"id"`
-	Name         string             `json:"name"`
-	Kind         string             `json:"kind"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	// Family is the key the model's prompting guide is filed under.
+	Family       string             `json:"family"`
 	Capabilities queue.Capabilities `json:"capabilities"`
 	Qualities    []string           `json:"qualities,omitempty"`
 	Resolutions  []string           `json:"resolutions,omitempty"`

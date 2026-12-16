@@ -13,17 +13,6 @@ async function search(page: Page, label: string, text: string) {
   await field.fill(text);
 }
 
-/** Opens Models › Guide… for the fixture image model. */
-async function guideDialog(page: Page) {
-  await open(page, "/library/models");
-  await search(page, "Models", "fixture-image");
-  await page.getByRole("button", { name: "More for Fixture Image", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Guide…", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "fixture-image Guide", exact: true });
-  await expect(dialog).toBeVisible();
-  return dialog;
-}
-
 test("Library opens on its sections and each one has its own address @shared", async ({ page }) => {
   await open(page, "/library");
   const nav = page.getByRole("navigation", { name: "Library Sections", exact: true });
@@ -45,25 +34,14 @@ test("Library opens on its sections and each one has its own address @shared", a
   await expect(page).not.toHaveURL(/\/library/);
 });
 
-test("A guide is written and edited from Models › Guide…", async ({ page }) => {
-  const name = unique("Coastal guide");
-  let dialog = await guideDialog(page);
-  await dialog.getByRole("button", { name: "New Guide…", exact: true }).click();
-  const create = page.getByRole("dialog", { name: "New Guide", exact: true });
-  await create.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-  await create.getByRole("textbox", { name: "Instruction", exact: true }).fill("Favor sea light.");
-  await create.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(create).toBeHidden();
-
-  dialog = await guideDialog(page);
-  await dialog.getByRole("button", { name: /^Guide / }).click();
-  await page.getByRole("option", { name, exact: true }).click();
-  await dialog.getByRole("button", { name: "Edit Guide", exact: true }).click();
-  const editor = page.getByRole("dialog", { name: "Edit Guide", exact: true });
-  const instruction = editor.getByRole("textbox", { name: "Instruction", exact: true });
-  await expect(instruction).toHaveValue("Favor sea light.");
-  await instruction.fill("Favor storm light.");
-  await editor.getByRole("button", { name: "Save", exact: true }).click();
+test("Models › Guide… opens the guide filed under the model's family @shared", async ({ page }) => {
+  await open(page, "/library/models");
+  await search(page, "Models", "fixture-image");
+  await page.getByRole("button", { name: "More for Fixture Image", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Guide…", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "New Guide", exact: true });
+  await expect(editor.getByRole("textbox", { name: "ID", exact: true })).toHaveValue("sdxl");
+  await editor.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(editor).toBeHidden();
 });
 
