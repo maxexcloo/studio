@@ -129,7 +129,6 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
           </Show>
           <RecreateMenu {...sel()} each={each} compare={compareSelected(sel())} />
           <UpscaleMenu each={each} actions={actions} />
-          <span class="mx-1 h-6 w-px shrink-0 bg-separator" />
         </Show>
         <ActionButton
           label={like()}
