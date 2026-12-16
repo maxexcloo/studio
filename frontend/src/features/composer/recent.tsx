@@ -6,6 +6,7 @@ import { usePreferences, useSavePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { pickerKeys } from "../../ui/picker-keys";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
 import { Chip } from "./chip";
@@ -49,7 +50,7 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
       }
     >
       {(close) => (
-        <div class="space-y-2">
+        <div class="space-y-2" {...pickerKeys}>
           <TextField
             label="Search Recent"
             hideLabel
@@ -78,7 +79,8 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
                         use(p.prompt);
                         close();
                       }}
-                      class="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-default pointer-coarse:min-h-11"
+                      data-option
+                      class="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-default data-highlighted:bg-default pointer-coarse:min-h-11"
                     >
                       <span class="min-w-0 flex-1 truncate">{p.prompt}</span>
                       <Show when={p.uses > 1}>

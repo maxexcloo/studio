@@ -151,3 +151,16 @@ test("Generate is in view when the composer opens", async ({ page }) => {
       .getByRole("button", { name: /^(Generate|Edit)/ }),
   ).toBeInViewport({ ratio: 1 });
 });
+
+test("The model picker picks the first match with Enter @shared", async ({ page }) => {
+  await openComposer(page);
+  await page
+    .getByRole("button", { name: /Fixture Image/ })
+    .first()
+    .click();
+  const picker = page.getByRole("dialog", { name: "Model", exact: true });
+  await picker.getByRole("textbox", { name: "Search Models", exact: true }).fill("Fixture Image");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(picker).toBeHidden();
+});
