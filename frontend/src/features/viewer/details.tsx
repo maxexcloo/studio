@@ -118,29 +118,28 @@ export function Details(props: { item: StoreMedia }) {
           </Show>
         </section>
       </Show>
-      <Section>
+      <Lineage item={props.item}>
         <Row label="Origin">
-          {ORIGINS[props.item.origin] ?? props.item.origin}
           <Show
             when={thread()}
-            fallback={props.item.originDetail ? ` · ${props.item.originDetail}` : ""}
+            fallback={
+              (ORIGINS[props.item.origin] ?? props.item.origin) +
+              (props.item.originDetail ? ` · ${props.item.originDetail}` : "")
+            }
           >
             {(t) => (
-              <>
-                {" · "}
-                <Show
-                  when={t().href}
-                  fallback={
-                    <button type="button" class={link} onClick={() => t().open?.()}>
-                      {t().label}
-                    </button>
-                  }
-                >
-                  <a href={t().href} target="_blank" rel="noreferrer" class={link}>
-                    {t().label}
-                  </a>
-                </Show>
-              </>
+              <Show
+                when={t().href}
+                fallback={
+                  <button type="button" class={link} title={t().label} onClick={() => t().open?.()}>
+                    {ORIGINS[props.item.origin] ?? props.item.origin}
+                  </button>
+                }
+              >
+                <a href={t().href} target="_blank" rel="noreferrer" title={t().label} class={link}>
+                  {ORIGINS[props.item.origin] ?? props.item.origin}
+                </a>
+              </Show>
             )}
           </Show>
         </Row>
@@ -153,8 +152,7 @@ export function Details(props: { item: StoreMedia }) {
             </Row>
           )}
         </Show>
-      </Section>
-      <Lineage item={props.item} />
+      </Lineage>
       <Show when={props.item.prompt}>
         <Section title="Prompt">
           <p class="text-sm leading-relaxed">{props.item.prompt}</p>

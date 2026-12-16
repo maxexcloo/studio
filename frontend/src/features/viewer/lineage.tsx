@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
 import { aspectOf, thumbUrl } from "../../api/media";
@@ -29,8 +30,8 @@ function changes(m: StoreMedia, parent: StoreMedia) {
   return out.join(" · ");
 }
 
-/** The lineage rail: original, parents, this, its versions and what was made from it. */
-export function Lineage(props: { item: StoreMedia }) {
+/** Where the item came from: its origin rows, then the original, parents, this, its versions and what was made from it. */
+export function Lineage(props: { item: StoreMedia; children: JSX.Element }) {
   const openViewer = useOpenViewer();
   const versions = useVersions(() => props.item.id),
     derived = useDerived(() => props.item.id);
@@ -51,9 +52,10 @@ export function Lineage(props: { item: StoreMedia }) {
             : "Version";
   const parentOf = (m: StoreMedia) => all().find((x) => x.id === m.parentId);
   return (
-    <Show when={all().length > 1}>
-      <Section title="Lineage">
-        <ol class="space-y-1">
+    <Section title="Origin">
+      {props.children}
+      <Show when={all().length > 1}>
+        <ol class="mt-2 space-y-1">
           <For each={all()}>
             {(m) => (
               <li>
@@ -77,7 +79,7 @@ export function Lineage(props: { item: StoreMedia }) {
             )}
           </For>
         </ol>
-      </Section>
-    </Show>
+      </Show>
+    </Section>
   );
 }

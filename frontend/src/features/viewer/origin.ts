@@ -21,7 +21,7 @@ export function useOriginThread() {
     const ref = m.originRef ?? "";
     const web = /^https?:\/\//.test(ref) ? ref : undefined;
     if (m.origin === "chat" && ref)
-      return { label: "Continue in Chat", open: () => navigate(`/chat/${ref}`) };
+      return { label: "Open Chat", open: () => navigate(`/chat/${ref}`) };
     if (m.origin === "compare" && ref)
       return { label: "Open Comparison", open: () => navigate(`/compare/${ref}`) };
     if (m.origin === "reddit" && web) return { label: "Open Post", href: web };

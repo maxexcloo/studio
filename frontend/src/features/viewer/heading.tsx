@@ -18,7 +18,7 @@ const meta = (m: StoreMedia, models: Parameters<typeof modelName>[0]) =>
 
 /**
  * The item's title, time, origin, model and place in the list: in the header's pill, or atop the
- * desktop Details panel, which lists the model and settings itself.
+ * desktop Details panel, which lists the origin, model and settings itself.
  */
 export function Heading(props: {
   item: StoreMedia;
@@ -51,9 +51,8 @@ export function Heading(props: {
         <span class="min-w-0 flex-1 truncate">
           <Show when={props.panel}>
             {timeLabel(it().createdAt)}, {dayLabel(it().createdAt)}
-            {origin() ? " · " : ""}
           </Show>
-          <Show when={origin()}>
+          <Show when={!props.panel && origin()}>
             <Show when={thread(it())} fallback={origin()}>
               {(t) => (
                 <Show
