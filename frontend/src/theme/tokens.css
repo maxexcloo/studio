@@ -107,6 +107,8 @@
   --duration-fast: 150ms;
   --duration-base: 250ms;
   --duration-sheet: 200ms;
+  /* A floating pill or bar arriving from below. */
+  --animate-rise: rise var(--duration-base) var(--ease-spring);
 }
 
 :root {

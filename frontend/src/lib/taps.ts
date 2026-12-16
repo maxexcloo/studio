@@ -1,5 +1,8 @@
 import { reducedMotion } from "../theme/motion";
 
+/** How far a finger may move and still tap, about WebKit's own allowance. */
+export const TAP_SLOP = 10;
+
 /** Returns true when a tap on the same key follows the last one within `ms`. */
 export function doubleTapper(ms = 300) {
   let last = 0,

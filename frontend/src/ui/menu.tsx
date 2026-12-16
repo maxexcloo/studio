@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { Check, ChevronRight } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
+import { TAP_SLOP } from "../lib/taps";
 import { swallowClick } from "./backdrop";
 import { Icon } from "./icon";
 import { focus, useOverlay } from "./overlay";
@@ -32,9 +33,6 @@ const row = `${LIST_ITEM} data-disabled:opacity-50`;
 export const PANEL =
   "popover flex max-w-[min(100%,calc(100svw-2rem))] flex-col overflow-y-auto overscroll-none outline-none";
 export const LIST = "relative flex w-full flex-col overflow-clip p-1";
-
-/** How far a finger may move and still tap, about WebKit's own allowance. */
-const SLOP = 10;
 
 /**
  * Lets a menu's list scroll as a phone's own lists do. Kobalte holds the page still by cancelling
@@ -73,7 +71,7 @@ export const scrollList = (el: HTMLElement) => {
     "pointerup",
     (e) => {
       if (e.pointerType === "mouse") return;
-      const tap = Math.hypot(e.clientX - x, e.clientY - y) <= SLOP && el.scrollTop === top;
+      const tap = Math.hypot(e.clientX - x, e.clientY - y) <= TAP_SLOP && el.scrollTop === top;
       if (still && tap) return;
       e.stopPropagation();
       swallowClick();
