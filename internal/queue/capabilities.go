@@ -42,13 +42,18 @@ type Capabilities struct {
 	Negative bool `json:"negative,omitempty"`
 	// Transparent is an image model that makes a transparent background, once its card says.
 	Transparent bool `json:"transparent,omitempty"`
-	// Guidance is the model's default guidance, 0 for an unguided model or one whose card doesn't
-	// say. FixedSteps is the only step count a distilled model takes, else DefaultSteps its default
-	// and MaxSteps (video only) its most.
-	Guidance     float64 `json:"guidance,omitempty"`
-	FixedSteps   int     `json:"fixedSteps,omitempty"`
-	DefaultSteps int     `json:"defaultSteps,omitempty"`
-	MaxSteps     int     `json:"maxSteps,omitempty"`
+	// Guidance is the guidance Radiance uses when a request sends none, 0 for an unguided model or
+	// one whose card doesn't say. FixedSteps is the only step count a distilled model takes, else
+	// DefaultSteps the count Radiance uses when a request sends none and MaxSteps (video only) its
+	// most. StepRange and GuidanceRange are the [low, high] the card recommends.
+	Guidance      float64   `json:"guidance,omitempty"`
+	FixedSteps    int       `json:"fixedSteps,omitempty"`
+	DefaultSteps  int       `json:"defaultSteps,omitempty"`
+	MaxSteps      int       `json:"maxSteps,omitempty"`
+	StepRange     []float64 `json:"stepRange,omitempty"`
+	GuidanceRange []float64 `json:"guidanceRange,omitempty"`
+	// LoRARank is the combined rank a LoRA stack keeps whole, once the card says.
+	LoRARank int `json:"loraRank,omitempty"`
 	// Length is the clip lengths a video model makes, once its card says.
 	Length *VideoLength `json:"length,omitempty"`
 	// StartFrame and EndFrame say whether a video model starts from a picture and ends on one;
@@ -111,8 +116,10 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 		c := m.Capabilities
 		out := Capabilities{Kind: "image", Edit: c.ImageEdit, Inpaint: inpaints(m),
 			MinPixels: c.ImageMinPixels, MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, Batch: c.ImageMaxBatch, LoRAs: takesLoRAs(m),
-			FixedSteps: c.ImageFixedSteps, DefaultSteps: c.ImageDefaultSteps, Transparent: c.ImageTransparent}
-		if c.ImageGuidance != nil {
+			FixedSteps: c.ImageFixedSteps, DefaultSteps: cmp.Or(int(requestDefault(m, "num_inference_steps")), c.ImageDefaultSteps),
+			StepRange: c.ImageRecommendedSteps, GuidanceRange: c.ImageRecommendedGuidance, LoRARank: c.MaxLoRARank, Transparent: c.ImageTransparent}
+		out.Guidance = requestDefault(m, "guidance_scale")
+		if c.ImageGuidance != nil && out.Guidance == 0 {
 			out.Guidance = *c.ImageGuidance
 		}
 		out.Negative = c.ImageNegative != nil && *c.ImageNegative
@@ -131,7 +138,9 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 		}
 		return Capabilities{Kind: "video", References: references, PromptTokens: m.Capabilities.VideoMaxText,
 			Samplers: m.Capabilities.VideoSamplers, Audio: m.Capabilities.VideoAudioShift != nil, LoRAs: takesLoRAs(m),
-			FixedSteps: m.Capabilities.VideoFixedSteps, DefaultSteps: m.Capabilities.VideoDefaultSteps, MaxSteps: m.Capabilities.VideoMaxSteps,
+			FixedSteps: m.Capabilities.VideoFixedSteps, MaxSteps: m.Capabilities.VideoMaxSteps,
+			DefaultSteps: cmp.Or(int(requestDefault(m, "num_inference_steps")), m.Capabilities.VideoDefaultSteps),
+			StepRange:    m.Capabilities.VideoRecommendedSteps, LoRARank: m.Capabilities.MaxLoRARank,
 			Length: videoLength(m), StartFrame: inputs.keyframes || !inputs.noPicture, EndFrame: inputs.keyframes,
 			VideoReferences: inputs.images, VideoClips: inputs.videos, VideoSounds: inputs.audios}
 	case m.Capabilities.Chat:
@@ -144,6 +153,13 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 		return Capabilities{Kind: "other"}
 	}
 	return Capabilities{Kind: "unknown"}
+}
+
+// requestDefault is a number Radiance fills into a request that sends none, 0 where it fills none.
+func requestDefault(m radiance.Model, key string) float64 {
+	var value float64
+	_ = json.Unmarshal(m.RequestDefaults[key], &value)
+	return value
 }
 
 // takesLoRAs says whether a model offers LoRAs: one of a Library family, whose LoRAs Studio

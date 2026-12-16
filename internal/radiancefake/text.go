@@ -33,9 +33,9 @@ func (a *adapterCatalogue) list(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	names := slices.Sorted(maps.Keys(a.names))
 	a.mu.Unlock()
-	data := make([]map[string]string, 0, len(names))
+	data := make([]map[string]any, 0, len(names))
 	for _, name := range names {
-		data = append(data, map[string]string{"id": name, "object": "lora"})
+		data = append(data, map[string]any{"id": name, "object": "lora", "rank": 16})
 	}
 	respond(w, http.StatusOK, map[string]any{"object": "list", "data": data})
 }

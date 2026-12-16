@@ -115,11 +115,14 @@ type card struct {
 	RoutesTo    string   `json:"routes_to,omitempty"`
 	// Metadata is the fleet file's own keys for the model, as Radiance passes them through.
 	Metadata map[string]any `json:"metadata,omitempty"`
+	// RequestDefaults is what Radiance fills into a request that leaves a field out.
+	RequestDefaults map[string]any `json:"request_defaults,omitempty"`
 }
 
 var models = []card{
-	{ID: ImageModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_batch": 16},
-		Metadata: map[string]any{"family_name": "sdxl"}},
+	{ID: ImageModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_batch": 16,
+		"image_default_steps": 50, "image_recommended_steps": []int{10, 30}, "image_recommended_guidance": []float64{3, 8}, "max_lora_rank": 64},
+		Metadata: map[string]any{"family_name": "sdxl"}, RequestDefaults: map[string]any{"num_inference_steps": 20, "guidance_scale": 5.0}},
 	{ID: VideoModel, Object: "model", State: "resident", Capabilities: map[string]any{"video_generation": true, "video_image_cond": true, "video_max_ref_images": 0, "video_max_text": 512, "video_samplers": []string{"euler", "res_multistep"}, "video_audio_shift": 5,
 		"video_min_frames": 17, "video_max_frames": 161, "video_frame_step": 4, "video_fps_num": 16, "video_fps_den": 1}},
 	{ID: FramesVideoModel, Object: "model", State: "resident", Capabilities: map[string]any{"video_generation": true, "video_image_cond": false, "video_keyframes": true, "video_max_ref_images": 2, "video_max_ref_videos": 1, "video_max_ref_audios": 1, "video_max_text": 512,

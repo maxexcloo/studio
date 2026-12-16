@@ -16,6 +16,8 @@ import { Tile } from "./size-chip";
 import { useCount, useCurrent, useLength } from "./submit";
 
 const randomSeed = () => String(Math.floor(Math.random() * 4e9));
+/** Whether a recommended range leaves a choice: unknown or wider than one value. */
+const open = (range?: number[]) => !range || range[0] !== range[1];
 
 /**
  * Count for local image models: up to what one request makes (eight at most) in a tap, or any
@@ -175,24 +177,25 @@ export function SettingsChip() {
             }
           >
             <div class="space-y-2">
-              <Show when={caps().guidance !== undefined}>
+              {/* The card's recommended range bounds each slider. */}
+              <Show when={caps().guidance !== undefined && open(caps().guidanceRange)}>
                 <Slider
                   label="Guidance"
                   value={draft().guidance ?? caps().guidance!}
                   onChange={(guidance) => updateDraft({ guidance })}
-                  min={1}
-                  max={10}
+                  min={caps().guidanceRange?.[0] ?? 1}
+                  max={caps().guidanceRange?.[1] ?? 10}
                   step={0.5}
                   format={(v) => (draft().guidance === undefined ? `${v} · Default` : String(v))}
                 />
               </Show>
-              <Show when={!caps().fixedSteps}>
+              <Show when={!caps().fixedSteps && open(caps().stepRange)}>
                 <Slider
                   label="Steps"
                   value={draft().steps ?? caps().defaultSteps ?? 20}
                   onChange={(steps) => updateDraft({ steps })}
-                  min={1}
-                  max={caps().maxSteps ?? 60}
+                  min={caps().stepRange?.[0] ?? 1}
+                  max={caps().stepRange?.[1] ?? caps().maxSteps ?? 60}
                   format={(v) => (draft().steps === undefined ? `${v} · Default` : String(v))}
                 />
               </Show>
