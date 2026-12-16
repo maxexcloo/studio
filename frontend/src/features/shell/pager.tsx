@@ -70,7 +70,14 @@ export function Pager() {
   createEffect(
     () => (/^\/(settings|library)(\/|$)/.test(location.pathname) ? undefined : page()),
     (p) => {
-      if (p) mount([p]);
+      if (!p || untrack(visited).includes(p)) return;
+      // The first page mounts at once; a later one mounts after the next paint, so a tap's tab and
+      // indicator respond within a frame rather than waiting for the page to build.
+      if (!untrack(visited).length) {
+        mount([p]);
+        return;
+      }
+      requestAnimationFrame(() => setTimeout(() => mount([p])));
     },
   );
   createEffect(page, (p) => {
