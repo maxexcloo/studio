@@ -446,7 +446,8 @@ type modelEntry struct {
 	Capabilities queue.Capabilities `json:"capabilities"`
 	Edits        bool               `json:"editsImages,omitempty"`
 	Chat         bool               `json:"chat,omitempty"`
-	// Guides are Library's prompting guides for the model, which models adds.
+	// Guides are Library's prompting guides for the model, which models adds, written out on the
+	// first model that follows them and named by that model's ID on the rest.
 	Guides []string `json:"guides,omitempty"`
 	// DefaultFor lists the kinds (image, edit, video, chat) the model is the account's default for.
 	DefaultFor []string `json:"defaultFor,omitempty"`
@@ -584,10 +585,19 @@ func (s services) models(ctx context.Context, a store.Account, raw json.RawMessa
 	if err != nil {
 		return nil, err
 	}
+	first := map[string]string{}
 	for i, m := range models {
-		if models[i].Guides, err = library.GuideTexts(ctx, s.Store, a, m.kin); err != nil {
+		guides, err := library.GuideTexts(ctx, s.Store, a, m.kin)
+		if err != nil {
 			return nil, err
 		}
+		key := strings.Join(guides, "\x00")
+		if id, seen := first[key]; seen && key != "" {
+			guides = []string{"Same as " + id}
+		} else {
+			first[key] = m.ID
+		}
+		models[i].Guides = guides
 	}
 	return models, nil
 }
