@@ -230,7 +230,7 @@ export function Grid(props: GridProps) {
       <div
         ref={grid}
         {...input.handlers}
-        class="relative w-full touch-pan-x touch-pan-y [-webkit-touch-callout:none]"
+        class="relative w-full touch-pan-x touch-pan-y [-webkit-touch-callout:none] pointer-coarse:select-none"
         style={{ height: `${virtual.total()}px` }}
       >
         <For each={virtual.items()} keyed={(v) => v.index}>

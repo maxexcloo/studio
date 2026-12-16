@@ -8,13 +8,13 @@ import { Icon } from "./icon";
 import { Menu, type MenuItem } from "./menu";
 
 /**
- * The selection bar's frame: Exit, the count, the Select menu when given and the bulk actions after
- * them, wrapping rather than scrolling. It floats over the page, or with `inline` sits in the panel
+ * The selection bar's frame: Exit when given, the count, the Select menu when given and the bulk
+ * actions after them, wrapping rather than scrolling. It floats over the page, or with `inline` sits in the panel
  * that holds the list.
  */
 export function SelectionBar(props: {
   count: number;
-  onExit: () => void;
+  onExit?: () => void;
   select?: MenuItem[];
   inline?: boolean;
   children?: JSX.Element;
@@ -31,9 +31,13 @@ export function SelectionBar(props: {
       ]}
       style={{ animation: "rise 250ms var(--ease-spring)" }}
     >
-      <Button variant="ghost" label="Exit Selection" class="shrink-0" onClick={props.onExit}>
-        <Icon of={X} />
-      </Button>
+      <Show when={props.onExit}>
+        {(exit) => (
+          <Button variant="ghost" label="Exit Selection" class="shrink-0" onClick={exit()}>
+            <Icon of={X} />
+          </Button>
+        )}
+      </Show>
       <span class="shrink-0 px-1 text-sm font-medium tabular-nums">{props.count} Selected</span>
       <Show when={props.select}>
         {(items) => (
