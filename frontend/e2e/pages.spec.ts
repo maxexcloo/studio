@@ -34,7 +34,7 @@ test("A sideways swipe moves between pages, except where cards take it", async (
   await expect(tab(page, "Dream")).toHaveAttribute("aria-selected", "true");
 });
 
-test("A swipe onto Chat opens the chat it shows, and swipes in Chat move between the chat and its list", async ({
+test("A swipe onto Chat opens the chat it shows, and swipes in Chat move between the chat, its list and Images", async ({
   page,
   request,
   browserName,
@@ -54,6 +54,8 @@ test("A swipe onto Chat opens the chat it shows, and swipes in Chat move between
   await swipe(page, true, 300);
   await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
   await expect(tab(page, "Chat")).toHaveAttribute("aria-selected", "true");
+  await swipe(page, true, 300);
+  await expect(page).toHaveURL(/\/images$/);
 });
 
 test.describe("in the installed iOS app", () => {

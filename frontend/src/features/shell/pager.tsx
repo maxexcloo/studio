@@ -87,8 +87,8 @@ export function Pager() {
       const at = el.scrollLeft / el.clientWidth;
       return Math.abs(at - Math.round(at)) < 0.01;
     };
-    // Chat holds the pager's swipes: a swipe back from an open chat (even one begun while the pager
-    // still glides onto it) goes to its list, and a swipe forward on the list opens the chat it
+    // A swipe back from an open chat (even one begun while the pager still glides onto it) goes to
+    // its list, and a swipe forward on the list, which holds the pager's swipes, opens the chat it
     // shows. A row scrolled sideways within itself, or the screen's edge (the browser's Back), keeps the swipe.
     let fromChat: Touch | undefined;
     const onTouch = (e: TouchEvent) => {
