@@ -57,8 +57,12 @@ test("A result arriving above leaves the tiles in view where they are", async ({
   // Scrolled down, so the new result lands above the view.
   const held = tile(page, made[12]!);
   const top = () => held.evaluate((el) => el.getBoundingClientRect().top);
+  // The search's own return to the top runs two frames after it, which can follow the response.
   await expect(async () => {
-    await held.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await held.evaluate(async (el) => {
+      el.scrollIntoView({ block: "start" });
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+    });
     expect(await top()).toBeLessThan(200);
   }).toPass();
   const before = await held.boundingBox();
