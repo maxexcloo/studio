@@ -56,7 +56,8 @@ function Banner(props: { notice: Notice }) {
   const hold = () => clearTimeout(timer);
   const run = () => {
     hold();
-    if (Number.isFinite(props.notice.duration)) timer = setTimeout(go, props.notice.duration);
+    if (Number.isFinite(props.notice.duration))
+      timer = window.setTimeout(go, props.notice.duration);
   };
   createEffect(
     () => props.notice,
