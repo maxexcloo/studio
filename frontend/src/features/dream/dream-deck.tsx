@@ -2,7 +2,14 @@ import { createEffect, createMemo, Show } from "solid-js";
 
 import type { DreamCard, DreamFeedbackInput, StoreMedia } from "../../api/types.gen";
 import { reportError } from "../../queries/client";
-import { isDecided, mediaOf, prefetchCards, sendVerdict, useCards } from "../../queries/dream";
+import {
+  isDecided,
+  mediaOf,
+  prefetchCards,
+  sendVerdict,
+  useCards,
+  useDreamCount,
+} from "../../queries/dream";
 import { useProjects } from "../../queries/dream-projects";
 import { useQueueJobs } from "../../queries/jobs";
 import { useMarks } from "../../queries/media";
@@ -133,6 +140,16 @@ export function DreamDeck() {
   const deck = createMemo(() => entries().map(deckCard));
   const entryOf = (card: DeckCard) => entries().find((e) => idOf(e) === card.id);
   createEffect(() => shown().slice(1, 7), prefetchCards);
+  // Studio sends the newest 20 ready cards; when they run out while it still counts some, fetch on,
+  // once per count, so a count the feed can't meet never loops.
+  const count = useDreamCount();
+  createEffect(
+    () =>
+      cards.isSuccess && !shown().length && count.data[prefs.kind].ready ? count.data.asOf : 0,
+    (at) => {
+      if (at) void cards.refetch();
+    },
+  );
 
   const send = (dream: DreamCard, verdict: DreamFeedbackInput) => {
     takeOff(dream.id, true);

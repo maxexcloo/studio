@@ -1,17 +1,21 @@
 import { useNavigate } from "@solidjs/router";
 import { Match, Show, Switch } from "solid-js";
 
-import { useDreamState } from "../../queries/dream";
+import { useDreamCount, useDreamState } from "../../queries/dream";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { Empty } from "../../ui/empty";
+import { Empty, LoadingState } from "../../ui/empty";
 import { ResetLimit } from "./allocation";
 import { KINDS } from "./deck-head";
 import { prefs } from "./state";
 
-/** An empty deck says why; the header switches kind and resumes Dream. */
+/**
+ * An empty deck says why; the header switches kind and resumes Dream. While Studio still counts ready
+ * cards, the deck is fetching them, so it says nothing else; the daily limit is only a quiet line.
+ */
 export function DeckEmpty() {
   const state = useDreamState();
+  const count = useDreamCount();
   const me = useMe(),
     navigate = useNavigate();
   const quota = () => state.data[prefs.kind];
@@ -36,16 +40,19 @@ export function DeckEmpty() {
       <Match when={state.data.paused}>
         <Empty title="Dream Is Paused">Resume it to make new cards.</Empty>
       </Match>
+      <Match when={count.data[prefs.kind].ready}>
+        <LoadingState label="Loading Dream" />
+      </Match>
       <Match when={!quota().unlimited && quota().limit > 0 && quota().used >= quota().limit}>
         <Empty
-          title="Daily Limit Reached"
+          title={`No More ${label()}`}
           action={
             <Show when={isAdmin(me) && quota().admitted < quota().ceiling}>
               <ResetLimit kind={prefs.kind} />
             </Show>
           }
         >
-          {quota().used} of {quota().limit} {own()} made today.
+          Today's {quota().limit} {own()} are made; more come tomorrow.
         </Empty>
       </Match>
       <Match when>
