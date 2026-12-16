@@ -1,0 +1,42 @@
+package httpapi_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func TestSpeechListsItsLibraryVoices(t *testing.T) {
+	t.Parallel()
+	f := actionStudio(t)
+	voices := readJSON[struct{ Voices []string }](t, request(t, f, "GET", "/api/audio/voices?model="+radiancefake.SpeechModel, "", nil, 200))
+	if !slices.Equal(voices.Voices, radiancefake.Voices) {
+		t.Fatalf("voices: %v", voices.Voices)
+	}
+}
+
+func TestMusicNeedsItsStyleAndSavesTheSong(t *testing.T) {
+	t.Parallel()
+	f := actionStudio(t)
+	job := func(fields string, status int) store.Job {
+		body := fmt.Sprintf(`{"kind":"audio","model":%q,"request":%s}`, radiancefake.MusicModel, fields)
+		return readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, status))
+	}
+	job(`{"prompt":"la la la"}`, 400)
+	job(`{"prompt":"la la la","instructions":"folk","seconds":400}`, 400)
+	events := stream(t, f, "")
+	queued := job(`{"prompt":"la la la","instructions":"folk","seconds":30}`, 202)
+	done := eventOf(t, events, "job.done")
+	var result store.Job
+	if err := json.Unmarshal(done.data, &result); err != nil || result.ID != queued.ID || len(result.Results) != 1 {
+		t.Fatalf("the song wasn't saved: %s", done.data)
+	}
+	m := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", result.Results[0].ID), "", nil, 200))
+	if m.Kind != "audio" || m.Prompt != "la la la" || m.Settings.Instructions != "folk" || m.Settings.Seconds == nil || *m.Settings.Seconds != 30 || m.Duration != 1 {
+		t.Fatalf("unexpected song: %+v", m)
+	}
+}

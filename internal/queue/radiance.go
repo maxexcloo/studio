@@ -33,6 +33,7 @@ type videoProvider struct {
 func RadianceProviders(client *radiance.Client, videoInterval time.Duration) map[string]Provider {
 	return map[string]Provider{
 		"image": imageProvider{client},
+		"audio": NewAudio(client),
 		"video": videoProvider{client, videoInterval},
 	}
 }

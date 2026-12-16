@@ -1,0 +1,80 @@
+package radiancefake
+
+import (
+	"bytes"
+	"encoding/binary"
+	"net/http"
+	"slices"
+	"strings"
+)
+
+const (
+	// MusicModel sings lyrics in the style its required instructions give, like MiniMax Music 3.
+	MusicModel = "fixture-music"
+	// SpeechModel speaks in one of its own voices or a library voice, like Ming 3.0 TTS.
+	SpeechModel = "fixture-speech"
+	// PlainAudioModel's card predates audio_kind, as Radiance's did, so Studio doesn't offer it.
+	PlainAudioModel = "fixture-audio-plain"
+)
+
+// Voices are SpeechModel's library voices.
+var Voices = []string{"Harbour", "Lighthouse"}
+
+var audioCards = []card{
+	{ID: MusicModel, Object: "model", State: "resident", Capabilities: map[string]any{"audio_generation": true, "audio_kind": "music", "audio_max_seconds": 360,
+		"audio_instructions": true, "audio_instructions_required": true, "audio_voice": false, "audio_voice_library": false, "audio_max_references": 0,
+		"audio_response_formats": []string{"wav", "pcm"}}},
+	{ID: SpeechModel, Object: "model", State: "resident", Capabilities: map[string]any{"audio_generation": true, "audio_kind": "speech", "audio_max_seconds": 41,
+		"audio_instructions": true, "audio_instructions_required": false, "audio_voice": true, "audio_voice_library": true, "audio_max_references": 2,
+		"audio_response_formats": []string{"wav", "pcm"}}},
+	{ID: PlainAudioModel, Object: "model", State: "resident", Capabilities: map[string]any{"audio_generation": true}},
+}
+
+// speechFields are the fields Radiance's /v1/audio/speech reads; it refuses any other.
+var speechFields = []string{"model", "input", "instructions", "voice", "language", "response_format", "speed", "stream", "stream_format",
+	"seed", "max_new_tokens", "duration", "num_inference_steps", "guidance_scale", "user", "references", "split_granularity",
+	"timestamp_granularities"}
+
+// speech answers with a second of silence as a WAV, after Radiance's checks of the request.
+func speech(w http.ResponseWriter, r *http.Request) {
+	var body map[string]any
+	if !decode(w, r, &body) {
+		return
+	}
+	for key := range body {
+		if !slices.Contains(speechFields, key) {
+			problem(w, http.StatusBadRequest, "unknown field "+key)
+			return
+		}
+	}
+	input, _ := body["input"].(string)
+	instructions, _ := body["instructions"].(string)
+	switch {
+	case strings.TrimSpace(input) == "":
+		problem(w, http.StatusBadRequest, "input: the text is required")
+	case body["model"] == MusicModel && strings.TrimSpace(instructions) == "":
+		problem(w, http.StatusBadRequest, "instructions: this model needs a style")
+	default:
+		w.Header().Set("Content-Type", "audio/wav")
+		_, _ = w.Write(silence(8000))
+	}
+}
+
+func voices(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("model") != SpeechModel {
+		respond(w, http.StatusOK, map[string]any{"voices": []string{}})
+		return
+	}
+	respond(w, http.StatusOK, map[string]any{"voices": Voices})
+}
+
+// silence is a second of 16-bit mono PCM at rate as a WAV file.
+func silence(rate uint32) []byte {
+	var b bytes.Buffer
+	size := rate * 2
+	for _, v := range []any{[]byte("RIFF"), 36 + size, []byte("WAVEfmt "), uint32(16), uint16(1), uint16(1), rate, rate * 2, uint16(2), uint16(16), []byte("data"), size} {
+		_ = binary.Write(&b, binary.LittleEndian, v)
+	}
+	b.Write(make([]byte, size))
+	return b.Bytes()
+}

@@ -84,7 +84,7 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 		err = decoder.Decode(new(any))
 	}
 	if !errors.Is(err, io.EOF) || strings.TrimSpace(input.Model) == "" ||
-		!slices.Contains([]string{"image", "video", "upscale"}, input.Kind) || !slices.Contains([]store.Provider{"", store.ProviderRadiance, store.ProviderCloud}, input.Provider) ||
+		!slices.Contains([]string{"audio", "image", "video", "upscale"}, input.Kind) || !slices.Contains([]store.Provider{"", store.ProviderRadiance, store.ProviderCloud}, input.Provider) ||
 		!slices.Contains(store.Actions, input.Action) || input.Action != "" && input.ParentID == nil {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			plugin.Problem(w, http.StatusRequestEntityTooLarge, "Job request exceeds 32 MiB")
@@ -196,5 +196,17 @@ func (a API) upscaleOptions(w http.ResponseWriter, r *http.Request, session auth
 	options, err := a.Queue.UpscaleOptions(r.Context(), session.Account)
 	if lookup(w, err) {
 		plugin.JSON(w, http.StatusOK, options)
+	}
+}
+
+// voices lists the library voices Radiance offers an audio model.
+func (a API) voices(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	model := r.URL.Query().Get("model")
+	if !lookup(w, a.DB.CheckModel(r.Context(), session.Account, model)) {
+		return
+	}
+	voices, err := a.Radiance.Voices(r.Context(), model)
+	if lookup(w, err) {
+		plugin.JSON(w, http.StatusOK, map[string][]string{"voices": voices})
 	}
 }

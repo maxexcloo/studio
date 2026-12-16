@@ -356,6 +356,14 @@ export interface StudioRoutes {
     response: Array<HttpapiAppSetting> | null;
     transport: "json";
   };
+  "GET /api/audio/voices": {
+    params: Record<string, never>;
+    query: { "model"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "voices": Array<string> | null; };
+    transport: "json";
+  };
   "GET /api/auth/callback": {
     params: Record<string, never>;
     query: { "code"?: string; "state"?: string; };
@@ -2668,7 +2676,7 @@ export type PushPublicKey = { "publicKey": string; };
 
 export type PushSubscribeRequestInput = { "deviceId": string; "label": string; "subscription": PushBrowserSubscriptionInput; };
 
-export type QueueCapabilities = { "audio"?: boolean; "batch"?: number; "defaultSteps"?: number; "edit"?: boolean; "endFrame"?: boolean; "fixedSteps"?: number; "guidance"?: number; "guidanceRange"?: Array<number>; "inpaint"?: boolean; "kind": string; "length"?: QueueVideoLength; "loraRank"?: number; "loras"?: boolean; "maxPixels"?: number; "maxSteps"?: number; "minPixels"?: number; "negative"?: boolean; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; "startFrame"?: boolean; "stepRange"?: Array<number>; "transparent"?: boolean; "videoClips"?: number; "videoReferences"?: number; "videoSounds"?: number; "vision"?: boolean; };
+export type QueueCapabilities = { "audio"?: boolean; "audioKind"?: string; "batch"?: number; "defaultSteps"?: number; "edit"?: boolean; "endFrame"?: boolean; "fixedSteps"?: number; "guidance"?: number; "guidanceRange"?: Array<number>; "inpaint"?: boolean; "instructions"?: boolean; "instructionsRequired"?: boolean; "kind": string; "length"?: QueueVideoLength; "loraRank"?: number; "loras"?: boolean; "maxPixels"?: number; "maxSeconds"?: number; "maxSteps"?: number; "minPixels"?: number; "negative"?: boolean; "promptTokens"?: number; "references"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; "startFrame"?: boolean; "stepRange"?: Array<number>; "transparent"?: boolean; "videoClips"?: number; "videoReferences"?: number; "videoSounds"?: number; "vision"?: boolean; "voice"?: boolean; "voiceLibrary"?: boolean; };
 
 export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
 
@@ -2748,9 +2756,9 @@ export type StoreGroupInput = { "allModels": boolean; "features": Record<string,
 
 export type StoreJob = { "action"?: string; "createdAt": number; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "provider": StoreProvider; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryable": boolean; "setId"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
 
-export type StoreJobInput = { "aspect"?: string; "background"?: string; "count"?: number; "enhance"?: string; "guidance"?: number; "loras"?: Array<StoreLoRA>; "mask"?: string; "negative"?: string; "prompt"?: string; "quality"?: string; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scale"?: number; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean; "steps"?: number; "target"?: number; "upscaleAfter"?: boolean; };
+export type StoreJobInput = { "aspect"?: string; "background"?: string; "count"?: number; "enhance"?: string; "guidance"?: number; "instructions"?: string; "loras"?: Array<StoreLoRA>; "mask"?: string; "negative"?: string; "prompt"?: string; "quality"?: string; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scale"?: number; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean; "steps"?: number; "target"?: number; "upscaleAfter"?: boolean; "voice"?: string; };
 
-export type StoreJobInputInput = { "aspect"?: string; "background"?: string; "count"?: number | null; "enhance"?: string; "guidance"?: number | null; "loras"?: Array<StoreLoRAInput> | null; "mask"?: string; "negative"?: string; "prompt"?: string; "quality"?: string; "references"?: Array<StoreReferenceInput> | null; "resolution"?: string; "sampler"?: string; "scale"?: number; "scheduler"?: string; "seconds"?: number | null; "seed"?: number | null; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean | null; "steps"?: number | null; "target"?: number; "upscaleAfter"?: boolean; };
+export type StoreJobInputInput = { "aspect"?: string; "background"?: string; "count"?: number | null; "enhance"?: string; "guidance"?: number | null; "instructions"?: string; "loras"?: Array<StoreLoRAInput> | null; "mask"?: string; "negative"?: string; "prompt"?: string; "quality"?: string; "references"?: Array<StoreReferenceInput> | null; "resolution"?: string; "sampler"?: string; "scale"?: number; "scheduler"?: string; "seconds"?: number | null; "seed"?: number | null; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean | null; "steps"?: number | null; "target"?: number; "upscaleAfter"?: boolean; "voice"?: string; };
 
 export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number; "loras"?: Array<string>; "negativePrompt"?: string; "references"?: Array<number>; "seconds"?: string; "seed"?: string; "size"?: string; "steps"?: number; };
 
@@ -2800,7 +2808,7 @@ export type StoreSchemaVersions = { "plugins": Record<string, number> | null; "s
 
 export type StoreSessionDevice = { "createdAt": number; "current": boolean; "expiresAt": number; "id": string; };
 
-export type StoreSettings = { "aspect"?: string; "background"?: string; "count"?: number; "guidance"?: number; "loras"?: Array<StoreLoRA>; "negative"?: string; "quality"?: string; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean; "steps"?: number; };
+export type StoreSettings = { "aspect"?: string; "background"?: string; "count"?: number; "guidance"?: number; "instructions"?: string; "loras"?: Array<StoreLoRA>; "negative"?: string; "quality"?: string; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean; "steps"?: number; "voice"?: string; };
 
 export type StoreTiming = { "finishedAt": number; "queuedAt": number; "startedAt"?: number; };
 

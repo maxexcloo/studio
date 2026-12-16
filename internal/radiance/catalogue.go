@@ -122,6 +122,7 @@ type Model struct {
 		ImageRecommendedSteps    []float64 `json:"image_recommended_steps"`
 		ImageRecommendedGuidance []float64 `json:"image_recommended_guidance"`
 		VideoRecommendedSteps    []float64 `json:"video_recommended_steps"`
+		AudioCapabilities
 	} `json:"capabilities"`
 	// RequestDefaults is what Radiance fills into a request that leaves a field out, such as
 	// num_inference_steps and guidance_scale; a field the request sends wins.

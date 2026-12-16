@@ -57,7 +57,8 @@ func (s *service) prepareEnhance(ctx context.Context, a store.Account, job *stor
 		}
 		style = preferences.Enhance
 	}
-	if style == "" || style == enhanceOff || strings.TrimSpace(prompt) == "" {
+	// Audio's text is spoken or sung as written.
+	if style == "" || style == enhanceOff || strings.TrimSpace(prompt) == "" || job.Kind == "audio" {
 		return nil
 	}
 	if chosen && !a.Access.Features["promptAssistant"] {
