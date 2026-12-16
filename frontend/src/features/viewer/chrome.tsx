@@ -1,5 +1,5 @@
 import { Portal } from "@solidjs/web";
-import { GalleryThumbnails, Info, X } from "lucide";
+import { ChevronDown, ChevronUp, Info, X } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
@@ -94,19 +94,7 @@ export function ViewerChrome(props: {
               />
             </div>
           </Show>
-          <Show when={desktop()}>
-            <div class={[BAR, "ml-auto"]} style={PILL}>
-              <ActionButton
-                label="Thumbnails"
-                on={props.strip}
-                class="aria-pressed:bg-white/15"
-                onClick={() => props.onStrip()}
-              >
-                <Icon of={GalleryThumbnails} />
-              </ActionButton>
-            </div>
-          </Show>
-          <div class={[BAR, { "ml-auto": !desktop() }]} style={PILL}>
+          <div class={[BAR, "ml-auto"]} style={PILL}>
             <ActionButton
               label="Details"
               on={desktop() ? props.wide : undefined}
@@ -166,9 +154,22 @@ export function ViewerChrome(props: {
               />
             )}
           </Show>
-          {/* Phones keep it up with the bars, out of the way only while zoomed in. */}
-          <Show when={props.opened && (props.strip || comparing(it())) && (desktop() || !zoomed())}>
-            <Strip list={props.list} item={it()} onPick={props.onPick} onRun={props.onRun} />
+          {/* Phones keep it out of the way while zoomed in. A comparison always shows its sides. */}
+          <Show when={props.opened && (desktop() || !zoomed())}>
+            <Show when={!comparing(it())}>
+              <button
+                type="button"
+                aria-label="Thumbnails"
+                aria-pressed={props.strip ? "true" : "false"}
+                class="pointer-events-auto grid h-6 w-10 place-items-center rounded-full border border-white/10 bg-chrome text-white/70 hover:text-white"
+                onClick={() => props.onStrip()}
+              >
+                <Icon of={props.strip ? ChevronDown : ChevronUp} class="size-4" />
+              </button>
+            </Show>
+            <Show when={props.strip || comparing(it())}>
+              <Strip list={props.list} item={it()} onPick={props.onPick} onRun={props.onRun} />
+            </Show>
           </Show>
           {/* Desktop centres the actions with Zoom at the right. */}
           <div class="grid w-full grid-cols-[1fr_auto_1fr] items-end max-md:flex max-md:justify-center">
