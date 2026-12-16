@@ -6,9 +6,14 @@ import { drag, flung, pull, type Drag } from "./drag";
 /**
  * Motion for a bottom sheet: slides the panel in, drags it from its handle to the nearest snap
  * point (fractions of its height, 0 = fully open), or the next one a flick points to, dismisses it
- * past the last one, and slides it out from wherever it is once it has closed.
+ * past the last one, and slides it out from wherever it is once it has closed. A sheet on the right
+ * slides in and out sideways and doesn't drag.
  */
-export function createSheetMotion(snaps: () => number[], onDismiss: () => void) {
+export function createSheetMotion(
+  snaps: () => number[],
+  onDismiss: () => void,
+  right: () => boolean,
+) {
   let panel!: HTMLElement,
     backdrop!: HTMLElement,
     y = 0,
@@ -23,22 +28,23 @@ export function createSheetMotion(snaps: () => number[], onDismiss: () => void) 
       transition,
     );
   };
+  const hidden = () => (right() ? "translate(100%, 0px)" : "translate(0px, 100%)");
   const open = () => {
     y = 0;
     fade = animate(backdrop, { opacity: [0, 1] }, { duration: 0.2 });
-    slide = animate(panel, { transform: ["translateY(100%)", "translateY(0px)"] }, SLIDE);
+    slide = animate(panel, { transform: [hidden(), "translate(0px, 0px)"] }, SLIDE);
   };
   // The closed sheet's nodes slide out from wherever they were (`Leave` plays it); only one
   // closed mid-move measures where that is, so a close starts without a forced style pass.
   const exit = () => {
     const moving = (a: typeof slide) => a?.state === "running";
-    const at = moving(slide) ? getComputedStyle(panel).transform : `translateY(${y}px)`,
+    const at = moving(slide) ? getComputedStyle(panel).transform : `translate(0px, ${y}px)`,
       faded = moving(fade) ? getComputedStyle(backdrop).opacity : "1";
     slide?.cancel();
     fade?.cancel();
     return [
       animate(backdrop, { opacity: [faded, "0"] }, { duration: 0.2 }).finished,
-      animate(panel, { transform: [at, "translateY(100%)"] }, SLIDE).finished,
+      animate(panel, { transform: [at, hidden()] }, SLIDE).finished,
     ];
   };
   let from = 0;
