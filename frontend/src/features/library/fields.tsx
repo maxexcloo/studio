@@ -11,9 +11,9 @@ import { ModelFields } from "./model-fields";
 import type { RecordData } from "./parts";
 
 const TYPES = [
-  { value: "improve", label: "Improve Prompt" },
   { value: "animate", label: "Animate" },
   { value: "change", label: "Edit & Recreate" },
+  { value: "improve", label: "Improve Prompt" },
 ];
 const SHOWN = [
   { value: "both", label: "Edit & Recreate" },
