@@ -173,3 +173,11 @@ export const ImportExport = (props: { items: MenuItem[] }) => (
     />
   </Show>
 );
+
+/** A field's visible label above a control that names itself only to assistive tech. */
+export const Labelled = (props: { label: string; children: JSX.Element }) => (
+  <div class="space-y-1.5">
+    <p class="label">{props.label}</p>
+    {props.children}
+  </div>
+);
