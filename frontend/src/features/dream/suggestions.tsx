@@ -141,15 +141,15 @@ function Proposal(props: { proposal: DreamProposal; undo: (id: number) => void }
                 <div>
                   <p class="text-xs text-muted">{c.label}</p>
                   <p>
-                    <For each={wordDiff(c.before, c.after)}>
+                    <For each={wordDiff(c.before, c.after)} keyed={false}>
                       {(part) => (
                         <span
                           class={{
-                            "mr-1 text-muted line-through": part.op === "del",
-                            "rounded-xs bg-foreground/15": part.op === "add",
+                            "mr-1 text-muted line-through": part().op === "del",
+                            "rounded-xs bg-foreground/15": part().op === "add",
                           }}
                         >
-                          {part.text}
+                          {part().text}
                         </span>
                       )}
                     </For>
