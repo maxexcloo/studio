@@ -24,6 +24,7 @@ import { openReport } from "../viewer/report";
 import { useItemMenus } from "./action-menus";
 import { confirmDelete, openRename } from "./dialogs";
 import { noop, useItemJobs, type Options } from "./item-jobs";
+import { group } from "./menu-parts";
 
 export { noop };
 
@@ -146,9 +147,16 @@ export function useItemActions(options: Options = {}) {
       },
     ]);
 
+  /** The context menu's rows: every action, with Discover and Share as unlabelled sections in Share's place. */
+  const context = (m: StoreMedia): MenuItem[] =>
+    all(m).flatMap((a): MenuItem[] =>
+      a.id === "share" ? [...group(menus.discover(m)), ...group(menus.share(m))] : [a],
+    );
+
   return {
     menus,
     all,
+    context,
     star,
     hide,
     remove,

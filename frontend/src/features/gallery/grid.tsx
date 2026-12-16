@@ -213,7 +213,7 @@ export function Grid(props: GridProps) {
                   icon: icon(SquareCheck),
                   onSelect: () => input.select(target()!),
                 },
-                ...group(actions.all(target()!)),
+                ...group(actions.context(target()!)),
               ]
             : []
       }
