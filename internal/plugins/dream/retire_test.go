@@ -1,0 +1,77 @@
+package dream
+
+import (
+	"database/sql"
+	"testing"
+)
+
+// Waiting cards made on a broken MOSS record before its fix pass as glitches; later or other cards
+// stay.
+func TestBrokenMossCardsRetireAsGlitches(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	const fixed = 1797408000000
+	cards := map[string]int64{}
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		for name, made := range map[string]struct {
+			model, status string
+			at            int64
+		}{
+			"broken":  {"kromoss", "ready", fixed - 1},
+			"after":   {"kromoss", "ready", fixed},
+			"other":   {"krea2", "ready", fixed - 1},
+			"decided": {"moss-image-sft-turbo", "decided", fixed - 1},
+		} {
+			var id, job int64
+			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source)
+				VALUES (?,'single','image',?,'fixture','fixture',0,'explore') RETURNING id`, a.ID, made.status).Scan(&id); err != nil {
+				return err
+			}
+			if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
+				VALUES (?,'image',?,'{}','done',?,0) RETURNING id`, a.ID, made.model, made.at).Scan(&job); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO dream_jobs(card_id,job_id) VALUES (?,?)", id, job); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,job_id,hidden)
+				VALUES (?,'image','x',1,1,0,'image/png','fixture',?,0,?,1)`, a.ID, made.model, job); err != nil {
+				return err
+			}
+			cards[name] = id
+		}
+		migration, err := schema.ReadFile("migrations/020_retire_moss_glitches.sql")
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, string(migration))
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, id := range cards {
+		var status, verdict, reason, by string
+		var members int
+		var rating sql.NullInt64
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `SELECT status,coalesce(verdict,''),pass_reason,decided_by,rating_id,
+				(SELECT count(*) FROM dream_members m WHERE m.card_id=c.id AND m.choice='pass') FROM dream_cards c WHERE id=?`, id).
+				Scan(&status, &verdict, &reason, &by, &rating, &members)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		retired := status == "decided" && verdict == "dislike" && reason == "glitch" && by == "dream" && members == 1 && !rating.Valid
+		if retired != (name == "broken") {
+			t.Errorf("%s: %s %q %q by %s, %d passed", name, status, verdict, reason, by, members)
+		}
+	}
+	var hidden int
+	_ = db.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SELECT count(*) FROM media WHERE hidden=1 AND verdict='neutral'").Scan(&hidden)
+	})
+	if hidden != 4 {
+		t.Errorf("retiring should leave every result's verdict and visibility alone: %d", hidden)
+	}
+}
