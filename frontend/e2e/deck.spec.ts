@@ -197,6 +197,21 @@ test("A refused verdict brings the card back and leaves nothing to undo @shared"
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
 });
 
+test("The bar keeps its eight actions in order on one row", async ({ page, request }) => {
+  await showCard(page, request, "image");
+  const buttons = page
+    .getByRole("toolbar")
+    .filter({ has: page.getByRole("button", { name: "Accept", exact: true }) })
+    .getByRole("button");
+  await expect
+    .poll(() => buttons.evaluateAll((all) => all.map((b) => b.getAttribute("aria-label"))))
+    .toEqual(["Animate", "Edit", "Recreate", "Upscale", "Details", "Pass", "Like", "Accept"]);
+  const tops = await buttons.evaluateAll((all) =>
+    all.map((b) => Math.round(b.getBoundingClientRect().top)),
+  );
+  expect(new Set(tops).size).toBe(1);
+});
+
 test("A judged card leaves before Studio answers @shared", async ({ page, request }) => {
   await showCard(page, request, "image");
   // Studio never answers, so only a card that leaves at once passes.

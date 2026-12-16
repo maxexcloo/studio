@@ -6,15 +6,17 @@ import { mediaOf, useMoreLikeThis, useVariations } from "../../queries/dream";
 import type { MenuItem } from "../../ui/menu";
 import { setHandover } from "../chat/links";
 import { useItemActions } from "../gallery/actions";
+import { useItemChoices } from "../gallery/item-jobs";
 import type { Mode } from "../gallery/suggestions";
 
 export type DeckMenus = {
   animate?: MenuItem[];
   edit: MenuItem[];
-  /** Dream's questions and steering for the card, when it has any. */
-  more?: MenuItem[];
   recreate: MenuItem[];
+  /** Upscale's settings and results, which holding Upscale opens. */
   upscale: MenuItem[];
+  /** Upscales the result with the remembered settings. */
+  upscaleNow: () => void;
   /** Asks for the result's suggestions as its Animate, Edit or Recreate menu is about to open. */
   want: (mode: Mode) => void;
 };
@@ -51,7 +53,7 @@ const details = (card: DreamCard) =>
     ),
   });
 
-/** Dream's questions and steering for a card's result, which Details and the deck's More menu share. */
+/** Dream's questions and steering for a card's result, in Details. */
 export function useCardAsks() {
   const more = useMoreLikeThis(),
     variations = useVariations(),
@@ -99,16 +101,16 @@ export function useCardAsks() {
   ];
 }
 
-/** The deck's create menus for the result shown: the gallery's own, then Dream's questions. */
+/** The deck's create menus for the result shown: the gallery's own. */
 export function useDeckMenus() {
-  const { menus, want } = useItemActions();
-  const asks = useCardAsks();
-  return (card: DreamCard, media: StoreMedia): DeckMenus => ({
+  const { menus, upscale, want } = useItemActions();
+  const choices = useItemChoices();
+  return (media: StoreMedia): DeckMenus => ({
     animate: media.kind === "image" ? menus.animate(media) : undefined,
     edit: menus.edit(media),
-    more: asks(card, media).map((a) => ({ label: a.label, onSelect: a.run })),
     recreate: menus.recreate(media),
     upscale: menus.upscale(media),
+    upscaleNow: () => void upscale(media, choices.sizeRequest()),
     want: (mode) => want(mode, media),
   });
 }

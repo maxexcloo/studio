@@ -125,10 +125,7 @@ export function DreamDeck() {
         </Show>
       }
       hold={making(entries()[0]?.card)}
-      menus={(card, media) => {
-        const e = entryOf(card);
-        return e && menus(e.card, media);
-      }}
+      menus={menus}
       onShown={(m) => {
         if (m.viewedAt || sent.has(m.id)) return;
         sent.add(m.id);
@@ -137,6 +134,7 @@ export function DreamDeck() {
       active={page() === "dream"}
       canUndo={!!lastJudged(prefs.kind)}
       onUndo={undoLast}
+      headUndo
       revive={revive}
       onJudge={(card, action, { liked, reason }) => {
         const e = entryOf(card);

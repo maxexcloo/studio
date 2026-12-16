@@ -13,7 +13,7 @@ import { prefs, savePrefs } from "./state";
  * the clip also pauses when another page or a viewer shows. Cards behind the top one keep theirs
  * loaded and paused, so the next one plays the moment it comes up.
  */
-export function Clip(props: { media: StoreMedia; active: boolean }) {
+export function Clip(props: { media: StoreMedia; active: boolean; fill?: boolean }) {
   const location = useLocation();
   let video!: HTMLVideoElement;
   const [time, setTime] = createSignal(0, { ownedWrite: true });
@@ -59,7 +59,7 @@ export function Clip(props: { media: StoreMedia; active: boolean }) {
         playsinline
         onTimeUpdate={() => setTime(video.currentTime)}
         onLoadedMetadata={() => setLength(video.duration || 0)}
-        class="size-full object-contain"
+        class={["size-full", props.fill ? "object-cover" : "object-contain"]}
       />
       <button
         type="button"

@@ -54,13 +54,15 @@ export function Deck(props: {
   active: boolean;
   canUndo: boolean;
   onUndo: () => void;
+  /** Undo sits in the page's header rather than the bar, as in Dream. */
+  headUndo?: boolean;
   /** The view a card was judged in, when Undo puts it back. */
   revive?: (id: number) => Pick<Judged, "liked"> | undefined;
   onJudge: (card: DeckCard, verdict: Verdict, judged: Judged) => void;
   /** Review: Skip in place of Accept, and no reasons for Dislike. */
   review?: boolean;
   details?: DeckDetails;
-  menus?: (card: DeckCard, media: StoreMedia) => DeckMenus | undefined;
+  menus?: (media: StoreMedia) => DeckMenus | undefined;
   /** Called with each result as it shows. */
   onShown?: (media: StoreMedia) => void;
   /** Verdicts wait, as while a new version of the card is being made. */
@@ -199,15 +201,14 @@ export function Deck(props: {
         ref={bar}
         class={[
           "@container flex shrink-0 justify-center pt-2",
-          { hidden: !card() && !props.canUndo },
+          { hidden: !card() && (props.headUndo || !props.canUndo) },
         ]}
       >
         <DeckBar
           review={props.review}
-          canUndo={props.canUndo}
-          undo={props.onUndo}
+          undo={props.headUndo ? undefined : { can: props.canUndo, run: props.onUndo }}
           disabled={!card() || !!props.hold}
-          menus={card() && media() ? props.menus?.(card()!, media()!) : undefined}
+          menus={media() ? props.menus?.(media()!) : undefined}
           liked={liked()}
           dislike={(r) => judge("dislike", r)}
           like={() => judge("like")}
@@ -222,9 +223,10 @@ export function Deck(props: {
           like={() => judge("like")}
           dislike={() => judge("dislike")}
           undo={props.onUndo}
-          upscale={() =>
-            document.querySelector<HTMLElement>('[role="toolbar"] [data-menu="upscale"]')?.click()
-          }
+          upscale={() => {
+            const m = media();
+            if (m) props.menus?.(m)?.upscaleNow();
+          }}
           review={props.review}
           back={() => setBare(false)}
           chrome={() => setBare((b) => !b)}

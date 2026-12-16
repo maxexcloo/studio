@@ -1,7 +1,6 @@
 import {
   Check,
   Clapperboard,
-  Ellipsis,
   Flag,
   Info,
   Maximize2,
@@ -12,11 +11,10 @@ import {
 } from "lucide";
 import { For, Show } from "solid-js";
 
-import { desktop } from "../../lib/viewport";
 import { ActionBar, ActionButton, NamedAction } from "../../ui/action-bar";
 import { ContextMenu } from "../../ui/context-menu";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
+import { Menu } from "../../ui/menu";
 import type { DeckMenus } from "./menus";
 import type { Fling } from "./release";
 import { REASONS, type Reason } from "./verdict";
@@ -25,7 +23,6 @@ const NAMED = [
   ["Animate", "animate", Clapperboard],
   ["Edit", "edit", WandSparkles],
   ["Recreate", "recreate", RefreshCw],
-  ["Upscale", "upscale", Maximize2],
 ] as const;
 const MODES = { animate: "motion", edit: "edit", recreate: "recreate" } as const;
 
@@ -47,15 +44,14 @@ const Light = (props: { to: Fling; class: string }) => (
 const Divider = () => <span class="mx-1 h-6 w-px shrink-0 bg-border max-md:mx-0 @max-xs:hidden" />;
 
 /**
- * A deck's bar: the create menus, then Details and ⋯, then Undo and the verdicts beside the answer:
- * Like, Pass (which dislikes; Review calls it Dislike) and Accept, or Review's Skip. Phones keep Animate, Edit and
- * Recreate as the viewer does and fold Upscale and Details into ⋯.
- * Holding or right-clicking Pass offers its reasons. Each create menu's trigger carries
- * `data-menu`, so keys can open it.
+ * A deck's bar, one row at every width: the create menus and Upscale, then Details, the verdicts
+ * and the answer: Pass (which dislikes; Review calls it Dislike), Like and Accept, or Review's
+ * Skip, with Undo before them unless the page's header holds it. Upscale runs at once; holding or
+ * right-clicking it offers its settings and results, as Pass offers its reasons. Each create
+ * trigger carries `data-menu`, so keys can find it.
  */
 export function DeckBar(props: {
-  canUndo: boolean;
-  undo: () => void;
+  undo?: { can: boolean; run: () => void };
   disabled: boolean;
   liked: boolean;
   dislike: (reason?: Reason) => void;
@@ -67,22 +63,6 @@ export function DeckBar(props: {
   review?: boolean;
   menus?: DeckMenus;
 }) {
-  const named = () => (desktop() ? NAMED : NAMED.slice(0, 3));
-  const more = (): MenuItem[] => {
-    const m = props.menus;
-    const folded: MenuItem[] = [
-      ...(!desktop() && props.details
-        ? [{ label: "Details", icon: <Icon of={Info} />, onSelect: props.details }]
-        : []),
-      ...(!desktop() && m
-        ? [{ label: "Upscale", icon: <Icon of={Maximize2} />, items: m.upscale }]
-        : []),
-    ];
-    return [
-      ...folded,
-      ...(m?.more ?? []).map((i, n) => (n ? i : { ...i, divider: folded.length > 0 })),
-    ];
-  };
   return (
     // Phones spread one row across the width at the 44 px touch size, narrowing on the narrowest.
     <div class="max-md:w-full max-md:[&_button]:size-11! max-md:[&_button]:min-w-0! max-md:[&>*]:w-full max-md:[&>*]:flex-nowrap max-md:[&>*]:justify-between max-md:[&>*]:gap-0 max-md:[&>*>div]:flex max-md:[&>*>div]:min-w-0">
@@ -90,10 +70,10 @@ export function DeckBar(props: {
         <Show when={props.menus}>
           {(m) => (
             <>
-              <For each={named()}>
+              <For each={NAMED}>
                 {([label, key, icon]) => {
                   // A menu's suggestions are asked for as it is about to open.
-                  const want = () => key !== "upscale" && m().want(MODES[key]);
+                  const want = () => m().want(MODES[key]);
                   return (
                     <span class="contents" onPointerOver={want} onFocusIn={want} onClick={want}>
                       <Menu
@@ -108,7 +88,6 @@ export function DeckBar(props: {
                             icon={<Icon of={icon} />}
                             menu
                             disabled={!m()[key]}
-                            class={key === "animate" ? "@max-xs:hidden" : undefined}
                           />
                         )}
                       />
@@ -116,43 +95,32 @@ export function DeckBar(props: {
                   );
                 }}
               </For>
+              <ContextMenu items={() => m().upscale}>
+                <NamedAction
+                  data-menu="upscale"
+                  label="Upscale"
+                  icon={<Icon of={Maximize2} />}
+                  onClick={() => m().upscaleNow()}
+                />
+              </ContextMenu>
               <Divider />
             </>
           )}
         </Show>
-        <Show when={desktop() && props.details}>
+        <Show when={props.details}>
           {(open) => (
             <ActionButton label="Details" disabled={props.disabled} onClick={() => open()()}>
               <Icon of={Info} />
             </ActionButton>
           )}
         </Show>
-        <Show when={more().length}>
-          <Menu
-            label="More"
-            placement="top-end"
-            items={more()}
-            trigger={(p) => (
-              <ActionButton {...p} label="More" disabled={props.disabled}>
-                <Icon of={Ellipsis} />
-              </ActionButton>
-            )}
-          />
+        <Show when={props.undo}>
+          {(u) => (
+            <ActionButton label="Undo" disabled={!u().can} onClick={() => u().run()}>
+              <Icon of={Undo2} />
+            </ActionButton>
+          )}
         </Show>
-        <Divider />
-        <ActionButton label="Undo" disabled={!props.canUndo} onClick={props.undo}>
-          <Icon of={Undo2} />
-        </ActionButton>
-        <ActionButton
-          label="Like"
-          disabled={props.disabled}
-          on={props.liked}
-          class="relative active:text-star"
-          onClick={props.like}
-        >
-          <Light to="up" class="inset-0 bg-brand" />
-          <Icon of={LIKE} class={["relative", { "fill-star text-star": props.liked }]} />
-        </ActionButton>
         <ContextMenu
           items={() => [
             ...(props.review
@@ -179,6 +147,16 @@ export function DeckBar(props: {
             <Icon of={DISLIKE} class="relative" />
           </ActionButton>
         </ContextMenu>
+        <ActionButton
+          label="Like"
+          disabled={props.disabled}
+          on={props.liked}
+          class="relative active:text-star"
+          onClick={props.like}
+        >
+          <Light to="up" class="inset-0 bg-brand" />
+          <Icon of={LIKE} class={["relative", { "fill-star text-star": props.liked }]} />
+        </ActionButton>
         {/* The light rings the button from behind it. */}
         <span class="relative flex">
           <Light to="right" class="-inset-1 bg-accent/40" />
