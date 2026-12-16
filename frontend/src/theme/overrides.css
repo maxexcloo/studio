@@ -51,7 +51,6 @@ html,
 body,
 #root {
   height: 100%;
-  overflow: hidden;
   overscroll-behavior: none;
 }
 /* iOS's status-bar tap scrolls only the document, so there it scrolls 1 px (lib/status-tap.ts). */
@@ -104,10 +103,6 @@ html[data-scroll="page"] [data-shell] {
   min-height: 100dvh;
   padding-top: 0;
   translate: none;
-}
-/* Where a page's sticky bars start: under the top bar while the page scrolls with the window. */
-:root {
-  --shell-top: 0px;
 }
 html[data-scroll="page"] {
   --shell-top: calc(3.75rem + env(safe-area-inset-top));
@@ -170,6 +165,7 @@ html[data-scroll="page"] .composer-dock {
 }
 /* Pan and tap only, so the page itself never pinch-zooms or double-tap zooms. */
 html {
+  overflow: hidden;
   touch-action: pan-x pan-y;
 }
 /* Below 16px iOS zooms the page when a field takes focus. */
@@ -197,20 +193,6 @@ body {
 }
 .pswp .pswp__hide-on-close {
   transition: none;
-}
-
-/* An icon is 16px, 20px on touch screens; a size class on the icon overrides it. */
-@layer components {
-  .icon {
-    width: 1rem;
-    height: 1rem;
-  }
-  @media (pointer: coarse) {
-    .icon {
-      width: 1.25rem;
-      height: 1.25rem;
-    }
-  }
 }
 
 /* A closed overlay's nodes, put back to play their exit (`lib/leave.ts`), don't restart their entrances. */
@@ -289,7 +271,6 @@ body {
   }
 }
 
-/* A scroller whose clipped ends fade rather than cut a tile in half. */
 /* Fades a scroller's edges; --fade-start and --fade-end drop to 0 at an end with nothing past it. */
 @utility fade-x {
   mask-image: linear-gradient(
