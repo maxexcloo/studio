@@ -75,11 +75,7 @@ export default function Users() {
             <RecordRow
               name={a.name}
               flags={[a.disabled && "Disabled"]}
-              lead={
-                <span class="avatar avatar--sm shrink-0">
-                  <span class="avatar__fallback">{a.name.slice(0, 1)}</span>
-                </span>
-              }
+              lead={<span class="avatar">{a.name.slice(0, 1)}</span>}
               meta={
                 <>
                   {a.identity} ·{" "}

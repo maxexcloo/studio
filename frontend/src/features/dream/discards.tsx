@@ -118,7 +118,7 @@ function List() {
                 <Button
                   variant="secondary"
                   size="sm"
-                  label="Keep"
+                  label="Accept"
                   class="absolute top-1 right-1"
                   onClick={() => accept.mutate(r().mediaId)}
                 >

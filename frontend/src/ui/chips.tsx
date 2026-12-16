@@ -10,6 +10,13 @@ import { dataTrue } from "./state";
 const TOGGLE =
   "toggle-button toggle-button--default max-w-full gap-1.5 data-[selected=true]:bg-foreground! data-[selected=true]:text-background!";
 
+const TONES = {
+  default: "text-default-foreground",
+  accent: "text-accent-soft-foreground",
+  warning: "text-warning-soft-foreground",
+  danger: "text-danger-soft-foreground",
+};
+
 /**
  * A chip: a value, a tag or a record's flag. With `onClick` the chip is the button; with `onRemove`
  * it ends in a remove button, and `onClick` then acts on its text.
@@ -27,9 +34,9 @@ export function Chip(props: {
   disabled?: boolean;
 }) {
   const cls = () => [
-    "chip shrink-0 gap-1",
-    `chip--${props.tone ?? "default"}`,
-    `chip--${props.size ?? "md"}`,
+    "inline-flex w-fit shrink-0 items-center gap-1 rounded-2xl bg-default text-xs leading-5 font-medium",
+    TONES[props.tone ?? "default"],
+    props.size === "sm" ? "px-1" : "px-2 py-0.5",
     { "pointer-coarse:min-h-11": !!props.onClick || !!props.onRemove },
   ];
   const action = (cls?: JSX.ClassValue) => (

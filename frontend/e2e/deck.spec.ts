@@ -272,7 +272,7 @@ test("Dream's Discards keep a discarded result @shared", async ({ page, request 
   await page.getByRole("menuitem", { name: "Dream Discards…", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Discarded Images", exact: true });
   await expect(sheet.getByRole("button", { name: prompt, exact: true })).toBeVisible();
-  await sheet.getByRole("button", { name: "Keep", exact: true }).click();
+  await sheet.getByRole("button", { name: "Accept", exact: true }).click();
   await expect.poll(() => kept).toEqual([String(results[0])]);
 });
 
