@@ -168,7 +168,7 @@ func (provider) Credits(store.Job) int { return 1 }
 // MCP and Dream start, but what a person starts from Studio's screens (the composer, an item's
 // Animate or Recreate, Compare) runs on the cloud model they chose, uncounted, or fails with the
 // provider's reason.
-func limited(j store.Job) bool { return j.Origin != "" && j.Origin != store.OriginComposer }
+func limited(j store.Job) bool { return slices.Contains([]string{"chat", "mcp", "dream"}, j.Origin) }
 func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !a.Access.Features["cloudModels"] {
 		plugin.Problem(w, 403, "Your group does not grant cloud model access")

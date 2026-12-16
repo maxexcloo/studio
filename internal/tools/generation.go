@@ -367,11 +367,12 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 	return settings, nil
 }
 
-// sizeFor is the requested aspect, else the shape of the model's default size, at a video's named
+// sizeFor is the requested aspect, else the shape of the model's default size (its Library
+// record's, else its card's), at a video's named
 // resolution, or an image's standard or, for high detail, the default size's canvas, within its
 // card.
 func sizeFor(args generateArgs, defaultSize string, card queue.Capabilities) (string, error) {
-	width, height := radiance.Size(defaultSize)
+	width, height := radiance.Size(cmp.Or(defaultSize, card.DefaultSize))
 	shaped := width > 0 && height > 0
 	ratio := 1.0
 	switch {

@@ -18,6 +18,9 @@ func TestSizeForKeepsWithinTheCard(t *testing.T) {
 		{generateArgs{Kind: "video", Resolution: "1080p"}, "", queue.Capabilities{MaxPixels: 1280 * 720, SizeMultiple: 64}, "1280x704"},
 		// An image keeps its default size's shape at about a megapixel unless asked for detail.
 		{generateArgs{Kind: "image"}, "1408x1408", queue.Capabilities{}, "1024x1024"},
+		// Without a Library default, the card's own size gives the shape, and its canvas for detail.
+		{generateArgs{Kind: "image"}, "", queue.Capabilities{DefaultSize: "1536x1024"}, "1248x832"},
+		{generateArgs{Kind: "image", Detail: "high"}, "", queue.Capabilities{DefaultSize: "1536x1024"}, "1536x1024"},
 		{generateArgs{Kind: "image"}, "1152x1728", queue.Capabilities{}, "832x1248"},
 		{generateArgs{Kind: "image"}, "1728x1152", queue.Capabilities{}, "1248x832"},
 		{generateArgs{Kind: "image", Detail: "high"}, "1728x1152", queue.Capabilities{}, "1728x1152"},
