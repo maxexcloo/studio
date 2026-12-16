@@ -1,15 +1,13 @@
 import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { useQueries } from "@tanstack/solid-query";
 import { Film, Images } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { queries } from "../../data/core";
 import { duration } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
-import { usePreviews, useQueueJobs } from "../../queries/jobs";
+import { usePreviews } from "../../queries/jobs";
 import { cachedMedia, useItem } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
@@ -19,6 +17,7 @@ import { useItemActions } from "../gallery/actions";
 import { openQueue } from "../queue/queue";
 import { useOpenViewer } from "../viewer/link";
 import { CardActions } from "./card-actions";
+import { useJobs, useThreadJobs } from "./thread-jobs";
 
 const height = (small?: boolean) => (small ? 64 : desktop() ? 160 : 120);
 const ratioOf = (w = 1, h = 1) => w / h || 1;
@@ -26,21 +25,6 @@ const aspectOf = (aspect?: string) => {
   const [w, h] = (aspect || "1:1").split(":").map(Number);
   return ratioOf(w, h);
 };
-
-/** Queued runs as they stand; the queue's copy carries their place in line. */
-export function useJobs(ids: () => number[]) {
-  const queue = useQueueJobs((list) => {
-    const wanted = new Set(ids());
-    return list.filter((x) => wanted.has(x.id));
-  });
-  const fetched = useQueries(() => ({ queries: ids().map((id) => queries.job(id)) }));
-  return () =>
-    ids().map(
-      (id, i) =>
-        (queue.isSuccess ? queue.data?.find((x) => x.id === id) : undefined) ??
-        (fetched[i]?.isSuccess ? fetched[i]!.data : undefined),
-    );
-}
 
 /**
  * A tool call's results in one wrapping grid: each made item as a compact tile that opens the
@@ -52,7 +36,13 @@ export function useJobs(ids: () => number[]) {
 export function Results(props: { media: StoreMedia[]; jobs: number[]; small?: boolean }) {
   const openViewer = useOpenViewer();
   const [queued, setQueued] = createSignal<number[]>([]);
-  const actions = useItemActions({ onJob: (j) => setQueued((q) => [...q, j.id]) });
+  const thread = useThreadJobs();
+  const actions = useItemActions({
+    onJob: (j) => {
+      thread.add(j.id);
+      setQueued((q) => [...q, j.id]);
+    },
+  });
   const jobs = useJobs(() => [...props.jobs, ...queued()]);
   const made = createMemo(() => [
     ...props.media.map((m) => ({ id: m.id, ratio: ratioOf(m.width, m.height) })),

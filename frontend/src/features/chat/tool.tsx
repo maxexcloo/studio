@@ -6,7 +6,8 @@ import { useChatTools } from "../../queries/chat";
 import { modelName, useModels } from "../../queries/models";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Results, useJobs } from "./results";
+import { Results } from "./results";
+import { useJobs } from "./thread-jobs";
 import { toolArguments, toolOutcome, toolTitle } from "./tools";
 
 /**
