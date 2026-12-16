@@ -39,7 +39,7 @@ func TestFiltersListEachLibraryRecordOnce(t *testing.T) {
 	}
 	if !slices.Equal(facets.LoRAs, []store.FacetValue{{Value: "film-grain", Count: 10, Label: "Film Grain"}}) || !slices.Equal(facets.Models, []store.FacetValue{
 		{Value: radiancefake.PoolModel, Count: 5, Label: "Pool"}, {Value: "grok-imagine", Count: 2, Label: "Grok Imagine"},
-		{Value: "custom:old-profile", Count: 1, Label: "custom:old-profile"}, {Value: "grok-imagine-video-1.5", Count: 1, Label: "Grok Imagine Video 1.5"},
+		{Value: "custom:old-profile", Count: 1, Label: "Old Profile"}, {Value: "grok-imagine-video-1.5", Count: 1, Label: "Grok Imagine Video 1.5"},
 		{Value: "grok-imagine-video-1.5-lite", Count: 1, Label: "Grok Imagine Video 1.5 Lite"},
 	}) {
 		t.Fatalf("facets: %+v %+v", facets.Models, facets.LoRAs)

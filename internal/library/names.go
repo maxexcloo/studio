@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -17,7 +18,7 @@ var naming sync.Mutex
 
 // refreshNames rebuilds every spelling media may hold of a model or LoRA: each record's ID and
 // aliases, from Radiance's cards each model and each pool's members, which name the pool, and the
-// old spellings media hold of them. A record's name wins, else the card's.
+// old spellings media hold of them. A record's name wins, else the card's, else the ID read as words.
 func (l library) refreshNames(ctx context.Context) {
 	naming.Lock()
 	defer naming.Unlock()
@@ -67,7 +68,7 @@ func (l library) refreshNames(ctx context.Context) {
 					}
 					name, recorded := records[card.ID]
 					if !recorded {
-						name = card.Metadata.Name
+						name = cmp.Or(card.Metadata.Name, radiance.ModelName(card.ID))
 					}
 					for _, alias := range append([]string{card.ID}, card.Pool...) {
 						if _, own := records[alias]; alias == card.ID || !own {
@@ -87,9 +88,27 @@ func (l library) refreshNames(ctx context.Context) {
 		return
 	}
 	names = append(names, spellings(names, stored)...)
+	names = append(names, readable(names, stored)...)
 	if err := l.Store.ReplaceLibraryNames(ctx, names); err != nil {
 		slog.Error("Studio could not save the Library's names", "error", err)
 	}
+}
+
+// readable names each spelling nothing else names by its ID read as words; a comma list stays as
+// stored.
+func readable(names []store.LibraryName, stored []store.LibraryName) []store.LibraryName {
+	named := map[[2]string]bool{}
+	for _, n := range names {
+		named[[2]string{n.Kind, n.Alias}] = true
+	}
+	var out []store.LibraryName
+	for _, s := range stored {
+		if !named[[2]string{s.Kind, s.Alias}] && !strings.Contains(s.Alias, ",") {
+			bare := strings.TrimSuffix(strings.TrimPrefix(s.Alias, "custom:"), ".safetensors")
+			out = append(out, store.LibraryName{Kind: s.Kind, Alias: s.Alias, ID: s.Alias, Name: radiance.ModelName(bare)})
+		}
+	}
+	return out
 }
 
 // spellings resolves the models and LoRAs media name that no record names as written: in any case,
