@@ -76,14 +76,6 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
-  "DELETE /api/media/{id}/shares/{share}": {
-    params: { "id": string; "share": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: void;
-    transport: "json";
-  };
   "DELETE /api/media/{id}/verdict": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -230,6 +222,14 @@ export interface StudioRoutes {
   };
   "DELETE /api/plugins/reddit/feeds/{id}": {
     params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
+  "DELETE /api/plugins/shares/media/{id}/{share}": {
+    params: { "id": string; "share": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
@@ -531,14 +531,6 @@ export interface StudioRoutes {
     request: void;
     response: Blob;
     transport: "binary";
-  };
-  "GET /api/media/{id}/shares": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: Array<{ "createdAt": number; "id": string; "url"?: string; }> | null;
-    transport: "json";
   };
   "GET /api/media/{id}/thumb": {
     params: { "id": string; };
@@ -1052,6 +1044,14 @@ export interface StudioRoutes {
     response: Blob;
     transport: "binary";
   };
+  "GET /api/plugins/shares/media/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<SharesListed> | null;
+    transport: "json";
+  };
   "GET /api/plugins/taste/accounts/{id}/profile": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1492,14 +1492,6 @@ export interface StudioRoutes {
     response: StoreMedia;
     transport: "json";
   };
-  "POST /api/media/{id}/shares": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "createdAt": number; "id": string; "url": string; };
-    transport: "json";
-  };
   "POST /api/media/{id}/video-edit": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1890,6 +1882,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "author": string; "index": number; "kind": string; "path": string; "subreddit": string; "title": string; };
     response: StoreMedia;
+    transport: "json";
+  };
+  "POST /api/plugins/shares/media/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "createdAt": number; "id": string; "url": string; };
     transport: "json";
   };
   "POST /api/plugins/taste/accounts/{id}/reset": {
@@ -2369,8 +2369,6 @@ export interface StudioEventMap {
   "media.deleted": { "id": number; };
   "media.embedded": { "ids": Array<number> | null; };
   "media.marked": StoreMedia;
-  "media.share.created": { "id": string; "mediaId": number; };
-  "media.share.revoked": { "id": string; "mediaId": number; };
   "media.updated": StoreMedia;
   "media.verdict": StoreMedia;
   "model.loading": { "model": string; };
@@ -2388,6 +2386,8 @@ export interface StudioEventMap {
   "session.revoked": { "id": string; };
   "set.updated": StoreGallerySet;
   "settings.work": StoreSavedWork;
+  "shares.created": { "id": string; "mediaId": number; };
+  "shares.revoked": { "id": string; "mediaId": number; };
   "taste.changed": { "action": string; };
   "taste.refreshing": null;
   "taste.vectors": null;
@@ -2444,8 +2444,6 @@ export const STUDIO_EVENT_NAMES = [
   "media.deleted",
   "media.embedded",
   "media.marked",
-  "media.share.created",
-  "media.share.revoked",
   "media.updated",
   "media.verdict",
   "model.loading",
@@ -2463,6 +2461,8 @@ export const STUDIO_EVENT_NAMES = [
   "session.revoked",
   "set.updated",
   "settings.work",
+  "shares.created",
+  "shares.revoked",
   "taste.changed",
   "taste.refreshing",
   "taste.vectors",
@@ -2741,6 +2741,8 @@ export type RedditListingPage = { "items": Array<RedditPost> | null; "next": str
 export type RedditPost = { "author": string; "created": number; "id": string; "media": Array<RedditPostMedia> | null; "subreddit": string; "title": string; };
 
 export type RedditPostMedia = { "file": string; "kind": string; "path": string; "stream"?: string; "thumbnail": string; };
+
+export type SharesListed = { "createdAt": number; "id": string; "url"?: string; };
 
 export type StoreAccent = "blue" | "cyan" | "grape" | "green" | "orange" | "pink" | "red" | "studio" | "teal" | "violet";
 

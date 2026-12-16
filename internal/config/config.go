@@ -31,8 +31,7 @@ type Config struct {
 	Generation Generation        `yaml:"generation" doc:"How Studio treats generations that fail."`
 	Background Background        `yaml:"background" doc:"Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors, and Dream reviews and proposals), which yields to people and runs only while its model is resident or a card has room for it."`
 	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, styles, guides and people."`
-	Shares     *Shares           `yaml:"shares" doc:"Signs share links so owners can copy an existing link again; without it each link shows only when it is made."`
-	Plugins    map[string]Plugin `yaml:"plugins" doc:"The compiled-in plugins; Chat, Compare, People and Push run unless turned off, the rest once enabled."`
+	Plugins    map[string]Plugin `yaml:"plugins" doc:"The compiled-in plugins; Chat, Compare, People, Push and Shares run unless turned off, the rest once enabled."`
 }
 
 type Server struct {
@@ -105,13 +104,8 @@ type Library struct {
 	AdapterPaths map[string]string `yaml:"adapter-paths" doc:"LoRA files by adapter ID, for adapters Radiance doesn't list; optional." example:"{example-adapter: /models/loras/example.safetensors}"`
 }
 
-type Shares struct {
-	SigningKeyEnv string `yaml:"signing-key-env" doc:"The environment variable holding at least 32 random bytes that sign share links." example:"STUDIO_SHARE_SIGNING_KEY"`
-	SigningKey    string `yaml:"-"`
-}
-
 type Plugin struct {
-	Enabled  bool           `yaml:"enabled" doc:"Run this plugin. Chat, Compare, People and Push run unless turned off; the rest need their settings first." default:"false" app:"true"`
+	Enabled  bool           `yaml:"enabled" doc:"Run this plugin. Chat, Compare, People, Push and Shares run unless turned off; the rest need their settings first." default:"false" app:"true"`
 	Settings map[string]any `yaml:",inline"`
 }
 
@@ -256,9 +250,6 @@ func (c *Config) validate() error {
 	default:
 		return fmt.Errorf("auth.mode: expected single-user, local or oidc")
 	}
-	if c.Shares != nil {
-		fields = append(fields, field{"shares.signing-key-env", c.Shares.SigningKeyEnv})
-	}
 	if err := c.Background.parse(); err != nil {
 		return err
 	}
@@ -293,12 +284,6 @@ func (c *Config) validate() error {
 		}
 		if err == nil && a.CivitaiTokenEnv != "" {
 			a.CivitaiToken, err = secret(a.CivitaiTokenEnv)
-		}
-	}
-	if err == nil && c.Shares != nil {
-		c.Shares.SigningKey, err = secret(c.Shares.SigningKeyEnv)
-		if err == nil && len(c.Shares.SigningKey) < 32 {
-			err = fmt.Errorf("%s: expected at least 32 bytes", c.Shares.SigningKeyEnv)
 		}
 	}
 	return err

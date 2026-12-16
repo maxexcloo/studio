@@ -40,6 +40,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/people"
 	"github.com/maxexcloo/studio/internal/plugins/push"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
+	"github.com/maxexcloo/studio/internal/plugins/shares"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -51,7 +52,7 @@ var version = "dev"
 
 var plugins = map[string]plugin.Plugin{
 	"chat": chat.Plugin{}, "civitai": civitai.Plugin{}, "cloud": cloud.Plugin{},
-	"compare": compare.Plugin{}, "dream": dream.Plugin{}, "mcp": mcp.Plugin{}, "people": people.Plugin{}, "push": push.Plugin{}, "reddit": reddit.Plugin{}, "taste": taste.Plugin{},
+	"compare": compare.Plugin{}, "dream": dream.Plugin{}, "mcp": mcp.Plugin{}, "people": people.Plugin{}, "push": push.Plugin{}, "reddit": reddit.Plugin{}, "shares": shares.Plugin{}, "taste": taste.Plugin{},
 }
 
 func main() {
@@ -229,14 +230,10 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if err := jobs.Resume(); err != nil {
 		return err
 	}
-	var shareKey []byte
-	if cfg.Shares != nil {
-		shareKey = []byte(cfg.Shares.SigningKey)
-	}
 	server = newServer(ctx, cfg.Server.Address(), httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described, Background: background,
 		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Version: version,
-		ShareKey: shareKey, Settings: settings, Agent: services.Agent != nil,
+		Settings: settings, Agent: services.Agent != nil,
 	})
 	if described != nil {
 		tasks.Go("describe", func() { described.Run(ctx) })

@@ -35,8 +35,6 @@ type API struct {
 	Plugins    map[string]plugin.Contribution
 	// Agent reports that Studio has studio-agent, beside Radiance or in-process.
 	Agent bool
-	// ShareKey signs share links so they can be listed again; without it each link is shown once.
-	ShareKey []byte
 	// Settings is nil where Studio runs without studio.yaml, as in tests.
 	Settings    *Settings
 	Version     string
@@ -85,9 +83,6 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/gallery/views", a.authenticated(a.views))
 	mux.HandleFunc("PUT /api/gallery/views/{view}", a.authenticated(a.views))
 	mux.HandleFunc("DELETE /api/gallery/views/{view}", a.authenticated(a.views))
-	mux.HandleFunc("GET /api/media/{id}/shares", a.authenticated(a.shares))
-	mux.HandleFunc("POST /api/media/{id}/shares", a.authenticated(a.shares))
-	mux.HandleFunc("DELETE /api/media/{id}/shares/{share}", a.authenticated(a.shares))
 	mux.HandleFunc("GET /api/admin", a.authenticated(a.admin))
 	mux.HandleFunc("POST /api/admin/accounts", a.authenticated(a.adminAccount))
 	mux.HandleFunc("PATCH /api/admin/accounts/{id}", a.authenticated(a.adminAccount))
@@ -103,9 +98,6 @@ func (a API) Handler() http.Handler {
 		mux.HandleFunc("POST /api/admin/restart", a.authenticated(a.restart))
 	}
 	mux.HandleFunc("PUT /api/me/features", a.authenticated(a.personalFeatures))
-	mux.HandleFunc("GET /share/{token}", a.sharePage)
-	mux.HandleFunc("GET /api/shares/{token}", a.publicShare)
-	mux.HandleFunc("GET /api/shares/{token}/{part}", a.publicShare)
 	mux.HandleFunc("GET /api/events", a.authenticated(a.stream))
 	mux.HandleFunc("POST /api/sets/{set}/more", a.authenticated(a.moreResults))
 	mux.HandleFunc("GET /api/maintenance", a.authenticated(a.maintenance))
@@ -199,9 +191,6 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("/", webHandler(frontend.Files))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		if strings.HasPrefix(r.URL.Path, "/share/") {
-			w.Header().Set("Referrer-Policy", "no-referrer")
-		}
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("Cache-Control", "no-store")
 		}

@@ -1,0 +1,58 @@
+package httpapi_test
+
+import (
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"io"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/shares"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func TestSharesListSignedLinksAndServeThePublicPage(t *testing.T) {
+	t.Parallel()
+	f := pluginStudio(t, "http://radiance.invalid", map[string]plugin.Plugin{"shares": shares.Plugin{}},
+		map[string]config.Plugin{"shares": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}})
+	item, err := f.files.Ingest(t.Context(), "shared", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
+		Title: "<Artwork>", Notes: "Bottlebrush by the creek"}, Body: io.NopCloser(strings.NewReader("fixture media"))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	itemPath := fmt.Sprintf("/api/plugins/shares/media/%d", item.ID)
+	link := readJSON[struct{ ID, URL string }](t, request(t, f, "POST", itemPath, "", nil, 201))
+	// A link made before Studio signed links has no salt, so it is never shown again.
+	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), `INSERT INTO media_shares(id,token_hash,media_id,created_at,salt) VALUES ('unsigned',?,?,1,'')`,
+			store.TokenHash("unsigned-token"), item.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	listed := readJSON[[]struct{ ID, URL string }](t, request(t, f, "GET", itemPath, "", nil, 200))
+	if len(listed) != 2 || listed[0] != link || !strings.HasPrefix(link.URL, f.url+"/share/") || listed[1].URL != "" {
+		t.Fatalf("share list does not repeat the signed link alone: %+v %+v", listed, link)
+	}
+	public := f.guest()
+	request(t, public, "GET", "/api/shares/unsigned-token", "", nil, 200).Body.Close()
+	path := strings.TrimPrefix(link.URL, f.url)
+	response := request(t, public, "GET", path, "", nil, 200)
+	page, _ := io.ReadAll(response.Body)
+	response.Body.Close()
+	if !strings.Contains(string(page), "&lt;Artwork&gt;") || strings.Contains(string(page), "Bottlebrush") || response.Header.Get("Cache-Control") != "no-store" {
+		t.Fatal("unexpected public page")
+	}
+	sharePath := strings.Replace(path, "/share/", "/api/shares/", 1)
+	publicMedia := readJSON[map[string]json.RawMessage](t, request(t, public, "GET", sharePath, "", nil, 200))
+	if publicMedia["notes"] != nil || publicMedia["params"] != nil || publicMedia["file"] == nil || publicMedia["fileName"] == nil || publicMedia["createdAt"] == nil {
+		t.Fatal("unexpected public metadata")
+	}
+	request(t, public, "GET", sharePath+"/file", "", map[string]string{"Range": "bytes=0-6"}, 206).Body.Close()
+	request(t, f, "DELETE", itemPath+"/"+link.ID, "", nil, 204).Body.Close()
+	request(t, public, "GET", sharePath+"/file", "", nil, 404).Body.Close()
+}

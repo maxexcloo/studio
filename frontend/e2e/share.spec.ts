@@ -39,7 +39,7 @@ test("A share link opens its picture on a page of its own @shared", async ({
   request,
   seeded,
 }) => {
-  const made = await request.post(`/api/media/${seeded.uploads[0]}/shares`);
+  const made = await request.post(`/api/plugins/shares/media/${seeded.uploads[0]}`);
   expect(made.ok()).toBe(true);
   const { url } = (await made.json()) as { url: string };
   await open(page, `/share/${url.split("/").at(-1)}`);
