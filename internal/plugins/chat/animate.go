@@ -102,7 +102,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 			return brief, err
 		}
 		if style.Modifier {
-			return brief, library.ErrStyle
+			return brief, library.ErrTemplate
 		}
 		brief.Theme = style.Instruction
 		if input.Instruction != "" {
@@ -118,7 +118,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 			return brief, err
 		}
 		if !style.Modifier {
-			return brief, library.ErrStyle
+			return brief, library.ErrTemplate
 		}
 		brief.Modifiers = append(brief.Modifiers, style.Instruction)
 	}

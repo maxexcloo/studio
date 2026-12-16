@@ -11,7 +11,7 @@ import {
   WandSparkles,
 } from "lucide";
 
-import { MAX_IMAGE_COUNT, type LibraryStyle, type StoreMedia } from "../../api/types.gen";
+import { MAX_IMAGE_COUNT, type LibraryTemplate, type StoreMedia } from "../../api/types.gen";
 import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
@@ -33,7 +33,7 @@ const COUNTS = [1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 export function useRecreateMenu(ctx: {
   jobs: ReturnType<typeof useItemJobs>;
   suggestions: ReturnType<typeof useSuggestions>;
-  templates: () => LibraryStyle[];
+  templates: () => LibraryTemplate[];
   writing: () => boolean;
   change: (m: StoreMedia, ask: ChangeAsk) => void;
   compare: (m: StoreMedia) => void;

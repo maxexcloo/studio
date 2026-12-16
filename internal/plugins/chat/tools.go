@@ -20,7 +20,7 @@ func (s *service) tools() map[string]plugin.Tool {
 		"suggest_negative": {Title: "Suggest Negative", Description: "Suggest a negative prompt for a visual generation.", InputSchema: promptSchema, Call: s.assistantTool("negative")},
 		"suggest_loras": {Title: "Suggest LoRAs", Description: "Suggest suitable LoRAs from the generation model's catalogue.", InputSchema: plugin.Schema(
 			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."},"generation_model":{"type":"string","description":"The model whose LoRAs to choose from."}`, `"prompt","generation_model"`), Call: s.assistantTool("loras")},
-		"rewrite_prompt": {Title: "Rewrite Prompt", Description: "Enhance a generation prompt while preserving its intent, following the generation model's prompting guide and an Improve Prompt style.", InputSchema: plugin.Schema(
+		"rewrite_prompt": {Title: "Rewrite Prompt", Description: "Enhance a generation prompt while preserving its intent, following the generation model's prompting guide and an Improve Prompt template.", InputSchema: plugin.Schema(
 			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."},"generation_model":{"type":"string","description":"The model the prompt is for, whose prompting guide the rewrite follows."},"style":{"type":"string","description":"An Improve Prompt style id from library (styles of kind improve)."}`, `"prompt"`), Call: s.assistantTool("rewrite")},
 		"fix_prompt": {Title: "Fix Prompt", Description: "Rewrite a generation prompt so its result avoids a reported problem, such as one inspect_image found.", InputSchema: plugin.Schema(
 			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt that went wrong."},"issue":{"type":"string","description":"What was wrong with the result."}`, `"prompt","issue"`), Call: s.assistantTool("fix")},
@@ -36,7 +36,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "modifiers":{"type":"array","items":{"type":"string"},"maxItems":3,"description":"Animate modifier ids from library to fold in."},
 "seconds":{"type":"number","description":"Video length in seconds."},
 "prompt":{"type":"string","description":"A finished motion prompt for one item, which skips the writer."}`, `"ids"`),
-			Description: "Turn gallery images into videos, or extend videos, with a motion prompt Studio writes from a theme or instruction."},
+			Description: "Turn gallery images into videos, or extend videos, with a motion prompt Studio writes from a template or instruction."},
 		"edit_image": {Title: "Edit Image", Generates: true, Mutates: true, Call: s.editTool, InputSchema: plugin.Schema(writerProperty+`,
 "id":{"type":"integer","description":"The gallery image."},
 "template":{"type":"string","description":"A change template id from library (styles of kind change)."},
@@ -63,7 +63,7 @@ func (s *service) writer(ctx context.Context, a store.Account, model string) (st
 
 // refused turns Chat's own refusals into messages a tool caller can act on.
 func refused(value any, err error) (any, error) {
-	for _, known := range []error{errInput, errModel, errGeneration, errReply, library.ErrStyle} {
+	for _, known := range []error{errInput, errModel, errGeneration, errReply, library.ErrTemplate} {
 		if errors.Is(err, known) {
 			return nil, plugin.ToolError{Message: err.Error()}
 		}

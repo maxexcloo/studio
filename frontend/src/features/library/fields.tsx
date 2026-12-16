@@ -119,7 +119,7 @@ export function Fields(props: {
         <Show when={kind() === "animate"}>
           <SwitchRow
             label="Modifier"
-            hint="Applies alongside the chosen theme."
+            hint="Applies alongside the chosen template."
             checked={d().modifier === true}
             onChange={(on) => props.set({ modifier: on || undefined })}
           />

@@ -74,21 +74,21 @@ const seriesLength = 4
 
 // theme finds a project's Animate theme, stored by its ID or its writer instruction; an unknown
 // one is a writer instruction of its own.
-func (b builder) theme(theme string) (library.Style, error) {
-	themes, err := library.Styles(b.ctx, b.s.Store, b.account, "animate")
+func (b builder) theme(theme string) (library.Template, error) {
+	themes, err := library.Templates(b.ctx, b.s.Store, b.account, "animate")
 	if err != nil {
-		return library.Style{}, err
+		return library.Template{}, err
 	}
 	for _, style := range themes {
 		if style.ID == theme || style.Instruction == theme {
 			// A modifier only adjusts a theme, so it gives a project none.
 			if style.Modifier {
-				return library.Style{}, nil
+				return library.Template{}, nil
 			}
 			return style, nil
 		}
 	}
-	return library.Style{Instruction: theme}, nil
+	return library.Template{Instruction: theme}, nil
 }
 
 // category is the deck mix group a card's source belongs to.
@@ -931,7 +931,7 @@ func (b builder) change() (card, error) {
 	if b.kind != "image" || b.provider != store.ProviderRadiance {
 		return card{}, nil
 	}
-	templates, err := library.Styles(b.ctx, b.s.Store, b.account, "change")
+	templates, err := library.Templates(b.ctx, b.s.Store, b.account, "change")
 	if err != nil || len(templates) == 0 {
 		return card{}, err
 	}
@@ -1195,7 +1195,7 @@ func (b builder) animate() (card, error) {
 			return card{}, nil
 		}
 		prompt := trimPrompt(source.prompt)
-		var theme library.Style
+		var theme library.Template
 		if p != nil {
 			if len(p.Constraints.Models) > 0 {
 				models = slices.DeleteFunc(slices.Clone(models), func(m string) bool { return !slices.Contains(p.Constraints.Models, m) })

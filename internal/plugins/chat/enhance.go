@@ -64,7 +64,7 @@ func (s *service) prepareEnhance(ctx context.Context, a store.Account, job *stor
 		return store.FeatureError("promptAssistant")
 	}
 	if _, err := s.style(ctx, a, "improve", style); err != nil {
-		if !chosen && errors.Is(err, library.ErrStyle) {
+		if !chosen && errors.Is(err, library.ErrTemplate) {
 			return nil
 		}
 		return queue.FieldError{Field: "request.enhance", Err: err}

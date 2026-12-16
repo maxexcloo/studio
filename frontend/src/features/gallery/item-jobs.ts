@@ -149,7 +149,7 @@ export function useItemJobs(options: Options) {
     seconds: choices.length() || undefined,
     ...extra,
   });
-  /** The assistant writes the motion from a theme, an instruction or a reviewed prompt. */
+  /** The assistant writes the motion from a template, an instruction or a reviewed prompt. */
   const animateWith = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) =>
     write
       .mutate(animateBody(m, extra))
@@ -163,7 +163,7 @@ export function useItemJobs(options: Options) {
       if (error) throw new Error(error);
       return r;
     });
-  /** The motion prompt the assistant would write from a theme or instruction; the caller shows a failure. */
+  /** The motion prompt the assistant would write from a template or instruction; the caller shows a failure. */
   const motionPrompt = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) =>
     animateOne("/animate/prompts", animateBody(m, extra)).then((r) => r.prompts?.[0]?.prompt ?? "");
   /** Queues a reviewed motion prompt as it stands; the caller shows a failure. */

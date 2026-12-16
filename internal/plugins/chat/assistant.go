@@ -136,7 +136,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 			return assistantDraft{}, err
 		}
 		if input.Mode != "" && !template.Allows(string(input.Mode)) {
-			return assistantDraft{}, library.ErrStyle
+			return assistantDraft{}, library.ErrTemplate
 		}
 		if kind == "change" {
 			input.Change = template.Instruction
@@ -726,8 +726,8 @@ func (s *service) assistant(w http.ResponseWriter, r *http.Request, a store.Acco
 }
 
 // style finds a built-in style, or a Library one when Library is enabled.
-func (s *service) style(ctx context.Context, a store.Account, kind, id string) (library.Style, error) {
-	return library.FindStyle(ctx, s.Store, a, kind, id)
+func (s *service) style(ctx context.Context, a store.Account, kind, id string) (library.Template, error) {
+	return library.FindTemplate(ctx, s.Store, a, kind, id)
 }
 
 // savedSteps keeps each account's latest next steps per item and mode for a day, and which are

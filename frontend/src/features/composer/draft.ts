@@ -47,7 +47,7 @@ export type Draft = {
   upscale: boolean;
   videoMode: VideoMode;
   parentId?: number;
-  /** The Improve Prompt style Studio enhances the prompt with; unset follows Settings. */
+  /** The Improve Prompt template Studio enhances the prompt with; unset follows Settings. */
   enhance?: string;
 };
 

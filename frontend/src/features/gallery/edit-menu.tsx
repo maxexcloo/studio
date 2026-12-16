@@ -11,7 +11,7 @@ import {
   Waves,
 } from "lucide";
 
-import type { LibraryStyle, StoreMedia } from "../../api/types.gen";
+import type { LibraryTemplate, StoreMedia } from "../../api/types.gen";
 import { ready } from "../../queries/client";
 import { useSaveFrame, useVideoEdit } from "../../queries/edits";
 import { modelName, useModels } from "../../queries/models";
@@ -40,7 +40,7 @@ const VIDEO_EDITS = [
 export function useEditMenu(ctx: {
   options: Options;
   suggestions: ReturnType<typeof useSuggestions>;
-  templates: () => LibraryStyle[];
+  templates: () => LibraryTemplate[];
   writing: () => boolean;
   change: (m: StoreMedia, ask: ChangeAsk) => void;
   editInComposer: (m: StoreMedia) => void;

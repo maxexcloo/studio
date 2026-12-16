@@ -14,15 +14,15 @@ import (
 
 // builtIn is a built-in template as its Library record, enabled.
 func builtIn(id string) (Entry, bool) {
-	for _, s := range systemStyles {
+	for _, s := range systemTemplates {
 		if s.ID == id {
 			data, _ := json.Marshal(struct {
-				Kind        string     `json:"kind"`
-				Instruction string     `json:"instruction"`
-				Video       string     `json:"video,omitempty"`
-				Modifier    bool       `json:"modifier,omitempty"`
-				Actions     []string   `json:"actions,omitempty"`
-				Group       StyleGroup `json:"group,omitempty"`
+				Kind        string        `json:"kind"`
+				Instruction string        `json:"instruction"`
+				Video       string        `json:"video,omitempty"`
+				Modifier    bool          `json:"modifier,omitempty"`
+				Actions     []string      `json:"actions,omitempty"`
+				Group       TemplateGroup `json:"group,omitempty"`
 			}{s.Kind, s.Instruction, s.Video, s.Modifier, s.Actions, s.Group})
 			return Entry{Kind: "styles", ID: s.ID, Name: s.Name, Description: s.Description, Data: data}, true
 		}
@@ -53,12 +53,12 @@ func withWording(record, original Entry) Entry {
 	return original
 }
 
-// seedStyles keeps a Library record of each built-in template: it adds one the first time Studio
+// seedTemplates keeps a Library record of each built-in template: it adds one the first time Studio
 // knows it, and moves one still worded as it was seeded to the current wording. A record someone
 // edited or deleted stays as it is.
-func seedStyles(ctx context.Context, db *store.Store) error {
+func seedTemplates(ctx context.Context, db *store.Store) error {
 	return db.Write(ctx, func(tx *sql.Tx) error {
-		for _, style := range systemStyles {
+		for _, style := range systemTemplates {
 			current, _ := builtIn(style.ID)
 			wording, _ := json.Marshal(current)
 			var raw []byte
@@ -105,9 +105,9 @@ func markCustomised(items []Entry) {
 	}
 }
 
-// restoreStyle saves a built-in template's wording as its record's next version, or recreates a
+// restoreTemplate saves a built-in template's wording as its record's next version, or recreates a
 // deleted one at version 0; whether it is enabled stays.
-func (l library) restoreStyle(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (l library) restoreTemplate(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if a.Role != store.Administrator {
 		plugin.Respond(w, store.ErrForbidden, notFound)
 		return

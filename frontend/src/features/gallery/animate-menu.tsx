@@ -2,7 +2,7 @@ import { Clapperboard, FileCog, PenLine, ScanText, SlidersHorizontal, Timer } fr
 
 import type { ChatAnimateInputInput, StoreMedia } from "../../api/types.gen";
 import { ready } from "../../queries/client";
-import { useStyles } from "../../queries/composer";
+import { useTemplates } from "../../queries/composer";
 import { useMediaModels } from "../../queries/models";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -40,9 +40,9 @@ export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
 }
 
 /**
- * An item's Animate menu: Length, Model, Modifiers and Review Prompt; the Library's themes and the
+ * An item's Animate menu: Length, Model, Modifiers and Review Prompt; the Library's templates and the
  * assistant's motion ideas, then Custom…; then Animate in Composer.
- * Without the assistant a theme animates with its own video direction.
+ * Without the assistant a template animates with its own video direction.
  */
 export function useAnimateMenu(
   jobs: ReturnType<typeof useItemJobs>,
@@ -53,7 +53,7 @@ export function useAnimateMenu(
   const { writing } = jobs;
   const choices = useItemChoices(),
     models = useMediaModels(),
-    styles = useStyles("animate");
+    styles = useTemplates("animate");
   // The video models, Radiance's and the cloud's, that animate the kind: an image as a start frame
   // or reference, a video on any.
   const videoModels = (m: StoreMedia) =>
@@ -84,7 +84,7 @@ export function useAnimateMenu(
         ]
       : [];
   };
-  // Without the assistant only themes with a video direction can run.
+  // Without the assistant only templates with a video direction can run.
   const themes = () => all().filter((t) => !t.modifier && (writing() || t.video));
   return (m: StoreMedia, suggest = true): MenuItem[] => {
     const video = videoModels(m);

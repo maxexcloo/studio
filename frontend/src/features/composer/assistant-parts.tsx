@@ -1,8 +1,8 @@
 import { Lightbulb, RefreshCw } from "lucide";
 import { createSignal, For, Loading, Show } from "solid-js";
 
-import type { JSONValue, LibraryStyle } from "../../api/types.gen";
-import { askAssistant, askIdeas, useChoices, useStyles } from "../../queries/composer";
+import type { JSONValue, LibraryTemplate } from "../../api/types.gen";
+import { askAssistant, askIdeas, useChoices, useTemplates } from "../../queries/composer";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -52,15 +52,15 @@ const Section = (props: { label: string }) => (
 
 /** The Library's change templates that apply to the draft: ungrouped ones, then each group, A–Z. */
 export function Templates(props: { mode?: "edit" | "recreate"; pick: (id: string) => void }) {
-  const styles = useStyles("change");
+  const styles = useTemplates("change");
   const fit = () =>
     props.mode ? byLabel((styles.data ?? []).filter((s) => allows(s, props.mode!))) : [];
   const groups = () => {
-    const out = new Map<string, LibraryStyle[]>();
+    const out = new Map<string, LibraryTemplate[]>();
     for (const s of fit()) if (s.group) out.set(s.group, [...(out.get(s.group) ?? []), s]);
     return [...out].sort(([a], [b]) => a.localeCompare(b));
   };
-  const row = (s: LibraryStyle) => <Choice onClick={() => props.pick(s.id)}>{s.name}</Choice>;
+  const row = (s: LibraryTemplate) => <Choice onClick={() => props.pick(s.id)}>{s.name}</Choice>;
   return (
     <Show when={fit().length}>
       <Section label="Templates" />

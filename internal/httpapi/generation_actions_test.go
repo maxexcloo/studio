@@ -148,7 +148,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 		t.Fatalf("Animate queued the wrong video: %+v %s", queued, params)
 	}
 
-	themes := readJSON[struct{ Items []library.Style }](t, request(t, f, "GET", "/api/plugins/library/styles/change", "", nil, 200))
+	themes := readJSON[struct{ Items []library.Template }](t, request(t, f, "GET", "/api/plugins/library/templates/change", "", nil, 200))
 	if len(themes.Items) < 10 {
 		t.Fatalf("change templates were not seeded: %d", len(themes.Items))
 	}
@@ -381,8 +381,8 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 		return readJSON[draft](t, request(t, f, "POST", assistant, body, nil, status))
 	}
 
-	improve := readJSON[struct{ Items []library.Style }](t, request(t, f, "GET", "/api/plugins/library/styles/improve", "", nil, 200))
-	if len(improve.Items) != 13 || !slices.ContainsFunc(improve.Items, func(s library.Style) bool { return s.ID == "improve:tidy" }) {
+	improve := readJSON[struct{ Items []library.Template }](t, request(t, f, "GET", "/api/plugins/library/templates/improve", "", nil, 200))
+	if len(improve.Items) != 13 || !slices.ContainsFunc(improve.Items, func(s library.Template) bool { return s.ID == "improve:tidy" }) {
 		t.Fatalf("Improve Prompt styles: %+v", improve.Items)
 	}
 	rewrite := func(extra string, status int) draft {
@@ -396,8 +396,8 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 
 	request(t, f, "PUT", "/api/plugins/library/items/styles/odd", `{"name":"Odd","data":{"kind":"change","instruction":"Tilt it.","group":"Odd"}}`, nil, 400).Body.Close()
 	request(t, f, "PUT", "/api/plugins/library/items/styles/tilt", `{"name":"Tilt","data":{"kind":"change","instruction":"Tilt it.","group":"Reframe"}}`, nil, 201).Body.Close()
-	changes := readJSON[struct{ Items []library.Style }](t, request(t, f, "GET", "/api/plugins/library/styles/change", "", nil, 200))
-	groups := map[string]library.StyleGroup{}
+	changes := readJSON[struct{ Items []library.Template }](t, request(t, f, "GET", "/api/plugins/library/templates/change", "", nil, 200))
+	groups := map[string]library.TemplateGroup{}
 	for _, style := range changes.Items {
 		groups[style.ID] = style.Group
 	}

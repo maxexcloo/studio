@@ -1,12 +1,15 @@
 import type { JSX } from "@solidjs/web";
 
-import type { LibraryStyle } from "../../api/types.gen";
+import type { LibraryTemplate } from "../../api/types.gen";
 import type { MenuItem } from "../../ui/menu";
 
-/** Library styles A–Z: ungrouped ones as rows, the rest in a submenu per group. */
-export function templateGroups(styles: LibraryStyle[], run: (s: LibraryStyle) => void): MenuItem[] {
-  const row = (s: LibraryStyle): MenuItem => ({ label: s.name, onSelect: () => run(s) });
-  const groups = new Map<string, LibraryStyle[]>();
+/** Library templates A–Z: ungrouped ones as rows, the rest in a submenu per group. */
+export function templateGroups(
+  styles: LibraryTemplate[],
+  run: (s: LibraryTemplate) => void,
+): MenuItem[] {
+  const row = (s: LibraryTemplate): MenuItem => ({ label: s.name, onSelect: () => run(s) });
+  const groups = new Map<string, LibraryTemplate[]>();
   for (const s of styles) if (s.group) groups.set(s.group, [...(groups.get(s.group) ?? []), s]);
   return byLabel([
     ...styles.filter((s) => !s.group).map(row),
@@ -74,5 +77,5 @@ export const byLabel = <
 };
 
 /** Whether a change template may run for an action; one naming no actions allows both. */
-export const allows = (s: LibraryStyle, action: "edit" | "recreate") =>
+export const allows = (s: LibraryTemplate, action: "edit" | "recreate") =>
   !s.actions?.length || s.actions.includes(action);

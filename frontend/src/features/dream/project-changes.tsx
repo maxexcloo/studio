@@ -10,7 +10,7 @@ import { wordDiff } from "./diff";
 
 const BY: Record<string, string> = { chat: "Chat", dream: "Dream", you: "You" };
 const FIELDS: Record<string, string> = {
-  animationTheme: "Animation Theme",
+  animationTheme: "Animate Template",
   archived: "Deleted",
   brief: "Creative Brief",
   constraints: "Generation Limits",

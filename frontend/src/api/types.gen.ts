@@ -924,12 +924,12 @@ export interface StudioRoutes {
     response: { "data": Array<{ "model": JSONValue; "preset"?: LibraryEntry; "presets"?: Array<LibraryEntry>; }> | null; };
     transport: "json";
   };
-  "GET /api/plugins/library/styles/{kind}": {
+  "GET /api/plugins/library/templates/{kind}": {
     params: { "kind": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "items": Array<LibraryStyle> | null; };
+    response: { "items": Array<LibraryTemplate> | null; };
     transport: "json";
   };
   "GET /api/plugins/library/versions/{kind}/{id...}": {
@@ -1820,7 +1820,7 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
-  "POST /api/plugins/library/styles/restore/{id}": {
+  "POST /api/plugins/library/templates/restore/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
@@ -2694,9 +2694,9 @@ export type LibrarySource = { "baseModel"?: string; "checkedAt": number; "creato
 
 export type LibrarySourceInput = { "baseModel"?: string; "checkedAt": number; "creator"?: string; "description"?: string; "licence"?: string; "name"?: string; "previews"?: Array<string> | null; "triggerWords"?: Array<string> | null; "url": string; "version"?: string; };
 
-export type LibraryStyle = { "actions"?: Array<string>; "description": string; "group"?: LibraryStyleGroup; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "video"?: string; };
+export type LibraryTemplate = { "actions"?: Array<string>; "description": string; "group"?: LibraryTemplateGroup; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "video"?: string; };
 
-export type LibraryStyleGroup = "Clean Up" | "Lighting & Weather" | "Outfit & Setting" | "Pose & Action" | "Reframe" | "Style";
+export type LibraryTemplateGroup = "Clean Up" | "Lighting & Weather" | "Outfit & Setting" | "Pose & Action" | "Reframe" | "Style";
 
 export type McpToken = { "createdAt": number; "id": string; "label": string; };
 
