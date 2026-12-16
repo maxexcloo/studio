@@ -18,7 +18,7 @@ import { AddFile, Pending } from "./downloads";
 import { openEditor } from "./editor";
 import { LoraRating } from "./lora-rating";
 import { LoraTest } from "./lora-test";
-import { useRecordMenu } from "./menu";
+import { useImportRecord, useRecordMenu } from "./menu";
 import { dataOf, ImportExport, Toolbar } from "./parts";
 
 const STATUSES = { installed: "Installed", available: "Available", outdated: "Outdated" } as const;
@@ -54,6 +54,7 @@ export function Loras() {
   const me = useMe();
   const check = useCheckUpdates();
   const menu = useRecordMenu();
+  const importRecord = useImportRecord("loras");
   const browse = useBrowseItems();
   const models = useModels();
   const shown = createMemo(() =>
@@ -106,6 +107,7 @@ export function Loras() {
         <ImportExport
           items={[
             ...browse({ civitai: "lora", reddit: false }),
+            ...importRecord(),
             {
               section: "Export",
               label: "Export LoRAs",

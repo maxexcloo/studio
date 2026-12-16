@@ -21,7 +21,7 @@ import { AddFile, Pending } from "./downloads";
 import { blank, openEditor } from "./editor";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { openGuide } from "./guide";
-import { useRecordMenu } from "./menu";
+import { useImportRecord, useRecordMenu } from "./menu";
 import { Duplicates } from "./model-duplicates";
 import {
   FACETS,
@@ -127,6 +127,7 @@ export function Models() {
   const onFilter = (f: Facet, v?: string) => void setFilters((all) => ({ ...all, [f]: v }));
   const savedOf = (id: string) => records.data?.find((r) => r.id === id);
   const recordMenu = useRecordMenu();
+  const importRecord = useImportRecord("models");
   // The model's own items, A–Z, and its Radiance group in lifecycle order.
   const extras = (m: Card): MenuItem[] => [
     {
@@ -201,6 +202,7 @@ export function Models() {
         <ImportExport
           items={[
             ...browse({ civitai: "model", reddit: false }),
+            ...importRecord(),
             {
               section: "Export",
               label: "Export Models",

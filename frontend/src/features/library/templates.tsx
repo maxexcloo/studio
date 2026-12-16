@@ -12,8 +12,8 @@ import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Switch } from "../../ui/switch";
 import { blank, openEditor } from "./editor";
-import { useRecordMenu } from "./menu";
-import { dataOf, Toolbar, useCanEdit } from "./parts";
+import { useImportRecord, useRecordMenu } from "./menu";
+import { dataOf, Toolbar, useCanEdit, ImportExport } from "./parts";
 
 const KINDS = [
   { value: "animate", label: "Animate" },
@@ -89,6 +89,7 @@ export function Templates() {
       ...e,
       data: { ...(e.data as object), enabled: on ? undefined : false } as JSONValue,
     }).catch(() => {});
+  const importRecord = useImportRecord("styles");
   return (
     <>
       <Toolbar
@@ -120,6 +121,7 @@ export function Templates() {
             ]}
           />
         </FilterPopup>
+        <ImportExport items={importRecord()} />
       </Toolbar>
       <ActiveFilters
         active={menuOf() || status()}
