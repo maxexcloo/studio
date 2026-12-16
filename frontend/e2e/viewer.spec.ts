@@ -23,16 +23,7 @@ async function view(page: Page, request: APIRequestContext) {
   return { media: media!, prompt };
 }
 
-/** The prompts of every item whose prompt contains `text`. */
-const prompts = async (request: APIRequestContext, text: string) =>
-  (
-    (await (await request.get(`/api/media?${new URLSearchParams({ q: text })}`)).json()) as {
-      items: { prompt: string }[];
-    }
-  ).items.map((each) => each.prompt);
-
-// Parity gap: Unverified: Fix and Run Again adds no searchable version in CI.
-test.fixme("Report's reason fixes the image as a new version and hides the original", async ({
+test("Report's reason fixes the image as a new version and hides the original", async ({
   page,
   request,
 }) => {
@@ -44,9 +35,11 @@ test.fixme("Report's reason fixes the image as a new version and hides the origi
   await expect(dialog).toBeHidden();
   const read = async () => (await (await request.get(`/api/media/${media}`)).json()).verdict;
   await expect.poll(read).toBe("hide");
-  await expect
-    .poll(async () => prompts(request, "natural hands with five fingers"))
-    .toContain(`${prompt}, natural hands with five fingers`);
+  const versions = async () =>
+    (
+      (await (await request.get(`/api/media/${media}/versions`)).json()) as { prompt: string }[]
+    ).map((each) => each.prompt);
+  await expect.poll(versions).toContain(`${prompt}, natural hands with five fingers`);
 });
 
 test("R runs the shown image again and P recreates it in the composer @shared", async ({
@@ -100,7 +93,7 @@ test("Chat About This starts a chat draft that names the image", async ({ page, 
   );
 });
 
-test.fixme("Edit's Model is remembered across items", async ({ page, request, browserName }) => {
+test("Edit's Model is remembered across items", async ({ page, request, browserName }) => {
   // The composer behind the viewer has an Edit of its own, so the bar's is found by its menu.
   const edit = page.locator('[data-menu="edit"]');
   const model = page.getByRole("menuitemradio", { name: "Fixture Inpaint", exact: true });

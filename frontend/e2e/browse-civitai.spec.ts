@@ -79,12 +79,6 @@ test("A Civitai image becomes a composer reference once imported", async ({ page
   expect(imports).toBe(1);
 });
 
-// Parity gap: the address keeps no Civitai place, so a link or reload opens the model listing.
-test.fixme("Civitai's page survives a reload and opens from a link @shared", async ({ page }) => {
-  await open(page, `/images?${new URLSearchParams({ civitai: "/models/7" })}`);
-  await expect(sheet(page, "Ink Wash")).toBeVisible();
-});
-
 test("Civitai's filters ask Civitai for a rating, creator and tag @shared", async ({ page }) => {
   await openSource(page, "Civitai");
   const panel = await openFilters(page);

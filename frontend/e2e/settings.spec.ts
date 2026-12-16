@@ -118,9 +118,13 @@ test("Groups creates, edits and deletes an access group @shared", async ({ page 
   await expect(more).toHaveCount(0);
 });
 
-// Users is hidden while Studio has one account, as the single-user e2e Studio does.
-test.fixme("Users creates an account and deletes it @shared", async ({ page }) => {
+test("Users creates an account and deletes it @shared", async ({ page }) => {
   const name = unique("Robin");
+  // Users is for several accounts, which single-user mode hides; the account routes still answer.
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), singleUser: false } });
+  });
   await open(page, "/settings/users");
   await page.getByRole("button", { name: "New User", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New User", exact: true });

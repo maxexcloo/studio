@@ -22,9 +22,11 @@ export function createQueryClient(onMutationError: (error: Error) => void) {
       },
     }),
     defaultOptions: {
-      // Offline changes fail at once ("You're offline.") and roll back rather than waiting to fire later.
+      // Offline, reads and changes fail at once ("You're offline."), changes rolling back, rather
+      // than pausing until the browser reports a connection.
       mutations: { networkMode: "always" },
       queries: {
+        networkMode: "always",
         refetchOnReconnect: false,
         refetchOnWindowFocus: false,
         // The client already rides out a restart and network failures; other server errors
