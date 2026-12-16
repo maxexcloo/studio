@@ -18,6 +18,7 @@ import (
 )
 
 func TestEnhancersAreComparedOnlyOnOrOff(t *testing.T) {
+	t.Parallel()
 	source := base{model: "a", params: map[string]any{}}
 	catalogue := map[string][]string{"a": {"add_detail", "ink"}}
 	rng := seeded()
@@ -43,6 +44,7 @@ func TestEnhancersAreComparedOnlyOnOrOff(t *testing.T) {
 }
 
 func TestComparisonSidesDifferInOneWay(t *testing.T) {
+	t.Parallel()
 	var logs bytes.Buffer
 	defer slog.SetDefault(slog.Default())
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
@@ -74,6 +76,7 @@ func TestComparisonSidesDifferInOneWay(t *testing.T) {
 }
 
 func TestComparisonsWithoutAPreferenceSettleTheirSubject(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	err := db.Write(ctx, func(tx *sql.Tx) error {
@@ -154,6 +157,7 @@ func mediaRow(t *testing.T, tx *sql.Tx, account int64, vector []float32) int64 {
 
 // Without the list of uncensored LoRAs (here the Library's table is missing), Dream offers none.
 func TestLoRACatalogueFailsClosed(t *testing.T) {
+	t.Parallel()
 	db, a := dreamStore(t)
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
@@ -169,6 +173,7 @@ func TestLoRACatalogueFailsClosed(t *testing.T) {
 }
 
 func TestFixedStepsModelsAreNotComparedOnSteps(t *testing.T) {
+	t.Parallel()
 	source := base{model: "a", params: map[string]any{"num_inference_steps": 8.0}}
 	steps := func(k learnt) bool {
 		for _, x := range comparisonAxes(source, []string{"a"}, nil, nil, k, seeded()) {
@@ -186,6 +191,7 @@ func TestFixedStepsModelsAreNotComparedOnSteps(t *testing.T) {
 // Radiance refuses a LoRA of another family, one whose modules aren't the model's, and every Studio
 // LoRA on a model that takes none; a LoRA with no recorded family stays off.
 func TestRequestsKeepOnlyLoRAsTheirModelTakes(t *testing.T) {
+	t.Parallel()
 	k := library.LoRAs{"ink": {Family: "krea2"}, "moss_skin": {Family: "moss_image"}, "other_base": {Family: "krea2"}}
 	fits := func(name string) bool { return name != "other_base" }
 	for family, want := range map[string]int{"krea2": 1, "flux3": 0, "": 0} {
