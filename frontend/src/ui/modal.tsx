@@ -15,6 +15,7 @@ const widths = {
   sm: "w-[min(26rem,calc(100vw-2rem))]",
   md: "w-[min(28rem,calc(100vw-2rem))]",
   lg: "w-[min(30rem,calc(100vw-2rem))]",
+  xl: "w-[min(40rem,calc(100vw-2rem))]",
 };
 
 /**
@@ -32,6 +33,10 @@ export function Modal(props: {
   /** Without the close button, for a question that must be answered. */
   required?: boolean;
   class?: string;
+  /** Controls beside the close button. */
+  actions?: JSX.Element;
+  /** A row pinned under the scrolling body. */
+  footer?: JSX.Element;
   children: JSX.Element;
 }) {
   let overlay: HTMLElement | undefined, frame: HTMLDivElement | undefined;
@@ -76,6 +81,7 @@ export function Modal(props: {
                 <Dialog.Title class="modal__heading flex-1 text-lg! font-semibold!">
                   {props.title}
                 </Dialog.Title>
+                {props.actions}
                 <Show when={!props.required}>
                   <Button
                     variant="ghost"
@@ -88,6 +94,11 @@ export function Modal(props: {
                 </Show>
               </div>
               <div class="modal__body flex flex-col text-foreground">{props.children}</div>
+              <Show when={props.footer}>
+                <div class="modal__footer border-t border-separator px-6 pt-3 pb-5">
+                  {props.footer}
+                </div>
+              </Show>
             </Dialog.Content>
           </div>
         </div>
