@@ -40,7 +40,6 @@ export function Thread(props: { id: string }) {
   const [away, setAway] = createSignal(false);
   let pane!: HTMLDivElement,
     content!: HTMLDivElement,
-    end!: HTMLDivElement,
     atEnd = true;
   // On a phone the window scrolls the thread (chat.tsx), and only while it shows this chat.
   const scroller = () => (desktop() ? pane : documentScroller());
@@ -58,6 +57,13 @@ export function Thread(props: { id: string }) {
     if (top >= view.top && top < view.bottom) dismiss();
   };
   createEffect(unread, () => void requestAnimationFrame(seenUnread));
+  const scrolled = () => {
+    if (!live()) return;
+    const s = scroller();
+    atEnd = s.scrollHeight - s.scrollTop - s.clientHeight < 80;
+    setAway(!atEnd);
+    seenUnread();
+  };
   createEffect(
     () => props.id,
     () => {
@@ -72,28 +78,18 @@ export function Thread(props: { id: string }) {
   });
   onSettled(() => {
     if (desktop()) scrollers.set("chat", pane);
-    addEventListener("scroll", seenUnread, { passive: true });
-    // Resize observations run before intersection ones in a frame, so a reply growing at the end
-    // is followed before the end marker could read as left.
+    addEventListener("scroll", scrolled, { passive: true });
+    // A scroll settles whether the end is in view before any growth it brings is followed, so a
+    // reader who leaves the end, or jumps to the top as earlier rows mount, stays where they went.
     const follow = new ResizeObserver(() => {
       if (atEnd) toEnd();
       seenUnread();
     });
     follow.observe(content);
     follow.observe(pane);
-    const watch = new IntersectionObserver(
-      ([e]) => {
-        if (!live()) return;
-        atEnd = e.isIntersecting;
-        setAway(!atEnd);
-      },
-      { root: desktop() ? pane : null, rootMargin: "0px 0px 80px 0px" },
-    );
-    watch.observe(end);
     return () => {
-      removeEventListener("scroll", seenUnread);
+      removeEventListener("scroll", scrolled);
       follow.disconnect();
-      watch.disconnect();
     };
   });
   const sent = () => {
@@ -145,7 +141,7 @@ export function Thread(props: { id: string }) {
       <div class="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={pane}
-          onScroll={seenUnread}
+          onScroll={scrolled}
           class="pane flex min-h-0 flex-1 flex-col [overflow-anchor:none]"
         >
           <Page width="reading" class="flex flex-1 flex-col">
@@ -180,7 +176,6 @@ export function Thread(props: { id: string }) {
                 )}
               </Show>
             </div>
-            <div ref={end} aria-hidden="true" class="h-px shrink-0" />
           </Page>
         </div>
         <Show when={unread()}>

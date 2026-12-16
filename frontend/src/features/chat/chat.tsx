@@ -1,5 +1,13 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { createEffect, createSignal, Errored, Loading, onSettled, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  Errored,
+  Loading,
+  onSettled,
+  Show,
+} from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
 import { drag, flung } from "../../lib/drag";
@@ -46,8 +54,10 @@ function Open() {
   createEffect(linked, (chat) => {
     if (chat) setCurrent(chat);
   });
-  const id = () =>
-    handover() ? "new" : (linked() ?? current() ?? chatItems(chats.data)[0]?.id ?? "new");
+  // A memo, so the thread hears only a change of chat, not every route change that leaves it.
+  const id = createMemo(() =>
+    handover() ? "new" : (linked() ?? current() ?? chatItems(chats.data)[0]?.id ?? "new"),
+  );
   createEffect(id, (chat) => void setShown(chat));
   // A bare `/chat` takes the address of the chat it shows; on phones it is the list.
   createEffect(
