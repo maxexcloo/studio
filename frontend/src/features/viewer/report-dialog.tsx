@@ -42,7 +42,7 @@ export default function Report(props: { item: StoreMedia; onClose: () => void })
         kind: m.kind,
         model: m.model,
         parentId: m.id,
-        action: "fix",
+        action: "recreate",
         request: {
           prompt: `${m.prompt}, ${want}`,
           size: m.settings.size,

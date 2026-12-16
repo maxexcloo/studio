@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, open, test, unique, upload } from "./fixtures";
+import { expect, test, unique, upload } from "./fixtures";
 import { openFilters, pickFilter } from "./helpers";
 import { browser, importSelected, openSource, sheet } from "./helpers-browse";
 import { civitaiMedia } from "./upstream";
@@ -77,12 +77,6 @@ test("A Civitai image becomes a composer reference once imported", async ({ page
   await page.getByRole("toolbar").getByRole("button", { name: "Reference", exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
   expect(imports).toBe(1);
-});
-
-// Parity gap: the address keeps no Civitai place, so a link or reload opens the model listing.
-test.fixme("Civitai's page survives a reload and opens from a link @shared", async ({ page }) => {
-  await open(page, `/images?${new URLSearchParams({ civitai: "/models/7" })}`);
-  await expect(sheet(page, "Ink Wash")).toBeVisible();
 });
 
 test("Civitai's filters ask Civitai for a rating, creator and tag @shared", async ({ page }) => {

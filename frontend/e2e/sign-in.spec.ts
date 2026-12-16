@@ -42,8 +42,7 @@ test("A signed-out account is kept behind Sign In @shared", async ({ page }) => 
   await expect(page.getByRole("heading", { name: "Welcome Back", exact: true })).toBeVisible();
 });
 
-// Parity gap: offline shows no "You're offline." message.
-test.fixme("Offline, Studio says so at once rather than loading @shared", async ({ page }) => {
+test("Offline, Studio says so at once rather than loading @shared", async ({ page }) => {
   await page.addInitScript(() =>
     Object.defineProperty(Navigator.prototype, "onLine", { get: () => false }),
   );
