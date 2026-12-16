@@ -137,8 +137,7 @@ test("Select All covers matches not loaded yet @shared", async ({ page, request 
   await expect(page.locator('[role="button"][data-id]')).toHaveCount(2);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   const bar = selectionBar(page);
-  await bar.getByRole("button", { name: "Select", exact: true }).click();
-  await pick(page, "All");
+  await bar.getByRole("button", { name: "All", exact: true }).click();
   await expect(bar).toContainText("3 Selected");
   const starred = page.waitForRequest(
     (sent) => sent.method() === "POST" && new URL(sent.url()).pathname === "/api/media/bulk",
@@ -157,8 +156,7 @@ test("Select All downloads every matching item as one ZIP @shared", async ({ pag
   await expect(page.locator('[role="button"][data-id]')).toHaveCount(2);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   const bar = selectionBar(page);
-  await bar.getByRole("button", { name: "Select", exact: true }).click();
-  await pick(page, "All");
+  await bar.getByRole("button", { name: "All", exact: true }).click();
   await expect(bar).toContainText("2 Selected");
   const download = page.waitForEvent("download");
   await bar.getByRole("button", { name: "Download", exact: true }).click();
