@@ -3,7 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../api/types.gen";
 import { count } from "../../lib/format";
-import { useDeleteItem, useLibraryItems, useProposals } from "../../queries/library";
+import { useDeleteItem, useLibraryItems } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";
@@ -54,7 +54,6 @@ export function Prompts() {
   const [q, setQ] = createSignal("");
   const [type, setType] = createSignal<Type>("presets");
   const items = useLibraryItems(type);
-  const proposals = useProposals();
   const models = useModels();
   const menu = useRecordMenu();
   const canEdit = useCanEdit();
@@ -92,8 +91,6 @@ export function Prompts() {
         : [{ title: count(shown().length, about().one), rows: shown() }]
     ).filter((g) => g.rows.length);
   };
-  const drafts = () =>
-    (proposals.data ?? []).filter((p) => p.status === "pending" && p.entry.kind === type());
   const meta = (e: LibraryEntry) => {
     const d = dataOf(e);
     if (e.kind === "phrases") return d.phrase;
@@ -147,23 +144,6 @@ export function Prompts() {
           </Button>
         </Show>
       </Toolbar>
-      <Show when={drafts().length}>
-        <Group title="Waiting for You">
-          <For each={drafts()}>
-            {(p) => (
-              <RecordRow
-                name={p.entry.name}
-                flags={["AI Draft"]}
-                meta={meta(p.entry)}
-                onOpen={() => openEditor({ entry: p.entry, proposal: p })}
-                menu={[
-                  { label: "Review…", onSelect: () => openEditor({ entry: p.entry, proposal: p }) },
-                ]}
-              />
-            )}
-          </For>
-        </Group>
-      </Show>
       <For
         each={groups()}
         fallback={

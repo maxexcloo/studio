@@ -98,8 +98,6 @@ export const useLoraNames = (model: () => string | undefined) =>
     select: (listing: { data?: unknown[] | null }) =>
       (listing.data ?? []).map((r) => String((r as { id?: unknown } | null)?.id)),
   }));
-export const useProposals = () =>
-  useQuery(() => ({ ...libraryQueries.proposals(), select: (r) => r ?? [] }));
 export const useVersions = (kind: () => string, id: () => string) =>
   useQuery(() => ({
     ...libraryQueries.versions(kind(), id()),
@@ -149,16 +147,6 @@ export const useDeleteItem = () =>
       api.request("DELETE /api/plugins/library/items/{kind}/{id...}", {
         params: { kind: item.kind, id: item.id },
         query: { version: String(item.version) },
-      }),
-    onSuccess: refresh,
-  }));
-/** Accepting saves the draft's record; declining keeps the record as it is. */
-export const useDecideProposal = () =>
-  useMutation(() => ({
-    mutationFn: (p: { id: string; decision: "accept" | "decline"; version: number }) =>
-      api.request("POST /api/plugins/library/proposals/{id}/decision", {
-        params: { id: p.id },
-        body: { decision: p.decision, version: p.version },
       }),
     onSuccess: refresh,
   }));
