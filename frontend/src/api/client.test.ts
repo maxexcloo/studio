@@ -110,6 +110,32 @@ test("a read that gets no answer says Studio can't be reached, not the browser's
   await settled;
 });
 
+test("a read whose body is cut off mid-read tries again, then says Studio can't be reached", async () => {
+  vi.useFakeTimers();
+  const cut = () =>
+    new Response(
+      new ReadableStream({
+        start: (controller) => {
+          controller.enqueue(new TextEncoder().encode('{"id":'));
+          controller.error(new TypeError("Load failed"));
+        },
+      }),
+      { headers: { "Content-Type": "application/json" } },
+    );
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(cut()).mockResolvedValueOnce(ok());
+  const result = createClient(fetcher).request("GET /api/me");
+  await vi.runAllTimersAsync();
+  await expect(result).resolves.toEqual({ id: 1 });
+
+  fetcher.mockImplementation(() => Promise.resolve(cut()));
+  const failed = createClient(fetcher).request("GET /api/me");
+  const settled = expect(failed).rejects.toThrow(
+    new StudioError("GET /api/me", 0, "Can't reach Studio. Try again in a moment."),
+  );
+  await vi.runAllTimersAsync();
+  await settled;
+});
+
 test("offline, a read fails at once without trying", async () => {
   vi.stubGlobal("navigator", { onLine: false });
   try {

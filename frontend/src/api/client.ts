@@ -149,6 +149,8 @@ export function createClient(fetcher: typeof fetch) {
       let response: Response;
       try {
         response = await fetcher(target, init);
+        // A body cut off mid-read fails as one that never arrived.
+        if (response.ok) return await read<R>(response);
       } catch (error) {
         if (signal?.aborted) throw error;
         if (retry) {
@@ -162,8 +164,7 @@ export function createClient(fetcher: typeof fetch) {
         await pause(wait, signal);
         continue;
       }
-      if (!response.ok) throw await failure(route, response);
-      return read<R>(response);
+      throw await failure(route, response);
     }
   }
 
