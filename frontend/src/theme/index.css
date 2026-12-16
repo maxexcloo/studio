@@ -6,6 +6,7 @@
 @import "@heroui/styles/variants";
 @import "photoswipe/style.css";
 @import "./tokens.css";
+@import "./presets.css";
 @import "./components.css";
 @import "./overrides.css";
 
