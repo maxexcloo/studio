@@ -135,3 +135,33 @@ func screenStore(t *testing.T) (*store.Store, store.Account) {
 	}
 	return db, a
 }
+
+func TestVerdictFollowsDreamTasteArea(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := screenStore(t)
+	s := &service{Store: db}
+	hidden := func(areas string) (n int) {
+		err := db.Write(ctx, func(tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO taste_profiles VALUES (?,?)", a.ID, `{"areas":`+areas+`}`); err != nil {
+				return err
+			}
+			card := comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{angled(0), angled(1)})
+			if _, err := s.decide(ctx, tx, a.ID, card, feedback{Action: "dislike"}); err != nil {
+				return err
+			}
+			return tx.QueryRowContext(ctx, `SELECT count(*) FROM dream_members d JOIN media m ON m.id=d.media_id
+				WHERE d.card_id=? AND m.verdict='hide'`, card).Scan(&n)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if got := hidden(`["dream"]`); got != 2 {
+		t.Errorf("a pass should hide both results while Dream's taste is on: %d", got)
+	}
+	if got := hidden(`["chats"]`); got != 0 {
+		t.Errorf("a pass should leave results unrated while Dream's taste is off: %d", got)
+	}
+}

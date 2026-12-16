@@ -183,7 +183,7 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 		return out, errConflict
 	}
 	// While Dream's taste is off, its verdicts stay out of the account's taste.
-	if c.teaches, err = s.teaching(ctx, account, c.teaches); err != nil {
+	if c.teaches, err = teaching(ctx, tx, account, c.teaches); err != nil {
 		return out, err
 	}
 	// The verdict judges the results the card holds now, which are fewer than its members once
@@ -336,12 +336,11 @@ func (s *service) upscaleNext(ctx context.Context, a store.Account, state accoun
 	return nil
 }
 
-func (s *service) teaching(ctx context.Context, account int64, project bool) (bool, error) {
+func teaching(ctx context.Context, tx *sql.Tx, account int64, project bool) (bool, error) {
 	if !project {
 		return false, nil
 	}
-	steering, err := taste.SteeringFor(ctx, s.Store, account, "dream")
-	return steering.On, err
+	return taste.Applies(ctx, tx, account, "dream")
 }
 
 func resultIDs(ctx context.Context, tx *sql.Tx, cardID, account int64) ([]int64, error) {
@@ -687,7 +686,7 @@ func (s *service) acceptDiscard(w http.ResponseWriter, r *http.Request, a store.
 		if err != nil {
 			return err
 		}
-		if teaches, err = s.teaching(ctx, a.ID, teaches); err != nil {
+		if teaches, err = teaching(ctx, tx, a.ID, teaches); err != nil {
 			return err
 		}
 		if previous != nil {

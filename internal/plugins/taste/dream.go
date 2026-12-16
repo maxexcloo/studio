@@ -41,6 +41,12 @@ func Inspiration(ctx context.Context, db *store.Store, account int64, area strin
 	return prompts[:min(12, len(prompts))], nil
 }
 
+// Applies reports whether an account's taste is on for an area, reading only its preferences.
+func Applies(ctx context.Context, tx *sql.Tx, account int64, area string) (bool, error) {
+	p, err := readPreferences(ctx, tx, account)
+	return slices.Contains(p.Areas, area), err
+}
+
 func RecordDream(ctx context.Context, tx *sql.Tx, account int64, weights map[int64]float64) (int64, error) {
 	var id int64
 	if err := tx.QueryRowContext(ctx, "INSERT INTO taste_ratings(account_id,created_at) VALUES (?,?) RETURNING id",

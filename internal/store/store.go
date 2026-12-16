@@ -71,6 +71,11 @@ func open(ctx context.Context, driver, dsn string) (*Store, error) {
 		s.Close()
 		return nil, err
 	}
+	// Gathers the statistics the planner needs to look media up by ID rather than walk an account.
+	if _, err := s.write.ExecContext(ctx, "PRAGMA optimize=0x10002"); err != nil {
+		s.Close()
+		return nil, err
+	}
 	return s, nil
 }
 
