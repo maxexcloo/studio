@@ -28,7 +28,7 @@ export function TopBar() {
   onSettled(() => scrollsOnStatusTap(() => scrollers.get(page())));
   return (
     <header
-      class="shell-top grid h-15 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 px-3 max-[389px]:px-2 max-[359px]:px-1 md:px-4"
+      class="shell-top grid h-15 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 px-3 max-[389px]:px-2 max-[359px]:gap-0.5 max-[359px]:px-1 md:px-4"
       ref={tapToTop(() => scrollers.get(page()))}
     >
       <NoticeSlot class="col-span-2">
