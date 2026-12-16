@@ -51,8 +51,18 @@ export function Details(props: { item: StoreMedia }) {
     const m = props.item.sourceMetadata as { metadata?: string; model_name?: string } | undefined;
     return m?.metadata ? { tool: m.metadata, model: m.model_name } : undefined;
   };
-  const rows = (list: [string, string | undefined][]) => (
-    <For each={list.filter(([, v]) => v)} keyed={([label, v]) => `${label} ${v}`}>
+  // Rows sort by label, as the owner asked; Timing keeps its order, which is the order things happened.
+  const shown = (list: [string, string | undefined][], keep = false) => {
+    const out = list.filter(([, v]) => v);
+    return keep ? out : out.sort(([a], [b]) => a.localeCompare(b));
+  };
+  // A section's rows as Copy gives them: one "Label: value" line each.
+  const text = (list: [string, string | undefined][], keep = false) =>
+    shown(list, keep)
+      .map(([label, v]) => `${label}: ${v}`)
+      .join("\n");
+  const rows = (list: [string, string | undefined][], keep = false) => (
+    <For each={shown(list, keep)} keyed={([label, v]) => `${label} ${v}`}>
       {(row) => (
         <Row dense label={row()[0]}>
           {row()[1]}
@@ -67,12 +77,6 @@ export function Details(props: { item: StoreMedia }) {
         ? ready(versions)?.find((v) => v.id === props.item.parentId)
         : undefined,
     );
-  // A section's rows as Copy gives them: one "Label: value" line each.
-  const text = (list: [string, string | undefined][]) =>
-    list
-      .filter(([, v]) => v)
-      .map(([label, v]) => `${label}: ${v}`)
-      .join("\n");
   const generation = (): [string, string | undefined][] => [
     [
       "Model",
@@ -83,6 +87,10 @@ export function Details(props: { item: StoreMedia }) {
       p().served && p().served !== props.item.model
         ? modelName(ready(models), p().served!)
         : undefined,
+    ],
+    [
+      "Model ID",
+      isAdmin(me) && props.item.modelName !== props.item.model ? props.item.model : undefined,
     ],
     ["Fallback", props.item.fallback],
     ...(p().loras ?? []).map((l): [string, string] => [
@@ -197,33 +205,7 @@ export function Details(props: { item: StoreMedia }) {
       </Show>
       <Show when={props.item.model}>
         <Section title="Generation" copy={{ text: text(generation()), label: "Copy Generation" }}>
-          <Row dense label="Model">
-            {props.item.modelName}
-            {cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : ""}
-          </Row>
-          <Show when={isAdmin(me) && props.item.modelName !== props.item.model}>
-            <Row dense label="Model ID">
-              {props.item.model}
-            </Row>
-          </Show>
-          <Show when={p().served && p().served !== props.item.model}>
-            <Row dense label="Ran On">
-              {modelName(ready(models), p().served!)}
-            </Row>
-          </Show>
-          <Show when={props.item.fallback}>
-            <Row dense label="Fallback">
-              {props.item.fallback}
-            </Row>
-          </Show>
-          <For each={p().loras}>
-            {(l) => (
-              <Row dense label="LoRA">
-                {props.item.loraNames?.[l.name] ?? l.name} · {l.strength}
-              </Row>
-            )}
-          </For>
-          {rows(settingRows(props.item))}
+          {rows(generation())}
         </Section>
       </Show>
       <Show when={embedded()}>
@@ -249,8 +231,11 @@ export function Details(props: { item: StoreMedia }) {
         {rows(output())}
       </Section>
       <Show when={props.item.timing}>
-        <Section title="Timing" copy={{ text: text(timingRows(props.item)), label: "Copy Timing" }}>
-          {rows(timingRows(props.item))}
+        <Section
+          title="Timing"
+          copy={{ text: text(timingRows(props.item), true), label: "Copy Timing" }}
+        >
+          {rows(timingRows(props.item), true)}
         </Section>
       </Show>
     </div>
