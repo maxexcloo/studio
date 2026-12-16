@@ -1,4 +1,5 @@
 import { useNavigate } from "@solidjs/router";
+import { useMutation } from "@tanstack/solid-query";
 import { createSignal } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
@@ -23,6 +24,42 @@ function exportEntry(e: LibraryEntry) {
   });
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/** Reads a record Download saved, of one kind. */
+async function readEntry(file: File, kind: string) {
+  let e: Partial<LibraryEntry>;
+  try {
+    e = JSON.parse(await file.text());
+  } catch {
+    throw new Error(`${file.name} isn't a record Studio downloaded.`);
+  }
+  if (e.kind !== kind || typeof e.id !== "string" || typeof e.name !== "string")
+    throw new Error(`${file.name} isn't one of these records.`);
+  return e as LibraryEntry;
+}
+
+/** Import Record…, for those who may change the kind: a file Download saved, opened as a new record to check before Create. */
+export function useImportRecord(kind: string): () => MenuItem[] {
+  const canEdit = useCanEdit();
+  const read = useMutation(() => ({
+    mutationFn: (file: File) => readEntry(file, kind),
+    onSuccess: (e: LibraryEntry) =>
+      openEditor({ entry: { ...blank(kind, e), id: e.id, name: e.name }, isNew: true }),
+  }));
+  const item: MenuItem = {
+    section: "Import",
+    label: "Import Record…",
+    onSelect: () => {
+      const input = Object.assign(document.createElement("input"), {
+        type: "file",
+        accept: ".json,application/json",
+      });
+      input.onchange = () => input.files?.[0] && read.mutate(input.files[0]);
+      input.click();
+    },
+  };
+  return () => (canEdit(kind) ? [item] : []);
 }
 
 const [loading, setLoading] = createSignal<LibraryEntry | null>(null);
