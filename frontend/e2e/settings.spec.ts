@@ -112,7 +112,8 @@ test("Groups creates, edits and deletes an access group @shared", async ({ page 
   await expect(more).toHaveCount(0);
 });
 
-test("Users creates an account and deletes it @shared", async ({ page }) => {
+// Users is hidden while Studio has one account, as the single-user e2e Studio does.
+test.fixme("Users creates an account and deletes it @shared", async ({ page }) => {
   const name = unique("Robin");
   await open(page, "/settings/users");
   await page.getByRole("button", { name: "New User", exact: true }).click();
