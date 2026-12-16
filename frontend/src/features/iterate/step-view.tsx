@@ -25,14 +25,14 @@ export function StepView(props: { step: Step }) {
       style={{ "content-visibility": "auto", "contain-intrinsic-size": "auto 32rem" }}
     >
       <Page class="flex min-h-10 items-center gap-2 pb-2">
-        <h2 class="flex min-w-0 items-center gap-2 rounded-md bg-surface px-3 py-1.5 text-sm font-medium">
+        <h2 class="flex max-w-4/5 min-w-0 shrink-0 items-center gap-2 rounded-md bg-surface px-3 py-1.5 text-sm font-medium">
           <Show when={making()}>
             <Spinner />
           </Show>
           <span class="truncate">{props.step.prompt}</span>
         </h2>
         <Show when={props.step.change}>
-          <span class="truncate text-xs text-muted">{props.step.change}</span>
+          <span class="min-w-0 flex-1 truncate text-xs text-muted">{props.step.change}</span>
         </Show>
         <span
           class={[

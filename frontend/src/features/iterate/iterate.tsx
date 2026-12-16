@@ -1,10 +1,13 @@
-import { Plus } from "lucide";
+import { CircleAlert, Plus, X } from "lucide";
 import { createEffect, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
 import { desktop } from "../../lib/viewport";
+import { useAssistantModel } from "../../queries/composer";
 import { cachedMedia } from "../../queries/media";
+import { useRenameRun } from "../../queries/runs";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -15,7 +18,7 @@ import { page, scrollers } from "../shell/pages";
 import { useOpenViewer } from "../viewer/link";
 import { StepView } from "./step-view";
 import { useSteps } from "./steps";
-import { newTrail } from "./trail";
+import { newTrail, setLatest, setWriter } from "./trail";
 
 /** The composer's height over the page, so the last step scrolls clear of it. */
 function useDockRoom() {
@@ -30,6 +33,14 @@ function useDockRoom() {
   return room;
 }
 
+/** Hands the trail the chat model that rewrites a change; mounted only while Chat runs. */
+function Writer() {
+  const model = useAssistantModel();
+  createEffect(model, setWriter);
+  onCleanup(() => setWriter(""));
+  return null;
+}
+
 /** Iterate: the trail's steps, newest at the top, over the composer held open beneath them. */
 export default function Iterate() {
   let scroller!: HTMLDivElement, end!: HTMLDivElement;
@@ -38,6 +49,31 @@ export default function Iterate() {
   const actions = useItemActions();
   const room = useDockRoom();
   const [menuFor, setMenuFor] = createSignal<StoreMedia>();
+  const me = useMe();
+  const rename = useRenameRun();
+  // A change rewrites the newest step's prompt.
+  createEffect(() => steps()[0]?.prompt ?? "", setLatest);
+  // The change that wrote a step is its set's title, so the trail keeps it once the set exists.
+  const titled = new Set<number>();
+  createEffect(
+    () =>
+      steps().flatMap((s) =>
+        s.change && s.job?.setId && !s.items[0]?.setTitle ? [[s.job.setId, s.change] as const] : [],
+      ),
+    (named) => {
+      for (const [id, title] of named)
+        if (!titled.has(id)) {
+          titled.add(id);
+          rename.mutate({ id, title });
+        }
+    },
+  );
+  // A failed newest step says why above the composer, until dismissed or the next step.
+  const [dismissed, setDismissed] = createSignal(0);
+  const failed = () => {
+    const job = steps()[0]?.job;
+    return job?.status === "failed" && job.id !== dismissed() ? job : undefined;
+  };
   // On a phone the page scrolls with the window while it shows, as lib/document-scroll.ts sets out.
   createEffect(
     () => !desktop() && page() === "iterate",
@@ -82,7 +118,7 @@ export default function Iterate() {
             <LoadingState label="Loading Trail" />
           ) : (
             <Empty title="Start a Trail">
-              Describe a picture to make the first step. Each Generate adds a step above the last.
+              Describe a picture, then type a change such as "Add wings" to make the next step.
             </Empty>
           )
         }
@@ -114,6 +150,34 @@ export default function Iterate() {
         </ContextMenu>
       </Show>
       <div ref={end} />
+      <Show when={hasPlugin(me, "chat")}>
+        <Writer />
+      </Show>
+      <Show when={failed()}>
+        {(job) => (
+          <div
+            role="alert"
+            class="fixed inset-x-0 z-(--layer-dock) px-(--dock-inset)"
+            style={{ bottom: `${room() + 8}px` }}
+          >
+            <div class="mx-auto flex max-w-205 items-start gap-2 rounded-lg bg-surface p-3 shadow-(--overlay-shadow)">
+              <Icon of={CircleAlert} class="mt-0.5 shrink-0 text-danger" />
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-semibold">Couldn't Generate</p>
+                <p class="line-clamp-2 text-xs text-muted">{job().error ?? "The run failed."}</p>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                label="Dismiss"
+                onClick={() => setDismissed(job().id)}
+              >
+                <Icon of={X} />
+              </Button>
+            </div>
+          </div>
+        )}
+      </Show>
     </div>
   );
 }
