@@ -446,118 +446,12 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		return state.provider(kind)
 	}
-	// A kind takes its configured models that Radiance offers now, or with none configured every
-	// model of the kind Radiance offers that a Library model record names, each pool once rather
-	// than its members; Studio asks Radiance once. While anyone's own work on Radiance waits or runs,
-	// only resident models, so Dream loads nothing then.
-	var cards map[string]queue.Capabilities
-	var listed []radiance.Model
-	var named map[string]string
-	selectable := func(kind string) ([]string, error) {
-		selected := slices.Clone(s.models(kind, where(kind)))
-		if where(kind) != store.ProviderRadiance {
-			return selected, nil
-		}
-		if listed == nil {
-			var err error
-			if listed, err = s.Radiance.Catalogue(ctx, s.Store, a); err != nil {
-				return nil, err
-			}
-			if cards, err = library.Capabilities(ctx, s.Store, listed); err != nil {
-				return nil, err
-			}
-			if named, err = library.ModelNames(ctx, s.Store); err != nil {
-				return nil, err
-			}
-		}
-		offered := map[string]bool{}
-		for _, model := range listed {
-			if v.othersBusy && model.State != "resident" || slices.Contains(unconfirmed, model.Metadata.FamilyName) {
-				continue
-			}
-			if kind == "video" && model.Capabilities.Video || kind == "image" && model.Capabilities.Image {
-				offered[model.ID] = true
-				if len(s.models(kind, store.ProviderRadiance)) == 0 && !model.Member && named[model.ID] != "" {
-					selected = append(selected, model.ID)
-				}
-			}
-		}
-		return slices.DeleteFunc(selected, func(name string) bool { return !offered[name] }), nil
+	r := &radianceModels{account: a, othersBusy: v.othersBusy}
+	kind, selected, lean, err := s.chooseKind(ctx, v, kinds, where, cloudLeft, ahead, r, now)
+	if err != nil || kind == "" || ahead && has(kind) {
+		return err
 	}
-	var kind string
-	var selected []string
-	// lean is read once a kind has models; a model the person never wants is left out.
-	var lean *leaning
-	var until, rested time.Time
-	var capped, unavailable, yielding bool
-	for _, candidate := range kinds {
-		if due := time.UnixMilli(v.ownJob).Add(s.settings.idle(candidate)); s.settings.idle(candidate) > 0 && now.Before(due) {
-			if until.IsZero() || due.Before(until) {
-				until = due
-			}
-			continue
-		}
-		if v.allowance[candidate].available() == 0 || where(candidate) == store.ProviderCloud && cloudLeft <= 0 {
-			capped = true
-			continue
-		}
-		// A kind none of whose models Radiance offers now leaves the other kind to go ahead.
-		var err error
-		if selected, err = selectable(candidate); err != nil {
-			return errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "Radiance’s model catalogue is unavailable"))
-		}
-		if len(selected) == 0 {
-			yielding = yielding || v.othersBusy && where(candidate) == store.ProviderRadiance
-			unavailable = true
-			continue
-		}
-		if lean == nil {
-			read, err := s.readLeaning(ctx, id)
-			if err != nil {
-				return err
-			}
-			lean = &read
-		}
-		if selected = slices.DeleteFunc(selected, func(m string) bool { return !lean.allows("model:" + m) }); len(selected) == 0 {
-			unavailable = true
-			continue
-		}
-		resting, err := s.resting(ctx, id, candidate, now)
-		if err != nil {
-			return err
-		}
-		if selected = slices.DeleteFunc(selected, func(m string) bool { return !resting[m].IsZero() }); len(selected) == 0 {
-			for _, due := range resting {
-				if rested.IsZero() || due.Before(rested) {
-					rested = due
-				}
-			}
-			continue
-		}
-		kind = candidate
-		break
-	}
-	if kind == "" && ahead || ahead && has(kind) {
-		return nil
-	}
-	if kind == "" {
-		if !until.IsZero() {
-			return s.wait(ctx, id, state.Version, until, "Dream waits after your most recent generation request")
-		}
-		if !rested.IsZero() {
-			return s.wait(ctx, id, state.Version, rested, "Dream rests models whose last three generations failed")
-		}
-		if capped {
-			return s.limited(ctx, id, state.Version, "Dream has made today’s share")
-		}
-		if yielding {
-			return s.wait(ctx, id, state.Version, now.Add(yieldPoll), "Dream waits while people’s work runs on Radiance")
-		}
-		if unavailable {
-			return errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "No configured Dream model is available to this account"))
-		}
-		return nil
-	}
+	listed, cards := r.listed, r.cards
 	provider := where(kind)
 	// cloudModels are the kind's cloud models the person may use, which a Radiance kind adds to its
 	// new ideas while the Cloud limit has room to spare.
@@ -656,20 +550,28 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return s.wait(ctx, id, state.Version, due, "Dream waits for Studio to be idle before changing the model")
 		}
 	}
-	comparison, lane := pending.Source == "comparison", limitOf(kind)
-	if comparison {
-		lane = comparisonUnseen
-	}
 	resident := map[string]bool{}
 	for _, model := range listed {
 		resident[model.ID] = model.State == "resident"
 	}
-	err = s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+	return s.admit(ctx, a, state.Version, pending, jobs, limitOf(kind), resident)
+}
+
+// admit queues a card's jobs and marks it generating, unless Dream's state changed, people asked
+// for work on a model Dream would load, today's allowance or the card's lane is full meanwhile.
+// Lane is the unseen limit of the card's kind, which a comparison replaces with its own.
+func (s *service) admit(ctx context.Context, a store.Account, version int64, pending card, jobs []store.Job, lane int, resident map[string]bool) error {
+	id := a.ID
+	comparison := pending.Source == "comparison"
+	if comparison {
+		lane = comparisonUnseen
+	}
+	err := s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		stateNow, err := s.readState(ctx, tx, a)
 		if err != nil {
 			return err
 		}
-		if stateNow.Paused || stateNow.Version != state.Version {
+		if stateNow.Paused || stateNow.Version != version {
 			return errConflict
 		}
 		// People may have asked for work since the snapshot, while ideas were written.
@@ -706,7 +608,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return nil
 	}
 	if errors.Is(err, errQuota) {
-		return s.limited(ctx, id, state.Version, err.Error())
+		return s.limited(ctx, id, version, err.Error())
 	}
 	// The next step reads people's work and waits for it.
 	if errors.Is(err, errPeopleBusy) {
@@ -729,7 +631,128 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if pending.Source == "explore" {
 		status = exploring
 	}
-	return s.transition(ctx, id, state.Version, status, "")
+	return s.transition(ctx, id, version, status, "")
+}
+
+// radianceModels is Radiance's catalogue as one step reads it, once, with the models' cards and
+// Library names.
+type radianceModels struct {
+	account    store.Account
+	othersBusy bool
+	listed     []radiance.Model
+	cards      map[string]queue.Capabilities
+	named      map[string]string
+}
+
+// selectable is a kind's configured models that Radiance offers now, or with none configured every
+// model of the kind Radiance offers that a Library model record names, each pool once rather than
+// its members. While anyone's own work on Radiance waits or runs, only resident models, so Dream
+// loads nothing then.
+func (r *radianceModels) selectable(ctx context.Context, s *service, kind string, provider store.Provider) ([]string, error) {
+	selected := slices.Clone(s.models(kind, provider))
+	if provider != store.ProviderRadiance {
+		return selected, nil
+	}
+	if r.listed == nil {
+		var err error
+		if r.listed, err = s.Radiance.Catalogue(ctx, s.Store, r.account); err != nil {
+			return nil, err
+		}
+		if r.cards, err = library.Capabilities(ctx, s.Store, r.listed); err != nil {
+			return nil, err
+		}
+		if r.named, err = library.ModelNames(ctx, s.Store); err != nil {
+			return nil, err
+		}
+	}
+	offered := map[string]bool{}
+	for _, model := range r.listed {
+		if r.othersBusy && model.State != "resident" || slices.Contains(unconfirmed, model.Metadata.FamilyName) {
+			continue
+		}
+		if kind == "video" && model.Capabilities.Video || kind == "image" && model.Capabilities.Image {
+			offered[model.ID] = true
+			if len(s.models(kind, store.ProviderRadiance)) == 0 && !model.Member && r.named[model.ID] != "" {
+				selected = append(selected, model.ID)
+			}
+		}
+	}
+	return slices.DeleteFunc(selected, func(name string) bool { return !offered[name] }), nil
+}
+
+// chooseKind picks the first kind, in order, that may make a card now, with its models: past the
+// idle delay, within today's allowance, with models Radiance offers that the person allows and
+// that aren't resting. With none, it records why Dream waits, unless Dream is writing ahead.
+func (s *service) chooseKind(ctx context.Context, v snapshot, kinds []string, where func(string) store.Provider, cloudLeft int, ahead bool,
+	r *radianceModels, now time.Time) (kind string, selected []string, lean *leaning, err error) {
+	id, state := r.account.ID, v.state
+	var until, rested time.Time
+	var capped, unavailable, yielding bool
+	for _, candidate := range kinds {
+		if due := time.UnixMilli(v.ownJob).Add(s.settings.idle(candidate)); s.settings.idle(candidate) > 0 && now.Before(due) {
+			if until.IsZero() || due.Before(until) {
+				until = due
+			}
+			continue
+		}
+		if v.allowance[candidate].available() == 0 || where(candidate) == store.ProviderCloud && cloudLeft <= 0 {
+			capped = true
+			continue
+		}
+		// A kind none of whose models Radiance offers now leaves the other kind to go ahead.
+		if selected, err = r.selectable(ctx, s, candidate, where(candidate)); err != nil {
+			return "", nil, nil, errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "Radiance’s model catalogue is unavailable"))
+		}
+		if len(selected) == 0 {
+			yielding = yielding || v.othersBusy && where(candidate) == store.ProviderRadiance
+			unavailable = true
+			continue
+		}
+		if lean == nil {
+			read, err := s.readLeaning(ctx, id)
+			if err != nil {
+				return "", nil, nil, err
+			}
+			lean = &read
+		}
+		if selected = slices.DeleteFunc(selected, func(m string) bool { return !lean.allows("model:" + m) }); len(selected) == 0 {
+			unavailable = true
+			continue
+		}
+		resting, err := s.resting(ctx, id, candidate, now)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		if selected = slices.DeleteFunc(selected, func(m string) bool { return !resting[m].IsZero() }); len(selected) == 0 {
+			for _, due := range resting {
+				if rested.IsZero() || due.Before(rested) {
+					rested = due
+				}
+			}
+			continue
+		}
+		kind = candidate
+		break
+	}
+	// While Dream writes ahead it waits for nothing.
+	if kind == "" && !ahead {
+		if !until.IsZero() {
+			return "", nil, nil, s.wait(ctx, id, state.Version, until, "Dream waits after your most recent generation request")
+		}
+		if !rested.IsZero() {
+			return "", nil, nil, s.wait(ctx, id, state.Version, rested, "Dream rests models whose last three generations failed")
+		}
+		if capped {
+			return "", nil, nil, s.limited(ctx, id, state.Version, "Dream has made today’s share")
+		}
+		if yielding {
+			return "", nil, nil, s.wait(ctx, id, state.Version, now.Add(yieldPoll), "Dream waits while people’s work runs on Radiance")
+		}
+		if unavailable {
+			return "", nil, nil, errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "No configured Dream model is available to this account"))
+		}
+	}
+	return kind, selected, lean, nil
 }
 
 // writerRetry is how soon Dream asks its idea writer again after it wrote no usable idea.
