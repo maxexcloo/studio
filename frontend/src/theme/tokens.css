@@ -71,7 +71,7 @@
   /* A light dim over media that keeps white marks legible. */
   --color-veil: rgb(0 0 0 / 0.35);
 
-  /* Spring and ease-out for CSS transitions; theme/motion.ts holds the same spring for Motion. */
+  /* Spring and ease-out for CSS transitions and theme/motion.ts. */
   --ease-spring: linear(
     0,
     0.0496,
