@@ -4,7 +4,7 @@ import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js"
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { viewerGestures } from "../../lib/gestures";
-import { RATING_KEYS, useShortcuts } from "../../lib/shortcuts";
+import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { burst } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { ready } from "../../queries/client";
@@ -229,14 +229,14 @@ export default function Viewer() {
     if (f.on === untrack(id)) goTo(m);
   });
 
+  const k = SHORTCUTS.Viewer;
   useShortcuts("Viewer", [
     ...sideShortcuts(together, offered, (by) => (by < 0 ? pswp?.prev() : pswp?.next())),
-    { keys: RATING_KEYS.like, label: "Like", run: () => item() && star(item()!) },
-    { keys: RATING_KEYS.dislike, label: "Dislike", run: () => item() && actions.hide(item()!) },
-    { keys: "e", label: "Edit", run: () => openMenu("edit") },
+    { ...k.like, run: () => item() && star(item()!) },
+    { ...k.dislike, run: () => item() && actions.hide(item()!) },
+    { ...k.edit, run: () => openMenu("edit") },
     {
-      keys: RATING_KEYS.upscale,
-      label: "Upscale, or Show the Upscale or Original",
+      ...k.upscale,
       run: () => {
         const it = item(),
           to = it?.upscaleId ?? (it?.action === "upscale" ? it.parentId : undefined);
@@ -244,17 +244,16 @@ export default function Viewer() {
         else openMenu("upscale");
       },
     },
-    { keys: "r", label: "Run Again", run: () => item()?.prompt && actions.again(item()!) },
-    { keys: "p", label: "Open in Composer", run: () => item() && openInComposer(item()!) },
-    { keys: "k or  ", label: "Play or Pause", run: () => togglePlay(video()) },
-    { keys: "c", label: "Media Alone", run: () => setUi(!ui()) },
-    { keys: "t", label: "Thumbnails", run: toggleStrip },
-    { keys: RATING_KEYS.details, label: "Details", run: showDetails },
-    { keys: "Delete", label: "Delete", run: () => item() && actions.remove(item()!) },
+    { ...k.again, run: () => item()?.prompt && actions.again(item()!) },
+    { ...k.composer, run: () => item() && openInComposer(item()!) },
+    { ...k.play, run: () => togglePlay(video()) },
+    { ...k.alone, run: () => setUi(!ui()) },
+    { ...k.strip, run: toggleStrip },
+    { ...k.details, run: showDetails },
+    { ...k.remove, run: () => item() && actions.remove(item()!) },
     ...zoom,
     {
-      keys: "Escape",
-      label: "Show the Bars, Close Details, Then the Viewer",
+      ...k.close,
       run: () => (!ui() ? setUi(true) : sheet() ? setSheet(false) : pswp?.close()),
     },
   ]);

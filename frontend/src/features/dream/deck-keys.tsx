@@ -1,6 +1,6 @@
 import { untrack } from "solid-js";
 
-import { RATING_KEYS, useShortcuts } from "../../lib/shortcuts";
+import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 
 type Keys = {
   accept: () => void;
@@ -19,21 +19,16 @@ type Keys = {
 /** The deck's keys while its page is showing. */
 export function DeckKeys(props: Keys) {
   const review = untrack(() => props.review);
+  const k = SHORTCUTS.Deck;
   useShortcuts("Deck", [
-    {
-      keys: review ? "s" : "a",
-      label: review ? "Skip" : "Accept",
-      run: () => props.accept(),
-    },
-    { keys: RATING_KEYS.like, label: "Like", run: () => props.like() },
-    { keys: RATING_KEYS.dislike, label: "Pass", run: () => props.dislike() },
-    { keys: RATING_KEYS.undo, label: "Undo", run: () => props.undo() },
-    ...(review
-      ? []
-      : [{ keys: RATING_KEYS.upscale, label: "Upscale", run: () => props.upscale() }]),
-    { keys: "c", label: "Media Alone", run: () => props.chrome() },
-    { keys: RATING_KEYS.details, label: "Details", run: () => props.details() },
-    { keys: "Escape", label: "Show Controls", run: () => props.back() },
+    { ...(review ? k.skip : k.accept), run: () => props.accept() },
+    { ...k.like, run: () => props.like() },
+    { ...k.dislike, run: () => props.dislike() },
+    { ...k.undo, run: () => props.undo() },
+    ...(review ? [] : [{ ...k.upscale, run: () => props.upscale() }]),
+    { ...k.alone, run: () => props.chrome() },
+    { ...k.details, run: () => props.details() },
+    { ...k.back, run: () => props.back() },
   ]);
   return null;
 }

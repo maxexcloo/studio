@@ -4,7 +4,7 @@ import { ArrowLeft, Ellipsis } from "lucide";
 import { createMemo, createSignal, Errored, Loading, Show } from "solid-js";
 
 import { count } from "../../lib/format";
-import { RATING_KEYS, useShortcuts } from "../../lib/shortcuts";
+import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { useComparison, usePickWinner, useRetryVariant } from "../../queries/compare";
 import { modelName, useModels } from "../../queries/models";
@@ -102,21 +102,17 @@ function Workspace(props: { id: number; back: () => void }) {
       .join(" · ");
   const first = () => sides().find((s) => s.media)?.media;
 
+  const k = SHORTCUTS.Compare;
   useShortcuts("Compare", [
-    ...Array.from({ length: 9 }, (_, i) => ({
-      keys: String(i + 1),
-      label: i ? `Pick Side ${i + 1}` : "Pick Side 1 (1–9)",
-      run: () => {
-        const s = sides()[i];
+    {
+      ...k.pick,
+      run: (e) => {
+        const s = sides()[Number(e.key) - 1];
         if (s) pick(s);
       },
-    })),
-    {
-      keys: RATING_KEYS.clear,
-      label: "Clear Winner",
-      run: () => void winner.mutate({ id: props.id, mediaId: undefined }),
     },
-    { keys: "Escape", label: "Back", run: () => props.back() },
+    { ...k.clear, run: () => void winner.mutate({ id: props.id, mediaId: undefined }) },
+    { ...k.back, run: () => props.back() },
   ]);
 
   return (
