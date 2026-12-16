@@ -86,10 +86,11 @@ test("The chat list stays beside the thread on desktop and opens it over the lis
   await openChat(page, title);
   const chats = page.getByRole("navigation", { name: "Chats", exact: true });
   if (page.viewportSize()!.width < 600) {
-    await expect(chats).toBeHidden();
+    // The list waits beside the open chat, off screen.
+    await expect(chats).not.toBeInViewport();
     await page.getByRole("button", { name: "Chats", exact: true }).click();
     await expect(page).toHaveURL(/\/chat$/);
-    await expect(chats).toBeVisible();
+    await expect(chats).toBeInViewport();
   } else {
     await expect(chats.getByRole("button", { name: new RegExp(`^${title} \\d`) })).toHaveAttribute(
       "aria-current",
