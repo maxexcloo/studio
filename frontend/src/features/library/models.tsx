@@ -16,6 +16,7 @@ import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
+import type { MenuItem } from "../../ui/menu";
 import { SortMenu } from "../../ui/sort-menu";
 import { useBrowseItems } from "../browse/entries";
 import { useModelInComposer } from "./compose";
@@ -23,6 +24,7 @@ import { AddFile, Pending } from "./downloads";
 import { blank, openEditor } from "./editor";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { GuideDialog } from "./guide-dialog";
+import { useRecordMenu } from "./menu";
 import { Duplicates } from "./model-duplicates";
 import {
   FACETS,
@@ -32,6 +34,7 @@ import {
   output,
   RadianceCard,
   SORTS,
+  STATE,
   statusOf,
   type Card,
   type Facet,
@@ -40,13 +43,6 @@ import {
   type ModelSort,
 } from "./model-view";
 import { ImportExport, Toolbar } from "./parts";
-
-/** Statuses get colour only when they need attention; loaded ones stay plain. */
-const STATE: Record<string, [string, "default" | "warning" | "danger"]> = {
-  loading: ["Loading", "warning"],
-  failed: ["Failed", "danger"],
-  parked: ["Parked", "default"],
-};
 
 const [sorting, setSorting] = persisted("library-models-sort", {
   by: "Type" as ModelSort,
@@ -127,8 +123,50 @@ export function Models() {
       .sort((a, b) => (sorting.descending ? -1 : 1) * (byField(a, b) || byName(a, b)));
   };
   const onFilter = (f: Facet, v?: string) => void setFilters((all) => ({ ...all, [f]: v }));
+  const savedOf = (id: string) => records.data?.find((r) => r.id === id);
+  const recordMenu = useRecordMenu();
+  // The model's own items, A–Z, and its Radiance group in lifecycle order.
+  const extras = (m: Card): MenuItem[] => [
+    { label: "Guide…", onSelect: () => setGuiding(m.id) },
+    {
+      label: "Open Source Page",
+      disabled: !named(m.id)?.civitai,
+      onSelect: () => open(named(m.id)?.civitai, "_blank", "noreferrer"),
+    },
+    { label: "Radiance Card…", onSelect: () => setCard(m) },
+  ];
+  const radiance = (m: Card): MenuItem[] => [
+    {
+      label: "Load",
+      disabled: m.state === "resident",
+      onSelect: () => act.mutate({ name: m.id, action: "load" }),
+    },
+    {
+      label: "Park",
+      disabled: m.state !== "resident",
+      onSelect: () => act.mutate({ name: m.id, action: "park" }),
+    },
+    {
+      label: "Unload",
+      disabled: m.state !== "resident" && m.state !== "parked",
+      onSelect: () => act.mutate({ name: m.id, action: "unload" }),
+    },
+    {
+      label: m.pinned ? "Unpin" : "Pin",
+      onSelect: () => act.mutate({ name: m.id, action: m.pinned ? "unpin" : "pin" }),
+    },
+    ...(entryOf(m.id)
+      ? [
+          {
+            label: "Edit Radiance…",
+            onSelect: () => setEdit({ version: fleet()!.version, entry: entryOf(m.id)! }),
+          },
+          { label: "Remove from Radiance", danger: true, onSelect: () => setRemoving(m.id) },
+        ]
+      : []),
+  ];
   const editModel = (m: Card) => {
-    const saved = records.data?.find((r) => r.id === m.id);
+    const saved = savedOf(m.id);
     openEditor(
       saved
         ? { entry: saved }
@@ -214,49 +252,13 @@ export function Models() {
                         },
                       ]
                     : []),
-                  { label: "Edit", onSelect: () => editModel(m) },
-                  { label: "Guide…", onSelect: () => setGuiding(m.id) },
-                  {
-                    label: "Load",
-                    divider: true,
-                    disabled: m.state === "resident",
-                    onSelect: () => act.mutate({ name: m.id, action: "load" }),
-                  },
-                  {
-                    label: "Park",
-                    disabled: m.state !== "resident",
-                    onSelect: () => act.mutate({ name: m.id, action: "park" }),
-                  },
-                  {
-                    label: "Unload",
-                    disabled: m.state !== "resident" && m.state !== "parked",
-                    onSelect: () => act.mutate({ name: m.id, action: "unload" }),
-                  },
-                  {
-                    label: m.pinned ? "Unpin" : "Pin",
-                    onSelect: () => act.mutate({ name: m.id, action: m.pinned ? "unpin" : "pin" }),
-                  },
-                  ...(entryOf(m.id)
-                    ? [
-                        {
-                          label: "Edit Radiance…",
-                          divider: true,
-                          onSelect: () =>
-                            setEdit({ version: fleet()!.version, entry: entryOf(m.id)! }),
-                        },
-                        {
-                          label: "Remove from Radiance",
-                          danger: true,
-                          onSelect: () => setRemoving(m.id),
-                        },
-                      ]
-                    : []),
-                  {
-                    label: "Civitai Page",
-                    disabled: !named(m.id)?.civitai,
-                    onSelect: () => open(named(m.id)?.civitai, "_blank"),
-                  },
-                  { label: "Radiance Card…", divider: !entryOf(m.id), onSelect: () => setCard(m) },
+                  ...(savedOf(m.id)
+                    ? recordMenu(savedOf(m.id)!, extras(m), radiance(m))
+                    : [
+                        { label: "Edit", onSelect: () => editModel(m) },
+                        ...extras(m),
+                        ...radiance(m).map((item, i) => (i ? item : { ...item, divider: true })),
+                      ]),
                 ]}
               />
             )}

@@ -21,7 +21,7 @@ import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { useBrowseItems } from "../browse/entries";
 import { RATING_OPTIONS, RATINGS } from "../gallery/state";
-import { Pending } from "./downloads";
+import { AddFile, Pending } from "./downloads";
 import { openEditor } from "./editor";
 import { LoraTest } from "./lora-test";
 import { useRecordMenu } from "./menu";
@@ -132,6 +132,7 @@ export function Loras() {
             },
           ]}
         />
+        <AddFile folder="loras" />
       </Toolbar>
       <ActiveFilters
         active={status() || rating()}
