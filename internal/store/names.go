@@ -14,6 +14,7 @@ type LibraryName struct {
 
 // ReplaceLibraryNames replaces every known spelling of models and LoRAs.
 func (s *Store) ReplaceLibraryNames(ctx context.Context, names []LibraryName) error {
+	defer s.names.Add(1)
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM library_names"); err != nil {
 			return err
@@ -29,6 +30,18 @@ func (s *Store) ReplaceLibraryNames(ctx context.Context, names []LibraryName) er
 			}
 		}
 		return nil
+	})
+}
+
+// MediaSpellings lists each model and LoRA spelling media hold, as a LibraryName's Kind and Alias.
+func (s *Store) MediaSpellings(ctx context.Context) ([]LibraryName, error) {
+	rows, err := s.read.QueryContext(ctx, "SELECT DISTINCT 'model', model FROM media UNION SELECT DISTINCT 'lora', name FROM media_loras")
+	if err != nil {
+		return nil, err
+	}
+	return Collect(rows, func(r *sql.Rows) (LibraryName, error) {
+		var n LibraryName
+		return n, r.Scan(&n.Kind, &n.Alias)
 	})
 }
 

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -23,6 +24,8 @@ type Store struct {
 	read, write *sql.DB
 	shuffles    *recent[[]int64]
 	facets      *recent[revised[GalleryFacets]]
+	// names counts rebuilds of library_names, which facets group by.
+	names atomic.Int64
 }
 
 // revised is a value computed from an account's media at a media revision.

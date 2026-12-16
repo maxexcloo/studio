@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"log/slog"
+	"strings"
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -15,8 +16,8 @@ import (
 var naming sync.Mutex
 
 // refreshNames rebuilds every spelling media may hold of a model or LoRA: each record's ID and
-// aliases, a LoRA's file name, and from Radiance's cards each model and each pool's members, which
-// name the pool. A record's name wins, else the card's.
+// aliases, from Radiance's cards each model and each pool's members, which name the pool, and the
+// old spellings media hold of them. A record's name wins, else the card's.
 func (l library) refreshNames(ctx context.Context) {
 	naming.Lock()
 	defer naming.Unlock()
@@ -44,9 +45,6 @@ func (l library) refreshNames(ctx context.Context) {
 				k, records[id] = "model", name
 			}
 			add(k, id, id, name)
-			if k == "lora" {
-				add(k, id+".safetensors", id, name)
-			}
 			for _, alias := range held.Aliases {
 				add(k, alias, id, name)
 			}
@@ -80,7 +78,54 @@ func (l library) refreshNames(ctx context.Context) {
 			}
 		}
 	}
+	add("model", radiance.CloudFamily, radiance.CloudFamily, radiance.CloudModelName(radiance.CloudFamily))
+	stored, err := l.Store.MediaSpellings(ctx)
+	if err != nil {
+		slog.Error("Studio could not read the models and LoRAs media name", "error", err)
+		return
+	}
+	names = append(names, spellings(names, stored)...)
 	if err := l.Store.ReplaceLibraryNames(ctx, names); err != nil {
 		slog.Error("Studio could not save the Library's names", "error", err)
 	}
+}
+
+// spellings resolves the models and LoRAs media name that no record names as written: in any case,
+// as a file name, as an old app's "custom:" profile ID, or as a name; a comma list of the models an
+// old item used takes its first known one, and an unknown cloud model is the cloud's.
+func spellings(names []store.LibraryName, stored []store.LibraryName) []store.LibraryName {
+	exact, folded := map[[2]string]bool{}, map[[2]string]store.LibraryName{}
+	for _, n := range names {
+		exact[[2]string{n.Kind, n.Alias}] = true
+		for _, key := range []string{n.Alias, n.Name} {
+			if _, ok := folded[[2]string{n.Kind, strings.ToLower(key)}]; !ok && key != "" {
+				folded[[2]string{n.Kind, strings.ToLower(key)}] = n
+			}
+		}
+	}
+	var out []store.LibraryName
+	for _, s := range stored {
+		if exact[[2]string{s.Kind, s.Alias}] {
+			continue
+		}
+		parts := []string{s.Alias}
+		if s.Kind == "model" {
+			parts = strings.Split(s.Alias, ",")
+		}
+	find:
+		for _, part := range parts {
+			part = strings.ToLower(strings.TrimSpace(part))
+			for _, form := range []string{part, strings.TrimPrefix(part, "custom:"), strings.TrimSuffix(part, ".safetensors")} {
+				if n, ok := folded[[2]string{s.Kind, form}]; ok {
+					out = append(out, store.LibraryName{Kind: s.Kind, Alias: s.Alias, ID: n.ID, Name: n.Name})
+					break find
+				}
+				if s.Kind == "model" && strings.HasPrefix(form, radiance.CloudFamily+"-") {
+					out = append(out, store.LibraryName{Kind: s.Kind, Alias: s.Alias, ID: form, Name: radiance.CloudModelName(form)})
+					break find
+				}
+			}
+		}
+	}
+	return out
 }
