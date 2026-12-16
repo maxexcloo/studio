@@ -194,17 +194,20 @@ func (l library) rateTool(ctx context.Context, a store.Account, raw json.RawMess
 	return LoRARatings(ctx, l.Store, a.ID)
 }
 
-// ModelDefault is the default size and steps of a model Library defines.
+// ModelDefault is the default size and steps of a model Library defines, and its guidance, the
+// larger of guidance_scale and true_cfg_scale; 0 where it sets none.
 type ModelDefault struct {
-	Size  string
-	Steps int
+	Size     string
+	Steps    int
+	Guidance float64
 }
 
-// ModelDefaults reads the default size and steps of every model Library defines.
+// ModelDefaults reads the defaults of every model Library defines.
 func ModelDefaults(ctx context.Context, db *store.Store) (map[string]ModelDefault, error) {
 	out := map[string]ModelDefault{}
 	err := db.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id,coalesce(data->>'$.defaults.size',''),coalesce(data->>'$.defaults.num_inference_steps',0)
+		rows, err := tx.QueryContext(ctx, `SELECT id,coalesce(data->>'$.defaults.size',''),coalesce(data->>'$.defaults.num_inference_steps',0),
+			max(coalesce(data->>'$.defaults.guidance_scale',0),coalesce(data->>'$.defaults.true_cfg_scale',0))
 			FROM library_items WHERE owner_id=0 AND kind=?`, modelKind)
 		if err != nil {
 			return err
@@ -213,7 +216,7 @@ func ModelDefaults(ctx context.Context, db *store.Store) (map[string]ModelDefaul
 		for rows.Next() {
 			var id string
 			var d ModelDefault
-			if err := rows.Scan(&id, &d.Size, &d.Steps); err != nil {
+			if err := rows.Scan(&id, &d.Size, &d.Steps, &d.Guidance); err != nil {
 				return err
 			}
 			out[id] = d
