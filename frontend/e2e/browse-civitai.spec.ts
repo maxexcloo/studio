@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, open, test, unique, upload } from "./fixtures";
+import { expect, test, unique, upload } from "./fixtures";
 import { openFilters, pickFilter } from "./helpers";
 import { browser, importSelected, openSource, sheet } from "./helpers-browse";
 import { civitaiMedia } from "./upstream";
