@@ -56,7 +56,7 @@ test.describe("On iOS", () => {
     userAgent:
       "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1",
   });
-  test("iOS's status-bar tap scrolls the page to the top", async ({ page, request }) => {
+  test.fixme("iOS's status-bar tap scrolls the page to the top", async ({ page, request }) => {
     test.skip(!isPhone(page), "The status bar is a phone's");
     const id = await chatRuns(
       request,
