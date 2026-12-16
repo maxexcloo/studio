@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 import { expect, generate, open, test } from "./fixtures";
 
@@ -15,13 +15,6 @@ async function openQueue(page: Page) {
   return queue;
 }
 
-/** Opens one of the queue's sections, which start collapsed apart from Running. */
-async function openSection(queue: Locator, name: string) {
-  const section = queue.getByRole("button", { name: new RegExp(`^${name}\\s*\\d+$`) });
-  await section.click();
-  await expect(section).toHaveAttribute("aria-expanded", "true");
-}
-
 test("The queue lists a failure with Radiance's reason", async ({ page }) => {
   await open(page, "/images");
   await expect(page.getByRole("button", { name: "Queue", exact: true })).toHaveAttribute(
@@ -29,9 +22,9 @@ test("The queue lists a failure with Radiance's reason", async ({ page }) => {
     /1 Failed/,
   );
   const queue = await openQueue(page);
-  const failure = queue.getByRole("button", { name: /^fixture:fail/ });
-  await expect(failure).toBeHidden();
-  await openSection(queue, "Failed");
+  const failure = queue
+    .getByRole("region", { name: "Failed", exact: true })
+    .getByRole("button", { name: /^fixture:fail/ });
   await expect(failure).toBeVisible();
   await expect(queue.getByText(/fixture image generation failed/)).toBeVisible();
   await queue.getByRole("button", { name: "Queue Actions", exact: true }).click();
@@ -47,7 +40,6 @@ test("Clearing a failed job takes it out of the queue @shared", async ({ request
 
 test("A queue row expands to its details and collapses again @shared", async ({ page }) => {
   const queue = await openQueue(page);
-  await openSection(queue, "Failed");
   const failure = queue.getByRole("button", { name: /^fixture:fail/ });
   await failure.click();
   await expect(failure).toHaveAttribute("aria-expanded", "true");
@@ -109,10 +101,10 @@ test.describe(() => {
       }),
     );
     const queue = await openQueue(page);
-    await openSection(queue, "Pending");
     // A run counts the jobs the list has shown, so it starts at none done.
     await expect(queue.getByText("0 of 2 Done")).toBeVisible();
-    await expect(queue.getByText(/Loading Krea 2 · #1 in Line/)).toBeVisible();
+    await expect(queue.getByText(/Loading Krea 2/)).toBeVisible();
+    await expect(queue.getByRole("button", { name: /^Harbour at dusk, #1 in Line/ })).toBeVisible();
     await queue
       .getByRole("button", { name: /^Harbour at dusk/ })
       .nth(1)
@@ -148,11 +140,9 @@ test.describe(() => {
       }),
     );
     const queue = await openQueue(page);
-    await openSection(queue, "Pending");
     // The run's heading and its first row both read the prompt.
     await expect(queue.getByText("Job 1", { exact: true })).toHaveCount(2);
-    await expect(queue.getByText("Dream", { exact: true })).toBeVisible();
-    await expect(queue.getByText("0 of 2 Done", { exact: true })).toBeVisible();
+    await expect(queue.getByText("0 of 2 Done · Dream · Harbour", { exact: true })).toBeVisible();
     await expect(queue.getByRole("button", { name: /^Job 3/ })).toBeVisible();
   });
 });

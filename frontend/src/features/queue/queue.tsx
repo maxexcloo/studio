@@ -11,7 +11,7 @@ import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Popup } from "../../ui/popup";
-import { setFocused, stale, summary, UNHEALTHY } from "./model";
+import { stale, summary, UNHEALTHY } from "./model";
 
 const QueuePanel = lazy(() => import("./panel"));
 const Actions = lazy(() => import("./panel").then((m) => ({ default: m.Actions })));
@@ -84,7 +84,6 @@ function Glyph() {
 
 /** Opens the queue as its header button does, with a job's row in view. */
 export function openQueue(job: number) {
-  setFocused(job);
   document.querySelector<HTMLElement>("[data-queue]")?.click();
   requestAnimationFrame(() =>
     requestAnimationFrame(() =>
@@ -93,18 +92,15 @@ export function openQueue(job: number) {
   );
 }
 
-/** The queue: a popover on desktop and a sheet on phones, titled with its size. */
+/** The queue: a popover on desktop and a sheet on phones; its sections carry the counts. */
 export function Queue(props: { class: string }) {
   const jobs = useQueueJobs(),
     state = useQueueState();
-  // Status reads don't wait for data, so the title and tooltip never hold up the top bar.
+  // Status reads don't wait for data, so the tooltip never holds up the top bar.
   const list = () => (jobs.isSuccess ? jobs.data : []);
-  const count = () => list().length;
   return (
     <Popup
-      title={
-        count() ? `Queue · ${summary(state.isSuccess ? state.data : undefined, list())}` : "Queue"
-      }
+      title="Queue"
       actions={
         <Loading fallback={null}>
           <Errored fallback={null}>

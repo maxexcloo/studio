@@ -1,11 +1,14 @@
 import { useNavigate } from "@solidjs/router";
-import { WifiOff } from "lucide";
+import type { JSX } from "@solidjs/web";
+import { Pause, WifiOff } from "lucide";
 import { For, Show } from "solid-js";
 
 import { resets } from "../../lib/format";
 import { connection } from "../../queries/events";
+import { usePauseQueue, useQueueState } from "../../queries/jobs";
 import { useServices } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
+import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 
@@ -56,32 +59,67 @@ export const ServiceState = (props: { service: Service }) => (
   </span>
 );
 
-/** "Reconnecting…" or "Offline" while the event stream is down, so a frozen queue reads as such. */
-export function Connection() {
+const Notice = (props: { children: JSX.Element; action?: JSX.Element }) => (
+  <div
+    role="status"
+    class="mb-2 flex min-h-8 items-center gap-2 rounded-md bg-default px-3 py-1 text-xs text-muted"
+  >
+    <span class="flex flex-1 items-center gap-2">{props.children}</span>
+    {props.action}
+  </div>
+);
+
+/**
+ * Why the queue may not move: the event stream down (so a frozen queue reads as such), your queue
+ * paused or an administrator's hold on everyone's.
+ */
+export function Notices() {
+  const state = useQueueState(),
+    me = useMe(),
+    pause = usePauseQueue();
   return (
-    <Show when={connection() !== "live"}>
-      <p
-        role="status"
-        class="mb-2 flex items-center gap-2 rounded-md bg-default px-3 py-2 text-xs text-muted"
-      >
-        <Show
-          when={connection() === "reconnecting"}
-          fallback={
-            <>
-              <Icon of={WifiOff} />
-              Offline. The queue updates once you're back online.
-            </>
+    <>
+      <Show when={connection() !== "live"}>
+        <Notice>
+          <Show
+            when={connection() === "reconnecting"}
+            fallback={
+              <>
+                <Icon of={WifiOff} />
+                Offline. The queue updates once you're back online.
+              </>
+            }
+          >
+            <Spinner />
+            Reconnecting…
+          </Show>
+        </Notice>
+      </Show>
+      <Show when={state.data?.paused}>
+        <Notice
+          action={
+            <Show when={isAdmin(me)}>
+              <Button size="sm" variant="ghost" onClick={() => pause.mutate(false)}>
+                Resume
+              </Button>
+            </Show>
           }
         >
-          <Spinner />
-          Reconnecting…
-        </Show>
-      </p>
-    </Show>
+          <Icon of={Pause} />
+          Paused. Waiting work starts once the queue resumes.
+        </Notice>
+      </Show>
+      <Show when={state.data?.held}>
+        <Notice>
+          <Icon of={Pause} />
+          Held by an administrator. Running work finishes; nothing new starts.
+        </Notice>
+      </Show>
+    </>
   );
 }
 
-/** Per-kind health, and the cloud's daily usage with its reset time. */
+/** Per-kind health with what waits on each, and the cloud's daily usage with its reset time. */
 export function Health(props: { close: () => void }) {
   const services = useServices(),
     me = useMe(),
@@ -90,36 +128,34 @@ export function Health(props: { close: () => void }) {
     <For each={ordered(services.data ?? undefined)}>
       {(s) => (
         <span
-          class="flex min-h-5 items-center gap-2 whitespace-nowrap tabular-nums"
+          class="col-span-3 grid min-h-5 grid-cols-subgrid items-center whitespace-nowrap tabular-nums"
           title={`${s.running} running · ${s.queued} waiting · ${s.resident} of ${s.models} models loaded`}
         >
           <Dot service={s} />
-          <span class="flex-1 truncate">{KINDS[s.id] ?? s.id}</span>
-          <span class="shrink-0">
-            {[
-              stateLabel(s),
-              s.queued && `${s.queued} Queued`,
-              s.usage && `${s.usage.used} of ${s.usage.limit} Today · ${resets(s.usage.resetsAt)}`,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
+          <span class="truncate">
+            <span class="text-foreground">{KINDS[s.id] ?? s.id}</span>
+            {` · ${[stateLabel(s), s.queued && `${s.queued} Waiting`].filter(Boolean).join(" · ")}`}
+          </span>
+          <span>
+            {s.usage
+              ? `${s.usage.used} of ${s.usage.limit} Today · ${resets(s.usage.resetsAt)}`
+              : ""}
           </span>
         </span>
       )}
     </For>
   );
+  const grid = "grid w-full grid-cols-[auto_1fr_auto] gap-x-2 gap-y-1 text-xs text-muted";
   return (
-    <div class="w-full text-xs text-muted">
-      <Show when={isAdmin(me)} fallback={<div class="flex flex-col">{rows()}</div>}>
-        <button
-          type="button"
-          aria-label="Open Workers"
-          onClick={() => (props.close(), navigate("/settings/workers"))}
-          class="flex w-full flex-col rounded-sm text-left hover:text-foreground"
-        >
-          {rows()}
-        </button>
-      </Show>
-    </div>
+    <Show when={isAdmin(me)} fallback={<div class={grid}>{rows()}</div>}>
+      <button
+        type="button"
+        aria-label="Open Workers"
+        onClick={() => (props.close(), navigate("/settings/workers"))}
+        class={[grid, "rounded-sm text-left hover:text-foreground"]}
+      >
+        {rows()}
+      </button>
+    </Show>
   );
 }
