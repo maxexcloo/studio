@@ -55,6 +55,10 @@ export function Results(props: {
   const list = useMediaList(() => filterOf(props.kind, c(), transient(props.kind)));
   const listed = useItems(ids);
   const jumped = () => transient(props.kind).jump;
+  const noun = () => (props.kind === "video" ? "videos" : "images");
+  // Filters, a search, or a run, thread, link or date jump narrowing the list.
+  const narrowed = () =>
+    !!activeCount(c()) || !!c().q.trim() || Object.keys(transient(props.kind)).length > 0;
   // Items newer than a date jump, oldest first from the jump; without a jump this is the main list's own (cached) query.
   const newer = useMediaList(() => {
     const t = transient(props.kind);
@@ -153,8 +157,8 @@ export function Results(props: {
       <Show
         when={cells().length}
         fallback={
-          <Switch
-            fallback={
+          <Switch fallback={<NothingYet noun={noun()} />}>
+            <Match when={narrowed()}>
               <Empty
                 action={
                   <Button
@@ -168,21 +172,17 @@ export function Results(props: {
                   </Button>
                 }
               >
-                No matches for these filters.
+                No matches.
               </Empty>
-            }
-          >
+            </Match>
             <Match when={c().view === "uploads"}>
               <Empty>No uploads yet. Drop files here or use Import.</Empty>
             </Match>
-            <Match when={c().view === "dream" && !activeCount(c()) && !c().q}>
+            <Match when={c().view === "dream"}>
               <Empty>No Dream results yet. Results you keep in Dream show here.</Empty>
             </Match>
-            <Match when={c().view === "review"}>
-              <Empty>All caught up: nothing left to review.</Empty>
-            </Match>
-            <Match when={!activeCount(c()) && !c().q}>
-              <NothingYet noun={props.kind === "video" ? "videos" : "images"} />
+            <Match when={c().view.startsWith("collection:")}>
+              <Empty>No {noun()} in this collection.</Empty>
             </Match>
           </Switch>
         }
