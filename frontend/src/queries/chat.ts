@@ -102,9 +102,15 @@ onEvent("chat.turn", ({ conversationId, status }) => {
     });
 });
 
-/** Starts a chat; its first message follows straight away. */
-export const createChat = (model: string, title: string) =>
-  api.request("POST /api/plugins/chat/conversations", { body: { model, title } });
+/** Starts a chat, which opens at once with no messages; its first message follows straight away. */
+export const createChat = async (model: string, title: string) => {
+  const c = await api.request("POST /api/plugins/chat/conversations", { body: { model, title } });
+  queryClient.setQueryData(
+    chatKey(c.id),
+    (old: object | undefined) => old ?? { conversation: c, messages: [], nextAfter: 0 },
+  );
+  return c;
+};
 /** The image and video models a reply generates on, as the person picked them. */
 export type Routing = { imageModel?: string; videoModel?: string };
 /** Sends without the shared failure toast: the thread shows a failed send in place, with the text put back. */
@@ -135,6 +141,14 @@ export const useShowVersion = () =>
   useMutation(() => ({
     mutationFn: (v: { id: string; messageId: number }) =>
       api.request("POST /api/plugins/chat/conversations/{id}/messages/{messageId}/version", {
+        params: { id: v.id, messageId: String(v.messageId) },
+      }),
+  }));
+/** Sends a waiting message into the reply at its next step, or straight away when none is running. */
+export const useSteer = () =>
+  useMutation(() => ({
+    mutationFn: (v: { id: string; messageId: number }) =>
+      api.request("POST /api/plugins/chat/conversations/{id}/messages/{messageId}/steer", {
         params: { id: v.id, messageId: String(v.messageId) },
       }),
   }));

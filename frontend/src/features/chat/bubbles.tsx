@@ -1,8 +1,6 @@
-import { useMutation } from "@tanstack/solid-query";
 import { ChevronDown, Pencil, RefreshCw } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
-import { api } from "../../api/client";
 import { thumbUrl } from "../../api/media";
 import type { ChatMessage, ChatVersions } from "../../api/types.gen";
 import {
@@ -12,6 +10,7 @@ import {
   useDeleteMessage,
   useEditMessage,
   useRegenerate,
+  useSteer,
 } from "../../queries/chat";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -250,12 +249,7 @@ export function Mine(props: {
  */
 export function Queued(props: { id: string; message: ChatMessage }) {
   const remove = useDeleteMessage();
-  const steer = useMutation(() => ({
-    mutationFn: () =>
-      api.request("POST /api/plugins/chat/conversations/{id}/messages/{messageId}/steer", {
-        params: { id: props.id, messageId: String(props.message.id) },
-      }),
-  }));
+  const steer = useSteer();
   return (
     <div class="flex flex-col items-end gap-1 opacity-60">
       <Show when={props.message.images?.length}>
@@ -276,7 +270,7 @@ export function Queued(props: { id: string; message: ChatMessage }) {
             variant="ghost"
             size="sm"
             disabled={steer.isPending}
-            onClick={() => steer.mutate()}
+            onClick={() => steer.mutate({ id: props.id, messageId: props.message.id })}
           >
             Steer
           </Button>
