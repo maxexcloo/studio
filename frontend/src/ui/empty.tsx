@@ -29,13 +29,13 @@ export const Empty = (props: {
   </div>
 );
 
-/** A centred loading line with HeroUI's spinner, in reserved space, fading in only once loading takes a moment; `compact` fits it into a popup or dock. */
+/** A loading line with HeroUI's spinner, centred both ways in the area it stands for as `Empty` is, fading in only once loading takes a moment; `compact` fits it into a popup or dock. */
 export const LoadingState = (props: { label: string; compact?: boolean }) => (
   <div
     role="status"
     class={[
       "flex animate-[fade_var(--duration-fast)_var(--ease-out)_150ms_backwards] items-center justify-center gap-2 text-sm text-muted",
-      props.compact ? "py-4" : "py-16",
+      props.compact ? "py-4" : "min-h-0 flex-1 py-16",
     ]}
   >
     <Spinner />
