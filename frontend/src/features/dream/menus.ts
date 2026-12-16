@@ -56,12 +56,15 @@ export function useCardAsks() {
   const more = useMoreLikeThis(),
     variations = useVariations(),
     navigate = useNavigate();
-  // Opens a new chat with the card's details and up to four results, the one shown first; a question sends.
+  // Opens a new chat with the card's details and up to four image results, the one shown first; a question sends.
   const chat = (card: DreamCard, media: StoreMedia, question = "") => {
     const others = mediaOf(card).filter((m) => m.id !== media.id);
     setHandover({
       text: question,
-      images: [media, ...others].slice(0, 4).map((m) => m.id),
+      images: [media, ...others]
+        .filter((m) => m.kind === "image")
+        .slice(0, 4)
+        .map((m) => m.id),
       files: [{ name: `Dream card ${card.id}`, text: details(card) }],
       send: !!question,
     });
