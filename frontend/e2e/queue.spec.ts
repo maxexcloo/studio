@@ -106,19 +106,16 @@ test.describe(() => {
     );
     const queue = await openQueue(page);
     // A run counts the jobs the list has shown, so it starts at none done.
-    await expect(queue.getByText("0 of 2 Done")).toBeVisible();
+    await expect(queue.getByText("2 Images · 0 of 2 Done", { exact: true })).toBeVisible();
     await expect(queue.getByText(/Loading Krea 2/)).toBeVisible();
-    await expect(queue.getByRole("button", { name: /^Harbour at dusk, #1 in Line/ })).toBeVisible();
-    await queue
-      .getByRole("button", { name: /^Harbour at dusk/ })
-      .nth(1)
-      .click();
+    await expect(queue.getByRole("button", { name: /^Image 2.*#1 in Line/ })).toBeVisible();
+    await queue.getByRole("button", { name: /^Image 1/ }).click();
     await expect(queue.getByText("Negative: blurry", { exact: true })).toBeVisible();
     await expect(queue.getByText(/ink-wash:0\.8/)).toBeVisible();
     await expect(queue.getByRole("img", { name: "Reference 1", exact: true })).toBeVisible();
   });
 
-  test("Dream's runs take their prompt as title, apart from your own @shared", async ({ page }) => {
+  test("A run says what it is and its jobs what tells them apart @shared", async ({ page }) => {
     const job = (id: number, origin: string, groupId: number) => ({
       action: "",
       createdAt: id,
@@ -146,9 +143,10 @@ test.describe(() => {
       }),
     );
     const queue = await openQueue(page);
-    // The run's heading and its first row both read the prompt.
-    await expect(queue.getByText("Job 1", { exact: true })).toHaveCount(2);
-    await expect(queue.getByText("0 of 2 Done · Dream · Harbour", { exact: true })).toBeVisible();
+    // A run's heading names it and its rows tell its jobs apart; a job of its own reads its prompt.
+    await expect(queue.getByText("Dream · 2 Images · 0 of 2 Done", { exact: true })).toBeVisible();
+    await expect(queue.getByRole("button", { name: /^Image 2/ })).toBeVisible();
+    await expect(queue.getByText("Job 1", { exact: true })).toHaveCount(0);
     await expect(queue.getByRole("button", { name: /^Job 3/ })).toBeVisible();
   });
   test("Stop All asks first and stops Dream's work too @shared", async ({ page }) => {

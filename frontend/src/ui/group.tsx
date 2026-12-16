@@ -50,6 +50,8 @@ export function RecordRow(props: {
   /** Shown in place of a thumbnail, such as an avatar. */
   lead?: JSX.Element;
   dim?: boolean;
+  /** Set when opening the row shows more beneath it. */
+  expanded?: boolean;
 }) {
   return (
     <div class={["flex min-h-row items-center gap-3 py-2", { "opacity-60": props.dim }]}>
@@ -57,6 +59,7 @@ export function RecordRow(props: {
         class="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left"
         onClick={() => props.onOpen?.()}
         disabled={!props.onOpen}
+        aria-expanded={props.expanded === undefined ? undefined : props.expanded ? "true" : "false"}
       >
         {props.lead}
         <Show when={props.cover}>

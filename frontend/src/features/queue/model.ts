@@ -2,6 +2,7 @@
 import { createSignal, onCleanup } from "solid-js";
 
 import type { StoreJob, StoreQueueState } from "../../api/types.gen";
+import { originName } from "../gallery/origins";
 
 /** A clock for countdowns and time left, ticking each second while the calling row is shown. */
 export function useNow() {
@@ -45,11 +46,12 @@ export function runs(jobs: StoreJob[]): StoreJob[][] {
   return [...byRun.values()];
 }
 
-// Every job each run has shown, so a run keeps "N of M Done" after its finished jobs leave the list.
-const seen = new Map<number, Set<number>>();
+// Every job each run has shown, with its model, so a run keeps "N of M Done", its numbering and
+// whether it compares models after its finished jobs leave the list.
+const seen = new Map<number, Map<number, string>>();
 // The first progress seen for each running job; the pace since then gives the time left.
 const starts = new Map<number, { at: number; progress: number }>();
-/** A run's jobs; `done` and `total` count every job it has shown. */
+/** A run's jobs; `done` and `total` count every job it has shown, `ids` in the order they came. */
 export type Entry = {
   id: string;
   group: number;
@@ -57,29 +59,34 @@ export type Entry = {
   jobs: StoreJob[];
   done: number;
   total: number;
+  ids: number[];
+  /** Whether its jobs run one request on different models. */
+  comparison: boolean;
 };
 /** Jobs as rows: one per run, a run of several jobs becoming a group row. */
 export function entries(jobs: StoreJob[]): Entry[] {
   const list = runs(jobs);
-  for (const run of list)
-    seen.set(
-      run[0].groupId,
-      new Set([...(seen.get(run[0].groupId) ?? []), ...run.map((j) => j.id)]),
-    );
+  for (const run of list) {
+    const shown = seen.get(run[0].groupId) ?? new Map<number, string>();
+    for (const j of run) shown.set(j.id, j.model);
+    seen.set(run[0].groupId, shown);
+  }
   const live = new Set(list.map((run) => run[0].groupId));
   for (const group of seen.keys()) if (!live.has(group)) seen.delete(group);
   const ids = new Set(jobs.map((j) => j.id));
   for (const id of starts.keys()) if (!ids.has(id)) starts.delete(id);
   return list.map((run) => {
     const group = run[0].groupId,
-      total = seen.get(group)!.size;
+      shown = seen.get(group)!;
     return {
       id: String(group),
       group,
       dream: isDream(run[0]),
       jobs: run,
-      done: total - run.length,
-      total,
+      done: shown.size - run.length,
+      total: shown.size,
+      ids: [...shown.keys()].sort((a, b) => a - b),
+      comparison: new Set(shown.values()).size > 1,
     };
   });
 }
@@ -144,6 +151,46 @@ export function summary(state: StoreQueueState | undefined, jobs: StoreJob[]) {
       .filter(Boolean)
       .join(" · ") || "Queue Empty"
   );
+}
+
+const ACTIONS: Record<string, string> = {
+  animate: "Animate",
+  edit: "Edit",
+  extend: "Extend",
+  frame: "Frame",
+  recreate: "Recreate",
+  upscale: "Upscale",
+  "video-edit": "Video Edit",
+};
+
+/** Who asked for a job, when it wasn't the composer: "Dream", or "Chat". */
+export const origin = (job: StoreJob) =>
+  job.origin === "composer"
+    ? ""
+    : [originName(job.origin), job.originDetail].filter(Boolean).join(" · ");
+
+/** What a run is: who asked, then a comparison, its action and count, or its count ("Dream · 2 Clips"). */
+export function runTitle(e: Entry) {
+  const job = e.jobs[0],
+    action = ACTIONS[job.action ?? ""];
+  const what = e.comparison
+    ? "Comparison"
+    : action
+      ? `${action} ×${e.total}`
+      : `${e.total} ${job.kind === "video" ? "Clips" : "Images"}`;
+  return [job.origin !== "composer" && originName(job.origin), what].filter(Boolean).join(" · ");
+}
+
+/** What tells a run's job from the others: its model in a comparison, else its place ("Clip 2"). */
+export const runJobTitle = (e: Entry, job: StoreJob, model: string) =>
+  e.comparison ? model : `${job.kind === "video" ? "Clip" : "Image"} ${e.ids.indexOf(job.id) + 1}`;
+
+/** One state for a running job: loading its model, starting, or its step and any time left. */
+export function runState(progress: number, steps: number, left?: string, loading = false) {
+  if (progress <= 0) return loading ? "Loading Model" : "Starting…";
+  return [`Step ${Math.max(1, Math.round((progress / 100) * steps))} of ${steps}`, left]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** A job's short title: the prompt's first clause. */

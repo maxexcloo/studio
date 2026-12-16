@@ -45,7 +45,7 @@ const stateLabel = (s: Service) => {
   return s.paused
     ? "Paused"
     : serving && s.loading
-      ? "Loading Model"
+      ? "Loading"
       : serving && s.running
         ? "Busy"
         : (STATE[s.state]?.label ?? s.state);
@@ -115,7 +115,15 @@ export function Notices() {
   );
 }
 
-/** Per-kind health with what waits on each, and the cloud's daily usage with its reset time. */
+/** The cloud's daily usage once it nears its limit; until then it says nothing worth the space. */
+const usage = (u: Service["usage"]) =>
+  !u || u.used < u.limit * 0.8
+    ? ""
+    : u.used >= u.limit
+      ? `Limit Reached · ${resets(u.resetsAt)}`
+      : `${u.used} of ${u.limit} Today`;
+
+/** Per-kind health with what waits on each, and the cloud's daily usage near its limit. */
 export function Health(props: { close: () => void }) {
   const services = useServices(),
     me = useMe(),
@@ -124,24 +132,19 @@ export function Health(props: { close: () => void }) {
     <For each={running(services.data ?? undefined)}>
       {(s) => (
         <span
-          class="col-span-3 grid min-h-5 grid-cols-subgrid items-center whitespace-nowrap tabular-nums"
+          class="col-span-2 grid min-h-5 grid-cols-subgrid items-center tabular-nums"
           title={`${s.running} running · ${s.queued} waiting · ${s.resident} of ${s.models} models loaded`}
         >
           <Dot service={s} />
-          <span class="truncate">
-            <span class="text-foreground">{KINDS[s.id] ?? s.id}</span>
-            {` · ${[stateLabel(s), s.queued && `${s.queued} Waiting`].filter(Boolean).join(" · ")}`}
-          </span>
           <span>
-            {s.usage
-              ? `${s.usage.used} of ${s.usage.limit} Today · ${resets(s.usage.resetsAt)}`
-              : ""}
+            <span class="text-foreground">{KINDS[s.id] ?? s.id}</span>
+            {` · ${[stateLabel(s), s.queued && `${s.queued} Waiting`, usage(s.usage)].filter(Boolean).join(" · ")}`}
           </span>
         </span>
       )}
     </For>
   );
-  const grid = "grid w-full grid-cols-[auto_1fr_auto] gap-x-2 gap-y-1 text-xs text-muted";
+  const grid = "grid w-full grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-xs text-muted";
   return (
     <Show when={isAdmin(me)} fallback={<div class={grid}>{rows()}</div>}>
       <button
