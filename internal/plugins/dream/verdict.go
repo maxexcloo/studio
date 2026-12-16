@@ -323,8 +323,11 @@ func (s *service) upscaleNext(ctx context.Context, a store.Account, state accoun
 		return nil
 	}
 	request := json.RawMessage(`{}`)
-	if state.Effective.UpscaleKept == "4x" {
+	switch {
+	case state.Effective.UpscaleKept == "4x":
 		request = json.RawMessage(`{"scale":4}`)
+	case state.Effective.UpscaleKept == "auto" && item.Kind == "image":
+		request = json.RawMessage(`{"target":4096}`)
 	}
 	job := store.Job{Kind: "upscale", Model: options.Engines[i].ID, Request: request, ParentID: &media, Origin: "dream"}
 	if _, err := s.Queue.Admit(ctx, a, job); err != nil {

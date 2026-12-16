@@ -19,8 +19,18 @@ type Numeric = {
   [K in keyof DreamPersonal]: DreamPersonal[K] extends number ? K : never;
 }[keyof DreamPersonal];
 
-const lengths = { 0: "Off", 20: "20 s", 30: "30 s" };
-const upscales = { off: "Off", "2x": "2×", "4x": "4×" };
+const lengths: [string, string][] = [
+  ["0", "Off"],
+  ["-1", "Auto"],
+  ["20", "20 s"],
+  ["30", "30 s"],
+];
+const upscales: [string, string][] = [
+  ["off", "Off"],
+  ["auto", "Auto"],
+  ["2x", "2×"],
+  ["4x", "4×"],
+];
 
 /** Dream Settings: what Dream makes and how much. Values an administrator set show locked. */
 export function DreamSettings() {
@@ -99,18 +109,23 @@ function Fields() {
   const Choice = (p: {
     name: "targetLength" | "upscaleKept";
     label: string;
-    options: Record<string, string>;
+    options: [string, string][];
   }) => (
     <Show
       when={!locked(p.name)}
-      fallback={<LockedRow label={p.label} value={p.options[value(p.name)]} />}
+      fallback={
+        <LockedRow
+          label={p.label}
+          value={p.options.find(([v]) => v === String(value(p.name)))?.[1] ?? ""}
+        />
+      }
     >
       <div class="space-y-1 py-1">
         <span class="text-sm">{p.label}</span>
         <Segmented
           label={p.label}
           value={String(value(p.name))}
-          options={Object.entries(p.options).map(([value, label]) => ({
+          options={p.options.map(([value, label]) => ({
             value,
             label,
           }))}
@@ -168,13 +183,6 @@ function Fields() {
           step={unseenStep(25)}
         />
       </Show>
-      <h3 class="pt-4 text-xs text-muted">Mix</h3>
-      <Range name="mixNew" label="New Ideas" min={0} max={100} step={5} unit="%" />
-      <Range name="mixExisting" label="From Your Gallery" min={0} max={100} step={5} unit="%" />
-      <Range name="mixComparisons" label="Comparisons" min={0} max={100} step={5} unit="%" />
-      <Choice name="targetLength" label="Extend Kept Videos To" options={lengths} />
-      <h3 class="pt-4 text-xs text-muted">Kept Results</h3>
-      <Choice name="upscaleKept" label="Upscale Kept Results" options={upscales} />
       <h3 class="pt-4 text-xs text-muted">Daily Limits</h3>
       <SwitchRow
         label="No Daily Limit"
@@ -197,6 +205,13 @@ function Fields() {
         </For>
         <p class="text-xs text-muted">Up to your administrator's daily limits.</p>
       </Show>
+      <h3 class="pt-4 text-xs text-muted">Kept Results</h3>
+      <Choice name="targetLength" label="Extend Videos To" options={lengths} />
+      <Choice name="upscaleKept" label="Upscale" options={upscales} />
+      <h3 class="pt-4 text-xs text-muted">Mix</h3>
+      <Range name="mixComparisons" label="Comparisons" min={0} max={100} step={5} unit="%" />
+      <Range name="mixExisting" label="From Your Gallery" min={0} max={100} step={5} unit="%" />
+      <Range name="mixNew" label="New Ideas" min={0} max={100} step={5} unit="%" />
     </div>
   );
 }

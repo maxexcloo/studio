@@ -31,25 +31,30 @@ type personal struct {
 	MixNew         int  `json:"mixNew"`
 	MixComparisons int  `json:"mixComparisons"`
 	MixExisting    int  `json:"mixExisting"`
-	// TargetLength is the length in seconds Dream continues a clip to after each Keep or Like; 0 is off.
+	// TargetLength is the length in seconds Dream continues a clip to after each Keep or Like; 0 is
+	// off and autoLength extends each kept clip once.
 	TargetLength int `json:"targetLength"`
-	// UpscaleKept upscales results kept or liked this past week 2x or 4x on the first upscaler that
-	// takes them, one at a time while the account's own work is idle, or is off.
+	// UpscaleKept upscales results kept or liked this past week 2x, 4x or, on auto, images to a 4K
+	// long side and clips 2x, on the first upscaler that takes them, one at a time while the
+	// account's own work is idle, or is off.
 	UpscaleKept string `json:"upscaleKept"`
 }
 
 var (
-	targetLengths  = []int{0, 20, 30}
-	upscaleChoices = []string{"off", "2x", "4x"}
+	targetLengths  = []int{autoLength, 0, 20, 30}
+	upscaleChoices = []string{"off", "auto", "2x", "4x"}
 )
 
 const mixBudget = 100
 
+// autoLength is Target Length's Auto: one continuation of each kept clip.
+const autoLength = -1
+
 func (s *service) defaults(state accountState) personal {
 	return personal{
-		PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30, TargetLength: 20,
+		PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30, TargetLength: autoLength,
 		Images: s.runs("image", state.provider("image")), Videos: s.runs("video", state.provider("video")),
-		UpscaleKept: "2x",
+		UpscaleKept: "auto",
 	}
 }
 
