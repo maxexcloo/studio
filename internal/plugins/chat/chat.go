@@ -428,35 +428,6 @@ func assistantArguments(name string, tool plugin.Tool, raw json.RawMessage, gen 
 	return out
 }
 
-// generationCost is how many runs and results a call queues, as its arguments ask: each prompt on
-// each model, or each item, makes count results, in one run unless it makes videos or variations.
-func generationCost(name string, tool plugin.Tool, args json.RawMessage) (jobs, results int) {
-	if !tool.Generates {
-		return 0, 0
-	}
-	var parsed struct {
-		Prompt  string   `json:"prompt"`
-		Prompts []string `json:"prompts"`
-		Models  []string `json:"models"`
-		IDs     []int64  `json:"ids"`
-		Kind    string   `json:"kind"`
-		Count   int      `json:"count"`
-	}
-	_ = json.Unmarshal(args, &parsed)
-	items := max(1, len(parsed.IDs))
-	if name == "generate" {
-		items = (len(parsed.Prompts) + min(1, len(parsed.Prompt))) * max(1, len(parsed.Models))
-	}
-	count := max(1, parsed.Count)
-	if name == "more_like_this" && parsed.Count == 0 {
-		count = 2
-	}
-	if parsed.Kind == "video" || name == "more_like_this" {
-		return items * count, items * count
-	}
-	return items, items * count
-}
-
 // generationModels names the image and video models the person picked for the system prompt, with
 // the prompting guides of the Radiance ones; a guide Radiance can't look up now is left out.
 func (s *service) generationModels(ctx context.Context, account int64, gen generation) (string, error) {

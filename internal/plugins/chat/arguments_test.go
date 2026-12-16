@@ -20,22 +20,3 @@ func TestAssistantArgumentsUseThePickedModels(t *testing.T) {
 		}
 	}
 }
-
-func TestGenerationCost(t *testing.T) {
-	tool := plugin.Tool{Generates: true}
-	for _, c := range []struct {
-		name, args    string
-		jobs, results int
-	}{
-		{"generate", `{"prompts":["a","b","c"],"count":1}`, 3, 3},
-		{"generate", `{"prompt":"a","prompts":["b"],"count":20}`, 2, 40},
-		{"generate", `{"prompt":"a","kind":"video","count":2}`, 2, 2},
-		{"reuse", `{"ids":[1,2],"count":3}`, 2, 6},
-		{"more_like_this", `{"id":1}`, 2, 2},
-		{"upscale", `{"id":1}`, 1, 1},
-	} {
-		if jobs, results := generationCost(c.name, tool, json.RawMessage(c.args)); jobs != c.jobs || results != c.results {
-			t.Errorf("%s %s = %d jobs, %d results; want %d, %d", c.name, c.args, jobs, results, c.jobs, c.results)
-		}
-	}
-}
