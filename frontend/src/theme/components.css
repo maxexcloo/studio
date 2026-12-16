@@ -122,4 +122,46 @@
     @apply absolute start-0 top-0 -z-1 size-full bg-segment shadow-surface;
     border-radius: var(--field-radius);
   }
+
+  /* Text inputs and text areas: the field surface, its hover and focus, kept through autofill. */
+  .field {
+    --field-bg: var(--color-field);
+    @apply rounded-field border-(length:--border-width-field) border-field-border bg-(--field-bg) px-3 py-2 text-base text-field-foreground shadow-field outline-none placeholder:text-field-placeholder motion-reduce:transition-none sm:text-sm;
+    transition:
+      background-color 150ms var(--ease-smooth),
+      border-color 150ms var(--ease-smooth),
+      box-shadow 150ms var(--ease-out);
+    @media (hover: hover) {
+      &:hover:not(:focus) {
+        --field-bg: var(--color-field-hover);
+        border-color: var(--field-border-hover);
+      }
+    }
+    &:focus {
+      @apply status-focused-field;
+      --field-bg: var(--field-focus);
+      border-color: var(--field-border-focus);
+    }
+    &:disabled {
+      @apply status-disabled;
+    }
+    /* The browser's autofill paint stays under the field's own surface. */
+    &:is(:autofill, :-webkit-autofill) {
+      box-shadow: 0 0 0 1000px var(--field-bg) inset;
+      -webkit-text-fill-color: var(--field-foreground);
+      caret-color: var(--field-foreground);
+      transition: background-color 9999s;
+    }
+  }
+  input.field {
+    @apply pointer-coarse:min-h-11;
+  }
+  /* A text area grows with its text from its `rows` lines; a min-height class overrides that. Its
+     text, an unbroken word included, wraps within it rather than widening it. */
+  textarea.field {
+    field-sizing: content;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    min-height: calc(var(--rows, 1) * 1lh + 1rem + 2 * var(--border-width-field));
+  }
 }

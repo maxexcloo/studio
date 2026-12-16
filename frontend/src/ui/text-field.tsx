@@ -44,7 +44,7 @@ export function TextField(props: {
           inputmode={props.inputmode}
           placeholder={props.placeholder}
           class={[
-            "input w-full text-base read-only:opacity-70 md:text-sm",
+            "field w-full text-base read-only:opacity-70 md:text-sm",
             { "pl-9": !!props.icon },
           ]}
         />
@@ -91,7 +91,7 @@ export function TextArea(props: {
         placeholder={props.placeholder}
         enterkeyhint={props.enterkeyhint}
         onKeyDown={(e: KeyboardEvent) => props.onKeyDown?.(e)}
-        class={["textarea w-full resize-none leading-snug", props.class]}
+        class={["field w-full resize-none leading-snug", props.class]}
       />
     </KTextField>
   );

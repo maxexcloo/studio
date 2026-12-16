@@ -34,6 +34,7 @@ export function Select(props: {
       disallowEmptySelection
       disabled={props.disabled}
       gutter={4}
+      data-slot="select"
       class={["flex flex-col gap-1", props.class]}
       itemComponent={(item) => (
         <KSelect.Item item={item.item} class={[LIST_ITEM, "has-data-[slot=indicator]:pe-7"]}>
