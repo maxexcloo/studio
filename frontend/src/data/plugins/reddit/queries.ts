@@ -45,7 +45,7 @@ export const redditQueries = {
       queryFn: ({ signal }) => api.request("GET /api/plugins/reddit/feeds", { signal }),
       queryKey: redditKeys.feeds,
     }),
-  /** Where browsers reach Studio's Redlib, for Open in Redlib; empty when it isn't offered. */
+  /** The Redlib Open on Reddit opens; empty opens reddit.com. */
   site: () =>
     queryOptions({
       queryFn: ({ signal }) => api.request("GET /api/plugins/reddit/site", { signal }),

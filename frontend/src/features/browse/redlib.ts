@@ -28,6 +28,10 @@ export type Link =
   | { share: { subreddit: string; code: string } }
   | { place: string; sort?: string; period?: string };
 
+/** A Reddit path on the Redlib Studio links to, else on reddit.com. */
+export const redditUrl = (redlib: string | undefined, path: string) =>
+  `${redlib || "https://www.reddit.com"}${path}`;
+
 /** Reads a pasted reddit.com, redd.it or share link; anything else is a search. */
 export function redditLink(text: string): Link | undefined {
   const raw = text.trim();

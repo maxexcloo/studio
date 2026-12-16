@@ -62,10 +62,10 @@ test("A post opens in the viewer, and its details show the comments @shared", as
   await expect(page.getByText("What a patient bird.")).toBeVisible();
   await expect(page.getByText(/^u\/robin · /)).toBeVisible();
   const details = page.getByRole("complementary", { name: "Details" });
-  await expect(details.getByRole("link", { name: "Open in Redlib" })).toBeVisible();
+  // Open on Reddit opens the configured Redlib.
   await expect(details.getByRole("link", { name: "Open on Reddit" })).toHaveAttribute(
     "href",
-    "https://www.reddit.com/r/birds/comments/heron1",
+    /^http:\/\/[^/]+\/r\/birds\/comments\/heron1$/,
   );
 });
 
