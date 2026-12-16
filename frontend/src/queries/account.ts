@@ -19,7 +19,7 @@ export const useMcpTokens = () =>
 export const useSaveNotifications = () => {
   const save = useMutation(() => ({
     mutationFn: (patch: Partial<StorePushPreferences>) =>
-      api.request("PUT /api/settings/notifications", { body: patch as StorePushPreferences }),
+      api.request("PUT /api/plugins/push/preferences", { body: patch as StorePushPreferences }),
   }));
   return {
     mutate: optimistic(
@@ -45,7 +45,7 @@ export const useDisablePush = () =>
 export const useRemoveDevice = () =>
   useMutation(() => ({
     mutationFn: (id: string) =>
-      api.request("DELETE /api/push/subscriptions/{id}", { params: { id } }),
+      api.request("DELETE /api/plugins/push/subscriptions/{id}", { params: { id } }),
     onSettled: settle,
   }));
 export const useNewToken = () =>

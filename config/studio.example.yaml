@@ -133,14 +133,15 @@
 #   # The environment variable holding at least 32 random bytes that sign share links.
 #   signing-key-env: STUDIO_SHARE_SIGNING_KEY
 
-# # The compiled-in plugins; Chat, Compare and People run unless turned off, the rest once enabled.
+# # The compiled-in plugins; Chat, Compare, People and Push run unless turned off, the rest once
+# # enabled.
 # plugins:
 #   chat:
-#     # Run this plugin. Chat, Compare and People run unless turned off; the rest need their
+#     # Run this plugin. Chat, Compare, People and Push run unless turned off; the rest need their
 #     # settings first. (app)
 #     enabled: true
 #   civitai:
-#     # Run this plugin. Chat, Compare and People run unless turned off; the rest need their
+#     # Run this plugin. Chat, Compare, People and Push run unless turned off; the rest need their
 #     # settings first. (app)
 #     enabled: false
 #     # The Civitai API Studio browses and imports from. (app)
@@ -148,7 +149,7 @@
 #     # The environment variable holding a Civitai API key.
 #     api-key-env: CIVITAI_API_KEY
 #   cloud:
-#     # Run this plugin. Chat, Compare and People run unless turned off; the rest need their
+#     # Run this plugin. Chat, Compare, People and Push run unless turned off; the rest need their
 #     # settings first. (app)
 #     enabled: false
 #     # The cloud gateway that makes cloud images and videos. (app)
@@ -200,11 +201,11 @@
 #       # The environment variable holding its API key.
 #       api-key-env: STUDIO_CLOUD_CHAT_API_KEY
 #   compare:
-#     # Run this plugin. Chat, Compare and People run unless turned off; the rest need their
+#     # Run this plugin. Chat, Compare, People and Push run unless turned off; the rest need their
 #     # settings first. (app)
 #     enabled: true
 #   dream:
-#     # Run this plugin. Chat, Compare and People run unless turned off; the rest need their
+#     # Run this plugin. Chat, Compare, People and Push run unless turned off; the rest need their
 #     # settings first. (app)
 #     enabled: false
 #     # Cloud image models Dream may use, wherever Settings › Defaults has Dream make images and
@@ -241,17 +242,21 @@
 #     # Minutes the queue is idle before Dream makes videos. (app)
 #     video-idle-minutes: 5
 #   mcp:
-#     # Run this plugin. Chat, Compare and People run unless turned off; the rest need their
+#     # Run this plugin. Chat, Compare, People and Push run unless turned off; the rest need their
 #     # settings first. (app)
 #     enabled: false
 #     # The environment variable holding at least 32 random bytes that sign MCP tokens.
 #     signing-key-env: STUDIO_MCP_SIGNING_KEY
 #   people:
-#     # Run this plugin. Chat, Compare and People run unless turned off; the rest need their
+#     # Run this plugin. Chat, Compare, People and Push run unless turned off; the rest need their
+#     # settings first. (app)
+#     enabled: true
+#   push:
+#     # Run this plugin. Chat, Compare, People and Push run unless turned off; the rest need their
 #     # settings first. (app)
 #     enabled: true
 #   reddit:
-#     # Run this plugin. Chat, Compare and People run unless turned off; the rest need their
+#     # Run this plugin. Chat, Compare, People and Push run unless turned off; the rest need their
 #     # settings first. (app)
 #     enabled: false
 #     # The Redlib Studio lists Reddit from and downloads imported post media through, a plain
@@ -261,6 +266,6 @@
 #     # opens reddit.com. (app)
 #     redlib-link-url: https://redlib.example.com
 #   taste:
-#     # Run this plugin. Chat, Compare and People run unless turned off; the rest need their
+#     # Run this plugin. Chat, Compare, People and Push run unless turned off; the rest need their
 #     # settings first. (app)
 #     enabled: false

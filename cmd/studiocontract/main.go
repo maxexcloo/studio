@@ -50,7 +50,7 @@ func main() {
 
 func generate(root string, check bool) error {
 	pkgs, err := packages.Load(&packages.Config{Dir: root, Mode: packages.LoadSyntax},
-		"./internal/httpapi", "./internal/auth", "./internal/gallery", "./internal/push", "./internal/queue", "./internal/media", "./internal/library", "./internal/plugins/...", rpcPackage)
+		"./internal/httpapi", "./internal/auth", "./internal/gallery", "./internal/queue", "./internal/media", "./internal/library", "./internal/plugins/...", rpcPackage)
 	if err != nil {
 		return err
 	}
@@ -60,7 +60,7 @@ func generate(root string, check bool) error {
 	g := newGenerator(pkgs)
 	for _, pkg := range pkgs {
 		switch pkg.PkgPath {
-		case module + "/internal/push":
+		case module + "/internal/plugins/push":
 			g.goType(pkg.Types.Scope().Lookup("Notification").Type(), false, true)
 		case rpcPackage:
 			if err := g.rpcTypes(pkg); err != nil {

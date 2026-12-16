@@ -31,7 +31,7 @@ async function clearAttention(registration: ServiceWorkerRegistration) {
   for (const note of await registration.getNotifications()) note.close();
   await navigator.clearAppBadge?.().catch(() => {});
   // Studio counts unseen finished jobs for the next notification's badge.
-  await api.request("POST /api/push/seen").catch(() => {});
+  await api.request("POST /api/plugins/push/seen").catch(() => {});
 }
 
 async function runsNewestBundle() {

@@ -170,7 +170,7 @@ export const queries = {
     }),
   notifications: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/settings/notifications", { signal }),
+      queryFn: ({ signal }) => api.request("GET /api/plugins/push/preferences", { signal }),
       queryKey: keys.notifications,
     }),
   preferences: () =>
@@ -180,7 +180,7 @@ export const queries = {
     }),
   pushDevices: () =>
     queryOptions({
-      queryFn: ({ signal }) => api.request("GET /api/push/subscriptions", { signal }),
+      queryFn: ({ signal }) => api.request("GET /api/plugins/push/subscriptions", { signal }),
       queryKey: keys.pushDevices,
     }),
   queue: () =>

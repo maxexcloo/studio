@@ -38,9 +38,9 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/people"
+	"github.com/maxexcloo/studio/internal/plugins/push"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
-	"github.com/maxexcloo/studio/internal/push"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -51,7 +51,7 @@ var version = "dev"
 
 var plugins = map[string]plugin.Plugin{
 	"chat": chat.Plugin{}, "civitai": civitai.Plugin{}, "cloud": cloud.Plugin{},
-	"compare": compare.Plugin{}, "dream": dream.Plugin{}, "mcp": mcp.Plugin{}, "people": people.Plugin{}, "reddit": reddit.Plugin{}, "taste": taste.Plugin{},
+	"compare": compare.Plugin{}, "dream": dream.Plugin{}, "mcp": mcp.Plugin{}, "people": people.Plugin{}, "push": push.Plugin{}, "reddit": reddit.Plugin{}, "taste": taste.Plugin{},
 }
 
 func main() {
@@ -139,10 +139,6 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		settings.Running = settings.File.Values(settings.List, stored)
 	}
 	hub := events.New()
-	pushService, err := push.New(cfg.DataDir, cfg.Server.PublicURL, db, hub)
-	if err != nil {
-		return err
-	}
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		slog.Warn("Studio makes thumbnails and edits video with ffmpeg and ffprobe; install ffmpeg", "error", err)
 	} else if _, err := exec.LookPath("ffprobe"); err != nil {
@@ -195,7 +191,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	pace := cfg.Background
 	background := radiance.NewBackground(client.FleetLoad, radiance.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)
 	background.SetIdle(time.Duration(pace.IdleMinutes) * time.Minute)
-	services := plugin.Services{Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL,
+	services := plugin.Services{Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL, DataDir: cfg.DataDir,
 		Models: cfg.Models, Switches: pace, Assistant: &radiance.Assistant{Model: cfg.Assistant.Model, Fallback: cfg.Assistant.FallbackModel, Vision: cfg.Assistant.VisionModel}}
 	if a := cfg.Agent; a != nil && a.URL != "" {
 		services.Agent = agent.NewClient(a.URL, a.APIKey)
@@ -239,7 +235,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	server = newServer(ctx, cfg.Server.Address(), httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described, Background: background,
-		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Push: pushService, Version: version,
+		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Version: version,
 		ShareKey: shareKey, Settings: settings, Agent: services.Agent != nil,
 	})
 	if described != nil {
@@ -249,7 +245,6 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	tasks.Go("measure", func() { files.Measure(ctx) })
 	tasks.Go("measure dimensions", func() { files.MeasureDimensions(ctx) })
 	tasks.Go("make displays", func() { files.MakeDisplays(ctx) })
-	tasks.Go("push", func() { pushService.Run(ctx) })
 	for name, part := range enabled {
 		for _, task := range part.Tasks {
 			tasks.Go(name, func() { task(ctx) })

@@ -61,9 +61,12 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	hub := events.New()
 	var sent []Notification
 	status := http.StatusCreated
-	s, err := New(dir, "https://studio.example", db, hub)
-	if err != nil {
+	s := newService(dir, "https://studio.example", db, hub.HasConnections)
+	if err := s.init(ctx); err != nil {
 		t.Fatal(err)
+	}
+	for event, observe := range s.observers() {
+		hub.Observe(event, observe)
 	}
 	s.send = func(_ context.Context, device store.PushSubscription, msg Notification) (Result, error) {
 		if device.ID != sub.ID {

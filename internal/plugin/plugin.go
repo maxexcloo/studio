@@ -36,10 +36,14 @@ type Services struct {
 	PublishCore func(int64, string, any) error
 	Media       *media.Files
 	PublicURL   string
-	Tools       map[string]Tool
-	Enabled     func(string) bool
-	Context     context.Context
-	Radiance    *radiance.Client
+	// DataDir is Studio's data directory, for a plugin's own files.
+	DataDir string
+	// Connected reports whether an account has an open event stream.
+	Connected func(account int64) bool
+	Tools     map[string]Tool
+	Enabled   func(string) bool
+	Context   context.Context
+	Radiance  *radiance.Client
 	// Background paces every background request to Radiance; foreground requests skip it.
 	Background *radiance.Background
 	// Agent manages Radiance's files and fleet file; nil without studio.yaml's agent.
@@ -177,6 +181,7 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 	core func(Services) map[string]Tool) (map[string]Contribution, error) {
 	loaded := make(map[string]Contribution)
 	services.PublishCore = hub.Publish
+	services.Connected = hub.HasConnections
 	services.Library = &Library{}
 	services.Cloud = &Cloud{}
 	services.Posts = &Posts{}
