@@ -128,8 +128,8 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			prompt = in.Prompts[i]
 		}
 		withoutUnwanted(params, lean)
-		fits := func(name string) bool {
-			ok, _ := s.Radiance.LoRAFits(ctx, memberModel, name)
+		fits := func(stack []string) bool {
+			ok, _ := s.Radiance.LoRAFits(ctx, memberModel, stack...)
 			return ok
 		}
 		fitLoRAs(params, loras, prompt, families[memberModel], fits)
@@ -287,7 +287,7 @@ func (s *service) constrain(ctx context.Context, a store.Account, job store.Job,
 }
 
 // refit drops from a finished request the LoRAs its model can't take.
-func refit(request json.RawMessage, loras library.LoRAs, prompt, family string, fits func(string) bool) (json.RawMessage, error) {
+func refit(request json.RawMessage, loras library.LoRAs, prompt, family string, fits func([]string) bool) (json.RawMessage, error) {
 	var params map[string]any
 	if err := json.Unmarshal(request, &params); err != nil {
 		return nil, err

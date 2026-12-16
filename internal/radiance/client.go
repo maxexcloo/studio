@@ -28,7 +28,7 @@ type Client struct {
 	Silence time.Duration
 
 	mu sync.Mutex
-	// fits is what Radiance said of an adapter on a model, by model and adapter (LoRAFits).
+	// fits is what Radiance said of adapters on a model, by model and adapters (LoRAFits).
 	fits map[[2]string]bool
 }
 

@@ -172,7 +172,7 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 	stack := b.loras()
 	allowed := func(name string) bool { return !c.NoLoRAs && (len(c.LoRAs) == 0 || slices.Contains(c.LoRAs, name)) }
 	stack = slices.DeleteFunc(stack, func(l lora) bool { return !allowed(l.Name) })
-	if fitting := k.loras.Combine(names(stack), b.prompt); len(fitting) < len(stack) {
+	if fitting := k.loras.Combine(names(stack), b.prompt, nil); len(fitting) < len(stack) {
 		stack = slices.DeleteFunc(stack, func(l lora) bool { return !slices.Contains(fitting, l.Name) })
 		params["loras"] = stack
 	}
@@ -623,7 +623,7 @@ func (s *service) readLoRAs(ctx context.Context, tx *sql.Tx) (library.LoRAs, err
 // fitLoRAs leaves out of a request's LoRAs those that make no sense together for its prompt or
 // that Radiance hasn't confirmed the model applies (fits), keeping each entry as it was written; a
 // model without a family, which Dream gives only one that takes LoRAs, takes none.
-func fitLoRAs(params map[string]any, k library.LoRAs, prompt, family string, fits func(string) bool) {
+func fitLoRAs(params map[string]any, k library.LoRAs, prompt, family string, fits func([]string) bool) {
 	if family == "" {
 		delete(params, "loras")
 		return
@@ -641,7 +641,7 @@ func fitLoRAs(params map[string]any, k library.LoRAs, prompt, family string, fit
 			named[i] = l.Name
 		}
 	}
-	kept := k.Combine(slices.DeleteFunc(slices.Clone(named), func(name string) bool { return !fits(name) }), prompt)
+	kept := k.Combine(named, prompt, fits)
 	if len(kept) == len(named) {
 		return
 	}

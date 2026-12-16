@@ -1,9 +1,16 @@
 package tools
 
 import (
+	"fmt"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 func TestSizeForKeepsWithinTheCard(t *testing.T) {
@@ -33,5 +40,26 @@ func TestSizeForKeepsWithinTheCard(t *testing.T) {
 	}
 	if _, err := sizeFor(generateArgs{Kind: "image", Resolution: "4K"}, "", queue.Capabilities{}); err == nil {
 		t.Error("an image resolution beyond the card's canvas was accepted")
+	}
+}
+
+func TestGenerateRefusesLoRAsThatDontFitTogether(t *testing.T) {
+	ctx := t.Context()
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	s := services{plugin.Services{Radiance: radiance.New(upstream.URL, "")}}
+	loras := []store.LoRA{{Name: radiancefake.Adapter, Strength: 1}}
+	for i := range 4 {
+		name := fmt.Sprintf("fixture-extra-%d", i)
+		if _, err := s.Radiance.SetAdapter(ctx, name, "/fixture/"+name+".safetensors", true); err != nil {
+			t.Fatal(err)
+		}
+		loras = append(loras, store.LoRA{Name: name, Strength: 1})
+	}
+	if err := s.fitLoRAs(ctx, radiancefake.ImageModel, loras[:4]); err != nil {
+		t.Fatalf("four LoRAs within the slots were refused: %v", err)
+	}
+	if err := s.fitLoRAs(ctx, radiancefake.ImageModel, loras); err == nil || !strings.Contains(err.Error(), "together") {
+		t.Fatalf("five LoRAs past the slots weren't refused: %v", err)
 	}
 }

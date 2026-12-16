@@ -254,7 +254,8 @@ func (r *recentCalls) put(key string, result map[string]any) {
 }
 
 // fitLoRAs refuses, before anything queues, LoRAs the model doesn't have or that Radiance says
-// don't apply to it, naming them so the assistant can choose again from the loras tool.
+// don't apply to it, alone or together, naming them so the assistant can choose again from the
+// loras tool.
 func (s services) fitLoRAs(ctx context.Context, model string, loras []store.LoRA) error {
 	if len(loras) == 0 {
 		return nil
@@ -282,6 +283,15 @@ func (s services) fitLoRAs(ctx context.Context, model string, loras []store.LoRA
 	}
 	if len(misfits) > 0 {
 		problems = append(problems, strings.Join(misfits, ", ")+" doesn't fit "+model)
+	}
+	if len(problems) == 0 && len(loras) > 1 {
+		names := make([]string, len(loras))
+		for i, lora := range loras {
+			names[i] = lora.Name
+		}
+		if fits, known := s.Radiance.LoRAFits(ctx, model, names...); known && !fits {
+			problems = append(problems, strings.Join(names, ", ")+" don't fit "+model+" together; use fewer")
+		}
 	}
 	if len(problems) > 0 {
 		return invalid(strings.Join(problems, "; ") + "; choose from the loras tool's list for this model, or leave LoRAs out")
