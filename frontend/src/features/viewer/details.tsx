@@ -7,7 +7,9 @@ import type { StoreMedia } from "../../api/types.gen";
 import { ready } from "../../queries/client";
 import { useVersions } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
+import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { CopyButton } from "../../ui/copy-button";
 import { DetailSection as Section } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
 import { Row } from "../../ui/row";
@@ -30,6 +32,7 @@ export const EditDetails = (props: { item: StoreMedia }) => (
 export function Details(props: { item: StoreMedia }) {
   const navigate = useNavigate();
   const openViewer = useOpenViewer();
+  const me = useMe();
   const models = useModels(),
     cloud = useCloudModels();
   const p = () => props.item.settings;
@@ -95,10 +98,16 @@ export function Details(props: { item: StoreMedia }) {
       >
         <section class="pb-2">
           <Show when={props.item.title}>
-            <p class="text-base font-medium">{props.item.title}</p>
+            <div class="flex items-start justify-between gap-2">
+              <p class="text-base font-medium">{props.item.title}</p>
+              <CopyButton text={props.item.title} label="Copy Title" class="-my-1 -mr-2" />
+            </div>
           </Show>
           <Show when={props.item.notes}>
-            <p class="mt-1 text-sm whitespace-pre-line text-muted">{props.item.notes}</p>
+            <div class="mt-1 flex items-start justify-between gap-2">
+              <p class="text-sm whitespace-pre-line text-muted">{props.item.notes}</p>
+              <CopyButton text={props.item.notes} label="Copy Notes" class="-my-1 -mr-2" />
+            </div>
           </Show>
           <Show when={props.item.caption}>
             <p class={["mt-2 text-sm text-muted", { "line-clamp-5": !expanded() }]}>
@@ -138,10 +147,15 @@ export function Details(props: { item: StoreMedia }) {
         <Section title="Prompt" copy={{ text: props.item.prompt, label: "Copy Prompt" }}>
           <p class="text-sm leading-relaxed">{props.item.prompt}</p>
           <Show when={p().negative}>
-            <p class="mt-2 text-sm text-muted">
-              <span class="text-foreground">Negative: </span>
-              {p().negative}
-            </p>
+            {(negative) => (
+              <div class="mt-2 flex items-start justify-between gap-2">
+                <p class="text-sm text-muted">
+                  <span class="text-foreground">Negative: </span>
+                  {negative()}
+                </p>
+                <CopyButton text={negative()} label="Copy Negative" class="-my-1 -mr-2" />
+              </div>
+            )}
           </Show>
         </Section>
       </Show>
@@ -187,6 +201,11 @@ export function Details(props: { item: StoreMedia }) {
             {props.item.modelName}
             {cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : ""}
           </Row>
+          <Show when={isAdmin(me) && props.item.modelName !== props.item.model}>
+            <Row dense label="Model ID">
+              {props.item.model}
+            </Row>
+          </Show>
           <Show when={p().served && p().served !== props.item.model}>
             <Row dense label="Ran On">
               {modelName(ready(models), p().served!)}

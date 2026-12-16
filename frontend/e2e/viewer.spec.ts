@@ -78,10 +78,10 @@ test("Share copies the prompt and the details @shared", async ({ context, page, 
   };
   await expect.poll(() => copy("Copy Prompt")).toBe(prompt);
   const copied = await copy("Copy Details");
-  expect(copied.split("\n").slice(0, 2)).toEqual([
-    prompt,
-    expect.stringContaining("fixture-image"),
-  ]);
+  // Every value Details shows, as labelled lines.
+  expect(copied).toContain(`Prompt: ${prompt}`);
+  expect(copied).toMatch(/^Model: \S/m);
+  expect(copied).toMatch(/^Dimensions: \d+ × \d+$/m);
 });
 
 test("Chat About This starts a chat draft that names the image", async ({ page, request }) => {

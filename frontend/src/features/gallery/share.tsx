@@ -6,7 +6,6 @@ import { api } from "../../api/client";
 import { fileUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
-import { duration } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { fetchDetail, revokeShares, shareLink } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -14,6 +13,7 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
+import { outputRows, settingRows, timingRows } from "../viewer/facts";
 
 /** Saves a file under its own name. */
 export function save(url: string, name: string) {
@@ -51,25 +51,28 @@ export function downloadAll(list: StoreMedia[]) {
 const MAX_SELECTION = 100;
 
 /** The details line Copy Details puts on the clipboard. */
+/** Every Details value as "Label: value" lines, empty ones left out. */
 export function details(m: StoreMedia) {
   const p = m.settings;
-  return [
-    m.title,
-    m.prompt,
-    p.negative && `Negative: ${p.negative}`,
-    [
-      m.model,
-      p.steps && `${p.steps} steps`,
-      p.guidance && `guidance ${p.guidance}`,
-      p.sampler,
-      p.seed && `seed ${p.seed}`,
-      `${m.width}×${m.height}`,
-      m.duration ? duration(m.duration) : "",
-    ]
-      .filter(Boolean)
-      .join(" · "),
-  ]
-    .filter(Boolean)
+  const rows: [string, string | undefined][] = [
+    ["Title", m.title],
+    ["Prompt", m.prompt],
+    ["Negative", p.negative],
+    ["Caption", m.caption],
+    ["Tags", m.tags?.join(", ")],
+    ["Notes", m.notes],
+    ["Model", m.modelName],
+    ["Ran On", p.served && p.served !== m.model ? p.served : undefined],
+    ["Fallback", m.fallback],
+    ["LoRAs", p.loras?.map((l) => `${m.loraNames?.[l.name] ?? l.name} ${l.strength}`).join(", ")],
+    ...settingRows(m),
+    ...outputRows(m),
+    ...timingRows(m),
+    ["Made From", m.parentId ? String(m.parentId) : undefined],
+  ];
+  return rows
+    .filter(([, v]) => v)
+    .map(([label, v]) => `${label}: ${v}`)
     .join("\n");
 }
 
