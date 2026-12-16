@@ -139,7 +139,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			params["seed"] = memberSeed
 		}
 		if c.Kind == "video" {
-			clipSettings(params, cards[memberModel], c.Source, seconds)
+			clipSettings(params, cards[memberModel], seconds)
 		}
 		request, err := json.Marshal(params)
 		if err != nil {
@@ -206,9 +206,8 @@ var clipLengths = []float64{5, 8, 10}
 const longerShare = 0.7
 
 // clipSettings sets a clip's length: Settings › Defaults' length, else one the model's card makes
-// drawn from clipLengths, unless the card carries its source's. A remaster runs at the most steps
-// the model's card allows.
-func clipSettings(params map[string]any, card queue.Capabilities, source string, seconds int) {
+// drawn from clipLengths, unless the card carries its source's.
+func clipSettings(params map[string]any, card queue.Capabilities, seconds int) {
 	_, carried := params["seconds"]
 	switch l := card.Length; {
 	case seconds > 0:
@@ -225,9 +224,6 @@ func clipSettings(params map[string]any, card queue.Capabilities, source string,
 			}
 			params["seconds"] = strconv.Itoa(int(lengths[pick]))
 		}
-	}
-	if source == "remaster" && card.FixedSteps == 0 && card.MaxSteps > card.DefaultSteps {
-		params["num_inference_steps"] = card.MaxSteps
 	}
 }
 

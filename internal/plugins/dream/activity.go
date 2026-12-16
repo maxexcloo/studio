@@ -196,7 +196,7 @@ func (s *service) keepRates(w http.ResponseWriter, r *http.Request, a store.Acco
 		return rows.Err()
 	})
 	if replyError(w, err) {
-		// Learnt holds what comparisons taught, by model, LoRA, strength, steps and guidance.
+		// Learnt holds what comparisons taught, by model, LoRA, strength and guidance.
 		plugin.JSON(w, http.StatusOK, map[string]any{"profiles": profiles, "loras": loras, "learnt": learnt})
 	}
 }

@@ -158,18 +158,18 @@ func TestClipsTakeLengthsTheirCardMakes(t *testing.T) {
 	seen := map[any]bool{}
 	for range 50 {
 		params := map[string]any{}
-		clipSettings(params, card, "animate", 0)
+		clipSettings(params, card, 0)
 		seen[params["seconds"]] = true
 	}
 	if len(seen) != 2 || !seen["5"] || !seen["8"] {
 		t.Fatalf("a clip should take a length its card makes: %v", seen)
 	}
 	params := map[string]any{"seconds": "3"}
-	clipSettings(params, card, "remaster", 0)
-	if params["seconds"] != "3" || params["num_inference_steps"] != 50 {
-		t.Fatalf("a remaster keeps its length and runs at the card's most steps: %v", params)
+	clipSettings(params, card, 0)
+	if params["seconds"] != "3" || params["num_inference_steps"] != nil {
+		t.Fatalf("a remaster keeps its length and its model's steps: %v", params)
 	}
-	clipSettings(params, card, "extend", 10)
+	clipSettings(params, card, 10)
 	if params["seconds"] != "10" {
 		t.Fatalf("Settings › Defaults' length wins: %v", params)
 	}

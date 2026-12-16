@@ -174,9 +174,9 @@ func TestLoRACatalogueFailsClosed(t *testing.T) {
 	}
 }
 
-// A distilled model runs only at the steps and guidance it was trained for; a guided one compares
-// guidance a third either side of its card's default.
-func TestDistilledModelsKeepTheirStepsAndGuidance(t *testing.T) {
+// Dream never compares steps; a guided model compares guidance a third either side of its card's
+// default, and a distilled one keeps the guidance it was trained for.
+func TestDistilledModelsKeepTheirGuidance(t *testing.T) {
 	t.Parallel()
 	source := base{model: "a", params: map[string]any{"num_inference_steps": 30.0}}
 	sides := func(k learnt, name string) []string {
@@ -193,12 +193,12 @@ func TestDistilledModelsKeepTheirStepsAndGuidance(t *testing.T) {
 		return nil
 	}
 	guided := learnt{guidance: map[string]float64{"a": 3}}
-	if sides(guided, "steps") == nil || fmt.Sprint(sides(guided, "cfg")) != "[Guidance 2 Guidance 3 Guidance 4]" {
-		t.Fatalf("a guided model should compare steps and guidance on its card's scale: %v %v", sides(guided, "steps"), sides(guided, "cfg"))
+	if sides(guided, "steps") != nil || fmt.Sprint(sides(guided, "cfg")) != "[Guidance 2 Guidance 3 Guidance 4]" {
+		t.Fatalf("a guided model should compare guidance on its card's scale and never steps: %v %v", sides(guided, "steps"), sides(guided, "cfg"))
 	}
 	distilled := learnt{guidance: map[string]float64{"a": 3}, distilled: map[string]bool{"a": true}}
-	if sides(distilled, "steps") != nil || sides(distilled, "cfg") != nil {
-		t.Fatal("a distilled model was compared on steps or guidance")
+	if sides(distilled, "cfg") != nil {
+		t.Fatal("a distilled model was compared on guidance")
 	}
 	params := map[string]any{"num_inference_steps": 8.0}
 	scores := map[string]float64{"steps:a:4": 3, "cfg:a:2": 3}

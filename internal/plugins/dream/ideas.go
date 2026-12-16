@@ -1173,7 +1173,7 @@ type shape struct {
 	rank          int
 	width, height int
 	// distilled is a model run at one step count, as its card fixes, or at a fast tier's few steps,
-	// which it was trained for: Dream never changes its steps or guidance.
+	// which it was trained for: Dream never changes its guidance.
 	distilled bool
 }
 

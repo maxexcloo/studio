@@ -261,14 +261,14 @@ func TestComparisonAxesKeepToProjectLimits(t *testing.T) {
 		return out
 	}
 	all := comparisonAxes(source, []string{"a", "b"}, map[string][]string{"a": {"ink", "glow"}, "b": {"ink"}}, nil, learnt{}, seeded())
-	if got := strings.Join(names(all), ","); got != "model,lora,strength,steps,cfg" {
+	if got := strings.Join(names(all), ","); got != "model,lora,strength,cfg" {
 		t.Fatalf("every axis should be offered without limits: %s", got)
 	}
 	limited := comparisonAxes(source, []string{"a", "b"}, map[string][]string{"a": {"ink", "glow"}}, &project{Constraints: constraints{
 		Models: []string{"a"}, NoLoRAs: true, Ranges: map[string]span{"steps": {Min: f(30), Max: f(30)}, "cfg": {Max: f(4)}},
 	}}, learnt{}, seeded())
 	if got := strings.Join(names(limited), ","); got != "cfg" {
-		t.Fatalf("limits should drop the model, LoRA and fixed steps axes: %s", got)
+		t.Fatalf("limits should drop the model and LoRA axes: %s", got)
 	}
 	for _, s := range limited[0].sides {
 		if s.Params["guidance_scale"].(float64) > 4 {
@@ -300,8 +300,8 @@ func TestPreferencesFromComparisons(t *testing.T) {
 	scores := map[string]float64{"lora:glow": 1, "strength:glow@0.8": .5, "steps:a:20": .4, "model:b": 2}
 	params := map[string]any{}
 	prefer(params, "a", scores, []string{"glow"}, 0, mix{}, false)
-	if got, _ := json.Marshal(params); string(got) != `{"loras":[{"name":"glow","weight":0.8}],"num_inference_steps":20}` {
-		t.Fatalf("learnt preferences should shape the request: %s", got)
+	if got, _ := json.Marshal(params); string(got) != `{"loras":[{"name":"glow","weight":0.8}]}` {
+		t.Fatalf("learnt preferences should shape the request, never its steps: %s", got)
 	}
 	scores["lora:ink"] = .5
 	params = map[string]any{}

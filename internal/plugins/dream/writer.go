@@ -438,7 +438,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		in.Params = map[string]any{}
 	}
 	// The writer paces the clip to the length its jobs then keep.
-	clipSettings(in.Params, cards[in.Model], c.Source, seconds)
+	clipSettings(in.Params, cards[in.Model], seconds)
 	c.Inputs, _ = json.Marshal(in)
 	if s.Assistant == nil || s.Radiance == nil || in.Model == "" {
 		return
