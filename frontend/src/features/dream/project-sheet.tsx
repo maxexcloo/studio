@@ -4,7 +4,7 @@ import { For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { DreamProject } from "../../api/types.gen";
-import { takeIds } from "../../queries/dream";
+import { mediaOf } from "../../queries/dream";
 import {
   useProject,
   useProjectResults,
@@ -79,7 +79,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
   const limits = () =>
     limitBadges(p().constraints, (id) => models.data?.find((m) => m.id === id)?.name ?? id);
   const waiting = () => (proposals.data ?? []).filter((x) => x.projectId === p().id).length;
-  const ids = () => results.data.flatMap((c) => takeIds(c)).slice(0, 60);
+  const items = () => results.data.flatMap(mediaOf).slice(0, 60);
   return (
     <div class="space-y-5">
       <div class="flex items-center gap-2">
@@ -90,8 +90,9 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
         </Button>
       </div>
       <p class="text-sm text-muted tabular-nums">
-        Kept {stats().kept} · Liked {stats().liked} · Discarded {stats().discarded}
-        {stats().review === null ? "" : ` · Brief Score ${stats().review!.toFixed(2)}`} ·{" "}
+        Kept {stats().kept} · Liked {stats().liked} · Discarded {stats().discarded} · Missed Brief{" "}
+        {stats().missed}
+        {stats().review === null ? "" : ` · Brief Score ${stats().review!.toFixed(1)}/10`} ·{" "}
         {Math.round(stats().share * 100)}% of turns
       </p>
       <section class="divide-y divide-separator rounded-lg bg-surface px-4">
@@ -137,15 +138,20 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
       <section class="space-y-2">
         <h3 class="text-xs text-muted">Results</h3>
         <div class="grid grid-cols-4 gap-1">
-          <For each={ids()} fallback={<Empty class="col-span-4 py-2">No results.</Empty>}>
-            {(id) => (
+          <For each={items()} fallback={<Empty class="col-span-4 py-2">No results.</Empty>}>
+            {(m) => (
               <button
                 type="button"
                 aria-label="Open Result"
                 class="aspect-square overflow-hidden rounded-sm bg-default focus-visible:status-focused"
-                onClick={() => openViewer({ id, kind: "image" }, ids())}
+                onClick={() =>
+                  openViewer(
+                    m,
+                    items().map((i) => i.id),
+                  )
+                }
               >
-                <img src={thumbUrl({ id })} alt="" loading="lazy" class="size-full object-cover" />
+                <img src={thumbUrl(m)} alt="" loading="lazy" class="size-full object-cover" />
               </button>
             )}
           </For>

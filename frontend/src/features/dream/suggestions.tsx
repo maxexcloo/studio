@@ -13,6 +13,7 @@ import {
   useUndoDecision,
 } from "../../queries/dream-projects";
 import { Button } from "../../ui/button";
+import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { DialogFooter } from "../../ui/modal";
@@ -29,12 +30,13 @@ export function Suggestions() {
   const suggest = useSuggest();
   const undo = useUndoDecision();
   const clear = useClearInbox();
+  const [clearing, setClearing] = createSignal(false);
   return (
     <div class="flex w-full flex-1 flex-col space-y-3 pb-8">
       <div class="flex items-center gap-2 py-1">
         <p class="flex-1 text-sm text-muted">Nothing changes until you accept it.</p>
         <Show when={proposals.data.length}>
-          <Button variant="ghost" size="sm" onClick={() => clear.mutate()}>
+          <Button variant="ghost" size="sm" onClick={() => setClearing(true)}>
             Clear
           </Button>
         </Show>
@@ -48,6 +50,16 @@ export function Suggestions() {
           {suggest.isPending ? "Suggesting…" : "Suggest Now"}
         </Button>
       </div>
+      <Confirm
+        open={clearing()}
+        onOpenChange={setClearing}
+        title="Clear Suggestions"
+        action="Clear"
+        danger
+        onConfirm={() => clear.mutate()}
+      >
+        Dream declines all {proposals.data.length} waiting suggestions.
+      </Confirm>
       <Show when={undoable()}>
         {(u) => (
           <div
