@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -13,7 +12,6 @@ import (
 )
 
 const modelKind = "models"
-const presetKind = "presets"
 
 const notFound = "Library record not found"
 
@@ -53,14 +51,12 @@ const createItem = `INSERT INTO library_items VALUES (?1,?2,?3,?4,?5,?6,?7,
 
 func (l library) scope(kind string, account store.Account) (int64, bool) {
 	switch kind {
-	case modelKind, "styles", "guides", "shared-presets":
+	case modelKind, "styles", "guides":
 		return 0, true
 	case "loras":
 		return 0, account.Access.Features["loras"]
 	case "profiles":
 		return 0, account.Role == store.Administrator
-	case presetKind:
-		return account.ID, true
 	default:
 		return 0, false
 	}
@@ -157,15 +153,6 @@ func validate(ctx context.Context, db *store.Store, e *Entry) error {
 		return errInvalid
 	}
 	switch e.Kind {
-	case presetKind, "shared-presets":
-		// A LoRA stack preset (parts ["loras"]) keeps only LoRAs, so it needs some.
-		var preset struct {
-			Parts []string          `json:"parts"`
-			LoRAs []json.RawMessage `json:"loras"`
-		}
-		if json.Unmarshal(e.Data, &preset) != nil || slices.Equal(preset.Parts, []string{"loras"}) && len(preset.LoRAs) == 0 {
-			return errInvalid
-		}
 	case modelKind:
 		var settings modelData
 		if json.Unmarshal(e.Data, &settings) != nil || (settings.Kind != "image" && settings.Kind != "video" && settings.Kind != "chat") {

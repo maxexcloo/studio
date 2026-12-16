@@ -90,27 +90,6 @@ test("Share copies the prompt and the details @shared", async ({ context, page, 
   ]);
 });
 
-// Parity gap: Unverified: the saved preset is not in the Library list by name.
-test.fixme("Save as Preset… keeps the viewer open and adds the preset to the Library @shared", async ({
-  page,
-  request,
-}) => {
-  await view(page, request);
-  const name = unique("Jetty preset");
-  await action(page, "Recreate").click();
-  await pick(page, "Save as Preset…");
-  const dialog = page.getByRole("dialog", { name: "Save as Preset", exact: true });
-  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await expect(action(page, "Recreate")).toBeVisible();
-  await expect
-    .poll(async () =>
-      (await (await request.get("/api/plugins/library/items/presets")).text()).includes(name),
-    )
-    .toBe(true);
-});
-
 test("Chat About This starts a chat draft that names the image", async ({ page, request }) => {
   await view(page, request);
   await viewerAction(page, "Chat About This");

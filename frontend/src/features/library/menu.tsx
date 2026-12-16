@@ -1,14 +1,11 @@
 import { useNavigate } from "@solidjs/router";
 import { useMutation } from "@tanstack/solid-query";
-import { createSignal } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { undoable } from "../../lib/undo";
 import { useDeleteItem, useSaveItem } from "../../queries/library";
 import type { MenuItem } from "../../ui/menu";
-import { dataOf, overwrites } from "../composer/preset-data";
-import { LoadConfirm } from "../composer/presets";
 import { usable, useInComposer } from "./compose";
 import { blank, openEditor } from "./editor";
 import { useCanEdit } from "./parts";
@@ -62,20 +59,6 @@ export function useImportRecord(kind: string): () => MenuItem[] {
   return () => (canEdit(kind) ? [item] : []);
 }
 
-const [loading, setLoading] = createSignal<LibraryEntry | null>(null);
-
-/** Use in Composer's Replace confirm, for a preset that would replace what the composer holds. */
-export function UseConfirm() {
-  const navigate = useNavigate();
-  return (
-    <LoadConfirm
-      preset={loading()}
-      onClose={() => setLoading(null)}
-      onLoaded={() => navigate("/create")}
-    />
-  );
-}
-
 /**
  * Every record's menu: Use in Composer and Edit, then the rest and the kind's own A–Z, then the
  * kind's own group in its order, then Delete. Records the account may not change offer Show.
@@ -105,7 +88,6 @@ export function useRecordMenu() {
             {
               label: "Use in Composer",
               onSelect: () => {
-                if (e.kind === "presets" && overwrites(dataOf(e))) return void setLoading(e);
                 useInComposer(e);
                 navigate("/create");
               },

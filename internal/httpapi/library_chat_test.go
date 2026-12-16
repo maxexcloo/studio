@@ -165,13 +165,6 @@ func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
 	}
 	request(t, f, "DELETE", base+"/items/guides/scene?version=1", "", nil, 204).Body.Close()
 	request(t, f, "GET", base+"/loras?model=qwen-image-2.1-iq8r", "", nil, 200).Body.Close()
-	request(t, f, "PUT", base+"/items/presets/crisp", `{"name":"Crisp","data":{"model":"qwen-image-2.1-iq8r","settings":{"size":"384x384"}}}`, nil, 201).Body.Close()
-	withPresets := readJSON[struct {
-		Data []struct{ Presets []libraryItem }
-	}](t, request(t, f, "GET", base+"/models", "", nil, 200))
-	if len(withPresets.Data) != 1 || len(withPresets.Data[0].Presets) != 1 {
-		t.Fatal("model presets were not merged")
-	}
 	request(t, f, "PUT", base+"/items/models/aaa-fixture", `{"name":"Restricted","uncensored":true,"data":{"kind":"image"}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()
 	visible := readJSON[pages[libraryItem]](t, request(t, f, "GET", base+"/items/models?limit=1", "", nil, 200))
@@ -312,7 +305,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	}
 	tools := readJSON[map[string]radiance.ToolDefinition](t, request(t, f, "GET", base+"/tools", "", nil, 200))
 	for _, name := range []string{"generate", "search", "result", "gallery", "queue", "control_queue", "reuse", "library",
-		"presets", "save_preset", "rewrite_prompt", "suggest_prompt", "animate", "edit_image", "more_like_this", "preferences"} {
+		"rewrite_prompt", "suggest_prompt", "animate", "edit_image", "more_like_this", "preferences"} {
 		if tools[name].Name != name {
 			t.Fatalf("missing %s in catalogue: %+v", name, tools)
 		}

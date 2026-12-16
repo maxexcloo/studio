@@ -131,18 +131,13 @@ func (l library) models(w http.ResponseWriter, r *http.Request, a store.Account)
 	if !plugin.Respond(w, err, notFound) {
 		return
 	}
-	presets, err := l.modelPresets(r.Context(), a)
-	if !plugin.Respond(w, err, notFound) {
-		return
-	}
 	type summary struct {
-		Model   json.RawMessage `json:"model"`
-		Preset  *Entry          `json:"preset,omitempty"`
-		Presets []Entry         `json:"presets,omitempty"`
+		Model  json.RawMessage `json:"model"`
+		Preset *Entry          `json:"preset,omitempty"`
 	}
 	out := []summary{}
 	for _, m := range models {
-		row := summary{Model: m.Card, Presets: presets[m.ID]}
+		row := summary{Model: m.Card}
 		if preset, ok := records[m.ID]; ok {
 			if preset.Uncensored && !a.Access.Features["uncensoredModels"] {
 				continue
@@ -233,32 +228,4 @@ func (l library) canUseLoras(w http.ResponseWriter, ctx context.Context, a store
 		return false
 	}
 	return plugin.Respond(w, l.Store.CheckModel(ctx, a, model), notFound)
-}
-
-func (l library) modelPresets(ctx context.Context, a store.Account) (map[string][]Entry, error) {
-	out := map[string][]Entry{}
-	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT "+fields+` FROM library_items
-			WHERE ((owner_id=0 AND kind='shared-presets') OR (owner_id=? AND kind='presets'))
-			AND (uncensored=0 OR ?) ORDER BY owner_id,id`, a.ID, a.Access.Features["uncensoredModels"])
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			e, err := scan(rows)
-			if err != nil {
-				return err
-			}
-			var info struct{ Model string }
-			if err := json.Unmarshal(e.Data, &info); err != nil {
-				return err
-			}
-			if info.Model != "" {
-				out[info.Model] = append(out[info.Model], e)
-			}
-		}
-		return rows.Err()
-	})
-	return out, err
 }

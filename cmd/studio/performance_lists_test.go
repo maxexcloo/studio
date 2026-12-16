@@ -120,17 +120,16 @@ func seedListPlugins(t *testing.T, path string) {
 	defer db.Close()
 	err = db.Write(ctx, func(tx *sql.Tx) error {
 		for _, statement := range []string{
-			`WITH RECURSIVE n(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM n WHERE i+1<250)
-			INSERT INTO library_items SELECT CASE WHEN i%250>=210 THEN 1 ELSE 0 END,
-				CASE WHEN i<20 THEN 'models' WHEN i<100 THEN 'loras' WHEN i<160 THEN 'styles' WHEN i<210 THEN 'guides'
-					ELSE 'presets' END,
+			`WITH RECURSIVE n(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM n WHERE i+1<210)
+			INSERT INTO library_items SELECT 0,
+				CASE WHEN i<20 THEN 'models' WHEN i<100 THEN 'loras' WHEN i<160 THEN 'styles' ELSE 'guides' END,
 				CASE WHEN i=0 THEN '` + radiancefake.ImageModel + `' ELSE printf('fixture-%03d', i) END,
 				'Fixture ' || i, 'A Library entry for measuring lists, with a description of moderate length.',
 				CASE WHEN i<20 THEN json_object('kind', 'image', 'defaults', json_object('num_inference_steps', 28))
 					WHEN i<100 THEN json_object('family', 'qwen', 'trigger', 'fixture ' || i)
 					WHEN i<160 THEN json_object('kind', json_extract('["improve","animate","change"]', '$['||(i%3)||']'),
 						'instruction', 'Describe the scene in concrete visual terms and keep the subject.')
-					ELSE json_object('instruction', 'Keep the request within its stated subject.', 'model', 'qwen-image') END,
+					ELSE json_object('instruction', 'Keep the request within its stated subject.') END,
 				i%23=0, 1 FROM n WHERE true ON CONFLICT DO NOTHING`,
 			`INSERT INTO model_capabilities(model,card)
 				SELECT value, json_object('id', value, 'capabilities', json_object('image_generation', 1))
@@ -271,7 +270,6 @@ func TestStudioListLatency(t *testing.T) {
 		{"library styles", []string{"/api/plugins/library/templates/improve"}},
 		{"library items loras", []string{"/api/plugins/library/items/loras"}},
 		{"library items styles", []string{"/api/plugins/library/items/styles"}},
-		{"library items presets", []string{"/api/plugins/library/items/presets"}},
 	}
 	// Cold: the first request to each route after the server starts, in this order.
 	cold := map[string]time.Duration{}

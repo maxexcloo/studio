@@ -25,7 +25,6 @@ const NOUN: Record<string, string> = {
   guides: "Guide",
   loras: "LoRA",
   models: "Model",
-  presets: "Preset",
   styles: "Template",
 };
 const slug = (s: string) =>
