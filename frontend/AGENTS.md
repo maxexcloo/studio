@@ -16,7 +16,8 @@
 - Kobalte's tab list swallows Escape.
 - A throw in a computation without an `Errored` boundary halts reactivity (`[REACTIVITY_HALTED]` in the console), so a failing query is caught by a boundary or handled.
 - Never destructure props; read them through `props`.
-- Key any `<For>` over a derived array, by identity (`keyed={(x) => x.id}`) or by place (`keyed={false}`); otherwise each rebuild remounts every row.
+- Key any `<For>` over a derived array, by identity (`keyed={(x) => x.id}`) or by place (`keyed={false}`); otherwise each rebuild remounts every row. The `studio/keyed-derived-for` lint catches mapped lists.
+- Gestures (swipes, drags, scrolling, pinch) hold 120 fps with no long task: move things with one transform or style write per frame, read layout before writing it, and mount or build anything heavy after the gesture ends or the next paint.
 
 ## Code & Data
 

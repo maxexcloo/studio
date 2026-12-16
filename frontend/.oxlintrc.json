@@ -103,6 +103,7 @@
             ]
           }
         ],
+        "studio/keyed-derived-for": "error",
         "studio/no-raw-control": "error",
         "studio/no-raw-style": "error"
       }
