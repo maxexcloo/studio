@@ -15,7 +15,7 @@ import (
 // drops one, and Steer sends one into the running turn at its next step.
 func TestChatQueuesAndSteersMessages(t *testing.T) {
 	t.Parallel()
-	release := make(chan struct{})
+	release, held := make(chan struct{}), make(chan struct{}, 1)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/models":
@@ -36,6 +36,10 @@ func TestChatQueuesAndSteersMessages(t *testing.T) {
 			switch {
 			case last.Content == "hold":
 				// Holds until released, then calls a tool, so the turn takes another step.
+				select {
+				case held <- struct{}{}:
+				default:
+				}
 				<-release
 				fmt.Fprint(w, `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"nothing","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`+"\n\ndata: [DONE]\n\n")
 			case last.Content == "slow":
@@ -85,6 +89,8 @@ func TestChatQueuesAndSteersMessages(t *testing.T) {
 	}
 
 	send(`{"content":"hold","allowGeneration":true}`)
+	// Until the turn reaches the model, a steered message would still join its first request.
+	<-held
 	send(`{"content":"first"}`)
 	send(`{"content":"dropped"}`)
 	send(`{"content":"second"}`)
