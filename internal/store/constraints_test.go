@@ -39,11 +39,12 @@ func TestMigrationsConstrainPluginTables(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	// Plugins migrate in name order, as Studio runs them.
 	plugins := []struct{ name, dir, before string }{
-		{"taste", "../plugins/taste/migrations", "009"},
 		{"chat", "../plugins/chat/migrations", "007"},
-		{"library", "../library/migrations", "015"},
 		{"dream", "../plugins/dream/migrations", "011"},
+		{"library", "../library/migrations", "015"},
+		{"taste", "../plugins/taste/migrations", "009"},
 	}
 	for _, p := range plugins {
 		pluginsBefore(t, db, p.name, p.dir, p.before)
