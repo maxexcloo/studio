@@ -1,7 +1,6 @@
-import { createSignal, For, Loading, onSettled } from "solid-js";
+import { For } from "solid-js";
 
 import { hasPlugin, useMe } from "../../queries/settings";
-import { LoadingState } from "../../ui/empty";
 import { type FilterFacet, FilterFacets, FilterSection } from "../../ui/filter-popup";
 import { SwitchRow } from "../../ui/switch";
 import { FacetEdit, TITLES, useShownFacets } from "./facets";
@@ -25,16 +24,6 @@ export function FilterBody(props: { kind: Kind }) {
   const c = () => choices(props.kind);
   const me = useMe();
   const facets = useShownFacets(() => props.kind);
-  // The panel paints first; the facets, often hundreds of chips, render once it has.
-  const [painted, setPainted] = createSignal(false, { ownedWrite: true });
-  onSettled(() => {
-    let timer = 0;
-    const frame = requestAnimationFrame(() => (timer = window.setTimeout(() => setPainted(true))));
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(timer);
-    };
-  });
   const set = (patch: Partial<Choices>) => choose(props.kind, patch);
   // A–Z by title; each filter's choices keep their scale's order.
   const singles = (): FilterFacet[] => [
@@ -93,15 +82,14 @@ export function FilterBody(props: { kind: Kind }) {
         checked={c().originals}
         onChange={(originals) => set({ originals })}
       />
-      <Loading fallback={<LoadingState label="Counting" />}>
-        <For each={painted() ? facets() : []}>
-          {(f) => (
-            <FilterSection title={TITLES[f]}>
-              <FacetEdit kind={props.kind} facet={f} />
-            </FilterSection>
-          )}
-        </For>
-      </Loading>
+      {/* The whole panel shows at once, under the popup's one loading state. */}
+      <For each={facets()}>
+        {(f) => (
+          <FilterSection title={TITLES[f]}>
+            <FacetEdit kind={props.kind} facet={f} />
+          </FilterSection>
+        )}
+      </For>
     </>
   );
 }

@@ -48,10 +48,19 @@ export function ActiveFilters(props: {
   active: unknown;
   onClear: () => void;
   children: JSX.Element;
+  /** In the toolbar's row, scrolling sideways rather than wrapping under it. */
+  inline?: boolean;
 }) {
   return (
     <Show when={props.active}>
-      <div class="flex flex-wrap gap-2 pb-3">
+      <div
+        class={[
+          "flex gap-2",
+          props.inline
+            ? "min-w-0 items-center overflow-x-auto [scrollbar-width:none]"
+            : "flex-wrap pb-3",
+        ]}
+      >
         {props.children}
         <Button size="sm" variant="ghost" class="shrink-0" onClick={props.onClear}>
           Clear All
