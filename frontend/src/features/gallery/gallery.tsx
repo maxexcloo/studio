@@ -70,7 +70,7 @@ export function Gallery(props: { kind: Kind }) {
     <div class="relative h-full">
       <div
         ref={scroller}
-        class="h-full overflow-y-auto overscroll-y-contain pb-20"
+        class="h-full overflow-y-auto overscroll-y-contain pb-20 scroll-pb-20"
         onDragOver={(e) => {
           if (e.dataTransfer?.types.includes("Files")) {
             e.preventDefault();
@@ -112,7 +112,7 @@ export function Gallery(props: { kind: Kind }) {
           >
             <Match when={c().view === "runs"}>
               <Loading fallback={<LoadingState label="Loading Runs" />}>
-                <Runs kind={props.kind} />
+                <Runs kind={props.kind} atTop={atTop()} />
               </Loading>
             </Match>
             <Match when={c().view === "comparisons"}>

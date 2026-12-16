@@ -19,7 +19,7 @@ import { sideShortcuts } from "./compare";
 import { raise, stripShown, togglePanel, toggleStrip, wide } from "./layout";
 import { closeViewer, scopeFilter, viewerPath, viewerScope } from "./link";
 import { onDeleted, stepAway, useLiveItem } from "./live";
-import { extend, later, loaded, loadNear } from "./paging";
+import { earlier, extend, later, loaded, loadNear, prepend } from "./paging";
 import { usePosition } from "./position";
 import { ready } from "./rows";
 import {
@@ -191,6 +191,7 @@ export default function Viewer() {
   createEffect(paged, (pages) => {
     if (!pswp) return;
     extend(pswp, items, later(items, pages));
+    prepend(pswp, items, earlier(items, pages));
     setList([...items]);
     loadMore();
   });

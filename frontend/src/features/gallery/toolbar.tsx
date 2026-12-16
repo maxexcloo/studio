@@ -6,7 +6,6 @@ import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
-import { Slider } from "../../ui/slider";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { FilterChips } from "./filter-chips";
 import { ImportMenu } from "./import";
@@ -14,6 +13,8 @@ import { selecting, setSelecting } from "./selection-state";
 import { activeCount, choices, choose, RUN_SORTS, TILES, type Kind, type Sort } from "./state";
 import { ViewMenu } from "./view-menu";
 
+// The zoom slider shows only with a mouse, so its widget stays out of what every page loads first.
+const Slider = lazy(() => import("../../ui/slider").then((m) => ({ default: m.Slider })));
 /** Fetched ahead by the shell while idle, so Filters opens without a loading state. */
 export const FilterBody = lazy(() =>
   import("./filter-body").then((m) => ({ default: m.FilterBody })),
@@ -136,16 +137,18 @@ export function Toolbar(props: {
               >
                 <Icon of={Minus} />
               </Button>
-              <Slider
-                label="Zoom"
-                hideLabel
-                class="w-20"
-                min={0}
-                max={TILES.length - 1}
-                value={zoom()}
-                onChange={(i) => choose(props.kind, { tile: TILES[i] })}
-                format={(i) => TILES[i]}
-              />
+              <Loading fallback={<span class="w-20" />}>
+                <Slider
+                  label="Zoom"
+                  hideLabel
+                  class="w-20"
+                  min={0}
+                  max={TILES.length - 1}
+                  value={zoom()}
+                  onChange={(i) => choose(props.kind, { tile: TILES[i] })}
+                  format={(i) => TILES[i]}
+                />
+              </Loading>
               <Button
                 variant="ghost"
                 label="Zoom In"

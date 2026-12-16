@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack }
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { modelName as readable } from "../../data/core";
-import { nextScrollFrame, onScrollFrame } from "../../lib/scroll-frame";
+import { nextScrollFrame } from "../../lib/scroll-frame";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
 import { type Model } from "../../queries/models";
@@ -12,6 +12,7 @@ import { Icon } from "../../ui/icon";
 import { useItemActions } from "./actions";
 import type { Differs } from "./differences";
 import { useGridInput } from "./grid-input";
+import { createHeldPlace } from "./hold-place";
 import { BAND, HEADING, layout, TARGET, type Box, type Cell, type Layout } from "./layout";
 import { fonts, lineRows } from "./line-rows";
 import { group } from "./menu-parts";
@@ -88,10 +89,19 @@ export function Grid(props: GridProps) {
       compactDays(),
       kept,
       lineRows,
+      // The view's top in the grid: changes above it keep the tiles after them as they were. A
+      // jump's newer pages arrive above it even at its top.
+      Math.max(props.scroller.scrollTop - margin(), props.holdTop ? 1 : 0),
     ] as const;
     return untrack(() => layout(...args));
   });
   const rows = () => built().rows;
+  const pin = createHeldPlace(
+    () => props.scroller,
+    margin,
+    () => props.holdTop,
+    built,
+  );
   const sizes = createMemo(() => rows().map((r) => r.height));
   const order = createMemo(() => {
     const all = cells();
@@ -159,62 +169,35 @@ export function Grid(props: GridProps) {
     },
   );
 
-  // New results arrive above: move the view by as much as the first tile in view moved, so the
-  // grid holds its place. Appended pages move nothing, so a fling keeps going.
-  let anchor: { key: number; top: number } | undefined;
-  const remember = (scrolled: number) => {
-    const top = scrolled - margin(),
-      at = Math.floor(top / BAND);
-    let first: { key: number; top: number } | undefined;
-    for (const row of rows().slice(Math.max(0, at - 1), at + 2))
-      for (const t of row.tiles) {
-        const y = row.top + t.box.top;
-        if (t.cell.type === "media" && y >= top && (!first || y < first.top))
-          first = { key: t.cell.item.id, top: y };
-      }
-    anchor = first && (top > 0 || props.holdTop) ? first : undefined;
-  };
-  createEffect(built, (next) => {
-    const a = anchor;
-    const y = a && next.tops.get(a.key);
-    if (!a || y === undefined || y === a.top) return;
-    anchor = { key: a.key, top: y };
-    requestAnimationFrame(() => (props.scroller.scrollTop += y - a.top));
-  });
-  onSettled(() => onScrollFrame(props.scroller, remember));
-
   const item = (id: number) =>
     cells().find(
       (c): c is Extract<Cell, { type: "media" }> => c.type === "media" && c.item.id === id,
     )?.item;
   const selectionMenu = useSelectionMenu(() => props.kind);
   const details = useTileDetails(differs);
-  // Focuses a tile, scrolling it in first when it is not rendered.
-  const reveal = (id: number) => {
-    const tile = () => grid.querySelector<HTMLElement>(`[data-id="${id}"]`);
-    if (tile()) return tile()!.focus();
-    const top = built().tops.get(id);
-    if (top === undefined) return;
-    props.scroller.scrollTop = top + margin() - props.scroller.clientHeight / 2;
-    requestAnimationFrame(() => requestAnimationFrame(() => tile()?.focus()));
-  };
-  // Centres the tile unless it is already in view, instantly, so the viewer's close lands on it.
+  // Centres a tile unless all of it is in view, clear of the composer over the scroller's foot
+  // (its scroll padding), instantly, from the layout, so a tile not rendered yet scrolls in too.
   const follow = (id: number) => {
-    const r = grid.querySelector<HTMLElement>(`[data-id="${id}"]`)?.getBoundingClientRect(),
-      view = props.scroller.getBoundingClientRect();
-    if (r && r.bottom > view.top && r.top < view.bottom) return;
     const top = built().tops.get(id);
-    if (top === undefined) return;
-    props.scroller.scrollTo({
-      top: top + margin() - props.scroller.clientHeight / 2,
-      behavior: "instant",
-    });
+    const height = rows()[Math.floor((top ?? 0) / BAND)]?.tiles.find((t) => t.cell.item.id === id)
+      ?.box.height;
+    if (top === undefined || height === undefined) return;
+    const s = props.scroller,
+      seen = s.clientHeight - parseFloat(getComputedStyle(s).scrollPaddingBottom),
+      view = s.scrollTop - margin();
+    if (top >= view && top + height <= view + seen) return;
+    s.scrollTo({ top: top + height / 2 + margin() - seen / 2, behavior: "instant" });
+  };
+  // Follows a tile, then focuses it once it is rendered.
+  const reveal = (id: number) => {
+    follow(id);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        grid.querySelector<HTMLElement>(`[data-id="${id}"]`)?.focus({ preventScroll: true }),
+      ),
+    );
   };
   onSettled(() => registerReveal(reveal, follow));
-  const pin = (id: number) => {
-    const top = built().tops.get(id);
-    if (top !== undefined) anchor = { key: id, top };
-  };
   const input = useGridInput(() => props.kind, item, order, reveal, pin);
   const { target } = input;
   return (

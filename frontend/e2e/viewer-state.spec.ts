@@ -53,8 +53,23 @@ async function viewPair(page: Page, request: APIRequestContext, browserName: str
     touch
       ? swipe(page, onwards, page.viewportSize()!.height / 2)
       : page.keyboard.press(onwards ? "ArrowRight" : "ArrowLeft");
-  return { first, second, move };
+  return { first, second, move, prompt };
 }
+
+test("A result arriving while the viewer is open can be reached in front of it", async ({
+  page,
+  request,
+  browserName,
+}) => {
+  const { first, move, prompt } = await viewPair(page, request, browserName);
+  const [arrived] = (await generate(request, { prompt: `${prompt} again` })).results;
+  // The shown item stays until the new one, once it joins in front, is moved to.
+  await expect(async () => {
+    await expect(page).toHaveURL(new RegExp(`/images/(${first}|${arrived})$`));
+    await move(false);
+    await expect(page).toHaveURL(new RegExp(`/images/${arrived}$`), { timeout: 1000 });
+  }).toPass();
+});
 
 test("Run Again's progress shows only over the item it runs from", async ({
   page,
@@ -151,4 +166,37 @@ test("A click on an action or on the media neither closes nor zooms the viewer @
   await expect(action(page, "Recreate")).toBeVisible();
   await expect(level).toHaveText(before!);
   await expect(action(page, "Unlike")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Closing the viewer after paging far lands on the last item shown", async ({
+  page,
+  request,
+  browserName,
+}) => {
+  const prompt = unique("A paged quay");
+  for (let i = 0; i < 10; i++) await generate(request, { prompt: `${prompt} ${i}`, count: 4 });
+  const order = (
+    (await (await request.get(`/api/media?q=${encodeURIComponent(prompt)}`)).json()) as {
+      items: { id: number }[];
+    }
+  ).items.map((m) => m.id);
+  await open(page, "/images");
+  await searchGallery(page, prompt);
+  await tile(page, order[0]!).click();
+  await viewerReady(page);
+  // Chromium phones swipe through touch input; elsewhere the arrow keys move.
+  const touch = isPhone(page) && browserName === "chromium";
+  for (const id of order.slice(1, 31)) {
+    const next = new RegExp(`/images/${id}$`);
+    if (!touch) await page.keyboard.press("ArrowRight");
+    // A swipe that starts while the last slide still settles doesn't page, so it swipes again.
+    else
+      await expect(async () => {
+        if (!next.test(page.url())) await swipe(page, true, page.viewportSize()!.height / 2);
+        await expect(page).toHaveURL(next, { timeout: 1000 });
+      }).toPass();
+    await expect(page).toHaveURL(next);
+  }
+  await closeViewer(page);
+  await expect(tile(page, order[30]!)).toBeInViewport({ ratio: 1 });
 });
