@@ -113,3 +113,16 @@ func TestDefaultsAreWhatRadianceFillsIn(t *testing.T) {
 		t.Errorf("without request_defaults: %d steps, guidance %g", c.DefaultSteps, c.Guidance)
 	}
 }
+
+func TestALibrarySizeWinsOverTheCards(t *testing.T) {
+	var m radiance.Model
+	m.Capabilities.Image = true
+	m.Capabilities.ImageDefaultSize = "1536x1024"
+	card := queue.ModelCapabilities(m)
+	if got := card.WithLibrary(m, 0, 0, "").DefaultSize; got != "1536x1024" {
+		t.Errorf("without a record, default size %q, want the card's", got)
+	}
+	if got := card.WithLibrary(m, 0, 0, "1024x1024").DefaultSize; got != "1024x1024" {
+		t.Errorf("with a record, default size %q, want the record's", got)
+	}
+}

@@ -56,3 +56,21 @@ func TestSharesListSignedLinksAndServeThePublicPage(t *testing.T) {
 	request(t, f, "DELETE", itemPath+"/"+link.ID, "", nil, 204).Body.Close()
 	request(t, public, "GET", sharePath+"/file", "", nil, 404).Body.Close()
 }
+
+func TestSharedAudioPlaysOnThePublicPage(t *testing.T) {
+	t.Parallel()
+	f := pluginStudio(t, "http://radiance.invalid", map[string]plugin.Plugin{"shares": shares.Plugin{}},
+		map[string]config.Plugin{"shares": {Enabled: true}})
+	item, err := f.files.Ingest(t.Context(), "shared", media.Input{Record: store.Media{AccountID: 1, Kind: "audio", MIME: "audio/mpeg",
+		Width: 640, Height: 360, Title: "Creek"}, Body: io.NopCloser(strings.NewReader("fixture media"))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := readJSON[struct{ URL string }](t, request(t, f, "POST", fmt.Sprintf("/api/plugins/shares/media/%d", item.ID), "", nil, 201))
+	response := request(t, f.guest(), "GET", strings.TrimPrefix(link.URL, f.url), "", nil, 200)
+	page, _ := io.ReadAll(response.Body)
+	response.Body.Close()
+	if !strings.Contains(string(page), "<audio") || strings.Contains(string(page), "<img") {
+		t.Fatalf("shared audio isn't playable: %s", page)
+	}
+}

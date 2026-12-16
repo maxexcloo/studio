@@ -1,6 +1,7 @@
 package dream
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -1146,11 +1147,11 @@ func (target shape) remasters(source shape, known bool, width, height int) bool 
 	return target.rank >= rank && scale >= 1 && (target.rank > rank || scale >= remasterScale)
 }
 
-// shapes reads each model's tier and frame from its defaults.
 // cardActions are what a card's results do to its source.
 var cardActions = map[string]string{"animate": "animate", "extend": "extend", "remaster": "recreate"}
 
-// cards are the Radiance models' capabilities, none for a cloud provider.
+// shapes reads each model's tier and frame from its defaults, the frame from its card where the
+// defaults name none. cards are the Radiance models' capabilities, none for a cloud provider.
 func (s *service) shapes(ctx context.Context, a store.Account, kind string, provider store.Provider, models []string, cards map[string]queue.Capabilities) map[string]shape {
 	out := map[string]shape{}
 	for _, model := range models {
@@ -1162,7 +1163,7 @@ func (s *service) shapes(ctx context.Context, a store.Account, kind string, prov
 		_ = json.Unmarshal(prepared.Request, &params)
 		steps, _ := number(params["num_inference_steps"])
 		size, _ := params["size"].(string)
-		width, height := radiance.Size(size)
+		width, height := radiance.Size(cmp.Or(size, cards[model].DefaultSize))
 		rank := slices.Index(queue.Tiers, cards[model].Tier(int(steps)))
 		out[model] = shape{rank: rank, width: width, height: height,
 			distilled: cards[model].FixedSteps > 0 || queue.Tiers[rank] == "turbo" || queue.Tiers[rank] == "fast"}

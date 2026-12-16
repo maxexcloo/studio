@@ -222,7 +222,7 @@ func Capabilities(ctx context.Context, db *store.Store, models []radiance.Model)
 	}
 	out := make(map[string]queue.Capabilities, len(models))
 	for _, m := range models {
-		out[m.ID] = queue.ModelCapabilities(m).WithLibrary(m, defaults[m.ID].Guidance, defaults[m.ID].Steps)
+		out[m.ID] = queue.ModelCapabilities(m).WithLibrary(m, defaults[m.ID].Guidance, defaults[m.ID].Steps, defaults[m.ID].Size)
 	}
 	return out, nil
 }

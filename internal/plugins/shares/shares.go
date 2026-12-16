@@ -226,7 +226,8 @@ var page = template.Must(template.New("share").Parse(`<!doctype html>
 <meta name="referrer" content="no-referrer">
 </head>
 <body><main><h1>{{.Title}}</h1>
-{{if .Video}}<video controls playsinline poster="{{.Poster}}" src="{{.File}}" style="max-width:100%"></video>
+{{if eq .Kind "video"}}<video controls playsinline poster="{{.Poster}}" src="{{.File}}" style="max-width:100%"></video>
+{{else if eq .Kind "audio"}}<audio controls src="{{.File}}"></audio>
 {{else}}<img src="{{.File}}" alt="{{.Title}}" style="max-width:100%">{{end}}
 </main></body></html>`))
 
@@ -244,7 +245,6 @@ func (s *service) page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = page.Execute(w, struct {
-		Title, Poster, PosterURL, File string
-		Video                          bool
-	}{title(item), base + "/thumb", strings.TrimRight(s.PublicURL, "/") + base + "/thumb", base + "/file", item.Kind == "video"})
+		Title, Poster, PosterURL, File, Kind string
+	}{title(item), base + "/thumb", strings.TrimRight(s.PublicURL, "/") + base + "/thumb", base + "/file", item.Kind})
 }
