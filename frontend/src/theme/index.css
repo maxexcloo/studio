@@ -3,7 +3,6 @@
 @import "@heroui/styles/base" layer(base);
 @import "@heroui/styles/themes/default" layer(theme);
 @import "@heroui/styles/components/button.css" layer(components);
-@import "@heroui/styles/components/checkbox.css" layer(components);
 @import "@heroui/styles/components/drawer.css" layer(components);
 @import "@heroui/styles/components/dropdown.css" layer(components);
 @import "@heroui/styles/components/input.css" layer(components);
