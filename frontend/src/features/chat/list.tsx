@@ -36,7 +36,10 @@ import {
 } from "./selection";
 import { useIsUnread } from "./unread";
 
-/** A conversation's menu, shared by its list row (which adds Select) and the thread header. */
+/**
+ * A conversation's menu, shared by its list row (which adds Select) and the thread header. Rename
+ * and Delete wait while it replies.
+ */
 export function chatMenu(
   c: ChatConversation,
   navigate: (to: string) => void,
@@ -64,6 +67,7 @@ export function chatMenu(
     {
       label: "Rename…",
       icon: <Icon of={Pencil} />,
+      disabled: c.status === "running",
       onSelect: () => setRenaming(c),
     },
     {
@@ -76,6 +80,7 @@ export function chatMenu(
       icon: <Icon of={Trash2} />,
       danger: true,
       divider: true,
+      disabled: c.status === "running",
       onSelect: () => setDeleting([c]),
     },
   ];
@@ -169,6 +174,7 @@ export function ChatList(props: { scroller?: (el: HTMLElement) => void }) {
               variant="ghost"
               size="sm"
               class="shrink-0 text-danger"
+              disabled={all().some((c) => selected().has(c.id) && c.status === "running")}
               onClick={() => setDeleting(all().filter((c) => selected().has(c.id)))}
             >
               <Icon of={Trash2} />

@@ -9,11 +9,12 @@ import { useLoras, type Lora as LibraryLora } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
-import { DISLIKE, LIKE, Icon } from "../../ui/icon";
+import { Icon } from "../../ui/icon";
 import { pickerKeys } from "../../ui/picker-keys";
 import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
+import { LoraRating } from "../library/lora-rating";
 import { Chip } from "./chip";
 import { draft, updateDraft } from "./draft";
 import { LoraStack, MAX } from "./lora-stack";
@@ -181,25 +182,20 @@ function Picker(props: { all: LibraryLora[]; usable: (name: string) => boolean }
             }
           >
             {(l) => (
-              <li>
+              <li class="flex items-center gap-1">
                 <button
                   type="button"
                   disabled={!props.usable(l.name)}
                   onClick={() => add(l)}
                   data-option
-                  class="flex min-h-9 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-default disabled:opacity-40 data-highlighted:bg-default pointer-coarse:min-h-11"
+                  class="flex min-h-9 min-w-0 flex-1 items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-default disabled:opacity-40 data-highlighted:bg-default pointer-coarse:min-h-11"
                 >
                   <span class="min-w-0 flex-1 truncate">{l.name}</span>
                   <Show when={l.kept !== null}>
                     <span class="shrink-0 text-xs text-muted tabular-nums">Kept {l.kept}%</span>
                   </Show>
-                  <Show when={l.rating === "star"}>
-                    <Icon of={LIKE} class="size-3.5 fill-star text-star" />
-                  </Show>
-                  <Show when={l.rating === "hide"}>
-                    <Icon of={DISLIKE} class="size-3.5 text-muted" />
-                  </Show>
                 </button>
+                <LoraRating name={l.name} />
               </li>
             )}
           </For>

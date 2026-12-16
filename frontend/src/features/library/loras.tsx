@@ -4,25 +4,19 @@ import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { ago, count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
-import {
-  useCheckUpdates,
-  useLibraryItems,
-  useLoraRatings,
-  useRateLora,
-} from "../../queries/library";
+import { useCheckUpdates, useLibraryItems, useLoraRatings } from "../../queries/library";
 import { useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
-import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { Group, RecordRow } from "../../ui/group";
-import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { useBrowseItems } from "../browse/entries";
 import { RATING_OPTIONS, RATINGS } from "../gallery/state";
 import { AddFile, Pending } from "./downloads";
 import { openEditor } from "./editor";
+import { LoraRating } from "./lora-rating";
 import { LoraTest } from "./lora-test";
 import { useRecordMenu } from "./menu";
 import { dataOf, ImportExport, Toolbar } from "./parts";
@@ -175,7 +169,7 @@ export function Loras() {
                 cover={dataOf(l).cover}
                 meta={meta(l)}
                 onOpen={() => openEditor({ entry: l })}
-                trailing={l.installed ? <Rating name={l.id} /> : undefined}
+                trailing={l.installed ? <LoraRating name={l.id} /> : undefined}
                 menu={menu(l, [
                   ...(dataOf(l).triggers?.length
                     ? [
@@ -204,35 +198,5 @@ export function Loras() {
         {(l) => <LoraTest lora={l()} onClose={() => setTesting(undefined)} />}
       </Show>
     </>
-  );
-}
-
-/** Like or dislike a LoRA; tapping the same one again clears it. */
-function Rating(props: { name: string }) {
-  const ratings = useLoraRatings();
-  const rate = useRateLora();
-  const r = () => ratings.data?.get(props.name) ?? null;
-  const set = (v: string) => rate.mutate({ name: props.name, rating: r() === v ? null : v });
-  return (
-    <div class="flex shrink-0">
-      <Button
-        variant="ghost"
-        label="Like"
-        aria-pressed={String(r() === "star")}
-        onClick={() => set("star")}
-      >
-        <Show when={r() === "star"} fallback={<Icon of={LIKE} />}>
-          <Icon of={LIKE} class="pop fill-star text-star" />
-        </Show>
-      </Button>
-      <Button
-        variant="ghost"
-        label="Dislike"
-        aria-pressed={String(r() === "hide")}
-        onClick={() => set("hide")}
-      >
-        <Icon of={DISLIKE} class={r() === "hide" ? "text-foreground" : "text-muted"} />
-      </Button>
-    </div>
   );
 }
