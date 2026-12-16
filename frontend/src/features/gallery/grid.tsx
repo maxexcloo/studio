@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack }
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { modelName as readable } from "../../data/core";
-import { nextScrollFrame, onScrollFrame } from "../../lib/scroll-frame";
+import { nextScrollFrame } from "../../lib/scroll-frame";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
 import { type Model } from "../../queries/models";
@@ -12,7 +12,8 @@ import { Icon } from "../../ui/icon";
 import { useItemActions } from "./actions";
 import type { Differs } from "./differences";
 import { useGridInput } from "./grid-input";
-import { BAND, HEADING, layout, TARGET, type Box, type Cell, type Layout } from "./layout";
+import { createHeldPlace } from "./hold-place";
+import { HEADING, layout, TARGET, type Box, type Cell, type Layout } from "./layout";
 import { fonts, lineRows } from "./line-rows";
 import { group } from "./menu-parts";
 import { registerReveal } from "./reveal";
@@ -88,10 +89,19 @@ export function Grid(props: GridProps) {
       compactDays(),
       kept,
       lineRows,
+      // The view's top in the grid: changes above it keep the tiles after them as they were. A
+      // jump's newer pages arrive above it even at its top.
+      Math.max(props.scroller.scrollTop - margin(), props.holdTop ? 1 : 0),
     ] as const;
     return untrack(() => layout(...args));
   });
   const rows = () => built().rows;
+  const pin = createHeldPlace(
+    () => props.scroller,
+    margin,
+    () => props.holdTop,
+    built,
+  );
   const sizes = createMemo(() => rows().map((r) => r.height));
   const order = createMemo(() => {
     const all = cells();
@@ -159,30 +169,6 @@ export function Grid(props: GridProps) {
     },
   );
 
-  // New results arrive above: move the view by as much as the first tile in view moved, so the
-  // grid holds its place. Appended pages move nothing, so a fling keeps going.
-  let anchor: { key: number; top: number } | undefined;
-  const remember = (scrolled: number) => {
-    const top = scrolled - margin(),
-      at = Math.floor(top / BAND);
-    let first: { key: number; top: number } | undefined;
-    for (const row of rows().slice(Math.max(0, at - 1), at + 2))
-      for (const t of row.tiles) {
-        const y = row.top + t.box.top;
-        if (t.cell.type === "media" && y >= top && (!first || y < first.top))
-          first = { key: t.cell.item.id, top: y };
-      }
-    anchor = first && (top > 0 || props.holdTop) ? first : undefined;
-  };
-  createEffect(built, (next) => {
-    const a = anchor;
-    const y = a && next.tops.get(a.key);
-    if (!a || y === undefined || y === a.top) return;
-    anchor = { key: a.key, top: y };
-    requestAnimationFrame(() => (props.scroller.scrollTop += y - a.top));
-  });
-  onSettled(() => onScrollFrame(props.scroller, remember));
-
   const item = (id: number) =>
     cells().find(
       (c): c is Extract<Cell, { type: "media" }> => c.type === "media" && c.item.id === id,
@@ -211,10 +197,6 @@ export function Grid(props: GridProps) {
     });
   };
   onSettled(() => registerReveal(reveal, follow));
-  const pin = (id: number) => {
-    const top = built().tops.get(id);
-    if (top !== undefined) anchor = { key: id, top };
-  };
   const input = useGridInput(() => props.kind, item, order, reveal, pin);
   const { target } = input;
   return (

@@ -71,7 +71,7 @@ function Heading(props: { run: StoreGallerySet; count: number }) {
   );
 }
 
-export function Runs(props: { kind: Kind }) {
+export function Runs(props: { kind: Kind; atTop: boolean }) {
   const c = () => choices(props.kind);
   const list = useRuns(() => ({
     kind: props.kind,
@@ -80,7 +80,19 @@ export function Runs(props: { kind: Kind }) {
   }));
   const rename = useRenameRun();
   const models = useModels();
-  const runs = createMemo(() => list.data?.pages.flatMap((p) => p.items ?? []) ?? []);
+  // Runs that arrive while the view is down the page wait above it until it is back at the top,
+  // so the cards in view don't each move along a place.
+  const runs = createMemo((shown?: StoreGallerySet[]) => {
+    const all = list.data?.pages.flatMap((p) => p.items ?? []) ?? [];
+    if (props.atTop || !shown?.length) return all;
+    const first = shown[0]!.id;
+    return all.slice(
+      Math.max(
+        0,
+        all.findIndex((r) => r.id === first),
+      ),
+    );
+  });
   const open = (r: StoreGallerySet) => {
     // The run's results show in the gallery's grid, narrowed to it.
     choose(props.kind, { view: "all" });

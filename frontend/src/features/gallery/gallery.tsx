@@ -112,7 +112,7 @@ export function Gallery(props: { kind: Kind }) {
           >
             <Match when={c().view === "runs"}>
               <Loading fallback={<LoadingState label="Loading Runs" />}>
-                <Runs kind={props.kind} />
+                <Runs kind={props.kind} atTop={atTop()} />
               </Loading>
             </Match>
             <Match when={c().view === "comparisons"}>
