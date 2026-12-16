@@ -44,6 +44,9 @@ func TestMusicNeedsItsStyleAndSavesTheSong(t *testing.T) {
 	if err := json.Unmarshal(done.data, &result); err != nil || result.ID != queued.ID || len(result.Results) != 1 {
 		t.Fatalf("the song wasn't saved: %s", done.data)
 	}
+	if s := result.RequestSummary; s == nil || s.Seconds == nil || *s.Seconds != "30" {
+		t.Fatalf("the song's summary left out its duration: %+v", s)
+	}
 	m := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", result.Results[0].ID), "", nil, 200))
 	if m.Kind != "audio" || m.Prompt != "la la la" || m.Settings.Instructions != "folk" || m.Settings.Seconds == nil || *m.Settings.Seconds != 30 || m.Duration != 1 {
 		t.Fatalf("unexpected song: %+v", m)
