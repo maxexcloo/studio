@@ -89,7 +89,7 @@ export function ContextMenu(props: {
       <KContextMenu.Portal>
         <KContextMenu.Content
           ref={scrollList}
-          class="dropdown__popover popover z-[70] max-h-[min(32rem,70vh)] min-w-56 overflow-y-auto overscroll-none"
+          class="dropdown__popover popover z-(--layer-menu) max-h-[min(32rem,70vh)] min-w-56 overflow-y-auto overscroll-none"
         >
           <div class="menu p-1">
             <Items items={props.items()} />
