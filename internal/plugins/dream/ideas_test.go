@@ -76,9 +76,16 @@ func TestNewIdeasVaryTheirShapeWithinTaste(t *testing.T) {
 	for range 50 {
 		seen[shapeOf()] = true
 	}
-	if !seen[nil] || !seen["832x1248"] || len(seen) != 2 {
-		t.Fatalf("new ideas should keep the model's shape or go portrait, never landscape: %v", seen)
+	if !seen["1248x1248"] || !seen["1024x1536"] || len(seen) != 2 {
+		t.Fatalf("new ideas should keep the model's shape or go portrait, never landscape, at about 1.5 MP: %v", seen)
 	}
+	b.cards = map[string]queue.Capabilities{"m": {MaxPixels: 1024 * 1024}}
+	for range 20 {
+		if size := shapeOf(); size != nil && size != "832x1248" {
+			t.Fatalf("an idea should stay within what its model makes: %v", size)
+		}
+	}
+	b.cards = nil
 	b.provider = store.ProviderCloud
 	if got := shapeOf(); got != nil {
 		t.Fatalf("cloud ideas keep their own shape: %v", got)

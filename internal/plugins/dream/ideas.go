@@ -614,9 +614,9 @@ func (b builder) character(in *inputs) (string, error) {
 
 // aspect sets a new idea's shape, drawn from the model's own, landscape, portrait and the shapes
 // the person likes or Taste learnt they like, each weighted by its learnt score and how they mark
-// it, leaving out those they never want: an image's size at about the model's own pixels, or a
-// clip's target aspect ratio, from which Radiance makes the model's canvas. The model's own shape
-// sets nothing.
+// it, leaving out those they never want: an image's size at about ideaPixels, or a clip's target
+// aspect ratio, from which Radiance makes the model's canvas. A clip in the model's own shape sets
+// nothing.
 func (b builder) aspect(model string, params map[string]any) {
 	own := b.shapes[model]
 	if b.provider != store.ProviderRadiance || own.width <= 0 || own.height <= 0 {
@@ -656,20 +656,25 @@ func (b builder) aspect(model string, params map[string]any) {
 		}
 		draw -= weight
 	}
-	if name(ratio) == name(float64(own.width)/float64(own.height)) {
-		return
-	}
 	if b.kind == "video" {
-		params["target"] = map[string]string{"aspect_ratio": aspectRatio(ratio)}
+		if name(ratio) != name(float64(own.width)/float64(own.height)) {
+			params["target"] = map[string]string{"aspect_ratio": aspectRatio(ratio)}
+		}
 		return
 	}
-	area := float64(own.width * own.height)
+	area := float64(max(own.width*own.height, ideaPixels))
+	if most := b.cards[model].MaxPixels; most > 0 {
+		area = min(area, float64(most))
+	}
 	width := math.Floor(math.Sqrt(area*ratio)/16) * 16
 	height := math.Floor(area/width/16) * 16
 	if width >= 16 && height >= 16 && (int(width) != own.width || int(height) != own.height) {
 		params["size"] = fmt.Sprintf("%dx%d", int(width), int(height))
 	}
 }
+
+// ideaPixels is the least area a new image idea is made at, about 1.5 MP, within what its model makes.
+const ideaPixels = 1536 * 1024
 
 // aspectRatio writes a shape as Radiance's w:h, the nearest with a height of at most 16.
 func aspectRatio(ratio float64) string {
