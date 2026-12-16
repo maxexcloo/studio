@@ -1,5 +1,5 @@
 import { Ellipsis } from "lucide";
-import { createEffect, createMemo, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import {
   useClearFailed,
@@ -10,8 +10,8 @@ import {
   useRetryFailed,
   useStopAll,
 } from "../../queries/jobs";
-import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
@@ -102,54 +102,72 @@ function Jobs(props: { close: () => void }) {
   );
 }
 
-/** The whole queue's actions in one menu: Pause or Resume (administrators), Retry Failed, Clear Failed and Stop All. */
+/** The whole queue's actions in one menu: Pause or Resume, Retry Failed, Clear Failed and Stop All. */
 export function Actions() {
-  const me = useMe(),
-    state = useQueueState(),
+  const state = useQueueState(),
     jobs = useQueueJobs();
   const pause = usePauseQueue(),
     retry = useRetryFailed(),
     clear = useClearFailed(),
     stop = useStopAll();
-  const failed = () => (jobs.data ?? []).some((j) => j.status === "failed");
+  const [confirming, setConfirming] = createSignal(false);
+  const failed = () => (jobs.data ?? []).filter((j) => j.status === "failed");
+  const open = () => (jobs.data ?? []).filter((j) => j.status !== "failed");
+  // Stop All leaves Dream's work to Dream's own pause.
+  const stopping = () => open().filter((j) => j.origin !== "dream");
   return (
-    <Menu
-      label="Queue Actions"
-      trigger={(p) => (
-        <Button {...p} variant="ghost" size="sm" label="Queue Actions">
-          <Icon of={Ellipsis} />
-        </Button>
-      )}
-      items={[
-        ...(isAdmin(me)
-          ? [
-              {
-                label: state.data?.paused ? "Resume Queue" : "Pause Queue",
-                onSelect: () => pause.mutate(!state.data?.paused),
-              },
-            ]
-          : []),
-        {
-          label: "Retry Failed",
-          divider: isAdmin(me),
-          disabled: !failed(),
-          onSelect: () => retry.mutate(undefined),
-        },
-        {
-          label: "Clear Failed",
-          disabled: !failed(),
-          onSelect: () => clear.mutate(undefined),
-        },
-        {
-          label: "Stop All",
-          danger: true,
-          divider: true,
-          disabled: !jobs.data?.length,
-          onSelect: () =>
-            stop.mutate((jobs.data ?? []).filter((j) => j.status !== "failed").map((j) => j.id)),
-        },
-      ]}
-    />
+    <>
+      <Menu
+        label="Queue Actions"
+        trigger={(p) => (
+          <Button {...p} variant="ghost" size="sm" label="Queue Actions">
+            <Icon of={Ellipsis} />
+          </Button>
+        )}
+        items={[
+          {
+            label: state.data?.paused ? "Resume Queue" : "Pause Queue",
+            onSelect: () => pause.mutate(!state.data?.paused),
+          },
+          {
+            label: "Retry Failed",
+            divider: true,
+            disabled: !failed().some((j) => j.retryable),
+            onSelect: () => retry.mutate(undefined),
+          },
+          {
+            label: "Clear Failed",
+            disabled: !failed().length,
+            onSelect: () => clear.mutate(undefined),
+          },
+          {
+            label: "Stop All",
+            danger: true,
+            divider: true,
+            disabled: !stopping().length,
+            onSelect: () => setConfirming(true),
+          },
+        ]}
+      />
+      <Confirm
+        open={confirming()}
+        onOpenChange={setConfirming}
+        title="Stop All Generations"
+        action="Stop All"
+        danger
+        onConfirm={() => stop.mutate(stopping().map((j) => j.id))}
+      >
+        <p>
+          {[
+            `Studio stops your ${stopping().length} unfinished generation${stopping().length === 1 ? "" : "s"}.`,
+            "Results already saving are kept.",
+            open().length > stopping().length && "Dream's work waits for Dream's own pause.",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        </p>
+      </Confirm>
+    </>
   );
 }
 
