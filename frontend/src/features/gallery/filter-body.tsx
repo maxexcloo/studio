@@ -1,7 +1,12 @@
 import { createSignal, For, onSettled, Show } from "solid-js";
 
 import { hasPlugin, useMe } from "../../queries/settings";
-import { type FilterFacet, FilterFacets, FilterSection } from "../../ui/filter-popup";
+import {
+  type FilterFacet,
+  FilterFacets,
+  FilterSection,
+  RATING_OPTIONS,
+} from "../../ui/filter-popup";
 import { SwitchRow } from "../../ui/switch";
 import { FacetValues, TITLES, useShownFacets } from "./facets";
 import {
@@ -10,7 +15,6 @@ import {
   COMPARISONS,
   LENGTHS,
   RANGES,
-  RATING_OPTIONS,
   VIEWED,
   type Choices,
   type Kind,

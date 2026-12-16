@@ -5,16 +5,15 @@ import { createEffect, createMemo, For, onCleanup, Show } from "solid-js";
 import { useComparisonList } from "../../queries/compare";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
+import { FacetChoices, RATING_OPTIONS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
-import { Segmented } from "../../ui/segmented";
-import { choices, choose, type Kind, RATING_OPTIONS } from "../gallery/state";
+import { choices, choose, type Kind } from "../gallery/state";
 import { ComparisonCard, comparisonGrid, comparisonMedia } from "./card";
 import { useComparisonMenu } from "./menu";
 
 // A comparison has no Unrated filter: it is Liked, Disliked or neither.
 const SHOWS = [
-  { value: "", label: "Any" },
   ...RATING_OPTIONS.filter((o) => o.value !== "neutral"),
   { value: "archived", label: "Archived" },
 ];
@@ -54,7 +53,7 @@ export function Comparisons(props: { kind: Kind }) {
   return (
     <div class="flex flex-1 flex-col space-y-4">
       <div class="px-2 md:px-0">
-        <Segmented label="Show" value={show()} onChange={setShow} options={SHOWS} />
+        <FacetChoices title="Show" value={show()} onChange={setShow} options={SHOWS} />
       </div>
       <Show
         when={mine().length}

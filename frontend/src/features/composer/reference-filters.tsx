@@ -1,5 +1,5 @@
+import { RATING_OPTIONS } from "../../ui/filter-popup";
 import { Select } from "../../ui/select";
-import { RATING_OPTIONS } from "../gallery/state";
 
 export type PickerFilter = { kind: string; sort: string; verdict: string };
 export const fresh: PickerFilter = { kind: "image", sort: "newest", verdict: "" };

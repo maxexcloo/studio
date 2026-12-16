@@ -1,10 +1,10 @@
-import { For, lazy, Loading, Show } from "solid-js";
+import { For, Loading, Show } from "solid-js";
 
 import { ready } from "../../queries/client";
 import { modelName, useModels } from "../../queries/models";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { LoadingState } from "../../ui/empty";
-import type { Segmented as Choices } from "../../ui/segmented";
+import { FacetChoices, RATINGS } from "../../ui/filter-popup";
 import { FacetEdit, TITLES, useShownFacets } from "./facets";
 import { originName } from "./origins";
 import {
@@ -14,18 +14,13 @@ import {
   COMPARISONS,
   LENGTHS,
   RANGES,
-  RATINGS,
   VIEWED,
   setTransient,
   transient,
+  type Choices,
   type Facet,
   type Kind,
 } from "./state";
-
-// A chip's choices load when it is first edited.
-const Segmented = lazy(() =>
-  import("../../ui/segmented").then((m) => ({ default: m.Segmented })),
-) as unknown as typeof Choices;
 
 /** Active filters as chips, with Clear All: in the toolbar's row on desktop, under it on phones. */
 export function FilterChips(props: { kind: Kind; inline?: boolean }) {
@@ -118,20 +113,18 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
           title="Date"
           onRemove={() => choose(props.kind, { date: "" })}
           edit={(close) => (
-            <Loading fallback={<LoadingState label="Loading" />}>
-              <Segmented
-                label="Date"
-                value={c().date as keyof typeof RANGES}
-                onChange={(date) => {
-                  choose(props.kind, { date });
-                  close();
-                }}
-                options={Object.entries(RANGES).map(([value, r]) => ({
-                  value: value as keyof typeof RANGES,
-                  label: r.label.replace("Past ", ""),
-                }))}
-              />
-            </Loading>
+            <FacetChoices
+              title="Date"
+              value={c().date}
+              onChange={(date) => {
+                choose(props.kind, { date: date as Choices["date"] });
+                close();
+              }}
+              options={Object.entries(RANGES).map(([value, r]) => ({
+                value,
+                label: r.label.replace("Past ", ""),
+              }))}
+            />
           )}
         />
       </Show>
@@ -141,20 +134,15 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
           title="Length"
           onRemove={() => choose(props.kind, { length: "any" })}
           edit={(close) => (
-            <Loading fallback={<LoadingState label="Loading" />}>
-              <Segmented
-                label="Length"
-                value={c().length as keyof typeof LENGTHS}
-                onChange={(length) => {
-                  choose(props.kind, { length });
-                  close();
-                }}
-                options={Object.entries(LENGTHS).map(([value, l]) => ({
-                  value: value as keyof typeof LENGTHS,
-                  label: l.label,
-                }))}
-              />
-            </Loading>
+            <FacetChoices
+              title="Length"
+              value={c().length}
+              onChange={(length) => {
+                choose(props.kind, { length: (length || "any") as Choices["length"] });
+                close();
+              }}
+              options={Object.entries(LENGTHS).map(([value, l]) => ({ value, label: l.label }))}
+            />
           )}
         />
       </Show>
