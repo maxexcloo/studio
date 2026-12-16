@@ -13,6 +13,7 @@ import {
 } from "../../queries/dream-projects";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
+import { Chip } from "../../ui/chips";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
@@ -121,11 +122,9 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
       </section>
       <section class="space-y-1">
         <h3 class="text-xs text-muted">Generation Limits</h3>
-        <div class="flex flex-wrap gap-1.5 text-xs">
+        <div class="flex flex-wrap gap-1.5">
           <For each={limits()} fallback={<Empty compact>No limits set.</Empty>}>
-            {(l) => (
-              <span class="rounded-full border border-border px-2 py-0.5 text-muted">{l}</span>
-            )}
+            {(l) => <Chip size="sm">{l}</Chip>}
           </For>
         </div>
       </section>

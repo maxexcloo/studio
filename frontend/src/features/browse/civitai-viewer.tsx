@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
 import { useCivitaiImport, useCivitaiMetadata } from "../../queries/browse";
+import { Row } from "../../ui/row";
 import { toast } from "../../ui/toast";
 import { Embedded } from "./embedded";
 import { ExternalViewer, type ExternalItem } from "./external-viewer";
@@ -14,21 +15,24 @@ function Details(props: { item: CivitaiItem }) {
   return (
     <div class="flex flex-col gap-4 pb-4 text-sm">
       <Embedded metadata={embedded.data?.metadata} />
-      <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 tabular-nums">
-        <dt class="text-muted">Base</dt>
-        <dd>{props.item.baseModel}</dd>
-        <dt class="text-muted">Steps</dt>
-        <dd>{meta().steps}</dd>
-        <dt class="text-muted">Guidance</dt>
-        <dd>{meta().cfgScale}</dd>
-        <dt class="text-muted">Sampler</dt>
-        <dd>{meta().sampler}</dd>
-        <dt class="text-muted">Reactions</dt>
-        <dd>
+      <div class="tabular-nums">
+        <Row dense label="Base">
+          {props.item.baseModel}
+        </Row>
+        <Row dense label="Steps">
+          {meta().steps}
+        </Row>
+        <Row dense label="Guidance">
+          {meta().cfgScale}
+        </Row>
+        <Row dense label="Sampler">
+          {meta().sampler}
+        </Row>
+        <Row dense label="Reactions">
           {props.item.stats?.likeCount} likes · {props.item.stats?.heartCount} hearts ·{" "}
           {props.item.stats?.commentCount} comments
-        </dd>
-      </dl>
+        </Row>
+      </div>
     </div>
   );
 }
