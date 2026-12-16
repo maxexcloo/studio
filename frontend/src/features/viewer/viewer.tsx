@@ -55,7 +55,6 @@ export default function Viewer() {
   // Details and the strip fill in once the opening zoom ends, so they never hold up the media.
   const [opened, setOpened] = createSignal(false);
   const [sheet, setSheet] = createSignal(false);
-  const [prompting, setPrompting] = createSignal(false);
   const [last, setLast] = createSignal(false);
   const [video, setVideo] = createSignal<HTMLVideoElement>();
   // Run Again's job and the item it was started on: its progress shows only over that item.
@@ -238,7 +237,6 @@ export default function Viewer() {
     },
     { keys: "r", label: "Run Again", run: () => item()?.prompt && actions.again(item()!) },
     { keys: "p", label: "Open in Composer", run: () => item() && openInComposer(item()!) },
-    { keys: "/", label: "Edit Prompt", run: () => item()?.prompt && setPrompting(true) },
     { keys: "k or  ", label: "Play or Pause", run: () => togglePlay(video()) },
     { keys: "c", label: "Media Alone", run: () => setUi(!ui()) },
     { keys: "t", label: "Thumbnails", run: toggleStrip },
@@ -247,8 +245,8 @@ export default function Viewer() {
     ...zoom,
     {
       keys: "Escape",
-      label: "Close the Prompt or Details, Then the Viewer",
-      run: () => (prompting() ? setPrompting(false) : sheet() ? setSheet(false) : pswp?.close()),
+      label: "Close Details, Then the Viewer",
+      run: () => (sheet() ? setSheet(false) : pswp?.close()),
     },
   ]);
 
@@ -275,11 +273,9 @@ export default function Viewer() {
             onRun={(j) => follow(j)}
             onStar={() => star(it())}
             onDetails={showDetails}
-            prompting={prompting()}
             retry={
               last() && source.isFetchNextPageError ? () => void source.fetchNextPage() : undefined
             }
-            onPrompt={setPrompting}
           />
           <DetailsSheet item={it()} open={sheet()} onOpenChange={setSheet} />
         </>

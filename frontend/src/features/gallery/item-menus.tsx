@@ -8,14 +8,14 @@ import { useMoreLikeThis } from "../../queries/edits";
 import { hasPlugin, useMe } from "../../queries/settings";
 import type { MenuItem } from "../../ui/menu";
 import { addItemReference, animate, recreate, updateDraft } from "../composer/draft";
-import { drafts, requestChange, useReviewFirst, type ChangeAsk } from "../viewer/change";
-import { useOpenViewer } from "../viewer/link";
+import { proposeChange, queueChange, useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
 import { useEditMenu } from "./edit-menu";
-import { noop, useItemChoices, type Options, type useItemJobs } from "./item-jobs";
+import { useItemChoices, type Options, type useItemJobs } from "./item-jobs";
 import { useSavePreset } from "./item-saves";
 import { ready } from "./menu-parts";
 import { useRecreateMenu } from "./recreate-menu";
+import { reviewPrompt } from "./review-prompt";
 import { shareActions } from "./share";
 import { useSuggestions } from "./suggestions";
 import { useUpscaleMenu } from "./upscale-menu";
@@ -28,7 +28,6 @@ import { useUpscaleMenu } from "./upscale-menu";
 export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJobs>) {
   const { again, base, edit, writing } = jobs;
   const navigate = useNavigate();
-  const openViewer = useOpenViewer();
   const me = useMe(),
     writer = useAssistantModel(),
     review = useReviewFirst(),
@@ -42,7 +41,8 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   };
   const savePreset = useSavePreset(base);
 
-  // The assistant writes the change; with Review Prompt on its proposal waits in the viewer's prompt.
+  // The assistant writes the change; with Review Prompt on, or for a video, its
+  // proposal opens for review and runs as it stands.
   const change = (m: StoreMedia, ask: ChangeAsk) => {
     const model = writer();
     if (!model || !hasPlugin(me, "chat")) {
@@ -51,11 +51,13 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         ? edit(m, ask.change)
         : again(m, { prompt: `${m.prompt}, ${ask.change}` });
     }
-    void requestChange(m, ask, model, review.first(), m.prompt, choices.count()).then((out) => {
-      if (!out) return;
-      drafts.set(m.id, { text: out.text, proposal: out.proposal });
-      openViewer(m);
-    }, noop);
+    if (!review.first() && m.kind === "image")
+      return void queueChange(m, ask, model, choices.count());
+    reviewPrompt({
+      kind: m.kind,
+      write: () => proposeChange(m, ask, model),
+      run: (prompt) => again(m, { prompt, seed: m.settings.seed, enhance: "off" }),
+    });
   };
   // An edit the assistant writes runs at once on the Edit menu's model, keeping the image.
   const editChange = (m: StoreMedia, ask: ChangeAsk) => {

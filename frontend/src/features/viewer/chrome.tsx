@@ -16,7 +16,6 @@ import { ViewerBar } from "./bar";
 import { CompareSides } from "./compare";
 import { Details, EditDetails } from "./details";
 import { Heading } from "./heading";
-import { PromptField } from "./prompt";
 import { zoomed, type zoomShortcuts } from "./slides";
 import { comparing, showResults, Strip } from "./strip";
 import { sound, saveSound } from "./video";
@@ -49,10 +48,8 @@ export function ViewerChrome(props: {
   onRun: (j: StoreJob) => void;
   onStar: () => void;
   onDetails: () => void;
-  prompting: boolean;
   /** Set at the last item when paging more in failed. */
   retry?: () => void;
-  onPrompt: (on: boolean) => void;
 }) {
   const it = () => props.item;
   return (
@@ -173,21 +170,10 @@ export function ViewerChrome(props: {
           <Show when={props.opened && (props.strip || comparing(it())) && (desktop() || !zoomed())}>
             <Strip list={props.list} item={it()} onPick={props.onPick} onRun={props.onRun} />
           </Show>
-          <Show when={props.prompting ? it() : undefined} keyed>
-            {(m) => (
-              <PromptField item={m} actions={props.actions} onDone={() => props.onPrompt(false)} />
-            )}
-          </Show>
           {/* Desktop centres the actions with Zoom at the right. */}
           <div class="grid w-full grid-cols-[1fr_auto_1fr] items-end max-md:flex max-md:justify-center">
             <span />
-            <ViewerBar
-              prompting={props.prompting}
-              onPrompt={() => props.onPrompt(!props.prompting)}
-              item={it()}
-              actions={props.actions}
-              onStar={() => props.onStar()}
-            />
+            <ViewerBar item={it()} actions={props.actions} onStar={() => props.onStar()} />
             <Show when={desktop() && it().kind === "image"}>
               <ZoomControls
                 by={props.zoom}

@@ -81,9 +81,6 @@ export const selectionBar = (page: Page) =>
 export const action = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true }).and(page.locator(":not([data-id] *)")).first();
 
-/** The viewer's prompt field, apart from the composer's. */
-export const promptField = (page: Page) => page.getByPlaceholder("Prompt…");
-
 /** Waits for the viewer's actions, which show once the item has loaded. */
 export const viewerReady = (page: Page) => expect(action(page, "Recreate")).toBeVisible();
 
