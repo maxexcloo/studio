@@ -185,33 +185,34 @@ html[data-status-tap] body {
   height: calc(100% + 1px);
 }
 /*
- * A page that scrolls with the window (lib/document-scroll.ts): html and body unlock, the app
- * beneath leaves the flow (its toasts still show), a Layer flows in the document with its header
- * held at the top, and panes stop scrolling on their own.
+ * A view that scrolls with the window (lib/document-scroll.ts): html and body unlock and panes stop
+ * scrolling on their own. A Layer flows in the document with its header held at the top and the
+ * app beneath hidden (its toasts still show); a header page flows beneath the top bar, with the
+ * composer dock fixed over it above the keyboard and the other pages out of the flow.
  */
-html[data-scroll="document"],
-html[data-scroll="document"] body {
+html[data-scroll],
+html[data-scroll] body {
   height: auto;
   overflow: visible;
 }
-html[data-scroll="document"] #root {
+html[data-scroll="layer"] #root {
   position: fixed;
   inset: 0;
   visibility: hidden;
 }
-html[data-scroll="document"] [data-sonner-toaster] {
+html[data-scroll="layer"] [data-sonner-toaster] {
   visibility: visible;
 }
-html[data-scroll="document"] .layer {
+html[data-scroll="layer"] .layer {
   position: relative;
   height: auto;
 }
-html[data-scroll="document"] .layer-content {
+html[data-scroll="layer"] .layer-content {
   height: auto;
   min-height: 100dvh;
   padding-top: 0;
 }
-html[data-scroll="document"] .layer-header {
+html[data-scroll="layer"] .layer-header {
   position: sticky;
   top: 0;
   z-index: var(--layer-raised);
@@ -219,12 +220,48 @@ html[data-scroll="document"] .layer-header {
   padding-top: env(safe-area-inset-top);
   background: var(--background);
 }
-/* A region that scrolls on its own, unless its page scrolls with the window. */
+html[data-scroll="page"] #root {
+  height: auto;
+}
+html[data-scroll="page"] [data-shell] {
+  position: static;
+  height: auto;
+  min-height: 100dvh;
+  padding-top: 0;
+  translate: none;
+}
+html[data-scroll="page"] .shell-top {
+  position: sticky;
+  top: 0;
+  z-index: var(--layer-raised);
+  height: calc(3.75rem + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+  background: var(--background);
+}
+html[data-scroll="page"] .page-stack {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+html[data-scroll="page"] .page-stack > :not([inert]) {
+  position: relative;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  & > * {
+    flex: 1 0 auto;
+  }
+}
+html[data-scroll="page"] .composer-dock {
+  position: fixed;
+  bottom: var(--kb);
+}
+/* A region that scrolls on its own, unless its view scrolls with the window. */
 @utility pane {
   min-width: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  html[data-scroll="document"] & {
+  html[data-scroll] & {
     overflow: visible;
   }
 }

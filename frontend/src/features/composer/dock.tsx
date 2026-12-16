@@ -151,7 +151,7 @@ export function Dock() {
           choices(page() === "images" ? "image" : "video").view !== "review")
       }
     >
-      <div class="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex max-h-[75%] flex-col px-(--dock-inset) pb-(--dock-bottom)">
+      <div class="composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-30 flex max-h-[75%] flex-col px-(--dock-inset) pb-(--dock-bottom)">
         <form
           aria-label="Composer"
           onPointerEnter={load}

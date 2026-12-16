@@ -52,7 +52,7 @@ export function PageStack() {
     },
   );
   return (
-    <div class="relative min-h-0 flex-1">
+    <div class="page-stack relative min-h-0 flex-1">
       <For each={pages()}>
         {(s) => (
           <section

@@ -52,6 +52,31 @@ test("A tap on the active tab scrolls the page to the top", async ({ page, reque
   await expect.poll(offset).toBe(0);
 });
 
+test("A header page that scrolls with the window holds it only while it shows, beneath any layer", async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), "Pages scroll with the window on phones");
+  const html = page.locator("html");
+  const bar = page.getByRole("banner");
+  await open(page, "/dream");
+  await expect(html).toHaveAttribute("data-scroll", "page");
+  await expect(bar).toBeInViewport();
+  // The top bar stays at the top, the page in the flow beneath it.
+  expect((await bar.boundingBox())!.y).toBe(0);
+  await page.getByRole("tab", { name: "Images", exact: true }).click();
+  await expect(html).not.toHaveAttribute("data-scroll");
+  await page.getByRole("tab", { name: "Dream", exact: true }).click();
+  await expect(html).toHaveAttribute("data-scroll", "page");
+  await page.evaluate(() => {
+    history.pushState(null, "", "/settings/configuration");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await expect(html).toHaveAttribute("data-scroll", "layer");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(html).toHaveAttribute("data-scroll", "page");
+  await expect(page.getByRole("region", { name: "Dream" })).toBeInViewport();
+});
+
 test.describe("On iOS", () => {
   test.use({
     userAgent:
@@ -63,7 +88,7 @@ test.describe("On iOS", () => {
     test.skip(!isPhone(page), "The status bar is a phone's");
     await open(page, "/settings/configuration");
     const settings = page.getByRole("dialog", { name: "Configuration" });
-    await expect(page.locator("html")).toHaveAttribute("data-scroll", "document");
+    await expect(page.locator("html")).toHaveAttribute("data-scroll", "layer");
     const first = settings.locator("section").first();
     const top = async () => (await first.boundingBox())!.y;
     const before = await top();
