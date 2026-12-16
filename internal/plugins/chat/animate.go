@@ -203,7 +203,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 			in.Seconds = &input.Seconds
 		}
 		in.References = []store.Reference{{ID: item.ID}}
-		job := in.Job("video", store.ProviderRadiance)
+		job := in.Job("video", queue.ReusedProvider("video", input.GenerationModel))
 		job.Model, job.ParentID, job.Action = input.GenerationModel, &item.ID, "animate"
 		if err := s.Media.Extend(ctx, a.ID, &job); err != nil {
 			result.Prompts[i].Error = "Studio couldn't read the clip's last frame"

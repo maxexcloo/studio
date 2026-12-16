@@ -1,7 +1,8 @@
+import type { MediaModel } from "../../queries/models";
 // The runs a comparison makes beyond the plain axes: LoRA strengths mixed across the stack, and
 // why a variant can't run on its model.
 import type { Compare, Draft } from "./draft";
-import { slots, stateOf, type Profile } from "./profile";
+import { slots, stateOf } from "./profile";
 
 /** Studio compares at most this many variants at once. */
 const maxVariants = 26;
@@ -31,7 +32,7 @@ export const variantCount = (c: Compare, d: Draft) =>
   c.axis === "lora" && c.mix ? loraMixes(c, d).length : c.values.length;
 
 /** Why the comparison can't run, or nothing. */
-export function compareProblem(c: Compare, d: Draft, p: Profile, all: Profile[]) {
+export function compareProblem(c: Compare, d: Draft, p: MediaModel, all: MediaModel[]) {
   const n = variantCount(c, d);
   if (n < 2) return "Add at least two values to compare.";
   if (n > maxVariants) return `Choose at most ${maxVariants} variants to compare.`;

@@ -2,7 +2,7 @@
 // plugin's models, usage and fallbacks.
 import { useQuery } from "@tanstack/solid-query";
 
-import type { StudioResponse } from "../api/types.gen";
+import type { CloudGenerationModel, QueueCapabilities, StudioResponse } from "../api/types.gen";
 import { modelName as readable, queries, visionModel } from "../data/core";
 import { cloudQueries } from "../data/plugins/cloud/queries";
 import { gated } from "./gate";
@@ -43,3 +43,60 @@ export const modelName = (models: Model[] | undefined, id: string) =>
   models?.find((m) => m.id === id)?.name || readable(id);
 /** Whether a model's card says it makes `kind`; one whose card lists nothing yet waits for its first load in Library › Models. */
 export const makes = (m: Model, kind: "image" | "video") => m.capabilities.kind === kind;
+
+/** A model that makes media, Radiance's or the cloud's, as every picker and menu lists it. */
+export type MediaModel = {
+  id: string;
+  name: string;
+  state: string;
+  cloud: boolean;
+  family: string;
+  caps: QueueCapabilities;
+  qualities?: string[];
+  resolutions?: string[];
+};
+
+function mediaModels(models: Model[], cloud: CloudGenerationModel[], kind: "image" | "video") {
+  return [
+    ...models
+      .filter((m) => makes(m, kind))
+      .map((m): MediaModel => ({
+        id: m.id,
+        name: m.name,
+        state: m.state,
+        cloud: false,
+        family: m.familyName ?? "Other",
+        caps: m.capabilities,
+      })),
+    ...cloud
+      .filter((m) => m.kind === kind)
+      .map((m): MediaModel => ({
+        id: m.id,
+        name: m.name,
+        state: "resident",
+        cloud: true,
+        family: "Cloud",
+        caps: m.capabilities,
+        qualities: m.qualities,
+        resolutions: m.resolutions,
+      })),
+  ];
+}
+
+/**
+ * Every model that makes an output, Radiance's then the cloud's: `list` waits for both to load,
+ * `loaded` lists what has loaded so far, for menus that build without waiting.
+ */
+export function useMediaModels() {
+  const local = useModels(),
+    cloud = useCloudModels();
+  return {
+    list: (kind: "image" | "video") => mediaModels(local.data ?? [], cloud.data ?? [], kind),
+    loaded: (kind: "image" | "video") =>
+      mediaModels(
+        local.isSuccess ? (local.data ?? []) : [],
+        cloud.isSuccess ? (cloud.data ?? []) : [],
+        kind,
+      ),
+  };
+}

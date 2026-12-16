@@ -1,14 +1,20 @@
 import { Search } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { modelName, useCloudFallbacks, useCloudUsage, useModels } from "../../queries/models";
+import {
+  type MediaModel,
+  modelName,
+  useCloudFallbacks,
+  useCloudUsage,
+  useModels,
+} from "../../queries/models";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { pickerKeys } from "../../ui/picker-keys";
 import { TextField } from "../../ui/text-field";
 import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
-import { abilities, modelLabel, slots, stateOf, type Profile } from "./profile";
+import { abilities, modelLabel, slots, stateOf } from "./profile";
 import { useCurrent } from "./submit";
 
 const Dot = (props: { state: string }) => (
@@ -16,7 +22,7 @@ const Dot = (props: { state: string }) => (
 );
 
 /** Picks a model, keeping the prompt, references and LoRAs; its own defaults replace the settings. */
-function chooseModel(p: Profile) {
+function chooseModel(p: MediaModel) {
   updateDraft({
     model: p.id,
     steps: undefined,
@@ -60,20 +66,20 @@ export function ReferenceTakers(props: { close: () => void }) {
  * a ready dot, abilities and, for work an agent starts (`limited`), the cloud's daily quota.
  */
 export function ModelList(props: {
-  list: Profile[];
+  list: MediaModel[];
   current?: string;
-  onPick: (p: Profile) => void;
+  onPick: (p: MediaModel) => void;
   limited?: boolean;
 }) {
   const models = useModels(),
     usage = useCloudUsage(),
     fallbacks = useCloudFallbacks();
   const [q, setQ] = createSignal("");
-  const name = (p: Profile, all: Profile[]) =>
+  const name = (p: MediaModel, all: MediaModel[]) =>
     modelLabel({ ...p, name: p.name || modelName(models.data, p.id) }, all);
   const groups = createMemo(() => {
     const all = props.list;
-    const out = new Map<string, Profile[]>();
+    const out = new Map<string, MediaModel[]>();
     for (const p of all)
       if (`${p.name} ${p.family}`.toLowerCase().includes(q().toLowerCase()))
         out.set(p.family, [...(out.get(p.family) ?? []), p]);
@@ -85,7 +91,7 @@ export function ModelList(props: {
           [f, items.sort((a, b) => name(a, all).localeCompare(name(b, all)))] as const,
       );
   });
-  const status = (p: Profile) => {
+  const status = (p: MediaModel) => {
     if (p.cloud && props.limited) {
       const u = usage.data,
         to = fallbacks.data?.find((f) => f.kind === p.caps.kind);
@@ -142,7 +148,7 @@ export function ModelList(props: {
 export function ModelChip() {
   const models = useModels();
   const { list, current, person } = useCurrent();
-  const name = (p: Profile) =>
+  const name = (p: MediaModel) =>
     modelLabel({ ...p, name: p.name || modelName(models.data, p.id) }, list());
   return (
     <Chip

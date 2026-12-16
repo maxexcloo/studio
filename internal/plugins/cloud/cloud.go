@@ -97,6 +97,14 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		}
 	}
 	c := &cloud{deps.Store, client, cfg.Limit, cfg.Hosts, fallback, grok, &gatewayModels{client: client}}
+	shared.Generation = func(id string) (queue.Capabilities, bool) {
+		for _, kind := range []string{"image", "video"} {
+			if matches(kind, id) {
+				return capabilities(kind, id), true
+			}
+		}
+		return queue.Capabilities{}, false
+	}
 	shared.Usage = func(ctx context.Context, account int64) (int, int, error) {
 		q, err := c.quota(ctx, account, time.Now().UTC())
 		return q.Used, q.Limit, err

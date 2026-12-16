@@ -7,25 +7,16 @@ import type { StoreJobInputInput } from "../../api/types.gen";
 import { checkJob, recordPrompt, uploading, useCompareRun } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
 import { useLoraNames } from "../../queries/library";
-import { useCloudModels, useModels } from "../../queries/models";
+import { type MediaModel, useMediaModels } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/settings";
 import { compareProblem, loraMixes, variantCount } from "./compare";
 import { composer, draft, type Draft } from "./draft";
 import { faces, named, usePeople } from "./people";
-import {
-  clipReferences,
-  lengths,
-  profiles,
-  resolutions,
-  roleOf,
-  slots,
-  stateOf,
-  type Profile,
-} from "./profile";
+import { clipReferences, lengths, resolutions, roleOf, slots, stateOf } from "./profile";
 import { busy, previewed } from "./proposal";
 
 /** The video length a run asks for: the draft's, else the defaults' when the model allows it, else the model's own (0). */
-export function useLength(current: () => Profile | undefined) {
+export function useLength(current: () => MediaModel | undefined) {
   const work = useWorkDefaults();
   return () => {
     if (draft().seconds) return draft().seconds;
@@ -46,11 +37,10 @@ export function useCount() {
  * keeps its own model, which returns once the prompt names no one.
  */
 export function useCurrent() {
-  const models = useModels(),
-    cloud = useCloudModels();
+  const models = useMediaModels();
   const work = useWorkDefaults();
   const people = usePeople();
-  const list = createMemo(() => profiles(models.data ?? [], cloud.data ?? [], composer.kind));
+  const list = createMemo(() => models.list(composer.kind));
   // The model picked, else Studio's default for the output, else the first one that runs at once.
   const picked = createMemo(() => {
     const chosen = composer.kind === "video" ? work.data?.videoModel : work.data?.imageModel;
@@ -91,7 +81,7 @@ export function useCurrent() {
 const plain = (v: StoreJobInputInput) => JSON.parse(JSON.stringify(v)) as StoreJobInputInput;
 
 /** Studio's request for a draft, with only what the model takes and the draft changed. */
-export function request(d: Draft, p: Profile, count: number, seconds: number) {
+export function request(d: Draft, p: MediaModel, count: number, seconds: number) {
   const video = p.caps.kind === "video";
   const enhance = previewed() ? "off" : d.enhance;
   const roles = slots(p.caps, d.videoMode).map(roleOf);
@@ -138,7 +128,7 @@ export function request(d: Draft, p: Profile, count: number, seconds: number) {
 }
 
 /** Why Generate can't run yet, most useful first. */
-function blockers(d: Draft, p: Profile | undefined, all: Profile[], loras?: string[]) {
+function blockers(d: Draft, p: MediaModel | undefined, all: MediaModel[], loras?: string[]) {
   if (!p) return ["Loading models…"];
   const unusable =
     p.caps.loras && loras ? d.loras.filter((l) => l.enabled && !loras.includes(l.name)).length : 0;
@@ -162,7 +152,7 @@ function blockers(d: Draft, p: Profile | undefined, all: Profile[], loras?: stri
 }
 
 /** The submit label: Generate 4 Images, Edit Image, Generate Video, or Compare · N. */
-export function label(d: Draft, p: Profile | undefined, short: boolean, count: number) {
+export function label(d: Draft, p: MediaModel | undefined, short: boolean, count: number) {
   if (d.compare) return `Compare · ${variantCount(d.compare, d)}`;
   const editing = p?.caps.kind !== "video" && !!d.references.length && !!p?.caps.edit;
   if (short) return editing ? "Edit" : "Generate";

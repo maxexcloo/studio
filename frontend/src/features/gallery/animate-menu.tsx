@@ -2,7 +2,7 @@ import { Clapperboard, FileCog, PenLine, ScanText, SlidersHorizontal, Timer } fr
 
 import type { ChatAnimateInputInput, StoreMedia } from "../../api/types.gen";
 import { useStyles } from "../../queries/composer";
-import { useModels } from "../../queries/models";
+import { useMediaModels } from "../../queries/models";
 import { usePreferences, useSavePreferences } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -54,15 +54,14 @@ export function useAnimateMenu(
 ) {
   const { writing } = jobs;
   const choices = useItemChoices(),
-    models = useModels(),
+    models = useMediaModels(),
     styles = useStyles("animate");
-  // The video models that animate the kind: an image as a start frame or reference, a video on any.
+  // The video models, Radiance's and the cloud's, that animate the kind: an image as a start frame
+  // or reference, a video on any.
   const videoModels = (m: StoreMedia) =>
-    (ready(models) ?? []).filter(
-      (x) =>
-        x.capabilities?.kind === "video" &&
-        (m.kind === "video" || x.capabilities.startFrame || !!x.capabilities.videoReferences),
-    );
+    models
+      .loaded("video")
+      .filter((x) => m.kind === "video" || x.caps.startFrame || !!x.caps.videoReferences);
   const all = () => ready(styles) ?? [];
   const modifiers = (): MenuItem[] => {
     const offered = all().filter((t) => t.modifier);
@@ -91,7 +90,7 @@ export function useAnimateMenu(
   const themes = () => all().filter((t) => !t.modifier && (writing() || t.video));
   return (m: StoreMedia, suggest = true): MenuItem[] => {
     const video = videoModels(m);
-    const caps = video.find((x) => x.id === choices.videoModel())?.capabilities;
+    const caps = video.find((x) => x.id === choices.videoModel())?.caps;
     const ideas =
       suggest && m.kind === "image" ? suggestions.items("motion", m) : { options: [], refresh: [] };
     return [

@@ -2,13 +2,13 @@ import { Image } from "lucide";
 import { createMemo, createSignal } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
-import { useCloudModels, useModels } from "../../queries/models";
+import { type MediaModel, useMediaModels } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Chip, CompactChips } from "../composer/chip";
 import { ModelList } from "../composer/model-chip";
-import { modelLabel, profiles, type Profile } from "../composer/profile";
+import { modelLabel } from "../composer/profile";
 import { chatPrefs, saveChatPrefs } from "./current";
 
 type Kind = "image" | "video";
@@ -18,13 +18,9 @@ type Kind = "image" | "video";
  * first that runs at once. Every reply sends them; the assistant uses another only when the person names it.
  */
 export function useGenerationModels() {
-  const models = useModels(),
-    cloud = useCloudModels(),
+  const models = useMediaModels(),
     work = useWorkDefaults();
-  const lists = createMemo(() => ({
-    image: profiles(models.data ?? [], cloud.data ?? [], "image"),
-    video: profiles(models.data ?? [], cloud.data ?? [], "video"),
-  }));
+  const lists = createMemo(() => ({ image: models.list("image"), video: models.list("video") }));
   const picked = (kind: Kind) => {
     const list = lists()[kind];
     const own = kind === "image" ? chatPrefs.imageModel : chatPrefs.videoModel;
@@ -48,11 +44,11 @@ export function useGenerationModels() {
 export function GenerationChip() {
   const { lists, picked } = useGenerationModels();
   const [kind, setKind] = createSignal<Kind>("image");
-  const pick = (p: Profile, close: () => void) => {
+  const pick = (p: MediaModel, close: () => void) => {
     saveChatPrefs(kind() === "image" ? { imageModel: p.id } : { videoModel: p.id });
     close();
   };
-  const name = (p: Profile | undefined, k: Kind) => (p ? modelLabel(p, lists()[k]) : "Default");
+  const name = (p: MediaModel | undefined, k: Kind) => (p ? modelLabel(p, lists()[k]) : "Default");
   return (
     // Named as a group, since on desktop the chip itself reads as its image model.
     <span role="group" aria-label="Generation Models" class="contents">

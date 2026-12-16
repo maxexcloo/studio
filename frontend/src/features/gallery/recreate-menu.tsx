@@ -12,7 +12,7 @@ import {
 } from "lucide";
 
 import { MAX_IMAGE_COUNT, type LibraryStyle, type StoreMedia } from "../../api/types.gen";
-import { useModels } from "../../queries/models";
+import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -20,7 +20,7 @@ import { useRecreateWithAI } from "../composer/write-recreation";
 import { useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { askText } from "./dialogs";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
-import { allows, byLabel, choice, group, ready, templateGroups } from "./menu-parts";
+import { allows, byLabel, choice, group, templateGroups } from "./menu-parts";
 import type { useSuggestions } from "./suggestions";
 
 const COUNTS = [1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
@@ -43,14 +43,14 @@ export function useRecreateMenu(ctx: {
   const { again } = ctx.jobs;
   const me = useMe(),
     choices = useItemChoices(),
-    models = useModels(),
+    models = useMediaModels(),
     review = useReviewFirst(),
     ai = useRecreateWithAI();
   const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
   const sameKind = (m: StoreMedia) =>
-    (ready(models) ?? []).filter(
-      (x) => x.capabilities?.kind === m.kind && x.id !== m.model && x.state !== "parked",
-    );
+    models
+      .loaded(m.kind === "video" ? "video" : "image")
+      .filter((x) => x.id !== m.model && x.state !== "parked");
   return (m: StoreMedia, suggest = true): MenuItem[] => {
     const ideas =
       suggest && ctx.writing()

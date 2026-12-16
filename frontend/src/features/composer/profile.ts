@@ -1,53 +1,10 @@
 // What the chosen model allows, read from its Radiance card: sizes, video lengths, reference slots.
-import type { CloudGenerationModel, QueueCapabilities } from "../../api/types.gen";
+import type { QueueCapabilities } from "../../api/types.gen";
 import { modelState } from "../../data/core";
-import { makes, type Model } from "../../queries/models";
-
-export type Profile = {
-  id: string;
-  name: string;
-  state: string;
-  cloud: boolean;
-  family: string;
-  caps: QueueCapabilities;
-  qualities?: string[];
-  resolutions?: string[];
-};
-
-/** Every model the composer can pick for an output: Radiance's, then the cloud's. */
-export function profiles(
-  models: Model[],
-  cloud: CloudGenerationModel[],
-  kind: "image" | "video",
-): Profile[] {
-  return [
-    ...models
-      .filter((m) => makes(m, kind))
-      .map((m) => ({
-        id: m.id,
-        name: m.name,
-        state: m.state,
-        cloud: false,
-        family: m.familyName ?? "Other",
-        caps: m.capabilities,
-      })),
-    ...cloud
-      .filter((m) => m.kind === kind)
-      .map((m) => ({
-        id: m.id,
-        name: m.name,
-        state: "resident",
-        cloud: true,
-        family: "Cloud",
-        caps: m.capabilities,
-        qualities: m.qualities,
-        resolutions: m.resolutions,
-      })),
-  ];
-}
+import type { MediaModel } from "../../queries/models";
 
 /** A shared name gains the part of the ID that differs, such as "· fp8". */
-export function modelLabel(p: Profile, all: Profile[]) {
+export function modelLabel(p: MediaModel, all: MediaModel[]) {
   const twins = all.filter((o) => o.name === p.name);
   if (twins.length < 2) return p.name;
   const own = p.id.split("-"),
@@ -62,7 +19,7 @@ export function modelLabel(p: Profile, all: Profile[]) {
 }
 
 /** "Edit · 4 References · LoRAs": what a model can do, for the picker. */
-export function abilities(p: Profile) {
+export function abilities(p: MediaModel) {
   const c = p.caps;
   return [
     c.edit && "Edit",
@@ -212,7 +169,7 @@ export const resolutionLabel = (r: string) => r.replace(/k$/, "K");
 
 /** A cloud model's resolutions for the draft: a video that ends on a picture makes at most 720p. */
 export function resolutions(
-  p: Profile,
+  p: MediaModel,
   d: { references: number[]; videoMode: VideoMode },
 ): string[] {
   const ends = slots(p.caps, d.videoMode).some(

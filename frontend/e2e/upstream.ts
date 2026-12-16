@@ -1,4 +1,4 @@
-// Stands in for Civitai's API, which the fake Radiance doesn't provide, so browser specs never call
+// Stands in for Civitai's API and the cloud gateway, which the fake Radiance doesn't provide, so browser specs never call
 // a real provider. Civitai's media lives on an https host the specs fulfil in the browser.
 import { once } from "node:events";
 import { type ServerResponse, createServer } from "node:http";
@@ -81,13 +81,20 @@ function civitai(path: string, query: URLSearchParams, response: ServerResponse)
   json(response, { error: "Not found" }, 404);
 }
 
-/** Starts the stand-in; its routes are `/civitai` under the address. */
+/** The cloud gateway lists one Grok video model; anything it would make fails, so nothing is generated. */
+function cloud(path: string, response: ServerResponse) {
+  if (path === "/v1/models") return json(response, { data: [{ id: "grok-imagine-video" }] });
+  json(response, { error: "Not found" }, 404);
+}
+
+/** Starts the stand-in; its routes are `/civitai` and `/cloud` under the address. */
 export async function startUpstream() {
   const server = createServer((request, response) => {
     const url = new URL(request.url!, "http://upstream.invalid");
     const [, service, ...rest] = url.pathname.split("/");
     const path = `/${rest.join("/")}`;
     if (service === "civitai") return civitai(path, url.searchParams, response);
+    if (service === "cloud") return cloud(path, response);
     json(response, { error: "Not found" }, 404);
   }).listen(0, "127.0.0.1");
   await once(server, "listening");

@@ -1,0 +1,32 @@
+import { expect, generate, open, test, unique } from "./fixtures";
+import { pick, viewerAction, viewerReady } from "./helpers";
+
+// The Model choice is the account's, so it goes back to Studio's default for the other specs.
+test.afterEach(async ({ request }) => {
+  await request.patch("/api/preferences", { data: { videoModel: "" } });
+});
+
+test("An image's Animate offers the cloud's video models and queues on the cloud @shared", async ({
+  page,
+  request,
+}) => {
+  const [id] = (await generate(request, { prompt: unique("A lighthouse at dusk") })).results;
+  await open(page, `/images/${id}`);
+  await viewerReady(page);
+  await viewerAction(page, "Animate");
+  await pick(page, "Model");
+  await page.getByRole("menuitemradio", { name: "Grok Imagine Video", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await viewerAction(page, "Animate");
+  await pick(page, "Custom…");
+  const dialog = page.getByRole("dialog", { name: "Custom Motion" });
+  await dialog.getByRole("textbox", { name: "Motion" }).fill("the light turns slowly");
+  await dialog.getByRole("button", { name: "Animate", exact: true }).click();
+  await expect(async () => {
+    const jobs = (await (await request.get("/api/jobs")).json()) as {
+      items: { parentId?: number; model: string; provider: string }[];
+    };
+    const job = jobs.items.find((j) => j.parentId === id && j.model === "grok-imagine-video");
+    expect(job?.provider).toBe("cloud");
+  }).toPass();
+});
