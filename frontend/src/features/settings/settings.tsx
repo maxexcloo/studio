@@ -56,7 +56,7 @@ export default function Settings() {
       scroller={() => [list, body].find((el) => el?.isConnected)}
       place={() => current()?.id ?? ""}
     >
-      <Guard what="Settings" class="flex-1 justify-center">
+      <Guard what="Settings">
         <Loading
           fallback={
             <div class="flex-1">

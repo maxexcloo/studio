@@ -167,7 +167,7 @@ export default function Library() {
       scroller={() => bodies.get(current().id)}
       place={() => current().id}
     >
-      <Guard what="the library" class="flex-1 justify-center">
+      <Guard what="the library">
         <Loading
           fallback={
             <div class="flex-1">
