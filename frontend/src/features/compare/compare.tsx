@@ -1,9 +1,10 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { ArrowLeft, Ellipsis } from "lucide";
-import { createMemo, createSignal, Errored, Loading, Show } from "solid-js";
+import { createMemo, Errored, Loading, Show } from "solid-js";
 
 import { count } from "../../lib/format";
+import { persisted } from "../../lib/persisted";
 import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { useComparison, usePickWinner, useRetryVariant } from "../../queries/compare";
@@ -28,6 +29,8 @@ const LAYOUTS: { value: Layout; label: JSX.Element }[] = LAYOUT_NAMES.map(([valu
   value,
   label: <span class="whitespace-nowrap">{label}</span>,
 }));
+const [prefs, savePrefs] = persisted("compare", { layout: "sides" as Layout });
+
 /** The layout choice as menu rows, for a phone's More menu. */
 const layoutItems = (layout: Layout, set: (l: Layout) => void): MenuItem[] =>
   LAYOUT_NAMES.map(([value, label], i) => ({
@@ -77,7 +80,8 @@ function Workspace(props: { id: number; back: () => void }) {
   const winner = usePickWinner(),
     retry = useRetryVariant();
   const menu = useComparisonMenu();
-  const [layout, setLayout] = createSignal<Layout>("sides");
+  const layout = () => prefs.layout,
+    setLayout = (layout: Layout) => savePrefs({ layout });
   const pick = (s: SideOf) => {
     if (s.media)
       void winner.mutate({

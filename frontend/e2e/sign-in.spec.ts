@@ -1,7 +1,7 @@
 import { expect, open, test } from "./fixtures";
 
 // Studio runs single-user here, so a signed-out or unreachable account is the one response it
-// can't produce: these mock /api/sign-in alone.
+// can't produce: these mock it.
 
 test("A failed single sign-on keeps Studio behind Sign In @shared", async ({ page }) => {
   await open(page, "/sign-in?sign-in=failed");
@@ -30,10 +30,13 @@ test("An unreachable Studio offers Retry, which leaves the error once it answers
   await expect(heading).toBeHidden();
 });
 
-// Parity gap: a signed-out account's /api/me 401 does not lead to Sign In; the app shell stays.
-test.fixme("A signed-out account is kept behind Sign In @shared", async ({ page }) => {
+test("A signed-out account is kept behind Sign In @shared", async ({ page }) => {
   await page.route("**/api/me", (route) =>
     route.fulfill({ status: 401, json: { title: "Sign in to Studio" } }),
+  );
+  // Single sign-on would leave for its provider, so Studio says it signs in locally.
+  await page.route("**/api/sign-in", (route) =>
+    route.fulfill({ json: { mode: "local", setUp: false } }),
   );
   await open(page, "/images");
   await expect(page.getByRole("heading", { name: "Welcome Back", exact: true })).toBeVisible();
