@@ -8,7 +8,7 @@ import { useQueueJobs } from "../../queries/jobs";
 import { useMarks } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { LoadingState } from "../../ui/empty";
-import { holdSwipes, page } from "../shell/pages";
+import { page } from "../shell/pages";
 import { captionOf } from "./card";
 import { deal } from "./deal";
 import { Deck, type DeckCard } from "./deck";
@@ -117,64 +117,54 @@ export function DreamDeck() {
   };
   // Gated on a flag rather than on the cards, so a refetch never remounts the deck under the finger.
   return (
-    <>
-      <Show when={deck().length}>
-        <HoldSwipes />
-      </Show>
-      <Deck
-        cards={deck()}
-        empty={
-          <Show when={cards.isSuccess} fallback={<LoadingState label="Loading Dream" />}>
-            <DeckEmpty />
-          </Show>
+    <Deck
+      cards={deck()}
+      empty={
+        <Show when={cards.isSuccess} fallback={<LoadingState label="Loading Dream" />}>
+          <DeckEmpty />
+        </Show>
+      }
+      hold={making(entries()[0]?.card)}
+      menus={menus}
+      onShown={(m) => {
+        if (m.viewedAt || sent.has(m.id)) return;
+        sent.add(m.id);
+        void marks.mutate({ id: m.id, marks: { viewed: true } });
+      }}
+      active={page() === "dream"}
+      holds="dream"
+      canUndo={!!lastJudged(prefs.kind)}
+      onUndo={undoLast}
+      headUndo
+      revive={revive}
+      onJudge={(card, action, { liked, reason }) => {
+        const e = entryOf(card);
+        if (!e) return;
+        if (!e.several || !e.media) {
+          pushJudged({ card: e.card, liked });
+          return send(e.card, feedback(action, liked, reason));
         }
-        hold={making(entries()[0]?.card)}
-        menus={menus}
-        onShown={(m) => {
-          if (m.viewedAt || sent.has(m.id)) return;
-          sent.add(m.id);
-          void marks.mutate({ id: m.id, marks: { viewed: true } });
-        }}
-        active={page() === "dream"}
-        canUndo={!!lastJudged(prefs.kind)}
-        onUndo={undoLast}
-        headUndo
-        revive={revive}
-        onJudge={(card, action, { liked, reason }) => {
-          const e = entryOf(card);
-          if (!e) return;
-          if (!e.several || !e.media) {
-            pushJudged({ card: e.card, liked });
-            return send(e.card, feedback(action, liked, reason));
-          }
-          const choice = member(action, liked, reason);
-          const members = { ...membersOf(e.card.id), [e.media.id]: choice };
-          setMember(e.card.id, e.media.id, choice);
-          pushJudged({ card: e.card, liked, media: e.media.id });
-          if (mediaOf(e.card).every((m) => members[m.id]))
-            send(e.card, { action: "members", members });
-        }}
-        details={(p) => (
-          <Show when={entryOf(p.card)}>
-            {(e) => (
-              <Details
-                open={p.open}
-                onOpenChange={p.onOpenChange}
-                card={e().card}
-                media={p.media}
-                project={projectOf(e().card.projectId)}
-                onReport={p.onReport}
-              />
-            )}
-          </Show>
-        )}
-      />
-    </>
+        const choice = member(action, liked, reason);
+        const members = { ...membersOf(e.card.id), [e.media.id]: choice };
+        setMember(e.card.id, e.media.id, choice);
+        pushJudged({ card: e.card, liked, media: e.media.id });
+        if (mediaOf(e.card).every((m) => members[m.id]))
+          send(e.card, { action: "members", members });
+      }}
+      details={(p) => (
+        <Show when={entryOf(p.card)}>
+          {(e) => (
+            <Details
+              open={p.open}
+              onOpenChange={p.onOpenChange}
+              card={e().card}
+              media={p.media}
+              project={projectOf(e().card.projectId)}
+              onReport={p.onReport}
+            />
+          )}
+        </Show>
+      )}
+    />
   );
-}
-
-/** While a card shows, it takes sideways swipes and the pager doesn't; an empty Dream swipes away. */
-function HoldSwipes() {
-  holdSwipes("dream");
-  return null;
 }
