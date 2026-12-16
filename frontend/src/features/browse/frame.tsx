@@ -67,10 +67,12 @@ export function Frame(props: {
       <div
         ref={scroller}
         data-browse-scroller
-        class="flex min-h-0 flex-1 flex-col overflow-y-auto px-(--page-inset) pb-24"
+        class="flex min-h-0 flex-1 flex-col overflow-y-auto px-(--media-inset) pb-24"
       >
         <Show when={!desktop()}>
-          <div class="flex flex-wrap items-center gap-2 pb-3 empty:hidden">{props.filters}</div>
+          <div class="flex flex-wrap items-center gap-2 px-(--media-text-inset) pb-3 empty:hidden">
+            {props.filters}
+          </div>
         </Show>
         {props.children}
       </div>

@@ -455,6 +455,8 @@
 :root {
   /* Where media grids and strips meet the edge; text keeps --page-inset. */
   --media-inset: var(--page-inset);
+  /* Text and controls inside a media gutter, so they keep the page's edge. */
+  --media-text-inset: calc(var(--page-inset) - var(--media-inset));
   /* Bars and docks: their side gap, the least gap under a floating one, whether the safe area sits
    * under the bar (1) or inside it (0), and their corner, border widths, shadow, surface and blur. */
   --dock-inset: var(--page-inset);
@@ -467,14 +469,16 @@
   --dock-shadow: var(--raised-shadow);
   --dock-surface: var(--overlay);
   --dock-blur: none;
+  --dock-width: auto;
   /* What a docked bar uses: its gap from the bottom and the padding added under its controls, above the keyboard when it's open. */
   --dock-safe: max(0px, calc(env(safe-area-inset-bottom) - var(--kb)));
   --dock-bottom: max(var(--dock-floor), calc(var(--dock-outside) * var(--dock-safe)));
   --dock-pad-bottom: calc((1 - var(--dock-outside)) * var(--dock-safe));
-  /* Lists' card boxes. */
+  /* Lists' card boxes, and how far past the page's gutter they reach. */
   --card-surface: var(--surface);
   --card-radius: var(--radius-lg);
   --card-edge: none;
+  --card-outset: 0px;
 }
 :root[data-layout="flush"] {
   --media-inset: 0px;
@@ -485,9 +489,11 @@
   --dock-round: 0px;
   --dock-border: 1px 0 0;
   --dock-shadow: none;
+  --dock-width: 100%;
   --card-surface: transparent;
   --card-radius: 0px;
   --card-edge: inset 0 1px 0 var(--separator), inset 0 -1px 0 var(--separator);
+  --card-outset: calc(-1 * var(--page-inset));
 }
 :root[data-layout="bleed"],
 :root[data-layout="auto"][data-phone] {
@@ -500,6 +506,16 @@
   --dock-blur: blur(20px) saturate(1.5);
   --card-surface: transparent;
   --card-radius: 0px;
+  --card-outset: calc(-1 * var(--page-inset));
+}
+/* Cards in dialogs, sheets and popovers stay boxed in every layout; full-screen layers follow it. */
+.modal__dialog,
+.drawer__content,
+.popover {
+  --card-surface: var(--surface);
+  --card-radius: var(--radius-lg);
+  --card-edge: none;
+  --card-outset: 0px;
 }
 
 /* Accent replaces the preset's brand colour; ink reads on each. */
