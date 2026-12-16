@@ -59,8 +59,7 @@ export default function Dream() {
     void recordVisit();
   });
   return (
-    // Clips where the pager already does, so a card dragged down doesn't resize the pager's
-    // scroll area every frame.
+    // Clips, so a card dragged down doesn't resize the page's scroll area every frame.
     <div class="flex h-full flex-col overflow-clip">
       <Page class="flex h-12 shrink-0 items-center gap-2">
         <Loading>

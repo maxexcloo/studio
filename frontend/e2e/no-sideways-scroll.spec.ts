@@ -17,7 +17,7 @@ const routes = [
   "/settings/defaults",
 ];
 
-/** What sticks out sideways: scrollers other than the pager's swipe and the viewer's thumbnail strip, and anything past the screen's edge that no clipping ancestor holds. */
+/** What sticks out sideways: scrollers other than Chat's panes and the viewer's thumbnail strip, and anything past the screen's edge that no clipping ancestor holds. */
 const sideways = (page: Page) =>
   page.evaluate(() => {
     const root = (e: Element | null) =>

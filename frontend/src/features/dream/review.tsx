@@ -1,11 +1,11 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { reportError } from "../../queries/client";
 import { isDecided, sendReview, type ReviewAction } from "../../queries/dream";
 import { useModels, modelName } from "../../queries/models";
-import { holdSwipes, page } from "../shell/pages";
+import { page } from "../shell/pages";
 import { Deck, type DeckCard } from "./deck";
 
 const ACTIONS = { accept: "skip", dislike: "dislike", like: "like" } as const;
@@ -21,7 +21,6 @@ export function Review(props: {
   page: "images" | "videos";
   onLow?: () => void;
 }) {
-  holdSwipes(untrack(() => props.page));
   const models = useModels();
   const deckCard = (m: StoreMedia): DeckCard => ({
     id: m.id,

@@ -5,7 +5,6 @@ import type { StoreMedia } from "../../api/types.gen";
 import { useBack } from "../../lib/back";
 import { drag, flung } from "../../lib/drag";
 import { burst, doubleTapper } from "../../lib/taps";
-import { HoldSwipes, type Page as Screen } from "../shell/pages";
 import { openReport } from "../viewer/report";
 import { CardFace, Still } from "./card";
 import { Corners, type Sides } from "./corners";
@@ -73,8 +72,6 @@ export function Deck(props: {
   onShown?: (media: StoreMedia) => void;
   /** Verdicts wait, as while a new version of the card is being made. */
   hold?: boolean;
-  /** The page whose sideways swipes the cards take while one shows; with none, the page swipes. */
-  holds?: Screen;
 }) {
   const card = () => props.cards[0];
   const [liked, setLiked] = createSignal(false);
@@ -211,7 +208,6 @@ export function Deck(props: {
         style={{ "container-type": "size" }}
       >
         <Show when={!card()}>{props.empty}</Show>
-        <Show when={card() && props.holds}>{(p) => <HoldSwipes page={p()} />}</Show>
         <Stack
           cards={props.cards}
           control={(c) => (stack = c)}
