@@ -44,6 +44,9 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     keep([]);
   };
   const btn = "shrink-0";
+  // A verdict every selected item already has shows pressed, and another tap takes it back.
+  const all = (verdict: string) =>
+    picked().length > 0 && picked().every((m) => m.verdict === verdict);
   const collectionItems = useCollectionItems(ids, () => props.kind);
   const compareSelected = useCompareSelected();
   const me = useMe();
@@ -87,24 +90,26 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       </Show>
       <Show when={picked().length}>
         <Button
-          variant="ghost"
+          variant={all("star") ? "secondary" : "ghost"}
           size="sm"
-          label={desktop() ? undefined : "Like"}
+          aria-pressed={all("star") ? "true" : "false"}
+          label={desktop() ? undefined : all("star") ? "Undo Like" : "Like"}
           class={btn}
-          onClick={() => run("star")}
+          onClick={() => run(all("star") ? "neutral" : "star")}
         >
           <Icon of={LIKE} />
-          <Show when={desktop()}>Like</Show>
+          <Show when={desktop()}>{all("star") ? "Undo Like" : "Like"}</Show>
         </Button>
         <Button
-          variant="ghost"
+          variant={all("hide") ? "secondary" : "ghost"}
           size="sm"
-          label={desktop() ? undefined : "Dislike"}
+          aria-pressed={all("hide") ? "true" : "false"}
+          label={desktop() ? undefined : all("hide") ? "Undo Dislike" : "Dislike"}
           class={btn}
-          onClick={() => run("hide")}
+          onClick={() => run(all("hide") ? "neutral" : "hide")}
         >
           <Icon of={DISLIKE} />
-          <Show when={desktop()}>Dislike</Show>
+          <Show when={desktop()}>{all("hide") ? "Undo Dislike" : "Dislike"}</Show>
         </Button>
         <Show when={desktop()}>
           <Show when={props.kind === "image"}>

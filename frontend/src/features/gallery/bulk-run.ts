@@ -5,7 +5,10 @@ import { noop } from "./item-jobs";
 import { selection, setSelecting, setSelection } from "./selection-state";
 import { type Kind } from "./state";
 
-/** The selection's bulk actions: a finished one keeps just the items it failed on selected and ends the selection (Like keeps it). */
+/**
+ * The selection's bulk actions. Like and Undo Like keep the selection as it is; Dislike and Delete
+ * keep just the items they failed on selected, ending the selection when none failed.
+ */
 export function useBulkRun(kind: () => Kind) {
   const bulk = useBulk();
   // Media IDs, loaded or not (Select All reaches past the loaded pages).
@@ -20,16 +23,18 @@ export function useBulkRun(kind: () => Kind) {
     return () =>
       was.forEach((ids, action) => void bulk.mutate({ action: action as "neutral", ids }));
   };
-  const run = (action: "star" | "hide" | "delete") => {
+  const run = (action: "star" | "hide" | "neutral" | "delete") => {
     const list = media();
     const back = rate(list);
     void bulk.mutate({ action, ids: list }).then((results) => {
       const failed = (results ?? []).filter((r) => r.error).map((r) => r.id);
-      setSelection(kind(), failed);
+      const keeps = action === "star" || action === "neutral";
+      if (!keeps) setSelection(kind(), failed);
       if (action === "star") undoable(`${count(list.length, "Item")} Liked`, back);
       // A selection's verdicts can't be put back one by one, so its Dislike keeps Undo.
       if (action === "hide") undoable(`${count(list.length, "Item")} Disliked`, back);
-      if (!failed.length && action !== "star") setSelecting(kind(), false);
+      if (action === "neutral") undoable(`${count(list.length, "Item")} Unrated`, back);
+      if (!failed.length && !keeps) setSelecting(kind(), false);
     }, noop);
   };
   return { media, run, remove: () => run("delete") };
