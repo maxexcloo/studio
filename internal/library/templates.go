@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -87,10 +88,19 @@ func Templates(ctx context.Context, db *store.Store, a store.Account, kind strin
 			}
 		}
 		if len(page) < 100 {
-			return styles, nil
+			break
 		}
 		after = page[len(page)-1].ID
 	}
+	// Built-ins keep their seeded order; the Library's own follow A–Z by ID.
+	seeded := func(id string) int {
+		if i := slices.IndexFunc(systemTemplates, func(t Template) bool { return t.ID == id }); i >= 0 {
+			return i
+		}
+		return len(systemTemplates)
+	}
+	slices.SortStableFunc(styles, func(a, b Template) int { return cmp.Compare(seeded(a.ID), seeded(b.ID)) })
+	return styles, nil
 }
 
 // FindTemplate reads one enabled Library template of a kind; an uncensored template needs Uncensored
