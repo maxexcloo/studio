@@ -123,7 +123,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
       <section class="space-y-1">
         <h3 class="text-xs text-muted">Generation Limits</h3>
         <div class="flex flex-wrap gap-1.5 text-xs">
-          <For each={limits()} fallback={<Empty class="py-2">No limits set.</Empty>}>
+          <For each={limits()} fallback={<Empty compact>No limits set.</Empty>}>
             {(l) => (
               <span class="rounded-full border border-border px-2 py-0.5 text-muted">{l}</span>
             )}
@@ -141,7 +141,11 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
           <For
             each={items()}
             keyed={(m) => m.id}
-            fallback={<Empty class="col-span-4 py-2">No results.</Empty>}
+            fallback={
+              <Empty compact class="col-span-4">
+                No results.
+              </Empty>
+            }
           >
             {(m) => (
               <button
