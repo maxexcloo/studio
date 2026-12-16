@@ -212,6 +212,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/plugins/push/subscriptions/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "DELETE /api/plugins/reddit/bookmarks/{kind}/{id}": {
     params: { "id": string; "kind": string; };
     query: { "list"?: string; };
@@ -263,14 +271,6 @@ export interface StudioRoutes {
   "DELETE /api/prompts/{id}": {
     params: { "id": string; };
     query: { "field"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: void;
-    transport: "json";
-  };
-  "DELETE /api/push/subscriptions/{id}": {
-    params: { "id": string; };
-    query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
     response: void;
@@ -964,6 +964,30 @@ export interface StudioRoutes {
     response: Array<McpToken> | null;
     transport: "json";
   };
+  "GET /api/plugins/push/key": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: PushPublicKey;
+    transport: "json";
+  };
+  "GET /api/plugins/push/preferences": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: StorePushPreferences;
+    transport: "json";
+  };
+  "GET /api/plugins/push/subscriptions": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "devices": Array<StorePushDevice> | null; };
+    transport: "json";
+  };
   "GET /api/plugins/reddit/bookmarks": {
     params: Record<string, never>;
     query: { "list"?: string; };
@@ -1068,22 +1092,6 @@ export interface StudioRoutes {
     response: Array<StorePromptRecord> | null;
     transport: "json";
   };
-  "GET /api/push/key": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: PushPublicKey;
-    transport: "json";
-  };
-  "GET /api/push/subscriptions": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "devices": Array<StorePushDevice> | null; };
-    transport: "json";
-  };
   "GET /api/queue": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1154,14 +1162,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: { "agent": boolean; "connectRadiance": boolean; "plugins": Array<string> | null; "publicUrl": string; "radianceUrl": string; "signIn": string; "singleUser": boolean; };
-    transport: "json";
-  };
-  "GET /api/settings/notifications": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: StorePushPreferences;
     transport: "json";
   };
   "GET /api/settings/work": {
@@ -1916,6 +1916,22 @@ export interface StudioRoutes {
     response: { "options": Array<string> | null; };
     transport: "json";
   };
+  "POST /api/plugins/push/seen": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
+  "POST /api/plugins/push/subscriptions": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: PushSubscribeRequestInput;
+    response: StorePushDevice;
+    transport: "json";
+  };
   "POST /api/plugins/reddit/posts/{id}/import": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1978,22 +1994,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "prompt": string; };
     response: StorePromptRecord;
-    transport: "json";
-  };
-  "POST /api/push/seen": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: void;
-    transport: "json";
-  };
-  "POST /api/push/subscriptions": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: PushSubscribeRequestInput;
-    response: StorePushDevice;
     transport: "json";
   };
   "POST /api/queue/cancel": {
@@ -2348,6 +2348,14 @@ export interface StudioRoutes {
     response: { "items": Array<LibraryLoraRating> | null; };
     transport: "json";
   };
+  "PUT /api/plugins/push/preferences": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: StorePushPreferencesInput;
+    response: StorePushPreferences;
+    transport: "json";
+  };
   "PUT /api/plugins/reddit/bookmarks/{kind}/{id}": {
     params: { "id": string; "kind": string; };
     query: { "list"?: string; };
@@ -2378,14 +2386,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "title": string; };
     response: StoreGallerySet;
-    transport: "json";
-  };
-  "PUT /api/settings/notifications": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: StorePushPreferencesInput;
-    response: StorePushPreferences;
     transport: "json";
   };
 }

@@ -42,7 +42,7 @@ export async function pushStatus(): Promise<PushStatus> {
   const id = localStorage.getItem(DEVICE);
   if (!id || !(await registration.pushManager.getSubscription())) return "off";
   // The server drops devices whose subscriptions expire, so it decides whether this one is on.
-  const { devices } = await api.request("GET /api/push/subscriptions");
+  const { devices } = await api.request("GET /api/plugins/push/subscriptions");
   return devices?.some((device) => device.id === id) ? "on" : "off";
 }
 
@@ -51,7 +51,7 @@ export async function enablePush(label: string) {
   if ((await Notification.requestPermission()) !== "granted")
     throw new Error("Notifications are not allowed");
   const [{ publicKey }, registration] = await Promise.all([
-    api.request("GET /api/push/key"),
+    api.request("GET /api/plugins/push/key"),
     getRegistration(),
   ]);
   if (!registration) throw new Error("Notifications need the installed app");
@@ -75,14 +75,14 @@ export async function enablePush(label: string) {
       keys: { auth: browserKeys.auth ?? "", p256dh: browserKeys.p256dh ?? "" },
     },
   };
-  return api.request("POST /api/push/subscriptions", { body });
+  return api.request("POST /api/plugins/push/subscriptions", { body });
 }
 
 /** Forgets this browser's subscription whatever Studio answers. */
 export async function disablePush() {
   const id = localStorage.getItem(DEVICE);
   try {
-    if (id) await api.request("DELETE /api/push/subscriptions/{id}", { params: { id } });
+    if (id) await api.request("DELETE /api/plugins/push/subscriptions/{id}", { params: { id } });
   } finally {
     const registration = await getRegistration();
     await (await registration?.pushManager.getSubscription())?.unsubscribe();

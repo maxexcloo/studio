@@ -12,7 +12,7 @@ import (
 	"time"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
-	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -46,34 +46,65 @@ type Sender func(context.Context, store.PushSubscription, Notification) (Result,
 // client refuses redirects; each delivery's context sets the deadline.
 var client = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
+// Plugin is Push, on unless studio.yaml turns it off.
+type Plugin struct{}
+
+func (Plugin) On() bool { return true }
+
+func (Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Contribution, error) {
+	s := newService(services.DataDir, services.PublicURL, services.Store, services.Connected)
+	return plugin.Contribution{Init: s.init, Observe: s.observers(), Tasks: []func(context.Context){s.Run},
+		Routes: []plugin.Route{
+			{Method: "GET", Path: "/key", Handler: s.key},
+			{Method: "POST", Path: "/seen", Handler: s.seen},
+			{Method: "GET", Path: "/subscriptions", Handler: s.devices},
+			{Method: "POST", Path: "/subscriptions", Handler: s.devices},
+			{Method: "DELETE", Path: "/subscriptions/{id}", Handler: s.devices},
+			{Method: "GET", Path: "/preferences", Handler: s.preferences},
+			{Method: "PUT", Path: "/preferences", Handler: s.preferences},
+		},
+	}, nil
+}
+
 type Service struct {
-	Key        PublicKey
-	db         *store.Store
-	hub        *events.Hub
+	Key     PublicKey
+	dir     string
+	contact string
+	db      *store.Store
+	// connected reports whether an account has an open event stream.
+	connected  func(account int64) bool
 	send       Sender
 	pending    chan pending
 	dreamMu    sync.Mutex
 	dreamState map[int64]string
 }
 
-// New delivers Web Push with keys kept in dir.
-func New(dir, publicURL string, db *store.Store, hub *events.Hub) (*Service, error) {
-	keys, err := loadKeys(dir)
+func newService(dir, contact string, db *store.Store, connected func(int64) bool) *Service {
+	return &Service{dir: dir, contact: contact, db: db, connected: connected, pending: make(chan pending, 128), dreamState: make(map[int64]string)}
+}
+
+// init loads Web Push's keys from the data directory, making them the first time.
+func (s *Service) init(context.Context) error {
+	keys, err := loadKeys(s.dir)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	contact := publicURL
+	contact := s.contact
 	if !strings.HasPrefix(contact, "https://") {
 		contact = "https://localhost"
 	}
-	s := &Service{Key: PublicKey{PublicKey: keys.Public}, db: db, hub: hub, send: transport(keys, contact, client),
-		pending: make(chan pending, 128), dreamState: make(map[int64]string)}
-	for _, kind := range []string{"job.done", "job.failed"} {
-		hub.Observe(kind, func(account int64, value any) { s.job(account, kind, value) })
+	s.Key, s.send = PublicKey{PublicKey: keys.Public}, transport(keys, contact, client)
+	return nil
+}
+
+// observers turn the events Push tells of into notifications.
+func (s *Service) observers() map[string]func(int64, any) {
+	return map[string]func(int64, any){
+		"job.done":    func(account int64, value any) { s.job(account, "job.done", value) },
+		"job.failed":  func(account int64, value any) { s.job(account, "job.failed", value) },
+		"dream.state": s.dream,
+		"chat.turn":   s.chat,
 	}
-	hub.Observe("dream.state", s.dream)
-	hub.Observe("chat.turn", s.chat)
-	return s, nil
 }
 
 func transport(keys keys, subject string, httpClient webpush.HTTPClient) Sender {
@@ -158,7 +189,7 @@ func (s *Service) chat(account int64, value any) {
 
 // enqueue skips accounts with an open event stream: an open app shows the event itself.
 func (s *Service) enqueue(item pending) {
-	if s.hub.HasConnections(item.account) {
+	if s.connected(item.account) {
 		return
 	}
 	select {
@@ -186,7 +217,7 @@ func (s *Service) Run(ctx context.Context) {
 }
 
 func (s *Service) deliver(ctx context.Context, item pending) {
-	if s.hub.HasConnections(item.account) {
+	if s.connected(item.account) {
 		return
 	}
 	if _, err := s.db.EnabledAccount(ctx, item.account); err != nil {
@@ -210,7 +241,7 @@ func (s *Service) deliver(ctx context.Context, item pending) {
 		}
 	}
 	for _, device := range devices {
-		if ctx.Err() != nil || s.hub.HasConnections(item.account) {
+		if ctx.Err() != nil || s.connected(item.account) {
 			return
 		}
 		request, cancel := context.WithTimeout(ctx, 8*time.Second)

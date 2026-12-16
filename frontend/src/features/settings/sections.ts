@@ -83,6 +83,7 @@ export const SECTIONS: Section[] = [
     group: "You",
     icon: Bell,
     view: lazy(() => import("./sections/notifications")),
+    plugin: "push",
   },
   {
     id: "sessions",
