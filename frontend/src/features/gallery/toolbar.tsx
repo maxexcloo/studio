@@ -14,7 +14,10 @@ import { selecting, setSelecting } from "./selection-state";
 import { activeCount, choices, choose, RUN_SORTS, TILES, type Kind, type Sort } from "./state";
 import { ViewMenu } from "./view-menu";
 
-const FilterBody = lazy(() => import("./filter-body").then((m) => ({ default: m.FilterBody })));
+/** Fetched ahead by the shell while idle, so Filters opens without a loading state. */
+export const FilterBody = lazy(() =>
+  import("./filter-body").then((m) => ({ default: m.FilterBody })),
+);
 // Time first, then Liked First and Shuffle together; the time pair keeps its direction order.
 const SORTS: SortChoice<Sort>[][] = [
   [

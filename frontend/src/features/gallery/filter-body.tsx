@@ -3,7 +3,7 @@ import { For } from "solid-js";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { type FilterFacet, FilterFacets, FilterSection } from "../../ui/filter-popup";
 import { SwitchRow } from "../../ui/switch";
-import { FacetEdit, TITLES, useShownFacets } from "./facets";
+import { FacetValues, TITLES, useShownFacets } from "./facets";
 import {
   choices,
   choose,
@@ -83,10 +83,10 @@ export function FilterBody(props: { kind: Kind }) {
         onChange={(originals) => set({ originals })}
       />
       {/* The whole panel shows at once, under the popup's one loading state. */}
-      <For each={facets()}>
+      <For each={facets.shown()}>
         {(f) => (
           <FilterSection title={TITLES[f]}>
-            <FacetEdit kind={props.kind} facet={f} />
+            <FacetValues kind={props.kind} facet={f} values={facets.values(f)} />
           </FilterSection>
         )}
       </For>
