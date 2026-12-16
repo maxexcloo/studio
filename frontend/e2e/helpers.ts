@@ -34,19 +34,16 @@ export const onePage = (page: Page) =>
   });
 
 /** The View menu's button, named by the current view. */
-export const viewButton = (page: Page) =>
-  page
-    .getByRole("region", { name: "Images", exact: true })
-    .locator("button[aria-haspopup]")
-    .first();
+export const viewButton = (page: Page, gallery = "Images") =>
+  page.getByRole("region", { name: gallery, exact: true }).locator("button[aria-haspopup]").first();
 
 /** Picks an entry from the open menu. */
 export const pick = (page: Page, name: string) =>
   page.getByRole("menu").getByText(name, { exact: true }).click();
 
 /** Picks a view; the View menu's checked rows keep it open, so Escape closes it. */
-export async function chooseView(page: Page, view: string) {
-  await viewButton(page).click();
+export async function chooseView(page: Page, view: string, gallery?: string) {
+  await viewButton(page, gallery).click();
   await pick(page, view);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toBeHidden();

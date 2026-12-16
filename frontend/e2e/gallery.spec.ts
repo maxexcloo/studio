@@ -253,7 +253,7 @@ test("Imported audio lists under Audio's Uploads and plays in the viewer @shared
   const [row] = (await response.json()) as { media: { id: number } }[];
   const id = row!.media.id;
   await open(page, "/audio");
-  await chooseView(page, "Uploads");
+  await chooseView(page, "Uploads", "Audio");
   await tile(page, id).click();
   await expect(page).toHaveURL(new RegExp(`/audio/${id}$`));
   await expect(page.locator(`video[src$="/api/media/${id}/file"]`)).toBeAttached();
