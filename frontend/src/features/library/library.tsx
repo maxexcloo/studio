@@ -1,7 +1,6 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import { Dynamic } from "@solidjs/web";
 import {
-  BookOpen,
   ChevronDown,
   Cpu,
   FileText,
@@ -29,7 +28,6 @@ import { People } from "../people/people";
 import { page } from "../shell/pages";
 import { Editor } from "./editor";
 import { Files } from "./files";
-import { Guides } from "./guides";
 import { Loras } from "./loras";
 import { UseConfirm } from "./menu";
 import { Models } from "./models";
@@ -72,7 +70,6 @@ const SECTIONS: Section[] = [
     feature: "loras",
   },
   { id: "models", title: "Models", icon: Cpu, view: Models, group: "Model Setup", admin: true },
-  { id: "guides", title: "Guides", icon: BookOpen, view: Guides, group: "Prompting" },
   { id: "prompts", title: "Prompts", icon: FileText, view: Prompts, group: "Prompting" },
   {
     id: "templates",
