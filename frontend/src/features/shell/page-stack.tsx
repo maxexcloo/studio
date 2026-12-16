@@ -58,7 +58,10 @@ export function PageStack() {
         {(s) => (
           <section
             aria-label={TABS[s].label}
-            class={["absolute inset-0", { "invisible [content-visibility:hidden]": s !== page() }]}
+            class={[
+              "page-view absolute inset-0",
+              { "invisible [content-visibility:hidden]": s !== page() },
+            ]}
             inert={s !== page()}
           >
             <Show when={visited().includes(s)}>
