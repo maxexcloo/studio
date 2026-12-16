@@ -14,7 +14,7 @@ import { Icon } from "../../ui/icon";
 import { Card } from "./card";
 import { askText } from "./dialogs";
 import { originName } from "./origins";
-import { choices, setTransient, type Kind } from "./state";
+import { choices, choose, setTransient, type Kind } from "./state";
 
 /** Origins whose runs belong to a thread: a chat, an MCP conversation, a Dream project or comparison. */
 const THREADED = ["chat", "compare", "dream", "mcp"];
@@ -82,6 +82,8 @@ export function Runs(props: { kind: Kind }) {
   const models = useModels();
   const runs = createMemo(() => list.data?.pages.flatMap((p) => p.items ?? []) ?? []);
   const open = (r: StoreGallerySet) => {
+    // The run's results show in the gallery's grid, narrowed to it.
+    choose(props.kind, { view: "all" });
     setTransient(props.kind, { set: { id: r.id, title: runTitle(r) } });
     window.scrollTo({ top: 0 });
   };

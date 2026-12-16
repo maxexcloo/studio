@@ -1,11 +1,13 @@
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
 import {
+  chooseView,
   closeFilters,
   closeViewer,
   openFilters,
   pick,
   searchFor,
   searchGallery,
+  selectionBar,
   tile,
   viewerReady,
 } from "./helpers";
@@ -104,4 +106,42 @@ test("Filters list the gallery's own values with counts, each time they open", a
     ).toHaveText([/^film-grain\s*1$/, /^ink-wash\s*1$/]);
     await closeFilters(filters);
   }
+});
+
+test("A search with nothing to show offers Clear Filters @shared", async ({ page, request }) => {
+  const [id] = (await generate(request, { prompt: unique("A found key") })).results;
+  await open(page, "/images");
+  await searchGallery(page, unique("Nothing like this"));
+  await expect(page.getByText("No matches.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Clear Filters", exact: true }).click();
+  await expect(tile(page, id!)).toBeVisible();
+});
+
+test("A selection becomes a new collection the View menu opens", async ({ page, request }) => {
+  const [kept] = (await generate(request, { prompt: unique("A collected leaf") })).results;
+  const [left] = (await generate(request, { prompt: unique("A loose leaf") })).results;
+  const name = unique("Leaves");
+  await open(page, "/images");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await tile(page, kept!).click();
+  const bar = selectionBar(page);
+  if (isPhone(page)) {
+    await bar.getByRole("button", { name: "More Actions", exact: true }).click();
+    await pick(page, "Add to Collection");
+    // A mouse moving into the submenu reads to Kobalte as leaving the menu, so phones tap.
+    await page.getByRole("menuitem", { name: "New Collection…", exact: true }).tap();
+  } else {
+    await bar.getByRole("button", { name: "Add to Collection", exact: true }).click();
+    await pick(page, "New Collection…");
+  }
+  const dialog = page.getByRole("dialog", { name: "New Collection", exact: true });
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  await chooseView(page, name);
+  await expect(tile(page, kept!)).toBeVisible();
+  await expect(tile(page, left!)).toBeHidden();
+  await chooseView(page, "All");
+  await expect(tile(page, left!)).toBeVisible();
 });

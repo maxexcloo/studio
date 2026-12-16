@@ -182,35 +182,7 @@ test("Export Gallery downloads everything the view matches as one ZIP", async ({
   expect((await download).suggestedFilename()).toMatch(/^Studio[ _]Images[ _][\d-]+\.zip$/);
 });
 
-// Parity gap: the View menu stays open after a pick on WebKit phones until #2480 lands.
-test.fixme("A selection becomes a new collection the View menu opens", async ({
-  page,
-  request,
-}) => {
-  const [kept] = (await generate(request, { prompt: unique("A collected leaf") })).results;
-  const [left] = (await generate(request, { prompt: unique("A loose leaf") })).results;
-  const name = unique("Leaves");
-  await open(page, "/images");
-  await page.getByRole("button", { name: "Select", exact: true }).click();
-  await tile(page, kept!).click();
-  await selectionBar(page).getByRole("button", { name: "Add to Collection", exact: true }).click();
-  await pick(page, "New Collection…");
-  const dialog = page.getByRole("dialog", { name: "New Collection", exact: true });
-  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-  await dialog.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(dialog).toBeHidden();
-  // Its banner covers the phone toolbar until it goes.
-  await expect(page.getByText(`Added to ${name}`)).toBeHidden();
-
-  await chooseView(page, name);
-  await expect(tile(page, kept!)).toBeVisible();
-  await expect(tile(page, left!)).toBeHidden();
-  await chooseView(page, "All");
-  await expect(tile(page, left!)).toBeVisible();
-});
-
-// Parity gap: Unverified: a run card is not named Open plus its prompt.
-test.fixme("Runs lists each request's results as a run that opens in the gallery", async ({
+test("Runs lists each request's results as a run that opens in the gallery", async ({
   page,
   request,
 }) => {
@@ -242,11 +214,7 @@ test("Upload Files adds each file to Uploads and reports the ones it can't impor
   await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
 });
 
-// Parity gap: Unverified: a shared item's file name is not in the media list.
-test.fixme("Uploads shows uploads and shares without generations @shared", async ({
-  page,
-  request,
-}) => {
+test("Uploads shows uploads and shares without generations @shared", async ({ page, request }) => {
   const name = `${unique("uploaded")}.png`;
   const shared = `${unique("shared")}.png`;
   const [generated] = (await generate(request, { prompt: unique("A generated gate") })).results;
@@ -259,7 +227,9 @@ test.fixme("Uploads shows uploads and shares without generations @shared", async
   });
   expect(share.status()).toBe(303);
   const { items } = await (await request.get("/api/media?origin=share")).json();
-  const sharedId = items.find((each: { fileName?: string }) => each.fileName === shared).id;
+  const sharedId = items.find(
+    (each: { sourceMetadata?: { fileName?: string } }) => each.sourceMetadata?.fileName === shared,
+  ).id;
   await open(page, "/images");
   await expect(tile(page, generated!)).toBeVisible();
   await chooseView(page, "Uploads");

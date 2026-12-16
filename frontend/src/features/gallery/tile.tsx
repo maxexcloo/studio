@@ -4,6 +4,7 @@ import { createSignal, For, onCleanup, Show } from "solid-js";
 import { displayUrl, fileUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { dayLabel, duration, timeLabel } from "../../lib/format";
+import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { LINE, LINE_MIN_WIDTH, type Box, type Cell } from "./layout";
 import { TileActions, TileThumbs, TileUpscale } from "./tile-actions";
@@ -58,6 +59,8 @@ export function Tile(props: {
   const [broken, setBroken] = createSignal(false);
   const [loaded, setLoaded] = createSignal(false);
   const [attempt, setAttempt] = createSignal(0);
+  // Every reload asks afresh, so none is answered from the cache.
+  const [tries, setTries] = createSignal(0);
   const [fallback, setFallback] = createSignal(false);
   let retry: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(retry));
@@ -66,16 +69,29 @@ export function Tile(props: {
   const large = () => image() && props.box.width * devicePixelRatio > THUMB_REACH;
   const src = () => {
     const base = (large() || fallback() ? displayUrl : thumbUrl)(props.item);
-    return attempt() ? `${base}${base.includes("?") ? "&" : "?"}retry=${attempt()}` : base;
+    return tries() ? `${base}${base.includes("?") ? "&" : "?"}retry=${tries()}` : base;
   };
   // A thumbnail that fails is retried after 1, 2 and 4 s, then the display copy is tried the same way.
   const failed = () => {
     if (attempt() < RETRIES)
-      retry = setTimeout(() => setAttempt(attempt() + 1), 1000 * 2 ** attempt());
+      retry = setTimeout(
+        () => {
+          setAttempt(attempt() + 1);
+          setTries(tries() + 1);
+        },
+        1000 * 2 ** attempt(),
+      );
     else if (image() && !large() && !fallback()) {
       setFallback(true);
       setAttempt(0);
     } else setBroken(true);
+  };
+  // Retry Preview starts over from the thumbnail.
+  const retryPreview = () => {
+    setFallback(false);
+    setAttempt(0);
+    setTries(tries() + 1);
+    setBroken(false);
   };
   const mark = () =>
     ORIGIN_MARKS[props.item.origin] ??
@@ -101,7 +117,25 @@ export function Tile(props: {
       onPointerLeave={() => setHover(false)}
       onFocusIn={() => setNear(true)}
     >
-      <Show when={!broken()} fallback={<div class="size-full bg-default" />}>
+      <Show
+        when={!broken()}
+        fallback={
+          <div class="grid size-full place-items-center bg-default">
+            <Show when={!props.selecting}>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={(e: MouseEvent) => {
+                  e.stopPropagation();
+                  retryPreview();
+                }}
+              >
+                Retry Preview
+              </Button>
+            </Show>
+          </div>
+        }
+      >
         <img
           src={src()}
           alt=""
