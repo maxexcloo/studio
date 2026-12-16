@@ -6,31 +6,41 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
-// A generate call repeating a prompt goes back to be rewritten once; sent again unchanged, it runs,
-// so the person still gets their images.
-func TestChatRewritesRepeatedPromptsOnce(t *testing.T) {
+// A prompt repeating an earlier one is rewritten as a new scene before it queues, unless the person
+// asked for the same again.
+func TestChatRewritesRepeatedPrompts(t *testing.T) {
 	t.Parallel()
 	fake := radiancefake.New()
-	args := `{"models":["` + radiancefake.ImageModel + `"],"prompts":["A red bicycle by a lighthouse at dawn.","A red bicycle beside a lighthouse at dawn."]}`
+	var mu sync.Mutex
+	var queued []string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
-		if r.URL.Path == "/v1/chat/completions" {
-			var body map[string]json.RawMessage
-			_ = json.Unmarshal(data, &body)
-			var messages []struct{ Role, Content string }
+		var body map[string]json.RawMessage
+		_ = json.Unmarshal(data, &body)
+		switch r.URL.Path {
+		case "/v1/chat/completions":
+			var messages []map[string]string
 			_ = json.Unmarshal(body["messages"], &messages)
-			// The model answers the rejection by sending the same call again.
-			if last := messages[len(messages)-1]; last.Role == "tool" && strings.Contains(last.Content, "Nothing was queued") {
-				body["messages"], _ = json.Marshal([]map[string]string{{"role": "user", "content": "fixture:tool generate " + args}})
+			// The rewrite gets a new scene for the one repeating prompt.
+			if strings.Contains(messages[0]["content"], "Rewrite each as a new scene") {
+				messages[len(messages)-1]["content"] = `fixture:reply {"prompts":["A violinist plays on a rooftop at noon."]}`
+				body["messages"], _ = json.Marshal(messages)
 				data, _ = json.Marshal(body)
 			}
+		case "/v1/images/generations":
+			var prompt string
+			_ = json.Unmarshal(body["prompt"], &prompt)
+			mu.Lock()
+			queued = append(queued, prompt)
+			mu.Unlock()
 		}
 		r.Body = io.NopCloser(bytes.NewReader(data))
 		fake.ServeHTTP(w, r)
@@ -40,18 +50,24 @@ func TestChatRewritesRepeatedPromptsOnce(t *testing.T) {
 	ev := stream(t, f, "")
 	base := "/api/plugins/chat/conversations"
 	path := base + "/" + readJSON[struct{ ID string }](t, request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
-	body, _ := json.Marshal(map[string]any{"content": "fixture:tool generate " + args, "allowGeneration": true})
-	request(t, f, "POST", path+"/messages", string(body), nil, 202).Body.Close()
-	if turn := eventOf(t, ev, "chat.turn"); !strings.Contains(string(turn.data), `"status":"idle"`) {
-		t.Fatalf("turn failed: %s", turn.data)
-	}
-	var results []string
-	for _, m := range readJSON[struct{ Messages []radiance.ChatMessage }](t, request(t, f, "GET", path, "", nil, 200)).Messages {
-		if m.Role == "tool" {
-			results = append(results, m.Content)
+	turn := func(repeat bool) {
+		args, _ := json.Marshal(map[string]any{"models": []string{radiancefake.ImageModel}, "repeat": repeat,
+			"prompts": []string{"A red bicycle by a lighthouse at dawn.", "A red bicycle beside a lighthouse at dawn."}})
+		body, _ := json.Marshal(map[string]any{"content": "fixture:tool generate " + string(args), "allowGeneration": true})
+		request(t, f, "POST", path+"/messages", string(body), nil, 202).Body.Close()
+		if turn := eventOf(t, ev, "chat.turn"); !strings.Contains(string(turn.data), `"status":"idle"`) {
+			t.Fatalf("turn failed: %s", turn.data)
 		}
+		until(t, ev, func(e event) bool { return e.kind == "job.done" })
+		until(t, ev, func(e event) bool { return e.kind == "job.done" })
 	}
-	if len(results) != 2 || !strings.Contains(results[0], "prompts 2 repeat") || !strings.Contains(results[1], `"jobs":[{"id":`) {
-		t.Fatalf("the repeat should go back once, then run: %q", results)
+	turn(false)
+	turn(true)
+	mu.Lock()
+	defer mu.Unlock()
+	slices.Sort(queued)
+	want := []string{"A red bicycle beside a lighthouse at dawn.", "A red bicycle by a lighthouse at dawn.", "A red bicycle by a lighthouse at dawn.", "A violinist plays on a rooftop at noon."}
+	if !slices.Equal(queued, want) {
+		t.Fatalf("queued %q, want %q", queued, want)
 	}
 }
