@@ -25,7 +25,7 @@ export function TextField(props: {
       onChange={props.onChange}
       readOnly={props.readOnly}
       validationState={props.error ? "invalid" : "valid"}
-      class={["textfield w-full", props.class]}
+      class={["flex w-full flex-col gap-1", props.class]}
     >
       <KTextField.Label class={["label", { "sr-only": props.hideLabel }]}>
         {props.label}
@@ -79,7 +79,7 @@ export function TextArea(props: {
     <KTextField
       value={props.value}
       onChange={props.onChange}
-      class="textfield w-full min-w-0 flex-1"
+      class="flex w-full min-w-0 flex-1 flex-col gap-1"
     >
       <KTextField.Label class="sr-only">{props.label}</KTextField.Label>
       <KTextField.TextArea
