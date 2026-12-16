@@ -90,7 +90,9 @@ export function capture(d: Draft, parts: readonly Part[], caps: Parameters<typeo
     ...(has("References") &&
       d.references.length + d.clips.length + d.sounds.length && {
         references: [
-          ...d.references.map((id, i) => ({ id, role: roles[i] ?? "reference" })),
+          ...d.references
+            .map((id, i) => ({ id, role: roles[i] ?? "reference" }))
+            .filter((r) => r.id),
           ...clipReferences(d, caps),
         ],
       }),

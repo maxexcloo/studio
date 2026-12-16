@@ -43,7 +43,7 @@ function Tools() {
     loras: draft()
       .loras.filter((l) => l.enabled)
       .map((l) => l.name),
-    referenceIds: draft().references,
+    referenceIds: draft().references.filter(Boolean),
     ...extra,
   });
   const run = async (
