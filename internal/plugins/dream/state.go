@@ -24,9 +24,13 @@ type personal struct {
 	// PauseAfterUnseenImages and PauseAfterUnseenVideos are the unseen cards of each kind Dream stops at.
 	PauseAfterUnseenImages int `json:"pauseAfterUnseenImages"`
 	PauseAfterUnseenVideos int `json:"pauseAfterUnseenVideos"`
-	MixNew                 int `json:"mixNew"`
-	MixComparisons         int `json:"mixComparisons"`
-	MixExisting            int `json:"mixExisting"`
+	// NeverPause keeps Dream making cards however many wait unseen.
+	NeverPause bool `json:"neverPause"`
+	// NoDailyLimit lets Dream make cards past the daily limits.
+	NoDailyLimit   bool `json:"noDailyLimit"`
+	MixNew         int  `json:"mixNew"`
+	MixComparisons int  `json:"mixComparisons"`
+	MixExisting    int  `json:"mixExisting"`
 	// TargetLength is the length in seconds Dream continues a clip to after each Keep or Like; 0 is off.
 	TargetLength int `json:"targetLength"`
 	// UpscaleKept upscales results kept or liked this past week 2x or 4x on the first upscaler that
@@ -58,6 +62,9 @@ func (p personal) makes(kind string) bool {
 
 // unseen is the number of waiting cards of kind Dream stops at; 0 never stops.
 func (p personal) unseen(rules settings, kind string) int {
+	if p.NeverPause {
+		return 0
+	}
 	limit := p.PauseAfterUnseenImages
 	if kind == "video" {
 		limit = p.PauseAfterUnseenVideos
