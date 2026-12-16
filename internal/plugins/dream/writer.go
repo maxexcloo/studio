@@ -40,6 +40,14 @@ const (
 	writerWait     = 2 * time.Minute
 )
 
+// contentRule is how explicit an idea may be.
+func contentRule(explicit bool) string {
+	if explicit {
+		return "Explicit content is allowed: where their taste or brief is sensual or explicit, keep the idea so with frank, specific wording about bodies, clothing and poses and never tone it down; don't make it explicit where their taste and brief are not."
+	}
+	return "Don't make it any more sexual or explicit than their taste or brief already is."
+}
+
 // visualDirections take turns giving each new idea one open visual choice.
 var visualDirections = []string{
 	"Lead with an action and its immediate visible consequence.",
@@ -72,6 +80,9 @@ type writing struct {
 	// Library says of each.
 	offered []lora
 	about   map[string]string
+	// explicit lets the idea be as sensual or explicit as their taste or brief, for an account that
+	// may use uncensored models.
+	explicit bool
 	// medium and framing are the look and composition drawn for this idea (drawLook); medium is ""
 	// where the basis or brief sets the look.
 	medium, framing string
@@ -87,6 +98,7 @@ type writing struct {
 // history fills in what the writer learns from the account's taste and Dream's latest work.
 func (b builder) history(w *writing) error {
 	w.steering, w.excluded, w.direction = b.steering.Lines(), b.steering.Phrases(), b.count
+	w.explicit = b.account.Access.Features["uncensoredModels"]
 	if b.steering.On {
 		notes, err := taste.Notes(b.ctx, b.tx, b.account.ID, shownNotes)
 		if err != nil {
@@ -210,7 +222,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		"Choose the medium, framing, palette, garments and light the scene calls for. Where their taste and the brief leave it open, vary beyond candid photos, and repeat camera specifications only where the scene needs them.",
 		"For one open visual choice: "+visualDirections[w.direction%len(visualDirections)],
 		"Give people believable expressions that suit the moment and vary from recent ideas, such as concentration, surprise, a laugh or open curiosity. Don't default to a calm face, a closed-lip smile or a sly, knowing look. Avoid exaggerated or contorted expressions, grimaces, gaping mouths and tongues unless their taste or the brief asks for one.",
-		"Don't make it any more sexual or explicit than their taste or brief already is.",
+		contentRule(w.explicit),
 	)
 	if w.kind == "video" {
 		system = append(system, "Describe the clip's opening scene in one consistent setting and light, in the medium and look their taste favors, with someone or something about to act; Studio writes what happens from it afterwards.",
@@ -589,6 +601,7 @@ func (s *service) recentClips(ctx context.Context, account int64) (plans []motio
 // the cloud vision model, else a resident Radiance one; ok is false without either, or for a clip
 // that opens on another clip.
 func (s *service) seeingReply(ctx context.Context, models []radiance.Model, brief motion.Brief) (string, bool, error) {
+	ctx = writerSampling(ctx)
 	if brief.Opening == nil || brief.Opening.Kind != "image" || s.Media == nil {
 		return "", false, nil
 	}
@@ -613,9 +626,18 @@ func (s *service) seeingReply(ctx context.Context, models []radiance.Model, brie
 	return "", false, nil
 }
 
+// writerSampling samples Dream's writers freely, so ideas vary, and caps their replies, which a
+// reasoning model spends partly on thinking.
+func writerSampling(ctx context.Context) context.Context {
+	return radiance.WithTemperature(radiance.WithMaxTokens(ctx, writerTokens), 1)
+}
+
+const writerTokens = 1500
+
 // writerReply answers with the cloud assistant model, else a resident Radiance chat model; ok is
 // false without either, since loading one would hold up generation.
 func (s *service) writerReply(ctx context.Context, models []radiance.Model, messages []radiance.ChatMessage) (string, bool, error) {
+	ctx = writerSampling(ctx)
 	if reply, ok, err := s.Assistant.AskCloud(ctx, messages); err != nil || ok {
 		return reply, ok, err
 	}

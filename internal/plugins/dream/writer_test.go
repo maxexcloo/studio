@@ -126,6 +126,12 @@ func TestWriteIdeaRewritesARepeatAndKeepsThePerson(t *testing.T) {
 	if len(*sent) != 2 || !strings.Contains((*sent)[1], "Rejected prompt: A red boat in fog.") {
 		t.Fatalf("a repeated idea should be rewritten once: %v", *sent)
 	}
+	if !strings.Contains((*sent)[0], `"max_completion_tokens":1500`) || !strings.Contains((*sent)[0], `"temperature":1`) {
+		t.Errorf("the writer should sample freely with a capped reply: %s", (*sent)[0])
+	}
+	if !strings.Contains((*sent)[0], "any more sexual or explicit") {
+		t.Errorf("an account without uncensored models keeps ideas no more explicit than their taste")
+	}
 	var in inputs
 	_ = json.Unmarshal(c.Inputs, &in)
 	if c.Reason != "Exploring a new concept" || in.Model != "video-model" || len(in.Likes) != 1 {

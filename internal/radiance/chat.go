@@ -71,14 +71,15 @@ func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage,
 		limit = 0
 	}
 	payload, err := json.Marshal(struct {
-		Model    string          `json:"model"`
-		Messages []any           `json:"messages"`
-		Tools    []ChatTool      `json:"tools,omitempty"`
-		Stream   bool            `json:"stream"`
-		Options  map[string]bool `json:"stream_options"`
-		Max      int             `json:"max_completion_tokens,omitempty"`
-		Priority int             `json:"priority,omitempty"`
-	}{model, Wire(messages), tools, true, map[string]bool{"include_usage": true}, limit, priority(ctx)})
+		Model       string          `json:"model"`
+		Messages    []any           `json:"messages"`
+		Tools       []ChatTool      `json:"tools,omitempty"`
+		Stream      bool            `json:"stream"`
+		Options     map[string]bool `json:"stream_options"`
+		Max         int             `json:"max_completion_tokens,omitempty"`
+		Temperature *float64        `json:"temperature,omitempty"`
+		Priority    int             `json:"priority,omitempty"`
+	}{model, Wire(messages), tools, true, map[string]bool{"include_usage": true}, limit, Temperature(ctx), priority(ctx)})
 	if err != nil {
 		return ChatMessage{}, err
 	}
@@ -156,6 +157,22 @@ func MaxTokens(ctx context.Context) int {
 }
 
 type maxTokensKey struct{}
+
+// WithTemperature sets the sampling temperature of chat calls made with ctx, on Radiance or the
+// cloud gateway; without it each model keeps its own.
+func WithTemperature(ctx context.Context, temperature float64) context.Context {
+	return context.WithValue(ctx, temperatureKey{}, temperature)
+}
+
+// Temperature returns the temperature WithTemperature set on ctx, or nil.
+func Temperature(ctx context.Context) *float64 {
+	if t, ok := ctx.Value(temperatureKey{}).(float64); ok {
+		return &t
+	}
+	return nil
+}
+
+type temperatureKey struct{}
 
 var (
 	thinkBlock = regexp.MustCompile(`(?is)<think>.*?</think>`)
