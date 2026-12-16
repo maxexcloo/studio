@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, test, unique } from "./fixtures";
-import { browser, openSource } from "./helpers-browse";
+import { browser, importSelected, openSource, pickFromMark } from "./helpers-browse";
 
 // Reddit lists the Redlib stand-in's RSS (redlib.ts), comments included.
 const post = (page: Page, title: string) =>
@@ -37,7 +37,7 @@ test("A pasted subreddit link opens it, and a new feed keeps it in the Lists men
   await browser(page).getByRole("button", { name: "Add to List", exact: true }).click();
   await page.getByRole("menuitem", { name: "New Feed…", exact: true }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(feed);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await browser(page).getByRole("button", { name: "Lists", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: feed, exact: true })).toBeVisible();
 });
@@ -87,7 +87,7 @@ test("Selected posts import together", async ({ page }) => {
   await browser(page).getByRole("button", { name: "Select", exact: true }).click();
   await post(page, "A heron at dawn").click();
   await post(page, "A slow egret").click();
-  await browser(page).getByRole("button", { name: "Import 2", exact: true }).click();
+  await importSelected(page);
   await expect(page.getByText("Imported 2 posts to Images")).toBeVisible();
 });
 
@@ -96,4 +96,15 @@ test("Recreate imports the picture shown and opens the composer", async ({ page 
   await page.getByRole("button", { name: "Recreate", exact: true }).click();
   await expect(browser(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/create$/);
+});
+
+test("Studio's mark switches to Civitai and leaves the browser for a page @shared", async ({
+  page,
+}) => {
+  await openSource(page, "Reddit");
+  await pickFromMark(page, "Civitai");
+  await expect(browser(page).getByRole("textbox", { name: "Search Civitai" })).toBeVisible();
+  await pickFromMark(page, "Videos");
+  await expect(browser(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/videos$/);
 });

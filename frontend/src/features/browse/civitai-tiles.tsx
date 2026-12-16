@@ -1,49 +1,99 @@
+import type { JSX } from "@solidjs/web";
 import { Check, Download, Heart, Play, Star } from "lucide";
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
 import { Icon } from "../../ui/icon";
 
 const compact = new Intl.NumberFormat("en-AU", { notation: "compact" }).format;
-const tile =
-  "group overflow-hidden rounded-md bg-surface text-left outline-none focus-visible:ring-2 focus-visible:ring-focus";
+const pill = "absolute rounded-full bg-scrim px-2 py-0.5 text-xs text-white tabular-nums";
 
-function Selected(props: { on?: boolean }) {
+/**
+ * A browser's tile, pressed, focused and selected as the gallery's: a tap opens it at once, or while
+ * selecting toggles it, ticked top-left inside the accent ring.
+ */
+export function Tile(props: {
+  label?: string;
+  selecting: boolean;
+  selected?: boolean;
+  onClick: () => void;
+  class?: string;
+  children: JSX.Element;
+}) {
   return (
-    <Show when={props.on}>
-      <span class="absolute inset-0 flex items-start justify-start bg-accent/25 p-2 ring-2 ring-accent ring-inset">
-        <span class="rounded-full bg-accent p-1 text-white">
-          <Icon of={Check} class="size-3.5" />
+    <button
+      type="button"
+      aria-label={props.label}
+      aria-pressed={props.selecting ? (props.selected ? "true" : "false") : undefined}
+      onClick={() => props.onClick()}
+      class={[
+        "group relative block w-full cursor-pointer overflow-hidden rounded-tile bg-surface text-left outline-none transition duration-(--duration-fast) active:scale-98 focus-visible:ring-2 focus-visible:ring-focus [@media(hover:hover)]:hover:bg-default",
+        props.class,
+      ]}
+    >
+      {props.children}
+      <Show when={props.selecting}>
+        <span
+          class={`absolute top-(--tile-inset) left-(--tile-inset) grid size-6 place-items-center rounded-full border-2 ${
+            props.selected
+              ? "tick border-white bg-accent text-accent-foreground"
+              : "border-white/80 bg-veil"
+          }`}
+        >
+          <Show when={props.selected}>
+            <Icon of={Check} class="size-3.5" />
+          </Show>
         </span>
-      </span>
-    </Show>
+      </Show>
+      <Show when={props.selected}>
+        <span class="pointer-events-none absolute inset-0 rounded-tile ring-3 ring-accent ring-inset" />
+      </Show>
+    </button>
   );
 }
 
-export function ModelTile(props: { model: CivitaiModel; marked?: boolean; onClick: () => void }) {
+/** A thumbnail fading in once loaded, over the placeholder that already holds its space. */
+export function Thumb(props: { src?: string; class?: string }) {
+  const [loaded, setLoaded] = createSignal(false);
   return (
-    <button type="button" class={tile} onClick={() => props.onClick()}>
-      <div class="relative aspect-[4/5] overflow-hidden bg-default">
-        <img
-          src={props.model.modelVersions?.[0]?.images?.[0]?.thumbnail}
-          alt=""
-          loading="lazy"
-          class="size-full object-cover transition-transform duration-(--duration-base) group-hover:scale-[1.03]"
-        />
-        <span class="absolute top-2 left-2 rounded-full bg-scrim px-2 py-0.5 text-xs text-white">
-          {props.model.type === "LORA" ? "LoRA" : props.model.type}
-        </span>
+    <img
+      src={props.src}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      onLoad={() => setLoaded(true)}
+      class={[
+        "size-full object-cover transition-opacity duration-(--duration-fast)",
+        { "opacity-0": !loaded() },
+        props.class,
+      ]}
+    />
+  );
+}
+
+export function ModelTile(props: {
+  model: CivitaiModel;
+  selecting: boolean;
+  selected?: boolean;
+  onClick: () => void;
+}) {
+  const version = () => props.model.modelVersions?.[0];
+  return (
+    <Tile selecting={props.selecting} selected={props.selected} onClick={() => props.onClick()}>
+      <div class="relative aspect-4/5 overflow-hidden bg-default">
+        <Thumb src={version()?.images?.[0]?.thumbnail} />
         <Show when={props.model.installed}>
-          <span class="absolute top-2 right-2 rounded-full bg-scrim px-2 py-0.5 text-xs text-white">
-            In Library
-          </span>
+          <span class={`${pill} top-(--tile-inset) right-(--tile-inset)`}>In Library</span>
         </Show>
-        <Selected on={props.marked} />
       </div>
       <div class="p-2">
-        <p class="truncate text-sm">{props.model.name}</p>
-        <p class="flex items-center gap-2 text-xs text-muted tabular-nums">
-          {props.model.modelVersions?.[0]?.baseModel}
+        <p class="truncate text-sm font-medium">{props.model.name}</p>
+        <p class="flex items-center gap-2 truncate text-xs text-muted tabular-nums">
+          {props.model.type === "LORA" ? "LoRA" : props.model.type}
+          <Show when={version()?.baseModel}>
+            <span class="truncate">{version()!.baseModel}</span>
+          </Show>
           <span class="flex items-center gap-0.5">
             <Icon of={Download} class="size-3" />
             {compact(props.model.stats?.downloadCount ?? 0)}
@@ -58,35 +108,39 @@ export function ModelTile(props: { model: CivitaiModel; marked?: boolean; onClic
           </Show>
         </p>
       </div>
-    </button>
+    </Tile>
   );
 }
 
-export function MediaTile(props: { item: CivitaiItem; marked?: boolean; onClick: () => void }) {
+export function MediaTile(props: {
+  item: CivitaiItem;
+  selecting: boolean;
+  selected?: boolean;
+  onClick: () => void;
+}) {
   return (
-    <button
-      type="button"
-      aria-label={`${props.item.kind === "video" ? "Video" : "Image"} by ${props.item.username}`}
-      class={[tile, "relative mb-2 block w-full break-inside-avoid"]}
+    <Tile
+      label={`${props.item.kind === "video" ? "Video" : "Image"} by ${props.item.username}`}
+      selecting={props.selecting}
+      selected={props.selected}
+      class="mb-2 break-inside-avoid"
       onClick={() => props.onClick()}
     >
-      <img
-        src={props.item.thumbnail}
-        alt=""
-        loading="lazy"
-        style={{ "aspect-ratio": `${props.item.width} / ${props.item.height}` }}
-        class="w-full bg-default object-cover"
-      />
+      <div
+        class="bg-default"
+        style={{ "aspect-ratio": `${props.item.width || 1} / ${props.item.height || 1}` }}
+      >
+        <Thumb src={props.item.thumbnail} />
+      </div>
       <Show when={props.item.kind === "video"}>
-        <span class="absolute top-2 left-2 rounded-full bg-scrim p-1 text-white">
+        <span class="absolute top-(--tile-inset) right-(--tile-inset) rounded-full bg-scrim p-1 text-white">
           <Icon of={Play} class="size-3" />
         </span>
       </Show>
-      <span class="absolute bottom-2 left-2 flex items-center gap-1 rounded-full bg-scrim px-2 py-0.5 text-xs text-white tabular-nums">
+      <span class={`${pill} bottom-(--tile-inset) left-(--tile-inset) flex items-center gap-1`}>
         <Icon of={Heart} class="size-3" />
         {compact(props.item.stats?.likeCount ?? 0)}
       </span>
-      <Selected on={props.marked} />
-    </button>
+    </Tile>
   );
 }

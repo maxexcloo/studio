@@ -5,7 +5,7 @@ import { useDeleteCivitaiPage, useSaveCivitaiPage } from "../../queries/browse";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Modal } from "../../ui/modal";
+import { DialogFooter, Modal } from "../../ui/modal";
 import { TextField } from "../../ui/text-field";
 
 export type SavedPage = { id: string; name: string; path: string };
@@ -28,21 +28,33 @@ export function SaveSearch(props: { path: () => string }) {
   };
   return (
     <>
-      <Button variant="tertiary" label="Save Search" onClick={() => setOpen(true)}>
+      <Button variant="ghost" label="Save Search" class="shrink-0" onClick={() => setOpen(true)}>
         <Icon of={BookmarkPlus} />
       </Button>
-      <Modal open={open()} onOpenChange={setOpen} title="Save Search">
+      <Modal
+        open={open()}
+        onOpenChange={setOpen}
+        title="Save Search"
+        size="sm"
+        footer={
+          <DialogFooter>
+            <Button variant="tertiary" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button disabled={save.isPending || !name().trim()} onClick={() => void submit()}>
+              Save
+            </Button>
+          </DialogFooter>
+        }
+      >
         <form
-          class="flex flex-col gap-3 p-4"
+          class="px-6 pb-5"
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
           }}
         >
           <TextField label="Name" value={name()} onChange={setName} autofocus />
-          <Button type="submit" disabled={save.isPending || !name().trim()}>
-            Save
-          </Button>
         </form>
       </Modal>
     </>
