@@ -63,7 +63,7 @@ test("A header page that scrolls with the window holds it only while it shows, b
   await expect(bar).toBeInViewport();
   // The top bar stays at the top, the page in the flow beneath it.
   expect((await bar.boundingBox())!.y).toBe(0);
-  await page.getByRole("tab", { name: "Images", exact: true }).click();
+  await page.getByRole("tab", { name: "Chat", exact: true }).click();
   await expect(html).not.toHaveAttribute("data-scroll");
   await page.getByRole("tab", { name: "Dream", exact: true }).click();
   await expect(html).toHaveAttribute("data-scroll", "page");
@@ -75,6 +75,29 @@ test("A header page that scrolls with the window holds it only while it shows, b
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(html).toHaveAttribute("data-scroll", "page");
   await expect(page.getByRole("region", { name: "Dream" })).toBeInViewport();
+});
+
+test("The gallery scrolls with the window on a phone, keeps its place and goes to the top on a tap of its tab", async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), "Pages scroll with the window on phones");
+  const html = page.locator("html");
+  await open(page, "/images");
+  await expect(html).toHaveAttribute("data-scroll", "page");
+  await expect(page.locator('[role="button"][data-id]').first()).toBeVisible();
+  const offset = await scrollDown(page);
+  expect(
+    await page.evaluate(
+      () => (window as never as { scrolled: Element }).scrolled === document.scrollingElement,
+    ),
+  ).toBe(true);
+  expect((await page.getByRole("banner").boundingBox())!.y).toBe(0);
+  await page.getByRole("tab", { name: "Chat", exact: true }).click();
+  await expect(html).not.toHaveAttribute("data-scroll");
+  await page.getByRole("tab", { name: "Images", exact: true }).click();
+  await expect.poll(offset).toBe(100);
+  await page.getByRole("tab", { name: "Images", exact: true }).tap();
+  await expect.poll(offset).toBe(0);
 });
 
 test.describe("On iOS", () => {
@@ -100,10 +123,9 @@ test.describe("On iOS", () => {
     // The status-bar tap scrolls the document to its top.
     await page.evaluate(() => scrollTo(0, 0));
     await expect.poll(top).toBe(before);
-    // Closed, the app's own panes scroll again and the document parks for the next tap.
+    // Closed, the gallery beneath takes the window back.
     await settings.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(page.locator("html")).not.toHaveAttribute("data-scroll");
-    await expect.poll(() => page.evaluate(() => scrollY)).toBe(1);
+    await expect(page.locator("html")).toHaveAttribute("data-scroll", "page");
   });
   test.fixme("iOS's status-bar tap scrolls the page to the top", async ({ page, request }) => {
     test.skip(!isPhone(page), "The status bar is a phone's");

@@ -1,6 +1,16 @@
-import { createMemo, createSignal, lazy, Loading, Match, onSettled, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  lazy,
+  Loading,
+  Match,
+  Show,
+  Switch,
+} from "solid-js";
 
 import { useBack } from "../../lib/back";
+import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { desktop } from "../../lib/viewport";
 import { useTimeline } from "../../queries/media";
@@ -8,7 +18,7 @@ import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { NewPill } from "../../ui/new-pill";
 import { Page } from "../../ui/page";
-import { scrollers } from "../shell/pages";
+import { page, scrollers } from "../shell/pages";
 import { FilterChips } from "./filter-chips";
 import { droppedFiles, useImport } from "./import";
 import { useNarrowHistory, useScrollMemory } from "./memory";
@@ -24,6 +34,11 @@ const Comparisons = lazy(() => import("../compare/list").then((m) => ({ default:
 /** Images or Videos: toolbar, active filters, and the grid, runs or comparisons the view asks for. */
 export function Gallery(props: { kind: Kind }) {
   const pageName = () => (props.kind === "video" ? "videos" : "images");
+  let search: HTMLInputElement | undefined;
+  // A signal, so what reads the scroller follows it from the start, before the pane mounts.
+  const [pane, setPane] = createSignal<HTMLDivElement | undefined>(undefined, { ownedWrite: true });
+  // What scrolls the gallery: the window while the page owns it, else its own pane.
+  const view = () => (ownsWindow(pageName()) ? documentScroller() : pane());
   const c = () => choices(props.kind);
   // A date jump narrows the list but not the timeline the scrubber reads.
   const filter = createMemo(() =>
@@ -31,9 +46,8 @@ export function Gallery(props: { kind: Kind }) {
   );
   const timeline = useTimeline(filter);
   useNarrowHistory(() => props.kind);
-  useScrollMemory(
-    () => scroller,
-    () => JSON.stringify([c().view, c().runSort, filterOf(props.kind, c(), transient(props.kind))]),
+  useScrollMemory(view, () =>
+    JSON.stringify([c().view, c().runSort, filterOf(props.kind, c(), transient(props.kind))]),
   );
   // Runs and comparisons count their own records, not the gallery's items.
   const total = () =>
@@ -54,12 +68,16 @@ export function Gallery(props: { kind: Kind }) {
     () => selecting(props.kind),
     () => setSelecting(props.kind, false),
   );
-  let scroller!: HTMLDivElement, search: HTMLInputElement | undefined;
 
-  onSettled(() => {
-    scrollers.set(pageName(), scroller);
-    return onScrollFrame(scroller, (top) => setAtTop(top < 200));
-  });
+  // On a phone the page scrolls with the window while it shows, as lib/document-scroll.ts sets out.
+  createEffect(
+    () => !desktop() && page() === pageName(),
+    (own) => {
+      scrollers.set(pageName(), own ? documentScroller() : pane()!);
+      return own ? scrollWithWindow("page", pageName()) : undefined;
+    },
+  );
+  createEffect(view, (el) => el && onScrollFrame(el, (top) => setAtTop(top < 200)));
   const onDrop = async (e: DragEvent) => {
     e.preventDefault();
     setDragging(false);
@@ -69,9 +87,9 @@ export function Gallery(props: { kind: Kind }) {
   return (
     <div class="relative h-full">
       <div
-        ref={scroller}
+        ref={setPane}
         class={[
-          "h-full overflow-y-auto overscroll-y-contain",
+          "pane h-full",
           // Review's deck fills the page down to its own docked bar; the grid scrolls clear of the composer.
           { "pb-20 scroll-pb-20": c().view !== "review" },
         ]}
@@ -104,12 +122,14 @@ export function Gallery(props: { kind: Kind }) {
             fallback={
               <Guard what="the gallery">
                 <Loading fallback={<LoadingState label="Loading Gallery" />}>
-                  <Results
-                    kind={props.kind}
-                    scroller={scroller}
-                    search={() => search}
-                    days={days()}
-                  />
+                  <Show when={pane()}>
+                    <Results
+                      kind={props.kind}
+                      scroller={() => view()!}
+                      search={() => search}
+                      days={days()}
+                    />
+                  </Show>
                 </Loading>
               </Guard>
             }
@@ -130,7 +150,7 @@ export function Gallery(props: { kind: Kind }) {
       <Show when={unseen() > 0 && !atTop()}>
         <NewPill
           count={unseen()}
-          onClick={() => scroller.scrollTo({ top: 0, behavior: "smooth" })}
+          onClick={() => view()?.scrollTo({ top: 0, behavior: "smooth" })}
         />
       </Show>
       <Show when={dragging()}>

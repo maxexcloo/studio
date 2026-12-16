@@ -7,6 +7,8 @@
  *   - `layer`: a Layer flows in the document with its header sticky, the app beneath hidden.
  *   - `page`: a header page flows in the document beneath the fixed top bar, the composer dock
  *     fixed over it and kept above the keyboard; the other pages stay out of the flow.
+ * - `ownsWindow(key)` tells a view whether it still owns the window, so it stops following the
+ *   window's scroll while a later owner, such as a layer, has taken it.
  * - Its content is in normal flow; an element with the `pane` utility stops scrolling on its own
  *   then, so the same markup serves desktop's panes. A page pads its own bottom for the dock.
  * - It reads and sets its position through the window (`scrollY`, `scrollTo`, the window's `scroll`
@@ -16,9 +18,15 @@
  *   window again, as after a tab switch or a closed layer; a view whose content arrives later
  *   restores again itself.
  */
+import { createSignal } from "solid-js";
+
 type Owner = { mode: "layer" | "page"; key: string };
 
 const owners: Owner[] = [];
+const [owner, setOwner] = createSignal<string>();
+
+/** Whether the view `key` owns the window now, beneath no later owner such as a layer. */
+export const ownsWindow = (key: string) => owner() === key;
 const places = new Map<string, number>();
 let restoring = 0;
 
@@ -37,6 +45,7 @@ addEventListener(
 function settle() {
   const root = document.documentElement;
   const top = owners.at(-1);
+  setOwner(top?.key);
   if (top) root.dataset.scroll = top.mode;
   else delete root.dataset.scroll;
   // The layout change clamps the scroll first, which mustn't count as the new owner's place.

@@ -34,15 +34,20 @@ export function useNarrowHistory(kind: () => Kind) {
 }
 
 /** Where each list was left, so coming back to a view (or a run's chip removed) returns to the same place. */
-export function useScrollMemory(scroller: () => HTMLElement, key: () => string) {
+export function useScrollMemory(scroller: () => HTMLElement | undefined, key: () => string) {
   const places = new Map<string, number>();
   let top = 0;
-  onSettled(() => onScrollFrame(scroller(), (t) => (top = t)));
+  createEffect(scroller, (el, was) => {
+    if (!el) return;
+    // Back on the window after a tab or a layer, two frames on, so it outlasts the window's own restore.
+    if (was) requestAnimationFrame(() => requestAnimationFrame(() => el.scrollTo({ top })));
+    return onScrollFrame(el, (t) => (top = t));
+  });
   createEffect(key, (next, prev) => {
     if (prev !== undefined) places.set(prev, top);
     // Two frames: the new list's rows have to lay out before the place can hold.
     requestAnimationFrame(() =>
-      requestAnimationFrame(() => scroller().scrollTo({ top: places.get(next) ?? 0 })),
+      requestAnimationFrame(() => scroller()?.scrollTo({ top: places.get(next) ?? 0 })),
     );
   });
 }

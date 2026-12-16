@@ -10,7 +10,12 @@ function readerOf(el: HTMLElement) {
   let r = readers.get(el);
   if (!r) {
     const reader: Reader = (r = { listeners: new Set(), once: [], frame: 0 });
-    el.addEventListener("scroll", () => schedule(el, reader), { passive: true });
+    // The document scroller's scroll events fire on the window.
+    (el === document.scrollingElement ? window : el).addEventListener(
+      "scroll",
+      () => schedule(el, reader),
+      { passive: true },
+    );
     readers.set(el, r);
   }
   return r;

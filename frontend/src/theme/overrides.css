@@ -230,11 +230,14 @@ html[data-scroll="page"] [data-shell] {
   padding-top: 0;
   translate: none;
 }
+html[data-scroll="page"] {
+  --shell-top: calc(3.75rem + env(safe-area-inset-top));
+}
 html[data-scroll="page"] .shell-top {
   position: sticky;
   top: 0;
   z-index: var(--layer-raised);
-  height: calc(3.75rem + env(safe-area-inset-top));
+  height: var(--shell-top);
   padding-top: env(safe-area-inset-top);
   background: var(--background);
 }
@@ -255,6 +258,14 @@ html[data-scroll="page"] .page-stack > :not([inert]) {
 html[data-scroll="page"] .composer-dock {
   position: fixed;
   bottom: var(--kb);
+}
+/* Placed over a page's pane, and held in view beneath the top bar while the page scrolls with the window. */
+@utility over-pane {
+  position: absolute;
+  html[data-scroll="page"] & {
+    position: fixed;
+    margin-top: var(--shell-top);
+  }
 }
 /* A region that scrolls on its own, unless its view scrolls with the window. */
 @utility pane {
