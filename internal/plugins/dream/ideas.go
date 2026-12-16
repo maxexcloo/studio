@@ -131,8 +131,9 @@ func turn(n int, share float64) bool {
 }
 
 // exploreShare is how often new ideas explore, following how well explored ideas keep against
-// learnt ones: most ideas are new concepts, and fewer build on liked work.
-func exploreShare(ctx context.Context, tx *sql.Tx, account int64) (float64, error) {
+// learnt ones: most ideas are new concepts, and fewer build on liked work. Familiar and
+// adventurous exploration meet the adaptive share halfway from its low and high bounds.
+func exploreShare(ctx context.Context, tx *sql.Tx, account int64, exploration string) (float64, error) {
 	const start, low, high = .95, .45, .98
 	rates := map[bool][2]float64{}
 	rows, err := tx.QueryContext(ctx, `SELECT c.source='explore',
@@ -152,7 +153,14 @@ func exploreShare(ctx context.Context, tx *sql.Tx, account int64) (float64, erro
 		rates[explored] = [2]float64{kept, total}
 	}
 	rate := func(explored bool) float64 { return (rates[explored][0] + 1) / (rates[explored][1] + 2) }
-	return min(high, max(low, start*rate(true)/rate(false))), rows.Err()
+	share := min(high, max(low, start*rate(true)/rate(false)))
+	switch exploration {
+	case "familiar":
+		share = (share + low) / 2
+	case "adventurous":
+		share = (share + high) / 2
+	}
+	return share, rows.Err()
 }
 
 func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind string, provider store.Provider, models, cloud []string,
@@ -417,7 +425,7 @@ func (b builder) idea() (card, error) {
 			return c, err
 		}
 	}
-	share, err := exploreShare(b.ctx, b.tx, b.account.ID)
+	share, err := exploreShare(b.ctx, b.tx, b.account.ID, b.settings.Exploration)
 	if err != nil {
 		return card{}, err
 	}

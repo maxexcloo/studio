@@ -2609,9 +2609,9 @@ export type DreamPastResult = { "choice": string; "decidedAt": number; "hidden":
 
 export type DreamPastWeek = { "decided": number; "kept": number; "made": number; "reasons": Array<DreamReasonCount> | null; };
 
-export type DreamPersonal = { "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "noDailyLimit": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
+export type DreamPersonal = { "exploration": string; "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "noDailyLimit": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
-export type DreamPersonalInput = { "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "noDailyLimit": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
+export type DreamPersonalInput = { "exploration": string; "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "noDailyLimit": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
 export type DreamProject = { "animationTheme"?: string; "archived": boolean; "brief": DreamBrief; "cards": number; "constraints": DreamConstraints; "coverIds": Array<number> | null; "enabled": boolean; "favoured": boolean; "id": number; "localTaste": boolean; "name": string; "person"?: string; "stats": DreamProjectStats; "unseen": number; "version": number; };
 

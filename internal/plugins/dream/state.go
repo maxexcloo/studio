@@ -38,11 +38,14 @@ type personal struct {
 	// long side and clips 2x, on the first upscaler that takes them, one at a time while the
 	// account's own work is idle, or is off.
 	UpscaleKept string `json:"upscaleKept"`
+	// Exploration leans new ideas toward familiar ground or new ground, or follows how each keeps.
+	Exploration string `json:"exploration"`
 }
 
 var (
 	targetLengths  = []int{autoLength, 0, 20, 30}
 	upscaleChoices = []string{"off", "auto", "2x", "4x"}
+	explorations   = []string{"familiar", "adaptive", "adventurous"}
 )
 
 const mixBudget = 100
@@ -54,7 +57,7 @@ func (s *service) defaults(state accountState) personal {
 	return personal{
 		PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30, TargetLength: autoLength,
 		Images: s.runs("image", state.provider("image")), Videos: s.runs("video", state.provider("video")),
-		UpscaleKept: "auto",
+		UpscaleKept: "auto", Exploration: "adaptive",
 	}
 }
 
@@ -104,7 +107,7 @@ func (s *service) validSettings(p personal, state accountState, patch map[string
 	if slices.Min(mix) < 0 || mix[0]+mix[1]+mix[2] > mixBudget {
 		return "Set the Dream mix to whole numbers totalling at most 100"
 	}
-	if !slices.Contains(targetLengths, p.TargetLength) || !slices.Contains(upscaleChoices, p.UpscaleKept) {
+	if !slices.Contains(targetLengths, p.TargetLength) || !slices.Contains(upscaleChoices, p.UpscaleKept) || !slices.Contains(explorations, p.Exploration) {
 		return "Choose one of the offered Dream settings"
 	}
 	return ""
