@@ -23,18 +23,19 @@ async function view(page: Page, request: APIRequestContext) {
   return { media: media!, prompt };
 }
 
-test("Report's reason fixes the image as a new version and hides the original", async ({
+test("Report records its reason and fixes the image as a new version @shared", async ({
   page,
   request,
 }) => {
   const { media, prompt } = await view(page, request);
-  await action(page, "Report").click();
+  // The bar drops a label's ellipsis; ⋯'s menu keeps it.
+  await viewerAction(page, isPhone(page) ? "Report…" : "Report");
   const dialog = page.getByRole("dialog", { name: "Report", exact: true });
   await dialog.getByRole("radio", { name: "Hands", exact: true }).click();
   await dialog.getByRole("button", { name: "Fix and Run Again", exact: true }).click();
   await expect(dialog).toBeHidden();
-  const read = async () => (await (await request.get(`/api/media/${media}`)).json()).verdict;
-  await expect.poll(read).toBe("hide");
+  const read = async () => (await (await request.get(`/api/media/${media}`)).json()).issue;
+  await expect.poll(read).toBe("Hands");
   const versions = async () =>
     (
       (await (await request.get(`/api/media/${media}/versions`)).json()) as { prompt: string }[]

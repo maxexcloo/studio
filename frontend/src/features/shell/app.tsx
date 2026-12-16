@@ -53,7 +53,7 @@ export function App(props: { children: JSX.Element }) {
             </Button>
           }
         >
-          {error instanceof Error && error.message ? error.message : "Something went wrong."}
+          {(error() as Error | undefined)?.message || "Something went wrong."}
         </Empty>
       )}
     >
