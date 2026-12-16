@@ -12,7 +12,7 @@ import type {
 import { useAssistantModel } from "../../queries/composer";
 import { useUpscalers } from "../../queries/edits";
 import { useSubmit } from "../../queries/jobs";
-import { useCloudModels, useModels, type Model } from "../../queries/models";
+import { type MediaModel, useCloudModels, useMediaModels } from "../../queries/models";
 import {
   hasPlugin,
   useMe,
@@ -42,12 +42,10 @@ export function useItemChoices() {
   const work = useWorkDefaults(),
     preferences = usePreferences(),
     save = useSavePreferences(),
-    models = useModels(),
+    models = useMediaModels(),
     upscalers = useUpscalers();
-  const first = (list: Model[]) => list.find((m) => m.state === "resident") ?? list[0];
-  const of = (pick: (m: Model) => boolean) =>
-    (models.isSuccess ? (models.data ?? []) : []).filter(pick);
-  const dflt = (id: string | undefined, list: Model[]) =>
+  const first = (list: MediaModel[]) => list.find((m) => m.state === "resident") ?? list[0];
+  const dflt = (id: string | undefined, list: MediaModel[]) =>
     (list.find((m) => m.id === id) ?? first(list))?.id;
   return {
     count: () => (work.isSuccess && work.data.imageCount) || 1,
@@ -57,7 +55,8 @@ export function useItemChoices() {
     editModel: () =>
       dflt(
         work.isSuccess ? work.data.editModel : undefined,
-        of((m) => !!m.capabilities?.edit),
+        // Chat's edits run on Radiance alone.
+        models.loaded("image").filter((m) => !m.cloud && !!m.caps.edit),
       ),
     engine: (video: boolean) => {
       const list = (upscalers.isSuccess ? upscalers.data : []).filter((e) => !video || e.videos);
@@ -65,10 +64,7 @@ export function useItemChoices() {
     },
     length: () => (work.isSuccess ? work.data.videoSeconds : 0),
     videoModel: () =>
-      dflt(
-        work.isSuccess ? work.data.videoModel : undefined,
-        of((m) => m.capabilities?.kind === "video"),
-      ),
+      dflt(work.isSuccess ? work.data.videoModel : undefined, models.loaded("video")),
     setCount: (imageCount: number) => save.mutate({ imageCount }),
     setEditModel: (editModel: string) => save.mutate({ editModel }),
     setEngine: (upscaleEngine: string) => save.mutate({ upscaleEngine }),
@@ -109,11 +105,13 @@ export function useItemJobs(options: Options) {
     } = m.settings;
     return { ...s, prompt: m.prompt };
   };
+  const provider = (model: string | undefined) =>
+    cloud.data?.some((c) => c.id === model) ? "cloud" : "radiance";
   const again = (m: StoreMedia, extra: StoreJobInputInput = {}, model = m.model) =>
     run({
       kind: m.kind,
       model,
-      provider: cloud.data?.some((c) => c.id === model) ? "cloud" : "radiance",
+      provider: provider(model),
       parentId: m.id,
       action: "recreate",
       request: plain({ ...base(m), count: choices.count(), ...extra }),
@@ -134,6 +132,7 @@ export function useItemJobs(options: Options) {
     run({
       kind: "video",
       model: choices.videoModel(),
+      provider: provider(choices.videoModel()),
       parentId: m.id,
       action: "animate",
       request: plain({

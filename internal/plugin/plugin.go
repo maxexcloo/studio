@@ -72,6 +72,9 @@ type Cloud struct {
 	Converse func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error)
 	// Models lists the gateway's cloud chat models ("cloud/…").
 	Models func(ctx context.Context) ([]string, error)
+	// Generation is what a cloud generation model makes and takes, and whether the ID names one; nil
+	// without the Cloud plugin.
+	Generation func(id string) (queue.Capabilities, bool)
 	// Usage is an account's cloud generations today and the daily limit; nil without the Cloud plugin.
 	Usage func(ctx context.Context, account int64) (used, limit int, err error)
 }

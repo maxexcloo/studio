@@ -55,7 +55,7 @@ var assistantInstructions = map[string]string{
 }
 
 var errReply = errors.New("The chat model returned an unusable reply")
-var errGeneration = errors.New("Choose a Radiance generation model that supports this action")
+var errGeneration = errors.New("Choose a generation model that supports this action")
 
 type assistantInput struct {
 	Action          string `json:"action"`
@@ -352,6 +352,11 @@ func (s *service) generation(ctx context.Context, models []radiance.Model, id st
 	}
 	if c := cards[id]; c.Generates() {
 		return c, nil
+	}
+	if s.Cloud.Generation != nil {
+		if c, ok := s.Cloud.Generation(id); ok {
+			return c, nil
+		}
 	}
 	return queue.Capabilities{}, errGeneration
 }
