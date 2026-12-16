@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -30,7 +31,7 @@ const MaxReuse = 16
 
 // ReusedProvider is the provider that makes a kind of media with a model: the cloud for Grok models.
 func ReusedProvider(kind, model string) store.Provider {
-	if strings.HasPrefix(model, "grok-imagine-"+kind) {
+	if strings.HasPrefix(model, radiance.CloudFamily+"-"+kind) {
 		return store.ProviderCloud
 	}
 	return store.ProviderRadiance

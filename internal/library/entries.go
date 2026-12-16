@@ -51,7 +51,7 @@ const createItem = `INSERT INTO library_items VALUES (?1,?2,?3,?4,?5,?6,?7,
 
 func scope(kind string, account store.Account) (int64, bool) {
 	switch kind {
-	case modelKind, "packs", "phrases", "styles", "guides", "guide-bindings", "shared-presets":
+	case modelKind, "packs", "phrases", "styles", "guides", "shared-presets":
 		return 0, true
 	case "loras":
 		return 0, account.Access.Features["loras"]
@@ -201,23 +201,6 @@ func validate(ctx context.Context, db *store.Store, e *Entry) error {
 		var pack struct{ Phrases map[string]string }
 		if json.Unmarshal(e.Data, &pack) != nil || len(pack.Phrases) == 0 {
 			return errInvalid
-		}
-	case "guide-bindings":
-		var binding struct {
-			Guide string `json:"guide"`
-			Model string `json:"model"`
-			Task  string `json:"task"`
-		}
-		if json.Unmarshal(e.Data, &binding) != nil || binding.Guide == "" || binding.Model == "" ||
-			(binding.Task != "" && len(binding.Task) > 80) {
-			return errInvalid
-		}
-		g, err := get(ctx, db, 0, "guides", binding.Guide)
-		if errors.Is(err, sql.ErrNoRows) || (err == nil && g.Uncensored && !e.Uncensored) {
-			return errInvalid
-		}
-		if err != nil {
-			return err
 		}
 	case peopleKind:
 		var refs struct{ ReferenceIDs []int64 }

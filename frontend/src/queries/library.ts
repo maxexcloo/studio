@@ -30,7 +30,6 @@ const refresh = () => void queryClient.invalidateQueries({ queryKey: libraryKeys
 
 /** The kinds Studio keeps: records of each are saved under these names. */
 export type LibraryKind =
-  | "guide-bindings"
   | "guides"
   | "loras"
   | "models"
@@ -114,7 +113,7 @@ export const useFiles = () => {
 /** What Models, the section Library opens on, reads first, fetched ahead of a first visit. */
 export function preloadModels() {
   void queryClient.prefetchQuery(libraryQueries.models());
-  for (const kind of ["models", "guide-bindings", "guides"])
+  for (const kind of ["models", "guides"])
     void queryClient.prefetchInfiniteQuery(libraryQueries.items(kind));
   void queryClient.prefetchQuery(
     settingsQueries.usage(queryClient.getQueryData(meQuery.queryKey)?.id, 30),

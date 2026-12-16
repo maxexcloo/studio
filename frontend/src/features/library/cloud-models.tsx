@@ -1,0 +1,45 @@
+import { For, Show } from "solid-js";
+
+import { count } from "../../lib/format";
+import { useLibraryItems } from "../../queries/library";
+import { useCloudModels } from "../../queries/models";
+import { Group, RecordRow } from "../../ui/group";
+import { openGuide } from "./guide";
+
+/** The cloud models, which take a guide like Radiance's; Models' search applies, its filters hide them. */
+export function CloudModels(props: { q: string; filtered: boolean }) {
+  const cloud = useCloudModels();
+  const guides = useLibraryItems(() => "guides");
+  const guideOf = (family: string) => guides.data?.find((g) => g.id === family)?.name;
+  const guide = (m: { family: string; name: string }) => openGuide(guides.data, m.family, m.name);
+  // A model offering images and videos is listed once, with both kinds.
+  const rows = () => {
+    const search = props.q.trim().toLowerCase();
+    const byId = new Map<string, { id: string; name: string; family: string; kinds: string[] }>();
+    for (const m of cloud.data ?? []) {
+      if (!`${m.id} ${m.name}`.toLowerCase().includes(search)) continue;
+      const row = byId.get(m.id) ?? { id: m.id, name: m.name, family: m.family, kinds: [] };
+      row.kinds.push(m.kind === "video" ? "Video" : "Image");
+      byId.set(m.id, row);
+    }
+    return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+  };
+  return (
+    <>
+      <Show when={!props.filtered && rows().length}>
+        <Group title={count(rows().length, "Cloud Model")}>
+          <For each={rows()} keyed={(m) => m.id}>
+            {(m) => (
+              <RecordRow
+                name={m().name}
+                meta={["Cloud", ...m().kinds, guideOf(m().family)].filter(Boolean).join(" · ")}
+                onOpen={() => guide(m())}
+                menu={[{ label: "Guide…", onSelect: () => guide(m()) }]}
+              />
+            )}
+          </For>
+        </Group>
+      </Show>
+    </>
+  );
+}
