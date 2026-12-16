@@ -9,6 +9,7 @@ import { desktop } from "../lib/viewport";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { Modal } from "./modal";
+import { NoticeSlot } from "./notice-slot";
 import { backdropped, openFocus, useOverlay } from "./overlay";
 
 type SheetProps = {
@@ -109,10 +110,12 @@ function Panel(
             <div data-slot="drawer-handle-bar" />
           </div>
           <div class="drawer__header flex-row! items-center">
-            <Dialog.Title class="drawer__heading flex-1 text-lg font-semibold">
-              {props.title}
-            </Dialog.Title>
-            {props.actions}
+            <NoticeSlot class="flex-1">
+              <Dialog.Title class="drawer__heading flex-1 text-lg font-semibold">
+                {props.title}
+              </Dialog.Title>
+              {props.actions}
+            </NoticeSlot>
             <Button variant="ghost" label="Close" class="-mr-2" onClick={() => props.dismiss()}>
               <Icon of={X} />
             </Button>

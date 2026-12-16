@@ -16,7 +16,6 @@ import { trackFinishedAway } from "./finished-away";
 import { PageStack } from "./page-stack";
 import { isPage, page, setPage, TABS, usePages } from "./pages";
 import { openShortcuts } from "./sheets";
-import { Notifications } from "./toaster";
 import { TopBar } from "./top-bar";
 import { UpdateBanner } from "./update-banner";
 
@@ -150,7 +149,6 @@ function Shell(props: { children: JSX.Element }) {
         </div>
         <Loading>{props.children}</Loading>
       </div>
-      <Notifications />
       <ReportDialog />
       <Loading fallback={null}>
         <ShortcutsSheet />

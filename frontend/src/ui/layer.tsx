@@ -11,6 +11,7 @@ import { desktop } from "../lib/viewport";
 import { animate, SLIDE } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
+import { NoticeSlot } from "./notice-slot";
 import { backdropped, openFocus, useOverlay } from "./overlay";
 
 type LayerProps = {
@@ -87,13 +88,15 @@ export function Layer(props: LayerProps) {
                   </Button>
                 )}
               </Show>
-              <Dialog.Title as="div" class="flex shrink-0 items-center pr-2 pl-2 page-title">
-                {props.title}
-              </Dialog.Title>
-              <div
-                ref={props.bar}
-                class="flex min-w-0 flex-1 items-center justify-end overflow-hidden empty:hidden"
-              />
+              <NoticeSlot class="flex-1 px-2">
+                <Dialog.Title as="div" class="flex shrink-0 items-center pr-2 pl-2 page-title">
+                  {props.title}
+                </Dialog.Title>
+                <div
+                  ref={props.bar}
+                  class="flex min-w-0 flex-1 items-center justify-end overflow-hidden empty:hidden"
+                />
+              </NoticeSlot>
               <Button variant="ghost" label="Close" class="ml-auto" onClick={() => props.onClose()}>
                 <Icon of={X} />
               </Button>

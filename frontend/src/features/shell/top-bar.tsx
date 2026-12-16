@@ -12,6 +12,7 @@ import { CountBadge } from "../../ui/count-badge";
 import { Icon } from "../../ui/icon";
 import { Mark } from "../../ui/mark";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { NoticeSlot } from "../../ui/notice-slot";
 import { dataTrue } from "../../ui/state";
 import { useBrowseItems } from "../browse/entries";
 import { Queue } from "../queue/queue";
@@ -30,38 +31,40 @@ export function TopBar() {
       class="shell-top grid h-15 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 px-3 max-[389px]:px-2 md:px-4"
       ref={tapToTop(() => scrollers.get(page()))}
     >
-      <Wordmark />
-      <Tabs value={page()} onChange={(p) => navigate(`/${p}`)}>
-        <div class={`tabs__list-container ${PILL}`}>
-          <Tabs.List class="tabs__list relative isolate" data-orientation="horizontal">
-            <span
-              class="tabs__indicator transition-transform duration-(--duration-sheet) ease-out inset-y-(--nest-inset) start-(--nest-inset) h-auto w-12 pointer-coarse:w-11 max-[389px]:w-10 pointer-coarse:max-[389px]:w-11 pointer-coarse:max-[359px]:w-10"
-              style={{ transform: `translateX(${pages().indexOf(page()) * 100}%)` }}
-            />
-            <For each={pages()}>
-              {(p) => (
-                <Tabs.Trigger
-                  value={p}
-                  aria-label={TABS[p].label}
-                  title={TABS[p].label}
-                  data-selected={dataTrue(page() === p)}
-                  onClick={() => page() === p && scrollToTop(p)}
-                  onPointerEnter={() => preload(p)}
-                  onFocus={() => preload(p)}
-                  class="tabs__tab relative h-9.5! w-12 px-0 pointer-coarse:h-11! pointer-coarse:w-11 max-[389px]:w-10 pointer-coarse:max-[389px]:w-11 pointer-coarse:max-[359px]:w-10"
-                >
-                  <Icon of={TABS[p].icon} class="size-5" />
-                  <Show when={p === "dream" && hasPlugin(me, "dream")}>
-                    <Errored fallback={null}>
-                      <TabBadge />
-                    </Errored>
-                  </Show>
-                </Tabs.Trigger>
-              )}
-            </For>
-          </Tabs.List>
-        </div>
-      </Tabs>
+      <NoticeSlot class="col-span-2">
+        <Wordmark />
+        <Tabs value={page()} onChange={(p) => navigate(`/${p}`)}>
+          <div class={`tabs__list-container ${PILL}`}>
+            <Tabs.List class="tabs__list relative isolate" data-orientation="horizontal">
+              <span
+                class="tabs__indicator transition-transform duration-(--duration-sheet) ease-out inset-y-(--nest-inset) start-(--nest-inset) h-auto w-12 pointer-coarse:w-11 max-[389px]:w-10 pointer-coarse:max-[389px]:w-11 pointer-coarse:max-[359px]:w-10"
+                style={{ transform: `translateX(${pages().indexOf(page()) * 100}%)` }}
+              />
+              <For each={pages()}>
+                {(p) => (
+                  <Tabs.Trigger
+                    value={p}
+                    aria-label={TABS[p].label}
+                    title={TABS[p].label}
+                    data-selected={dataTrue(page() === p)}
+                    onClick={() => page() === p && scrollToTop(p)}
+                    onPointerEnter={() => preload(p)}
+                    onFocus={() => preload(p)}
+                    class="tabs__tab relative h-9.5! w-12 px-0 pointer-coarse:h-11! pointer-coarse:w-11 max-[389px]:w-10 pointer-coarse:max-[389px]:w-11 pointer-coarse:max-[359px]:w-10"
+                  >
+                    <Icon of={TABS[p].icon} class="size-5" />
+                    <Show when={p === "dream" && hasPlugin(me, "dream")}>
+                      <Errored fallback={null}>
+                        <TabBadge />
+                      </Errored>
+                    </Show>
+                  </Tabs.Trigger>
+                )}
+              </For>
+            </Tabs.List>
+          </div>
+        </Tabs>
+      </NoticeSlot>
       <div class="flex items-center justify-self-end">
         <Queue class={CELL} />
         <AccountMenu class={CELL} />

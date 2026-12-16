@@ -8,6 +8,7 @@ import { modelName } from "../../queries/models";
 import { ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
+import { NoticeSlot } from "../../ui/notice-slot";
 import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
 import { VideoControls } from "../../ui/video-controls";
@@ -85,11 +86,13 @@ export function ViewerChrome(props: {
               <Icon of={X} />
             </ActionButton>
           </div>
-          <Show when={!props.wide}>
-            <div class={[BAR, "min-w-0"]}>
-              <Heading item={it()} position={props.position} models={props.models} />
-            </div>
-          </Show>
+          <NoticeSlot class={[BAR, "px-3"]}>
+            <Show when={!props.wide}>
+              <div class={[BAR, "min-w-0"]}>
+                <Heading item={it()} position={props.position} models={props.models} />
+              </div>
+            </Show>
+          </NoticeSlot>
           <div class={[BAR, "ml-auto"]} style={PILL}>
             <Show when={desktop()}>
               <ActionButton label="Keyboard Shortcuts" onClick={openShortcuts}>
