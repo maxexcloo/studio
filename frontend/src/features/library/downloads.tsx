@@ -1,9 +1,9 @@
-import { Plus } from "lucide";
-import { createSignal, For, Show, untrack } from "solid-js";
+import { Plus, Upload } from "lucide";
+import { createSignal, For, onCleanup, Show, untrack } from "solid-js";
 
 import type { AgentDownload } from "../../api/types.gen";
 import { bytes } from "../../lib/format";
-import { useDownload, useFiles, useStopDownload } from "../../queries/library";
+import { useDownload, useFiles, useStopDownload, useUploadFile } from "../../queries/library";
 import { isAdmin, useDeployment, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Group } from "../../ui/group";
@@ -92,7 +92,7 @@ export function DownloadRow(props: { download: AgentDownload }) {
   );
 }
 
-/** New File, which downloads a link onto Radiance's disks; for administrators where studio-agent runs. */
+/** New File, which downloads a link or uploads a file onto Radiance's disks; for administrators where studio-agent runs. */
 export function AddFile(props: { folder: string }) {
   const me = useMe();
   const deployment = useDeployment();
@@ -112,42 +112,125 @@ export function AddFile(props: { folder: string }) {
 
 function AddFileDialog(props: { folder: string; onClose: () => void }) {
   const download = useDownload();
+  const upload = useUploadFile();
   const [url, setUrl] = createSignal("");
+  const [file, setFile] = createSignal<File | null>(null);
   const [folder, setFolder] = createSignal(untrack(() => props.folder));
   const [name, setName] = createSignal("");
-  const valid = () => /^https?:\/\/\S+$/.test(url());
+  const [sent, setSent] = createSignal(0);
+  // Closing the dialog stops an upload in flight.
+  const stop = new AbortController();
+  onCleanup(() => stop.abort());
+  const valid = () => file() !== null || /^https?:\/\/\S+$/.test(url());
+  const submit = () => {
+    const chosen = file();
+    if (!chosen) {
+      download.mutate({
+        url: url(),
+        directory: folder(),
+        name: name() || undefined,
+      });
+      props.onClose();
+      return;
+    }
+    setSent(0);
+    upload
+      .mutate({
+        directory: folder(),
+        name: name() || chosen.name,
+        file: chosen,
+        signal: stop.signal,
+        onProgress: setSent,
+      })
+      // The dialog shows a failure itself.
+      .then(props.onClose, () => {});
+  };
   return (
     <Modal open onOpenChange={() => props.onClose()} title="New File" size="md">
       <form
         class="space-y-4 px-6 pb-5"
         onSubmit={(e) => {
           e.preventDefault();
-          download.mutate({ url: url(), directory: folder(), name: name() || undefined });
-          props.onClose();
+          submit();
         }}
       >
-        <TextField
-          label="Link"
-          placeholder="https://civitai.com/api/download/…"
-          value={url()}
-          onChange={setUrl}
-        />
+        <Show
+          when={file()}
+          fallback={
+            <>
+              <TextField
+                label="Link"
+                placeholder="https://civitai.com/api/download/…"
+                value={url()}
+                onChange={setUrl}
+              />
+              <label class="flex min-h-row cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-border text-sm text-muted hover:bg-default">
+                <Icon of={Upload} class="size-4" />
+                Or Upload From This Device
+                {/* oxlint-disable-next-line studio/no-raw-control -- a file input has no src/ui control */}
+                <input
+                  type="file"
+                  accept=".safetensors,.gguf,.rad"
+                  aria-label="Upload a File"
+                  class="sr-only"
+                  onChange={(e) => setFile(e.currentTarget.files?.[0] ?? null)}
+                />
+              </label>
+            </>
+          }
+        >
+          {(chosen) => (
+            <div class="space-y-1.5">
+              <p class="label">File</p>
+              <div class="flex items-center gap-2">
+                <span class="min-w-0 flex-1 truncate text-sm">
+                  {chosen().name} · {bytes(chosen().size)}
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={upload.isPending}
+                  onClick={() => setFile(null)}
+                >
+                  Clear
+                </Button>
+              </div>
+            </div>
+          )}
+        </Show>
         <div class="space-y-1.5">
           <p class="label">Folder</p>
           <Select
             label="Folder"
             value={folder()}
-            options={Object.entries(FOLDERS).map(([value, label]) => ({ value, label }))}
+            options={Object.entries(FOLDERS).map(([value, label]) => ({
+              value,
+              label,
+            }))}
             onChange={setFolder}
           />
         </div>
-        <TextField label="Name" placeholder="From the link" value={name()} onChange={setName} />
+        <TextField
+          label="Name"
+          placeholder={file() ? "From the file" : "From the link"}
+          value={name()}
+          onChange={setName}
+        />
+        <Show when={upload.isPending}>
+          <div class="space-y-1.5">
+            <Progress value={sent()} label={`Uploading ${file()?.name ?? ""}`} />
+            <p class="text-xs text-muted tabular-nums">Uploading · {sent()}%</p>
+          </div>
+        </Show>
+        <Show when={upload.error}>
+          {(error) => <p class="text-sm text-danger">{error().message}</p>}
+        </Show>
         <DialogFooter>
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
-          <Button type="submit" disabled={!valid()}>
-            Download
+          <Button type="submit" disabled={!valid() || upload.isPending}>
+            {file() ? "Upload" : "Download"}
           </Button>
         </DialogFooter>
       </form>

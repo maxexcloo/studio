@@ -147,6 +147,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/files", s.list)
 	mux.HandleFunc("DELETE /v1/files/{directory}/{name...}", s.remove)
 	mux.HandleFunc("PATCH /v1/files/{directory}/{name...}", s.rename)
+	mux.HandleFunc("PUT /v1/files/{directory}/{name...}", s.upload)
 	mux.HandleFunc("PATCH /v1/metadata/loras/{name...}", s.patchMetadata)
 	mux.HandleFunc("POST /v1/checksums", s.checksum)
 	mux.HandleFunc("GET /v1/fleet", s.getFleet)

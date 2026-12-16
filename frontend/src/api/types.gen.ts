@@ -2332,6 +2332,14 @@ export interface StudioRoutes {
     response: DreamAccountState;
     transport: "json";
   };
+  "PUT /api/plugins/library/files/{directory}/{name...}": {
+    params: { "directory": string; "name": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: Blob;
+    response: AgentFile;
+    transport: "json";
+  };
   "PUT /api/plugins/library/fleet/models/{name}": {
     params: { "name": string; };
     query: Record<string, never>;

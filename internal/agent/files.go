@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"time"
 )
 
 // rename moves a file to another name in its directory, creating a LoRA's folder as needed.
@@ -75,6 +77,75 @@ func (s *Server) rename(w http.ResponseWriter, r *http.Request) {
 		file.Metadata = readMetadata(root, req.Name)
 	}
 	reply(w, http.StatusOK, file)
+}
+
+// upload streams the request body into a temp file beside a new file and renames it into place,
+// refusing a name that exists or is downloading.
+func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
+	directory, name := r.PathValue("directory"), r.PathValue("name")
+	if err := checkName(directory, name); err != nil {
+		problem(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	tooLarge := fmt.Sprintf("The file is larger than the %d-byte limit", s.cfg.MaxBytes)
+	if r.ContentLength > s.cfg.MaxBytes {
+		problem(w, http.StatusRequestEntityTooLarge, tooLarge)
+		return
+	}
+	root := s.roots[directory]
+	// taken is called with s.mu held.
+	taken := func() bool {
+		_, err := root.Lstat(name)
+		return err == nil || s.busy(directory, name)
+	}
+	s.mu.Lock()
+	refused := taken()
+	s.mu.Unlock()
+	if refused {
+		problem(w, http.StatusConflict, "The file already exists or is downloading")
+		return
+	}
+	if dir := path.Dir(name); dir != "." {
+		if err := root.MkdirAll(dir, 0o755); err != nil {
+			slog.Error("studio-agent could not create a folder", "directory", directory, "name", dir, "error", err)
+			problem(w, http.StatusInternalServerError, "Could not create the folder")
+			return
+		}
+	}
+	temp := path.Join(path.Dir(name), "."+path.Base(name)+tempSuffix)
+	file, err := root.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		problem(w, http.StatusConflict, "The file is already being written")
+		return
+	}
+	defer root.Remove(temp)
+	n, err := io.Copy(file, io.LimitReader(r.Body, s.cfg.MaxBytes+1))
+	if err == nil {
+		err = file.Sync()
+	}
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	switch {
+	case err != nil:
+		problem(w, http.StatusBadRequest, "The upload was interrupted")
+		return
+	case n > s.cfg.MaxBytes:
+		problem(w, http.StatusRequestEntityTooLarge, tooLarge)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if taken() {
+		problem(w, http.StatusConflict, "A file with this name appeared while uploading")
+		return
+	}
+	if err := root.Rename(temp, name); err != nil {
+		slog.Error("studio-agent could not move an upload into place", "directory", directory, "name", name, "error", err)
+		problem(w, http.StatusInternalServerError, "Could not move the file into place")
+		return
+	}
+	reply(w, http.StatusCreated, File{Directory: directory, Name: name, Path: s.path(directory, name), Size: n, Modified: time.Now().UnixMilli()})
 }
 
 // checksum reads a file through and answers its SHA-256.
