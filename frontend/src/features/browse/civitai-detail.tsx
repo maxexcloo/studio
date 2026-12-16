@@ -2,6 +2,7 @@ import { Bookmark, BookmarkCheck, Copy } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { copy } from "../../lib/clipboard";
+import { count } from "../../lib/format";
 import { useCivitaiBookmark, useCivitaiInstall, useCivitaiModel } from "../../queries/browse";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
@@ -89,6 +90,24 @@ export function CivitaiModel(props: {
               <dd>{current()?.baseModel}</dd>
               <dt class="text-muted">Licence</dt>
               <dd>{licence()}</dd>
+              <dt class="text-muted">Mature</dt>
+              <dd>{m().nsfw ? "Yes" : "No"}</dd>
+              <Show when={m().stats}>
+                {(st) => (
+                  <>
+                    <dt class="text-muted">Downloads</dt>
+                    <dd>{st().downloadCount.toLocaleString("en-AU")}</dd>
+                    <dt class="text-muted">Likes</dt>
+                    <dd>{st().thumbsUpCount.toLocaleString("en-AU")}</dd>
+                    <Show when={st().ratingCount}>
+                      <dt class="text-muted">Rating</dt>
+                      <dd>
+                        {st().rating.toFixed(1)} from {count(st().ratingCount, "rating")}
+                      </dd>
+                    </Show>
+                  </>
+                )}
+              </Show>
               <Show when={current()?.trainedWords?.length}>
                 <dt class="text-muted">Triggers</dt>
                 <dd class="flex flex-wrap gap-1">
