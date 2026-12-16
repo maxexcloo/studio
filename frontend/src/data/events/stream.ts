@@ -1,9 +1,8 @@
-// One account event stream over fetch, so every reconnect sends Last-Event-ID and the server
-// replays what was missed. The stream closes while the app is hidden or offline (Studio then
-// delivers Push instead) and reopens at once when it returns; failures back off
-// exponentially with jitter, one timer at a time.
-import type { StudioEvent } from "../../api/types.gen.ts";
-import { createParser } from "./parse.ts";
+// One account event stream over EventSource. Its own reconnects resend Last-Event-ID; a new one
+// says where it left off with `?since=`, so Studio replays what was missed either way. The stream
+// closes while the app is hidden or offline (Studio then delivers Push instead) and reopens at once
+// when it returns; a refused stream backs off exponentially with jitter, one timer at a time.
+import { STUDIO_EVENT_NAMES, type StudioEvent } from "../../api/types.gen.ts";
 
 export type StreamState =
   /** `retrying` once a connection has failed, until one opens. */
@@ -41,6 +40,8 @@ export type StreamOptions = {
   fetch: typeof fetch;
   lifecycle: Lifecycle;
   receive: (event: StudioEvent) => void;
+  /** Answers 401 once the session has ended, the one refusal that stops retrying. */
+  session: string;
   url: string;
 };
 
@@ -54,12 +55,12 @@ export function retryDelay(attempt: number, random = Math.random()) {
   return Math.round(ceiling * (0.5 + random / 2));
 }
 
-export function openStream({ fetch, lifecycle, receive, url }: StreamOptions) {
+export function openStream({ fetch, lifecycle, receive, session, url }: StreamOptions) {
   const listeners = new Set<() => void>();
   let state: StreamState = { status: "paused" };
   let lastEventId = "";
   let attempt = 0;
-  let connection: AbortController | undefined;
+  let source: EventSource | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let silence: ReturnType<typeof setTimeout> | undefined;
 
@@ -69,66 +70,54 @@ export function openStream({ fetch, lifecycle, receive, url }: StreamOptions) {
   }
 
   function stop() {
-    connection?.abort();
-    connection = undefined;
+    source?.close();
+    source = undefined;
     clearTimeout(retry);
     clearTimeout(silence);
   }
 
-  function fail(current: AbortController) {
-    if (connection !== current) return;
+  async function fail(current: EventSource) {
+    if (source !== current) return;
     stop();
     const delay = retryDelay(attempt++);
-    retry = setTimeout(connect, delay);
     set({ retryAt: Date.now() + delay, status: "waiting" });
+    // EventSource hides why a stream was refused; an ended session says so here.
+    const response = await fetch(session).catch(() => undefined);
+    if (source || state.status !== "waiting") return;
+    if (response?.status === 401) set({ status: "signed-out" });
+    else retry = setTimeout(connect, delay);
   }
 
-  function listen(current: AbortController) {
+  function listen(current: EventSource) {
     clearTimeout(silence);
-    silence = setTimeout(() => fail(current), SILENCE_MS);
+    silence = setTimeout(() => void fail(current), SILENCE_MS);
   }
 
-  async function read(current: AbortController, body: ReadableStream<Uint8Array>) {
-    const parse = createParser((message) => {
-      // `reset` carries no ID; keeping the last real one lets the next reconnect resume.
-      if (message.id) lastEventId = message.id;
-      receive({ payload: JSON.parse(message.data), type: message.event } as StudioEvent);
-    });
-    const decoder = new TextDecoder();
-    const reader = body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      listen(current);
-      parse(decoder.decode(value, { stream: true }));
-    }
-  }
-
-  async function connect() {
+  function connect() {
     stop();
-    const current = new AbortController();
-    connection = current;
+    const current = new EventSource(
+      lastEventId ? `${url}?since=${encodeURIComponent(lastEventId)}` : url,
+    );
+    source = current;
     set({ retrying: attempt > 0, status: "connecting" });
-    try {
-      const headers: Record<string, string> = { Accept: "text/event-stream" };
-      if (lastEventId) headers["Last-Event-ID"] = lastEventId;
-      const response = await fetch(url, { headers, signal: current.signal });
-      if (connection !== current) return;
-      if (response.status === 401) {
-        stop();
-        set({ status: "signed-out" });
-        return;
-      }
-      if (!response.ok || !response.body)
-        throw new Error(`Event stream returned ${response.status}`);
+    current.onopen = () => {
       attempt = 0;
       set({ status: "open" });
       listen(current);
-      await read(current, response.body);
-    } catch {
-      // Aborts come from stop(); fail() ignores connections that are no longer current.
-    }
-    fail(current);
+    };
+    // A dropped connection reopens by itself; a refused one closes and is ours to retry.
+    current.onerror = () => {
+      if (current.readyState === EventSource.CLOSED) void fail(current);
+      else if (source === current) set({ retrying: true, status: "connecting" });
+    };
+    for (const type of STUDIO_EVENT_NAMES)
+      current.addEventListener(type, (event) => {
+        listen(current);
+        const { data, lastEventId: id } = event as MessageEvent<string>;
+        // `reset` and heartbeats carry no ID, so the last real one stays the place to resume.
+        if (id) lastEventId = id;
+        receive({ payload: JSON.parse(data), type } as StudioEvent);
+      });
   }
 
   function update() {
@@ -139,7 +128,7 @@ export function openStream({ fetch, lifecycle, receive, url }: StreamOptions) {
       stop();
       set({ status: "paused" });
     } else if (state.status !== "open" && state.status !== "connecting") {
-      void connect();
+      connect();
     }
   }
 
