@@ -320,21 +320,17 @@ type GalleryCounts struct {
 }
 
 // CountPages counts what the gallery's pages hold for one kind of output; Review counts what its
-// page opens on, the pending items not yet viewed.
+// page opens on, the pending items not yet viewed. All, Dream and Review share one scan of what
+// the gallery lists; uploads list apart.
 func (s *Store) CountPages(ctx context.Context, account int64, kind string) (GalleryCounts, error) {
 	var out GalleryCounts
-	unviewed := false
-	for n, filter := range map[*int]GalleryFilter{
-		&out.All:     {Kind: kind},
-		&out.Dream:   {Kind: kind, Origins: []string{"dream"}},
-		&out.Review:  {Kind: kind, Review: "pending", Viewed: &unviewed},
-		&out.Uploads: {Kind: kind, Origins: []string{"upload", "share"}},
-	} {
-		count, err := s.CountGallery(ctx, account, filter)
-		if err != nil {
-			return out, err
-		}
-		*n = count
+	where, args := galleryWhere(account, GalleryFilter{Kind: kind})
+	err := s.read.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(origin = 'dream'), 0),
+		coalesce(sum(review = 'pending' AND viewed_at IS NULL), 0) FROM media WHERE `+strings.Join(where, " AND "), args...).
+		Scan(&out.All, &out.Dream, &out.Review)
+	if err != nil {
+		return out, err
 	}
-	return out, nil
+	out.Uploads, err = s.CountGallery(ctx, account, GalleryFilter{Kind: kind, Origins: uploadOrigins})
+	return out, err
 }
