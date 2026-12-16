@@ -29,22 +29,21 @@ func (s *service) candidates(ctx context.Context, account int64, ids []int64) ([
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
+		items, err = store.Collect(rows, func(rows *sql.Rows) (sample, error) {
 			var id *int64
 			var item sample
 			var tags string
 			if err := rows.Scan(&id, &item.prompt, &item.title, &item.model, &item.kind, &item.path, &item.caption, &tags); err != nil {
-				return err
+				return item, err
 			}
 			if id == nil {
-				return sql.ErrNoRows
+				return item, sql.ErrNoRows
 			}
 			item.id = *id
 			item.setTags(tags)
-			items = append(items, item)
-		}
-		return rows.Err()
+			return item, nil
+		})
+		return err
 	})
 	return items, err
 }
