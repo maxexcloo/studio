@@ -21,12 +21,15 @@ function exportEntry(e: LibraryEntry) {
   URL.revokeObjectURL(url);
 }
 
-/** Every record's menu: Use in Composer and Edit, then the rest and the kind's own A–Z, then Delete. */
+/**
+ * Every record's menu: Use in Composer and Edit, then the rest and the kind's own A–Z, then the
+ * kind's own group in its order, then Delete.
+ */
 export function useRecordMenu() {
   const navigate = useNavigate();
   const remove = useDeleteItem();
   const save = useSaveItem();
-  return (e: LibraryEntry, extra: MenuItem[] = []): MenuItem[] => [
+  return (e: LibraryEntry, extra: MenuItem[] = [], group: MenuItem[] = []): MenuItem[] => [
     ...(usable(e)
       ? [
           {
@@ -46,6 +49,7 @@ export function useRecordMenu() {
       { label: "Duplicate…", onSelect: () => openEditor({ entry: blank(e.kind, e), isNew: true }) },
       { label: "Versions…", onSelect: () => openEditor({ entry: e, versions: true }) },
     ].sort((a, b) => a.label.localeCompare(b.label)),
+    ...group.map((item, i) => (i ? item : { ...item, divider: true })),
     {
       label: "Delete",
       danger: true,

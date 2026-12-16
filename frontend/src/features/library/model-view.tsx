@@ -28,6 +28,13 @@ export const kindOf = (m: Card) =>
   ];
 export const statusOf = (m: Card) => modelState(m.state ?? "")[0];
 
+/** Statuses get colour only when they need attention; loaded ones stay plain. */
+export const STATE: Record<string, [string, "default" | "warning" | "danger"]> = {
+  loading: ["Loading", "warning"],
+  failed: ["Failed", "danger"],
+  parked: ["Parked", "default"],
+};
+
 export const FACETS = ["Family", "Guide", "Status", "Type"] as const;
 export type Facet = (typeof FACETS)[number];
 export type Facets = Record<Facet, string>;
