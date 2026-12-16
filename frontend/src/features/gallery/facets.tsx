@@ -73,8 +73,9 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
   const [all, setAll] = createSignal(false);
   const [q, setQ] = createSignal("");
   const long = () => props.values.length > LONG;
+  // Studio labels a value by its Library record, else repeats the value, which reads better as below.
   const name = (v: StoreFacetValue) =>
-    v.label ??
+    (v.label !== v.value && v.label) ||
     (props.facet === "model"
       ? modelName(ready(models), v.value)
       : props.facet === "origin"
