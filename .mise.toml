@@ -4,11 +4,18 @@ go = "latest"
 node = "latest"
 
 # Development
+[tasks.browser]
+run = "frontend/e2e/container.sh"
+
 [tasks."browser-sign-in"]
 run = "node frontend/scripts/browser-sign-in.ts"
 
 [tasks.build]
-run = "npm run build --prefix frontend && go build -trimpath -o studio ./cmd/studio"
+run = '''
+set -eu
+npm run build --prefix frontend
+go build -trimpath -o studio ./cmd/studio
+'''
 
 # The release binaries, named for `uname -s` and `uname -m`, with checksums.
 [tasks.dist]
@@ -29,9 +36,6 @@ cp LICENSE NOTICE .studio-ci/release/
 cd .studio-ci/release
 sha256sum studio-* > SHA256SUMS
 '''
-
-[tasks.browser]
-run = "frontend/e2e/container.sh"
 
 [tasks.check]
 depends = [

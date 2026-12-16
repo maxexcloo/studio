@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 ARG STUDIO_BINARY_STAGE=build
 
 FROM docker.io/library/node:alpine AS web
