@@ -12,7 +12,7 @@ import { prefs, savePrefs } from "./state";
  * by. Switching takes keeps the playhead, so takes play in step; sound follows the remembered mute;
  * the clip also pauses when another page or a viewer shows.
  */
-export function Clip(props: { media: StoreMedia }) {
+export function Clip(props: { media: StoreMedia; fill?: boolean }) {
   const location = useLocation();
   let video!: HTMLVideoElement;
   const [time, setTime] = createSignal(0, { ownedWrite: true });
@@ -56,7 +56,7 @@ export function Clip(props: { media: StoreMedia }) {
         playsinline
         onTimeUpdate={() => setTime(video.currentTime)}
         onLoadedMetadata={() => setLength(video.duration || 0)}
-        class="size-full object-contain"
+        class={["size-full", props.fill ? "object-cover" : "object-contain"]}
       />
       <button
         type="button"

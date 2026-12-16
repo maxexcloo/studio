@@ -54,6 +54,8 @@ export function Deck(props: {
   active: boolean;
   canUndo: boolean;
   onUndo: () => void;
+  /** Undo sits in the page's header rather than the bar, as in Dream. */
+  headUndo?: boolean;
   /** The view a card was judged in, when Undo puts it back. */
   revive?: (id: number) => Pick<Judged, "liked"> | undefined;
   onJudge: (card: DeckCard, verdict: Verdict, judged: Judged) => void;
@@ -198,13 +200,12 @@ export function Deck(props: {
         ref={bar}
         class={[
           "@container flex shrink-0 justify-center pt-2",
-          { hidden: !card() && !props.canUndo },
+          { hidden: !card() && (props.headUndo || !props.canUndo) },
         ]}
       >
         <DeckBar
           review={props.review}
-          canUndo={props.canUndo}
-          undo={props.onUndo}
+          undo={props.headUndo ? undefined : { can: props.canUndo, run: props.onUndo }}
           disabled={!card() || !!props.hold}
           menus={card() && media() ? props.menus?.(card()!, media()!) : undefined}
           liked={liked()}

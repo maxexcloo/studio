@@ -47,15 +47,14 @@ const Light = (props: { to: Fling; class: string }) => (
 const Divider = () => <span class="mx-1 h-6 w-px shrink-0 bg-border max-md:mx-0 @max-xs:hidden" />;
 
 /**
- * A deck's bar: the create menus, then Details and ⋯, then Undo and the verdicts beside the answer:
- * Like, Pass (which dislikes; Review calls it Dislike) and Accept, or Review's Skip. Phones keep Animate, Edit and
- * Recreate as the viewer does and fold Upscale and Details into ⋯.
+ * A deck's bar: the create menus, then Details and ⋯, then Undo (unless the page's header holds it)
+ * and the verdicts beside the answer: Like, Pass (which dislikes; Review calls it Dislike) and
+ * Accept, or Review's Skip. Phones keep every create menu and fold Details into ⋯.
  * Holding or right-clicking Pass offers its reasons. Each create menu's trigger carries
  * `data-menu`, so keys can open it.
  */
 export function DeckBar(props: {
-  canUndo: boolean;
-  undo: () => void;
+  undo?: { can: boolean; run: () => void };
   disabled: boolean;
   liked: boolean;
   dislike: (reason?: Reason) => void;
@@ -67,17 +66,12 @@ export function DeckBar(props: {
   review?: boolean;
   menus?: DeckMenus;
 }) {
-  const named = () => (desktop() ? NAMED : NAMED.slice(0, 3));
   const more = (): MenuItem[] => {
     const m = props.menus;
-    const folded: MenuItem[] = [
-      ...(!desktop() && props.details
+    const folded: MenuItem[] =
+      !desktop() && props.details
         ? [{ label: "Details", icon: <Icon of={Info} />, onSelect: props.details }]
-        : []),
-      ...(!desktop() && m
-        ? [{ label: "Upscale", icon: <Icon of={Maximize2} />, items: m.upscale }]
-        : []),
-    ];
+        : [];
     return [
       ...folded,
       ...(m?.more ?? []).map((i, n) => (n ? i : { ...i, divider: folded.length > 0 })),
@@ -90,7 +84,7 @@ export function DeckBar(props: {
         <Show when={props.menus}>
           {(m) => (
             <>
-              <For each={named()}>
+              <For each={NAMED}>
                 {([label, key, icon]) => {
                   // A menu's suggestions are asked for as it is about to open.
                   const want = () => key !== "upscale" && m().want(MODES[key]);
@@ -140,9 +134,13 @@ export function DeckBar(props: {
           />
         </Show>
         <Divider />
-        <ActionButton label="Undo" disabled={!props.canUndo} onClick={props.undo}>
-          <Icon of={Undo2} />
-        </ActionButton>
+        <Show when={props.undo}>
+          {(u) => (
+            <ActionButton label="Undo" disabled={!u().can} onClick={() => u().run()}>
+              <Icon of={Undo2} />
+            </ActionButton>
+          )}
+        </Show>
         <ActionButton
           label="Like"
           disabled={props.disabled}

@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Show } from "solid-js";
+import { createSignal, onCleanup, Show } from "solid-js";
 
 import { displayUrl, posterUrl } from "../../api/media";
 import type { DreamCard, StoreMedia } from "../../api/types.gen";
@@ -77,8 +77,33 @@ type FaceProps = {
   children?: JSX.Element;
 };
 
-/** A card: the prompt, plainly, and its caption on a line each above the result, which fits inside the rest. */
+/**
+ * The most of a result cropping may hide, centred, for it to fill the card's box; a result whose
+ * shape is further from the box's fits whole.
+ */
+export const FILL_CROP = 0.15;
+
+/** Whether media of this shape fills a box of that shape, within FILL_CROP. */
+export const fills = (media: StoreMedia, box: number) => {
+  const ratio = media.width / media.height;
+  return box > 0 && ratio > 0 && 1 - Math.min(ratio / box, box / ratio) <= FILL_CROP;
+};
+
+/**
+ * A card: the prompt, plainly, and its caption on a line each above the result, which fills the
+ * rest when its shape is close and otherwise fits inside it.
+ */
 export function CardFace(props: FaceProps) {
+  const [box, setBox] = createSignal(0, { ownedWrite: true });
+  let sizes: ResizeObserver | undefined;
+  const measure = (el: HTMLDivElement) => {
+    sizes = new ResizeObserver(([e]) => {
+      const { inlineSize, blockSize } = e!.contentBoxSize[0]!;
+      setBox(blockSize ? inlineSize / blockSize : 0);
+    });
+    sizes.observe(el);
+  };
+  onCleanup(() => sizes?.disconnect());
   return (
     <div class="flex size-full flex-col gap-1">
       <button
@@ -93,12 +118,15 @@ export function CardFace(props: FaceProps) {
         <span class="w-full truncate text-sm">{plainPrompt(props.prompt)}</span>
         <span class="w-full truncate text-xs text-muted">{props.caption}</span>
       </button>
-      <div class="relative min-h-0 flex-1 overflow-hidden rounded-lg bg-surface shadow-md">
+      <div ref={measure} class="relative min-h-0 flex-1 overflow-hidden rounded-lg bg-surface shadow-md">
         <Show when={props.media}>
           {(m) => (
             <div class="absolute inset-0" onClick={(e) => props.onImageTap?.(e)}>
-              <Show when={m().kind === "video" && props.front} fallback={<Still media={m()} />}>
-                <Clip media={m()} />
+              <Show
+                when={m().kind === "video" && props.front}
+                fallback={<Still media={m()} fill={fills(m(), box())} />}
+              >
+                <Clip media={m()} fill={fills(m(), box())} />
               </Show>
             </div>
           )}
@@ -110,13 +138,13 @@ export function CardFace(props: FaceProps) {
 }
 
 // Decoded once loaded, even behind the top card, so it shows at once when its turn comes.
-export const Still = (props: { media: StoreMedia }) => (
+export const Still = (props: { media: StoreMedia; fill?: boolean }) => (
   <img
     onLoad={(e) => void e.currentTarget.decode().catch(() => {})}
     src={props.media.kind === "video" ? posterUrl(props.media) : displayUrl(props.media)}
     alt={props.media.title}
     draggable="false"
     decoding="async"
-    class="size-full object-contain select-none"
+    class={["size-full select-none", props.fill ? "object-cover" : "object-contain"]}
   />
 );
