@@ -53,7 +53,7 @@ export const Locked = () => (
   </span>
 );
 
-/** The first three, then Show More (N), so short sections stay scannable. */
+/** The first three, then Show More (N), so short sections stay scannable; Show Less folds them again. */
 export function Preview<T>(props: {
   items: T[];
   children: (item: T) => JSX.Element;
@@ -67,12 +67,13 @@ export function Preview<T>(props: {
       <For each={all() ? props.items : props.items.slice(0, limit())} fallback={props.fallback}>
         {(item) => props.children(item)}
       </For>
-      <Show when={!all() && props.items.length > limit()}>
+      <Show when={props.items.length > limit()}>
         <button
           class="flex min-h-12 w-full items-center text-base text-muted hover:text-foreground md:min-h-10 md:text-sm"
-          onClick={() => setAll(true)}
+          aria-expanded={all() ? "true" : "false"}
+          onClick={() => setAll(!all())}
         >
-          Show More ({props.items.length - limit()})
+          {all() ? "Show Less" : `Show More (${props.items.length - limit()})`}
         </button>
       </Show>
     </>
