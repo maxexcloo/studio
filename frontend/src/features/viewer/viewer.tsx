@@ -229,11 +229,13 @@ export default function Viewer() {
     { keys: "e", label: "Edit", run: () => openMenu("edit") },
     {
       keys: RATING_KEYS.upscale,
-      label: "Upscale or Show Upscale",
-      run: () =>
-        item()?.upscaleId
-          ? navigate(viewerPath({ ...item()!, id: item()!.upscaleId! }, scope), { replace: true })
-          : openMenu("upscale"),
+      label: "Upscale, or Show the Upscale or Original",
+      run: () => {
+        const it = item(),
+          to = it?.upscaleId ?? (it?.action === "upscale" ? it.parentId : undefined);
+        if (to) navigate(viewerPath({ ...it!, id: to }, scope), { replace: true });
+        else openMenu("upscale");
+      },
     },
     { keys: "r", label: "Run Again", run: () => item()?.prompt && actions.again(item()!) },
     { keys: "p", label: "Open in Composer", run: () => item() && openInComposer(item()!) },
@@ -245,8 +247,8 @@ export default function Viewer() {
     ...zoom,
     {
       keys: "Escape",
-      label: "Close Details, Then the Viewer",
-      run: () => (sheet() ? setSheet(false) : pswp?.close()),
+      label: "Show the Bars, Close Details, Then the Viewer",
+      run: () => (!ui() ? setUi(true) : sheet() ? setSheet(false) : pswp?.close()),
     },
   ]);
 
