@@ -78,7 +78,8 @@ type run struct {
 	job       store.Job
 	expansion *expansion
 	finishing bool
-	// requeue stops a Dream video that a person's work needs the GPUs for and puts it back to wait.
+	// requeue stops a Dream request Radiance hasn't started, which a person's work needs the GPUs
+	// for, and puts it back to wait.
 	requeue  bool
 	previews map[int]Preview
 	// timedOut is set when the run went its kind's deadline without a word from Radiance.
@@ -411,9 +412,9 @@ func (q *Queue) ownWorkRuns() bool {
 	return waits || err != nil
 }
 
-// yieldDream stops Dream's running videos, which can take many minutes, and its requests Radiance
-// hasn't started, which may load a model, so a person's new work has the GPUs; each goes back to
-// wait as it was. Dream's running images are short and finish.
+// yieldDream stops Dream's requests Radiance hasn't started, which may load a model, so a person's
+// new work has the GPUs; each goes back to wait as it was. What Radiance has started finishes, as
+// stopping it throws away its steps and sending it again loads its model again.
 func (q *Queue) yieldDream() {
 	q.mu.Lock()
 	var dream []*run
@@ -425,7 +426,7 @@ func (q *Queue) yieldDream() {
 	q.mu.Unlock()
 	for _, active := range dream {
 		active.mu.Lock()
-		if job := active.job; (job.Route() == "video" && job.Status == "running" || job.Status == "queued") && !active.finishing {
+		if active.job.Status == "queued" && !active.finishing {
 			active.requeue = true
 			active.cancel()
 		}
