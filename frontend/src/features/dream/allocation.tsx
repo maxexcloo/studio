@@ -1,16 +1,9 @@
 import { For, Show } from "solid-js";
 
-import {
-  useDreamCount,
-  useDreamState,
-  useResetLimit,
-  useSaveDreamSettings,
-  type DreamKind,
-} from "../../queries/dream";
+import { useDreamCount, useDreamState, useResetLimit, type DreamKind } from "../../queries/dream";
 import { Button } from "../../ui/button";
 import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
-import { SwitchRow } from "../../ui/switch";
 import { setStatusOpen, statusOpen } from "./state";
 
 const KINDS = [
@@ -45,7 +38,6 @@ export function ResetLimit(props: { kind: DreamKind }) {
 export function DreamStatus() {
   const state = useDreamState();
   const count = useDreamCount();
-  const save = useSaveDreamSettings();
   const status = () =>
     state.data.paused ? "Paused" : (STATUS[state.data.status] ?? STATUS.waiting);
   const kinds = () =>
@@ -66,12 +58,6 @@ export function DreamStatus() {
     <Sheet open={statusOpen()} onOpenChange={setStatusOpen} title="Dream Status" placement="right">
       <div class="space-y-5">
         <p class="text-sm text-muted">{status()}</p>
-        <SwitchRow
-          label="No Daily Limit"
-          hint="Keep making cards past the daily limits."
-          checked={state.data.settings.noDailyLimit}
-          onChange={(noDailyLimit) => save.mutate({ noDailyLimit })}
-        />
         <For each={kinds()}>
           {(k) => (
             <div class="space-y-2">
