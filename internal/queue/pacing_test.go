@@ -139,7 +139,7 @@ func (y yielding) Cancel(_ context.Context, job store.Job) error {
 	return nil
 }
 
-func TestOwnWorkStopsDreamVideosAndRequeuesThem(t *testing.T) {
+func TestOwnWorkLeavesDreamsStartedVideoRunning(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
 	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
@@ -188,43 +188,16 @@ func TestOwnWorkStopsDreamVideosAndRequeuesThem(t *testing.T) {
 		t.Fatal("Dream's image should start beside its video")
 	}
 	own := admit("image", "own", "")
-	select {
-	case id := <-provider.cancelled:
-		if id != fmt.Sprint("video-", video.ID) {
-			t.Fatalf("Radiance was asked to cancel %q, want Dream's video", id)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("own work should stop Dream's running video")
-	}
 	if got := next(); got.ID != own.ID {
 		t.Fatalf("job %d started, want the own job %d", got.ID, own.ID)
 	}
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		requeued, err := db.Job(ctx, account.ID, video.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if requeued.Status == "queued" && requeued.RadianceID == "" && requeued.Error == "" {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("Dream's video should wait again, unfailed: %+v", requeued)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if running, err := db.Job(ctx, account.ID, image.ID); err != nil || running.Status != "running" {
-		t.Fatalf("Dream's image should keep running: %+v %v", running, err)
-	}
-	provider.finish["dream-image"] <- struct{}{}
 	select {
-	case job := <-provider.started:
-		t.Fatalf("job %d started while own work runs", job.ID)
+	case id := <-provider.cancelled:
+		t.Fatalf("Radiance was asked to cancel %q; a video it has started should finish", id)
 	case <-time.After(50 * time.Millisecond):
 	}
-	provider.finish["own"] <- struct{}{}
-	if got := next(); got.ID != video.ID {
-		t.Fatalf("job %d started, want Dream's video %d once own work finished", got.ID, video.ID)
+	if running, err := db.Job(ctx, account.ID, video.ID); err != nil || running.Status != "running" {
+		t.Fatalf("Dream's video should keep running: %+v %v", running, err)
 	}
 }
 
