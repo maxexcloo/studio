@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -91,7 +92,6 @@ func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 		}
 		f.IDs = append(f.IDs, id)
 	}
-	f.Chosen = len(f.IDs) > 0
 	limit, ok := pageLimit(w, r)
 	if !ok {
 		return
@@ -103,6 +103,31 @@ func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 		IDs        []int64 `json:"ids,omitempty"`
 		NextCursor string  `json:"nextCursor,omitempty"`
 	}{Items: []store.Media{}}
+	// similar lists the items that look most like that one, closest first, within the filter.
+	if v := query.Get("similar"); v != "" {
+		id, err := positive(v)
+		if err != nil {
+			plugin.Problem(w, http.StatusBadRequest, "Invalid item ID")
+			return
+		}
+		if _, err := a.DB.Media(r.Context(), owner, id); !lookup(w, err) {
+			return
+		}
+		f.IDs, _, err = a.Gallery.Similar(r.Context(), owner, id, "similar")
+		if errors.Is(err, gallery.ErrOff) {
+			plugin.Problem(w, http.StatusConflict, "Similar needs a gallery embedding model")
+			return
+		}
+		if !lookup(w, err) {
+			return
+		}
+		// Nothing alike yet, such as before the item is read, lists nothing rather than everything.
+		if len(f.IDs) == 0 {
+			plugin.JSON(w, http.StatusOK, result)
+			return
+		}
+	}
+	f.Chosen = len(f.IDs) > 0
 	if query.Get("ids") == "true" {
 		result.IDs, err = a.DB.GalleryIDs(r.Context(), owner, f)
 		if lookup(w, err) {

@@ -343,6 +343,9 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 	if len(similar) != 2 || similar[0] != items[1] || similar[1] != items[2] {
 		t.Fatalf("similar ranking: %v", similar)
 	}
+	if listed := ids(t, f, fmt.Sprintf("/api/media?similar=%d", items[0])); !slices.Equal(listed, similar) {
+		t.Fatalf("the gallery lists Similar in its order: %v, want %v", listed, similar)
+	}
 
 	// Administrators hear what the pass has left once it stops.
 	until(t, events, func(ev event) bool {

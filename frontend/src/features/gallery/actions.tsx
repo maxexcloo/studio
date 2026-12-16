@@ -1,6 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import {
   Clapperboard,
+  Compass,
   Flag,
   Maximize2,
   MessageSquare,
@@ -114,6 +115,13 @@ export function useItemActions(options: Options = {}) {
         onSelect: () => openReport(m),
       },
       {
+        id: "discover",
+        group: "share",
+        label: "Discover",
+        icon: icon(Compass),
+        items: menus.discover(m),
+      },
+      {
         id: "share",
         group: "share",
         label: "Share",
@@ -147,10 +155,10 @@ export function useItemActions(options: Options = {}) {
       },
     ]);
 
-  /** The context menu's rows: every action, with Discover and Share as unlabelled sections in Share's place. */
+  /** The context menu's rows: every action, with Discover's and Share's options as unlabelled sections. */
   const context = (m: StoreMedia): MenuItem[] =>
     all(m).flatMap((a): MenuItem[] =>
-      a.id === "share" ? [...group(menus.discover(m)), ...group(menus.share(m))] : [a],
+      a.id === "discover" || a.id === "share" ? group(menus[a.id](m)) : [a],
     );
 
   return {

@@ -17,6 +17,7 @@ import { useSavePreset } from "./item-saves";
 import { useRecreateMenu } from "./recreate-menu";
 import { reviewPrompt } from "./review-prompt";
 import { shareActions } from "./share";
+import { showSimilar } from "./state";
 import { useSuggestions } from "./suggestions";
 import { useUpscaleMenu } from "./upscale-menu";
 
@@ -127,6 +128,22 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         label: "More Like This",
         disabled: !m.prompt || !writer() || !hasPlugin(me, "chat"),
         onSelect: () => more.mutate({ id: m.id, model: writer()! }),
+      },
+      {
+        label: "Similar",
+        // Asked first, so a gallery without an embedding model says so instead of failing to list.
+        onSelect: () =>
+          void api
+            .request("GET /api/media", {
+              query: { kind: m.kind, similar: String(m.id), limit: "1" },
+            })
+            .then(
+              () => {
+                showSimilar(m);
+                navigate(m.kind === "video" ? "/videos" : "/images");
+              },
+              (e) => toast.error(e instanceof Error ? e.message : "Couldn't find similar items."),
+            ),
       },
     ],
     share: share.menu,
