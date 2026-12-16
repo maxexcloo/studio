@@ -12,7 +12,11 @@ export function useBulkRun(kind: () => Kind) {
   const media = () => [...selection(kind())];
   // Undo gives each item the verdict it had, in one call per verdict.
   const rate = (list: number[]) => {
-    const was = Map.groupBy(list, (id) => cachedMedia(id)?.verdict || "neutral");
+    const was = new Map<string, number[]>();
+    for (const id of list) {
+      const verdict = cachedMedia(id)?.verdict || "neutral";
+      was.set(verdict, [...(was.get(verdict) ?? []), id]);
+    }
     return () =>
       was.forEach((ids, action) => void bulk.mutate({ action: action as "neutral", ids }));
   };
