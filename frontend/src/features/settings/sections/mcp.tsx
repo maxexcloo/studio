@@ -5,11 +5,12 @@ import { useMcpTokens, useNewToken, useRevokeToken } from "../../../queries/acco
 import { useDeployment } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
+import { CopyButton } from "../../../ui/copy-button";
 import { Empty } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { TextField } from "../../../ui/text-field";
-import { byName, CopyButton, Preview, Row } from "../form";
+import { byName, Preview, Row } from "../form";
 
 /** MCP: the endpoint AI tools connect to, and the tokens they sign in with. */
 export default function Mcp() {

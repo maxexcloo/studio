@@ -6,9 +6,10 @@ import { settingsQueries } from "../../../data/core";
 import { standalone } from "../../../lib/viewport";
 import { useDeployment, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
+import { CopyButton } from "../../../ui/copy-button";
 import { Group } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
-import { CopyButton, Row } from "../form";
+import { Row } from "../form";
 
 const REPOSITORY = "https://github.com/maxexcloo/studio";
 
@@ -93,7 +94,9 @@ export default function About() {
           </Show>
         </Row>
         <Row label="Copy Diagnostics" hint="For a bug report: no prompts, images or names.">
-          <CopyButton text={diagnostics.data ? text() : ""} label="Copy" />
+          <CopyButton text={diagnostics.data ? text() : ""} variant="secondary">
+            Copy
+          </CopyButton>
         </Row>
         <Row label="Reload Studio" hint="Loads the newest version.">
           <Button size="sm" variant="secondary" onClick={() => location.reload()}>
