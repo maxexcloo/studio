@@ -20,7 +20,7 @@ export type StackControl = {
 const PLACE: Record<Role | "hidden", string> = {
   leaving: "z-30 pointer-events-none",
   top: "z-20",
-  behind: "z-10 translate-y-2.5 scale-95 opacity-50",
+  behind: "z-10 translate-y-2.5 scale-95",
   hidden: "z-0 translate-y-2.5 scale-95 opacity-0",
 };
 
@@ -48,9 +48,9 @@ export function Stack(props: {
   const depth = (id: number) => near().findIndex((c) => c.id === id);
   const role = (id: number): Role => (gone(id) ? "leaving" : depth(id) === 0 ? "top" : "behind");
   const parts = () => {
-    const top = props.cards[0];
+    const [top, next] = props.cards;
     const card = top && els.get(top.id);
-    return card && { card };
+    return card && { card, next: next && els.get(next.id) };
   };
   let stage!: HTMLDivElement;
   onSettled(() => {

@@ -4,14 +4,17 @@ import { reducedMotion } from "../../theme/motion";
 /** Where a judged card leaves: right Accept (or Skip), left Dislike, up Like. */
 export type Fling = "right" | "left" | "up";
 
-/** The top card's element. */
-export type Parts = { card: HTMLElement };
+/** The top card and the one behind it, which comes forward as the top one is dragged. */
+export type Parts = { card: HTMLElement; next?: HTMLElement };
 
 const FAR = 110;
 /** A flung card leaves within these times (ms), at the finger's speed where they allow. */
 const LEAVE = { min: 120, max: 260 };
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
+/** The way a drag leans: its larger offset decides. */
+const lean = (x: number, y: number): Fling | "down" =>
+  Math.abs(y) > Math.abs(x) ? (y < 0 ? "up" : "down") : x < 0 ? "left" : "right";
 const marked = (root: HTMLElement | undefined, attr: "stamp" | "fling") =>
   Object.fromEntries(
     [...(root?.querySelectorAll<HTMLElement>(`[data-${attr}]`) ?? [])].map((s) => [
@@ -20,12 +23,14 @@ const marked = (root: HTMLElement | undefined, attr: "stamp" | "fling") =>
     ]),
   ) as Partial<Record<Fling, HTMLElement>>;
 const stampsOf = (card: HTMLElement) => marked(card, "stamp");
+const STYLES = ["transition", "transform", "opacity", "scale", "translate", "will-change"];
 
 /**
- * Drags the top card of `stage`. The card follows the finger with the stamp it would give and the
- * bar's light for it; only transforms and opacity change, once a frame, with no layout read. A far
- * drag or a flick right, left or up commits; down opens the details; anything less settles back
- * through the cards' own transition. The clip's controls keep their presses.
+ * Drags the top card of `stage`. The card follows the finger freely, with the stamp of the way it
+ * leans and the bar's light for it, while the next card comes forward beneath; only transforms and
+ * opacity change, once a frame, with no layout read. A far drag or a flick right, left or up
+ * commits; down opens the details; anything less settles back through the cards' own transition.
+ * The clip's controls keep their presses.
  */
 export function swipe(
   stage: HTMLElement,
@@ -47,59 +52,69 @@ export function swipe(
     speed = 0;
   const show = (dx: number, dy: number) => {
     if (!parts) return;
-    x = dx;
-    y = dy;
+    const to = lean(dx, dy);
+    // Down only pulls a little: it opens the details rather than moving the card away.
+    x = to === "down" ? 0 : dx;
+    y = to === "down" ? dy / 3 : dy;
     parts.card.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${x / 24}deg)`;
-    for (const [to, amount] of [
-      ["right", x / FAR],
-      ["left", -x / FAR],
-      ["up", -y / FAR],
-    ] as const) {
-      const p = clamp(amount);
-      // Unchanged, as every one is on a drag down, it writes nothing, leaving only the transform.
-      if (shown[to] === p) continue;
-      shown[to] = p;
-      const el = stamps[to];
+    const next = parts.next;
+    if (next) {
+      const p = to === "down" ? 0 : clamp(Math.hypot(x, y) / (FAR * 1.5));
+      next.style.scale = String(0.95 + 0.05 * p);
+      next.style.translate = `0 ${10 * (1 - p)}px`;
+    }
+    for (const way of ["right", "left", "up"] as const) {
+      const p = way !== to ? 0 : clamp((way === "up" ? -y : Math.abs(x)) / FAR);
+      // Unchanged, as most are on any frame, it writes nothing, leaving only the transforms.
+      if (shown[way] === p) continue;
+      shown[way] = p;
+      const el = stamps[way];
       // The stamp lands: it comes down from larger as the drag nears a verdict.
       if (el) {
         el.style.opacity = String(p);
         if (p > 0 && !reducedMotion.matches) el.style.scale = String(1.4 - 0.4 * p);
       }
-      const light = lights[to];
+      const light = lights[way];
       if (light) light.style.opacity = String(p);
     }
   };
-  /** Hands the card, its stamps and the lights back to their classes, which transition them home. */
+  /** Hands the cards, the stamps and the lights back to their classes, which transition them home. */
   const settle = () => {
-    const card = parts?.card;
-    if (card) for (const p of ["transition", "transform", "opacity"]) card.style.removeProperty(p);
-    for (const el of [...Object.values(stamps), ...Object.values(lights)])
-      for (const p of ["transition", "opacity", "scale"]) el.style.removeProperty(p);
+    for (const el of [parts?.card, parts?.next, ...Object.values(stamps), ...Object.values(lights)])
+      for (const p of STYLES) el?.style.removeProperty(p);
     parts = undefined;
     stamps = {};
     lights = {};
     shown = { right: 0, left: 0, up: 0 };
     x = y = speed = 0;
   };
-  drag(stage, {
-    start: (e) => {
-      if ((e.target as Element).closest("[data-no-swipe]")) return false;
-      parts = h.parts();
-      if (!parts) return false;
-      stamps = stampsOf(parts.card);
-      lights = marked(h.bar?.(), "fling");
-      // Each frame sets them, so their own transitions wait for the settle.
-      for (const el of [parts.card, ...Object.values(stamps), ...Object.values(lights)])
+  /** Takes the cards, stamps and lights from their classes once a press becomes a drag; a tap leaves them be. */
+  const grab = () => {
+    parts = h.parts();
+    if (!parts) return;
+    stamps = stampsOf(parts.card);
+    lights = marked(h.bar?.(), "fling");
+    // Each frame sets them, so their own transitions wait for the settle. Each on its own layer,
+    // a frame moves layers rather than repainting the card's media.
+    for (const el of [parts.card, parts.next, ...Object.values(stamps), ...Object.values(lights)])
+      if (el) {
         el.style.transition = "none";
-      return true;
+        el.style.willChange = "transform, opacity, scale, translate";
+      }
+  };
+  drag(stage, {
+    start: (e) => !(e.target as Element).closest("[data-no-swipe]") && !!h.parts(),
+    move: ({ x, y }) => {
+      if (!parts) grab();
+      show(x, y);
     },
-    // Down only pulls a little: it opens the details rather than moving the card away.
-    move: ({ axis, x, y }) => (axis === "x" ? show(x, 0) : show(0, y < 0 ? y : y / 3)),
-    end: ({ axis, x, y, vx, vy }) => {
-      speed = Math.abs(axis === "x" ? vx : vy);
-      if (axis === "x" && flung(x, vx, FAR)) return h.commit(x > 0 ? "right" : "left");
-      if (axis === "y" && y < 0 && flung(y, vy, FAR)) return h.commit("up");
-      if (axis === "y" && y > 0 && flung(y, vy, FAR / 2)) h.details();
+    end: ({ x, y, vx, vy }) => {
+      const to = lean(x, y);
+      const across = to === "left" || to === "right";
+      speed = Math.abs(across ? vx : vy);
+      if (across && flung(x, vx, FAR)) return h.commit(to);
+      if (to === "up" && flung(y, vy, FAR)) return h.commit("up");
+      if (to === "down" && flung(y, vy, FAR / 2)) h.details();
       settle();
     },
     cancel: settle,
