@@ -26,7 +26,11 @@ export const test = base.extend<{ seeded: Seeded }>({
   // An uncaught error or a crashed page fails the test with its message, not a later timeout.
   page: async ({ page }, use) => {
     const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(`${error.name}: ${error.message}\n${error.stack}`));
+    page.on("pageerror", (error) => {
+      // WebKit reports a skipped ResizeObserver delivery, which browsers otherwise ignore.
+      if (!error.message.startsWith("ResizeObserver loop"))
+        errors.push(`${error.name}: ${error.message}\n${error.stack}`);
+    });
     page.on("crash", () => errors.push("The page crashed"));
     await use(page);
     expect(errors, "uncaught page errors").toEqual([]);
