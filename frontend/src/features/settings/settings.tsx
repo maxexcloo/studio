@@ -54,6 +54,7 @@ export default function Settings() {
       onClose={() => navigate(`/${page()}`)}
       onBack={named() ? () => navigate("/settings") : undefined}
       scroller={() => [list, body].find((el) => el?.isConnected)}
+      place={() => current()?.id ?? ""}
     >
       <Guard what="Settings" class="flex-1 justify-center">
         <Loading
@@ -67,7 +68,7 @@ export default function Settings() {
             <nav
               ref={list}
               aria-label="Settings Sections"
-              class="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pt-3 pb-(--safe-bottom) md:w-60 md:flex-none md:pt-0 md:pb-3"
+              class="flex min-h-0 flex-1 flex-col pane px-3 pt-3 pb-(--safe-bottom) md:w-60 md:flex-none md:pt-0 md:pb-3"
             >
               <div class="space-y-4">
                 <div class="space-y-0.5">
@@ -97,7 +98,7 @@ export default function Settings() {
             {(s) => (
               <div
                 ref={body}
-                class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain pt-4 pb-(--safe-bottom) md:pt-0"
+                class="flex min-h-0 flex-1 flex-col pane pt-4 pb-(--safe-bottom) md:pt-0"
               >
                 <Page width="reading" class="flex flex-1 flex-col space-y-6">
                   <h2 class="hidden px-4 text-lg font-medium md:block">{s.title}</h2>
