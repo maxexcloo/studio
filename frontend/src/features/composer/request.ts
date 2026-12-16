@@ -1,0 +1,54 @@
+// The request Studio takes for a composer draft.
+import type { StoreJobInputInput } from "../../api/types.gen";
+import type { MediaModel } from "../../queries/models";
+import type { Draft } from "./draft";
+import { clipReferences, resolutions, roleOf, slots } from "./profile";
+
+/** Drops undefined fields, as the JSON request body would. */
+const plain = (v: StoreJobInputInput) => JSON.parse(JSON.stringify(v)) as StoreJobInputInput;
+
+/** Studio's request for a draft, with only what the model takes and the draft changed. */
+export function request(d: Draft, p: MediaModel, count: number, seconds: number) {
+  const video = p.caps.kind === "video";
+  const roles = slots(p.caps, d.videoMode).map(roleOf);
+  const refs = [
+    ...d.references.slice(0, roles.length).map((id, i) => ({ id, role: roles[i]! })),
+    ...clipReferences(d, p.caps),
+  ];
+  if (p.cloud)
+    return plain({
+      prompt: d.prompt.trim(),
+      enhance: d.enhance,
+      size: d.size || undefined,
+      quality: d.quality && p.qualities?.includes(d.quality) ? d.quality : undefined,
+      resolution:
+        d.resolution && resolutions(p, d).includes(d.resolution) ? d.resolution : undefined,
+      sound: video && p.caps.audio && d.sound === false ? false : undefined,
+      seconds: video ? seconds || undefined : undefined,
+      references: refs.length ? refs : undefined,
+    });
+  const loras = p.caps.loras ? d.loras.filter((l) => l.enabled) : [];
+  return plain({
+    prompt: d.prompt.trim(),
+    negative: p.caps.negative ? d.negative.trim() || undefined : undefined,
+    count: video ? undefined : count,
+    size: d.size || undefined,
+    steps: p.caps.fixedSteps ? undefined : d.steps,
+    guidance: d.guidance,
+    seed: d.seed ? Number(d.seed) : undefined,
+    sampler: d.sampler && p.caps.samplers?.includes(d.sampler) ? d.sampler : undefined,
+    background: p.caps.transparent && d.transparent ? "transparent" : undefined,
+    seconds: video && seconds ? seconds : undefined,
+    loras: loras.length
+      ? loras.map(({ name, strength, triggers }) => ({
+          name,
+          strength,
+          triggers,
+        }))
+      : undefined,
+    references: refs.length ? refs : undefined,
+    mask: p.caps.inpaint && d.mask ? d.mask : undefined,
+    upscaleAfter: !video && d.upscale ? true : undefined,
+    enhance: d.enhance,
+  });
+}

@@ -3,7 +3,6 @@ import { useNavigate } from "@solidjs/router";
 import { createMemo, createSignal } from "solid-js";
 import { toast } from "solid-sonner";
 
-import type { StoreJobInputInput } from "../../api/types.gen";
 import { checkJob, recordPrompt, uploading, useCompareRun } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
 import { useLoraNames } from "../../queries/library";
@@ -12,8 +11,9 @@ import { useWorkDefaults } from "../../queries/settings";
 import { compareProblem, loraMixes, variantCount } from "./compare";
 import { composer, draft, type Draft } from "./draft";
 import { faces, named, usePeople } from "./people";
-import { clipReferences, lengths, resolutions, roleOf, slots, stateOf } from "./profile";
+import { clipReferences, lengths, slots, stateOf } from "./profile";
 import { busy, previewed } from "./proposal";
+import { request } from "./request";
 
 /** The video length a run asks for: the draft's, else the defaults' when the model allows it, else the model's own (0). */
 export function useLength(current: () => MediaModel | undefined) {
@@ -77,56 +77,6 @@ export function useCurrent() {
   return { list, current, person, missing };
 }
 
-/** Drops undefined fields, as the JSON request body would. */
-const plain = (v: StoreJobInputInput) => JSON.parse(JSON.stringify(v)) as StoreJobInputInput;
-
-/** Studio's request for a draft, with only what the model takes and the draft changed. */
-export function request(d: Draft, p: MediaModel, count: number, seconds: number) {
-  const video = p.caps.kind === "video";
-  const enhance = previewed() ? "off" : d.enhance;
-  const roles = slots(p.caps, d.videoMode).map(roleOf);
-  const refs = [
-    ...d.references.slice(0, roles.length).map((id, i) => ({ id, role: roles[i]! })),
-    ...clipReferences(d, p.caps),
-  ];
-  if (p.cloud)
-    return plain({
-      prompt: d.prompt.trim(),
-      enhance,
-      size: d.size || undefined,
-      quality: d.quality && p.qualities?.includes(d.quality) ? d.quality : undefined,
-      resolution:
-        d.resolution && resolutions(p, d).includes(d.resolution) ? d.resolution : undefined,
-      sound: video && p.caps.audio && d.sound === false ? false : undefined,
-      seconds: video ? seconds || undefined : undefined,
-      references: refs.length ? refs : undefined,
-    });
-  const loras = p.caps.loras ? d.loras.filter((l) => l.enabled) : [];
-  return plain({
-    prompt: d.prompt.trim(),
-    negative: p.caps.negative ? d.negative.trim() || undefined : undefined,
-    count: video ? undefined : count,
-    size: d.size || undefined,
-    steps: p.caps.fixedSteps ? undefined : d.steps,
-    guidance: d.guidance,
-    seed: d.seed ? Number(d.seed) : undefined,
-    sampler: d.sampler && p.caps.samplers?.includes(d.sampler) ? d.sampler : undefined,
-    background: p.caps.transparent && d.transparent ? "transparent" : undefined,
-    seconds: video && seconds ? seconds : undefined,
-    loras: loras.length
-      ? loras.map(({ name, strength, triggers }) => ({
-          name,
-          strength,
-          triggers,
-        }))
-      : undefined,
-    references: refs.length ? refs : undefined,
-    mask: p.caps.inpaint && d.mask ? d.mask : undefined,
-    upscaleAfter: !video && d.upscale ? true : undefined,
-    enhance,
-  });
-}
-
 /** Why Generate can't run yet, most useful first. */
 function blockers(d: Draft, p: MediaModel | undefined, all: MediaModel[], loras?: string[]) {
   if (!p) return ["Loading models…"];
@@ -186,7 +136,12 @@ export function useGenerate() {
     kind: composer.kind,
     provider: current()!.cloud ? ("cloud" as const) : ("radiance" as const),
     model: current()!.id,
-    request: request(draft(), current()!, count(), length()),
+    request: request(
+      previewed() ? { ...draft(), enhance: "off" } : draft(),
+      current()!,
+      count(),
+      length(),
+    ),
   });
   const submitDraft = async () => {
     const d = draft(),

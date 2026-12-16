@@ -1,0 +1,150 @@
+import { expect, test } from "vitest";
+
+import type { QueueCapabilities } from "../../api/types.gen";
+import type { MediaModel } from "../../queries/models";
+import type { Draft } from "./draft";
+import { request } from "./request";
+
+const draft: Draft = {
+  prompt: "  a gum tree  ",
+  negative: " blurry ",
+  model: "",
+  aspect: "1:1",
+  size: "1024x1024",
+  count: 0,
+  seconds: 5,
+  steps: 20,
+  guidance: 4,
+  seed: "7",
+  sampler: "euler",
+  quality: "high",
+  resolution: "1080p",
+  sound: false,
+  transparent: true,
+  loras: [
+    { name: "glow", strength: 0.8, enabled: true, triggers: ["ohwx"] },
+    { name: "off", strength: 1, enabled: false },
+  ],
+  references: [11, 12, 13],
+  clips: [],
+  sounds: [],
+  mask: "mask-1",
+  compare: null,
+  upscale: true,
+  videoMode: "frames",
+  enhance: "improve:tidy",
+};
+
+const model = (caps: QueueCapabilities, more: Partial<MediaModel> = {}): MediaModel => ({
+  id: "m",
+  name: "M",
+  state: "resident",
+  cloud: false,
+  family: "",
+  caps,
+  ...more,
+});
+
+// Each optional capability, with the request fields it lets through.
+const switches: [Partial<QueueCapabilities>, string[]][] = [
+  [{ negative: true }, ["negative"]],
+  [{ loras: true }, ["loras"]],
+  [{ fixedSteps: 4 }, []],
+  [{ samplers: ["euler"] }, ["sampler"]],
+  [{ transparent: true }, ["background"]],
+  [{ inpaint: true }, ["mask"]],
+];
+
+test("a Radiance image request sends each setting only when the model takes it, in every combination", () => {
+  for (let mask = 0; mask < 1 << switches.length; mask++) {
+    const on = switches.filter((_, i) => mask & (1 << i));
+    const caps = Object.assign({ kind: "image", edit: true, references: 2 }, ...on.map(([c]) => c));
+    const sent = request(draft, model(caps), 4, 0);
+    const expected = new Set([
+      "prompt",
+      "count",
+      "size",
+      "guidance",
+      "seed",
+      "references",
+      "upscaleAfter",
+      "enhance",
+      ...on.flatMap(([, fields]) => fields),
+      ...(caps.fixedSteps ? [] : ["steps"]),
+    ]);
+    expect(new Set(Object.keys(sent)), JSON.stringify(caps)).toEqual(expected);
+  }
+  const full = model({
+    kind: "image",
+    edit: true,
+    references: 2,
+    negative: true,
+    loras: true,
+    samplers: ["euler"],
+    transparent: true,
+    inpaint: true,
+  });
+  expect(request(draft, full, 4, 0)).toEqual({
+    prompt: "a gum tree",
+    negative: "blurry",
+    count: 4,
+    size: "1024x1024",
+    steps: 20,
+    guidance: 4,
+    seed: 7,
+    sampler: "euler",
+    background: "transparent",
+    loras: [{ name: "glow", strength: 0.8, triggers: ["ohwx"] }],
+    references: [
+      { id: 11, role: "reference" },
+      { id: 12, role: "reference" },
+    ],
+    mask: "mask-1",
+    upscaleAfter: true,
+    enhance: "improve:tidy",
+  });
+});
+
+test("a video request sends its length and frames but no count or upscale", () => {
+  const video = model({ kind: "video", startFrame: true, endFrame: true });
+  expect(request(draft, video, 4, 5)).toEqual({
+    prompt: "a gum tree",
+    size: "1024x1024",
+    steps: 20,
+    guidance: 4,
+    seed: 7,
+    seconds: 5,
+    references: [
+      { id: 11, role: "start" },
+      { id: 12, role: "end" },
+    ],
+    enhance: "improve:tidy",
+  });
+});
+
+test("a cloud request keeps only the prompt, size, its own choices and references", () => {
+  const image = model(
+    { kind: "image", edit: true, references: 1 },
+    { cloud: true, qualities: ["high"] },
+  );
+  expect(request(draft, image, 4, 0)).toEqual({
+    prompt: "a gum tree",
+    enhance: "improve:tidy",
+    size: "1024x1024",
+    quality: "high",
+    references: [{ id: 11, role: "reference" }],
+  });
+  const video = model(
+    { kind: "video", startFrame: true, audio: true },
+    { cloud: true, resolutions: ["720p", "1080p"] },
+  );
+  expect(request(draft, video, 4, 5)).toEqual({
+    prompt: "a gum tree",
+    enhance: "improve:tidy",
+    size: "1024x1024",
+    resolution: "1080p",
+    sound: false,
+    seconds: 5,
+    references: [{ id: 11, role: "start" }],
+  });
+});
