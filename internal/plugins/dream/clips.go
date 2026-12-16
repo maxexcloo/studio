@@ -15,7 +15,7 @@ type option[T comparable] struct {
 // A clip's plan draws each part from these, as the motion writer is told them.
 var (
 	clipEnergies = []option[string]{
-		{"calm: unhurried real-time movement around one small but visible event", 25},
+		{"calm: unhurried real-time movement that leaves one small but visible change", 25},
 		{"moderate: purposeful real-time movement, a clear event and a reaction", 40},
 		{"high action: fast, physical, full-body movement with visible momentum, such as running, jumping, dancing, throwing, catching, a collision or a chase", 35},
 	}
