@@ -240,6 +240,14 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 			return Job{}, err
 		}
 		j.SetID = &set
+		// What one run queues across several calls, such as a chat reply's, is one group.
+		if j.GroupID == 0 {
+			err = tx.QueryRowContext(ctx, "SELECT coalesce(group_id, id) FROM jobs WHERE account_id = ? AND set_id = ? ORDER BY id LIMIT 1",
+				j.AccountID, set).Scan(&j.GroupID)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return Job{}, err
+			}
+		}
 	}
 	l := listedOf(j.Request)
 	triggers := []byte("{}")
