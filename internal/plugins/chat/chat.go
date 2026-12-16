@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
@@ -39,9 +38,6 @@ type service struct {
 	wg       sync.WaitGroup
 	// recreating holds the recreations being written, by item and model.
 	recreating map[string]bool
-	// libreChat is nil unless studio.yaml names LibreChat's database to import from.
-	libreChat      libreChat
-	libreChatEvery time.Duration
 	// running stops each conversation's running turn, by conversation.
 	running map[string]context.CancelCauseFunc
 	// drafts holds the reply each running turn has streamed so far, by conversation, for threads
@@ -96,36 +92,9 @@ var errRunning = errors.New("A reply is already running in this conversation")
 var errStopping = errors.New("Studio is stopping")
 var errUnavailable = errors.New("Not available yet: no chat model can write suggestions without holding up other work")
 
-type settings struct {
-	LibreChat *struct {
-		MongoURLEnv string        `yaml:"mongo-url-env" doc:"The environment variable holding LibreChat's MongoDB URL, naming its database; Studio only reads it." example:"LIBRECHAT_MONGO_URL"`
-		Interval    time.Duration `yaml:"interval" doc:"How often Studio imports." example:"15m"`
-	} `yaml:"librechat" doc:"Imports each account's LibreChat conversations that called Studio's MCP tools, matched by single sign-on subject, as chats. Optional."`
-}
-
-func (Plugin) Settings() any { return &settings{} }
-
-func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
-	var cfg settings
-	if err := config.Decode(values, &cfg); err != nil {
-		return plugin.Contribution{}, err
-	}
+func (Plugin) Configure(deps plugin.Services, _ map[string]any) (plugin.Contribution, error) {
 	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]bool{}}, recreating: map[string]bool{}, running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}}
 	tasks := []func(context.Context){s.shutdown}
-	if cfg.LibreChat != nil {
-		url, err := plugin.Env("librechat.mongo-url-env", cfg.LibreChat.MongoURLEnv)
-		if err != nil {
-			return plugin.Contribution{}, err
-		}
-		if cfg.LibreChat.Interval <= 0 {
-			return plugin.Contribution{}, errors.New("librechat.interval is required")
-		}
-		if s.libreChat, err = openLibreChat(url); err != nil {
-			return plugin.Contribution{}, err
-		}
-		s.libreChatEvery = cfg.LibreChat.Interval
-		tasks = append(tasks, s.syncLibreChat)
-	}
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations, Init: s.initial, Tools: s.tools(), Prepare: s.prepareEnhance, Expand: s.enhance,

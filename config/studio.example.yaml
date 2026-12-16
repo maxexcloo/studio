@@ -139,14 +139,6 @@
 #     # Run this plugin. Chat and Compare run unless turned off; the rest need their settings first.
 #     # (app)
 #     enabled: true
-#     # Imports each account's LibreChat conversations that called Studio's MCP tools, matched by
-#     # single sign-on subject, as chats. Optional.
-#     librechat:
-#       # The environment variable holding LibreChat's MongoDB URL, naming its database; Studio only
-#       # reads it.
-#       mongo-url-env: LIBRECHAT_MONGO_URL
-#       # How often Studio imports.
-#       interval: 15m
 #   civitai:
 #     # Run this plugin. Chat and Compare run unless turned off; the rest need their settings first.
 #     # (app)
