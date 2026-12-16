@@ -1,12 +1,12 @@
 import { expect, open, test, unique } from "./fixtures";
-import { searchFor } from "./helpers";
 
 test("Music takes lyrics and the style its card requires, and the song joins the Audio gallery @shared", async ({
   page,
 }) => {
   const lyrics = unique("Harbour lights");
-  await open(page, "/create");
-  await page.getByRole("radio", { name: "Audio", exact: true }).click();
+  // The Audio page's composer makes audio once a model's card says it does.
+  await open(page, "/audio");
+  await page.getByRole("textbox", { name: "Lyrics", exact: true }).click();
   await page.getByRole("textbox", { name: "Lyrics", exact: true }).fill(lyrics);
   const generate = page.getByRole("button", { name: "Generate Music", exact: true });
   await expect(generate).toHaveAttribute("aria-disabled", "true");
@@ -16,6 +16,7 @@ test("Music takes lyrics and the style its card requires, and the song joins the
   );
   await generate.click();
   expect((await sent).status()).toBe(202);
-  await open(page, "/audio");
-  await searchFor(page, lyrics, 1);
+  await page.keyboard.press("Escape");
+  await page.getByRole("searchbox", { name: "Search Audio", exact: true }).fill(lyrics);
+  await expect(page.locator('[role="button"][data-id]')).toHaveCount(1);
 });
