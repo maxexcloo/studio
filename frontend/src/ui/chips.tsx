@@ -7,8 +7,13 @@ import { For, Show } from "solid-js";
 import { Icon } from "./icon";
 import { dataTrue } from "./state";
 
-const TOGGLE =
-  "toggle-button toggle-button--default max-w-full gap-1.5 data-[selected=true]:bg-foreground! data-[selected=true]:text-background!";
+/** An on/off chip: grey, inverted when on, 44 px tall on touch screens. */
+const TOGGLE = [
+  "relative isolate inline-flex h-10 w-fit max-w-full origin-center transform-gpu items-center justify-center gap-1.5 rounded-field px-4 text-sm font-medium whitespace-nowrap outline-none select-none no-highlight cursor-(--cursor-interactive) pointer-coarse:min-h-11 md:h-9",
+  "bg-default text-current [transition:transform_250ms_var(--ease-smooth),background-color_100ms_var(--ease-out),box-shadow_100ms_var(--ease-out)] motion-reduce:transition-none active:scale-97 focus-visible:status-focused disabled:status-disabled",
+  "not-data-[selected=true]:hover:bg-default-hover not-data-[selected=true]:active:bg-default-hover data-[selected=true]:bg-foreground data-[selected=true]:text-background",
+  "[&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:my-0.5 [&_svg]:size-5 [&_svg]:shrink-0 [&_svg]:self-center sm:[&_svg]:my-1 sm:[&_svg]:size-4",
+];
 
 const TONES = {
   default: "text-default-foreground",

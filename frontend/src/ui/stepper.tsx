@@ -3,6 +3,12 @@ import { Minus, Plus } from "lucide";
 
 import { Icon } from "./icon";
 
+/** The field: a value between − and + buttons, 44 px buttons on phones, 36 px with a mouse. */
+const GROUP =
+  "grid h-9 w-32 grid-cols-[44px_1fr_44px] items-center overflow-hidden rounded-field border-(length:--border-width-field) border-field-border bg-field text-sm text-field-foreground shadow-field outline-none transition-[background-color,border-color,box-shadow] duration-150 ease-(--ease-smooth) motion-reduce:transition-none hover:not-focus-within:border-field-border-hover hover:not-focus-within:bg-field-hover focus-within:status-focused-field focus-within:border-field-border-focus focus-within:bg-(--field-focus) pointer-coarse:min-h-11 md:w-28 md:grid-cols-[36px_1fr_36px]";
+const STEP =
+  "flex h-full w-full items-center justify-center border-(length:--border-width-field) border-field-placeholder/15 bg-transparent text-field-foreground outline-none transition-[background-color,border-color] duration-150 ease-(--ease-smooth) cursor-(--cursor-interactive) active:scale-97 active:bg-field-foreground/10 disabled:status-disabled motion-reduce:transition-none";
+
 export function Stepper(props: {
   label: string;
   value: number;
@@ -18,24 +24,24 @@ export function Stepper(props: {
       minValue={props.min}
       maxValue={props.max}
       disabled={props.disabled}
-      class="number-field flex-row! items-center gap-3"
+      class="flex flex-row items-center gap-3"
     >
-      <NumberField.Label class="label text-base font-normal md:text-sm">
+      <NumberField.Label class="label w-fit text-base font-normal md:text-sm">
         {props.label}
       </NumberField.Label>
-      <div class="number-field__group w-32 grid-cols-[44px_1fr_44px]! md:w-28 md:grid-cols-[36px_1fr_36px]!">
+      <div class={GROUP}>
         <NumberField.DecrementTrigger
           slot="decrement"
           aria-label="Fewer"
-          class="number-field__decrement-button w-full!"
+          class={[STEP, "rounded-s-field rounded-e-none border-e"]}
         >
           <Icon of={Minus} />
         </NumberField.DecrementTrigger>
-        <NumberField.Input class="number-field__input px-0! text-center" />
+        <NumberField.Input class="min-w-0 rounded-none border-0 bg-transparent py-2 text-center text-base tabular-nums shadow-none outline-none sm:text-sm" />
         <NumberField.IncrementTrigger
           slot="increment"
           aria-label="More"
-          class="number-field__increment-button w-full!"
+          class={[STEP, "rounded-s-none rounded-e-field border-s"]}
         >
           <Icon of={Plus} />
         </NumberField.IncrementTrigger>
