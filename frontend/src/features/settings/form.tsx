@@ -1,9 +1,7 @@
 import type { JSX } from "@solidjs/web";
-import { Check, Copy, Lock } from "lucide";
+import { Lock } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
-import { copy } from "../../lib/clipboard";
-import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 
 /** A copy of a list sorted A–Z by the name each item shows. */
@@ -78,30 +76,5 @@ export function Preview<T>(props: {
         </button>
       </Show>
     </>
-  );
-}
-
-/** Copy, with a check in place for a moment as its only confirmation. */
-export function CopyButton(props: { text: string; label?: string }) {
-  const [done, setDone] = createSignal(false);
-  const run = () => {
-    void copy(props.text);
-    setDone(true);
-    setTimeout(() => setDone(false), 1500);
-  };
-  return (
-    <Show
-      when={props.label}
-      fallback={
-        <Button size="sm" variant="ghost" label="Copy" onClick={run}>
-          <Icon of={done() ? Check : Copy} />
-        </Button>
-      }
-    >
-      <Button size="sm" variant="secondary" onClick={run}>
-        <Icon of={done() ? Check : Copy} />
-        {done() ? "Copied" : props.label}
-      </Button>
-    </Show>
   );
 }

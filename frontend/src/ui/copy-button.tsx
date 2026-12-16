@@ -1,0 +1,35 @@
+import type { JSX } from "@solidjs/web";
+import { Check, Copy } from "lucide";
+import { createSignal } from "solid-js";
+
+import { copy } from "../lib/clipboard";
+import { Button } from "./button";
+import { Icon } from "./icon";
+
+/** Copy, with a check in place for a moment as its only confirmation; any children show before the icon. */
+export function CopyButton(props: {
+  text: string;
+  label?: string;
+  variant?: "ghost" | "secondary";
+  class?: string;
+  children?: JSX.Element;
+}) {
+  // The text copied, so the check stays with it rather than with a later item.
+  const [done, setDone] = createSignal<string>();
+  return (
+    <Button
+      size="sm"
+      variant={props.variant ?? "ghost"}
+      class={props.class}
+      aria-label={props.label ?? "Copy"}
+      onClick={() => {
+        void copy(props.text);
+        setDone(props.text);
+        setTimeout(() => setDone(), 1500);
+      }}
+    >
+      {props.children}
+      <Icon of={done() === props.text ? Check : Copy} />
+    </Button>
+  );
+}

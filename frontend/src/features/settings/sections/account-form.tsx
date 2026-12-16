@@ -4,10 +4,10 @@ import type { StoreAdminAccount } from "../../../api/types.gen";
 import { useAdminChange } from "../../../queries/admin";
 import { useSignInInfo } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
+import { CopyButton } from "../../../ui/copy-button";
 import { DialogFooter } from "../../../ui/modal";
 import { Select } from "../../../ui/select";
 import { TextField } from "../../../ui/text-field";
-import { CopyButton } from "../form";
 
 export type Dialog = {
   kind: "new" | "rename" | "password" | "settings" | "gallery" | "delete" | "disable";
