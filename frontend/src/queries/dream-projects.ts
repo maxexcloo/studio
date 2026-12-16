@@ -88,10 +88,26 @@ export const useDeleteDiscards = () =>
     mutationFn: () => api.request("DELETE /api/plugins/dream/discarded"),
   }));
 
-/** AI Suggest for a project's Avoid field, from its brief. */
-export const suggestAvoid = async (brief: string) =>
+/**
+ * Writes or improves one text of a project's brief with Studio's chat model: the Brief from the
+ * name, the others from the name and Brief; text already written is improved.
+ */
+export const writeBrief = async (
+  field: "description" | "styles" | "avoid",
+  sent: { name: string; brief: string; value: string },
+) =>
   (
     await api.request("POST /api/plugins/chat/assistant", {
-      body: { action: "avoid", model: "", prompt: brief },
+      body: {
+        action: { avoid: "avoid", description: "brief", styles: "style" }[field],
+        model: "",
+        prompt: [
+          sent.name && `Project: ${sent.name}`,
+          field !== "description" && sent.brief && `Brief: ${sent.brief}`,
+          sent.value && `Current text: ${sent.value}`,
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+      },
     })
-  ).text ?? "";
+  ).text?.trim() ?? "";
