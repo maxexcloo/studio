@@ -44,6 +44,17 @@ export function LorasChip() {
   const usable = (name: string) => !!fits.data?.some((l) => l.name === name);
   const unavailable = () => draft().loras.filter((l) => fits.data && !usable(l.name)).length;
   const on = () => draft().loras.filter((l) => l.enabled).length;
+  // Radiance sizes a model's LoRA slot to one rank and trims a stack that adds up to more.
+  const rank = () =>
+    draft()
+      .loras.filter((l) => l.enabled)
+      .reduce((sum, l) => sum + (fits.data?.find((f) => f.name === l.name)?.rank ?? 0), 0);
+  const trimmed = () => {
+    const most = current()?.caps.loraRank;
+    return most && rank() > most
+      ? `Together these LoRAs are rank ${rank()}, past the ${most} this model keeps, so Radiance trims them and they may apply weaker.`
+      : undefined;
+  };
   return (
     <Chip
       label="LoRAs"
@@ -57,12 +68,16 @@ export function LorasChip() {
         .join(" · ")}
       wide
     >
-      {() => <Picker all={all.data ?? []} usable={usable} />}
+      {() => <Picker all={all.data ?? []} usable={usable} warning={trimmed()} />}
     </Chip>
   );
 }
 
-function Picker(props: { all: LibraryLora[]; usable: (name: string) => boolean }) {
+function Picker(props: {
+  all: LibraryLora[];
+  usable: (name: string) => boolean;
+  warning?: string;
+}) {
   const { current } = useCurrent();
   const me = useMe();
   const model = useAssistantModel();
@@ -122,6 +137,9 @@ function Picker(props: { all: LibraryLora[]; usable: (name: string) => boolean }
   return (
     <div class="space-y-3">
       <LoraStack all={props.all} usable={props.usable} />
+      <Show when={props.warning}>
+        <p class="text-xs text-warning">{props.warning}</p>
+      </Show>
       <div class="flex flex-wrap items-center gap-2">
         <Segmented
           label="Show"
