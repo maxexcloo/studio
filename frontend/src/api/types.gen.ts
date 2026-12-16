@@ -748,14 +748,6 @@ export interface StudioRoutes {
     response: { "comparisons": Array<CompareComparison> | null; "nextCursor": string; };
     transport: "json";
   };
-  "GET /api/plugins/compare/comparisons/dream-kept": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "results": Array<CompareDreamResult> | null; };
-    transport: "json";
-  };
   "GET /api/plugins/compare/comparisons/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2574,8 +2566,6 @@ export type CloudTextCredit = { "amounts"?: Array<CloudCreditAmount>; "dashboard
 export type CompareChange = { "action": string; "id": number; };
 
 export type CompareComparison = { "archivedAt"?: number; "createdAt": number; "id": number; "parentId"?: number; "prompt": string; "seed"?: number; "setId"?: number; "sourceId"?: number; "status": string; "title": string; "variants": Array<CompareVariant> | null; "winnerId"?: number; };
-
-export type CompareDreamResult = { "cardId": number; "kind": string; "mediaId": number; "model": string; "prompt": string; "verdict": string; };
 
 export type CompareRunInput = { "mediaIds"?: Array<number>; "prompt": string; "sourceId"?: number; "title"?: string; "variants"?: Array<CompareVariantInput>; "vary"?: CompareVariation; };
 
