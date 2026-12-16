@@ -1,3 +1,4 @@
+import { Search } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { StoreFacetValue } from "../../api/types.gen";
@@ -6,6 +7,8 @@ import { useFacets } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { ToggleChip } from "../../ui/chips";
+import { Icon } from "../../ui/icon";
+import { TextField } from "../../ui/text-field";
 import { originName } from "./origins";
 import { choices, choose, filterOf, transient, type Facet, type Kind } from "./state";
 
@@ -26,8 +29,9 @@ const KEYS: Record<Facet, "models" | "loras" | "aspects" | "sizes" | "origins" |
   origin: "origins",
   tag: "tags",
 };
-// Tags run to thousands; the most used show until Show All.
-const TAG_LIMIT = 20;
+// A facet with more values than this is long: searchable, most used first, its top ones shown until Show All.
+const LONG = 12;
+const TOP = 20;
 
 /** Toggle chips with counts. */
 function Values(props: {
@@ -58,34 +62,41 @@ function Values(props: {
   );
 }
 
-/** A facet's values A–Z, grouped by model family for Models; Tags show the most used and the chosen. */
+const az = (l: Map<string, string>, a: StoreFacetValue, b: StoreFacetValue) =>
+  l.get(a.value)!.localeCompare(l.get(b.value)!, undefined, { numeric: true });
+
+/**
+ * A facet's values. Short ones run A–Z, Models grouped by family. Long ones run most used first,
+ * then A–Z, with a search field, showing the top ones and the chosen until Show All.
+ */
 export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFacetValue[] }) {
   const models = useModels(),
     cloud = useCloudModels();
   const c = () => choices(props.kind);
   const [all, setAll] = createSignal(false);
-  const capped = () => props.facet === "tag" && !all() && props.values.length > TAG_LIMIT;
-  const values = createMemo(() => {
-    if (!capped()) return props.values;
-    const top = new Set(
-      props.values
-        .toSorted((a, b) => b.count - a.count)
-        .slice(0, TAG_LIMIT)
-        .map((v) => v.value),
-    );
-    return props.values.filter((v) => top.has(v.value) || c().tag.includes(v.value));
-  });
-  const name = (v: string) =>
-    props.facet === "model"
-      ? modelName(ready(models), v)
+  const [q, setQ] = createSignal("");
+  const long = () => props.values.length > LONG;
+  // Studio labels a value by its Library record, else repeats the value, which reads better as below.
+  const name = (v: StoreFacetValue) =>
+    (v.label !== v.value && v.label) ||
+    (props.facet === "model"
+      ? modelName(ready(models), v.value)
       : props.facet === "origin"
-        ? originName(v)
-        : v;
+        ? originName(v.value)
+        : v.value);
+  const labels = createMemo(() => new Map(props.values.map((v) => [v.value, name(v)])));
+  const shown = createMemo(() => {
+    const needle = q().trim().toLowerCase(),
+      l = labels();
+    if (needle) return props.values.filter((v) => l.get(v.value)!.toLowerCase().includes(needle));
+    const used = props.values.toSorted((a, b) => b.count - a.count || az(l, a, b));
+    if (all() || used.length <= TOP) return used;
+    return used.filter((v, i) => i < TOP || c()[props.facet].includes(v.value));
+  });
   const groups = createMemo(() => {
-    const label = new Map(values().map((v) => [v.value, name(v.value)]));
-    const sorted = values().toSorted((a, b) =>
-      label.get(a.value)!.localeCompare(label.get(b.value)!, undefined, { numeric: true }),
-    );
+    if (long()) return [{ family: "", values: shown() }];
+    const l = labels();
+    const sorted = props.values.toSorted((a, b) => az(l, a, b));
     if (props.facet !== "model") return [{ family: "", values: sorted }];
     const by = new Map<string, StoreFacetValue[]>();
     for (const v of sorted) {
@@ -98,8 +109,22 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([family, values]) => ({ family, values }));
   });
+  const label = (v: string) =>
+    name(props.values.find((x) => x.value === v) ?? { value: v, count: 0 });
   return (
     <div class="space-y-2">
+      <Show when={long()}>
+        <TextField
+          label={`Search ${TITLES[props.facet]}`}
+          hideLabel
+          value={q()}
+          onChange={setQ}
+          placeholder={`Search ${TITLES[props.facet]}`}
+          icon={<Icon of={Search} />}
+          inputmode="search"
+          class="text-sm pointer-coarse:text-base"
+        />
+      </Show>
       <For each={groups()} keyed={(g) => g.family}>
         {(g) => (
           <>
@@ -110,13 +135,13 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
               label={TITLES[props.facet]}
               values={g().values}
               selected={c()[props.facet]}
-              name={name}
+              name={label}
               onChange={(v) => choose(props.kind, { [props.facet]: v })}
             />
           </>
         )}
       </For>
-      <Show when={capped()}>
+      <Show when={long() && !all() && !q().trim() && props.values.length > TOP}>
         <Button variant="ghost" size="sm" onClick={() => setAll(true)}>
           Show All ({props.values.length})
         </Button>
