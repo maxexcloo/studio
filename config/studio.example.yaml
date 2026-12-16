@@ -241,7 +241,7 @@
 #     # pauses. (app)
 #     unseen-limit: 1000
 #     # Minutes the queue is idle before Dream makes images. (app)
-#     image-idle-minutes: 5
+#     image-idle-minutes: 0
 #     # Minutes the queue is idle before Dream changes the Radiance image model loaded for other
 #     # work. (app)
 #     image-switch-minutes: 5

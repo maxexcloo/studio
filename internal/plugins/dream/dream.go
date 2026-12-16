@@ -32,7 +32,7 @@ type settings struct {
 	// Override forces Dream on or off for every account; empty leaves each account's choice.
 	Override           string `yaml:"override" doc:"on or off turns Dream on or off for every account; unset leaves each account's choice." example:"off" app:"true"`
 	UnseenLimit        int    `yaml:"unseen-limit" min:"0" max:"2000" doc:"The most unseen images, and the most unseen videos, anyone can pause Dream at; 0 never pauses." default:"1000" app:"true"`
-	ImageIdleMinutes   int    `yaml:"image-idle-minutes" min:"0" max:"120" doc:"Minutes the queue is idle before Dream makes images." default:"5" app:"true"`
+	ImageIdleMinutes   int    `yaml:"image-idle-minutes" min:"0" max:"120" doc:"Minutes the queue is idle before Dream makes images." default:"0" app:"true"`
 	ImageSwitchMinutes int    `yaml:"image-switch-minutes" min:"0" max:"120" doc:"Minutes the queue is idle before Dream changes the Radiance image model loaded for other work." default:"5" app:"true"`
 	VideoIdleMinutes   int    `yaml:"video-idle-minutes" min:"0" max:"120" doc:"Minutes the queue is idle before Dream makes videos." default:"5" app:"true"`
 }

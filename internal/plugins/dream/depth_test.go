@@ -299,13 +299,13 @@ func TestPreferencesFromComparisons(t *testing.T) {
 	t.Parallel()
 	scores := map[string]float64{"lora:glow": 1, "strength:glow@0.8": .5, "steps:a:20": .4, "model:b": 2}
 	params := map[string]any{}
-	prefer(params, "a", scores, []string{"glow"}, 0, mix{})
+	prefer(params, "a", scores, []string{"glow"}, 0, mix{}, false)
 	if got, _ := json.Marshal(params); string(got) != `{"loras":[{"name":"glow","weight":0.8}],"num_inference_steps":20}` {
 		t.Fatalf("learnt preferences should shape the request: %s", got)
 	}
 	scores["lora:ink"] = .5
 	params = map[string]any{}
-	prefer(params, "a", scores, []string{"glow", "ink"}, 0, mix{used: map[string]int{"lora:glow": 20}, images: 20})
+	prefer(params, "a", scores, []string{"glow", "ink"}, 0, mix{used: map[string]int{"lora:glow": 20}, images: 20}, false)
 	if got := names(stackOf(params["loras"])); len(got) != 1 || got[0] != "ink" {
 		t.Fatalf("a favoured LoRA making most of the latest images should give way: %v", got)
 	}

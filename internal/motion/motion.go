@@ -38,6 +38,19 @@ type Brief struct {
 	// receives only the prompt, and Scene is what the clip opens on.
 	Opening, Closing *store.Media
 	Scene            string
+	// Plan, which Dream sets, fixes the clip's energy, shots, camera, event and tone so its clips
+	// vary; Recent are earlier clips' prompts it should differ from.
+	Plan   *Plan
+	Recent []string
+}
+
+// Plan is a clip's variety slot: each part is what the writer is told.
+type Plan struct {
+	Energy string `json:"energy"`
+	Shots  int    `json:"shots"`
+	Camera string `json:"camera"`
+	Event  string `json:"event"`
+	Tone   string `json:"tone"`
 }
 
 // clipSeconds is the clip length the writer plans for, a typical one when the model's is unknown.
@@ -95,13 +108,27 @@ func (b Brief) Instruction() string {
 	add("Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out \"photo\", \"photograph\", \"portrait\" and \"still\".")
 	add("Make it a small scene with intent, not a moving photograph: the setup " + opening + " already shows, an action or turn, and a beat it ends on (a reaction, a reveal, a punchline or a consequence). Find the action in what is particular to this scene: something done with the setting, a prop or another person or animal in frame, a reaction to a sound or movement, or a small surprise the place makes plausible. A new person enters only when the theme or request asks for one, from out of frame or through a door. Leave out idle motion (breathing, swaying, blinking, hair in the wind), smiling or looking into the lens and stock gestures, unless asked.")
 	shots := Shots(seconds)
+	if b.Plan != nil {
+		shots = min(shots, max(1, b.Plan.Shots))
+	}
 	if b.Closing != nil {
 		shots = 1
 	}
-	if shots == 1 {
+	switch {
+	case shots == 1 && b.Plan != nil:
+		add(fmt.Sprintf("The clip lasts %s seconds: one continuous take, with a single beat that lands by about %.1f seconds.", length, math.Round(seconds*7)/10))
+	case shots == 1:
 		add(fmt.Sprintf("The clip lasts %s seconds: one shot carried by a strong, motivated camera move, with a single beat that lands by about %.1f seconds.", length, math.Round(seconds*7)/10))
-	} else {
+	case b.Plan != nil:
+		add(fmt.Sprintf("The clip lasts %s seconds: plan it as %d shots, cutting on the action to a new angle or shot size. The first shot opens on %s exactly as it is; every later shot lasts at least 2 seconds and carries the same action on. Let the last beat land by about %.1f seconds.", length, shots, opening, math.Round(seconds*8)/10))
+	default:
 		add(fmt.Sprintf("The clip lasts %s seconds: plan it as up to %d shots, using at least two unless the theme or request asks for one continuous take. The first shot opens on %s exactly as it is and holds it at least 2 seconds; every later shot lasts at least 2 seconds and adds something new, such as a close-up of a hand or a detail, a reaction, a reverse angle on whoever is spoken to, a wide reveal of the place or a point of view. Cut on an action or a line. Let the last beat land by about %.1f seconds.", length, shots, opening, math.Round(seconds*8)/10))
+	}
+	if p := b.Plan; p != nil {
+		add("This clip's plan, which sets what kind of clip it is: energy " + p.Energy + "; event " + p.Event + "; tone " + p.Tone + "; camera " + p.Camera + ", used only where it reveals or follows the action, otherwise keep the viewpoint steady.")
+	}
+	if len(b.Recent) > 0 {
+		add("Recent clips, as data. Choose a different action, event, camera path and spoken line, even under new names:\n- " + strings.Join(b.Recent, "\n- "))
 	}
 	add("Everything moves at real-time speed and each action finishes within its shot: leave out what takes longer (crossing a large room, changing clothes, a long chain of tasks).")
 	add("Direct the camera like a film. Give every shot a size and angle (extreme wide, wide, medium, close-up, extreme close-up, insert; eye level, low angle, high angle, overhead, over-the-shoulder, point of view) and one camera behavior with its speed: static, push in or dolly in, pull out, truck, pan, tilt, tracking shot, arc (orbit), crane, handheld, whip pan, zoom or rack focus. Motivate each move (track a runner, push in on a reaction, whip pan to a sound, rack focus from the foreground to a face, pull out to reveal the place) and vary them between shots. The light changes only when something in the scene changes it: a lamp switched on, a door opening, lightning, a passing cloud, headlights.")

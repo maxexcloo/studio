@@ -137,8 +137,10 @@ type learnt struct {
 	subjects map[string]subjectRecord
 	loras    library.LoRAs
 	families map[string]string
-	// fixedSteps names the models whose card gives one step count, which they won't vary.
-	fixedSteps map[string]bool
+	// distilled names the models run only at the steps they were trained for (shape.distilled), and
+	// guidance is each model's default guidance, as its card states.
+	distilled map[string]bool
+	guidance  map[string]float64
 }
 
 // comparisonAxes lists what a comparison from this base can vary, within its project's limits:
@@ -274,7 +276,7 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 			weight: axisWeights["strength"] * share, sides: []side{at(target.Weight), at(changed[0])}, third: &third})
 	}
 	steps, ok := number(params["num_inference_steps"])
-	if ok && steps > 0 && !k.fixedSteps[b.model] {
+	if ok && steps > 0 && !k.distilled[b.model] {
 		next, other := math.Round(steps/2), steps*2
 		if steps <= 12 {
 			next, other = steps*2, math.Round(steps/2)
@@ -288,13 +290,15 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 		}
 		out = append(out, splitThird(x))
 	}
+	// Guidance steps a third either side of the base's, else the card's default, so the ladder keeps
+	// to the model's own scale; an unguided or distilled model has none.
 	cfg, ok := number(params["guidance_scale"])
-	if ok && cfg > 1 {
+	if !ok {
+		cfg = k.guidance[b.model]
+	}
+	if cfg > 1 && !k.distilled[b.model] {
 		round := func(v float64) float64 { return math.Round(v*2) / 2 }
-		next, other := round(cfg+2), round(cfg-2)
-		if cfg >= 4 {
-			next, other = round(cfg-2), round(cfg+2)
-		}
+		next, other := round(cfg*4/3), round(cfg*2/3)
 		x := axis{name: "cfg", question: "Which guidance?", subject: "cfg:" + b.model}
 		for _, g := range []float64{cfg, next, other} {
 			g = clampRange(g, c.Ranges["cfg"])
@@ -597,6 +601,19 @@ func (s *service) loraCatalogue(ctx context.Context, a store.Account, models []s
 	return out
 }
 
+// suited keeps of each model's LoRAs those Dream may choose for it: made for its family, as the
+// Library records, and never an acceleration LoRA, which only suits its own step schedule.
+func suited(catalogue map[string][]string, k library.LoRAs, families map[string]string) map[string][]string {
+	out := map[string][]string{}
+	for model, names := range catalogue {
+		out[model] = slices.DeleteFunc(slices.Clone(names), func(name string) bool {
+			l := k.Of(name)
+			return l.Role == library.RoleSpeed || l.Family == "" || !strings.EqualFold(l.Family, families[model])
+		})
+	}
+	return out
+}
+
 // readLoRAs reads what the Library knows of LoRAs, which nothing does while it is off.
 func (s *service) readLoRAs(ctx context.Context, tx *sql.Tx) (library.LoRAs, error) {
 	return library.ReadLoRAs(ctx, tx)
@@ -647,7 +664,7 @@ const loraShare = .4
 // prefer steers a new idea's request by what comparisons taught: a favoured LoRA at its favoured
 // strength for loraShare of ideas, one making much of the latest images weighing less, else one
 // the person likes or stars, and the model's favoured steps and guidance.
-func prefer(params map[string]any, model string, scores map[string]float64, catalogue []string, roll float64, m mix) {
+func prefer(params map[string]any, model string, scores map[string]float64, catalogue []string, roll float64, m mix, distilled bool) {
 	best := func(prefix string) (string, float64) {
 		var name string
 		top := 0.0
@@ -676,6 +693,10 @@ func prefer(params map[string]any, model string, scores map[string]float64, cata
 			}
 			params["loras"] = []lora{{Name: name, Weight: weight}}
 		}
+	}
+	// A distilled model keeps the steps and guidance it was trained for, whatever comparisons taught.
+	if distilled {
+		return
 	}
 	if steps, _ := best("steps:" + model + ":"); steps != "" {
 		params["num_inference_steps"], _ = strconv.ParseFloat(steps, 64)

@@ -157,6 +157,9 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		if c.ProjectID != nil {
 			job.OriginRef = strconv.FormatInt(*c.ProjectID, 10)
 		}
+		if c.Kind == "image" && cards[memberModel].Negative {
+			s.steerFaces(ctx, a, &job)
+		}
 		if p != nil {
 			if job, err = s.constrain(ctx, a, job, *p, i); err != nil {
 				return nil, err
@@ -169,6 +172,30 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		jobs = append(jobs, job)
 	}
 	return jobs, nil
+}
+
+// faceNegative is added to the negative prompt of a model that applies one, as image models
+// overdo expressions.
+const faceNegative = "exaggerated expression, grimace, distorted face, tongue out, gaping mouth"
+
+// steerFaces adds faceNegative to an image job's negative prompt, after the model's own default.
+func (s *service) steerFaces(ctx context.Context, a store.Account, job *store.Job) {
+	var params map[string]any
+	if json.Unmarshal(job.Request, &params) != nil {
+		return
+	}
+	negative, set := params["negative_prompt"].(string)
+	if !set {
+		if prepared, err := s.Queue.Prepare(ctx, a, *job); err == nil {
+			var defaults struct {
+				Negative string `json:"negative_prompt"`
+			}
+			_ = json.Unmarshal(prepared.Request, &defaults)
+			negative = defaults.Negative
+		}
+	}
+	params["negative_prompt"] = strings.TrimPrefix(strings.TrimSpace(negative)+", "+faceNegative, ", ")
+	job.Request, _ = json.Marshal(params)
 }
 
 // clipLengths are the lengths in seconds Dream draws a clip's from, shortest first, where Settings ›
