@@ -95,8 +95,8 @@ export function ProjectChanges(props: { project: DreamProject }) {
       <section class="space-y-1">
         <h3 class="text-xs text-muted">Changes</h3>
         <ul class="divide-y divide-separator">
-          <For each={changes.data}>
-            {(c, i) => <Change change={c} project={props.project} latest={i() === 0} />}
+          <For each={changes.data} keyed={(c) => c.version}>
+            {(c, i) => <Change change={c()} project={props.project} latest={i() === 0} />}
           </For>
         </ul>
       </section>
