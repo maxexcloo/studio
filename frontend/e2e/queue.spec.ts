@@ -23,7 +23,7 @@ test("The queue lists a failure with Radiance's reason", async ({ page }) => {
   );
   const queue = await openQueue(page);
   const failure = queue
-    .getByRole("region", { name: "Failed", exact: true })
+    .getByRole("list", { name: "Jobs", exact: true })
     .getByRole("button", { name: /^fixture:fail/ });
   await expect(failure).toBeVisible();
   await expect(queue.getByText(/fixture image generation failed/)).toBeVisible();
