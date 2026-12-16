@@ -56,7 +56,7 @@ test("Like in the viewer, then the Liked filter keeps only liked items", async (
   await expect(tile(page, other!)).toBeVisible();
 });
 
-test("Dislike takes an item out of the gallery at once and Undo brings it back", async ({
+test("Dislike takes an item out of the gallery and Undo Dislike brings it back", async ({
   page,
   request,
 }) => {
@@ -64,7 +64,7 @@ test("Dislike takes an item out of the gallery at once and Undo brings it back",
   await open(page, "/images");
   await tile(page, hidden!).click();
   await action(page, "Dislike").click();
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await action(page, "Undo Dislike").click();
   await expect(action(page, "Dislike")).toBeVisible();
   await closeViewer(page);
   await expect(tile(page, hidden!)).toBeVisible();

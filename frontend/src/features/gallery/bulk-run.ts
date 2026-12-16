@@ -27,6 +27,7 @@ export function useBulkRun(kind: () => Kind) {
       const failed = (results ?? []).filter((r) => r.error).map((r) => r.id);
       setSelection(kind(), failed);
       if (action === "star") undoable(`${count(list.length, "Item")} Liked`, back);
+      // A selection's verdicts can't be put back one by one, so its Dislike keeps Undo.
       if (action === "hide") undoable(`${count(list.length, "Item")} Disliked`, back);
       if (!failed.length && action !== "star") setSelecting(kind(), false);
     }, noop);

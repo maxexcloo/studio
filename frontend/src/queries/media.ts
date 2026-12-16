@@ -13,9 +13,7 @@ import {
   reportMutation,
   verdictMutation,
   type MediaFilter,
-  type Verdict,
 } from "../data/core";
-import { undoable } from "../lib/undo";
 import { queryClient, useRollback } from "./client";
 import { onEvent } from "./events";
 import { useVisionModel } from "./models";
@@ -89,13 +87,8 @@ export function useRating() {
   return {
     star: (m: StoreMedia) =>
       verdict.mutate({ id: m.id, verdict: m.verdict === "star" ? "neutral" : "star" }),
-    // Disliking offers Undo, which restores the verdict the item had.
-    hide: (m: StoreMedia) => {
-      const was = (m.verdict || "neutral") as Verdict;
-      if (was === "hide") return verdict.mutate({ id: m.id, verdict: "neutral" });
-      verdict.mutate({ id: m.id, verdict: "hide" });
-      undoable("Disliked", () => verdict.mutate({ id: m.id, verdict: was }));
-    },
+    hide: (m: StoreMedia) =>
+      verdict.mutate({ id: m.id, verdict: m.verdict === "hide" ? "neutral" : "hide" }),
     report: (m: StoreMedia, issue: string) => report.mutate({ id: m.id, issue }),
   };
 }

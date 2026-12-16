@@ -1,7 +1,10 @@
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
 import { searchFor, tile } from "./helpers";
 
-test("Like and Dislike rate a tile without opening the viewer", async ({ page, request }) => {
+test("Like and Dislike rate a tile without opening the viewer, and a Dislike undoes from the Disliked filter", async ({
+  page,
+  request,
+}) => {
   const harbour = unique("Harbour");
   const [liked] = (await generate(request, { prompt: `${harbour} liked` })).results;
   const [disliked] = (await generate(request, { prompt: `${harbour} disliked` })).results;
@@ -24,8 +27,13 @@ test("Like and Dislike rate a tile without opening the viewer", async ({ page, r
   ).toBeVisible();
   await expect(page).toHaveURL(/\/images$/);
 
+  // A disliked tile leaves at once; the Disliked filter finds it to undo.
   await rate(disliked!, "Dislike");
   await expect(tile(page, disliked!)).toBeHidden();
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await page.getByRole("radio", { name: "Disliked", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await rate(disliked!, "Undo Dislike");
+  await page.getByRole("button", { name: "Remove Disliked", exact: true }).click();
   await expect(tile(page, disliked!)).toBeVisible();
 });
