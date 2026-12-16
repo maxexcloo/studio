@@ -1,0 +1,49 @@
+package store_test
+
+import (
+	"database/sql"
+	"path/filepath"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// TestItemsFromBeforeViewTrackingCountAsViewed checks that migration 073 marks what was made before
+// views were recorded as viewed, and leaves newer items, viewed ones and Dream's deck alone.
+func TestItemsFromBeforeViewTrackingCountAsViewed(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "studio.db")
+	db, err := store.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const began = 1_000_000
+	account, err := db.Account(ctx, "viewer", "Viewer")
+	if err != nil || account.ID != 1 {
+		t.Fatal(account.ID, err)
+	}
+	for _, query := range []string{
+		"UPDATE schema_migrations SET applied_at = 1000000 WHERE scope = '' AND name = '009_parity.sql'",
+		"DELETE FROM schema_migrations WHERE scope = '' AND name = '073_viewed_before_tracking.sql'",
+		`INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,created_at,hidden,viewed_at) VALUES
+			(1,1,'image','old.png',1,1,0,'image/png','a lighthouse','fixture-model',500,0,NULL),
+			(2,1,'image','seen.png',1,1,0,'image/png','a lighthouse','fixture-model',500,0,700),
+			(3,1,'image','deck.png',1,1,0,'image/png','a lighthouse','fixture-model',500,1,NULL),
+			(4,1,'image','new.png',1,1,0,'image/png','a lighthouse','fixture-model',2000000,0,NULL)`,
+	} {
+		if err := db.Write(ctx, func(tx *sql.Tx) error { _, err := tx.ExecContext(ctx, query); return err }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+	if db, err = store.Open(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for id, want := range map[int64]int64{1: began, 2: 700, 3: 0, 4: 0} {
+		m, err := db.Media(ctx, 1, id)
+		if got := m.ViewedAt; err != nil || (got == nil) != (want == 0) || got != nil && *got != want {
+			t.Fatalf("item %d: viewed %v, want %v (%v)", id, m.ViewedAt, want, err)
+		}
+	}
+}
