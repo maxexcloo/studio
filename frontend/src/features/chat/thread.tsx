@@ -59,16 +59,15 @@ export function Thread(props: { id: string }) {
   };
   createEffect(unread, () => void requestAnimationFrame(seenUnread));
   // Only a scroll up leaves the end, as a scroll event can arrive after the thread has grown
-  // beneath it, and not one just after the box resized, which clamps the window when it shrinks.
-  // Reaching the end rejoins it.
+  // beneath it. Reaching the end rejoins it.
   let lastTop = 0,
-    resized = 0;
+    clamped = false;
   const scrolled = () => {
     if (!live()) return;
     const s = scroller(),
       top = s.scrollTop;
     if (s.scrollHeight - top - s.clientHeight < 80) atEnd = true;
-    else if (top < lastTop && performance.now() - resized > 250) atEnd = false;
+    else if (top < lastTop && !clamped) atEnd = false;
     lastTop = top;
     setAway(!atEnd);
     seenUnread();
@@ -96,9 +95,14 @@ export function Thread(props: { id: string }) {
     follow.observe(content);
     follow.observe(pane);
     // On a phone the box is fixed over the window's foot, so the thread clears its height itself.
+    // A box shrinking after a send shortens the page, and the scroll up it clamps to isn't a reader's.
     const clear = new ResizeObserver(() => {
-      pane.style.paddingBottom = desktop() ? "" : `${box.offsetHeight}px`;
-      resized = performance.now();
+      const pad = desktop() ? "" : `${box.offsetHeight}px`;
+      if (atEnd && parseFloat(pad) < parseFloat(pane.style.paddingBottom)) {
+        clamped = true;
+        requestAnimationFrame(() => requestAnimationFrame(() => (clamped = false)));
+      }
+      pane.style.paddingBottom = pad;
       if (atEnd) toEnd();
     });
     clear.observe(box);
