@@ -478,6 +478,12 @@ func TestNextStepsUseAResidentChatModelAndAreSaved(t *testing.T) {
 		t.Fatal(err)
 	}
 	again := readJSON[struct{ Steps []struct{ Label string } }](t, request(t, f, "GET", saved, "", nil, 200))
+	// An unjudged Dream result is hidden but keeps its menus; other hidden items have none.
+	exec(t, f, "UPDATE media SET hidden=1, origin='dream' WHERE id=?", item.ID)
+	request(t, f, "GET", saved, "", nil, 200).Body.Close()
+	exec(t, f, "UPDATE media SET origin='composer' WHERE id=?", item.ID)
+	request(t, f, "GET", saved, "", nil, 404).Body.Close()
+	exec(t, f, "UPDATE media SET hidden=0 WHERE id=?", item.ID)
 	if models := calls(); len(first.Steps) != 1 || !slices.Equal(models, []string{radiancefake.ChatModel}) || !reflect.DeepEqual(first, again) {
 		t.Fatalf("next steps %+v then %+v asked %v, want the resident model once", first, again, models)
 	}

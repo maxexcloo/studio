@@ -264,3 +264,14 @@ test("Dream's Discards keep a discarded result @shared", async ({ page, request 
   await sheet.getByRole("button", { name: "Keep", exact: true }).click();
   await expect.poll(() => kept).toEqual([String(results[0])]);
 });
+
+test("A failed suggestions request stays in the card's Animate menu", async ({ page, request }) => {
+  await page.route("**/api/plugins/chat/next-steps/*", (route) =>
+    route.fulfill({ status: 404, json: { error: "Chat record not found" } }),
+  );
+  await showCard(page, request, "image");
+  await page.getByRole("button", { name: "Animate" }).first().click();
+  await expect(page.getByRole("menuitem", { name: "Chat record not found" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Custom…" })).toBeVisible();
+  await expect(page.getByText("Couldn't load Dream.")).toBeHidden();
+});
