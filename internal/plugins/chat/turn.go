@@ -730,7 +730,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					result = repeatNudge(same)
 				} else {
 					generated = generated || tool.Generates
-					result, err = tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID}, c.ID+":"+c.Turn), a, args)
+					result, err = tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn), a, args)
 					if err != nil {
 						result = map[string]string{"error": plugin.ToolRefusal(err)}
 					}

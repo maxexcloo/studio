@@ -146,7 +146,9 @@ test.describe(() => {
     );
     const queue = await openQueue(page);
     // A run's heading names it and its rows tell its jobs apart; a job of its own reads its prompt.
-    await expect(queue.getByText("Dream · 2 Images · 0 of 2 Done", { exact: true })).toBeVisible();
+    await expect(
+      queue.getByText("Dream · Harbour · 2 Images · 0 of 2 Done", { exact: true }),
+    ).toBeVisible();
     await expect(queue.getByRole("button", { name: /^Image 2/ })).toBeVisible();
     await expect(queue.getByText("Job 1", { exact: true })).toHaveCount(0);
     await expect(queue.getByRole("button", { name: /^Job 3/ })).toBeVisible();

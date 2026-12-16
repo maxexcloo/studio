@@ -36,13 +36,23 @@ test("a run says what it is and its jobs what tells them apart, never the prompt
     job(2, 1, "queued", { kind: "video", origin: "dream", model: "h3" }),
     job(3, 2, "queued", { origin: "composer", model: "a" }),
     job(4, 2, "queued", { origin: "composer", model: "b" }),
-    job(5, 3, "queued", { origin: "chat", model: "a", action: "upscale" }),
-    job(6, 3, "queued", { origin: "chat", model: "a", action: "upscale" }),
+    job(5, 3, "queued", {
+      origin: "chat",
+      originDetail: "Harbours",
+      model: "a",
+      action: "upscale",
+    }),
+    job(6, 3, "queued", {
+      origin: "chat",
+      originDetail: "Harbours",
+      model: "a",
+      action: "upscale",
+    }),
   ]);
   expect([runTitle(dream!), runTitle(compare!), runTitle(upscale!)]).toEqual([
     "Dream · 2 Clips",
     "Comparison",
-    "Chat · Upscale ×2",
+    "Chat · Harbours · Upscale ×2",
   ]);
   expect(runJobTitle(dream!, dream!.jobs[1]!, "H3")).toBe("Clip 2");
   expect(runJobTitle(compare!, compare!.jobs[1]!, "Model B")).toBe("Model B");
