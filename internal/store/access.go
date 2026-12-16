@@ -25,7 +25,7 @@ type Feature struct {
 
 // Features lists every feature a group can grant.
 var Features = []Feature{
-	{"characters", "Characters", "characters"},
+	{"people", "People", "people"},
 	{"cloudModels", "Cloud Models", "cloud models"},
 	{"dream", "Dream", "Dream"},
 	{"loras", "LoRAs", "LoRAs"},

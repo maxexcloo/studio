@@ -579,7 +579,7 @@ const (
 // model's reference images) and sets the references it takes. It returns the line that names them,
 // or "" without a character or a model to carry one.
 func (b builder) character(in *inputs) (string, error) {
-	if !b.account.Access.Features["characters"] {
+	if !b.account.Access.Features["people"] {
 		return "", nil
 	}
 	limits := map[string]int{}
@@ -725,7 +725,7 @@ func (b builder) projectIdea(p project) (card, error) {
 		in.Model = b.mix.model(models, b.learnt.scores, b.rng)
 	}
 	draft := writing{kind: b.kind, model: in.Model, liked: b.liked(false, ""), project: &p}
-	if p.Person != "" && b.account.Access.Features["characters"] {
+	if p.Person != "" && b.account.Access.Features["people"] {
 		var name, description string
 		var data []byte
 		err := b.tx.QueryRowContext(b.ctx, `SELECT name,description,data FROM library_items WHERE owner_id=? AND kind='people' AND id=?`,

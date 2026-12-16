@@ -25,7 +25,7 @@ func (s services) accountTools() map[string]plugin.Tool {
 "group":{"type":"object","additionalProperties":false,"description":"save_group: the whole group; omit id to create one. A feature left out is off.","properties":{
 "id":{"type":"string"},"name":{"type":"string"},"models":{"type":"array","items":{"type":"string"},"description":"Model IDs the group may use."},
 "allModels":{"type":"boolean","description":"Every model, instead of models."},
-"features":{"type":"object","propertyNames":{"enum":["characters","cloudModels","dream","loras","promptAssistant","uncensoredModels"]},"additionalProperties":{"type":"boolean"}}},"required":["name"]},
+"features":{"type":"object","propertyNames":{"enum":["cloudModels","dream","loras","people","promptAssistant","uncensoredModels"]},"additionalProperties":{"type":"boolean"}}},"required":["name"]},
 "group_id":{"type":"string","description":"set_default and set_user: the group."},
 "account":{"type":"integer","description":"set_user: the account, from list."},
 "role":{"enum":["administrator","user"],"description":"set_user: the account's role."}`, ""),

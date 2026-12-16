@@ -164,8 +164,8 @@ func (l library) collection(kind string) func(context.Context, store.Account, re
 }
 
 func (l library) peopleAction(ctx context.Context, a store.Account, args recordArgs) (any, error) {
-	if !a.Access.Features["characters"] {
-		return nil, store.FeatureError("characters")
+	if !a.Access.Features["people"] {
+		return nil, store.FeatureError("people")
 	}
 	switch args.Action {
 	case "list":

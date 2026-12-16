@@ -62,7 +62,7 @@ func scope(kind string, account store.Account) (int64, bool) {
 	case presetKind:
 		return account.ID, true
 	case peopleKind:
-		return account.ID, account.Access.Features["characters"]
+		return account.ID, account.Access.Features["people"]
 	default:
 		return 0, false
 	}
