@@ -142,7 +142,7 @@ func checkIdeas(c motionCase, ideas []motionIdea) []string {
 			failed = append(failed, "length: "+idea.Label)
 		}
 		for _, other := range ideas[:i] {
-			if overlap(idea.Request, other.Request) >= sameIdea {
+			if overlap(idea.Request, other.Request, nil) >= sameIdea {
 				failed = append(failed, "paraphrase: "+idea.Label)
 			}
 		}

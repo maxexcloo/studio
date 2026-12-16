@@ -54,12 +54,13 @@ var minorWords = map[string]bool{"a": true, "an": true, "and": true, "as": true,
 	"then": true, "to": true, "with": true, "while": true, "from": true, "by": true, "over": true, "up": true,
 	"camera": true, "shot": true, "cuts": true, "cut": true, "close-up": true}
 
-// overlap is the share of two texts' distinct content words they have in common (Jaccard).
-func overlap(a, b string) float64 {
+// overlap is the share of two texts' distinct content words they have in common (Jaccard), leaving
+// out the words to ignore.
+func overlap(a, b string, ignore map[string]bool) float64 {
 	set := func(text string) map[string]bool {
 		out := map[string]bool{}
 		for _, word := range words(text) {
-			if !minorWords[word] {
+			if !minorWords[word] && !ignore[word] {
 				out[word] = true
 			}
 		}
@@ -110,7 +111,7 @@ func motionIdeas(ideas []motionIdea) []nextStep {
 		step := steps([]nextStep{idea.nextStep})
 		approach := strings.ToLower(strings.TrimSpace(idea.Approach))
 		if len(step) == 0 || !fitsApproach(approach, step[0].Request) ||
-			slices.ContainsFunc(kept, func(other string) bool { return overlap(other, step[0].Request) >= sameIdea }) {
+			slices.ContainsFunc(kept, func(other string) bool { return overlap(other, step[0].Request, nil) >= sameIdea }) {
 			continue
 		}
 		kept = append(kept, step[0].Request)

@@ -347,6 +347,7 @@ func assistantArguments(name string, raw json.RawMessage, gen generation) json.R
 	}
 	switch name {
 	case "generate":
+		delete(args, "repeat")
 		if _, named := args["models"]; named {
 			break
 		}

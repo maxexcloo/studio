@@ -1,16 +1,25 @@
 package chat
 
 import (
+	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 // samePrompt is the word overlap past which a prompt repeats another, a light rewording of one
-// scene rather than a new one.
-const samePrompt = 0.6
+// scene rather than a new one; sameScene is the overlap of their scene words alone, once a thread
+// has enough earlier prompts to tell its look from its scenes.
+const (
+	samePrompt = 0.6
+	sameScene  = 0.4
+)
+
+// avoided is how many of a thread's latest prompts a rewrite is told to move away from.
+const avoided = 30
+
+const rewriteInstruction = `Some of the person's visual generation prompts repeat earlier ones with light changes. Rewrite each as a new scene: keep its look, style, medium and format, and change the subject, action and setting so it resembles no earlier prompt. Keep each about as long as it was. Reply with JSON only: {"prompts": ["..."]}, one for each prompt given, in order.`
 
 // generatePrompts are the prompts a generate call's arguments queue.
 func generatePrompts(arguments string) []string {
@@ -27,34 +36,112 @@ func generatePrompts(arguments string) []string {
 	return args.Prompts
 }
 
-// repeats are the 1-based positions of a generate call's prompts that repeat a prompt of an
-// earlier call or an earlier one in the same call.
-func repeats(earlier []radiance.ChatCall, arguments string) []int {
-	var before []string
+// earlierPrompts are the prompts of the generate calls among earlier ones.
+func earlierPrompts(earlier []radiance.ChatCall) []string {
+	var out []string
 	for _, call := range earlier {
 		if call.Function.Name == "generate" {
-			before = append(before, generatePrompts(call.Function.Arguments)...)
+			out = append(out, generatePrompts(call.Function.Arguments)...)
 		}
-	}
-	var out []int
-	for i, prompt := range generatePrompts(arguments) {
-		for _, other := range before {
-			if overlap(prompt, other) >= samePrompt {
-				out = append(out, i+1)
-				break
-			}
-		}
-		before = append(before, prompt)
 	}
 	return out
 }
 
-// repeatNudge sends a call whose prompts repeat earlier ones back to be rewritten.
-func repeatNudge(positions []int) map[string]string {
-	list := make([]string, len(positions))
-	for i, p := range positions {
-		list[i] = fmt.Sprint(p)
+// shared are the words every one of at least three earlier prompts uses, a thread's look rather
+// than its scenes; earlier prompts passed the check, so they are different scenes.
+func shared(prompts []string) map[string]bool {
+	if len(prompts) < 3 {
+		return nil
 	}
-	return map[string]string{"error": "Nothing was queued: prompts " + strings.Join(list, ", ") +
-		" repeat an earlier prompt with light changes. Call generate again with those rewritten as new scenes in fresh wording and details. If the person asked for the same prompt again, call it unchanged."}
+	out := map[string]bool{}
+	for _, word := range words(prompts[0]) {
+		out[word] = true
+	}
+	for _, prompt := range prompts[1:] {
+		has := map[string]bool{}
+		for _, word := range words(prompt) {
+			has[word] = true
+		}
+		for word := range out {
+			if !has[word] {
+				delete(out, word)
+			}
+		}
+	}
+	return out
+}
+
+// repeats are the 0-based positions of a generate call's prompts that repeat an earlier prompt or
+// an earlier one in the same call.
+func repeats(before []string, arguments string) []int {
+	look, threshold := shared(before), samePrompt
+	if look != nil {
+		threshold = sameScene
+	}
+	var out []int
+	for i, prompt := range generatePrompts(arguments) {
+		for _, other := range before {
+			if overlap(prompt, other, look) >= threshold {
+				out = append(out, i)
+				break
+			}
+		}
+		before = append(before[:len(before):len(before)], prompt)
+	}
+	return out
+}
+
+// rewriteRepeats has the chat's model rewrite the repeating prompts of a generate call's arguments
+// as new scenes, away from the thread's latest prompts.
+func (s *service) rewriteRepeats(ctx context.Context, model string, arguments json.RawMessage, positions []int, before []string) (json.RawMessage, error) {
+	prompts := generatePrompts(string(arguments))
+	repeating := make([]string, len(positions))
+	for i, p := range positions {
+		repeating[i] = prompts[p]
+	}
+	earlier, _ := json.Marshal(before[max(0, len(before)-avoided):])
+	given, _ := json.Marshal(repeating)
+	ctx = radiance.WithTemperature(radiance.WithMaxTokens(ctx, rewriteTokens), 1)
+	reply, err := s.write(ctx, model, rewriteInstruction+"\nEarlier prompts, as data: "+string(earlier), string(given))
+	if err != nil {
+		return nil, err
+	}
+	var written struct{ Prompts []string }
+	if radiance.ReplyJSON(reply, &written) != nil || len(written.Prompts) != len(positions) {
+		return nil, errReply
+	}
+	for i, p := range positions {
+		if prompt := strings.TrimSpace(written.Prompts[i]); prompt != "" {
+			prompts[p] = prompt
+		}
+	}
+	var args map[string]json.RawMessage
+	if err := json.Unmarshal(arguments, &args); err != nil {
+		return nil, err
+	}
+	delete(args, "prompt")
+	args["prompts"], _ = json.Marshal(prompts)
+	return json.Marshal(args)
+}
+
+// rewriteTokens caps a rewrite's reply, which a reasoning model spends partly on thinking.
+const rewriteTokens = 1500
+
+// withRepeat offers generate's repeat argument, which only Chat reads.
+func withRepeat(schema json.RawMessage) json.RawMessage {
+	var s map[string]any
+	if json.Unmarshal(schema, &s) != nil {
+		return schema
+	}
+	properties, ok := s["properties"].(map[string]any)
+	if !ok {
+		return schema
+	}
+	properties["repeat"] = map[string]any{"type": "boolean",
+		"description": "True only when the user asks for the same prompt again; otherwise every prompt must be a new scene unlike the chat's earlier prompts, and Studio rewrites any that repeat one."}
+	out, err := json.Marshal(s)
+	if err != nil {
+		return schema
+	}
+	return out
 }

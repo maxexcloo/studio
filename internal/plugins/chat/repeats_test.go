@@ -46,28 +46,34 @@ func generate(prompts ...string) radiance.ChatCall {
 // A new scene in a shared look passes, a light rewording of an earlier scene doesn't, and the
 // measure separates the two with room on either side.
 func TestRepeatsTellsRewordingsFromNewScenes(t *testing.T) {
-	highest := 0.0
-	for i, a := range series {
-		for _, b := range series[i+1:] {
-			highest = max(highest, overlap(a, b))
+	// Whole prompts, and once a thread has a look, their scene words alone.
+	for _, c := range []struct {
+		ignore    map[string]bool
+		threshold float64
+	}{{nil, samePrompt}, {shared(series), sameScene}} {
+		highest := 0.0
+		for i, a := range series {
+			for _, b := range series[i+1:] {
+				highest = max(highest, overlap(a, b, c.ignore))
+			}
+		}
+		lowest := 1.0
+		for i, b := range reworded {
+			lowest = min(lowest, overlap(series[i], b, c.ignore))
+		}
+		t.Logf("ignoring %d words, new scenes overlap at most %.2f; rewordings at least %.2f; threshold %.2f", len(c.ignore), highest, lowest, c.threshold)
+		if highest >= c.threshold || lowest < c.threshold {
+			t.Errorf("threshold %.2f doesn't separate new scenes (up to %.2f) from rewordings (from %.2f)", c.threshold, highest, lowest)
 		}
 	}
-	lowest := 1.0
-	for i, b := range reworded {
-		lowest = min(lowest, overlap(series[i], b))
-	}
-	t.Logf("new scenes in one look overlap at most %.2f; rewordings at least %.2f; threshold %.2f", highest, lowest, samePrompt)
-	if highest >= samePrompt || lowest < samePrompt {
-		t.Errorf("threshold %.2f doesn't separate new scenes (up to %.2f) from rewordings (from %.2f)", samePrompt, highest, lowest)
-	}
 	earlier := []radiance.ChatCall{generate(series...)}
-	if got := repeats(earlier, generate(reworded[0], "A night ferry crosses a calm bay under a full moon."+style, reworded[3]).Function.Arguments); !slices.Equal(got, []int{1, 3}) {
+	if got := repeats(earlierPrompts(earlier), generate(reworded[0], "A night ferry crosses a calm bay under a full moon."+style, reworded[3]).Function.Arguments); !slices.Equal(got, []int{0, 2}) {
 		t.Errorf("rewordings of earlier prompts should be caught: %v", got)
 	}
-	if got := repeats(nil, generate(series[0], series[1], reworded[1]).Function.Arguments); !slices.Equal(got, []int{3}) {
+	if got := repeats(nil, generate(series[0], series[1], reworded[1]).Function.Arguments); !slices.Equal(got, []int{2}) {
 		t.Errorf("a rewording within one call should be caught: %v", got)
 	}
-	if got := repeats(earlier, generate("A night ferry crosses a calm bay under a full moon."+style).Function.Arguments); len(got) > 0 {
+	if got := repeats(earlierPrompts(earlier), generate("A night ferry crosses a calm bay under a full moon."+style).Function.Arguments); len(got) > 0 {
 		t.Errorf("a new scene should pass: %v", got)
 	}
 }

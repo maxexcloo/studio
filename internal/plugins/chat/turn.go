@@ -592,7 +592,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		}
 	}
 	contextFrom := c.ContextFrom
-	generated, nudged, rewritten := false, false, false
+	generated, nudged := false, false
 	for round := range maxRounds {
 		// Messages sent into the turn join it before each step.
 		steered, err := s.steered(ctx, account, c)
@@ -624,6 +624,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					continue
 				}
 				schema := tool.Schema(a.Role == store.Administrator)
+				if name == "generate" {
+					schema = withRepeat(schema)
+				}
 				usable[name] = tool
 				offered = append(offered, radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{
 					Name: name, Description: tool.Description, Parameters: schema,
@@ -716,24 +719,27 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			result := any(map[string]string{"error": "This tool is unavailable"})
 			if tool, ok := usable[name]; ok && allowedTool(name, tool, a, gen.Allowed) {
 				args := assistantArguments(name, json.RawMessage(call.Function.Arguments), gen)
-				// A call repeating earlier prompts goes back once to be rewritten; a second runs as sent.
-				var same []int
-				if name == "generate" && !rewritten {
+				// Prompts repeating the chat's earlier ones are rewritten as new scenes, unless the
+				// person asked for the same again; a failed rewrite queues them as sent.
+				var repeat struct{ Repeat bool }
+				if name == "generate" && json.Unmarshal([]byte(call.Function.Arguments), &repeat) == nil && !repeat.Repeat {
 					earlier := slices.Clone(reply.Calls[:i])
 					for _, m := range records {
 						earlier = append(earlier, m.Calls...)
 					}
-					same = repeats(earlier, call.Function.Arguments)
-				}
-				if len(same) > 0 {
-					rewritten = true
-					result = repeatNudge(same)
-				} else {
-					generated = generated || tool.Generates
-					result, err = tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn), a, args)
-					if err != nil {
-						result = map[string]string{"error": plugin.ToolRefusal(err)}
+					before := earlierPrompts(earlier)
+					if same := repeats(before, string(args)); len(same) > 0 {
+						if fresh, err := s.rewriteRepeats(ctx, c.Model, args, same, before); err == nil {
+							args = fresh
+						} else {
+							slog.Warn("Chat could not rewrite repeated prompts", "conversation", c.ID, "error", err)
+						}
 					}
+				}
+				generated = generated || tool.Generates
+				result, err = tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn), a, args)
+				if err != nil {
+					result = map[string]string{"error": plugin.ToolRefusal(err)}
 				}
 			}
 			if images, ok := result.(plugin.Images); ok {
