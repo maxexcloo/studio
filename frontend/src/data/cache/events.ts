@@ -15,7 +15,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "reset":
       // Previews exist only as events; running jobs send newer ones.
       void client.invalidateQueries({
-        predicate: (query) => query.queryKey[0] !== keys.previews[0],
+        predicate: (query) => query.queryKey[0] !== keys.previewLists[0],
       });
       break;
     case "job.cancelled":

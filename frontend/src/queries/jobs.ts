@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
 import type { StoreJob, StudioRequest } from "../api/types.gen";
-import { cancelMutation, keys, queries, submitMutation, type Previews } from "../data/core";
+import { cancelMutation, keys, queries, submitMutation, type Preview } from "../data/core";
 import { queryClient, useRollback } from "./client";
 
 /** The queue's jobs, or what select takes from them, so a reader of a few jobs settles only those. */
@@ -12,13 +12,15 @@ export const useQueueJobs = <T = StoreJob[]>(select?: (jobs: StoreJob[]) => T) =
   useQuery(() => ({ ...queries.queueJobs(), select: select ?? ((jobs) => jobs as T) }));
 export const useQueueState = () => useQuery(() => queries.queue());
 /** A running job's latest partial image of each output, by output index; job events fill them in. */
-export const usePreviews = () => {
+export const usePreviews = (job: () => number) => {
   const previews = useQuery(() => ({
-    queryKey: keys.previews,
-    queryFn: (): Previews => ({}),
+    queryKey: keys.previews(job()),
+    queryFn: (): Preview[] => [],
+    // A job without previews yet has none, rather than holding its row in loading.
+    initialData: [],
   }));
-  return (job: number): Record<number, string> =>
-    Object.fromEntries((previews.data?.[job] ?? []).map((p) => [p.index, p.url]));
+  return (): Record<number, string> =>
+    Object.fromEntries((previews.data ?? []).map((p) => [p.index, p.url]));
 };
 
 const write =

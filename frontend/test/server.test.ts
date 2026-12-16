@@ -11,7 +11,7 @@ import { MutationObserver } from "@tanstack/query-core";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 import type { StoreJob, StoreMedia } from "../src/api/types.gen.ts";
-import type { Previews } from "../src/data/cache/jobs.ts";
+import type { Preview } from "../src/data/cache/jobs.ts";
 import type { Pages } from "../src/data/cache/lists.ts";
 import { submitMutation } from "../src/data/cache/mutations.ts";
 import { keys, queries } from "../src/data/cache/queries.ts";
@@ -121,8 +121,9 @@ test("a submitted job's events reach the cache", { timeout: 30_000 }, async () =
   await client.fetchInfiniteQuery(queries.media({}));
   const previews: string[] = [];
   client.getQueryCache().subscribe(() => {
-    for (const preview of Object.values(client.getQueryData<Previews>(keys.previews) ?? {}).flat())
-      previews.push(preview.url);
+    for (const query of client.getQueryCache().findAll({ queryKey: keys.previewLists }))
+      for (const preview of (query.state.data as Preview[] | undefined) ?? [])
+        previews.push(preview.url);
   });
 
   const job = await new MutationObserver(client, submitMutation(client)).mutate({

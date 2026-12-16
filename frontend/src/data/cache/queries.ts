@@ -31,7 +31,9 @@ export const keys = {
   mediaLists: ["media"],
   models: ["models"],
   notifications: ["notifications"],
-  previews: ["previews"],
+  /** A running job's latest partial image of each output, in output order. */
+  previews: (job: number) => ["previews", job],
+  previewLists: ["previews"],
   queue: ["queue"],
   /** The jobs the queue lists: waiting, running, stopping and failed ones not cleared. */
   queueJobs: ["queue-jobs"],

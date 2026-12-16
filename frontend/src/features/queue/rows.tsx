@@ -30,7 +30,7 @@ export const origin = (job: StoreJob) =>
 const LEAD = "grid size-10 shrink-0 place-items-center overflow-hidden rounded-sm";
 /** A row's leading square: the live preview, the place in line or the failure mark. */
 function Lead(props: { job: StoreJob; place?: number }) {
-  const previews = usePreviews();
+  const previews = usePreviews(() => props.job.id);
   return (
     <Show
       when={props.job.status !== "failed"}
@@ -42,7 +42,7 @@ function Lead(props: { job: StoreJob; place?: number }) {
     >
       <span class={[LEAD, "bg-default text-sm text-muted tabular-nums"]}>
         <Show
-          when={props.job.status === "queued" ? undefined : previews(props.job.id)[0]}
+          when={props.job.status === "queued" ? undefined : previews()[0]}
           fallback={
             <Show
               when={props.place}
@@ -67,7 +67,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
   const [open, setOpen] = createSignal(false);
   const now = useNow();
   const models = useModels();
-  const previews = usePreviews();
+  const previews = usePreviews(() => props.job.id);
   const cancel = useCancel(),
     retry = useRetry(),
     pause = usePauseGroup();
@@ -208,10 +208,10 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; nested?: boolean
             </span>
             <span>{timeLeft(job(), now()) ?? "Starting…"}</span>
           </p>
-          <Show when={Object.keys(previews(job().id)).length > 1}>
+          <Show when={Object.keys(previews()).length > 1}>
             <div class="flex gap-1.5">
               {/* By place, so a new partial swaps the image's source rather than remounting it. */}
-              <For each={Object.entries(previews(job().id))} keyed={false}>
+              <For each={Object.entries(previews())} keyed={false}>
                 {(entry) => (
                   <img
                     src={entry()[1]}
