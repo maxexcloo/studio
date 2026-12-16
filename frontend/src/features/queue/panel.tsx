@@ -40,20 +40,22 @@ function Jobs(props: { close: () => void }) {
   });
   const move = useMove();
   const base = createMemo(() => entries(jobs.data ?? []));
-  const reorder = createReorder(
+  // Progress leaves the movable rows as they are, so a drag in hand survives it.
+  const ids = createMemo(
     () =>
       base()
         .filter(movable)
         .map((e) => e.id),
-    (ids) => {
-      const byId = new Map(base().map((e) => [e.id, e]));
-      move.mutate(newPositions(ids.flatMap((id) => byId.get(id)!.jobs)));
+    {
+      equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]),
     },
   );
-  createEffect(
-    () => jobs.data,
-    () => reorder.reset(),
-  );
+  const reorder = createReorder(ids, (ids) => {
+    const byId = new Map(base().map((e) => [e.id, e]));
+    // A refused move changes no job, so the rows return to the queue's order here.
+    move.mutate(newPositions(ids.flatMap((id) => byId.get(id)!.jobs))).catch(reorder.reset);
+  });
+  createEffect(ids, () => reorder.reset());
   // Movable rows take the dragged order in their own slots; the rest stay put.
   const rows = createMemo(() => {
     const order = reorder.order();
