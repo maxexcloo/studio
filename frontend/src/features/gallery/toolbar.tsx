@@ -22,8 +22,8 @@ export const FilterBody = lazy(() =>
 // Time first, then Liked First and Shuffle together; the time pair keeps its direction order.
 const SORTS: SortChoice<Sort>[][] = [
   [
-    { value: "newest", label: "Newest" },
-    { value: "oldest", label: "Oldest" },
+    { value: "newest", label: "Newest First" },
+    { value: "oldest", label: "Oldest First" },
   ],
   [
     { value: "starred", label: "Liked First" },

@@ -53,8 +53,8 @@ export function TileThumbs(props: {
       <button
         type="button"
         tabindex="-1"
-        title={liked() ? "Unlike" : "Like"}
-        aria-label={liked() ? "Unlike" : "Like"}
+        title={liked() ? "Undo Like" : "Like"}
+        aria-label={liked() ? "Undo Like" : "Like"}
         class={thumb(liked(), "text-brand-foreground [&>span]:bg-brand")}
         onClick={(e) => {
           e.stopPropagation();

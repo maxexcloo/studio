@@ -14,7 +14,7 @@ async function view(page: Page, request: APIRequestContext) {
 test("Like and Dislike show their state at once @shared", async ({ page, request }) => {
   await view(page, request);
   await action(page, "Like").click();
-  await expect(action(page, "Unlike")).toBeVisible();
+  await expect(action(page, "Undo Like")).toBeVisible();
   await action(page, "Dislike").click();
   await expect(action(page, "Undo Dislike")).toBeVisible();
   await expect(action(page, "Like")).toBeVisible();
@@ -120,17 +120,17 @@ test("Like follows the shown item from one to the next and back", async ({
   const { first, second, move } = await viewPair(page, request, browserName);
 
   await action(page, "Like").click();
-  await expect(action(page, "Unlike")).toHaveAttribute("aria-pressed", "true");
+  await expect(action(page, "Undo Like")).toHaveAttribute("aria-pressed", "true");
   await move(true);
   await expect(page).toHaveURL(new RegExp(`/images/${second}$`));
   await expect(action(page, "Like")).toHaveAttribute("aria-pressed", "false");
   await move(false);
   await expect(page).toHaveURL(new RegExp(`/images/${first}$`));
-  await expect(action(page, "Unlike")).toHaveAttribute("aria-pressed", "true");
+  await expect(action(page, "Undo Like")).toHaveAttribute("aria-pressed", "true");
   // Quick changes end in the last one chosen, here and on the server.
-  await action(page, "Unlike").click();
+  await action(page, "Undo Like").click();
   await action(page, "Like").click();
-  await action(page, "Unlike").click();
+  await action(page, "Undo Like").click();
   await expect(action(page, "Like")).toHaveAttribute("aria-pressed", "false");
   await expect
     .poll(
@@ -145,8 +145,8 @@ test("Like follows the shown item from one to the next and back", async ({
   // The tiles agree with the viewer.
   const thumb = (id: string | null, name: string) =>
     tile(page, Number(id)).getByRole("button", { name, exact: true });
-  await expect(thumb(first, "Unlike")).toHaveCount(1);
-  await expect(thumb(second, "Unlike")).toHaveCount(0);
+  await expect(thumb(first, "Undo Like")).toHaveCount(1);
+  await expect(thumb(second, "Undo Like")).toHaveCount(0);
 });
 
 test("A click on an action or on the media neither closes nor zooms the viewer @shared", async ({
@@ -165,7 +165,7 @@ test("A click on an action or on the media neither closes nor zooms the viewer @
   await expect(page).toHaveURL(new RegExp(`/images/${media}$`));
   await expect(action(page, "Recreate")).toBeVisible();
   await expect(level).toHaveText(before!);
-  await expect(action(page, "Unlike")).toHaveAttribute("aria-pressed", "true");
+  await expect(action(page, "Undo Like")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("Closing the viewer after paging far lands on the last item shown", async ({

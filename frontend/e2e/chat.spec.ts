@@ -197,7 +197,7 @@ test("A chat result's card shows its actions, and its tile opens the gallery's i
   await actions.getByRole("button", { name: "More Actions", exact: true }).click();
   await pick(page, "Like");
   await actions.getByRole("button", { name: "More Actions", exact: true }).click();
-  await expect(page.getByRole("menu").getByText("Unlike", { exact: true })).toBeVisible();
+  await expect(page.getByRole("menu").getByText("Undo Like", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   const result = log(page).locator('[role="button"][data-id]');
   await result.click({ button: "right" });

@@ -92,7 +92,7 @@ export function useItemActions(options: Options = {}) {
       {
         id: "like",
         group: "rate",
-        label: m.verdict === "star" ? "Unlike" : "Like",
+        label: m.verdict === "star" ? "Undo Like" : "Like",
         icon: icon(LIKE),
         hint: RATING_KEYS.like.toUpperCase(),
         onSelect: () => star(m),

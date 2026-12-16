@@ -157,7 +157,7 @@ export function SideBar(props: {
       {(m) => (
         <ActionBar dock>
           <ActionButton
-            label={m().verdict === "star" ? "Unlike" : "Like"}
+            label={m().verdict === "star" ? "Undo Like" : "Like"}
             on={m().verdict === "star"}
             onClick={() => rating.star(m())}
           >
