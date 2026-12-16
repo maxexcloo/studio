@@ -34,7 +34,7 @@ export function LoraStack(props: { all: LibraryLora[]; usable: (name: string) =>
   return (
     <Show when={stack().length}>
       <ul class="space-y-2">
-        <For each={stack()}>
+        <For each={stack()} keyed={(l) => l.name}>
           {(l, i) => (
             <li
               draggable={dragging() === i() ? "true" : "false"}
@@ -53,20 +53,20 @@ export function LoraStack(props: { all: LibraryLora[]; usable: (name: string) =>
                 </span>
                 <div class="min-w-0 flex-1">
                   <SwitchRow
-                    label={l.name}
-                    hint={props.usable(l.name) ? undefined : "Not for this model"}
-                    checked={l.enabled}
-                    disabled={!l.enabled && enabled() >= MAX}
-                    onChange={(v) => set(l.name, { enabled: v })}
+                    label={l().name}
+                    hint={props.usable(l().name) ? undefined : "Not for this model"}
+                    checked={l().enabled}
+                    disabled={!l().enabled && enabled() >= MAX}
+                    onChange={(v) => set(l().name, { enabled: v })}
                   />
                 </div>
-                <Show when={info(l.name)?.source}>
+                <Show when={info(l().name)?.source}>
                   {(href) => (
                     <a
                       href={href()}
                       target="_blank"
                       rel="noreferrer"
-                      aria-label={`View Source for ${l.name}`}
+                      aria-label={`View Source for ${l().name}`}
                       class="button button--ghost button--sm button--icon-only"
                     >
                       <Icon of={ExternalLink} />
@@ -74,10 +74,10 @@ export function LoraStack(props: { all: LibraryLora[]; usable: (name: string) =>
                   )}
                 </Show>
                 <Menu
-                  label={`${l.name} Order`}
+                  label={`${l().name} Order`}
                   placement="bottom-end"
                   trigger={(p) => (
-                    <Button {...p} size="sm" variant="ghost" label={`${l.name} Order`}>
+                    <Button {...p} size="sm" variant="ghost" label={`${l().name} Order`}>
                       <Icon of={Ellipsis} />
                     </Button>
                   )}
@@ -97,39 +97,41 @@ export function LoraStack(props: { all: LibraryLora[]; usable: (name: string) =>
                 <Button
                   size="sm"
                   variant="ghost"
-                  label={`Remove ${l.name}`}
-                  onClick={() => updateDraft({ loras: stack().filter((s) => s.name !== l.name) })}
+                  label={`Remove ${l().name}`}
+                  onClick={() => updateDraft({ loras: stack().filter((s) => s.name !== l().name) })}
                 >
                   <Icon of={X} />
                 </Button>
               </div>
               <Slider
                 label="Strength"
-                value={l.strength}
-                onChange={(strength) => set(l.name, { strength })}
+                value={l().strength}
+                onChange={(strength) => set(l().name, { strength })}
                 min={-1}
                 max={2}
                 step={0.05}
-                format={(v) => `${v.toFixed(2)}${v === info(l.name)?.strength ? " · Default" : ""}`}
+                format={(v) =>
+                  `${v.toFixed(2)}${v === info(l().name)?.strength ? " · Default" : ""}`
+                }
               />
-              <Show when={l.strength > 1.5 || l.strength < 0}>
+              <Show when={l().strength > 1.5 || l().strength < 0}>
                 <p class="text-xs text-warning">Strengths outside 0–1.5 often break the picture.</p>
               </Show>
-              <Show when={info(l.name)?.triggers.length}>
+              <Show when={info(l().name)?.triggers.length}>
                 <div class="flex flex-wrap gap-1.5 pt-1">
-                  <For each={info(l.name)!.triggers}>
+                  <For each={info(l().name)!.triggers}>
                     {(t) => {
-                      const picked = () => !!l.triggers?.includes(t);
+                      const picked = () => !!l().triggers?.includes(t);
                       return (
                         <button
                           type="button"
                           aria-pressed={picked() ? "true" : "false"}
                           title="Added to the prompt when you generate"
                           onClick={() =>
-                            set(l.name, {
+                            set(l().name, {
                               triggers: picked()
-                                ? l.triggers!.filter((x) => x !== t)
-                                : [...(l.triggers ?? []), t],
+                                ? l().triggers!.filter((x) => x !== t)
+                                : [...(l().triggers ?? []), t],
                             })
                           }
                           class="rounded-md border border-border px-2.5 py-1 text-xs text-muted aria-pressed:border-foreground aria-pressed:text-foreground"

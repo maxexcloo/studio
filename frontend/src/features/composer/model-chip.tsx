@@ -107,18 +107,23 @@ export function ModelList(props: {
         inputmode="search"
         class="text-sm pointer-coarse:text-base"
       />
-      <For each={groups()} fallback={<Empty compact>No models match.</Empty>}>
-        {([family, items]) => (
+      {/* Keyed, so typing a search keeps the rows that still match. */}
+      <For
+        each={groups()}
+        keyed={([family]) => family}
+        fallback={<Empty compact>No models match.</Empty>}
+      >
+        {(group) => (
           <div>
-            <p class="px-3 pt-2 pb-1 text-xs text-muted">{family}</p>
-            <For each={items}>
+            <p class="px-3 pt-2 pb-1 text-xs text-muted">{group()[0]}</p>
+            <For each={group()[1]} keyed={(p) => p.id}>
               {(p) => (
-                <Choice on={props.current === p.id} onClick={() => props.onPick(p)}>
+                <Choice on={props.current === p().id} onClick={() => props.onPick(p())}>
                   <span class="flex items-center gap-2">
-                    <Dot state={p.state} />
-                    <span class="truncate">{name(p, props.list)}</span>
+                    <Dot state={p().state} />
+                    <span class="truncate">{name(p(), props.list)}</span>
                   </span>
-                  <For each={[abilities(p), status(p)].filter(Boolean)}>
+                  <For each={[abilities(p()), status(p())].filter(Boolean)}>
                     {(line) => <span class="block truncate pl-4 text-xs text-muted">{line}</span>}
                   </For>
                 </Choice>
