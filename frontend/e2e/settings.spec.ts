@@ -115,7 +115,7 @@ test("Groups creates, edits and deletes an access group @shared", async ({ page 
 test("Users creates an account and deletes it @shared", async ({ page }) => {
   const name = unique("Robin");
   await open(page, "/settings/users");
-  await page.getByRole("button", { name: "New User…", exact: true }).click();
+  await page.getByRole("button", { name: "New User", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New User", exact: true });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   // Single-user mode signs accounts in by single sign-on identity, so no password shows.
@@ -128,7 +128,7 @@ test("Users creates an account and deletes it @shared", async ({ page }) => {
   });
   await expect(more).toBeVisible();
   await more.click();
-  await page.getByRole("menuitem", { name: /^Delete/ }).click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   await page
     .getByRole("dialog", { name: /^Delete/ })
     .getByRole("button", { name: /^Delete/ })
