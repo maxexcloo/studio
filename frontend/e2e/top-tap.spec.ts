@@ -50,3 +50,25 @@ test("A tap on the active tab scrolls the page to the top", async ({ page, reque
   await page.getByRole("tab", { name: "Chat", exact: true }).tap();
   await expect.poll(offset).toBe(0);
 });
+
+test.describe("On iOS", () => {
+  test.use({
+    userAgent:
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1",
+  });
+  test("iOS's status-bar tap scrolls the page to the top", async ({ page, request }) => {
+    test.skip(!isPhone(page), "The status bar is a phone's");
+    const id = await chatRuns(
+      request,
+      unique("Status tap chat"),
+      ["One", "Two", "Three", "Four"].map(unique),
+    );
+    await open(page, `/chat/${id}`);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(1);
+    const offset = await scrollDown(page);
+    // The status-bar tap scrolls the parked document to its top.
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect.poll(offset).toBe(0);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(1);
+  });
+});

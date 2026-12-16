@@ -11,7 +11,7 @@ import { screens } from "./features/shell/preload";
 import { warmStart } from "./features/shell/warm";
 import { routeChange } from "./lib/back";
 import { lockPageGestures } from "./lib/lock";
-import { trackKeyboard } from "./lib/viewport";
+import { ios, trackKeyboard } from "./lib/viewport";
 import { registerServiceWorker, reloadForChunk } from "./pwa/register";
 import { queryClient } from "./queries/client";
 
@@ -38,6 +38,7 @@ const Router = createRouter({
 });
 
 trackKeyboard();
+if (ios) void import("./lib/status-tap-ios").then((m) => m.statusTapToTop());
 lockPageGestures();
 warmStart();
 const root = document.getElementById("root")!;

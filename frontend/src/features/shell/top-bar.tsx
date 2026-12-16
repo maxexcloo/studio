@@ -1,7 +1,8 @@
 import { Tabs } from "@kobalte/core/tabs";
 import { useLocation, useNavigate } from "@solidjs/router";
-import { Errored, For, Loading, Show } from "solid-js";
+import { Errored, For, Loading, onSettled, Show } from "solid-js";
 
+import { scrollsOnStatusTap } from "../../lib/status-tap";
 import { tapToTop } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { useDreamCount } from "../../queries/dream";
@@ -24,6 +25,7 @@ export function TopBar() {
   const navigate = useNavigate();
   const pages = usePages();
   const me = useMe();
+  onSettled(() => scrollsOnStatusTap(() => scrollers.get(page())));
   return (
     <header
       class="grid h-15 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 px-3 max-[389px]:px-2 md:px-4"
