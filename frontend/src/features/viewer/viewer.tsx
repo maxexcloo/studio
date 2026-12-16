@@ -41,7 +41,6 @@ export default function Viewer() {
     navigate = useNavigate(),
     params = useParams(),
     models = useModels(),
-    jobs = useQueueJobs(),
     marks = useMarks();
   const kind = (): Kind => (location.pathname.startsWith("/videos") ? "video" : "image");
   const scope = viewerScope(location.search);
@@ -59,6 +58,7 @@ export default function Viewer() {
   const [video, setVideo] = createSignal<HTMLVideoElement>();
   // Run Again's job and the item it was started on: its progress shows only over that item.
   const [following, setFollowing] = createSignal<{ job: StoreJob; on: number }>();
+  const followed = useQueueJobs((list) => list.find((j) => j.id === following()?.job.id));
   const id = () => Number(params.id);
   const position = usePosition(kind, paged, id, () => source.hasNextPage, !!scope);
   const item = useLiveItem(id, list);
@@ -66,7 +66,7 @@ export default function Viewer() {
   const offered = () => !!item()?.comparisonId;
   const job = () => {
     const f = following();
-    return f?.on === id() ? (ready(jobs)?.find((j) => j.id === f.job.id) ?? f.job) : undefined;
+    return f?.on === id() ? (ready(followed) ?? f.job) : undefined;
   };
   const follow = (job: StoreJob, on = untrack(id)) => setFollowing({ job, on });
   const actions = useItemActions({
