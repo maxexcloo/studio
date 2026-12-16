@@ -3,7 +3,7 @@ import { useNavigate } from "@solidjs/router";
 import { createMemo, createSignal } from "solid-js";
 import { toast } from "solid-sonner";
 
-import { checkJob, recordPrompt, uploading, useCompareRun } from "../../queries/composer";
+import { checkJob, uploading, useCompareRun } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
 import { useLoraNames } from "../../queries/library";
 import { type MediaModel, useMediaModels } from "../../queries/models";
@@ -191,7 +191,6 @@ export function useGenerate() {
         });
         if (missing()) toast(`${missing()} isn't available, so Studio used ${current()!.name}.`);
       }
-      if (d.prompt.trim()) void recordPrompt(d.prompt.trim());
       return true;
     } catch (e) {
       setError((e as Error).message);
