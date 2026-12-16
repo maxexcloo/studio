@@ -87,12 +87,7 @@ export function ViewerChrome(props: {
           </div>
           <Show when={!props.wide}>
             <div class={[BAR, "min-w-0"]}>
-              <Heading
-                item={it()}
-                list={props.list}
-                position={props.position}
-                models={props.models}
-              />
+              <Heading item={it()} position={props.position} models={props.models} />
             </div>
           </Show>
           <div class={[BAR, "ml-auto"]} style={PILL}>
@@ -199,13 +194,7 @@ export function ViewerChrome(props: {
           >
             <Show when={props.opened}>
               <div class="flex shrink-0 items-center gap-1 pt-2 pr-2 pl-1">
-                <Heading
-                  item={it()}
-                  list={props.list}
-                  position={props.position}
-                  models={props.models}
-                  panel
-                />
+                <Heading item={it()} position={props.position} models={props.models} panel />
                 <EditDetails item={it()} />
               </div>
               <div class="min-h-0 overflow-y-auto px-4 pt-2 pb-6">
