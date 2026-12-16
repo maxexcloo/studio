@@ -73,6 +73,21 @@ export function Pager() {
       if (p) mount([p]);
     },
   );
+  // On a phone, the pages either side of the one at rest mount once the browser is idle, so a swipe
+  // uncovers a page already built rather than building it mid-gesture.
+  createEffect(
+    () => (desktop() ? undefined : (rest() ?? page())),
+    (p) => {
+      if (!p || !("requestIdleCallback" in window)) return;
+      const i = untrack(pages).indexOf(p);
+      const idle = requestIdleCallback(
+        () =>
+          mount([pages()[i - 1], pages()[i + 1]].filter((n): n is Page => !!n && n !== "dream")),
+        { timeout: 3000 },
+      );
+      return () => cancelIdleCallback(idle);
+    },
+  );
   createEffect(page, (p) => {
     const glide = !first;
     first = false;
