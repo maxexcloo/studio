@@ -47,10 +47,10 @@ const Light = (props: { to: Fling; class: string }) => (
 const Divider = () => <span class="mx-1 h-6 w-px shrink-0 bg-border max-md:mx-0 @max-xs:hidden" />;
 
 /**
- * A deck's bar, laid out as the viewer's: the create menus, then Like, Dislike, Details and ⋯, then
- * the deck's own Undo and its answer (Accept, or Review's Skip). Phones keep Animate, Edit and
+ * A deck's bar: the create menus, then Details and ⋯, then Undo and the verdicts beside the answer:
+ * Like, Pass (which dislikes; Review calls it Dislike) and Accept, or Review's Skip. Phones keep Animate, Edit and
  * Recreate as the viewer does and fold Upscale and Details into ⋯.
- * Holding or right-clicking Dislike offers its reasons. Each create menu's trigger carries
+ * Holding or right-clicking Pass offers its reasons. Each create menu's trigger carries
  * `data-menu`, so keys can open it.
  */
 export function DeckBar(props: {
@@ -120,6 +120,29 @@ export function DeckBar(props: {
             </>
           )}
         </Show>
+        <Show when={desktop() && props.details}>
+          {(open) => (
+            <ActionButton label="Details" disabled={props.disabled} onClick={() => open()()}>
+              <Icon of={Info} />
+            </ActionButton>
+          )}
+        </Show>
+        <Show when={more().length}>
+          <Menu
+            label="More"
+            placement="top-end"
+            items={more()}
+            trigger={(p) => (
+              <ActionButton {...p} label="More" disabled={props.disabled}>
+                <Icon of={Ellipsis} />
+              </ActionButton>
+            )}
+          />
+        </Show>
+        <Divider />
+        <ActionButton label="Undo" disabled={!props.canUndo} onClick={props.undo}>
+          <Icon of={Undo2} />
+        </ActionButton>
         <ActionButton
           label="Like"
           disabled={props.disabled}
@@ -147,7 +170,7 @@ export function DeckBar(props: {
           ]}
         >
           <ActionButton
-            label="Dislike"
+            label={props.review ? "Dislike" : "Pass"}
             disabled={props.disabled}
             class="relative active:bg-danger/25 active:text-danger"
             onClick={() => props.dislike()}
@@ -156,29 +179,6 @@ export function DeckBar(props: {
             <Icon of={DISLIKE} class="relative" />
           </ActionButton>
         </ContextMenu>
-        <Show when={desktop() && props.details}>
-          {(open) => (
-            <ActionButton label="Details" disabled={props.disabled} onClick={() => open()()}>
-              <Icon of={Info} />
-            </ActionButton>
-          )}
-        </Show>
-        <Show when={more().length}>
-          <Menu
-            label="More"
-            placement="top-end"
-            items={more()}
-            trigger={(p) => (
-              <ActionButton {...p} label="More" disabled={props.disabled}>
-                <Icon of={Ellipsis} />
-              </ActionButton>
-            )}
-          />
-        </Show>
-        <Divider />
-        <ActionButton label="Undo" disabled={!props.canUndo} onClick={props.undo}>
-          <Icon of={Undo2} />
-        </ActionButton>
         {/* The light rings the button from behind it. */}
         <span class="relative flex">
           <Light to="right" class="-inset-1 bg-accent/40" />

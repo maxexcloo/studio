@@ -26,7 +26,7 @@ export function DeckKeys(props: Keys) {
       run: () => props.accept(),
     },
     { keys: RATING_KEYS.like, label: "Like", run: () => props.like() },
-    { keys: RATING_KEYS.dislike, label: "Dislike", run: () => props.dislike() },
+    { keys: RATING_KEYS.dislike, label: "Pass", run: () => props.dislike() },
     { keys: RATING_KEYS.undo, label: "Undo", run: () => props.undo() },
     ...(review
       ? []
