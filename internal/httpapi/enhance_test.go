@@ -111,8 +111,8 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 		t.Fatalf("the result should keep the prompt it was sent: %q", item.Settings.Sent)
 	}
 	item, _, _ = sent(`,"enhance":"improve:tidy","negative":"fixture:reply blurry, watermark"`)
-	if item.Settings.Negative != "blurry, watermark" {
-		t.Fatalf("a negative prompt should be enhanced at the same level: %q", item.Settings.Negative)
+	if item.Settings.SentNegative != "blurry, watermark" {
+		t.Fatalf("a negative prompt should be enhanced at the same level: %q", item.Settings.SentNegative)
 	}
 	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","enhance":"change:relight"}}`, nil, 400).Body.Close()
 

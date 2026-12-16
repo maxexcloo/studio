@@ -193,12 +193,19 @@ export function Details(props: { item: StoreMedia }) {
           </Show>
         </Section>
       </Show>
-      <Show when={p().sent}>
-        {(sent) => (
-          <Section title="Sent Prompt" copy={{ text: sent(), label: "Copy Sent Prompt" }}>
-            <p class="text-sm leading-relaxed">{sent()}</p>
-          </Section>
-        )}
+      <Show when={p().sent || p().sentNegative}>
+        <Section
+          title="Sent Prompt"
+          copy={{ text: p().sent || props.item.prompt, label: "Copy Sent Prompt" }}
+        >
+          <p class="text-sm leading-relaxed">{p().sent || props.item.prompt}</p>
+          <Show when={p().sentNegative}>
+            <p class="mt-2 text-sm text-muted">
+              <span class="text-foreground">Negative: </span>
+              {p().sentNegative}
+            </p>
+          </Show>
+        </Section>
       </Show>
       <Show when={referencesOf(props.item).length}>
         <Section title="References">
