@@ -50,28 +50,27 @@ func TestMixWeighsKeepRateSpreadAndTheLastClip(t *testing.T) {
 	}
 }
 
-func TestTasteAndLoRARatingsSteerTheMix(t *testing.T) {
+func TestTasteSteersTheMix(t *testing.T) {
 	t.Parallel()
 	lean := leaning{steering: taste.Steering{On: true,
 		Likes:    taste.Side{Refs: []taste.Ref{{Kind: "models", ID: "liked"}, {Kind: "loras", ID: "ink"}}},
 		Dislikes: taste.Side{Refs: []taste.Ref{{Kind: "models", ID: "Disliked"}}},
-		Never:    taste.Side{Refs: []taste.Ref{{Kind: "models", ID: "never", Never: true}, {Kind: "loras", ID: "grit", Never: true}}}},
-		ratings: map[string]string{"glow": "star", "fog": "hide"}}
+		Never:    taste.Side{Refs: []taste.Ref{{Kind: "models", ID: "never", Never: true}, {Kind: "loras", ID: "grit", Never: true}}}}}
 	m := mix{lean: lean}
 	picks := draws(1000, func(rng *rand.Rand) string { return m.model([]string{"liked", "plain", "disliked", "never"}, nil, rng) })
 	if picks["never"] != 0 || picks["liked"] < picks["plain"] || picks["plain"] < picks["disliked"] {
 		t.Errorf("the mix should favour liked models, lean away from disliked ones and never draw one marked never: %v", picks)
 	}
-	if got := m.untried([]string{"grit", "fog"}, seeded()); got != "" {
-		t.Errorf("exploring should not try a LoRA marked never or hidden: %q", got)
+	if got := m.untried([]string{"grit"}, seeded()); got != "" {
+		t.Errorf("exploring should not try a LoRA marked never: %q", got)
 	}
-	if got := m.favourite([]string{"plain", "ink", "glow"}); got != "glow" && got != "ink" {
-		t.Errorf("a liked or starred LoRA should be the favourite: %q", got)
+	if got := m.favourite([]string{"plain", "ink"}); got != "ink" {
+		t.Errorf("a liked LoRA should be the favourite: %q", got)
 	}
-	params := map[string]any{"loras": []any{map[string]any{"name": "grit", "weight": 1.0}, "fog:0.8", "ink:0.6"}}
+	params := map[string]any{"loras": []any{map[string]any{"name": "grit", "weight": 1.0}, "ink:0.6"}}
 	withoutUnwanted(params, lean)
 	if loras, _ := params["loras"].([]any); !slices.Equal(loras, []any{"ink:0.6"}) {
-		t.Errorf("requests should drop LoRAs marked never or hidden: %v", params["loras"])
+		t.Errorf("requests should drop LoRAs marked never: %v", params["loras"])
 	}
 }
 

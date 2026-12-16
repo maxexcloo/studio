@@ -53,13 +53,10 @@ func (l library) tools() map[string]plugin.Tool {
 			Description: "Save a generation preset: data holds model and the request settings; a LoRA stack preset has parts [\"loras\"], a family and loras."},
 		"delete_preset": {Title: "Delete Preset", Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool([]string{"delete"}, l.collection(presetKind)),
 			InputSchema: plugin.Schema(recordID+`,`+recordVersion, `"id","version"`), Description: "Delete one of the user's presets. Only when the user asks."},
-		"loras": {Title: "LoRAs", Call: l.lorasTool, InputSchema: plugin.Schema(readAction(`"list","info","ratings"`, "list a model's LoRAs, read one, or read the user's stars and hides.")+`,
+		"loras": {Title: "LoRAs", Call: l.lorasTool, InputSchema: plugin.Schema(readAction(`"list","info"`, "list a model's LoRAs or read one.")+`,
 "model":{"type":"string","description":"list and info: the generation model."},
 "name":{"type":"string","description":"info: the LoRA."}`, `"action"`),
-			Description: "List the LoRAs a model can use, read one, or read the user's starred and hidden LoRAs."},
-		"rate_lora": {Title: "Rate LoRA", Mutates: true, Call: l.rateTool, InputSchema: plugin.Schema(`"name":{"type":"string","description":"The LoRA."},
-"rating":{"enum":["star","hide","none"],"description":"none clears the rating."}`, `"name","rating"`),
-			Description: "Star or hide a LoRA for the user, or clear its rating."},
+			Description: "List the LoRAs a model can use or read one."},
 	}
 }
 
@@ -166,10 +163,8 @@ func (l library) lorasTool(ctx context.Context, a store.Account, raw json.RawMes
 		return l.loraList(ctx, a, args.Model)
 	case "info":
 		return plugin.Invoke(ctx, l.adapterInfo, a, http.MethodGet, "/?model="+url.QueryEscape(args.Model)+"&id="+url.QueryEscape(args.Name), nil, nil)
-	case "ratings":
-		return LoRARatings(ctx, l.Store, a.ID)
 	}
-	return nil, plugin.ToolError{Message: "Choose list, info or ratings"}
+	return nil, plugin.ToolError{Message: "Choose list or info"}
 }
 
 // loraList is a model's LoRAs as the assistant chooses from them: each one's name, family and the
@@ -207,28 +202,6 @@ func (l library) loraList(ctx context.Context, a store.Account, model string) (a
 		out = append(out, lora{d.ID, d.Family, string(description)})
 	}
 	return out, nil
-}
-
-func (l library) rateTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	var args struct {
-		Name   string `json:"name"`
-		Rating string `json:"rating"`
-	}
-	if err := plugin.Arguments(raw, &args); err != nil {
-		return nil, err
-	}
-	if !a.Access.Features["loras"] {
-		return nil, store.FeatureError("loras")
-	}
-	rating := &args.Rating
-	if args.Rating == "none" {
-		rating = nil
-	}
-	if err := RateLoRAs(ctx, l.Store, a.ID, []loraRating{{args.Name, rating}}); err != nil {
-		return nil, plugin.ToolError{Message: "Name a LoRA and rate it star, hide or none"}
-	}
-	l.Publish(a.ID, "lora.rated", []loraRating{{args.Name, rating}})
-	return LoRARatings(ctx, l.Store, a.ID)
 }
 
 // ModelDefault is the default size and steps of a model Library defines, and its guidance, the

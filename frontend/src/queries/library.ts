@@ -2,14 +2,15 @@ import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect } from "solid-js";
 
 import { api, StudioError, unreachable } from "../api/client";
-import type { AgentFile, LibraryEntry, LibraryLoraRating, StudioResponse } from "../api/types.gen";
+import type { AgentFile, LibraryEntry } from "../api/types.gen";
 import { settingsQueries } from "../data/core";
 import { keepRateMinimum } from "../data/plugins/dream/queries";
 import { libraryKeys, libraryQueries } from "../data/plugins/library/queries";
-import { optimistic, queryClient } from "./client";
+import { queryClient } from "./client";
 import { useKeepRates } from "./dream";
 import { gated } from "./gate";
 import { hasPlugin, isAdmin, meQuery, useDeployment, useMe } from "./settings";
+import { useLoraRatings } from "./taste";
 
 /** A LoRA Radiance offers, named by its adapter, with what its Library entry and the account's ratings add. */
 export type Lora = {
@@ -24,7 +25,6 @@ export type Lora = {
   uses: number;
   rating: string | null;
 };
-type Ratings = StudioResponse<"GET /api/plugins/library/loras/ratings">;
 
 const refresh = () => void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
 
@@ -113,11 +113,6 @@ export function preloadModels() {
 }
 export const useLibraryModels = () =>
   useQuery(() => ({ ...libraryQueries.models(), select: (r) => r.data ?? [] }));
-export const useLoraRatings = () =>
-  useQuery(() => ({
-    ...libraryQueries.loraRatings(),
-    select: (r) => new Map((r.items ?? []).map((each) => [each.name, each.rating])),
-  }));
 export const useDuplicates = (kind: () => string) =>
   useQuery(() => ({ ...libraryQueries.duplicates(kind()), select: (r) => r ?? {} }));
 
@@ -220,22 +215,6 @@ export const useRadianceAction = () =>
       api.request("POST /api/plugins/library/radiance/models/{name}/{action}", { params: p }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.models }),
   }));
-/** Like, Dislike or clear a LoRA's rating, at once, rolling back if Studio refuses. */
-export const useRateLora = () => {
-  const rate = useMutation(() => ({
-    mutationFn: (r: LibraryLoraRating) =>
-      api.request("PUT /api/plugins/library/loras/ratings", { body: { ratings: [r] } }),
-  }));
-  return {
-    mutate: optimistic(rate, (r) => {
-      const previous = queryClient.getQueryData<Ratings>(libraryKeys.loraRatings);
-      queryClient.setQueryData<Ratings>(libraryKeys.loraRatings, {
-        items: [...(previous?.items ?? []).filter((each) => each.name !== r.name), r],
-      });
-      return () => queryClient.setQueryData(libraryKeys.loraRatings, previous);
-    }),
-  };
-};
 export const useCheckUpdates = () =>
   useMutation(() => ({
     mutationFn: () => api.request("POST /api/plugins/civitai/updates/check"),

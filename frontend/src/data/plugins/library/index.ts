@@ -31,7 +31,6 @@ export default {
     },
     "library.item.deleted": refresh,
     "library.item.saved": refresh,
-    "library.lora.rated": refresh,
     "media.deleted": used,
   },
   id: "library",

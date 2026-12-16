@@ -291,13 +291,6 @@ func TestComposerPeopleChecksComparisonsAndLoRAs(t *testing.T) {
 		t.Fatal("prompt comparison lost the variant's prompt")
 	}
 
-	ratings := readJSON[struct {
-		Items []struct{ Name, Rating string }
-	}](t, request(t, f, "PUT", "/api/plugins/library/loras/ratings",
-		`{"ratings":[{"name":"a","rating":"star"},{"name":"b","rating":"hide"},{"name":"a","rating":null}]}`, nil, 200))
-	if len(ratings.Items) != 1 || ratings.Items[0].Name != "b" || ratings.Items[0].Rating != "hide" {
-		t.Fatalf("LoRA ratings: %+v", ratings)
-	}
 	request(t, f, "PUT", "/api/plugins/library/items/presets/stack",
 		`{"name":"Soft Stack","data":{"parts":["loras"],"family":"qwen","loras":[{"name":"a","strength":0.7}]}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", "/api/plugins/library/items/presets/empty",

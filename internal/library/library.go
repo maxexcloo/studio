@@ -48,13 +48,11 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 	return plugin.Contribution{
 		Migrations: migrations(), Init: l.seed, Prepare: l.prepare, Expand: l.expand,
 		Library: shared, Tools: l.tools(), Tasks: tasks,
-		Events: []string{"item.saved", "item.deleted", "adapter.changed", "lora.rated", "download", "file.removed", "fleet.changed"},
+		Events: []string{"item.saved", "item.deleted", "adapter.changed", "download", "file.removed", "fleet.changed"},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: l.models},
 			{Method: "GET", Path: "/loras", Handler: l.loras},
 			{Method: "GET", Path: "/loras/info", Handler: l.adapterInfo},
-			{Method: "GET", Path: "/loras/ratings", Handler: l.loraRatings},
-			{Method: "PUT", Path: "/loras/ratings", Handler: l.loraRatings},
 			{Method: "GET", Path: "/loras/usage", Handler: l.loraUsage},
 			{Method: "POST", Path: "/loras/activation", Handler: l.changeAdapter},
 			{Method: "DELETE", Path: "/loras/activation", Handler: l.changeAdapter},
