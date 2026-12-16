@@ -56,7 +56,7 @@ export function ReferencesChip() {
         </Show>
       }
       text={refs().length ? `References · ${refs().length}` : "References"}
-      class="w-112"
+      class="w-224"
       footer={
         <Button
           variant="ghost"
@@ -236,6 +236,7 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
             picked={refs()}
             onPick={pick}
             onPreview={setPreview}
+            class="max-h-155 grid-cols-3 sm:grid-cols-6"
             upload={
               <label class="grid aspect-square cursor-pointer place-items-center rounded-md border border-dashed border-border text-center text-xs text-muted hover:bg-default">
                 <span class="flex flex-col items-center gap-1 px-1">
@@ -255,13 +256,13 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
             }
           />
         </Loading>
-        <p class="text-xs text-muted">
-          {field() === "clips"
-            ? "A clip sends its sound too, when it has any."
-            : field() === "sounds"
-              ? "A sound is a video's soundtrack."
-              : "Upload, paste or drop images on the composer."}
-        </p>
+        <Show when={field() !== "references"}>
+          <p class="text-xs text-muted">
+            {field() === "clips"
+              ? "A clip sends its sound too, when it has any."
+              : "A sound is a video's soundtrack."}
+          </p>
+        </Show>
       </div>
       <Modal
         open={preview() !== null}
