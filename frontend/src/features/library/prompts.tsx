@@ -1,4 +1,4 @@
-import { CheckSquare } from "lucide";
+import { CheckSquare, Trash2 } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
@@ -11,32 +11,19 @@ import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
+import { SelectionBar } from "../../ui/selection-bar";
+import { dataOf as presetData, partsOf, partsSummary } from "../composer/preset-data";
 import { openEditor } from "./editor";
-import { useRecordMenu } from "./menu";
-import { dataOf, Toolbar } from "./parts";
+import { useImportRecord, useRecordMenu } from "./menu";
+import { dataOf, ImportExport, Toolbar } from "./parts";
 
-const PARTS: Record<string, string> = {
-  loras: "LoRAs",
-  negative: "Negative",
-  prompt: "Prompt",
-  references: "References",
-  settings: "Model & Settings",
-  size: "Size",
-};
-/** What a preset holds: "Everything", "All but References" or the parts it keeps. */
-const holds = (parts?: string[]) => {
-  if (!parts) return "Everything";
-  const left = Object.keys(PARTS).filter((p) => !parts.includes(p));
-  return left.length < parts.length
-    ? `All but ${left.map((p) => PARTS[p]).join(" · ")}`
-    : parts.map((p) => PARTS[p] ?? p).join(" · ");
-};
 /** Prompts: composer presets. */
 export function Prompts() {
   const [q, setQ] = createSignal("");
   const items = useLibraryItems(() => "presets");
   const models = useModels();
   const menu = useRecordMenu();
+  const importRecord = useImportRecord("presets");
   const remove = useDeleteItem();
   const [picking, setPicking] = createSignal(false);
   const [picked, setPicked] = createSignal<LibraryEntry[]>([]);
@@ -60,7 +47,7 @@ export function Prompts() {
     return [
       d.kind === "video" ? "Video" : "Image",
       d.model && modelName(models.data, d.model),
-      holds(d.parts),
+      partsSummary(partsOf(presetData(e))),
     ]
       .filter(Boolean)
       .join(" · ");
@@ -77,6 +64,7 @@ export function Prompts() {
             <Icon of={CheckSquare} />
           </Button>
         </Show>
+        <ImportExport items={importRecord()} />
       </Toolbar>
       <Show
         when={shown().length}
@@ -88,21 +76,7 @@ export function Prompts() {
           </Empty>
         }
       >
-        <Group
-          action={
-            <Show when={picking()}>
-              <Button
-                size="sm"
-                variant="danger"
-                disabled={!picked().length}
-                onClick={() => setDeleting(true)}
-              >
-                Delete {picked().length || ""}
-              </Button>
-            </Show>
-          }
-          title={count(shown().length, "Preset")}
-        >
+        <Group title={count(shown().length, "Preset")}>
           <For each={shown()}>
             {(e) => (
               <RecordRow
@@ -126,6 +100,28 @@ export function Prompts() {
             )}
           </For>
         </Group>
+      </Show>
+      <Show when={picking()}>
+        <SelectionBar
+          count={picked().length}
+          onExit={stopPicking}
+          select={[
+            { label: "All", onSelect: () => setPicked(shown()) },
+            { label: "None", onSelect: () => setPicked([]) },
+          ]}
+        >
+          <Show when={picked().length}>
+            <Button
+              variant="ghost"
+              size="sm"
+              class="shrink-0 text-danger"
+              onClick={() => setDeleting(true)}
+            >
+              <Icon of={Trash2} />
+              Delete
+            </Button>
+          </Show>
+        </SelectionBar>
       </Show>
       <Confirm
         open={deleting()}

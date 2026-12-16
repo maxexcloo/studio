@@ -5,9 +5,11 @@ import { Select } from "../../ui/select";
 import { Slider } from "../../ui/slider";
 import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
+import type { Data } from "../composer/preset-data";
 import { PersonFields } from "../people/person-fields";
 import { ModelFields } from "./model-fields";
-import type { RecordData } from "./parts";
+import { Labelled, type RecordData } from "./parts";
+import { PresetFields } from "./preset-fields";
 
 const TYPES = [
   { value: "animate", label: "Animate" },
@@ -25,12 +27,6 @@ const ROLES = ["Character", "Concept", "Enhancer", "Pose", "Speed", "Style"].map
 }));
 const NONE = "";
 
-const Labelled = (props: { label: string; children: import("@solidjs/web").JSX.Element }) => (
-  <div class="space-y-1.5">
-    <p class="label">{props.label}</p>
-    {props.children}
-  </div>
-);
 const Text = (props: {
   label: string;
   hint?: string;
@@ -232,6 +228,9 @@ export function Fields(props: {
       </Match>
       <Match when={props.kind === "models"}>
         <ModelFields id={props.id} data={d()} set={props.set} />
+      </Match>
+      <Match when={props.kind === "presets"}>
+        <PresetFields data={d() as Data} set={props.set as (patch: Partial<Data>) => void} />
       </Match>
       <Match when={props.kind === "people"}>
         <PersonFields
