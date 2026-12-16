@@ -82,7 +82,7 @@ function Jobs(props: { close: () => void }) {
   return (
     <>
       <Notices />
-      <Show when={rows().length} fallback={<Empty class="py-6">The queue is empty.</Empty>}>
+      <Show when={rows().length} fallback={<Empty compact>The queue is empty.</Empty>}>
         <div aria-label="Jobs" role="list" class="space-y-3">
           {/* Keyed, so a progress update keeps each row, and its open menu, in place. */}
           <For each={blocks()} keyed={(b) => b.id}>
