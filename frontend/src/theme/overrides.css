@@ -1,18 +1,3 @@
-/* A Button's primary is the brand colour; a raw `button--primary` stays the preset accent, as a selected chip does. */
-.button--brand {
-  background: var(--brand);
-  color: var(--brand-foreground);
-}
-.button--brand:hover {
-  background: color-mix(in oklab, var(--brand) 90%, white);
-}
-/* A brand button with nothing to do stays neutral, so orange marks only what can be sent. */
-.button--brand[aria-disabled="true"] {
-  background: var(--default);
-  color: var(--muted);
-  opacity: 1;
-}
-
 /*
  * Concentric corners: a rounded container sets --nest-radius (its radius) and --nest-inset (the gap between
  * its edge and the controls inside, usually its padding), and the controls take that radius minus the
@@ -58,22 +43,8 @@
   line-height: var(--text-xl--line-height);
 }
 
-/* Controls share the field shape. */
-.button {
-  border-radius: var(--field-radius);
-}
 [data-phone] {
   --page-inset: 0.5rem;
-}
-
-/* 44px touch targets on any touch screen, iPads included; HeroUI's own sizes stay with a mouse. */
-@media (pointer: coarse) {
-  .button {
-    min-height: 2.75rem;
-  }
-  .button--icon-only {
-    min-width: 2.75rem;
-  }
 }
 
 html,

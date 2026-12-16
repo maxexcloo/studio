@@ -2,7 +2,6 @@
 @import "tailwindcss";
 @import "@heroui/styles/base" layer(base);
 @import "@heroui/styles/themes/default" layer(theme);
-@import "@heroui/styles/components/button.css" layer(components);
 @import "@heroui/styles/utilities";
 @import "@heroui/styles/variants";
 @import "photoswipe/style.css";

@@ -164,4 +164,104 @@
     overflow-wrap: anywhere;
     min-height: calc(var(--rows, 1) * 1lh + 1rem + 2 * var(--border-width-field));
   }
+
+  /* Buttons: a variant sets the fill through --button-bg, a size the height; 44px on any touch
+     screen, iPads included. */
+  .button {
+    --button-bg: transparent;
+    --button-bg-hover: var(--button-bg);
+    --button-bg-pressed: var(--button-bg-hover);
+    --button-fg: currentColor;
+    @apply relative isolate inline-flex h-10 w-fit origin-center transform-gpu items-center justify-center gap-2 rounded-field px-4 text-sm font-medium whitespace-nowrap outline-none select-none no-highlight motion-reduce:transition-none pointer-coarse:min-h-11 md:h-9;
+    background-color: var(--button-bg);
+    color: var(--button-fg);
+    cursor: var(--cursor-interactive);
+    transition:
+      transform 250ms var(--ease-smooth),
+      background-color 100ms var(--ease-out),
+      box-shadow 100ms var(--ease-out);
+    &:focus-visible {
+      @apply status-focused;
+    }
+    &:disabled,
+    &[aria-disabled="true"] {
+      @apply status-disabled;
+    }
+    &:active {
+      @apply will-change-transform;
+      background-color: var(--button-bg-pressed);
+      transform: scale(0.97);
+    }
+    @media (hover: hover) {
+      &:hover {
+        background-color: var(--button-bg-hover);
+      }
+    }
+    & svg {
+      @apply pointer-events-none -mx-0.5 my-0.5 size-5 shrink-0 self-center sm:my-1 sm:size-4;
+    }
+  }
+  .button--sm {
+    @apply h-9 px-3 md:h-8;
+    & svg {
+      @apply size-4;
+    }
+    &:active {
+      transform: scale(0.98);
+    }
+  }
+  .button--lg {
+    @apply h-11 text-base md:h-10;
+    &:active {
+      transform: scale(0.96);
+    }
+  }
+  .button--icon-only {
+    @apply w-10 p-0 pointer-coarse:min-w-11 md:w-9;
+    &.button--sm {
+      @apply w-9 md:w-8;
+    }
+    &.button--lg {
+      @apply w-11 md:w-10;
+    }
+  }
+  /* A raw `button--primary` is the preset accent, as a selected chip is; a Button's primary adds
+     `button--brand`. */
+  .button--primary {
+    --button-bg: var(--accent);
+    --button-bg-hover: var(--accent-hover);
+    --button-fg: var(--accent-foreground);
+  }
+  .button--brand {
+    --button-bg: var(--brand);
+    --button-bg-hover: color-mix(in oklab, var(--brand) 90%, white);
+    --button-bg-pressed: var(--brand);
+    --button-fg: var(--brand-foreground);
+    /* With nothing to do it stays neutral, so orange marks only what can be sent. */
+    &[aria-disabled="true"] {
+      --button-bg: var(--default);
+      --button-bg-hover: var(--default);
+      --button-bg-pressed: var(--default);
+      --button-fg: var(--muted);
+      opacity: 1;
+    }
+  }
+  .button--secondary {
+    --button-bg: var(--default);
+    --button-bg-hover: var(--default-hover);
+    --button-fg: var(--accent-soft-foreground);
+  }
+  .button--tertiary {
+    --button-bg: var(--default);
+    --button-bg-hover: var(--default-hover);
+  }
+  .button--ghost {
+    --button-bg-hover: var(--default);
+    --button-fg: var(--default-foreground);
+  }
+  .button--danger {
+    --button-bg: var(--danger);
+    --button-bg-hover: var(--danger-hover);
+    --button-fg: var(--danger-foreground);
+  }
 }
