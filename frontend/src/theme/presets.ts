@@ -24,7 +24,7 @@ export const PRESETS: { value: StorePreset; label: string; swatch: string }[] = 
     swatch: `linear-gradient(135deg, ${light} 0 38%, ${dark} 38% 72%, ${brand} 72%)`,
   } as { value: StorePreset; label: string; swatch: string };
 });
-/** Accents beside Theme, which keeps the preset's brand; tokens.css holds their colours. */
+/** Accents beside Theme, which keeps the preset's brand; presets.css holds their colours. */
 export const ACCENTS: { value: StoreAccent; label: string }[] = [
   { value: "studio", label: "Theme" },
   { value: "blue", label: "Blue" },
