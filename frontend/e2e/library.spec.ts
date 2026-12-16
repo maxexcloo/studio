@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, isPhone, open, test, unique } from "./fixtures";
+import { openFilters, pickFilter } from "./helpers";
 
 const library = (page: Page) => page.getByRole("dialog", { name: "Library", exact: true });
 
@@ -87,21 +88,22 @@ test("Models sorts by name either way and opens Civitai from Import & Export @sh
   await open(page, "/library/models");
   const names = page.getByRole("button", { name: /^Fixture / });
   await page.getByRole("button", { name: "Sort", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: "Name", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Name A–Z", exact: true }).click();
   const first = await names.first().textContent();
   await page.getByRole("button", { name: "Sort", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: "Z–A", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Name Z–A", exact: true }).click();
   await expect(names.first()).not.toHaveText(first!);
   await page.getByRole("button", { name: "Import & Export", exact: true }).click();
   await page.getByRole("menuitem", { name: "Civitai", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Browse", exact: true })).toBeVisible();
 });
 
-test("LoRAs splits installed from available and outdated @shared", async ({ page }) => {
+test("LoRAs filters installed, available and outdated @shared", async ({ page }) => {
   await open(page, "/library/loras");
-  await expect(page.getByRole("radio", { name: /^Installed/ })).toBeChecked();
-  await page.getByRole("radio", { name: /^Available/ }).click({ force: true });
-  await expect(page.getByRole("radio", { name: /^Available/ })).toBeChecked();
+  const panel = await openFilters(page);
+  await pickFilter(panel, "Status", "Available");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Remove Available", exact: true })).toBeVisible();
   await expect(library(page)).toBeVisible();
 });
 
