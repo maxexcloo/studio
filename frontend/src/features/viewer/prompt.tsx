@@ -72,42 +72,45 @@ export function PromptField(props: {
       setAsking(false);
     }
   };
-  const tools = () => [
-    ...(proposal() ? [{ label: "Undo", onSelect: undo }] : []),
-    ...(m.settings.sent && text().trim() !== m.settings.sent
-      ? [{ label: "Use Sent Prompt", onSelect: () => edit(m.settings.sent!) }]
-      : []),
-    ...(hasPlugin(me, "chat") && writer()
-      ? [
-          {
-            label: "Ask for a Change…",
-            disabled: asking(),
-            onSelect: () =>
-              askText({
-                title: "Ask for a Change",
-                label: "Change",
-                action: "Recreate",
-                placeholder: "Make it night, keep the framing",
-                long: true,
-                run: (t) => void send(t),
-              }),
-          },
-          {
-            label: "Chat About This",
-            onSelect: () => {
-              chatAbout(m);
-              navigate("/chat");
+  const tools = () => {
+    const chat = hasPlugin(me, "chat") && !!writer();
+    const actions = [
+      ...(chat
+        ? [
+            {
+              label: "Ask for a Change…",
+              disabled: asking(),
+              onSelect: () =>
+                askText({
+                  title: "Ask for a Change",
+                  label: "Change",
+                  action: "Recreate",
+                  placeholder: "Make it night, keep the framing",
+                  long: true,
+                  run: (t) => void send(t),
+                }),
             },
-          },
-          {
-            divider: true,
-            label: "Review Prompt",
-            checked: review.first(),
-            onSelect: review.toggle,
-          },
-        ]
-      : []),
-  ];
+            {
+              label: "Chat About This",
+              onSelect: () => {
+                chatAbout(m);
+                navigate("/chat");
+              },
+            },
+          ]
+        : []),
+      ...(proposal() ? [{ label: "Undo", onSelect: undo }] : []),
+      ...(m.settings.sent && text().trim() !== m.settings.sent
+        ? [{ label: "Use Sent Prompt", onSelect: () => edit(m.settings.sent!) }]
+        : []),
+    ];
+    return [
+      ...(chat
+        ? [{ label: "Review Prompt", checked: review.first(), onSelect: review.toggle }]
+        : []),
+      ...actions.map((x, i) => ({ ...x, divider: chat && i === 0 })),
+    ];
+  };
   return (
     <div class="pointer-events-auto flex w-full max-w-3xl flex-col nest-bar bg-chrome pl-4 text-white">
       <div class="flex items-end gap-1">

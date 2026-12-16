@@ -77,18 +77,22 @@ export function Side(props: {
             )}
             items={[
               {
-                label: "Model",
-                items: (models.data ?? []).map((m) => ({
-                  label: refName("models", m.id, models.data),
-                  onSelect: () => add({ kind: "models", id: m.id }),
-                })),
+                label: "LoRA",
+                items: (loras.data ?? [])
+                  .map((l) => ({
+                    label: l.name,
+                    onSelect: () => add({ kind: "loras", id: l.id }),
+                  }))
+                  .sort((a, b) => a.label.localeCompare(b.label)),
               },
               {
-                label: "LoRA",
-                items: (loras.data ?? []).map((l) => ({
-                  label: l.name,
-                  onSelect: () => add({ kind: "loras", id: l.id }),
-                })),
+                label: "Model",
+                items: (models.data ?? [])
+                  .map((m) => ({
+                    label: refName("models", m.id, models.data),
+                    onSelect: () => add({ kind: "models", id: m.id }),
+                  }))
+                  .sort((a, b) => a.label.localeCompare(b.label)),
               },
               {
                 label: "Shape",

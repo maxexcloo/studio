@@ -31,8 +31,9 @@ const VIDEO_EDITS = [
 ] as const;
 
 /**
- * An item's Edit menu. An image: Model, the change templates and the assistant's suggestions A–Z,
- * Ask for a Change…, then the composer and Save Person…. A video: its frame, then new versions of it.
+ * An item's Edit menu. An image: Model, the change templates and the assistant's suggestions A–Z
+ * then Refresh, Ask for a Change…, then the composer and Save Person…. A video: its frame, then new
+ * versions of it.
  */
 export function useEditMenu(ctx: {
   options: Options;
@@ -54,18 +55,17 @@ export function useEditMenu(ctx: {
     onSelect: () => ctx.referenceInComposer(m),
   });
   const video = (m: StoreMedia): MenuItem[] => [
-    reference(m),
+    ...VIDEO_EDITS.map(([label, id, of]) => ({
+      label,
+      icon: icon(of),
+      onSelect: () => videoEdit.mutate({ id: m.id, edit: id }).catch(noop),
+    })),
+    { ...reference(m), divider: true },
     {
       label: "Save Frame as Image",
       icon: icon(ImageDown),
       onSelect: () => saveFrame.mutate({ id: m.id, at: ctx.options.frameAt?.() ?? 0 }).catch(noop),
     },
-    ...VIDEO_EDITS.map(([label, id, of], i) => ({
-      divider: i === 0,
-      label,
-      icon: icon(of),
-      onSelect: () => videoEdit.mutate({ id: m.id, edit: id }).catch(noop),
-    })),
   ];
   return (m: StoreMedia, suggest = true): MenuItem[] => {
     if (m.kind === "video") return video(m);
@@ -91,6 +91,7 @@ export function useEditMenu(ctx: {
           ]
         : []),
       ...group(byLabel([...groups, ...ideas.options])),
+      ...ideas.refresh,
       {
         divider: true,
         label: "Ask for a Change…",
@@ -105,7 +106,6 @@ export function useEditMenu(ctx: {
             run: (change) => ctx.change(m, { change }),
           }),
       },
-      ...ideas.refresh,
       {
         divider: true,
         label: "Edit in Composer",

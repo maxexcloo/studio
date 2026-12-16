@@ -60,6 +60,19 @@ export function useComparisonMenu() {
     const shown = new Set(c.variants?.map((v) => v.model));
     return [
       {
+        label: "Add Variant",
+        items: [
+          { label: "New Seed", onSelect: () => void addVariant(c) },
+          ...(models.data ?? [])
+            .filter((m) => m.capabilities?.kind === kind && !shown.has(m.id))
+            .map((m) => ({
+              label: modelName(models.data, m.id),
+              onSelect: () => void addVariant(c, m.id),
+            }))
+            .sort((a, b) => a.label.localeCompare(b.label)),
+        ],
+      },
+      {
         label: "Compare Again",
         onSelect: () => void again.mutate(c.id).then((r) => navigate(`/compare/${r.id}`), noop),
       },
@@ -93,18 +106,6 @@ export function useComparisonMenu() {
             },
           ]
         : []),
-      {
-        label: "Add Variant",
-        items: [
-          { label: "New Seed", onSelect: () => void addVariant(c) },
-          ...(models.data ?? [])
-            .filter((m) => m.capabilities?.kind === kind && !shown.has(m.id))
-            .map((m) => ({
-              label: modelName(models.data, m.id),
-              onSelect: () => void addVariant(c, m.id),
-            })),
-        ],
-      },
       {
         divider: true,
         label: "Rename…",

@@ -12,7 +12,7 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { preloadSettings } from "./preload";
 import { openInstall, openShortcuts } from "./sheets";
 
-/** The avatar's menu: colour scheme, then Library and Settings, shortcuts or install, and sign-out. */
+/** The avatar's menu: colour scheme, Library and Settings, shortcuts or install, then Sign Out alone. */
 export function AccountMenu(props: { class: string }) {
   const navigate = useNavigate();
   const me = useMe();
@@ -54,7 +54,7 @@ export function AccountMenu(props: { class: string }) {
       ...(!deployment.isSuccess || deployment.data.singleUser
         ? []
         : [{ label: "Sign Out", icon: <Icon of={LogOut} />, onSelect: () => void signOut() }]),
-    ].map((item, i) => ({ ...item, divider: i === 0 })),
+    ].map((item) => ({ ...item, divider: true })),
   ];
   return (
     <Menu

@@ -29,8 +29,8 @@ export function statsLine(stats: ChatStats, model: string) {
 }
 
 /**
- * Copy, the given actions and the message's menu, `first` leading it; on desktop they show on
- * hover, below the message unless `inline`.
+ * Copy, the given actions and the message's menu, `extra` after Fork Chat Here; on desktop they show
+ * on hover, below the message unless `inline`.
  */
 export function Actions(props: {
   id: string;
@@ -39,19 +39,19 @@ export function Actions(props: {
   align?: "end";
   inline?: boolean;
   busy: boolean;
-  first?: MenuItem;
+  extra?: MenuItem;
   children?: JSX.Element;
 }) {
   const [copied, setCopied] = createSignal(false);
   const fork = useForkChat(useOpenChat());
   const menu = (): MenuItem[] => [
-    ...(props.first ? [props.first] : []),
     {
       label: "Fork Chat Here",
       icon: <Icon of={GitFork} />,
       disabled: fork.isPending,
       onSelect: () => fork.mutate({ id: props.id, messageId: props.message.id }),
     },
+    ...(props.extra ? [props.extra] : []),
     {
       label: "Delete",
       icon: <Icon of={Trash2} />,

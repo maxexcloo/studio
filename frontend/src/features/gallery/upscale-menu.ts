@@ -11,7 +11,7 @@ import { ready } from "./menu-parts";
 /** A long side named as the composer names sizes: 2048 px reads 2K. */
 const edgeLabel = (edge: number) => (edge % 1024 ? `${edge} px` : `${edge / 1024}K`);
 
-/** An item's Upscale menu: scale or size and model, then Upscale, its result and Stop. */
+/** An item's Upscale menu: scale or size and model, then Upscale and its result A–Z, then Stop. */
 export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
   const openViewer = useOpenViewer();
   const choices = useItemChoices(),
@@ -68,14 +68,20 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
       disabled: m.kind === "video" && !e.videos,
       onSelect: () => choices.setEngine(e.id),
     })),
-    { divider: true, label: "Upscale", onSelect: () => jobs.upscale(m, choices.sizeRequest()) },
+    {
+      divider: true,
+      label: "Compare Upscale",
+      disabled: !m.upscaleId,
+      onSelect: () => openUpscaleCompare(m),
+    },
     {
       label: "Show Upscale",
       disabled: !m.upscaleId,
       onSelect: () => openViewer({ id: m.upscaleId!, kind: m.kind }),
     },
-    { label: "Compare Upscale", disabled: !m.upscaleId, onSelect: () => openUpscaleCompare(m) },
+    { label: "Upscale", onSelect: () => jobs.upscale(m, choices.sizeRequest()) },
     {
+      divider: true,
       label: "Stop Upscale",
       disabled: !running(m),
       onSelect: () => void cancel.mutate(running(m)!.id),

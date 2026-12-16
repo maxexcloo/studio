@@ -110,8 +110,46 @@ export function ViewMenu(props: { kind: Kind }) {
       checked: c().view === `collection:${x.id}`,
       onSelect: () => go(`collection:${x.id}`),
     })),
+    // Rename, save and update A–Z, then the deletes on their own.
+    ...(collection()
+      ? [
+          {
+            divider: true,
+            label: "Rename Collection…",
+            onSelect: () =>
+              askText({
+                title: "Rename Collection",
+                label: "Name",
+                action: "Rename",
+                initial: collection()!.name,
+                run: (name) => void renameCollection.mutate({ id: collection()!.id, name }),
+              }),
+          },
+        ]
+      : []),
+    ...(saved()
+      ? [
+          {
+            divider: !collection(),
+            label: "Rename View…",
+            onSelect: () =>
+              askText({
+                title: "Rename View",
+                label: "Name",
+                action: "Rename",
+                initial: saved()!.name,
+                run: (name) =>
+                  void saveView.mutate({
+                    id: saved()!.id,
+                    name,
+                    filters: saved()!.filters as never,
+                  }),
+              }),
+          },
+        ]
+      : []),
     {
-      divider: true,
+      divider: !collection() && !saved(),
       label: "Save View…",
       disabled: !activeCount(c()) && !c().q,
       onSelect: () =>
@@ -130,22 +168,6 @@ export function ViewMenu(props: { kind: Kind }) {
     ...(saved()
       ? [
           {
-            label: "Rename View…",
-            onSelect: () =>
-              askText({
-                title: "Rename View",
-                label: "Name",
-                action: "Rename",
-                initial: saved()!.name,
-                run: (name) =>
-                  void saveView.mutate({
-                    id: saved()!.id,
-                    name,
-                    filters: saved()!.filters as never,
-                  }),
-              }),
-          },
-          {
             label: "Update View",
             onSelect: () =>
               void saveView.mutate({
@@ -154,31 +176,12 @@ export function ViewMenu(props: { kind: Kind }) {
                 filters: viewFilters(props.kind, c()),
               }),
           },
-          {
-            label: "Delete View",
-            danger: true,
-            onSelect: () => {
-              void deleteView.mutate(saved()!.id);
-              choose(props.kind, { saved: undefined });
-            },
-          },
         ]
       : []),
     ...(collection()
       ? [
           {
-            divider: !saved(),
-            label: "Rename Collection…",
-            onSelect: () =>
-              askText({
-                title: "Rename Collection",
-                label: "Name",
-                action: "Rename",
-                initial: collection()!.name,
-                run: (name) => void renameCollection.mutate({ id: collection()!.id, name }),
-              }),
-          },
-          {
+            divider: true,
             label: "Delete Collection",
             danger: true,
             onSelect: () => {
@@ -193,6 +196,19 @@ export function ViewMenu(props: { kind: Kind }) {
                   void deleteCollection.mutate(id);
                 },
               });
+            },
+          },
+        ]
+      : []),
+    ...(saved()
+      ? [
+          {
+            divider: !collection(),
+            label: "Delete View",
+            danger: true,
+            onSelect: () => {
+              void deleteView.mutate(saved()!.id);
+              choose(props.kind, { saved: undefined });
             },
           },
         ]

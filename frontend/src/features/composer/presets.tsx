@@ -149,6 +149,13 @@ export function PresetsChip() {
                     )}
                     items={[
                       {
+                        label: "Rename",
+                        onSelect: () => {
+                          setName(e.name);
+                          setRenaming(e.id);
+                        },
+                      },
+                      {
                         label: "Update from Composer",
                         onSelect: () =>
                           store({
@@ -157,13 +164,6 @@ export function PresetsChip() {
                             data: capture(draft(), partsOf(data(e)), caps()),
                             version: e.version,
                           }),
-                      },
-                      {
-                        label: "Rename",
-                        onSelect: () => {
-                          setName(e.name);
-                          setRenaming(e.id);
-                        },
                       },
                       { label: "Delete", danger: true, divider: true, onSelect: () => del(e) },
                     ]}

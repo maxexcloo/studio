@@ -57,23 +57,26 @@ export function RedditLists(props: { place: string; onOpen: (place: string) => v
     checked: props.place === memberPath(m),
     onSelect: () => props.onOpen(memberPath(m)),
   });
+  const az = <T extends { name: string }>(list: T[]) =>
+    [...list].sort((x, y) => x.name.localeCompare(y.name));
   const group = (label: string, kind: Member["kind"]): MenuItem[] =>
-    saved(kind).length ? [{ label, items: saved(kind).map(open) }] : [];
+    saved(kind).length ? [{ label, items: az(saved(kind)).map(open) }] : [];
+  const feedItems = (f: RedditFeed): MenuItem[] => [
+    { label: "Open Feed", onSelect: () => props.onOpen(feedPlace(f)) },
+    ...(f.user
+      ? []
+      : [...(f.subreddits ?? [])].sort().map((s) => open({ kind: "subreddit", name: s }))),
+    ...(f.user ? [] : [{ label: "Edit Feed…", divider: true, onSelect: () => form(f) }]),
+    {
+      label: "Remove Feed",
+      danger: true,
+      divider: true,
+      onSelect: () => put(all().filter((x) => x.id !== f.id)),
+    },
+  ];
   const lists = (): MenuItem[] => [
     { label: "Front Page", checked: props.place === "", onSelect: () => props.onOpen("") },
-    ...all().map((f) => ({
-      label: f.name,
-      items: [
-        { label: "Open Feed", onSelect: () => props.onOpen(feedPlace(f)) },
-        ...(f.user ? [] : (f.subreddits ?? []).map((s) => open({ kind: "subreddit", name: s }))),
-        ...(f.user ? [] : [{ label: "Edit Feed…", divider: true, onSelect: () => form(f) }]),
-        {
-          label: "Remove Feed",
-          danger: true,
-          onSelect: () => put(all().filter((x) => x.id !== f.id)),
-        },
-      ],
-    })),
+    ...az(all()).map((f) => ({ label: f.name, items: feedItems(f) })),
     ...group("Subreddits", "subreddit"),
     ...group("Users", "user"),
     {
@@ -88,20 +91,18 @@ export function RedditLists(props: { place: string; onOpen: (place: string) => v
     const on = () => saved(m().kind).some((s) => s.name === m().name);
     return [
       ...(m().kind === "subreddit"
-        ? all()
-            .filter((f) => !f.user)
-            .map((f) => ({
-              label: f.name,
-              checked: holds(f, m()),
-              keepOpen: true,
-              onSelect: () =>
-                edit(
-                  f,
-                  holds(f, m())
-                    ? f.subreddits!.filter((s) => s !== m().name)
-                    : [...(f.subreddits ?? []), m().name],
-                ),
-            }))
+        ? az(all().filter((f) => !f.user)).map((f) => ({
+            label: f.name,
+            checked: holds(f, m()),
+            keepOpen: true,
+            onSelect: () =>
+              edit(
+                f,
+                holds(f, m())
+                  ? f.subreddits!.filter((s) => s !== m().name)
+                  : [...(f.subreddits ?? []), m().name],
+              ),
+          }))
         : []),
       {
         label: m().kind === "user" ? "Users" : "Subreddits",

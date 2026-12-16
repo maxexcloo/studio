@@ -48,8 +48,8 @@ export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
 }
 
 /**
- * An item's Animate menu: Review Motion Prompt, Length, Model and Modifiers; the Library's themes
- * and the assistant's motion ideas in one list; Custom… and Refresh; then Animate in Composer.
+ * An item's Animate menu: Length, Model, Modifiers and Review Motion Prompt; the Library's themes
+ * and the assistant's motion ideas in one list, then Refresh; Custom…; then Animate in Composer.
  * Without the assistant a theme animates with its own video direction.
  */
 export function useAnimateMenu(
@@ -100,17 +100,6 @@ export function useAnimateMenu(
     const ideas =
       suggest && m.kind === "image" ? suggestions.items("motion", m) : { options: [], refresh: [] };
     return [
-      ...(writing()
-        ? [
-            {
-              label: "Review Motion Prompt",
-              icon: <Icon of={ScanText} />,
-              checked: animating.reviewing(),
-              keepOpen: true,
-              onSelect: animating.toggleReview,
-            },
-          ]
-        : []),
       choice(
         "Length",
         <Icon of={Timer} />,
@@ -136,7 +125,18 @@ export function useAnimateMenu(
             ),
           ]
         : []),
-      ...(writing() ? modifiers() : []),
+      ...(writing()
+        ? [
+            ...modifiers(),
+            {
+              label: "Review Motion Prompt",
+              icon: <Icon of={ScanText} />,
+              checked: animating.reviewing(),
+              keepOpen: true,
+              onSelect: animating.toggleReview,
+            },
+          ]
+        : []),
       ...group(
         byLabel([
           ...templateGroups(themes(), (t) =>
@@ -145,6 +145,7 @@ export function useAnimateMenu(
           ...ideas.options,
         ]),
       ),
+      ...ideas.refresh,
       {
         divider: true,
         label: "Custom…",
@@ -159,7 +160,6 @@ export function useAnimateMenu(
             run: (t) => animating.motion(m, t),
           }),
       },
-      ...ideas.refresh,
       {
         divider: true,
         label: "Animate in Composer",

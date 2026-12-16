@@ -70,7 +70,8 @@ export function ProjectLimits(props: {
   const loraItems = (have: string[], add: (v: string[]) => void): MenuItem[] =>
     (loras.data ?? [])
       .filter((l) => !have.includes(l.id))
-      .map((l) => ({ label: l.name, onSelect: () => add([...have, l.id]) }));
+      .map((l) => ({ label: l.name, onSelect: () => add([...have, l.id]) }))
+      .sort((a, b) => a.label.localeCompare(b.label));
   const chosen = (kind: Kind) => c().resolutions?.[kind] ?? [];
   const setSizes = (kind: Kind, sizes: string[]) =>
     set({ resolutions: { ...c().resolutions, [kind]: sizes } });

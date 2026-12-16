@@ -63,6 +63,7 @@ export function chatMenu(c: ChatConversation, navigate: (to: string) => void): M
       label: "Delete",
       icon: <Icon of={Trash2} />,
       danger: true,
+      divider: true,
       onSelect: () => setDeleting([c]),
     },
   ];
