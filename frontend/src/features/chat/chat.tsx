@@ -26,8 +26,6 @@ import { Thread } from "./thread";
 /** Chat: the list as a sidebar beside the thread on desktop; on phones the list is the home and the thread opens over it. */
 export default function Chat() {
   const location = useLocation();
-  // A sideways swipe in Chat goes from a chat to its list, never to another page.
-  holdSwipes("chat");
   const list = () => !desktop() && location.pathname === "/chat" && !handover();
   return (
     <div class="flex h-full">
@@ -37,9 +35,7 @@ export default function Chat() {
         </aside>
       </Show>
       <Show when={list()}>
-        <div class="flex min-w-0 flex-1 flex-col px-3 pt-2 pb-(--safe-bottom)">
-          <ChatList />
-        </div>
+        <PhoneList />
       </Show>
       <Show when={!list()}>
         <Loading fallback={<LoadingState label="Loading Chat" />}>
@@ -166,5 +162,18 @@ function Dialogs() {
         deleted. Results {deleting()?.length === 1 ? "it" : "they"} made stay in your gallery.
       </Confirm>
     </>
+  );
+}
+
+/**
+ * The phone's chat list, which holds the pager's swipes so a swipe forward opens the chat it shows;
+ * an open chat lets them go, so a swipe forward reaches the gallery and one back its list.
+ */
+function PhoneList() {
+  holdSwipes("chat");
+  return (
+    <div class="flex min-w-0 flex-1 flex-col px-3 pt-2 pb-(--safe-bottom)">
+      <ChatList />
+    </div>
   );
 }
