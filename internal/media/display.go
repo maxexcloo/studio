@@ -80,10 +80,7 @@ func (f *Files) makeDisplay(ctx context.Context, path string, request bool) erro
 	if _, err := os.Stat(cached); !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	source, err := f.original(store.Media{Path: path})
-	if err != nil {
-		return err
-	}
+	source := f.original(store.Media{Path: path})
 	dir, err := os.MkdirTemp(f.root, ".staging-")
 	if err != nil {
 		return err

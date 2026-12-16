@@ -132,19 +132,14 @@ func (l library) models(w http.ResponseWriter, r *http.Request, a store.Account)
 		return
 	}
 	type summary struct {
-		Model  json.RawMessage `json:"model"`
-		Preset *Entry          `json:"preset,omitempty"`
+		Model json.RawMessage `json:"model"`
 	}
 	out := []summary{}
 	for _, m := range models {
-		row := summary{Model: m.Card}
-		if preset, ok := records[m.ID]; ok {
-			if preset.Uncensored && !a.Access.Features["uncensoredModels"] {
-				continue
-			}
-			row.Preset = &preset
+		if records[m.ID].Uncensored && !a.Access.Features["uncensoredModels"] {
+			continue
 		}
-		out = append(out, row)
+		out = append(out, summary{Model: m.Card})
 	}
 	plugin.JSON(w, 200, map[string]any{"data": out})
 }

@@ -35,10 +35,7 @@ func (f *Files) EditVideo(ctx context.Context, item store.Media, edit string) (s
 	default:
 		return store.Media{}, ErrEditBusy
 	}
-	source, err := f.original(item)
-	if err != nil {
-		return store.Media{}, err
-	}
+	source := f.original(item)
 	probed, err := probeMedia(ctx, source)
 	duration, fps, width, height := probed.duration, probed.fps, probed.width, probed.height
 	if err != nil || duration <= 0 || duration > 120 || width <= 0 || height <= 0 || width > 3840 || height > 2160 || fps <= 0 || fps > 120 {
@@ -110,10 +107,7 @@ type videoInfo struct {
 
 // FrameRate is a video's frames a second, as ffprobe reads its file.
 func (f *Files) FrameRate(ctx context.Context, item store.Media) (float64, error) {
-	path, err := f.original(item)
-	if err != nil {
-		return 0, err
-	}
+	path := f.original(item)
 	probed, err := probeMedia(ctx, path)
 	return probed.fps, err
 }
