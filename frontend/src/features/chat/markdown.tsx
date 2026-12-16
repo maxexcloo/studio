@@ -1,3 +1,4 @@
+import { Dynamic } from "@solidjs/web";
 import { Check, Copy } from "lucide";
 import { type Token, type Tokens, lexer } from "marked";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
@@ -39,9 +40,13 @@ function Block(props: { token: Token }) {
         </p>
       </Match>
       <Match when={t().type === "heading"}>
-        <p class="font-medium">
+        {/* A reply's headings rank below the chat's own h2. */}
+        <Dynamic
+          component={`h${Math.min((t() as Tokens.Heading).depth + 2, 6)}`}
+          class={(t() as Tokens.Heading).depth < 3 ? "text-lg font-semibold" : "font-semibold"}
+        >
           <Inline tokens={(t() as Tokens.Heading).tokens} />
-        </p>
+        </Dynamic>
       </Match>
       <Match when={t().type === "code"}>
         <Code text={(t() as Tokens.Code).text} lang={(t() as Tokens.Code).lang} />
@@ -149,6 +154,8 @@ function Code(props: { text: string; lang?: string }) {
 }
 
 const web = (href: string) => /^https?:\/\//i.test(href);
+// Studio's own media, by path, as well as the web's.
+const picture = (src: string) => web(src) || /^\/(?!\/)/.test(src);
 
 function Inline(props: { tokens: Token[] }) {
   return (
@@ -189,7 +196,17 @@ function Inline(props: { tokens: Token[] }) {
               </a>
             </Show>
           </Match>
-          <Match when={t.type === "image"}>{(t as Tokens.Image).text}</Match>
+          <Match when={t.type === "image"}>
+            <Show when={picture((t as Tokens.Image).href)} fallback={(t as Tokens.Image).text}>
+              <img
+                src={(t as Tokens.Image).href}
+                alt={(t as Tokens.Image).text}
+                loading="lazy"
+                referrerpolicy="no-referrer"
+                class="max-h-96 max-w-full rounded-md"
+              />
+            </Show>
+          </Match>
         </Switch>
       )}
     </For>

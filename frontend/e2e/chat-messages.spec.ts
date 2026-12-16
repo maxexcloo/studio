@@ -39,8 +39,7 @@ test("A reply's Markdown shows formatted", async ({ page, request }) => {
   await expect(messages.getByText("mise run build", { exact: true })).toBeVisible();
 });
 
-// Parity gap: a Markdown heading renders as a styled paragraph, not a heading.
-test.fixme("A reply's headings are headings", async ({ page, request }) => {
+test("A reply's headings are headings", async ({ page, request }) => {
   const messages = await reply(page, request, "## Plan\n\nText");
   await expect(messages.getByRole("heading", { name: "Plan", exact: true })).toBeVisible();
 });
@@ -266,8 +265,7 @@ test("A reply streams in as it arrives, and each tool call shows as one card, ho
   await expect(messages.getByText("A deterministic Studio fixture reply.").last()).toBeVisible();
 });
 
-// Parity gap: a reply that ends early shows no "Radiance stopped this reply" note and no Retry.
-test.fixme("A reply that ends early keeps its text, says why and offers Retry", async ({
+test("A reply that ends early keeps its text, says why and offers Retry", async ({
   page,
   request,
 }) => {
