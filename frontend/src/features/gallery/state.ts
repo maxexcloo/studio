@@ -182,12 +182,6 @@ export function setColumns(kind: Kind, n: number) {
   columns[desktop() ? 1 : 0] = Math.min(max, Math.max(min, n));
   choose(kind, { columns });
 }
-export const RATINGS = { star: "Liked", neutral: "Unrated", hide: "Disliked" } as const;
-/** The rating filter's options wherever one is offered; Any (no rating filter) goes before them. */
-export const RATING_OPTIONS = (Object.keys(RATINGS) as (keyof typeof RATINGS)[]).map((value) => ({
-  value,
-  label: RATINGS[value],
-}));
 export const VIEWED = { unviewed: "Unviewed", viewed: "Viewed" } as const;
 export const COMPARISONS = { compared: "Comparisons", standalone: "Standalone" } as const;
 export const LENGTHS: Record<

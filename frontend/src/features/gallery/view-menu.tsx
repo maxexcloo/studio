@@ -12,10 +12,10 @@ import {
   useViews,
 } from "../../queries/views";
 import { Button } from "../../ui/button";
+import { RATINGS } from "../../ui/filter-popup";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { askText, confirmAction } from "./dialogs";
 import {
-  RATINGS,
   activeCount,
   RANGES,
   choices,
