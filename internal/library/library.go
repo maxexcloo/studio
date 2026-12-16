@@ -26,7 +26,7 @@ func Migrate(ctx context.Context, db *store.Store) error {
 	if err := db.MigratePlugin(ctx, "library", migrations()); err != nil {
 		return err
 	}
-	return seedStyles(ctx, db)
+	return seedTemplates(ctx, db)
 }
 
 // Plugin is Library, which every Studio runs, with the LoRA files Radiance doesn't list.
@@ -67,8 +67,8 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "DELETE", Path: "/fleet/models/{name}", Handler: l.removeFleetModel},
 			{Method: "POST", Path: "/radiance/models/{name}/{action}", Handler: l.modelAction},
 			{Method: "DELETE", Path: "/downloads/{id}", Handler: l.cancelDownload},
-			{Method: "GET", Path: "/styles/{kind}", Handler: l.styles},
-			{Method: "POST", Path: "/styles/restore/{id}", Handler: l.restoreStyle},
+			{Method: "GET", Path: "/templates/{kind}", Handler: l.templates},
+			{Method: "POST", Path: "/templates/restore/{id}", Handler: l.restoreTemplate},
 			{Method: "GET", Path: "/items/{kind}", Handler: l.list},
 			{Method: "GET", Path: "/items/{kind}/{id...}", Handler: l.item},
 			{Method: "PUT", Path: "/items/{kind}/{id...}", Handler: l.item},
@@ -83,7 +83,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 }
 
 func (l library) seed(ctx context.Context) error {
-	if err := seedStyles(ctx, l.Store); err != nil {
+	if err := seedTemplates(ctx, l.Store); err != nil {
 		return err
 	}
 	return l.Store.Write(ctx, func(tx *sql.Tx) error {

@@ -132,7 +132,7 @@ export function ProjectForm(props: { project?: DreamProject | "new"; onClose: ()
           placeholder="people, text"
         />
         <TextField
-          label="Animation Theme"
+          label="Animate Template"
           value={form().animationTheme}
           onChange={(animationTheme) => set({ animationTheme })}
           placeholder="slow tide"

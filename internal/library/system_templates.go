@@ -1,8 +1,8 @@
 package library
 
-// systemStyles are the built-in Improve Prompt styles, Animate themes and Edit & Recreate change
-// templates. Each is seeded as a Library record that can be edited and restored (seedStyles).
-var systemStyles = []Style{
+// systemTemplates are the built-in Improve Prompt, Animate and Edit & Recreate change templates.
+// Each is seeded as a Library record that can be edited and restored (seedTemplates).
+var systemTemplates = []Template{
 	{ID: "improve:tidy", Name: "Tidy", Description: "Fix the wording, add nothing", Kind: "improve",
 		Instruction: "Tidy. Correct spelling, grammar and word order, and put the request into the order, format and length the model's guide asks for. Add no subject, detail, style, light or mood the request doesn't state. Keep names, @mentions and quoted text exactly as written."},
 	{ID: "improve:concise", Name: "Concise", Description: "Only the details that change the picture", Kind: "improve",

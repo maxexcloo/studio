@@ -18,7 +18,7 @@ func TestBuiltInTemplatesFollowNewWordingUnlessEdited(t *testing.T) {
 	if err := Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	kept, edited := systemStyles[0], systemStyles[1]
+	kept, edited := systemTemplates[0], systemTemplates[1]
 	record, err := get(ctx, db, 0, "styles", edited.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -28,10 +28,10 @@ func TestBuiltInTemplatesFollowNewWordingUnlessEdited(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	before := systemStyles
-	systemStyles = append([]Style(nil), before...)
-	t.Cleanup(func() { systemStyles = before })
-	systemStyles[0].Instruction, systemStyles[1].Instruction = "Newer wording.", "Newer wording."
+	before := systemTemplates
+	systemTemplates = append([]Template(nil), before...)
+	t.Cleanup(func() { systemTemplates = before })
+	systemTemplates[0].Instruction, systemTemplates[1].Instruction = "Newer wording.", "Newer wording."
 	if err := Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestBuiltInTemplatesFollowNewWordingUnlessEdited(t *testing.T) {
 	}
 	markCustomised(items)
 	for _, e := range items {
-		style, _ := styleOf(e)
+		style, _ := templateOf(e)
 		switch e.ID {
 		case kept.ID:
 			if style.Instruction != "Newer wording." || *e.Customised {

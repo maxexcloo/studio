@@ -182,7 +182,7 @@ func validate(ctx context.Context, db *store.Store, e *Entry) error {
 		}
 	case "styles":
 		var style struct {
-			Group StyleGroup `json:"group"`
+			Group TemplateGroup `json:"group"`
 		}
 		if json.Unmarshal(e.Data, &style) != nil || !style.Group.valid() {
 			return errInvalid

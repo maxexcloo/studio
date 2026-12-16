@@ -3,7 +3,7 @@ import { useNavigate } from "@solidjs/router";
 import { api } from "../../api/client";
 import type { StoreMedia } from "../../api/types.gen";
 import { ready } from "../../queries/client";
-import { useAssistantModel, useStyles } from "../../queries/composer";
+import { useAssistantModel, useTemplates } from "../../queries/composer";
 import { useMoreLikeThis } from "../../queries/edits";
 import { hasPlugin, useMe } from "../../queries/settings";
 import type { MenuItem } from "../../ui/menu";
@@ -33,7 +33,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     writer = useAssistantModel(),
     review = useReviewFirst(),
     choices = useItemChoices(),
-    templates = useStyles("change");
+    templates = useTemplates("change");
   const share = shareActions(),
     more = useMoreLikeThis();
   const compose = (fill: () => void) => {

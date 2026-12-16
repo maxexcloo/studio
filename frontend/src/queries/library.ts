@@ -131,7 +131,7 @@ export const useSaveItem = (inline = false) =>
 export const useRestoreStyle = () =>
   useMutation(() => ({
     mutationFn: (item: Pick<LibraryEntry, "id" | "version">) =>
-      api.request("POST /api/plugins/library/styles/restore/{id}", {
+      api.request("POST /api/plugins/library/templates/restore/{id}", {
         params: { id: item.id },
         body: { version: item.version },
       }),

@@ -535,7 +535,7 @@ func TestProjectThemesGiveTheWriterAndTheVideoModelTheirLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := builder{s: &service{Store: db}, ctx: ctx}
-	themes, err := library.Styles(ctx, db, b.account, "animate")
+	themes, err := library.Templates(ctx, db, b.account, "animate")
 	if err != nil {
 		t.Fatal(err)
 	}

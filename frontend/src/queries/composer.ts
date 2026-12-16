@@ -81,10 +81,10 @@ export const likePrompt = (prompt: string, field: PromptField = "prompt") =>
     .request("POST /api/prompts", { query: { field }, body: { prompt } })
     .then(() => toast("Pinned in Recent"));
 
-/** Library styles of one kind: the assistant's Improve Prompt styles, Animate themes and modifiers, or change templates. */
-export const useStyles = (kind: "animate" | "change" | "improve") =>
+/** Library templates of one kind: the assistant's Improve Prompt, Animate (with modifiers) or change templates. */
+export const useTemplates = (kind: "animate" | "change" | "improve") =>
   useQuery(() => ({
-    ...libraryQueries.styles(kind),
+    ...libraryQueries.templates(kind),
     select: (r) => r.items ?? [],
   }));
 export const askAssistant = (input: ChatAssistantInputInput, signal?: AbortSignal) =>

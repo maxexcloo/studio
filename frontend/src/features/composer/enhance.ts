@@ -1,11 +1,11 @@
-// Prompt enhancement: the Improve Prompt style Studio rewrites a prompt with before it runs.
-import { askAssistant, useAssistantModel, useStyles } from "../../queries/composer";
+// Prompt enhancement: the Improve Prompt template Studio rewrites a prompt with before it runs.
+import { askAssistant, useAssistantModel, useTemplates } from "../../queries/composer";
 import { usePreferences } from "../../queries/settings";
 import { draft } from "./draft";
 import { previewed, propose, setBusy, stoppable } from "./proposal";
 
 export const OFF = "off";
-/** The levels, lightest first; any other Improve Prompt style also works as one. */
+/** The levels, lightest first; any other Improve Prompt template also works as one. */
 export const LEVELS = [
   { id: OFF, name: "Off", hint: "Send as typed" },
   { id: "improve:tidy", name: "Tidy", hint: "Fix the wording, add nothing" },
@@ -13,10 +13,10 @@ export const LEVELS = [
   { id: "improve:creative", name: "Creative", hint: "Add details freely" },
 ];
 
-/** The account's default level, its other Improve Prompt styles and the draft's level. */
+/** The account's default level, its other Improve Prompt templates and the draft's level. */
 export function useEnhance() {
   const preferences = usePreferences(),
-    styles = useStyles("improve");
+    styles = useTemplates("improve");
   const fallback = () => preferences.data?.enhance || OFF;
   return {
     fallback,

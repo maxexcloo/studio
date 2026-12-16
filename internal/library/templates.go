@@ -12,9 +12,9 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Style is a Library style that shapes a prompt writer: an Improve Prompt style (kind improve), an
-// Animate theme or modifier, or an Edit & Recreate change template.
-type Style struct {
+// Template is a Library template that shapes a prompt writer: an Improve Prompt template (kind improve), an
+// Animate template or modifier, or an Edit & Recreate change template.
+type Template struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
@@ -26,22 +26,22 @@ type Style struct {
 	Modifier bool     `json:"modifier,omitempty"`
 	Actions  []string `json:"actions,omitempty"`
 	// Group is the menu a change template sits under; an ungrouped one sits under General.
-	Group StyleGroup `json:"group,omitempty"`
+	Group TemplateGroup `json:"group,omitempty"`
 }
 
-// StyleGroup is a menu change templates are grouped under.
-type StyleGroup string
+// TemplateGroup is a menu change templates are grouped under.
+type TemplateGroup string
 
 const (
-	GroupCleanUp  StyleGroup = "Clean Up"
-	GroupLighting StyleGroup = "Lighting & Weather"
-	GroupOutfit   StyleGroup = "Outfit & Setting"
-	GroupPose     StyleGroup = "Pose & Action"
-	GroupReframe  StyleGroup = "Reframe"
-	GroupStyle    StyleGroup = "Style"
+	GroupCleanUp  TemplateGroup = "Clean Up"
+	GroupLighting TemplateGroup = "Lighting & Weather"
+	GroupOutfit   TemplateGroup = "Outfit & Setting"
+	GroupPose     TemplateGroup = "Pose & Action"
+	GroupReframe  TemplateGroup = "Reframe"
+	GroupStyle    TemplateGroup = "Style"
 )
 
-func (g StyleGroup) valid() bool {
+func (g TemplateGroup) valid() bool {
 	switch g {
 	case "", GroupCleanUp, GroupLighting, GroupOutfit, GroupPose, GroupReframe, GroupStyle:
 		return true
@@ -49,32 +49,32 @@ func (g StyleGroup) valid() bool {
 	return false
 }
 
-var ErrStyle = errors.New("Choose a known Library style")
+var ErrTemplate = errors.New("Choose a known Library style")
 
-func styleOf(e Entry) (Style, bool) {
+func templateOf(e Entry) (Template, bool) {
 	var data struct {
 		Kind, Instruction, Video string
 		Label                    string
 		Modifier                 bool
 		Enabled                  *bool
 		Actions                  []string
-		Group                    StyleGroup
+		Group                    TemplateGroup
 	}
 	if json.Unmarshal(e.Data, &data) != nil || data.Instruction == "" || data.Enabled != nil && !*data.Enabled {
-		return Style{}, false
+		return Template{}, false
 	}
 	name := e.Name
 	if name == "" {
 		name = data.Label
 	}
-	return Style{ID: e.ID, Name: name, Description: e.Description, Kind: data.Kind, Instruction: data.Instruction, Video: data.Video,
+	return Template{ID: e.ID, Name: name, Description: e.Description, Kind: data.Kind, Instruction: data.Instruction, Video: data.Video,
 		Modifier: data.Modifier, Actions: data.Actions, Group: data.Group}, true
 }
 
-// Styles lists the enabled Library styles of one kind (improve, animate or change) the account
+// Templates lists the enabled Library templates of one kind (improve, animate or change) the account
 // may use; the built-ins are Library records too.
-func Styles(ctx context.Context, db *store.Store, a store.Account, kind string) ([]Style, error) {
-	styles := []Style{}
+func Templates(ctx context.Context, db *store.Store, a store.Account, kind string) ([]Template, error) {
+	styles := []Template{}
 	after := ""
 	for {
 		page, err := entries(ctx, db, 0, "styles", "", after, a, 100)
@@ -82,7 +82,7 @@ func Styles(ctx context.Context, db *store.Store, a store.Account, kind string) 
 			return nil, err
 		}
 		for _, e := range page {
-			if style, ok := styleOf(e); ok && style.Kind == kind {
+			if style, ok := templateOf(e); ok && style.Kind == kind {
 				styles = append(styles, style)
 			}
 		}
@@ -93,49 +93,49 @@ func Styles(ctx context.Context, db *store.Store, a store.Account, kind string) 
 	}
 }
 
-// FindStyle reads one enabled Library style of a kind; an uncensored style needs Uncensored
+// FindTemplate reads one enabled Library template of a kind; an uncensored template needs Uncensored
 // Models. Without a store (Library disabled) the built-in styles stand in.
-func FindStyle(ctx context.Context, db *store.Store, a store.Account, kind, id string) (Style, error) {
+func FindTemplate(ctx context.Context, db *store.Store, a store.Account, kind, id string) (Template, error) {
 	if db == nil {
-		for _, style := range systemStyles {
+		for _, style := range systemTemplates {
 			if style.ID == id && style.Kind == kind {
 				return style, nil
 			}
 		}
-		return Style{}, ErrStyle
+		return Template{}, ErrTemplate
 	}
 	entry, err := get(ctx, db, 0, "styles", id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Style{}, ErrStyle
+		return Template{}, ErrTemplate
 	}
 	if err != nil {
-		return Style{}, err
+		return Template{}, err
 	}
 	if entry.Uncensored && !a.Access.Features["uncensoredModels"] {
-		return Style{}, store.FeatureError("uncensoredModels")
+		return Template{}, store.FeatureError("uncensoredModels")
 	}
-	style, ok := styleOf(entry)
+	style, ok := templateOf(entry)
 	if !ok || style.Kind != kind {
-		return Style{}, ErrStyle
+		return Template{}, ErrTemplate
 	}
 	return style, nil
 }
 
 // Allows reports whether a change template may be used for an action (edit or recreate).
-func (s Style) Allows(action string) bool {
+func (s Template) Allows(action string) bool {
 	return len(s.Actions) == 0 || slices.Contains(s.Actions, action)
 }
 
 // styles lists Improve Prompt styles (kind improve), Animate themes and modifiers (kind animate) or
 // change templates (kind change).
-func (l library) styles(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (l library) templates(w http.ResponseWriter, r *http.Request, a store.Account) {
 	kind := r.PathValue("kind")
 	if kind != "improve" && kind != "animate" && kind != "change" {
 		plugin.Problem(w, http.StatusNotFound, "Choose improve, animate or change styles")
 		return
 	}
-	list, err := Styles(r.Context(), l.Store, a, kind)
+	list, err := Templates(r.Context(), l.Store, a, kind)
 	if plugin.Respond(w, err, notFound) {
-		plugin.JSON(w, http.StatusOK, map[string][]Style{"items": list})
+		plugin.JSON(w, http.StatusOK, map[string][]Template{"items": list})
 	}
 }

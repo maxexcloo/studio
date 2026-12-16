@@ -208,7 +208,7 @@ func respond(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:
 		return true
-	case errors.Is(err, errModel), errors.Is(err, errGeneration), errors.Is(err, errInput), errors.Is(err, library.ErrStyle):
+	case errors.Is(err, errModel), errors.Is(err, errGeneration), errors.Is(err, errInput), errors.Is(err, library.ErrTemplate):
 		plugin.Problem(w, 400, err.Error())
 	case errors.Is(err, errImages), errors.Is(err, errBlind):
 		plugin.JSON(w, 400, map[string]string{"error": err.Error(), "field": "images"})

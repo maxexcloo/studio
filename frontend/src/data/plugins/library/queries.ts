@@ -45,7 +45,7 @@ export const libraryKeys = {
   loras: (model: string) => ["plugin", "library", "loras", model],
   models: ["plugin", "library", "models"],
   personIdeas: (assetIds: number[]) => ["plugin", "library", "person-ideas", ...assetIds],
-  styles: (kind: string) => ["plugin", "library", "styles", kind],
+  templates: (kind: string) => ["plugin", "library", "templates", kind],
   versions: (kind: string, id: string) => ["plugin", "library", "versions", kind, id],
 } as const;
 
@@ -114,12 +114,12 @@ export const libraryQueries = {
         api.request("GET /api/plugins/library/loras", { query: { model }, signal }),
       queryKey: libraryKeys.loras(model),
     }),
-  /** Built-in and Library styles of one kind (Improve Prompt, Animate, change). */
-  styles: (kind: string) =>
+  /** Built-in and Library templates of one kind (Improve Prompt, Animate, change). */
+  templates: (kind: string) =>
     queryOptions({
       queryFn: ({ signal }) =>
-        api.request("GET /api/plugins/library/styles/{kind}", { params: { kind }, signal }),
-      queryKey: libraryKeys.styles(kind),
+        api.request("GET /api/plugins/library/templates/{kind}", { params: { kind }, signal }),
+      queryKey: libraryKeys.templates(kind),
     }),
   /** A record's saved versions, newest first, the current one included. */
   versions: (kind: string, id: string) =>

@@ -268,7 +268,7 @@ func TestStudioListLatency(t *testing.T) {
 		{"jobs queued,running", []string{"/api/jobs?status=queued,running"}},
 		{"library models", []string{"/api/plugins/library/models"}},
 		{"library loras", []string{"/api/plugins/library/loras?model=" + model}},
-		{"library styles", []string{"/api/plugins/library/styles/improve"}},
+		{"library styles", []string{"/api/plugins/library/templates/improve"}},
 		{"library items loras", []string{"/api/plugins/library/items/loras"}},
 		{"library items styles", []string{"/api/plugins/library/items/styles"}},
 		{"library items presets", []string{"/api/plugins/library/items/presets"}},

@@ -74,7 +74,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
       ["Styles", p().brief.styles],
       ["Avoid", p().brief.avoid],
       ["Pinned Person", p().person],
-      ["Animation Theme", p().animationTheme],
+      ["Animate Template", p().animationTheme],
     ].filter(([, v]) => v);
   const limits = () =>
     limitBadges(p().constraints, (id) => models.data?.find((m) => m.id === id)?.name ?? id);
