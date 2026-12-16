@@ -68,8 +68,7 @@
 
 /* 44px touch targets on any touch screen, iPads included; HeroUI's own sizes stay with a mouse. */
 @media (pointer: coarse) {
-  .button,
-  .input {
+  .button {
     min-height: 2.75rem;
   }
   .button--icon-only {
@@ -238,17 +237,6 @@ body {
       width: 1.25rem;
       height: 1.25rem;
     }
-  }
-}
-
-/* A text area grows with its text from its `rows` lines; a min-height class overrides that. Its
-   text, an unbroken word included, wraps within it rather than widening it. */
-@layer components {
-  .textarea {
-    field-sizing: content;
-    min-width: 0;
-    overflow-wrap: anywhere;
-    min-height: calc(var(--rows, 1) * 1lh + 1rem + 2 * var(--border-width-field));
   }
 }
 
