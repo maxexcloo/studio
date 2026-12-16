@@ -10,7 +10,7 @@ import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
 import { scrollers } from "../shell/pages";
 import { DreamStatus } from "./allocation";
-import { KindSwitch, PauseToggle, UndoButton } from "./deck-head";
+import { KindSwitch, PauseToggle } from "./deck-head";
 import { Discards } from "./discards";
 import { DreamDeck } from "./dream-deck";
 import { DreamSettings } from "./settings-sheet";
@@ -66,7 +66,6 @@ export default function Dream() {
         <Loading>
           <KindSwitch />
         </Loading>
-        <UndoButton />
         <span class="flex-1" />
         <Loading>
           <PauseToggle />

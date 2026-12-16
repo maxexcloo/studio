@@ -1,11 +1,13 @@
 import type { JSX } from "@solidjs/web";
+import { Info } from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import { displayUrl, posterUrl } from "../../api/media";
 import type { DreamCard, StoreMedia } from "../../api/types.gen";
 import { mediaOf } from "../../queries/dream";
 import { modelName, type Model } from "../../queries/models";
-import { plainPrompt } from "./caption";
+import { Icon } from "../../ui/icon";
+import { titleOf } from "./caption";
 import { Clip } from "./clip";
 
 const SOURCES: Record<string, string> = {
@@ -74,6 +76,10 @@ type FaceProps = {
   /** Its clip loads: the top card, one flying off and the next once the last has gone. */
   loaded?: boolean;
   bare?: boolean;
+  /** The media's own controls show, as for a moment after a tap. */
+  controls?: boolean;
+  /** Media Alone: the media fills the screen with no header. */
+  alone?: boolean;
   onImageTap?: (e: MouseEvent) => void;
   onWhy?: () => void;
   children?: JSX.Element;
@@ -113,16 +119,20 @@ export function CardFace(props: FaceProps) {
         aria-label="Details"
         onClick={() => props.onWhy?.()}
         class={[
-          "flex h-10 w-full shrink-0 flex-col justify-center rounded-sm text-left transition-opacity duration-(--duration-base) focus-visible:status-focused",
-          { "pointer-events-none opacity-0": props.bare },
+          "flex h-10 w-full shrink-0 items-center gap-2 rounded-sm px-(--media-text-inset) text-left text-sm transition-opacity duration-(--duration-base) focus-visible:status-focused",
+          { "pointer-events-none opacity-0": props.bare, hidden: props.alone },
         ]}
       >
-        <span class="w-full truncate text-sm">{plainPrompt(props.prompt)}</span>
-        <span class="w-full truncate text-xs text-muted">{props.caption}</span>
+        <span class="min-w-0 truncate font-semibold">{titleOf(props.prompt)}</span>
+        <span class="max-w-1/2 shrink-0 truncate text-muted">{props.caption}</span>
+        <Icon of={Info} class="ml-auto size-5 shrink-0 text-muted" />
       </button>
       <div
         ref={measure}
-        class="relative min-h-0 flex-1 overflow-hidden rounded-lg bg-surface shadow-md"
+        class={[
+          "group/media relative min-h-0 flex-1 overflow-hidden",
+          props.alone ? "bg-media" : "rounded-(--card-radius) bg-surface shadow-md",
+        ]}
       >
         <Show when={props.media}>
           {(m) => (
@@ -131,7 +141,12 @@ export function CardFace(props: FaceProps) {
                 when={m().kind === "video" && props.loaded}
                 fallback={<Still media={m()} fill={fills(m(), box())} />}
               >
-                <Clip media={m()} active={!!props.front} fill={fills(m(), box())} />
+                <Clip
+                  media={m()}
+                  active={!!props.front}
+                  controls={!!props.controls}
+                  fill={fills(m(), box())}
+                />
               </Show>
             </div>
           )}

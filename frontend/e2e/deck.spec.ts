@@ -160,11 +160,53 @@ test("The bar keeps its eight actions in order on one row", async ({ page, reque
     .getByRole("button");
   await expect
     .poll(() => buttons.evaluateAll((all) => all.map((b) => b.getAttribute("aria-label"))))
-    .toEqual(["Animate", "Edit", "Recreate", "Upscale", "Details", "Pass", "Like", "Accept"]);
-  const tops = await buttons.evaluateAll((all) =>
-    all.map((b) => Math.round(b.getBoundingClientRect().top)),
+    .toEqual(["Animate", "Edit", "Recreate", "Upscale", "Undo", "Pass", "Like", "Accept"]);
+  // The verdicts are larger than the tools, so the row is judged by each button's middle.
+  const middles = await buttons.evaluateAll((all) =>
+    all.map((b) => (b.getBoundingClientRect().top + b.getBoundingClientRect().bottom) / 2),
   );
-  expect(new Set(tops).size).toBe(1);
+  expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(2);
+});
+
+for (const kind of ["image", "video"]) {
+  test(`Full Screen shows a ${kind} result alone with its verdicts, from card to card`, async ({
+    page,
+    request,
+  }) => {
+    const front = await showCard(page, request, kind, 2);
+    await page.route("**/api/plugins/dream/cards/*/verdict", (route) =>
+      route.fulfill({ json: {} }),
+    );
+    // A tap on the media shows its controls, Full Screen among them.
+    await front.locator("img, video").first().click();
+    await page.getByRole("button", { name: "Full Screen", exact: true }).click();
+    const leave = page.getByRole("button", { name: "Leave Full Screen", exact: true });
+    await expect(leave).toBeAttached();
+    await expect(page.getByRole("button", { name: "Animate", exact: true })).toBeHidden();
+    await page.getByRole("button", { name: "Pass", exact: true }).click();
+    await expect(front).toContainText("A swiped card 2");
+    await expect(leave).toBeAttached();
+    await front.locator("img, video").first().click();
+    await leave.click();
+    await expect(page.getByRole("button", { name: "Animate", exact: true })).toBeVisible();
+  });
+}
+
+test("A swipe up on the bar opens Details without judging", async ({ page, request }) => {
+  await showCard(page, request, "image");
+  let judged = false;
+  await page.route("**/api/plugins/dream/cards/*/verdict", (route) => {
+    judged = true;
+    return route.fulfill({ json: {} });
+  });
+  const box = (await page.getByRole("button", { name: "Like", exact: true }).boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 120, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.getByRole("dialog", { name: "Details", exact: true })).toBeVisible();
+  expect(judged).toBe(false);
 });
 
 test("A judged card leaves before Studio answers @shared", async ({ page, request }) => {

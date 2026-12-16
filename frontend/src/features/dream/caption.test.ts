@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { plainPrompt } from "./caption";
+import { plainPrompt, titleOf } from "./caption";
 
 describe("plainPrompt", () => {
   it("shows H3's description without its markup", () => {
@@ -23,5 +23,10 @@ describe("plainPrompt", () => {
   it("keeps a plain prompt's first sentence", () => {
     expect(plainPrompt("A red fox in snow, soft light")).toBe("A red fox in snow, soft light");
     expect(plainPrompt("A red fox. In snow.")).toBe("A red fox.");
+  });
+
+  it("titles a card by its first clause", () => {
+    expect(titleOf("A red fox in snow, soft light")).toBe("A red fox in snow");
+    expect(titleOf("A red fox. In snow.")).toBe("A red fox");
   });
 });

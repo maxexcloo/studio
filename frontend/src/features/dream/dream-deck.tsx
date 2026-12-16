@@ -135,7 +135,6 @@ export function DreamDeck() {
       holds="dream"
       canUndo={!!lastJudged(prefs.kind)}
       onUndo={undoLast}
-      headUndo
       revive={revive}
       onJudge={(card, action, { liked, reason }) => {
         const e = entryOf(card);
