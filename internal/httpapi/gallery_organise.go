@@ -37,8 +37,8 @@ func (a API) timeline(w http.ResponseWriter, r *http.Request, session auth.Sessi
 
 func (a API) pageCounts(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	kind := r.URL.Query().Get("kind")
-	if kind != "image" && kind != "video" {
-		plugin.Problem(w, 400, "Choose image or video")
+	if kind != "image" && kind != "video" && kind != "audio" {
+		plugin.Problem(w, 400, "Choose image, video or audio")
 		return
 	}
 	counts, err := a.DB.CountPages(r.Context(), session.Account.ID, kind)
