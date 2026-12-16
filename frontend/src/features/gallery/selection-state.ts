@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 
+import type { MenuItem } from "../../ui/menu";
 import type { Kind } from "./state";
 
 /** The selection: one per output, so switching pages keeps each. */
@@ -28,3 +29,6 @@ export function toggleSelected(kind: Kind, id: number) {
   if (!next.delete(id)) next.add(id);
   setSelection(kind, next);
 }
+
+/** The selection bar's actions as a menu, which right-click offers while selecting; set while the bar shows. */
+export const [selectionMenu, setSelectionMenu] = createSignal<() => MenuItem[]>();
