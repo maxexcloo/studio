@@ -18,3 +18,9 @@ export function plainPrompt(prompt: string): string {
     .trim();
   return /^.+?[.!?](?=\s|$)/.exec(text)?.[0] ?? text;
 }
+
+/** A card's short title: its plain prompt up to the first comma, colon or full stop. */
+export const titleOf = (prompt: string) =>
+  plainPrompt(prompt)
+    .split(/[,;:]|\.(?=\s|$)/)[0]!
+    .trim();

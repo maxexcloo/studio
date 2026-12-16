@@ -88,7 +88,7 @@ export function Stack(props: {
     <div
       ref={stage}
       class={[
-        "absolute inset-0 touch-none select-none [-webkit-touch-callout:none]",
+        "absolute inset-0 isolate touch-none select-none [-webkit-touch-callout:none]",
         { "pointer-events-none": !props.cards.length },
       ]}
     >

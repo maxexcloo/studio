@@ -1,12 +1,14 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, Show, untrack } from "solid-js";
+import { createEffect, createSignal, lazy, Show, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { useBack } from "../../lib/back";
+import { drag, flung } from "../../lib/drag";
 import { burst, doubleTapper } from "../../lib/taps";
-import { Page } from "../../ui/page";
 import { holdSwipes, type Page as Screen } from "../shell/pages";
 import { openReport } from "../viewer/report";
 import { CardFace, Still } from "./card";
+import { Corners } from "./corners";
 import { DeckBar } from "./deck-bar";
 import { DeckKeys } from "./deck-keys";
 import { Stack, type Role, type StackControl } from "./deck-stack";
@@ -44,6 +46,8 @@ export type Judged = {
   reason?: Reason;
 };
 
+const AloneVerdicts = lazy(() => import("./alone"));
+
 /**
  * The deck shared by Dream and gallery Review: judge the top card with Dislike, Like or Accept. The
  * caller turns each verdict into its own change.
@@ -56,7 +60,6 @@ export function Deck(props: {
   canUndo: boolean;
   onUndo: () => void;
   /** Undo sits in the page's header rather than the bar, as in Dream. */
-  headUndo?: boolean;
   /** The view a card was judged in, when Undo puts it back. */
   revive?: (id: number) => Pick<Judged, "liked"> | undefined;
   onJudge: (card: DeckCard, verdict: Verdict, judged: Judged) => void;
@@ -79,9 +82,22 @@ export function Deck(props: {
   const [original, setOriginal] = createSignal(false);
   const parent = () => card()?.parent;
 
+  // Media Alone lasts from card to card until it is left.
+  useBack(
+    () => bare() && !!card(),
+    () => setBare(false),
+  );
   const isDoubleImage = doubleTapper();
+  // A tap shows the media's controls for a moment; another tap hides them.
+  const [controls, setControls] = createSignal(false);
+  let fade = 0;
+  const showControls = (on: boolean) => {
+    clearTimeout(fade);
+    setControls(on);
+    if (on) fade = window.setTimeout(() => setControls(false), 2500);
+  };
   const tapImage = (e: MouseEvent) => {
-    setBare((b) => !b);
+    showControls(!controls());
     if (!isDoubleImage()) return;
     const on = !liked();
     setLiked(on);
@@ -91,7 +107,6 @@ export function Deck(props: {
   let stack: StackControl | undefined, bar: HTMLDivElement | undefined;
   const reset = () => {
     setLiked(false);
-    setBare(false);
     setOriginal(false);
   };
   const judge = (action: Verdict, reason?: Reason) => {
@@ -117,6 +132,17 @@ export function Deck(props: {
       if (m) props.onShown?.(m);
     },
   );
+  const pullDetails = (el: HTMLDivElement) => {
+    bar = el;
+    drag(el, {
+      start: () => !!card() && !!props.details,
+      move: () => {},
+      end: (d) => {
+        if (d.axis === "y" && d.y < 0 && flung(d.y, d.vy, 40)) setDetails(true);
+      },
+      cancel: () => {},
+    });
+  };
   const report = () => {
     const m = media();
     if (m) openReport(m);
@@ -133,6 +159,8 @@ export function Deck(props: {
         caption={c().caption}
         media={c().media}
         bare={top() ? bare() : role() !== "leaving"}
+        alone={bare() && (top() || role() === "leaving")}
+        controls={top() && controls()}
         onImageTap={tapImage}
         onWhy={() => setDetails(true)}
       >
@@ -149,29 +177,36 @@ export function Deck(props: {
             </div>
           )}
         </Show>
-        <Show when={top() && parent()}>
-          <button
-            type="button"
-            aria-pressed={original() ? "true" : "false"}
-            onClick={() => setOriginal((o) => !o)}
-            class={[
-              "absolute top-3 left-3 min-h-11 rounded-full bg-scrim px-4 text-sm text-white transition-opacity duration-(--duration-base)",
-              { "pointer-events-none opacity-0": bare() },
-            ]}
-          >
-            {original() ? "Original" : "Current"}
-          </button>
+        <Show when={top()}>
+          <Corners
+            original={
+              parent() ? { on: original(), toggle: () => setOriginal((o) => !o) } : undefined
+            }
+            alone={bare()}
+            controls={controls()}
+            toggleAlone={() => {
+              setBare((b) => !b);
+              showControls(false);
+            }}
+          />
         </Show>
       </CardFace>
     );
   };
 
   return (
-    // The gallery's own page already gives Review the inset and width.
-    <Page
-      class={`flex min-h-0 flex-1 flex-col pb-(--safe-bottom) ${props.review ? "max-w-none! px-0!" : "max-w-5xl"}`}
-    >
-      <div class="relative flex min-h-0 flex-1 flex-col" style={{ "container-type": "size" }}>
+    // Dream's card sits on the media gutter; the gallery's own page already gives Review its inset and width.
+    <div class={["mx-auto flex min-h-0 w-full flex-1 flex-col", { "max-w-5xl": !props.review }]}>
+      {/* Media Alone takes the whole screen, over Studio's own bars. */}
+      <div
+        class={[
+          "flex min-h-0 flex-1 flex-col",
+          bare() && card()
+            ? "fixed inset-0 z-(--layer-raised) bg-media pt-[env(safe-area-inset-top)] pb-(--safe-bottom)"
+            : ["relative", { "px-(--media-inset)": !props.review }],
+        ]}
+        style={{ "container-type": "size" }}
+      >
         <Show when={!card()}>{props.empty}</Show>
         <Show when={card() && props.holds}>{(p) => <HoldSwipes page={p()} />}</Show>
         <Stack
@@ -183,6 +218,17 @@ export function Deck(props: {
           onDetails={() => props.details && setDetails(true)}
           face={face}
         />
+        <Show when={bare() && card()}>
+          <AloneVerdicts
+            review={props.review}
+            undo={{ can: props.canUndo, run: props.onUndo }}
+            disabled={!!props.hold}
+            liked={liked()}
+            dislike={() => judge("dislike")}
+            like={() => judge("like")}
+            accept={() => judge("accept")}
+          />
+        </Show>
         <Show when={card() && props.details}>
           {(render) =>
             render()({
@@ -202,15 +248,22 @@ export function Deck(props: {
         </Show>
       </div>
       <div
-        ref={bar}
+        ref={pullDetails}
         class={[
-          "@container flex shrink-0 justify-center pt-2",
-          { hidden: !card() && (props.headUndo || !props.canUndo) },
+          "@container relative flex shrink-0 touch-pan-x justify-center pt-2 dock-area",
+          { hidden: bare() || (!card() && !props.canUndo) },
         ]}
       >
+        {/* Swiping up on the bar pulls Details up. */}
+        <Show when={card() && props.details}>
+          <span
+            aria-hidden="true"
+            class="pointer-events-none absolute top-0.5 h-1 w-8 rounded-full bg-border"
+          />
+        </Show>
         <DeckBar
           review={props.review}
-          undo={props.headUndo ? undefined : { can: props.canUndo, run: props.onUndo }}
+          undo={{ can: props.canUndo, run: props.onUndo }}
           disabled={!card() || !!props.hold}
           menus={media() ? props.menus?.(media()!) : undefined}
           liked={liked()}
@@ -218,7 +271,6 @@ export function Deck(props: {
           like={() => judge("like")}
           accept={() => judge("accept")}
           report={report}
-          details={props.details && (() => setDetails(true))}
         />
       </div>
       <Show when={props.active}>
@@ -237,7 +289,7 @@ export function Deck(props: {
           details={() => props.details && setDetails(true)}
         />
       </Show>
-    </Page>
+    </div>
   );
 }
 
