@@ -39,9 +39,7 @@ test("Related tiles show what sets them apart, in full in a phone's Details", as
   await expect(details.getByText("8", { exact: true })).toBeVisible();
 });
 
-// Fails on phone-webkit in half of main's runs since #3160: the view is back at the top before the
-// result arrives, so it lands top-left; parked in todo-ci.md.
-test.fixme("A result arriving above leaves the tiles in view where they are", async ({
+test("A result arriving above leaves the tiles in view where they are", async ({
   page,
   request,
 }) => {
