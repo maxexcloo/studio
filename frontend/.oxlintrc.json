@@ -175,9 +175,7 @@
         "src/features/auth/sign-in.tsx",
         "src/features/browse/browser.tsx",
         "src/features/browse/external-viewer.tsx",
-        "src/features/chat/bubbles.tsx",
         "src/features/chat/composer.tsx",
-        "src/features/chat/list.tsx",
         "src/features/compare/split.tsx",
         "src/features/composer/dock.tsx",
         "src/features/composer/drawer.tsx",
@@ -194,8 +192,6 @@
         "src/features/queue/queue.tsx",
         "src/features/shell/account-menu.tsx",
         "src/features/shell/top-bar.tsx",
-        "src/features/viewer/chrome.tsx",
-        "src/features/viewer/compare.tsx",
         "src/features/viewer/upscale.tsx",
         "src/features/viewer/zoom.tsx"
       ],

@@ -4,8 +4,8 @@ const RAW_STYLE = new RegExp(
   [
     // Colours come from semantic tokens.
     String.raw`\b(?:bg|text|border|ring|fill|stroke|from|to|via|shadow|outline|accent|decoration)-(?:black|white)\b`,
-    // Arbitrary values, except grid templates and safe-area insets.
-    String.raw`(?<!grid-(?:cols|rows))-\[(?![^\]]*env\()`,
+    // Arbitrary values, except grid templates, safe-area insets and aria or data variants.
+    String.raw`(?<!grid-(?:cols|rows)|aria|data)-\[(?![^\]]*env\()`,
     // Stacking and timing come from the layer and motion tokens.
     String.raw`\bz-\d`,
     String.raw`\bduration-\d`,
