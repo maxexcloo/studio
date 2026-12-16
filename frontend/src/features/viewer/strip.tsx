@@ -187,7 +187,7 @@ export function Strip(props: {
                 type="button"
                 aria-label="Version in Progress"
                 onClick={() => props.onRun(j)}
-                class="grid aspect-square h-(--thumb) shrink-0 place-items-center rounded-sm bg-white/10 text-white outline-none focus-visible:ring-2 focus-visible:ring-white"
+                class="grid aspect-square h-(--thumb) shrink-0 place-items-center rounded-sm bg-on-media/10 text-on-media outline-none focus-visible:ring-2 focus-visible:ring-on-media"
               >
                 <Spinner />
               </button>
@@ -204,7 +204,7 @@ export function Strip(props: {
               aria-current={m.id === props.item.id ? "true" : undefined}
               onClick={() => props.onPick(m)}
               class={[
-                "h-(--thumb) shrink-0 overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-white",
+                "h-(--thumb) shrink-0 overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-on-media",
                 { "ring-2 ring-brand": m.id === props.item.id },
               ]}
               style={{

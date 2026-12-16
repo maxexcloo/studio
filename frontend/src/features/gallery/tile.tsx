@@ -114,7 +114,7 @@ export function Tile(props: {
       onDragStart={(e) =>
         e.dataTransfer?.setData("application/x-studio-media", String(props.item.id))
       }
-      class="group absolute cursor-pointer overflow-hidden rounded-tile outline-none transition-transform duration-(--duration-fast) [&:active:not(:has(button:active))]:scale-98 after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-white/10 after:ring-inset focus-visible:ring-2 focus-visible:ring-focus"
+      class="group absolute cursor-pointer overflow-hidden rounded-tile outline-none transition-transform duration-(--duration-fast) [&:active:not(:has(button:active))]:scale-98 after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-on-media/10 after:ring-inset focus-visible:ring-2 focus-visible:ring-focus"
       style={{ ...place(props.box), background: warmedPlaceholderOf(props.item) }}
       // Hovering a video tile plays it muted with a mouse; touch never autoplays.
       onPointerEnter={(e) => {
@@ -166,7 +166,7 @@ export function Tile(props: {
         />
       </Show>
       <div
-        class={`pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/50 to-transparent pt-6 pr-17 pb-0.5 pl-(--tile-inset) pointer-coarse:pr-19 pointer-coarse:pb-0 text-xs leading-4 text-white transition-opacity duration-(--duration-fast) ${
+        class={`pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-shade/50 to-transparent pt-6 pr-17 pb-0.5 pl-(--tile-inset) pointer-coarse:pr-19 pointer-coarse:pb-0 text-xs leading-4 text-on-media transition-opacity duration-(--duration-fast) ${
           // Unpinned, the caption shows only on hover or focus.
           props.captions
             ? ""
@@ -201,7 +201,7 @@ export function Tile(props: {
       <Show when={!desktop() && !props.captions && props.badge}>
         {(badge) => (
           <span class="pointer-events-none absolute right-11 bottom-(--tile-inset) left-(--tile-inset) flex">
-            <span class="truncate rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 text-white">
+            <span class="truncate rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 text-on-media">
               {badge()}
             </span>
           </span>
@@ -210,7 +210,7 @@ export function Tile(props: {
       <Show when={desktop()}>
         <time
           datetime={new Date(props.item.createdAt).toISOString()}
-          class={`absolute top-(--tile-inset) right-(--tile-inset) flex max-w-3/4 items-center gap-1 rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 font-medium text-white tabular-nums transition-opacity duration-(--duration-fast) ${
+          class={`absolute top-(--tile-inset) right-(--tile-inset) flex max-w-3/4 items-center gap-1 rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 font-medium text-on-media tabular-nums transition-opacity duration-(--duration-fast) ${
             // With a mouse, ⋯ takes its place on hover.
             props.selecting || props.upscale
               ? ""
@@ -235,8 +235,8 @@ export function Tile(props: {
         <span
           class={`absolute top-(--tile-inset) left-(--tile-inset) grid size-6 place-items-center rounded-full border-2 ${
             props.selected
-              ? "tick border-white bg-accent text-accent-foreground"
-              : "border-white/80 bg-veil"
+              ? "tick border-on-media bg-accent text-accent-foreground"
+              : "border-on-media/80 bg-veil"
           }`}
         >
           <Show when={props.selected}>

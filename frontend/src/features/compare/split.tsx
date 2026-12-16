@@ -69,7 +69,7 @@ export function Split(props: {
       </div>
       <div
         ref={box}
-        class="relative min-h-0 flex-1 touch-none overflow-hidden bg-black select-none"
+        class="relative min-h-0 flex-1 touch-none overflow-hidden bg-shade select-none"
         onPointerDown={(e) => {
           box.setPointerCapture(e.pointerId);
           r = box.getBoundingClientRect();
@@ -99,7 +99,7 @@ export function Split(props: {
           class="pointer-events-none absolute inset-0 outline-none focus-visible:[&>span]:ring-2"
           style={{ transform: `translateX(${(at() - 0.5) * 100}%)` }}
         >
-          <span class="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_8px_rgb(0_0_0/0.6)]" />
+          <span class="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-on-media shadow-[0_0_8px_rgb(0_0_0/0.6)]" />
         </div>
       </div>
     </div>

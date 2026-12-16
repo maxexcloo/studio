@@ -6,7 +6,7 @@ import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
 import { Icon } from "../../ui/icon";
 
 const compact = new Intl.NumberFormat("en-AU", { notation: "compact" }).format;
-const pill = "absolute rounded-full bg-scrim px-2 py-0.5 text-xs text-white tabular-nums";
+const pill = "absolute rounded-full bg-scrim px-2 py-0.5 text-xs text-on-media tabular-nums";
 
 /**
  * A browser's tile, pressed, focused and selected as the gallery's: a tap opens it at once, or while
@@ -36,8 +36,8 @@ export function Tile(props: {
         <span
           class={`absolute top-(--tile-inset) left-(--tile-inset) grid size-6 place-items-center rounded-full border-2 ${
             props.selected
-              ? "tick border-white bg-accent text-accent-foreground"
-              : "border-white/80 bg-veil"
+              ? "tick border-on-media bg-accent text-accent-foreground"
+              : "border-on-media/80 bg-veil"
           }`}
         >
           <Show when={props.selected}>
@@ -133,7 +133,7 @@ export function MediaTile(props: {
         <Thumb src={props.item.thumbnail} />
       </div>
       <Show when={props.item.kind === "video"}>
-        <span class="absolute top-(--tile-inset) right-(--tile-inset) rounded-full bg-scrim p-1 text-white">
+        <span class="absolute top-(--tile-inset) right-(--tile-inset) rounded-full bg-scrim p-1 text-on-media">
           <Icon of={Play} class="size-3" />
         </span>
       </Show>

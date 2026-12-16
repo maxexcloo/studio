@@ -136,7 +136,7 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
     >
       {named()}
       <Show when={creates().length}>
-        <span class="mx-1 h-6 w-px bg-white/15" />
+        <span class="mx-1 h-6 w-px bg-on-media/15" />
       </Show>
       <For each={shown()}>{(id) => action(id)}</For>
       <Show when={!desktop()}>

@@ -182,7 +182,7 @@ export default function Reddit() {
                   <div class="relative aspect-square overflow-hidden bg-default">
                     <Thumb src={p.media?.[0]?.thumbnail} />
                     <Show when={(p.media?.length ?? 0) > 1}>
-                      <span class="absolute top-(--tile-inset) right-(--tile-inset) flex items-center gap-1 rounded-full bg-scrim px-2 py-0.5 text-xs text-white tabular-nums">
+                      <span class="absolute top-(--tile-inset) right-(--tile-inset) flex items-center gap-1 rounded-full bg-scrim px-2 py-0.5 text-xs text-on-media tabular-nums">
                         <Icon of={Images} class="size-3" />
                         {p.media!.length}
                       </span>

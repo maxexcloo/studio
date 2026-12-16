@@ -114,14 +114,14 @@ export function Slots(props: {
                   >
                     <img src={thumbUrl({ id: id() })} alt={role} class="size-full object-cover" />
                   </button>
-                  <span class="absolute top-1 left-1 grid size-5 place-items-center rounded-full bg-scrim text-xs text-white tabular-nums">
+                  <span class="absolute top-1 left-1 grid size-5 place-items-center rounded-full bg-scrim text-xs text-on-media tabular-nums">
                     {i() + 1}
                   </span>
                   <button
                     type="button"
                     aria-label={`Remove ${role}`}
                     onClick={() => remove(i())}
-                    class="absolute top-0.5 right-0.5 grid size-7 place-items-center rounded-full bg-scrim text-white"
+                    class="absolute top-0.5 right-0.5 grid size-7 place-items-center rounded-full bg-scrim text-on-media"
                   >
                     <Icon of={X} />
                   </button>
@@ -133,7 +133,7 @@ export function Slots(props: {
                         {...p}
                         type="button"
                         aria-label={`${role} Actions`}
-                        class="absolute right-0.5 bottom-0.5 grid size-7 place-items-center rounded-full bg-scrim text-white"
+                        class="absolute right-0.5 bottom-0.5 grid size-7 place-items-center rounded-full bg-scrim text-on-media"
                       >
                         <Icon of={Ellipsis} />
                       </button>
