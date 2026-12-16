@@ -161,7 +161,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			s.steerFaces(ctx, a, &job)
 		}
 		if p != nil {
-			if job, err = s.constrain(ctx, a, job, *p, i); err != nil {
+			if job, err = s.constrain(ctx, a, job, *p, i, cards[memberModel]); err != nil {
 				return nil, err
 			}
 			// The limits may add a favourite or a default, so the fit is checked again.
@@ -272,7 +272,7 @@ func (s *service) cardSet(ctx context.Context, account, card int64) (int64, erro
 }
 
 // constrain keeps a project card's request within the project's limits.
-func (s *service) constrain(ctx context.Context, a store.Account, job store.Job, p project, index int) (store.Job, error) {
+func (s *service) constrain(ctx context.Context, a store.Account, job store.Job, p project, index int, card queue.Capabilities) (store.Job, error) {
 	prepared, err := s.Queue.Prepare(ctx, a, job)
 	if err != nil {
 		return job, err
@@ -281,7 +281,7 @@ func (s *service) constrain(ctx context.Context, a store.Account, job store.Job,
 	if err := json.Unmarshal(prepared.Request, &params); err != nil {
 		return job, err
 	}
-	applyLimits(params, p, job.Kind, a.Access.Features["loras"], index)
+	applyLimits(params, p, job.Kind, a.Access.Features["loras"], index, card)
 	job.Request, err = json.Marshal(params)
 	return job, err
 }
@@ -298,7 +298,7 @@ func refit(request json.RawMessage, loras library.LoRAs, prompt, family string, 
 
 // applyLimits sets a request's LoRAs (adding a favourite when none is set), ranges, size and
 // transparency from a project's limits, whether or not the model's defaults name them.
-func applyLimits(params map[string]any, p project, kind string, loraAccess bool, index int) {
+func applyLimits(params map[string]any, p project, kind string, loraAccess bool, index int, card queue.Capabilities) {
 	c := p.Constraints
 	loras, _ := params["loras"].([]any)
 	if c.NoLoRAs {
@@ -364,7 +364,7 @@ func applyLimits(params map[string]any, p project, kind string, loraAccess bool,
 		if width == 0 || height == 0 {
 			width, height = 1024, 1024
 		}
-		params["size"] = aspectSize(width*height, c.Aspects[index%len(c.Aspects)])
+		params["size"] = card.Fit(aspectRatios[c.Aspects[index%len(c.Aspects)]], width*height)
 	}
 	if c.Transparent != nil && kind == "image" {
 		params["background"] = map[bool]string{true: "transparent", false: "opaque"}[*c.Transparent]
@@ -398,10 +398,5 @@ func countWithin(count int, c constraints) int {
 	return max(1, min(8, count))
 }
 
-// aspectSize is a size of about this many pixels in an orientation, in multiples of 16.
-func aspectSize(area int, aspect string) string {
-	ratio := map[string]float64{"landscape": 3.0 / 2, "portrait": 2.0 / 3, "square": 1}[aspect]
-	width := math.Round(math.Sqrt(float64(area)*ratio)/16) * 16
-	height := math.Round(float64(area)/width/16) * 16
-	return fmt.Sprintf("%dx%d", int(width), int(height))
-}
+// aspectRatios are a project's orientations as width:height.
+var aspectRatios = map[string]float64{"landscape": 3.0 / 2, "portrait": 2.0 / 3, "square": 1}
