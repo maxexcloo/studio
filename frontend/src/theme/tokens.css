@@ -214,6 +214,14 @@
 :root[data-density="comfortable"] {
   --spacing: 0.275rem;
 }
+/* On a phone, bars (the top bar and every toolbar) stop at the standard step, so a roomier density
+   never pushes them past the screen's width; compact still tightens them. */
+:root {
+  --bar-spacing: min(var(--spacing), 0.25rem);
+}
+[data-phone] :is(.shell-top, [role="toolbar"]) {
+  --spacing: var(--bar-spacing);
+}
 /* Fixed Width holds the workspace to a readable width, centred. */
 :root[data-width="fixed"] #root {
   margin-inline: auto;
