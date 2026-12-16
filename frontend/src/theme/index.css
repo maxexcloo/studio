@@ -3,12 +3,9 @@
 @import "@heroui/styles/base" layer(base);
 @import "@heroui/styles/themes/default" layer(theme);
 @import "@heroui/styles/components/avatar.css" layer(components);
-@import "@heroui/styles/components/badge.css" layer(components);
 @import "@heroui/styles/components/button.css" layer(components);
-@import "@heroui/styles/components/card.css" layer(components);
 @import "@heroui/styles/components/checkbox.css" layer(components);
 @import "@heroui/styles/components/chip.css" layer(components);
-@import "@heroui/styles/components/description.css" layer(components);
 @import "@heroui/styles/components/drawer.css" layer(components);
 @import "@heroui/styles/components/dropdown.css" layer(components);
 @import "@heroui/styles/components/input.css" layer(components);
@@ -17,7 +14,6 @@
 @import "@heroui/styles/components/list-box-item.css" layer(components);
 @import "@heroui/styles/components/menu.css" layer(components);
 @import "@heroui/styles/components/menu-item.css" layer(components);
-@import "@heroui/styles/components/menu-section.css" layer(components);
 @import "@heroui/styles/components/modal.css" layer(components);
 @import "@heroui/styles/components/number-field.css" layer(components);
 @import "@heroui/styles/components/popover.css" layer(components);
@@ -31,7 +27,6 @@
 @import "@heroui/styles/components/textarea.css" layer(components);
 @import "@heroui/styles/components/textfield.css" layer(components);
 @import "@heroui/styles/components/toggle-button.css" layer(components);
-@import "@heroui/styles/components/tooltip.css" layer(components);
 @import "@heroui/styles/utilities";
 @import "@heroui/styles/variants";
 @import "photoswipe/style.css";
