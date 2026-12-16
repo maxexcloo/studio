@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import { Ellipsis, Gauge, Settings2, Sparkles, ArchiveRestore } from "lucide";
-import { createEffect, Loading, onSettled } from "solid-js";
+import { createEffect, Loading } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
 import { desktop } from "../../lib/viewport";
@@ -56,7 +56,11 @@ function DreamMenu() {
 /** Dream: the deck to judge (`/dream`, and any address under it). */
 export default function Dream() {
   let scroller!: HTMLDivElement;
-  onSettled(() => void recordVisit());
+  // Dream may mount ahead while hidden, so a visit is each time it shows.
+  createEffect(
+    () => page() === "dream",
+    (shown) => void (shown && recordVisit()),
+  );
   // On a phone the page scrolls with the window while it shows, as lib/document-scroll.ts sets out.
   createEffect(
     () => !desktop() && page() === "dream",

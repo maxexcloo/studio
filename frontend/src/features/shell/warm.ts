@@ -1,3 +1,5 @@
+import { createSignal } from "solid-js";
+
 import { queries } from "../../data/core";
 import { queryClient } from "../../queries/client";
 import { hasPlugin, meQuery } from "../../queries/settings";
@@ -18,6 +20,8 @@ export function warmStart() {
 }
 
 let warmed = false;
+/** Whether the idle warm-up has run, after which the page stack mounts Dream ahead of its first visit. */
+export const [warm, setWarm] = createSignal(false);
 /**
  * When the browser is idle, reads the code of every screen, the composer and the gallery's Filters
  * and, unless the connection is slow or saving data, each page's first data and the galleries'
@@ -40,6 +44,7 @@ export function warmPages() {
     void screens.settings.preload();
     void FilterBody.preload();
     if (light) return;
+    setWarm(true);
     // Kept past the usual unused lifetime, so Filters opened much later still shows at once.
     for (const kind of ["image", "video"] as const)
       void queryClient.prefetchQuery({
