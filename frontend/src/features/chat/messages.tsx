@@ -15,6 +15,8 @@ import { deletingMessage, setDeletingMessage } from "./current";
 import { useGenerationModels } from "./generation";
 import { Markdown } from "./markdown";
 import { useChatModel } from "./model";
+import { TurnResults } from "./results";
+import { toolOutcome } from "./tools";
 
 /** A conversation's messages, the reply being written, any failure, and the line where the model's memory starts. */
 export function Messages(props: { id: string }) {
@@ -55,6 +57,10 @@ export function Messages(props: { id: string }) {
       ? messages().find((m) => m.id >= from)?.id
       : undefined;
   };
+  const turnJobs = (turn: string) =>
+    messages().flatMap((m) =>
+      m.turn === turn && m.role === "tool" ? toolOutcome(m.content).jobs : [],
+    );
   const lastOfTurn = (m: ChatMessage) => messages().findLast((x) => x.turn === m.turn)?.id === m.id;
   return (
     <div
@@ -101,6 +107,13 @@ export function Messages(props: { id: string }) {
                   />
                 </Match>
               </Switch>
+              <Show
+                when={
+                  m.role === "assistant" && lastOfTurn(m) && !(running() && m.turn === lastTurn())
+                }
+              >
+                <TurnResults jobs={turnJobs(m.turn)} />
+              </Show>
             </div>
           </>
         )}

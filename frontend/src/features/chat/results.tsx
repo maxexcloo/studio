@@ -267,3 +267,22 @@ function Pending(props: { job: StoreJob; index: number }) {
     </Slot>
   );
 }
+
+/** Show in Gallery for what a turn's runs made, narrowing the gallery to just those. */
+export function TurnResults(props: { jobs: number[] }) {
+  const jobs = useJobs(() => props.jobs);
+  const made = () => jobs().flatMap((j) => (j?.status === "done" ? (j.results ?? []) : []));
+  const page = () => (made().every((r) => r.kind === "video") ? "videos" : "images");
+  return (
+    <Show when={made().length}>
+      <a
+        href={`/${page()}?ids=${made()
+          .map((r) => r.id)
+          .join(",")}`}
+        class="text-sm text-muted underline hover:text-foreground"
+      >
+        Show in Gallery ({made().length})
+      </a>
+    </Show>
+  );
+}
