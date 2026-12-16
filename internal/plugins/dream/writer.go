@@ -68,6 +68,9 @@ type writing struct {
 	notes     []string
 	excluded  []string
 	direction int
+	// medium and framing are the look and composition drawn for this idea (drawLook); medium is ""
+	// where the basis or brief sets the look.
+	medium, framing string
 	// recent are the account's latest idea prompts, which the writer must not repeat.
 	recent                               []string
 	subjects, disliked, motifs, captions []string
@@ -90,6 +93,11 @@ func (b builder) history(w *writing) error {
 		}
 	}
 	var err error
+	if w.kind == "image" {
+		if w.medium, w.framing, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, b.rng); err != nil {
+			return err
+		}
+	}
 	if w.recent, err = column(b.ctx, b.tx, `SELECT prompt FROM dream_cards WHERE account_id=? AND source IN ('explore','taste','project')
 		AND status!='withdrawn' ORDER BY id DESC LIMIT ?`, b.account.ID, recentIdeas); err != nil {
 		return err
@@ -209,6 +217,12 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	}
 	if w.aim != "" {
 		user = append(user, "This idea explores "+clip(w.aim, ideaCharacters)+".")
+	}
+	if w.medium != "" {
+		user = append(user, "Make it "+w.medium+", unless what they avoid or the model's guide rules that out.")
+	}
+	if w.framing != "" {
+		user = append(user, "Compose it as "+w.framing+".")
 	}
 	add("Taste profile:", w.steering, likeCharacters)
 	add("What they told Chat about their taste:", w.notes, likeCharacters)
@@ -356,6 +370,7 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 			for _, l := range w.liked {
 				in.Likes = append(in.Likes, l.Prompt)
 			}
+			in.Medium, in.Framing = w.medium, w.framing
 			c.Inputs, _ = json.Marshal(in)
 			return true
 		}

@@ -49,6 +49,10 @@ type inputs struct {
 	Mode   string `json:"mode,omitempty"`
 	// Roles are the references' roles, in order; without one a reference takes its kind's default.
 	Roles []string `json:"referenceRoles,omitempty"`
+	// Medium and Framing are a new image idea's drawn look and composition, which later ideas
+	// balance against.
+	Medium  string `json:"medium,omitempty"`
+	Framing string `json:"framing,omitempty"`
 	// Motion is a clip's plan, which later clips balance against.
 	Motion *motion.Plan `json:"motion,omitempty"`
 }
