@@ -38,7 +38,7 @@ export function Composer(props: {
   onFailure: (f?: Failure) => void;
   onSend: () => void;
 }) {
-  const { models, model } = useChatModel(() => props.conversation);
+  const { models, model, readsImages } = useChatModel(() => props.conversation);
   const { routing } = useGenerationModels();
   const stop = useStop();
   const navigate = useNavigate();
@@ -50,7 +50,10 @@ export function Composer(props: {
   );
   const { attachments, setAttachments, add, attach, uploading } = useAttachments(
     () => (fresh() && handover()) || { images: [] },
+    readsImages,
   );
+  // Images already attached when the model changes to one that can't read them stop the send.
+  const blind = () => !readsImages() && attachments().some((a) => a.url);
   const [mention, setMention] = createSignal<string>();
   let box!: HTMLTextAreaElement,
     timer = 0;
@@ -80,7 +83,7 @@ export function Composer(props: {
   const send = async (steer = false) => {
     const content = text().trim(),
       items = attachments();
-    if ((!content && !items.length) || !model() || uploading()) return;
+    if ((!content && !items.length) || !model() || uploading() || blind()) return;
     const body =
       content +
       items
@@ -170,6 +173,11 @@ export function Composer(props: {
           items={attachments()}
           onRemove={(key) => setAttachments((l) => l.filter((x) => x.key !== key))}
         />
+        <Show when={blind()}>
+          <p class="px-2.5 py-1 text-sm text-danger">
+            This chat model can't read images. Remove them or choose another model.
+          </p>
+        </Show>
         <TextArea
           ref={(el) => (box = el)}
           label="Message"
@@ -187,6 +195,7 @@ export function Composer(props: {
             onAdd={add}
             onRemove={(id) => setAttachments((l) => l.filter((x) => x.id !== id))}
             onFiles={attach}
+            images={readsImages()}
           />
           <Loading fallback={null}>
             <Menu
@@ -237,7 +246,9 @@ export function Composer(props: {
             type="submit"
             label="Send"
             class="rounded-full!"
-            disabled={(!text().trim() && !attachments().length) || !model() || uploading()}
+            disabled={
+              (!text().trim() && !attachments().length) || !model() || uploading() || blind()
+            }
             onPointerDown={(e: PointerEvent) => e.preventDefault()}
           >
             <Icon of={ArrowUp} />

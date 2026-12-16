@@ -11,9 +11,19 @@ import { Icon } from "../../ui/icon";
 export type Attachment = { key: number; name: string; url?: string; id?: number; text?: string };
 let keySeq = 0;
 
-/** Images, uploaded as they're added, and text files, read in, starting from the given ones. */
+/** Text files by type, with the extensions browsers type as nothing or as binary. */
+export const textTypes =
+  "text/*,application/json,application/xml,application/x-yaml,.md,.json,.jsonl,.yaml,.yml,.toml,.csv,.tsv,.log,.go,.ts,.tsx,.py,.sh,.sql";
+/** Whether text read from a file is text: binary files carry NUL bytes or don't decode. */
+const isText = (text: string) => !text.includes("\0") && !text.includes("\uFFFD");
+
+/**
+ * Images, uploaded as they're added while the model reads them, and text files, read in, starting
+ * from the given ones.
+ */
 export function useAttachments(
   start: () => { images: number[]; files?: { name: string; text: string }[] },
+  readsImages: () => boolean,
 ) {
   const upload = useUpload();
   const [attachments, setAttachments] = createSignal<Attachment[]>(() => [
@@ -23,7 +33,12 @@ export function useAttachments(
   const attach = (files: FileList | File[]) => {
     for (const file of files) {
       const a: Attachment = { key: keySeq++, name: file.name };
-      if (file.type.startsWith("image/")) {
+      const image = file.type.startsWith("image/");
+      if (image && !readsImages()) {
+        toast.error(`This chat model can't read images, so ${file.name} wasn't attached.`);
+        continue;
+      }
+      if (image) {
         a.url = URL.createObjectURL(file);
         // A failed upload drops the attachment; the shared toast reports a failed request.
         const settle = (id?: number) =>
@@ -38,17 +53,19 @@ export function useAttachments(
           () => settle(),
         );
       } else
-        void file
-          .text()
-          .then((t) =>
-            setAttachments((l) => l.map((x) => (x.key === a.key ? { ...x, text: t } : x))),
+        void file.text().then((t) => {
+          if (!isText(t)) toast.error(`${file.name} isn't a text file or an image.`);
+          setAttachments((l) =>
+            l.flatMap((x) => (x.key !== a.key ? [x] : isText(t) ? [{ ...x, text: t }] : [])),
           );
+        });
       setAttachments((l) => [...l, a]);
     }
   };
   const add = (a: Omit<Attachment, "key">) =>
     setAttachments((l) => [...l, { ...a, key: keySeq++ }]);
-  const uploading = () => attachments().some((a) => a.url && !a.id && a.text === undefined);
+  // A text file counts until it's read, so it can't be sent empty.
+  const uploading = () => attachments().some((a) => (a.url ? !a.id : a.text === undefined));
   return { attachments, setAttachments, add, attach, uploading };
 }
 
