@@ -33,7 +33,10 @@ func TestEventStreamsShutdownAndReconnect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := &http.Client{Jar: jar, Timeout: 5 * time.Second}
+	// Each request dials its own connection. With a pool, a dial started while /api/me's connection
+	// was still on its way back can be left unused, and Shutdown waits 5 seconds for a connection
+	// that has sent no request.
+	client := &http.Client{Jar: jar, Timeout: 5 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
 
 	hub := events.New()
 	server, origin := serveEvents(t, accounts, hub)
