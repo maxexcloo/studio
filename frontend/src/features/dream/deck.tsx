@@ -32,7 +32,7 @@ export type DeckCard = {
   sides?: Sides;
 };
 
-export type DeckDetails = (p: {
+type DeckDetails = (p: {
   card: DeckCard;
   media?: StoreMedia;
   open: boolean;

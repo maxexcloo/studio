@@ -24,7 +24,6 @@ export const useCards = (kind: () => DreamKind) =>
 
 /** The gallery items behind a card's takes, in take order. */
 export const mediaOf = (card: DreamCard) => (card.jobs ?? []).flatMap((j) => j.media ?? []);
-export const takeIds = (card: DreamCard) => mediaOf(card).map((m) => m.id);
 /** Videos kept loading ahead, by URL: the clips of the next two cards. */
 const ahead = new Map<string, HTMLVideoElement>();
 const AHEAD = 2;

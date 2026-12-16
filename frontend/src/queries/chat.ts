@@ -5,7 +5,6 @@ import { createStore } from "solid-js";
 
 import { api } from "../api/client";
 import type { ChatConversation, ChatMessage } from "../api/types.gen";
-import { queries } from "../data/core";
 import {
   chatKeys,
   chatQueries,
@@ -63,8 +62,6 @@ export const useTextModel = () =>
 export const useChatTools = () => useQuery(() => chatQueries.tools());
 /** Text and reasoning streaming in for each conversation's running turn. */
 export const useDrafts = () => useQuery(() => chatQueries.drafts());
-/** A job a tool queued; job events keep it current. */
-export const useChatJob = (id: () => number) => useQuery(() => queries.job(id()));
 
 /** How long each running reply has thought, and the reasoning kept above each finished one. */
 const [timing, setTiming] = createStore<

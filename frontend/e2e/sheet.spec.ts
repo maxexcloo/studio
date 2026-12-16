@@ -14,7 +14,7 @@ test("A phone sheet closes on a tap outside it", async ({ page }) => {
   await expect(queue).toBeHidden();
 });
 
-// Flaky on phones: scrollTop moves after the sheet opens (failed on unrelated PRs #2825 and #2827).
+// Flaky on phones: scrollTop moves after the sheet opens.
 test.fixme("A sheet opens and closes over the gallery where it was scrolled", async ({ page }) => {
   // Short enough that the gallery scrolls; selecting keeps the toolbar, and so Filters, in view.
   await page.setViewportSize({ width: 390, height: 320 });

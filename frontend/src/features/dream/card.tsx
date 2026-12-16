@@ -99,7 +99,7 @@ type FaceProps = {
  * The most of a result cropping may hide, centred, for it to fill the card's box; a result whose
  * shape is further from the box's fits whole.
  */
-export const FILL_CROP = 0.15;
+const FILL_CROP = 0.15;
 
 /** Whether media of this shape fills a box of that shape (width over height), within FILL_CROP. */
 export const fills = (media: Pick<StoreMedia, "width" | "height">, box: number) => {

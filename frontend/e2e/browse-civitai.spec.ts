@@ -35,7 +35,7 @@ test("Civitai lists models and opens one with its version, trigger words and lic
   await expect(model.getByText(/Commercial use/)).toBeVisible();
 });
 
-// Parity gap: the Type select does not open on a click in CI (#2508 fixes next's selects).
+// The Type select does not open on a click in CI.
 test.fixme("Civitai's Type filter narrows the listing @shared", async ({ page }) => {
   await civitaiPictures(page);
   const asked: URL[] = [];

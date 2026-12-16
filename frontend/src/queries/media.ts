@@ -65,8 +65,8 @@ export const fetchItem = (id: number) => queryClient.fetchQuery(queries.item(id)
 /** The cached copy of an item, from its own query or whichever list holds it. */
 export const cachedMedia = (id: number): StoreMedia | undefined => cached(queryClient, id);
 
-export const useVerdict = () => useRollback(verdictMutation(queryClient));
-export const useReportMutation = () => useMutation(() => reportMutation());
+const useVerdict = () => useRollback(verdictMutation(queryClient));
+const useReportMutation = () => useMutation(() => reportMutation());
 export const useMarks = () => useRollback(marksMutation(queryClient));
 export const useBulk = () =>
   useMutation(() => ({
