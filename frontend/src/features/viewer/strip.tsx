@@ -60,6 +60,14 @@ export function Strip(props: {
   onRun: (j: StoreJob) => void;
 }) {
   let el!: HTMLDivElement;
+  // Only an end with more past it fades.
+  const edges = (d: HTMLElement) => {
+    d.style.setProperty("--fade-start", d.scrollLeft > 1 ? "" : "0px");
+    d.style.setProperty(
+      "--fade-end",
+      d.scrollLeft + d.clientWidth < d.scrollWidth - 1 ? "" : "0px",
+    );
+  };
   const versions = useVersions(() => props.item.id);
   const jobs = useQueueJobs();
   const all = createMemo(() =>
@@ -137,7 +145,11 @@ export function Strip(props: {
         </div>
       </Show>
       <div
-        ref={el}
+        ref={(d) => {
+          el = d;
+          new ResizeObserver(() => edges(d)).observe(d);
+        }}
+        onScroll={(e) => edges(e.currentTarget)}
         data-strip
         class={[
           "fade-x flex min-w-48 flex-1 gap-1 overflow-x-auto overscroll-x-contain px-1 py-0.5 [scrollbar-width:none]",

@@ -294,12 +294,13 @@ body {
 }
 
 /* A scroller whose clipped ends fade rather than cut a tile in half. */
+/* Fades a scroller's edges; --fade-start and --fade-end drop to 0 at an end with nothing past it. */
 @utility fade-x {
   mask-image: linear-gradient(
     to right,
     transparent,
-    #000 1rem,
-    #000 calc(100% - 1rem),
+    #000 var(--fade-start, 1.5rem),
+    #000 calc(100% - var(--fade-end, 1.5rem)),
     transparent
   );
 }
