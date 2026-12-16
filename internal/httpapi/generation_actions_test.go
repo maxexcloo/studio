@@ -695,9 +695,9 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 	}
 }
 
-// A cloud assistant model slower than CloudWait counts as out.
+// A cloud assistant model slower than CloudWait counts as out. Not parallel: it changes CloudWait,
+// which every other test's asks read.
 func TestNextStepsFallBackWhenTheCloudModelIsSlow(t *testing.T) {
-	t.Parallel()
 	wait := radiance.CloudWait
 	radiance.CloudWait = 50 * time.Millisecond
 	t.Cleanup(func() { radiance.CloudWait = wait })
