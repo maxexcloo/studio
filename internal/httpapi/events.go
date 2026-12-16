@@ -22,7 +22,13 @@ func (a API) stream(w http.ResponseWriter, r *http.Request, session auth.Session
 	w.Header().Set("Cache-Control", "no-store, no-transform")
 	w.Header().Set("X-Accel-Buffering", "no")
 
-	cursor, replay, live, done, unsubscribe := a.Events.Subscribe(session.Account.ID, session.Key, r.Header.Get("Last-Event-ID"))
+	// EventSource resends Last-Event-ID on its own reconnects; a new EventSource can only say where
+	// it left off in its URL, which the header overrides once it has moved on.
+	last := r.Header.Get("Last-Event-ID")
+	if last == "" {
+		last = r.URL.Query().Get("since")
+	}
+	cursor, replay, live, done, unsubscribe := a.Events.Subscribe(session.Account.ID, session.Key, last)
 	defer unsubscribe()
 	write := func(ev events.Event) error {
 		select {
@@ -34,14 +40,18 @@ func (a API) stream(w http.ResponseWriter, r *http.Request, session auth.Session
 		}
 		_ = controller.SetWriteDeadline(time.Now().Add(2 * time.Second))
 		defer controller.SetWriteDeadline(time.Time{})
-		if ev.Type == "" {
-			if _, err := fmt.Fprint(w, ": heartbeat\n\n"); err != nil {
+		// A keepalive carries no ID, so it leaves EventSource's last ID alone.
+		if ev.ID == "" {
+			if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev.Type, ev.Data); err != nil {
 				return err
 			}
 		} else if _, err := fmt.Fprintf(w, "id: %s\nevent: %s\ndata: %s\n\n", ev.ID, ev.Type, ev.Data); err != nil {
 			return err
 		}
 		return controller.Flush()
+	}
+	if _, err := fmt.Fprint(w, "retry: 3000\n\n"); err != nil {
+		return
 	}
 	for _, ev := range replay {
 		if err := write(ev); err != nil {
@@ -64,7 +74,7 @@ func (a API) stream(w http.ResponseWriter, r *http.Request, session auth.Session
 				return
 			}
 		case <-heartbeat.C:
-			if !a.Auth.Active(ctx, session) || write(events.Event{}) != nil {
+			if !a.Auth.Active(ctx, session) || write(events.Event{Type: "heartbeat", Data: []byte("{}")}) != nil {
 				return
 			}
 		}
