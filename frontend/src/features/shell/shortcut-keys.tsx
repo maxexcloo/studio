@@ -23,7 +23,11 @@ export const Keys = (props: { keys: string }) => (
         .replace("1 or 2 or 3 or 4 or 5 or 6 or 7 or 8 or 9", "1 – 9")
         .split(/(?<=\S) or /)}
     >
-      {(k) => <kbd class="kbd">{k === " " ? "Space" : cap(k)}</kbd>}
+      {(k) => (
+        <kbd class="inline-flex h-6 items-center rounded-lg bg-default px-2 text-sm font-medium whitespace-nowrap text-muted">
+          {k === " " ? "Space" : cap(k)}
+        </kbd>
+      )}
     </For>
   </span>
 );
