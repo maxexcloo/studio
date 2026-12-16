@@ -21,6 +21,7 @@ func draws(n int, pick func(*rand.Rand) string) map[string]int {
 }
 
 func TestMixWeighsKeepRateSpreadAndTheLastClip(t *testing.T) {
+	t.Parallel()
 	m := mix{judged: map[string]tally{"model:a": {9, 10}, "model:b": {1, 10}}, used: map[string]int{"model:a": 18, "lora:ink": 4}, images: 20}
 	if got := m.weight("model:a"); math.Abs(got-10.0/12*spreadFloor) > 1e-9 {
 		t.Errorf("a model making most of the latest images keeps the floor of its weight: %v", got)
@@ -48,6 +49,7 @@ func TestMixWeighsKeepRateSpreadAndTheLastClip(t *testing.T) {
 }
 
 func TestTasteAndLoRARatingsSteerTheMix(t *testing.T) {
+	t.Parallel()
 	lean := leaning{steering: taste.Steering{On: true,
 		Likes:    taste.Side{Refs: []taste.Ref{{Kind: "models", ID: "liked"}, {Kind: "loras", ID: "ink"}}},
 		Dislikes: taste.Side{Refs: []taste.Ref{{Kind: "models", ID: "Disliked"}}},
@@ -72,6 +74,7 @@ func TestTasteAndLoRARatingsSteerTheMix(t *testing.T) {
 }
 
 func TestExploringSkipsPoorModelsAndFavoursTheLeastRun(t *testing.T) {
+	t.Parallel()
 	m := mix{judged: map[string]tally{"model:poor": {5, 20}, "model:early": {0, 3}, "lora:tried": {1, 1}}, runs: map[string]int{"often": 40, "early": 3}}
 	picks := draws(1000, func(rng *rand.Rand) string {
 		return m.explore([]string{"chosen", "often", "poor", "early", "new"}, "chosen", rng)
@@ -94,6 +97,7 @@ func TestExploringSkipsPoorModelsAndFavoursTheLeastRun(t *testing.T) {
 }
 
 func TestComparisonsDrawTheOtherModel(t *testing.T) {
+	t.Parallel()
 	source := base{prompt: "a lighthouse", model: "a", params: map[string]any{}}
 	seen := map[string]bool{}
 	rng := seeded()
@@ -113,6 +117,7 @@ func TestComparisonsDrawTheOtherModel(t *testing.T) {
 }
 
 func TestReadMixCountsOrdinaryVerdictsAndTheLastClip(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	var m mix

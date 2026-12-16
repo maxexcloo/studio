@@ -75,13 +75,17 @@ jobs:
       - run: mise run setup
       - run: mise run check
 
-  # The race detector makes the Go tests about ten times slower, so only main runs them with it, beside Check.
+  # The race detector makes the Go tests about ten times slower, so only main runs them with it, beside Check, split in two.
   race:
-    name: Race
+    name: Race (${{ matrix.packages }})
     needs: due
     if: github.event_name != 'pull_request' && needs.due.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        packages: [core, plugins]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -96,7 +100,7 @@ jobs:
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
           project-tools: true
-      - run: go test -vet=off -race ./...
+      - run: go list ./... | grep ${{ matrix.packages == 'core' && '-v' || '' }} /internal/plugins/ | xargs go test -vet=off -race
 
   image:
     name: Image

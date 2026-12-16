@@ -14,6 +14,7 @@ import (
 )
 
 func TestChangesEditOnAnEditingModelOrRecreateWithTheSeed(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	if err := library.Migrate(ctx, db); err != nil {
@@ -59,6 +60,7 @@ func TestChangesEditOnAnEditingModelOrRecreateWithTheSeed(t *testing.T) {
 }
 
 func TestNewIdeasVaryTheirShapeWithinTaste(t *testing.T) {
+	t.Parallel()
 	b := builder{kind: "image", provider: store.ProviderRadiance, rng: seeded(), shapes: map[string]shape{"m": {width: 1024, height: 1024}},
 		steering: taste.Steering{On: true, Never: taste.Side{Refs: []taste.Ref{{Kind: "shapes", ID: "1.5", Never: true}}}}}
 	shapeOf := func() any {
@@ -94,6 +96,7 @@ func TestNewIdeasVaryTheirShapeWithinTaste(t *testing.T) {
 }
 
 func TestAspectRatioReadsAShapeAsRadianceDoes(t *testing.T) {
+	t.Parallel()
 	for ratio, want := range map[float64]string{0.67: "2:3", 0.56: "9:16", 0.75: "3:4", 1.5: "3:2", 1.75: "7:4", 1.78: "16:9", 1: "1:1"} {
 		if got := aspectRatio(ratio); got != want {
 			t.Errorf("aspectRatio(%v) = %s, want %s", ratio, got, want)
@@ -102,6 +105,7 @@ func TestAspectRatioReadsAShapeAsRadianceDoes(t *testing.T) {
 }
 
 func TestNewIdeasTakeTurnsOnCloudModelsAndCharacters(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	if err := library.Migrate(ctx, db); err != nil {
@@ -149,6 +153,7 @@ func TestNewIdeasTakeTurnsOnCloudModelsAndCharacters(t *testing.T) {
 }
 
 func TestClipsTakeLengthsTheirCardMakes(t *testing.T) {
+	t.Parallel()
 	card := queue.Capabilities{Length: &queue.VideoLength{MinFrames: 49, MaxFrames: 193, FrameStep: 8, FPS: 24}, DefaultSteps: 30, MaxSteps: 50}
 	seen := map[any]bool{}
 	for range 50 {
@@ -171,6 +176,7 @@ func TestClipsTakeLengthsTheirCardMakes(t *testing.T) {
 }
 
 func TestKeptEditsAnimateFromTheirSourceOnKeyframeModels(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	var source, edit int64
