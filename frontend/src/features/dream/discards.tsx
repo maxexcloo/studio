@@ -12,7 +12,7 @@ import { useOpenViewer } from "../viewer/link";
 import { KINDS } from "./deck-head";
 import { discardsOpen, prefs, setDiscardsOpen } from "./state";
 
-/** This week's discards of the deck's kind, each of which can still be kept, and Delete All Discards. */
+/** This week's discards of the deck's kind, each of which can still be kept, and Delete All. */
 export function Discards() {
   return (
     <Sheet
@@ -21,6 +21,13 @@ export function Discards() {
       title={`Discarded ${KINDS.find((k) => k.value === prefs.kind)!.label}`}
       placement="right"
       tall
+      actions={
+        <Show when={discardsOpen()}>
+          <Loading fallback={null}>
+            <DeleteAll />
+          </Loading>
+        </Show>
+      }
     >
       <Show when={discardsOpen()}>
         <Loading fallback={<LoadingState label="Loading Discards" />}>
@@ -31,16 +38,48 @@ export function Discards() {
   );
 }
 
-function List() {
-  const openViewer = useOpenViewer();
-  const past = usePast(
+const useDiscards = () =>
+  usePast(
     () => prefs.kind,
     () => "discarded",
   );
-  const results = () => past.data.pages.flatMap((p) => p.results ?? []);
-  const accept = useAcceptDiscard();
+
+/** Deletes every discard of the kind, after asking. */
+function DeleteAll() {
+  const past = useDiscards();
   const purge = useDeleteDiscards();
   const [confirming, setConfirming] = createSignal(false);
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        class="text-danger"
+        disabled={!past.data.pages.some((p) => p.results?.length)}
+        onClick={() => setConfirming(true)}
+      >
+        <Icon of={Trash2} />
+        Delete All
+      </Button>
+      <Confirm
+        open={confirming()}
+        onOpenChange={setConfirming}
+        title="Delete All Discards"
+        action="Delete"
+        danger
+        onConfirm={() => purge.mutate()}
+      >
+        Results you discarded are deleted for good. Kept ones stay.
+      </Confirm>
+    </>
+  );
+}
+
+function List() {
+  const openViewer = useOpenViewer();
+  const past = useDiscards();
+  const results = () => past.data.pages.flatMap((p) => p.results ?? []);
+  const accept = useAcceptDiscard();
   const open = (mediaId: number, kind: string) => {
     setDiscardsOpen(false);
     openViewer(
@@ -50,18 +89,6 @@ function List() {
   };
   return (
     <div class="space-y-3 pb-4">
-      <div class="flex justify-end">
-        <Button
-          variant="ghost"
-          size="sm"
-          class="text-danger"
-          disabled={!results().length}
-          onClick={() => setConfirming(true)}
-        >
-          <Icon of={Trash2} />
-          Delete All Discards
-        </Button>
-      </div>
       <Show
         when={results().length}
         fallback={<Empty title="No Discards">Cards you discard this week show here.</Empty>}
@@ -113,16 +140,6 @@ function List() {
           </Button>
         </div>
       </Show>
-      <Confirm
-        open={confirming()}
-        onOpenChange={setConfirming}
-        title="Delete All Discards"
-        action="Delete"
-        danger
-        onConfirm={() => purge.mutate()}
-      >
-        Results you discarded are deleted for good. Kept ones stay.
-      </Confirm>
     </div>
   );
 }
