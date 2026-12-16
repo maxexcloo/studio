@@ -13,7 +13,7 @@ import type { MenuItem } from "../../ui/menu";
 import { recreate } from "../composer/draft";
 import { noop } from "../gallery/actions";
 import { askText } from "../gallery/dialogs";
-import { choose, clearFilters, setTransient } from "../gallery/state";
+import { narrow } from "../gallery/state";
 import { comparisonDraft } from "./draft";
 
 /** A comparison's own actions: Compare Again, Recreate in Composer, Add Variant, Rename, Archive or Restore. */
@@ -98,9 +98,7 @@ export function useComparisonMenu() {
               label: "Show in Gallery",
               onSelect: () => {
                 const to = kind === "video" ? "video" : "image";
-                choose(to, { view: "all" });
-                clearFilters(to);
-                setTransient(to, { set: { id: c.setId!, title: c.title || c.prompt } });
+                narrow(to, { set: { id: c.setId!, title: c.title || c.prompt } });
                 navigate(to === "video" ? "/videos" : "/images");
               },
             },

@@ -178,6 +178,7 @@
         "src/features/viewer/compare.tsx",
         "src/features/viewer/details.tsx",
         "src/features/viewer/lineage.tsx",
+        "src/features/viewer/origin-rows.tsx",
         "src/features/viewer/strip.tsx"
       ],
       "rules": {
