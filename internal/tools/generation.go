@@ -354,11 +354,7 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 		// An image takes its model's full default size only when asked for detail; a cloud
 		// model keeps its own.
 		args.Kind == "image" && settings.Size == "" && args.Detail != "high" && queue.ReusedProvider(args.Kind, model) != store.ProviderCloud:
-		defaults, err := library.ModelDefaults(ctx, s.Store)
-		if err != nil {
-			return settings, err
-		}
-		size, err := sizeFor(args, defaults[model].Size, card)
+		size, err := sizeFor(args, card)
 		if err != nil {
 			return settings, err
 		}
@@ -367,12 +363,11 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 	return settings, nil
 }
 
-// sizeFor is the requested aspect, else the shape of the model's default size (its Library
-// record's, else its card's), at a video's named
+// sizeFor is the requested aspect, else the shape of the model's default size, at a video's named
 // resolution, or an image's standard or, for high detail, the default size's canvas, within its
 // card.
-func sizeFor(args generateArgs, defaultSize string, card queue.Capabilities) (string, error) {
-	width, height := radiance.Size(cmp.Or(defaultSize, card.DefaultSize))
+func sizeFor(args generateArgs, card queue.Capabilities) (string, error) {
+	width, height := radiance.Size(card.DefaultSize)
 	shaped := width > 0 && height > 0
 	ratio := 1.0
 	switch {
