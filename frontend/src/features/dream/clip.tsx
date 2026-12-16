@@ -70,11 +70,12 @@ export function Clip(props: {
       else video.pause();
     },
   );
+  // The bar is measured once per press, not on every move.
+  let bar = { left: 0, width: 1 };
   const seek = (e: PointerEvent) => {
-    if (e.type === "pointermove" && !e.buttons) return;
-    const bar = e.currentTarget as HTMLElement;
-    const { left, width } = bar.getBoundingClientRect();
-    video.currentTime = Math.min(1, Math.max(0, (e.clientX - left) / width)) * length();
+    if (e.type === "pointerdown") bar = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    else if (!e.buttons) return;
+    video.currentTime = Math.min(1, Math.max(0, (e.clientX - bar.left) / bar.width)) * length();
   };
   return (
     <>
