@@ -24,6 +24,7 @@ export function Stepper(props: {
       minValue={props.min}
       maxValue={props.max}
       disabled={props.disabled}
+      data-slot="stepper"
       class="flex flex-row items-center gap-3"
     >
       <NumberField.Label class="label w-fit text-base font-normal md:text-sm">

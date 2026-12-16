@@ -31,9 +31,9 @@ export const Row = (props: {
       class={[
         props.dense
           ? "min-w-0 truncate text-right"
-          : "flex shrink-0 items-center gap-2 [&_.number-field>.label]:sr-only [&>.select]:w-56",
+          : "flex shrink-0 items-center gap-2 [&_[data-slot=stepper]>.label]:sr-only [&>[data-slot=select]]:w-56",
         {
-          "max-md:w-full max-md:justify-between max-md:[&>.select]:flex-1 max-md:[&>[role=radiogroup]]:flex-1":
+          "max-md:w-full max-md:justify-between max-md:[&>[data-slot=select]]:flex-1 max-md:[&>[role=radiogroup]]:flex-1":
             props.stack,
         },
       ]}
