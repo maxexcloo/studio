@@ -252,7 +252,9 @@ html[data-scroll="page"] .page-stack > :not([inert]) {
   flex: 1 0 auto;
   flex-direction: column;
   & > * {
+    display: flex;
     flex: 1 0 auto;
+    flex-direction: column;
   }
 }
 html[data-scroll="page"] .composer-dock {
@@ -274,6 +276,15 @@ html[data-scroll="page"] .composer-dock {
   overscroll-behavior-y: contain;
   html[data-scroll] & {
     overflow: visible;
+  }
+  /* Heights don't resolve in a page that grows with the window, so a pane and the part that fills it grow instead. */
+  html[data-scroll="page"] & {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    & > .min-h-full {
+      flex: 1 0 auto;
+    }
   }
 }
 /* Pan and tap only, so the page itself never pinch-zooms or double-tap zooms. */
