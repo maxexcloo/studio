@@ -6,8 +6,9 @@ import { page } from "../shell/pages";
 import { activeCount, choices, transient, type Kind } from "./state";
 
 /**
- * The newest results the account has not had in view: later than its last-seen time, which moves
- * up to the newest result whenever the plain newest-first list shows at the top.
+ * The results new since the last visit: later than the last-seen time as the page opened, plus any
+ * that arrive while it shows, until `dismiss`. The last-seen time itself moves up to the newest
+ * result whenever the plain newest-first list shows at the top.
  */
 export function useUnseen(kind: () => Kind) {
   const c = () => choices(kind());
@@ -25,18 +26,25 @@ export function useUnseen(kind: () => Kind) {
     !Object.keys(transient(kind())).length;
   const items = () => list.data?.pages.flatMap((p) => p.items ?? []) ?? [];
   const seen = () => (prefs.isSuccess ? prefs.data?.[key()] : undefined);
+  const shown = () => page() === (kind() === "video" ? "videos" : "images");
+  // The last-seen time as the page opened; leaving the page forgets it, so the next visit counts afresh.
+  const [visit, setVisit] = createSignal<number | undefined>(undefined, { ownedWrite: true });
+  createEffect(
+    () => (shown() && prefs.isSuccess ? (seen() ?? 0) : undefined),
+    (at) => {
+      if (at === undefined) setVisit(undefined);
+      else if (visit() === undefined) setVisit(at);
+    },
+  );
   const unseen = createMemo(() => {
-    const at = seen();
-    return plain() && at !== undefined ? items().filter((m) => m.createdAt > at).length : 0;
+    const at = visit();
+    return plain() && at ? items().filter((m) => m.createdAt > at).length : 0;
   });
+  const dismiss = () => setVisit(items()[0]?.createdAt);
   createEffect(
     () => ({
       newest: items()[0]?.createdAt,
-      ready:
-        prefs.isSuccess &&
-        plain() &&
-        atTop() &&
-        page() === (kind() === "video" ? "videos" : "images"),
+      ready: prefs.isSuccess && plain() && atTop() && shown(),
       seen: seen(),
     }),
     ({ newest, ready, seen }) => {
@@ -44,5 +52,5 @@ export function useUnseen(kind: () => Kind) {
         save.mutate({ [key()]: newest });
     },
   );
-  return { atTop, setAtTop, unseen };
+  return { atTop, setAtTop, unseen, dismiss };
 }
