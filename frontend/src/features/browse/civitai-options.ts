@@ -15,3 +15,20 @@ export const KINDS: Record<string, string | undefined> = {
   VAEs: "vae",
 };
 export const ALL = "All Bases";
+
+export const named = (map: Record<string, string | undefined>, value: string) =>
+  Object.keys(map).find((k) => map[k] === value);
+
+/** A saved page's path read back into the listing's tab, search and filters. */
+export function readPage(saved: string) {
+  const url = new URL(saved, "https://studio.invalid");
+  const p = url.searchParams;
+  return {
+    tab: url.pathname.slice(1),
+    q: p.get("query") ?? p.get("prompt") ?? "",
+    type: named(KINDS, p.get("types") ?? "") ?? "All Types",
+    base: p.get("baseModels") ?? ALL,
+    sort: p.get("sort"),
+    period: named(PERIODS, p.get("period") ?? "") ?? "All Time",
+  };
+}

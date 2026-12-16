@@ -1,4 +1,4 @@
-import { Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 
 import { Button } from "../../ui/button";
 import { Empty, Spinner } from "../../ui/empty";
@@ -12,7 +12,7 @@ export function Pending(props: {
     <Show
       when={props.query.isError}
       fallback={
-        <div class="flex justify-center py-16">
+        <div role="status" aria-label={`Loading ${props.what}`} class="flex justify-center py-16">
           <Spinner />
         </div>
       }
@@ -26,6 +26,59 @@ export function Pending(props: {
       >
         {`Couldn't load ${props.what}.`}
       </Empty>
+    </Show>
+  );
+}
+
+/**
+ * The end of a listing: the next page loads as it nears the view, with a spinner in reserved space
+ * while it does, or Try Again once it failed.
+ */
+export function More(props: {
+  query: {
+    hasNextPage: boolean;
+    isFetchingNextPage: boolean;
+    isFetchNextPageError: boolean;
+    fetchNextPage: () => unknown;
+  };
+}) {
+  // A signal, as a cached listing can have a next page before the end mounts.
+  const [end, setEnd] = createSignal<HTMLDivElement | null>(null, { ownedWrite: true });
+  // Watching afresh after each page loads catches an end still in view.
+  createEffect(
+    () =>
+      [
+        end(),
+        props.query.hasNextPage &&
+          !props.query.isFetchingNextPage &&
+          !props.query.isFetchNextPageError,
+      ] as const,
+    ([el, ready]) => {
+      if (!el || !ready) return;
+      const watch = new IntersectionObserver(
+        ([e]) => e?.isIntersecting && void props.query.fetchNextPage(),
+        { root: el.closest("[data-browse-scroller]"), rootMargin: "800px" },
+      );
+      watch.observe(el);
+      return () => watch.disconnect();
+    },
+  );
+  return (
+    <Show when={props.query.hasNextPage}>
+      <div ref={(el) => setEnd(el)} class="flex h-16 items-center justify-center">
+        <Show
+          when={props.query.isFetchNextPageError}
+          fallback={
+            <Show when={props.query.isFetchingNextPage}>
+              <Spinner />
+            </Show>
+          }
+        >
+          <Button variant="tertiary" onClick={() => void props.query.fetchNextPage()}>
+            Try Again
+          </Button>
+        </Show>
+      </div>
     </Show>
   );
 }

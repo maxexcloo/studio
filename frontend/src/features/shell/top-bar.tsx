@@ -10,7 +10,7 @@ import { Button } from "../../ui/button";
 import { CountBadge } from "../../ui/count-badge";
 import { Icon } from "../../ui/icon";
 import { Mark } from "../../ui/mark";
-import { Menu } from "../../ui/menu";
+import { Menu, type MenuItem } from "../../ui/menu";
 import { dataTrue } from "../../ui/state";
 import { useBrowseItems } from "../browse/entries";
 import { Queue } from "../queue/queue";
@@ -76,8 +76,11 @@ const PILL = "[--nest-inset:3px] [--nest-radius:9999px]";
 const CELL =
   "relative size-10 px-0 [--field-radius:9999px] pointer-coarse:size-11 text-muted hover:text-foreground aria-expanded:text-foreground";
 
-/** "Studio." opens the outside browsers, or goes to Images (scrolling it to the top there) while none runs. */
-function Wordmark() {
+/**
+ * "Studio." opens the outside browsers, or goes to Images (scrolling it to the top there) while none
+ * runs. The full-page browser gives it `items`, its way back to Studio's pages.
+ */
+export function Wordmark(props: { items?: MenuItem[] }) {
   const location = useLocation();
   const navigate = useNavigate();
   const browse = useBrowseItems();
@@ -86,15 +89,15 @@ function Wordmark() {
       ? scrollToTop("images")
       : navigate("/images");
   // The wordmark's own menu needs no heading.
-  const items = () => browse().map((item) => ({ ...item, section: undefined }));
-  const button = (props: object, menu = false) => (
+  const items = () => props.items ?? browse().map((item) => ({ ...item, section: undefined }));
+  const button = (trigger: object, menu = false) => (
     <Button
-      {...props}
+      {...trigger}
       variant="ghost"
       aria-label="Studio"
       // A phone has no room beside the tabs for the caret.
       menu={menu && desktop()}
-      class="-ml-2 gap-1 justify-self-start px-2 text-foreground pointer-coarse:min-w-11 md:h-10"
+      class="-ml-2 shrink-0 gap-1 justify-self-start px-2 text-foreground pointer-coarse:min-w-11 md:h-10"
     >
       {/* Below 375 px the tabs leave no room for the wordmark, so the S from the icon stands in. */}
       <Mark class="h-5 min-[375px]:hidden" />
@@ -104,9 +107,9 @@ function Wordmark() {
     </Button>
   );
   return (
-    <Show when={browse().length} fallback={button({ onClick: home })}>
+    <Show when={items().length} fallback={button({ onClick: home })}>
       <Menu
-        label="Browse"
+        label={props.items ? "Studio" : "Browse"}
         placement="bottom-start"
         trigger={(p) => button(p, true)}
         items={items()}

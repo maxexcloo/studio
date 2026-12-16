@@ -1,4 +1,4 @@
-import { Check, ExternalLink, Images, Search, SquareCheck } from "lucide";
+import { Download, ExternalLink, Images, Search } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { toast } from "solid-sonner";
 
@@ -9,13 +9,13 @@ import {
   useRedditSite,
   useResolveShare,
 } from "../../queries/browse";
-import { Button } from "../../ui/button";
-import { Empty, Spinner } from "../../ui/empty";
+import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Segmented } from "../../ui/segmented";
-import { Select } from "../../ui/select";
+import { SortMenu } from "../../ui/sort-menu";
 import { TextField } from "../../ui/text-field";
-import { Pending } from "./pending";
+import { Thumb, Tile } from "./civitai-tiles";
+import { Frame, SelectButton, Selection } from "./frame";
+import { More, Pending } from "./pending";
 import { RedditLists } from "./reddit-lists";
 import { importPost, PostsViewer } from "./reddit-viewer";
 import { redditLink, redditUrl } from "./redlib";
@@ -99,9 +99,9 @@ export default function Reddit() {
   };
   const viewing = () => (linked() ? post.data?.post : open() === undefined ? undefined : null);
   return (
-    <div class="flex min-h-0 flex-1 flex-col">
-      <div class="flex flex-wrap items-center gap-2 px-4 pb-3 md:px-6">
-        <form onSubmit={search} class="min-w-0 flex-1 basis-56">
+    <Frame
+      search={
+        <form onSubmit={search} class="min-w-0 flex-1 md:w-64 md:min-w-40 md:flex-initial">
           <TextField
             label="Search Reddit or Paste a Link"
             hideLabel
@@ -112,116 +112,95 @@ export default function Reddit() {
             inputmode="search"
           />
         </form>
-        <RedditLists place={place()} onOpen={go} />
-        <Show when={!user() && !q()}>
-          <Segmented
-            label="Sort"
-            value={sort()}
-            onChange={setSort}
-            options={SORTS.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) }))}
-          />
-          <Show when={sort() === "top"}>
-            <Select
-              label="Period"
-              class="w-36"
-              value={period()}
-              options={Object.keys(PERIODS)}
-              onChange={setPeriod}
+      }
+      filters={
+        <>
+          <RedditLists place={place()} onOpen={go} />
+          <Show when={!user() && !q()}>
+            <SortMenu
+              groups={[
+                [
+                  { value: "hot", label: "Hot" },
+                  { value: "new", label: "New" },
+                ],
+                Object.keys(PERIODS).map((p) => ({ value: `top:${p}`, label: `Top ${p}` })),
+              ]}
+              value={sort() === "top" ? `top:${period()}` : sort()}
+              onChange={(v) => {
+                const [s, p] = v.split(":") as [(typeof SORTS)[number], string?];
+                setSort(s);
+                if (p) setPeriod(p);
+              }}
             />
           </Show>
-        </Show>
-        <Show
-          when={selected()}
-          fallback={
-            <Button
-              variant="tertiary"
-              label="Select"
-              onClick={() => setSelected(new Set<string>())}
-            >
-              <Icon of={SquareCheck} />
-            </Button>
-          }
-        >
-          <Button disabled={!selected()!.size || importing()} onClick={importSelected}>
-            {importing() ? <Spinner /> : `Import ${selected()!.size}`}
-          </Button>
-          <Button variant="tertiary" onClick={() => setSelected(undefined)}>
-            Cancel
-          </Button>
-        </Show>
-      </div>
-      <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-6 md:px-6">
-        <Show
-          when={!listing.isPending && !listing.isError}
-          fallback={<Pending what="Reddit" query={listing} />}
-        >
-          <Show when={posts().length} fallback={<Empty>No posts match “{q()}”.</Empty>}>
-            <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-              <For each={posts()}>
-                {(p, i) => (
-                  <button
-                    type="button"
-                    aria-pressed={
-                      selected() ? (String(selected()!.has(p.id)) as "true" | "false") : undefined
-                    }
-                    onClick={() => (selected() ? toggle(p) : setOpen(i()))}
-                    class="group overflow-hidden rounded-md bg-surface text-left outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                  >
-                    <div class="relative aspect-square overflow-hidden bg-default">
-                      <img
-                        src={p.media?.[0]?.thumbnail}
-                        alt=""
-                        loading="lazy"
-                        class="size-full object-cover transition-transform duration-(--duration-base) group-hover:scale-[1.03]"
-                      />
-                      <Show when={(p.media?.length ?? 0) > 1}>
-                        <span class="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-scrim px-2 py-0.5 text-xs text-white">
-                          <Icon of={Images} class="size-3" />
-                          {p.media!.length}
-                        </span>
-                      </Show>
-                      <Show when={selected()?.has(p.id)}>
-                        <span class="absolute inset-0 flex items-start justify-start bg-accent/25 p-2 ring-2 ring-accent ring-inset">
-                          <span class="rounded-full bg-accent p-1 text-white">
-                            <Icon of={Check} class="size-3.5" />
-                          </span>
-                        </span>
-                      </Show>
-                    </div>
-                    <div class="p-2">
-                      <p class="line-clamp-2 text-sm">{p.title}</p>
-                      <p class="truncate text-xs text-muted">
-                        r/{p.subreddit} · u/{p.author}
-                      </p>
-                    </div>
-                  </button>
-                )}
-              </For>
-            </div>
-            <Show when={listing.hasNextPage}>
-              <div class="flex justify-center pt-4">
-                <Button
-                  variant="tertiary"
-                  disabled={listing.isFetchingNextPage}
-                  onClick={() => listing.fetchNextPage()}
-                >
-                  Show More
-                </Button>
-              </div>
-            </Show>
-          </Show>
-        </Show>
-        <p class="pt-6 text-center text-xs text-muted">
           <a
-            class="inline-flex items-center gap-1 hover:text-foreground"
+            class="inline-flex items-center gap-1 px-2 text-xs text-muted hover:text-foreground"
             href={redditUrl(site.data?.redlibUrl, path())}
             target="_blank"
             rel="noreferrer"
           >
             Open on Reddit <Icon of={ExternalLink} class="size-3" />
           </a>
-        </p>
-      </div>
+        </>
+      }
+      actions={
+        <SelectButton
+          on={!!selected()}
+          onClick={() => setSelected(selected() ? undefined : new Set<string>())}
+        />
+      }
+      foot={
+        <Show when={selected()}>
+          {(s) => (
+            <Selection
+              count={s().size}
+              onAll={() => setSelected(new Set(posts().map((p) => p.id)))}
+              onNone={() => setSelected(new Set<string>())}
+              onExit={() => setSelected(undefined)}
+              action="Import"
+              icon={Download}
+              busy={importing()}
+              onAct={importSelected}
+            />
+          )}
+        </Show>
+      }
+    >
+      <Show
+        when={!listing.isPending && !listing.isError}
+        fallback={<Pending what="Reddit" query={listing} />}
+      >
+        <Show when={posts().length} fallback={<Empty>No posts match “{q()}”.</Empty>}>
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            <For each={posts()}>
+              {(p, i) => (
+                <Tile
+                  selecting={!!selected()}
+                  selected={selected()?.has(p.id)}
+                  onClick={() => (selected() ? toggle(p) : setOpen(i()))}
+                >
+                  <div class="relative aspect-square overflow-hidden bg-default">
+                    <Thumb src={p.media?.[0]?.thumbnail} />
+                    <Show when={(p.media?.length ?? 0) > 1}>
+                      <span class="absolute top-(--tile-inset) right-(--tile-inset) flex items-center gap-1 rounded-full bg-scrim px-2 py-0.5 text-xs text-white tabular-nums">
+                        <Icon of={Images} class="size-3" />
+                        {p.media!.length}
+                      </span>
+                    </Show>
+                  </div>
+                  <div class="p-2">
+                    <p class="line-clamp-2 text-sm">{p.title}</p>
+                    <p class="truncate text-xs text-muted">
+                      r/{p.subreddit} · u/{p.author}
+                    </p>
+                  </div>
+                </Tile>
+              )}
+            </For>
+          </div>
+          <More query={listing} />
+        </Show>
+      </Show>
       <Show when={viewing() === null}>
         <PostsViewer
           posts={posts()}
@@ -243,6 +222,6 @@ export default function Reddit() {
           />
         )}
       </Show>
-    </div>
+    </Frame>
   );
 }

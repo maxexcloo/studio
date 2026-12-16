@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, open, test, unique, upload } from "./fixtures";
-import { browser, openSource, sheet } from "./helpers-browse";
+import { browser, importSelected, openSource, sheet } from "./helpers-browse";
 import { civitaiMedia } from "./upstream";
 
 /** Civitai's media host, which the stand-in API names, answers in the browser. */
@@ -133,7 +133,7 @@ test("Selected Civitai images import together", async ({ page, request }) => {
   await browser(page).getByRole("button", { name: "Select", exact: true }).click();
   await browser(page).getByRole("button", { name: "Image by painter" }).first().click();
   await browser(page).getByRole("button", { name: "Image by painter" }).nth(1).click();
-  await browser(page).getByRole("button", { name: "Import 2", exact: true }).click();
+  await importSelected(page);
   await expect(page.getByText("Imported 2 to Images")).toBeVisible();
   expect(imports).toBe(2);
 });

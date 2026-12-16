@@ -11,7 +11,13 @@ import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 
 /** A model's page: versions, trigger words, licence, samples and Add to Library. */
-export function CivitaiModel(props: { id?: number; saved: boolean; onClose: () => void }) {
+export function CivitaiModel(props: {
+  id?: number;
+  /** The name the listing already shows, titling the sheet while the model loads. */
+  name?: string;
+  saved: boolean;
+  onClose: () => void;
+}) {
   const model = useCivitaiModel(() => props.id),
     data = () => (model.isSuccess ? model.data : undefined),
     install = useCivitaiInstall(),
@@ -34,7 +40,7 @@ export function CivitaiModel(props: { id?: number; saved: boolean; onClose: () =
           props.onClose();
         }
       }}
-      title={data()?.name ?? "Model"}
+      title={data()?.name ?? props.name ?? "Model"}
       placement="right"
       tall
     >
