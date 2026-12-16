@@ -312,6 +312,9 @@ func (v snapshot) kinds(s *service) []string {
 	}
 	share := func(kind string) float64 {
 		q := v.allowance[kind]
+		if q.Unlimited {
+			return 0
+		}
 		if q.Limit == 0 {
 			return 1
 		}

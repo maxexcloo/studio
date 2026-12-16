@@ -19,6 +19,7 @@ import (
 )
 
 func TestVerdictChoices(t *testing.T) {
+	t.Parallel()
 	ids := []int64{1, 2, 3}
 	for _, test := range []struct {
 		vote feedback
@@ -74,6 +75,7 @@ func TestVerdictChoices(t *testing.T) {
 }
 
 func TestDeckMixAndTurns(t *testing.T) {
+	t.Parallel()
 	p := personal{MixNew: 40, MixComparisons: 30, MixExisting: 30}
 	if order := deckOrder(map[string]int{}, p); strings.Join(order, ",") != "new,comparison,existing" {
 		t.Fatalf("an empty deck starts with the largest share: %v", order)
@@ -99,6 +101,7 @@ func TestDeckMixAndTurns(t *testing.T) {
 }
 
 func TestRuleProposals(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	var proposals []proposal
@@ -125,6 +128,7 @@ func TestRuleProposals(t *testing.T) {
 }
 
 func TestVaryProposalForResultsThatLookAlike(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	proposals, reviews := newScheduler(), newScheduler()
@@ -200,6 +204,7 @@ func TestVaryProposalForResultsThatLookAlike(t *testing.T) {
 }
 
 func TestProjectLimits(t *testing.T) {
+	t.Parallel()
 	f := func(v float64) *float64 { return &v }
 	yes := true
 	for _, test := range []struct {
@@ -244,6 +249,7 @@ func TestProjectLimits(t *testing.T) {
 }
 
 func TestComparisonAxesKeepToProjectLimits(t *testing.T) {
+	t.Parallel()
 	f := func(v float64) *float64 { return &v }
 	source := base{model: "a", params: map[string]any{"num_inference_steps": 30.0, "guidance_scale": 5.0,
 		"loras": []any{map[string]any{"name": "ink", "weight": 1.0}}}}
@@ -275,6 +281,7 @@ func TestComparisonAxesKeepToProjectLimits(t *testing.T) {
 }
 
 func TestRemasterTargets(t *testing.T) {
+	t.Parallel()
 	quality := shape{rank: 3, width: 832, height: 480}
 	fast := shape{rank: 1, width: 1280, height: 720}
 	if !quality.remasters(fast, true, 832, 480) {
@@ -289,6 +296,7 @@ func TestRemasterTargets(t *testing.T) {
 }
 
 func TestPreferencesFromComparisons(t *testing.T) {
+	t.Parallel()
 	scores := map[string]float64{"lora:glow": 1, "strength:glow@0.8": .5, "steps:a:20": .4, "model:b": 2}
 	params := map[string]any{}
 	prefer(params, "a", scores, []string{"glow"}, 0, mix{})
@@ -304,6 +312,7 @@ func TestPreferencesFromComparisons(t *testing.T) {
 }
 
 func TestTurnShares(t *testing.T) {
+	t.Parallel()
 	good, poor := 9.0, 2.0
 	shares := turnShares([]project{
 		{ID: 1, Enabled: true, Stats: projectStats{Kept: 9, Discarded: 1, Review: &good}},
@@ -351,6 +360,7 @@ func seedReef(ctx context.Context, tx *sql.Tx, account int64, reports int) error
 }
 
 func TestSuggestNow(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	var published []proposal
@@ -469,6 +479,7 @@ func dreamStore(t *testing.T) (*store.Store, store.Account) {
 }
 
 func TestReviewsBackOffAndProposalsReArm(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	proposals, reviews := newScheduler(), newScheduler()
@@ -513,6 +524,7 @@ func TestReviewsBackOffAndProposalsReArm(t *testing.T) {
 }
 
 func TestProjectThemesGiveTheWriterAndTheVideoModelTheirLines(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {

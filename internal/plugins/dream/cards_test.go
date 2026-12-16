@@ -9,6 +9,7 @@ import (
 )
 
 func TestFeedDealsComparisonsAndSetsCountedApart(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	var comparison int64
@@ -55,6 +56,7 @@ func TestFeedDealsComparisonsAndSetsCountedApart(t *testing.T) {
 }
 
 func TestDeckDealsNewestFirstAndItsBadgeRestsWhileOff(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	err := db.Write(ctx, func(tx *sql.Tx) error {
@@ -98,6 +100,7 @@ func TestDeckDealsNewestFirstAndItsBadgeRestsWhileOff(t *testing.T) {
 }
 
 func TestVisitsCloseTogetherAreOne(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	s := &service{Store: db}
@@ -128,6 +131,7 @@ func TestVisitsCloseTogetherAreOne(t *testing.T) {
 }
 
 func TestDeckCountsSayWhyTheNewestCardFailed(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	err := db.Write(ctx, func(tx *sql.Tx) error {

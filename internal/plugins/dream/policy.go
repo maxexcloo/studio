@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"net/http"
 	"time"
 
@@ -31,9 +32,14 @@ type quota struct {
 	Admitted int `json:"admitted"`
 	// Hard makes the ceiling count every admission, so Reset Limit cannot pass it.
 	Hard bool `json:"hard"`
+	// Unlimited is the account's No Daily Limit, which passes the limit and the ceiling.
+	Unlimited bool `json:"unlimited"`
 }
 
 func (q quota) available() int {
+	if q.Unlimited {
+		return math.MaxInt32
+	}
 	if !q.Hard {
 		return max(0, q.Limit-q.Used)
 	}
@@ -78,6 +84,11 @@ func (s *service) allowance(ctx context.Context, tx *sql.Tx, account int64, kind
 		FROM jobs j JOIN dream_jobs d ON d.job_id=j.id
 		WHERE j.account_id=?1 AND j.kind=?2 AND j.created_at>=?4 AND j.created_at<?5 AND j.status!='cancelled'`,
 		account, kind, start.Unix()/86400, start.UnixMilli(), end.UnixMilli()).Scan(&q.Admitted, &q.Used)
+	if err != nil {
+		return q, err
+	}
+	err = tx.QueryRowContext(ctx, `SELECT coalesce((SELECT json_extract(settings,'$.noDailyLimit') FROM dream_accounts WHERE account_id=?),0)`,
+		account).Scan(&q.Unlimited)
 	return q, err
 }
 
@@ -126,7 +137,7 @@ func (s *service) resetLimit(w http.ResponseWriter, r *http.Request, a store.Acc
 		if err != nil {
 			return err
 		}
-		if q.Limit == 0 || q.Used < q.Limit || (q.Hard && q.Admitted >= q.Ceiling) {
+		if q.Unlimited || q.Limit == 0 || q.Used < q.Limit || (q.Hard && q.Admitted >= q.Ceiling) {
 			return errConflict
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO dream_quota_resets(account_id,day,kind,last_job_id)

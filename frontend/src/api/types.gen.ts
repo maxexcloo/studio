@@ -2626,9 +2626,9 @@ export type DreamPastResult = { "choice": string; "decidedAt": number; "hidden":
 
 export type DreamPastWeek = { "decided": number; "kept": number; "made": number; "reasons": Array<DreamReasonCount> | null; };
 
-export type DreamPersonal = { "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
+export type DreamPersonal = { "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "noDailyLimit": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
-export type DreamPersonalInput = { "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
+export type DreamPersonalInput = { "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "noDailyLimit": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
 export type DreamProject = { "animationTheme"?: string; "archived": boolean; "brief": DreamBrief; "cards": number; "constraints": DreamConstraints; "coverIds": Array<number> | null; "enabled": boolean; "favoured": boolean; "id": number; "localTaste": boolean; "name": string; "person"?: string; "stats": DreamProjectStats; "unseen": number; "version": number; };
 
@@ -2642,7 +2642,7 @@ export type DreamProjectStats = { "discarded": number; "kept": number; "liked": 
 
 export type DreamProposal = { "appliedId"?: number; "createdAt": number; "draft": DreamProjectInput; "evidence": Array<number> | null; "id": number; "kind": string; "projectId"?: number; "reason"?: string; "status": string; "title": string; "why"?: string; };
 
-export type DreamQuota = { "admitted": number; "ceiling": number; "hard": boolean; "limit": number; "used": number; };
+export type DreamQuota = { "admitted": number; "ceiling": number; "hard": boolean; "limit": number; "unlimited": boolean; "used": number; };
 
 export type DreamReasonCount = { "count": number; "reason": string; };
 

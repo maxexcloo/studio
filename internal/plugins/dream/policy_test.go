@@ -7,6 +7,7 @@ import (
 )
 
 func TestDailyAllowanceRunsFromLocalMidnightAndSkipsCancelled(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	zone := time.FixedZone("AEST", 10*60*60)
