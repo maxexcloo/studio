@@ -99,8 +99,7 @@ test("Split shows two variants to compare @shared", async ({ page, request }) =>
   await expect(page.getByRole("slider")).toBeVisible();
 });
 
-// Parity gap: the layout is not remembered across reloads.
-test.fixme("The layout is remembered", async ({ page, request }) => {
+test("The layout is remembered", async ({ page, request }) => {
   const id = await compare(request, unique("Two Lights"), [
     await upload(request, "Light A.png", [200, 80, 40]),
     await upload(request, "Light B.png", [40, 160, 90]),
@@ -171,12 +170,7 @@ test("Compare Again runs every variant afresh as a new comparison", async ({ pag
   await expect(page).not.toHaveURL(new RegExp(`/compare/${id}(?:\\?|$)`));
 });
 
-// Parity gap: a comparison made again does not link back to its source, and a comparison has no
-// Show in Gallery for the results it made.
-test.fixme("A comparison links to its source and shows its results in the gallery", async ({
-  page,
-  request,
-}) => {
+test("Show in Gallery lists a comparison's results @shared", async ({ page, request }) => {
   const response = await request.post("/api/plugins/compare/comparisons", {
     data: {
       prompt: unique("A glass lantern"),
@@ -185,7 +179,9 @@ test.fixme("A comparison links to its source and shows its results in the galler
   });
   const { id } = (await response.json()) as { id: number };
   await open(page, `/compare/${id}`);
-  await page.getByRole("link", { name: "Show in Gallery", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).first().click();
+  await pick(page, "Show in Gallery");
+  await expect(page).toHaveURL(/\/images$/);
 });
 
 test("A compared result's Details open its comparison", async ({ page, request }) => {
@@ -207,14 +203,6 @@ test("A compared result's Details open its comparison", async ({ page, request }
     await expect(page).toHaveURL(new RegExp(`/compare/${id}$`), { timeout: 1_500 });
   }).toPass();
   await expect(page.getByText(/ 2 Variants · /)).toBeVisible();
-});
-
-// Parity gap: the comparison has no Back to Result, and Back always returns to the gallery.
-test.fixme("Back from a comparison opened from a result returns to the result", async ({
-  page,
-}) => {
-  await open(page, "/images");
-  await page.getByRole("link", { name: "Back to Result", exact: true }).click();
 });
 
 test.describe(() => {

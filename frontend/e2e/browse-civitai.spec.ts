@@ -35,44 +35,28 @@ test("Civitai lists models and opens one with its version, trigger words and lic
   await expect(model.getByText(/Commercial use/)).toBeVisible();
 });
 
-// The Type select does not open on a click in CI.
-test.fixme("Civitai's Type filter narrows the listing @shared", async ({ page }) => {
+test("Civitai's Type filter narrows the listing @shared", async ({ page }) => {
   await civitaiPictures(page);
-  const asked: URL[] = [];
-  page.on("request", (request) => {
-    const url = new URL(request.url());
-    if (url.pathname === "/api/plugins/civitai/models") asked.push(url);
-  });
   await openSource(page, "Civitai");
-  const option = page.getByRole("option", { name: "LoRAs", exact: true });
-  await expect(async () => {
-    await browser(page)
-      .getByRole("button", { name: /^Type / })
-      .click();
-    await expect(option).toBeVisible({ timeout: 1_000 });
-  }).toPass();
-  await option.click();
-  await expect.poll(() => asked.at(-1)?.searchParams.getAll("kind")).toEqual(["lora"]);
+  const panel = await openFilters(page);
+  const asked = page.waitForRequest((r) => {
+    const url = new URL(r.url());
+    return (
+      url.pathname === "/api/plugins/civitai/models" && url.searchParams.get("kind") === "lora"
+    );
+  });
+  await pickFilter(panel, "Type", "LoRAs");
+  await asked;
 });
 
-// Parity gap: Add to Library answers "Model downloads are unavailable" and never shows In Library.
-test.fixme("Civitai adds a model version to Library for administrators @shared", async ({
-  page,
-}) => {
-  const model = await openModel(page);
-  await model.getByRole("button", { name: "Add to Library", exact: true }).click();
-  await expect(model.getByRole("button", { name: "In Library", exact: true })).toBeDisabled();
-});
-
-// Parity gap: the Saved tab does not respond to a click in CI.
-test.fixme("Civitai bookmarks a model and lists it under Saved @shared", async ({ page }) => {
+test("Civitai bookmarks a model and lists it under Saved @shared", async ({ page }) => {
   const model = await openModel(page);
   // Specs share the account's bookmarks, and none removes one.
   const add = model.getByRole("button", { name: "Bookmark", exact: true });
   if (await add.isVisible()) await add.click();
   await expect(model.getByRole("button", { name: "Remove Bookmark", exact: true })).toBeVisible();
   await model.getByRole("button", { name: "Close", exact: true }).click();
-  await browser(page).getByRole("radio", { name: "Saved", exact: true }).click({ force: true });
+  await browser(page).getByText("Saved", { exact: true }).click();
   await expect(browser(page).getByRole("button", { name: /Ink Wash/ })).toBeVisible();
 });
 
@@ -93,12 +77,6 @@ test("A Civitai image becomes a composer reference once imported", async ({ page
   await page.getByRole("toolbar").getByRole("button", { name: "Reference", exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
   expect(imports).toBe(1);
-});
-
-// Parity gap: search filters on the server only, so loaded results are not searchable.
-test.fixme("Civitai searches loaded models", async ({ page }) => {
-  await openSource(page, "Civitai");
-  await browser(page).getByRole("textbox", { name: "Search Loaded Results" }).fill("unrelated");
 });
 
 // Parity gap: the address keeps no Civitai place, so a link or reload opens the model listing.

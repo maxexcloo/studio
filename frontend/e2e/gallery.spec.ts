@@ -236,10 +236,6 @@ test("Uploads shows uploads and shares without generations @shared", async ({ pa
   await expect(tile(page, generated!)).toBeHidden();
 });
 
-test.fixme("Uploads have their own address, which Back leaves @shared", () => {
-  // Views are remembered choices, not addresses; /images/uploads does not exist.
-});
-
 test("Failed and waiting work stay out of the gallery @shared", async ({ page, request }) => {
   const prompt = unique("A hidden kettle");
   const [done] = (await generate(request, { prompt })).results;
