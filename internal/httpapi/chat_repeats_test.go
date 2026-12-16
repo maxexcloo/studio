@@ -55,18 +55,33 @@ func TestChatRewritesRepeatedPrompts(t *testing.T) {
 			"prompts": []string{"A red bicycle by a lighthouse at dawn.", "A red bicycle beside a lighthouse at dawn."}})
 		body, _ := json.Marshal(map[string]any{"content": "fixture:tool generate " + string(args), "allowGeneration": true})
 		request(t, f, "POST", path+"/messages", string(body), nil, 202).Body.Close()
-		if turn := eventOf(t, ev, "chat.turn"); !strings.Contains(string(turn.data), `"status":"idle"`) {
-			t.Fatalf("turn failed: %s", turn.data)
-		}
-		until(t, ev, func(e event) bool { return e.kind == "job.done" })
-		until(t, ev, func(e event) bool { return e.kind == "job.done" })
+		// The jobs can finish before the turn's last reply, so the events are counted in any order.
+		idle, done := false, 0
+		until(t, ev, func(e event) bool {
+			switch e.kind {
+			case "chat.turn":
+				if !strings.Contains(string(e.data), `"status":"idle"`) {
+					t.Fatalf("turn failed: %s", e.data)
+				}
+				idle = true
+			case "job.done":
+				done++
+			case "job.failed":
+				t.Fatalf("job failed: %s", e.data)
+			}
+			return idle && done == 2
+		})
 	}
 	turn(false)
+	// Asking for the same again in the next turn queues it again, even with the same arguments.
+	turn(true)
 	turn(true)
 	mu.Lock()
 	defer mu.Unlock()
 	slices.Sort(queued)
-	want := []string{"A red bicycle beside a lighthouse at dawn.", "A red bicycle by a lighthouse at dawn.", "A red bicycle by a lighthouse at dawn.", "A violinist plays on a rooftop at noon."}
+	want := []string{"A red bicycle beside a lighthouse at dawn.", "A red bicycle beside a lighthouse at dawn.",
+		"A red bicycle by a lighthouse at dawn.", "A red bicycle by a lighthouse at dawn.", "A red bicycle by a lighthouse at dawn.",
+		"A violinist plays on a rooftop at noon."}
 	if !slices.Equal(queued, want) {
 		t.Fatalf("queued %q, want %q", queued, want)
 	}
