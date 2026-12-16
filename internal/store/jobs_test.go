@@ -141,3 +141,38 @@ func TestJobTitleDropsPromptFormat(t *testing.T) {
 		t.Fatalf("title %q, %v", job.Title, err)
 	}
 }
+
+// A chat reply that queues its images in several calls makes one group, so the queue shows its
+// running and waiting jobs together; another reply makes its own.
+func TestARunsCallsShareOneGroup(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	a, err := db.SignIn(ctx, "owner", "Owner", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue := func(run string) []Job {
+		jobs := []Job{
+			{AccountID: a.ID, Kind: "image", Model: "m", Origin: "chat", Run: run, Request: []byte(`{"prompt":"a lighthouse"}`)},
+			{AccountID: a.ID, Kind: "image", Model: "m", Origin: "chat", Run: run, Request: []byte(`{"prompt":"a red bicycle"}`)},
+		}
+		saved, err := db.CreateJobBatch(ctx, jobs, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return saved
+	}
+	first, second, other := queue("c:1"), queue("c:1"), queue("c:2")
+	for _, j := range append(second, first[1]) {
+		if j.GroupID != first[0].GroupID {
+			t.Fatalf("job %d is in group %d, want the reply's %d", j.ID, j.GroupID, first[0].GroupID)
+		}
+	}
+	if other[0].GroupID == first[0].GroupID {
+		t.Fatal("another reply joined the first reply's group")
+	}
+}
