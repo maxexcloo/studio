@@ -2,9 +2,10 @@ import { Dialog } from "@kobalte/core/dialog";
 import type { JSX } from "@solidjs/web";
 import { ArrowLeft, X } from "lucide";
 import { animate } from "motion/mini";
-import { Show } from "solid-js";
+import { onSettled, Show } from "solid-js";
 
 import { Leave } from "../lib/leave";
+import { scrollsOnStatusTap } from "../lib/status-tap";
 import { tapToTop } from "../lib/taps";
 import { SLIDE } from "../theme/motion";
 import { Button } from "./button";
@@ -46,6 +47,7 @@ export function Layer(props: LayerProps) {
       SLIDE,
     ).finished,
   ];
+  onSettled(() => scrollsOnStatusTap(() => props.scroller?.()));
   return (
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
       <Dialog.Portal>

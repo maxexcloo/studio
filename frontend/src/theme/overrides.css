@@ -176,6 +176,14 @@ body,
   overflow: hidden;
   overscroll-behavior: none;
 }
+/* iOS's status-bar tap scrolls only the document, so there it scrolls 1 px (lib/status-tap.ts). */
+html[data-status-tap] {
+  overflow-y: scroll;
+  scrollbar-width: none;
+}
+html[data-status-tap] body {
+  height: calc(100% + 1px);
+}
 /* Pan and tap only, so the page itself never pinch-zooms or double-tap zooms. */
 html {
   touch-action: pan-x pan-y;
