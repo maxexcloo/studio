@@ -14,8 +14,12 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// expand leads a job's prompt with its LoRAs' trigger words just before it runs.
-func (l library) expand(ctx context.Context, _ store.Account, job *store.Job, params map[string]json.RawMessage) error {
+// expand adds its guide's and LoRAs' negatives to a job's negative prompt and leads its prompt
+// with its LoRAs' trigger words, just before it runs.
+func (l library) expand(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
+	if err := l.negatives(ctx, a, job, params); err != nil {
+		return err
+	}
 	return l.triggers(ctx, job.LoRATriggers, params)
 }
 

@@ -413,10 +413,11 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		var parent *int64
 		var from Origin
-		var action, typed string
-		// Results keep the prompt as typed, @-mentions and all, not the expanded one Radiance ran.
-		if err := tx.QueryRowContext(ctx, "SELECT parent_id, origin, origin_ref, origin_detail, action, prompt FROM jobs WHERE account_id = ? AND id = ?",
-			j.AccountID, j.ID).Scan(&parent, &from.Kind, &from.Ref, &from.Detail, &action, &typed); err != nil {
+		var action, typed, negative string
+		// Results keep the prompt and negative prompt as asked, @-mentions and all, not the expanded
+		// ones Radiance ran.
+		if err := tx.QueryRowContext(ctx, "SELECT parent_id, origin, origin_ref, origin_detail, action, prompt, negative_prompt FROM jobs WHERE account_id = ? AND id = ?",
+			j.AccountID, j.ID).Scan(&parent, &from.Kind, &from.Ref, &from.Detail, &action, &typed, &negative); err != nil {
 			return err
 		}
 		var set int64
@@ -436,6 +437,9 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 					results[i].Settings.Sent = results[i].Prompt
 				}
 				results[i].Prompt = typed
+				if sent := results[i].Settings.Negative; sent != "" && sent != negative {
+					results[i].Settings.Negative, results[i].Settings.SentNegative = negative, sent
+				}
 			}
 			if results[i].Origin == "" {
 				results[i].Origin, results[i].OriginRef, results[i].OriginDetail = from.Kind, from.Ref, from.Detail

@@ -30,9 +30,12 @@ type Settings struct {
 	Served string `json:"served,omitempty"`
 	// Sent is the prompt Radiance ran where it differs from the one typed: enhanced, with trigger
 	// words and people filled in.
-	Sent       string      `json:"sent,omitempty"`
-	LoRAs      []LoRA      `json:"loras,omitempty"`
-	References []Reference `json:"references,omitempty"`
+	Sent string `json:"sent,omitempty"`
+	// SentNegative is the negative prompt Radiance ran where it differs from the one asked for:
+	// with the guide's and LoRAs' negatives added.
+	SentNegative string      `json:"sentNegative,omitempty"`
+	LoRAs        []LoRA      `json:"loras,omitempty"`
+	References   []Reference `json:"references,omitempty"`
 }
 
 // LoRA is an adapter a run applied and its strength. Triggers are the trigger words chosen for it,

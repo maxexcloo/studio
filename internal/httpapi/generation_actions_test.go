@@ -319,12 +319,14 @@ func TestComposerPeopleChecksComparisonsAndLoRAs(t *testing.T) {
 		`{"name":"Empty Stack","data":{"parts":["loras"],"family":"qwen","loras":[]}}`, nil, 400).Body.Close()
 }
 
-func TestEveryRunLeadsWithItsLoRAsTriggerWordsOnce(t *testing.T) {
+func TestEveryRunLeadsWithItsLoRAsTriggerWordsAndAddsNegativesOnce(t *testing.T) {
 	t.Parallel()
 	rec, url := recordingRadiance(t)
 	f := actionStudioAt(t, url)
 	err := library.Import(t.Context(), f.db, []library.Entry{
-		{Kind: "loras", ID: radiancefake.Adapter, Name: "Glow", Data: []byte(`{"triggers":["ohwx","glow fx","OHWX"]}`)},
+		{Kind: "models", ID: radiancefake.ImageModel, Name: "Fixture", Data: []byte(`{"kind":"image","defaults":{"guidance_scale":4,"negative_prompt":"blurry"}}`)},
+		{Kind: "guides", ID: "sdxl", Name: "SDXL", Data: []byte(`{"instruction":"Write tags.","negative":"Blurry, watermark"}`)},
+		{Kind: "loras", ID: radiancefake.Adapter, Name: "Glow", Data: []byte(`{"triggers":["ohwx","glow fx","OHWX"],"negative":"glow halo, watermark"}`)},
 		{Kind: "loras", ID: "other", Name: "Weather", Data: []byte(`{"versionId":2,"civitai":{"modelVersions":[{"id":1,"trainedWords":["old"]},{"id":2,"trainedWords":["mist","rain"]}]}}`)},
 	})
 	if err != nil {
@@ -356,6 +358,9 @@ func TestEveryRunLeadsWithItsLoRAsTriggerWordsOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 		sent, _ := rec.sent("/v1/images/generations")
+		if string(sent["negative_prompt"]) != `"blurry, watermark, glow halo"` || item.Settings.Negative != "blurry" || item.Settings.SentNegative != "blurry, watermark, glow halo" {
+			t.Fatalf("the run should add the guide's and LoRAs' negatives once and keep the one asked for: %s %+v", sent["negative_prompt"], item.Settings)
+		}
 		if string(sent["prompt"]) != fmt.Sprintf("%q", "ohwx, rain, "+typed) || item.Prompt != typed || string(requestOf(t, f, id)["prompt"]) != fmt.Sprintf("%q", typed) ||
 			!slices.EqualFunc(item.Settings.LoRAs, []store.LoRA{{Name: radiancefake.Adapter, Strength: 0}, {Name: "other", Strength: 0.3, Triggers: []string{"Rain"}}},
 				func(a, b store.LoRA) bool { return a.Name == b.Name && slices.Equal(a.Triggers, b.Triggers) }) {
