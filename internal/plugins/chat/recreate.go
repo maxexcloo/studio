@@ -6,9 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
-	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -317,18 +315,10 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 	return out, nil
 }
 
-// recreateSize is an image's shape at about a megapixel, within the model's largest size, each
-// side a multiple of its size multiple, else 16.
+// recreateSize is an image's shape at the standard canvas, within the model's card.
 func recreateSize(width, height int, c queue.Capabilities) string {
 	if width < 1 || height < 1 {
 		return ""
 	}
-	pixels := 1024 * 1024
-	if c.MaxPixels > 0 {
-		pixels = min(pixels, c.MaxPixels)
-	}
-	multiple := cmp.Or(c.SizeMultiple, 16)
-	scale := math.Sqrt(float64(pixels) / float64(width*height))
-	side := func(v int) int { return max(multiple, int(float64(v)*scale)/multiple*multiple) }
-	return fmt.Sprintf("%dx%d", side(width), side(height))
+	return c.Fit(float64(width)/float64(height), queue.StandardPixels)
 }

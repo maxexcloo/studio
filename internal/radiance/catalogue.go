@@ -50,8 +50,10 @@ type Model struct {
 		// nil while Radiance's card does not say, when the image limits below are 0.
 		ImageMask *bool `json:"image_edit_mask"`
 		// ImageMaxRefs is how many pictures an edit takes, a float because a pool's card writes it
-		// as one (8.0); ImageMaxPixels and ImageSizeMultiple bound the size an image model makes.
+		// as one (8.0); ImageMinPixels, ImageMaxPixels and ImageSizeMultiple bound the size an image
+		// model makes.
 		ImageMaxRefs      float64 `json:"image_max_ref_images"`
+		ImageMinPixels    int     `json:"image_min_output_pixels"`
 		ImageMaxPixels    int     `json:"image_max_output_pixels"`
 		ImageSizeMultiple int     `json:"image_size_multiple"`
 		// ImageMaxBatch is how many images one request makes, 0 while the card doesn't say.

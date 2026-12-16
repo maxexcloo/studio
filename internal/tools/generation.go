@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,6 +43,7 @@ type generateArgs struct {
 	LoRAs          []loraArgument `json:"loras,omitempty"`
 	Aspect         string         `json:"aspect,omitempty"`
 	Resolution     string         `json:"resolution,omitempty"`
+	Detail         string         `json:"detail,omitempty"`
 	Size           string         `json:"size,omitempty"`
 	Seconds        float64        `json:"seconds,omitempty"`
 	Seed           *int64         `json:"seed,omitempty"`
@@ -71,7 +71,8 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "people":{"type":"array","items":{"type":"string"},"maxItems":2,"description":"Saved people, as people lists them, to include as if mentioned with @Name."},
 "loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when the user asks.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"The LoRA's name as loras lists it."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Non-zero strength; omit for the LoRA's default."}},"required":["name"]}},
 "aspect":{"type":"string","description":"Width to height, such as 16:9."},
-"resolution":{"enum":["480p","720p","1080p"],"description":"A video's scale; an image keeps its model's default canvas."},
+"resolution":{"enum":["480p","720p","1080p"],"description":"A video's scale."},
+"detail":{"enum":["standard","high"],"description":"An image's canvas: standard, the default, makes about one megapixel in the model's default shape; high makes the model's full default size. Use high only when the user asks for quality, high resolution or detail."},
 "size":{"type":"string","description":"Exact WIDTHxHEIGHT; overrides aspect and resolution. An image stays within its model's maxPixels and sizeMultiple from models."},
 "seconds":{"type":"number","minimum":0,"description":"Video length in seconds, within the clip lengths models lists for the model."},
 "seed":{"type":"integer","minimum":-1,"description":"Fixed seed, or -1 for random."},
@@ -142,8 +143,11 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		models = []string{model}
 	}
+	if !slices.Contains([]string{"", "standard", "high"}, args.Detail) {
+		return nil, invalid("choose standard or high detail")
+	}
 	cards := map[string]queue.Capabilities{}
-	if args.Aspect != "" || args.Resolution != "" {
+	if args.Aspect != "" || args.Resolution != "" || args.Kind == "image" {
 		entries, err := s.catalogue(ctx, a, args.Kind)
 		if err != nil {
 			return nil, err
@@ -341,8 +345,15 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 			return settings, invalid("give size as WIDTHxHEIGHT")
 		}
 		settings.Size = args.Size
-	case args.Aspect != "" || args.Resolution != "":
-		size, err := s.sizeFor(ctx, args, model, card)
+	case args.Aspect != "" || args.Resolution != "" ||
+		// An image takes its model's full default size only when asked for detail; a cloud
+		// model keeps its own.
+		args.Kind == "image" && settings.Size == "" && args.Detail != "high" && queue.ReusedProvider(args.Kind, model) != store.ProviderCloud:
+		defaults, err := library.ModelDefaults(ctx, s.Store)
+		if err != nil {
+			return settings, err
+		}
+		size, err := sizeFor(args, defaults[model].Size, card)
 		if err != nil {
 			return settings, err
 		}
@@ -351,14 +362,15 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 	return settings, nil
 }
 
-// sizeFor scales the model's default canvas, or a video's named resolution, to the requested
-// aspect, within the pixels and multiple of side the model's card states.
-func (s services) sizeFor(ctx context.Context, args generateArgs, model string, card queue.Capabilities) (string, error) {
+// sizeFor is the requested aspect, else the shape of the model's default size, at a video's named
+// resolution, or an image's standard or, for high detail, the default size's canvas, within its
+// card.
+func sizeFor(args generateArgs, defaultSize string, card queue.Capabilities) (string, error) {
+	width, height := radiance.Size(defaultSize)
+	shaped := width > 0 && height > 0
 	ratio := 1.0
-	if args.Kind == "video" {
-		ratio = 16.0 / 9
-	}
-	if args.Aspect != "" {
+	switch {
+	case args.Aspect != "":
 		w, h, ok := strings.Cut(args.Aspect, ":")
 		x, errX := strconv.ParseFloat(w, 64)
 		y, errY := strconv.ParseFloat(h, 64)
@@ -366,34 +378,24 @@ func (s services) sizeFor(ctx context.Context, args generateArgs, model string, 
 			return "", invalid("give the aspect as width:height, such as 16:9")
 		}
 		ratio = x / y
+	case args.Kind == "video":
+		ratio = 16.0 / 9
+	case shaped:
+		ratio = float64(width) / float64(height)
 	}
-	var area float64
+	area := queue.StandardPixels
 	switch args.Resolution {
 	case "480p", "720p", "1080p":
-		short, _ := strconv.ParseFloat(strings.TrimSuffix(args.Resolution, "p"), 64)
-		area = short * short * max(ratio, 1/ratio)
+		short, _ := strconv.Atoi(strings.TrimSuffix(args.Resolution, "p"))
+		area = int(float64(short*short) * max(ratio, 1/ratio))
 	case "":
-		area = 1024 * 1024
-		defaults, err := library.ModelDefaults(ctx, s.Store)
-		if err != nil {
-			return "", err
-		}
-		if w, h := radiance.Size(defaults[model].Size); w > 0 && h > 0 {
-			area = float64(w * h)
+		if args.Detail == "high" && shaped {
+			area = width * height
 		}
 	default:
 		return "", invalid("choose a video resolution of 480p, 720p or 1080p")
 	}
-	if card.MaxPixels > 0 {
-		area = min(area, float64(card.MaxPixels))
-	}
-	multiple := 16
-	if card.SizeMultiple > 0 {
-		multiple = card.SizeMultiple
-	}
-	// Each side rounds down, so the canvas never grows past the area.
-	side := func(v float64) int { return max(multiple, int(v)/multiple*multiple) }
-	return fmt.Sprintf("%dx%d", side(math.Sqrt(area*ratio)), side(math.Sqrt(area/ratio))), nil
+	return card.Fit(ratio, area), nil
 }
 
 type modelEntry struct {

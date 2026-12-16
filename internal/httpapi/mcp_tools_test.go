@@ -84,6 +84,15 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if n := string(requestOf(t, f, plain.Jobs[0].ID)["n"]); n != "1" {
 		t.Fatalf("a generate without a count should ask Radiance for one image, not its default: n=%q", n)
 	}
+	// Without a size an image runs at the standard canvas; high detail leaves the model's default.
+	if size := string(requestOf(t, f, plain.Jobs[0].ID)["size"]); size != `"1024x1024"` {
+		t.Fatalf("a generate without a size should run at the standard canvas: size=%s", size)
+	}
+	var detailed struct{ Jobs []struct{ ID int64 } }
+	ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","models":[%q],"detail":"high"}`, radiancefake.ImageModel), &detailed)
+	if size, sized := requestOf(t, f, detailed.Jobs[0].ID)["size"]; sized {
+		t.Fatalf("high detail should keep the model's default size: size=%s", size)
+	}
 
 	var upscaled struct{ Jobs []struct{ ID int64 } }
 	ok("upscale", fmt.Sprintf(`{"id":%d,"scale":4}`, made.ID), &upscaled)
