@@ -5,7 +5,7 @@ import { fetchItem } from "../../queries/media";
 import { toast } from "../../ui/toast";
 import { addItemReference } from "./draft";
 
-/** A picture shared to the installed app arrives as `?shared=<id>`, or `?shareFailed=1`: it becomes a reference. */
+/** A picture shared to the installed app arrives as `?shared=<id>`, or `?shareFailed=<why>`: it becomes a reference. */
 export function useSharedImage() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -14,10 +14,11 @@ export function useSharedImage() {
     ([shared, failed]) => {
       if (!shared && !failed) return;
       navigate("/create", { replace: true });
-      if (failed) return void toast.error("The shared picture could not be added.");
+      const fail = (why: string) => toast.error(`The shared picture could not be added: ${why}`);
+      if (failed) return void fail(String(failed));
       void fetchItem(Number(shared))
         .then(addItemReference)
-        .catch(() => toast.error("The shared picture could not be added."));
+        .catch((e: Error) => fail(e.message));
     },
   );
 }
