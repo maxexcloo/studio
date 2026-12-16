@@ -136,7 +136,6 @@
         "src/features/browse/civitai-tiles.tsx",
         "src/features/browse/embedded.tsx",
         "src/features/browse/reddit-viewer.tsx",
-        "src/features/browse/reddit.tsx",
         "src/features/chat/bubbles.tsx",
         "src/features/chat/list.tsx",
         "src/features/chat/mentions.tsx",
@@ -212,7 +211,6 @@
         "src/features/composer/size-chip.tsx",
         "src/features/dream/clip.tsx",
         "src/features/dream/corners.tsx",
-        "src/features/dream/deck-head.tsx",
         "src/features/dream/deck-stack.tsx",
         "src/features/dream/deck.tsx",
         "src/features/dream/suggestions.tsx",
@@ -232,7 +230,6 @@
         "src/features/viewer/bar.tsx",
         "src/features/viewer/chrome.tsx",
         "src/features/viewer/compare.tsx",
-        "src/features/viewer/prompt.tsx",
         "src/features/viewer/strip.tsx",
         "src/features/viewer/upscale.tsx",
         "src/features/viewer/zoom.tsx"

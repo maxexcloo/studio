@@ -111,6 +111,13 @@
   --layer-popover: 100001;
   /* Above the content it sits over in its own stacking context: sticky bars and inline popovers. */
   --layer-raised: 10;
+  /* The composer dock, over the pages' own raised parts. */
+  --layer-dock: 30;
+  /* Full-screen views over the shell, then layers (Settings, Library) and their menus, then a tap's burst. */
+  --layer-screen: 45;
+  --layer-overlay: 60;
+  --layer-menu: 70;
+  --layer-burst: 90;
   --radius: 0.625rem;
   --field-radius: var(--radius-md);
   /* Where a screen's content meets its edge. */

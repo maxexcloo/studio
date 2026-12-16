@@ -63,11 +63,11 @@ export function Layer(props: LayerProps) {
         <Leave nodes={() => [overlay, frame]} play={exit} />
         <Dialog.Overlay
           ref={[(el: HTMLElement) => (overlay = el), backdrop]}
-          class="modal__backdrop modal__backdrop--opaque z-60! hidden cursor-pointer animate-[fade_var(--duration-sheet)_var(--ease-out)] md:flex"
+          class="modal__backdrop modal__backdrop--opaque z-(--layer-overlay)! hidden cursor-pointer animate-[fade_var(--duration-sheet)_var(--ease-out)] md:flex"
         />
         <div
           ref={frame}
-          class="layer pointer-events-none fixed inset-0 z-60 flex h-(--visual-viewport-height) md:items-center md:justify-center md:p-10"
+          class="layer pointer-events-none fixed inset-0 z-(--layer-overlay) flex h-(--visual-viewport-height) md:items-center md:justify-center md:p-10"
         >
           <Dialog.Content
             aria-label={props.label}
