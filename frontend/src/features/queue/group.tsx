@@ -59,13 +59,8 @@ export function GroupRow(props: { entry: Entry; ctx: RowContext; drag?: Drag }) 
                   onSelect: () => pause.mutate({ group: id(), paused: !held() }),
                 },
                 {
-                  label: "Cancel Waiting",
-                  disabled: !has("queued"),
-                  onSelect: () => cancelWaiting.mutate(id()),
-                },
-                {
                   label: "Retry Failed",
-                  disabled: !has("failed"),
+                  disabled: !props.entry.jobs.some((j) => j.status === "failed" && j.retryable),
                   onSelect: () => retry.mutate(id()),
                 },
                 {
@@ -74,9 +69,15 @@ export function GroupRow(props: { entry: Entry; ctx: RowContext; drag?: Drag }) 
                   onSelect: () => clear.mutate(id()),
                 },
                 {
-                  label: "Stop Run",
+                  label: "Cancel Waiting",
                   danger: true,
                   divider: true,
+                  disabled: !has("queued"),
+                  onSelect: () => cancelWaiting.mutate(id()),
+                },
+                {
+                  label: "Stop Run",
+                  danger: true,
                   onSelect: () => stop.mutate(id()),
                 },
               ]}

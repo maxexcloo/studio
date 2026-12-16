@@ -21,7 +21,6 @@ export const KINDS: Record<string, string> = {
 };
 const STATE: Record<string, { label: string; dot: string }> = {
   configured: { label: "Idle", dot: "bg-success" },
-  disabled: { label: "Off", dot: "bg-muted" },
   failed: { label: "Failed", dot: "bg-danger" },
   offline: { label: "Offline", dot: "bg-danger" },
   ready: { label: "Idle", dot: "bg-success" },
@@ -75,7 +74,6 @@ const Notice = (props: { children: JSX.Element; action?: JSX.Element }) => (
  */
 export function Notices() {
   const state = useQueueState(),
-    me = useMe(),
     pause = usePauseQueue();
   return (
     <>
@@ -98,11 +96,9 @@ export function Notices() {
       <Show when={state.data?.paused}>
         <Notice
           action={
-            <Show when={isAdmin(me)}>
-              <Button size="sm" variant="ghost" onClick={() => pause.mutate(false)}>
-                Resume
-              </Button>
-            </Show>
+            <Button size="sm" variant="ghost" onClick={() => pause.mutate(false)}>
+              Resume
+            </Button>
           }
         >
           <Icon of={Pause} />
@@ -112,7 +108,7 @@ export function Notices() {
       <Show when={state.data?.held}>
         <Notice>
           <Icon of={Pause} />
-          Held by an administrator. Running work finishes; nothing new starts.
+          An administrator has paused the queue.
         </Notice>
       </Show>
     </>
@@ -125,7 +121,7 @@ export function Health(props: { close: () => void }) {
     me = useMe(),
     navigate = useNavigate();
   const rows = () => (
-    <For each={ordered(services.data ?? undefined)}>
+    <For each={running(services.data ?? undefined)}>
       {(s) => (
         <span
           class="col-span-3 grid min-h-5 grid-cols-subgrid items-center whitespace-nowrap tabular-nums"

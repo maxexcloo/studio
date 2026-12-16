@@ -79,7 +79,11 @@ test.describe(() => {
       status,
       updatedAt: id,
     });
-    const asked = { loras: ["ink-wash:0.8"], negativePrompt: "blurry", references: [1] };
+    const asked = {
+      loras: ["ink-wash:0.8"],
+      negativePrompt: "blurry",
+      references: [1],
+    };
     await page.route("**/api/jobs?*", (route) =>
       route.fulfill({
         json: {
@@ -136,7 +140,9 @@ test.describe(() => {
     });
     await page.route("**/api/jobs?*", (route) =>
       route.fulfill({
-        json: { items: [job(1, "dream", 1), job(2, "dream", 1), job(3, "composer", 3)] },
+        json: {
+          items: [job(1, "dream", 1), job(2, "dream", 1), job(3, "composer", 3)],
+        },
       }),
     );
     const queue = await openQueue(page);
@@ -144,5 +150,58 @@ test.describe(() => {
     await expect(queue.getByText("Job 1", { exact: true })).toHaveCount(2);
     await expect(queue.getByText("0 of 2 Done · Dream · Harbour", { exact: true })).toBeVisible();
     await expect(queue.getByRole("button", { name: /^Job 3/ })).toBeVisible();
+  });
+  test("Stop All asks first and leaves Dream's work alone @shared", async ({ page }) => {
+    const job = (id: number, origin: string) => ({
+      createdAt: id,
+      groupId: id,
+      id,
+      kind: "image",
+      model: "fixture-image",
+      origin,
+      progress: 0,
+      prompt: `Job ${id}`,
+      queuePosition: 0,
+      provider: "radiance",
+      results: null,
+      retryable: true,
+      status: "queued",
+      updatedAt: id,
+    });
+    await page.route("**/api/jobs?*", (route) =>
+      route.fulfill({ json: { items: [job(1, "dream"), job(2, "composer")] } }),
+    );
+    let stopped: unknown;
+    await page.route("**/api/queue/cancel", (route) => {
+      stopped = route.request().postDataJSON();
+      return route.fulfill({ json: [] });
+    });
+    const queue = await openQueue(page);
+    await queue.getByRole("button", { name: "Queue Actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Stop All" }).click();
+    const confirm = page.getByRole("dialog", { name: "Stop All Generations" });
+    await expect(confirm.getByText(/Dream's work waits for Dream's own pause/)).toBeVisible();
+    await confirm.getByRole("button", { name: "Stop All", exact: true }).click();
+    await expect.poll(() => stopped).toEqual({ ids: [2] });
+  });
+
+  test("An administrator's hold explains itself @shared", async ({ page }) => {
+    await page.route("**/api/queue", (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({
+            json: {
+              done: null,
+              failed: 0,
+              held: true,
+              heldGroups: [],
+              paused: false,
+              queued: 0,
+              running: 0,
+            },
+          })
+        : route.fallback(),
+    );
+    const queue = await openQueue(page);
+    await expect(queue.getByText("An administrator has paused the queue.")).toBeVisible();
   });
 });
