@@ -4,7 +4,6 @@ import { mediaLabel, placeholderOf, thumbUrl } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { queueStatuses } from "../../data/core";
 import { persisted } from "../../lib/persisted";
-import { desktop } from "../../lib/viewport";
 import { useQueueJobs } from "../../queries/jobs";
 import { useVersions } from "../../queries/media";
 import { Spinner } from "../../ui/empty";
@@ -116,11 +115,10 @@ export function Strip(props: {
   return (
     <div
       class={[
-        "pointer-events-auto flex max-w-3xl flex-wrap items-center gap-1 nest-bar border border-white/10 bg-chrome",
+        "pointer-events-auto flex max-w-3xl flex-wrap items-center gap-1",
         { "w-full": source() !== "compare" },
       ]}
-      // Slimmer on phones, where it shows whenever the bars do.
-      style={{ "--thumb": desktop() ? "3.25rem" : "2.5rem" }}
+      style={{ "--thumb": "3.25rem" }}
     >
       <Show when={available().length > 1}>
         {/* A click leaves focus on the radio, which would take the arrow keys from paging. */}
@@ -179,7 +177,7 @@ export function Strip(props: {
               onClick={() => props.onPick(m)}
               class={[
                 "h-(--thumb) shrink-0 overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-white",
-                { "ring-2 ring-white": m.id === props.item.id },
+                { "ring-2 ring-brand": m.id === props.item.id },
               ]}
               style={{
                 background: placeholderOf(m),

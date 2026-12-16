@@ -140,7 +140,7 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
   onCleanup(() => (rows?.disconnect(), setRaise(0)));
   return (
     <div ref={measure} class="max-md:w-full max-md:[&>*]:w-full max-md:[&>*]:justify-between">
-      <ActionBar>
+      <ActionBar dock>
         {named()}
         <span class="mx-1 h-6 w-px bg-white/15" />
         <For each={shown()}>{(id) => action(id)}</For>

@@ -23,7 +23,7 @@ import { ZoomControls } from "./zoom";
 
 export const PANEL = 384;
 // The header's raised controls, one height and surface with the action bar.
-const BAR = "pointer-events-auto nest-bar border border-white/10 bg-chrome text-white";
+const BAR = "pointer-events-auto nest-bar border-white/10 bg-chrome text-white";
 // Icon bars are pills, so their buttons stay round within them.
 const PILL = { "--nest-radius": "9999px" };
 /** The viewer's controls over the media: header, run progress, strip, actions and details. */
@@ -136,7 +136,7 @@ export function ViewerChrome(props: {
         </Show>
         <div
           data-chrome
-          class="@container absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 px-2 pb-(--safe-bottom) md:pb-4"
+          class="@container absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 dock-area"
           style={{ right: props.wide ? `${PANEL}px` : 0 }}
         >
           <Show when={props.video} keyed>
@@ -161,7 +161,8 @@ export function ViewerChrome(props: {
                 type="button"
                 aria-label="Thumbnails"
                 aria-pressed={props.strip ? "true" : "false"}
-                class="pointer-events-auto grid h-6 w-10 place-items-center rounded-full border border-white/10 bg-chrome text-white/70 hover:text-white"
+                // 44 px to tap, drawn in the 24 px row it had.
+                class="pointer-events-auto -my-2.5 grid size-11 place-items-center text-white/70 drop-shadow hover:text-white"
                 onClick={() => props.onStrip()}
               >
                 <Icon of={props.strip ? ChevronDown : ChevronUp} class="size-4" />

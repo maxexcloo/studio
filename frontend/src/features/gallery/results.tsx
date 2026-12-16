@@ -194,7 +194,9 @@ export function Results(props: {
             ref={(el) =>
               el.addEventListener("load", () => setThumbs(true), { capture: true, once: true })
             }
+            // Tiles reach the layout's media inset; headings keep the page's.
             class={{
+              "-mx-(--media-text-inset)": true,
               "md:pr-8": scrubbing(),
               "opacity-60 transition-opacity":
                 list.isFetching && !list.isFetchingNextPage && list.isPlaceholderData,
