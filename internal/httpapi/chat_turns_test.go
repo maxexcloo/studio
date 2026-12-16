@@ -119,6 +119,9 @@ func TestChatTurnsCarryImagesStopAndRerun(t *testing.T) {
 	request(t, f, "POST", path+"/stop", "", nil, 409).Body.Close()
 	request(t, f, "POST", path+"/messages", `{"content":"slow"}`, nil, 202).Body.Close()
 	eventOf(t, ev, "chat.delta")
+	// A conversation can't be renamed or deleted while it replies.
+	request(t, f, "PUT", path, `{"title":"Renamed","model":"chat-fixture"}`, nil, 409).Body.Close()
+	request(t, f, "DELETE", path, "", nil, 409).Body.Close()
 	request(t, f, "POST", path+"/stop", "", nil, 202).Body.Close()
 	turn("stopped")
 	h := read()
