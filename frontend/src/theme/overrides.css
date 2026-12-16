@@ -83,16 +83,14 @@
 .toggle-button,
 .tabs__tab,
 .tabs__indicator,
-.menu-item,
-.list-box-item {
+.menu-item {
   border-radius: var(--field-radius);
 }
 .menu {
   gap: 0;
 }
 :root:not([data-phone]) {
-  .menu-item,
-  .list-box-item {
+  .menu-item {
     min-height: 2.25rem;
   }
 }
@@ -104,11 +102,9 @@
 @media (pointer: coarse) {
   .button,
   .toggle-button,
-  .select__trigger,
   .input,
   .number-field__group,
-  .menu-item,
-  .list-box-item {
+  .menu-item {
     min-height: 2.75rem;
   }
   .button--icon-only,
@@ -367,8 +363,7 @@ body {
 
 /* One radius for every menu, select and popover, and thin theme-aware scroll bars. */
 .popover,
-.dropdown__popover,
-.select__popover {
+.dropdown__popover {
   --nest-inset: 0.25rem;
   --nest-radius: var(--radius-overlay);
   @apply nest;
