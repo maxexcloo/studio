@@ -50,6 +50,8 @@ type mix struct {
 	runs map[string]int
 	// last is the model of Dream's last clip.
 	last string
+	// keep is the model of an unfinished Radiance run of the kind.
+	keep string
 	// explored counts the explore cards made, which take turns over what they explore.
 	explored int
 	lean     leaning
@@ -161,6 +163,13 @@ func readMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (mix, 
 		WHERE c.account_id=? AND c.kind='video' ORDER BY j.id DESC LIMIT 1`, account).Scan(&m.last); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return m, err
 	}
+	r, err := readRun(ctx, tx, account)
+	if err != nil {
+		return m, err
+	}
+	if r.continues(kind) {
+		m.keep = r.model
+	}
 	rows, err = tx.QueryContext(ctx, `SELECT j.model,count(*) FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id JOIN jobs j ON j.id=d.job_id
 		WHERE c.account_id=? AND c.kind=? AND j.created_at>=? GROUP BY j.model`, account, kind, time.Now().AddDate(0, 0, -runDays).UnixMilli())
 	if err != nil {
@@ -194,11 +203,15 @@ func (m mix) spread(key string) float64 {
 // weight is a model's or LoRA's keep rate times its spread and the person's leaning.
 func (m mix) weight(key string) float64 { return m.judged[key].rate() * m.spread(key) * m.lean.of(key) }
 
-// model draws a model by its weight and what comparisons taught of it, leaving the last clip's
-// model lastClipWeight and passing over models that keep poorly while any other remains.
+// model keeps an unfinished run's model, or else draws one by its weight and what comparisons
+// taught of it, leaving the last clip's model lastClipWeight and passing over models that keep
+// poorly while any other remains.
 func (m mix) model(models []string, scores map[string]float64, rng *rand.Rand) string {
 	if good := slices.DeleteFunc(slices.Clone(models), func(model string) bool { return m.judged["model:"+model].poor() }); len(good) > 0 {
 		models = good
+	}
+	if slices.Contains(models, m.keep) {
+		return m.keep
 	}
 	return drawn(rng, models, func(model string) float64 {
 		w := m.weight("model:"+model) * max(.1, 1+scores["model:"+model])
