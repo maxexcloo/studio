@@ -54,7 +54,7 @@ export function LorasChip() {
       ]
         .filter(Boolean)
         .join(" · ")}
-      class="w-128"
+      wide
     >
       {() => <Picker all={all.data ?? []} usable={usable} />}
     </Chip>
@@ -171,7 +171,7 @@ function Picker(props: { all: LibraryLora[]; usable: (name: string) => boolean }
           inputmode="search"
           class="text-sm pointer-coarse:text-base"
         />
-        <ul class="space-y-0.5">
+        <ul>
           <For
             each={list()}
             fallback={

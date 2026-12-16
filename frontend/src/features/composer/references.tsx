@@ -56,7 +56,7 @@ export function ReferencesChip() {
         </Show>
       }
       text={refs().length ? `References · ${refs().length}` : "References"}
-      class="w-224"
+      wide
       footer={
         <Button
           variant="ghost"

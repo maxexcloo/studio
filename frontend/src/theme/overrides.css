@@ -91,7 +91,7 @@
   }
 }
 
-/* Controls, menu rows and tabs share the field shape; menus pack their 32px rows with no gap. */
+/* Controls, menu rows and tabs share the field shape; menus pack their 36px rows with no gap. */
 .button,
 .toggle-button,
 .tabs__tab,
@@ -106,7 +106,7 @@
 :root:not([data-phone]) {
   .menu-item,
   .list-box-item {
-    min-height: 2rem;
+    min-height: 2.25rem;
   }
 }
 [data-phone] {

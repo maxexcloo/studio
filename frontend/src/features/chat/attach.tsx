@@ -60,7 +60,7 @@ export function AttachChip(props: {
       icon={<Icon of={Paperclip} />}
       active={!!props.items.length}
       size="md"
-      class="w-160"
+      wide
     >
       {() => (
         <Show

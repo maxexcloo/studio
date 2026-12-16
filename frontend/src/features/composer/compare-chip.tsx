@@ -52,7 +52,6 @@ export function CompareChip() {
       icon={<Icon of={Columns2} />}
       active={!!c()}
       text={c() ? `Compare · ${variantCount(c()!, draft())}` : "Compare"}
-      class="w-80"
     >
       {() => (
         <div class="space-y-3">

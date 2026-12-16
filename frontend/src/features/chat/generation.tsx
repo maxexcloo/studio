@@ -57,7 +57,6 @@ export function GenerationChip() {
           label="Generation Models"
           icon={<Icon of={Image} />}
           text={name(picked("image"), "image")}
-          class="w-96"
         >
           {(close) => (
             <div class="space-y-2">

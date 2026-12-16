@@ -77,7 +77,6 @@ export function PresetsChip() {
       <Chip
         label="Presets"
         icon={<Icon of={Bookmark} />}
-        class="w-80"
         footer={() =>
           !saving() && (
             <Button variant="secondary" class="mr-auto" onClick={() => setSaving(true)}>

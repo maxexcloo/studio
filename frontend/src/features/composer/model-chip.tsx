@@ -42,8 +42,8 @@ export function ReferenceTakers(props: { close: () => void }) {
   const { current, list } = useCurrent();
   const takers = () => list().filter((p) => slots(p.caps).length);
   return (
-    <div class="space-y-1">
-      <p class="px-3 pb-1 text-sm text-muted">
+    <div>
+      <p class="px-3 pb-2 text-sm text-muted">
         {current()?.name} doesn't take references.
         {takers().length ? " Switch to a model that does:" : " No other model here does."}
       </p>
@@ -162,7 +162,6 @@ export function ModelChip() {
           </Show>
         </span>
       }
-      class="w-96"
     >
       {(close) => (
         <div class="space-y-2">
