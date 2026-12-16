@@ -33,9 +33,13 @@ type SheetProps = {
 /** HeroUI's drawer on a Kobalte dialog, moved by Motion: it closes at once and slides out after. */
 export function Sheet(props: SheetProps) {
   const dismiss = () => props.onOpenChange(false);
-  const motion = createSheetMotion(() => props.snaps ?? [0], dismiss);
   const tap = useOverlay(() => props.open && !props.routed, dismiss);
   const placement = () => (desktop() ? (props.placement ?? "bottom") : "bottom");
+  const motion = createSheetMotion(
+    () => props.snaps ?? [0],
+    dismiss,
+    () => placement() === "right",
+  );
   let backdrop: HTMLElement | undefined, frame: HTMLDivElement | undefined;
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
@@ -95,7 +99,7 @@ function Panel(
         ]}
       >
         <div
-          ref={props.motion.handle}
+          ref={props.placement === "bottom" ? props.motion.handle : undefined}
           class="shrink-0 touch-none px-4 pt-2 select-none md:px-5 md:pt-3"
         >
           <Show when={props.placement === "bottom"}>
