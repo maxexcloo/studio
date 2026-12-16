@@ -1,7 +1,8 @@
-import { ArrowUp, Check, Ellipsis, Film, Image, Undo2, X } from "lucide";
+import { ArrowUp, AudioLines, Check, Ellipsis, Film, Image, Undo2, X } from "lucide";
 import { createMemo, createSignal, flush, onSettled, Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
+import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { animate, SPRING } from "../../theme/motion";
 import { Button } from "../../ui/button";
@@ -9,6 +10,7 @@ import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { TextArea } from "../../ui/text-field";
 import { AssistantChip } from "./assistant";
+import { DurationChip, Instructions, VoiceChip } from "./audio";
 import { Chip, CompactChips } from "./chip";
 import { CompareChip } from "./compare-chip";
 import { clearDraft, composer, draft, revision, switchKind, updateDraft, type Kind } from "./draft";
@@ -34,6 +36,16 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
     gen = useGenerate(),
     count = useCount();
   const caps = () => gen.current()?.caps;
+  // Audio is offered once a model's card says it makes it.
+  const models = useMediaModels();
+  const outputs = () =>
+    [
+      { value: "image" as const, name: "Image", icon: Image },
+      { value: "video" as const, name: "Video", icon: Film },
+      { value: "audio" as const, name: "Audio", icon: AudioLines },
+    ].filter(
+      (o) => o.value !== "audio" || composer.kind === "audio" || models.list("audio").length,
+    );
   const [undo, setUndo] = createSignal<{ run: () => void; at: number } | null>(null);
   const undoable = createMemo(() => {
     const u = undo();
@@ -120,6 +132,9 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
       ref={el}
       class={["min-h-0 pt-1", desktop() ? "space-y-2" : "space-y-1", { "px-1": !props.flush }]}
     >
+      <Show when={composer.kind === "audio" && caps()?.instructions}>
+        <Instructions />
+      </Show>
       <Show when={caps()?.negative}>
         <div class="flex items-start gap-1">
           <TextArea
@@ -147,32 +162,39 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
         >
           <CompactChips value={compact}>
             <ModelChip />
-            <ReferencesChip />
-            <Show when={caps()?.inpaint}>
-              <MaskChip />
+            <Show when={composer.kind === "audio"}>
+              <DurationChip />
+              <VoiceChip />
+              <SeedChip />
             </Show>
-            <Show when={caps()?.loras}>
-              <LorasChip />
-            </Show>
-            <SizeChip />
-            <Show when={composer.kind === "image"} fallback={<LengthChip />}>
-              <Show when={!gen.current()?.cloud}>
-                <CountChip />
+            <Show when={composer.kind !== "audio"}>
+              <ReferencesChip />
+              <Show when={caps()?.inpaint}>
+                <MaskChip />
               </Show>
-            </Show>
-            <Show
-              when={
-                !gen.current()?.cloud ||
-                gen.current()?.qualities?.length ||
-                (composer.kind === "video" && gen.current()?.caps.audio)
-              }
-            >
-              <SettingsChip />
-            </Show>
-            <Show when={more()} fallback={lesser()}>
-              <Chip label="More" icon={<Icon of={Ellipsis} />}>
-                {() => <div class="flex flex-wrap gap-1.5">{lesser()}</div>}
-              </Chip>
+              <Show when={caps()?.loras}>
+                <LorasChip />
+              </Show>
+              <SizeChip />
+              <Show when={composer.kind === "image"} fallback={<LengthChip />}>
+                <Show when={!gen.current()?.cloud}>
+                  <CountChip />
+                </Show>
+              </Show>
+              <Show
+                when={
+                  !gen.current()?.cloud ||
+                  gen.current()?.qualities?.length ||
+                  (composer.kind === "video" && gen.current()?.caps.audio)
+                }
+              >
+                <SettingsChip />
+              </Show>
+              <Show when={more()} fallback={lesser()}>
+                <Chip label="More" icon={<Icon of={Ellipsis} />}>
+                  {() => <div class="flex flex-wrap gap-1.5">{lesser()}</div>}
+                </Chip>
+              </Show>
             </Show>
           </CompactChips>
         </div>
@@ -185,32 +207,18 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
             label="Output"
             value={composer.kind}
             onChange={switchKind}
-            options={[
-              {
-                value: "image",
-                label:
-                  desktop() && !compact() ? (
-                    "Image"
-                  ) : (
-                    <>
-                      <Icon of={Image} class="size-5" />
-                      <span class="sr-only">Image</span>
-                    </>
-                  ),
-              },
-              {
-                value: "video",
-                label:
-                  desktop() && !compact() ? (
-                    "Video"
-                  ) : (
-                    <>
-                      <Icon of={Film} class="size-5" />
-                      <span class="sr-only">Video</span>
-                    </>
-                  ),
-              },
-            ]}
+            options={outputs().map((o) => ({
+              value: o.value,
+              label:
+                desktop() && !compact() ? (
+                  o.name
+                ) : (
+                  <>
+                    <Icon of={o.icon} class="size-5" />
+                    <span class="sr-only">{o.name}</span>
+                  </>
+                ),
+            }))}
           />
           <Show
             when={undoable()}

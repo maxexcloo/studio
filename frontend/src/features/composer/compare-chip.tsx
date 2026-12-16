@@ -9,7 +9,7 @@ import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
 import { Chip, Choice } from "./chip";
 import { variantCount } from "./compare";
-import { composer, draft, updateDraft, type Compare } from "./draft";
+import { draft, updateDraft, type Compare } from "./draft";
 import { dimensions, tiers } from "./profile";
 import { useCurrent } from "./submit";
 
@@ -158,7 +158,8 @@ export function CompareChip() {
           </Show>
           <Show when={c()?.axis === "size"}>
             <div>
-              <For each={tiers(composer.kind)}>
+              {/* Compare runs images only. */}
+              <For each={tiers("image")}>
                 {(t) => {
                   const d = () =>
                     dimensions(draft().aspect, t.pixels, current()?.caps.sizeMultiple);

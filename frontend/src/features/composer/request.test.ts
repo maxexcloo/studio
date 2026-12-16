@@ -155,3 +155,21 @@ test("a cloud request keeps only the prompt, size, its own choices and reference
     references: [{ id: 11, role: "start" }],
   });
 });
+
+test("an audio request carries its text, length and seed, and instructions and a voice only where the card takes them", () => {
+  const audio = { ...draft, instructions: " folk ", voice: "Harbour" };
+  const music = model({ kind: "audio", audioKind: "music", instructions: true, maxSeconds: 360 });
+  expect(request(audio, music, 4, 0)).toEqual({
+    prompt: "a gum tree",
+    instructions: "folk",
+    seconds: 5,
+    seed: 7,
+  });
+  const speech = model({ kind: "audio", audioKind: "speech", voiceLibrary: true });
+  expect(request(audio, speech, 4, 0)).toEqual({
+    prompt: "a gum tree",
+    voice: "Harbour",
+    seconds: 5,
+    seed: 7,
+  });
+});

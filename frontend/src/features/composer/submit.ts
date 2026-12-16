@@ -37,9 +37,14 @@ export function useCurrent() {
   const models = useMediaModels();
   const work = useWorkDefaults();
   const list = createMemo(() => models.list(composer.kind));
+  // Studio's default model for the output; audio has none.
+  const defaultModel = () =>
+    ({ image: work.data?.imageModel, video: work.data?.videoModel, audio: undefined })[
+      composer.kind
+    ];
   // The model picked, else Studio's default for the output, else the first one that runs at once.
   const picked = createMemo(() => {
-    const chosen = composer.kind === "video" ? work.data?.videoModel : work.data?.imageModel;
+    const chosen = defaultModel();
     return (
       list().find((p) => p.id === draft().model) ??
       list().find((p) => p.id === chosen) ??
@@ -50,16 +55,34 @@ export function useCurrent() {
   const current = picked;
   // The model asked for, by the draft or Studio's default, when Radiance has no such card to run.
   const missing = () => {
-    const wanted =
-      draft().model || (composer.kind === "video" ? work.data?.videoModel : work.data?.imageModel);
+    const wanted = draft().model || defaultModel();
     return wanted && picked() && picked()!.id !== wanted ? wanted : "";
   };
   return { list, current, missing };
 }
 
+/** The prompt field's name and hint: audio's is the text spoken, or a song's lyrics. */
+export function usePromptText() {
+  const { current } = useCurrent();
+  return () => {
+    if (composer.kind === "image") return { label: "Prompt", placeholder: "Describe an image…" };
+    if (composer.kind === "video") return { label: "Prompt", placeholder: "Describe a video…" };
+    return current()?.caps.audioKind === "music"
+      ? { label: "Lyrics", placeholder: "Write the lyrics…" }
+      : { label: "Text", placeholder: "Write what's spoken…" };
+  };
+}
+
 /** Why Generate can't run yet, most useful first. */
 function blockers(d: Draft, p: MediaModel | undefined, all: MediaModel[], loras?: string[]) {
   if (!p) return ["Loading models…"];
+  if (p.caps.kind === "audio")
+    return [
+      !d.prompt.trim() &&
+        (p.caps.audioKind === "music" ? "Write the lyrics." : "Write the text to speak."),
+      p.caps.instructionsRequired && !d.instructions?.trim() && `${p.name} needs instructions.`,
+      stateOf(p.state).blocked && `${p.name} ${stateOf(p.state).blocked}`,
+    ].filter((r): r is string => !!r);
   const unusable =
     p.caps.loras && loras ? d.loras.filter((l) => l.enabled && !loras.includes(l.name)).length : 0;
   const unused = d.references.length - slots(p.caps, d.videoMode).length;
@@ -87,6 +110,8 @@ export function label(d: Draft, p: MediaModel | undefined, short: boolean, count
   const editing = p?.caps.kind !== "video" && !!d.references.length && !!p?.caps.edit;
   if (short) return editing ? "Edit" : "Generate";
   if (p?.caps.kind === "video") return "Generate Video";
+  if (p?.caps.kind === "audio")
+    return p.caps.audioKind === "music" ? "Generate Music" : "Generate Speech";
   if (editing) return "Edit Image";
   const n = p?.cloud ? 1 : count;
   return n > 1 ? `Generate ${n} Images` : "Generate Image";

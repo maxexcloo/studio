@@ -1,5 +1,5 @@
 // The composer's one draft per output: the dock's prompt and the chips read and write it.
-// Switching between Image and Video keeps each output's own draft; both survive a reload.
+// Switching between Image, Video and Audio keeps each output's own draft; both survive a reload.
 import { createSignal, createStore, snapshot } from "solid-js";
 
 import { api } from "../../api/client";
@@ -10,7 +10,7 @@ import { undoable } from "../../lib/undo";
 import { fetchItem } from "../../queries/media";
 import type { VideoMode } from "./profile";
 
-export type Kind = "image" | "video";
+export type Kind = "image" | "video" | "audio";
 export type Lora = { name: string; strength: number; enabled: boolean; triggers?: string[] };
 export type Compare = {
   axis: "model" | "seed" | "lora" | "prompt" | "size";
@@ -49,6 +49,9 @@ export type Draft = {
   parentId?: number;
   /** The Improve Prompt template Studio enhances the prompt with; unset follows Settings. */
   enhance?: string;
+  /** Audio's instructions (for music, its style) and the voice that speaks. */
+  instructions?: string;
+  voice?: string;
 };
 
 const fresh = (kind: Kind): Draft => ({
@@ -71,21 +74,20 @@ const fresh = (kind: Kind): Draft => ({
   videoMode: "frames",
 });
 
-/** The composer output a job was made for: image or video, cloud or not; nothing for upscales and the like. */
+/** The composer output a job was made for: image, video or audio, cloud or not; nothing for upscales and the like. */
 export const composerKind = (jobKind: string): Kind | undefined => {
   const kind = jobKind.replace(/^cloud\./, "");
-  return kind === "image" || kind === "video" ? kind : undefined;
+  return kind === "image" || kind === "video" || kind === "audio" ? kind : undefined;
 };
 
-const saved = JSON.parse(localStorage.getItem(accountKey("draft")) ?? "null") as {
-  kind: Kind;
-  image: Draft;
-  video: Draft;
-} | null;
-export const [composer, setComposer] = createStore<{ kind: Kind; image: Draft; video: Draft }>({
+const saved = JSON.parse(localStorage.getItem(accountKey("draft")) ?? "null") as
+  | ({ kind: Kind } & Partial<Record<Kind, Draft>>)
+  | null;
+export const [composer, setComposer] = createStore<{ kind: Kind } & Record<Kind, Draft>>({
   kind: composerKind(saved?.kind ?? "") ?? "image",
   image: { ...fresh("image"), ...saved?.image },
   video: { ...fresh("video"), ...saved?.video },
+  audio: { ...fresh("audio"), ...saved?.audio },
 });
 const save = () => localStorage.setItem(accountKey("draft"), JSON.stringify(snapshot(composer)));
 addEventListener("pagehide", save);
@@ -163,6 +165,9 @@ export function recreate(m: StoreMedia) {
       sampler: p.sampler,
       resolution: p.resolution,
       sound: p.sound,
+      instructions: p.instructions,
+      voice: p.voice,
+      seconds: kind === "audio" ? (p.seconds ?? 0) : 0,
       loras: (p.loras ?? []).map(({ name, strength }) => ({ name, strength, enabled: true })),
       ...byRole(roles),
       parentId: m.id,

@@ -42,7 +42,7 @@ export const useCloudFallbacks = () =>
 export const modelName = (models: Model[] | undefined, id: string) =>
   models?.find((m) => m.id === id)?.name || readable(id);
 /** Whether a model's card says it makes `kind`; one whose card lists nothing yet waits for its first load in Library › Models. */
-export const makes = (m: Model, kind: "image" | "video") => m.capabilities.kind === kind;
+export const makes = (m: Model, kind: "image" | "video" | "audio") => m.capabilities.kind === kind;
 
 /** A model that makes media, Radiance's or the cloud's, as every picker and menu lists it. */
 export type MediaModel = {
@@ -56,7 +56,11 @@ export type MediaModel = {
   resolutions?: string[];
 };
 
-function mediaModels(models: Model[], cloud: CloudGenerationModel[], kind: "image" | "video") {
+function mediaModels(
+  models: Model[],
+  cloud: CloudGenerationModel[],
+  kind: "image" | "video" | "audio",
+) {
   return [
     ...models
       .filter((m) => makes(m, kind))
@@ -91,8 +95,9 @@ export function useMediaModels() {
   const local = useModels(),
     cloud = useCloudModels();
   return {
-    list: (kind: "image" | "video") => mediaModels(local.data ?? [], cloud.data ?? [], kind),
-    loaded: (kind: "image" | "video") =>
+    list: (kind: "image" | "video" | "audio") =>
+      mediaModels(local.data ?? [], cloud.data ?? [], kind),
+    loaded: (kind: "image" | "video" | "audio") =>
       mediaModels(
         local.isSuccess ? (local.data ?? []) : [],
         cloud.isSuccess ? (cloud.data ?? []) : [],
