@@ -45,7 +45,7 @@ const radianceConversionQuery = queryOptions({
   refetchInterval: (query) => (query.state.data?.conversion?.status === "running" ? 2000 : false),
 });
 
-/** A model name from the profile's: "FinePorn 6 · Fast" suggests "fineporn-6-iq8r". */
+/** A model name from the profile's: "Fixture Model 6 · Fast" suggests "fixture-model-6-iq8r". */
 const suggestedName = (name: string) =>
   `${(profileNameParts(name)[0] || "fine-tune")
     .toLowerCase()

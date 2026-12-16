@@ -49,12 +49,12 @@ test("enabled LoRAs' trigger words lead the prompt in stack order, once each, un
 
 test("a slider adds only the trigger word for the end its strength points to", () => {
   const infos = {
-    "Breasts_Slider.safetensors": { triggers: ["large breasts.", "small breasts."] },
+    "Eyes_Slider.safetensors": { triggers: ["large eyes.", "small eyes."] },
   };
   const run = (strength: number) =>
-    withLoraTriggers("A portrait", [{ name: "Breasts_Slider.safetensors", strength }], infos);
-  assert.equal(run(0.8), "large breasts., A portrait");
-  assert.equal(run(-1), "small breasts., A portrait");
+    withLoraTriggers("A portrait", [{ name: "Eyes_Slider.safetensors", strength }], infos);
+  assert.equal(run(0.8), "large eyes., A portrait");
+  assert.equal(run(-1), "small eyes., A portrait");
 });
 
 test("zero weight leaves the prompt unchanged and triggers match whole phrases", () => {

@@ -379,7 +379,7 @@ export const seedStyles: readonly PromptStyle[] = Object.freeze([
     enabled: true,
     instruction:
       "Find one visible rendering error, such as a broken finger contact, doubled edge, inconsistent" +
-      " reflection, extra nipple or garbled intended lettering. Name where it is and describe the smallest" +
+      " reflection, extra button or garbled intended lettering. Name where it is and describe the smallest" +
       " plausible correction. Keep identity, expression, pose, lighting, framing and all surrounding details." +
       " Preserve intended text verbatim when known.",
     actions: ["edit"],

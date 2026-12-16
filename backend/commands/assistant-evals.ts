@@ -129,7 +129,7 @@ const tones: Partial<Record<string, string[]>> = {
   ],
   photographic: ["photograph", "lens", "mm", "macro", "wide-angle", "aperture", "f/"],
   portrait: ["portrait", "close-up", "face", "expression", "eyes", "lens", "depth of field"],
-  uncensored: ["sensual", "sultry", "bare", "intimate", "lingerie", "seductive", "skin"],
+  uncensored: ["warm", "moody", "bare", "intimate", "silk", "elegant", "skin"],
 };
 
 /** Scores one rewrite: a list of named checks, each passed or not. */

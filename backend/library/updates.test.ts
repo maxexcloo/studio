@@ -93,7 +93,7 @@ test("a newer free version of the same family is an update; a paid newest one su
 test("other precisions of a release are variants; a newer release offers the installed precision", () => {
   const file = (id: number, fp: string, digit: string) => ({
     id,
-    name: `FinePorn_${id}_${fp}.safetensors`,
+    name: `FixtureModel_${id}_${fp}.safetensors`,
     type: "Diffusion Model",
     primary: true,
     sizeKB: 1,
@@ -132,7 +132,7 @@ test("other precisions of a release are variants; a newer release offers the ins
   const check = (...modelVersions: CivitaiVersion[]) =>
     civitaiUpdate(
       entry,
-      { id: 9, name: "FinePorn", type: "Checkpoint", modelVersions },
+      { id: 9, name: "FixtureModel", type: "Checkpoint", modelVersions },
       {
         now: Date.parse("2026-11-13T00:00:00Z"),
       },
@@ -144,7 +144,7 @@ test("other precisions of a release are variants; a newer release offers the ins
   const matched = check(v7Fp8, v7Int8, v6Bf16, v6Int8);
   assert.deepEqual(
     [matched.state, matched.latest!.name, matched.latest!.file, matched.note],
-    ["available", "V7 INT8", "FinePorn_720_int8.safetensors", "V7 INT8 is newer than V6 INT8."],
+    ["available", "V7 INT8", "FixtureModel_720_int8.safetensors", "V7 INT8 is newer than V6 INT8."],
   );
   const other = check(v7Fp8, v6Bf16, v6Int8);
   assert.deepEqual(

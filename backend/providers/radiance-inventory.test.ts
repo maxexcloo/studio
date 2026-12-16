@@ -365,7 +365,7 @@ test("parked Radiance keeps the last observed inventory when projecting its prof
 
 test("explicit LoKr deferral survives catalogue metadata and rejects enabled stacks without disabling plain adapters", async () => {
   const { optionalLoraPolicyIssue } = await import("../lora/catalogue.ts");
-  const file = "snofs_krea_v1_6.safetensors";
+  const file = "fixture_krea_v1_6.safetensors";
   const reason = "Deferred pending exact LoKr path verification";
   loraCatalogue().edit(`loras/${file}`, { families: ["krea2"], unavailableReason: reason });
   const info = (await loraInfos("radiance", [file]))[file];

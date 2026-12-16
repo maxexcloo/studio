@@ -107,7 +107,7 @@ export function shapeName(shape: string) {
 const tagKinds = [
   [
     "outfit",
-    /\b(?:apron|armou?r|attire|bikinis?|blazers?|blouses?|boots|bras?|cardigans?|clothing|coats?|corsets?|costumes?|dress(?:es)?|gloves|gowns?|hats?|heels|hoodies?|jackets?|jeans|kimonos?|leggings|leotards?|lingerie|outfits?|pants|robes?|scarf|scarves|shirts?|shorts|skirts?|stockings|suits?|sweaters?|swimsuits?|swimwear|tops?|trousers|underwear|uniforms?|\w*wear)\b/,
+    /\b(?:apron|armou?r|attire|bikinis?|blazers?|blouses?|boots|bras?|cardigans?|clothing|coats?|corsets?|costumes?|dress(?:es)?|gloves|gowns?|hats?|heels|hoodies?|jackets?|jeans|kimonos?|leggings|leotards?|loafers|outfits?|pants|robes?|scarf|scarves|shirts?|shorts|skirts?|stockings|suits?|sweaters?|swimsuits?|swimwear|tops?|trousers|underwear|uniforms?|\w*wear)\b/,
   ],
   [
     "scene",
