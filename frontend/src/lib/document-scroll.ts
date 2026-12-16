@@ -1,35 +1,60 @@
-import { createSignal } from "solid-js";
-
-const [owned, setOwned] = createSignal(false);
-
 /**
- * Whether a page scrolls with the window now. On a phone a page can make the document its scroller,
- * so iOS's status-bar tap, momentum and rubber-banding are the browser's own. The contract:
- * - The page calls `scrollWithWindow()` while it shows and runs the cleanup it returns when it hides.
- *   That sets `data-scroll="document"` on the root, which unlocks html and body and takes the rest
- *   of the app out of the flow (`theme/overrides.css`). One page owns the window at a time.
- * - Its content is in normal flow and at least the screen tall; an element with the `pane` utility
- *   stops scrolling on its own then, so the same markup serves desktop's panes.
- * - Its bars are sticky or fixed and pad for `env(safe-area-inset-*)` themselves.
+ * On a phone a view can make the document its scroller, so iOS's status-bar tap, momentum and
+ * rubber-banding are the browser's own. The contract:
+ * - The view calls `scrollWithWindow(mode, key)` while it shows on a phone and runs the cleanup it
+ *   returns when it hides. The latest caller owns the window; `data-scroll` on the root names its
+ *   mode (`theme/overrides.css`), which unlocks html and body:
+ *   - `layer`: a Layer flows in the document with its header sticky, the app beneath hidden.
+ *   - `page`: a header page flows in the document beneath the fixed top bar, the composer dock
+ *     fixed over it and kept above the keyboard; the other pages stay out of the flow.
+ * - Its content is in normal flow; an element with the `pane` utility stops scrolling on its own
+ *   then, so the same markup serves desktop's panes. A page pads its own bottom for the dock.
  * - It reads and sets its position through the window (`scrollY`, `scrollTo`, the window's `scroll`
- *   event), or `documentScroller()` where an element is wanted, and restores its own position
- *   when it shows again; the window starts at the top.
+ *   event), or `documentScroller()` where an element is wanted, such as a page's entry in
+ *   `scrollers` for tap-to-top.
+ * - Each key's place is kept as the window scrolls and restored a frame after the key owns the
+ *   window again, as after a tab switch or a closed layer; a view whose content arrives later
+ *   restores again itself.
  */
-export const windowScrolls = owned;
+type Owner = { mode: "layer" | "page"; key: string };
+
+const owners: Owner[] = [];
+const places = new Map<string, number>();
+let restoring = 0;
 
 /** The element whose scroll is the window's. */
 export const documentScroller = () => document.scrollingElement as HTMLElement;
 
-/** Makes the document the showing page's scroller; returns the cleanup that hands it back. */
-export function scrollWithWindow() {
+addEventListener(
+  "scroll",
+  () => {
+    const top = owners.at(-1);
+    if (top && !restoring) places.set(top.key, scrollY);
+  },
+  { passive: true },
+);
+
+function settle() {
   const root = document.documentElement;
-  root.dataset.scroll = "document";
-  setOwned(true);
-  scrollTo(0, 0);
+  const top = owners.at(-1);
+  if (top) root.dataset.scroll = top.mode;
+  else delete root.dataset.scroll;
+  // The layout change clamps the scroll first, which mustn't count as the new owner's place.
+  cancelAnimationFrame(restoring);
+  restoring = requestAnimationFrame(() => {
+    restoring = 0;
+    // With no owner, back where iOS's status-bar tap parks it (lib/status-tap-ios.ts), else the top.
+    scrollTo(0, top ? (places.get(top.key) ?? 0) : "statusTap" in root.dataset ? 1 : 0);
+  });
+}
+
+/** Makes the document the scroller of the view `key`; returns the cleanup that hands it back. */
+export function scrollWithWindow(mode: Owner["mode"], key: string) {
+  const owner = { mode, key };
+  owners.push(owner);
+  settle();
   return () => {
-    delete root.dataset.scroll;
-    setOwned(false);
-    // Back where the status-bar tap's parking keeps it on iOS (lib/status-tap-ios.ts), else the top.
-    scrollTo(0, "statusTap" in root.dataset ? 1 : 0);
+    owners.splice(owners.indexOf(owner), 1);
+    settle();
   };
 }

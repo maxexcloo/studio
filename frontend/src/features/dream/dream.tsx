@@ -1,14 +1,16 @@
 import { useNavigate } from "@solidjs/router";
 import { Ellipsis, Gauge, Settings2, Sparkles, ArchiveRestore } from "lucide";
-import { Loading, onSettled } from "solid-js";
+import { createEffect, Loading, onSettled } from "solid-js";
 
+import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
+import { desktop } from "../../lib/viewport";
 import { recordVisit } from "../../queries/dream";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
-import { scrollers } from "../shell/pages";
+import { page, scrollers } from "../shell/pages";
 import { DreamStatus } from "./allocation";
 import { KindSwitch, PauseToggle } from "./deck-head";
 import { Discards } from "./discards";
@@ -54,10 +56,15 @@ function DreamMenu() {
 /** Dream: the deck to judge (`/dream`, and any address under it). */
 export default function Dream() {
   let scroller!: HTMLDivElement;
-  onSettled(() => {
-    scrollers.set("dream", scroller);
-    void recordVisit();
-  });
+  onSettled(() => void recordVisit());
+  // On a phone the page scrolls with the window while it shows, as lib/document-scroll.ts sets out.
+  createEffect(
+    () => !desktop() && page() === "dream",
+    (own) => {
+      scrollers.set("dream", own ? documentScroller() : scroller);
+      return own ? scrollWithWindow("page", "dream") : undefined;
+    },
+  );
   return (
     // Clips, so a card dragged down doesn't resize the page's scroll area every frame.
     <div class="flex h-full flex-col overflow-clip">

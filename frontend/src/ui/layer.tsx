@@ -4,7 +4,7 @@ import { ArrowLeft, X } from "lucide";
 import { animate } from "motion/mini";
 import { createEffect, onSettled, Show } from "solid-js";
 
-import { documentScroller, scrollWithWindow, windowScrolls } from "../lib/document-scroll";
+import { documentScroller, scrollWithWindow } from "../lib/document-scroll";
 import { Leave } from "../lib/leave";
 import { scrollsOnStatusTap } from "../lib/status-tap";
 import { tapToTop } from "../lib/taps";
@@ -51,28 +51,12 @@ export function Layer(props: LayerProps) {
       SLIDE,
     ).finished,
   ];
-  // A phone scrolls the layer with the window, so iOS's status-bar tap reaches it.
+  // A phone scrolls the layer with the window, so iOS's status-bar tap reaches it; each place its own.
   createEffect(
-    () => !desktop(),
-    (phone) => (phone ? scrollWithWindow() : undefined),
+    () => (desktop() ? undefined : `${props.label}:${props.place?.() ?? ""}`),
+    (key) => (key ? scrollWithWindow("layer", key) : undefined),
   );
-  const scroller = () => (windowScrolls() ? documentScroller() : props.scroller?.());
-  // The window's position for each place, kept as it scrolls and restored once a place shows again.
-  const places = new Map<string, number>();
-  let place: string | undefined;
-  createEffect(
-    () => props.place?.(),
-    (p) => {
-      place = p;
-      const to = places.get(p ?? "") ?? 0;
-      if (windowScrolls()) requestAnimationFrame(() => scrollTo(0, to));
-    },
-  );
-  onSettled(() => {
-    const keep = () => windowScrolls() && place !== undefined && places.set(place, scrollY);
-    addEventListener("scroll", keep, { passive: true });
-    return () => removeEventListener("scroll", keep);
-  });
+  const scroller = () => (desktop() ? props.scroller?.() : documentScroller());
   onSettled(() => scrollsOnStatusTap(scroller));
   return (
     <Dialog open preventScroll={desktop()} onOpenChange={(open) => !open && props.onClose()}>
