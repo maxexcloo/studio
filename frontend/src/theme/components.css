@@ -264,15 +264,4 @@
     --button-bg-hover: var(--danger-hover);
     --button-fg: var(--danger-foreground);
   }
-  /* An icon is 16px, 20px on touch screens; a size class on the icon overrides it. */
-  .icon {
-    width: 1rem;
-    height: 1rem;
-  }
-  @media (pointer: coarse) {
-    .icon {
-      width: 1.25rem;
-      height: 1.25rem;
-    }
-  }
 }
