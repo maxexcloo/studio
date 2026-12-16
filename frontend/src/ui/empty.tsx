@@ -43,7 +43,13 @@ export const LoadingState = (props: { label: string; compact?: boolean }) => (
   </div>
 );
 
-/** HeroUI's spinner around Lucide's loader. */
+/** Lucide's loader, turning. */
 export const Spinner = (props: { class?: string }) => (
-  <Icon of={LoaderCircle} class={["spinner spinner--sm", props.class]} />
+  <Icon
+    of={LoaderCircle}
+    class={[
+      "pointer-events-none shrink-0 animate-spin-fast motion-reduce:animate-none",
+      props.class,
+    ]}
+  />
 );
