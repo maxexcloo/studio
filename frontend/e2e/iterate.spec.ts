@@ -54,14 +54,18 @@ test("A short change makes a second step headed by the rewritten prompt", async 
   await expect(second.getByText(change, { exact: true })).toBeVisible();
   await expect(second.locator("[data-id]").first()).toBeVisible();
   // The first step stays below the second.
-  const regions = page.getByRole("region");
+  const regions = page.getByRole("region", { name: "Iterate", exact: true }).getByRole("region");
   await expect(regions.nth(0)).toHaveAccessibleName(rewritten);
   await expect(regions.nth(1)).toHaveAccessibleName(first);
 });
 
 test("A failed step says why above the composer @shared", async ({ page }) => {
   await freshTrail(page);
+  const posted = page.waitForResponse(
+    (r) => r.url().endsWith("/api/jobs") && r.request().method() === "POST",
+  );
   await send(page, "fixture:fail");
+  const { id } = (await (await posted).json()) as { id: number };
   const notice = page.getByRole("alert").filter({ hasText: "Couldn't Generate" });
   await expect(notice).toBeVisible();
   await expect(
@@ -71,4 +75,6 @@ test("A failed step says why above the composer @shared", async ({ page }) => {
   ).toBeVisible();
   await notice.getByRole("button", { name: "Dismiss", exact: true }).click();
   await expect(notice).toBeHidden();
+  // The queue's spec counts the seeded failure alone.
+  await page.request.delete(`/api/jobs/${id}`);
 });
