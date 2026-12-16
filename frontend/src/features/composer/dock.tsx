@@ -6,7 +6,7 @@ import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { leave } from "../../lib/back";
 import { desktop } from "../../lib/viewport";
-import { useUpload } from "../../queries/composer";
+import { useUploadReferences } from "../../queries/composer";
 import { fetchItem } from "../../queries/media";
 import { swallowClick } from "../../ui/backdrop";
 import { Button } from "../../ui/button";
@@ -49,7 +49,7 @@ const above = (el: Element | null) =>
 export function Dock() {
   const location = useLocation();
   const navigate = useNavigate();
-  const upload = useUpload();
+  const upload = useUploadReferences();
   const [dragging, setDragging] = createSignal(false);
   useSharedImage();
   const open = () => location.pathname.startsWith("/create");

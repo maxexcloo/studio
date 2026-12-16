@@ -152,7 +152,7 @@ export const sendUndo = (card: DreamCard) =>
     }),
   );
 /** More Like This steers Dream's next ideas toward the shown take. */
-export const useMoreLikeThis = () =>
+export const useSteerDream = () =>
   useMutation(() => ({
     mutationFn: ({ card, mediaId }: { card: DreamCard; mediaId: number }) =>
       api.request("POST /api/plugins/dream/cards/{id}/more", {

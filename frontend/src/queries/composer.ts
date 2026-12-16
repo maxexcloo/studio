@@ -116,7 +116,7 @@ export const checkJob = (job: Job) => api.request("POST /api/jobs/check", { body
 const [uploads, setUploads] = createSignal(0);
 /** Whether a reference upload is still going, from the composer or the picker. */
 export const uploading = () => uploads() > 0;
-export const useUpload = () =>
+export const useUploadReferences = () =>
   useMutation(() => ({
     mutationFn: async (files: File[]) => {
       const form = new FormData();
