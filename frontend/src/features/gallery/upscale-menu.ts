@@ -1,10 +1,10 @@
 import type { StoreMedia } from "../../api/types.gen";
+import { ready } from "../../queries/client";
 import { useUpscalers } from "../../queries/edits";
 import type { MenuItem } from "../../ui/menu";
 import { useOpenViewer } from "../viewer/link";
 import { openUpscaleCompare } from "../viewer/upscale";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
-import { ready } from "./menu-parts";
 
 /** A long side named as the composer names sizes: 2048 px reads 2K. */
 const edgeLabel = (edge: number) => (edge % 1024 ? `${edge} px` : `${edge / 1024}K`);

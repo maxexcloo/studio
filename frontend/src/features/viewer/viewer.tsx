@@ -7,6 +7,7 @@ import { viewerGestures } from "../../lib/gestures";
 import { RATING_KEYS, useShortcuts } from "../../lib/shortcuts";
 import { burst } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
+import { ready } from "../../queries/client";
 import { useQueueJobs } from "../../queries/jobs";
 import { cachedMedia, fetchItem, lastCreated, useMarks, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
@@ -21,7 +22,6 @@ import { closeViewer, scopeFilter, viewerPath, viewerScope } from "./link";
 import { onDeleted, stepAway, useLiveItem } from "./live";
 import { earlier, extend, later, loaded, loadNear, prepend } from "./paging";
 import { usePosition } from "./position";
-import { ready } from "./rows";
 import {
   modal,
   besideMedia,

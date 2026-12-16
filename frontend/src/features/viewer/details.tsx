@@ -4,10 +4,12 @@ import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { ready } from "../../queries/client";
 import { useLibraryItems } from "../../queries/library";
 import { useVersions } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
+import { CopyButton } from "../../ui/copy-button";
 import { Icon } from "../../ui/icon";
 import { openRename } from "../gallery/dialogs";
 import { choose, setTransient } from "../gallery/state";
@@ -15,7 +17,7 @@ import { outputRows, referencesOf, settingRows, timingRows } from "./facts";
 import { Lineage } from "./lineage";
 import { useOpenViewer } from "./link";
 import { ORIGINS, useOriginThread } from "./origin";
-import { CopyButton, ready, Row, Section } from "./rows";
+import { Row, Section } from "./rows";
 
 const link = "underline underline-offset-2";
 

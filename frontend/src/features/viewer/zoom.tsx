@@ -57,6 +57,7 @@ type Opener = {
 /**
  * PhotoSwipe holds its opening zoom at least 50 ms while the thumbnail it zooms from decodes; the
  * tile has decoded it already, so the zoom waits only for that decode, up to 250 ms as before.
+ * PhotoSwipe 5.4 offers no option for this; recheck `PhotoSwipe.opener._start` when upgrading.
  */
 export function zoomAtOnce(viewer: PhotoSwipe) {
   const opener = viewer.opener as unknown as Opener;

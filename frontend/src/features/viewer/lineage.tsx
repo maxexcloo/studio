@@ -3,9 +3,10 @@ import { For, Show } from "solid-js";
 
 import { aspectOf, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { ready } from "../../queries/client";
 import { useDerived, useVersions } from "../../queries/media";
 import { useOpenViewer } from "./link";
-import { Section, ready } from "./rows";
+import { Section } from "./rows";
 
 const ACTIONS: Record<string, string> = {
   edit: "Edit",

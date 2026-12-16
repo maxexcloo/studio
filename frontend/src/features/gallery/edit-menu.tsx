@@ -12,6 +12,7 @@ import {
 } from "lucide";
 
 import type { LibraryStyle, StoreMedia } from "../../api/types.gen";
+import { ready } from "../../queries/client";
 import { useSaveFrame, useVideoEdit } from "../../queries/edits";
 import { modelName, useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -20,7 +21,7 @@ import type { MenuItem } from "../../ui/menu";
 import type { ChangeAsk } from "../viewer/change";
 import { askText } from "./dialogs";
 import { noop, useItemChoices, type Options } from "./item-jobs";
-import { allows, byLabel, choice, group, ready, templateGroups } from "./menu-parts";
+import { allows, byLabel, choice, group, templateGroups } from "./menu-parts";
 import { openSavePerson } from "./save-person";
 import type { useSuggestions } from "./suggestions";
 
