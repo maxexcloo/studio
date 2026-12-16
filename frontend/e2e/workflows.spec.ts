@@ -115,8 +115,7 @@ test("Compare on a selection compares the selected images as they are", async ({
   expect(variants.map((v) => v.media[0]?.id).sort()).toEqual([first, second].sort());
 });
 
-// Parity gap: tiles load lazily, so a cold start before any animation frame leaves pictures unloaded.
-test.fixme("A cold start loads the first screen's pictures before any animation frame", async ({
+test("A cold start loads the first screen's pictures before any animation frame", async ({
   page,
 }) => {
   await page.addInitScript(() => {
