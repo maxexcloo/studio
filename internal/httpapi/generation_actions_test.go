@@ -317,6 +317,9 @@ func TestComposerPeopleChecksComparisonsAndLoRAs(t *testing.T) {
 		`{"name":"Soft Stack","data":{"parts":["loras"],"family":"qwen","loras":[{"name":"a","strength":0.7}]}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", "/api/plugins/library/items/presets/empty",
 		`{"name":"Empty Stack","data":{"parts":["loras"],"family":"qwen","loras":[]}}`, nil, 400).Body.Close()
+	// A preset may keep parts without a model, such as only its prompt.
+	request(t, f, "PUT", "/api/plugins/library/items/presets/words",
+		`{"name":"Words","data":{"kind":"image","parts":["prompt"],"prompt":"a lighthouse at dusk"}}`, nil, 201).Body.Close()
 }
 
 func TestEveryRunLeadsWithItsLoRAsTriggerWordsAndAddsNegativesOnce(t *testing.T) {

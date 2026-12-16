@@ -47,25 +47,34 @@ export function PresetsChip() {
     else apply(data(e));
     close();
   };
-  const store = (e: Pick<LibraryEntry, "id" | "name"> & { data: Data; version?: number }) =>
-    save.mutate({
-      kind: "presets",
-      id: e.id,
-      name: e.name,
-      description: partsSummary(partsOf(e.data)),
-      data: asJson(e.data),
-      version: e.version ?? 0,
-      uncensored: false,
-    });
+  const store = (
+    e: Pick<LibraryEntry, "id" | "name"> & { data: Data; version?: number },
+    onSuccess?: () => void,
+  ) =>
+    save
+      .mutate({
+        kind: "presets",
+        id: e.id,
+        name: e.name,
+        description: partsSummary(partsOf(e.data)),
+        data: asJson(e.data),
+        version: e.version ?? 0,
+        uncensored: false,
+      })
+      // A refusal shows as the save's error; the form waits for a success to close.
+      .then(onSuccess, () => {});
+  // A new preset never takes an existing one's ID, so a name like another's saves beside it; the
+  // form closes once it's saved, and stays with its text if Studio refuses it.
   const create = () => {
-    const n = name().trim();
-    store({
-      id: n.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-      name: n,
-      data: capture(draft(), parts() as Part[], caps()),
+    const n = name().trim(),
+      base = n.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "preset",
+      taken = new Set((presets.data ?? []).map((e) => e.id));
+    let id = base;
+    for (let i = 2; taken.has(id); i++) id = `${base}-${i}`;
+    store({ id, name: n, data: capture(draft(), parts() as Part[], caps()) }, () => {
+      setSaving(false);
+      setName("");
     });
-    setSaving(false);
-    setName("");
   };
   const del = (e: LibraryEntry) => {
     remove.mutate(e);

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -159,19 +160,12 @@ func validate(ctx context.Context, db *store.Store, e *Entry) error {
 	}
 	switch e.Kind {
 	case presetKind, "shared-presets":
-		// A LoRA stack preset (parts ["loras"]) names a model family instead of a model.
+		// A LoRA stack preset (parts ["loras"]) keeps only LoRAs, so it needs some.
 		var preset struct {
-			Model  string            `json:"model"`
-			Family string            `json:"family"`
-			Parts  []string          `json:"parts"`
-			LoRAs  []json.RawMessage `json:"loras"`
+			Parts []string          `json:"parts"`
+			LoRAs []json.RawMessage `json:"loras"`
 		}
-		if json.Unmarshal(e.Data, &preset) != nil {
-			return errInvalid
-		}
-		stack := len(preset.Parts) == 1 && preset.Parts[0] == "loras"
-		if stack && (len(preset.LoRAs) == 0 || strings.TrimSpace(preset.Family) == "" && strings.TrimSpace(preset.Model) == "") ||
-			!stack && strings.TrimSpace(preset.Model) == "" {
+		if json.Unmarshal(e.Data, &preset) != nil || slices.Equal(preset.Parts, []string{"loras"}) && len(preset.LoRAs) == 0 {
 			return errInvalid
 		}
 	case modelKind:
