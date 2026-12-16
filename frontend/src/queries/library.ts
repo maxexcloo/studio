@@ -29,7 +29,7 @@ type Ratings = StudioResponse<"GET /api/plugins/library/loras/ratings">;
 const refresh = () => void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
 
 /** The kinds Studio keeps: records of each are saved under these names. */
-type LibraryKind =
+export type LibraryKind =
   | "guide-bindings"
   | "guides"
   | "loras"
@@ -132,9 +132,10 @@ export const useLoraRatings = () =>
 export const useDuplicates = (kind: () => string) =>
   useQuery(() => ({ ...libraryQueries.duplicates(kind()), select: (r) => r ?? {} }));
 
-/** Saving sends the version it was loaded at, so a change made elsewhere is refused, not lost. */
-export const useSaveItem = () =>
+/** Saving sends the version it was loaded at, so a change made elsewhere is refused, not lost; a form passes `inline` to show its own error. */
+export const useSaveItem = (inline = false) =>
   useMutation(() => ({
+    meta: { inlineError: inline },
     mutationFn: (item: LibraryEntry) =>
       api.request("PUT /api/plugins/library/items/{kind}/{id...}", {
         params: { kind: item.kind, id: item.id },

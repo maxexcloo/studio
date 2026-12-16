@@ -60,6 +60,21 @@ test("A guide is created, saved as a new version and deleted, with an Undo", asy
   await expect(page.getByRole("button", { name: `More for ${name}`, exact: true })).toHaveCount(0);
 });
 
+test("A guide's copy refuses a taken ID and Enter creates it @shared", async ({ page }) => {
+  const name = unique("Harbour guide");
+  await newGuide(page, name, "Favour harbour light.");
+  await page.getByRole("button", { name: `More for ${name}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Duplicate…", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New Guide", exact: true });
+  const id = dialog.getByRole("textbox", { name: "ID", exact: true });
+  await id.fill(name.toLowerCase().replaceAll(" ", "-"));
+  await expect(dialog.getByText("This ID already exists.")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Create", exact: true })).toBeDisabled();
+  await id.fill(`${name.toLowerCase().replaceAll(" ", "-")}-copy`);
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).press("Enter");
+  await expect(dialog).toBeHidden();
+});
+
 test("People adds a person and finds them by search @shared", async ({ page }) => {
   const name = unique("Wren");
   await open(page, "/library/people");

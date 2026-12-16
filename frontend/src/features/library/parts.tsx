@@ -4,6 +4,7 @@ import { createContext, createSignal, onSettled, Show, untrack, useContext } fro
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
+import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -40,6 +41,12 @@ export type RecordData = {
   triggers?: string[];
 };
 export const dataOf = (e: Pick<LibraryEntry, "data">) => (e.data ?? {}) as RecordData;
+
+/** Whether this account may change a kind's records: its own presets and people, or every kind for administrators. */
+export function useCanEdit() {
+  const me = useMe();
+  return (kind: string) => isAdmin(me) || kind === "presets" || kind === "people";
+}
 
 /** Where a phone's section toolbar goes: the Layer header, for the current section only. */
 export const BarSlot = createContext<() => HTMLElement | undefined>(() => undefined);

@@ -1,16 +1,22 @@
 import { History, Sparkles } from "lucide";
-import { createSignal, createStore, For, Show, snapshot, untrack } from "solid-js";
+import { createSignal, createStore, Show, snapshot, untrack } from "solid-js";
 
 import type { JSONValue, LibraryEntry, LibraryProposal } from "../../api/types.gen";
-import { dateTime } from "../../lib/format";
-import { useDecideProposal, useSaveItem, useVersions } from "../../queries/library";
+import {
+  useDecideProposal,
+  useLibraryItems,
+  useSaveItem,
+  type LibraryKind,
+} from "../../queries/library";
+import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
+import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
 import { Fields } from "./fields";
-import type { RecordData } from "./parts";
+import { useCanEdit, type RecordData } from "./parts";
+import { Versions } from "./versions";
 
 type Request = {
   entry: LibraryEntry;
@@ -47,7 +53,7 @@ export const blank = (kind: string, from?: LibraryEntry): LibraryEntry => ({
   uncensored: from?.uncensored ?? false,
 });
 
-/** The record editor: Name, ID, Description, the kind's form and Advanced JSON; AI drafts add Approve and Decline. */
+/** The record editor: Name, ID, Description, the kind's form and Advanced JSON; AI drafts add Approve and Decline. Records the account may not change open read-only. */
 export function Editor() {
   return (
     <Show when={request()} keyed>
@@ -57,8 +63,10 @@ export function Editor() {
 }
 
 function Form(props: { request: Request; onClose: () => void }) {
-  const save = useSaveItem();
+  const save = useSaveItem(true);
   const decide = useDecideProposal();
+  const me = useMe();
+  const canEdit = useCanEdit();
   const [entry, setEntry] = createStore<LibraryEntry>((d) => {
     Object.assign(d, structuredClone(snapshot(props.request.entry)));
   }, blank(""));
@@ -70,12 +78,17 @@ function Form(props: { request: Request; onClose: () => void }) {
       e.data = { ...(e.data as object), ...patch } as JSONValue;
     });
   const isNew = () => !!props.request.isNew || !!props.request.proposal;
-  const submit = () =>
-    void save
-      .mutate({ ...snapshot(entry), id: entry.id || slug(entry.name) })
-      .then(props.onClose, () => {});
-  const title = () =>
-    `${props.request.proposal ? "AI Draft" : isNew() ? "New" : "Edit"} ${NOUN[entry.kind] ?? "Record"}`;
+  const editable = () => (props.request.proposal ? isAdmin(me) : canEdit(entry.kind));
+  const id = () => entry.id || slug(entry.name);
+  const existing = useLibraryItems(() => entry.kind as LibraryKind);
+  const taken = () => !!props.request.isNew && !!existing.data?.some((e) => e.id === id());
+  const ready = () => !!entry.name.trim() && !taken() && !save.isPending;
+  const submit = () => {
+    if (ready()) void save.mutate({ ...snapshot(entry), id: id() }).then(props.onClose, () => {});
+  };
+  const verb = () =>
+    props.request.proposal ? "AI Draft" : isNew() ? "New" : editable() ? "Edit" : "";
+  const title = () => `${verb()} ${NOUN[entry.kind] ?? "Record"}`.trim();
   return (
     <Sheet
       open
@@ -85,7 +98,7 @@ function Form(props: { request: Request; onClose: () => void }) {
       tall
       footer={
         <div class="flex items-center gap-2">
-          <Show when={!isNew() && props.request.entry.version > 0}>
+          <Show when={editable() && !isNew() && props.request.entry.version > 1}>
             <Button variant="ghost" onClick={() => setShowVersions((v) => !v)}>
               <Icon of={History} />
               Versions
@@ -93,16 +106,19 @@ function Form(props: { request: Request; onClose: () => void }) {
           </Show>
           <span class="flex-1" />
           <Show
-            when={props.request.proposal}
+            when={editable() && props.request.proposal}
             fallback={
-              <>
+              <Show
+                when={editable()}
+                fallback={<Button onClick={() => props.onClose()}>Close</Button>}
+              >
                 <Button variant="tertiary" onClick={() => props.onClose()}>
                   Cancel
                 </Button>
-                <Button onClick={submit} disabled={!entry.name.trim()}>
+                <Button type="submit" form="record-editor" disabled={!ready()}>
                   {isNew() ? "Create" : "Save"}
                 </Button>
-              </>
+              </Show>
             }
           >
             {(p) => (
@@ -132,7 +148,21 @@ function Form(props: { request: Request; onClose: () => void }) {
         </div>
       }
     >
-      <div class="space-y-4">
+      <form
+        id="record-editor"
+        class="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (editable()) submit();
+        }}
+      >
+        <Show when={save.error}>
+          {(error) => (
+            <p role="alert" class="rounded-md bg-default px-3 py-2 text-sm text-danger">
+              {error().message}
+            </p>
+          )}
+        </Show>
         <Show when={props.request.proposal}>
           <p class="flex items-start gap-2 rounded-md bg-default px-3 py-2 text-sm">
             <Icon of={Sparkles} class="mt-0.5 shrink-0" />
@@ -160,61 +190,82 @@ function Form(props: { request: Request; onClose: () => void }) {
             }}
           />
         </Show>
-        <TextField
-          label="Name"
-          value={entry.name}
-          onChange={(name) =>
-            setEntry((e) => {
-              e.name = name;
-            })
-          }
-        />
-        <TextField
-          label="ID"
-          value={entry.id || slug(entry.name)}
-          readOnly={!props.request.isNew}
-          onChange={(id) =>
-            setEntry((e) => {
-              e.id = slug(id);
-            })
-          }
-        />
-        <TextField
-          label="Description"
-          value={entry.description}
-          onChange={(description) =>
-            setEntry((e) => {
-              e.description = description;
-            })
-          }
-        />
-        <Fields
-          id={entry.id}
-          kind={entry.kind}
-          data={data()}
-          set={setData}
-          onName={(name) =>
-            setEntry((e) => {
-              e.name = name;
-            })
-          }
-        />
-        <section class="space-y-1">
-          <h3 class="text-xs text-muted">Advanced JSON</h3>
-          <Json
-            value={entry.data}
-            onChange={(v) =>
+        <fieldset disabled={!editable()} class="contents">
+          <TextField
+            label="Name"
+            value={entry.name}
+            onChange={(name) =>
               setEntry((e) => {
-                e.data = v;
+                e.name = name;
               })
             }
           />
-        </section>
-      </div>
+          <div class="space-y-1">
+            <TextField
+              label="ID"
+              value={id()}
+              readOnly={!props.request.isNew}
+              error={taken() ? "This ID already exists." : undefined}
+              onChange={(id) =>
+                setEntry((e) => {
+                  e.id = slug(id);
+                })
+              }
+            />
+            <Show when={props.request.isNew && !taken()}>
+              <p class="text-xs text-muted">Follows the name until edited; fixed once created.</p>
+            </Show>
+          </div>
+          <TextField
+            label="Description"
+            value={entry.description}
+            onChange={(description) =>
+              setEntry((e) => {
+                e.description = description;
+              })
+            }
+          />
+          <Show when={isAdmin(me) && me.data?.access.features?.uncensoredModels}>
+            <SwitchRow
+              label="Uncensored"
+              hint="Shown only to accounts allowed uncensored models."
+              checked={entry.uncensored}
+              onChange={(on) =>
+                setEntry((e) => {
+                  e.uncensored = on;
+                })
+              }
+            />
+          </Show>
+          <Fields
+            id={entry.id}
+            kind={entry.kind}
+            data={data()}
+            set={setData}
+            onName={(name) =>
+              setEntry((e) => {
+                e.name = name;
+              })
+            }
+          />
+          <section class="space-y-1">
+            <h3 class="text-xs text-muted">Advanced JSON</h3>
+            <Json
+              value={entry.data}
+              onChange={(v) =>
+                setEntry((e) => {
+                  e.data = v;
+                })
+              }
+            />
+          </section>
+        </fieldset>
+      </form>
     </Sheet>
   );
 }
 
+/** The record editor's Advanced JSON, which keeps the last valid value while the text isn't. */
 function Json(props: { value: JSONValue; onChange: (v: JSONValue) => void }) {
   const [text, setText] = createSignal(untrack(() => JSON.stringify(props.value, null, 2)));
   const [bad, setBad] = createSignal(false);
@@ -239,32 +290,6 @@ function Json(props: { value: JSONValue; onChange: (v: JSONValue) => void }) {
       <Show when={bad()}>
         <p class="text-xs text-danger">Not valid JSON yet; the form keeps the last valid value.</p>
       </Show>
-    </div>
-  );
-}
-
-function Versions(props: { kind: string; id: string; onRestore: (v: LibraryEntry) => void }) {
-  const versions = useVersions(
-    () => props.kind,
-    () => props.id,
-  );
-  return (
-    <div class="divide-y divide-separator rounded-lg bg-surface px-4">
-      <For each={versions.data} fallback={<Empty>No earlier versions.</Empty>}>
-        {(v) => (
-          <div class="flex min-h-row items-center gap-3 py-2">
-            <div class="min-w-0 flex-1">
-              <p class="text-sm">Version {v.version}</p>
-              <p class="text-xs text-muted">
-                {dateTime(v.savedAt)} · {v.savedBy}
-              </p>
-            </div>
-            <Button size="sm" variant="secondary" onClick={() => props.onRestore(v)}>
-              Restore
-            </Button>
-          </div>
-        )}
-      </For>
     </div>
   );
 }
