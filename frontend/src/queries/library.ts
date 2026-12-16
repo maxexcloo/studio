@@ -29,7 +29,7 @@ export type Lora = {
 const refresh = () => void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
 
 /** The kinds Studio keeps: records of each are saved under these names. */
-export type LibraryKind = "guides" | "loras" | "models" | "people" | "presets" | "styles";
+export type LibraryKind = "guides" | "loras" | "models" | "presets" | "styles";
 
 /** Every record of a kind, pages joined; records are A–Z by ID as Studio sends them. */
 export const useLibraryItems = (kind: () => LibraryKind) => {
@@ -232,17 +232,6 @@ export const useMerge = () =>
         body: { target: p.target, sources: p.sources },
       }),
     onSuccess: refresh,
-  }));
-export const usePeopleIdeas = () =>
-  useMutation(() => ({
-    mutationFn: (p: { assetIds: number[]; avoid: string[] }) =>
-      api.request("POST /api/plugins/people/ideas", { body: { ...p, request: "" } }),
-  }));
-/** The assistant's reading of a person's cover image. */
-export const usePeopleDescribe = () =>
-  useMutation(() => ({
-    mutationFn: (mediaId: number) =>
-      api.request("POST /api/plugins/people/describe", { body: { mediaId } }),
   }));
 /** Whether Radiance offers a LoRA for a model, and whether Studio manages its loading. */
 export const useLoraInfo = (id: () => string, model: () => string) =>

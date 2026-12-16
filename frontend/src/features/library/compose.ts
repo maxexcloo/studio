@@ -5,7 +5,7 @@ import { dataOf } from "./parts";
 
 /** Whether Use in Composer means something for the record. */
 export const usable = (e: LibraryEntry) =>
-  e.kind === "presets" || e.kind === "people" || (e.kind === "loras" && !!e.installed);
+  e.kind === "presets" || (e.kind === "loras" && !!e.installed);
 
 /** Use in Composer: a preset sets the parts it holds; a LoRA joins the draft's stack. */
 export function useInComposer(e: LibraryEntry) {
@@ -15,13 +15,6 @@ export function useInComposer(e: LibraryEntry) {
       updateDraft({
         loras: [...draft().loras, { name: e.id, strength: d.strength ?? 0.8, enabled: true }],
       });
-    return;
-  }
-  if (e.kind === "people") {
-    switchKind("image");
-    const mention = `@${e.name}`;
-    if (!draft().prompt.toLowerCase().includes(mention.toLowerCase()))
-      updateDraft({ prompt: [draft().prompt.trimEnd(), mention].filter(Boolean).join(" ") });
     return;
   }
   apply(e.data as unknown as Data);

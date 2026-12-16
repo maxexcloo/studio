@@ -11,17 +11,6 @@ async function openComposer(page: Page) {
   return (isPhone(page) ? sheet : page).getByRole("textbox", { name: "Prompt", exact: true });
 }
 
-test("An @ mention lists saved people and inserts the name", async ({ page, request }) => {
-  const name = unique("Sora").replace(/\W/g, "");
-  await request.put(`/api/plugins/library/items/people/${name.toLowerCase()}`, {
-    data: { name, description: "Silver hair", data: { referenceIds: [] } },
-  });
-  const prompt = await openComposer(page);
-  await prompt.fill(`a portrait of @${name.slice(0, 4)}`);
-  await page.getByRole("option", { name: new RegExp(`^${name}`) }).click();
-  await expect(prompt).toHaveValue(`a portrait of @${name} `);
-});
-
 test("The reference picker numbers a pick @shared", async ({ page }) => {
   await open(page, "/create");
   await page.getByRole("button", { name: "References", exact: true }).click();

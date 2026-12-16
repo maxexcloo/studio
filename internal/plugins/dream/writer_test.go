@@ -25,7 +25,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	w := writing{kind: "image", model: "image-model", loras: []string{"ink"}, liked: []taste.Liked{{Prompt: long, Caption: "A harbour in mist"}}, direction: len(visualDirections) + 1,
 		aim: "a new concept", medium: "a 3D render", framing: "a close-up",
 		steering: []string{"What they like: boats"}, motifs: []string{"fog"}, disliked: []string{"Clowns"}, captions: []string{"A pier in fog"},
-		project: &project{Name: "Harbours", Brief: brief{Description: "Working harbours", Avoid: "cars"}}, person: "Featuring Ada."}
+		project: &project{Name: "Harbours", Brief: brief{Description: "Working harbours", Avoid: "cars"}}}
 	for range recentIdeas {
 		w.recent = append(w.recent, long)
 	}
@@ -40,7 +40,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	if strings.Contains(system, "studio") {
 		t.Errorf("the instruction should set no scene of its own:\n%s", system)
 	}
-	for _, want := range []string{"What they like: boats", "This idea explores a new concept.", "Project brief (Harbours):", "- Avoid: cars", "- Person: Featuring Ada.", "Liked prompts:",
+	for _, want := range []string{"What they like: boats", "This idea explores a new concept.", "Project brief (Harbours):", "- Avoid: cars", "Liked prompts:",
 		"motifs to leave out this time: fog", "Disliked subjects to avoid: Clowns", "- A pier in fog", "Make it a 3D render", "Compose it as a close-up.", "these LoRAs; frame and dress the shot so what each one changes stays clearly visible: ink"} {
 		if !strings.Contains(user, want) {
 			t.Errorf("the writer should be given %q:\n%s", want, user)
@@ -112,17 +112,17 @@ func fakeChat(t *testing.T, state string, replies ...string) (*service, store.Ac
 	return &service{Store: db, Radiance: radiance.New(upstream.URL, ""), Assistant: &radiance.Assistant{}}, a, &sent
 }
 
-func TestWriteIdeaRewritesARepeatAndKeepsThePerson(t *testing.T) {
+func TestWriteIdeaRewritesARepeat(t *testing.T) {
 	t.Parallel()
 	s, a, sent := fakeChat(t, "resident", `{"prompt":"A red boat in fog."}`, `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
 	w := writing{template: "A new idea exploring a new concept.", kind: "video", model: "video-model",
-		liked: []taste.Liked{{Prompt: "A cat"}}, recent: []string{"A red boat in fog"}, person: "Featuring Ada."}
+		liked: []taste.Liked{{Prompt: "A cat"}}, recent: []string{"A red boat in fog"}}
 	c := card{Prompt: w.template, Reason: "Exploring a new concept", Inputs: json.RawMessage(`{"model":"video-model"}`)}
 	if !s.writeIdea(t.Context(), a, &c, w) {
 		t.Fatal("the writer should report the written idea")
 	}
-	if want := "A lighthouse keeper repairs a lamp in a storm.\nFeaturing Ada."; c.Prompt != want {
-		t.Fatalf("the written idea should replace the template, keeping the person:\n%q", c.Prompt)
+	if want := "A lighthouse keeper repairs a lamp in a storm."; c.Prompt != want {
+		t.Fatalf("the written idea should replace the template:\n%q", c.Prompt)
 	}
 	if len(*sent) != 2 || !strings.Contains((*sent)[1], "Rejected prompt: A red boat in fog.") {
 		t.Fatalf("a repeated idea should be rewritten once: %v", *sent)

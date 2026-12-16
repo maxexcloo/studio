@@ -144,10 +144,10 @@ export function ModelList(props: {
   );
 }
 
-/** The Model chip: the draft's model, and whether it keeps faces. */
+/** The Model chip: the draft's model. */
 export function ModelChip() {
   const models = useModels();
-  const { list, current, person } = useCurrent();
+  const { list, current } = useCurrent();
   const name = (p: MediaModel) =>
     modelLabel({ ...p, name: p.name || modelName(models.data, p.id) }, list());
   return (
@@ -157,15 +157,11 @@ export function ModelChip() {
         <span class="flex items-center gap-1.5">
           <Dot state={current()?.state ?? ""} />
           {current() ? name(current()!) : "Model"}
-          <Show when={person()}>
-            <span class="text-muted">· keeps faces</span>
-          </Show>
         </span>
       }
     >
       {(close) => (
         <div class="space-y-2">
-          <Show when={person()}>{(p) => <p class="px-3 text-xs text-muted">{p().why}</p>}</Show>
           <ModelList
             list={list()}
             current={current()?.id}

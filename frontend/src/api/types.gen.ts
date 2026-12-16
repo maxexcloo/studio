@@ -1836,22 +1836,6 @@ export interface StudioRoutes {
     response: { "createdAt": number; "id": string; "label": string; "token": string; };
     transport: "json";
   };
-  "POST /api/plugins/people/describe": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "mediaId": number; };
-    response: { "description": string; };
-    transport: "json";
-  };
-  "POST /api/plugins/people/ideas": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "assetIds": Array<number> | null; "avoid": Array<string> | null; "request": string; };
-    response: { "options": Array<string> | null; };
-    transport: "json";
-  };
   "POST /api/plugins/push/seen": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2592,13 +2576,13 @@ export type DreamPersonal = { "exploration": string; "images": boolean; "mixComp
 
 export type DreamPersonalInput = { "exploration": string; "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "noDailyLimit": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
-export type DreamProject = { "animationTheme"?: string; "archived": boolean; "brief": DreamBrief; "cards": number; "constraints": DreamConstraints; "coverIds": Array<number> | null; "enabled": boolean; "favoured": boolean; "id": number; "localTaste": boolean; "name": string; "person"?: string; "stats": DreamProjectStats; "unseen": number; "version": number; };
+export type DreamProject = { "animationTheme"?: string; "archived": boolean; "brief": DreamBrief; "cards": number; "constraints": DreamConstraints; "coverIds": Array<number> | null; "enabled": boolean; "favoured": boolean; "id": number; "localTaste": boolean; "name": string; "stats": DreamProjectStats; "unseen": number; "version": number; };
 
 export type DreamProjectChange = { "at": number; "before": DreamProjectInput; "by": string; "fields": Array<string> | null; "undoable": boolean; "version": number; "why"?: string; };
 
-export type DreamProjectInput = { "animationTheme"?: string; "brief": DreamBrief; "constraints": DreamConstraints; "enabled": boolean; "favoured"?: boolean; "localTaste"?: boolean; "name": string; "person"?: string; "version"?: number; };
+export type DreamProjectInput = { "animationTheme"?: string; "brief": DreamBrief; "constraints": DreamConstraints; "enabled": boolean; "favoured"?: boolean; "localTaste"?: boolean; "name": string; "version"?: number; };
 
-export type DreamProjectInputInput = { "animationTheme"?: string; "brief": DreamBriefInput; "constraints": DreamConstraintsInput; "enabled": boolean; "favoured"?: boolean; "localTaste"?: boolean; "name": string; "person"?: string; "version"?: number; };
+export type DreamProjectInputInput = { "animationTheme"?: string; "brief": DreamBriefInput; "constraints": DreamConstraintsInput; "enabled": boolean; "favoured"?: boolean; "localTaste"?: boolean; "name": string; "version"?: number; };
 
 export type DreamProjectStats = { "discarded": number; "kept": number; "liked": number; "missed": number; "review": number | null; "share": number; };
 

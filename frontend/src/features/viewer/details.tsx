@@ -5,7 +5,6 @@ import { createSignal, For, Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { ready } from "../../queries/client";
-import { useLibraryItems } from "../../queries/library";
 import { useVersions } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -37,7 +36,6 @@ export function Details(props: { item: StoreMedia }) {
   // The item whose whole caption shows.
   const [more, setMore] = createSignal<number>();
   const expanded = () => more() === props.item.id;
-  const peopleList = useLibraryItems(() => "people");
   const versions = useVersions(() => props.item.id);
   const searchTag = (tag: string) => {
     const kind = props.item.kind as "image" | "video";
@@ -50,16 +48,6 @@ export function Details(props: { item: StoreMedia }) {
     const m = props.item.sourceMetadata as { metadata?: string; model_name?: string } | undefined;
     return m?.metadata ? { tool: m.metadata, model: m.model_name } : undefined;
   };
-  // The saved people whose images the run took, with the places of those images in their list.
-  const people = () =>
-    (ready(peopleList) ?? []).flatMap((person) => {
-      const ids = (person.data as { referenceIds?: number[] }).referenceIds ?? [];
-      const used = referencesOf(props.item).map((r) => r.id);
-      const places = ids.flatMap((id, i) =>
-        used.includes(id) ? [i ? `Image ${i + 1}` : "Cover"] : [],
-      );
-      return places.length ? [`${person.name}: ${places.join(", ")}`] : [];
-    });
   const rows = (list: [string, string | undefined][]) => (
     <For each={list.filter(([, v]) => v)} keyed={([label, v]) => `${label} ${v}`}>
       {(row) => (
@@ -191,7 +179,6 @@ export function Details(props: { item: StoreMedia }) {
               )}
             </For>
           </div>
-          <For each={people()}>{(line) => <p class="mt-2 text-sm">{line}</p>}</For>
         </Section>
       </Show>
       <Show when={props.item.model}>

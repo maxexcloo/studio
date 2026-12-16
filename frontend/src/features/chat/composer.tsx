@@ -17,7 +17,6 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { TextArea } from "../../ui/text-field";
-import { PromptMentions } from "../composer/mentions";
 import { AttachChip } from "./attach";
 import { Attachments, useAttachments } from "./attachments";
 import { chatPrefs, saveChatPrefs, saveDraft } from "./current";
@@ -54,8 +53,7 @@ export function Composer(props: {
   );
   // Images already attached when the model changes to one that can't read them stop the send.
   const blind = () => !readsImages() && attachments().some((a) => a.url);
-  let box!: HTMLTextAreaElement,
-    timer = 0;
+  let timer = 0;
   const replying = () => props.conversation?.status === "running";
 
   const type = (v: string) => {
@@ -146,7 +144,6 @@ export function Composer(props: {
         if (e.dataTransfer?.files.length) attach(e.dataTransfer.files);
       }}
     >
-      <PromptMentions field={() => box} onChange={type} />
       <div class="border border-border bg-surface nest [--nest-radius:var(--radius-xl)] [--nest-inset:--spacing(1.5)] p-(--nest-inset) focus-within:border-foreground/30">
         <Attachments
           items={attachments()}
@@ -158,7 +155,6 @@ export function Composer(props: {
           </p>
         </Show>
         <TextArea
-          ref={(el) => (box = el)}
           label="Message"
           value={text()}
           onChange={type}

@@ -20,7 +20,6 @@ test("Library opens on its sections and each one has its own address @shared", a
   for (const [section, address] of [
     ["Prompts", "prompts"],
     ["Templates", "templates"],
-    ["People", "people"],
     ["Models", "models"],
     ["LoRAs", "loras"],
     ["Projects", "projects"],
@@ -43,19 +42,6 @@ test("Models › Guide… opens the guide filed under the model's family @shared
   await expect(editor.getByRole("textbox", { name: "ID", exact: true })).toHaveValue("sdxl");
   await editor.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(editor).toBeHidden();
-});
-
-test("People adds a person and finds them by search @shared", async ({ page }) => {
-  const name = unique("Wren");
-  await open(page, "/library/people");
-  await page.getByRole("button", { name: "New Person", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: /Person/ });
-  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-  await dialog.getByRole("textbox", { name: "Description", exact: true }).fill("Short grey hair");
-  await dialog.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await search(page, "People", name);
-  await expect(page.getByRole("button", { name: `More for ${name}`, exact: true })).toBeVisible();
 });
 
 test("Models lists Radiance's models and opens one's editor @shared", async ({ page }) => {

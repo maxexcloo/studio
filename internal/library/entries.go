@@ -61,8 +61,6 @@ func (l library) scope(kind string, account store.Account) (int64, bool) {
 		return 0, account.Role == store.Administrator
 	case presetKind:
 		return account.ID, true
-	case "people":
-		return account.ID, account.Access.Features["people"] && l.Enabled("people")
 	default:
 		return 0, false
 	}
@@ -186,20 +184,6 @@ func validate(ctx context.Context, db *store.Store, e *Entry) error {
 		}
 		if json.Unmarshal(e.Data, &style) != nil || !style.Group.valid() {
 			return errInvalid
-		}
-	case "people":
-		var refs struct{ ReferenceIDs []int64 }
-		if json.Unmarshal(e.Data, &refs) != nil || len(refs.ReferenceIDs) > 12 {
-			return errInvalid
-		}
-		for _, id := range refs.ReferenceIDs {
-			m, err := db.Media(ctx, e.Owner, id)
-			if errors.Is(err, sql.ErrNoRows) || (err == nil && m.Kind != "image") {
-				return errInvalid
-			}
-			if err != nil {
-				return err
-			}
 		}
 	}
 	return nil

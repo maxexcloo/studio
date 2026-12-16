@@ -73,7 +73,6 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
       ["Brief", p().brief.description],
       ["Styles", p().brief.styles],
       ["Avoid", p().brief.avoid],
-      ["Pinned Person", p().person],
       ["Animate Template", p().animationTheme],
     ].filter(([, v]) => v);
   const limits = () =>

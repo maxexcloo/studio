@@ -4,8 +4,7 @@ import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
-import { composer, draft, updateDraft } from "./draft";
-import { PromptMentions } from "./mentions";
+import { composer, draft } from "./draft";
 import { AssistStatus, changePrompt, PromptTools, sendKey } from "./prompt-tools";
 
 const Panel = lazy(() => import("./panel"));
@@ -60,7 +59,6 @@ export function ComposerDrawer(props: { onClose: () => void }) {
             <PromptTools />
           </div>
         </div>
-        <PromptMentions below field={() => prompt} onChange={(prompt) => updateDraft({ prompt })} />
         <Show when={slid()}>
           <Loading fallback={<LoadingState compact label="Loading Models" />}>
             <Guard what="the composer">

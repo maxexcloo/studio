@@ -108,19 +108,11 @@ func TestAspectRatioReadsAShapeAsRadianceDoes(t *testing.T) {
 	}
 }
 
-func TestNewIdeasTakeTurnsOnCloudModelsAndCharacters(t *testing.T) {
+func TestNewIdeasTakeTurnsOnCloudModels(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	if err := library.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
-	a.Access.Features = map[string]bool{"people": true}
-	if err := db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version)
-			VALUES (?,'people','ada','Ada','A sailor with a red scarf','{"referenceIds":[7,8,9]}',0,1)`, a.ID)
-		return err
-	}); err != nil {
 		t.Fatal(err)
 	}
 	idea := func(count int) (card, inputs, writing) {
@@ -146,13 +138,8 @@ func TestNewIdeasTakeTurnsOnCloudModelsAndCharacters(t *testing.T) {
 	if c, in, _ := idea(9); c.Provider != store.ProviderCloud || in.Model != "grok-imagine-image" || in.Params["size"] != nil {
 		t.Fatalf("one new idea in ten should run on a cloud model: %+v %+v", c, in)
 	}
-	c, in, draft := idea(4)
-	if c.Provider != store.ProviderRadiance || in.Model != "editor" || in.Person != "Ada" || !slices.Equal(in.References, []int64{7, 8}) ||
-		draft.person != "Featuring Ada. A sailor with a red scarf." {
-		t.Fatalf("a character should feature on a model that takes their references, up to its limit: %+v %+v %+v", c, in, draft)
-	}
-	if c, in, _ := idea(0); c.Provider != store.ProviderRadiance || in.Person != "" || in.Model == "grok-imagine-image" {
-		t.Fatalf("other ideas stay on Radiance without a character: %+v %+v", c, in)
+	if c, in, _ := idea(0); c.Provider != store.ProviderRadiance || in.Model == "grok-imagine-image" {
+		t.Fatalf("other ideas stay on Radiance: %+v %+v", c, in)
 	}
 }
 

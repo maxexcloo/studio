@@ -25,7 +25,6 @@ const NOUN: Record<string, string> = {
   guides: "Guide",
   loras: "LoRA",
   models: "Model",
-  people: "Person",
   presets: "Preset",
   styles: "Template",
 };

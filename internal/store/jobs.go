@@ -414,8 +414,7 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 		var parent *int64
 		var from Origin
 		var action, typed, negative string
-		// Results keep the prompt and negative prompt as asked, @-mentions and all, not the expanded
-		// ones Radiance ran.
+		// Results keep the prompt and negative prompt as asked, not the expanded ones Radiance ran.
 		if err := tx.QueryRowContext(ctx, "SELECT parent_id, origin, origin_ref, origin_detail, action, prompt, negative_prompt FROM jobs WHERE account_id = ? AND id = ?",
 			j.AccountID, j.ID).Scan(&parent, &from.Kind, &from.Ref, &from.Detail, &action, &typed, &negative); err != nil {
 			return err

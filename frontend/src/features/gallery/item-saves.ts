@@ -9,23 +9,6 @@ const slug = (s: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
-/** Saves images as a person in the Library, the first as their cover. */
-export function useSavePerson() {
-  const saveItem = useSaveItem();
-  return (ids: number[], name: string, description: string) =>
-    saveItem
-      .mutate({
-        kind: "people",
-        id: slug(name),
-        name,
-        description,
-        data: { referenceIds: ids },
-        uncensored: false,
-        version: 0,
-      })
-      .catch(noop);
-}
-
 /** Saves an item as a preset in the Library. */
 export function useSavePreset(base: ReturnType<typeof useItemJobs>["base"]) {
   const saveItem = useSaveItem();

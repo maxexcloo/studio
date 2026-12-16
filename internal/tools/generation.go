@@ -13,7 +13,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/people"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -23,7 +22,6 @@ import (
 const (
 	maxToolJobs    = 100
 	maxToolResults = 500
-	maxToolPeople  = 2
 )
 
 type loraArgument struct {
@@ -40,7 +38,6 @@ type generateArgs struct {
 	Count          int            `json:"count,omitempty"`
 	NegativePrompt string         `json:"negative_prompt,omitempty"`
 	References     []int64        `json:"references,omitempty"`
-	People         []string       `json:"people,omitempty"`
 	LoRAs          []loraArgument `json:"loras,omitempty"`
 	Aspect         string         `json:"aspect,omitempty"`
 	Resolution     string         `json:"resolution,omitempty"`
@@ -69,7 +66,6 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "title":{"type":"string","description":"A short Title Case name for the run, such as its subject; keep names the user gave."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs to edit from or follow."},
-"people":{"type":"array","items":{"type":"string"},"maxItems":2,"description":"Saved people, as people lists them, to include as if mentioned with @Name."},
 "loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when the user asks.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"The LoRA's name as loras lists it."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Non-zero strength; omit for the LoRA's default."}},"required":["name"]}},
 "aspect":{"type":"string","description":"Width to height, such as 16:9."},
 "resolution":{"enum":["480p","720p","1080p"],"description":"A video's scale."},
@@ -87,7 +83,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":16,"description":"Gallery item IDs."}`
 	return map[string]plugin.Tool{
 		"generate": {Title: "Generate", Generates: true, Mutates: true, InputSchema: plugin.Schema(generateSchema, ""), Call: s.generate,
-			Description: "Queue images or videos from finished prompts on one or more models, with references, saved people, LoRAs and a speed tier. Returns the queued jobs; results arrive in the background."},
+			Description: "Queue images or videos from finished prompts on one or more models, with references, LoRAs and a speed tier. Returns the queued jobs; results arrive in the background."},
 		"reuse": {Title: "Reuse Result", Generates: true, Mutates: true, Call: s.reuse, InputSchema: plugin.Schema(ids+`,
 "mode":{"enum":["again","same_seed","reference"],"description":"again: new seed; same_seed: keep the seed; reference: use the item as a reference image."},
 "prompt":{"type":"string","description":"A revised finished prompt."},
@@ -128,10 +124,6 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	if args.Tier != "" && len(args.Models) > 0 || args.Tier != "" && !slices.Contains(queue.Tiers, args.Tier) {
 		return nil, invalid("give models or a tier, not both")
 	}
-	people, err := s.people(ctx, a, args.People)
-	if err != nil {
-		return nil, err
-	}
 	models := args.Models
 	if len(models) == 0 {
 		kind := args.Kind
@@ -159,6 +151,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	count := max(1, args.Count)
 	if args.Count == 0 && args.Kind == "image" {
+		var err error
 		if count, err = s.Store.ImageCount(ctx, a.ID); err != nil {
 			return nil, err
 		}
@@ -184,11 +177,6 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		for _, prompt := range prompts {
 			if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 {
 				return nil, invalid("each prompt must be non-empty text under 16 KiB")
-			}
-			for _, name := range people {
-				if !strings.Contains(strings.ToLower(prompt), "@"+strings.ToLower(name)) {
-					prompt = "@" + name + " " + prompt
-				}
 			}
 			in := store.JobInput{Settings: settings, Prompt: prompt, Enhance: args.Enhance}
 			for left := count; left > 0; left -= perJob {
@@ -262,32 +250,6 @@ func (r *recentCalls) put(key string, result map[string]any) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls[key] = recentCall{time.Now(), result}
-}
-
-// people checks the saved people a generate call names and returns their saved names.
-func (s services) people(ctx context.Context, a store.Account, names []string) ([]string, error) {
-	if len(names) == 0 {
-		return nil, nil
-	}
-	if len(names) > maxToolPeople {
-		return nil, plugin.ToolError{Message: fmt.Sprintf("Name at most %d saved people", maxToolPeople)}
-	}
-	if !a.Access.Features["people"] || !s.Enabled("people") {
-		return nil, plugin.ToolError{Message: "Saved people aren't available to this account: " + strings.Join(names, ", ")}
-	}
-	saved, err := people.Names(ctx, s.Store, a)
-	if err != nil {
-		return nil, err
-	}
-	out := []string{}
-	for _, name := range names {
-		index := slices.IndexFunc(saved, func(saved string) bool { return strings.EqualFold(saved, strings.TrimSpace(name)) })
-		if index < 0 {
-			return nil, plugin.ToolError{Message: fmt.Sprintf("No saved person is named %s", name)}
-		}
-		out = append(out, saved[index])
-	}
-	return out, nil
 }
 
 // fitLoRAs refuses, before anything queues, LoRAs the model doesn't have or that Radiance says

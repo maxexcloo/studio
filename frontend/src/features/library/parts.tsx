@@ -40,10 +40,10 @@ export type RecordData = {
 };
 export const dataOf = (e: Pick<LibraryEntry, "data">) => (e.data ?? {}) as RecordData;
 
-/** Whether this account may change a kind's records: its own presets and people, or every kind for administrators. */
+/** Whether this account may change a kind's records: its own presets, or every kind for administrators. */
 export function useCanEdit() {
   const me = useMe();
-  return (kind: string) => isAdmin(me) || kind === "presets" || kind === "people";
+  return (kind: string) => isAdmin(me) || kind === "presets";
 }
 
 /** Where a phone's section toolbar goes: the Layer header, for the current section only. */

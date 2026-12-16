@@ -18,7 +18,6 @@ const FIELDS: Record<string, string> = {
   favoured: "Higher Priority",
   localTaste: "Contribute to Taste",
   name: "Name",
-  person: "Pinned Person",
 };
 
 /** A text field's new words against its old, removed words struck. */

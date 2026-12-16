@@ -9,7 +9,6 @@ const routes = [
   "/queue",
   "/library/loras",
   "/library/models",
-  "/library/people",
   "/library/prompts",
   "/library/templates",
   "/settings/account",

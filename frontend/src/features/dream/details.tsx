@@ -82,7 +82,6 @@ export function Details(props: {
         <div class="divide-y divide-separator">
           <Detail label="Source">{sourceLabel(props.card)}</Detail>
           <Detail label="Project">{props.project?.name}</Detail>
-          <Detail label="Person">{props.project?.person}</Detail>
           <Detail label="Styles">{styles()}</Detail>
           <Detail label="Model">{modelOf(props.card, models.data, props.media?.id)}</Detail>
           <Detail label="Score">{aiScore(props.card)}</Detail>

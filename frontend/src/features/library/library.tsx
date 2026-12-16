@@ -10,7 +10,6 @@ import {
   LayoutTemplate,
   Lightbulb,
   Sparkles,
-  Users,
   type IconNode,
 } from "lucide";
 import { createMemo, createSignal, For, lazy, Loading, Show, type Component } from "solid-js";
@@ -24,7 +23,6 @@ import { Icon } from "../../ui/icon";
 import { Layer, NavItem } from "../../ui/layer";
 import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
-import { People } from "../people/people";
 import { page } from "../shell/pages";
 import { Editor } from "./editor";
 import { Files } from "./files";
@@ -77,14 +75,6 @@ const SECTIONS: Section[] = [
     icon: LayoutTemplate,
     view: Templates,
     group: "Prompting",
-  },
-  {
-    id: "people",
-    title: "People",
-    icon: Users,
-    view: People,
-    group: "Yours",
-    plugin: "people",
   },
   {
     id: "projects",
