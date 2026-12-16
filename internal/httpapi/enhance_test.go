@@ -103,11 +103,11 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 		t.Fatalf("off should send the prompt as written: %q", prompt)
 	}
 	item, done, prompt := sent(`,"enhance":"improve:tidy"`)
-	if !strings.Contains(prompt, "Tidy. Fix spelling") || item.Prompt != "fixture:system" || done.Enhance != "improve:tidy" ||
+	if !strings.Contains(prompt, "Tidy. Correct spelling") || item.Prompt != "fixture:system" || done.Enhance != "improve:tidy" ||
 		requestOf(t, f, done.ID)["enhance"] != nil {
 		t.Fatalf("tidy should send the rewrite and keep the typed prompt and its style: %q %q %q", prompt, item.Prompt, done.Enhance)
 	}
-	if !strings.Contains(item.Settings.Sent, "Tidy. Fix spelling") {
+	if !strings.Contains(item.Settings.Sent, "Tidy. Correct spelling") {
 		t.Fatalf("the result should keep the prompt it was sent: %q", item.Settings.Sent)
 	}
 	item, _, _ = sent(`,"enhance":"improve:tidy","negative":"fixture:reply blurry, watermark"`)
@@ -127,7 +127,7 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 	}
 
 	request(t, f, "PATCH", "/api/preferences", `{"enhance":"improve:creative"}`, nil, 200).Body.Close()
-	if _, _, prompt := sent(""); !strings.Contains(prompt, "Creative. Keep the request's subject") {
+	if _, _, prompt := sent(""); !strings.Contains(prompt, "Creative. Keep the subject, action and any named style") {
 		t.Fatalf("a run without its own choice should follow the account's default: %q", prompt)
 	}
 }
