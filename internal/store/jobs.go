@@ -174,9 +174,12 @@ func listedOf(request json.RawMessage) listed {
 	}
 	l := listed{prompt: text("prompt"), negative: text("negative_prompt"), size: text("size"), aspect: text("aspect_ratio"),
 		seconds: text("seconds"), seed: integer("seed"), steps: cmp.Or(integer("num_inference_steps"), integer("steps")), count: integer("n")}
-	var seconds json.Number
-	if l.seconds == "" && json.Unmarshal(r["seconds"], &seconds) == nil {
-		l.seconds = seconds.String()
+	// Audio and cloud requests ask for their length as a number of seconds named duration.
+	for _, key := range []string{"seconds", "duration"} {
+		var seconds json.Number
+		if l.seconds == "" && json.Unmarshal(r[key], &seconds) == nil {
+			l.seconds = seconds.String()
+		}
 	}
 	var entries []json.RawMessage
 	_ = json.Unmarshal(r["loras"], &entries)

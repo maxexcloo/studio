@@ -7,10 +7,14 @@ const elapsed = (ms: number) => {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
-/** Generation settings, where the item has them; a single result goes without saying. */
-export function settingRows(m: StoreMedia): Row[] {
+/** Generation settings, where the item has them; a single result goes without saying. Music's instructions are its style, as the composer names them. */
+export function settingRows(m: StoreMedia, music = false): Row[] {
   const p = m.settings;
+  const audio = m.kind === "audio";
   return [
+    ["Duration", audio && p.seconds ? `${p.seconds} s` : undefined],
+    [music ? "Style" : "Instructions", p.instructions],
+    ["Voice", p.voice],
     ["Guidance", p.guidance?.toString()],
     ["Count", p.count && p.count > 1 ? String(p.count) : undefined],
     ["Steps", p.steps?.toString()],

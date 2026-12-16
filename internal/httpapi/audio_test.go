@@ -19,6 +19,15 @@ func TestSpeechListsItsLibraryVoices(t *testing.T) {
 	}
 }
 
+func TestAudioModelsTakeTheirCardsDisplayName(t *testing.T) {
+	t.Parallel()
+	f := actionStudio(t)
+	models := readJSON[struct{ Data []struct{ ID, Name string } }](t, request(t, f, "GET", "/api/models", "", nil, 200))
+	if i := slices.IndexFunc(models.Data, func(m struct{ ID, Name string }) bool { return m.ID == radiancefake.MusicModel }); i < 0 || models.Data[i].Name != "Fixture Music3" {
+		t.Fatalf("models: %+v", models.Data)
+	}
+}
+
 func TestMusicNeedsItsStyleAndSavesTheSong(t *testing.T) {
 	t.Parallel()
 	f := actionStudio(t)
@@ -34,6 +43,9 @@ func TestMusicNeedsItsStyleAndSavesTheSong(t *testing.T) {
 	var result store.Job
 	if err := json.Unmarshal(done.data, &result); err != nil || result.ID != queued.ID || len(result.Results) != 1 {
 		t.Fatalf("the song wasn't saved: %s", done.data)
+	}
+	if s := result.RequestSummary; s == nil || s.Seconds == nil || *s.Seconds != "30" {
+		t.Fatalf("the song's summary left out its duration: %+v", s)
 	}
 	m := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", result.Results[0].ID), "", nil, 200))
 	if m.Kind != "audio" || m.Prompt != "la la la" || m.Settings.Instructions != "folk" || m.Settings.Seconds == nil || *m.Settings.Seconds != 30 || m.Duration != 1 {

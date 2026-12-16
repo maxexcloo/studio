@@ -97,7 +97,10 @@ export function Details(props: { item: StoreMedia }) {
       "LoRA",
       `${props.item.loraNames?.[l.name] ?? l.name} · ${l.strength}`,
     ]),
-    ...settingRows(props.item),
+    ...settingRows(
+      props.item,
+      ready(models)?.find((m) => m.id === props.item.model)?.capabilities.audioKind === "music",
+    ),
   ];
   return (
     <div class="divide-y divide-separator">
