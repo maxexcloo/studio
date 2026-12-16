@@ -154,8 +154,8 @@ function Code(props: { text: string; lang?: string }) {
 }
 
 const web = (href: string) => /^https?:\/\//i.test(href);
-// Studio's own media, by path, as well as the web's.
-const picture = (src: string) => web(src) || /^\/(?!\/)/.test(src);
+// Only Studio's own media loads in place: a web image's address could carry the chat out.
+const studioMedia = (src: string) => /^\/api\/media\/\d+\//.test(src);
 
 function Inline(props: { tokens: Token[] }) {
   return (
@@ -197,12 +197,20 @@ function Inline(props: { tokens: Token[] }) {
             </Show>
           </Match>
           <Match when={t.type === "image"}>
-            <Show when={picture((t as Tokens.Image).href)} fallback={(t as Tokens.Image).text}>
+            <Show
+              when={studioMedia((t as Tokens.Image).href)}
+              fallback={
+                <Show when={web((t as Tokens.Image).href)} fallback={(t as Tokens.Image).text}>
+                  <a href={(t as Tokens.Image).href} target="_blank" rel="noreferrer">
+                    {(t as Tokens.Image).text || (t as Tokens.Image).href}
+                  </a>
+                </Show>
+              }
+            >
               <img
                 src={(t as Tokens.Image).href}
                 alt={(t as Tokens.Image).text}
                 loading="lazy"
-                referrerpolicy="no-referrer"
                 class="max-h-96 max-w-full rounded-md"
               />
             </Show>
