@@ -31,7 +31,7 @@ export function useGridInput(
   const onClick = (e: MouseEvent) => {
     const id = Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id);
     if (!id || held) return void (held = false);
-    if (selecting(kind()) || e.metaKey || e.ctrlKey) {
+    if (selecting(kind()) || e.metaKey || e.ctrlKey || e.shiftKey) {
       setSelecting(kind(), true);
       if (e.shiftKey && last) {
         const ids = order(),

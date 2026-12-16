@@ -9,7 +9,7 @@ test("A hovered tile likes and dislikes from its own buttons", async ({ page, re
   await tile(page, starred!).hover();
   await tile(page, starred!).getByRole("button", { name: "Like", exact: true }).click();
   await expect(
-    tile(page, starred!).getByRole("button", { name: "Unlike", exact: true }),
+    tile(page, starred!).getByRole("button", { name: "Undo Like", exact: true }),
   ).toBeAttached();
   await tile(page, hidden!).hover();
   await tile(page, hidden!).getByRole("button", { name: "Dislike", exact: true }).click();

@@ -41,7 +41,7 @@ test("Like in the viewer, then the Liked filter keeps only liked items", async (
   const search = await searchFor(page, meadow, 2);
   await tile(page, starred!).click();
   await action(page, "Like").click();
-  await expect(action(page, "Unlike")).toBeVisible();
+  await expect(action(page, "Undo Like")).toBeVisible();
   await closeViewer(page);
   await expect(tile(page, starred!)).toBeFocused();
   // Once focus is back on the tile, a phone's Search key gives the toolbar back with the query kept.

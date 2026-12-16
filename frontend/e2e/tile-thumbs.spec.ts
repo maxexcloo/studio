@@ -23,7 +23,7 @@ test("Like and Dislike rate a tile without opening the viewer, and a Dislike und
   };
   await rate(liked!, "Like");
   await expect(
-    tile(page, liked!).getByRole("button", { name: "Unlike", exact: true }),
+    tile(page, liked!).getByRole("button", { name: "Undo Like", exact: true }),
   ).toBeVisible();
   await expect(page).toHaveURL(/\/images$/);
 
