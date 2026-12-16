@@ -22,6 +22,11 @@ test("An image's Animate offers the cloud's video models and queues on the cloud
   const dialog = page.getByRole("dialog", { name: "Custom Motion" });
   await dialog.getByRole("textbox", { name: "Motion" }).fill("the light turns slowly");
   await dialog.getByRole("button", { name: "Animate", exact: true }).click();
+  // Review Prompt is on by default, so the assistant's motion prompt waits for Run.
+  await page
+    .getByRole("dialog", { name: "Review Prompt" })
+    .getByRole("button", { name: "Run", exact: true })
+    .click();
   let job: { id: number; provider: string } | undefined;
   await expect(async () => {
     const jobs = (await (await request.get("/api/jobs")).json()) as {
