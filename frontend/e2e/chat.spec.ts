@@ -229,10 +229,10 @@ test("Selecting chats deletes them together @shared", async ({ page, request }) 
   await expect(page.getByRole("toolbar", { name: "Selection" })).toHaveCount(0);
 });
 
-test("A chat menu's Select starts selecting with that chat picked", async ({ page, request }) => {
+test("A chat row's Select starts selecting with that chat picked", async ({ page, request }) => {
   const { title } = await createChat(request, "Pick Me");
-  await openChat(page, title);
-  await page.getByRole("button", { name: "Chat Menu", exact: true }).click();
+  await open(page, "/chat");
+  await page.getByRole("button", { name: `${title} Menu`, exact: true }).click();
   await pick(page, "Select");
   await expect(page.getByText("1 Selected")).toBeVisible();
   await expect(

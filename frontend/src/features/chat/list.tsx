@@ -14,7 +14,6 @@ import { createSignal, For, Loading, onCleanup, onSettled, Show } from "solid-js
 import type { ChatConversation } from "../../api/types.gen";
 import { useBack } from "../../lib/back";
 import { dayLabel, timeLabel } from "../../lib/format";
-import { desktop } from "../../lib/viewport";
 import { chatItems, useChatModels, useChats } from "../../queries/chat";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -35,22 +34,28 @@ import {
 } from "./selection";
 import { useIsUnread } from "./unread";
 
-/** A conversation's menu, shared by its list row and the thread header. */
-export function chatMenu(c: ChatConversation, navigate: (to: string) => void): MenuItem[] {
+/** A conversation's menu, shared by its list row (which adds Select) and the thread header. */
+export function chatMenu(
+  c: ChatConversation,
+  navigate: (to: string) => void,
+  row = false,
+): MenuItem[] {
   return [
-    {
-      label: "Select",
-      icon: <Icon of={SquareCheck} />,
-      onSelect: () => {
-        setSelected(new Set([c.id]));
-        setSelecting(true);
-        // On phones the list, where selecting happens, is Chat's home.
-        if (!desktop()) navigate("/chat");
-      },
-    },
+    ...(row
+      ? [
+          {
+            label: "Select",
+            icon: <Icon of={SquareCheck} />,
+            onSelect: () => {
+              setSelected(new Set([c.id]));
+              setSelecting(true);
+            },
+          },
+        ]
+      : []),
     {
       label: "Results",
-      divider: true,
+      divider: row,
       icon: <Icon of={Images} />,
       onSelect: () => navigate(`/images?origin=chat&origin-ref=${c.id}`),
     },
@@ -246,7 +251,7 @@ function Rows(props: { q: string }) {
                       <Icon of={Ellipsis} />
                     </Button>
                   )}
-                  items={chatMenu(c, navigate)}
+                  items={chatMenu(c, navigate, true)}
                 />
               </div>
             </Show>
