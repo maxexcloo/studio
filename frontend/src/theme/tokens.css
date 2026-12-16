@@ -502,6 +502,55 @@
   --card-radius: 0px;
 }
 
+/*
+ * True Black: when dark, a pure black page for OLED screens, with surfaces stepped just above it in the
+ * theme's own hue; borders, controls, text and accent keep the theme's.
+ */
+[data-preset="studio"][data-theme="dark"][data-black] {
+  --background: #000000;
+  --surface: #0e0f12;
+  --fill: #0e0f12;
+  --field-background: #0e0f12;
+  --surface-secondary: #14161a;
+  --fill-hover: #14161a;
+  --overlay: #131418;
+  --chrome: #08090a;
+  --media: #000000;
+}
+[data-preset="darkroom"][data-theme="dark"][data-black] {
+  --background: #000000;
+  --surface: #150e07;
+  --fill: #150e07;
+  --field-background: #150e07;
+  --surface-secondary: #1d140c;
+  --fill-hover: #1d140c;
+  --overlay: #1b120a;
+  --chrome: #0d0804;
+  --media: #000000;
+}
+[data-preset="deepsea"][data-theme="dark"][data-black] {
+  --background: #000000;
+  --surface: #050f20;
+  --fill: #050f20;
+  --field-background: #050f20;
+  --surface-secondary: #08162b;
+  --fill-hover: #08162b;
+  --overlay: #071328;
+  --chrome: #020918;
+  --media: #000000;
+}
+[data-preset="bloom"][data-theme="dark"][data-black] {
+  --background: #000000;
+  --surface: #140821;
+  --fill: #140821;
+  --field-background: #140821;
+  --surface-secondary: #1c0d2d;
+  --fill-hover: #1c0d2d;
+  --overlay: #190b29;
+  --chrome: #0e0419;
+  --media: #000000;
+}
+
 /* Accent replaces the preset's brand colour; ink reads on each. */
 :root {
   --brand: var(--preset-brand);

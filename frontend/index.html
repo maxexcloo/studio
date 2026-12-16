@@ -27,6 +27,7 @@
               : matchMedia("(prefers-color-scheme: dark)").matches;
         document.documentElement.dataset.theme = dark ? "dark" : "light";
         document.documentElement.classList.toggle("dark", dark);
+        document.documentElement.toggleAttribute("data-black", !!t.trueBlack);
         Object.assign(document.documentElement.dataset, {
           accent: t.accent || "studio",
           corners: t.corners || "theme",

@@ -68,7 +68,7 @@ export default function Appearance() {
   const preferences = usePreferences();
   const save = useSavePreferences();
   const saveTheme = useSaveTheme();
-  const segmented = <K extends Exclude<keyof Theme, "preset" | "accent">>(
+  const segmented = <K extends Exclude<keyof Theme, "preset" | "accent" | "trueBlack">>(
     key: K,
     label: string,
     options: { value: Theme[K]; label: string }[],
@@ -114,6 +114,12 @@ export default function Appearance() {
           />
         </Row>
         {segmented("mode", "Colour Scheme", MODES)}
+        <SwitchRow
+          label="True Black"
+          hint="When dark, a pure black page for OLED screens."
+          checked={theme.trueBlack}
+          onChange={(trueBlack) => saveTheme({ trueBlack })}
+        />
         {segmented("corners", "Corners", CORNERS)}
         {segmented("density", "Density", DENSITIES)}
         {segmented("layout", "Layout", LAYOUTS)}
