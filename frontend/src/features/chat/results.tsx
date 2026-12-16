@@ -78,7 +78,7 @@ export function Results(props: { media: StoreMedia[]; jobs: number[]; small?: bo
     <div class="space-y-1.5">
       <ContextMenu
         items={() =>
-          menuFor() ? actions.all(menuFor()!).filter((i) => i.label !== "Chat About This") : []
+          menuFor() ? actions.context(menuFor()!).filter((i) => i.label !== "Chat About This") : []
         }
       >
         <div
