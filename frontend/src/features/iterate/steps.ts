@@ -1,0 +1,64 @@
+import { useInfiniteQuery, useQueries } from "@tanstack/solid-query";
+import { createMemo } from "solid-js";
+
+import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import { queries } from "../../data/core";
+import { pending, trail } from "./trail";
+
+/** One Generate on the trail: its prompt, the change that wrote it, its results and the run still making them. */
+export type Step = {
+  key: string;
+  prompt: string;
+  change?: string;
+  items: StoreMedia[];
+  job?: StoreJob;
+  /** Results still to come, and their shape. */
+  waiting: number;
+  aspect: string;
+};
+
+const aspectOf = (m: StoreMedia) => `${m.width || 1}/${m.height || 1}`;
+
+/** The trail's steps, newest first: what Studio lists, joined with what this page sent and is still making. */
+export function useSteps() {
+  const list = useInfiniteQuery(() => queries.media({ "origin-ref": trail() }));
+  const jobs = useQueries(() => ({
+    queries: pending().flatMap((p) => (p.job ? [queries.job(p.job)] : [])),
+  }));
+  const steps = createMemo(() => {
+    const groups = new Map<string, Step>();
+    for (const m of list.data?.pages.flatMap((p) => p.items ?? []) ?? []) {
+      const key = `set:${m.setId ?? m.id}`;
+      const step = groups.get(key);
+      if (step) step.items.push(m);
+      else
+        groups.set(key, {
+          key,
+          prompt: m.prompt,
+          change: m.setTitle,
+          items: [m],
+          waiting: 0,
+          aspect: aspectOf(m),
+        });
+    }
+    const byId = new Map(jobs.flatMap((q) => (q.data ? [[q.data.id, q.data] as const] : [])));
+    const sent = pending().map((p): Step => {
+      const job = p.job ? byId.get(p.job) : undefined;
+      const listed = job?.setId ? groups.get(`set:${job.setId}`) : undefined;
+      if (listed) groups.delete(listed.key);
+      const items = listed?.items ?? [];
+      const making = !job || ["queued", "running"].includes(job.status);
+      return {
+        key: `sent:${p.key}`,
+        prompt: listed?.prompt ?? p.prompt,
+        change: listed?.change,
+        items,
+        job,
+        waiting: making ? Math.max(0, p.count - items.length) : 0,
+        aspect: p.aspect,
+      };
+    });
+    return [...sent, ...groups.values()];
+  });
+  return { steps, list };
+}

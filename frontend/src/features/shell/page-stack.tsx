@@ -20,6 +20,7 @@ import { warm, warmPages } from "./warm";
 
 const VIEWS: Record<Page, Component> = {
   chat: screens.chat,
+  iterate: screens.iterate,
   images: () => <Gallery kind="image" />,
   videos: () => <Gallery kind="video" />,
   audio: () => <Gallery kind="audio" />,

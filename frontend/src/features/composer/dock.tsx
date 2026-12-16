@@ -17,6 +17,7 @@ import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
 import { selecting } from "../gallery/selection-state";
 import { choices, kindAt } from "../gallery/state";
+import { iterating } from "../iterate/trail";
 import { page } from "../shell/pages";
 import { viewerPath } from "../viewer/link";
 import { addReference, draft, droppedId, droppedReference, recreate, switchKind } from "./draft";
@@ -34,9 +35,10 @@ const Panel = lazy(load);
 const above = (el: Element | null) =>
   !!el?.closest(".popover, [role=dialog], [role=menu], [role=listbox], [role=status]");
 /**
- * The composer docked at the bottom of Images and Videos. The same prompt field stays in place as
- * it expands, so nothing typed during the change is lost. `/create` expands it, and
- * `/create/<id>` expands it prefilled from an item (Recreate in Composer), closing back to it.
+ * The composer docked at the bottom of Images and Videos, and held open under Iterate's steps,
+ * where phones type in place too. The same prompt field stays in place as it expands, so nothing
+ * typed during the change is lost. `/create` expands it, and `/create/<id>` expands it prefilled
+ * from an item (Recreate in Composer), closing back to it.
  */
 export function Dock() {
   const location = useLocation();
@@ -47,7 +49,8 @@ export function Dock() {
   useSharedImage();
   const open = () => location.pathname.startsWith("/create");
   // Phones open the composer as a drawer above the compact bar; desktops expand the dock itself.
-  const expanded = () => open() && desktop();
+  const held = () => iterating() && !open();
+  const expanded = () => (open() && desktop()) || held();
   const source = () => Number(location.pathname.match(/^\/create\/(\d+)/)?.[1]) || 0;
   let prompt!: HTMLTextAreaElement,
     from: StoreMedia | undefined,
@@ -68,7 +71,7 @@ export function Dock() {
   // A press outside collapses the dock, unless a popup from inside it is open (that press only dismisses the popup).
   const onPointerDown = (e: PointerEvent) => {
     const target = e.target as Element;
-    if (!expanded() || form.contains(target) || above(target)) return;
+    if (!expanded() || held() || form.contains(target) || above(target)) return;
     if (form.querySelector("[aria-expanded='true']")) return;
     close(false);
     // The press that collapses the dock doesn't open the tile under it; header and toolbar controls still act.
@@ -136,7 +139,7 @@ export function Dock() {
     // Keys from portalled popups bubble here through Solid's delegation; those popups handle their own Escape.
     if (!form.contains(e.target as Node)) return;
     if (sendKey(e, form)) return;
-    if (e.key !== "Escape" || !open()) return;
+    if (e.key !== "Escape" || !open() || held()) return;
     if (undoProposal()) return e.preventDefault();
     if (!popupOpen) close();
   };
@@ -144,7 +147,9 @@ export function Dock() {
   return (
     <Show
       when={
-        open() || (gallery() && !selecting(gallery()!) && choices(gallery()!).view !== "review")
+        open() ||
+        iterating() ||
+        (gallery() && !selecting(gallery()!) && choices(gallery()!).view !== "review")
       }
     >
       <div class="composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-(--layer-dock) flex max-h-[75%] flex-col px-(--dock-inset) pb-(--dock-bottom)">
@@ -163,15 +168,15 @@ export function Dock() {
           }}
           onKeyDown={onKeyDown}
           onFocusIn={(e) => {
-            if (!open() && !refocusing && e.target === prompt) navigate("/create");
+            if (!open() && !held() && !refocusing && e.target === prompt) navigate("/create");
           }}
           // The collapsed prompt may already have focus, so a click reopens it too.
           onClick={(e) => {
-            if (!open() && e.target === prompt) navigate("/create");
+            if (!open() && !held() && e.target === prompt) navigate("/create");
           }}
           onFocusOut={(e) => {
             const to = e.relatedTarget as Element | null;
-            if (expanded() && to && !e.currentTarget.contains(to) && !above(to)) close();
+            if (expanded() && !held() && to && !e.currentTarget.contains(to) && !above(to)) close();
           }}
           onPaste={(e) => {
             const files = [...(e.clipboardData?.files ?? [])];
@@ -218,6 +223,8 @@ export function Dock() {
             />
             <Show when={expanded()}>
               <PromptTools />
+            </Show>
+            <Show when={expanded() && !held()}>
               <Button
                 variant="ghost"
                 label="Collapse"
@@ -245,8 +252,9 @@ export function Dock() {
             <Loading fallback={<LoadingState compact label="Loading Models" />}>
               <Guard what="the composer">
                 <Panel
+                  flush={held() && !desktop()}
                   onSent={() => {
-                    if (!desktop()) close();
+                    if (!desktop() && !held()) close();
                   }}
                 />
               </Guard>

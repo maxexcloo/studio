@@ -32,7 +32,10 @@ const Router = createRouter({
     { path: "/compare/:id", component: lazy(() => import("./features/compare/compare")) },
     { path: ["/images/:id", "/videos/:id", "/audio/:id"], component: screens.viewer },
     { path: ["/create", "/create/:id"], component: none },
-    { path: ["/images", "/videos", "/audio", "/chat/:id?", "/dream/*rest"], component: none },
+    {
+      path: ["/images", "/videos", "/audio", "/chat/:id?", "/iterate", "/dream/*rest"],
+      component: none,
+    },
     { path: "/*rest", component: ToImages },
   ],
 });
