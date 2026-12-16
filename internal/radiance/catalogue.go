@@ -58,6 +58,10 @@ type Model struct {
 		ImageMinPixels    int     `json:"image_min_output_pixels"`
 		ImageMaxPixels    int     `json:"image_max_output_pixels"`
 		ImageSizeMultiple int     `json:"image_size_multiple"`
+		// ImageDefaultSize and VideoDefaultSize are the "WxH" a model makes when a request names
+		// no size, its request defaults included; empty while the card doesn't say.
+		ImageDefaultSize string `json:"image_default_size"`
+		VideoDefaultSize string `json:"video_default_size"`
 		// ImageMaxBatch is how many images one request makes, 0 while the card doesn't say.
 		ImageMaxBatch int `json:"image_max_batch"`
 		// ImageTransparent says whether an image model makes a transparent background; false

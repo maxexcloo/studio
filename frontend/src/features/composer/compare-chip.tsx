@@ -39,7 +39,11 @@ export function CompareChip() {
     const first: Record<Compare["axis"], () => Compare> = {
       model: () => ({ axis, values: [current()!.id] }),
       seed: () => ({ axis, values: seeds(4) }),
-      lora: () => ({ axis, lora: draft().loras[0]?.name, values: ["0.4", "0.7", "1"] }),
+      lora: () => ({
+        axis,
+        lora: draft().loras[0]?.name,
+        values: ["0.4", "0.7", "1"],
+      }),
       prompt: () => ({ axis, values: draft().prompt ? [draft().prompt] : [] }),
       size: () => ({ axis, values: [] }),
     };
@@ -140,7 +144,9 @@ export function CompareChip() {
                 hint="Adds a run with the LoRA off."
                 checked={c()!.values.includes("0")}
                 onChange={(on) =>
-                  set({ values: on ? ["0", ...c()!.values] : c()!.values.filter((v) => v !== "0") })
+                  set({
+                    values: on ? ["0", ...c()!.values] : c()!.values.filter((v) => v !== "0"),
+                  })
                 }
               />
             </Show>
@@ -159,18 +165,13 @@ export function CompareChip() {
           <Show when={c()?.axis === "size"}>
             <div>
               {/* Compare runs images only. */}
-              <For each={tiers("image")}>
+              <For each={tiers("image", current()?.caps)}>
                 {(t) => {
-                  const d = () =>
-                    dimensions(draft().aspect, t.pixels, current()?.caps.sizeMultiple);
+                  const d = () => dimensions(draft().aspect, t.pixels, current()?.caps);
                   const v = () => `${d().w}x${d().h}`;
                   return (
                     <Choice
                       on={c()!.values.includes(v())}
-                      disabled={
-                        !!current()?.caps.maxPixels &&
-                        d().w * d().h > current()!.caps.maxPixels! * 1.02
-                      }
                       onClick={() => toggle(v())}
                       hint={d().label}
                     >
