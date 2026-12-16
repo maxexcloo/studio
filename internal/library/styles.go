@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -74,12 +75,15 @@ func styleOf(e Entry) (Style, bool) {
 }
 
 // Styles lists the built-in and Library styles of one kind (improve, animate or change) the account
-// may use.
+// may use. A Library style saved under a built-in's ID, or the previous app's legacy: copy of one,
+// takes the built-in's place.
 func Styles(ctx context.Context, db *store.Store, a store.Account, kind string) ([]Style, error) {
 	styles := []Style{}
+	builtIn := map[string]int{}
 	for _, style := range systemStyles {
 		if style.Kind == kind {
 			style.System = true
+			builtIn[style.ID] = len(styles)
 			styles = append(styles, style)
 		}
 	}
@@ -90,7 +94,13 @@ func Styles(ctx context.Context, db *store.Store, a store.Account, kind string) 
 			return nil, err
 		}
 		for _, e := range page {
-			if style, ok := styleOf(e); ok && style.Kind == kind {
+			style, ok := styleOf(e)
+			if !ok || style.Kind != kind {
+				continue
+			}
+			if i, ok := builtIn[strings.TrimPrefix(style.ID, "legacy:")]; ok {
+				styles[i] = style
+			} else {
 				styles = append(styles, style)
 			}
 		}
