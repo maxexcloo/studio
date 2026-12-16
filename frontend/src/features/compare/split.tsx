@@ -48,11 +48,9 @@ export function Split(props: {
   rightLabel: string;
 }) {
   const [at, setAt] = createSignal(0.5);
-  let box!: HTMLDivElement;
-  const move = (e: PointerEvent) => {
-    const r = box.getBoundingClientRect();
-    setAt(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)));
-  };
+  let box!: HTMLDivElement, r!: DOMRect;
+  // Measured once per press: a read per move would restyle after each move's write.
+  const move = (e: PointerEvent) => setAt(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)));
   const keys = (e: KeyboardEvent) => {
     const step = e.key === "ArrowLeft" ? -0.05 : e.key === "ArrowRight" ? 0.05 : 0;
     if (step) {
@@ -68,6 +66,7 @@ export function Split(props: {
       class="relative size-full touch-none overflow-hidden select-none"
       onPointerDown={(e) => {
         box.setPointerCapture(e.pointerId);
+        r = box.getBoundingClientRect();
         move(e);
       }}
       onPointerMove={(e) => {

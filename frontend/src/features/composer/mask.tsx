@@ -95,8 +95,7 @@ function Editor(props: { src: string; onDone: () => void }) {
     img.src = props.src;
   });
 
-  const at = (e: PointerEvent) => {
-    const r = canvas.getBoundingClientRect();
+  const at = (e: PointerEvent, r: DOMRect) => {
     return [
       ((e.clientX - r.left) * canvas.width) / r.width,
       ((e.clientY - r.top) * canvas.height) / r.height,
@@ -126,14 +125,16 @@ function Editor(props: { src: string; onDone: () => void }) {
     ctx.globalCompositeOperation = tool() === "paint" ? "source-over" : "destination-out";
     ctx.strokeStyle = ctx.fillStyle = "rgba(255,255,255,1)";
     ctx.lineCap = ctx.lineJoin = "round";
-    ctx.lineWidth = (brush() * canvas.width) / canvas.getBoundingClientRect().width;
+    // The canvas holds still through a stroke, so it is measured once.
+    const r = canvas.getBoundingClientRect();
+    ctx.lineWidth = (brush() * canvas.width) / r.width;
     ctx.beginPath();
-    ctx.moveTo(...at(e));
-    ctx.lineTo(...at(e));
+    ctx.moveTo(...at(e, r));
+    ctx.lineTo(...at(e, r));
     ctx.stroke();
     const move = (m: PointerEvent) => {
       if (pointers.size > 1) return;
-      ctx.lineTo(...at(m));
+      ctx.lineTo(...at(m, r));
       ctx.stroke();
     };
     canvas.addEventListener("pointermove", move);

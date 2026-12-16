@@ -39,7 +39,12 @@ export const installedIos = ios && standalone;
 export function trackKeyboard() {
   const vv = window.visualViewport!;
   const root = document.documentElement.style;
+  // Written only when changed: each write restyles the whole page, and the viewport scrolls often.
+  let last = "";
   const sync = () => {
+    const now = `${vv.height} ${vv.offsetTop} ${innerHeight}`;
+    if (now === last) return;
+    last = now;
     root.setProperty("--visual-viewport-height", `${vv.height}px`);
     root.setProperty("--vvtop", `${vv.offsetTop}px`);
     root.setProperty("--kb", `${Math.max(0, innerHeight - vv.height - vv.offsetTop)}px`);
