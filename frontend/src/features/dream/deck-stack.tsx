@@ -40,8 +40,8 @@ export function Stack(props: {
   stamps: Record<Fling, string>;
   /** The deck's bar, whose `data-fling` lights show as their stamp lands. */
   bar?: () => HTMLElement | undefined;
-  /** A swipe committed toward `to`. */
-  onFling: (to: Fling) => void;
+  /** A swipe committed toward `to` on card `id`, the one it grabbed. */
+  onFling: (to: Fling, id: number) => void;
   onDetails: () => void;
   control: (c: StackControl) => void;
 }) {
@@ -59,7 +59,7 @@ export function Stack(props: {
   const parts = () => {
     const [top, next] = props.cards;
     const card = top && els.get(top.id);
-    return card && { card, next: next && els.get(next.id) };
+    return card && { id: top.id, card, next: next && els.get(next.id) };
   };
   let stage!: HTMLDivElement;
   onSettled(() => {

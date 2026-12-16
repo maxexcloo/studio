@@ -217,7 +217,8 @@ export function Deck(props: {
           control={(c) => (stack = c)}
           stamps={{ right: props.review ? "Skipped." : "Kept.", left: "Not This.", up: "Liked." }}
           bar={() => bar}
-          onFling={(to) => judge(VERDICTS[to])}
+          // A card that left the top mid-drag, as an Undo or refetch can make it, springs back unjudged.
+          onFling={(to, id) => (id === card()?.id ? judge(VERDICTS[to]) : stack?.settle())}
           onDetails={() => props.details && setDetails(true)}
           face={face}
         />
