@@ -19,8 +19,8 @@ type Setting struct {
 	Default     any    `json:"default,omitempty"`
 	Description string `json:"description"`
 	// Options names where a text or list setting's choices come from, for the app to offer:
-	// timezone (IANA zones) or models:<kind>, where kind is chat, vision, embedding, image or video,
-	// cloud:<kind> takes only cloud models and <kind>+cloud takes both.
+	// timezone (IANA zones), values:<a>,<b>… (a fixed set) or models:<kind>, where kind is chat,
+	// vision, embedding, image or video, cloud:<kind> takes only cloud models and <kind>+cloud takes both.
 	Options string `json:"options,omitempty"`
 	// Min and Max bound a number.
 	Min     *int   `json:"min,omitempty"`

@@ -71,6 +71,11 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
       if (!s.options) continue;
       let offered: Choice[] = [];
       if (s.options === "timezone") offered = zones();
+      else if (s.options.startsWith("values:"))
+        offered = s.options
+          .slice("values:".length)
+          .split(",")
+          .map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }));
       else if (s.options.startsWith("models:")) {
         const source = modelSource(s.options);
         if (source.cloud && cloudModels.isError && ["image", "video"].includes(source.kind))

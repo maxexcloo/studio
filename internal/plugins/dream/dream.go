@@ -30,7 +30,7 @@ type settings struct {
 	VideoLimit       int      `yaml:"video-daily-limit" min:"0" max:"10000" doc:"Dream's daily videos for each account; 0 makes none." example:"4" app:"true"`
 	HardCeiling      bool     `yaml:"hard-ceiling" doc:"Never pass the daily limits, even when someone resets their limit." default:"true" app:"true"`
 	// Override forces Dream on or off for every account; empty leaves each account's choice.
-	Override           string `yaml:"override" doc:"on or off turns Dream on or off for every account; unset leaves each account's choice." example:"off" app:"true"`
+	Override           string `yaml:"override" options:"values:on,off" doc:"on or off turns Dream on or off for every account; unset leaves each account's choice." example:"off" app:"true"`
 	UnseenLimit        int    `yaml:"unseen-limit" min:"0" max:"2000" doc:"The most unseen images, and the most unseen videos, anyone can pause Dream at; 0 never pauses." default:"1000" app:"true"`
 	ImageIdleMinutes   int    `yaml:"image-idle-minutes" min:"0" max:"120" doc:"Minutes the queue is idle before Dream makes images." default:"0" app:"true"`
 	ImageSwitchMinutes int    `yaml:"image-switch-minutes" min:"0" max:"120" doc:"Minutes the queue is idle before Dream changes the Radiance image model loaded for other work." default:"5" app:"true"`
