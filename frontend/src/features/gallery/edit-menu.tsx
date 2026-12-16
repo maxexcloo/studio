@@ -24,10 +24,10 @@ import { openSavePerson } from "./save-person";
 import type { useSuggestions } from "./suggestions";
 
 const VIDEO_EDITS = [
-  ["Back & Forth", "boomerang", ArrowLeftRight],
+  ["Back & Forth", "loop", ArrowLeftRight],
   ["Reverse", "reverse", Rewind],
-  ["Slow Motion", "slow-motion", Snail],
-  ["Smooth Motion", "interpolate", Waves],
+  ["Slow Motion", "slow", Snail],
+  ["Smooth Motion", "smooth", Waves],
 ] as const;
 
 /**
