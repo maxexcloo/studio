@@ -16,7 +16,7 @@ import { Guard } from "../../ui/guard";
 import { Gallery } from "../gallery/gallery";
 import { page, TABS, usePages, type Page } from "./pages";
 import { screens } from "./preload";
-import { warmPages } from "./warm";
+import { warm, warmPages } from "./warm";
 
 const VIEWS: Record<Page, Component> = {
   chat: screens.chat,
@@ -34,7 +34,8 @@ function Warm() {
 
 /**
  * The header's pages stacked in one place, the shown one on top. Each mounts on its first visit
- * and stays, kept but not rendered while hidden, so it returns where it was.
+ * (Dream sooner, once the app has warmed, so its tab opens at once) and stays, kept but not
+ * rendered while hidden, so it returns where it was.
  */
 export function PageStack() {
   const pages = usePages();
@@ -64,7 +65,7 @@ export function PageStack() {
             ]}
             inert={s !== page()}
           >
-            <Show when={visited().includes(s)}>
+            <Show when={visited().includes(s) || (s === "dream" && warm())}>
               <Loading fallback={<LoadingState label={`Loading ${TABS[s].label}`} />}>
                 <Guard what={TABS[s].label} class="h-full justify-center">
                   <Dynamic component={VIEWS[s]} />
