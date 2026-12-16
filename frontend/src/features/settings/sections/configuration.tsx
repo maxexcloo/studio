@@ -95,15 +95,16 @@ function Settings(props: { match: (s: HttpapiAppSetting) => boolean }) {
   });
   return (
     <>
-      <For each={groups()} fallback={<Empty>No settings match.</Empty>}>
+      {/* Keyed by name, as the groups are rebuilt on every change and must not remount their fields. */}
+      <For each={groups()} keyed={(g) => g.group} fallback={<Empty>No settings match.</Empty>}>
         {(g) => (
-          <Group title={groups().length > 1 ? g.group : undefined}>
-            <For each={g.list}>
+          <Group title={groups().length > 1 ? g().group : undefined}>
+            <For each={g().list} keyed={(s) => s.key}>
               {(s) => (
                 <Setting
-                  setting={s}
-                  choices={choices().choices.get(s.key)}
-                  unavailable={choices().unavailable.has(s.key)}
+                  setting={s()}
+                  choices={choices().choices.get(s().key)}
+                  unavailable={choices().unavailable.has(s().key)}
                 />
               )}
             </For>
