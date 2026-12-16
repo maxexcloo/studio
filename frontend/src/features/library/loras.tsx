@@ -56,11 +56,25 @@ export function Loras() {
   const menu = useRecordMenu();
   const browse = useBrowseItems();
   const models = useModels();
+  const familyOf = (l: LibraryEntry) => {
+    const family = dataOf(l).family;
+    return family && (models.data?.find((m) => m.family === family)?.familyName ?? family);
+  };
   const shown = createMemo(() =>
     (loras.data ?? [])
       .filter(
         (l) =>
-          `${l.name} ${l.id}`.toLowerCase().includes(q().trim().toLowerCase()) &&
+          [
+            l.name,
+            l.id,
+            l.description,
+            familyOf(l),
+            ...(dataOf(l).triggers ?? []),
+            ...(dataOf(l).tags ?? []),
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(q().trim().toLowerCase()) &&
           (!rating() || (ratings.data?.get(l.id) ?? "neutral") === rating()) &&
           (!status() ||
             (status() === "available"
@@ -73,7 +87,7 @@ export function Loras() {
   const meta = (l: LibraryEntry) => {
     const d = dataOf(l);
     return [
-      d.family && (models.data?.find((m) => m.family === d.family)?.familyName ?? d.family),
+      familyOf(l),
       l.outdated && l.latest && `${l.latest.name} available`,
       d.triggers?.[0] && `“${d.triggers[0]}”`,
     ]

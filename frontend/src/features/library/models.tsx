@@ -110,8 +110,15 @@ export function Models() {
       .map((m) => ({ m, name: modelName(names.data, m.id), facets: facetsOf(m) }))
       .filter(
         (r) =>
-          `${r.m.id} ${r.name}`.toLowerCase().includes(search) &&
-          FACETS.every((f) => !chosen[f] || r.facets[f] === chosen[f]),
+          [
+            r.m.id,
+            r.name,
+            records.data?.find((e) => e.id === r.m.id)?.description,
+            ...Object.values(r.facets),
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(search) && FACETS.every((f) => !chosen[f] || r.facets[f] === chosen[f]),
       )
       .map((r) => ({ ...r, runs: useOf(r.m.id)?.runs ?? 0 }));
     const byField = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
