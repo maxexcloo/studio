@@ -34,7 +34,7 @@ const Light = (props: { to: Fling; class: string }) => (
     data-fling={props.to}
     aria-hidden="true"
     class={[
-      "pointer-events-none absolute rounded-full opacity-0 transition-opacity duration-(--duration-fast)",
+      "pointer-events-none absolute rounded-full opacity-0 will-change-transform transition-opacity duration-(--duration-fast)",
       props.class,
     ]}
   />

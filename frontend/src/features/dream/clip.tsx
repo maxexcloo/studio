@@ -38,6 +38,7 @@ export function Clip(props: {
   const [time, setTime] = createSignal(0, { ownedWrite: true });
   const [length, setLength] = createSignal(0, { ownedWrite: true });
   const [playing, setPlaying] = createSignal(false, { ownedWrite: true });
+  const [framed, setFramed] = createSignal(false, { ownedWrite: true });
   const [shown, setShown] = createSignal(!document.hidden, { ownedWrite: true });
   const visibility = () => setShown(!document.hidden);
   document.addEventListener("visibilitychange", visibility);
@@ -79,18 +80,29 @@ export function Clip(props: {
   };
   return (
     <>
+      {/* The still shows until the first frame plays: WebKit can show a blank frame after a poster. */}
+      <img
+        src={posterUrl(props.media)}
+        alt=""
+        draggable="false"
+        class={["absolute inset-0 size-full", props.fill ? "object-cover" : "object-contain"]}
+      />
       <video
         ref={video}
-        poster={posterUrl(props.media)}
         preload="auto"
         muted={prefs.muted}
         loop
         playsinline
         onTimeUpdate={() => setTime(video.currentTime)}
         onPlay={() => setPlaying(true)}
+        onPlaying={() => setFramed(true)}
         onPause={() => setPlaying(false)}
         onLoadedMetadata={() => setLength(video.duration || 0)}
-        class={["size-full", props.fill ? "object-cover" : "object-contain"]}
+        class={[
+          "relative size-full",
+          props.fill ? "object-cover" : "object-contain",
+          { "opacity-0": !framed() },
+        ]}
       />
       <button
         type="button"

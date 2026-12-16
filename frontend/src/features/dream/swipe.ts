@@ -17,7 +17,7 @@ const marked = (root: HTMLElement | undefined, attr: "stamp" | "fling") =>
     ]),
   ) as Partial<Record<Fling, HTMLElement>>;
 const stampsOf = (card: HTMLElement) => marked(card, "stamp");
-const STYLES = ["transition", "transform", "opacity", "scale", "translate", "will-change"];
+const STYLES = ["transition", "transform", "opacity", "scale", "translate"];
 
 /**
  * Drags the top card of `stage`. The card follows the finger freely, with the stamp of the way it
@@ -89,13 +89,9 @@ export function swipe(
     if (!parts) return;
     stamps = stampsOf(parts.card);
     lights = marked(h.bar?.(), "fling");
-    // Each frame sets them, so their own transitions wait for the settle. Each on its own layer,
-    // a frame moves layers rather than repainting the card's media.
+    // Each frame sets them, so their own transitions wait for the settle.
     for (const el of [parts.card, parts.next, ...Object.values(stamps), ...Object.values(lights)])
-      if (el) {
-        el.style.transition = "none";
-        el.style.willChange = "transform, opacity, scale, translate";
-      }
+      if (el) el.style.transition = "none";
   };
   drag(stage, {
     start: (e) => !(e.target as Element).closest("[data-no-swipe]") && !!h.parts(),
