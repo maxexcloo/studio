@@ -69,6 +69,10 @@ export function Details(props: {
       <section class="space-y-1">
         <h3 class="text-xs text-muted">Why Dream Made This</h3>
         <p class="text-sm">{props.card.reason}</p>
+        <Show when={props.card.prompt}>
+          <h3 class="pt-2 text-xs text-muted">Prompt</h3>
+          <p class="text-sm leading-relaxed select-text">{props.card.prompt}</p>
+        </Show>
         <dl class="divide-y divide-separator">
           <Row label="Source">{sourceLabel(props.card)}</Row>
           <Row label="Project">{props.project?.name}</Row>
