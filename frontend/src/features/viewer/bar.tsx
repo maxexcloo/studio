@@ -94,7 +94,7 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
     const given = () => !!verdict && props.item.verdict === verdict;
     return (
       <Show
-        when={a().items}
+        when={"items" in a()}
         fallback={
           <ActionButton
             label={label()}
@@ -114,18 +114,16 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
           </ActionButton>
         }
       >
-        {(items) => (
-          <Menu
-            label={label()}
-            placement="top-end"
-            items={items()}
-            trigger={(p) => (
-              <ActionButton {...p} label={label()}>
-                {a().icon}
-              </ActionButton>
-            )}
-          />
-        )}
+        <Menu
+          label={label()}
+          placement="top-end"
+          items={a().items!}
+          trigger={(p) => (
+            <ActionButton {...p} label={label()}>
+              {a().icon}
+            </ActionButton>
+          )}
+        />
       </Show>
     );
   };
