@@ -92,7 +92,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "PUT", Path: "/allocation", Handler: s.access(s.setAllocation)},
 			{Method: "POST", Path: "/reset-limit", Handler: s.access(s.resetLimit)},
 			{Method: "PUT", Path: "/cards/{id}/notes", Handler: s.access(s.notes)},
-			{Method: "PUT", Path: "/cards/{id}/review", Handler: s.access(s.setReview)},
 			{Method: "GET", Path: "/projects", Handler: s.access(s.projects)},
 			{Method: "POST", Path: "/projects", Handler: s.access(s.createProject)},
 			{Method: "GET", Path: "/projects/{id}", Handler: s.access(s.project)},

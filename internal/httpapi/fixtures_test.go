@@ -36,6 +36,7 @@ type fixture struct {
 	stop   func()
 	db     *store.Store
 	files  *media.Files
+	queue  *queue.Queue
 }
 
 func studio(t *testing.T, dir, upstream string) fixture {
@@ -77,7 +78,7 @@ func studio(t *testing.T, dir, upstream string) fixture {
 		db.Close()
 	})
 	t.Cleanup(stop)
-	f := fixture{url: server.URL, client: newClient(server), stop: stop, db: db, files: files}
+	f := fixture{url: server.URL, client: newClient(server), stop: stop, db: db, files: files, queue: jobs}
 	request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
 	return f
 }

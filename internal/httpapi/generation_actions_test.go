@@ -26,6 +26,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/compare"
 	"github.com/maxexcloo/studio/internal/plugins/people"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -81,9 +82,18 @@ func referencesOf(t *testing.T, f fixture, id int64) []store.Reference {
 	return job.References
 }
 
-type recreated struct {
-	Jobs    []store.Job
-	Skipped []int64
+// recreate runs Recreate as account 1, as Chat and MCP do.
+func recreate(t *testing.T, f fixture, r queue.Reuse, ids ...int64) ([]store.Job, []int64) {
+	t.Helper()
+	a, err := f.db.EnabledAccount(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs, skipped, err := f.queue.Recreate(t.Context(), a, ids, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return jobs, skipped
 }
 
 func TestARunWithoutACountMakesTheDefaultCount(t *testing.T) {
@@ -96,8 +106,7 @@ func TestARunWithoutACountMakesTheDefaultCount(t *testing.T) {
 		t.Fatalf("a run without a count should make the Settings › Defaults count: n=%q", n)
 	}
 	item := generated(t, f, "a wattle")
-	other := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate",
-		fmt.Sprintf(`{"ids":[%d],"model":%q}`, item.ID, radiancefake.InpaintModel), nil, 202)).Jobs
+	other, _ := recreate(t, f, queue.Reuse{Model: radiancefake.InpaintModel}, item.ID)
 	if n := string(requestOf(t, f, other[0].ID)["n"]); n != "3" {
 		t.Fatalf("a run on another model without a count should make the default count: n=%q", n)
 	}
@@ -108,42 +117,18 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	f := actionStudio(t)
 	item := generated(t, f, "a gum tree")
 
-	again := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate",
-		fmt.Sprintf(`{"ids":[%d],"sameSeed":true,"count":3}`, item.ID), nil, 202)).Jobs
+	again, _ := recreate(t, f, queue.Reuse{SameSeed: true, Count: 3}, item.ID)
 	if params := requestOf(t, f, again[0].ID); len(again) != 1 || string(params["seed"]) != "7" || string(params["n"]) != "3" {
 		t.Fatalf("Same Seed did not keep the seed and count: %+v %s", again, params)
 	}
 	upload := addItems(t, f, []fixtureItem{{"image", "", "", "{}", 64, 64, 1000}})[0]
-	mixed := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate", fmt.Sprintf(`{"ids":[%d,%d]}`, item.ID, upload), nil, 202))
-	if len(mixed.Jobs) != 1 || !slices.Equal(mixed.Skipped, []int64{upload}) {
-		t.Fatalf("Recreate should skip the upload and run the rest: %+v", mixed)
+	if jobs, skipped := recreate(t, f, queue.Reuse{}, item.ID, upload); len(jobs) != 1 || !slices.Equal(skipped, []int64{upload}) {
+		t.Fatalf("Recreate should skip the upload and run the rest: %+v %v", jobs, skipped)
 	}
-	request(t, f, "POST", "/api/media/recreate", fmt.Sprintf(`{"ids":[%d]}`, upload), nil, 400).Body.Close()
-	on := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate",
-		fmt.Sprintf(`{"ids":[%d],"kind":"video","model":%q,"count":2}`, item.ID, radiancefake.VideoModel), nil, 202)).Jobs
+	on, _ := recreate(t, f, queue.Reuse{Kind: "video", Model: radiancefake.VideoModel, Count: 2}, item.ID)
 	if params := requestOf(t, f, on[0].ID); len(on) != 2 || on[0].Kind != "video" || params["seed"] != nil || params["size"] != nil {
 		t.Fatalf("Recreate On carried the image model's settings: %+v %s", on, params)
 	}
-	const recreateOn = "/api/plugins/compare/comparisons/recreate"
-	request(t, f, "POST", recreateOn, fmt.Sprintf(`{"mediaId":%d,"model":%q}`, item.ID, item.Model), nil, 400).Body.Close()
-	paired := readJSON[struct {
-		Prompt   string
-		Variants []struct {
-			Label, Model string
-			JobID        *int64
-			Media        []struct{ ID int64 }
-		}
-	}](t, request(t, f, "POST", recreateOn, fmt.Sprintf(`{"mediaId":%d,"model":%q}`, item.ID, radiancefake.InpaintModel), nil, 201))
-	if len(paired.Variants) != 2 || paired.Prompt != item.Prompt || paired.Variants[0].Label != "Original" ||
-		!slices.Equal(mediaIDs(paired.Variants[0].Media), []int64{item.ID}) || paired.Variants[1].Model != radiancefake.InpaintModel || paired.Variants[1].JobID == nil {
-		t.Fatalf("paired Recreate On: %+v", paired)
-	}
-	job, err := f.db.JobRequest(t.Context(), 1, *paired.Variants[1].JobID)
-	if params := requestOf(t, f, job.ID); err != nil || job.ParentID == nil || *job.ParentID != item.ID ||
-		string(params["seed"]) != "7" || string(params["size"]) != `"64x64"` || string(params["prompt"]) != `"a gum tree"` {
-		t.Fatalf("paired Recreate On queued the wrong version: %+v %s", job, params)
-	}
-
 	const animate = "/api/plugins/chat/animate"
 	body := func(extra string) string {
 		return fmt.Sprintf(`{"ids":[%d],"model":"fixture-chat","generationModel":%q,"seconds":5%s}`, item.ID, radiancefake.VideoModel, extra)

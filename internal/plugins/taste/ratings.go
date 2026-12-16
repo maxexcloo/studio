@@ -5,56 +5,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"math"
 	"net/http"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
-
-type rating struct {
-	WinnerID int64   `json:"winnerId,omitempty"`
-	OtherID  int64   `json:"otherId,omitempty"`
-	SetID    int64   `json:"setId,omitempty"`
-	Score    float64 `json:"score,omitempty"`
-}
-
-func (s *service) addRating(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var vote rating
-	if !plugin.Decode(w, r, &vote) {
-		return
-	}
-	pair := vote.WinnerID > 0 && vote.OtherID > 0 && vote.WinnerID != vote.OtherID && vote.SetID == 0 && vote.Score == 0
-	set := vote.WinnerID == 0 && vote.OtherID == 0 && vote.SetID > 0 && math.Abs(vote.Score) > 0 && math.Abs(vote.Score) <= 1
-	if !pair && !set {
-		plugin.Problem(w, 400, "Choose a winner and another item, or provide a set ID and a non-zero score from −1 to 1")
-		return
-	}
-	ctx := r.Context()
-	var id int64
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, "INSERT INTO taste_ratings(account_id,created_at) VALUES (?,?) RETURNING id",
-			a.ID, time.Now().UnixMilli()).Scan(&id); err != nil {
-			return err
-		}
-		if pair {
-			result, err := tx.ExecContext(ctx, `INSERT INTO taste_choices
-				SELECT ?, id, 1 FROM media WHERE id=? AND account_id=? AND deleted_at IS NULL
-				  AND EXISTS (SELECT 1 FROM media WHERE id=? AND account_id=? AND deleted_at IS NULL)`,
-				id, vote.WinnerID, a.ID, vote.OtherID, a.ID)
-			return inserted(result, err)
-		}
-		result, err := tx.ExecContext(ctx, `INSERT INTO taste_choices
-			SELECT ?, id, ? / count(*) OVER () FROM media WHERE account_id=? AND set_id=? AND deleted_at IS NULL`,
-			id, vote.Score, a.ID, vote.SetID)
-		return inserted(result, err)
-	})
-	if respond(w, err) {
-		s.Publish(a.ID, "changed", map[string]any{"ratingId": id, "action": "rated"})
-		plugin.JSON(w, 201, map[string]int64{"id": id})
-	}
-}
 
 func inserted(result sql.Result, err error) error {
 	if err != nil {
@@ -65,20 +20,6 @@ func inserted(result sql.Result, err error) error {
 		return sql.ErrNoRows
 	}
 	return err
-}
-
-func (s *service) undoRating(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, ok := plugin.PathID(w, r, "id", "rating")
-	if !ok {
-		return
-	}
-	err := s.Store.Write(r.Context(), func(tx *sql.Tx) error {
-		return inserted(tx.ExecContext(r.Context(), "DELETE FROM taste_ratings WHERE id=? AND account_id=?", id, a.ID))
-	})
-	if respond(w, err) {
-		s.Publish(a.ID, "changed", map[string]any{"ratingId": id, "action": "undone"})
-		w.WriteHeader(204)
-	}
 }
 
 func respond(w http.ResponseWriter, err error) bool {

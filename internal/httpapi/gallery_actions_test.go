@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
@@ -212,8 +213,8 @@ func TestGalleryUploadReviewAndExport(t *testing.T) {
 		t.Fatalf("unexpected archive: %+v %v", z, err)
 	}
 	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
-	recreated := readJSON[recreated](t, request(t, f, "POST", "/api/media/recreate",
-		fmt.Sprintf(`{"ids":[%d],"model":"fixture-image","prompt":"Recreate the fixture"}`, item.ID), nil, 202)).Jobs
+	prompt := "Recreate the fixture"
+	recreated, _ := recreate(t, f, queue.Reuse{Model: "fixture-image", Prompt: &prompt}, item.ID)
 	if len(recreated) != 1 || recreated[0].ID == 0 || recreated[0].Status != "queued" ||
 		recreated[0].Prompt != "Recreate the fixture" || recreated[0].ParentID == nil || *recreated[0].ParentID != item.ID {
 		t.Fatalf("recreation did not return the persisted job: %+v", recreated)

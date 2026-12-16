@@ -246,15 +246,11 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	}
 	card := fmt.Sprintf("%s/cards/%d", dreamAPI, items[0].ID)
 	request(t, f, "PUT", card+"/notes", `{"text":"keep the glow"}`, nil, 204).Body.Close()
-	request(t, f, "PUT", card+"/review", `{"score":9,"note":"kept the brief"}`, nil, 204).Body.Close()
 	result := readJSON[struct {
-		Cards []struct {
-			Notes       string
-			PersonScore *int
-		}
+		Cards []struct{ Notes string }
 	}](t, request(t, f, "GET", project+"/results", "", nil, 200))
-	if len(result.Cards) != 1 || result.Cards[0].Notes != "keep the glow" || result.Cards[0].PersonScore == nil || *result.Cards[0].PersonScore != 9 {
-		t.Fatalf("project sheet did not include review: %+v", result)
+	if len(result.Cards) != 1 || result.Cards[0].Notes != "keep the glow" {
+		t.Fatalf("project sheet did not include notes: %+v", result)
 	}
 	request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")

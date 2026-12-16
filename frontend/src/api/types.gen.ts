@@ -252,14 +252,6 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
-  "DELETE /api/plugins/taste/ratings/{id}": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: void;
-    transport: "json";
-  };
   "DELETE /api/prompts": {
     params: Record<string, never>;
     query: { "field"?: string; };
@@ -1484,14 +1476,6 @@ export interface StudioRoutes {
     response: StoreMedia;
     transport: "json";
   };
-  "POST /api/media/recreate": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "count"?: number; "enhance"?: string; "ids": Array<number> | null; "kind"?: string; "model"?: string; "prompt"?: string | null; "reference"?: boolean; "sameSeed"?: boolean; "settings"?: StoreSettingsInput; };
-    response: { "jobs": Array<StoreJob> | null; "skipped": Array<number> | null; };
-    transport: "json";
-  };
   "POST /api/media/{id}/frames": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1628,14 +1612,6 @@ export interface StudioRoutes {
     response: Array<StoreJob> | null;
     transport: "json";
   };
-  "POST /api/plugins/chat/tools/{tool}": {
-    params: { "tool": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: JSONValue;
-    response: JSONValue;
-    transport: "json";
-  };
   "POST /api/plugins/civitai/media/{id}/import": {
     params: { "id": string; };
     query: { "type"?: string; };
@@ -1682,14 +1658,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: CompareRunInputInput;
     response: CompareSubmission;
-    transport: "json";
-  };
-  "POST /api/plugins/compare/comparisons/recreate": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "mediaId": number; "model": string; };
-    response: CompareComparison;
     transport: "json";
   };
   "POST /api/plugins/compare/comparisons/{id}/again": {
@@ -1954,22 +1922,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "model": string; "prompt"?: string; };
     response: { "text": string; };
-    transport: "json";
-  };
-  "POST /api/plugins/taste/rank": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "ids": Array<number> | null; };
-    response: { "items": Array<{ "id": number; "score": number; }> | null; "samples": number; };
-    transport: "json";
-  };
-  "POST /api/plugins/taste/ratings": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: TasteRatingInput;
-    response: { "id": number; };
     transport: "json";
   };
   "POST /api/plugins/taste/refresh": {
@@ -2276,14 +2228,6 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
-  "PUT /api/plugins/dream/cards/{id}/review": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "note"?: string; "score"?: number | null; };
-    response: void;
-    transport: "json";
-  };
   "PUT /api/plugins/dream/cards/{id}/verdict": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2409,7 +2353,7 @@ export interface StudioEventMap {
   "civitai.updates.checked": Record<string, never>;
   "compare.changed": CompareChange;
   "descriptions.progress": GalleryStatus;
-  "dream.card": { "aiScore": number; "id": number; "reviewed": number; } | { "error": string; "id": number; "status": string; } | { "galleryAdded": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; "verdict": string; } | { "galleryAdded": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; } | { "galleryRemoved": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; } | { "id": number; "notes": string; } | { "id": number; "personNote": string; "personScore": number | null; } | { "id": number; "status": string; };
+  "dream.card": { "aiScore": number; "id": number; "reviewed": number; } | { "error": string; "id": number; "status": string; } | { "galleryAdded": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; "verdict": string; } | { "galleryAdded": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; } | { "galleryRemoved": Array<number> | null; "id": number; "status": string; "tasteChanged": boolean; } | { "id": number; "notes": string; } | { "id": number; "status": string; };
   "dream.project": { "action": string; "id": number; } | { "action": string; "project": DreamProject | null; } | { "action": string; "project": DreamProject; };
   "dream.proposal": DreamProposal | { "cleared": number; };
   "dream.quota": { "allocation": DreamAllocation; } | { "kind": string; "quota": DreamQuota; };
@@ -2462,7 +2406,7 @@ export interface StudioEventMap {
   "session.revoked": { "id": string; };
   "set.updated": StoreGallerySet;
   "settings.work": StoreSavedWork;
-  "taste.changed": { "action": string; "ratingId": number; } | { "action": string; };
+  "taste.changed": { "action": string; };
   "taste.refreshing": null;
   "taste.vectors": null;
 }
@@ -2670,7 +2614,7 @@ export type DreamBrief = { "avoid"?: string; "description": string; "loras"?: Ar
 
 export type DreamBriefInput = { "avoid"?: string; "description": string; "loras"?: Array<string> | null; "styles"?: string; };
 
-export type DreamCard = { "axis"?: string; "choices": Array<DreamMemberState> | null; "createdAt": number; "error"?: string; "format": string; "id": number; "inputs": JSONValue; "jobs": Array<DreamCardJob> | null; "kind": string; "members": number; "notes"?: string; "parent"?: StoreMedia; "parentCardId"?: number; "passReason"?: string; "personNote"?: string; "personScore"?: number; "projectId"?: number; "prompt": string; "provider": StoreProvider; "question"?: string; "reason": string; "source": string; "sourceId"?: number; "status": string; "subject"?: string; "verdict"?: string; };
+export type DreamCard = { "axis"?: string; "choices": Array<DreamMemberState> | null; "createdAt": number; "error"?: string; "format": string; "id": number; "inputs": JSONValue; "jobs": Array<DreamCardJob> | null; "kind": string; "members": number; "notes"?: string; "parent"?: StoreMedia; "parentCardId"?: number; "passReason"?: string; "projectId"?: number; "prompt": string; "provider": StoreProvider; "question"?: string; "reason": string; "source": string; "sourceId"?: number; "status": string; "subject"?: string; "verdict"?: string; };
 
 export type DreamCardJob = { "id": number; "label"?: string; "media": Array<StoreMedia> | null; "model": string; "progress": number; "status": string; };
 
@@ -2922,8 +2866,6 @@ export type StoreSessionDevice = { "createdAt": number; "current": boolean; "exp
 
 export type StoreSettings = { "aspect"?: string; "background"?: string; "count"?: number; "guidance"?: number; "loras"?: Array<StoreLoRA>; "negative"?: string; "quality"?: string; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean; "steps"?: number; };
 
-export type StoreSettingsInput = { "aspect"?: string; "background"?: string; "count"?: number | null; "guidance"?: number | null; "loras"?: Array<StoreLoRAInput> | null; "negative"?: string; "quality"?: string; "references"?: Array<StoreReferenceInput> | null; "resolution"?: string; "sampler"?: string; "scheduler"?: string; "seconds"?: number | null; "seed"?: number | null; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean | null; "steps"?: number | null; };
-
 export type StoreTiming = { "finishedAt": number; "queuedAt": number; "startedAt"?: number; };
 
 export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "marked": number; "milliseconds": number; "model": string; "outputs": number; "provider": StoreProvider; "starred": number; };
@@ -2953,8 +2895,6 @@ export type TastePreferenceEditInput = { "areas"?: Array<string> | null | null; 
 export type TastePreferences = { "areas": Array<string> | null; "dislikes": TasteSide; "likes": TasteSide; };
 
 export type TasteProfile = { "learnt": TasteLearnt; "notes": Array<TasteNote> | null; "preferences": TastePreferences; };
-
-export type TasteRatingInput = { "otherId"?: number; "score"?: number; "setId"?: number; "winnerId"?: number; };
 
 export type TasteRef = { "id": string; "kind": string; "never"?: boolean; };
 

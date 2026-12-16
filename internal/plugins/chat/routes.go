@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -12,7 +11,6 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -283,29 +281,4 @@ func (s *service) listTools(w http.ResponseWriter, r *http.Request, a store.Acco
 		out[name] = listedTool{radiance.ToolDefinition{Name: name, Description: tool.Description, Parameters: schema}, tool.Title}
 	}
 	plugin.JSON(w, 200, out)
-}
-
-func (s *service) callTool(w http.ResponseWriter, r *http.Request, a store.Account) {
-	name := r.PathValue("tool")
-	tool, ok := s.Tools[name]
-	if !ok {
-		respond(w, sql.ErrNoRows)
-		return
-	}
-	// The prompt tools refuse an account without the prompt assistant themselves.
-	if tool.MCPOnly || tool.Destructive || !tool.Allowed(a) {
-		respond(w, store.ErrForbidden)
-		return
-	}
-	var raw json.RawMessage
-	if !plugin.Decode(w, r, &raw) {
-		return
-	}
-	result, err := tool.Call(queue.WithOrigin(r.Context(), store.Origin{Kind: "chat"}, ""), a, raw)
-	if images, ok := result.(plugin.Images); ok {
-		result = images.Value
-	}
-	if respond(w, err) {
-		plugin.JSON(w, 200, result)
-	}
 }

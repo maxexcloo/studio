@@ -68,9 +68,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Routes: []plugin.Route{
 			{Method: "POST", Path: "/refresh", Handler: s.refresh},
 			{Method: "POST", Path: "/prompts", Handler: s.prompts},
-			{Method: "POST", Path: "/rank", Handler: s.rank},
-			{Method: "POST", Path: "/ratings", Handler: s.addRating},
-			{Method: "DELETE", Path: "/ratings/{id}", Handler: s.undoRating},
 			{Method: "GET", Path: "/profile", Handler: s.readProfile},
 			{Method: "PATCH", Path: "/profile", Handler: s.editProfile},
 			{Method: "POST", Path: "/reset", Handler: s.resetLearnt},
