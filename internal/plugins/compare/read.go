@@ -209,42 +209,6 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 	return items, err
 }
 
-type dreamResult struct {
-	CardID  int64  `json:"cardId"`
-	MediaID int64  `json:"mediaId"`
-	Prompt  string `json:"prompt"`
-	Model   string `json:"model"`
-	Kind    string `json:"kind"`
-	Verdict string `json:"verdict"`
-}
-
-func (s *service) dreamKept(w http.ResponseWriter, r *http.Request, a store.Account) {
-	out := []dreamResult{}
-	if !s.Enabled("dream") || !a.Access.Features["dream"] {
-		plugin.JSON(w, http.StatusOK, map[string]any{"results": out})
-		return
-	}
-	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(r.Context(), `SELECT c.id,m.id,m.prompt,m.model,m.kind,c.verdict
-			FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id AND d.active
-			JOIN jobs j ON j.id=d.job_id JOIN media m ON m.job_id=j.id
-			WHERE c.account_id=?1 AND c.status='decided' AND m.account_id=?1 AND m.hidden=0 AND m.deleted_at IS NULL
-			ORDER BY c.id DESC,m.id LIMIT 50`, a.ID)
-		if err != nil {
-			return err
-		}
-		out, err = store.Collect(rows, func(rows *sql.Rows) (dreamResult, error) {
-			var result dreamResult
-			err := rows.Scan(&result.CardID, &result.MediaID, &result.Prompt, &result.Model, &result.Kind, &result.Verdict)
-			return result, err
-		})
-		return err
-	})
-	if plugin.Respond(w, err, notFound) {
-		plugin.JSON(w, http.StatusOK, map[string]any{"results": out})
-	}
-}
-
 // embedMedia fills each variant's media with one query for the page.
 func embedMedia(ctx context.Context, tx *sql.Tx, account int64, items []comparison) error {
 	var ids []int64
