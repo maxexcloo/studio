@@ -190,8 +190,12 @@ func (c Capabilities) settings() []string {
 
 // WithLibrary adjusts a model's card for the Library: its default guidance, and, since some
 // video models run without a lora-dir, LoRAs only where the Library has LoRAs for its family.
-func (c Capabilities) WithLibrary(m radiance.Model, guidance float64, families map[string]bool) Capabilities {
+func (c Capabilities) WithLibrary(m radiance.Model, guidance float64, steps int, families map[string]bool) Capabilities {
 	c = c.WithLibraryGuidance(m, guidance)
+	// The record's steps win when a job runs, so they are the default it shows.
+	if steps > 0 && c.FixedSteps == 0 {
+		c.DefaultSteps = steps
+	}
 	if c.Kind == "video" && m.Capabilities.LoRAs == nil && !families[strings.ToLower(m.Metadata.FamilyName)] {
 		c.LoRAs = false
 	}

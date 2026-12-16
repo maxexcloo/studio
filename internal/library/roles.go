@@ -245,13 +245,13 @@ func Capabilities(ctx context.Context, db *store.Store, models []radiance.Model)
 	if err != nil {
 		return nil, err
 	}
-	guidance, err := ModelGuidance(ctx, db)
+	defaults, err := ModelDefaults(ctx, db)
 	if err != nil {
 		return nil, err
 	}
 	out := make(map[string]queue.Capabilities, len(models))
 	for _, m := range models {
-		out[m.ID] = queue.ModelCapabilities(m).WithLibrary(m, guidance[m.ID], families)
+		out[m.ID] = queue.ModelCapabilities(m).WithLibrary(m, defaults[m.ID].Guidance, defaults[m.ID].Steps, families)
 	}
 	return out, nil
 }

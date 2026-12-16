@@ -42,6 +42,19 @@ func TestStepsFollowTheCard(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := library{Services: plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "")}}
+	// The default a model shows is the step count prepare sends without one.
+	models, err := l.Radiance.Catalogue(ctx, db, store.Account{Access: store.Access{AllModels: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cards, err := Capabilities(ctx, db, models)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cards["ranged"].DefaultSteps != 8 || cards["fixed"].DefaultSteps != 0 || cards["fixed"].FixedSteps != 9 {
+		t.Errorf("ranged default %d, fixed default %d and fixed %d; want 8, 0 and 9",
+			cards["ranged"].DefaultSteps, cards["fixed"].DefaultSteps, cards["fixed"].FixedSteps)
+	}
 	for _, c := range []struct{ model, request, want string }{
 		{"fixed", `{"prompt":"x"}`, ``},
 		{"fixed", `{"prompt":"x","num_inference_steps":20}`, ``},
