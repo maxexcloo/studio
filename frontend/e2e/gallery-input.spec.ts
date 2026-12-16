@@ -180,3 +180,27 @@ test("Switching the view while the list loads shows the new list @shared", async
   await expect(tile(page, uploaded)).toBeVisible();
   await expect(page.getByText("Couldn't load the gallery.")).toHaveCount(0);
 });
+
+test("Unchoosing a filter value in the open panel brings the other values back @shared", async ({
+  page,
+  request,
+}) => {
+  // Notes find them, as a caption may retitle an upload.
+  const kite = unique("A facet kite");
+  const tall = await upload(request, "tall.png", [40, 160, 90]);
+  const square = await upload(request, "square.png", [160, 40, 90], [512, 512]);
+  for (const id of [tall, square])
+    expect((await request.patch(`/api/media/${id}`, { data: { notes: kite } })).ok()).toBe(true);
+  await open(page, "/images");
+  await chooseView(page, "Uploads");
+  await searchFor(page, kite, 2);
+  const filters = await openFilters(page);
+  const aspects = filters.getByRole("group", { name: "Aspect Ratio", exact: true });
+  const squares = aspects.getByRole("button", { name: /^square/i });
+  const portraits = aspects.getByRole("button", { name: /^portrait/i });
+  await squares.click();
+  await expect(portraits).toBeHidden();
+  await squares.click();
+  await expect(portraits).toBeVisible();
+  await closeFilters(filters);
+});

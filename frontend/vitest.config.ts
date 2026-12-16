@@ -1,3 +1,7 @@
 import { defineConfig } from "vitest/config";
 
-export default defineConfig({ test: { environment: "node" } });
+// Solid's browser build, so a test can follow signals as the app does (its server build doesn't).
+export default defineConfig({
+  ssr: { resolve: { conditions: ["browser"] } },
+  test: { server: { deps: { inline: [/solid/] } } },
+});
