@@ -83,6 +83,34 @@ export const chatQueries = {
       queryFn: () => api.request("GET /api/plugins/chat/models"),
       queryKey: chatKeys.models,
     }),
+  /** An item's next steps for a mode. Their event can fill them before the answer that they are being written. */
+  nextSteps: (id: number, mode: string) =>
+    queryOptions({
+      queryFn: async ({ client }): Promise<NextSteps> => {
+        const answer = await api.request("GET /api/plugins/chat/next-steps/{id}", {
+          params: { id: String(id) },
+          query: { mode: mode || undefined },
+        });
+        const filled = client.getQueryData<NextSteps>(chatKeys.nextSteps(id, mode));
+        return "status" in answer && filled && !("status" in filled) && !("error" in filled)
+          ? filled
+          : answer;
+      },
+      queryKey: chatKeys.nextSteps(id, mode),
+    }),
+  /** A prompt recreating an item on a model. Its event can fill it before the answer that it is being written. */
+  recreation: (id: number, model: string) =>
+    queryOptions({
+      queryFn: async ({ client }): Promise<Recreation> => {
+        const answer = await api.request("GET /api/plugins/chat/recreate/{id}", {
+          params: { id: String(id) },
+          query: { model },
+        });
+        const filled = client.getQueryData<Recreation>(chatKeys.recreation(id, model));
+        return !("status" in answer) || !filled || "status" in filled ? answer : filled;
+      },
+      queryKey: chatKeys.recreation(id, model),
+    }),
   /** The tools chat offers, by name, with their titles. */
   tools: () =>
     queryOptions({

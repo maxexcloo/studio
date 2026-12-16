@@ -2,9 +2,8 @@ import { useQuery } from "@tanstack/solid-query";
 import { RefreshCw } from "lucide";
 import { createSignal } from "solid-js";
 
-import { api } from "../../api/client";
 import type { ChatNextStep, StoreMedia } from "../../api/types.gen";
-import { chatKeys, type NextSteps } from "../../data/plugins/chat/queries";
+import { chatKeys, chatQueries, type NextSteps } from "../../data/plugins/chat/queries";
 import { queryClient, ready } from "../../queries/client";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -37,22 +36,16 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
   const key = (m: StoreMedia, mode: Mode) => chatKeys.nextSteps(m.id, narrowed(m, mode));
   const query = useQuery(() => {
     const w = wanted();
-    const k = w ? key(w.m, w.mode) : chatKeys.nextSteps(0, "");
+    const options = w
+      ? chatQueries.nextSteps(w.m.id, narrowed(w.m, w.mode))
+      : chatQueries.nextSteps(0, "");
     return {
-      queryKey: k,
+      ...options,
       enabled: !!w && on(),
-      queryFn: async ({ queryKey }: { queryKey: unknown[] }) => {
-        const [, , , id, mode] = queryKey as [string, string, string, number, string];
-        const answer = await api.request("GET /api/plugins/chat/next-steps/{id}", {
-          params: { id: String(id) },
-          query: { mode: mode || undefined },
-        });
-        // Their event can arrive before the answer that they are being written.
-        const filled = queryClient.getQueryData<NextSteps>(queryKey);
-        return "status" in answer && written(filled) ? filled : answer;
-      },
       // Steps still being written wait for their event; failed ones are asked for again.
-      staleTime: written(queryClient.getQueryData<NextSteps>(k)) ? 10 * 60 * 1000 : 0,
+      staleTime: written(queryClient.getQueryData<NextSteps>(options.queryKey))
+        ? 10 * 60 * 1000
+        : 0,
       retry: false,
     };
   });

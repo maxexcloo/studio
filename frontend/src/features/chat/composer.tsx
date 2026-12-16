@@ -4,15 +4,7 @@ import { createEffect, createSignal, Loading, Show, untrack } from "solid-js";
 
 import type { ChatConversation } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
-import {
-  chatKey,
-  createChat,
-  sendMessage,
-  titleFrom,
-  useRenameChat,
-  useStop,
-} from "../../queries/chat";
-import { queryClient } from "../../queries/client";
+import { createChat, sendMessage, titleFrom, useRenameChat, useStop } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
@@ -88,12 +80,7 @@ export function Composer(props: {
     let id = props.id;
     try {
       if (fresh()) {
-        const c = await createChat(model(), titleFrom(content));
-        queryClient.setQueryData(
-          chatKey(c.id),
-          (old: object | undefined) => old ?? { conversation: c, messages: [], nextAfter: 0 },
-        );
-        id = c.id;
+        id = (await createChat(model(), titleFrom(content))).id;
         navigate(`/chat/${id}`, { replace: true, scroll: false });
       }
       await sendMessage(id, {

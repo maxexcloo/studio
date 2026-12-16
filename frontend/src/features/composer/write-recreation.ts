@@ -4,9 +4,8 @@
 import { useNavigate } from "@solidjs/router";
 import { QueryObserver } from "@tanstack/solid-query";
 
-import { api } from "../../api/client";
 import type { ChatRecreation, StoreMedia } from "../../api/types.gen";
-import { chatKeys, type Recreation } from "../../data/plugins/chat/queries";
+import { chatQueries, type Recreation } from "../../data/plugins/chat/queries";
 import { queryClient } from "../../queries/client";
 import { useWorkDefaults } from "../../queries/settings";
 import { toast } from "../../ui/toast";
@@ -16,21 +15,9 @@ const done = (data?: Recreation): data is ChatRecreation => !!data && !("status"
 
 /** The item's recreation for the model, once its answer or, while Studio writes it, its event. */
 async function recreation(id: number, model: string) {
-  const queryKey = chatKeys.recreation(id, model);
-  queryClient.removeQueries({ exact: true, queryKey });
-  const observer = new QueryObserver<Recreation>(queryClient, {
-    queryKey,
-    queryFn: async () => {
-      const answer = await api.request("GET /api/plugins/chat/recreate/{id}", {
-        params: { id: String(id) },
-        query: { model },
-      });
-      // The event can arrive before the answer that it is being written.
-      const filled = queryClient.getQueryData<Recreation>(queryKey);
-      return done(answer) || !done(filled) ? answer : filled;
-    },
-    retry: false,
-  });
+  const options = chatQueries.recreation(id, model);
+  queryClient.removeQueries({ exact: true, queryKey: options.queryKey });
+  const observer = new QueryObserver(queryClient, { ...options, retry: false });
   const written = await new Promise<ChatRecreation>((resolve, reject) => {
     const stop = observer.subscribe(({ data, error }) => {
       if (error) reject(error);
