@@ -4,6 +4,7 @@ import { createSignal, For, Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { DreamProposal } from "../../api/types.gen";
 import { ago } from "../../lib/format";
+import { undoable } from "../../lib/undo";
 import {
   useClearInbox,
   useDecide,
@@ -20,9 +21,6 @@ import { DialogFooter } from "../../ui/modal";
 import { Popup } from "../../ui/popup";
 import { TextArea, TextField } from "../../ui/text-field";
 import { wordDiff } from "./diff";
-
-const [undoable, setUndoable] = createSignal<{ id: number; text: string }>();
-let undoTimer = 0;
 
 /** Dream Suggestions: brief changes Dream proposes from your ratings, each with its evidence. */
 export function Suggestions() {
@@ -60,37 +58,17 @@ export function Suggestions() {
       >
         Dream declines all {proposals.data.length} waiting suggestions.
       </Confirm>
-      <Show when={undoable()}>
-        {(u) => (
-          <div
-            role="status"
-            class="flex motion-safe:animate-[rise_.25s_ease-out] items-center gap-2 rounded-md bg-default px-3 py-1.5 text-sm"
-          >
-            <span class="flex-1">{u().text}</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                undo.mutate(u().id);
-                setUndoable(undefined);
-              }}
-            >
-              Undo
-            </Button>
-          </div>
-        )}
-      </Show>
       <For
         each={proposals.data}
         fallback={<Empty title="No Suggestions">Dream suggests changes as you rate cards.</Empty>}
       >
-        {(p) => <Proposal proposal={p} />}
+        {(p) => <Proposal proposal={p} undo={(id) => undo.mutate(id)} />}
       </For>
     </div>
   );
 }
 
-function Proposal(props: { proposal: DreamProposal }) {
+function Proposal(props: { proposal: DreamProposal; undo: (id: number) => void }) {
   const projects = useProjects();
   const decide = useDecide();
   const [editing, setEditing] = createSignal(false);
@@ -108,12 +86,8 @@ function Proposal(props: { proposal: DreamProposal }) {
           ? { ...p.draft, brief: { ...p.draft.brief, description: text() } }
           : undefined,
     });
-    setUndoable({
-      id: p.id,
-      text: `${action === "accept" ? "Accepted" : "Declined"} “${p.title}”.`,
-    });
-    clearTimeout(undoTimer);
-    undoTimer = window.setTimeout(() => setUndoable(undefined), 10_000);
+    const undo = props.undo;
+    undoable(`${action === "accept" ? "Accepted" : "Declined"} “${p.title}”`, () => undo(p.id));
   };
   return (
     <article class="max-w-3xl space-y-3 rounded-lg border border-border bg-surface p-4">
