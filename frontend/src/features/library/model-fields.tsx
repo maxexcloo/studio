@@ -17,6 +17,7 @@ const TEXT = [
   ["sampler", "Sampler", "Default"],
   ["scheduler", "Scheduler", "Default"],
   ["quality", "Quality", "Default"],
+  ["rebalance", "Rebalance", "Default"],
 ] as const;
 const NUMBERS = [
   ["num_inference_steps", "Steps"],
