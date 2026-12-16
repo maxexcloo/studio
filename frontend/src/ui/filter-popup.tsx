@@ -26,14 +26,18 @@ export const FilterSection = (props: { title: string; children: JSX.Element }) =
 
 /** Single-choice filters, each titled: Any, then each option, as one radio group of chips. */
 export const FilterFacets = (props: { facets: FilterFacet[] }) => (
-  <For each={props.facets}>
+  <For each={props.facets} keyed={(f) => f.title}>
     {(f) => (
-      <FilterSection title={f.title}>
-        <div role="radiogroup" aria-label={f.title} class="flex flex-wrap gap-2">
-          <For each={[{ value: "", label: "Any" }, ...f.options]}>
+      <FilterSection title={f().title}>
+        <div role="radiogroup" aria-label={f().title} class="flex flex-wrap gap-2">
+          <For each={[{ value: "", label: "Any" }, ...f().options]} keyed={(o) => o.value}>
             {(o) => (
-              <ToggleChip radio pressed={f.value === o.value} onChange={() => f.onChange(o.value)}>
-                {o.label}
+              <ToggleChip
+                radio
+                pressed={f().value === o().value}
+                onChange={() => f().onChange(o().value)}
+              >
+                {o().label}
               </ToggleChip>
             )}
           </For>

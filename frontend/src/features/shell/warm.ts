@@ -1,6 +1,8 @@
 import { queries } from "../../data/core";
 import { queryClient } from "../../queries/client";
 import { hasPlugin, meQuery } from "../../queries/settings";
+import { choices, filterOf, transient } from "../gallery/state";
+import { FilterBody } from "../gallery/toolbar";
 import { PAGES, TABS } from "./pages";
 import { preload, preloadGallery, preloadLibrary, screens } from "./preload";
 
@@ -17,8 +19,9 @@ export function warmStart() {
 
 let warmed = false;
 /**
- * When the browser is idle, reads the code of every screen and the composer and, unless the
- * connection is slow or saving data, each page's first data, so a first visit shows at once.
+ * When the browser is idle, reads the code of every screen, the composer and the gallery's Filters
+ * and, unless the connection is slow or saving data, each page's first data and the galleries'
+ * filter counts, so a first visit shows at once.
  * Runs once; returns its cancel.
  */
 export function warmPages() {
@@ -35,6 +38,14 @@ export function warmPages() {
     void screens.viewer.preload();
     preloadLibrary(light);
     void screens.settings.preload();
+    void FilterBody.preload();
+    if (light) return;
+    // Kept past the usual unused lifetime, so Filters opened much later still shows at once.
+    for (const kind of ["image", "video"] as const)
+      void queryClient.prefetchQuery({
+        ...queries.facets(filterOf(kind, choices(kind), transient(kind))),
+        gcTime: Infinity,
+      });
   };
   if (!("requestIdleCallback" in window)) {
     const timer = setTimeout(warm, 500);
