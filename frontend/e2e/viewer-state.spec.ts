@@ -187,9 +187,15 @@ test("Closing the viewer after paging far lands on the last item shown", async (
   // Chromium phones swipe through touch input; elsewhere the arrow keys move.
   const touch = isPhone(page) && browserName === "chromium";
   for (const id of order.slice(1, 31)) {
-    if (touch) await swipe(page, true, page.viewportSize()!.height / 2);
-    else await page.keyboard.press("ArrowRight");
-    await expect(page).toHaveURL(new RegExp(`/images/${id}$`));
+    const next = new RegExp(`/images/${id}$`);
+    if (!touch) await page.keyboard.press("ArrowRight");
+    // A swipe that starts while the last slide still settles doesn't page, so it swipes again.
+    else
+      await expect(async () => {
+        if (!next.test(page.url())) await swipe(page, true, page.viewportSize()!.height / 2);
+        await expect(page).toHaveURL(next, { timeout: 1000 });
+      }).toPass();
+    await expect(page).toHaveURL(next);
   }
   await closeViewer(page);
   await expect(tile(page, order[30]!)).toBeInViewport({ ratio: 1 });
