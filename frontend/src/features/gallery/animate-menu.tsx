@@ -10,7 +10,7 @@ import type { MenuItem } from "../../ui/menu";
 import { lengths } from "../composer/profile";
 import { askText } from "./dialogs";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
-import { byLabel, choice, group, templateGroups } from "./menu-parts";
+import { byLabel, choice, ideaSections, templateGroups } from "./menu-parts";
 import { reviewPrompt } from "./review-prompt";
 import type { useSuggestions } from "./suggestions";
 
@@ -44,7 +44,7 @@ export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
 
 /**
  * An item's Animate menu: Length, Model, Modifiers and Review Prompt; the Library's themes and the
- * assistant's motion ideas A–Z, then Refresh and Custom…; then Animate in Composer.
+ * assistant's motion ideas, then Custom…; then Animate in Composer.
  * Without the assistant a theme animates with its own video direction.
  */
 export function useAnimateMenu(
@@ -132,14 +132,11 @@ export function useAnimateMenu(
             },
           ]
         : []),
-      ...group([
-        ...byLabel([
-          ...templateGroups(themes(), (t) =>
-            writing() ? animating.run(m, { theme: t.id }) : animating.motion(m, t.video!),
-          ),
-          ...ideas.options,
-        ]),
-        ...ideas.refresh,
+      ...ideaSections(
+        templateGroups(themes(), (t) =>
+          writing() ? animating.run(m, { theme: t.id }) : animating.motion(m, t.video!),
+        ),
+        ideas,
         {
           label: "Custom…",
           icon: <Icon of={PenLine} />,
@@ -153,7 +150,7 @@ export function useAnimateMenu(
               run: (t) => animating.motion(m, t),
             }),
         },
-      ]),
+      ),
       {
         divider: true,
         label: "Animate in Composer",
