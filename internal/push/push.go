@@ -98,7 +98,7 @@ func transport(keys keys, subject string, httpClient webpush.HTTPClient) Sender 
 func (s *Service) job(account int64, kind string, value any) {
 	job, ok := value.(store.Job)
 	// Dream's background work reports through its own notices.
-	if !ok || job.Origin == "dream" {
+	if !ok || job.Background() {
 		return
 	}
 	gallery := "/images"

@@ -116,7 +116,7 @@ func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 	}
 	slots := map[turn][]int{}
 	for i, job := range jobs {
-		key := turn{job.AccountID, job.Origin == "dream"}
+		key := turn{job.AccountID, job.Background()}
 		slots[key] = append(slots[key], i)
 	}
 	ordered := slices.Clone(jobs)

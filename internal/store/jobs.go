@@ -85,6 +85,10 @@ func (j Job) Route() string {
 	return string(j.Provider) + "." + j.Kind
 }
 
+// Background reports whether Studio started the job on its own (Dream): it waits behind people's
+// work, runs at low priority and notifies nobody.
+func (j Job) Background() bool { return j.Origin == "dream" }
+
 // JobResult is a result a job made, with what a thumbnail needs to show it.
 type JobResult struct {
 	ID     int64  `json:"id"`

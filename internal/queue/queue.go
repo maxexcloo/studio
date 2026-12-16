@@ -295,7 +295,7 @@ func (q *Queue) launch(job store.Job) *run {
 				return nil
 			}
 		}
-		if q.modelBusy(job) || job.Origin == "dream" && q.ownWorkRuns() {
+		if q.modelBusy(job) || job.Background() && q.ownWorkRuns() {
 			return nil
 		}
 		if why := q.waitsForLoad(job); why != "" {
@@ -305,7 +305,7 @@ func (q *Queue) launch(job store.Job) *run {
 		delete(q.expansions, job.ID)
 	}
 	ctx, cancel := context.WithCancel(q.ctx)
-	active := &run{paced: paced(job), dream: job.Origin == "dream", own: ownWork(job), model: job.Model, job: job, expansion: expanded,
+	active := &run{paced: paced(job), dream: job.Background(), own: ownWork(job), model: job.Model, job: job, expansion: expanded,
 		cancel: cancel, done: make(chan struct{}), submitted: make(chan struct{})}
 	q.active[job.ID] = active
 	q.wg.Go(func() {
@@ -389,7 +389,7 @@ func (q *Queue) startExpanded(job store.Job) {
 
 // ownWork reports whether a job is someone's own work on Radiance, which shares its GPUs with Dream's.
 func ownWork(job store.Job) bool {
-	return job.Origin != "dream" && (job.Provider == "" || job.Provider == store.ProviderRadiance)
+	return !job.Background() && (job.Provider == "" || job.Provider == store.ProviderRadiance)
 }
 
 // ownWorkRuns reports whether anyone's own work on Radiance is in flight or waits unheld for its
