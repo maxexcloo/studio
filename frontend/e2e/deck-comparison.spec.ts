@@ -54,7 +54,7 @@ test("A comparison is judged result by result and sent once all are judged @shar
   // The old Comparisons address shows the deck.
   await open(page, "/dream/comparisons");
   await expect(top).toContainText(`1 of 3 · ${labels[0]}`);
-  await button("Dislike").click();
+  await button("Pass").click();
   await expect(top).toContainText(`2 of 3 · ${labels[1]}`);
   await button("Undo").click();
   await expect(top).toContainText(`1 of 3 · ${labels[0]}`);
@@ -62,7 +62,7 @@ test("A comparison is judged result by result and sent once all are judged @shar
   await button("Accept").click();
   await expect(top).toContainText(`3 of 3 · ${labels[2]}`);
   expect(sent).toEqual([]);
-  await button("Dislike").click();
+  await button("Pass").click();
   await expect(page.getByText("A compared card")).toHaveCount(0);
   await button("Undo").click();
   await expect(top).toContainText(`3 of 3 · ${labels[2]}`);

@@ -159,7 +159,7 @@ test("Holding Dislike offers its reasons and does not hide the card @shared", as
   await showCard(page, request, "image");
   const sent = verdicts(page);
   // An open menu hides the page from role queries, so the button is found by its label.
-  const dislike = page.locator('button[aria-label="Dislike"]');
+  const dislike = page.locator('button[aria-label="Pass"]');
   const touch = { button: 0, isPrimary: true, pointerId: 1, pointerType: "touch" };
   await dislike.dispatchEvent("pointerdown", touch);
   await expect(page.getByRole("menu")).toBeVisible();
