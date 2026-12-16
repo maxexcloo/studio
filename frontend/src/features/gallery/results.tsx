@@ -100,10 +100,8 @@ export function Results(props: {
   // Items are read untracked: their settings never change, and subscribing to every one would
   // make each page's arrival settle them all.
   const differs = createMemo(() => {
-    const all = cells(),
-      // Copied here, tracked, so a renamed model still relabels the lines.
-      known = models.isSuccess ? models.data?.map((m) => ({ ...m })) : undefined;
-    return untrack(() => differences(all, known));
+    const all = cells();
+    return untrack(() => differences(all));
   });
   // Desktop writes them under the tiles; a phone tile shows a badge instead.
   const lines = createMemo(
