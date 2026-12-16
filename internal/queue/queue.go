@@ -705,7 +705,8 @@ func (q *Queue) update(active *run, job store.Job, event string) error {
 		return err
 	}
 	active.job = updated
-	if updated.Status != "queued" {
+	// An overdue load keeps its deferral while it runs (waitsForLoad).
+	if updated.Status != "queued" && updated.Status != "running" {
 		q.mu.Lock()
 		delete(q.deferred, updated.ID)
 		q.mu.Unlock()
