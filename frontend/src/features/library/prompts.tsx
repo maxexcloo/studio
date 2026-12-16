@@ -200,7 +200,11 @@ export function Prompts() {
       <For
         each={groups()}
         fallback={
-          <Empty>{q().trim() ? `No ${about().label.toLowerCase()} match.` : about().empty}</Empty>
+          <Empty>
+            {q().trim()
+              ? `No ${about().label.toLowerCase()} match.`
+              : (about().empty ?? `No ${about().label.toLowerCase()} yet.`)}
+          </Empty>
         }
       >
         {(g) => (
