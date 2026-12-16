@@ -88,7 +88,7 @@ export function PresetsChip() {
       >
         {(close) => (
           <div class="space-y-2">
-            <For each={presets.data ?? []} fallback={<Empty class="py-2">No presets yet.</Empty>}>
+            <For each={presets.data ?? []} fallback={<Empty compact>No presets yet.</Empty>}>
               {(e) => (
                 <div class="flex items-center gap-1">
                   <Show

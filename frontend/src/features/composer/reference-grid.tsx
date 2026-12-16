@@ -41,7 +41,14 @@ export function Grid(props: {
       class={["grid gap-1.5 overflow-y-auto", props.class ?? "max-h-72 grid-cols-4 sm:grid-cols-5"]}
     >
       {props.upload}
-      <For each={items()} fallback={<Empty class="col-span-3 py-6">Nothing matches.</Empty>}>
+      <For
+        each={items()}
+        fallback={
+          <Empty compact class="col-span-3">
+            Nothing matches.
+          </Empty>
+        }
+      >
         {(m) => {
           const at = () => props.picked.indexOf(m.id);
           return (

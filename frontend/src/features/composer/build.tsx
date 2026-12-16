@@ -113,7 +113,7 @@ function Picker(props: { cat: Catalogue; segs: string[] }) {
           }}
         </For>
         <Show when={!packs().length && !props.cat.phrases.some((p) => match(p.label, p.phrase))}>
-          <Empty class="py-4">Nothing matches “{q()}”.</Empty>
+          <Empty compact>Nothing matches “{q()}”.</Empty>
         </Show>
       </div>
     </div>

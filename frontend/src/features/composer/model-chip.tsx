@@ -107,7 +107,7 @@ export function ModelList(props: {
         inputmode="search"
         class="text-sm pointer-coarse:text-base"
       />
-      <For each={groups()} fallback={<Empty class="py-6">No models match.</Empty>}>
+      <For each={groups()} fallback={<Empty compact>No models match.</Empty>}>
         {([family, items]) => (
           <div>
             <p class="px-3 pt-2 pb-1 text-xs text-muted">{family}</p>
