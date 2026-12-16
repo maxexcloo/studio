@@ -132,6 +132,12 @@ export function showSimilar(m: StoreMedia) {
   choose(kind, { view: "all" });
   clearFilters(kind);
 }
+/** Opens the plain list narrowed by `t`, as a run's or a chat's results, until its chip is removed. */
+export function narrow(kind: Kind, t: Transient) {
+  choose(kind, { view: "all" });
+  clearFilters(kind);
+  setTransient(kind, t);
+}
 /** A link's `?ids=` or `?origin=&origin-ref=` narrows the gallery until the chip is removed; true when it did. */
 export function narrowFromLink(kind: Kind, search: string) {
   const q = new URLSearchParams(search);

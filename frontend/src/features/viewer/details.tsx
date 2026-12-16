@@ -17,9 +17,7 @@ import { choose, setTransient } from "../gallery/state";
 import { outputRows, referencesOf, settingRows, timingRows } from "./facts";
 import { Lineage } from "./lineage";
 import { useOpenViewer } from "./link";
-import { ORIGINS, useOriginThread } from "./origin";
-
-const link = "underline underline-offset-2";
+import { OriginRows } from "./origin-rows";
 
 /** Edits the title and notes; it sits in the header of wherever Details show. */
 export const EditDetails = (props: { item: StoreMedia }) => (
@@ -33,7 +31,6 @@ export const EditDetails = (props: { item: StoreMedia }) => (
 export function Details(props: { item: StoreMedia }) {
   const navigate = useNavigate();
   const openViewer = useOpenViewer();
-  const originThread = useOriginThread();
   const models = useModels(),
     cloud = useCloudModels();
   const p = () => props.item.settings;
@@ -53,7 +50,6 @@ export function Details(props: { item: StoreMedia }) {
     const m = props.item.sourceMetadata as { metadata?: string; model_name?: string } | undefined;
     return m?.metadata ? { tool: m.metadata, model: m.model_name } : undefined;
   };
-  const thread = () => originThread(props.item);
   // The saved people whose images the run took, with the places of those images in their list.
   const people = () =>
     (ready(peopleList) ?? []).flatMap((person) => {
@@ -148,39 +144,7 @@ export function Details(props: { item: StoreMedia }) {
         </section>
       </Show>
       <Lineage item={props.item}>
-        <Row dense label="Origin">
-          <Show
-            when={thread()}
-            fallback={
-              (ORIGINS[props.item.origin] ?? props.item.origin) +
-              (props.item.originDetail ? ` · ${props.item.originDetail}` : "")
-            }
-          >
-            {(t) => (
-              <Show
-                when={t().href}
-                fallback={
-                  <button type="button" class={link} title={t().label} onClick={() => t().open?.()}>
-                    {ORIGINS[props.item.origin] ?? props.item.origin}
-                  </button>
-                }
-              >
-                <a href={t().href} target="_blank" rel="noreferrer" title={t().label} class={link}>
-                  {ORIGINS[props.item.origin] ?? props.item.origin}
-                </a>
-              </Show>
-            )}
-          </Show>
-        </Row>
-        <Show when={props.item.comparisonId}>
-          {(id) => (
-            <Row dense label="Comparison">
-              <button type="button" class={link} onClick={() => navigate(`/compare/${id()}`)}>
-                Open Comparison
-              </button>
-            </Row>
-          )}
-        </Show>
+        <OriginRows item={props.item} />
       </Lineage>
       <Show when={props.item.prompt}>
         <Section title="Prompt" copy={{ text: props.item.prompt, label: "Copy Prompt" }}>
