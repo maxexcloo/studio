@@ -464,7 +464,9 @@ func (b builder) idea() (card, error) {
 	var aim string
 	var basis string
 	if len(b.prompts) > 0 && !exploring {
-		basis = b.prompts[b.count%len(b.prompts)].Prompt
+		if basis, err = b.basis(); err != nil {
+			return card{}, err
+		}
 		c = card{Source: "taste", Reason: "Learnt from your ratings",
 			Prompt: trimPrompt(basis) + "\nTry " + framing[b.count%len(framing)] + "."}
 		in.Likes = []string{basis}
@@ -522,6 +524,27 @@ func (b builder) idea() (card, error) {
 	*b.draft = writing{template: c.Prompt, kind: b.kind, model: in.Model, loras: names(stackOf(params["loras"])),
 		aim: aim, basis: basis, liked: b.liked(c.Source == "explore", basis), person: person, offered: offered}
 	return withInputs(c, in), nil
+}
+
+// basis is the liked prompt a taste idea builds on: the most liked one no taste idea has built on
+// lately, else the one built on longest ago, so ideas go round everything they like.
+func (b builder) basis() (string, error) {
+	used, err := column(b.ctx, b.tx, `SELECT inputs->>'$.likes[0]' FROM dream_cards WHERE account_id=? AND source='taste'
+		AND inputs->>'$.likes[0]' IS NOT NULL ORDER BY id DESC LIMIT ?`, b.account.ID, len(b.prompts))
+	if err != nil {
+		return "", err
+	}
+	oldest, at := b.prompts[0].Prompt, -1
+	for _, l := range b.prompts {
+		i := slices.Index(used, l.Prompt)
+		if i < 0 {
+			return l.Prompt, nil
+		}
+		if i > at {
+			oldest, at = l.Prompt, i
+		}
+	}
+	return oldest, nil
 }
 
 // offeredLoRAs is how many LoRAs a writer is offered: the learnt one and others for the model.
