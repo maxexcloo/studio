@@ -1,4 +1,4 @@
-import { Pause, Play } from "lucide";
+import { Pause, Play, Undo2 } from "lucide";
 import { Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
@@ -47,6 +47,15 @@ export function KindSwitch() {
         ),
       }))}
     />
+  );
+}
+
+/** Undo, beside the kind switch: steps back the last verdict of the kind shown. */
+export function UndoButton() {
+  return (
+    <Button variant="ghost" label="Undo" disabled={!lastJudged(prefs.kind)} onClick={undoLast}>
+      <Icon of={Undo2} />
+    </Button>
   );
 }
 
