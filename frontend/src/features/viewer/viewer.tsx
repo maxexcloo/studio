@@ -17,7 +17,7 @@ import { followTile, revealTile } from "../gallery/reveal";
 import { choices, filterOf, transient, type Kind } from "../gallery/state";
 import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
 import { sideShortcuts } from "./compare";
-import { raise, stripShown, togglePanel, toggleStrip, wide } from "./layout";
+import { bars, stripShown, togglePanel, toggleStrip, wide } from "./layout";
 import { closeViewer, scopeFilter, viewerPath, viewerScope } from "./link";
 import { onDeleted, stepAway, useLiveItem } from "./live";
 import { earlier, extend, later, loaded, loadNear, prepend } from "./paging";
@@ -125,9 +125,9 @@ export default function Viewer() {
         items.map(slide),
         items.indexOf(start),
         () => (wide() ? PANEL : 0),
-        stripShown,
-        // The bars count as shown until the opening ends, as they come in with it.
-        () => (untrack(ui) || !viewer.opener.isOpen ? untrack(raise) : undefined),
+        // The bars count as shown until the opening ends, as they come in with it. Hiding them gives
+        // their space to the media on desktop; a phone keeps it, so a tap never resizes a zoomed slide.
+        () => (untrack(ui) || !viewer.opener.isOpen || !desktop() ? untrack(bars) : undefined),
       ),
     );
     pswp = viewer;
@@ -213,10 +213,9 @@ export default function Viewer() {
     if (next) next.style.right = on ? `${PANEL}px` : "";
   };
   createEffect(
-    () => [wide(), stripShown(), ui(), raise()] as const,
+    () => [wide(), desktop() && ui(), bars()] as const,
     ([on]) => {
-      // Phones pad nothing, so a tap showing or hiding the bars must not resize a slide mid-zoom.
-      if (pswp?.opener.isOpen && desktop()) pswp.updateSize(true);
+      if (pswp?.opener.isOpen) pswp.updateSize(true);
       placeArrow(on);
     },
   );

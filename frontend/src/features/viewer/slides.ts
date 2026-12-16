@@ -8,6 +8,7 @@ import { SHORTCUTS } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { reducedMotion } from "../../theme/motion";
 import { toast } from "../../ui/toast";
+import { VIDEO_CONTROLS } from "./layout";
 import { sound } from "./video";
 
 /** The active slide's zoom as a fraction of the media's own size. */
@@ -206,16 +207,15 @@ export function besideMedia(viewer: PhotoSwipe) {
 }
 
 /**
- * Our own gestures replace PhotoSwipe's tap actions. On desktop the media sits clear of the header,
- * the bar, the thumbnail strip and a video's controls while they show, and of the details panel
- * (`inset`, its width).
+ * Our own gestures replace PhotoSwipe's tap actions. The media sits between the bars (`bars`, their
+ * heights, or undefined while hidden, which gives their space to the media) and clear of the details
+ * panel (`inset`, its width).
  */
 export const viewerOptions = (
   dataSource: SlideData[],
   index: number,
   inset: () => number,
-  strip = () => false,
-  bars = (): number | undefined => 0,
+  bars: () => { top: number; bottom: number } | undefined,
 ): PhotoSwipeOptions => ({
   dataSource,
   index,
@@ -242,15 +242,10 @@ export const viewerOptions = (
   arrowKeys: false,
   escKey: false,
   getViewportSizeFn: () => viewport,
-  // A 16 px edge inset and an 8 px gap around the 56 px header and bar, 32 px for the strip's handle,
-  // 78 px for the strip, 56 px for video controls and what `bars` gives for a bar wrapped onto more
-  // rows, or undefined when the bars are hidden, which gives their space to the media.
   paddingFn: (_size, data) => {
-    const raise = bars();
-    if (!desktop()) return { top: 0, bottom: 0, left: 0, right: 0 };
-    if (raise === undefined) return { top: 16, bottom: 16, left: 16, right: inset() + 16 };
-    const below = 32 + (strip() ? 78 : 0) + (data.type === "video" ? 56 : 0) + raise;
-    return { top: 80, bottom: 80 + below, left: 16, right: inset() + 16 };
+    const b = bars() ?? { top: 0, bottom: 0 };
+    const video = data.type === "video" && bars() ? VIDEO_CONTROLS : 0;
+    return { top: b.top, bottom: b.bottom + video, left: 0, right: inset() };
   },
 });
 

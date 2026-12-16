@@ -8,6 +8,7 @@ import { modelName, useModels } from "../../queries/models";
 import { Spinner } from "../../ui/empty";
 import { sidesOf } from "../compare/sides";
 import { Fitted } from "../compare/split";
+import { bars } from "./layout";
 import { showSides } from "./strip";
 
 const sides = () => [...document.querySelectorAll<HTMLButtonElement>("[data-side]")];
@@ -57,7 +58,13 @@ export function CompareSides(props: { item: StoreMedia; onPick: (m: StoreMedia) 
   const sides = () =>
     ready(comparison) ? sidesOf(comparison.data!, (id) => modelName(ready(models), id)) : [];
   return (
-    <div class="pointer-events-auto size-full bg-black pt-[calc(3.5rem+env(safe-area-inset-top))] pb-32 md:pt-16 md:pb-36">
+    <div
+      class="pointer-events-auto size-full bg-black py-2"
+      style={{
+        "margin-top": `${bars().top}px`,
+        height: `calc(100% - ${bars().top + bars().bottom}px)`,
+      }}
+    >
       <Show when={sides().length} fallback={<Spinner class="mx-auto mt-24" />}>
         <div class="flex size-full snap-x snap-mandatory gap-2 overflow-x-auto px-2 [scrollbar-width:none] md:snap-none md:overflow-hidden md:px-4">
           <For each={sides()}>

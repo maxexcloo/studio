@@ -1,15 +1,14 @@
 import { Clapperboard, Ellipsis, Maximize2, Pencil, RefreshCw } from "lucide";
-import { createMemo, For, onCleanup, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { queueStatuses } from "../../data/core";
 import { desktop } from "../../lib/viewport";
 import { useQueueJobs } from "../../queries/jobs";
-import { ActionBar, ActionButton, NamedAction } from "../../ui/action-bar";
+import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { pickActions, type useItemActions } from "../gallery/actions";
-import { setRaise } from "./layout";
 
 type Actions = ReturnType<typeof useItemActions>;
 const NAMED = [
@@ -127,34 +126,26 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
       </Show>
     );
   };
-  // A desktop bar wrapped onto more rows tells the viewer how far it rises past its 56 px row.
-  let rows: ResizeObserver | undefined;
-  const measure = (el: HTMLDivElement) => {
-    rows = new ResizeObserver(([e]) =>
-      setRaise(desktop() ? Math.max(0, Math.round(e!.borderBoxSize[0]!.blockSize) - 56) : 0),
-    );
-    rows.observe(el);
-  };
-  onCleanup(() => (rows?.disconnect(), setRaise(0)));
   return (
-    <div ref={measure} class="max-md:w-full max-md:[&>*]:w-full max-md:[&>*]:justify-between">
-      <ActionBar dock>
-        {named()}
-        <span class="mx-1 h-6 w-px bg-white/15" />
-        <For each={shown()}>{(id) => action(id)}</For>
-        <Show when={!desktop()}>
-          <Menu
-            label="More"
-            placement="top-end"
-            items={more()}
-            trigger={(p) => (
-              <ActionButton {...p} label="More">
-                <Icon of={Ellipsis} />
-              </ActionButton>
-            )}
-          />
-        </Show>
-      </ActionBar>
+    <div
+      role="toolbar"
+      class="flex flex-wrap items-center justify-center gap-0.5 max-md:w-full max-md:justify-between"
+    >
+      {named()}
+      <span class="mx-1 h-6 w-px bg-white/15" />
+      <For each={shown()}>{(id) => action(id)}</For>
+      <Show when={!desktop()}>
+        <Menu
+          label="More"
+          placement="top-end"
+          items={more()}
+          trigger={(p) => (
+            <ActionButton {...p} label="More">
+              <Icon of={Ellipsis} />
+            </ActionButton>
+          )}
+        />
+      </Show>
     </div>
   );
 }

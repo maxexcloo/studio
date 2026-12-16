@@ -14,5 +14,7 @@ export const togglePanel = () => saveLayout({ panel: !layout.panel });
 export const stripShown = () => layout.strip;
 export const toggleStrip = () => saveLayout({ strip: !layout.strip });
 
-/** How far the desktop bar, wrapped onto more rows in a narrow window, rises past its one row. */
-export const [raise, setRaise] = createSignal(0, { ownedWrite: true });
+/** The solid bars' heights, which the media sits between: the header and the bottom bar without a video's controls. */
+export const [bars, setBars] = createSignal({ top: 0, bottom: 0 }, { ownedWrite: true });
+/** The height of a video's controls, which sit above the rest of the bottom bar. */
+export const VIDEO_CONTROLS = 56;

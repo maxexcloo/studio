@@ -1,5 +1,5 @@
 import { Portal } from "@solidjs/web";
-import { ChevronDown, ChevronUp, Info, Keyboard, X } from "lucide";
+import { GalleryHorizontal, Info, Keyboard, X } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
@@ -18,17 +18,20 @@ import { ViewerBar } from "./bar";
 import { CompareSides } from "./compare";
 import { Details, EditDetails } from "./details";
 import { Heading } from "./heading";
+import { setBars } from "./layout";
 import { zoomed, type zoomShortcuts } from "./slides";
 import { comparing, showResults, Strip } from "./strip";
 import { sound, saveSound } from "./video";
 import { ZoomControls } from "./zoom";
 
 export const PANEL = 384;
-// The header's raised controls, one height and surface with the action bar.
-const BAR = "pointer-events-auto nest-bar border-white/10 bg-chrome text-white";
-// Icon bars are pills, so their buttons stay round within them.
-const PILL = { "--nest-radius": "9999px" };
-/** The viewer's controls over the media: header, run progress, strip, actions and details. */
+const measure = (el: HTMLElement, edge: "top" | "bottom") =>
+  // The bottom bar's border sits outside the part measured.
+  setBars((b) => ({ ...b, [edge]: el.offsetHeight + (edge === "bottom" ? 1 : 0) }));
+/**
+ * The viewer's solid bars, which the media sits between: the header on top and, at the bottom, a
+ * video's controls, run progress, the strip and the actions. Details sits beside them on desktop.
+ */
 export function ViewerChrome(props: {
   item: StoreMedia;
   list: StoreMedia[];
@@ -76,24 +79,21 @@ export function ViewerChrome(props: {
             />
           </div>
         </Show>
-        <div
+        <header
           data-chrome
-          class="absolute inset-x-0 top-0 flex items-start gap-2 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:px-4 md:pt-4"
+          ref={(el) => new ResizeObserver(() => measure(el, "top")).observe(el)}
+          class="pointer-events-auto absolute inset-x-0 top-0 flex min-h-14 items-center gap-1 border-b border-border bg-background px-1 pt-[env(safe-area-inset-top)] md:px-2"
           style={{ right: props.wide ? `${PANEL}px` : 0 }}
         >
-          <div class={BAR} style={PILL}>
-            <ActionButton label="Close" onClick={() => props.onClose()}>
-              <Icon of={X} />
-            </ActionButton>
-          </div>
-          <NoticeSlot class={[BAR, "px-3"]}>
+          <ActionButton label="Close" onClick={() => props.onClose()}>
+            <Icon of={X} />
+          </ActionButton>
+          <NoticeSlot class="flex-1 px-2">
             <Show when={!props.wide}>
-              <div class={[BAR, "min-w-0"]}>
-                <Heading item={it()} position={props.position} models={props.models} />
-              </div>
+              <Heading item={it()} position={props.position} models={props.models} />
             </Show>
           </NoticeSlot>
-          <div class={[BAR, "ml-auto"]} style={PILL}>
+          <div class="ml-auto flex">
             <Show when={desktop()}>
               <ActionButton label="Keyboard Shortcuts" onClick={openShortcuts}>
                 <Icon of={Keyboard} />
@@ -108,39 +108,10 @@ export function ViewerChrome(props: {
               <Icon of={Info} />
             </ActionButton>
           </div>
-        </div>
-        <Show when={props.retry}>
-          {(retry) => (
-            <Button
-              variant="secondary"
-              class="pointer-events-auto absolute top-1/2 -translate-y-1/2 max-md:bottom-40 max-md:top-auto max-md:translate-y-0"
-              style={{ right: `${props.wide ? PANEL + 16 : 16}px` }}
-              onClick={() => retry()()}
-            >
-              Retry Loading
-            </Button>
-          )}
-        </Show>
-        <Show when={props.job}>
-          {(j) => (
-            <div
-              class="pointer-events-auto absolute top-1/2 left-1/2 w-64 -translate-1/2 space-y-2 rounded-xl bg-chrome p-4 text-sm"
-              style={{ "margin-left": props.wide ? `-${PANEL / 2}px` : 0 }}
-            >
-              <p class="font-medium">
-                {j().status === "failed"
-                  ? "Run Failed"
-                  : j().status === "queued"
-                    ? `Run Again · Waiting, ${j().queuePosition || 1} in Line`
-                    : `Running Again · ${Math.round(j().progress)}%`}
-              </p>
-              <Progress value={Math.round(j().progress)} label="Run Again" />
-            </div>
-          )}
-        </Show>
+        </header>
         <div
           data-chrome
-          class="@container absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 dock-area"
+          class="pointer-events-auto absolute inset-x-0 bottom-0 border-t border-border bg-background"
           style={{ right: props.wide ? `${PANEL}px` : 0 }}
         >
           <Show when={props.video} keyed>
@@ -154,39 +125,65 @@ export function ViewerChrome(props: {
                   if (!muted) void v.play().catch(() => {});
                 }}
                 seek
-                class="w-full max-w-xl"
+                class="mx-auto h-14 w-full max-w-xl px-1"
               />
             )}
           </Show>
-          {/* Phones keep it out of the way while zoomed in. A comparison always shows its sides. */}
-          <Show when={props.opened && (desktop() || !zoomed())}>
-            <Show when={!comparing(it())}>
-              <button
-                type="button"
-                aria-label="Thumbnails"
-                aria-pressed={props.strip ? "true" : "false"}
-                // 44 px to tap, drawn in the 24 px row it had.
-                class="pointer-events-auto -my-2.5 grid size-11 place-items-center text-white/70 drop-shadow hover:text-white"
-                onClick={() => props.onStrip()}
+          <div
+            ref={(el) => new ResizeObserver(() => measure(el, "bottom")).observe(el)}
+            class="flex flex-col items-center gap-2 pb-(--safe-bottom)"
+          >
+            <Show when={props.job}>
+              {(j) => (
+                <div class="w-full max-w-xl space-y-2 px-4 pt-3 text-sm">
+                  <p class="font-medium">
+                    {j().status === "failed"
+                      ? "Run Failed"
+                      : j().status === "queued"
+                        ? `Run Again · Waiting, ${j().queuePosition || 1} in Line`
+                        : `Running Again · ${Math.round(j().progress)}%`}
+                  </p>
+                  <Progress value={Math.round(j().progress)} label="Run Again" />
+                </div>
+              )}
+            </Show>
+            <Show when={props.retry}>
+              {(retry) => (
+                <Button variant="secondary" class="mt-2" onClick={() => retry()()}>
+                  Retry Loading
+                </Button>
+              )}
+            </Show>
+            {/* A comparison always shows its sides. */}
+            <Show when={props.opened && (props.strip || comparing(it()))}>
+              <div class="flex w-full justify-center px-2 pt-2">
+                <Strip list={props.list} item={it()} onPick={props.onPick} onRun={props.onRun} />
+              </div>
+            </Show>
+            {/* The actions sit centred between Thumbnails and, on desktop, Zoom. */}
+            <div class="flex w-full items-center px-1">
+              {/* Phones keep it out of the way while zoomed in. */}
+              <Show
+                when={props.opened && !comparing(it()) && (desktop() || !zoomed())}
+                fallback={<span />}
               >
-                <Icon of={props.strip ? ChevronDown : ChevronUp} class="size-4" />
-              </button>
-            </Show>
-            <Show when={props.strip || comparing(it())}>
-              <Strip list={props.list} item={it()} onPick={props.onPick} onRun={props.onRun} />
-            </Show>
-          </Show>
-          {/* Desktop centres the actions with Zoom at the right. */}
-          <div class="grid w-full grid-cols-[1fr_auto_1fr] items-end max-md:flex max-md:justify-center">
-            <span />
-            <ViewerBar item={it()} actions={props.actions} onStar={() => props.onStar()} />
-            <Show when={desktop() && it().kind === "image"}>
-              <ZoomControls
-                by={props.zoom}
-                class={[BAR, "justify-self-end"].join(" ")}
-                style={PILL}
-              />
-            </Show>
+                <ActionButton
+                  label="Thumbnails"
+                  on={props.strip}
+                  class="aria-pressed:bg-white/15"
+                  onClick={() => props.onStrip()}
+                >
+                  <Icon of={GalleryHorizontal} />
+                </ActionButton>
+              </Show>
+              {/* The actions' own width decides whether they show by name. */}
+              <div class="@container flex min-w-0 flex-1 justify-center">
+                <ViewerBar item={it()} actions={props.actions} onStar={() => props.onStar()} />
+              </div>
+              <Show when={desktop() && it().kind === "image"}>
+                <ZoomControls by={props.zoom} />
+              </Show>
+            </div>
           </div>
         </div>
         <Show when={props.wide}>

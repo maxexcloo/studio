@@ -30,11 +30,9 @@ async function fullScreen(v: HTMLVideoElement) {
   document.addEventListener("fullscreenchange", exit);
 }
 
-const ROUND = "pointer-events-auto rounded-full! bg-chrome text-white";
-
 /**
- * The one layout for video controls over media: Full Screen at the bottom left, Mute then Play at
- * the bottom right and, with `seek`, the playhead between them. The video pauses while the tab is
+ * The one row of video controls, in the bar beneath the video: Full Screen at the left, Mute then
+ * Play at the right and, with `seek`, the playhead between them. The video pauses while the tab is
  * hidden and plays on when it returns. `play` replaces a plain `play()`, as for an autoplay fallback.
  */
 export function VideoControls(props: {
@@ -78,12 +76,16 @@ export function VideoControls(props: {
       onClick={(e) => e.stopPropagation()}
       class={["pointer-events-none flex items-center gap-2", props.class]}
     >
-      <ActionButton label="Full Screen" class={ROUND} onClick={() => void fullScreen(props.video)}>
+      <ActionButton
+        label="Full Screen"
+        class="pointer-events-auto"
+        onClick={() => void fullScreen(props.video)}
+      >
         <Icon of={Maximize} />
       </ActionButton>
       <div class="flex min-w-0 flex-1 justify-center">
         <Show when={props.seek}>
-          <div class="pointer-events-auto flex h-12 w-full items-center gap-2 rounded-full bg-chrome px-4 text-white">
+          <div class="pointer-events-auto flex h-12 w-full items-center gap-2 px-2">
             <span class="w-9 shrink-0 text-right text-xs tabular-nums">{duration(time())}</span>
             <input
               type="range"
@@ -103,7 +105,7 @@ export function VideoControls(props: {
       </div>
       <ActionButton
         label={props.muted ? "Unmute" : "Mute"}
-        class={ROUND}
+        class="pointer-events-auto"
         onClick={() => {
           const muted = !props.muted;
           props.video.muted = muted;
@@ -114,7 +116,7 @@ export function VideoControls(props: {
       </ActionButton>
       <ActionButton
         label={playing() ? "Pause" : "Play"}
-        class={ROUND}
+        class="pointer-events-auto"
         onClick={() => (props.video.paused ? play() : props.video.pause())}
       >
         <Icon of={playing() ? Pause : Play} />

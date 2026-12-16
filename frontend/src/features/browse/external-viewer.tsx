@@ -59,7 +59,12 @@ export function ExternalViewer(props: {
   function show() {
     setViewing(true);
     const viewer = new PhotoSwipe({
-      ...viewerOptions(props.items.map(slide), props.start, () => 0),
+      ...viewerOptions(
+        props.items.map(slide),
+        props.start,
+        () => 0,
+        () => undefined,
+      ),
       paddingFn: () => ({ top: 56, bottom: 96, left: 8, right: 8 }),
     });
     pswp = viewer;
