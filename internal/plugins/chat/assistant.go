@@ -480,7 +480,8 @@ func (s *service) nextStepsItem(ctx context.Context, a store.Account, input assi
 	if err != nil {
 		return store.Media{}, savedKey{}, err
 	}
-	if item.Hidden || item.Kind != "image" && item.Kind != "video" {
+	// A Dream result stays hidden until it is judged, yet its menus are open on the deck.
+	if item.Hidden && item.Origin != "dream" || item.Kind != "image" && item.Kind != "video" {
 		return store.Media{}, savedKey{}, sql.ErrNoRows
 	}
 	if item.Kind == "video" && input.Mode != "" {

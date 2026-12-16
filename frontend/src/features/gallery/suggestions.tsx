@@ -11,6 +11,7 @@ import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { ready } from "./menu-parts";
 
 export type Mode = "edit" | "recreate" | "motion";
 type Written = Exclude<NextSteps, { status: string }> & { steps?: ChatNextStep[] };
@@ -88,7 +89,8 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
   const items = (mode: Mode, m: StoreMedia): { options: MenuItem[]; refresh: MenuItem[] } => {
     const w = wanted();
     if (!on() || w?.m.id !== m.id || w.mode !== mode) return { options: [], refresh: [] };
-    const data = query.data as NextSteps | undefined;
+    // A failed request reads as its message here; reading its data would throw to the page.
+    const data = ready(query) as NextSteps | undefined;
     const steps = written(data) ? ((mode === "motion" ? data.motion : data.steps) ?? []) : [];
     const failed =
       data && "error" in data
