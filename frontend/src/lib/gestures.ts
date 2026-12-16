@@ -1,6 +1,6 @@
 import type PhotoSwipe from "photoswipe";
 
-import { doubleTapper } from "./taps";
+import { doubleTapper, TAP_SLOP } from "./taps";
 
 type Handlers = {
   /** `onMedia` is false when the tap landed beside the image or video. */
@@ -39,7 +39,7 @@ export function viewerGestures(pswp: PhotoSwipe, handlers: Handlers) {
     if (pswp.gestures.isMultitouch || !e.isPrimary) return;
     const dx = e.clientX - sx,
       dy = e.clientY - sy;
-    if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && performance.now() - start < 400) {
+    if (Math.abs(dx) < TAP_SLOP && Math.abs(dy) < TAP_SLOP && performance.now() - start < 400) {
       if (isDouble()) handlers.onDoubleTap(e.clientX, e.clientY);
       else handlers.onTap(!!(e.target as Element).closest(".pswp__img, [data-media]"));
     } else if (fit() && Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 50) handlers.onSwipe(dy < 0);

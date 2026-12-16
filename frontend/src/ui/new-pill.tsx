@@ -8,8 +8,7 @@ export function NewPill(props: { count: number; label?: string; onClick: () => v
     <button
       type="button"
       onClick={() => props.onClick()}
-      class="over-pane top-16 left-1/2 z-20 flex h-9 -translate-x-1/2 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-medium shadow-(--overlay-shadow) pointer-coarse:h-11"
-      style={{ animation: "rise 250ms var(--ease-spring)" }}
+      class="over-pane top-16 left-1/2 z-20 flex h-9 -translate-x-1/2 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-medium shadow-(--overlay-shadow) pointer-coarse:h-11 animate-rise"
     >
       <Icon of={ArrowUp} />
       {props.count} {props.label ?? "New"}
