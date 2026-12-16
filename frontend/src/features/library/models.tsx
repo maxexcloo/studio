@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
@@ -70,12 +70,15 @@ export function Models() {
     () => 30,
     () => String(me.data?.id ?? ""),
   );
-  const useOf = (id: string) => {
-    const mine = (usage.data ?? []).filter((u) => u.model === id);
-    const failed = mine.reduce((n, u) => n + u.failed, 0);
-    const runs = failed + mine.reduce((n, u) => n + u.completed, 0);
-    return runs ? { runs, failed } : undefined;
-  };
+  const runs = createMemo(() => {
+    const all = new Map<string, { runs: number; failed: number }>();
+    for (const u of usage.data ?? []) {
+      const r = all.get(u.model) ?? { runs: 0, failed: 0 };
+      all.set(u.model, { runs: r.runs + u.completed + u.failed, failed: r.failed + u.failed });
+    }
+    return all;
+  });
+  const useOf = (id: string) => (runs().get(id)?.runs ? runs().get(id) : undefined);
   const named = (id: string) => names.data?.find((m) => m.id === id);
   const entryOf = (id: string) => fleet()?.models?.find((e) => e.name === id);
   const usedOf = (id: string) => {
@@ -91,29 +94,36 @@ export function Models() {
     Type: kindOf(m) ?? "Other",
   });
   const listed = () => (models.data ?? []).map((row) => row.model as unknown as Card);
-  const options = () =>
-    Object.fromEntries(
-      FACETS.map((f) => [f, [...new Set(listed().map((m) => facetsOf(m)[f]))].sort()]),
-    ) as Record<Facet, string[]>;
-  const cards = () => {
+  const options = createMemo(
+    () =>
+      Object.fromEntries(
+        FACETS.map((f) => [f, [...new Set(listed().map((m) => facetsOf(m)[f]))].sort()]),
+      ) as Record<Facet, string[]>,
+  );
+  const cards = createMemo(() => {
     const by = sorting.by,
+      sign = sorting.descending ? -1 : 1,
       search = q().trim().toLowerCase(),
-      name = (m: Card) => modelName(names.data, m.id),
-      byName = (a: Card, b: Card) => name(a).localeCompare(name(b)),
-      byField = (a: Card, b: Card) =>
-        by === "Runs"
-          ? (useOf(a.id)?.runs ?? 0) - (useOf(b.id)?.runs ?? 0)
-          : by === "Name"
-            ? 0
-            : facetsOf(a)[by].localeCompare(facetsOf(b)[by]);
-    return listed()
+      chosen = filters();
+    // Each row's sort keys, worked out once rather than inside the comparator.
+    const rows = listed()
+      .map((m) => ({ m, name: modelName(names.data, m.id), facets: facetsOf(m) }))
       .filter(
-        (m) =>
-          `${m.id} ${name(m)}`.toLowerCase().includes(search) &&
-          FACETS.every((f) => !filters()[f] || facetsOf(m)[f] === filters()[f]),
+        (r) =>
+          `${r.m.id} ${r.name}`.toLowerCase().includes(search) &&
+          FACETS.every((f) => !chosen[f] || r.facets[f] === chosen[f]),
       )
-      .sort((a, b) => (sorting.descending ? -1 : 1) * (byField(a, b) || byName(a, b)));
-  };
+      .map((r) => ({ ...r, runs: useOf(r.m.id)?.runs ?? 0 }));
+    const byField = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
+      by === "Runs"
+        ? a.runs - b.runs
+        : by === "Name"
+          ? 0
+          : a.facets[by].localeCompare(b.facets[by]);
+    return rows
+      .sort((a, b) => sign * (byField(a, b) || a.name.localeCompare(b.name)))
+      .map((r) => r.m);
+  });
   const onFilter = (f: Facet, v?: string) => void setFilters((all) => ({ ...all, [f]: v }));
   const savedOf = (id: string) => records.data?.find((r) => r.id === id);
   const recordMenu = useRecordMenu();
