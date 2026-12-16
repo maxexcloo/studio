@@ -2,7 +2,6 @@
 // reference uploads and comparison runs.
 import { useMutation, useQuery } from "@tanstack/solid-query";
 import { createSignal } from "solid-js";
-import { toast } from "solid-sonner";
 
 import { api } from "../api/client";
 import type {
@@ -14,6 +13,7 @@ import type {
 import { composerKeys, composerQueries, type PromptField } from "../data/core";
 import { libraryQueries } from "../data/plugins/library/queries";
 import { undoable } from "../lib/undo";
+import { toast } from "../ui/toast";
 import { useTextModel } from "./chat";
 import { optimistic, queryClient } from "./client";
 
