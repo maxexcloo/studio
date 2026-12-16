@@ -9,8 +9,9 @@ import { CopyButton } from "../../../ui/copy-button";
 import { Empty } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
 import { DialogFooter, Modal } from "../../../ui/modal";
+import { Row } from "../../../ui/row";
 import { TextField } from "../../../ui/text-field";
-import { byName, Preview, Row } from "../form";
+import { byName, Preview } from "../form";
 
 /** MCP: the endpoint AI tools connect to, and the tokens they sign in with. */
 export default function Mcp() {

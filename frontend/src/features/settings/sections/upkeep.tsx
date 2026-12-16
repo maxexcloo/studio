@@ -13,7 +13,8 @@ import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Empty } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
-import { byName, Row } from "../form";
+import { Row } from "../../../ui/row";
+import { byName } from "../form";
 
 /** What still waits: captions and vectors only count while their pass is on. */
 const left = (u: GalleryStatus) =>

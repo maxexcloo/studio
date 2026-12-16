@@ -5,9 +5,10 @@ import { useAdmin, useTextCredits, useUsage } from "../../../queries/admin";
 import { modelName, useCloudUsage, useModels } from "../../../queries/models";
 import { Empty } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
+import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { Select } from "../../../ui/select";
-import { byName, Row } from "../form";
+import { byName } from "../form";
 
 /** Usage: results by model over a period. */
 export default function Usage() {

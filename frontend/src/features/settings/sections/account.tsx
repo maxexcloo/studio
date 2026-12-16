@@ -13,11 +13,11 @@ import {
 import { Button } from "../../../ui/button";
 import { Group } from "../../../ui/group";
 import { DialogFooter, Modal } from "../../../ui/modal";
+import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
 import { LEVELS, useEnhance } from "../../composer/enhance";
-import { Row } from "../form";
 
 /** Account: what Studio offers this person, and who is signed in. */
 export default function Account() {

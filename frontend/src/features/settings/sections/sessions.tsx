@@ -5,7 +5,8 @@ import { signOut as signOutHere, useSessions, useSignOutSession } from "../../..
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group } from "../../../ui/group";
-import { Preview, Row } from "../form";
+import { Row } from "../../../ui/row";
+import { Preview } from "../form";
 
 /** Where this account is signed in; this device first. */
 export default function Sessions() {
