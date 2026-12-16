@@ -26,7 +26,7 @@ const COUNTS = [1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 
 /**
  * An item's Recreate menu: Count and Review Prompt; the change templates and the assistant's
- * suggestions A–Z, then Refresh and Ask for a Change…; then the runs (Recreate On, Run Again and Same
+ * suggestions A–Z, then Refresh and Custom…; then the runs (Recreate On, Run Again and Same
  * Seed) and the composer's (Compare, Recreate in Composer, Recreate with AI).
  */
 export function useRecreateMenu(ctx: {
@@ -84,12 +84,12 @@ export function useRecreateMenu(ctx: {
         : []),
     ];
     const custom: MenuItem = {
-      label: "Ask for a Change…",
+      label: "Custom…",
       icon: icon(PenLine),
       disabled: !m.prompt,
       onSelect: () =>
         askText({
-          title: "Ask for a Change",
+          title: "Custom",
           label: "Change",
           action: "Recreate",
           placeholder: "Make it night, keep the framing",

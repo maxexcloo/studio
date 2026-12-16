@@ -175,7 +175,7 @@ function Tools() {
           </div>
         )}
       </Chip>
-      <Modal open={custom()} onOpenChange={setCustom} title="Ask for a Change" size="md">
+      <Modal open={custom()} onOpenChange={setCustom} title="Custom" size="md">
         <form
           class="space-y-3 px-6 pb-5"
           onSubmit={(e) => {
