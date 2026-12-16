@@ -80,6 +80,7 @@ function Settings(props: { match: (s: HttpapiAppSetting) => boolean }) {
   const restart = useRestart();
   const choices = useSettingChoices(() => settings.data ?? []);
   const [restarting, setRestarting] = createSignal(false);
+  // A plugin's own page already names its one group.
   const groups = createMemo(() => {
     const shown = (settings.data ?? []).filter(props.match);
     const order = (s: HttpapiAppSetting) => (s.key.endsWith(".enabled") ? "" : names(s.key).label);
@@ -96,7 +97,7 @@ function Settings(props: { match: (s: HttpapiAppSetting) => boolean }) {
     <>
       <For each={groups()} fallback={<Empty>No settings match.</Empty>}>
         {(g) => (
-          <Group title={g.group}>
+          <Group title={groups().length > 1 ? g.group : undefined}>
             <For each={g.list}>
               {(s) => (
                 <Setting
