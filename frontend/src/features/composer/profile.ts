@@ -60,9 +60,10 @@ export const ASPECTS = {
   image: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "9:16", "16:9"],
   video: ["16:9", "9:16", "1:1", "4:3", "3:4"],
 } as const;
-const ratio = (aspect: string) => {
+/** Width over height of an aspect such as "3:2", 1 for one that doesn't parse. */
+export const ratio = (aspect: string) => {
   const [w, h] = aspect.split(":").map(Number);
-  return w / h;
+  return w! / h! || 1;
 };
 
 /** Resolution tiers by pixel count, the second being the usual one; tiers over the model's maximum are offered but disabled. */

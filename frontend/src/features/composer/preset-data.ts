@@ -11,7 +11,7 @@ import {
   type Kind,
   type Lora,
 } from "./draft";
-import { ASPECTS, clipReferences, roleOf, slots } from "./profile";
+import { ASPECTS, clipReferences, ratio, roleOf, slots } from "./profile";
 
 export const PARTS = [
   "Prompt",
@@ -67,8 +67,9 @@ export function partsSummary(parts: readonly string[]) {
 /** The aspect nearest a size, for the Size chip's shape. */
 function aspectOf(size: string, kind: Kind) {
   const [w, h] = size.split("x").map(Number);
-  const r = (a: string) => Number(a.split(":")[0]) / Number(a.split(":")[1]);
-  return [...ASPECTS[kind]].sort((a, b) => Math.abs(r(a) - w! / h!) - Math.abs(r(b) - w! / h!))[0];
+  return [...ASPECTS[kind]].sort(
+    (a, b) => Math.abs(ratio(a) - w! / h!) - Math.abs(ratio(b) - w! / h!),
+  )[0];
 }
 
 export function capture(d: Draft, parts: readonly Part[], caps: Parameters<typeof slots>[0]): Data {

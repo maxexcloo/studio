@@ -199,7 +199,7 @@ export function Dock() {
           ]}
         >
           <Show when={expanded()}>
-            <PromptMentions field={() => prompt} />
+            <PromptMentions field={() => prompt} onChange={(prompt) => updateDraft({ prompt })} />
           </Show>
           <Show when={expanded() && (proposal() || busy())}>
             <p
