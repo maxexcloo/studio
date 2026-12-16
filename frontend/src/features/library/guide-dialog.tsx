@@ -5,10 +5,11 @@ import { useDeleteItem, useLibraryItems, useSaveItem } from "../../queries/libra
 import { Button } from "../../ui/button";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Select } from "../../ui/select";
+import { blank, openEditor } from "./editor";
 
 const NONE = "unset";
 
-/** A model's guide: its guide binding for every task, saved under the model's ID. */
+/** A model's guide, the only place guides are edited: its guide binding for every task, saved under the model's ID. */
 export function GuideDialog(props: { model: string; binding?: LibraryEntry; onClose: () => void }) {
   const guides = useLibraryItems(() => "guides");
   const save = useSaveItem();
@@ -18,6 +19,12 @@ export function GuideDialog(props: { model: string; binding?: LibraryEntry; onCl
   );
   const [guide, setGuide] = createSignal(current || NONE);
   const unchanged = () => (guide() === NONE ? "" : guide()) === current;
+  const chosen = () => guides.data?.find((g) => g.id === guide());
+  // The record editor opens over Library, so this dialog closes first.
+  const edit = (entry: LibraryEntry, isNew = false) => {
+    props.onClose();
+    openEditor({ entry, isNew });
+  };
   const submit = () => {
     const done = () => props.onClose();
     if (guide() === NONE) {
@@ -50,6 +57,23 @@ export function GuideDialog(props: { model: string; binding?: LibraryEntry; onCl
             onChange={setGuide}
           />
           <p class="text-xs text-muted">The guide prompt writers follow for this model.</p>
+        </div>
+        <div class="flex gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!chosen()}
+            onClick={() => edit(chosen()!)}
+          >
+            Edit Guide
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => edit({ ...blank("guides"), data: { instruction: "" } }, true)}
+          >
+            New Guide…
+          </Button>
         </div>
         <DialogFooter>
           <Button variant="tertiary" onClick={() => props.onClose()}>

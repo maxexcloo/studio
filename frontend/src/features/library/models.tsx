@@ -15,6 +15,7 @@ import { Group, RecordRow } from "../../ui/group";
 import type { MenuItem } from "../../ui/menu";
 import { SortMenu } from "../../ui/sort-menu";
 import { useBrowseItems } from "../browse/entries";
+import { CloudModels } from "./cloud-models";
 import { useModelInComposer } from "./compose";
 import { AddFile, Pending } from "./downloads";
 import { blank, openEditor } from "./editor";
@@ -252,6 +253,7 @@ export function Models() {
           </For>
         </Group>
       </Show>
+      <CloudModels q={q()} filtered={FACETS.some((f) => filters()[f])} />
       <Show when={card()}>
         {(m) => (
           <RadianceCard

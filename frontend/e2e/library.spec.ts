@@ -13,15 +13,15 @@ async function search(page: Page, label: string, text: string) {
   await field.fill(text);
 }
 
-async function newGuide(page: Page, name: string, instruction: string) {
-  await open(page, "/library/guides");
-  await page.getByRole("button", { name: "New Guide", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "New Guide", exact: true });
-  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-  await dialog.getByRole("textbox", { name: "Instruction", exact: true }).fill(instruction);
-  await dialog.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await search(page, "Guides", name);
+/** Opens Models › Guide… for the fixture image model. */
+async function guideDialog(page: Page) {
+  await open(page, "/library/models");
+  await search(page, "Models", "fixture-image");
+  await page.getByRole("button", { name: "More for Fixture Image", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Guide…", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "fixture-image Guide", exact: true });
+  await expect(dialog).toBeVisible();
+  return dialog;
 }
 
 test("Library opens on its sections and each one has its own address @shared", async ({ page }) => {
@@ -29,7 +29,6 @@ test("Library opens on its sections and each one has its own address @shared", a
   const nav = page.getByRole("navigation", { name: "Library Sections", exact: true });
   await expect(nav).toBeVisible();
   for (const [section, address] of [
-    ["Guides", "guides"],
     ["Prompts", "prompts"],
     ["Templates", "templates"],
     ["People", "people"],
@@ -46,35 +45,26 @@ test("Library opens on its sections and each one has its own address @shared", a
   await expect(page).not.toHaveURL(/\/library/);
 });
 
-test("A guide is created, saved as a new version and deleted, with an Undo", async ({ page }) => {
+test("A guide is written and edited from Models › Guide…", async ({ page }) => {
   const name = unique("Coastal guide");
-  await newGuide(page, name, "Favour sea light.");
-  await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  let dialog = await guideDialog(page);
+  await dialog.getByRole("button", { name: "New Guide…", exact: true }).click();
+  const create = page.getByRole("dialog", { name: "New Guide", exact: true });
+  await create.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  await create.getByRole("textbox", { name: "Instruction", exact: true }).fill("Favor sea light.");
+  await create.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(create).toBeHidden();
+
+  dialog = await guideDialog(page);
+  await dialog.getByRole("button", { name: /^Guide / }).click();
+  await page.getByRole("option", { name, exact: true }).click();
+  await dialog.getByRole("button", { name: "Edit Guide", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "Edit Guide", exact: true });
   const instruction = editor.getByRole("textbox", { name: "Instruction", exact: true });
-  await expect(instruction).toHaveValue("Favour sea light.");
-  await instruction.fill("Favour storm light.");
+  await expect(instruction).toHaveValue("Favor sea light.");
+  await instruction.fill("Favor storm light.");
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor).toBeHidden();
-
-  await page.getByRole("button", { name: `More for ${name}`, exact: true }).click();
-  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
-  await expect(page.getByRole("button", { name: `More for ${name}`, exact: true })).toHaveCount(0);
-});
-
-test("A guide's copy refuses a taken ID and Enter creates it @shared", async ({ page }) => {
-  const name = unique("Harbour guide");
-  await newGuide(page, name, "Favour harbour light.");
-  await page.getByRole("button", { name: `More for ${name}`, exact: true }).click();
-  await page.getByRole("menuitem", { name: "Duplicate…", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "New Guide", exact: true });
-  const id = dialog.getByRole("textbox", { name: "ID", exact: true });
-  await id.fill(name.toLowerCase().replaceAll(" ", "-"));
-  await expect(dialog.getByText("This ID already exists.")).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Create", exact: true })).toBeDisabled();
-  await id.fill(`${name.toLowerCase().replaceAll(" ", "-")}-copy`);
-  await dialog.getByRole("textbox", { name: "Name", exact: true }).press("Enter");
-  await expect(dialog).toBeHidden();
 });
 
 test("People adds a person and finds them by search @shared", async ({ page }) => {
