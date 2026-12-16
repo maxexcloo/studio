@@ -87,19 +87,7 @@ export function DreamStatus() {
                   value={k.hard ? 100 : Math.min(100, (k.q.used / k.q.limit) * 100)}
                 />
               </Show>
-              <p class="text-xs text-muted tabular-nums">
-                {count.data[k.kind].ready} ready
-                <Show when={count.data[k.kind].failed}>
-                  {(n) => <span class="text-danger"> · {n()} failed</span>}
-                </Show>
-              </p>
-              <Show when={count.data[k.kind].failed ? count.data[k.kind].error : ""}>
-                {(error) => (
-                  <p class="line-clamp-2 text-xs break-words text-muted" title={error()}>
-                    {error()}
-                  </p>
-                )}
-              </Show>
+              <p class="text-xs text-muted tabular-nums">{count.data[k.kind].ready} ready</p>
               <Show when={k.hard}>
                 <p class="text-xs text-muted">Administrator's daily ceiling reached.</p>
               </Show>
