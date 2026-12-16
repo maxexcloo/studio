@@ -128,3 +128,45 @@ test("The model picker picks the first match with Enter @shared", async ({ page 
   await page.keyboard.press("Enter");
   await expect(picker).toBeHidden();
 });
+
+test("Select Subject fills the mask, undoably, and shows why it failed @shared", async ({
+  page,
+}) => {
+  await openComposer(page);
+  await page
+    .getByRole("button", { name: /Fixture Image/ })
+    .first()
+    .click();
+  const picker = page.getByRole("dialog", { name: "Model", exact: true });
+  await picker.getByRole("textbox", { name: "Search Models", exact: true }).fill("Fixture Inpaint");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(picker).toBeHidden();
+  await page.getByRole("button", { name: "References", exact: true }).click();
+  const pictures = page.getByRole("group", { name: "Pictures", exact: true });
+  await pictures.locator("button[aria-pressed=false]").first().click();
+  await expect(pictures.getByRole("button", { pressed: true })).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Paint Mask", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Mask", exact: true });
+  // The fake marks the picture's middle as its subject; the mask is opaque where it is painted.
+  const middle = () =>
+    editor.locator("canvas").evaluate((c: HTMLCanvasElement) => {
+      const ctx = c.getContext("2d")!;
+      return ctx.getImageData(c.width / 2, c.height / 2, 1, 1).data[3];
+    });
+  await expect
+    .poll(() => editor.locator("canvas").evaluate((c: HTMLCanvasElement) => c.width))
+    .toBeGreaterThan(0);
+  const select = editor.getByRole("button", { name: "Select Subject", exact: true });
+  await select.click();
+  await expect.poll(middle).toBe(255);
+  await editor.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(middle).toBe(0);
+  await page.route("**/api/media/*/mask", (route) =>
+    route.fulfill({ status: 422, json: { error: "Radiance could not read the picture" } }),
+  );
+  await select.click();
+  await expect(editor.getByRole("alert")).toHaveText("Radiance could not read the picture");
+  expect(await middle()).toBe(0);
+});

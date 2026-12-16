@@ -1484,6 +1484,14 @@ export interface StudioRoutes {
     response: StoreMedia;
     transport: "json";
   };
+  "POST /api/media/{id}/mask": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Blob;
+    transport: "binary";
+  };
   "POST /api/media/{id}/report": {
     params: { "id": string; };
     query: Record<string, never>;

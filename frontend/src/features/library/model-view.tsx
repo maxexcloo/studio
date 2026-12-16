@@ -18,6 +18,7 @@ const KINDS: Record<string, string> = {
   embedding: "Embedding",
   video: "Video",
   image: "Image",
+  image_mask: "Mask",
 };
 /** The composer output a model makes, if it makes one. */
 export const output = (m: Card) =>
