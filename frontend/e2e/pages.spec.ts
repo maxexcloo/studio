@@ -3,10 +3,11 @@ import type { Page } from "@playwright/test";
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
 import { chooseView, closeViewer, swipe, tile, viewerReady } from "./helpers";
 import { createChat, messageBox, openChat } from "./helpers-chat";
+import { showCard } from "./helpers-dream";
 
 const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
 
-test("A sideways swipe moves between pages, except where cards take it", async ({
+test("A sideways swipe moves between pages, an empty Dream included", async ({
   page,
   request,
   browserName,
@@ -28,10 +29,31 @@ test("A sideways swipe moves between pages, except where cards take it", async (
   await expect(tab(page, "Images")).toHaveAttribute("aria-selected", "true");
   await chooseView(page, "All");
 
+  // The fake Radiance makes no Dream cards, so Dream is empty and swipes like any page.
   await tab(page, "Dream").click();
   await expect(page).toHaveURL(/\/dream$/);
-  await swipe(page, false, 80);
-  await expect(tab(page, "Dream")).toHaveAttribute("aria-selected", "true");
+  await swipe(page, false, 300);
+  await expect(page).toHaveURL(/\/videos$/);
+});
+
+test.describe(() => {
+  // Dream's cards come from a route, which a service worker would answer first.
+  test.use({ serviceWorkers: "block" });
+  test("A sideways swipe on a card judges it rather than turning the page", async ({
+    page,
+    request,
+    browserName,
+  }) => {
+    test.skip(!isPhone(page), "Desktop has no pager swipe");
+    test.skip(browserName !== "chromium", "Touch swipes need Chromium's input");
+    const front = await showCard(page, request, "image", 2);
+    const box = (await front.boundingBox())!;
+    await swipe(page, false, box.y + box.height / 2);
+    await expect(page.locator("[class*='touch-none'] > :not([inert])").first()).toContainText(
+      "A swiped card 2",
+    );
+    await expect(page).toHaveURL(/\/dream$/);
+  });
 });
 
 test("A swipe onto Chat opens the chat it shows, and swipes in Chat move between the chat, its list and Images", async ({

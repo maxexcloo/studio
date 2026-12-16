@@ -8,7 +8,7 @@ import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
-import { holdSwipes, scrollers } from "../shell/pages";
+import { scrollers } from "../shell/pages";
 import { DreamStatus } from "./allocation";
 import { KindSwitch, PauseToggle, UndoButton } from "./deck-head";
 import { Discards } from "./discards";
@@ -54,8 +54,6 @@ function DreamMenu() {
 /** Dream: the deck to judge (`/dream`, and any address under it). */
 export default function Dream() {
   let scroller!: HTMLDivElement;
-  // Cards swipe sideways here, so the pager does not.
-  holdSwipes("dream");
   onSettled(() => {
     scrollers.set("dream", scroller);
     void recordVisit();

@@ -1,55 +1,10 @@
-import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
-import { expect, generate, open, test, unique, upload } from "./fixtures";
+import { expect, generate, open, test, unique } from "./fixtures";
+import { showCard } from "./helpers-dream";
 
 // Dream's cards come from a route: the fake Radiance makes none, and a verdict would change the account.
 test.use({ serviceWorkers: "block" });
-
-/** Answers the deck with `count` ready cards of the item, prompted `prompt 1` onwards. */
-async function routeCards(
-  page: Page,
-  api: APIRequestContext,
-  id: number,
-  kind: string,
-  prompt: string,
-  count = 1,
-) {
-  const media = { ...(await (await api.get(`/api/media/${id}`)).json()), kind };
-  const card = {
-    choices: null,
-    createdAt: 1,
-    format: "single",
-    inputs: {},
-    jobs: [{ id: 1, model: "fixture-image", media: [media] }],
-    kind,
-    members: 1,
-    provider: "radiance",
-    reason: "",
-    source: "explore",
-    status: "ready",
-  };
-  await page.route("**/api/plugins/dream/cards?*", (route) =>
-    route.fulfill({
-      json: {
-        cards: Array.from({ length: count }, (_, i) => ({
-          ...card,
-          id: 9001 + i,
-          prompt: `${prompt} ${i + 1}`,
-        })),
-      },
-    }),
-  );
-}
-
-async function showCard(page: Page, api: APIRequestContext, kind: string, count = 1) {
-  const id = await upload(api, `${unique("Swipe")}.png`, [120, 90, 200]);
-  await routeCards(page, api, id, kind, "A swiped card", count);
-  await open(page, "/dream");
-  const face = page.getByRole("button", { name: "Details" }).first();
-  await expect(face).toBeVisible();
-  // The top card: the one the stack leaves interactive.
-  return page.locator("[class*='touch-none'] > :not([inert])").first();
-}
 
 /** Drags the card from its middle by `dx` and `dy`. */
 async function drag(page: Page, front: Locator, dx: number, dy: number) {
