@@ -29,16 +29,6 @@ export const EditDetails = (props: { item: StoreMedia }) => (
   </Button>
 );
 
-/** A LoRA by its Library title, else its adapter name. */
-function LoraRow(props: { name: string; strength: number }) {
-  const loras = useLibraryItems(() => "loras");
-  return (
-    <Row dense label="LoRA">
-      {loras.data?.find((e) => e.id === props.name)?.name || props.name} · {props.strength}
-    </Row>
-  );
-}
-
 /** The item's details: title and notes, origin, lineage, prompt, model, settings, file and timing. */
 export function Details(props: { item: StoreMedia }) {
   const navigate = useNavigate();
@@ -99,8 +89,7 @@ export function Details(props: { item: StoreMedia }) {
   const generation = (): [string, string | undefined][] => [
     [
       "Model",
-      modelName(ready(models), props.item.model) +
-        (cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : ""),
+      props.item.modelName + (cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : ""),
     ],
     [
       "Ran On",
@@ -109,7 +98,10 @@ export function Details(props: { item: StoreMedia }) {
         : undefined,
     ],
     ["Fallback", props.item.fallback],
-    ...(p().loras ?? []).map((l): [string, string] => ["LoRA", `${l.name} · ${l.strength}`]),
+    ...(p().loras ?? []).map((l): [string, string] => [
+      "LoRA",
+      `${props.item.loraNames?.[l.name] ?? l.name} · ${l.strength}`,
+    ]),
     ...settingRows(props.item),
   ];
   return (
@@ -234,7 +226,7 @@ export function Details(props: { item: StoreMedia }) {
       <Show when={props.item.model}>
         <Section title="Generation" copy={{ text: text(generation()), label: "Copy Generation" }}>
           <Row dense label="Model">
-            {modelName(ready(models), props.item.model)}
+            {props.item.modelName}
             {cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : ""}
           </Row>
           <Show when={p().served && p().served !== props.item.model}>
@@ -247,7 +239,13 @@ export function Details(props: { item: StoreMedia }) {
               {props.item.fallback}
             </Row>
           </Show>
-          <For each={p().loras}>{(l) => <LoraRow name={l.name} strength={l.strength} />}</For>
+          <For each={p().loras}>
+            {(l) => (
+              <Row dense label="LoRA">
+                {props.item.loraNames?.[l.name] ?? l.name} · {l.strength}
+              </Row>
+            )}
+          </For>
           {rows(settingRows(props.item))}
         </Section>
       </Show>

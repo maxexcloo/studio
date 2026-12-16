@@ -3,7 +3,6 @@
 // ("LoRA Detail 0.8 · CFG 4"); a phone tile shows the shortest of them as a badge.
 import type { StoreMedia } from "../../api/types.gen";
 import { stepsLabel } from "../../lib/format";
-import { modelName, type Model } from "../../queries/models";
 import type { Cell } from "./layout";
 
 /** What a tile differs in from its run, and its phone badge. */
@@ -27,6 +26,7 @@ type Facts = {
   kind: string;
   prompt: string;
   parentId?: number;
+  /** The model as its Library record names it. */
   model: string;
   steps?: number;
   loras: [string, Part][];
@@ -46,11 +46,12 @@ function factsOf(item: StoreMedia): Facts {
     kind: item.kind,
     prompt: promptOf(item),
     parentId: item.parentId,
-    model: item.model,
+    model: item.modelName,
     steps: p.steps,
     loras: loras.length
       ? loras.map((l): [string, Part] => {
-          const value = `${l.name.replace(/\.safetensors$/i, "")} ${Number(Number(l.strength).toFixed(2))}`;
+          const name = item.loraNames?.[l.name] ?? l.name.replace(/\.safetensors$/i, "");
+          const value = `${name} ${Number(Number(l.strength).toFixed(2))}`;
           return [`lora:${l.name}`, part("LoRA", value, `LoRA ${value}`, value)];
         })
       : [["lora", part("LoRA", "None", "No LoRA")]],
@@ -78,8 +79,8 @@ function factsOf(item: StoreMedia): Facts {
 }
 
 /** The settings a variant can differ in, by key. */
-function settings(f: Facts, models: Model[] | undefined) {
-  const name = modelName(models, f.model),
+function settings(f: Facts) {
+  const name = f.model,
     steps = stepsLabel(f.steps, name);
   const entries: [string, Part | undefined][] = [
     ["model", part("Model", name, `Model ${name}`, name)],
@@ -104,7 +105,7 @@ const related = (a: Facts, b: Facts) =>
   ((!!a.prompt && a.prompt === b.prompt) || (!!a.parentId && a.parentId === b.parentId));
 
 /** By item id, what each tile differs in from its run; seed-only runs and lone tiles get none. */
-export function differences(cells: Cell[], models: Model[] | undefined) {
+export function differences(cells: Cell[]) {
   const lines = new Map<number, Differs>();
   const runs: Facts[][] = [];
   // Runs a tile can still join, with the index of each one's latest tile.
@@ -126,18 +127,17 @@ export function differences(cells: Cell[], models: Model[] | undefined) {
       open.push({ run: fresh, last: index });
     }
   });
-  const named = models?.map((m) => `${m.id}\0${m.name}`).join("\n") ?? "";
   for (const items of runs) {
     if (items.length < 2) continue;
-    const key = `${items.map((f) => f.id).join()}\n${named}`;
-    if (items[0].run?.key !== key) items[0].run = { key, differs: runDiffers(items, models) };
+    const key = items.map((f) => f.id).join();
+    if (items[0].run?.key !== key) items[0].run = { key, differs: runDiffers(items) };
     for (const [id, differs] of items[0].run!.differs) lines.set(id, differs);
   }
   return lines;
 }
 
-function runDiffers(items: Facts[], models: Model[] | undefined): [number, Differs][] {
-  const all = items.map((f) => settings(f, models));
+function runDiffers(items: Facts[]): [number, Differs][] {
+  const all = items.map((f) => settings(f));
   const keys = [...new Set(all.flatMap((s) => [...s.keys()]))];
   const varied = keys.filter((k) => new Set(all.map((s) => s.get(k)?.text)).size > 1);
   if (varied.every((k) => k === "seed")) return [];

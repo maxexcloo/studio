@@ -4,7 +4,6 @@ import { createEffect, createMemo, createSignal } from "solid-js";
 import type { StoreMedia } from "../../api/types.gen";
 import { reportError } from "../../queries/client";
 import { isDecided, sendReview, type ReviewAction } from "../../queries/dream";
-import { useModels, modelName } from "../../queries/models";
 import { page } from "../shell/pages";
 import { Deck, type DeckCard } from "./deck";
 import { useDeckMenus } from "./menus";
@@ -24,13 +23,12 @@ export function Review(props: {
   page: "images" | "videos";
   onLow?: () => void;
 }) {
-  const models = useModels();
   const menus = useDeckMenus();
   const deckCard = (m: StoreMedia): DeckCard => ({
     id: m.id,
     kind: m.kind,
     prompt: m.prompt,
-    caption: modelName(models.data, m.model),
+    caption: m.modelName,
     media: m,
   });
   const [done, setDone] = createSignal<{ id: number; action: ReviewAction }[]>([]);

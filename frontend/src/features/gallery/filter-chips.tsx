@@ -5,7 +5,7 @@ import { modelName, useModels } from "../../queries/models";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { LoadingState } from "../../ui/empty";
 import type { Segmented as Choices } from "../../ui/segmented";
-import { FacetEdit, TITLES } from "./facets";
+import { FacetEdit, TITLES, useShownFacets } from "./facets";
 import { originName } from "./origins";
 import {
   choices,
@@ -32,8 +32,11 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
   const models = useModels();
   const c = () => choices(props.kind);
   const t = () => transient(props.kind);
+  const facets = useShownFacets(() => props.kind);
+  // A facet's own label names a Library record however its items spell it.
   const name = (f: Facet, v: string) =>
-    f === "model" ? modelName(ready(models), v) : f === "origin" ? originName(v) : v;
+    facets.values(f).find((x) => x.value === v)?.label ??
+    (f === "model" ? modelName(ready(models), v) : f === "origin" ? originName(v) : v);
   const facetChips = () =>
     (Object.keys(TITLES) as Facet[]).flatMap((f) => c()[f].map((v) => ({ f, v })));
   const any = () =>
