@@ -1,4 +1,6 @@
-package library
+// Package people saves the people a prompt names with @Name and expands each mention as the run
+// starts. Their records are Library items of kind people.
+package people
 
 import (
 	"cmp"
@@ -7,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -21,7 +24,33 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func (l library) personIdeas(w http.ResponseWriter, r *http.Request, a store.Account) {
+// Plugin is People, on unless studio.yaml turns it off.
+type Plugin struct{}
+
+func (Plugin) On() bool { return true }
+
+type people struct{ plugin.Services }
+
+const notFound = "Person not found"
+
+func (Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Contribution, error) {
+	l := people{services}
+	return plugin.Contribution{Prepare: l.prepare, Expand: l.mentions, Tools: l.tools(),
+		Routes: []plugin.Route{
+			{Method: "POST", Path: "/describe", Handler: l.personLooks},
+			{Method: "POST", Path: "/ideas", Handler: l.personIdeas},
+		},
+	}, nil
+}
+
+// prepare checks a job's mentions fit, on a copy; they expand only when the job runs.
+func (l people) prepare(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
+	probe := *job
+	probe.References = slices.Clone(job.References)
+	return l.mentions(ctx, a, &probe, maps.Clone(params))
+}
+
+func (l people) personIdeas(w http.ResponseWriter, r *http.Request, a store.Account) {
 	for _, feature := range []string{"people", "promptAssistant"} {
 		if !a.Access.Features[feature] {
 			plugin.Respond(w, store.FeatureError(feature), notFound)
@@ -91,7 +120,7 @@ func (l library) personIdeas(w http.ResponseWriter, r *http.Request, a store.Acc
 }
 
 // personLooks prefills Save Person's Visual Description from its first image.
-func (l library) personLooks(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (l people) personLooks(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !a.Access.Features["people"] {
 		plugin.Respond(w, store.FeatureError("people"), notFound)
 		return
@@ -120,9 +149,9 @@ func (l library) personLooks(w http.ResponseWriter, r *http.Request, a store.Acc
 }
 
 // describePerson writes a saved person's lasting appearance from a gallery image.
-func (l library) describePerson(ctx context.Context, a store.Account, id int64) (string, error) {
+func (l people) describePerson(ctx context.Context, a store.Account, id int64) (string, error) {
 	if l.Models.Vision == "" || l.Media == nil {
-		return "", plugin.ToolError{Message: "Describing people needs Library's vision model"}
+		return "", plugin.ToolError{Message: "Describing people needs Studio's vision model"}
 	}
 	if !a.Access.Features["promptAssistant"] {
 		return "", store.FeatureError("promptAssistant")
@@ -160,16 +189,16 @@ type mention struct {
 // images, a mentioned person with references keeps their face from their primary reference in a
 // free slot (a lone person gets their other references too while slots last); otherwise a
 // person is named and described in words.
-func (l library) mentions(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
+func (l people) mentions(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
 	var prompt string
 	if json.Unmarshal(params["prompt"], &prompt) != nil || !strings.Contains(prompt, "@") || !a.Access.Features["people"] {
 		return nil
 	}
-	people, err := savedPeople(ctx, l.Store, a)
+	saved, err := savedPeople(ctx, l.Store, a)
 	if err != nil {
 		return err
 	}
-	found := findMentions(prompt, people)
+	found := findMentions(prompt, saved)
 	if len(found) == 0 {
 		return nil
 	}
@@ -261,29 +290,40 @@ func imageNumbers(numbers []int) string {
 	return "reference images " + strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
 }
 
-// people reads all of the account's saved people.
+// savedPeople reads all of the account's saved people.
 func savedPeople(ctx context.Context, db *store.Store, a store.Account) ([]person, error) {
-	people := []person{}
-	after := ""
-	for {
-		page, err := entries(ctx, db, a.ID, peopleKind, "", after, a, 100)
+	var saved []person
+	err := db.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT name,description,data FROM library_items WHERE owner_id=? AND kind='people' ORDER BY id`, a.ID)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		for _, e := range page {
+		saved, err = store.Collect(rows, func(rows *sql.Rows) (person, error) {
+			var name, description, raw string
+			if err := rows.Scan(&name, &description, &raw); err != nil {
+				return person{}, err
+			}
 			var data struct {
 				ReferenceIDs []int64
 				Description  string
 			}
-			_ = json.Unmarshal(e.Data, &data)
-			description := cmp.Or(strings.TrimSpace(e.Description), strings.TrimSpace(data.Description))
-			people = append(people, person{strings.TrimSpace(e.Name), strings.TrimRight(description, ".,;: "), data.ReferenceIDs})
-		}
-		if len(page) < 100 {
-			return people, nil
-		}
-		after = page[len(page)-1].ID
+			_ = json.Unmarshal([]byte(raw), &data)
+			description = cmp.Or(strings.TrimSpace(description), strings.TrimSpace(data.Description))
+			return person{strings.TrimSpace(name), strings.TrimRight(description, ".,;: "), data.ReferenceIDs}, nil
+		})
+		return err
+	})
+	return saved, err
+}
+
+// Names lists the names of all the account's saved people.
+func Names(ctx context.Context, db *store.Store, a store.Account) ([]string, error) {
+	saved, err := savedPeople(ctx, db, a)
+	names := make([]string, 0, len(saved))
+	for _, p := range saved {
+		names = append(names, p.name)
 	}
+	return names, err
 }
 
 // findMentions finds whole-word @Name mentions, case-insensitively; the longest name wins, so
@@ -315,15 +355,17 @@ func findMentions(prompt string, people []person) []mention {
 
 func wordRune(rest string) bool {
 	r, _ := utf8.DecodeRuneInString(rest)
-	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'
+	return word(r)
 }
 
 func wordBefore(text string) bool {
 	r, _ := utf8.DecodeLastRuneInString(text)
-	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'
+	return word(r)
 }
 
-func (l library) editsImages(ctx context.Context, a store.Account, model string) (bool, error) {
+func word(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' }
+
+func (l people) editsImages(ctx context.Context, a store.Account, model string) (bool, error) {
 	models, err := l.Radiance.Catalogue(ctx, l.Store, a)
 	if err != nil {
 		return false, err
@@ -336,7 +378,7 @@ func (l library) editsImages(ctx context.Context, a store.Account, model string)
 	return false, nil
 }
 
-func (l library) imagePreview(w http.ResponseWriter, entry store.Media) (string, bool) {
+func (l people) imagePreview(w http.ResponseWriter, entry store.Media) (string, bool) {
 	content, err := l.Media.ThumbnailURL(entry, 4<<20)
 	if errors.Is(err, media.ErrLargeThumbnail) {
 		plugin.Problem(w, 413, "Image preview is too large")

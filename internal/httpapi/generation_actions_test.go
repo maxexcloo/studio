@@ -24,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/plugins/compare"
+	"github.com/maxexcloo/studio/internal/plugins/people"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -41,9 +42,9 @@ func actionStudio(t *testing.T) fixture {
 func actionStudioAt(t *testing.T, url string) fixture {
 	t.Helper()
 	return pluginStudio(t, url,
-		map[string]plugin.Plugin{"chat": chat.Plugin{}, "library": library.Plugin{}, "compare": compare.Plugin{}, "taste": taste.Plugin{}},
+		map[string]plugin.Plugin{"chat": chat.Plugin{}, "library": library.Plugin{}, "compare": compare.Plugin{}, "people": people.Plugin{}, "taste": taste.Plugin{}},
 		map[string]config.Plugin{"chat": {Enabled: true}, "library": {Enabled: true}, "compare": {Enabled: true},
-			"taste": {Enabled: true}})
+			"people": {Enabled: true}, "taste": {Enabled: true}})
 }
 
 func generated(t *testing.T, f fixture, prompt string) store.Media {

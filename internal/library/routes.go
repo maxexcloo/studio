@@ -14,7 +14,7 @@ import (
 
 func (l library) list(w http.ResponseWriter, r *http.Request, a store.Account) {
 	kind := r.PathValue("kind")
-	owner, ok := scope(kind, a)
+	owner, ok := l.scope(kind, a)
 	if !ok {
 		plugin.Problem(w, http.StatusForbidden, "Library collection unavailable")
 		return
@@ -54,7 +54,7 @@ func (l library) list(w http.ResponseWriter, r *http.Request, a store.Account) {
 
 func (l library) item(w http.ResponseWriter, r *http.Request, a store.Account) {
 	kind, id := r.PathValue("kind"), r.PathValue("id")
-	owner, ok := scope(kind, a)
+	owner, ok := l.scope(kind, a)
 	if !ok || (r.Method != http.MethodGet && r.Method != http.MethodHead && owner == 0 && a.Role != store.Administrator) {
 		plugin.Respond(w, store.ErrForbidden, notFound)
 		return

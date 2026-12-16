@@ -37,6 +37,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/compare"
 	"github.com/maxexcloo/studio/internal/plugins/dream"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
+	"github.com/maxexcloo/studio/internal/plugins/people"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/push"
@@ -50,7 +51,7 @@ var version = "dev"
 
 var plugins = map[string]plugin.Plugin{
 	"chat": chat.Plugin{}, "civitai": civitai.Plugin{}, "cloud": cloud.Plugin{},
-	"compare": compare.Plugin{}, "dream": dream.Plugin{}, "mcp": mcp.Plugin{}, "reddit": reddit.Plugin{}, "taste": taste.Plugin{},
+	"compare": compare.Plugin{}, "dream": dream.Plugin{}, "mcp": mcp.Plugin{}, "people": people.Plugin{}, "reddit": reddit.Plugin{}, "taste": taste.Plugin{},
 }
 
 func main() {
@@ -227,8 +228,8 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if settings != nil {
 		settings.Check = func(c config.Config) error { return checkPlugins(c, services) }
 	}
-	jobs.SetPrepare(enabled["library"].Prepare, enabled["chat"].Prepare)
-	jobs.SetExpand(enabled["chat"].Expand, enabled["library"].Expand)
+	jobs.SetPrepare(enabled["library"].Prepare, enabled["people"].Prepare, enabled["chat"].Prepare)
+	jobs.SetExpand(enabled["chat"].Expand, enabled["library"].Expand, enabled["people"].Expand)
 	if err := jobs.Resume(); err != nil {
 		return err
 	}

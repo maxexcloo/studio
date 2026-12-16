@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/people"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -266,10 +267,10 @@ func (s services) people(ctx context.Context, a store.Account, names []string) (
 	if len(names) > maxToolPeople {
 		return nil, plugin.ToolError{Message: fmt.Sprintf("Name at most %d saved people", maxToolPeople)}
 	}
-	if !a.Access.Features["people"] {
+	if !a.Access.Features["people"] || !s.Enabled("people") {
 		return nil, plugin.ToolError{Message: "Saved people aren't available to this account: " + strings.Join(names, ", ")}
 	}
-	saved, err := library.PeopleNames(ctx, s.Store, a)
+	saved, err := people.Names(ctx, s.Store, a)
 	if err != nil {
 		return nil, err
 	}

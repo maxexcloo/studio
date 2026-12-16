@@ -265,13 +265,13 @@ export const useMerge = () =>
 export const usePeopleIdeas = () =>
   useMutation(() => ({
     mutationFn: (p: { assetIds: number[]; avoid: string[] }) =>
-      api.request("POST /api/plugins/library/people/ideas", { body: { ...p, request: "" } }),
+      api.request("POST /api/plugins/people/ideas", { body: { ...p, request: "" } }),
   }));
 /** The assistant's reading of a person's cover image. */
 export const usePeopleDescribe = () =>
   useMutation(() => ({
     mutationFn: (mediaId: number) =>
-      api.request("POST /api/plugins/library/people/describe", { body: { mediaId } }),
+      api.request("POST /api/plugins/people/describe", { body: { mediaId } }),
   }));
 /** Whether Radiance offers a LoRA for a model, and whether Studio manages its loading. */
 export const useLoraInfo = (id: () => string, model: () => string) =>

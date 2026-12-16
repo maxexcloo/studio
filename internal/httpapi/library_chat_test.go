@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
+	"github.com/maxexcloo/studio/internal/plugins/people"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -30,8 +31,8 @@ import (
 
 func libraryStudio(t *testing.T, url string) fixture {
 	t.Helper()
-	return pluginStudio(t, url, map[string]plugin.Plugin{"chat": chat.Plugin{}, "library": library.Plugin{}},
-		map[string]config.Plugin{"chat": {Enabled: true}, "library": {Enabled: true}})
+	return pluginStudio(t, url, map[string]plugin.Plugin{"chat": chat.Plugin{}, "library": library.Plugin{}, "people": people.Plugin{}},
+		map[string]config.Plugin{"chat": {Enabled: true}, "library": {Enabled: true}, "people": {Enabled: true}})
 }
 
 // switchesOn runs every background task, as Studio does by default.
@@ -99,8 +100,8 @@ func pluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.
 	if cloud := enabled["cloud"].Cloud; cloud != nil {
 		services.Assistant.CloudChat = cloud.Chat
 	}
-	jobs.SetPrepare(enabled["library"].Prepare, enabled["chat"].Prepare)
-	jobs.SetExpand(enabled["chat"].Expand, enabled["library"].Expand)
+	jobs.SetPrepare(enabled["library"].Prepare, enabled["people"].Prepare, enabled["chat"].Prepare)
+	jobs.SetExpand(enabled["chat"].Expand, enabled["library"].Expand, enabled["people"].Expand)
 	plugin.AddProviders(jobsProviders, enabled)
 	var tasks sync.WaitGroup
 	for _, part := range enabled {

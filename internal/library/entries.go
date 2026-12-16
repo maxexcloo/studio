@@ -13,7 +13,6 @@ import (
 
 const modelKind = "models"
 const presetKind = "presets"
-const peopleKind = "people"
 
 const notFound = "Library record not found"
 
@@ -51,7 +50,7 @@ const saved = fields + `,(SELECT saved_at FROM library_item_versions v WHERE v.o
 const createItem = `INSERT INTO library_items VALUES (?1,?2,?3,?4,?5,?6,?7,
 	coalesce((SELECT max(version)+1 FROM library_item_versions WHERE owner_id=?1 AND kind=?2 AND id=?3),1))`
 
-func scope(kind string, account store.Account) (int64, bool) {
+func (l library) scope(kind string, account store.Account) (int64, bool) {
 	switch kind {
 	case modelKind, "packs", "phrases", "styles", "guides", "shared-presets":
 		return 0, true
@@ -61,8 +60,8 @@ func scope(kind string, account store.Account) (int64, bool) {
 		return 0, account.Role == store.Administrator
 	case presetKind:
 		return account.ID, true
-	case peopleKind:
-		return account.ID, account.Access.Features["people"]
+	case "people":
+		return account.ID, account.Access.Features["people"] && l.Enabled("people")
 	default:
 		return 0, false
 	}
@@ -204,7 +203,7 @@ func validate(ctx context.Context, db *store.Store, e *Entry) error {
 		if json.Unmarshal(e.Data, &pack) != nil || len(pack.Phrases) == 0 {
 			return errInvalid
 		}
-	case peopleKind:
+	case "people":
 		var refs struct{ ReferenceIDs []int64 }
 		if json.Unmarshal(e.Data, &refs) != nil || len(refs.ReferenceIDs) > 12 {
 			return errInvalid
