@@ -13,7 +13,7 @@ import { useItemActions } from "./actions";
 import type { Differs } from "./differences";
 import { useGridInput } from "./grid-input";
 import { createHeldPlace } from "./hold-place";
-import { HEADING, layout, TARGET, type Box, type Cell, type Layout } from "./layout";
+import { BAND, HEADING, layout, TARGET, type Box, type Cell, type Layout } from "./layout";
 import { fonts, lineRows } from "./line-rows";
 import { group } from "./menu-parts";
 import { registerReveal } from "./reveal";
@@ -175,26 +175,27 @@ export function Grid(props: GridProps) {
     )?.item;
   const selectionMenu = useSelectionMenu(() => props.kind);
   const details = useTileDetails(differs);
-  // Focuses a tile, scrolling it in first when it is not rendered.
-  const reveal = (id: number) => {
-    const tile = () => grid.querySelector<HTMLElement>(`[data-id="${id}"]`);
-    if (tile()) return tile()!.focus();
-    const top = built().tops.get(id);
-    if (top === undefined) return;
-    props.scroller.scrollTop = top + margin() - props.scroller.clientHeight / 2;
-    requestAnimationFrame(() => requestAnimationFrame(() => tile()?.focus()));
-  };
-  // Centres the tile unless it is already in view, instantly, so the viewer's close lands on it.
+  // Centres a tile unless all of it is in view, clear of the composer over the scroller's foot
+  // (its scroll padding), instantly, from the layout, so a tile not rendered yet scrolls in too.
   const follow = (id: number) => {
-    const r = grid.querySelector<HTMLElement>(`[data-id="${id}"]`)?.getBoundingClientRect(),
-      view = props.scroller.getBoundingClientRect();
-    if (r && r.bottom > view.top && r.top < view.bottom) return;
     const top = built().tops.get(id);
-    if (top === undefined) return;
-    props.scroller.scrollTo({
-      top: top + margin() - props.scroller.clientHeight / 2,
-      behavior: "instant",
-    });
+    const height = rows()[Math.floor((top ?? 0) / BAND)]?.tiles.find((t) => t.cell.item.id === id)
+      ?.box.height;
+    if (top === undefined || height === undefined) return;
+    const s = props.scroller,
+      seen = s.clientHeight - parseFloat(getComputedStyle(s).scrollPaddingBottom),
+      view = s.scrollTop - margin();
+    if (top >= view && top + height <= view + seen) return;
+    s.scrollTo({ top: top + height / 2 + margin() - seen / 2, behavior: "instant" });
+  };
+  // Follows a tile, then focuses it once it is rendered.
+  const reveal = (id: number) => {
+    follow(id);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        grid.querySelector<HTMLElement>(`[data-id="${id}"]`)?.focus({ preventScroll: true }),
+      ),
+    );
   };
   onSettled(() => registerReveal(reveal, follow));
   const input = useGridInput(() => props.kind, item, order, reveal, pin);

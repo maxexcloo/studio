@@ -167,3 +167,30 @@ test("A click on an action or on the media neither closes nor zooms the viewer @
   await expect(level).toHaveText(before!);
   await expect(action(page, "Unlike")).toHaveAttribute("aria-pressed", "true");
 });
+
+test("Closing the viewer after paging far lands on the last item shown", async ({
+  page,
+  request,
+  browserName,
+}) => {
+  const prompt = unique("A paged quay");
+  for (let i = 0; i < 10; i++) await generate(request, { prompt: `${prompt} ${i}`, count: 4 });
+  const order = (
+    (await (await request.get(`/api/media?q=${encodeURIComponent(prompt)}`)).json()) as {
+      items: { id: number }[];
+    }
+  ).items.map((m) => m.id);
+  await open(page, "/images");
+  await searchGallery(page, prompt);
+  await tile(page, order[0]!).click();
+  await viewerReady(page);
+  // Chromium phones swipe through touch input; elsewhere the arrow keys move.
+  const touch = isPhone(page) && browserName === "chromium";
+  for (const id of order.slice(1, 31)) {
+    if (touch) await swipe(page, true, page.viewportSize()!.height / 2);
+    else await page.keyboard.press("ArrowRight");
+    await expect(page).toHaveURL(new RegExp(`/images/${id}$`));
+  }
+  await closeViewer(page);
+  await expect(tile(page, order[30]!)).toBeInViewport({ ratio: 1 });
+});
