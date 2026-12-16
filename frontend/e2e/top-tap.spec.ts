@@ -56,6 +56,29 @@ test.describe("On iOS", () => {
     userAgent:
       "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1",
   });
+  test("Settings scrolls with the window, so iOS's status-bar tap takes it to the top", async ({
+    page,
+  }) => {
+    test.skip(!isPhone(page), "The status bar is a phone's");
+    await open(page, "/settings/configuration");
+    const settings = page.getByRole("dialog", { name: "Configuration" });
+    await expect(page.locator("html")).toHaveAttribute("data-scroll", "document");
+    const first = settings.locator("section").first();
+    const top = async () => (await first.boundingBox())!.y;
+    const before = await top();
+    await page.evaluate(() => scrollTo(0, 400));
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
+    // The content moves with the window while the header stays.
+    await expect.poll(top).toBeLessThan(before - 100);
+    await expect(settings.getByRole("button", { name: "Close", exact: true })).toBeInViewport();
+    // The status-bar tap scrolls the document to its top.
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect.poll(top).toBe(before);
+    // Closed, the app's own panes scroll again and the document parks for the next tap.
+    await settings.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(page.locator("html")).not.toHaveAttribute("data-scroll");
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(1);
+  });
   test.fixme("iOS's status-bar tap scrolls the page to the top", async ({ page, request }) => {
     test.skip(!isPhone(page), "The status bar is a phone's");
     const id = await chatRuns(

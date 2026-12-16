@@ -179,6 +179,7 @@ export default function Library() {
       onClose={() => navigate(`/${page()}`)}
       bar={setBar}
       scroller={() => bodies.get(current().id)}
+      place={() => current().id}
     >
       <Guard what="the library" class="flex-1 justify-center">
         <Loading
@@ -215,7 +216,7 @@ export default function Library() {
                 <div
                   ref={(el) => bodies.set(s.id, el)}
                   class={[
-                    "min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain pb-(--safe-bottom)",
+                    "min-h-0 flex-1 flex-col pane pb-(--safe-bottom)",
                     current().id === s.id ? "flex" : "hidden",
                   ]}
                 >

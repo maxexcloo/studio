@@ -2,11 +2,13 @@ import { Dialog } from "@kobalte/core/dialog";
 import type { JSX } from "@solidjs/web";
 import { ArrowLeft, X } from "lucide";
 import { animate } from "motion/mini";
-import { onSettled, Show } from "solid-js";
+import { createEffect, onSettled, Show } from "solid-js";
 
+import { documentScroller, scrollWithWindow, windowScrolls } from "../lib/document-scroll";
 import { Leave } from "../lib/leave";
 import { scrollsOnStatusTap } from "../lib/status-tap";
 import { tapToTop } from "../lib/taps";
+import { desktop } from "../lib/viewport";
 import { SLIDE } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
@@ -23,6 +25,8 @@ type LayerProps = {
   bar?: (el: HTMLElement) => void;
   /** The scroller a tap on the header's empty space takes to the top. */
   scroller?: () => HTMLElement | undefined;
+  /** Names what it shows, such as a section; scrolling with the window, each keeps its own place. */
+  place?: () => string;
   children: JSX.Element;
 };
 
@@ -47,9 +51,31 @@ export function Layer(props: LayerProps) {
       SLIDE,
     ).finished,
   ];
-  onSettled(() => scrollsOnStatusTap(() => props.scroller?.()));
+  // A phone scrolls the layer with the window, so iOS's status-bar tap reaches it.
+  createEffect(
+    () => !desktop(),
+    (phone) => (phone ? scrollWithWindow() : undefined),
+  );
+  const scroller = () => (windowScrolls() ? documentScroller() : props.scroller?.());
+  // The window's position for each place, kept as it scrolls and restored once a place shows again.
+  const places = new Map<string, number>();
+  let place: string | undefined;
+  createEffect(
+    () => props.place?.(),
+    (p) => {
+      place = p;
+      const to = places.get(p ?? "") ?? 0;
+      if (windowScrolls()) requestAnimationFrame(() => scrollTo(0, to));
+    },
+  );
+  onSettled(() => {
+    const keep = () => windowScrolls() && place !== undefined && places.set(place, scrollY);
+    addEventListener("scroll", keep, { passive: true });
+    return () => removeEventListener("scroll", keep);
+  });
+  onSettled(() => scrollsOnStatusTap(scroller));
   return (
-    <Dialog open onOpenChange={(open) => !open && props.onClose()}>
+    <Dialog open preventScroll={desktop()} onOpenChange={(open) => !open && props.onClose()}>
       <Dialog.Portal>
         <Leave nodes={() => [overlay, frame]} play={exit} />
         <Dialog.Overlay
@@ -58,18 +84,18 @@ export function Layer(props: LayerProps) {
         />
         <div
           ref={frame}
-          class="pointer-events-none fixed inset-0 z-60 flex h-(--visual-viewport-height) md:items-center md:justify-center md:p-10"
+          class="layer pointer-events-none fixed inset-0 z-60 flex h-(--visual-viewport-height) md:items-center md:justify-center md:p-10"
         >
           <Dialog.Content
             aria-label={props.label}
             {...backdropped}
             onOpenAutoFocus={openFocus()}
             tabindex="-1"
-            class="pointer-events-auto flex h-full w-full animate-[rise_var(--duration-sheet)_var(--ease-out)] flex-col bg-background pt-[env(safe-area-inset-top)] outline-none md:h-[min(50rem,100%)] md:w-[min(64rem,100%)] md:rounded-xl md:bg-overlay md:pt-0 md:shadow-overlay"
+            class="layer-content pointer-events-auto flex h-full w-full animate-[rise_var(--duration-sheet)_var(--ease-out)] flex-col bg-background pt-[env(safe-area-inset-top)] outline-none md:h-[min(50rem,100%)] md:w-[min(64rem,100%)] md:rounded-xl md:bg-overlay md:pt-0 md:shadow-overlay"
           >
             <header
-              class="flex h-14 shrink-0 items-center gap-1 border-b border-separator px-2 md:h-16 md:border-0 md:px-4"
-              ref={tapToTop(() => props.scroller?.())}
+              class="layer-header flex h-14 shrink-0 items-center gap-1 border-b border-separator px-2 md:h-16 md:border-0 md:px-4"
+              ref={tapToTop(scroller)}
             >
               <Show when={props.onBack}>
                 {(back) => (

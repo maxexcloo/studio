@@ -15,8 +15,10 @@ export function statusTapToTop() {
     const vv = window.visualViewport!;
     return innerHeight - vv.height - vv.offsetTop > 100;
   };
+  // A page scrolling with the window gets the tap natively, so the document stays where it is.
+  const owned = () => "scroll" in document.documentElement.dataset;
   const park = () => {
-    if (!touches && !typing() && scrollY !== 1) scrollTo(0, 1);
+    if (!owned() && !touches && !typing() && scrollY !== 1) scrollTo(0, 1);
   };
   const touch = (e: TouchEvent) => {
     touches = e.touches.length;
@@ -31,7 +33,7 @@ export function statusTapToTop() {
     "scroll",
     () => {
       // A drag's last momentum can reach 0 just after the finger lifts.
-      if (scrollY > 0 || touches || performance.now() - lifted < 500) return;
+      if (owned() || scrollY > 0 || touches || performance.now() - lifted < 500) return;
       // Instantly, as parking the document stops a smooth scroll in Chromium and WebKit.
       if (!typing() && !document.querySelector(".pswp")) tops.at(-1)?.()?.scrollTo({ top: 0 });
       requestAnimationFrame(park);
