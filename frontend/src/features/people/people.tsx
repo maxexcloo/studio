@@ -4,14 +4,17 @@ import { createSignal, For, Show } from "solid-js";
 import { displayUrl, thumbUrl } from "../../api/media";
 import type { LibraryEntry } from "../../api/types.gen";
 import { count } from "../../lib/format";
+import { persisted } from "../../lib/persisted";
 import { useLibraryItems } from "../../queries/library";
+import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
+import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { Heading } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Modal } from "../../ui/modal";
-import { Segmented } from "../../ui/segmented";
+import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { blank, openEditor } from "../library/editor";
 import { useRecordMenu } from "../library/menu";
 import { dataOf, Toolbar } from "../library/parts";
@@ -19,10 +22,24 @@ import { dataOf, Toolbar } from "../library/parts";
 /** People look most alike in results with at least this many reference images. */
 const ENOUGH = 4;
 
-/** People: the faces Studio keeps consistent, newest first, each with up to twelve images. */
+const IMAGES = { short: "Needs Images", enough: "Enough Images" } as const;
+type Images = keyof typeof IMAGES;
+type Sort = "added" | "name";
+const SORTS: SortChoice<Sort>[][] = [
+  [
+    { value: "added", label: "Added", order: ["Oldest First", "Newest First"] },
+    { value: "name", label: "Name", order: ["A–Z", "Z–A"] },
+  ],
+];
+const [sorting, setSorting] = persisted("library-people-sort", {
+  by: "added" as Sort,
+  descending: true,
+});
+
+/** People: the faces Studio keeps consistent, each with up to twelve images. */
 export function People() {
   const [q, setQ] = createSignal("");
-  const [filter, setFilter] = createSignal<"all" | "short">("all");
+  const [images, setImages] = createSignal<Images | "">("");
   const people = useLibraryItems(() => "people");
   const [preview, setPreview] = createSignal<LibraryEntry>();
   const menu = useRecordMenu();
@@ -32,33 +49,62 @@ export function People() {
       .filter((p) =>
         `${p.name} ${p.id} ${p.description}`.toLowerCase().includes(q().trim().toLowerCase()),
       )
-      .filter((p) => filter() === "all" || missing(dataOf(p).referenceIds?.length ?? 0))
-      .sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
+      .filter(
+        (p) =>
+          !images() || !!missing(dataOf(p).referenceIds?.length ?? 0) === (images() === "short"),
+      )
+      .sort(
+        (a, b) =>
+          (sorting.descending ? -1 : 1) *
+          ((sorting.by === "added" && (a.savedAt ?? 0) - (b.savedAt ?? 0)) ||
+            a.name.localeCompare(b.name)),
+      );
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="People">
-        <Segmented
-          label="Images"
-          value={filter()}
-          onChange={setFilter}
-          options={[
-            { value: "all", label: "All" },
-            { value: "short", label: <span class="whitespace-nowrap">Needs Images</span> },
-          ]}
+      <Toolbar
+        q={q()}
+        onQ={setQ}
+        noun="People"
+        action={
+          <Button
+            variant="secondary"
+            onClick={() => openEditor({ entry: blank("people"), isNew: true })}
+          >
+            <Icon of={Plus} />
+            New Person
+          </Button>
+        }
+      >
+        <SortMenu
+          groups={SORTS}
+          value={sorting.by}
+          onChange={(by) => setSorting({ by })}
+          descending={sorting.descending}
+          onDescending={(descending) => setSorting({ descending })}
         />
-        <Button
-          variant="secondary"
-          onClick={() => openEditor({ entry: blank("people"), isNew: true })}
-        >
-          <Icon of={Plus} />
-          New Person
-        </Button>
+        <FilterPopup active={+!!images()}>
+          <FilterFacets
+            facets={[
+              {
+                title: "Images",
+                value: images(),
+                options: Object.entries(IMAGES).map(([value, label]) => ({ value, label })),
+                onChange: (v) => setImages(v as Images | ""),
+              },
+            ]}
+          />
+        </FilterPopup>
       </Toolbar>
+      <ActiveFilters active={images()} onClear={() => setImages("")}>
+        <Show when={images()}>
+          {(i) => <FilterChip label={IMAGES[i() as Images]} onRemove={() => setImages("")} />}
+        </Show>
+      </ActiveFilters>
       <Show
         when={shown().length}
         fallback={
           <Empty>
-            {q().trim() || filter() === "short"
+            {q().trim() || images()
               ? "No people match."
               : "No people yet. Add one, then use them in the composer."}
           </Empty>
@@ -68,11 +114,11 @@ export function People() {
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           <For each={shown()}>
             {(p) => {
-              const images = () => dataOf(p).referenceIds ?? [];
+              const refs = () => dataOf(p).referenceIds ?? [];
               return (
                 <div class="relative overflow-hidden rounded-lg bg-surface">
                   <Show
-                    when={images()[0]}
+                    when={refs()[0]}
                     fallback={
                       <span class="grid aspect-square place-items-center bg-default text-muted">
                         <Icon of={User} class="size-8" />
@@ -101,9 +147,9 @@ export function People() {
                         {p.description || "No description"}
                       </span>
                       <span class="block text-xs text-muted">
-                        {count(images().length, "image")}
-                        {missing(images().length)
-                          ? ` · ${missing(images().length)} more would help`
+                        {count(refs().length, "image")}
+                        {missing(refs().length)
+                          ? ` · ${missing(refs().length)} more would help`
                           : ""}
                       </span>
                     </span>
