@@ -174,7 +174,7 @@ function Picker(props: { all: LibraryLora[]; usable: (name: string) => boolean }
           each={list()}
           fallback={
             <li>
-              <Empty class="py-4">No more LoRAs here.</Empty>
+              <Empty compact>No more LoRAs here.</Empty>
             </li>
           }
         >

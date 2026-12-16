@@ -4,7 +4,7 @@ import { createSignal, For, Loading, Show } from "solid-js";
 import { useClearRecent, useForget, usePin, useRecent } from "../../queries/composer";
 import { usePreferences, useSavePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { Empty, Spinner } from "../../ui/empty";
+import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
@@ -60,20 +60,13 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
             inputmode="search"
             class="text-sm pointer-coarse:text-base"
           />
-          <Loading
-            fallback={
-              <p class="flex items-center gap-2 py-4 text-sm text-muted">
-                <Spinner />
-                Loading…
-              </p>
-            }
-          >
+          <Loading fallback={<LoadingState label="Loading Recent Prompts" compact />}>
             <ul>
               <For
                 each={recent.data ?? []}
                 fallback={
                   <li>
-                    <Empty class="py-4">No recent prompts match.</Empty>
+                    <Empty compact>No recent prompts match.</Empty>
                   </li>
                 }
               >

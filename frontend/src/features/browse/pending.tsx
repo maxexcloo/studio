@@ -1,7 +1,7 @@
 import { createEffect, createSignal, Show } from "solid-js";
 
 import { Button } from "../../ui/button";
-import { Empty, Spinner } from "../../ui/empty";
+import { Empty, LoadingState, Spinner } from "../../ui/empty";
 
 /** A source still loading, or the line and Try Again once it failed, such as Redlib answering 502. */
 export function Pending(props: {
@@ -9,14 +9,7 @@ export function Pending(props: {
   query: { isError: boolean; refetch: () => unknown };
 }) {
   return (
-    <Show
-      when={props.query.isError}
-      fallback={
-        <div role="status" aria-label={`Loading ${props.what}`} class="flex justify-center py-16">
-          <Spinner />
-        </div>
-      }
-    >
+    <Show when={props.query.isError} fallback={<LoadingState label={`Loading ${props.what}`} />}>
       <Empty
         action={
           <Button variant="secondary" onClick={() => void props.query.refetch()}>

@@ -4,16 +4,18 @@ import { Show } from "solid-js";
 
 import { Icon } from "./icon";
 
-/** An optional short title, one subdued line, and at most the action that fills the view. */
+/** An optional short title, one subdued line, and at most the action that fills the view; `compact` fits it into a popup or list. */
 export const Empty = (props: {
   children?: JSX.Element;
   title?: string;
   action?: JSX.Element;
   class?: string;
+  compact?: boolean;
 }) => (
   <div
     class={[
-      "flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 py-8 text-center text-sm text-muted",
+      "flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-center text-sm text-muted",
+      props.compact ? "px-4 py-4" : "px-6 py-8",
       props.class,
     ]}
   >
