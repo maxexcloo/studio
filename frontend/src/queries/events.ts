@@ -1,10 +1,10 @@
 // The account event stream: the data layer's sync patches the core cache and its plugins' caches, and
 // the plugin modules still owned here register their own handlers with `onEvent`.
 import { createSignal } from "solid-js";
-import { toast } from "solid-sonner";
 
 import type { StudioEvent, StudioEventMap } from "../api/types.gen";
 import { catalogue, loadRegistry, startSync } from "../data/core";
+import { toast } from "../ui/toast";
 import { queryClient } from "./client";
 import { isSignedOut, meQuery, toSignIn } from "./settings";
 

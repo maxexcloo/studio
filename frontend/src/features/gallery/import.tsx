@@ -1,9 +1,9 @@
 import type { JSX } from "@solidjs/web";
-import { toast } from "solid-sonner";
 
 import { api } from "../../api/client";
 import { useImportUrl, useUpload } from "../../queries/media";
 import { Menu } from "../../ui/menu";
+import { toast } from "../../ui/toast";
 import { useBrowseItems } from "../browse/entries";
 import { noop } from "./actions";
 import { askText, confirmAction } from "./dialogs";

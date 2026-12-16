@@ -1,6 +1,5 @@
 import { BookmarkPlus, Download, Search } from "lucide";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import { toast } from "solid-sonner";
 
 import {
   useCivitaiBookmark,
@@ -16,6 +15,7 @@ import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { SortMenu } from "../../ui/sort-menu";
 import { TextField } from "../../ui/text-field";
+import { toast } from "../../ui/toast";
 import { CivitaiModel } from "./civitai-detail";
 import { CivitaiFilters } from "./civitai-filters";
 import { ALL, KINDS, MEDIA_SORTS, MODEL_SORTS, named, PERIODS, readPage } from "./civitai-options";

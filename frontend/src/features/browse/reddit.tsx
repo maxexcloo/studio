@@ -1,6 +1,5 @@
 import { Download, ExternalLink, Images, Search } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { toast } from "solid-sonner";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
 import {
@@ -13,6 +12,7 @@ import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { SortMenu } from "../../ui/sort-menu";
 import { TextField } from "../../ui/text-field";
+import { toast } from "../../ui/toast";
 import { Thumb, Tile } from "./civitai-tiles";
 import { Frame, SelectButton, Selection } from "./frame";
 import { More, Pending } from "./pending";

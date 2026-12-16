@@ -1,6 +1,5 @@
 import { ScanSearch } from "lucide";
 import { createSignal, For, Show } from "solid-js";
-import { toast } from "solid-sonner";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { useSubmit } from "../../queries/jobs";
@@ -12,6 +11,7 @@ import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextField } from "../../ui/text-field";
+import { toast } from "../../ui/toast";
 import { noop } from "../gallery/actions";
 
 /** Each reason and the fix it asks for when run again (American English, for the model). */

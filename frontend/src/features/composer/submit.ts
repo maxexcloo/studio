@@ -1,13 +1,13 @@
 import { useNavigate } from "@solidjs/router";
 // Turning the draft into a run: the request Studio takes, why Generate is blocked, and sending it.
 import { createMemo, createSignal } from "solid-js";
-import { toast } from "solid-sonner";
 
 import { checkJob, recordPrompt, uploading, useCompareRun } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
 import { useLoraNames } from "../../queries/library";
 import { type MediaModel, useMediaModels } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/settings";
+import { toast } from "../../ui/toast";
 import { compareProblem, loraMixes, variantCount } from "./compare";
 import { composer, draft, type Draft } from "./draft";
 import { faces, named, usePeople } from "./people";

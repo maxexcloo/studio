@@ -3,13 +3,13 @@
 // brings it, so this watches the answer rather than polling.
 import { useNavigate } from "@solidjs/router";
 import { QueryObserver } from "@tanstack/solid-query";
-import { toast } from "solid-sonner";
 
 import { api } from "../../api/client";
 import type { ChatRecreation, StoreMedia } from "../../api/types.gen";
 import { chatKeys, type Recreation } from "../../data/plugins/chat/queries";
 import { queryClient } from "../../queries/client";
 import { useWorkDefaults } from "../../queries/settings";
+import { toast } from "../../ui/toast";
 import { stageRecreation } from "./draft";
 
 const done = (data?: Recreation): data is ChatRecreation => !!data && !("status" in data);

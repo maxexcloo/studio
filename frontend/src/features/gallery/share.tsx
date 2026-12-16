@@ -1,7 +1,6 @@
 // Share ▾ and Download: links to a public page, copies, the native share sheet and files.
 import { Share } from "lucide";
 import { createEffect, Show } from "solid-js";
-import { toast } from "solid-sonner";
 
 import { api } from "../../api/client";
 import { fileUrl } from "../../api/media";
@@ -13,6 +12,7 @@ import { fetchDetail, revokeShares, shareLink } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { toast } from "../../ui/toast";
 
 /** Saves a file under its own name. */
 export function save(url: string, name: string) {
