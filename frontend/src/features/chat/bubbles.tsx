@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/solid-query";
-import { Pencil, RefreshCw } from "lucide";
+import { ChevronDown, Pencil, RefreshCw } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { api } from "../../api/client";
@@ -32,6 +32,7 @@ export const Thinking = (props: { text: string; secs?: number }) => (
       <span class={{ "animate-pulse": props.secs === undefined }}>
         {props.secs === undefined ? "Thinking…" : `Thought for ${props.secs} s`}
       </span>
+      <Icon of={ChevronDown} class="size-4 shrink-0 transition-transform group-open:rotate-180" />
     </summary>
     <p class="mt-1 border-l-2 border-border pl-3 whitespace-pre-wrap">{props.text}</p>
   </details>

@@ -1,11 +1,8 @@
-import { Check, Copy } from "lucide";
-import { createSignal, Show } from "solid-js";
+import { Show } from "solid-js";
 
-import { copy } from "../../lib/clipboard";
 import { likePrompt } from "../../queries/composer";
-import { Button } from "../../ui/button";
+import { CopyButton } from "../../ui/copy-button";
 import { Spinner } from "../../ui/empty";
-import { Icon } from "../../ui/icon";
 import { draft, updateDraft } from "./draft";
 import { busy, proposal, settleProposal, stopAssistance, undoProposal } from "./proposal";
 
@@ -44,22 +41,9 @@ export function AssistStatus(props: { class: string }) {
 
 /** Copy for the prompt; Clear in the actions row clears the draft. */
 export function PromptTools() {
-  const [copied, setCopied] = createSignal(false);
   return (
     <>
-      <Button
-        size="sm"
-        variant="ghost"
-        label={copied() ? "Copied" : "Copy Prompt"}
-        disabled={!draft().prompt}
-        onClick={() => {
-          void copy(draft().prompt);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        }}
-      >
-        <Icon of={copied() ? Check : Copy} />
-      </Button>
+      <CopyButton text={draft().prompt} label="Copy Prompt" disabled={!draft().prompt} />
     </>
   );
 }

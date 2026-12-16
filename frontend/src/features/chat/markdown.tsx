@@ -1,12 +1,9 @@
 import { Dynamic } from "@solidjs/web";
-import { Check, Copy } from "lucide";
 import { type Token, type Tokens, lexer } from "marked";
-import { createSignal, For, Match, Show, Switch } from "solid-js";
+import { For, Match, Show, Switch } from "solid-js";
 
-import { copy } from "../../lib/clipboard";
-import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";
-import { Icon } from "../../ui/icon";
+import { CopyButton } from "../../ui/copy-button";
 
 const style = [
   "space-y-3 text-base leading-relaxed md:text-sm [overflow-wrap:anywhere]",
@@ -132,23 +129,11 @@ function Table(props: { table: Tokens.Table }) {
 }
 
 function Code(props: { text: string; lang?: string }) {
-  const [copied, setCopied] = createSignal(false);
   return (
     <div class="overflow-hidden rounded-md border border-border bg-surface">
       <div class="flex items-center justify-between pl-3 text-xs text-muted">
         <span>{props.lang}</span>
-        <Button
-          variant="ghost"
-          size="sm"
-          label="Copy Code"
-          onClick={() => {
-            void copy(props.text);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-          }}
-        >
-          <Icon of={copied() ? Check : Copy} />
-        </Button>
+        <CopyButton text={props.text} label="Copy Code" />
       </div>
       <pre class="px-3 pb-3 text-sm break-words whitespace-pre-wrap">
         <code>{props.text}</code>
