@@ -56,6 +56,9 @@ func ask(client *remote.Client) func(context.Context, string, []radiance.ChatMes
 		if tokens := radiance.MaxTokens(ctx); tokens > 0 {
 			request["max_tokens"] = tokens
 		}
+		if t := radiance.Temperature(ctx); t != nil {
+			request["temperature"] = *t
+		}
 		body, err := json.Marshal(request)
 		if err != nil {
 			return "", err
