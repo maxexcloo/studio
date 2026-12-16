@@ -192,7 +192,7 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 			listed(&out.LoRAs)); err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, "SELECT kind, id, name FROM library_names WHERE alias = id AND name <> ''")
+		rows, err := tx.QueryContext(ctx, "SELECT kind, id, max(name) FROM library_names WHERE name <> '' GROUP BY 1, 2")
 		if err != nil {
 			return err
 		}

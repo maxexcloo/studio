@@ -33,6 +33,18 @@ func (s *Store) ReplaceLibraryNames(ctx context.Context, names []LibraryName) er
 	})
 }
 
+// MediaSpellings lists each model and LoRA spelling media hold, as a LibraryName's Kind and Alias.
+func (s *Store) MediaSpellings(ctx context.Context) ([]LibraryName, error) {
+	rows, err := s.read.QueryContext(ctx, "SELECT DISTINCT 'model', model FROM media UNION SELECT DISTINCT 'lora', name FROM media_loras")
+	if err != nil {
+		return nil, err
+	}
+	return Collect(rows, func(r *sql.Rows) (LibraryName, error) {
+		var n LibraryName
+		return n, r.Scan(&n.Kind, &n.Alias)
+	})
+}
+
 // resolved is the record a stored model or LoRA spelling names, else the spelling as stored.
 func resolved(kind, column string) string {
 	return fmt.Sprintf("coalesce((SELECT id FROM library_names WHERE kind='%s' AND alias=%s), %s)", kind, column, column)
