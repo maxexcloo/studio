@@ -230,6 +230,10 @@ html[data-scroll="page"] [data-shell] {
   padding-top: 0;
   translate: none;
 }
+/* Where a page's sticky bars start: under the top bar while the page scrolls with the window. */
+:root {
+  --shell-top: 0px;
+}
 html[data-scroll="page"] {
   --shell-top: calc(3.75rem + env(safe-area-inset-top));
 }

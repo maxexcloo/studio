@@ -24,7 +24,7 @@ import { droppedFiles, useImport } from "./import";
 import { useNarrowHistory, useScrollMemory } from "./memory";
 import { Results } from "./results";
 import { selecting, setSelecting } from "./selection-state";
-import { activeCount, choices, filterOf, transient, type Kind } from "./state";
+import { choices, filterOf, transient, type Kind } from "./state";
 import { Toolbar } from "./toolbar";
 import { useUnseen } from "./unseen";
 
@@ -106,12 +106,8 @@ export function Gallery(props: { kind: Kind }) {
       >
         <Page class="flex min-h-full flex-col">
           <div
-            class={[
-              "top-0 z-10 bg-background",
-              {
-                sticky: !!(c().q || activeCount(c()) || selecting(props.kind)),
-              },
-            ]}
+            // The toolbar stays in reach while the gallery scrolls, under the top bar on a phone.
+            class="sticky top-(--shell-top) z-10 -mx-(--page-inset) bg-background px-(--page-inset)"
           >
             <Toolbar kind={props.kind} count={total()} search={(el) => (search = el)} />
             <Show when={!desktop()}>
