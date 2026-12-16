@@ -79,4 +79,12 @@
   .avatar {
     @apply flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[calc(var(--radius)*2)] bg-default text-xs font-medium;
   }
+
+  /* Menus, selects and popovers: the overlay surface, its rows nested 4px inside its radius. */
+  .popover {
+    --nest-inset: 0.25rem;
+    --nest-radius: var(--radius-overlay);
+    @apply nest origin-(--trigger-anchor-point) bg-overlay p-0 text-sm;
+    box-shadow: var(--overlay-shadow);
+  }
 }

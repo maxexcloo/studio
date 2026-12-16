@@ -78,21 +78,12 @@
   }
 }
 
-/* Controls, menu rows and tabs share the field shape; menus pack their 36px rows with no gap. */
+/* Controls and tabs share the field shape. */
 .button,
 .toggle-button,
 .tabs__tab,
-.tabs__indicator,
-.menu-item {
+.tabs__indicator {
   border-radius: var(--field-radius);
-}
-.menu {
-  gap: 0;
-}
-:root:not([data-phone]) {
-  .menu-item {
-    min-height: 2.25rem;
-  }
 }
 [data-phone] {
   --page-inset: 0.5rem;
@@ -103,8 +94,7 @@
   .button,
   .toggle-button,
   .input,
-  .number-field__group,
-  .menu-item {
+  .number-field__group {
     min-height: 2.75rem;
   }
   .button--icon-only,
@@ -361,13 +351,7 @@ body {
   animation: tick 220ms var(--ease-spring);
 }
 
-/* One radius for every menu, select and popover, and thin theme-aware scroll bars. */
-.popover,
-.dropdown__popover {
-  --nest-inset: 0.25rem;
-  --nest-radius: var(--radius-overlay);
-  @apply nest;
-}
+/* Thin theme-aware scroll bars. */
 * {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in oklab, var(--foreground) 30%, transparent) transparent;
