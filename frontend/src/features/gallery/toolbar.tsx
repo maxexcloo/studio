@@ -127,7 +127,8 @@ export function Toolbar(props: {
           </Button>
         </div>
         <div class="ml-auto flex items-center gap-0.5 md:gap-1">
-          <Show when={desktop()}>
+          {/* Review shows one card, so there are no tiles to size. */}
+          <Show when={desktop() && c().view !== "review"}>
             <div class="mr-2 flex shrink-0 items-center gap-1">
               <Button
                 variant="ghost"

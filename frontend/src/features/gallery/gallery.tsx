@@ -70,7 +70,11 @@ export function Gallery(props: { kind: Kind }) {
     <div class="relative h-full">
       <div
         ref={scroller}
-        class="h-full overflow-y-auto overscroll-y-contain pb-20 scroll-pb-20"
+        class={[
+          "h-full overflow-y-auto overscroll-y-contain",
+          // Review's deck fills the page down to its own docked bar; the grid scrolls clear of the composer.
+          { "pb-20 scroll-pb-20": c().view !== "review" },
+        ]}
         onDragOver={(e) => {
           if (e.dataTransfer?.types.includes("Files")) {
             e.preventDefault();
