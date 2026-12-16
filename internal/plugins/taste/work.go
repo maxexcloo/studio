@@ -85,21 +85,16 @@ func (s *service) stage(ctx context.Context) (bool, error) {
 		if err != nil {
 			return err
 		}
-		for rows.Next() {
+		items, err = store.Collect(rows, func(rows *sql.Rows) (dirty, error) {
 			var item dirty
 			var tags string
-			if err = rows.Scan(&item.account, &item.id, &item.prompt, &item.title, &item.kind, &item.path, &item.caption, &tags); err != nil {
-				rows.Close()
-				return err
-			}
+			err := rows.Scan(&item.account, &item.id, &item.prompt, &item.title, &item.kind, &item.path, &item.caption, &tags)
 			item.setTags(tags)
-			items = append(items, item)
-		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
+			return item, err
+		})
+		if err != nil {
 			return err
 		}
-		rows.Close()
 		for _, item := range items {
 			var entries []embedding
 			if item.kind != "" {
