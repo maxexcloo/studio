@@ -455,15 +455,22 @@
 :root {
   /* Where media grids and strips meet the edge; text keeps --page-inset. */
   --media-inset: var(--page-inset);
-  /* Bars and docks at the bottom edge: their side and bottom gaps, padding under their controls, corner, edge and shadow. */
+  /* Bars and docks: their side gap, the least gap under a floating one, whether the safe area sits
+   * under the bar (1) or inside it (0), and their corner, border widths, shadow, surface and blur. */
   --dock-inset: var(--page-inset);
-  --dock-bottom: var(--safe-bottom);
-  --dock-pad-bottom: 0px;
+  --dock-floor: var(--page-inset);
+  --dock-outside: 1;
   --dock-radius: var(--radius-lg);
-  --dock-edge: 0 0 0 1px var(--border);
+  /* The most a dock's own corner rounds, such as the composer's pill; its controls keep theirs. */
+  --dock-round: 9999px;
+  --dock-border: 1px;
   --dock-shadow: var(--raised-shadow);
   --dock-surface: var(--overlay);
   --dock-blur: none;
+  /* What a docked bar uses: its gap from the bottom and the padding added under its controls, above the keyboard when it's open. */
+  --dock-safe: max(0px, calc(env(safe-area-inset-bottom) - var(--kb)));
+  --dock-bottom: max(var(--dock-floor), calc(var(--dock-outside) * var(--dock-safe)));
+  --dock-pad-bottom: calc((1 - var(--dock-outside)) * var(--dock-safe));
   /* Lists' card boxes. */
   --card-surface: var(--surface);
   --card-radius: var(--radius-lg);
@@ -472,10 +479,11 @@
 :root[data-layout="flush"] {
   --media-inset: 0px;
   --dock-inset: 0px;
-  --dock-bottom: 0px;
-  --dock-pad-bottom: var(--safe-bottom);
+  --dock-floor: 0px;
+  --dock-outside: 0;
   --dock-radius: 0px;
-  --dock-edge: inset 0 1px 0 var(--separator);
+  --dock-round: 0px;
+  --dock-border: 1px 0 0;
   --dock-shadow: none;
   --card-surface: transparent;
   --card-radius: 0px;
@@ -485,7 +493,8 @@
 :root[data-layout="auto"][data-phone] {
   --media-inset: 0px;
   --dock-inset: 0.375rem;
-  --dock-edge: none;
+  --dock-floor: 0.375rem;
+  --dock-border: 0px;
   --dock-shadow: 0 0.375rem 1.5rem rgb(0 0 0 / 0.18);
   --dock-surface: color-mix(in oklab, var(--overlay) 82%, transparent);
   --dock-blur: blur(20px) saturate(1.5);

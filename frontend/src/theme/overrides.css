@@ -45,12 +45,19 @@
   --field-radius: max(0px, calc(var(--nest-radius) - var(--nest-inset)));
   border-radius: var(--nest-radius);
 }
-/* The raised 16px bar with its controls 4px inside: toolbars, the selection bar and the viewer's bars. */
+/*
+ * The raised bar with its controls 4px inside: toolbars, the selection bar and the viewer's bars. The
+ * layout's dock tokens shape its frame, while its controls keep corners nested in a 16px one; callers
+ * give its surface and border colour.
+ */
 @utility nest-bar {
   --nest-inset: 0.25rem;
   --nest-radius: var(--radius-lg);
   @apply nest;
-  box-shadow: var(--raised-shadow);
+  border-radius: var(--dock-radius);
+  border-width: var(--dock-border);
+  box-shadow: var(--dock-shadow);
+  backdrop-filter: var(--dock-blur);
   padding: var(--nest-inset);
 }
 /* A page's title; the wordmark is wider still. */

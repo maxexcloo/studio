@@ -105,7 +105,7 @@ export function Selection(props: {
   onExit: () => void;
 }) {
   return (
-    <div class="pointer-events-none absolute inset-x-0 bottom-(--safe-bottom) flex justify-center px-(--page-inset)">
+    <div class="pointer-events-none absolute inset-x-0 bottom-(--dock-bottom) flex justify-center px-(--dock-inset)">
       <div class="pointer-events-auto">
         <SelectionBar
           inline
