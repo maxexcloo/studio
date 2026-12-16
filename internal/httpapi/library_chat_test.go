@@ -39,6 +39,12 @@ var switchesOn = config.Background{Captions: true, Titles: true, Embeddings: tru
 
 func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin, flags map[string]config.Plugin, options ...func(*plugin.Services)) fixture {
 	t.Helper()
+	return pluginStudioIn(t, t.TempDir(), url, registered, flags, options...)
+}
+
+// pluginStudioIn is pluginStudio keeping its data in dir, so a second Studio can start on it.
+func pluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.Plugin, flags map[string]config.Plugin, options ...func(*plugin.Services)) fixture {
+	t.Helper()
 	// Library runs in every Studio, as main adds it.
 	if _, ok := registered["library"]; !ok {
 		registered["library"] = library.Plugin{}
@@ -61,7 +67,6 @@ func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin,
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
-	dir := t.TempDir()
 	db, err := openDB(ctx, filepath.Join(dir, "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
@@ -103,11 +108,12 @@ func pluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin,
 			tasks.Go(func() { task(ctx) })
 		}
 	}
-	t.Cleanup(func() { cancel(); tasks.Wait(); jobs.Wait() })
+	stop := sync.OnceFunc(func() { cancel(); tasks.Wait(); jobs.Wait() })
+	t.Cleanup(stop)
 	server.Config.Handler = httpapi.API{DB: db, Auth: authn, Events: hub, Media: files, Queue: jobs, Radiance: client, Plugins: enabled, PublicURL: origin, Version: "fixture"}.Handler()
 	server.Start()
 	t.Cleanup(func() { server.CloseClientConnections(); server.Close() })
-	f := fixture{url: server.URL, client: newClient(server), db: db, files: files}
+	f := fixture{url: server.URL, client: newClient(server), stop: stop, db: db, files: files}
 	request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
 	return f
 }

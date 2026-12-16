@@ -748,14 +748,6 @@ export interface StudioRoutes {
     response: { "comparisons": Array<CompareComparison> | null; "nextCursor": string; };
     transport: "json";
   };
-  "GET /api/plugins/compare/comparisons/dream-kept": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "results": Array<CompareDreamResult> | null; };
-    transport: "json";
-  };
   "GET /api/plugins/compare/comparisons/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2409,7 +2401,7 @@ export interface StudioEventMap {
   "chat.next-steps": ChatNextStepsWritten;
   "chat.recreation": ChatRecreation;
   "chat.thinking": { "conversationId": string; "text": string; "turn": string; };
-  "chat.turn": { "conversationId": string; "error": string; "status": string; "turn": string; };
+  "chat.turn": { "conversationId": string; "error": string; "status": string; "title": string; "turn": string; };
   "civitai.bookmark.changed": { "action": string; "id": number; "kind": string; };
   "civitai.imported": { "id": string; "kind": string; };
   "civitai.model.linked": { "id": number; };
@@ -2574,8 +2566,6 @@ export type CloudTextCredit = { "amounts"?: Array<CloudCreditAmount>; "dashboard
 export type CompareChange = { "action": string; "id": number; };
 
 export type CompareComparison = { "archivedAt"?: number; "createdAt": number; "id": number; "parentId"?: number; "prompt": string; "seed"?: number; "setId"?: number; "sourceId"?: number; "status": string; "title": string; "variants": Array<CompareVariant> | null; "winnerId"?: number; };
-
-export type CompareDreamResult = { "cardId": number; "kind": string; "mediaId": number; "model": string; "prompt": string; "verdict": string; };
 
 export type CompareRunInput = { "mediaIds"?: Array<number>; "prompt": string; "sourceId"?: number; "title"?: string; "variants"?: Array<CompareVariantInput>; "vary"?: CompareVariation; };
 
@@ -2835,9 +2825,9 @@ export type StoreProvider = "cloud" | "radiance";
 
 export type StorePushDevice = { "id": string; "label": string; "subscribedAt": number; };
 
-export type StorePushPreferences = { "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
+export type StorePushPreferences = { "chatReply": boolean; "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
 
-export type StorePushPreferencesInput = { "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
+export type StorePushPreferencesInput = { "chatReply": boolean; "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
 
 export type StoreQueueState = { "done": Record<string, number> | null; "failed": number; "held": boolean; "heldGroups": Array<number> | null; "paused": boolean; "queued": number; "running": number; };
 

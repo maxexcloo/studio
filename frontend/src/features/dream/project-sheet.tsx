@@ -138,7 +138,11 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
       <section class="space-y-2">
         <h3 class="text-xs text-muted">Results</h3>
         <div class="grid grid-cols-4 gap-1">
-          <For each={items()} fallback={<Empty class="col-span-4 py-2">No results.</Empty>}>
+          <For
+            each={items()}
+            keyed={(m) => m.id}
+            fallback={<Empty class="col-span-4 py-2">No results.</Empty>}
+          >
             {(m) => (
               <button
                 type="button"
@@ -146,12 +150,12 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
                 class="aspect-square overflow-hidden rounded-sm bg-default focus-visible:status-focused"
                 onClick={() =>
                   openViewer(
-                    m,
+                    m(),
                     items().map((i) => i.id),
                   )
                 }
               >
-                <img src={thumbUrl(m)} alt="" loading="lazy" class="size-full object-cover" />
+                <img src={thumbUrl(m())} alt="" loading="lazy" class="size-full object-cover" />
               </button>
             )}
           </For>

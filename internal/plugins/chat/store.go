@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -209,10 +210,53 @@ func setHead(ctx context.Context, tx *sql.Tx, conversation string, id int64) err
 	return err
 }
 
-func (s *service) initial(ctx context.Context) error {
-	return s.Store.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE chat_conversations SET status='failed',error='Studio restarted during this reply', updated_at=?
-			WHERE status='running'`, time.Now().UnixMilli())
+// resume restarts the turns a shutdown cut, from their saved messages with the generation settings
+// of their last user message. One that can't restart fails with Retry.
+func (s *service) resume(ctx context.Context) {
+	type cut struct {
+		account int64
+		id      string
+	}
+	var cuts []cut
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `UPDATE chat_conversations SET status='idle' WHERE status='running' RETURNING account_id,id`)
+		if err != nil {
+			return err
+		}
+		cuts, err = store.Collect(rows, func(rows *sql.Rows) (cut, error) {
+			var c cut
+			return c, rows.Scan(&c.account, &c.id)
+		})
 		return err
 	})
+	if err != nil {
+		slog.Error("Find chat replies to resume", "error", err)
+	}
+	for _, c := range cuts {
+		a, err := s.Store.EnabledAccount(ctx, c.account)
+		var gen generation
+		if err == nil {
+			err = s.Store.Read(ctx, func(tx *sql.Tx) error {
+				return tx.QueryRowContext(ctx, branch+`SELECT allow_generation,image_model,video_model FROM chat_messages
+					WHERE id IN branch AND role='user' ORDER BY id DESC LIMIT 1`, c.id).Scan(&gen.Allowed, &gen.Image, &gen.Video)
+			})
+		}
+		if err == nil {
+			_, err = s.begin(ctx, a, c.id, "", gen, nil, func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
+				return nil, nil, nil
+			})
+		}
+		if err == nil {
+			continue
+		}
+		slog.Warn("Resume a chat reply", "conversation", c.id, "error", err)
+		var changed Conversation
+		if s.Store.Write(context.WithoutCancel(ctx), func(tx *sql.Tx) error {
+			changed, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET status='failed',error='Studio restarted during this reply',
+				updated_at=? WHERE id=? AND status<>'running' RETURNING `+fields, time.Now().UnixMilli(), c.id))
+			return err
+		}) == nil {
+			s.Publish(c.account, "conversation.changed", changed)
+		}
+	}
 }

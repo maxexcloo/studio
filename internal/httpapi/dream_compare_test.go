@@ -272,10 +272,6 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	}
 	kept := dreamCards(t, f)[0].ID
 	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, kept), `{"action":"keep"}`, nil, 204).Body.Close()
-	results := readJSON[struct{ Results []struct{ CardID int64 } }](t, request(t, f, "GET", "/api/plugins/compare/comparisons/dream-kept", "", nil, 200))
-	if len(results.Results) != 1 || results.Results[0].CardID != kept {
-		t.Fatalf("comparisons did not find the kept result: %+v", results)
-	}
 	request(t, f, "GET", dreamAPI+"/keep-rates", "", nil, 200).Body.Close()
 }
 
