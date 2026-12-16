@@ -1,8 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import {
   Clapperboard,
-  Compass,
-  Download,
   Flag,
   Maximize2,
   MessageSquare,
@@ -114,22 +112,6 @@ export function useItemActions(options: Options = {}) {
         icon: icon(Flag),
         onSelect: () => openReport(m),
       },
-      {
-        id: "download",
-        group: "share",
-        label: "Download",
-        icon: icon(Download),
-        onSelect: () => download(m),
-      },
-      // Discover's one row, as a plain action, disabled until the rows load.
-      ((more = menus.discover(m)[0]) => ({
-        id: "discover",
-        group: "share" as const,
-        label: "More Like This",
-        icon: icon(Compass),
-        disabled: !more?.onSelect || more.disabled,
-        onSelect: () => more?.onSelect?.(),
-      }))(),
       {
         id: "share",
         group: "share",

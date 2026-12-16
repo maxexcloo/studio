@@ -1,16 +1,17 @@
 import { expect, isPhone, open, test } from "./fixtures";
-import { action, viewerReady } from "./helpers";
+import { action, pick, viewerReady } from "./helpers";
 
 test("Download saves an upload under the name it came with @shared", async ({ page, seeded }) => {
   await open(page, `/images/${seeded.uploads[0]}`);
   await viewerReady(page);
   const saved = page.waitForEvent("download");
-  await action(page, "Download").click();
+  await action(page, "Share").click();
+  await pick(page, "Download");
   expect((await saved).suggestedFilename()).toBe("Coast.png");
 });
 
 test("Share on a phone hands the file to the share sheet", async ({ page, seeded }) => {
-  test.skip(!isPhone(page), "Desktop shares through its menu's copies and Download.");
+  test.skip(!isPhone(page), "Desktop shares through its menu's copies and downloads.");
   // A stand-in share sheet records what it was given.
   await page.addInitScript(() => {
     Object.assign(navigator, {
