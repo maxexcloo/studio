@@ -53,8 +53,23 @@ async function viewPair(page: Page, request: APIRequestContext, browserName: str
     touch
       ? swipe(page, onwards, page.viewportSize()!.height / 2)
       : page.keyboard.press(onwards ? "ArrowRight" : "ArrowLeft");
-  return { first, second, move };
+  return { first, second, move, prompt };
 }
+
+test("A result arriving while the viewer is open can be reached in front of it", async ({
+  page,
+  request,
+  browserName,
+}) => {
+  const { first, move, prompt } = await viewPair(page, request, browserName);
+  const [arrived] = (await generate(request, { prompt: `${prompt} again` })).results;
+  // The shown item stays until the new one, once it joins in front, is moved to.
+  await expect(async () => {
+    await expect(page).toHaveURL(new RegExp(`/images/(${first}|${arrived})$`));
+    await move(false);
+    await expect(page).toHaveURL(new RegExp(`/images/${arrived}$`), { timeout: 1000 });
+  }).toPass();
+});
 
 test("Run Again's progress shows only over the item it runs from", async ({
   page,
