@@ -112,13 +112,14 @@ test("Groups creates, edits and deletes an access group @shared", async ({ page 
   await expect(more).toHaveCount(0);
 });
 
-// Parity gap: Create User leaves its dialog open and adds no row.
-test.fixme("Users creates an account and deletes it @shared", async ({ page }) => {
+test("Users creates an account and deletes it @shared", async ({ page }) => {
   const name = unique("Robin");
   await open(page, "/settings/users");
   await page.getByRole("button", { name: "New User…", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New User", exact: true });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  // Single-user mode signs accounts in by single sign-on identity, so no password shows.
+  await dialog.getByRole("textbox", { name: "Sign-In Identity", exact: true }).fill(name);
   await dialog.getByRole("button", { name: "Create User", exact: true }).click();
   await expect(dialog).toBeHidden();
   const more = page.getByRole("button", {

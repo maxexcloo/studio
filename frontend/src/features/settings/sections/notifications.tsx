@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
 import type { StorePushPreferences } from "../../../api/types.gen";
 import { dayLabel } from "../../../lib/format";
@@ -13,6 +13,7 @@ import {
   useSaveNotifications,
 } from "../../../queries/account";
 import { Button } from "../../../ui/button";
+import { Confirm } from "../../../ui/confirm";
 import { Group } from "../../../ui/group";
 import { SwitchRow } from "../../../ui/switch";
 import { byName, Row } from "../form";
@@ -69,6 +70,7 @@ export default function Notifications() {
   const enable = useEnablePush();
   const disable = useDisablePush();
   const remove = useRemoveDevice();
+  const [removing, setRemoving] = createSignal<{ id: string; label: string }>();
   const available = () => status.data === "on" || status.data === "off";
   return (
     <>
@@ -88,7 +90,7 @@ export default function Notifications() {
         >
           {(d) => (
             <Row label={d.label} hint={`Since ${dayLabel(d.subscribedAt)}`}>
-              <Button size="sm" variant="secondary" onClick={() => remove.mutate(d.id)}>
+              <Button size="sm" variant="secondary" onClick={() => setRemoving(d)}>
                 Remove
               </Button>
             </Row>
@@ -111,6 +113,16 @@ export default function Notifications() {
           </Group>
         )}
       </Show>
+      <Confirm
+        open={!!removing()}
+        onOpenChange={(open) => !open && setRemoving(undefined)}
+        title="Remove Device"
+        action="Remove"
+        danger
+        onConfirm={() => remove.mutate(removing()!.id)}
+      >
+        {removing()?.label} stops getting notifications.
+      </Confirm>
     </>
   );
 }

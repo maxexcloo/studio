@@ -84,6 +84,7 @@ export const useTextCredits = () => useCloud(cloudQueries.credits, null);
 
 type AccountPatch = {
   name?: string;
+  subject?: string;
   role?: string;
   groupId?: string;
   disabled?: boolean;

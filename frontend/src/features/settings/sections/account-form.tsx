@@ -2,6 +2,7 @@ import { createSignal, Show } from "solid-js";
 
 import type { StoreAdminAccount } from "../../../api/types.gen";
 import { useAdminChange } from "../../../queries/admin";
+import { useSignInInfo } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { DialogFooter } from "../../../ui/modal";
 import { Select } from "../../../ui/select";
@@ -29,29 +30,36 @@ export function AccountForm(props: {
   const change = useAdminChange();
   const [name, setName] = createSignal(() => props.dialog.account?.name ?? "");
   const [group, setGroup] = createSignal(() => props.defaultGroup);
+  const [subject, setSubject] = createSignal("");
   const [password, setPassword] = createSignal<string>();
-  const submit = (e: SubmitEvent) => {
+  const info = useSignInInfo();
+  const local = () => info.data?.mode === "local";
+  const submit = async (e: SubmitEvent) => {
     e.preventDefault();
     const d = props.dialog,
-      generated = d.kind === "rename" ? undefined : generate();
-    const done = () => (generated ? setPassword(generated) : props.onDone());
-    if (d.kind === "new")
-      change.mutate({
-        op: "create",
-        account: {
-          name: name(),
-          groupId: props.groupId(group()),
-          role: "user",
-          password: generated,
-        },
-      });
-    else
-      change.mutate({
-        op: "update",
-        id: d.account!.id,
-        account: d.kind === "rename" ? { name: name() } : { password: generated },
-      });
-    done();
+      generated = d.kind === "rename" || (d.kind === "new" && !local()) ? undefined : generate();
+    try {
+      await (d.kind === "new"
+        ? change.mutate({
+            op: "create",
+            account: {
+              name: name().trim(),
+              subject: subject().trim(),
+              groupId: props.groupId(group()),
+              role: "user",
+              password: generated,
+            },
+          })
+        : change.mutate({
+            op: "update",
+            id: d.account!.id,
+            account: d.kind === "rename" ? { name: name() } : { password: generated },
+          }));
+    } catch {
+      return; // The failure shows as a notice; the dialog stays for another try.
+    }
+    if (generated) setPassword(generated);
+    else props.onDone();
   };
   return (
     <div class="space-y-4 px-6 pb-5">
@@ -63,6 +71,18 @@ export function AccountForm(props: {
               <TextField label="Name" value={name()} onChange={setName} />
             </Show>
             <Show when={props.dialog.kind === "new"}>
+              <div class="space-y-1.5">
+                <TextField
+                  label={local() ? "Username" : "Sign-In Identity"}
+                  value={subject()}
+                  onChange={setSubject}
+                />
+                <p class="text-xs text-muted">
+                  {local()
+                    ? "Letters, digits, dots, dashes or underscores. Studio makes a password and shows it once."
+                    : "The single sign-on subject this account signs in as."}
+                </p>
+              </div>
               <div class="space-y-1.5">
                 <p class="label">Group</p>
                 <Select label="Group" value={group()} options={props.groups} onChange={setGroup} />
@@ -78,7 +98,14 @@ export function AccountForm(props: {
               <Button variant="tertiary" onClick={() => props.onDone()}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={props.dialog.kind !== "password" && !name().trim()}>
+              <Button
+                type="submit"
+                disabled={
+                  change.isPending ||
+                  (props.dialog.kind !== "password" && !name().trim()) ||
+                  (props.dialog.kind === "new" && !subject().trim())
+                }
+              >
                 {
                   { new: "Create User", rename: "Rename", password: "Set Password" }[
                     props.dialog.kind as "new"
