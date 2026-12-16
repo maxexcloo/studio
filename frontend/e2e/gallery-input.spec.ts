@@ -1,4 +1,4 @@
-import { expect, generate, isPhone, open, test, unique } from "./fixtures";
+import { expect, generate, isPhone, open, test, unique, upload } from "./fixtures";
 import {
   chooseView,
   closeFilters,
@@ -144,4 +144,39 @@ test("A selection becomes a new collection the View menu opens", async ({ page, 
   await expect(tile(page, left!)).toBeHidden();
   await chooseView(page, "All");
   await expect(tile(page, left!)).toBeVisible();
+});
+
+test("Uploads arriving while the list refreshes both show @shared", async ({ page, request }) => {
+  const first = await upload(request, `${unique("A first kite")}.png`, [40, 160, 90]);
+  await open(page, "/images");
+  await chooseView(page, "Uploads");
+  await expect(tile(page, first)).toBeVisible();
+  // The list's refresh answers late, so the second upload's event arrives while it is under way.
+  await page.route("**/api/media?*", async (route) => {
+    await new Promise((later) => setTimeout(later, 1500));
+    await route.continue();
+  });
+  const second = await upload(request, `${unique("A second kite")}.png`, [160, 40, 90]);
+  // Past the half-second batch of refreshes, so the third upload's refresh lands mid-fetch.
+  await page.waitForTimeout(1000);
+  const third = await upload(request, `${unique("A third kite")}.png`, [90, 40, 160]);
+  await expect(tile(page, second)).toBeVisible();
+  await expect(tile(page, third)).toBeVisible();
+  await expect(page.getByText("Couldn't load the gallery.")).toHaveCount(0);
+});
+
+test("Switching the view while the list loads shows the new list @shared", async ({
+  page,
+  request,
+}) => {
+  const uploaded = await upload(request, `${unique("A switched kite")}.png`, [40, 160, 90]);
+  // Every list answers late, so the view changes while the whole gallery's first page loads.
+  await page.route("**/api/media?*", async (route) => {
+    await new Promise((later) => setTimeout(later, 1500));
+    await route.continue();
+  });
+  await open(page, "/images");
+  await chooseView(page, "Uploads");
+  await expect(tile(page, uploaded)).toBeVisible();
+  await expect(page.getByText("Couldn't load the gallery.")).toHaveCount(0);
 });
