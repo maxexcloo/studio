@@ -2,24 +2,13 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import { createEffect, createSignal, Errored, Loading, onSettled, Show, untrack } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
-import { chatItems, useChats, useDeleteChats, useRenameChat } from "../../queries/chat";
+import { chatItems, useChats, useDeleteChats } from "../../queries/chat";
 import { reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { LoadingState } from "../../ui/empty";
-import { DialogFooter, Modal } from "../../ui/modal";
-import { TextField } from "../../ui/text-field";
 import { scrollers } from "../shell/pages";
-import {
-  current,
-  deleting,
-  renaming,
-  setCurrent,
-  setDeleting,
-  setRenaming,
-  setShown,
-  shown,
-} from "./current";
+import { current, deleting, setCurrent, setDeleting, setShown, shown } from "./current";
 import { handover, setHandover } from "./links";
 import { ChatList } from "./list";
 import { selecting, setSelected, setSelecting } from "./selection";
@@ -89,44 +78,10 @@ function Open() {
 }
 
 function Dialogs() {
-  const rename = useRenameChat();
   const remove = useDeleteChats();
   const navigate = useNavigate();
-  const [title, setTitle] = createSignal(() => renaming()?.title ?? "");
-  const save = () => {
-    const c = renaming()!;
-    if (title().trim()) rename.mutate({ ...c, title: title().trim() });
-    setRenaming(undefined);
-  };
   return (
     <>
-      <Modal
-        open={!!renaming()}
-        onOpenChange={(open) => !open && setRenaming(undefined)}
-        title="Rename Chat"
-        size="sm"
-      >
-        <form
-          class="space-y-4 px-6 pb-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            save();
-          }}
-        >
-          <TextField
-            label="Title"
-            value={title()}
-            onChange={setTitle}
-            class="[&_input]:text-base md:[&_input]:text-sm"
-          />
-          <DialogFooter>
-            <Button variant="tertiary" onClick={() => setRenaming(undefined)}>
-              Cancel
-            </Button>
-            <Button type="submit">Rename</Button>
-          </DialogFooter>
-        </form>
-      </Modal>
       <Confirm
         open={!!deleting()}
         onOpenChange={(open) => !open && setDeleting(undefined)}

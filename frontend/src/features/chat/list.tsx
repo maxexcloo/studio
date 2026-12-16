@@ -16,7 +16,7 @@ import type { ChatConversation } from "../../api/types.gen";
 import { useBack } from "../../lib/back";
 import { copy } from "../../lib/clipboard";
 import { dayLabel, timeLabel } from "../../lib/format";
-import { chatItems, useChatModels, useChats } from "../../queries/chat";
+import { chatItems, renameChat, useChatModels, useChats } from "../../queries/chat";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -24,7 +24,8 @@ import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { SelectionBar } from "../../ui/selection-bar";
 import { TextField } from "../../ui/text-field";
-import { current, setDeleting, setRenaming } from "./current";
+import { askText } from "../gallery/dialogs";
+import { current, setDeleting } from "./current";
 import { setHandover } from "./links";
 import {
   exitSelecting,
@@ -68,7 +69,14 @@ export function chatMenu(
       label: "Rename…",
       icon: <Icon of={Pencil} />,
       disabled: c.status === "running",
-      onSelect: () => setRenaming(c),
+      onSelect: () =>
+        askText({
+          title: "Rename Chat",
+          label: "Title",
+          action: "Rename",
+          initial: c.title,
+          run: (title) => void renameChat({ ...c, title }),
+        }),
     },
     {
       label: "Results",

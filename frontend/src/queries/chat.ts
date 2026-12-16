@@ -177,14 +177,12 @@ export const useForkChat = (onSuccess: (id: string) => void) =>
         body: { messageId: v.messageId },
       }),
   }));
-export const useRenameChat = () =>
-  useMutation(() => ({
-    mutationFn: (c: Pick<ChatConversation, "id" | "title" | "model">) =>
-      api.request("PUT /api/plugins/chat/conversations/{id}", {
-        params: { id: c.id },
-        body: { title: c.title, model: c.model },
-      }),
-  }));
+export const renameChat = (c: Pick<ChatConversation, "id" | "title" | "model">) =>
+  api.request("PUT /api/plugins/chat/conversations/{id}", {
+    params: { id: c.id },
+    body: { title: c.title, model: c.model },
+  });
+export const useRenameChat = () => useMutation(() => ({ mutationFn: renameChat }));
 /** Deletes conversations, each leaving the list at once and coming back if its own delete fails. */
 export const useDeleteChats = () => {
   const remove = useMutation(() => ({
