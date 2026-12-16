@@ -346,3 +346,29 @@ func TestWriterChoosesAnOfferedLoRAOnlyWhereItFits(t *testing.T) {
 		}
 	}
 }
+
+// A written idea is one picture of one moment: a layout or a list goes back to the writer, unless a
+// project's brief asks for that layout; ordinary scenes that share the words stay.
+func TestWriterRejectsCollagesAndLists(t *testing.T) {
+	t.Parallel()
+	w := writing{}
+	for prompt, rejected := range map[string]bool{
+		"A collage of beach snapshots pinned to a corkboard.":                     true,
+		"A split-screen of a dancer at dawn and at dusk.":                         true,
+		"Four panels showing a cat stalking, pouncing, missing and sulking.":      true,
+		"A photo grid of street portraits.":                                       true,
+		"A before-and-after comparison of a renovated kitchen.":                   true,
+		"- A fox in snow\n- A fox in rain":                                        true,
+		"A roofer bolts solar panels onto a barn as storm clouds gather.":         false,
+		"Two friends walk side by side along a frosted pier before dawn.":         false,
+		"A painter studies three frames of her work leaning against a cold wall.": false,
+	} {
+		if got := w.problem(prompt) != ""; got != rejected {
+			t.Errorf("%q: rejected %v, want %v (%s)", prompt, got, rejected, w.problem(prompt))
+		}
+	}
+	comic := writing{project: &project{Brief: brief{Description: "A four-panel comic strip about a lighthouse cat."}}}
+	if problem := comic.problem("Four panels: a cat climbs, slips, dangles and naps."); problem != "" {
+		t.Errorf("a brief that asks for panels should get them: %s", problem)
+	}
+}
