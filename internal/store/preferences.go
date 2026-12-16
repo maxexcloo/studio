@@ -40,11 +40,9 @@ type Preferences struct {
 	SeenImages *int64 `json:"seenImages,omitempty"`
 	SeenVideos *int64 `json:"seenVideos,omitempty"`
 	// TileCaptions shows captions on gallery tiles; unset means off.
-	// ReviewFirst has the assistant's prompt proposals shown for review before a run; unset means yes.
-	ReviewFirst *bool `json:"reviewFirst,omitempty"`
-	// ReviewMotion has the Animate menu show the assistant's motion prompt for review before it
-	// runs; unset means no.
-	ReviewMotion *bool `json:"reviewMotion,omitempty"`
+	// ReviewFirst shows a prompt the assistant writes (a change, a motion or Enhance's rewrite) for
+	// review before it runs; unset means yes.
+	ReviewFirst  *bool `json:"reviewFirst,omitempty"`
 	TileCaptions *bool `json:"tileCaptions,omitempty"`
 }
 

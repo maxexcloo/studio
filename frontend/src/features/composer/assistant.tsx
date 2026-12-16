@@ -1,5 +1,5 @@
 import { Music, WandSparkles } from "lucide";
-import { createSignal, flush, Show } from "solid-js";
+import { createSignal, flush, For, Show } from "solid-js";
 
 import type { ChatAssistantInputInput } from "../../api/types.gen";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
@@ -13,10 +13,11 @@ import { useReviewFirst } from "../viewer/change";
 import { applyPatch, Ideas, labelOf, Suggested, Templates } from "./assistant-parts";
 import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
+import { LEVELS, useEnhance } from "./enhance";
 import { busy, propose, setBusy, stoppable } from "./proposal";
 import { useGenerate } from "./submit";
 
-/** The AI tools (prompt help): ideas for an empty prompt, otherwise suggested and custom changes, a soundtrack and a negative prompt. */
+/** The AI tools: Review Prompt and Enhance, then ideas for an empty prompt, otherwise templates, suggested and custom changes, a soundtrack and a negative prompt. */
 export function AssistantChip() {
   const me = useMe();
   return (
@@ -27,6 +28,8 @@ export function AssistantChip() {
 }
 
 function Tools() {
+  const me = useMe();
+  const enhance = useEnhance();
   const gen = useGenerate();
   const review = useReviewFirst();
   const current = gen.current;
@@ -89,70 +92,87 @@ function Tools() {
         }
       >
         {(close) => (
-          <Show
-            when={draft().prompt.trim()}
-            fallback={
-              <Ideas
-                model={model()}
-                pick={(idea) => {
-                  propose(idea, labelOf(idea));
-                  close();
-                }}
-              />
-            }
-          >
-            <div>
-              <Choice on={review.first()} onClick={review.toggle}>
-                Review Prompt
-              </Choice>
-              <Templates mode={mode()} pick={(templateId) => askChange({ templateId }, close)} />
-              <Suggested model={model()} pick={(change) => askChange({ change }, close)} />
-              <Choice
-                onClick={() => {
-                  close();
-                  setCustom(true);
-                }}
-              >
-                Custom…
-              </Choice>
-              <Show when={current()?.caps.audio || current()?.caps.negative}>
-                <hr class="my-1 border-separator" />
-              </Show>
-              <Show when={current()?.caps.audio}>
+          <div>
+            <Choice on={review.first()} onClick={review.toggle}>
+              Review Prompt
+            </Choice>
+            <Show when={me.data?.access.features?.promptAssistant}>
+              <p class="px-3 pt-2 pb-1 text-xs text-muted">Enhance</p>
+              <For each={[...LEVELS, ...enhance.others()]}>
+                {(l) => (
+                  <Choice
+                    on={enhance.level() === l.id}
+                    hint={"hint" in l ? l.hint : l.group}
+                    onClick={() => updateDraft({ enhance: l.id })}
+                  >
+                    {l.name}
+                  </Choice>
+                )}
+              </For>
+              <hr class="my-1 border-separator" />
+            </Show>
+            <Show
+              when={draft().prompt.trim()}
+              fallback={
+                <Ideas
+                  model={model()}
+                  pick={(idea) => {
+                    propose(idea, labelOf(idea));
+                    close();
+                  }}
+                />
+              }
+            >
+              <div>
+                <Templates mode={mode()} pick={(templateId) => askChange({ templateId }, close)} />
+                <Suggested model={model()} pick={(change) => askChange({ change }, close)} />
                 <Choice
-                  onClick={() =>
-                    run(
-                      "Writing Soundtrack…",
-                      input("song"),
-                      close,
-                      (out) =>
-                        out.text &&
-                        updateDraft({ prompt: `${draft().prompt.trim()} ${out.text.trim()}` }),
-                    )
-                  }
+                  onClick={() => {
+                    close();
+                    setCustom(true);
+                  }}
                 >
-                  <span class="flex items-center gap-2">
-                    <Icon of={Music} />
-                    Write Soundtrack
-                  </span>
+                  Custom…
                 </Choice>
-              </Show>
-              <Show when={current()?.caps.negative}>
-                <Choice
-                  onClick={() =>
-                    run(
-                      "Writing Negative…",
-                      input("negative"),
-                      close,
-                      (out) => out.text && updateDraft({ negative: out.text.trim() }),
-                    )
-                  }
-                >
-                  Write Negative
-                </Choice>
-              </Show>
-            </div>
-          </Show>
+                <Show when={current()?.caps.audio || current()?.caps.negative}>
+                  <hr class="my-1 border-separator" />
+                </Show>
+                <Show when={current()?.caps.audio}>
+                  <Choice
+                    onClick={() =>
+                      run(
+                        "Writing Soundtrack…",
+                        input("song"),
+                        close,
+                        (out) =>
+                          out.text &&
+                          updateDraft({ prompt: `${draft().prompt.trim()} ${out.text.trim()}` }),
+                      )
+                    }
+                  >
+                    <span class="flex items-center gap-2">
+                      <Icon of={Music} />
+                      Write Soundtrack
+                    </span>
+                  </Choice>
+                </Show>
+                <Show when={current()?.caps.negative}>
+                  <Choice
+                    onClick={() =>
+                      run(
+                        "Writing Negative…",
+                        input("negative"),
+                        close,
+                        (out) => out.text && updateDraft({ negative: out.text.trim() }),
+                      )
+                    }
+                  >
+                    Write Negative
+                  </Choice>
+                </Show>
+              </div>
+            </Show>
+          </div>
         )}
       </Chip>
       <Modal open={custom()} onOpenChange={setCustom} title="Ask for a Change" size="md">

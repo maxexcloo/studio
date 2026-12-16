@@ -12,7 +12,6 @@ import { AssistantChip } from "./assistant";
 import { Chip, CompactChips } from "./chip";
 import { CompareChip } from "./compare-chip";
 import { clearDraft, composer, draft, revision, switchKind, updateDraft, type Kind } from "./draft";
-import { EnhanceChip } from "./enhance-chip";
 import { Estimate } from "./estimate";
 import { FieldClear } from "./field-clear";
 import { LorasChip } from "./loras";
@@ -110,7 +109,6 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
   const lesser = () => (
     <>
       <SeedChip />
-      <EnhanceChip />
       <AssistantChip />
       <Show when={composer.kind === "image" && hasPlugin(me, "compare")}>
         <CompareChip />
