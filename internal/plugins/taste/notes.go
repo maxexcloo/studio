@@ -30,16 +30,11 @@ func Notes(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]Note, e
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	notes := []Note{}
-	for rows.Next() {
+	return store.Collect(rows, func(rows *sql.Rows) (Note, error) {
 		var n Note
-		if err := rows.Scan(&n.ID, &n.Text, &n.CreatedAt); err != nil {
-			return nil, err
-		}
-		notes = append(notes, n)
-	}
-	return notes, rows.Err()
+		err := rows.Scan(&n.ID, &n.Text, &n.CreatedAt)
+		return n, err
+	})
 }
 
 func (s *service) addNote(ctx context.Context, account int64, text string) (Note, error) {
