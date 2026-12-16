@@ -52,6 +52,7 @@ const Text = (props: {
   </Labelled>
 );
 const FOR_MODEL = "Written for the text model, in American English.";
+const NEGATIVE = "Added to a job's negative prompt when used, in American English.";
 const words = (v: string) =>
   v
     .split(",")
@@ -142,6 +143,12 @@ export function Fields(props: {
           value={d().instruction}
           onChange={(instruction) => props.set({ instruction })}
         />
+        <Text
+          label="Negative Prompt"
+          hint={NEGATIVE}
+          value={d().negative}
+          onChange={(negative) => props.set({ negative: negative || undefined })}
+        />
       </Match>
       <Match when={props.kind === "loras"}>
         <TextField
@@ -208,6 +215,7 @@ export function Fields(props: {
         />
         <Text
           label="Negative Prompt"
+          hint={NEGATIVE}
           value={d().negative}
           onChange={(negative) => props.set({ negative: negative || undefined })}
         />
