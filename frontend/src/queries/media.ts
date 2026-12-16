@@ -18,8 +18,21 @@ import { queryClient, useRollback } from "./client";
 import { onEvent } from "./events";
 import { useVisionModel } from "./models";
 
-export const useMediaList = (filter: () => MediaFilter) =>
-  useInfiniteQuery(() => queries.media(filter()));
+export function useMediaList(filter: () => MediaFilter) {
+  const list = useInfiniteQuery(() => queries.media(filter()));
+  /**
+   * The loaded items straight from the cache. Reading `data` reconciles every loaded page into a
+   * store as each new page lands, which grows with the list; it is read only until the first page,
+   * so a reader still waits in `<Loading>`.
+   */
+  const items = (): StoreMedia[] => {
+    if (!list.isSuccess) return list.data?.pages.flatMap((p) => p.items ?? []) ?? [];
+    void list.dataUpdatedAt;
+    const data = queryClient.getQueryData(queries.media(filter()).queryKey);
+    return data?.pages.flatMap((p) => p.items ?? []) ?? [];
+  };
+  return Object.assign(list, { items });
+}
 /**
  * The chosen items, in the order given, read in full. No IDs answers none at once rather than
  * disabling the query, which would hold its reader in `<Loading>`.

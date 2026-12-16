@@ -87,10 +87,7 @@ export function Results(props: {
   const items = createMemo(() =>
     ids().length
       ? (listed.data ?? [])
-      : [
-          ...(jumped() ? (newer.data?.pages.flatMap((p) => p.items ?? []) ?? []).reverse() : []),
-          ...(list.data?.pages.flatMap((p) => p.items ?? []) ?? []),
-        ],
+      : [...(jumped() ? newer.items().reverse() : []), ...list.items()],
   );
   createEffect(items, warmPlaceholders);
   // An upscale shows on the tile it upscales, not as a tile of its own.

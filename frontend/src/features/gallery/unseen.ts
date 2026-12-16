@@ -24,7 +24,7 @@ export function useUnseen(kind: () => Kind) {
     !c().q.trim() &&
     !activeCount(c()) &&
     !Object.keys(transient(kind())).length;
-  const items = () => list.data?.pages.flatMap((p) => p.items ?? []) ?? [];
+  const items = () => list.items();
   const seen = () => (prefs.isSuccess ? prefs.data?.[key()] : undefined);
   const shown = () => page() === (kind() === "video" ? "videos" : "images");
   // The last-seen time as the page opened; leaving the page forgets it, so the next visit counts afresh.
