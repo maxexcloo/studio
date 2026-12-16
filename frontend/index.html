@@ -27,7 +27,13 @@
               : matchMedia("(prefers-color-scheme: dark)").matches;
         document.documentElement.dataset.theme = dark ? "dark" : "light";
         document.documentElement.classList.toggle("dark", dark);
-        document.documentElement.dataset.preset = t.preset || "studio";
+        Object.assign(document.documentElement.dataset, {
+          accent: t.accent || "studio",
+          corners: t.corners || "theme",
+          density: t.density || "theme",
+          layout: t.layout || "full",
+          preset: t.preset || "studio",
+        });
       } catch {}
     </script>
   </head>

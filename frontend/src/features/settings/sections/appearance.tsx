@@ -4,19 +4,126 @@ import { For } from "solid-js";
 import type { StoreMotion } from "../../../api/types.gen";
 import { usePreferences, useSavePreferences } from "../../../queries/settings";
 import { useSaveTheme } from "../../../theme/account";
-import { MODES, PRESETS, theme, type Theme } from "../../../theme/presets";
+import {
+  ACCENTS,
+  CORNERS,
+  DENSITIES,
+  LAYOUTS,
+  MODES,
+  PRESETS,
+  theme,
+  type Theme,
+} from "../../../theme/presets";
 import { Group } from "../../../ui/group";
 import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
 import { Row } from "../form";
 
-/** Appearance: colour scheme, preset, captions and animations, all saved to the account. */
+/** A row of swatches picking one choice, named by their labels. */
+function Swatches<T extends string>(props: {
+  label: string;
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: string; swatch: string }[];
+  /** Round dots for colours, or wide cards for themes. */
+  round?: boolean;
+}) {
+  return (
+    <RadioGroup
+      value={props.value}
+      onChange={(v) => props.onChange(v as T)}
+      aria-label={props.label}
+      class={props.round ? "flex flex-wrap gap-2" : "grid grid-cols-4 gap-3"}
+    >
+      <For each={props.options}>
+        {(o) => (
+          <RadioGroup.Item value={o.value} class="flex flex-col items-center gap-1.5">
+            <RadioGroup.ItemInput class="peer" />
+            <RadioGroup.ItemControl
+              class={[
+                "cursor-pointer border border-border transition-shadow peer-focus-visible:status-focused data-checked:border-foreground data-checked:ring-2 data-checked:ring-foreground data-checked:ring-offset-2 data-checked:ring-offset-surface",
+                props.round ? "size-7 rounded-full" : "aspect-3/2 w-full rounded-md",
+              ]}
+              style={{ background: o.swatch }}
+            />
+            <RadioGroup.ItemLabel
+              class={[
+                "cursor-pointer text-xs text-muted data-checked:text-foreground",
+                props.round && "sr-only",
+              ]}
+            >
+              {o.label}
+            </RadioGroup.ItemLabel>
+          </RadioGroup.Item>
+        )}
+      </For>
+    </RadioGroup>
+  );
+}
+
+/** Appearance: the theme and its knobs, captions and animations, all saved to the account. */
 export default function Appearance() {
   const preferences = usePreferences();
   const save = useSavePreferences();
   const saveTheme = useSaveTheme();
+  const segmented = <K extends Exclude<keyof Theme, "preset" | "accent">>(
+    key: K,
+    label: string,
+    options: { value: Theme[K]; label: string }[],
+  ) => (
+    <Row label={label} stack>
+      <Segmented<Theme[K]>
+        label={label}
+        value={theme[key]}
+        onChange={(v) => saveTheme({ [key]: v })}
+        options={options}
+      />
+    </Row>
+  );
   return (
     <>
+      <Group title="Display">
+        <Row
+          label="Accent"
+          hint="Replaces the theme's colour on Generate, stars and progress."
+          stack
+        >
+          <Swatches
+            label="Accent"
+            value={theme.accent}
+            onChange={(accent) => saveTheme({ accent })}
+            options={ACCENTS.map((a) => ({
+              ...a,
+              swatch: a.value === "studio" ? "var(--preset-brand)" : `var(--brand-${a.value})`,
+            }))}
+            round
+          />
+        </Row>
+        <Row label="Animations" hint="Off also follows your device's Reduce Motion." stack>
+          <Segmented<StoreMotion>
+            label="Animations"
+            value={preferences.data?.appearance?.motion ?? "standard"}
+            onChange={(motion) => save.mutate({ appearance: { motion } })}
+            options={[
+              { value: "standard", label: "Standard" },
+              { value: "fast", label: "Fast" },
+              { value: "off", label: "Off" },
+            ]}
+          />
+        </Row>
+        {segmented("mode", "Colour Scheme", MODES)}
+        {segmented("corners", "Corners", CORNERS)}
+        {segmented("density", "Density", DENSITIES)}
+        {segmented("layout", "Layout", LAYOUTS)}
+        <Row label="Theme" stack>
+          <Swatches
+            label="Theme"
+            value={theme.preset}
+            onChange={(preset) => saveTheme({ preset })}
+            options={PRESETS}
+          />
+        </Row>
+      </Group>
       <Group title="Gallery">
         <SwitchRow
           label="Compact Days"
@@ -30,53 +137,6 @@ export default function Appearance() {
           checked={preferences.data?.tileCaptions ?? false}
           onChange={(tileCaptions) => save.mutate({ tileCaptions })}
         />
-      </Group>
-      <Group title="Theme">
-        <Row label="Animations" hint="Off also follows your device's Reduce Motion." stack>
-          <Segmented<StoreMotion>
-            label="Animations"
-            value={preferences.data?.appearance?.motion ?? "standard"}
-            onChange={(motion) => save.mutate({ appearance: { motion } })}
-            options={[
-              { value: "standard", label: "Standard" },
-              { value: "fast", label: "Fast" },
-              { value: "off", label: "Off" },
-            ]}
-          />
-        </Row>
-        <Row label="Colour Scheme" stack>
-          <Segmented<Theme["mode"]>
-            label="Colour Scheme"
-            value={theme.mode}
-            onChange={(mode) => saveTheme({ mode })}
-            options={MODES}
-          />
-        </Row>
-        <RadioGroup
-          value={theme.preset}
-          onChange={(preset) => saveTheme({ preset: preset as Theme["preset"] })}
-          class="space-y-3 py-4"
-        >
-          <RadioGroup.Label class="text-base md:text-sm">Preset</RadioGroup.Label>
-          <div class="grid grid-cols-4 gap-2">
-            <For each={PRESETS}>
-              {(p) => (
-                <RadioGroup.Item value={p.value}>
-                  <RadioGroup.ItemInput class="peer" />
-                  <RadioGroup.ItemControl class="flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border px-2 pointer-coarse:min-h-11 transition-colors peer-focus-visible:status-focused data-checked:border-foreground">
-                    <span
-                      class="size-4 shrink-0 rounded-full border border-border"
-                      style={{ background: p.swatch }}
-                    />
-                    <RadioGroup.ItemLabel class="cursor-pointer text-xs">
-                      {p.label}
-                    </RadioGroup.ItemLabel>
-                  </RadioGroup.ItemControl>
-                </RadioGroup.Item>
-              )}
-            </For>
-          </div>
-        </RadioGroup>
       </Group>
     </>
   );

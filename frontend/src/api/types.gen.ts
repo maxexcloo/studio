@@ -2776,9 +2776,9 @@ export type StoreAdminAccount = { "disabled": boolean; "groupId": string | null;
 
 export type StoreAdminState = { "accounts": Array<StoreAdminAccount> | null; "defaultGroup": string; "features": Array<StoreFeature> | null; "groups": Array<StoreGroup> | null; "restrictedModels": Array<string> | null; };
 
-export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreColourScheme; "corners"?: StoreCorners; "density"?: StoreDensity; "layout"?: StoreLayout; "motion"?: StoreMotion; "preset"?: StorePreset; "theme"?: StoreTheme; };
+export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreColourScheme; "corners"?: StoreCorners; "density"?: StoreDensity; "layout"?: StoreLayout; "motion"?: StoreMotion; "preset"?: StorePreset; };
 
-export type StoreAppearanceInput = { "accent"?: StoreAccent | null; "colourScheme"?: StoreColourScheme | null; "corners"?: StoreCorners | null; "density"?: StoreDensity | null; "layout"?: StoreLayout | null; "motion"?: StoreMotion | null; "preset"?: StorePreset | null; "theme"?: StoreTheme | null; };
+export type StoreAppearanceInput = { "accent"?: StoreAccent | null; "colourScheme"?: StoreColourScheme | null; "corners"?: StoreCorners | null; "density"?: StoreDensity | null; "layout"?: StoreLayout | null; "motion"?: StoreMotion | null; "preset"?: StorePreset | null; };
 
 export type StoreChatRead = { "at": number; "message": number; };
 
@@ -2788,9 +2788,9 @@ export type StoreCollection = { "count": number; "id": string; "name": string; }
 
 export type StoreColourScheme = "auto" | "dark" | "light";
 
-export type StoreCorners = "round" | "soft" | "square";
+export type StoreCorners = "round" | "soft" | "square" | "theme";
 
-export type StoreDensity = "comfortable" | "compact" | "standard";
+export type StoreDensity = "comfortable" | "compact" | "standard" | "theme";
 
 export type StoreFacetValue = { "count": number; "value": string; };
 
@@ -2838,7 +2838,7 @@ export type StorePreferences = { "appearance"?: StoreAppearance; "chatRead"?: Re
 
 export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "chatRead"?: Record<string, StoreChatReadInput> | null; "chatReadFrom"?: number; "compactDays"?: boolean | null; "editModel"?: string | null; "enhance"?: string; "imageCount"?: number | null; "imageModel"?: string | null; "modifiers"?: Array<string> | null | null; "promptHistory"?: boolean | null; "reviewFirst"?: boolean | null; "reviewMotion"?: boolean | null; "seenImages"?: number | null; "seenVideos"?: number | null; "textModel"?: string | null; "tileCaptions"?: boolean | null; "upscaleEngine"?: string | null; "upscaleSize"?: string | null; "videoModel"?: string | null; "videoSeconds"?: number | null; };
 
-export type StorePreset = "default" | "lavender" | "sky" | "studio";
+export type StorePreset = "bloom" | "darkroom" | "deepsea" | "studio";
 
 export type StorePromptRecord = { "field": string; "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; "uses": number; };
 
@@ -2867,8 +2867,6 @@ export type StoreSessionDevice = { "createdAt": number; "current": boolean; "exp
 export type StoreSettings = { "aspect"?: string; "background"?: string; "count"?: number; "guidance"?: number; "loras"?: Array<StoreLoRA>; "negative"?: string; "quality"?: string; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "served"?: string; "size"?: string; "sound"?: boolean; "steps"?: number; };
 
 export type StoreSettingsInput = { "aspect"?: string; "background"?: string; "count"?: number | null; "guidance"?: number | null; "loras"?: Array<StoreLoRAInput> | null; "negative"?: string; "quality"?: string; "references"?: Array<StoreReferenceInput> | null; "resolution"?: string; "sampler"?: string; "scheduler"?: string; "seconds"?: number | null; "seed"?: number | null; "sent"?: string; "served"?: string; "size"?: string; "sound"?: boolean | null; "steps"?: number | null; };
-
-export type StoreTheme = "cool" | "default" | "neutral" | "warm";
 
 export type StoreTiming = { "finishedAt": number; "queuedAt": number; "startedAt"?: number; };
 

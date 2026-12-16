@@ -296,9 +296,9 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	if prefs.PromptHistory == nil || *prefs.PromptHistory || prefs.TileCaptions == nil || !*prefs.TileCaptions {
 		t.Fatalf("preferences did not merge: %+v", prefs)
 	}
-	request(t, f, "PATCH", "/api/preferences", `{"appearance":{"accent":"teal","density":"compact","theme":"warm"}}`, nil, 200).Body.Close()
-	request(t, f, "PATCH", "/api/preferences", `{"appearance":{"density":null,"theme":"cool"}}`, nil, 200).Body.Close()
-	want := `"appearance":{"accent":"teal","density":"compact","theme":"cool"}`
+	request(t, f, "PATCH", "/api/preferences", `{"appearance":{"accent":"teal","density":"compact","preset":"darkroom"}}`, nil, 200).Body.Close()
+	request(t, f, "PATCH", "/api/preferences", `{"appearance":{"density":null,"preset":"bloom"}}`, nil, 200).Body.Close()
+	want := `"appearance":{"accent":"teal","density":"compact","preset":"bloom"}`
 	until(t, events, func(ev event) bool {
 		return ev.kind == "preferences.changed" && strings.Contains(string(ev.data), want)
 	})
