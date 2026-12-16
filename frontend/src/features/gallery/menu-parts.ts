@@ -39,7 +39,8 @@ export const choice = <T>(
 
 /**
  * A create menu's body, the same in every one: the Library's templates, then the assistant's
- * suggestions with Refresh, each a labelled section when it has rows, then the menu's own Custom….
+ * suggestions, each a labelled section when it has rows, ending with Refresh and the menu's own
+ * Custom… together.
  */
 export const ideaSections = (
   templates: MenuItem[],
@@ -48,7 +49,7 @@ export const ideaSections = (
 ): MenuItem[] => [
   ...section("Templates", byLabel(templates)),
   ...section("Suggestions", [...byLabel(ideas.options), ...ideas.refresh]),
-  { ...custom, divider: true },
+  { ...custom, divider: !ideas.refresh.length },
 ];
 const section = (label: string, items: MenuItem[]): MenuItem[] =>
   items.map((x, i) => (i ? x : { ...x, section: label }));

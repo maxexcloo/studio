@@ -31,7 +31,7 @@ const VIDEO_EDITS = [
 
 /**
  * An item's Edit menu. An image: Model; the change templates and the assistant's suggestions A–Z,
- * then Refresh and Ask for a Change…; then the composer. A video: new versions of
+ * then Refresh and Custom…; then the composer. A video: new versions of
  * it, then its frame.
  */
 export function useEditMenu(ctx: {
@@ -96,11 +96,11 @@ export function useEditMenu(ctx: {
           ]
         : []),
       ...ideaSections(groups, ideas, {
-        label: "Ask for a Change…",
+        label: "Custom…",
         icon: icon(PenLine),
         onSelect: () =>
           askText({
-            title: "Ask for a Change",
+            title: "Custom",
             label: "Change",
             action: "Edit",
             placeholder: "Make it night, keep the framing",

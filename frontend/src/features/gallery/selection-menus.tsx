@@ -69,7 +69,7 @@ export const editItems = (sel: Applied): MenuItem[] =>
     sel,
     (m) => sel.actions.menus.edit(m, false),
     (i) => i.checked !== undefined || !!i.section?.includes("Model"),
-  ).filter((i) => !i.label.includes("Composer") && i.label !== "Ask for a Change…");
+  ).filter((i) => !i.label.includes("Composer") && i.label !== "Custom…");
 
 export const upscaleItems = (each: Each, actions: Actions): MenuItem[] => [
   { label: "2×", onSelect: each((m) => actions.upscale(m, { scale: 2 })) },
