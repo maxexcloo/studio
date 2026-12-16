@@ -60,9 +60,10 @@ export function Suggestions() {
       </Confirm>
       <For
         each={proposals.data}
+        keyed={(p) => p.id}
         fallback={<Empty title="No Suggestions">Dream suggests changes as you rate cards.</Empty>}
       >
-        {(p) => <Proposal proposal={p} undo={(id) => undo.mutate(id)} />}
+        {(p) => <Proposal proposal={p()} undo={(id) => undo.mutate(id)} />}
       </For>
     </div>
   );
