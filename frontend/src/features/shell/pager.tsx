@@ -39,7 +39,7 @@ export const setIndicator = (el: HTMLSpanElement) => (indicator = el);
 
 /**
  * Pages side by side in a CSS scroll-snap pager; each keeps its own scroll and mounts on first
- * visit or, on phones, beside it. Only a swipe animates the pager; a tab switches at once and the
+ * visit or as a swipe uncovers it. Only a swipe animates the pager; a tab switches at once and the
  * indicator springs there.
  */
 export function Pager() {
@@ -55,7 +55,10 @@ export function Pager() {
   const held = () => holdsSwipes(rest() ?? page());
   let el!: HTMLDivElement;
   const jump = (p: Page) =>
-    el.scrollTo({ left: untrack(pages).indexOf(p) * el.clientWidth, behavior: "instant" });
+    el.scrollTo({
+      left: untrack(pages).indexOf(p) * el.clientWidth,
+      behavior: "instant",
+    });
   // Pages appearing or going (a plugin off) move every page's offset.
   createEffect(
     () => pages().length,
@@ -63,24 +66,11 @@ export function Pager() {
   );
   let first = true;
   const mount = (ps: Page[]) => setVisited((v) => [...v, ...ps.filter((p) => !v.includes(p))]);
-  // Settings and Library cover the pager, so a link straight to one mounts no page beneath it. On
-  // phones the pages either side mount once the browser is idle, so a swipe never lands on one
-  // still to mount; Dream records a visit as it mounts, so it waits for its own.
+  // Settings and Library cover the pager, so a link straight to one mounts no page beneath it.
   createEffect(
     () => (/^\/(settings|library)(\/|$)/.test(location.pathname) ? undefined : page()),
     (p) => {
-      if (!p) return;
-      mount([p]);
-      if (untrack(desktop)) return;
-      const all = untrack(pages);
-      const i = all.indexOf(p);
-      const near = [all[i - 1], all[i + 1]].filter((n): n is Page => !!n && n !== "dream");
-      if (!("requestIdleCallback" in window)) {
-        const timer = setTimeout(() => mount(near), 500);
-        return () => clearTimeout(timer);
-      }
-      const idle = requestIdleCallback(() => mount(near), { timeout: 2000 });
-      return () => cancelIdleCallback(idle);
+      if (p) mount([p]);
     },
   );
   createEffect(page, (p) => {
@@ -143,7 +133,17 @@ export function Pager() {
         const at = el.scrollLeft / el.clientWidth;
         if (indicator)
           indicator.style.transform = `translateX(${Math.min(pages().length - 1, Math.max(0, at)) * 100}%)`;
-        if (!resting()) return;
+        if (!resting()) {
+          // A swipe mounts the page it uncovers as it starts, so the page is there before it lands;
+          // Dream records a visit as it mounts, so it waits for its own.
+          if (swiping)
+            mount(
+              [pages()[Math.floor(at)], pages()[Math.ceil(at)]].filter(
+                (n): n is Page => !!n && n !== "dream",
+              ),
+            );
+          return;
+        }
         const here = pages()[Math.round(at)];
         setRest(here);
         if (!swiping) {
