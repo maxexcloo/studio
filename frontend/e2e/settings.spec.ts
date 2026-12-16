@@ -108,7 +108,10 @@ test("Groups creates, edits and deletes an access group @shared", async ({ page 
   await edit.getByRole("switch", { name: "Prompt Assistant", exact: true }).click({ force: true });
   await edit.getByRole("button", { name: "Save", exact: true }).click();
   await expect(edit).toBeHidden();
-  await expect(page.getByText("4 features")).toBeVisible();
+  // Its own row: a group left by an earlier attempt can show the same count.
+  await expect(
+    page.getByRole("button").filter({ hasText: name }).filter({ hasText: "4 features" }),
+  ).toBeVisible();
   await more.click();
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   await page
