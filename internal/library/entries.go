@@ -181,7 +181,7 @@ func validate(ctx context.Context, db *store.Store, e *Entry) error {
 		}
 		for key := range settings.Defaults {
 			switch key {
-			case "size", "num_inference_steps", "negative_prompt", "seed", "seconds", "guidance_scale", "true_cfg_scale", "sampler", "scheduler", "output_format", "quality", "background":
+			case "size", "num_inference_steps", "negative_prompt", "seed", "seconds", "guidance_scale", "true_cfg_scale", "sampler", "scheduler", "output_format", "quality", "background", "rebalance":
 			default:
 				return errInvalid
 			}
