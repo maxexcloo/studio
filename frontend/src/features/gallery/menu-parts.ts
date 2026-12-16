@@ -7,20 +7,20 @@ import type { MenuItem } from "../../ui/menu";
 export const ready = <T>(q: { isSuccess: boolean; data: T | undefined }) =>
   q.isSuccess ? q.data : undefined;
 
-/** Library styles in submenus by group (General for ungrouped ones), groups and styles A–Z. */
+/** Library styles A–Z: ungrouped ones as rows, the rest in a submenu per group. */
 export function templateGroups(styles: LibraryStyle[], run: (s: LibraryStyle) => void): MenuItem[] {
-  const groups = new Map<string, LibraryStyle[]>();
-  for (const s of [...styles].sort((a, b) => a.name.localeCompare(b.name)))
-    groups.set(s.group ?? "General", [...(groups.get(s.group ?? "General") ?? []), s]);
-  return [...groups]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([label, list]) => ({
-      label,
-      items: list.map((s) => ({ label: s.name, onSelect: () => run(s) })),
-    }));
+  const row = (s: LibraryStyle): MenuItem => ({ label: s.name, onSelect: () => run(s) });
+  const groups = Map.groupBy(
+    styles.filter((s) => s.group),
+    (s) => s.group!,
+  );
+  return byLabel([
+    ...styles.filter((s) => !s.group).map(row),
+    ...[...groups].map(([label, list]) => ({ label, items: byLabel(list).map(row) })),
+  ]);
 }
 
-/** A setting's submenu of choices, which stays open as one is picked. */
+/** A setting's submenu of choices, which stays open as one is picked, its row hinting the choice. */
 export const choice = <T>(
   label: string,
   icon: JSX.Element,
@@ -30,6 +30,7 @@ export const choice = <T>(
 ): MenuItem => ({
   label,
   icon,
+  hint: options.find((o) => o.value === current)?.label,
   items: options.map((o) => ({
     label: o.label,
     checked: o.value === current,

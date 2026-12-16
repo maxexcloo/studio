@@ -31,9 +31,9 @@ const VIDEO_EDITS = [
 ] as const;
 
 /**
- * An item's Edit menu. An image: Model, the change templates and the assistant's suggestions A–Z
- * then Refresh, Ask for a Change…, then the composer and Save Person…. A video: its frame, then new
- * versions of it.
+ * An item's Edit menu. An image: Model; the change templates and the assistant's suggestions A–Z,
+ * then Refresh and Ask for a Change…; then the composer and Save Person…. A video: new versions of
+ * it, then its frame.
  */
 export function useEditMenu(ctx: {
   options: Options;
@@ -90,22 +90,23 @@ export function useEditMenu(ctx: {
             ),
           ]
         : []),
-      ...group(byLabel([...groups, ...ideas.options])),
-      ...ideas.refresh,
-      {
-        divider: true,
-        label: "Ask for a Change…",
-        icon: icon(PenLine),
-        onSelect: () =>
-          askText({
-            title: "Ask for a Change",
-            label: "Change",
-            action: "Edit",
-            placeholder: "Make it night, keep the framing",
-            long: true,
-            run: (change) => ctx.change(m, { change }),
-          }),
-      },
+      ...group([
+        ...byLabel([...groups, ...ideas.options]),
+        ...ideas.refresh,
+        {
+          label: "Ask for a Change…",
+          icon: icon(PenLine),
+          onSelect: () =>
+            askText({
+              title: "Ask for a Change",
+              label: "Change",
+              action: "Edit",
+              placeholder: "Make it night, keep the framing",
+              long: true,
+              run: (change) => ctx.change(m, { change }),
+            }),
+        },
+      ]),
       {
         divider: true,
         label: "Edit in Composer",
