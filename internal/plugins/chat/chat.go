@@ -363,43 +363,20 @@ func allowedTool(name string, tool plugin.Tool, a store.Account, allowGeneration
 	return true
 }
 
-// assistantSchema is a tool's schema as Chat's assistant sees it, without the arguments that choose
-// the generation model: a model named in conversation shapes the prompt, never where it runs.
-func assistantSchema(tool plugin.Tool, admin bool) (json.RawMessage, error) {
-	schema := tool.Schema(admin)
-	if len(tool.Routing) == 0 {
-		return schema, nil
-	}
-	var parsed struct {
-		Type                 string                     `json:"type"`
-		AdditionalProperties bool                       `json:"additionalProperties"`
-		Properties           map[string]json.RawMessage `json:"properties"`
-		Required             []string                   `json:"required"`
-	}
-	if err := json.Unmarshal(schema, &parsed); err != nil {
-		return nil, err
-	}
-	for _, name := range tool.Routing {
-		delete(parsed.Properties, name)
-	}
-	parsed.Required = slices.DeleteFunc(parsed.Required, func(name string) bool { return slices.Contains(tool.Routing, name) })
-	return json.Marshal(parsed)
-}
-
-// assistantArguments drops the arguments choosing the generation model that Chat's assistant
-// passed anyway and puts in the person's own choice: new images (not edits of references) on their
-// image model and new videos and animations on their video model. Where the assistant gave no
-// count it makes one result rather than the account's Image Count or the item's own.
-func assistantArguments(name string, tool plugin.Tool, raw json.RawMessage, gen generation) json.RawMessage {
+// assistantArguments runs a call on the models the assistant named, as the person asked for, else
+// on the person's picks: new images (not edits of references) on their image model and new videos
+// and animations on their video model. Where the assistant gave no count it makes one result rather
+// than the account's Image Count or the item's own.
+func assistantArguments(name string, raw json.RawMessage, gen generation) json.RawMessage {
 	var args map[string]json.RawMessage
 	if json.Unmarshal(raw, &args) != nil || args == nil {
 		return raw
 	}
-	for _, key := range tool.Routing {
-		delete(args, key)
-	}
 	switch name {
 	case "generate":
+		if _, named := args["models"]; named {
+			break
+		}
 		var kind string
 		var references []int64
 		_ = json.Unmarshal(args["kind"], &kind)
@@ -414,7 +391,7 @@ func assistantArguments(name string, tool plugin.Tool, raw json.RawMessage, gen 
 			args["models"], _ = json.Marshal([]string{model})
 		}
 	case "animate":
-		if gen.Video != "" {
+		if _, named := args["generation_model"]; !named && gen.Video != "" {
 			args["generation_model"], _ = json.Marshal(gen.Video)
 		}
 	}
@@ -438,10 +415,10 @@ func (s *service) generationModels(ctx context.Context, account int64, gen gener
 			continue
 		}
 		if radiance.CloudModel(picked.id) {
-			out.WriteString("\n" + picked.kind + " run on " + radiance.CloudModelName(picked.id) + ".")
+			out.WriteString("\n" + picked.kind + " run on " + radiance.CloudModelName(picked.id) + " unless the person names another model.")
 			continue
 		}
-		out.WriteString("\n" + picked.kind + " run on " + radiance.ModelName(picked.id) + ".")
+		out.WriteString("\n" + picked.kind + " run on " + radiance.ModelName(picked.id) + " unless the person names another model.")
 		a, err := s.Store.EnabledAccount(ctx, account)
 		if err != nil {
 			return "", err

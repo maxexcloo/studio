@@ -84,9 +84,9 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 func (s services) generationTools() map[string]plugin.Tool {
 	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":16,"description":"Gallery item IDs."}`
 	return map[string]plugin.Tool{
-		"generate": {Title: "Generate", Generates: true, Mutates: true, Routing: []string{"models", "tier"}, InputSchema: plugin.Schema(generateSchema, ""), Call: s.generate,
+		"generate": {Title: "Generate", Generates: true, Mutates: true, InputSchema: plugin.Schema(generateSchema, ""), Call: s.generate,
 			Description: "Queue images or videos from finished prompts on one or more models, with references, saved people, LoRAs and a speed tier. Returns the queued jobs; results arrive in the background."},
-		"reuse": {Title: "Reuse Result", Generates: true, Mutates: true, Routing: []string{"kind", "model"}, Call: s.reuse, InputSchema: plugin.Schema(ids+`,
+		"reuse": {Title: "Reuse Result", Generates: true, Mutates: true, Call: s.reuse, InputSchema: plugin.Schema(ids+`,
 "mode":{"enum":["again","same_seed","reference"],"description":"again: new seed; same_seed: keep the seed; reference: use the item as a reference image."},
 "prompt":{"type":"string","description":"A revised finished prompt."},
 "model":{"type":"string","description":"Recreate on another model."},

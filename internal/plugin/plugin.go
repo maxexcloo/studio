@@ -134,11 +134,8 @@ type Tool struct {
 	// only to a model that reads images.
 	ReturnsImages bool
 	MCPOnly       bool
-	// Routing names the arguments that choose the generation model. Chat's assistant is neither
-	// offered them nor passed them, so it generates with the person's own choice of model.
-	Routing     []string
-	Description string
-	InputSchema json.RawMessage
+	Description   string
+	InputSchema   json.RawMessage
 	// AdminSchema replaces InputSchema for administrators, who may name more.
 	AdminSchema json.RawMessage
 	Call        func(context.Context, store.Account, json.RawMessage) (any, error)
