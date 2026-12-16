@@ -101,6 +101,7 @@ jobs:
           project-tools: true
       - run: go list ./... | grep ${{ matrix.packages == 'core' && '-v' || '' }} /internal/plugins/ | xargs go test -vet=off -race
 
+  # Builds and smoke-tests both images without pushing; Release pushes them from this run's build cache.
   image:
     name: Image
     needs: due
@@ -108,12 +109,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      candidate: ${{ steps.candidate.outputs.candidate }}
-      agent: ${{ steps.candidate.outputs.agent }}
       version: ${{ steps.version.outputs.version }}
-    permissions:
-      contents: read
-      packages: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -147,36 +143,21 @@ jobs:
           path: .studio-ci/release/
           retention-days: 1
       - uses: docker/setup-buildx-action@v4
-      - name: Log In to GHCR
-        uses: docker/login-action@v4
-        with:
-          password: ${{ secrets.GITHUB_TOKEN }}
-          registry: ghcr.io
-          username: ${{ github.actor }}
-      - name: Build Candidate
-        id: build
+      - name: Build Image
         uses: docker/build-push-action@v7
         with:
           build-args: STUDIO_BINARY_STAGE=prebuilt
+          cache-to: type=gha,mode=max,scope=studio
           context: .
-          labels: |
-            org.opencontainers.image.licenses=AGPL-3.0-only
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          platforms: linux/amd64
-          provenance: mode=max
-          push: true
-          sbom: true
-          tags: ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
-      - name: Smoke-Test Candidate
-        env:
-          IMAGE: ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
+          load: true
+          tags: studio
+      - name: Smoke-Test Image
         run: |
           printf '%s\n' 'server: { host: "0.0.0.0", port: 8787, public-url: "http://127.0.0.1:8787" }' 'data-dir: /data' \
             'auth: { mode: single-user }' 'radiance: { url: "http://127.0.0.1:9", api-key-env: RADIANCE_API_KEY }' > "$RUNNER_TEMP/studio.yaml"
           docker run --cap-drop=ALL --detach --name studio-smoke --network host --read-only \
             --security-opt=no-new-privileges --tmpfs /data:uid=1000,gid=1000,mode=0700 --tmpfs /tmp -e RADIANCE_API_KEY=smoke \
-            -v "$RUNNER_TEMP/studio.yaml:/etc/studio/studio.yaml:ro" "$IMAGE" --config /etc/studio/studio.yaml
+            -v "$RUNNER_TEMP/studio.yaml:/etc/studio/studio.yaml:ro" studio --config /etc/studio/studio.yaml
           trap 'docker logs studio-smoke; docker rm --force studio-smoke' EXIT
           for _ in {1..30}; do
             if curl -fsS http://127.0.0.1:8787/api/ping > /dev/null; then
@@ -187,46 +168,24 @@ jobs:
             sleep 1
           done
           exit 1
-      # Release compares this label with the deployed agent's to decide whether to release it.
-      - name: Hash Agent Inputs
-        id: inputs
-        run: echo "hash=$(git rev-parse HEAD:cmd/studio-agent HEAD:internal/agent HEAD:go.mod HEAD:Dockerfile | sha256sum | cut -c1-64)" >> "$GITHUB_OUTPUT"
-      - name: Build Agent Candidate
-        id: agent
+      - name: Build Agent Image
         uses: docker/build-push-action@v7
         with:
+          cache-to: type=gha,mode=max,scope=agent
           context: .
-          labels: |
-            org.opencontainers.image.licenses=AGPL-3.0-only
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            studio.agent.inputs=${{ steps.inputs.outputs.hash }}
-          platforms: linux/amd64
-          provenance: mode=max
-          push: true
-          sbom: true
-          tags: ${{ env.AGENT_IMAGE }}:sha-${{ github.sha }}
+          load: true
+          tags: studio-agent
           target: agent
-      - name: Smoke-Test Agent Candidate
-        env:
-          IMAGE: ${{ env.AGENT_IMAGE }}:sha-${{ github.sha }}
+      - name: Smoke-Test Agent Image
         run: |
           docker run --cap-drop=ALL --detach --name agent-smoke --network host --read-only \
-            --security-opt=no-new-privileges --tmpfs /tmp -e K=smoke "$IMAGE" --listen 127.0.0.1:8790 --lora-dir /tmp --model-dir /tmp --key-env K
+            --security-opt=no-new-privileges --tmpfs /tmp -e K=smoke studio-agent --listen 127.0.0.1:8790 --lora-dir /tmp --model-dir /tmp --key-env K
           trap 'docker logs agent-smoke; docker rm --force agent-smoke' EXIT
           for _ in {1..30}; do
             if curl -fsS http://127.0.0.1:8790/health > /dev/null; then exit 0; fi
             sleep 1
           done
           exit 1
-      - name: Record Candidates
-        id: candidate
-        env:
-          DIGEST: ${{ steps.build.outputs.digest }}
-          AGENT_DIGEST: ${{ steps.agent.outputs.digest }}
-        run: |
-          echo "candidate=$IMAGE_NAME@$DIGEST" >> "$GITHUB_OUTPUT"
-          echo "agent=$AGENT_IMAGE@$AGENT_DIGEST" >> "$GITHUB_OUTPUT"
 
   # Functional browser specs against Studio and the fake Radiance, one job per project.
   browser:
@@ -297,21 +256,40 @@ jobs:
     concurrency:
       group: studio-release
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: .studio-ci/release
+      - run: |
+          mkdir -p .studio-ci/data
+          install -m 755 .studio-ci/release/studio-Linux-x86_64 .studio-ci/studio
+      - uses: docker/setup-buildx-action@v4
       - name: Log In to GHCR
         uses: docker/login-action@v4
         with:
           password: ${{ secrets.GITHUB_TOKEN }}
           registry: ghcr.io
           username: ${{ github.actor }}
-      - name: Tag Version
-        env:
-          SOURCE: ${{ needs.image.outputs.candidate }}
-          VERSION: ${{ needs.image.outputs.version }}
-        run: docker buildx imagetools create --tag "$IMAGE_NAME:$VERSION" --tag "$IMAGE_NAME:latest" "$SOURCE"
-      - uses: actions/download-artifact@v8
+      - name: Push Image
+        uses: docker/build-push-action@v7
         with:
-          name: release
-          path: release
+          build-args: STUDIO_BINARY_STAGE=prebuilt
+          cache-from: type=gha,scope=studio
+          context: .
+          labels: |
+            org.opencontainers.image.licenses=AGPL-3.0-only
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          platforms: linux/amd64
+          provenance: mode=max
+          push: true
+          sbom: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ needs.image.outputs.version }}
+            ${{ env.IMAGE_NAME }}:latest
       - name: Publish Binaries
         env:
           GH_TOKEN: ${{ github.token }}
@@ -321,19 +299,16 @@ jobs:
           # Runs finish out of order; only the newest version becomes the latest release.
           latest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2> /dev/null || true)"
           newest="$(printf '%s\n' "$latest" "$VERSION" | sort -V | tail -1)"
-          gh release create "$VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$SHA" --title "Studio $VERSION" \
+          gh release create "$VERSION" .studio-ci/release/* --repo "$GITHUB_REPOSITORY" --target "$SHA" --title "Studio $VERSION" \
             --latest="$([[ "$newest" == "$VERSION" ]] && echo true || echo false)" \
             --notes "The same release as \`$IMAGE_NAME:$VERSION\`."
-      - name: Deploy Through Kubelab
+      - name: Update Kubelab
+        id: kubelab
         env:
-          AGENT: ${{ needs.image.outputs.agent }}
-          GH_TOKEN: ${{ secrets.KUBELAB_TOKEN }}
           VERSION: ${{ needs.image.outputs.version }}
         run: |
-          repo=$KUBELAB_REPOSITORY
-          gh auth setup-git
-          git clone --depth 1 --quiet "https://github.com/$repo.git" kubelab
-          cd kubelab
+          git clone --depth 1 --quiet "https://github.com/$KUBELAB_REPOSITORY.git" "$RUNNER_TEMP/kubelab"
+          cd "$RUNNER_TEMP/kubelab"
           # Chart values give the tag on the line after the repository.
           deployed="$(git grep -h -A1 -e "repository: $IMAGE_NAME\$" | sed -n 's/.*tag: //p' | sort -V | tail -1)"
           # A rerun of an older run never replaces the same or a newer release.
@@ -345,30 +320,55 @@ jobs:
           # The agent gets a version only when its inputs changed since the deployed one, so
           # Radiance's agent restarts only for that; before kubelab deploys one, every release tags it.
           title="Deploy Studio $VERSION"
-          if [[ -n "$AGENT" ]]; then
-            inputs() {
-              docker buildx imagetools inspect "$1" --format '{{json .Image}}' |
-                jq -r '(if has("config") then . else .["linux/amd64"] end).config.Labels["studio.agent.inputs"] // empty'
-            }
-            current="$(git grep -h -A1 -e "repository: $AGENT_IMAGE\$" | sed -n 's/.*tag: //p' | head -1)"
-            if [[ -z "$current" || "$(inputs "$AGENT")" != "$(inputs "$AGENT_IMAGE:$current")" ]]; then
-              docker buildx imagetools create --tag "$AGENT_IMAGE:$VERSION" "$AGENT"
-              if [[ -n "$current" ]]; then
-                git grep -lz -e "repository: $AGENT_IMAGE\$" | xargs -0 -r sed -i "\#repository: $AGENT_IMAGE\$#{n;s/tag: .*/tag: $VERSION/;}"
-                title+=" and its agent"
-              fi
+          inputs="$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD:cmd/studio-agent HEAD:internal/agent HEAD:go.mod HEAD:Dockerfile | sha256sum | cut -c1-64)"
+          current="$(git grep -h -A1 -e "repository: $AGENT_IMAGE\$" | sed -n 's/.*tag: //p' | head -1)"
+          if [[ -z "$current" || "$inputs" != "$(docker buildx imagetools inspect "$AGENT_IMAGE:$current" --format '{{json .Image}}' |
+            jq -r '(if has("config") then . else .["linux/amd64"] end).config.Labels["studio.agent.inputs"] // empty')" ]]; then
+            echo "agent=$inputs" >> "$GITHUB_OUTPUT"
+            if [[ -n "$current" ]]; then
+              git grep -lz -e "repository: $AGENT_IMAGE\$" | xargs -0 -r sed -i "\#repository: $AGENT_IMAGE\$#{n;s/tag: .*/tag: $VERSION/;}"
+              title+=" and its agent"
             fi
           fi
+          echo "title=$title" >> "$GITHUB_OUTPUT"
+      # The label records the agent's inputs for the next release to compare.
+      - name: Push Agent Image
+        if: steps.kubelab.outputs.agent
+        uses: docker/build-push-action@v7
+        with:
+          cache-from: type=gha,scope=agent
+          context: .
+          labels: |
+            org.opencontainers.image.licenses=AGPL-3.0-only
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            studio.agent.inputs=${{ steps.kubelab.outputs.agent }}
+          platforms: linux/amd64
+          provenance: mode=max
+          push: true
+          sbom: true
+          tags: ${{ env.AGENT_IMAGE }}:${{ needs.image.outputs.version }}
+          target: agent
+      - name: Deploy Through Kubelab
+        if: steps.kubelab.outputs.title
+        env:
+          GH_TOKEN: ${{ secrets.KUBELAB_TOKEN }}
+          TITLE: ${{ steps.kubelab.outputs.title }}
+          VERSION: ${{ needs.image.outputs.version }}
+        run: |
+          repo=$KUBELAB_REPOSITORY
+          cd "$RUNNER_TEMP/kubelab"
+          gh auth setup-git
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git config user.name "github-actions[bot]"
           git switch --create studio-release --quiet
-          git commit --all --message "$title" --quiet
+          git commit --all --message "$TITLE" --quiet
           git push --force --quiet origin studio-release
           pr="$(gh api "repos/$repo/pulls" --method GET -f head="${repo%/*}:studio-release" --jq '.[0].number // empty')"
           if [[ -n "$pr" ]]; then
-            gh api "repos/$repo/pulls/$pr" --method PATCH -f title="$title" --silent
+            gh api "repos/$repo/pulls/$pr" --method PATCH -f title="$TITLE" --silent
           else
-            pr="$(gh api "repos/$repo/pulls" -f title="$title" \
+            pr="$(gh api "repos/$repo/pulls" -f title="$TITLE" \
               -f body="Studio's Release workflow verified and published Studio $VERSION." \
               -f head=studio-release -f base=main --jq .number)"
           fi
