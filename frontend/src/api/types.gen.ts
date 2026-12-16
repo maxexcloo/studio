@@ -2317,6 +2317,7 @@ export interface StudioEventMap {
   "job.partial": { "index": number; "step": number; "url": string; };
   "job.progress": StoreJob;
   "job.queued": StoreJob;
+  "job.step": { "id": number; "progress": number; };
   "library.adapter.changed": RadianceAdapterAction;
   "library.download": AgentDownload;
   "library.file.removed": { "directory": string; "name": string; };
@@ -2391,6 +2392,7 @@ export const STUDIO_EVENT_NAMES = [
   "job.partial",
   "job.progress",
   "job.queued",
+  "job.step",
   "library.adapter.changed",
   "library.download",
   "library.file.removed",

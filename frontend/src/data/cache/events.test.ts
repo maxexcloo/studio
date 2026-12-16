@@ -273,6 +273,8 @@ test("the queue lists unfinished and failed jobs and refetches when counts disag
   send(client, { payload: job(4, { progress: 50, status: "running" }), type: "job.progress" });
   expect(listed()).toEqual([5, 4]);
   expect(client.getQueryData<StoreJob[]>(keys.queueJobs)?.[0]).toBe(waiting);
+  send(client, { payload: { id: 4, progress: 75 }, type: "job.step" });
+  expect(client.getQueryData<StoreJob[]>(keys.queueJobs)?.[1]?.progress).toBe(75);
   send(client, { payload: { ...job(4), status: "done" }, type: "job.done" });
   expect(listed()).toEqual([5]);
   send(client, { payload: { ...job(5), status: "failed" }, type: "job.failed" });

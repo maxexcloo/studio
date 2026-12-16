@@ -82,6 +82,10 @@ type run struct {
 	// for, and puts it back to wait.
 	requeue  bool
 	previews map[int]Preview
+	// stepped is when the run's progress was last sent between saves, and shown when each tile's
+	// preview was, so screens hear at most one of each every stepEvery.
+	stepped time.Time
+	shown   map[int]time.Time
 	// timedOut is set when the run went its kind's deadline without a word from Radiance.
 	timedOut bool
 	// saved is when the run's progress was last written, which happens at most every progressEvery.

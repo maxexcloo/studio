@@ -55,15 +55,25 @@ func (r *Reporter) Progress(progress int) error {
 	job.Progress = progress
 	if time.Since(r.run.saved) < progressEvery {
 		r.run.job = job
-		q.hub.Publish(job.AccountID, "job.progress", job)
+		if time.Since(r.run.stepped) >= stepEvery {
+			r.run.stepped = time.Now()
+			q.hub.Publish(job.AccountID, "job.step", struct {
+				ID       int64 `json:"id"`
+				Progress int   `json:"progress"`
+			}{job.ID, progress})
+		}
 		return nil
 	}
 	r.run.saved = time.Now()
 	return q.update(r.run, job, "job.progress")
 }
 
-// progressEvery is how often a run's progress is written; screens hear each step as it comes.
-const progressEvery = 5 * time.Second
+// progressEvery is how often a run's progress is written, with the whole job; between writes,
+// screens hear its progress and previews at most every stepEvery.
+const (
+	progressEvery = 5 * time.Second
+	stepEvery     = 250 * time.Millisecond
+)
 
 func (r *Reporter) Partial(index, step int, preview Preview) {
 	r.run.hear()
@@ -77,9 +87,13 @@ func (r *Reporter) Partial(index, step int, preview Preview) {
 		return
 	}
 	if r.run.previews == nil {
-		r.run.previews = make(map[int]Preview)
+		r.run.previews, r.run.shown = make(map[int]Preview), make(map[int]time.Time)
 	}
 	r.run.previews[index] = preview
+	if time.Since(r.run.shown[index]) < stepEvery {
+		return
+	}
+	r.run.shown[index] = time.Now()
 	r.queue.hub.Publish(job.AccountID, "job.partial", struct {
 		Index int    `json:"index"`
 		Step  int    `json:"step"`

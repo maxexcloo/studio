@@ -84,7 +84,7 @@ func TestImageWorkflowAndDelete(t *testing.T) {
 	checkPreview(eventOf(t, events, "job.partial"), 1)
 	close(firstPreviewFetched)
 	progress(t, events, "25")
-	checkPreview(eventOf(t, events, "job.partial"), 2)
+	// The second preview follows within stepEvery, so it updates the URL without an event.
 	close(secondPreviewFetched)
 	eventOf(t, events, "media.created")
 	done := eventOf(t, events, "job.done")
