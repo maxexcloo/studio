@@ -20,7 +20,7 @@ import { useRecreateWithAI } from "../composer/write-recreation";
 import { useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { askText } from "./dialogs";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
-import { allows, byLabel, choice, group, templateGroups } from "./menu-parts";
+import { allows, byLabel, choice, group, ideaSections, templateGroups } from "./menu-parts";
 import type { useSuggestions } from "./suggestions";
 
 const COUNTS = [1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
@@ -172,9 +172,7 @@ export function useRecreateMenu(ctx: {
     ];
     return [
       ...settings,
-      ...group(
-        m.prompt ? [...byLabel([...groups, ...ideas.options]), ...ideas.refresh, custom] : [custom],
-      ),
+      ...(m.prompt ? ideaSections(groups, ideas, custom) : group([custom])),
       ...group(runs),
       ...group(composer),
     ];

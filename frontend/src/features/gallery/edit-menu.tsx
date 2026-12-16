@@ -21,7 +21,7 @@ import type { MenuItem } from "../../ui/menu";
 import type { ChangeAsk } from "../viewer/change";
 import { askText } from "./dialogs";
 import { noop, useItemChoices, type Options } from "./item-jobs";
-import { allows, byLabel, choice, group, templateGroups } from "./menu-parts";
+import { allows, byLabel, choice, ideaSections, templateGroups } from "./menu-parts";
 import { openSavePerson } from "./save-person";
 import type { useSuggestions } from "./suggestions";
 
@@ -93,23 +93,19 @@ export function useEditMenu(ctx: {
             ),
           ]
         : []),
-      ...group([
-        ...byLabel([...groups, ...ideas.options]),
-        ...ideas.refresh,
-        {
-          label: "Ask for a Change…",
-          icon: icon(PenLine),
-          onSelect: () =>
-            askText({
-              title: "Ask for a Change",
-              label: "Change",
-              action: "Edit",
-              placeholder: "Make it night, keep the framing",
-              long: true,
-              run: (change) => ctx.change(m, { change }),
-            }),
-        },
-      ]),
+      ...ideaSections(groups, ideas, {
+        label: "Ask for a Change…",
+        icon: icon(PenLine),
+        onSelect: () =>
+          askText({
+            title: "Ask for a Change",
+            label: "Change",
+            action: "Edit",
+            placeholder: "Make it night, keep the framing",
+            long: true,
+            run: (change) => ctx.change(m, { change }),
+          }),
+      }),
       {
         divider: true,
         label: "Edit in Composer",
