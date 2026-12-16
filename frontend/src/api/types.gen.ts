@@ -1596,6 +1596,14 @@ export interface StudioRoutes {
     response: ChatConversation;
     transport: "json";
   };
+  "POST /api/plugins/chat/conversations/{id}/messages/{messageId}/version": {
+    params: { "id": string; "messageId": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: ChatConversation;
+    transport: "json";
+  };
   "POST /api/plugins/chat/conversations/{id}/regenerate": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2505,7 +2513,7 @@ export type ChatListedTool = { "description": string; "name": string; "parameter
 
 export type ChatLoraPick = { "name": string; "reason": string; "strength": number; };
 
-export type ChatMessage = { "content"?: string; "id": number; "images"?: Array<number>; "queue"?: string; "role": string; "stats"?: ChatStats; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; };
+export type ChatMessage = { "content"?: string; "id": number; "images"?: Array<number>; "queue"?: string; "role": string; "stats"?: ChatStats; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; "versions"?: ChatVersions; };
 
 export type ChatMoreInputInput = { "count"?: number; "id": number; "model": string; "scope"?: string; };
 
@@ -2520,6 +2528,8 @@ export type ChatPromptIdea = { "brief"?: string; "label": string; "prompt": stri
 export type ChatRecreation = { "error"?: string; "loras"?: Array<ChatLoraPick>; "mediaId": number; "model": string; "negative"?: string; "prompt"?: string; "size"?: string; };
 
 export type ChatStats = { "durationMs": number; "firstTokenMs"?: number; "model": string; "outputTokens": number; };
+
+export type ChatVersions = { "count": number; "index": number; };
 
 export type CivitaiBookmark = { "id": number; "kind": string; "savedAt": number; };
 

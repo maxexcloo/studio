@@ -203,7 +203,7 @@ func (s *service) steered(ctx context.Context, account int64, c Conversation) ([
 	return saved, nil
 }
 
-// resend replaces a user message and everything after it with the edited message, and answers it,
+// resend answers an edited user message as a new version beside it, which the thread then follows,
 // on another model when the form names one.
 func (s *service) resend(w http.ResponseWriter, r *http.Request, a store.Account) {
 	id, ok := plugin.PathID(w, r, "messageId", "message")
@@ -228,17 +228,17 @@ func (s *service) resend(w http.ResponseWriter, r *http.Request, a store.Account
 	s.run(w, r, a, form.Model, generation{form.AllowGeneration, form.ImageModel, form.VideoModel}, func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {
 		var role string
 		var before int64
-		err := tx.QueryRowContext(ctx, `SELECT role,(SELECT COALESCE(MAX(id),0) FROM chat_messages WHERE conversation_id=?1 AND id<?2)
-			FROM chat_messages WHERE conversation_id=?1 AND id=?2 AND queue=''`, c.ID, id).Scan(&role, &before)
-		if err == nil && role != "user" {
+		err := tx.QueryRowContext(ctx, branch+`SELECT role,parent FROM chat_messages WHERE conversation_id=?1 AND id=?2 AND id IN branch`,
+			c.ID, id).Scan(&role, &before)
+		if errors.Is(err, sql.ErrNoRows) || err == nil && role != "user" {
 			err = errInput
 		}
 		return &before, []Message{user}, err
 	})
 }
 
-// regenerate removes a reply, the last unless the form names one of its messages, with everything
-// after it, and answers its user message again, on another model when the form names one.
+// regenerate answers a reply's user message again as a new version beside the reply, the last
+// unless the form names one of its messages, on another model when the form names one.
 func (s *service) regenerate(w http.ResponseWriter, r *http.Request, a store.Account) {
 	var form struct {
 		MessageID       int64  `json:"messageId,omitempty"`
@@ -252,8 +252,8 @@ func (s *service) regenerate(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 	s.run(w, r, a, form.Model, generation{form.AllowGeneration, form.ImageModel, form.VideoModel}, func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {
 		var user int64
-		err := tx.QueryRowContext(ctx, `SELECT id FROM chat_messages WHERE conversation_id=?1 AND role='user' AND queue=''
-			AND (?2=0 OR id<?2 AND EXISTS (SELECT 1 FROM chat_messages WHERE conversation_id=?1 AND id=?2 AND role='assistant'))
+		err := tx.QueryRowContext(ctx, branch+`SELECT id FROM chat_messages WHERE id IN branch AND role='user'
+			AND (?2=0 OR id<?2 AND EXISTS (SELECT 1 FROM chat_messages WHERE id=?2 AND id IN branch AND role='assistant'))
 			ORDER BY id DESC LIMIT 1`, c.ID, form.MessageID).Scan(&user)
 		if errors.Is(err, sql.ErrNoRows) {
 			err = errInput
@@ -263,7 +263,7 @@ func (s *service) regenerate(w http.ResponseWriter, r *http.Request, a store.Acc
 }
 
 // remove deletes a queued message, or a user message with its reply or a reply alone unless a reply
-// is running.
+// is running, as removeTurn does.
 func (s *service) remove(w http.ResponseWriter, r *http.Request, a store.Account) {
 	ctx := r.Context()
 	id, ok := plugin.PathID(w, r, "messageId", "message")
@@ -287,27 +287,123 @@ func (s *service) remove(w http.ResponseWriter, r *http.Request, a store.Account
 		if err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `WITH m AS (SELECT role,queue FROM chat_messages WHERE conversation_id=?1 AND id=?2 AND role IN ('user','assistant'))
-			DELETE FROM chat_messages WHERE conversation_id=?1 AND (id=?2 AND (SELECT queue FROM m)<>'' OR EXISTS (SELECT 1 FROM m WHERE queue='') AND queue=''
-				AND id >= iif((SELECT role FROM m)='user',?2,(SELECT COALESCE(MAX(id),0)+1 FROM chat_messages WHERE conversation_id=?1 AND role='user' AND queue='' AND id<?2))
-				AND id < COALESCE((SELECT MIN(id) FROM chat_messages WHERE conversation_id=?1 AND role='user' AND queue='' AND id>?2),9223372036854775807))
-			RETURNING id`, c.ID, id)
-		if err != nil {
+		if queued {
+			_, err = tx.ExecContext(ctx, "DELETE FROM chat_messages WHERE conversation_id=? AND id=?", c.ID, id)
+			removed = append(removed, id)
 			return err
 		}
-		removed, err = store.Collect(rows, func(rows *sql.Rows) (int64, error) {
-			var id int64
-			return id, rows.Scan(&id)
-		})
-		if err == nil && len(removed) == 0 {
-			err = errInput
-		}
+		removed, err = removeTurn(ctx, tx, c.ID, id)
 		return err
 	})
 	if respond(w, err) {
 		s.Publish(a.ID, "messages.deleted", map[string]any{"conversationId": c.ID, "ids": removed})
 		w.WriteHeader(204)
 	}
+}
+
+// removeTurn deletes a user message with its reply, or a reply alone, on the conversation's branch.
+// One with other versions goes with everything after it, and the thread shows its newest other
+// version. One without keeps later turns, which follow what came before it, while any other replies
+// within the deleted part go with it.
+func removeTurn(ctx context.Context, tx *sql.Tx, conversation string, id int64) ([]int64, error) {
+	rows, err := tx.QueryContext(ctx, branch+`SELECT id,parent,role FROM chat_messages WHERE id IN branch ORDER BY id`, conversation)
+	if err != nil {
+		return nil, err
+	}
+	type node struct {
+		id, parent int64
+		role       string
+	}
+	line, err := store.Collect(rows, func(rows *sql.Rows) (node, error) {
+		var n node
+		return n, rows.Scan(&n.id, &n.parent, &n.role)
+	})
+	if err != nil {
+		return nil, err
+	}
+	at := slices.IndexFunc(line, func(n node) bool { return n.id == id })
+	if at < 0 || line[at].role != "user" && line[at].role != "assistant" {
+		return nil, errInput
+	}
+	from := at
+	if line[at].role == "assistant" {
+		for from > 0 && line[from-1].role != "user" {
+			from--
+		}
+	}
+	to := from + 1
+	for to < len(line) && line[to].role != "user" {
+		to++
+	}
+	gone := map[int64]bool{}
+	for _, n := range line[from:to] {
+		gone[n.id] = true
+	}
+	rows, err = tx.QueryContext(ctx, `SELECT id FROM chat_messages WHERE conversation_id=? AND queue='' AND parent=? AND role=? AND id<>? ORDER BY id`,
+		conversation, line[from].parent, line[from].role, line[from].id)
+	if err != nil {
+		return nil, err
+	}
+	versions, err := store.Collect(rows, func(rows *sql.Rows) (int64, error) {
+		var id int64
+		return id, rows.Scan(&id)
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(versions) > 0 {
+		to = len(line)
+		for _, n := range line[from:] {
+			gone[n.id] = true
+		}
+	}
+	// Every other message hanging from the deleted part: a user message starts a later turn, which
+	// moves up, and anything else is another reply, which goes with all that follows it.
+	rows, err = tx.QueryContext(ctx, `SELECT id,parent,role FROM chat_messages WHERE conversation_id=? AND queue='' ORDER BY id`, conversation)
+	if err != nil {
+		return nil, err
+	}
+	all, err := store.Collect(rows, func(rows *sql.Rows) (node, error) {
+		var n node
+		return n, rows.Scan(&n.id, &n.parent, &n.role)
+	})
+	if err != nil {
+		return nil, err
+	}
+	moved := []int64{}
+	for _, n := range all {
+		switch {
+		case gone[n.id] || !gone[n.parent]:
+		case n.role == "user" && n.parent == line[to-1].id:
+			moved = append(moved, n.id)
+		default:
+			gone[n.id] = true
+		}
+	}
+	up := line[from].parent
+	for _, n := range moved {
+		if _, err := tx.ExecContext(ctx, "UPDATE chat_messages SET parent=? WHERE id=?", up, n); err != nil {
+			return nil, err
+		}
+	}
+	removed := slices.Sorted(maps.Keys(gone))
+	for _, n := range removed {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM chat_messages WHERE id=?", n); err != nil {
+			return nil, err
+		}
+	}
+	switch {
+	case len(versions) > 0:
+		var head int64
+		err = tx.QueryRowContext(ctx, `WITH RECURSIVE below(id) AS (SELECT ?2 UNION ALL SELECT m.id FROM chat_messages m JOIN below b
+			ON m.parent=b.id WHERE m.conversation_id=?1 AND m.queue='') SELECT MAX(id) FROM below`, conversation, versions[len(versions)-1]).Scan(&head)
+		if err == nil {
+			err = setHead(ctx, tx, conversation, head)
+		}
+	case to == len(line):
+		err = setHead(ctx, tx, conversation, up)
+	}
+	return removed, err
 }
 
 func (s *service) stop(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -349,8 +445,8 @@ func (s *service) userMessage(ctx context.Context, account int64, content string
 }
 
 // run starts a turn in the conversation, on model when it names one, which becomes the
-// conversation's. As it starts, change returns the ID after which to remove messages (nil to keep
-// them all) and the messages to append; the turn answers the last user message.
+// conversation's. As it starts, change returns the message the thread continues from (nil for its
+// head) and the messages to append; the turn answers the last user message.
 func (s *service) run(w http.ResponseWriter, r *http.Request, a store.Account, model string, gen generation,
 	change func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error)) {
 	c, err := s.begin(r.Context(), a, r.PathValue("id"), model, gen, radiance.Loading(r.Context()), change)
@@ -396,18 +492,22 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 		if after, items, err = change(ctx, tx, c); err != nil {
 			return err
 		}
+		// The thread continues from there; what followed stays as another version.
 		if after != nil {
-			if _, err = tx.ExecContext(ctx, "DELETE FROM chat_messages WHERE conversation_id=? AND id>? AND queue=''", c.ID, *after); err != nil {
+			if err = setHead(ctx, tx, c.ID, *after); err != nil {
 				return err
 			}
 		}
 		if records, err = appendMessages(ctx, tx, c, items...); err != nil {
 			return err
 		}
+		if err = versions(ctx, tx, c.ID, records); err != nil {
+			return err
+		}
 		if !chosen.Capabilities.ImageInput {
 			var images bool
-			err = tx.QueryRowContext(ctx, `SELECT COALESCE(json_array_length(value,'$.images'),0)>0 FROM chat_messages
-				WHERE conversation_id=? AND role='user' AND queue='' ORDER BY id DESC LIMIT 1`, c.ID).Scan(&images)
+			err = tx.QueryRowContext(ctx, branch+`SELECT COALESCE(json_array_length(value,'$.images'),0)>0 FROM chat_messages
+				WHERE id IN branch AND role='user' ORDER BY id DESC LIMIT 1`, c.ID).Scan(&images)
 			if err == nil && images {
 				err = errBlind
 			}

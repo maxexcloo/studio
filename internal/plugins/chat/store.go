@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,6 +36,15 @@ type Message struct {
 	Queue string `json:"queue,omitempty"`
 	// Generation is what a queued message's turn may generate, and on which models.
 	Generation generation `json:"-"`
+	// Versions place a sent message among its siblings, the other edits of a message or other
+	// replies to it, when it has any.
+	Versions *Versions `json:"versions,omitempty"`
+}
+
+// Versions is a message's place, from 1, among the Count versions at its point in the thread.
+type Versions struct {
+	Index int `json:"index"`
+	Count int `json:"count"`
 }
 
 // generation is whether a turn may generate and the image and video models the person picked for
@@ -103,28 +113,63 @@ func scanMessage(row interface{ Scan(...any) error }) (Message, error) {
 	return m, json.Unmarshal([]byte(raw), &m)
 }
 
-// records reads a conversation's messages after an ID, queued ones included; for history, the sent
-// messages from its twelfth-last user message on.
+// branch lists, as SQL for a conversation's ID in ?1, the sent messages on the branch its head ends,
+// for `id IN branch`; a branch's IDs rise from its first message to its head.
+const branch = `WITH RECURSIVE branch(id) AS (SELECT head FROM chat_conversations WHERE id=?1 AND head<>0
+	UNION ALL SELECT m.parent FROM chat_messages m JOIN branch b ON m.id=b.id WHERE m.parent<>0) `
+
+// records reads the messages on a conversation's branch after an ID, queued ones included, with
+// their versions; for history, the sent ones from its twelfth-last user message on.
 func (s *service) records(ctx context.Context, account int64, id string, after int64, history bool) ([]Message, error) {
 	out := []Message{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		query := "SELECT " + messageFields + ` FROM chat_messages WHERE conversation_id=(SELECT id FROM chat_conversations
-			WHERE account_id=? AND id=?) AND id > ? ORDER BY id LIMIT 101`
-		args := []any{account, id, after}
+		query := branch + "SELECT " + messageFields + ` FROM chat_messages WHERE conversation_id=?1 AND id > ?3
+			AND (queue<>'' OR id IN branch) AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND account_id=?2) ORDER BY id LIMIT 101`
 		if history {
-			query = "SELECT " + messageFields + ` FROM chat_messages WHERE conversation_id=(SELECT id FROM chat_conversations
-				WHERE account_id=? AND id=?) AND queue='' AND id >= COALESCE((SELECT id FROM chat_messages
-				WHERE conversation_id=? AND role='user' AND queue='' ORDER BY id DESC LIMIT 1 OFFSET 11),0) ORDER BY id`
-			args = []any{account, id, id}
+			query = branch + "SELECT " + messageFields + ` FROM chat_messages WHERE conversation_id=?1 AND id IN branch
+				AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND account_id=?2) AND id >= COALESCE((SELECT id FROM chat_messages
+				WHERE id IN branch AND role='user' ORDER BY id DESC LIMIT 1 OFFSET 11),0) ORDER BY id`
 		}
-		rows, err := tx.QueryContext(ctx, query, args...)
+		rows, err := tx.QueryContext(ctx, query, id, account, after)
 		if err != nil {
 			return err
 		}
-		out, err = store.Collect(rows, func(rows *sql.Rows) (Message, error) { return scanMessage(rows) })
-		return err
+		if out, err = store.Collect(rows, func(rows *sql.Rows) (Message, error) { return scanMessage(rows) }); err != nil || history {
+			return err
+		}
+		return versions(ctx, tx, id, out)
 	})
 	return out, err
+}
+
+// versions places each sent message or reply among its siblings: the sent messages with its
+// parent and role.
+func versions(ctx context.Context, tx *sql.Tx, conversation string, items []Message) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id,parent,role FROM chat_messages WHERE conversation_id=? AND queue='' AND role IN ('user','assistant') ORDER BY id`, conversation)
+	if err != nil {
+		return err
+	}
+	type point struct {
+		parent int64
+		role   string
+	}
+	siblings := map[point][]int64{}
+	of := map[int64]point{}
+	if _, err = store.Collect(rows, func(rows *sql.Rows) (struct{}, error) {
+		var id int64
+		var p point
+		err := rows.Scan(&id, &p.parent, &p.role)
+		siblings[p], of[id] = append(siblings[p], id), p
+		return struct{}{}, err
+	}); err != nil {
+		return err
+	}
+	for i, m := range items {
+		if p, ok := of[m.ID]; ok && len(siblings[p]) > 1 {
+			items[i].Versions = &Versions{Index: slices.Index(siblings[p], m.ID) + 1, Count: len(siblings[p])}
+		}
+	}
+	return nil
 }
 
 func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Message) ([]Message, error) {
@@ -141,15 +186,25 @@ func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Me
 			return nil, err
 		}
 		m.Turn = c.Turn
-		err = tx.QueryRowContext(ctx, `INSERT INTO chat_messages(conversation_id,turn,role,content,value,queue,allow_generation,image_model,video_model)
-			VALUES (?,?,?,?,json_remove(?,'$.role'),?,?,?,?) RETURNING id`, c.ID, c.Turn, m.Role, m.Content, string(data), m.Queue,
-			m.Generation.Allowed, m.Generation.Image, m.Generation.Video).Scan(&m.ID)
+		// A sent message follows the conversation's head and becomes it; a queued one waits outside the tree.
+		err = tx.QueryRowContext(ctx, `INSERT INTO chat_messages(conversation_id,turn,role,content,value,queue,allow_generation,image_model,video_model,parent)
+			VALUES (?1,?2,?3,?4,json_remove(?5,'$.role'),?6,?7,?8,?9,iif(?6='',(SELECT head FROM chat_conversations WHERE id=?1),0)) RETURNING id`,
+			c.ID, c.Turn, m.Role, m.Content, string(data), m.Queue, m.Generation.Allowed, m.Generation.Image, m.Generation.Video).Scan(&m.ID)
+		if err == nil && m.Queue == "" {
+			err = setHead(ctx, tx, c.ID, m.ID)
+		}
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, m)
 	}
 	return out, nil
+}
+
+// setHead makes the branch ending at a message the conversation's.
+func setHead(ctx context.Context, tx *sql.Tx, conversation string, id int64) error {
+	_, err := tx.ExecContext(ctx, "UPDATE chat_conversations SET head=? WHERE id=?", id, conversation)
+	return err
 }
 
 func (s *service) initial(ctx context.Context) error {

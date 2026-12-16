@@ -153,6 +153,52 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 	}
 }
 
+// version shows another version of a message: the thread follows it to its newest reply.
+func (s *service) version(w http.ResponseWriter, r *http.Request, a store.Account) {
+	ctx := r.Context()
+	id, ok := plugin.PathID(w, r, "messageId", "message")
+	if !ok {
+		return
+	}
+	c, err := s.lookup(ctx, a.ID, r.PathValue("id"))
+	if !respond(w, err) {
+		return
+	}
+	var parent int64
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+		var head sql.NullInt64
+		err := tx.QueryRowContext(ctx, `WITH RECURSIVE below(id) AS (SELECT id FROM chat_messages WHERE conversation_id=?1 AND id=?2 AND queue=''
+				AND role IN ('user','assistant') AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND status<>'running')
+			UNION ALL SELECT m.id FROM chat_messages m JOIN below b ON m.parent=b.id WHERE m.conversation_id=?1 AND m.queue='')
+			SELECT MAX(id),COALESCE((SELECT parent FROM chat_messages WHERE id=?2),0) FROM below`, c.ID, id).Scan(&head, &parent)
+		if err == nil && !head.Valid {
+			err = errInput
+			if c.Status == "running" {
+				err = errRunning
+			}
+		}
+		if err == nil {
+			err = setHead(ctx, tx, c.ID, head.Int64)
+		}
+		return err
+	})
+	if !respond(w, err) {
+		return
+	}
+	items, err := s.records(ctx, a.ID, c.ID, parent, false)
+	if !respond(w, err) {
+		return
+	}
+	// The thread drops what followed the point and takes the chosen version's branch, as an edit does.
+	s.Publish(a.ID, "messages.removed", map[string]any{"conversationId": c.ID, "after": parent})
+	for _, m := range items {
+		if m.Queue == "" {
+			s.Publish(a.ID, "message", map[string]any{"conversationId": c.ID, "message": m})
+		}
+	}
+	plugin.JSON(w, 200, c)
+}
+
 // fork copies a conversation up to and including a message, with the results of any tool calls it
 // made, into a new conversation on the same model.
 func (s *service) fork(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -171,7 +217,7 @@ func (s *service) fork(w http.ResponseWriter, r *http.Request, a store.Account) 
 	f := Conversation{ID: rand.Text(), Title: radiance.Truncate(c.Title, 160-len(suffix)) + suffix, Model: c.Model, Status: "idle",
 		UpdatedAt: time.Now().UnixMilli()}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, `SELECT turn FROM chat_messages WHERE conversation_id=? AND id=? AND role IN ('user','assistant') AND queue=''`,
+		err := tx.QueryRowContext(ctx, branch+`SELECT turn FROM chat_messages WHERE id=?2 AND id IN branch AND role IN ('user','assistant')`,
 			c.ID, form.MessageID).Scan(&f.Turn)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errInput
@@ -183,9 +229,28 @@ func (s *service) fork(w http.ResponseWriter, r *http.Request, a store.Account) 
 			VALUES (?,?,?,?,?,'',?,?,0)`, f.ID, a.ID, f.Title, f.Model, f.Status, f.Turn, f.UpdatedAt); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO chat_messages(conversation_id,turn,role,content,value)
-			SELECT ?1,turn,role,content,value FROM chat_messages WHERE conversation_id=?2 AND queue='' AND id < COALESCE((SELECT MIN(id)
-				FROM chat_messages WHERE conversation_id=?2 AND id>?3 AND role<>'tool' AND queue=''),9223372036854775807) ORDER BY id`, f.ID, c.ID, form.MessageID)
+		// The fork copies the branch the thread shows, as one branch.
+		rows, err := tx.QueryContext(ctx, branch+`SELECT turn,role,content,value FROM chat_messages WHERE id IN branch AND id < COALESCE((SELECT MIN(id)
+			FROM chat_messages WHERE id IN branch AND id>?2 AND role<>'tool'),9223372036854775807) ORDER BY id`, c.ID, form.MessageID)
+		if err != nil {
+			return err
+		}
+		type copied struct{ turn, role, content, value string }
+		items, err := store.Collect(rows, func(rows *sql.Rows) (copied, error) {
+			var m copied
+			return m, rows.Scan(&m.turn, &m.role, &m.content, &m.value)
+		})
+		var parent int64
+		for _, m := range items {
+			if err != nil {
+				break
+			}
+			err = tx.QueryRowContext(ctx, `INSERT INTO chat_messages(conversation_id,turn,role,content,value,parent) VALUES (?,?,?,?,?,?) RETURNING id`,
+				f.ID, m.turn, m.role, m.content, m.value, parent).Scan(&parent)
+		}
+		if err == nil {
+			err = setHead(ctx, tx, f.ID, parent)
+		}
 		return err
 	})
 	if respond(w, err) {

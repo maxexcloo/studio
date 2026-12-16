@@ -10,8 +10,8 @@ import (
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
-// An earlier reply regenerates, removing what followed it, and a message deletes with its reply,
-// or a reply alone.
+// An earlier reply regenerates, and the thread follows the new reply, and a message deletes with its
+// reply, or a reply alone.
 func TestChatRegeneratesAndDeletesReplies(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
@@ -50,7 +50,7 @@ func TestChatRegeneratesAndDeletesReplies(t *testing.T) {
 	request(t, f, "POST", path+"/regenerate", fmt.Sprintf(`{"messageId":%d}`, messages[3].ID), nil, 202).Body.Close()
 	idle()
 	if got, want := contents(), []string{"one", "A deterministic Studio fixture reply.", "fixture:reply Two.", "Two."}; !slices.Equal(got, want) {
-		t.Fatalf("regenerating an earlier reply should remove what followed it: %q", got)
+		t.Fatalf("regenerating an earlier reply should show the new one: %q", got)
 	}
 
 	messages = read()
