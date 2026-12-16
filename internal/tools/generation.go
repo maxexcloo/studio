@@ -171,6 +171,11 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			return nil, err
 		}
 		kind, provider := args.Kind, queue.ReusedProvider(args.Kind, model)
+		if provider != store.ProviderCloud {
+			if err := s.fitLoRAs(ctx, model, settings.LoRAs); err != nil {
+				return nil, err
+			}
+		}
 		// An image job makes up to store.MaxImageCount results; a video job makes one.
 		perJob := 1
 		if kind == "image" {
@@ -283,6 +288,42 @@ func (s services) people(ctx context.Context, a store.Account, names []string) (
 		out = append(out, saved[index])
 	}
 	return out, nil
+}
+
+// fitLoRAs refuses, before anything queues, LoRAs the model doesn't have or that Radiance says
+// don't apply to it, naming them so the assistant can choose again from the loras tool.
+func (s services) fitLoRAs(ctx context.Context, model string, loras []store.LoRA) error {
+	if len(loras) == 0 {
+		return nil
+	}
+	// A model Radiance can't list LoRAs for now is left to Radiance to judge once queued.
+	raw, err := s.Radiance.LoRAs(ctx, model)
+	var list struct{ Data []struct{ ID string } }
+	if err != nil || json.Unmarshal(raw, &list) != nil {
+		return nil
+	}
+	var missing, misfits []string
+	for _, lora := range loras {
+		switch {
+		case !slices.ContainsFunc(list.Data, func(a struct{ ID string }) bool { return a.ID == lora.Name }):
+			missing = append(missing, lora.Name)
+		default:
+			if fits, known := s.Radiance.LoRAFits(ctx, model, lora.Name); known && !fits {
+				misfits = append(misfits, lora.Name)
+			}
+		}
+	}
+	var problems []string
+	if len(missing) > 0 {
+		problems = append(problems, model+" has no LoRA named "+strings.Join(missing, ", "))
+	}
+	if len(misfits) > 0 {
+		problems = append(problems, strings.Join(misfits, ", ")+" doesn't fit "+model)
+	}
+	if len(problems) > 0 {
+		return invalid(strings.Join(problems, "; ") + "; choose from the loras tool's list for this model, or leave LoRAs out")
+	}
+	return nil
 }
 
 // requestSettings turns the tool's named controls, over its other settings, into one model's.
