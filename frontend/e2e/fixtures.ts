@@ -26,7 +26,7 @@ export const test = base.extend<{ seeded: Seeded }>({
   // An uncaught error or a crashed page fails the test with its message, not a later timeout.
   page: async ({ page }, use) => {
     const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
+    page.on("pageerror", (error) => errors.push(`${error.name}: ${error.message}\n${error.stack}`));
     page.on("crash", () => errors.push("The page crashed"));
     await use(page);
     expect(errors, "uncaught page errors").toEqual([]);
