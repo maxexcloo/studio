@@ -209,8 +209,6 @@
         "src/features/people/people.tsx",
         "src/features/people/person-fields.tsx",
         "src/features/queue/queue.tsx",
-        "src/features/settings/sections/groups.tsx",
-        "src/features/settings/sections/usage.tsx",
         "src/features/shell/account-menu.tsx",
         "src/features/shell/top-bar.tsx",
         "src/features/viewer/bar.tsx",

@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { resets } from "../../../lib/format";
 import { useAdmin, useTextCredits, useUsage } from "../../../queries/admin";
 import { modelName, useCloudUsage, useModels } from "../../../queries/models";
+import { Button } from "../../../ui/button";
 import { Empty } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
@@ -116,14 +117,16 @@ export function CloudCredits() {
               </span>
               <Show when={p.dashboardUrl}>
                 {(url) => (
-                  <a
-                    class="button button--sm button--secondary"
+                  <Button
+                    as="a"
+                    size="sm"
+                    variant="secondary"
                     href={url()}
                     target="_blank"
                     rel="noreferrer"
                   >
                     Open
-                  </a>
+                  </Button>
                 )}
               </Show>
             </Row>
@@ -132,14 +135,16 @@ export function CloudCredits() {
         <For each={byName(credits.data?.dashboards, (d) => d.label)}>
           {(d) => (
             <Row label={d.label} hint="Credit isn't reported here.">
-              <a
-                class="button button--sm button--secondary"
+              <Button
+                as="a"
+                size="sm"
+                variant="secondary"
                 href={d.url}
                 target="_blank"
                 rel="noreferrer"
               >
                 Open
-              </a>
+              </Button>
             </Row>
           )}
         </For>

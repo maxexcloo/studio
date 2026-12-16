@@ -136,13 +136,9 @@ function Form() {
       <Show
         when={local()}
         fallback={
-          <a
-            href={LOGIN}
-            class="button button--primary button--brand button--md w-full"
-            onClick={remember}
-          >
+          <Button as="a" href={LOGIN} class="w-full" onClick={remember}>
             Sign In
-          </a>
+          </Button>
         }
       >
         <form class="space-y-4" onSubmit={submit}>
