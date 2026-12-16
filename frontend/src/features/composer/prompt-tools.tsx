@@ -2,6 +2,7 @@ import { Check, Copy } from "lucide";
 import { createSignal } from "solid-js";
 
 import { copy } from "../../lib/clipboard";
+import { likePrompt } from "../../queries/composer";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { draft } from "./draft";
@@ -28,10 +29,13 @@ export function PromptTools() {
   );
 }
 
-/** Cmd or Ctrl+Enter presses the form's send button; true when it did. */
+/** Cmd or Ctrl+Enter presses the form's send button, and Cmd or Ctrl+S pins the prompt in Recent; true when one did. */
 export function sendKey(e: KeyboardEvent, form: HTMLElement) {
-  if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return false;
+  if (!(e.metaKey || e.ctrlKey)) return false;
+  if (e.key === "Enter") form.querySelector<HTMLElement>("[data-send]")?.click();
+  else if (e.key.toLowerCase() === "s" && !e.shiftKey) {
+    if (draft().prompt.trim()) void likePrompt(draft().prompt.trim());
+  } else return false;
   e.preventDefault();
-  form.querySelector<HTMLElement>("[data-send]")?.click();
   return true;
 }
