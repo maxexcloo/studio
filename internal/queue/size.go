@@ -72,12 +72,7 @@ func (q *Queue) dropLoRAs(ctx context.Context, job *store.Job, params map[string
 // checkSeconds refuses a video job longer than its model makes, once the model's card states its
 // lengths, counting frames as Radiance does. A shorter one gets the model's shortest clip.
 func (q *Queue) checkSeconds(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
-	raw := params["seconds"]
-	var text string
-	if json.Unmarshal(raw, &text) == nil {
-		raw = json.RawMessage(text)
-	}
-	seconds, err := strconv.ParseFloat(string(raw), 64)
+	seconds, err := requestSeconds(params["seconds"])
 	if job.Route() != "video" || err != nil {
 		return nil
 	}
@@ -90,6 +85,15 @@ func (q *Queue) checkSeconds(ctx context.Context, job store.Job, params map[stri
 		return fmt.Errorf("%w: this model makes clips up to %.2f seconds", ErrInvalidJob, float64(length.MaxFrames)/length.FPS)
 	}
 	return nil
+}
+
+// requestSeconds reads a video request's seconds, which may be written as a string.
+func requestSeconds(raw json.RawMessage) (float64, error) {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		raw = json.RawMessage(text)
+	}
+	return strconv.ParseFloat(string(raw), 64)
 }
 
 // frameVideo asks Radiance for a video framed like its first picture, on the model's own canvas, when
