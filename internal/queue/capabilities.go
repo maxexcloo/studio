@@ -176,10 +176,10 @@ func requestDefault(m radiance.Model, key string) float64 {
 	return value
 }
 
-// takesLoRAs says whether a model offers LoRAs: one of a Library family, whose LoRAs Studio
-// matches by family, unless its card says it applies none.
+// takesLoRAs says whether a model offers LoRAs: one whose card names the adapter bases it takes,
+// unless the card says it applies none.
 func takesLoRAs(m radiance.Model) bool {
-	return m.Metadata.FamilyName != "" && (m.Capabilities.LoRAs == nil || *m.Capabilities.LoRAs)
+	return len(m.Metadata.LoRABaseModels) > 0 && (m.Capabilities.LoRAs == nil || *m.Capabilities.LoRAs)
 }
 
 // Tiers are a generation model's speeds, fastest first.
@@ -218,16 +218,12 @@ func (c Capabilities) settings() []string {
 	return settings
 }
 
-// WithLibrary adjusts a model's card for the Library: its default guidance, and, since some
-// video models run without a lora-dir, LoRAs only where the Library has LoRAs for its family.
-func (c Capabilities) WithLibrary(m radiance.Model, guidance float64, steps int, families map[string]bool) Capabilities {
+// WithLibrary adjusts a model's card for the Library: its default guidance and steps.
+func (c Capabilities) WithLibrary(m radiance.Model, guidance float64, steps int) Capabilities {
 	c = c.WithLibraryGuidance(m, guidance)
 	// The record's steps win when a job runs, so they are the default it shows.
 	if steps > 0 && c.FixedSteps == 0 {
 		c.DefaultSteps = steps
-	}
-	if c.Kind == "video" && m.Capabilities.LoRAs == nil && !families[strings.ToLower(m.Metadata.FamilyName)] {
-		c.LoRAs = false
 	}
 	return c
 }

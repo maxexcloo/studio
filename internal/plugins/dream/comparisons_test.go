@@ -215,27 +215,24 @@ func derefSide(s *side) []side {
 	return []side{*s}
 }
 
-// Dream chooses only LoRAs recorded for the model's family, and never an acceleration LoRA.
+// Dream never chooses an acceleration LoRA.
 func TestDreamChoosesLoRAsMadeForTheModel(t *testing.T) {
 	t.Parallel()
-	k := library.LoRAs{"ink": {Family: "krea2", Role: library.RoleStyle}, "dmd": {Family: "krea2", Role: library.RoleSpeed},
-		"moss_skin": {Family: "moss_image"}}
-	got := suited(map[string][]string{"m": {"ink", "dmd", "moss_skin", "unrecorded"}}, k, map[string]string{"m": "Krea2"})
-	if fmt.Sprint(got["m"]) != "[ink]" {
+	k := library.LoRAs{"ink": {Role: library.RoleStyle}, "dmd": {Role: library.RoleSpeed}}
+	got := suited(map[string][]string{"m": {"ink", "dmd", "unrecorded"}}, k)
+	if fmt.Sprint(got["m"]) != "[ink unrecorded]" {
 		t.Fatalf("wrong LoRAs to choose from: %v", got)
 	}
 }
 
-// Radiance refuses a LoRA of another family, one whose modules aren't the model's, and every Studio
-// LoRA on a model that takes none; a LoRA with no recorded family stays off.
+// Radiance refuses a LoRA whose modules aren't the model's, and every Studio LoRA on a model that
+// takes none.
 func TestRequestsKeepOnlyLoRAsTheirModelTakes(t *testing.T) {
 	t.Parallel()
-	k := library.LoRAs{"ink": {Family: "krea2"}, "moss_skin": {Family: "moss_image"}, "other_base": {Family: "krea2"}}
 	fits := func(name string) bool { return name != "other_base" }
-	for family, want := range map[string]int{"krea2": 1, "flux3": 0, "": 0} {
-		params := map[string]any{"loras": []lora{{Name: "ink", Weight: 1}, {Name: "unrecorded", Weight: 1}, {Name: "moss_skin", Weight: 1},
-			{Name: "other_base", Weight: 1}}}
-		fitLoRAs(params, k, "a gum tree", family, fits)
+	for family, want := range map[string]int{"krea2": 2, "": 0} {
+		params := map[string]any{"loras": []lora{{Name: "ink", Weight: 1}, {Name: "unrecorded", Weight: 1}, {Name: "other_base", Weight: 1}}}
+		fitLoRAs(params, library.LoRAs{}, "a gum tree", family, fits)
 		raw, _ := json.Marshal(params["loras"])
 		var kept []lora
 		_ = json.Unmarshal(raw, &kept)

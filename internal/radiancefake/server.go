@@ -30,6 +30,8 @@ const (
 	// ColdModel is listed cold, with the capabilities its card carries before it first loads.
 	ColdModel = "fixture-cold"
 	Adapter   = "fixture-adapter"
+	// OtherAdapter is made for ColdModel's base, which ImageModel doesn't take.
+	OtherAdapter = "fixture-other-adapter"
 	// PoolModel is a virtual pool over PoolOneCard, PoolRefs and PoolFast, which routes a request
 	// with more references than PoolOneCard takes to PoolRefs.
 	PoolModel   = "fixture-pool"
@@ -62,7 +64,7 @@ func Cold(load, keepalive time.Duration) http.Handler {
 
 func serve(chatLoad *loader, fleet *Fleet) http.Handler {
 	videos := &videoJobs{jobs: map[string]video{}}
-	adapters := &adapterCatalogue{names: map[string]bool{Adapter: true}}
+	adapters := &adapterCatalogue{names: map[string]string{Adapter: imageBase, OtherAdapter: coldBase}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		respond(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -121,10 +123,13 @@ type card struct {
 	RequestDefaults map[string]any `json:"request_defaults,omitempty"`
 }
 
+// The adapter bases ImageModel and ColdModel take, as their cards and adapters name them.
+const imageBase, coldBase = "SDXL", "Flux"
+
 var models = []card{
 	{ID: ImageModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_batch": 16,
 		"image_default_steps": 50, "image_recommended_steps": []int{10, 30}, "image_recommended_guidance": []float64{3, 8}, "max_lora_rank": 64},
-		Metadata: map[string]any{"family_name": "sdxl"}, RequestDefaults: map[string]any{"num_inference_steps": 20, "guidance_scale": 5.0}},
+		Metadata: map[string]any{"family_name": "sdxl", "lora_base_models": []string{imageBase}}, RequestDefaults: map[string]any{"num_inference_steps": 20, "guidance_scale": 5.0}},
 	{ID: VideoModel, Object: "model", State: "resident", Capabilities: map[string]any{"video_generation": true, "video_image_cond": true, "video_max_ref_images": 0, "video_max_text": 512, "video_samplers": []string{"euler", "res_multistep"}, "video_audio_shift": 5,
 		"video_min_frames": 17, "video_max_frames": 161, "video_frame_step": 4, "video_fps_num": 16, "video_fps_den": 1}},
 	{ID: FramesVideoModel, Object: "model", State: "resident", Capabilities: map[string]any{"video_generation": true, "video_image_cond": false, "video_keyframes": true, "video_max_ref_images": 2, "video_max_ref_videos": 1, "video_max_ref_audios": 1, "video_max_text": 512,
@@ -132,7 +137,7 @@ var models = []card{
 		Metadata: map[string]any{"brand": "LTX-2", "civitai": "https://civitai.com/models/101?modelVersionId=202", "family_name": "ltx2"}},
 	{ID: ChatModel, Object: "model", State: "resident", Capabilities: map[string]any{"chat": true, "tools": true, "image": true}, MaxModelLen: ChatContext},
 	{ID: EmbedModel, Object: "model", State: "resident", Capabilities: map[string]any{"embedding": true}},
-	{ID: ColdModel, Object: "model", State: "cold", Capabilities: map[string]any{"image_generation": true}},
+	{ID: ColdModel, Object: "model", State: "cold", Capabilities: map[string]any{"image_generation": true}, Metadata: map[string]any{"lora_base_models": []string{coldBase}}},
 	{ID: InpaintModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_edit_mask": true, "image_negative_prompt": true,
 		"image_max_ref_images": 2, "image_max_output_pixels": 256 * 256, "image_size_multiple": 16, "image_transparent": true}},
 	// Radiance writes a pool's widest reference limit as a float.

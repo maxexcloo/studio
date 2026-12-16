@@ -54,7 +54,6 @@ type LoRA struct {
 	Role Role
 	// OnOff compares the LoRA only with and without it.
 	OnOff    bool
-	Family   string
 	names    []string
 	triggers []string
 }
@@ -99,7 +98,6 @@ func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
 		var data struct {
 			Role         Role     `json:"role"`
 			CompareOnOff *bool    `json:"compareOnOff"`
-			Family       string   `json:"family"`
 			Triggers     []string `json:"triggers"`
 			Civitai      struct {
 				Tags     []string `json:"tags"`
@@ -111,7 +109,7 @@ func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
 		if err := json.Unmarshal(raw, &data); err != nil {
 			return nil, err
 		}
-		l := LoRA{Role: data.Role, Family: data.Family, names: []string{id, name}, triggers: data.Triggers}
+		l := LoRA{Role: data.Role, names: []string{id, name}, triggers: data.Triggers}
 		if !slices.Contains(roles, l.Role) {
 			l.Role = RoleOf(id, name)
 			// Civitai's character category marks most character LoRAs, whose names rarely say so.
@@ -154,16 +152,12 @@ func (k LoRAs) Rival(stack []string, name string) string {
 	return ""
 }
 
-// Conflict says why a LoRA can't join a stack for a prompt on a model of a family, or "" when it
-// can: it belongs to another family, it is a character the prompt doesn't ask for, or a LoRA in
-// the stack already does its job.
-func (k LoRAs) Conflict(stack []string, name, prompt, family string) string {
+// Conflict says why a LoRA can't join a stack for a prompt, or "" when it can: it is a character
+// the prompt doesn't ask for, or a LoRA in the stack already does its job.
+func (k LoRAs) Conflict(stack []string, name, prompt string) string {
 	l := k.Of(name)
 	if slices.Contains(stack, name) {
 		return "it is already in the stack"
-	}
-	if l.Family != "" && family != "" && !strings.EqualFold(l.Family, family) {
-		return "it is made for " + l.Family + " models, not " + family
 	}
 	if l.Role == RoleCharacter && !l.asked(prompt) {
 		return "it is a character the prompt doesn't ask for"
@@ -191,12 +185,12 @@ func (l LoRA) asked(prompt string) bool {
 	return false
 }
 
-// Combine keeps the LoRAs, in order, that make sense together for a prompt on a model of a
-// family, logging each one it leaves out and why.
-func (k LoRAs) Combine(names []string, prompt, family string) []string {
+// Combine keeps the LoRAs, in order, that make sense together for a prompt, logging each one it
+// leaves out and why.
+func (k LoRAs) Combine(names []string, prompt string) []string {
 	var out []string
 	for _, name := range names {
-		if why := k.Conflict(out, name, prompt, family); why != "" {
+		if why := k.Conflict(out, name, prompt); why != "" {
 			slog.Info("Studio left a LoRA out of a combination", "lora", name, "reason", why, "kept", out)
 			continue
 		}
@@ -217,41 +211,18 @@ func Combination(ctx context.Context, db *store.Store, client *radiance.Client, 
 	if err := db.Read(ctx, func(tx *sql.Tx) (err error) { k, err = ReadLoRAs(ctx, tx); return err }); err != nil {
 		return nil, err
 	}
-	family, err := client.Family(ctx, model)
-	if err != nil {
-		return nil, err
-	}
-	return k.Combine(names, prompt, family), nil
-}
-
-// LoRAFamilies are the families the Library's LoRA records are made for, lowercased.
-func LoRAFamilies(ctx context.Context, db *store.Store) (map[string]bool, error) {
-	families := map[string]bool{}
-	err := db.Read(ctx, func(tx *sql.Tx) error {
-		k, err := ReadLoRAs(ctx, tx)
-		for _, l := range k {
-			if l.Family != "" {
-				families[strings.ToLower(l.Family)] = true
-			}
-		}
-		return err
-	})
-	return families, err
+	return k.Combine(names, prompt), nil
 }
 
 // Capabilities are what Studio can send to each model, by model ID, adjusted for the Library.
 func Capabilities(ctx context.Context, db *store.Store, models []radiance.Model) (map[string]queue.Capabilities, error) {
-	families, err := LoRAFamilies(ctx, db)
-	if err != nil {
-		return nil, err
-	}
 	defaults, err := ModelDefaults(ctx, db)
 	if err != nil {
 		return nil, err
 	}
 	out := make(map[string]queue.Capabilities, len(models))
 	for _, m := range models {
-		out[m.ID] = queue.ModelCapabilities(m).WithLibrary(m, defaults[m.ID].Guidance, defaults[m.ID].Steps, families)
+		out[m.ID] = queue.ModelCapabilities(m).WithLibrary(m, defaults[m.ID].Guidance, defaults[m.ID].Steps)
 	}
 	return out, nil
 }

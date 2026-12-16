@@ -53,7 +53,7 @@ func TestVideoStartSlotFollowsTheCard(t *testing.T) {
 	}
 }
 
-func TestLoRAsFollowTheCardWithinALibraryFamily(t *testing.T) {
+func TestLoRAsFollowTheCardsAdapterBases(t *testing.T) {
 	for card, want := range map[string]bool{
 		`{"image_generation":true}`:               true,
 		`{"image_generation":true,"loras":true}`:  true,
@@ -64,14 +64,14 @@ func TestLoRAsFollowTheCardWithinALibraryFamily(t *testing.T) {
 		if err := json.Unmarshal([]byte(card), &model.Capabilities); err != nil {
 			t.Fatal(err)
 		}
-		model.Metadata.FamilyName = "krea2"
+		model.Metadata.LoRABaseModels = []string{"Krea 2"}
 		if got := queue.ModelCapabilities(model).LoRAs; got != want {
 			t.Errorf("%s: LoRAs %v, want %v", card, got, want)
 		}
-		// LoRAs match by family, so a model without one offers none, whatever its card says.
-		model.Metadata.FamilyName = ""
+		// A card that names no adapter bases takes none, whatever else it says.
+		model.Metadata.LoRABaseModels = nil
 		if queue.ModelCapabilities(model).LoRAs {
-			t.Errorf("%s without a family offers LoRAs", card)
+			t.Errorf("%s without adapter bases offers LoRAs", card)
 		}
 	}
 }
