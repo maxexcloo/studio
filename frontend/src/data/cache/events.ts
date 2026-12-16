@@ -51,6 +51,13 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "job.partial":
       addPreview(client, event.payload);
       break;
+    case "job.step": {
+      // Between saves only the progress comes, on the job as last heard.
+      const job = cachedJob(client, event.payload.id);
+      if (job?.status === "running")
+        upsertJob(client, { ...job, progress: event.payload.progress });
+      break;
+    }
     case "media.created":
       upsertMedia(client, event.payload);
       if (!event.payload.hidden) refreshSummaries(client);
