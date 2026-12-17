@@ -58,7 +58,9 @@ export function createVirtualizer(
   });
   createEffect(
     () => ({ ...options(), el: scroller() }),
-    ({ sizes, scrollMargin }) => {
+    ({ sizes, scrollMargin, el }) => {
+      // Without a scroller, as while its page is hidden, it lets go of the last and keeps its rows.
+      if (!el) return void v._willUpdate();
       v.setOptions({
         ...v.options,
         count: sizes.length,
