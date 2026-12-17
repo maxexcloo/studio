@@ -3,7 +3,7 @@ import { createEffect, createMemo } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { queries } from "../../data/core";
-import { pending, setLatestTrail, trail, trails } from "./trail";
+import { pending, setLatestTrail, trailAfter, trails, trailSteps } from "./trail";
 
 /** One Generate on the trail: its prompt, the change that wrote it, its results and the run still making them. */
 export type Step = {
@@ -24,15 +24,14 @@ const aspectOf = (m: StoreMedia) => `${m.width || 1}/${m.height || 1}`;
 /** The trail's steps, newest first: what Studio lists, joined with what this page sent and is still making. */
 export function useSteps() {
   const newest = useInfiniteQuery(() => queries.media(trails));
-  createEffect(
-    () => newest.data?.pages[0]?.items?.[0]?.originRef,
-    (ref) => {
-      if (ref) setLatestTrail(ref);
-    },
-  );
-  // The trail is known once Studio has said which is the latest.
+  const latest = () => newest.data?.pages[0]?.items?.[0]?.originRef;
+  createEffect(latest, (ref) => {
+    if (ref) setLatestTrail(ref);
+  });
+  // The trail is known once Studio has said which is the latest, read here rather than after the
+  // effect above, so the first request is the right trail's.
   const list = useInfiniteQuery(() => ({
-    ...queries.media({ "origin-ref": trail() }),
+    ...queries.media(trailSteps(trailAfter(latest()))),
     enabled: !newest.isPending,
   }));
   // Steps another page or device sent, while they run: the queue's jobs follow every job event.
@@ -82,7 +81,7 @@ export function useSteps() {
     });
     const mine = new Set(pending().flatMap((p) => (p.job ? [p.job] : [])));
     const running = (queued.data ?? []).flatMap((job): Step[] => {
-      if (job.originRef !== trail() || job.action || mine.has(job.id)) return [];
+      if (job.originRef !== trailAfter(latest()) || job.action || mine.has(job.id)) return [];
       if (!["queued", "running"].includes(job.status)) return [];
       const listed = job.setId ? groups.get(`set:${job.setId}`) : undefined;
       if (listed) groups.delete(listed.key);

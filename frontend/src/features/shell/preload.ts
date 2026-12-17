@@ -51,10 +51,14 @@ const data: Record<Page, () => void> = {
       queryClient.prefetchQuery(m.dreamViews.projects()),
     );
   },
+  // The account's latest trail, then its steps, which Iterate opens on.
   iterate: () =>
-    void import("../iterate/trail").then((m) =>
-      queryClient.prefetchInfiniteQuery(queries.media(m.trails)),
-    ),
+    void import("../iterate/trail").then(async (m) => {
+      const latest = queries.media(m.trails);
+      await queryClient.prefetchInfiniteQuery(latest);
+      const ref = queryClient.getQueryData(latest.queryKey)?.pages[0]?.items?.[0]?.originRef;
+      if (ref) await queryClient.prefetchInfiniteQuery(queries.media(m.trailSteps(ref)));
+    }),
   images: () => preloadGallery("image"),
   videos: () => preloadGallery("video"),
   audio: () => preloadGallery("audio"),
