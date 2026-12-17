@@ -284,7 +284,10 @@ func TestChatOnCloudModels(t *testing.T) {
 				return
 			}
 			asked.Store(body.Model)
-			effort.Store(body.Effort)
+			// A chat's title is asked for on its own and may arrive after a later turn starts.
+			if strings.Contains(string(body.Messages), "briefly") {
+				effort.Store(body.Effort)
+			}
 			sawImage.Store(strings.Contains(string(body.Messages), `"image_url"`))
 			io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Hello.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 		default:
