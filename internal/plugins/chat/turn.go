@@ -601,9 +601,14 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		}
 	}
 	// A chat without generation gets a plain prompt until a tool runs in the turn.
-	system := radiance.ChatMessage{Role: "system", Content: instruction + models + steering}
+	// The person's own instructions come before Studio's.
+	own := ""
+	if c.Instructions != "" {
+		own = c.Instructions + "\n\n"
+	}
+	system := radiance.ChatMessage{Role: "system", Content: own + instruction + models + steering}
 	if !gen.Allowed {
-		system.Content = plainInstruction(c.Model, time.Now())
+		system.Content = own + plainInstruction(c.Model, time.Now())
 	}
 	for i, m := range records {
 		if model.Capabilities.ImageInput {
@@ -794,7 +799,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			s.Publish(account, "message", map[string]any{"conversationId": c.ID, "message": m})
 		}
 		records = append(records, saved...)
-		system.Content = instruction + models + steering
+		system.Content = own + instruction + models + steering
 		if len(seen) > 0 {
 			// Unsaved, it has no ID, so a later round never starts its context here.
 			records = append(records, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "The images the tools returned, in order.", Images: seen}})
