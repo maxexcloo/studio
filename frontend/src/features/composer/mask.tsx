@@ -3,18 +3,34 @@ import { createSignal, Show, useContext } from "solid-js";
 
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { Modal } from "../../ui/modal";
+import { DialogFooter, Modal } from "../../ui/modal";
 import { CompactChips } from "./chip";
-import { draft } from "./draft";
-import { Editor } from "./mask-editor";
+import { composer, draft, updateDraft } from "./draft";
+import { Editor, type MaskEditor } from "./mask-editor";
+import { ModelTakers } from "./model-chip";
+import { useCurrent } from "./submit";
 
-/** The Mask chip for inpaint models: paint where the model may change the picture. */
+/**
+ * The Mask chip: paint where an inpaint model may change the picture. With a picture to edit on a
+ * model that takes no mask, it offers the models that do.
+ */
 export function MaskChip() {
+  const { current, list } = useCurrent();
   const [open, setOpen] = createSignal(false);
+  const [editor, setEditor] = createSignal<MaskEditor>();
   const compact = useContext(CompactChips);
+  const inpaints = () => !!current()?.caps.inpaint;
+  const offered = () =>
+    inpaints() ||
+    (composer.kind === "image" && !!draft().references[0] && list().some((p) => p.caps.inpaint));
   const name = () => (draft().mask ? "Edit Mask" : "Paint Mask");
+  const editing = () => inpaints() && !!draft().references[0];
+  const done = (mask: string) => {
+    updateDraft({ mask });
+    setOpen(false);
+  };
   return (
-    <>
+    <Show when={offered()}>
       <Button
         size="sm"
         variant={draft().mask ? "accent" : "secondary"}
@@ -30,18 +46,40 @@ export function MaskChip() {
         onOpenChange={setOpen}
         title="Mask"
         class="w-[min(44rem,calc(100vw-1rem))]"
+        footer={
+          editing() && (
+            <DialogFooter>
+              <Show when={draft().mask}>
+                <Button variant="secondary" onClick={() => done("")}>
+                  Remove Mask
+                </Button>
+              </Show>
+              <Button variant="tertiary" onClick={() => setOpen(false)}>
+                Cancel
+              </Button>
+              <Button disabled={editor()?.busy()} onClick={() => done(editor()!.take())}>
+                Use Mask
+              </Button>
+            </DialogFooter>
+          )
+        }
       >
         <Show
-          when={draft().references[0]}
-          fallback={
-            <p class="text-sm text-muted">
-              Add the picture to edit as the first reference, then paint its mask.
-            </p>
-          }
+          when={inpaints()}
+          fallback={<ModelTakers what="a mask" takes={(p) => !!p.caps.inpaint} />}
         >
-          {(id) => <Editor id={id()} onDone={() => setOpen(false)} />}
+          <Show
+            when={draft().references[0]}
+            fallback={
+              <p class="text-sm text-muted">
+                Add the picture to edit as the first reference, then paint its mask.
+              </p>
+            }
+          >
+            {(id) => <Editor id={id()} ref={setEditor} />}
+          </Show>
         </Show>
       </Modal>
-    </>
+    </Show>
   );
 }
