@@ -27,11 +27,12 @@ export const zoomName = () =>
         ? "Actual Size"
         : "Zoom";
 
-// Audio plays in a video element too, which keeps showing its poster.
+// Audio plays in a video element too, hidden behind the clip's words (`AudioPanel`).
 export const slide = (m: StoreMedia): SlideData =>
   m.kind !== "image"
     ? {
         type: "video",
+        audio: m.kind === "audio",
         src: fileUrl(m),
         msrc: posterUrl(m),
         width: m.width,
@@ -68,21 +69,23 @@ export function slideContent(
     e.preventDefault();
     const active = !!e.content.slide?.isActive;
     const src = e.content.data.src!;
+    // A clip waits for Play and plays with sound once, as a player does.
+    const audio = !!e.content.data.audio;
     const v = Object.assign(document.createElement("video"), {
       src,
       poster: e.content.data.msrc!,
-      muted: sound.muted,
-      loop: true,
+      muted: !audio && sound.muted,
+      loop: !audio,
       playsInline: true,
       preload: Math.abs(e.content.index - viewer.currIndex) <= 1 ? "auto" : "metadata",
-      autoplay: active,
+      autoplay: active && !audio,
     });
     // A neighbour that fails says nothing until it is the one shown.
     v.addEventListener(
       "error",
       () => e.content.slide?.isActive && toast.error("This video couldn't be loaded.", { id: src }),
     );
-    v.className = "pointer-events-none size-full object-contain";
+    v.className = `pointer-events-none size-full object-contain ${audio ? "invisible" : ""}`;
     e.content.element = document.createElement("div");
     e.content.element.dataset.media = "";
     e.content.element.append(v);
@@ -104,7 +107,7 @@ export function slideContent(
     if (content.slide)
       setLevels({ fit: content.slide.zoomLevels.fit, fill: content.slide.zoomLevels.fill });
     const v = content.element?.querySelector("video") ?? undefined;
-    if (v) {
+    if (v && !content.data.audio) {
       v.muted = sound.muted;
       void v.play().catch(() => {
         v.muted = true;

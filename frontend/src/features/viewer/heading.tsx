@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
 
+import { mediaLabel } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { dayLabel, duration, stepsLabel, timeLabel } from "../../lib/format";
 import { modelName } from "../../queries/models";
@@ -28,7 +29,10 @@ export function Heading(props: { item: StoreMedia; models: Parameters<typeof mod
     <p class="flex min-w-0 flex-1 px-3 text-sm">
       <span class="min-w-0 flex-1 truncate">
         <span class="font-medium">
-          {it().title || `${timeLabel(it().createdAt)}, ${dayLabel(it().createdAt)}`}
+          {it().title ||
+            (it().kind === "audio"
+              ? mediaLabel(it())
+              : `${timeLabel(it().createdAt)}, ${dayLabel(it().createdAt)}`)}
         </span>
         <span class="opacity-60">
           <Show when={origin()}>

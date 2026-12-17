@@ -3,13 +3,15 @@ import { createSignal, For, onCleanup, Show } from "solid-js";
 
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import { modelName as readable } from "../../data/core";
 import { dayLabel, duration, timeLabel } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
+import type { Model } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { CORNER, HoverClip } from "./clip";
 import { LINE, LINE_MIN_WIDTH, type Box, type Cell } from "./layout";
-import { TileActions, TileThumbs, TileUpscale } from "./tile-actions";
+import { TileActions, TilePlay, TileThumbs, TileUpscale } from "./tile-actions";
 
 type MediaCell = Extract<Cell, { type: "media" }>;
 
@@ -31,6 +33,14 @@ const DAY_MIN_WIDTH = 240;
 const hovers = matchMedia("(hover: hover)").matches;
 /** With a fine pointer a tile drags onto the composer. */
 const drags = matchMedia("(pointer: fine)").matches;
+/** A tile caption's second line: a clip's kind and length, else its model's name; none until the models load. */
+export function tileDetail(m: StoreMedia, models?: ReadonlyMap<string, Model>) {
+  if (!models) return "";
+  const model = models.get(m.model);
+  if (m.kind !== "audio") return model?.name || readable(m.model);
+  const kind = { music: "Music", speech: "Speech" }[model?.capabilities.audioKind ?? ""];
+  return [kind, m.duration ? duration(m.duration) : ""].filter(Boolean).join(" · ");
+}
 export const place = (box: Box) => ({
   left: `${box.left}px`,
   top: `${box.top}px`,
@@ -73,6 +83,8 @@ export function Tile(props: {
   let retry: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(retry));
   const image = () => props.item.kind === "image";
+  // A clip has no picture to tell it by, so its caption always shows.
+  const audio = () => props.item.kind === "audio";
   // A tile wider than the thumbnail covers shows the display copy.
   const large = () => image() && props.box.width * devicePixelRatio > THUMB_REACH;
   const src = () => {
@@ -160,15 +172,15 @@ export function Tile(props: {
       <div
         class={`pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-shade/50 to-transparent pt-6 pr-17 pb-0.5 pl-(--tile-inset) pointer-coarse:pr-19 pointer-coarse:pb-0 text-xs leading-4 text-on-media transition-opacity duration-(--duration-fast) ${
           // Unpinned, the caption shows only on hover or focus.
-          props.captions
+          props.captions || audio()
             ? ""
             : "opacity-0 group-focus-visible:opacity-100 [@media(hover:hover)]:group-hover:opacity-100"
         }`}
       >
         {/* Title and detail share the thumbs' row. */}
         <div class="flex h-9 flex-col justify-center pointer-coarse:h-11">
-          <Show when={props.item.title}>
-            <span class="truncate font-medium">{props.item.title}</span>
+          <Show when={props.item.title || (audio() && mediaLabel(props.item))}>
+            {(title) => <span class="truncate font-medium">{title()}</span>}
           </Show>
           <Show when={props.detail}>
             <span class="truncate opacity-80">{props.detail}</span>
@@ -190,7 +202,7 @@ export function Tile(props: {
           quiet={!desktop()}
         />
       </Show>
-      <Show when={!desktop() && !props.captions && props.badge}>
+      <Show when={!desktop() && !props.captions && !audio() && props.badge}>
         {(badge) => (
           <span class="pointer-events-none absolute right-11 bottom-(--tile-inset) left-(--tile-inset) flex">
             <span class="truncate rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 text-on-media">
@@ -221,6 +233,9 @@ export function Tile(props: {
       </Show>
       <Show when={hovers && near() && !props.selecting && !props.upscale}>
         <TileActions />
+      </Show>
+      <Show when={audio() && !props.selecting}>
+        <TilePlay item={props.item} />
       </Show>
       <Show when={props.upscale}>{(job) => <TileUpscale job={job()} />}</Show>
       <Show when={props.selecting}>

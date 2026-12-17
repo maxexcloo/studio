@@ -199,7 +199,7 @@ export function runState(progress: number, steps: number, left?: string, loading
 /** A job's short title: the first clause of what its prompt describes. */
 export const jobTitle = (job: StoreJob) =>
   job.title?.split(/[,.]/)[0].trim() ||
-  (job.kind === "video" ? "Untitled Video" : "Untitled Image");
+  ({ audio: "Untitled Clip", video: "Untitled Video" }[job.kind] ?? "Untitled Image");
 
 /** Service states that mean a service is not serving. */
 export const UNHEALTHY = ["failed", "offline"];
