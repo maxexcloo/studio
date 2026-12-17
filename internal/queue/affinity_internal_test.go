@@ -169,8 +169,9 @@ func TestHoldFailsOnlyAfterAnUnbrokenHold(t *testing.T) {
 		t.Fatalf("hold = %v, waiting %q", err, active.job.Waiting)
 	}
 	long()
-	if err := r.hold("Loading Cold"); !errors.As(err, new(heldError)) {
-		t.Fatalf("hold past the limit = %v, want heldError", err)
+	// Its error names what held it, without the progress last seen.
+	if held, ok := errors.AsType[heldError](r.hold("Loading Cold · 40% Read")); !ok || held.why != "Loading Cold" {
+		t.Fatalf("hold past the limit = %v, want heldError for Loading Cold", held)
 	}
 	long()
 	if err := r.hold(""); err != nil || active.job.Waiting != "" {
@@ -190,4 +191,22 @@ func TestHoldFailsOnlyAfterAnUnbrokenHold(t *testing.T) {
 	f.q.mu.Lock()
 	delete(f.q.active, -1)
 	f.q.mu.Unlock()
+}
+
+// A loading model's wait says how far Radiance has got: its phase, or the share of weights read.
+func TestLoadDetailFollowsRadiance(t *testing.T) {
+	for _, c := range []struct {
+		progress *radiance.LoadProgress
+		want     string
+	}{
+		{nil, ""},
+		{&radiance.LoadProgress{Phase: "preparing"}, " · Preparing"},
+		{&radiance.LoadProgress{Phase: "reading", ReadBytes: 2, TotalBytes: 5}, " · 40% Read"},
+		{&radiance.LoadProgress{Phase: "reading"}, ""},
+		{&radiance.LoadProgress{Phase: "starting", ReadBytes: 5, TotalBytes: 5}, " · Starting"},
+	} {
+		if got := loadDetail(c.progress); got != c.want {
+			t.Errorf("loadDetail(%+v) = %q, want %q", c.progress, got, c.want)
+		}
+	}
 }

@@ -26,6 +26,16 @@ type FleetModel struct {
 	TP int `json:"tp"`
 	// Charge is what the model holds on each of its cards, known once it has loaded.
 	Charge int64 `json:"charge_bytes_per_card"`
+	// LoadProgress is how far a loading model has got; nil while it isn't loading.
+	LoadProgress *LoadProgress `json:"load_progress"`
+}
+
+// LoadProgress is a loading model's phase (preparing, reading or starting) and, once its read is
+// planned, how much of its weights it has read.
+type LoadProgress struct {
+	Phase      string `json:"phase"`
+	ReadBytes  int64  `json:"read_bytes"`
+	TotalBytes int64  `json:"total_bytes"`
 }
 
 // FleetCard is one accelerator in Radiance's fleet and the memory it has free.

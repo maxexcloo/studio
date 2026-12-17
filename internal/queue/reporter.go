@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/media"
@@ -219,7 +220,9 @@ func (r *Reporter) hold(why string) error {
 		}
 	}
 	if counts && time.Since(r.heldSince) > holdLimit {
-		return heldError{why}
+		// The error names what held the run, without the load progress last seen.
+		what, _, _ := strings.Cut(why, " · ")
+		return heldError{what}
 	}
 	return nil
 }

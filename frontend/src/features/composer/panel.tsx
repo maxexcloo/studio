@@ -1,5 +1,5 @@
 import { ArrowUp, AudioLines, Check, Ellipsis, Film, Image, Undo2, X } from "lucide";
-import { createEffect, createMemo, createSignal, flush, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, onCleanup, Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { useMediaModels } from "../../queries/models";
@@ -33,6 +33,8 @@ import { CurrentModel, error, label, readCurrent, sent, useCount, useGenerate } 
  * names first, then the last three move into More.
  */
 type PanelProps = { flush?: boolean; shown?: boolean; onSent: () => void };
+/** How long Generate's Sent shows before the composer reacts to the send. */
+const SENT_SEEN = 600;
 export default function Panel(props: PanelProps) {
   return (
     <CurrentModel value={readCurrent()}>
@@ -61,8 +63,13 @@ function Expanded(props: PanelProps) {
     const u = undo();
     return u && u.at === revision() ? u : null;
   });
+  // Generate's Sent shows for a moment before a phone's composer closes, and a tap meanwhile
+  // sends nothing more.
+  let closing: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(closing));
   const generate = async () => {
-    if (await gen.run()) props.onSent();
+    if (closing) return;
+    if (await gen.run()) closing = setTimeout(() => props.onSent(), SENT_SEEN);
   };
   let el!: HTMLDivElement, chips!: HTMLDivElement;
   const step = useChipFit(() => chips);

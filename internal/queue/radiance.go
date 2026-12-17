@@ -81,7 +81,7 @@ func holdReason(client *radiance.Client, model string) func(context.Context) str
 		for _, m := range rows {
 			switch m.State {
 			case "loading":
-				return "Loading " + cmp.Or(cards[m.ID].Metadata.Name, m.ID)
+				return "Loading " + cmp.Or(cards[m.ID].Metadata.Name, m.ID) + loadDetail(m.LoadProgress)
 			case "waiting":
 				return waitingForMemory
 			case "failed":
@@ -94,6 +94,22 @@ func holdReason(client *radiance.Client, model string) func(context.Context) str
 		}
 		return ""
 	}
+}
+
+// loadDetail is how far a model's load has got, as Radiance reports it: the share of its weights
+// read, or the phase before or after the read.
+func loadDetail(p *radiance.LoadProgress) string {
+	switch {
+	case p == nil:
+		return ""
+	case p.Phase == "reading" && p.TotalBytes > 0:
+		return fmt.Sprintf(" · %d%% Read", min(99, p.ReadBytes*100/p.TotalBytes))
+	case p.Phase == "preparing":
+		return " · Preparing"
+	case p.Phase == "starting":
+		return " · Starting"
+	}
+	return ""
 }
 
 // Run sends the job's image request, which fails with why Radiance held it once it has waited holdLimit.
