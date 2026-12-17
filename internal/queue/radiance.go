@@ -85,6 +85,10 @@ func holdReason(client *radiance.Client, model string) func(context.Context) str
 			case "waiting":
 				return waitingForMemory
 			case "failed":
+				// Radiance's fleet fails a model it can't fit beside other models' memory as unsupported.
+				if m.ErrorCode == "unsupported" {
+					return waitingForMemory
+				}
 				return cmp.Or(radiance.LoadFailure(m.ErrorCode), "The model failed to load")
 			}
 		}
@@ -142,6 +146,7 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 	})
 	defer reporter.watchHold(ctx, stop, holdReason(p.client, model))()
 	first := time.Now()
+	refusals := 0
 	for _, size := range batches(n, limit) {
 		chunk := maps.Clone(request)
 		chunk["n"] = json.RawMessage(strconv.Itoa(size))
@@ -187,10 +192,11 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 			})
 			// A request Radiance couldn't take yet goes again, unless some images were already saved or
 			// Radiance has refused it for refusalLimit; Dream's first goes back to wait instead.
-			delay, again := resend(err)
+			delay, again := resend(err, refusals)
 			if !again || completed > 0 || time.Since(first) > refusalLimit {
 				break
 			}
+			refused(reporter, err, &refusals)
 			if saved == 0 {
 				if yielded, yerr := reporter.Yield(ctx); yerr != nil || yielded {
 					return cmp.Or(yerr, err)
@@ -331,20 +337,37 @@ func clipSeconds(card radiance.Model, raw json.RawMessage) (float64, bool) {
 // Radiance takes to load a model; past it the job fails with Radiance's last refusal.
 const refusalLimit = 15 * time.Minute
 
-// resend reports how long to wait before sending a refused request again: only while Radiance is
-// still loading the model or can't be reached. A failed load fails the job at once, as another try
-// only evicts the models in use to fail again.
-func resend(err error) (time.Duration, bool) {
-	if response, ok := errors.AsType[*radiance.HTTPError](err); ok && radiance.LoadFailure(response.Code) != "" {
-		return 0, false
+// refusalDelay is the first wait after Radiance refuses to load a model, doubling with each of
+// refusalTries refusals.
+var refusalDelay = 20 * time.Second
+
+const refusalTries = 5
+
+// resend reports how long to wait before sending a refused request again, given how many times
+// Radiance has refused to load the model: while it loads the model, is busy or can't be reached,
+// after its Retry-After, or refusalTries times while it refuses to load the model as other models
+// hold the memory.
+func resend(err error, refusals int) (time.Duration, bool) {
+	if radiance.Refused(err) {
+		return refusalDelay << refusals, refusals < refusalTries
 	}
 	return radiance.Again(err)
+}
+
+// refused shows a request Radiance refused to load the model for as waiting for memory, and
+// counts the refusal.
+func refused(reporter *Reporter, err error, refusals *int) {
+	if radiance.Refused(err) {
+		*refusals++
+		_ = reporter.hold(waitingForMemory)
+	}
 }
 
 // submitVideo is a video job's submit, which tries again while Radiance is loading or unreachable.
 func submitVideo(ctx context.Context, reporter *Reporter, reason func(context.Context) string, start func(context.Context) (radiance.Video, error)) func() (string, error) {
 	return func() (string, error) {
 		first := time.Now()
+		refusals := 0
 		for {
 			id, err := reporter.Submit(func(ctx context.Context) (string, error) {
 				video, err := start(ctx)
@@ -353,10 +376,11 @@ func submitVideo(ctx context.Context, reporter *Reporter, reason func(context.Co
 				}
 				return video.ID, err
 			})
-			delay, again := resend(err)
+			delay, again := resend(err, refusals)
 			if !again || time.Since(first) > refusalLimit {
 				return id, err
 			}
+			refused(reporter, err, &refusals)
 			if yielded, yerr := reporter.Yield(ctx); yerr != nil || yielded {
 				return id, cmp.Or(yerr, err)
 			}

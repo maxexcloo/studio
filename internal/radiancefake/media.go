@@ -73,10 +73,6 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 	}
 	// A model that fails to load refuses a request outside a stream as Radiance does.
 	switch input.Prompt {
-	case "fixture:insufficient-memory":
-		w.Header().Set("Retry-After", "1")
-		respond(w, http.StatusServiceUnavailable, map[string]any{"error": map[string]string{"message": "fixture has no room", "type": "server_error", "code": "insufficient_memory"}})
-		return
 	case "fixture:unsupported":
 		respond(w, http.StatusInternalServerError, map[string]any{"error": map[string]string{"message": "fixture cannot run here", "type": "server_error", "code": "unsupported"}})
 		return

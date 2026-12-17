@@ -64,6 +64,9 @@ type HTTPError struct {
 }
 
 func (e *HTTPError) Error() string {
+	if e.refused() {
+		return LoadRefusal
+	}
 	if reason, ok := loadFailures[e.Code]; ok {
 		return reason
 	}
@@ -83,13 +86,30 @@ var loadFailures = map[string]string{
 	"weights_unavailable": "Model files missing",
 }
 
+// LoadRefusal is what a person sees once Radiance has kept refusing to load a model: its fleet
+// answers 500 unsupported when the model can't fit beside what other models pin in host memory,
+// which may pass, and tries a fresh load 15 seconds later.
+const LoadRefusal = "The model could not be loaded because the machine's memory is in use"
+
+// refused reports Radiance's refusal to load the model, as against a request it can't serve.
+func (e *HTTPError) refused() bool {
+	return e.Status == http.StatusInternalServerError && e.Code == "unsupported" &&
+		strings.HasPrefix(e.Message, "model '") && strings.Contains(e.Message, "could not be loaded")
+}
+
+// Refused reports whether err is Radiance refusing to load the model, which a later try may not meet.
+func Refused(err error) bool {
+	response, ok := errors.AsType[*HTTPError](err)
+	return ok && response.refused()
+}
+
 // LoadFailure is the short reason for a Radiance load failure code, empty for any other.
 func LoadFailure(code string) string { return loadFailures[code] }
 
 // Temporary is an error a retry may not meet again: 429, 503 or another 5xx but 500 and 501, which
 // say the request or model will never work, or a lost connection. A failed model load is permanent
-// whatever its status, as another try only evicts the models in use to fail again, and so is what
-// Studio or Radiance decided about the request itself, such as a failed video or a missing reference.
+// whatever its status, as the run already sent it again while Radiance said it may pass, and so is
+// what Studio or Radiance decided about the request itself, such as a failed video or a missing reference.
 func Temporary(err error) bool {
 	var response *HTTPError
 	if errors.As(err, &response) {

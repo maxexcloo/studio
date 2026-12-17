@@ -10,8 +10,8 @@ import (
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
-// A Radiance still loading the model (503) gets the request again after its Retry-After, and a
-// video Radiance forgot when it restarted (404) is submitted again.
+// A Radiance still loading the model or out of memory (503) gets the request again after its
+// Retry-After, and a video Radiance forgot when it restarted (404) is submitted again.
 func TestRadianceBusyAndRestartsAreRetried(t *testing.T) {
 	t.Parallel()
 	fake := radiancefake.New()
@@ -20,7 +20,7 @@ func TestRadianceBusyAndRestartsAreRetried(t *testing.T) {
 		switch {
 		case r.URL.Path == "/v1/images/generations" && images.Add(1) == 1:
 			w.Header().Set("Retry-After", "1")
-			http.Error(w, `{"error":{"message":"loading"}}`, http.StatusServiceUnavailable)
+			http.Error(w, `{"error":{"message":"model 'image' could not be loaded","code":"insufficient_memory"}}`, http.StatusServiceUnavailable)
 			return
 		case r.Method == "POST" && r.URL.Path == "/v1/videos":
 			videos.Add(1)
@@ -44,10 +44,9 @@ func TestRadianceBusyAndRestartsAreRetried(t *testing.T) {
 	}
 }
 
-// A failed load fails the job at once with its short reason, whether Radiance says it may pass
-// (503) or not (500): sending it again would only evict the models in use to fail again. A 503
-// while the model still loads is sent again (TestRadianceBusyAndRestartsAreRetried).
-func TestRadianceLoadFailuresFailAtOnce(t *testing.T) {
+// A model Radiance can't run fails the job at once with its short reason; a load Radiance says may
+// pass is sent again (TestRadianceBusyAndRestartsAreRetried).
+func TestUnsupportedFailsAtOnce(t *testing.T) {
 	t.Parallel()
 	fake := radiancefake.New()
 	var sent atomic.Int32
@@ -60,11 +59,8 @@ func TestRadianceLoadFailuresFailAtOnce(t *testing.T) {
 	defer upstream.Close()
 	f := studio(t, t.TempDir(), upstream.URL)
 	events := stream(t, f, "")
-	for prompt, reason := range map[string]string{"fixture:unsupported": "Not supported on this machine", "fixture:insufficient-memory": "Not enough memory right now"} {
-		sent.Store(0)
-		request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"`+prompt+`"}}`, nil, 202).Body.Close()
-		if failed := string(eventOf(t, events, "job.failed").data); !strings.Contains(failed, reason) || sent.Load() != 1 {
-			t.Fatalf("%s: %d requests, %s", prompt, sent.Load(), failed)
-		}
+	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"fixture:unsupported"}}`, nil, 202).Body.Close()
+	if failed := string(eventOf(t, events, "job.failed").data); !strings.Contains(failed, "Not supported on this machine") || sent.Load() != 1 {
+		t.Fatalf("%d requests, %s", sent.Load(), failed)
 	}
 }
