@@ -19,15 +19,15 @@ test("An edited message keeps its earlier version, which the thread steps back t
     .getByRole("textbox", { name: "Edit Message", exact: true })
     .fill("fixture:reply Second answer.");
   await page.getByRole("button", { name: "Send", exact: true }).first().click();
-  await expect(page.getByText("Second answer.", { exact: true })).toBeVisible();
-  await expect(page.getByText("First answer.", { exact: true })).toHaveCount(0);
+  await expect(log(page).getByText("Second answer.", { exact: true })).toBeVisible();
+  await expect(log(page).getByText("First answer.", { exact: true })).toHaveCount(0);
 
   await withActions(page, "fixture:reply Second answer.");
   const versions = messages.getByRole("group", { name: "Versions", exact: true });
   await expect(versions.getByText("2 of 2", { exact: true })).toBeVisible();
   await versions.getByRole("button", { name: "Previous Version", exact: true }).click();
-  await expect(page.getByText("First answer.", { exact: true })).toBeVisible();
-  await expect(page.getByText("Second answer.", { exact: true })).toHaveCount(0);
+  await expect(log(page).getByText("First answer.", { exact: true })).toBeVisible();
+  await expect(log(page).getByText("Second answer.", { exact: true })).toHaveCount(0);
   await withActions(page, "fixture:reply First answer.");
   await expect(versions.getByText("1 of 2", { exact: true })).toBeVisible();
 });

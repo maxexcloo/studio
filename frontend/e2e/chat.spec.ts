@@ -283,7 +283,7 @@ test("On a phone, a long reply's actions stay in reach once it is tapped", async
   const { id, title } = await createChat(request, "Long Reply");
   await openChat(page, { id, title });
   const lines = Array.from({ length: 30 }, (_, line) => `Line ${line + 1} of a long answer.`);
-  await say(page, `fixture:reply ${lines.join("\n")}`);
+  await say(page, `fixture:reply ${lines.join("\n\n")}`);
   const reply = await withActions(page, "Line 30 of a long answer.");
   await reply.getByRole("button", { name: "Copy", exact: true }).tap();
   await expect(reply.getByRole("button", { name: "Copied", exact: true })).toBeVisible();

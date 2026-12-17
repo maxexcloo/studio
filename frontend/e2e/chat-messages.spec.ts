@@ -84,7 +84,7 @@ test("A chat's messages copy, regenerate and edit", async ({ page, request }) =>
   await expect
     .poll(async () => (await thread(request, id)).messages.at(-1)!.id)
     .toBeGreaterThan(before);
-  await expect(page.getByText("First answer.", { exact: true })).toHaveCount(1);
+  await expect(log(page).getByText("First answer.", { exact: true })).toHaveCount(1);
 
   const asked = await withActions(page, "fixture:reply First answer.");
   await asked.getByRole("button", { name: "Edit", exact: true }).click();
@@ -92,8 +92,8 @@ test("A chat's messages copy, regenerate and edit", async ({ page, request }) =>
     .getByRole("textbox", { name: "Edit Message", exact: true })
     .fill("fixture:reply Second answer.");
   await page.getByRole("button", { name: "Send", exact: true }).first().click();
-  await expect(page.getByText("Second answer.", { exact: true })).toBeVisible();
-  await expect(page.getByText("First answer.", { exact: true })).toHaveCount(0);
+  await expect(log(page).getByText("Second answer.", { exact: true })).toBeVisible();
+  await expect(log(page).getByText("First answer.", { exact: true })).toHaveCount(0);
 });
 
 test("A reply shows its model and length, and keeps them after a reload @shared", async ({
@@ -153,8 +153,8 @@ test("An earlier reply regenerates with a chosen model, and deleting it restores
   // Kobalte as leaving the menu, which closes the submenu.
   const model = page.getByRole("menuitem", { name: "Fixture Chat", exact: true });
   await (isPhone(page) ? model.tap() : model.click());
-  await expect(page.getByText("Second answer.", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("First answer.", { exact: true })).toHaveCount(1);
+  await expect(log(page).getByText("Second answer.", { exact: true })).toHaveCount(0);
+  await expect(log(page).getByText("First answer.", { exact: true })).toHaveCount(1);
 
   await (
     await withActions(page, "First answer.")
@@ -167,8 +167,8 @@ test("An earlier reply regenerates with a chosen model, and deleting it restores
     .getByRole("button", { name: "Delete", exact: true })
     .click();
   // The earlier version takes its place, with the turn that followed it.
-  await expect(page.getByText("Second answer.", { exact: true })).toBeVisible();
-  await expect(page.getByText("First answer.", { exact: true })).toHaveCount(1);
+  await expect(log(page).getByText("Second answer.", { exact: true })).toBeVisible();
+  await expect(log(page).getByText("First answer.", { exact: true })).toHaveCount(1);
   await expect(messages.getByRole("group", { name: "Versions", exact: true })).toHaveCount(0);
 });
 
@@ -211,13 +211,13 @@ test("A running reply stops and keeps what it had", async ({ page, request }) =>
   const { id, title } = await createChat(request, "Stopping");
   await openChat(page, { id, title });
   await say(page, "fixture:hold Partial");
-  await expect(page.getByText("Partial", { exact: true })).toBeVisible();
+  await expect(log(page).getByText("Partial", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeHidden();
   await expect(
     (await withActions(page, "Partial")).getByRole("button", { name: "Regenerate", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("Partial", { exact: true })).toBeVisible();
+  await expect(log(page).getByText("Partial", { exact: true })).toBeVisible();
 });
 
 test("A chat whose model is gone answers on an available one", async ({ page, request }) => {
@@ -236,7 +236,7 @@ test("A chat whose model is gone answers on an available one", async ({ page, re
   const sent = page.waitForRequest(`**/api/plugins/chat/conversations/${id}/messages`);
   await send(page).click();
   expect((await sent).postDataJSON()).toMatchObject({ model: "fixture-chat" });
-  await expect(page.getByText("Still here.", { exact: true })).toBeVisible();
+  await expect(log(page).getByText("Still here.", { exact: true })).toBeVisible();
 });
 
 test("A reply streams in as it arrives, and each tool call shows as one card, however many run at once", async ({

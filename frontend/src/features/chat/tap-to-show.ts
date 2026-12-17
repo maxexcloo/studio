@@ -9,7 +9,9 @@ export function useTapToShow() {
     shows: () => desktop() || on(),
     toggle: (e: MouseEvent) => {
       const at = e.target as HTMLElement;
-      if (!desktop() && !at.closest("button,a,[role=button],textarea,summary")) setOn(!on());
+      // A menu the actions opened reaches the message through its portal, so only the message's own taps count.
+      const own = (e.currentTarget as HTMLElement).contains(at);
+      if (!desktop() && own && !at.closest("button,a,[role=button],textarea,summary")) setOn(!on());
     },
   };
 }
