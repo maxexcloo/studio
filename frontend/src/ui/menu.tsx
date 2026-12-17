@@ -201,7 +201,10 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
   );
 }
 
-/** A dropdown menu; `trigger` renders the button Kobalte wires up. */
+/**
+ * A dropdown menu; `trigger` renders the button Kobalte wires up. Until it first opens the trigger
+ * stands alone, so lists of rows don't each build a closed menu.
+ */
 export function Menu(props: {
   trigger: (triggerProps: object) => JSX.Element;
   items: MenuItem[];
@@ -211,53 +214,68 @@ export function Menu(props: {
   header?: JSX.Element;
 }) {
   const [open, setOpen] = createSignal(false);
+  const [used, setUsed] = createSignal(false);
   // Modal only while a dialog is open, whose aria-hidden would otherwise hide the portalled menu.
   // Without one, a modal menu's pointer-events on the body restyles the whole page as it opens.
   const [modal, setModal] = createSignal(false);
   useOverlay(open, () => setOpen(false));
   let content: HTMLElement | undefined;
+  const first = () => {
+    setModal(!!document.querySelector("[role=dialog]"));
+    setUsed(true);
+    setOpen(true);
+  };
   return (
-    <DropdownMenu
-      open={open()}
-      onOpenChange={(next) => {
-        if (next) setModal(!!document.querySelector("[role=dialog]"));
-        setOpen(next);
-      }}
-      modal={modal()}
-      placement={props.placement ?? "bottom-end"}
-      gutter={6}
+    <Show
+      when={used()}
+      fallback={props.trigger({
+        "aria-haspopup": "menu",
+        "aria-expanded": "false",
+        onClick: first,
+      })}
     >
-      <DropdownMenu.Trigger as={props.trigger} />
-      <DropdownMenu.Portal>
-        {/* Catches the tap that closes a non-modal menu, which would otherwise act on what lies beneath. */}
-        <Show when={open() && !modal()}>
-          <div class="fixed inset-0 z-(--layer-popover)" />
-        </Show>
-        <DropdownMenu.Content
-          onPointerDownOutside={swallowClick}
-          ref={[(el: HTMLElement) => (content = el), scrollList]}
-          aria-label={props.label}
-          // Kobalte refocuses the trigger even when a picked row moved focus on, such as into the
-          // dialog it opened, so focus goes straight back there.
-          onCloseAutoFocus={() => {
-            const at = document.activeElement;
-            if (at instanceof HTMLElement && at !== document.body && !content?.contains(at))
-              queueMicrotask(() => focus(at));
-          }}
-          class={[
-            PANEL,
-            "z-(--layer-popover) max-h-(--kb-popper-content-available-height) min-w-52",
-          ]}
-        >
-          <div class={LIST}>
-            <Show when={props.header}>
-              <div class="px-2 pt-2 pb-1.5">{props.header}</div>
-              <DropdownMenu.Separator class="my-1 border-separator" />
-            </Show>
-            <Items items={props.items} />
-          </div>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu>
+      <DropdownMenu
+        open={open()}
+        onOpenChange={(next) => {
+          if (next) setModal(!!document.querySelector("[role=dialog]"));
+          setOpen(next);
+        }}
+        modal={modal()}
+        placement={props.placement ?? "bottom-end"}
+        gutter={6}
+      >
+        <DropdownMenu.Trigger as={props.trigger} />
+        <DropdownMenu.Portal>
+          {/* Catches the tap that closes a non-modal menu, which would otherwise act on what lies beneath. */}
+          <Show when={open() && !modal()}>
+            <div class="fixed inset-0 z-(--layer-popover)" />
+          </Show>
+          <DropdownMenu.Content
+            onPointerDownOutside={swallowClick}
+            ref={[(el: HTMLElement) => (content = el), scrollList]}
+            aria-label={props.label}
+            // Kobalte refocuses the trigger even when a picked row moved focus on, such as into the
+            // dialog it opened, so focus goes straight back there.
+            onCloseAutoFocus={() => {
+              const at = document.activeElement;
+              if (at instanceof HTMLElement && at !== document.body && !content?.contains(at))
+                queueMicrotask(() => focus(at));
+            }}
+            class={[
+              PANEL,
+              "z-(--layer-popover) max-h-(--kb-popper-content-available-height) min-w-52",
+            ]}
+          >
+            <div class={LIST}>
+              <Show when={props.header}>
+                <div class="px-2 pt-2 pb-1.5">{props.header}</div>
+                <DropdownMenu.Separator class="my-1 border-separator" />
+              </Show>
+              <Items items={props.items} />
+            </div>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu>
+    </Show>
   );
 }
