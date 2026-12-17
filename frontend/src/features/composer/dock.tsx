@@ -13,7 +13,7 @@ import {
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
-import { leave } from "../../lib/back";
+import { departing, leave } from "../../lib/back";
 import { desktop } from "../../lib/viewport";
 import { useUploadReferences } from "../../queries/composer";
 import { fetchItem } from "../../queries/media";
@@ -58,9 +58,10 @@ export function Dock() {
   const [dragging, setDragging] = createSignal(false);
   useSharedImage();
   const open = () => location.pathname.startsWith("/create");
+  const showing = () => open() && !departing();
   // Phones open the composer as a drawer above the compact bar; desktops expand the dock itself.
   const held = () => iterating() && !open();
-  const expanded = () => (open() && desktop()) || held();
+  const expanded = () => (showing() && desktop()) || held();
   // Built once shown, or on desktops as pages mount ahead, then only hidden while collapsed.
   const kept = createMemo<boolean>((was) => !!was || expanded() || (!!ahead()[0] && desktop()));
   // The composer opening reads the models' states again, which may have changed since.
@@ -291,7 +292,7 @@ export function Dock() {
           </Show>
         </form>
       </div>
-      <Show when={open() && !desktop()}>
+      <Show when={showing() && !desktop()}>
         <ComposerDrawer onClose={() => close(false)} />
       </Show>
     </Show>

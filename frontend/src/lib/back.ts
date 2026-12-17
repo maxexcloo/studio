@@ -1,5 +1,5 @@
 import type { LocationChange } from "@solidjs/router";
-import { createEffect } from "solid-js";
+import { createEffect, createSignal } from "solid-js";
 
 import { installedIos } from "./viewport";
 
@@ -27,6 +27,9 @@ let ids = 0,
   // would leave the page beneath too.
   stepping = false,
   deferred: (() => void)[] = [];
+/** Whether a leave's step back is on its way, so what it closes can start closing at the press. */
+const [departing, setDeparting] = createSignal(false);
+export { departing };
 const resume = () => deferred.splice(0).forEach((run) => run());
 const afterPops = (run: () => void) => (popping || leaving ? deferred.push(run) : run());
 
@@ -52,6 +55,7 @@ addEventListener(
   "popstate",
   (e) => {
     stepping = false;
+    setDeparting(false);
     if (popping) {
       e.stopImmediatePropagation();
       if (--popping) return;
@@ -155,6 +159,7 @@ export function leave(home: () => void, mark = "pushed") {
     entries.length = 0;
     behind = false;
     stepping = true;
+    setDeparting(true);
     history.go(-n);
   });
 }
