@@ -108,3 +108,13 @@ test("Studio's mark switches to Civitai and leaves the browser for a page @share
   await expect(browser(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/videos$/);
 });
+
+test("Reddit's address follows the source shown and goes with Back @shared", async ({ page }) => {
+  await openSource(page, "Reddit");
+  await expect(page).toHaveURL(/\/images\?reddit$/);
+  await pickFromMark(page, "Civitai");
+  await expect(page).toHaveURL(/\/images\?civitai$/);
+  await page.goBack();
+  await expect(browser(page)).toBeHidden();
+  await expect(page).toHaveURL(/\/images$/);
+});

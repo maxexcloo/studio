@@ -101,7 +101,10 @@ function Shell(props: { children: JSX.Element }) {
       if (!ready || linked) return;
       linked = true;
       const source = (["reddit", "civitai"] as const).find((s) => search.has(s));
-      if (source && hasPlugin(me, source)) setBrowsing(source);
+      if (!source) return;
+      // The browser's own entry carries its address, so the page beneath drops it.
+      navigate(location.pathname, { replace: true, scroll: false });
+      if (hasPlugin(me, source)) setBrowsing(source);
     },
   );
   // A page whose plugin is off goes to Images.

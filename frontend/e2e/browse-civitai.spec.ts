@@ -135,3 +135,16 @@ test("A saved Civitai search lists under Saved", async ({ page }) => {
   await browser(page).getByRole("radio", { name: "Saved", exact: true }).click({ force: true });
   await expect(browser(page).getByRole("button", { name, exact: true })).toBeVisible();
 });
+
+test("Browse has its own address: a reload keeps it and Back closes it in one step", async ({
+  page,
+}) => {
+  await openSource(page, "Civitai");
+  await expect(page).toHaveURL(/\/images\?civitai$/);
+  await page.reload();
+  await expect(browser(page)).toBeVisible();
+  await expect(page).toHaveURL(/\/images\?civitai$/);
+  await page.goBack();
+  await expect(browser(page)).toBeHidden();
+  await expect(page).toHaveURL(/\/images$/);
+});
