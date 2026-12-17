@@ -9,6 +9,7 @@ import type {
   StoreMedia,
   StudioRequest,
 } from "../../api/types.gen";
+import { firstReady } from "../../data/models";
 import { useAssistantModel } from "../../queries/composer";
 import { useUpscalers } from "../../queries/edits";
 import { useSubmit } from "../../queries/jobs";
@@ -44,9 +45,8 @@ export function useItemChoices() {
     save = useSavePreferences(),
     models = useMediaModels(),
     upscalers = useUpscalers();
-  const first = (list: MediaModel[]) => list.find((m) => m.state === "resident") ?? list[0];
   const dflt = (id: string | undefined, list: MediaModel[]) =>
-    (list.find((m) => m.id === id) ?? first(list))?.id;
+    (list.find((m) => m.id === id) ?? firstReady(list))?.id;
   return {
     count: () => (work.isSuccess && work.data.imageCount) || 1,
     modifiers: () => preferences.data?.modifiers ?? [],

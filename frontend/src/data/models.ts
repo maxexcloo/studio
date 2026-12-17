@@ -15,6 +15,15 @@ const states: Record<string, [status: string, group: string, color: string]> = {
 export const modelState = (state: string) =>
   states[state] ?? (["Offline", "Unavailable", "red"] as const);
 
+/**
+ * The model new work starts on when no one has chosen one: Radiance's resident model, else the first
+ * it offers, which loads on use. A cloud model runs only when a person picks it or makes it a default.
+ */
+export function firstReady<T extends { cloud: boolean; state: string }>(list: T[]) {
+  const local = list.filter((m) => !m.cloud);
+  return local.find((m) => m.state === "resident") ?? local[0];
+}
+
 /** "flux-3-image-klein-iq8r" reads "Flux 3 Image Klein IQ8R", for a model Radiance doesn't list. */
 export const modelName = (id: string) =>
   id

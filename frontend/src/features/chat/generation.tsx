@@ -1,6 +1,7 @@
 import { Image } from "lucide";
 import { createMemo, createSignal } from "solid-js";
 
+import { firstReady } from "../../data/models";
 import { desktop } from "../../lib/viewport";
 import { type MediaModel, useMediaModels } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/settings";
@@ -15,7 +16,7 @@ type Kind = "image" | "video";
 
 /**
  * The models Chat generates on: the person's pick for each kind, else Studio's default, else the
- * first that runs at once. Every reply sends them; the assistant uses another only when the person names it.
+ * first ready. Every reply sends them; the assistant uses another only when the person names it.
  */
 export function useGenerationModels() {
   const models = useMediaModels(),
@@ -26,10 +27,7 @@ export function useGenerationModels() {
     const own = kind === "image" ? chatPrefs.imageModel : chatPrefs.videoModel;
     const fallback = kind === "image" ? work.data?.imageModel : work.data?.videoModel;
     return (
-      list.find((p) => p.id === own) ??
-      list.find((p) => p.id === fallback) ??
-      list.find((p) => p.state === "resident") ??
-      list[0]
+      list.find((p) => p.id === own) ?? list.find((p) => p.id === fallback) ?? firstReady(list)
     );
   };
   return {
