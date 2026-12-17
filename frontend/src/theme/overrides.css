@@ -73,10 +73,11 @@ html[data-scroll] body {
   height: auto;
   overflow: visible;
 }
+/* Skipped rather than made invisible: visibility inherits, so hiding it would restyle every mounted page. */
 html[data-scroll="layer"] #root {
   position: fixed;
   inset: 0;
-  visibility: hidden;
+  content-visibility: hidden;
 }
 html[data-scroll="layer"] .layer {
   position: relative;

@@ -1,6 +1,7 @@
 import { createEffect, onSettled } from "solid-js";
 
 import { leave, pushEntry } from "../../lib/back";
+import { documentScroller } from "../../lib/document-scroll";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { installedIos } from "../../lib/viewport";
 import { setTransient, transient, type Kind } from "./state";
@@ -39,8 +40,10 @@ export function useScrollMemory(scroller: () => HTMLElement | undefined, key: ()
   let top = 0;
   createEffect(scroller, (el, was) => {
     if (!el) return;
-    // Back on the window after a tab or a layer, two frames on, so it outlasts the window's own restore.
-    if (was) requestAnimationFrame(() => requestAnimationFrame(() => el.scrollTo({ top })));
+    // Back on the window after a tab or a layer, two frames on, so it outlasts the window's own
+    // restore; its own pane, hidden then, isn't scrolled, as that would lay out the page now showing.
+    if (was && el === documentScroller())
+      requestAnimationFrame(() => requestAnimationFrame(() => el.scrollTo({ top })));
     return onScrollFrame(el, (t) => (top = t));
   });
   createEffect(key, (next, prev) => {

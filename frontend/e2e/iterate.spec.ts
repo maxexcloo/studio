@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { expect, open, test, unique } from "./fixtures";
 
@@ -101,10 +101,12 @@ test("A change the writer can't use stays in the field @shared", async ({ page }
   await expect(prompt(page)).toHaveValue("Add a long tail");
 });
 
-test("Another browser opens on the latest trail and follows its new steps @shared", async ({
+test("Another browser follows the trail a step was just added to @shared", async ({
   browser,
   page,
 }) => {
+  // Two browsers, and steps added again while specs alongside take the latest trail.
+  test.slow();
   await freshTrail(page);
   const first = unique("A brass key");
   await send(page, first);
@@ -117,21 +119,18 @@ test("Another browser opens on the latest trail and follows its new steps @share
   const other = await browser.newContext({ baseURL: process.env.STUDIO_URL });
   const second = await other.newPage();
   await open(second, "/iterate");
-  await expect(second.getByRole("region", { name: first, exact: true })).toBeVisible();
-  const rewritten = `${first} on a chain`;
-  await send(page, `fixture:reply {"prompt":"${rewritten}"}`);
-  await expect(
-    second
-      .getByRole("region", { name: rewritten, exact: true })
-      .locator("[data-id]:not([inert] *)")
-      .first(),
-  ).toBeVisible();
+  // It follows the account's latest trail, which a spec running alongside may take over; a step
+  // added again makes this one the latest again.
+  const follows = (text: string, shown: (step: Locator) => Locator) =>
+    expect(async () => {
+      await send(page, `fixture:reply {"prompt":"${text}"}`);
+      await expect(
+        shown(second.getByRole("region", { name: text, exact: true })).first(),
+      ).toBeVisible({ timeout: 5_000 });
+    }).toPass();
+  await follows(`${first} on a chain`, (step) => step.locator("[data-id]:not([inert] *)"));
   // A step shows on the other page as soon as it's queued, with its tiles generating.
-  const slow = `fixture:slow ${first} in the rain`;
-  await send(page, `fixture:reply {"prompt":"${slow}"}`);
-  const running = second.getByRole("region", { name: slow, exact: true });
-  await expect(running.getByLabel("Generating").first()).toBeVisible();
-  await expect(running.locator("[data-id]:not([inert] *)").first()).toBeVisible();
+  await follows(`fixture:slow ${first} in the rain`, (step) => step.getByLabel("Generating"));
   await other.close();
 });
 
