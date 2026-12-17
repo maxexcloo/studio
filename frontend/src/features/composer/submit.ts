@@ -2,6 +2,7 @@ import { useNavigate } from "@solidjs/router";
 // Turning the draft into a run: the request Studio takes, why Generate is blocked, and sending it.
 import { createContext, createMemo, createSignal, useContext } from "solid-js";
 
+import { firstReady } from "../../data/models";
 import { checkJob, uploading, useCompareRun } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
 import { useLoraNames } from "../../queries/library";
@@ -43,14 +44,13 @@ export function readCurrent() {
     ({ image: work.data?.imageModel, video: work.data?.videoModel, audio: undefined })[
       composer.kind
     ];
-  // The model picked, else Studio's default for the output, else the first one that runs at once.
+  // The model picked, else Studio's default for the output, else the first ready.
   const picked = createMemo(() => {
     const chosen = defaultModel();
     return (
       list().find((p) => p.id === draft().model) ??
       list().find((p) => p.id === chosen) ??
-      list().find((p) => p.state === "resident") ??
-      list()[0]
+      firstReady(list())
     );
   });
   const current = picked;
