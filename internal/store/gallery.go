@@ -27,6 +27,8 @@ type GalleryFilter struct {
 	Origins    []string `json:"origins,omitempty"`
 	// OriginRef keeps one thread within the origins: a conversation, a project, a comparison or a URL.
 	OriginRef string `json:"originRef,omitempty"`
+	// OriginRefPrefix keeps the threads whose reference starts with it, such as every Iterate trail.
+	OriginRefPrefix string `json:"originRefPrefix,omitempty"`
 	// Comparison is compared or standalone; it needs the Compare plugin.
 	Comparison string `json:"comparison,omitempty"`
 	Originals  bool   `json:"originals,omitempty"`
@@ -241,6 +243,9 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	}
 	if filter.OriginRef != "" {
 		add("origin_ref=?", filter.OriginRef)
+	}
+	if filter.OriginRefPrefix != "" {
+		add("substr(origin_ref, 1, ?)=?", len(filter.OriginRefPrefix), filter.OriginRefPrefix)
 	}
 	if filter.Review != "" {
 		add("review=?", filter.Review)

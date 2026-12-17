@@ -1,8 +1,7 @@
-// Iterate's trail: the steps one page has made, each one Generate, kept as the results' origin reference.
+// Iterate's trail: its steps, each one Generate, kept as the results' origin reference.
 import { createSignal } from "solid-js";
 
 import type { StoreJob, StudioRequest } from "../../api/types.gen";
-import { persisted } from "../../lib/persisted";
 import { askAssistant } from "../../queries/composer";
 import { page } from "../shell/pages";
 
@@ -23,11 +22,15 @@ export type Pending = {
 };
 
 const fresh = () => `trail:${crypto.randomUUID()}`;
-const [saved, save] = persisted("iterate", { trail: "" });
-if (!saved.trail) save({ trail: fresh() });
+/** Every trail's results, newest first, so the newest names the account's latest trail on any device. */
+export const trails = { "origin-ref-prefix": "trail:", limit: "1" };
+// The latest trail as Studio lists it; one New Trail started in this page; one for an account with none.
+export const [latestTrail, setLatestTrail] = createSignal<string>();
+const [started, setStarted] = createSignal<string>();
+const first = fresh();
 
 /** The trail the page shows and adds to: the latest, until New Trail starts another. */
-export const trail = () => saved.trail;
+export const trail = () => started() ?? latestTrail() ?? first;
 export const [pending, setPending] = createSignal<Pending[]>([]);
 /** The newest step's prompt, which a typed change rewrites. */
 export const [latest, setLatest] = createSignal("");
@@ -38,7 +41,7 @@ export const [writer, setWriter] = createSignal("");
 export const iterating = () => page() === "iterate";
 
 export function newTrail() {
-  save({ trail: fresh() });
+  setStarted(fresh());
   setPending([]);
 }
 

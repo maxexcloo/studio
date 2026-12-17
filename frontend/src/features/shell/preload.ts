@@ -53,7 +53,7 @@ const data: Record<Page, () => void> = {
   },
   iterate: () =>
     void import("../iterate/trail").then((m) =>
-      queryClient.prefetchInfiniteQuery(queries.media({ "origin-ref": m.trail() })),
+      queryClient.prefetchInfiniteQuery(queries.media(m.trails)),
     ),
   images: () => preloadGallery("image"),
   videos: () => preloadGallery("video"),
