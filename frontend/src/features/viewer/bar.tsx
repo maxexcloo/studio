@@ -1,5 +1,5 @@
 import { Clapperboard, Ellipsis, GalleryHorizontal, Maximize2, Pencil, RefreshCw } from "lucide";
-import { createMemo, For, Show } from "solid-js";
+import { createEffect, createMemo, For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { queueStatuses } from "../../data/core";
@@ -8,6 +8,7 @@ import { useQueueJobs } from "../../queries/jobs";
 import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { PREPARE_AFTER } from "../gallery/action-menus";
 import { pickActions, type useItemActions } from "../gallery/actions";
 
 type Actions = ReturnType<typeof useItemActions>;
@@ -40,7 +41,15 @@ export function ViewerBar(props: {
     edit: "edit",
     recreate: "recreate",
   } as const;
-  // A menu's suggestions are asked for as it is about to open.
+  // The menus' suggestions are asked for once the item has shown for a moment, and again as a
+  // menu is about to open.
+  createEffect(
+    () => props.item,
+    (m) => {
+      const t = setTimeout(() => props.actions.prepare(m), PREPARE_AFTER);
+      return () => clearTimeout(t);
+    },
+  );
   const want = (key: (typeof NAMED)[number][1]) =>
     key !== "upscale" && props.actions.want(modes[key], props.item);
   // Audio has none of them.

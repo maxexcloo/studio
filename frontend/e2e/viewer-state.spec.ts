@@ -203,3 +203,24 @@ test("Closing the viewer after paging far lands on the last item shown", async (
   await closeViewer(page);
   await expect(tile(page, order[30]!)).toBeInViewport({ ratio: 1 });
 });
+
+test("The viewer's menus open with their suggestions already asked for", async ({
+  page,
+  request,
+}) => {
+  const asked = new Set<string>();
+  await page.route("**/api/plugins/chat/next-steps/*", (route) => {
+    const url = new URL(route.request().url());
+    const mode = url.searchParams.get("mode") ?? "";
+    asked.add(mode);
+    const steps = [{ label: `Suggested ${mode || "Change"}`, request: "Make it dusk" }];
+    return route.fulfill({
+      json: { mediaId: Number(url.pathname.split("/").pop()), mode, steps, motion: steps },
+    });
+  });
+  await view(page, request);
+  // No menu has opened, yet each one's suggestions are asked for.
+  await expect.poll(() => [...asked].sort()).toEqual(["", "edit", "recreate"]);
+  await action(page, "Edit").click();
+  await expect(page.getByRole("menuitem", { name: "Suggested edit", exact: true })).toBeVisible();
+});

@@ -10,6 +10,8 @@ type Loaded = ReturnType<typeof import("./item-menus").useItemMenus>;
 type Key = keyof Loaded["menus"];
 
 const PENDING: MenuItem[] = [{ label: "Loading…", disabled: true }];
+/** How long an item shows before its suggestions are asked for, so paging past one asks nothing. */
+export const PREPARE_AFTER = 500;
 
 /**
  * The submenus of an item's actions, which stay out of the first page load: their definitions
@@ -19,7 +21,9 @@ const PENDING: MenuItem[] = [{ label: "Loading…", disabled: true }];
 export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJobs>) {
   const owner = getOwner();
   const [loaded, setLoaded] = createSignal<Loaded>();
-  let started = false;
+  let started = false,
+    // The item shown before the definitions arrived, whose suggestions are asked for once they do.
+    shown: StoreMedia | undefined;
   const start = () => {
     if (started) return;
     started = true;
@@ -27,6 +31,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       if (owner && isDisposed(owner)) return;
       const menus = runWithOwner(owner, () => mod.useItemMenus(options, jobs));
       setLoaded(() => menus);
+      if (shown) menus.prepare(shown);
     });
   };
   if ("requestIdleCallback" in window) requestIdleCallback(start);
@@ -52,6 +57,13 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       const l = loaded();
       if (!l) return start();
       l.want(mode, m);
+    },
+    /** Asks ahead for the suggestions of the item now shown. */
+    prepare: (m: StoreMedia) => {
+      const l = loaded();
+      if (l) return l.prepare(m);
+      shown = m;
+      start();
     },
     download,
   };
