@@ -75,7 +75,7 @@ test("The gallery scrolls to follow the viewer, so closing lands on the item @sh
   await open(page, "/images");
   await searchGallery(page, prompt);
   // Other specs' newer items lead the grid until the search applies.
-  const first = page.locator('[role="button"][data-id]').first();
+  const first = page.locator('[role="button"][data-id]:not([inert] *)').first();
   await expect.poll(async () => ids.includes((await first.getAttribute("data-id"))!)).toBe(true);
   await first.click();
   await viewerReady(page);

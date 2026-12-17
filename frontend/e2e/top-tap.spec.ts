@@ -85,7 +85,7 @@ test("The gallery scrolls with the window on a phone, keeps its place and goes t
   const html = page.locator("html");
   await open(page, "/images");
   await expect(html).toHaveAttribute("data-scroll", "page");
-  await expect(page.locator('[role="button"][data-id]').first()).toBeVisible();
+  await expect(page.locator('[role="button"][data-id]:not([inert] *)').first()).toBeVisible();
   const offset = await scrollDown(page);
   expect(
     await page.evaluate(

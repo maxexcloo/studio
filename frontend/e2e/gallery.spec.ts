@@ -134,7 +134,7 @@ test("Select All covers matches not loaded yet @shared", async ({ page, request 
   await onePage(page);
   await open(page, "/images");
   await searchGallery(page, prompt);
-  await expect(page.locator('[role="button"][data-id]')).toHaveCount(2);
+  await expect(page.locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(2);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   const bar = selectionBar(page);
   await bar.getByRole("button", { name: "All", exact: true }).click();
@@ -153,7 +153,7 @@ test("Select All downloads every matching item as one ZIP @shared", async ({ pag
   await generate(request, { prompt, count: 2 });
   await open(page, "/images");
   await searchGallery(page, prompt);
-  await expect(page.locator('[role="button"][data-id]')).toHaveCount(2);
+  await expect(page.locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(2);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   const bar = selectionBar(page);
   await bar.getByRole("button", { name: "All", exact: true }).click();
@@ -171,7 +171,7 @@ test("Export Gallery downloads everything the view matches as one ZIP", async ({
   await generate(request, { prompt, count: 2 });
   await open(page, "/images");
   await (await searchGallery(page, prompt)).press("Enter");
-  await expect(page.locator('[role="button"][data-id]')).toHaveCount(2);
+  await expect(page.locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(2);
   await page.getByRole("button", { name: "Import & Export", exact: true }).click();
   await pick(page, "Export Gallery…");
   const dialog = page.getByRole("dialog", { name: "Export Gallery", exact: true });

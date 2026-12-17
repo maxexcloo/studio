@@ -40,7 +40,7 @@ async function viewPair(page: Page, request: APIRequestContext, browserName: str
   await generate(request, { prompt, count: 2 });
   await open(page, "/images");
   await searchGallery(page, prompt);
-  const tiles = page.locator('[role="button"][data-id]');
+  const tiles = page.locator('[role="button"][data-id]:not([inert] *)');
   await expect(tiles).toHaveCount(2);
   const [first, second] = await tiles.evaluateAll((all) =>
     all.map((t) => t.getAttribute("data-id")),

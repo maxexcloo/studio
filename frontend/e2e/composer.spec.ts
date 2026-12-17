@@ -95,7 +95,7 @@ test("A press outside the composer collapses it without opening the tile beneath
   await open(page, "/images");
   await page.getByRole("textbox", { name: "Prompt", exact: true }).click();
   await expect(page).toHaveURL(/\/create/);
-  await page.locator('[role="button"][data-id]').first().click();
+  await page.locator('[role="button"][data-id]:not([inert] *)').first().click();
   await expect(page).toHaveURL(/\/images$/);
 });
 

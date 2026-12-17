@@ -27,7 +27,7 @@ test("A first step shows at once and fills in with its results", async ({ page }
   await expect(step).toBeVisible();
   // The field clears for the next step, as Chat's does.
   await expect(prompt(page)).toHaveValue("");
-  await expect(step.locator("[data-id]").first()).toBeVisible();
+  await expect(step.locator("[data-id]:not([inert] *)").first()).toBeVisible();
   await expect(step.getByLabel("Generating")).toHaveCount(0);
 });
 
@@ -46,7 +46,10 @@ test("A short change makes a second step headed by the rewritten prompt", async 
   const first = unique("A blue apple");
   await send(page, first);
   await expect(
-    page.getByRole("region", { name: first, exact: true }).locator("[data-id]").first(),
+    page
+      .getByRole("region", { name: first, exact: true })
+      .locator("[data-id]:not([inert] *)")
+      .first(),
   ).toBeVisible();
   // The fake writer replies with the prompt this change asks for.
   const rewritten = `${first} with wings`;
@@ -55,7 +58,7 @@ test("A short change makes a second step headed by the rewritten prompt", async 
   const second = page.getByRole("region", { name: rewritten, exact: true });
   await expect(second).toBeVisible();
   await expect(second.getByText(change, { exact: true })).toBeVisible();
-  await expect(second.locator("[data-id]").first()).toBeVisible();
+  await expect(second.locator("[data-id]:not([inert] *)").first()).toBeVisible();
   // The first step stays below the second.
   const regions = page.getByRole("region", { name: "Iterate", exact: true }).getByRole("region");
   await expect(regions.nth(0)).toHaveAccessibleName(rewritten);
@@ -87,7 +90,10 @@ test("A change the writer can't use stays in the field @shared", async ({ page }
   const first = unique("A red kite");
   await send(page, first);
   await expect(
-    page.getByRole("region", { name: first, exact: true }).locator("[data-id]").first(),
+    page
+      .getByRole("region", { name: first, exact: true })
+      .locator("[data-id]:not([inert] *)")
+      .first(),
   ).toBeVisible();
   // The fake writer's plain reply has no prompt in it.
   await send(page, "Add a long tail");
@@ -103,7 +109,10 @@ test("Another browser opens on the latest trail and follows its new steps @share
   const first = unique("A brass key");
   await send(page, first);
   await expect(
-    page.getByRole("region", { name: first, exact: true }).locator("[data-id]").first(),
+    page
+      .getByRole("region", { name: first, exact: true })
+      .locator("[data-id]:not([inert] *)")
+      .first(),
   ).toBeVisible();
   const other = await browser.newContext({ baseURL: process.env.STUDIO_URL });
   const second = await other.newPage();
@@ -112,14 +121,17 @@ test("Another browser opens on the latest trail and follows its new steps @share
   const rewritten = `${first} on a chain`;
   await send(page, `fixture:reply {"prompt":"${rewritten}"}`);
   await expect(
-    second.getByRole("region", { name: rewritten, exact: true }).locator("[data-id]").first(),
+    second
+      .getByRole("region", { name: rewritten, exact: true })
+      .locator("[data-id]:not([inert] *)")
+      .first(),
   ).toBeVisible();
   // A step shows on the other page as soon as it's queued, with its tiles generating.
   const slow = `fixture:slow ${first} in the rain`;
   await send(page, `fixture:reply {"prompt":"${slow}"}`);
   const running = second.getByRole("region", { name: slow, exact: true });
   await expect(running.getByLabel("Generating").first()).toBeVisible();
-  await expect(running.locator("[data-id]").first()).toBeVisible();
+  await expect(running.locator("[data-id]:not([inert] *)").first()).toBeVisible();
   await other.close();
 });
 

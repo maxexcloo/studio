@@ -25,7 +25,7 @@ test("A sheet opens and closes over the gallery where it was scrolled", async ({
   const searched = page.waitForResponse((r) => new URL(r.url()).searchParams.get("q") === prompt);
   const search = await searchGallery(page, prompt);
   await searched;
-  await expect(page.locator('[role="button"][data-id]').first()).toBeVisible();
+  await expect(page.locator('[role="button"][data-id]:not([inert] *)').first()).toBeVisible();
   // The Search key gives the toolbar back with the query kept.
   await search.press("Enter");
   // Short enough that the gallery scrolls; selecting keeps the toolbar, and so Filters, in view.
