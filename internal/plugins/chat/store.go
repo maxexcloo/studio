@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -32,6 +33,9 @@ type Conversation struct {
 	// chat made, for its row in the list.
 	Preview string `json:"preview,omitempty"`
 	Cover   int64  `json:"cover,omitempty"`
+	// Match is, in a search, the newest message or reply containing the query, with the line it
+	// appears on; nil when only the title matches.
+	Match *Match `json:"match,omitempty"`
 	// Unsent is the message the person is writing, read only when the conversation opens.
 	Unsent string `json:"unsent,omitempty"`
 }
@@ -84,10 +88,33 @@ const fields = `id,title,model,status,error,turn,updated_at,context_from,instruc
 	coalesce((SELECT r.id FROM media r WHERE r.account_id=chat_conversations.account_id AND r.origin_ref=chat_conversations.id
 		AND r.origin='chat' AND r.hidden=0 AND r.deleted_at IS NULL ORDER BY r.id DESC LIMIT 1),0)`
 
-func scan(row interface{ Scan(...any) error }) (Conversation, error) {
+// Match is a message a search found and the line of it that matched.
+type Match struct {
+	MessageID int64  `json:"messageId"`
+	Line      string `json:"line"`
+}
+
+func scan(row interface{ Scan(...any) error }, extra ...any) (Conversation, error) {
 	var c Conversation
-	err := row.Scan(&c.ID, &c.Title, &c.Model, &c.Status, &c.Error, &c.Turn, &c.UpdatedAt, &c.ContextFrom, &c.Instructions, &c.Thinking, &c.Preview, &c.Cover)
+	err := row.Scan(append([]any{&c.ID, &c.Title, &c.Model, &c.Status, &c.Error, &c.Turn, &c.UpdatedAt, &c.ContextFrom, &c.Instructions,
+		&c.Thinking, &c.Preview, &c.Cover}, extra...)...)
 	return c, err
+}
+
+// matchedLine is the line of text holding query, ignoring case, cut to about 160 characters
+// around it.
+func matchedLine(text, query string) string {
+	for line := range strings.Lines(text) {
+		at := strings.Index(strings.ToLower(line), strings.ToLower(query))
+		if at < 0 {
+			continue
+		}
+		if start := at - 60; start > 0 {
+			line = "…" + strings.TrimLeftFunc(strings.ToValidUTF8(line[start:], ""), unicode.IsSpace)
+		}
+		return radiance.Truncate(strings.TrimSpace(line), 160)
+	}
+	return ""
 }
 
 func (s *service) lookup(ctx context.Context, account int64, id string) (Conversation, error) {
@@ -106,14 +133,30 @@ func (s *service) list(ctx context.Context, account int64, query string, afterTi
 	out := []Conversation{}
 	pattern := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(query) + "%"
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT "+fields+` FROM chat_conversations WHERE account_id=?1 AND head<>0 AND (?2='' OR (updated_at,id)<(?3,?2))
+		rows, err := tx.QueryContext(ctx, "SELECT "+fields+`,coalesce((SELECT json_array(m.id,m.content) FROM chat_messages m
+				WHERE ?4<>'' AND m.conversation_id=chat_conversations.id AND m.queue='' AND m.role IN ('user','assistant')
+				AND m.content LIKE ?5 ESCAPE '\' ORDER BY m.id DESC LIMIT 1),'[0,""]')
+			FROM chat_conversations WHERE account_id=?1 AND head<>0 AND (?2='' OR (updated_at,id)<(?3,?2))
 			AND (?4='' OR title LIKE ?5 ESCAPE '\' OR EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id=chat_conversations.id
 				AND m.role IN ('user','assistant') AND m.content LIKE ?5 ESCAPE '\'))
 			ORDER BY updated_at DESC,id DESC LIMIT ?6`, account, afterID, afterTime, query, pattern, limit)
 		if err != nil {
 			return err
 		}
-		out, err = store.Collect(rows, func(rows *sql.Rows) (Conversation, error) { return scan(rows) })
+		out, err = store.Collect(rows, func(rows *sql.Rows) (Conversation, error) {
+			var found string
+			c, err := scan(rows, &found)
+			var m Match
+			var content string
+			if err == nil {
+				err = json.Unmarshal([]byte(found), &[]any{&m.MessageID, &content})
+			}
+			if m.MessageID != 0 {
+				m.Line = matchedLine(content, query)
+				c.Match = &m
+			}
+			return c, err
+		})
 		return err
 	})
 	return out, err
