@@ -59,3 +59,26 @@ test("A file that is neither text nor an image is refused", async ({ page }) => 
     .setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from([0, 1, 2]) });
   await expect(page.getByText("notes.txt isn't a text file or an image.")).toBeVisible();
 });
+
+test("The picker's rows sit one under another when it scrolls", async ({ page, request }) => {
+  await Promise.all(
+    Array.from({ length: 30 }, (_, i) =>
+      upload(request, `${unique("Row")}.png`, [i * 8, 120, 120]),
+    ),
+  );
+  await newChat(page);
+  const picker = await attachFiles(page);
+  await picker.getByText("Uploads", { exact: true }).click();
+  const pictures = picker.getByRole("group", { name: "Pictures", exact: true });
+  await expect(pictures.locator("button[aria-pressed]").nth(24)).toBeAttached();
+  // The first tile of each of the first three rows.
+  const [first, second, third] = await pictures.evaluate((grid) =>
+    [0, 1, 2].map((row) => {
+      const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+      const box = grid.children[row * columns].getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom };
+    }),
+  );
+  expect(second.top).toBeGreaterThanOrEqual(first.bottom);
+  expect(third.top).toBeGreaterThanOrEqual(second.bottom);
+});

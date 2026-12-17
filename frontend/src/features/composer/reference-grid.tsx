@@ -38,7 +38,11 @@ export function Grid(props: {
     <div
       role="group"
       aria-label="Pictures"
-      class={["grid gap-1.5 overflow-y-auto", props.class ?? "max-h-72 grid-cols-4 sm:grid-cols-5"]}
+      // Rows as tall as their tiles: WebKit would squeeze auto rows of clipped tiles into the max height.
+      class={[
+        "grid auto-rows-max gap-1.5 overflow-y-auto",
+        props.class ?? "max-h-72 grid-cols-4 sm:grid-cols-5",
+      ]}
     >
       {props.upload}
       <For
