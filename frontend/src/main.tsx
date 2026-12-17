@@ -4,7 +4,7 @@ import "./queries/events";
 import { browserHistory, createRouter, useNavigate } from "@solidjs/router";
 import { registerDelegatedContainer, render } from "@solidjs/web";
 import { QueryClientProvider } from "@tanstack/solid-query";
-import { lazy, onSettled } from "solid-js";
+import { type Component, lazy, Loading, onSettled } from "solid-js";
 
 import { App } from "./features/shell/app";
 import { screens } from "./features/shell/preload";
@@ -22,15 +22,24 @@ function ToImages() {
   onSettled(() => navigate("/images", { replace: true }));
   return null;
 }
+/**
+ * A lazy screen in a boundary of its own: the navigation settles, and the router writes its history
+ * entry, at once rather than once the code lands, so Back meanwhile returns to where it was opened.
+ */
+const own = (Screen: Component) => (props: object) => (
+  <Loading fallback={null}>
+    <Screen {...props} />
+  </Loading>
+);
 const history = browserHistory();
 const Router = createRouter({
   history: { ...history, set: (to) => routeChange(to, history.set) },
   routes: [
-    { path: "/sign-in", component: lazy(() => import("./features/auth/sign-in")) },
-    { path: "/library/:section?", component: screens.library },
-    { path: "/settings/:section?", component: screens.settings },
-    { path: "/compare/:id", component: lazy(() => import("./features/compare/compare")) },
-    { path: ["/images/:id", "/videos/:id", "/audio/:id"], component: screens.viewer },
+    { path: "/sign-in", component: own(lazy(() => import("./features/auth/sign-in"))) },
+    { path: "/library/:section?", component: own(screens.library) },
+    { path: "/settings/:section?", component: own(screens.settings) },
+    { path: "/compare/:id", component: own(lazy(() => import("./features/compare/compare"))) },
+    { path: ["/images/:id", "/videos/:id", "/audio/:id"], component: own(screens.viewer) },
     { path: ["/create", "/create/:id"], component: none },
     {
       path: ["/images", "/videos", "/audio", "/chat/:id?", "/iterate", "/dream/*rest"],
