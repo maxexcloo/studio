@@ -190,7 +190,7 @@ export function Loras() {
             {(l) => (
               <RecordRow
                 name={l.name}
-                flags={[l.uncensored && "Uncensored", dataOf(l).hidden && "Hidden"]}
+                flags={[l.uncensored && "Uncensored"]}
                 cover={dataOf(l).cover}
                 meta={meta(l)}
                 onOpen={() => openEditor({ entry: l })}

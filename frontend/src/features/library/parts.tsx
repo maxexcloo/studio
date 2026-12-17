@@ -20,7 +20,6 @@ export type RecordData = {
   enabled?: boolean;
   family?: string;
   guidance?: string;
-  hidden?: boolean;
   instruction?: string;
   kind?: string;
   loras?: { name: string; strength: number }[];
