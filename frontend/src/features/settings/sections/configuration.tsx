@@ -2,6 +2,7 @@ import { Search } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { HttpapiAppSetting } from "../../../api/types.gen";
+import { useRevealed } from "../../../lib/reveal";
 import { useRestart } from "../../../queries/admin";
 import { useAppSettings, useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
@@ -79,13 +80,18 @@ function Settings(props: { match: (s: HttpapiAppSetting) => boolean }) {
           .sort((a, b) => order(a).localeCompare(order(b))),
       }));
   });
+  const shown = useRevealed(groups, (g) => g.list);
   return (
     <>
       {/* Keyed by name, as the groups are rebuilt on every change and must not remount their fields. */}
-      <For each={groups()} keyed={(g) => g.group} fallback={<Empty>No settings match.</Empty>}>
+      <For
+        each={shown.groups()}
+        keyed={(g) => g.group}
+        fallback={<Empty>No settings match.</Empty>}
+      >
         {(g) => (
           <Group title={groups().length > 1 ? g().group : undefined}>
-            <For each={g().list} keyed={(s) => s.key}>
+            <For each={shown.rows(g())} keyed={(s) => s.key}>
               {(s) => (
                 <Setting
                   setting={s()}

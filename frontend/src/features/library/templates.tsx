@@ -2,6 +2,7 @@ import { Plus } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../api/types.gen";
+import { useRevealed } from "../../lib/reveal";
 import { optimistic } from "../../queries/client";
 import { useLibraryItems, useRestoreStyle, useSaveItem } from "../../queries/library";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
@@ -65,11 +66,13 @@ export function Templates() {
       )
       .sort((a, b) => a.name.localeCompare(b.name)),
   );
-  const groups = () =>
+  const groups = createMemo(() =>
     KINDS.map((k) => ({
       title: k.label,
       rows: shown().filter((e) => (dataOf(e).kind ?? "improve") === k.value),
-    })).filter((g) => g.rows.length);
+    })).filter((g) => g.rows.length),
+  );
+  const revealed = useRevealed(groups, (g) => g.rows);
   const meta = (e: LibraryEntry) =>
     [
       MENUS.filter((m) => usedIn(e).includes(m.value))
@@ -138,7 +141,7 @@ export function Templates() {
         </Show>
       </ActiveFilters>
       <For
-        each={groups()}
+        each={revealed.groups()}
         keyed={(g) => g.title}
         fallback={
           <Empty>
@@ -148,7 +151,7 @@ export function Templates() {
       >
         {(g) => (
           <Group title={g().title}>
-            <For each={g().rows} keyed={(e) => e.id}>
+            <For each={revealed.rows(g())} keyed={(e) => e.id}>
               {(e) => (
                 <RecordRow
                   name={e().name}
