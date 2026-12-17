@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -153,6 +154,28 @@ func TestWriteIdeaAsksTheCloudAssistantFirst(t *testing.T) {
 		written := s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m"})
 		if cloud := model != ""; !written || cloud != (asked == 1) || cloud == (len(*sent) == 1) {
 			t.Errorf("assistant model %q: written %v, cloud asks %d, local chats %d, prompt %q", model, written, asked, len(*sent), c.Prompt)
+		}
+	}
+}
+
+func TestWriteIdeaUsesTheWriterModelWhereTheAccountMayUseIt(t *testing.T) {
+	t.Parallel()
+	for _, uncensored := range []bool{true, false} {
+		s, a, sent := fakeChat(t, "resident", `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
+		var used []string
+		s.WriterModel = "cloud/writer-uncensored"
+		s.Cloud = &plugin.Cloud{Converse: func(ctx context.Context, model string, _ []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+			used = append(used, model)
+			if radiance.MaxTokens(ctx) != writerTokens {
+				t.Errorf("the writer model should get the writer's token cap")
+			}
+			return radiance.ChatMessage{Content: `{"prompt":"A glassblower shapes a vase at a furnace."}`}, nil
+		}}
+		a.Access.Features = map[string]bool{"uncensoredModels": uncensored}
+		c := card{Prompt: "A new idea exploring a new concept.", Inputs: json.RawMessage(`{}`)}
+		written := s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m"})
+		if !written || uncensored != (len(used) == 1) || uncensored == (len(*sent) == 1) {
+			t.Errorf("uncensored access %v: written %v, writer model asks %v, local chats %d", uncensored, written, used, len(*sent))
 		}
 	}
 }
