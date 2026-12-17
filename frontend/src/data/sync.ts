@@ -4,6 +4,8 @@ import { MutationCache, notifyManager, QueryClient } from "@tanstack/query-core"
 import { restarting, StudioError, studioFetch } from "../api/client.ts";
 import { applyComposerEvent } from "./cache/composer.ts";
 import { applyEvent } from "./cache/events.ts";
+import { refreshSoon } from "./cache/lists.ts";
+import { keys } from "./cache/queries.ts";
 import { openStream, pageLifecycle } from "./events/stream.ts";
 import { createRegistry, type Registry } from "./plugins/registry.ts";
 
@@ -62,6 +64,11 @@ export function startSync(client: QueryClient) {
       }),
     session: "/api/me",
     url: "/api/events",
+  });
+  // Radiance sends no event when a model's state changes, so returning to the page reads the
+  // models again, in one batch with the events the stream replays then.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") refreshSoon(client, keys.models);
   });
   return {
     /** Swaps in the registry once enabled plugins have loaded, so their events reach them. */
