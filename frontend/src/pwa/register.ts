@@ -26,6 +26,14 @@ export function reloadForChunk() {
   return true;
 }
 
+/**
+ * Whether `error` is a code chunk failing to load, as one a newer deploy removed does: Chromium,
+ * WebKit and Firefox each word it their own way.
+ */
+export const chunkFailed = (error: unknown) =>
+  error instanceof TypeError &&
+  /dynamically imported module|module script failed/i.test(error.message);
+
 async function clearAttention(registration: ServiceWorkerRegistration) {
   if (document.visibilityState !== "visible") return;
   for (const note of await registration.getNotifications()) note.close();

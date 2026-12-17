@@ -1,9 +1,33 @@
 import type { JSX } from "@solidjs/web";
 import { Errored } from "solid-js";
 
+import { chunkFailed, reloadForChunk } from "../pwa/register";
 import { refetchFailed } from "../queries/client";
 import { Button } from "./button";
 import { Empty } from "./empty";
+
+/**
+ * What a boundary shows for code a newer deploy removed: it reloads onto the new build, at most once
+ * a minute, and otherwise offers the update; undefined for any other failure.
+ */
+export function newBuild(error: unknown, props: { class?: string; compact?: boolean } = {}) {
+  if (!chunkFailed(error) || reloadForChunk()) return chunkFailed(error) ? null : undefined;
+  const update = (
+    <Button size={props.compact ? "sm" : undefined} onClick={() => location.reload()}>
+      Update
+    </Button>
+  );
+  return props.compact ? (
+    <p class="flex items-center gap-2 text-xs text-muted">
+      A new version of Studio is ready.
+      {update}
+    </p>
+  ) : (
+    <Empty class={props.class} action={update}>
+      A new version of Studio is ready.
+    </Empty>
+  );
+}
 
 /** Catches a failed query below it with a line and Try Again, which refetches what failed; `compact` is one small line for toolbars and footers. */
 export function Guard(props: {
@@ -18,6 +42,8 @@ export function Guard(props: {
         // The one place a caught failure is named, for a person's console and a test's trace.
         // oxlint-disable-next-line no-console
         console.error(error());
+        const stale = newBuild(error(), props);
+        if (stale !== undefined) return stale;
         const retry = (
           <Button
             size={props.compact ? "sm" : undefined}

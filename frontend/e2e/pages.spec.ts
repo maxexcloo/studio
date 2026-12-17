@@ -57,3 +57,15 @@ test.describe("in the installed iOS app", () => {
     expect(await page.evaluate(() => history.length)).toBe(entries);
   });
 });
+
+test("Code a newer release removed reloads once, then offers the update @shared", async ({
+  page,
+}) => {
+  await page.route(/\/assets\/settings-[^/]*\.js$/, (route) => route.abort());
+  const loads: string[] = [];
+  page.on("load", () => loads.push(page.url()));
+  await open(page, "/settings");
+  await expect(page.getByText("A new version of Studio is ready.").first()).toBeVisible();
+  await expect(page.getByText(/module/i)).toHaveCount(0);
+  expect(loads.length).toBe(2);
+});

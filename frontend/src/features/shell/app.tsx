@@ -7,6 +7,7 @@ import { refetchFailed } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
+import { newBuild } from "../../ui/guard";
 import { AccountGate } from "../auth/gate";
 import { setBrowsing } from "../browse/open";
 import { kindAt, narrowFromLink } from "../gallery/state";
@@ -38,24 +39,26 @@ trackFinishedAway();
 export function App(props: { children: JSX.Element }) {
   return (
     <Errored
-      fallback={(error, reset) => (
-        <Empty
-          class="h-dvh justify-center"
-          action={
-            <Button
-              variant="secondary"
-              onClick={() => {
-                refetchFailed();
-                reset();
-              }}
-            >
-              Try Again
-            </Button>
-          }
-        >
-          {(error() as Error | undefined)?.message || "Something went wrong."}
-        </Empty>
-      )}
+      fallback={(error, reset) =>
+        newBuild(error(), { class: "h-dvh justify-center" }) ?? (
+          <Empty
+            class="h-dvh justify-center"
+            action={
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  refetchFailed();
+                  reset();
+                }}
+              >
+                Try Again
+              </Button>
+            }
+          >
+            {(error() as Error | undefined)?.message || "Something went wrong."}
+          </Empty>
+        )
+      }
     >
       <Content>{props.children}</Content>
     </Errored>
