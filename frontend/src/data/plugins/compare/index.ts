@@ -1,11 +1,11 @@
 // Compare's events keep the list and open comparisons current. Compare publishes its own changes;
 // a variant's job settling or its media leaving is a core event, which refreshes only the
-// comparisons that hold it. The key is compareKeys.all, written out so these handlers load without
+// comparisons that hold it, and its media changing patches them in place. The key is compareKeys.all, written out so these handlers load without
 // the queries.
 const all = ["plugin", "compare"];
 import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 
-import type { StoreJob } from "../../../api/types.gen.ts";
+import type { StoreJob, StoreMedia } from "../../../api/types.gen.ts";
 import type { StudioPlugin } from "../define.ts";
 import type { Comparison, ComparisonPage } from "./queries.ts";
 
@@ -30,6 +30,20 @@ const settled = (job: StoreJob, client: QueryClient) =>
 const media = ({ id }: { id: number }, client: QueryClient) =>
   refresh(client, (variant) => Boolean(variant.media?.some((m) => m.id === id)));
 
+const changed = (item: StoreMedia, client: QueryClient) => {
+  const patch = (c: Comparison): Comparison =>
+    c.variants?.some((v) => v.media?.some((m) => m.id === item.id))
+      ? {
+          ...c,
+          variants: c.variants.map((v) => ({
+            ...v,
+            media: v.media?.map((m) => (m.id === item.id ? { ...m, ...item } : m)) ?? v.media,
+          })),
+        }
+      : c;
+  client.setQueriesData<Comparison>({ queryKey: [...all, "comparison"] }, (c) => c && patch(c));
+};
+
 export default {
   events: {
     "compare.changed": (_change, client) => void client.invalidateQueries({ queryKey: all }),
@@ -37,6 +51,9 @@ export default {
     "job.done": settled,
     "job.failed": settled,
     "media.deleted": media,
+    "media.marked": changed,
+    "media.updated": changed,
+    "media.verdict": changed,
   },
   id: "compare",
 } satisfies StudioPlugin;

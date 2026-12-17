@@ -66,6 +66,22 @@ test("A comparison with a starred variant is found by the Liked filter @shared",
   await expect(page.getByText("No comparisons match.")).toBeVisible();
 });
 
+test("Like on a comparison's side shows it liked, and Undo Like takes it back", async ({
+  page,
+  request,
+}) => {
+  const title = unique("Harbour Pair");
+  const id = await compare(request, title, [
+    await upload(request, "Ebb.png", [40, 90, 140]),
+    await upload(request, "Flood.png", [60, 140, 120]),
+  ]);
+  await open(page, `/compare/${id}`);
+  const comparison = page.getByRole("dialog", { name: "Comparison", exact: true });
+  await comparison.getByRole("button", { name: "Like", exact: true }).click();
+  await comparison.getByRole("button", { name: "Undo Like", exact: true }).click();
+  await expect(comparison.getByRole("button", { name: "Like", exact: true })).toBeVisible();
+});
+
 test("Split shows two variants to compare @shared", async ({ page, request }) => {
   const title = unique("Three Lights");
   const ids = [];
