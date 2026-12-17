@@ -15,13 +15,24 @@ export function useOverlay(back: () => boolean, close: () => void) {
  * Spread on the `Dialog.Content` of an overlay whose backdrop already takes taps outside it. Kobalte
  * would otherwise set `pointer-events: none` on the body, an inherited style, so opening and closing
  * restyled and repainted the whole page beneath, stalling the overlay's first frame. Kobalte
- * reads the option but doesn't type it. Without that block Kobalte would dismiss every open layer
- * on a press outside, so the top one's backdrop alone takes it: one layer closes per tap.
+ * reads the option but doesn't type it.
  */
-export const backdropped = {
-  disableOutsidePointerEvents: false,
-  onInteractOutside: (e: Event) => e.preventDefault(),
-};
+export const backdropped = { disableOutsidePointerEvents: false };
+
+/**
+ * `onInteractOutside` for a backdropped overlay's `Dialog.Content`, given its frame: without the pointer block, Kobalte would dismiss it
+ * for a press on a layer opened above it, which Kobalte doesn't always stack; that press is the top
+ * layer's alone.
+ */
+export const topOnly =
+  (frame: () => Element | undefined) => (e: CustomEvent<{ originalEvent: Event }>) => {
+    const at = e.detail.originalEvent.target;
+    if (
+      at instanceof Node &&
+      frame()!.compareDocumentPosition(at) & Node.DOCUMENT_POSITION_FOLLOWING
+    )
+      e.preventDefault();
+  };
 
 /** Focuses without scrolling anything to bring the element into view. */
 export const focus = (el: HTMLElement | null | undefined) => el?.focus({ preventScroll: true });

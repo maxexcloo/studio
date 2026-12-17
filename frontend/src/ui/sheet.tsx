@@ -10,7 +10,7 @@ import { Button } from "./button";
 import { Icon } from "./icon";
 import { Modal } from "./modal";
 import { NoticeSlot } from "./notice-slot";
-import { backdropped, openFocus, useOverlay } from "./overlay";
+import { backdropped, openFocus, topOnly, useOverlay } from "./overlay";
 
 type SheetProps = {
   open: boolean;
@@ -78,17 +78,19 @@ function Panel(
     frame: (el: HTMLDivElement) => void;
   },
 ) {
+  let frame: HTMLDivElement | undefined;
   onSettled(() => {
     props.motion.open();
   });
   return (
     <div
-      ref={props.frame}
+      ref={[props.frame, (el: HTMLDivElement) => (frame = el)]}
       class="pointer-events-none fixed inset-x-0 top-(--vvtop) bottom-0 z-(--z-index-overlay) flex h-(--visual-viewport-height) w-full min-w-0 items-end md:justify-center"
     >
       <Dialog.Content
         ref={props.motion.panel}
         {...backdropped}
+        onInteractOutside={topOnly(() => frame)}
         // On phones the panel rather than its first field, so the keyboard stays closed, unless asked.
         onOpenAutoFocus={openFocus((panel) =>
           desktop() || props.keyboard ? panel.querySelector<HTMLElement>("textarea, input") : null,
