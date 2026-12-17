@@ -108,7 +108,10 @@ func (s *service) attachedFiles(ctx context.Context, account int64, ids []int64)
 	}
 	var out []File
 	for i, id := range ids {
-		f, _, err := s.fileData(ctx, account, id)
+		f := File{ID: id}
+		err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `SELECT name,mime,length(data) FROM chat_files WHERE id=? AND account_id=?`, id, account).Scan(&f.Name, &f.MIME, &f.Size)
+		})
 		if errors.Is(err, sql.ErrNoRows) || err == nil && slices.Contains(ids[:i], id) {
 			return nil, errFiles
 		}
