@@ -24,13 +24,17 @@ export type Pending = {
 const fresh = () => `trail:${crypto.randomUUID()}`;
 /** Every trail's results, newest first, so the newest names the account's latest trail on any device. */
 export const trails = { "origin-ref-prefix": "trail:", limit: "1" };
+/** A trail's results a page at a time, a few steps more than a screen shows, so it opens quickly. */
+export const trailSteps = (ref: string) => ({ "origin-ref": ref, limit: "12" });
 // The latest trail as Studio lists it; one New Trail started in this page; one for an account with none.
 export const [latestTrail, setLatestTrail] = createSignal<string>();
 const [started, setStarted] = createSignal<string>();
 const first = fresh();
 
-/** The trail the page shows and adds to: the latest, until New Trail starts another. */
-export const trail = () => started() ?? latestTrail() ?? first;
+/** The trail the page shows and adds to given the latest: that, until New Trail starts another. */
+export const trailAfter = (latest: string | undefined) => started() ?? latest ?? first;
+/** The trail the page shows and adds to. */
+export const trail = () => trailAfter(latestTrail());
 export const [pending, setPending] = createSignal<Pending[]>([]);
 /** The newest step's prompt, which a typed change rewrites. */
 export const [latest, setLatest] = createSignal("");
