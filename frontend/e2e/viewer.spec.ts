@@ -73,11 +73,12 @@ test("Share copies the prompt and the details @shared", async ({ context, page, 
   const { prompt } = await view(page, request);
   const copy = async (name: string) => {
     await action(page, "Share").click();
+    await pick(page, "Copy");
     await pick(page, name);
     return page.evaluate(() => navigator.clipboard.readText());
   };
-  await expect.poll(() => copy("Copy Prompt")).toBe(prompt);
-  const copied = await copy("Copy Details");
+  await expect.poll(() => copy("Prompt")).toBe(prompt);
+  const copied = await copy("Details");
   // Every value Details shows, as labelled lines.
   expect(copied).toContain(`Prompt: ${prompt}`);
   expect(copied).toMatch(/^Model: \S/m);

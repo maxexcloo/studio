@@ -188,3 +188,28 @@ test("Opening a menu closes the one already open", async ({ page }) => {
   await expect(menus).toHaveCount(1);
   await expect(tileRow).toBeHidden();
 });
+
+test("A tile's menu shows key letters only with a keyboard, and Revoke Links once it has a link", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A linked dune");
+  const [made] = (await generate(request, { prompt })).results;
+  await open(page, "/images");
+  await searchFor(page, prompt, 1);
+  const like = page.getByRole("menuitem", { name: /^Like/ });
+  const revoke = page.getByRole("menuitem", { name: "Revoke Links", exact: true });
+  await tile(page, made!).click({ button: "right" });
+  await expect(like).toHaveText(isPhone(page) ? "Like" : "LikeF");
+  await expect(revoke).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await request.post(`/api/plugins/shares/media/${made}`);
+  await page.reload();
+  await searchFor(page, prompt, 1);
+  await tile(page, made!).click({ button: "right" });
+  await expect(revoke).toBeVisible();
+  await revoke.click();
+  await tile(page, made!).click({ button: "right" });
+  await expect(like).toBeVisible();
+  await expect(revoke).toHaveCount(0);
+});

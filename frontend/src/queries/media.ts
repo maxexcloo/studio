@@ -113,21 +113,42 @@ export const useDelete = () =>
     mutationFn: (id: number) =>
       api.request("DELETE /api/media/{id}", { params: { id: String(id) } }),
   }));
+const sharesOf = async (id: number) =>
+  (await api.request("GET /api/plugins/shares/media/{id}", { params: { id: String(id) } })) ?? [];
+// Which items have public share pages, learnt as each one's menu first asks and kept current here.
+const [linked, setLinked] = createSignal<Record<number, boolean>>({}, { ownedWrite: true });
+const asked = new Set<number>();
+const know = (id: number, has: boolean) => setLinked((all) => ({ ...all, [id]: has }));
+/** Whether the item has a public share page; false until known, and the first ask finds out. */
+export const hasLinks = (id: number) => {
+  if (!asked.has(id)) {
+    asked.add(id);
+    sharesOf(id).then(
+      (list) => know(id, list.length > 0),
+      () => asked.delete(id),
+    );
+  }
+  return !!linked()[id];
+};
 /** Creates the item's public share page, or returns the one it has. */
-export const shareLink = async (id: number) =>
-  (await api.request("POST /api/plugins/shares/media/{id}", { params: { id: String(id) } })).url;
-/** Revokes every public share page of the item; resolves to how many it had. */
+export const shareLink = async (id: number) => {
+  const { url } = await api.request("POST /api/plugins/shares/media/{id}", {
+    params: { id: String(id) },
+  });
+  know(id, true);
+  return url;
+};
+/** Revokes every public share page of the item. */
 export const revokeShares = async (id: number) => {
-  const params = { id: String(id) };
-  const shares = (await api.request("GET /api/plugins/shares/media/{id}", { params })) ?? [];
+  const shares = await sharesOf(id);
   await Promise.all(
     shares.map((s) =>
       api.request("DELETE /api/plugins/shares/media/{id}/{share}", {
-        params: { ...params, share: s.id },
+        params: { id: String(id), share: s.id },
       }),
     ),
   );
-  return shares.length;
+  know(id, false);
 };
 export const useImportUrl = () =>
   useMutation(() => ({

@@ -7,7 +7,7 @@ import { fileUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { desktop } from "../../lib/viewport";
-import { fetchDetail, revokeShares, shareLink } from "../../queries/media";
+import { fetchDetail, hasLinks, revokeShares, shareLink } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { ActionButton } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
@@ -150,16 +150,20 @@ export function shareActions() {
     void Promise.resolve(text)
       .then((t) => copy(t))
       .catch(() => toast.error(`Couldn't copy the ${what.toLowerCase()}.`));
-  // Copies, then files, A–Z within each, then Revoke Links.
+  // Copy, then files, A–Z, then Revoke Links while the item has a link.
   const menu = (m: StoreMedia): MenuItem[] => {
     if (canShareFiles()) void prepare(m).catch(() => {});
+    const shares = hasPlugin(me, "shares");
     return [
-      { label: "Copy Details", onSelect: () => copied("Details", details(m)) },
-      ...(hasPlugin(me, "shares")
-        ? [{ label: "Copy Link", onSelect: () => copied("Link", shareLink(m.id)) }]
-        : []),
-      { label: "Copy Prompt", disabled: !m.prompt, onSelect: () => copied("Prompt", m.prompt) },
-      { divider: true, label: "Download", onSelect: () => download(m) },
+      {
+        label: "Copy",
+        items: [
+          { label: "Details", onSelect: () => copied("Details", details(m)) },
+          ...(shares ? [{ label: "Link", onSelect: () => copied("Link", shareLink(m.id)) }] : []),
+          { label: "Prompt", disabled: !m.prompt, onSelect: () => copied("Prompt", m.prompt) },
+        ],
+      },
+      { label: "Download", onSelect: () => download(m) },
       ...(m.kind === "video"
         ? [
             {
@@ -173,14 +177,14 @@ export function shareActions() {
           ]
         : []),
       { label: "Share…", onSelect: () => void shareFiles([m]) },
-      ...(hasPlugin(me, "shares")
+      ...(shares && hasLinks(m.id)
         ? [
             {
               divider: true,
               label: "Revoke Links",
               onSelect: () =>
                 void revokeShares(m.id).then(
-                  (n) => toast.success(n ? "Links revoked." : "Nothing is shared."),
+                  () => toast.success("Links revoked."),
                   () => toast.error("Couldn't revoke the links."),
                 ),
             },
