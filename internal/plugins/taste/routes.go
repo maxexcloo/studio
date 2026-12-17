@@ -35,7 +35,12 @@ func (s *service) explanation(ctx context.Context, account int64) (learnt, error
 	}
 	liked, disliked := traits(samples, p)
 	open := func(t trait) bool { return owned(p, t) }
-	out = learnt{"Learnt from your stars and hides", slices.DeleteFunc(liked, open), slices.DeleteFunc(disliked, open), len(samples)}
+	// A result can be both starred and rated in Dream; it counts once.
+	rated := map[int64]bool{}
+	for _, item := range samples {
+		rated[item.id] = true
+	}
+	out = learnt{"Learnt from your stars and hides", slices.DeleteFunc(liked, open), slices.DeleteFunc(disliked, open), len(rated)}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// A change while this ran may have made it stale.

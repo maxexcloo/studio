@@ -222,7 +222,7 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 		t.Fatalf("love variation should wait for the limit: %+v, jobs %d", waiting, jobs.Load())
 	}
 	variationID := unfinishedCards(t, f)[0].ID
-	if e := readJSON[struct{ Learnt struct{ Samples int } }](t, request(t, f, "GET", "/api/plugins/taste/profile", "", nil, 200)); e.Learnt.Samples != 5 {
+	if e := readJSON[struct{ Learnt struct{ Samples int } }](t, request(t, f, "GET", "/api/plugins/taste/profile", "", nil, 200)); e.Learnt.Samples != 3 {
 		t.Fatalf("love did not contribute feedback: %+v", e)
 	}
 	request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":4}`, nil, 200).Body.Close()
