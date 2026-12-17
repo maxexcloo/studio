@@ -6,7 +6,7 @@ import { createSignal, For, Show } from "solid-js";
 import { TAP_SLOP } from "../lib/taps";
 import { swallowClick } from "./backdrop";
 import { Icon } from "./icon";
-import { focus, useOverlay } from "./overlay";
+import { closeFocus, focus, useOverlay } from "./overlay";
 import { LIST_ITEM } from "./select";
 
 /** A menu row: an action, a checked option or a submenu. `section` starts a labelled group. */
@@ -273,7 +273,8 @@ export function Menu(props: {
             aria-label={props.label}
             // Kobalte refocuses the trigger even when a picked row moved focus on, such as into the
             // dialog it opened, so focus goes straight back there.
-            onCloseAutoFocus={() => {
+            onCloseAutoFocus={(e: Event) => {
+              closeFocus(e);
               const at = document.activeElement;
               if (at instanceof HTMLElement && at !== document.body && !content?.contains(at))
                 queueMicrotask(() => focus(at));

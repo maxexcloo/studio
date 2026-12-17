@@ -218,7 +218,7 @@ export function Tile(props: {
             // With a mouse, ⋯ takes its place on hover.
             props.selecting || props.upscale
               ? ""
-              : "[@media(hover:hover)]:group-focus-within:opacity-0 [@media(hover:hover)]:group-hover:opacity-0"
+              : "[@media(hover:hover)]:group-focus-visible:opacity-0 [@media(hover:hover)]:group-hover:opacity-0"
           }`}
         >
           <span class="truncate">

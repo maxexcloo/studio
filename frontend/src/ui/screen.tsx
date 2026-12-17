@@ -1,7 +1,7 @@
 import { Dialog } from "@kobalte/core/dialog";
 import type { JSX } from "@solidjs/web";
 
-import { openFocus, useOverlay } from "./overlay";
+import { closeFocus, openFocus, useOverlay } from "./overlay";
 
 /** A full-screen dialog: focus stays inside, Escape closes it and focus returns to what opened it. */
 export function Screen(props: {
@@ -23,6 +23,7 @@ export function Screen(props: {
         <Dialog.Content
           aria-label={props.label}
           data-screen
+          onCloseAutoFocus={closeFocus}
           onOpenAutoFocus={openFocus()}
           onInteractOutside={(e: Event) => props.modal === false && e.preventDefault()}
           tabindex="-1"
