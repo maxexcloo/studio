@@ -74,8 +74,8 @@ type Cloud struct {
 	Chat func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error)
 	// Converse runs a chat turn on a cloud chat model, streaming its reply and tool calls.
 	Converse func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error)
-	// Models lists the gateway's cloud chat models ("cloud/…").
-	Models func(ctx context.Context) ([]string, error)
+	// Models lists the gateway's cloud chat models ("cloud/…") and whether each reads images.
+	Models func(ctx context.Context) ([]radiance.Model, error)
 	// Generation is what a cloud generation model makes and takes, and whether the ID names one; nil
 	// without the Cloud plugin.
 	Generation func(id string) (queue.Capabilities, bool)

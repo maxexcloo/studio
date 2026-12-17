@@ -141,9 +141,11 @@ func (s *service) model(ctx context.Context, a store.Account, id string) (radian
 		return radiance.Model{}, errModel
 	}
 	if radiance.CloudModel(id) {
-		var m radiance.Model
-		m.ID, m.Capabilities.Chat, m.Capabilities.Tools, m.Capabilities.ImageInput = id, true, true, s.cloudVision(id)
-		return m, s.mayUse(ctx, a, id)
+		models, err := s.cloudModels(ctx, a)
+		if err != nil {
+			return radiance.Model{}, err
+		}
+		return chatModel(models, id)
 	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
@@ -154,22 +156,17 @@ func (s *service) model(ctx context.Context, a store.Account, id string) (radian
 
 // cloudModels lists the Cloud plugin's chat models the account may use: none without cloud model
 // access, and uncensored ones only with uncensored model access.
-func (s *service) cloudModels(ctx context.Context, a store.Account) ([]string, error) {
+func (s *service) cloudModels(ctx context.Context, a store.Account) ([]radiance.Model, error) {
 	if s.Cloud.Models == nil || !a.Access.Features["cloudModels"] {
 		return nil, nil
 	}
-	ids, err := s.Cloud.Models(ctx)
+	models, err := s.Cloud.Models(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(slices.Clone(ids), func(id string) bool {
-		return strings.HasSuffix(id, "-uncensored") && !a.Access.Features["uncensoredModels"]
+	return slices.DeleteFunc(slices.Clone(models), func(m radiance.Model) bool {
+		return strings.HasSuffix(m.ID, "-uncensored") && !a.Access.Features["uncensoredModels"]
 	}), nil
-}
-
-// cloudVision reports whether a cloud model reads images: the configured assistant.vision-model does.
-func (s *service) cloudVision(id string) bool {
-	return s.Assistant != nil && id == s.Assistant.Vision
 }
 
 // mayUse checks that the account may still chat with a model.
@@ -177,9 +174,9 @@ func (s *service) mayUse(ctx context.Context, a store.Account, id string) error 
 	if !radiance.CloudModel(id) {
 		return s.Store.CheckModel(ctx, a, id)
 	}
-	ids, err := s.cloudModels(ctx, a)
-	if err == nil && !slices.Contains(ids, id) {
-		err = errModel
+	models, err := s.cloudModels(ctx, a)
+	if err == nil {
+		_, err = chatModel(models, id)
 	}
 	return err
 }
@@ -249,9 +246,9 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 		// Radiance's models still chat while the gateway is out.
 		slog.Warn("Studio could not list the cloud chat models", "error", err)
 	}
-	for _, id := range clouds {
-		list = append(list, map[string]any{"id": id, "name": radiance.CloudModelName(id), "cloud": true,
-			"capabilities": map[string]bool{"image": s.cloudVision(id)}})
+	for _, m := range clouds {
+		list = append(list, map[string]any{"id": m.ID, "name": radiance.CloudModelName(m.ID), "cloud": true,
+			"capabilities": map[string]bool{"image": m.Capabilities.ImageInput}})
 	}
 	// Default is the text model a writer or a new chat uses when nobody chose one; empty when none fits.
 	fallback, _ := s.writer(r.Context(), a, "")

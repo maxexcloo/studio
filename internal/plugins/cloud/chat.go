@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -31,18 +32,19 @@ func (g chatGateway) cloud() (*plugin.Cloud, error) {
 		return nil, fmt.Errorf("chat.url: %w", err)
 	}
 	listed := &gatewayModels{client: client}
-	models := func(ctx context.Context) ([]string, error) {
-		ids, err := listed.list(ctx)
+	models := func(ctx context.Context) ([]radiance.Model, error) {
+		all, err := listed.list(ctx)
 		if err != nil {
 			return nil, err
 		}
-		chat := []string{}
-		for _, id := range ids {
-			if radiance.CloudModel(id) {
-				chat = append(chat, id)
+		chat := []radiance.Model{}
+		for _, m := range all {
+			if radiance.CloudModel(m.ID) {
+				m.Capabilities.Chat, m.Capabilities.Tools = true, true
+				chat = append(chat, m)
 			}
 		}
-		slices.Sort(chat)
+		slices.SortFunc(chat, func(a, b radiance.Model) int { return strings.Compare(a.ID, b.ID) })
 		return chat, nil
 	}
 	// The gateway streams chat completions as Radiance does.

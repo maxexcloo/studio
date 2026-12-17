@@ -2,29 +2,32 @@ package cloud
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 )
 
-// gatewayModels keeps a gateway's model IDs. The first request waits for the list; later ones get
-// the kept list at once, which refreshes in the background once it is a minute old.
+// gatewayModels keeps a gateway's models, each reading images when the gateway lists image among
+// its input modalities. The first request waits for the list; later ones get the kept list at once,
+// which refreshes in the background once it is a minute old.
 type gatewayModels struct {
 	client     *remote.Client
 	mu         sync.Mutex
-	ids        []string
+	models     []radiance.Model
 	at         time.Time
 	refreshing bool
 }
 
-func (m *gatewayModels) list(ctx context.Context) ([]string, error) {
+func (m *gatewayModels) list(ctx context.Context) ([]radiance.Model, error) {
 	m.mu.Lock()
 	if m.at.IsZero() {
 		m.mu.Unlock()
 		return m.fetch(ctx)
 	}
-	ids := m.ids
+	models := m.models
 	if time.Since(m.at) >= time.Minute && !m.refreshing {
 		m.refreshing = true
 		go func() {
@@ -35,11 +38,18 @@ func (m *gatewayModels) list(ctx context.Context) ([]string, error) {
 		}()
 	}
 	m.mu.Unlock()
-	return ids, nil
+	return models, nil
 }
 
-func (m *gatewayModels) fetch(ctx context.Context) ([]string, error) {
-	var result struct{ Data []struct{ ID string } }
+func (m *gatewayModels) fetch(ctx context.Context) ([]radiance.Model, error) {
+	var result struct {
+		Data []struct {
+			ID           string
+			Architecture struct {
+				InputModalities []string `json:"input_modalities"`
+			}
+		}
+	}
 	err := m.client.JSON(ctx, "GET", "/v1/models", nil, &result)
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -47,10 +57,10 @@ func (m *gatewayModels) fetch(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	ids := make([]string, 0, len(result.Data))
-	for _, model := range result.Data {
-		ids = append(ids, model.ID)
+	models := make([]radiance.Model, len(result.Data))
+	for i, listed := range result.Data {
+		models[i].ID, models[i].Capabilities.ImageInput = listed.ID, slices.Contains(listed.Architecture.InputModalities, "image")
 	}
-	m.ids, m.at = ids, time.Now()
-	return ids, nil
+	m.models, m.at = models, time.Now()
+	return models, nil
 }
