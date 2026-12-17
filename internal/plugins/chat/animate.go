@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -128,7 +129,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 
 func (s *service) writeMotion(ctx context.Context, b animateBrief, item store.Media) (string, error) {
 	b.Opening = &item
-	reply, err := s.Radiance.Chat(ctx, b.writerModel, b.Messages(), nil, nil)
+	reply, err := s.chat(ctx, b.writerModel, b.Messages(), nil, nil)
 	text := b.Finish(reply.Content)
 	if err == nil && text == "" {
 		err = errReply
@@ -184,7 +185,8 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 			defer func() { <-slots }()
 			prompt, err := s.writeMotion(ctx, brief, item)
 			if err != nil {
-				result.Prompts[i].Error = "Studio couldn't write this motion prompt"
+				slog.Warn("Studio could not write a motion prompt", "media", item.ID, "model", brief.writerModel, "error", err)
+				result.Prompts[i].Error = "Studio couldn't write this motion prompt: " + err.Error()
 				return
 			}
 			result.Prompts[i].Prompt = prompt
