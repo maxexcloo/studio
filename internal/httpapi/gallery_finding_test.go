@@ -205,8 +205,8 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 	facets := readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
 	if !slices.Equal(facets.LoRAs, []store.FacetValue{{Value: "film-grain", Count: 2, Label: "film-grain"}, {Value: "watercolour", Count: 1, Label: "watercolour"}}) ||
 		!slices.Equal(facets.Tags, []store.FacetValue{{Value: "coast", Count: 1}, {Value: "night", Count: 1}}) ||
-		!slices.Equal(facets.Sizes, []store.FacetValue{{Value: "up-to-1k", Count: 1}, {Value: "1k-1.5k", Count: 2}, {Value: "over-2k", Count: 1}}) ||
-		!slices.Equal(facets.Aspects, []store.FacetValue{{Value: "landscape", Count: 2}, {Value: "portrait", Count: 1}, {Value: "square", Count: 1}}) ||
+		!slices.Equal(facets.Sizes, []store.FacetValue{{Value: "up-to-1k", Count: 1, Label: "Up to 1K"}, {Value: "1k-1.5k", Count: 2, Label: "1K–1.5K"}, {Value: "over-2k", Count: 1, Label: "Over 2K"}}) ||
+		!slices.Equal(facets.Aspects, []store.FacetValue{{Value: "landscape", Count: 2, Label: "Landscape"}, {Value: "portrait", Count: 1, Label: "Portrait"}, {Value: "square", Count: 1, Label: "Square"}}) ||
 		!slices.Equal(facets.Origins, []store.FacetValue{{Value: "chat", Count: 1}, {Value: "composer", Count: 3}, {Value: "dream", Count: 1}}) {
 		t.Fatalf("facets: %+v", facets)
 	}

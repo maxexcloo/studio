@@ -10,10 +10,7 @@ var GallerySorts = []string{"", "newest", "oldest", "starred", "shuffle"}
 func (f GalleryFilter) Valid(compare bool) bool {
 	short := func(v string) bool { return v != "" && len(v) <= 200 }
 	size := func(id string) bool {
-		return slices.ContainsFunc(GallerySizes, func(band struct {
-			ID       string
-			Min, Max int
-		}) bool {
+		return slices.ContainsFunc(GallerySizes, func(band GallerySize) bool {
 			return band.ID == id
 		})
 	}

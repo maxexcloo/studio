@@ -51,11 +51,14 @@ type GalleryFilter struct {
 	Chosen bool `json:"-"`
 }
 
-// GallerySizes are long-edge bands: each upper bound is inclusive.
-var GallerySizes = []struct {
-	ID       string
-	Min, Max int
-}{{"up-to-1k", 0, 1024}, {"1k-1.5k", 1025, 1536}, {"1.5k-2k", 1537, 2048}, {"over-2k", 2049, math.MaxInt32}}
+// GallerySize is a long-edge band; its upper bound is inclusive.
+type GallerySize struct {
+	ID, Label string
+	Min, Max  int
+}
+
+// GallerySizes are the bands the Size filter offers.
+var GallerySizes = []GallerySize{{"up-to-1k", "Up to 1K", 0, 1024}, {"1k-1.5k", "1K–1.5K", 1025, 1536}, {"1.5k-2k", "1.5K–2K", 1537, 2048}, {"over-2k", "Over 2K", 2049, math.MaxInt32}}
 
 // GalleryAspects compare width with height; within 3% of 1:1 is square.
 var GalleryAspects = map[string]string{
