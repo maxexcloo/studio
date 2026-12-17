@@ -46,9 +46,10 @@ export function runs(jobs: StoreJob[]): StoreJob[][] {
   return [...byRun.values()];
 }
 
-// Every job each run has shown, with its model, so a run keeps "N of M Done", its numbering and
-// whether it compares models after its finished jobs leave the list.
-const seen = new Map<number, Map<number, string>>();
+// Every job each run has shown, as last seen, so a run keeps "N of M Done", its numbering and
+// whether it compares models after its finished jobs leave the list. A failure that leaves was
+// cleared or retried, not finished, so it stops counting.
+const seen = new Map<number, Map<number, StoreJob>>();
 // The first progress seen for each running job; the pace since then gives the time left.
 const starts = new Map<number, { at: number; progress: number }>();
 /** A run's jobs; `done` and `total` count every job it has shown, `ids` in the order they came. */
@@ -67,8 +68,10 @@ export type Entry = {
 export function entries(jobs: StoreJob[]): Entry[] {
   const list = runs(jobs);
   for (const run of list) {
-    const shown = seen.get(run[0].groupId) ?? new Map<number, string>();
-    for (const j of run) shown.set(j.id, j.model);
+    const shown = seen.get(run[0].groupId) ?? new Map<number, StoreJob>();
+    const here = new Set(run.map((j) => j.id));
+    for (const [id, j] of shown) if (!here.has(id) && j.status === "failed") shown.delete(id);
+    for (const j of run) shown.set(j.id, j);
     seen.set(run[0].groupId, shown);
   }
   const live = new Set(list.map((run) => run[0].groupId));
@@ -86,7 +89,7 @@ export function entries(jobs: StoreJob[]): Entry[] {
       done: shown.size - run.length,
       total: shown.size,
       ids: [...shown.keys()].sort((a, b) => a - b),
-      comparison: new Set(shown.values()).size > 1,
+      comparison: new Set([...shown.values()].map((j) => j.model)).size > 1,
     };
   });
 }
