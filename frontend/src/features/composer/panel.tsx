@@ -1,5 +1,5 @@
 import { ArrowUp, AudioLines, Check, Ellipsis, Film, Image, Undo2, X } from "lucide";
-import { createMemo, createSignal, flush, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { useMediaModels } from "../../queries/models";
@@ -32,7 +32,8 @@ import { CurrentModel, error, label, readCurrent, sent, useCount, useGenerate } 
  * output switch, Clear, Recent and Generate. Desktops keep it all on one row: chips drop their
  * names first, then the last three move into More.
  */
-export default function Panel(props: { flush?: boolean; onSent: () => void }) {
+type PanelProps = { flush?: boolean; shown?: boolean; onSent: () => void };
+export default function Panel(props: PanelProps) {
   return (
     <CurrentModel value={readCurrent()}>
       <Expanded {...props} />
@@ -40,7 +41,7 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
   );
 }
 
-function Expanded(props: { flush?: boolean; onSent: () => void }) {
+function Expanded(props: PanelProps) {
   const me = useMe(),
     gen = useGenerate(),
     count = useCount();
@@ -67,7 +68,10 @@ function Expanded(props: { flush?: boolean; onSent: () => void }) {
   const step = useChipFit(() => chips);
   const compact = () => step() > 0;
   const more = () => step() > 1;
-  onSettled(() => {
+  // The dock keeps the panel built while collapsed, hidden, and shows it again on each expand.
+  const shown = () => props.shown ?? true;
+  createEffect(shown, (on) => {
+    if (!on) return;
     animate(
       el,
       { opacity: [0, 1], transform: ["translateY(12px)", "translateY(0px)"] },
@@ -118,7 +122,11 @@ function Expanded(props: { flush?: boolean; onSent: () => void }) {
   return (
     <div
       ref={el}
-      class={["min-h-0 pt-1", desktop() ? "space-y-2" : "space-y-1", { "px-1": !props.flush }]}
+      class={[
+        "min-h-0 pt-1",
+        desktop() ? "space-y-2" : "space-y-1",
+        { "px-1": !props.flush, hidden: !shown() },
+      ]}
     >
       <Show when={composer.kind === "audio" && caps()?.instructions}>
         <Instructions />

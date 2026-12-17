@@ -1,6 +1,15 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import { ChevronDown } from "lucide";
-import { createEffect, createSignal, lazy, Loading, onCleanup, Show, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  lazy,
+  Loading,
+  onCleanup,
+  Show,
+  untrack,
+} from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
@@ -19,6 +28,7 @@ import { selecting } from "../gallery/selection-state";
 import { choices, kindAt } from "../gallery/state";
 import { iterating } from "../iterate/trail";
 import { page } from "../shell/pages";
+import { ahead } from "../shell/warm";
 import { viewerPath } from "../viewer/link";
 import { addReference, draft, droppedId, droppedReference, recreate, switchKind } from "./draft";
 import { ComposerDrawer } from "./drawer";
@@ -51,6 +61,8 @@ export function Dock() {
   // Phones open the composer as a drawer above the compact bar; desktops expand the dock itself.
   const held = () => iterating() && !open();
   const expanded = () => (open() && desktop()) || held();
+  // Built once shown, or on desktops as pages mount ahead, then only hidden while collapsed.
+  const kept = createMemo<boolean>((was) => !!was || expanded() || (!!ahead()[0] && desktop()));
   // The composer opening reads the models' states again, which may have changed since.
   createEffect(
     () => open() || held(),
@@ -258,10 +270,17 @@ export function Dock() {
               </Loading>
             </Show>
           </div>
-          <Show when={expanded()}>
-            <Loading fallback={<LoadingState compact label="Loading Models" />}>
+          <Show when={kept()}>
+            <Loading
+              fallback={
+                <Show when={expanded()}>
+                  <LoadingState compact label="Loading Models" />
+                </Show>
+              }
+            >
               <Guard what="the composer">
                 <Panel
+                  shown={expanded()}
                   flush={held() && !desktop()}
                   onSent={() => {
                     if (!desktop() && !held()) close();
