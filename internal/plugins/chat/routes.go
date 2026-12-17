@@ -135,9 +135,11 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 		}
 		plugin.JSON(w, 200, map[string]any{"conversation": c, "messages": items, "nextAfter": next, "draft": s.draftOf(id)})
 	case http.MethodPut:
+		// Each field left out is kept. Renaming or changing the model moves the conversation up the
+		// list and waits for its turn to end; the other settings change in place.
 		var form struct {
-			Title, Model string
-			// Instructions, Thinking and Pinned are kept when left out.
+			Title        *string `json:"title,omitempty"`
+			Model        *string `json:"model,omitempty"`
 			Instructions *string `json:"instructions,omitempty"`
 			Thinking     *string `json:"thinking,omitempty"`
 			Pinned       *bool   `json:"pinned,omitempty"`
@@ -145,31 +147,32 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 		if !plugin.Decode(w, r, &form) {
 			return
 		}
-		form.Title = strings.TrimSpace(form.Title)
-		if form.Instructions == nil {
-			form.Instructions = &c.Instructions
+		moves := form.Title != nil || form.Model != nil
+		if form.Title != nil {
+			*form.Title = strings.TrimSpace(*form.Title)
 		}
-		thinking := cmp.Or(form.Thinking, &c.Thinking)
-		if !slices.Contains([]string{"", "off", "low", "medium", "high"}, *thinking) {
-			respond(w, errInput)
-			return
+		if form.Instructions != nil {
+			*form.Instructions = strings.TrimSpace(*form.Instructions)
 		}
-		instructions := strings.TrimSpace(*form.Instructions)
-		if form.Title == "" || len(form.Title) > 160 || len(instructions) > store.MaxChatInstructions {
+		if form.Title != nil && (*form.Title == "" || len(*form.Title) > 160) ||
+			form.Instructions != nil && len(*form.Instructions) > store.MaxChatInstructions ||
+			form.Thinking != nil && !slices.Contains([]string{"", "off", "low", "medium", "high"}, *form.Thinking) {
 			respond(w, errInput)
 			return
 		}
 		// Renaming keeps a model that has since gone.
-		if form.Model != c.Model {
-			if _, err := s.model(ctx, a, form.Model); !respond(w, err) {
+		if form.Model != nil && *form.Model != c.Model {
+			if _, err := s.model(ctx, a, *form.Model); !respond(w, err) {
 				return
 			}
 		}
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 			var err error
-			c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET title_auto=title_auto AND title=?1,title=?1,model=?2,updated_at=?3,instructions=?6,thinking=?7,pinned=?8
-				WHERE account_id=?4 AND id=?5 AND status<>'running' RETURNING `+fields, form.Title, form.Model, time.Now().UnixMilli(), a.ID, id, instructions, *thinking,
-				*cmp.Or(form.Pinned, &c.Pinned)))
+			c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET title_auto=title_auto AND title=coalesce(?1,title),
+				title=coalesce(?1,title),model=coalesce(?2,model),updated_at=CASE WHEN ?8 THEN ?3 ELSE updated_at END,
+				instructions=coalesce(?6,instructions),thinking=coalesce(?7,thinking),pinned=coalesce(?9,pinned)
+				WHERE account_id=?4 AND id=?5 AND (NOT ?8 OR status<>'running') RETURNING `+fields,
+				form.Title, form.Model, time.Now().UnixMilli(), a.ID, id, form.Instructions, form.Thinking, moves, form.Pinned))
 			if err == sql.ErrNoRows {
 				return errRunning
 			}

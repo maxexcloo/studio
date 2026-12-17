@@ -2152,7 +2152,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "instructions"?: string | null; "model": string; "pinned"?: boolean | null; "thinking"?: string | null; "title": string; };
+    request: { "instructions"?: string | null; "model"?: string | null; "pinned"?: boolean | null; "thinking"?: string | null; "title"?: string | null; };
     response: ChatConversation;
     transport: "json";
   };
