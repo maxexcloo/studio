@@ -12,6 +12,7 @@ import { TextArea } from "../../ui/text-field";
 import { AssistantChip } from "./assistant";
 import { DurationChip, Instructions, VoiceChip } from "./audio";
 import { Chip, CompactChips } from "./chip";
+import { useChipFit } from "./chip-fit";
 import { CompareChip } from "./compare-chip";
 import { clearDraft, composer, draft, revision, switchKind, updateDraft, type Kind } from "./draft";
 import { Estimate } from "./estimate";
@@ -55,28 +56,7 @@ export default function Panel(props: { flush?: boolean; onSent: () => void }) {
     if (await gen.run()) props.onSent();
   };
   let el!: HTMLDivElement, chips!: HTMLDivElement;
-  // How far the chips give way to fit their row: 0 named, 1 icons only, 2 with the last few in More.
-  // Each step's width is noted as it shows, so a wider row steps back once it would fit again.
-  const [step, setStep] = createSignal(0, { ownedWrite: true });
-  const widths: number[] = [];
-  onSettled(() => {
-    const measure = () => {
-      const kids = ([...chips.children] as HTMLElement[]).filter((k) => k.offsetWidth);
-      const gap = parseFloat(getComputedStyle(chips).columnGap) || 0;
-      widths[step()] = kids.reduce((w, k) => w + k.offsetWidth + gap, -gap);
-      const room = chips.clientWidth;
-      const most = desktop() ? 2 : 1;
-      let next = widths.findIndex((w, i) => i <= most && w !== undefined && w <= room);
-      if (next < 0) next = Math.min(most, widths[step() + 1] === undefined ? step() + 1 : most);
-      if (next !== step()) {
-        setStep(next);
-        requestAnimationFrame(measure);
-      }
-    };
-    const fit = new ResizeObserver(measure);
-    fit.observe(chips);
-    return () => fit.disconnect();
-  });
+  const step = useChipFit(() => chips);
   const compact = () => step() > 0;
   const more = () => step() > 1;
   onSettled(() => {
