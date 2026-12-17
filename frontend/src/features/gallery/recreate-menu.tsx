@@ -11,6 +11,7 @@ import {
 } from "lucide";
 
 import { MAX_IMAGE_COUNT, type LibraryTemplate, type StoreMedia } from "../../api/types.gen";
+import { keyHint } from "../../lib/shortcuts";
 import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
@@ -115,7 +116,7 @@ export function useRecreateMenu(ctx: {
         label: "Run Again",
         icon: icon(Shuffle),
         disabled: !m.prompt,
-        hint: "R",
+        hint: keyHint("r"),
         onSelect: () => again(m),
       },
       {
@@ -139,7 +140,7 @@ export function useRecreateMenu(ctx: {
       {
         label: "Recreate in Composer",
         icon: icon(Repeat2),
-        hint: "P",
+        hint: keyHint("p"),
         onSelect: () => ctx.recreateInComposer(m),
       },
       ...(m.kind === "image" && !m.prompt.trim() && hasPlugin(me, "chat") && ai.available()

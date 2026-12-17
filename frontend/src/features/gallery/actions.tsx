@@ -16,7 +16,7 @@ import {
 // greyed rather than hidden.
 
 import type { StoreMedia } from "../../api/types.gen";
-import { RATING_KEYS } from "../../lib/shortcuts";
+import { keyHint, RATING_KEYS } from "../../lib/shortcuts";
 import { useDelete, useRating } from "../../queries/media";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -109,7 +109,7 @@ export function useItemActions(options: Options = {}) {
         group: "rate",
         label: m.verdict === "star" ? "Undo Like" : "Like",
         icon: icon(LIKE),
-        hint: RATING_KEYS.like.toUpperCase(),
+        hint: keyHint(RATING_KEYS.like),
         onSelect: () => star(m),
       },
       {
@@ -117,7 +117,7 @@ export function useItemActions(options: Options = {}) {
         group: "rate",
         label: m.verdict === "hide" ? "Undo Dislike" : "Dislike",
         icon: icon(DISLIKE),
-        hint: RATING_KEYS.dislike.toUpperCase(),
+        hint: keyHint(RATING_KEYS.dislike),
         onSelect: () => hide(m),
       },
       {

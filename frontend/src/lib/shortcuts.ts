@@ -1,5 +1,7 @@
 import { createSignal, onCleanup } from "solid-js";
 
+import { touchOnly } from "./viewport";
+
 type Scope = { name: string; list: Shortcut[] };
 
 /** The rating keys the viewer, gallery, decks and comparisons share. */
@@ -11,6 +13,8 @@ export const RATING_KEYS = {
   undo: "z",
   upscale: "u",
 } as const;
+/** A menu row's key hint, left off where there is no keyboard to press it. */
+export const keyHint = (key: string) => (touchOnly ? undefined : key.toUpperCase());
 
 type Key = { keys: string; label: string };
 /** A shortcut runs `run`, or with none is only listed, as a field handles it; `inFields` runs it while typing. */
