@@ -2,6 +2,7 @@ import { createSignal, For, Show, untrack } from "solid-js";
 
 import type { AgentFile, LibraryListedFile } from "../../api/types.gen";
 import { bytes, dayLabel } from "../../lib/format";
+import { useRevealed } from "../../lib/reveal";
 import { useFleet, useRenameFile, useVerifyFile } from "../../queries/fleet";
 import { useDeleteFile, useFiles } from "../../queries/library";
 import { Button } from "../../ui/button";
@@ -40,6 +41,8 @@ export function Files() {
     (files.data?.files ?? []).filter(
       (f) => f.directory === dir && f.name.toLowerCase().includes(q().trim().toLowerCase()),
     );
+  // A long list mounts a screenful a frame, so opening Files is no long task.
+  const revealed = useRevealed(() => DIRS.filter((dir) => shown(dir).length), shown);
   return (
     <>
       <Toolbar q={q()} onQ={setQ} noun="Files" action={<AddFile folder="loras" />} />
@@ -73,11 +76,11 @@ export function Files() {
       <Show when={files.data && !DIRS.some((dir) => shown(dir).length)}>
         <Empty>{q().trim() ? "No files match." : "No files yet."}</Empty>
       </Show>
-      <For each={DIRS}>
+      <For each={revealed.groups()}>
         {(dir) => (
           <Show when={shown(dir).length}>
             <Group title={`${FOLDERS[dir]} · ${bytes(shown(dir).reduce((n, f) => n + f.size, 0))}`}>
-              <For each={shown(dir)}>
+              <For each={revealed.rows(dir)}>
                 {(f) => (
                   <RecordRow
                     name={f.name}

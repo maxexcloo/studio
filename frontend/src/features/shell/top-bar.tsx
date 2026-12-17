@@ -43,7 +43,7 @@ export function TopBar() {
     >
       <NoticeSlot class="col-span-2">
         <Wordmark crowded={crowded()} />
-        <Tabs value={page()} onChange={(p) => navigate(`/${p}`)}>
+        <Tabs value={page()} onChange={(p) => navigate(`/${p}`, { scroll: false })}>
           <div class={`tabs__list-container ${PILL}`}>
             <Tabs.List class="tabs__list relative isolate" data-orientation="horizontal">
               <span

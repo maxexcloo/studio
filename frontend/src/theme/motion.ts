@@ -13,6 +13,9 @@ export const SNAP = { duration: 350, easing: settle };
 
 export const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
+// The theme's easings, each read once: reading one recalculates the whole document's style.
+const easings = new Map<string, string>();
+
 /**
  * Animates `el` with the Web Animations API, leaving it styled as the last keyframe. An easing
  * may name a custom property, as the theme's are, which Element.animate can't read itself.
@@ -24,8 +27,10 @@ export function animate(
 ) {
   const style = (el as HTMLElement).style;
   for (const [k, v] of Object.entries(keyframes)) style.setProperty(k, String(v.at(-1)));
-  const easing = options.easing?.replace(/^var\((--[\w-]+)\)$/, (_, name: string) =>
-    getComputedStyle(document.documentElement).getPropertyValue(name).trim(),
-  );
+  const easing = options.easing?.replace(/^var\((--[\w-]+)\)$/, (_, name: string) => {
+    if (!easings.has(name))
+      easings.set(name, getComputedStyle(document.documentElement).getPropertyValue(name).trim());
+    return easings.get(name)!;
+  });
   return el.animate(keyframes, { ...options, easing });
 }

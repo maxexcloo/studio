@@ -129,7 +129,7 @@ function Shell(props: { children: JSX.Element }) {
     ...pages().map((p, i) => ({
       keys: String(i + 1),
       label: TABS[p].label,
-      run: () => navigate(`/${p}`),
+      run: () => navigate(`/${p}`, { scroll: false }),
     })),
     { ...SHORTCUTS.Studio.composer, run: () => navigate("/create") },
   ]);
