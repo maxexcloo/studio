@@ -48,7 +48,9 @@ type Message struct {
 	radiance.ChatMessage
 	// Images are the media IDs of the images a user message carries.
 	Images []int64 `json:"images,omitempty"`
-	Stats  *Stats  `json:"stats,omitempty"`
+	// Files are the PDFs and text files a user message attaches.
+	Files []File `json:"files,omitempty"`
+	Stats *Stats `json:"stats,omitempty"`
 	// Queue is "next" for a message waiting for the running turn to end and "steer" for one waiting
 	// for its next step; it is empty once the message is sent.
 	Queue string `json:"queue,omitempty"`
@@ -243,8 +245,9 @@ func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Me
 		data, err := json.Marshal(struct {
 			radiance.ChatMessage
 			Images []int64 `json:"images,omitempty"`
+			Files  []File  `json:"files,omitempty"`
 			Stats  *Stats  `json:"stats,omitempty"`
-		}{rest, m.Images, m.Stats})
+		}{rest, m.Images, m.Files, m.Stats})
 		if err != nil {
 			return nil, err
 		}

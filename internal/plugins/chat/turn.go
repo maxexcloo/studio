@@ -30,6 +30,7 @@ func (s *service) start(w http.ResponseWriter, r *http.Request, a store.Account)
 	var form struct {
 		Content         string
 		Images          []int64 `json:"images,omitempty"`
+		Files           []int64 `json:"files,omitempty"`
 		Model           string  `json:"model,omitempty"`
 		AllowGeneration bool
 		ImageModel      string `json:"imageModel,omitempty"`
@@ -39,7 +40,7 @@ func (s *service) start(w http.ResponseWriter, r *http.Request, a store.Account)
 	if !plugin.Decode(w, r, &form) {
 		return
 	}
-	user, err := s.userMessage(ctx, a.ID, form.Content, form.Images)
+	user, err := s.userMessage(ctx, a.ID, form.Content, form.Images, form.Files)
 	if !respond(w, err) {
 		return
 	}
@@ -221,6 +222,7 @@ func (s *service) resend(w http.ResponseWriter, r *http.Request, a store.Account
 	var form struct {
 		Content         string
 		Images          []int64 `json:"images,omitempty"`
+		Files           []int64 `json:"files,omitempty"`
 		Model           string  `json:"model,omitempty"`
 		AllowGeneration bool    `json:"allowGeneration,omitempty"`
 		ImageModel      string  `json:"imageModel,omitempty"`
@@ -229,7 +231,7 @@ func (s *service) resend(w http.ResponseWriter, r *http.Request, a store.Account
 	if !plugin.Decode(w, r, &form) {
 		return
 	}
-	user, err := s.userMessage(r.Context(), a.ID, form.Content, form.Images)
+	user, err := s.userMessage(r.Context(), a.ID, form.Content, form.Images, form.Files)
 	if !respond(w, err) {
 		return
 	}
@@ -439,10 +441,10 @@ func (s *service) stop(w http.ResponseWriter, r *http.Request, a store.Account) 
 }
 
 // userMessage is a user message with its content and images, which must be the account's own.
-func (s *service) userMessage(ctx context.Context, account int64, content string, images []int64) (Message, error) {
+func (s *service) userMessage(ctx context.Context, account int64, content string, images, files []int64) (Message, error) {
 	content = strings.TrimSpace(content)
 	// Up to 64 KB of text, room for an attached text file.
-	if content == "" && len(images) == 0 || len(content) > 64<<10 {
+	if content == "" && len(images) == 0 && len(files) == 0 || len(content) > 64<<10 {
 		return Message{}, errInput
 	}
 	if len(images) > 8 {
@@ -457,7 +459,11 @@ func (s *service) userMessage(ctx context.Context, account int64, content string
 			return Message{}, err
 		}
 	}
-	return Message{Role: "user", Content: content, Images: images}, nil
+	attached, err := s.attachedFiles(ctx, account, files)
+	if err != nil {
+		return Message{}, err
+	}
+	return Message{Role: "user", Content: content, Images: images, Files: attached}, nil
 }
 
 // run starts a turn in the conversation, on model when it names one, which becomes the
@@ -526,6 +532,14 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 				WHERE id IN branch AND role='user' ORDER BY id DESC LIMIT 1`, c.ID).Scan(&images)
 			if err == nil && images {
 				err = errBlind
+			}
+		}
+		if err == nil && !chosen.Capabilities.Documents {
+			var pdfs bool
+			err = tx.QueryRowContext(ctx, branch+`SELECT EXISTS (SELECT 1 FROM json_each(chat_messages.value,'$.files') f WHERE f.value->>'mime'=?2) FROM chat_messages
+				WHERE id IN branch AND role='user' ORDER BY id DESC LIMIT 1`, c.ID, pdf).Scan(&pdfs)
+			if err == nil && pdfs {
+				err = errDocuments
 			}
 		}
 		return err
@@ -616,6 +630,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				return nil, err
 			}
 		}
+		if err = s.withFiles(ctx, account, &records[i], model.Capabilities.Documents); err != nil {
+			return nil, err
+		}
 	}
 	contextFrom := c.ContextFrom
 	// A cloud model's context comes from its gateway's list, so a refusal as too long refits once
@@ -633,6 +650,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				if m.ChatMessage.Images, err = s.imageURLs(ctx, account, m.Images); err != nil {
 					return nil, err
 				}
+			}
+			if err = s.withFiles(ctx, account, &m, model.Capabilities.Documents); err != nil {
+				return nil, err
 			}
 			records = append(records, m)
 		}

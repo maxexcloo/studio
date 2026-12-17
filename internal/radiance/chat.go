@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"cmp"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,6 +34,8 @@ type ChatMessage struct {
 	ToolCallID string     `json:"tool_call_id,omitempty"`
 	// Images are image URLs (a data URL works) sent after the text, for a model that reads images.
 	Images []string `json:"-"`
+	// Files are PDFs and text files sent after the images, for a model that reads documents.
+	Files []File `json:"-"`
 	// OutputTokens is the reply's length in tokens, reasoning included, when the server reports it.
 	OutputTokens int `json:"-"`
 }
@@ -48,16 +51,26 @@ type ToolDefinition struct {
 	Parameters  json.RawMessage `json:"parameters"`
 }
 
-// Wire is messages as an OpenAI-compatible request sends them: a message with images as content
-// parts, its text first.
+// File is a document a chat message carries.
+type File struct {
+	Name, MIME string
+	Data       []byte
+}
+
+// Wire is messages as an OpenAI-compatible request sends them: a message with images or files as
+// content parts, its text first.
 func Wire(messages []ChatMessage) []any {
 	wire := make([]any, len(messages))
 	for i, m := range messages {
 		wire[i] = m
-		if len(m.Images) > 0 {
+		if len(m.Images) > 0 || len(m.Files) > 0 {
 			parts := []map[string]any{{"type": "text", "text": m.Content}}
 			for _, image := range m.Images {
 				parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]string{"url": image}})
+			}
+			for _, f := range m.Files {
+				parts = append(parts, map[string]any{"type": "file", "file": map[string]string{"filename": f.Name,
+					"file_data": "data:" + f.MIME + ";base64," + base64.StdEncoding.EncodeToString(f.Data)}})
 			}
 			wire[i] = map[string]any{"role": m.Role, "content": parts}
 		}
