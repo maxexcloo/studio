@@ -2,6 +2,7 @@ package cloud
 
 import (
 	"context"
+	"regexp"
 	"slices"
 	"sync"
 	"time"
@@ -10,8 +11,9 @@ import (
 	"github.com/maxexcloo/studio/internal/remote"
 )
 
-// gatewayModels keeps a gateway's models, each reading images when the gateway lists image among
-// its input modalities and with the context length it lists. The first request waits for the list; later ones get the kept list at once,
+// gatewayModels keeps a gateway's models with the display name and context length it lists, each
+// reading images when the gateway lists image among its input modalities and chatting when it
+// writes only text. The first request waits for the list; later ones get the kept list at once,
 // which refreshes in the background once it is a minute old.
 type gatewayModels struct {
 	client     *remote.Client
@@ -41,13 +43,19 @@ func (m *gatewayModels) list(ctx context.Context) ([]radiance.Model, error) {
 	return models, nil
 }
 
+// notChat matches the IDs of embedding, image, audio and moderation models, for a gateway entry
+// that lists no output modalities.
+var notChat = regexp.MustCompile(`(?i)embed|image|imagen|veo|tts|whisper|transcri|speech|audio|moderation|rerank`)
+
 func (m *gatewayModels) fetch(ctx context.Context) ([]radiance.Model, error) {
 	var result struct {
 		Data []struct {
 			ID            string
+			Name          string
 			ContextLength int `json:"context_length"`
 			Architecture  struct {
-				InputModalities []string `json:"input_modalities"`
+				InputModalities  []string `json:"input_modalities"`
+				OutputModalities []string `json:"output_modalities"`
 			}
 		}
 	}
@@ -60,8 +68,10 @@ func (m *gatewayModels) fetch(ctx context.Context) ([]radiance.Model, error) {
 	}
 	models := make([]radiance.Model, len(result.Data))
 	for i, listed := range result.Data {
-		models[i].ID, models[i].MaxModelLen = listed.ID, listed.ContextLength
+		models[i].ID, models[i].MaxModelLen, models[i].Metadata.Name = listed.ID, listed.ContextLength, listed.Name
 		models[i].Capabilities.ImageInput = slices.Contains(listed.Architecture.InputModalities, "image")
+		out := listed.Architecture.OutputModalities
+		models[i].Capabilities.Chat = slices.Equal(out, []string{"text"}) || len(out) == 0 && !notChat.MatchString(listed.ID)
 	}
 	m.models, m.at = models, time.Now()
 	return models, nil

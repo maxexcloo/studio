@@ -269,7 +269,9 @@ func TestChatOnCloudModels(t *testing.T) {
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/models":
-			io.WriteString(w, `{"data":[{"id":"cloud/glm-flash","architecture":{"input_modalities":["text","image"]}},{"id":"cloud/kimi-uncensored"},{"id":"deepseek/deepseek-chat"}]}`)
+			io.WriteString(w, `{"data":[{"id":"cloud/glm-flash","architecture":{"input_modalities":["text","image"]}},{"id":"cloud/kimi-uncensored"},
+				{"id":"deepseek/deepseek-chat","name":"DeepSeek Chat","context_length":131072},{"id":"abliteration/qwen"},{"id":"local/fixture"},
+				{"id":"openai/text-embedding-3-small"},{"id":"openrouter/maker/painter","architecture":{"output_modalities":["image","text"]}}]}`)
 		case "POST /v1/chat/completions":
 			var body struct {
 				Model    string
@@ -301,14 +303,22 @@ func TestChatOnCloudModels(t *testing.T) {
 		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 1,
 			"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
 	})
-	type modelList struct{ Data []struct{ ID, Name string } }
+	// Chat lists every chat model the gateway serves but its local ones, the aliases first and the
+	// rest by provider, with the gateway's names and contexts.
+	type modelList struct {
+		Data []struct {
+			ID, Name, Provider string
+			Context            int `json:"max_model_len"`
+		}
+	}
 	models := readJSON[modelList](t, request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
-	if fmt.Sprint(models.Data) != "[{chat-fixture Chat Fixture} {cloud/glm-flash GLM Flash} {cloud/kimi-uncensored Kimi Uncensored}]" {
+	if fmt.Sprint(models.Data) != "[{chat-fixture Chat Fixture  0} {cloud/glm-flash GLM Flash Cloud 0} {cloud/kimi-uncensored Kimi Uncensored Cloud 0} "+
+		"{cloud/abliteration/qwen Qwen Abliteration 0} {cloud/deepseek/deepseek-chat DeepSeek Chat DeepSeek 131072}]" {
 		t.Fatalf("wrong chat models: %+v", models.Data)
 	}
 	request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()
 	models = readJSON[modelList](t, request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
-	if len(models.Data) != 2 {
+	if len(models.Data) != 3 {
 		t.Fatalf("uncensored cloud model listed without access: %+v", models.Data)
 	}
 	request(t, f, "POST", "/api/plugins/chat/conversations", `{"title":"Fixture","model":"cloud/kimi-uncensored"}`, nil, 400).Body.Close()
@@ -326,13 +336,24 @@ func TestChatOnCloudModels(t *testing.T) {
 			Capabilities struct{ Image bool }
 		}
 	}](t, request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
-	if len(vision.Data) != 2 || !vision.Data[1].Capabilities.Image {
+	if len(vision.Data) != 3 || !vision.Data[1].Capabilities.Image {
 		t.Fatalf("vision model not marked as reading images: %+v", vision.Data)
 	}
 	item := addItems(t, f, []fixtureItem{{"image", "A fox", "", "{}", 64, 64, time.Now().UnixMilli()}})[0]
 	request(t, f, "POST", "/api/plugins/chat/conversations/"+conversation.ID+"/messages", fmt.Sprintf(`{"content":"what is this?","images":[%d]}`, item), nil, 202).Body.Close()
 	if turn := eventOf(t, ev, "chat.turn"); !strings.Contains(string(turn.data), `"status":"idle"`) || sawImage.Load() != true {
 		t.Fatalf("image did not reach the cloud vision model: %s", turn.data)
+	}
+
+	// A provider's model reaches the gateway by the gateway's ID.
+	conversation = readJSON[struct{ ID string }](t, request(t, f, "POST", "/api/plugins/chat/conversations", `{"title":"Fixture","model":"cloud/deepseek/deepseek-chat"}`, nil, 201))
+	request(t, f, "POST", "/api/plugins/chat/conversations/"+conversation.ID+"/messages", `{"content":"hello"}`, nil, 202).Body.Close()
+	if turn := eventOf(t, ev, "chat.turn"); !strings.Contains(string(turn.data), `"status":"idle"`) || asked.Load() != "deepseek/deepseek-chat" {
+		t.Fatalf("provider turn did not reach the gateway as %v: %s", asked.Load(), turn.data)
+	}
+	// Chat's text replies on cloud models leave the daily cloud limit untouched.
+	if usage := readJSON[struct{ Used int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200)); usage.Used != 0 {
+		t.Fatalf("cloud chat replies counted %d against the daily limit", usage.Used)
 	}
 }
 

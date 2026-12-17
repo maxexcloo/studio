@@ -187,8 +187,9 @@
 #       # The local video model that takes cloud video work Chat, MCP or Dream starts that Grok
 #       # refuses, the daily limit leaves no room for or Grok's weekly credits hold back. (app)
 #       video: video-model
-#     # An OpenAI-compatible gateway serving cloud/ chat models, which Chat lists and the assistant
-#     # may name; Studio sends their IDs as written. Optional.
+#     # An OpenAI-compatible gateway whose chat models Chat lists and the assistant may name: its
+#     # cloud/ aliases by their IDs, and every other chat model it lists as cloud/ and its ID.
+#     # Optional.
 #     chat:
 #       # The gateway's address.
 #       url: https://text-gateway.example.org
