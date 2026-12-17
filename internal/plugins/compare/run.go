@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -90,8 +91,22 @@ func (s *service) fromMedia(ctx context.Context, a store.Account, input runInput
 		requests[i] = mediaRequest(item)
 	}
 	out := submission{JobIDs: []int64{}}
+	var created bool
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, `INSERT INTO comparisons(account_id,title,prompt,created_at) VALUES (?,?,?,?) RETURNING id`,
+		// The same images compared again open their earlier comparison.
+		ids := make([]string, len(items))
+		for i, item := range items {
+			ids[i] = strconv.FormatInt(item.ID, 10)
+		}
+		err := tx.QueryRowContext(ctx, `SELECT c.id FROM comparisons c WHERE c.account_id = ? AND c.parent_id IS NULL
+			AND c.source_id IS NULL AND (SELECT group_concat(coalesce(media_id, ''), ',') FROM
+			(SELECT media_id FROM comparison_variants WHERE comparison_id = c.id ORDER BY position)) = ?
+			ORDER BY c.id DESC LIMIT 1`, a.ID, strings.Join(ids, ",")).Scan(&out.ID)
+		if err == nil || !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		created = true
+		err = tx.QueryRowContext(ctx, `INSERT INTO comparisons(account_id,title,prompt,created_at) VALUES (?,?,?,?) RETURNING id`,
 			a.ID, input.Title, prompt, time.Now().UnixMilli()).Scan(&out.ID)
 		if err != nil {
 			return err
@@ -105,7 +120,7 @@ func (s *service) fromMedia(ctx context.Context, a store.Account, input runInput
 		}
 		return nil
 	})
-	if err == nil {
+	if err == nil && created {
 		s.changed(a.ID, out.ID, "created")
 	}
 	return out, err
