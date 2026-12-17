@@ -60,10 +60,11 @@ func TestGatewayModelsServeTheKeptListWhileRefreshing(t *testing.T) {
 	}
 }
 
-// A cloud chat model reads images when the gateway lists image among its input modalities.
+// A cloud chat model reads images when the gateway lists image among its input modalities, and
+// its context is the length the gateway lists.
 func TestChatModelsReadImagesAsTheGatewaySays(t *testing.T) {
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"data":[{"id":"cloud/sighted","architecture":{"input_modalities":["text","image"]}},
+		fmt.Fprint(w, `{"data":[{"id":"cloud/sighted","context_length":131072,"architecture":{"input_modalities":["text","image"]}},
 			{"id":"cloud/blind","architecture":{"input_modalities":["text"]}},{"id":"cloud/unstated"},{"id":"grok-imagine-image"}]}`)
 	}))
 	defer gateway.Close()
@@ -76,11 +77,11 @@ func TestChatModelsReadImagesAsTheGatewaySays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]bool{}
+	got := map[string]string{}
 	for _, m := range models {
-		got[m.ID] = m.Capabilities.ImageInput
+		got[m.ID] = fmt.Sprint(m.Capabilities.ImageInput, m.MaxModelLen)
 	}
-	if fmt.Sprint(got) != "map[cloud/blind:false cloud/sighted:true cloud/unstated:false]" {
+	if fmt.Sprint(got) != "map[cloud/blind:false 0 cloud/sighted:true 131072 cloud/unstated:false 0]" {
 		t.Fatalf("models: %v", got)
 	}
 }

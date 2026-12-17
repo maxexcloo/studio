@@ -52,6 +52,18 @@ func TestChatFitsLongConversationsToTheModelsContext(t *testing.T) {
 			Role string
 		}
 	}
+	// A short chat sends every turn, however many there are.
+	for i := range 14 {
+		request(t, f, "POST", path+"/messages", fmt.Sprintf(`{"content":"short %02d"}`, i), nil, 202).Body.Close()
+		for !strings.Contains(string(eventOf(t, ev, "chat.turn").data), `"status":"idle"`) {
+		}
+	}
+	mu.Lock()
+	if len(sent) != 14 || sent[0] != "short " {
+		t.Fatalf("a 14-turn chat sent %v", sent)
+	}
+	mu.Unlock()
+	path = base + "/" + readJSON[struct{ ID string }](t, request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
 	// Each message is about 3,750 tokens by the fake's count, so its 32,768-token context holds only
 	// a few once the tools and the reply's room are taken.
 	for i := range 6 {
