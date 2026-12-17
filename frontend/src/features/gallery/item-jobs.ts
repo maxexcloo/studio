@@ -77,6 +77,8 @@ export function useItemChoices() {
 
 export type Options = {
   onJob?: (job: StoreJob) => void;
+  /** The Iterate trail an animated clip joins. */
+  trail?: () => string;
   frameAt?: () => number;
 };
 
@@ -155,6 +157,7 @@ export function useItemJobs(options: Options) {
     model: writer(),
     modifiers: choices.modifiers(),
     seconds: choices.length() || undefined,
+    trail: options.trail?.(),
     ...extra,
   });
   /** The assistant writes the motion from a template, an instruction or a reviewed prompt. */

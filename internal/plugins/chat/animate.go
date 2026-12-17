@@ -34,6 +34,8 @@ type AnimateInput struct {
 	Modifiers       []string `json:"modifiers,omitempty"`
 	Seconds         float64  `json:"seconds,omitempty"`
 	Prompt          string   `json:"prompt,omitempty"`
+	// Trail is the Iterate trail the clips join, kept as their origin reference.
+	Trail string `json:"trail,omitempty"`
 }
 
 type motionDraft struct {
@@ -141,7 +143,7 @@ func (s *service) writeMotion(ctx context.Context, b animateBrief, item store.Me
 // in one batch. With run false it only writes the prompts for review.
 func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInput, run bool) (animateResult, error) {
 	result := animateResult{Prompts: []motionDraft{}, Jobs: []store.Job{}}
-	if !store.ValidSelection(input.IDs) || len(input.IDs) > queue.MaxReuse || len(input.Prompt) > 16384 ||
+	if !store.ValidSelection(input.IDs) || len(input.IDs) > queue.MaxReuse || len(input.Prompt) > 16384 || len(input.Trail) > 64 ||
 		input.Prompt != "" && len(input.IDs) != 1 {
 		return result, errInput
 	}
@@ -206,7 +208,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		}
 		in.References = []store.Reference{{ID: item.ID}}
 		job := in.Job("video", queue.ReusedProvider("video", input.GenerationModel))
-		job.Model, job.ParentID, job.Action = input.GenerationModel, &item.ID, "animate"
+		job.Model, job.ParentID, job.Action, job.OriginRef = input.GenerationModel, &item.ID, "animate", input.Trail
 		if err := s.Media.Extend(ctx, a.ID, &job); err != nil {
 			result.Prompts[i].Error = "Studio couldn't read the clip's last frame"
 			continue
