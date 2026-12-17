@@ -25,6 +25,30 @@ test("A double tap zooms in at the point and a second one back out to fit", asyn
   await expect.poll(async () => Math.abs((await width()) - fit)).toBeLessThan(2);
 });
 
+test("Back before the viewer's code arrives returns to the gallery @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A slow glance");
+  const [media] = (await generate(request, { prompt })).results;
+  // Holds the viewer's code back, as a slow connection does before the idle warm-up fetches it.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/assets\/viewer-[^/]+\.js$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await open(page, "/images");
+  await searchFor(page, prompt, 1);
+  await tile(page, media!).click();
+  await expect(page).toHaveURL(new RegExp(`/images/${media}$`));
+  await page.goBack();
+  await expect(page).toHaveURL(/\/images$/);
+  release();
+  await expect(tile(page, media!)).toBeVisible();
+  await expect(page.locator(".pswp")).toHaveCount(0);
+});
+
 test("Leaving the viewer while it opens leaves the app usable @shared", async ({
   page,
   request,
