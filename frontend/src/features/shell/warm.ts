@@ -50,7 +50,7 @@ function mountAhead(pages: Page[]) {
   });
 }
 /**
- * When the browser is idle, reads the code of every screen, the composer and the gallery's Filters
+ * When the browser is idle, reads the code of every screen, the composer, the queue and the gallery's Filters
  * and, unless the connection is slow or saving data, each page's first data and the galleries'
  * filter counts, so a first visit shows at once.
  * Runs once; returns its cancel.
@@ -65,6 +65,8 @@ export function warmPages() {
     const light = !!connection?.saveData || /2g/.test(connection?.effectiveType ?? "");
     const me = { data: queryClient.getQueryData(meQuery.queryKey) };
     void import("../composer/panel");
+    void import("../queue/panel");
+    void import("../queue/health");
     const shown = PAGES.filter((p) => !TABS[p].plugin || hasPlugin(me, TABS[p].plugin));
     for (const p of shown) preload(p, light);
     void screens.viewer.preload();
