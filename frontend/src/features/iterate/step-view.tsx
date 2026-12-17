@@ -26,6 +26,7 @@ const status = (step: Step) => {
  */
 export function StepView(props: { step: Step; children?: JSX.Element }) {
   const making = () => props.step.waiting > 0;
+  const [open, setOpen] = createSignal(false);
   return (
     <section
       aria-label={props.step.prompt}
@@ -34,12 +35,21 @@ export function StepView(props: { step: Step; children?: JSX.Element }) {
       style={{ "content-visibility": "auto", "contain-intrinsic-size": "auto 32rem" }}
     >
       <Page class="space-y-1 pb-2">
-        <div class="flex min-h-10 items-center gap-2">
+        <div class="flex min-h-10 items-start gap-2">
           <h2 class="flex max-w-full min-w-0 items-center gap-2 rounded-md bg-surface px-3 py-1.5 text-sm font-medium">
             <Show when={making()}>
               <Spinner />
             </Show>
-            <span class="truncate">{props.step.prompt}</span>
+            {/* A long prompt shows two lines; a tap shows the rest. */}
+            {/* oxlint-disable-next-line studio/no-raw-control -- the heading's own text is the control */}
+            <button
+              type="button"
+              aria-expanded={open() ? "true" : "false"}
+              class={["min-w-0 text-left", { "line-clamp-2": !open() }]}
+              onClick={() => setOpen(!open())}
+            >
+              {props.step.prompt}
+            </button>
           </h2>
           <span class="flex-1" />
           {props.children}
