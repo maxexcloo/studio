@@ -42,7 +42,6 @@ export function Side(props: {
           onChange={type}
           placeholder={props.placeholder}
           rows={2}
-          class="text-base md:text-sm"
         />
         <div class="flex flex-wrap items-center gap-2">
           <For each={refs()}>

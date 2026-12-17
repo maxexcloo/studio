@@ -63,13 +63,7 @@ export function LoraTest(props: { lora: LibraryEntry; onClose: () => void }) {
             )}
           </Show>
         </div>
-        <TextArea
-          label="Prompt"
-          value={prompt()}
-          onChange={setPrompt}
-          rows={3}
-          class="text-base md:text-sm"
-        />
+        <TextArea label="Prompt" value={prompt()} onChange={setPrompt} rows={3} />
         <DialogFooter>
           <Show when={info.data?.managed}>
             <Button

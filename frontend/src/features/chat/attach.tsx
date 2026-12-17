@@ -93,7 +93,6 @@ export function AttachChip(props: {
                 placeholder="Search"
                 icon={<Icon of={Search} />}
                 inputmode="search"
-                class="text-sm pointer-coarse:text-base"
               />
             </div>
             <Show when={tab() === "gallery"}>

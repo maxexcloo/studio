@@ -222,7 +222,6 @@ export function Mine(props: {
                 cancel();
               } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && changed()) save();
             }}
-            class="text-sm pointer-coarse:text-base"
           />
           <Show when={edit.error}>
             <p role="alert" class="text-sm text-danger">

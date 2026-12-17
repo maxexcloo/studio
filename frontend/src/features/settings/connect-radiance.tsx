@@ -44,7 +44,6 @@ function Form(props: { url: string }) {
           value={value()}
           onChange={setUrl}
           error={save.error?.message}
-          class="[&_input]:text-base md:[&_input]:text-sm"
         />
         <DialogFooter>
           <Button type="submit" disabled={!value().trim() || save.isPending}>

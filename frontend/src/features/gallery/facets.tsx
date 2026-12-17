@@ -134,7 +134,6 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
           placeholder={`Search ${TITLES[props.facet]}`}
           icon={<Icon of={Search} />}
           inputmode="search"
-          class="text-sm pointer-coarse:text-base"
         />
       </Show>
       <For each={groups()} keyed={(g) => g.family}>

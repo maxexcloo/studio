@@ -202,7 +202,6 @@ export function SizeChip() {
                 onChange={(v) => typed({ w: v })}
                 inputmode="numeric"
                 placeholder={draft().size || own() ? shown().split("x")[0] : "Default"}
-                class="text-sm pointer-coarse:text-base"
               />
               <TextField
                 label="Height"
@@ -212,7 +211,6 @@ export function SizeChip() {
                 onChange={(v) => typed({ h: v })}
                 inputmode="numeric"
                 placeholder={draft().size || own() ? shown().split("x")[1] : "Default"}
-                class="text-sm pointer-coarse:text-base"
               />
             </div>
             <p class="text-xs text-muted">

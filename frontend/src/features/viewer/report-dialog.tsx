@@ -81,7 +81,6 @@ export default function Report(props: { item: StoreMedia; onClose: () => void })
             value={other()}
             onChange={setOther}
             placeholder="Describe the issue"
-            class="[&_input]:text-base md:[&_input]:text-sm"
           />
         </Show>
         <div class="flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm">

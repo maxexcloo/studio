@@ -100,7 +100,6 @@ function ReviewDialog(props: { review: Review; onClose: () => void }) {
             value={prompt()}
             onChange={setPrompt}
             rows={6}
-            class="text-base md:text-sm"
             // Desktop types straight into the prompt; phones keep the keyboard down until a tap.
             ref={(el) => desktop() && requestAnimationFrame(() => el.focus())}
           />

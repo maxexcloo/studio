@@ -72,7 +72,6 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
             placeholder="Search Recent Prompts"
             icon={<Icon of={Search} />}
             inputmode="search"
-            class="text-sm pointer-coarse:text-base"
           />
           <Loading fallback={<LoadingState label="Loading Recent Prompts" compact />}>
             <ul>

@@ -188,7 +188,6 @@ function Picker(props: {
           placeholder="Search LoRAs"
           icon={<Icon of={Search} />}
           inputmode="search"
-          class="text-sm pointer-coarse:text-base"
         />
         <ul>
           <For

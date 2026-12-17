@@ -43,10 +43,7 @@ export function TextField(props: {
           onBlur={props.onBlur}
           inputmode={props.inputmode}
           placeholder={props.placeholder}
-          class={[
-            "field w-full text-base read-only:opacity-70 md:text-sm",
-            { "pl-9": !!props.icon },
-          ]}
+          class={["field w-full read-only:opacity-70", { "pl-9": !!props.icon }]}
         />
       </div>
       <Show when={props.error}>

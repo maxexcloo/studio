@@ -100,7 +100,7 @@ export function Toolbar(props: {
           // A phone's Search key keeps the query and gives the toolbar back.
           if (e.key === "Enter") setSearching(false);
         }}
-        class="field w-full pl-9 text-base md:text-sm"
+        class="field w-full pl-9"
       />
     </label>
   );

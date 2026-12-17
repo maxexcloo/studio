@@ -113,7 +113,6 @@ export function Details(props: {
           value={text()}
           onChange={type}
           placeholder="Tell Dream what to change next time"
-          class="text-sm pointer-coarse:text-base"
         />
       </Section>
       <Show when={props.media}>
