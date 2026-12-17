@@ -5,8 +5,7 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { MEDIA_CONTROL, revealed } from "./clip";
 
-/** The media's bottom corners, the same on every kind, above a video's seek strip. */
-/** Above the media's bottom edge, or in Full Screen above its verdicts. */
+/** The media's bottom corners, the same on every kind: above its bottom edge, or in Full Screen above its verdicts. */
 const corner = (alone: boolean) =>
   alone
     ? "absolute bottom-20 z-(--layer-raised) mb-(--safe-bottom)"

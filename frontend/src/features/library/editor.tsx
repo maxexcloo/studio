@@ -186,17 +186,7 @@ function Form(props: { request: Request; onClose: () => void }) {
               }
             />
           </Show>
-          <Fields
-            id={entry.id}
-            kind={entry.kind}
-            data={data()}
-            set={setData}
-            onName={(name) =>
-              setEntry((e) => {
-                e.name = name;
-              })
-            }
-          />
+          <Fields id={entry.id} kind={entry.kind} data={data()} set={setData} />
           <section class="space-y-1">
             <h3 class="text-xs text-muted">Advanced JSON</h3>
             <Json

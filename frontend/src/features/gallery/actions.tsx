@@ -35,7 +35,7 @@ export { noop };
 const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
 
 /** An item action with a stable id; its group sets where menus draw dividers. */
-export type ItemAction = MenuItem & {
+type ItemAction = MenuItem & {
   id: string;
   group: "create" | "rate" | "share" | "record" | "end";
 };
