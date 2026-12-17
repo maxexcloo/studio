@@ -119,7 +119,9 @@ test.describe("On iOS", () => {
     await expect(page.locator("html")).toHaveAttribute("data-scroll", "layer");
     const first = settings.locator("section").first();
     const top = async () => (await first.boundingBox())!.y;
-    const before = await top();
+    // The sheet slides in, so its resting place is read once two reads agree.
+    let before = NaN;
+    await expect.poll(async () => before === (before = await top())).toBe(true);
     await page.evaluate(() => scrollTo(0, 400));
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
     // The content moves with the window while the header stays.
@@ -127,8 +129,7 @@ test.describe("On iOS", () => {
     await expect(settings.getByRole("button", { name: "Close", exact: true })).toBeInViewport();
     // The status-bar tap scrolls the document to its top.
     await page.evaluate(() => scrollTo(0, 0));
-    // The sheet can still settle by a fraction of a pixel after `before` was read.
-    await expect.poll(top).toBeCloseTo(before, 0);
+    await expect.poll(top).toBe(before);
     // Closed, the gallery beneath takes the window back.
     await settings.getByRole("button", { name: "Close", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-scroll", "page");

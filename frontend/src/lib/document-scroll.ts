@@ -22,6 +22,10 @@ import { createSignal } from "solid-js";
 
 type Owner = { mode: "layer" | "page"; key: string };
 
+// Studio keeps and restores the window's places itself; the browser's own restore on Back would land
+// after them, such as after the viewer's close has revealed the tile it ended on.
+history.scrollRestoration = "manual";
+
 const owners: Owner[] = [];
 const [owner, setOwner] = createSignal<string>();
 
