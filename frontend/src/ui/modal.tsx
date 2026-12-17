@@ -54,64 +54,68 @@ export function Modal(props: {
       return el.getAnimations().map((a) => a.finished);
     });
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <Dialog.Portal>
-        <Leave nodes={() => [overlay, frame]} play={exit} />
-        <Dialog.Overlay
-          ref={[(el: HTMLElement) => (overlay = el), backdrop]}
-          class={[
-            BACKDROP,
-            "cursor-pointer bg-backdrop data-exiting:animate-[heroui-overlay-fade-out_100ms_var(--ease-out)] motion-reduce:animate-none",
-          ]}
-        />
-        <div ref={frame} class={[BACKDROP, "pointer-events-none"]}>
-          <div
-            class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 data-entering:animate-[heroui-overlay-enter-105_250ms_var(--ease-out-quad)] data-exiting:animate-[heroui-overlay-exit_100ms_var(--ease-out-quad)] motion-reduce:animate-none sm:w-fit sm:p-10"
-            data-entering="true"
-          >
-            <Dialog.Content
-              class={[
-                "boxed pointer-events-auto relative my-auto flex max-h-full min-h-0 flex-col overflow-clip rounded-[min(32px,var(--radius-3xl))] bg-overlay shadow-overlay outline-none",
-                widths[props.size ?? "md"],
-                props.class,
-              ]}
-              {...backdropped}
-              onInteractOutside={topOnly(() => frame)}
-              // A field marked autofocus, else the first control, usually Close.
-              onOpenAutoFocus={openFocus(
-                (el) =>
-                  el.querySelector<HTMLElement>("[autofocus]") ??
-                  el.querySelector<HTMLElement>(CONTROL),
-              )}
+    // Mounted while open, not by Kobalte's presence, which would hold the closed dialog until every
+    // transition inside it, such as the pressed Close button's, had ended; `Leave` plays its exit.
+    <Dialog open={props.open} onOpenChange={props.onOpenChange} forceMount>
+      <Show when={props.open}>
+        <Dialog.Portal>
+          <Leave nodes={() => [overlay, frame]} play={exit} />
+          <Dialog.Overlay
+            ref={[(el: HTMLElement) => (overlay = el), backdrop]}
+            class={[
+              BACKDROP,
+              "cursor-pointer bg-backdrop data-exiting:animate-[heroui-overlay-fade-out_100ms_var(--ease-out)] motion-reduce:animate-none",
+            ]}
+          />
+          <div ref={frame} class={[BACKDROP, "pointer-events-none"]}>
+            <div
+              class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 data-entering:animate-[heroui-overlay-enter-105_250ms_var(--ease-out-quad)] data-exiting:animate-[heroui-overlay-exit_100ms_var(--ease-out-quad)] motion-reduce:animate-none sm:w-fit sm:p-10"
+              data-entering="true"
             >
-              <div class="flex items-center gap-3 px-6 pt-5 pb-2">
-                <Dialog.Title class="flex-1 align-middle text-lg font-semibold text-foreground">
-                  {props.title}
-                </Dialog.Title>
-                {props.actions}
-                <Show when={!props.required}>
-                  <Button
-                    variant="ghost"
-                    label="Close"
-                    class="-mr-2"
-                    onClick={() => props.onOpenChange(false)}
-                  >
-                    <Icon of={X} />
-                  </Button>
-                </Show>
-              </div>
-              <div class="mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pt-[3px] pb-5 text-sm leading-[1.43] text-foreground">
-                {props.children}
-              </div>
-              <Show when={props.footer}>
-                <div class="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-separator px-6 pt-3 pb-5">
-                  {props.footer}
+              <Dialog.Content
+                class={[
+                  "boxed pointer-events-auto relative my-auto flex max-h-full min-h-0 flex-col overflow-clip rounded-[min(32px,var(--radius-3xl))] bg-overlay shadow-overlay outline-none",
+                  widths[props.size ?? "md"],
+                  props.class,
+                ]}
+                {...backdropped}
+                onInteractOutside={topOnly(() => frame)}
+                // A field marked autofocus, else the first control, usually Close.
+                onOpenAutoFocus={openFocus(
+                  (el) =>
+                    el.querySelector<HTMLElement>("[autofocus]") ??
+                    el.querySelector<HTMLElement>(CONTROL),
+                )}
+              >
+                <div class="flex items-center gap-3 px-6 pt-5 pb-2">
+                  <Dialog.Title class="flex-1 align-middle text-lg font-semibold text-foreground">
+                    {props.title}
+                  </Dialog.Title>
+                  {props.actions}
+                  <Show when={!props.required}>
+                    <Button
+                      variant="ghost"
+                      label="Close"
+                      class="-mr-2"
+                      onClick={() => props.onOpenChange(false)}
+                    >
+                      <Icon of={X} />
+                    </Button>
+                  </Show>
                 </div>
-              </Show>
-            </Dialog.Content>
+                <div class="mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pt-[3px] pb-5 text-sm leading-[1.43] text-foreground">
+                  {props.children}
+                </div>
+                <Show when={props.footer}>
+                  <div class="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-separator px-6 pt-3 pb-5">
+                    {props.footer}
+                  </div>
+                </Show>
+              </Dialog.Content>
+            </div>
           </div>
-        </div>
-      </Dialog.Portal>
+        </Dialog.Portal>
+      </Show>
     </Dialog>
   );
 }
