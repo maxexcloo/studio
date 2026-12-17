@@ -45,7 +45,7 @@ export function Grid(props: {
         each={items()}
         fallback={
           <Empty compact class="col-span-3">
-            Nothing matches.
+            No pictures match.
           </Empty>
         }
       >

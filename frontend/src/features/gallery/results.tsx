@@ -171,7 +171,7 @@ export function Results(props: {
                   </Button>
                 }
               >
-                No matches.
+                No {noun()} {noun() === "audio" ? "matches" : "match"}.
               </Empty>
             </Match>
             <Match when={c().view === "uploads"}>

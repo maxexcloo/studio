@@ -216,7 +216,7 @@ function Rows(props: { q: string }) {
   const rows = () => (all() ? chatItems(chats.data) : chatItems(chats.data).slice(0, 15));
   return (
     <>
-      <For each={rows()} fallback={<Empty>{props.q ? "No matches." : "No chats."}</Empty>}>
+      <For each={rows()} fallback={<Empty>{props.q ? "No chats match." : "No chats."}</Empty>}>
         {(c) => (
           <div class="relative">
             <button

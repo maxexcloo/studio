@@ -81,7 +81,7 @@ export function ProjectForm(props: { project?: DreamProject | "new"; onClose: ()
             Cancel
           </Button>
           <Button disabled={!form().name.trim() || !form().description.trim()} onClick={submit}>
-            Save
+            {existing() ? "Save" : "Create"}
           </Button>
         </DialogFooter>
       }

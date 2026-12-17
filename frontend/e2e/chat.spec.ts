@@ -82,7 +82,7 @@ test("Chat search finds a chat by what its reply said @shared", async ({ page, r
   await expect(chats.getByText(found.title, { exact: true })).toBeVisible();
   await expect(chats.getByRole("button").filter({ hasText: /Fixture Chat$/ })).toHaveCount(1);
   await search.fill(`${word} nowhere`);
-  await expect(chats.getByText("No matches.", { exact: true })).toBeVisible();
+  await expect(chats.getByText("No chats match.", { exact: true })).toBeVisible();
 });
 
 test("The chat list stays beside the thread on desktop and opens it over the list on phones", async ({
