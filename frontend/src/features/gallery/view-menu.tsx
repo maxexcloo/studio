@@ -22,6 +22,7 @@ import {
   choices,
   choose,
   clearFilters,
+  narrowed,
   openView,
   setTransient,
   viewFilters,
@@ -72,6 +73,8 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       return (
         ready(collections)?.find((x) => `collection:${x.id}` === c().view)?.name ?? "Collection"
       );
+    // All counts everything; narrowed, it counts only what matches.
+    if (c().view === "all" && !c().saved && narrowed(props.kind)) return "Matches";
     return saved()?.name ?? VIEWS.find(([v]) => v === c().view)?.[1] ?? "All";
   };
   const collection = () => ready(collections)?.find((x) => `collection:${x.id}` === c().view);

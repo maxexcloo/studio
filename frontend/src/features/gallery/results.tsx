@@ -29,11 +29,11 @@ import { NothingYet } from "./nothing-yet";
 import { Scrubber } from "./scrubber";
 import { selecting } from "./selection-state";
 import {
-  activeCount,
   choices,
   clearFilters,
   columnsOf,
   filterOf,
+  narrowed,
   setTransient,
   transient,
   type Kind,
@@ -59,9 +59,6 @@ export function Results(props: {
   const listed = useItems(ids);
   const jumped = () => transient(props.kind).jump;
   const noun = () => TABS[galleryPage(props.kind)].label.toLowerCase();
-  // Filters, a search, or a run, thread, link or date jump narrowing the list.
-  const narrowed = () =>
-    !!activeCount(c()) || !!c().q.trim() || Object.keys(transient(props.kind)).length > 0;
   // Items newer than a date jump, oldest first from the jump; without a jump this is the main list's own (cached) query.
   const newer = useMediaList(() => {
     const t = transient(props.kind);
@@ -158,7 +155,7 @@ export function Results(props: {
         when={cells().length}
         fallback={
           <Switch fallback={<NothingYet noun={noun()} />}>
-            <Match when={narrowed()}>
+            <Match when={narrowed(props.kind)}>
               <Empty
                 action={
                   <Button

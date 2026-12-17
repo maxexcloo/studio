@@ -245,6 +245,12 @@ export const activeCount = (c: Choices) =>
   (c.originals ? 1 : 0) +
   (c.length !== "any" ? 1 : 0);
 
+/** Whether filters, a search, or a run, thread, link or date jump narrow the list. */
+export const narrowed = (kind: Kind) =>
+  !!activeCount(choices(kind)) ||
+  !!choices(kind).q.trim() ||
+  Object.keys(transient(kind)).length > 0;
+
 /** The current filters in a saved view's stored form. */
 export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => ({
   kind,
