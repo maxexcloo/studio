@@ -83,7 +83,8 @@ export function Thread(props: { id: string }) {
   // A search result opens at the message it matched, which flashes once in view.
   const found = () => (jump()?.chat === props.id ? jump()!.message : undefined);
   createEffect(
-    () => (chat.isSuccess ? found() : undefined),
+    // On a phone the window scrolls the thread only once it shows it.
+    () => (chat.isSuccess && live() ? found() : undefined),
     (id) => {
       if (!id) return;
       atEnd = false;
