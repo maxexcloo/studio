@@ -2,19 +2,20 @@ import { Dynamic } from "@solidjs/web";
 import type Katex from "katex";
 import { createEffect, createSignal } from "solid-js";
 
-let katex: typeof Katex | undefined, loading: Promise<typeof Katex> | undefined;
+// Loaded once, on the first formula; every formula renders once it has.
+const [katex, setKatex] = createSignal<typeof Katex>();
+let loading: Promise<void> | undefined;
 const load = () =>
   (loading ??= Promise.all([import("katex"), import("katex/dist/katex.min.css")]).then(
-    ([m]) => (katex = m.default),
+    ([m]) => void setKatex(() => m.default),
   ));
 
 /** A formula, shown as its TeX until KaTeX has loaded; a displayed one scrolls sideways when wide. */
 export function Maths(props: { text: string; display?: boolean }) {
-  const [lib, setLib] = createSignal(katex);
-  if (!katex) void load().then(setLib);
+  void load();
   let el!: HTMLElement;
   createEffect(
-    () => [lib(), props.text, !!props.display] as const,
+    () => [katex(), props.text, !!props.display] as const,
     ([k, text, display]) => {
       if (k) k.render(text, el, { displayMode: display, throwOnError: false });
       else el.textContent = text;

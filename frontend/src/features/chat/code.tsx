@@ -1,23 +1,19 @@
 import type { Element, RootContent, Text } from "hast";
 import type { createLowlight } from "lowlight";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { CopyButton } from "../../ui/copy-button";
 
 type Lowlight = ReturnType<typeof createLowlight>;
-let lowlight: Lowlight | undefined, loading: Promise<Lowlight> | undefined;
+// Loaded once, on the first code block; every block highlights once it has.
+const [grammar, setGrammar] = createSignal<Lowlight>();
+let loading: Promise<void> | undefined;
 const load = () =>
-  (loading ??= import("lowlight").then((m) => (lowlight = m.createLowlight(m.common))));
+  (loading ??= import("lowlight").then((m) => void setGrammar(m.createLowlight(m.common))));
 
 /** A code block: highlighted once its language's grammar has loaded, scrolling sideways within itself. */
 export function Code(props: { text: string; lang?: string }) {
-  const [grammar, setGrammar] = createSignal(lowlight);
-  createEffect(
-    () => props.lang,
-    (lang) => {
-      if (lang && !lowlight) void load().then(setGrammar);
-    },
-  );
+  void load();
   const tree = createMemo(() => {
     const l = grammar(),
       lang = props.lang?.toLowerCase();
