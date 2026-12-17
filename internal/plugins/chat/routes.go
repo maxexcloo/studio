@@ -35,7 +35,7 @@ func (s *service) conversations(w http.ResponseWriter, r *http.Request, a store.
 			respond(w, errInput)
 			return
 		}
-		items, err := s.list(r.Context(), a.ID, query, at, id, 101)
+		items, err := s.list(r.Context(), a.ID, false, query, at, id, 101)
 		if !respond(w, err) {
 			return
 		}
@@ -43,6 +43,14 @@ func (s *service) conversations(w http.ResponseWriter, r *http.Request, a store.
 		if len(items) > 100 {
 			items = items[:100]
 			next = strconv.FormatInt(items[99].UpdatedAt, 10) + "." + items[99].ID
+		}
+		// The first page starts with every pinned conversation; the cursor pages the rest.
+		if id == "" {
+			pinned, err := s.list(r.Context(), a.ID, true, query, 0, "", 1000)
+			if !respond(w, err) {
+				return
+			}
+			items = append(pinned, items...)
 		}
 		plugin.JSON(w, 200, map[string]any{"items": items, "nextAfter": next})
 		return
@@ -129,9 +137,10 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 	case http.MethodPut:
 		var form struct {
 			Title, Model string
-			// Instructions and Thinking are kept when left out.
+			// Instructions, Thinking and Pinned are kept when left out.
 			Instructions *string `json:"instructions,omitempty"`
 			Thinking     *string `json:"thinking,omitempty"`
+			Pinned       *bool   `json:"pinned,omitempty"`
 		}
 		if !plugin.Decode(w, r, &form) {
 			return
@@ -158,8 +167,9 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 		}
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 			var err error
-			c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET title_auto=title_auto AND title=?1,title=?1,model=?2,updated_at=?3,instructions=?6,thinking=?7
-				WHERE account_id=?4 AND id=?5 AND status<>'running' RETURNING `+fields, form.Title, form.Model, time.Now().UnixMilli(), a.ID, id, instructions, *thinking))
+			c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET title_auto=title_auto AND title=?1,title=?1,model=?2,updated_at=?3,instructions=?6,thinking=?7,pinned=?8
+				WHERE account_id=?4 AND id=?5 AND status<>'running' RETURNING `+fields, form.Title, form.Model, time.Now().UnixMilli(), a.ID, id, instructions, *thinking,
+				*cmp.Or(form.Pinned, &c.Pinned)))
 			if err == sql.ErrNoRows {
 				return errRunning
 			}

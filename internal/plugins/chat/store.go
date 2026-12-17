@@ -29,6 +29,8 @@ type Conversation struct {
 	// Thinking is how hard a reasoning model thinks: off, low, medium or high; empty leaves it to
 	// the model.
 	Thinking string `json:"thinking,omitempty"`
+	// Pinned conversations head the list.
+	Pinned bool `json:"pinned,omitempty"`
 	// Preview is the start of the newest message or reply with text, and Cover the newest item the
 	// chat made, for its row in the list.
 	Preview string `json:"preview,omitempty"`
@@ -82,7 +84,7 @@ type Stats struct {
 	DurationMS   int64  `json:"durationMs"`
 }
 
-const fields = `id,title,model,status,error,turn,updated_at,context_from,instructions,thinking,
+const fields = `id,title,model,status,error,turn,updated_at,context_from,instructions,thinking,pinned,
 	coalesce((SELECT substr(m.content,1,200) FROM chat_messages m WHERE m.conversation_id=chat_conversations.id AND m.id<=chat_conversations.head
 		AND m.queue='' AND m.role IN ('user','assistant') AND m.content<>'' ORDER BY m.id DESC LIMIT 1),''),
 	coalesce((SELECT r.id FROM media r WHERE r.account_id=chat_conversations.account_id AND r.origin_ref=chat_conversations.id
@@ -97,7 +99,7 @@ type Match struct {
 func scan(row interface{ Scan(...any) error }, extra ...any) (Conversation, error) {
 	var c Conversation
 	err := row.Scan(append([]any{&c.ID, &c.Title, &c.Model, &c.Status, &c.Error, &c.Turn, &c.UpdatedAt, &c.ContextFrom, &c.Instructions,
-		&c.Thinking, &c.Preview, &c.Cover}, extra...)...)
+		&c.Thinking, &c.Pinned, &c.Preview, &c.Cover}, extra...)...)
 	return c, err
 }
 
@@ -127,19 +129,20 @@ func (s *service) lookup(ctx context.Context, account int64, id string) (Convers
 	return c, err
 }
 
-// list reads the account's conversations that have messages, newest change first, after a cursor;
-// with a query, only those whose title or a person's message or reply contains it, ignoring case.
-func (s *service) list(ctx context.Context, account int64, query string, afterTime int64, afterID string, limit int) ([]Conversation, error) {
+// list reads the account's pinned or unpinned conversations that have messages, newest change
+// first, after a cursor; with a query, only those whose title or a person's message or reply
+// contains it, ignoring case.
+func (s *service) list(ctx context.Context, account int64, pinned bool, query string, afterTime int64, afterID string, limit int) ([]Conversation, error) {
 	out := []Conversation{}
 	pattern := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(query) + "%"
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT "+fields+`,coalesce((SELECT json_array(m.id,m.content) FROM chat_messages m
 				WHERE ?4<>'' AND m.conversation_id=chat_conversations.id AND m.queue='' AND m.role IN ('user','assistant')
 				AND m.content LIKE ?5 ESCAPE '\' ORDER BY m.id DESC LIMIT 1),'[0,""]')
-			FROM chat_conversations WHERE account_id=?1 AND head<>0 AND (?2='' OR (updated_at,id)<(?3,?2))
+			FROM chat_conversations WHERE account_id=?1 AND head<>0 AND pinned=?7 AND (?2='' OR (updated_at,id)<(?3,?2))
 			AND (?4='' OR title LIKE ?5 ESCAPE '\' OR EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id=chat_conversations.id
 				AND m.role IN ('user','assistant') AND m.content LIKE ?5 ESCAPE '\'))
-			ORDER BY updated_at DESC,id DESC LIMIT ?6`, account, afterID, afterTime, query, pattern, limit)
+			ORDER BY updated_at DESC,id DESC LIMIT ?6`, account, afterID, afterTime, query, pattern, limit, pinned)
 		if err != nil {
 			return err
 		}

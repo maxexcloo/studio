@@ -57,7 +57,7 @@ func TestListSearchesTitlesAndMessages(t *testing.T) {
 	}
 	s := &service{Store: db}
 	found := func(query string) []string {
-		list, err := s.list(ctx, account, query, 0, "", 10)
+		list, err := s.list(ctx, account, false, query, 0, "", 10)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -80,7 +80,7 @@ func TestListSearchesTitlesAndMessages(t *testing.T) {
 		t.Errorf("no query found %v", got)
 	}
 	// A row shows its newest text, and a chat with no messages isn't listed.
-	list, err := s.list(ctx, account, "", 0, "", 10)
+	list, err := s.list(ctx, account, false, "", 0, "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
