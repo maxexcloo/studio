@@ -1,9 +1,9 @@
-import { Download, Ellipsis, Trash2 } from "lucide";
+import { Columns2, Download, Ellipsis, Trash2 } from "lucide";
 import { onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
-import { ActionButton } from "../../ui/action-bar";
+import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -60,8 +60,9 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
         ? []
         : [
             { label: "Animate", items: animateItems(sel()) },
+            ...(compareSelected(sel()) ? [compareSelected(sel())!] : []),
             ...(props.kind === "image" ? [{ label: "Edit", items: editItems(sel()) }] : []),
-            { label: "Recreate", items: recreateItems(sel(), each, compareSelected(sel())) },
+            { label: "Recreate", items: recreateItems(sel(), each) },
             { label: "Upscale", items: upscaleItems(each, actions) },
           ],
     rate: [
@@ -124,10 +125,19 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       <Show when={picked().length}>
         <Show when={desktop() && props.kind !== "audio"}>
           <AnimateMenu {...sel()} />
+          <Show when={compareSelected(sel())}>
+            {(compare) => (
+              <NamedAction
+                label="Compare"
+                icon={<Icon of={Columns2} />}
+                onClick={() => compare().onSelect?.()}
+              />
+            )}
+          </Show>
           <Show when={props.kind === "image"}>
             <EditMenu {...sel()} />
           </Show>
-          <RecreateMenu {...sel()} each={each} compare={compareSelected(sel())} />
+          <RecreateMenu {...sel()} each={each} />
           <UpscaleMenu each={each} actions={actions} />
         </Show>
         <ActionButton

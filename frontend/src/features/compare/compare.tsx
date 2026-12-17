@@ -15,9 +15,12 @@ import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { Screen } from "../../ui/screen";
 import { Segmented } from "../../ui/segmented";
+import { contrast } from "../gallery/differences";
 import { useComparisonMenu } from "./menu";
-import { sidesOf } from "./sides";
+import { firstResults, sidesOf } from "./sides";
 import { Stage } from "./stage";
+
+const list = (labels: string[]) => new Intl.ListFormat("en-AU").format(labels);
 
 export type Layout = "sides" | "split" | "scroll";
 const LAYOUT_NAMES: [Layout, string][] = [
@@ -81,9 +84,15 @@ function Workspace(props: { id: number; back: () => void }) {
   const menu = useComparisonMenu();
   const layout = () => prefs.layout,
     setLayout = (layout: Layout) => savePrefs({ layout });
+  // What the sides differ in, which says more than one side's prompt where prompts differ.
+  const differs = createMemo(() => {
+    const results = firstResults(c());
+    return results ? contrast(results).labels : [];
+  });
   const summary = () =>
     [
-      c().title ? c().prompt : "",
+      differs().length ? `Differs in ${list(differs())}` : "",
+      c().title && !differs().includes("Prompt") ? c().prompt : "",
       count(c().variants?.length ?? 0, "Variant"),
       c().archivedAt !== undefined ? "Archived" : c().status === "running" ? "Running" : "",
       c().seed ? `Seed ${c().seed}` : "",
@@ -102,7 +111,9 @@ function Workspace(props: { id: number; back: () => void }) {
           <Icon of={ArrowLeft} />
         </Button>
         <div class="min-w-0 flex-1">
-          <h1 class="truncate text-base font-medium">{c().title || c().prompt || "Comparison"}</h1>
+          <h1 class="truncate text-base font-medium">
+            {c().title || (differs().includes("Prompt") ? "" : c().prompt) || "Comparison"}
+          </h1>
           <p class="truncate text-xs text-muted tabular-nums">{summary()}</p>
         </div>
         <Show when={desktop()}>

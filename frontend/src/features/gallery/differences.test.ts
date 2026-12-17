@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import type { StoreMedia } from "../../api/types.gen.ts";
 import { media } from "../../data/fixtures.ts";
-import { differences } from "./differences.ts";
+import { contrast, differences } from "./differences.ts";
 
 /** The badge of each tile in a run of one prompt with these differences. */
 const badges = (...changes: Partial<StoreMedia>[]) => {
@@ -53,4 +53,15 @@ test("a badge prefers what the fewest related tiles share", () => {
       { settings: { guidance: 1, loras: [{ name: "grain", strength: 1 }], steps: 4 } },
     ),
   ).toEqual(["No LoRA · 8 Steps", "No LoRA · CFG 2", "grain 1 · 4 Steps"]);
+});
+
+test("items side by side are named by what differs, never by what they share", () => {
+  const teapot = { prompt: "a teapot on a sill, morning", settings: { seed: 1 } };
+  const apple = { prompt: "a winged apple", title: "Winged Apple", settings: { seed: 2 } };
+  expect(contrast([media(1, teapot), media(2, apple)])).toEqual({
+    labels: ["Prompt", "Seed"],
+    names: ["a teapot on a sill", "Winged Apple"],
+  });
+  const seeds = [media(1, { settings: { seed: 1 } }), media(2, { settings: { seed: 2 } })];
+  expect(contrast(seeds).names).toEqual(["Seed 1", "Seed 2"]);
 });
