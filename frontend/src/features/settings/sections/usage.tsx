@@ -98,7 +98,7 @@ export function CloudCredits() {
     <>
       <Group title="Cloud Generations">
         <Row label="Today" hint={resets(quota.data?.resetsAt ?? "")}>
-          <span class="text-sm tabular-nums">
+          <span class="text-sm">
             {quota.data?.used} of {quota.data?.limit}
           </span>
         </Row>
@@ -107,7 +107,7 @@ export function CloudCredits() {
         <For each={byName(credits.data?.providers, (p) => p.label)}>
           {(p) => (
             <Row label={p.label} hint={p.reason}>
-              <span class="text-sm tabular-nums">
+              <span class="text-sm">
                 {p.amounts
                   ?.map(
                     (a) =>

@@ -2,7 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { Keyboard, Layers, LogOut, Settings, Smartphone } from "lucide";
 import { Loading } from "solid-js";
 
-import { desktop, standalone } from "../../lib/viewport";
+import { desktop, standalone, touchOnly } from "../../lib/viewport";
 import { isAdmin, signOut, useDeployment, useMe } from "../../queries/settings";
 import { useSaveTheme } from "../../theme/account";
 import { MODES, theme } from "../../theme/presets";
@@ -38,7 +38,7 @@ export function AccountMenu(props: { class: string }) {
       onSelect: () => navigate("/settings"),
     },
     ...[
-      ...(desktop()
+      ...(desktop() && !touchOnly
         ? [
             {
               label: "Keyboard Shortcuts",

@@ -4,7 +4,7 @@ import { ChevronRight } from "lucide";
 import { For, Loading, Show } from "solid-js";
 
 import { persisted } from "../../lib/persisted";
-import { desktop } from "../../lib/viewport";
+import { desktop, touchOnly } from "../../lib/viewport";
 import { hasPlugin, useDeployment, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
@@ -28,7 +28,8 @@ export default function Settings() {
       (s) =>
         (!s.admin || me.data?.role === "administrator") &&
         (!s.accounts || !deployment.data?.singleUser) &&
-        (!s.plugin || hasPlugin(me, s.plugin)),
+        (!s.plugin || hasPlugin(me, s.plugin)) &&
+        (!s.keyboard || !touchOnly),
     );
   const current = () =>
     visible().find((s) => s.id === params.section) ??

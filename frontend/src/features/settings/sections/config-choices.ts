@@ -64,7 +64,7 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
           })
         : (chatModels.data ?? []).flatMap((m) =>
             m.cloud && (kind === "chat" || m.capabilities?.image)
-              ? [{ value: m.id, label: m.name ?? m.id }]
+              ? [{ value: m.id, label: m.name ?? modelName(m.id) }]
               : [],
           );
     const choices = new Map<string, Choice[]>();
@@ -87,9 +87,16 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
           ...(source.cloud ? remote(source.kind) : []),
         ];
       }
+      // A model chosen outside the offered kind still reads as its name, as pickers show it.
+      const named = (v: string) =>
+        !s.options?.startsWith("models:")
+          ? v
+          : (models.data?.find((m) => m.id === v)?.name ??
+            chatModels.data?.find((m) => m.id === v)?.name ??
+            modelName(v));
       for (const v of [s.value].flat())
         if (typeof v === "string" && !offered.some((c) => c.value === v))
-          offered.push({ value: v, label: v });
+          offered.push({ value: v, label: named(v) });
       choices.set(s.key, offered);
     }
     return { choices, unavailable };

@@ -33,6 +33,8 @@ import {
   clearFilters,
   columnsOf,
   filterOf,
+  activeCount,
+  choose,
   narrowed,
   setTransient,
   transient,
@@ -54,6 +56,7 @@ export function Results(props: {
   days: { period: string; items: number }[] | undefined;
 }) {
   const c = () => choices(props.kind);
+  const filtered = () => !!activeCount(c()) || Object.keys(transient(props.kind)).length > 0;
   const ids = () => (transient(props.kind).ids ?? "").split(",").map(Number).filter(Boolean);
   const list = useMediaList(() => filterOf(props.kind, c(), transient(props.kind)));
   const listed = useItems(ids);
@@ -158,15 +161,25 @@ export function Results(props: {
             <Match when={narrowed(props.kind)}>
               <Empty
                 action={
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      clearFilters(props.kind);
-                      setTransient(props.kind, {});
-                    }}
-                  >
-                    Clear Filters
-                  </Button>
+                  // Each clears what it names; a run, thread or jump counts as a filter.
+                  <div class="flex gap-2">
+                    <Show when={c().q.trim()}>
+                      <Button variant="secondary" onClick={() => choose(props.kind, { q: "" })}>
+                        Clear Search
+                      </Button>
+                    </Show>
+                    <Show when={filtered()}>
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          clearFilters(props.kind, c().q);
+                          setTransient(props.kind, {});
+                        }}
+                      >
+                        Clear Filters
+                      </Button>
+                    </Show>
+                  </div>
                 }
               >
                 No {noun()} {noun() === "audio" ? "matches" : "match"}.

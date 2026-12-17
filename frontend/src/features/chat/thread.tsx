@@ -15,7 +15,7 @@ import { scrollers } from "../shell/pages";
 import { Composer, type Failure } from "./composer";
 import { setHandover } from "./links";
 import { chatMenu, useOpenChat } from "./list";
-import { Messages } from "./messages";
+import { Messages, NEW_CHAT } from "./messages";
 import { useUnread } from "./unread";
 
 /** One conversation: header, messages and the message box. Follows new text only while the end is in view. */
@@ -166,10 +166,7 @@ export function Thread(props: { id: string }) {
         >
           <Page width="reading" class="flex flex-1 flex-col">
             <div ref={content} class="flex flex-1 flex-col space-y-4 py-3">
-              <Show
-                when={props.id !== "new"}
-                fallback={<Empty>Ask anything, or describe an image to make.</Empty>}
-              >
+              <Show when={props.id !== "new"} fallback={<Empty>{NEW_CHAT}</Empty>}>
                 <Loading fallback={<LoadingState label="Loading Chat" />}>
                   <Messages
                     id={props.id}

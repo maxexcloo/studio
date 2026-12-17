@@ -153,7 +153,7 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[]; unavai
       <Show
         when={s().kind === "switch"}
         fallback={
-          <Row label={label()} hint={hint()} stack={!!props.choices && s().kind === "text"}>
+          <Row label={label()} hint={hint()} stack={s().kind !== "number"}>
             <Show
               when={s().kind === "number"}
               fallback={
@@ -161,7 +161,9 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[]; unavai
                   when={props.choices && s().kind === "text"}
                   fallback={
                     <>
-                      <span class="max-w-40 truncate text-sm text-muted">{shown(s())}</span>
+                      <span class="min-w-0 truncate text-sm text-muted md:max-w-40">
+                        {shown(s())}
+                      </span>
                       <Button
                         size="sm"
                         variant="secondary"

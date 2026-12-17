@@ -92,7 +92,8 @@ function Tools() {
         }
       >
         {(close) => (
-          <div>
+          // In a phone's sheet the rows' text lines up with the sheet's title, as other sheets' content does.
+          <div class="max-md:-mx-3">
             <Choice on={review.first()} onClick={review.toggle}>
               Review Prompt
             </Choice>
