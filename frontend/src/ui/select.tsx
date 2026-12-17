@@ -12,7 +12,7 @@ const named = (o: string | Choice): Choice => (typeof o === "string" ? { value: 
 export const LIST_ITEM =
   "relative flex min-h-9 w-full items-center justify-start gap-3 rounded-field px-2 py-1.5 outline-none no-highlight cursor-(--cursor-interactive) transition-transform duration-250 ease-(--ease-out-quart) motion-reduce:transition-none hover:bg-default focus-visible:status-focused active:scale-98 pointer-coarse:min-h-11";
 const TRIGGER =
-  "relative isolate inline-flex min-h-9 w-full items-center justify-between rounded-field bg-field py-2 ps-3 pe-7 text-sm text-field-foreground outline-none select-none no-highlight cursor-(--cursor-interactive) transition-[background-color,box-shadow] duration-150 ease-(--ease-smooth) motion-reduce:transition-none hover:bg-field-hover focus-visible:status-focused focus-visible:bg-(--field-focus) disabled:status-disabled pointer-coarse:min-h-11";
+  "relative isolate inline-flex min-h-9 w-full items-center justify-between rounded-field bg-field py-2 ps-3 pe-8 text-sm text-field-foreground outline-none select-none no-highlight cursor-(--cursor-interactive) transition-[background-color,box-shadow] duration-150 ease-(--ease-smooth) motion-reduce:transition-none hover:bg-field-hover focus-visible:status-focused focus-visible:bg-(--field-focus) disabled:status-disabled pointer-coarse:min-h-11 pointer-coarse:pe-9";
 
 export function Select(props: {
   value: string;
