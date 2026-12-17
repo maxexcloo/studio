@@ -293,20 +293,11 @@ func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, erro
 	if err := c.json(ctx, http.MethodGet, "/v1/loras?model="+url.QueryEscape(model), nil, &list); err != nil {
 		return nil, err
 	}
-	raw, err := c.Models(ctx)
+	card, err := c.card(ctx, model)
 	if err != nil {
 		return nil, err
 	}
-	var cards struct{ Data []Model }
-	if err := json.Unmarshal(raw, &cards); err != nil {
-		return nil, err
-	}
-	var bases []string
-	for _, m := range cards.Data {
-		if m.ID == model {
-			bases = m.Metadata.LoRABaseModels
-		}
-	}
+	bases := card.Metadata.LoRABaseModels
 	list.Data = slices.DeleteFunc(list.Data, func(adapter json.RawMessage) bool {
 		var a struct {
 			Metadata struct {
@@ -365,13 +356,8 @@ func (c *Client) LoRAFits(ctx context.Context, model string, names ...string) (f
 // ranksExceed reports whether adapters' ranks, as Radiance lists them without opening the model,
 // sum past the rank its card says its adapter slots hold; false where the card or list doesn't say.
 func (c *Client) ranksExceed(ctx context.Context, model string, names []string) bool {
-	raw, err := c.Models(ctx)
-	var cards struct{ Data []Model }
-	if err != nil || json.Unmarshal(raw, &cards) != nil {
-		return false
-	}
-	i := slices.IndexFunc(cards.Data, func(m Model) bool { return m.ID == model })
-	if i < 0 || cards.Data[i].Capabilities.MaxLoRARank <= 0 {
+	card, err := c.card(ctx, model)
+	if err != nil || card.Capabilities.MaxLoRARank <= 0 {
 		return false
 	}
 	var list struct {
@@ -391,5 +377,22 @@ func (c *Client) ranksExceed(ctx context.Context, model string, names []string) 
 			}
 		}
 	}
-	return sum > cards.Data[i].Capabilities.MaxLoRARank
+	return sum > card.Capabilities.MaxLoRARank
+}
+
+// card is a model's card as Radiance lists it, empty where it isn't listed.
+func (c *Client) card(ctx context.Context, model string) (Model, error) {
+	raw, err := c.Models(ctx)
+	if err != nil {
+		return Model{}, err
+	}
+	var cards struct{ Data []Model }
+	if err := json.Unmarshal(raw, &cards); err != nil {
+		return Model{}, err
+	}
+	i := slices.IndexFunc(cards.Data, func(m Model) bool { return m.ID == model })
+	if i < 0 {
+		return Model{}, nil
+	}
+	return cards.Data[i], nil
 }
