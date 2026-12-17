@@ -1,6 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, open, test, unique } from "./fixtures";
+import { chatRuns, expect, open, test, unique } from "./fixtures";
+import { pick } from "./helpers";
+import { log, openChat } from "./helpers-chat";
 
 // Iterate opens on the account's latest trail, which every spec here moves, so they run one at a time.
 test.describe.configure({ mode: "serial" });
@@ -177,4 +179,26 @@ test("A clip animated from a step's picture shows in that step @shared", async (
   await expect(
     page.getByRole("region", { name: "A deterministic Studio fixture reply." }),
   ).toHaveCount(0);
+});
+
+test("A Chat result continues in Iterate on a trail that builds on it", async ({
+  page,
+  request,
+}) => {
+  const title = unique("Kite Trail");
+  const first = unique("A yellow kite");
+  await chatRuns(request, title, [first]);
+  await openChat(page, title);
+  await log(page)
+    .getByRole("toolbar", { name: "Result Actions", exact: true })
+    .getByRole("button", { name: "More Actions", exact: true })
+    .click();
+  await pick(page, "Continue in Iterate");
+  await expect(page).toHaveURL(/\/iterate$/);
+  const start = page.getByRole("region", { name: first, exact: true });
+  await expect(start.locator("[data-id]:not([inert] *)")).toHaveCount(1);
+  // The fake writer replies with the prompt this change asks for.
+  const rewritten = `${first} with a long tail`;
+  await send(page, `fixture:reply {"prompt":"${rewritten}"}`);
+  await expect(page.getByRole("region", { name: rewritten, exact: true })).toBeVisible();
 });
