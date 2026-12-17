@@ -47,7 +47,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 	var m mix
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
-		if loras, err = s.readLoRAs(ctx, tx); err != nil {
+		if loras, err = library.ReadLoRAs(ctx, tx); err != nil {
 			return err
 		}
 		if m, err = readMix(ctx, tx, a.ID, c.Kind); err != nil {

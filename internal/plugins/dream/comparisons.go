@@ -552,8 +552,8 @@ func axisScores(ctx context.Context, tx *sql.Tx, account int64) (map[string]floa
 	return scores, rows.Err()
 }
 
-// loraCatalogue reads the LoRAs Radiance offers each model, without the edit LoRAs, since Dream's
-// images aren't edits, or the uncensored ones for an account that may not use them.
+// loraCatalogue reads the LoRAs Radiance offers each model, without the uncensored ones for an
+// account that may not use them.
 func (s *service) loraCatalogue(ctx context.Context, a store.Account, models []string) map[string][]string {
 	out := map[string][]string{}
 	if !a.Access.Features["loras"] {
@@ -582,10 +582,6 @@ func (s *service) loraCatalogue(ctx context.Context, a store.Account, models []s
 			return out
 		}
 	}
-	// Without the Library no LoRA is for edits.
-	if edits, err := library.EditOnly(ctx, s.Store); err == nil {
-		maps.Copy(restricted, edits)
-	}
 	for _, model := range models {
 		raw, err := s.Radiance.LoRAs(ctx, model)
 		if err != nil {
@@ -613,20 +609,15 @@ func (s *service) loraCatalogue(ctx context.Context, a store.Account, models []s
 }
 
 // suited keeps of each model's LoRAs those Dream may choose for it: never an acceleration LoRA,
-// which only suits its own step schedule.
+// which only suits its own step schedule, or an edit LoRA, since Dream's images aren't edits.
 func suited(catalogue map[string][]string, k library.LoRAs) map[string][]string {
 	out := map[string][]string{}
 	for model, names := range catalogue {
 		out[model] = slices.DeleteFunc(slices.Clone(names), func(name string) bool {
-			return k.Of(name).Role == library.RoleSpeed
+			return k.Of(name).Role == library.RoleSpeed || k.Of(name).Role == library.RoleEdit
 		})
 	}
 	return out
-}
-
-// readLoRAs reads what the Library knows of LoRAs, which nothing does while it is off.
-func (s *service) readLoRAs(ctx context.Context, tx *sql.Tx) (library.LoRAs, error) {
-	return library.ReadLoRAs(ctx, tx)
 }
 
 // fitLoRAs leaves out of a request's LoRAs those that make no sense together for its prompt or

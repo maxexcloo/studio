@@ -134,22 +134,9 @@ func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
 	return out, rows.Err()
 }
 
-// EditOnly names the LoRAs whose record gives them the edit role, which pickers and Dream offer only
-// for edits and outpainting.
-func EditOnly(ctx context.Context, db *store.Store) (map[string]bool, error) {
-	out := map[string]bool{}
-	err := db.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id FROM library_items WHERE owner_id=0 AND kind='loras' AND data->>'$.role'=?`, RoleEdit)
-		if err != nil {
-			return err
-		}
-		ids, err := store.Collect(rows, func(rows *sql.Rows) (id string, err error) { return id, rows.Scan(&id) })
-		for _, id := range ids {
-			out[id] = true
-		}
-		return err
-	})
-	return out, err
+// LoadLoRAs reads the shared LoRA records (ReadLoRAs).
+func LoadLoRAs(ctx context.Context, db *store.Store) (k LoRAs, err error) {
+	return k, db.Read(ctx, func(tx *sql.Tx) (err error) { k, err = ReadLoRAs(ctx, tx); return err })
 }
 
 // Of is what Studio knows of a LoRA: its record, or else what its Radiance name says.
@@ -230,8 +217,8 @@ func (k LoRAs) Combine(names []string, prompt string, fits func([]string) bool) 
 // sense together for a prompt on it, from the shared LoRA records where the Library is on and
 // otherwise from their names.
 func Combination(ctx context.Context, db *store.Store, client *radiance.Client, names []string, prompt, model string) ([]string, error) {
-	var k LoRAs
-	if err := db.Read(ctx, func(tx *sql.Tx) (err error) { k, err = ReadLoRAs(ctx, tx); return err }); err != nil {
+	k, err := LoadLoRAs(ctx, db)
+	if err != nil {
 		return nil, err
 	}
 	return k.Combine(names, prompt, func(stack []string) bool {

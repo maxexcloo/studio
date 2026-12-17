@@ -384,14 +384,14 @@ func (s *service) suggestLoRAs(ctx context.Context, a store.Account, input assis
 	if err := json.Unmarshal(raw, &available); err != nil {
 		return assistantDraft{}, err
 	}
-	edits, err := library.EditOnly(ctx, s.Store)
+	k, err := library.LoadLoRAs(ctx, s.Store)
 	if err != nil {
 		return assistantDraft{}, err
 	}
 	names := []string{}
 	for _, adapter := range available.Data[:min(200, len(available.Data))] {
 		// An edit LoRA suits only a draft that edits its reference.
-		if !edits[adapter.ID] || len(input.ReferenceIDs) > 0 {
+		if k.Of(adapter.ID).Role != library.RoleEdit || len(input.ReferenceIDs) > 0 {
 			names = append(names, adapter.ID)
 		}
 	}

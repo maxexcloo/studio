@@ -41,8 +41,8 @@ func TestOnlyANameOrRoleDecidesWhatALoRADoes(t *testing.T) {
 	if k.Of("civitai:2").Role != RoleStyle || !k.Of("civitai:2").OnOff || k.Of("sdxl_lightning_4step").Role != RoleSpeed {
 		t.Fatalf("a record's role and Compare As On/Off should decide, and a name should say speed: %+v", k)
 	}
-	if edits, err := EditOnly(ctx, db); err != nil || len(edits) != 1 || !edits["widen"] || k.Of("widen").Role != RoleEdit {
-		t.Fatalf("only a record's edit role makes a LoRA edit-only: %v %v", edits, err)
+	if k.Of("widen").Role != RoleEdit {
+		t.Fatalf("a record's edit role should decide: %+v", k)
 	}
 }
 

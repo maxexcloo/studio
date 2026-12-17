@@ -215,11 +215,11 @@ func derefSide(s *side) []side {
 	return []side{*s}
 }
 
-// Dream never chooses an acceleration LoRA.
+// Dream never chooses an acceleration or edit LoRA.
 func TestDreamChoosesLoRAsMadeForTheModel(t *testing.T) {
 	t.Parallel()
-	k := library.LoRAs{"ink": {Role: library.RoleStyle}, "dmd": {Role: library.RoleSpeed}}
-	got := suited(map[string][]string{"m": {"ink", "dmd", "unrecorded"}}, k)
+	k := library.LoRAs{"ink": {Role: library.RoleStyle}, "dmd": {Role: library.RoleSpeed}, "widen": {Role: library.RoleEdit}}
+	got := suited(map[string][]string{"m": {"ink", "dmd", "unrecorded", "widen"}}, k)
 	if fmt.Sprint(got["m"]) != "[ink unrecorded]" {
 		t.Fatalf("wrong LoRAs to choose from: %v", got)
 	}
