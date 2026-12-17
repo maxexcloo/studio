@@ -22,7 +22,6 @@ type AudioCapabilities struct {
 	// AudioVoiceLibrary that Voices lists the library's.
 	AudioVoice           bool     `json:"audio_voice"`
 	AudioVoiceLibrary    bool     `json:"audio_voice_library"`
-	AudioMaxReferences   int      `json:"audio_max_references"`
 	AudioResponseFormats []string `json:"audio_response_formats"`
 }
 
