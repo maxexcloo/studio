@@ -146,7 +146,8 @@ test("A selection becomes a new collection the View menu opens", async ({ page, 
   await expect(tile(page, left!)).toBeVisible();
 });
 
-// Fails in parallel runs: the refetches return both uploads, but the grid shows neither while the next slow refetch is pending.
+// Fails in parallel runs: the list's answers hold the uploads, but the grid commits none of them
+// while other specs' events keep a gallery refetch always under way.
 test.fixme("Uploads arriving while the list refreshes both show @shared", async ({
   page,
   request,
