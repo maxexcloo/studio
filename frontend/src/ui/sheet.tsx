@@ -58,15 +58,18 @@ function Drawer(props: SheetProps) {
   const motion = createSheetMotion(dismiss);
   let backdrop: HTMLElement | undefined, frame: HTMLDivElement | undefined;
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <Dialog.Portal>
-        <Leave nodes={() => [backdrop, frame]} play={motion.exit} />
-        <Dialog.Overlay
-          ref={[motion.backdrop, (el: HTMLElement) => (backdrop = el), tap]}
-          class="fixed inset-x-0 top-(--vvtop) bottom-0 z-(--z-index-overlay) h-(--visual-viewport-height) w-full cursor-pointer bg-backdrop"
-        />
-        <Panel {...props} motion={motion} dismiss={dismiss} frame={(el) => (frame = el)} />
-      </Dialog.Portal>
+    // Mounted while open, as Modal is.
+    <Dialog open={props.open} onOpenChange={props.onOpenChange} forceMount>
+      <Show when={props.open}>
+        <Dialog.Portal>
+          <Leave nodes={() => [backdrop, frame]} play={motion.exit} />
+          <Dialog.Overlay
+            ref={[motion.backdrop, (el: HTMLElement) => (backdrop = el), tap]}
+            class="fixed inset-x-0 top-(--vvtop) bottom-0 z-(--z-index-overlay) h-(--visual-viewport-height) w-full cursor-pointer bg-backdrop"
+          />
+          <Panel {...props} motion={motion} dismiss={dismiss} frame={(el) => (frame = el)} />
+        </Dialog.Portal>
+      </Show>
     </Dialog>
   );
 }
