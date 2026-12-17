@@ -552,8 +552,8 @@ func axisScores(ctx context.Context, tx *sql.Tx, account int64) (map[string]floa
 	return scores, rows.Err()
 }
 
-// loraCatalogue reads the LoRAs Radiance offers each model, without the uncensored ones for an
-// account that may not use them.
+// loraCatalogue reads the LoRAs Radiance offers each model, without the edit LoRAs, since Dream's
+// images aren't edits, or the uncensored ones for an account that may not use them.
 func (s *service) loraCatalogue(ctx context.Context, a store.Account, models []string) map[string][]string {
 	out := map[string][]string{}
 	if !a.Access.Features["loras"] {
@@ -581,6 +581,10 @@ func (s *service) loraCatalogue(ctx context.Context, a store.Account, models []s
 			slog.Warn("Dream could not read which LoRAs are uncensored", "error", err)
 			return out
 		}
+	}
+	// Without the Library no LoRA is for edits.
+	if edits, err := library.EditOnly(ctx, s.Store); err == nil {
+		maps.Copy(restricted, edits)
 	}
 	for _, model := range models {
 		raw, err := s.Radiance.LoRAs(ctx, model)

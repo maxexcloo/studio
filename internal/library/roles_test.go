@@ -26,6 +26,7 @@ func TestOnlyANameOrRoleDecidesWhatALoRADoes(t *testing.T) {
 		{Kind: "loras", ID: "mira", Name: "Mira", Data: []byte(`{"tags":["realistic","detailed"],"triggers":["realistic skin"],"civitai":{"tags":["realistic","character"]}}`)},
 		{Kind: "loras", ID: "civitai:1", Name: "Pony Realism Slider", Data: []byte(`{}`)},
 		{Kind: "loras", ID: "civitai:2", Name: "Glow", Data: []byte(`{"role":"style","compareOnOff":true}`)},
+		{Kind: "loras", ID: "widen", Name: "Widen", Data: []byte(`{"role":"edit"}`)},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -39,6 +40,9 @@ func TestOnlyANameOrRoleDecidesWhatALoRADoes(t *testing.T) {
 	}
 	if k.Of("civitai:2").Role != RoleStyle || !k.Of("civitai:2").OnOff || k.Of("sdxl_lightning_4step").Role != RoleSpeed {
 		t.Fatalf("a record's role and Compare As On/Off should decide, and a name should say speed: %+v", k)
+	}
+	if edits, err := EditOnly(ctx, db); err != nil || len(edits) != 1 || !edits["widen"] || k.Of("widen").Role != RoleEdit {
+		t.Fatalf("only a record's edit role makes a LoRA edit-only: %v %v", edits, err)
 	}
 }
 

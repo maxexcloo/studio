@@ -171,9 +171,15 @@ func (l library) loraList(ctx context.Context, a store.Account, model string) (a
 	if err := json.Unmarshal(raw, &list); err != nil {
 		return nil, err
 	}
+	edits, err := EditOnly(ctx, l.Store)
+	if err != nil {
+		return nil, err
+	}
 	type lora struct {
 		Name        string `json:"name"`
 		Description string `json:"description,omitempty"`
+		// EditOnly is a LoRA only edits and outpainting take.
+		EditOnly bool `json:"editOnly,omitempty"`
 	}
 	out := make([]lora, 0, len(list.Data))
 	for _, d := range list.Data {
@@ -181,7 +187,7 @@ func (l library) loraList(ctx context.Context, a store.Account, model string) (a
 		if len(description) > 160 {
 			description = append(description[:160], '…')
 		}
-		out = append(out, lora{d.ID, string(description)})
+		out = append(out, lora{d.ID, string(description), edits[d.ID]})
 	}
 	return out, nil
 }

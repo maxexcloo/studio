@@ -20,13 +20,15 @@ type Role string
 const (
 	RoleCharacter Role = "character"
 	RoleConcept   Role = "concept"
-	RoleEnhancer  Role = "enhancer"
-	RolePose      Role = "pose"
-	RoleSpeed     Role = "speed"
-	RoleStyle     Role = "style"
+	// RoleEdit is a LoRA only edits and outpainting take, which only its record gives.
+	RoleEdit     Role = "edit"
+	RoleEnhancer Role = "enhancer"
+	RolePose     Role = "pose"
+	RoleSpeed    Role = "speed"
+	RoleStyle    Role = "style"
 )
 
-var roles = []Role{RoleCharacter, RoleConcept, RoleEnhancer, RolePose, RoleSpeed, RoleStyle}
+var roles = []Role{RoleCharacter, RoleConcept, RoleEdit, RoleEnhancer, RolePose, RoleSpeed, RoleStyle}
 
 // A stack holds at most one LoRA of each exclusive role: two of them would do the same job.
 var exclusive = []Role{RoleEnhancer, RolePose, RoleSpeed, RoleStyle}
@@ -130,6 +132,24 @@ func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
 		out[id] = l
 	}
 	return out, rows.Err()
+}
+
+// EditOnly names the LoRAs whose record gives them the edit role, which pickers and Dream offer only
+// for edits and outpainting.
+func EditOnly(ctx context.Context, db *store.Store) (map[string]bool, error) {
+	out := map[string]bool{}
+	err := db.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM library_items WHERE owner_id=0 AND kind='loras' AND data->>'$.role'=?`, RoleEdit)
+		if err != nil {
+			return err
+		}
+		ids, err := store.Collect(rows, func(rows *sql.Rows) (id string, err error) { return id, rows.Scan(&id) })
+		for _, id := range ids {
+			out[id] = true
+		}
+		return err
+	})
+	return out, err
 }
 
 // Of is what Studio knows of a LoRA: its record, or else what its Radiance name says.

@@ -26,6 +26,8 @@ export type Lora = {
   rating: string | null;
   /** Its rank, as Radiance lists it for a model. */
   rank?: number;
+  /** Its record's role; an edit LoRA suits only edits and outpainting. */
+  role?: string;
 };
 
 const refresh = () => void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
@@ -87,6 +89,7 @@ export const useLoras = (model: () => string | undefined = () => undefined) => {
             uses: usage.data?.get(name) ?? 0,
             rating: ratings.data?.get(name) ?? null,
             rank: ranks.get(name),
+            role: data.role,
           };
         });
       },

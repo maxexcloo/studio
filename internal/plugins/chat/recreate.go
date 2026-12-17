@@ -247,8 +247,14 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 		if err := json.Unmarshal(raw, &available); err != nil {
 			return recreation{}, err
 		}
+		edits, err := library.EditOnly(ctx, s.Store)
+		if err != nil {
+			return recreation{}, err
+		}
 		for _, adapter := range available.Data[:min(100, len(available.Data))] {
-			candidates = append(candidates, adapter.ID)
+			if !edits[adapter.ID] {
+				candidates = append(candidates, adapter.ID)
+			}
 		}
 	}
 	// A negative prompt is written only for a model that applies one.
