@@ -27,6 +27,7 @@ export function Browser() {
         <Screen
           label="Browse"
           modal={!viewing()}
+          address={`?${s()}`}
           onClose={() => setBrowsing(undefined)}
           // Above Library's and Settings' layer (60), below dialogs and popovers.
           class="z-[calc(var(--layer-overlay)+1)]!"

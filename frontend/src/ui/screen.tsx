@@ -11,11 +11,14 @@ export function Screen(props: {
   class?: string;
   /** Its route opens and closes it, so Back already does. */
   routed?: boolean;
+  /** Its own address while open, such as "?civitai", which a link opens it from. */
+  address?: string;
   children: JSX.Element;
 }) {
   useOverlay(
     () => !props.routed,
     () => props.onClose(),
+    () => props.address,
   );
   return (
     <Dialog open modal={props.modal} onOpenChange={(open) => !open && props.onClose()}>

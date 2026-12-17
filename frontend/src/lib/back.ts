@@ -17,6 +17,8 @@ import { installedIos } from "./viewport";
  */
 /** Each open layer's close, by id. */
 const open = new Map<number, () => void>();
+/** The address of each open layer that has its own, such as Browse's, by id. */
+const addresses = new Map<number, string>();
 /** Ids of the layers whose entries sit on top of history, oldest first. */
 const entries: number[] = [];
 let ids = 0,
@@ -38,8 +40,16 @@ const address = () => location.pathname + location.search + location.hash;
 let here = address(),
   // Whether a replace under open layers left the address beneath them behind.
   behind = false;
+/** The address history should show: the topmost open layer's own, else the router's. */
+const shown = () => {
+  for (const id of entries.toReversed()) {
+    const at = addresses.get(id);
+    if (at) return at;
+  }
+  return here;
+};
 const sync = () => {
-  if (address() !== here) history.replaceState(history.state, "", here);
+  if (address() !== shown()) history.replaceState(history.state, "", shown());
   if (!entries.length) behind = false;
 };
 // A layer's entry outlives its layer across a reload or a step forward: cleared, its address swaps
@@ -89,15 +99,23 @@ const settle = () => {
   history.go(-n);
 };
 
-/** Adds an entry for a layer while `on` holds; Back then calls `close`. */
-export function useBack(on: () => boolean, close: () => void) {
+/**
+ * Adds an entry for a layer while `on` holds; Back then calls `close`. A layer with its own address
+ * (`at`, such as "?civitai") shows it while on top, so a reload or a shared link opens it again.
+ */
+export function useBack(on: () => boolean, close: () => void, at?: () => string | undefined) {
+  let layer: number | undefined;
   createEffect(on, (shown) => {
     if (!shown || installedIos) return;
-    const id = ++ids;
+    const id = (layer = ++ids);
     open.set(id, close);
     entries.push(id);
-    history.pushState({ ...history.state, layer: id }, "");
+    const own = at?.();
+    history.pushState({ ...history.state, layer: id }, "", own);
+    if (own) addresses.set(id, address());
     return () => {
+      layer = undefined;
+      addresses.delete(id);
       open.delete(id);
       if (leaving++) return;
       queueMicrotask(() => {
@@ -107,6 +125,15 @@ export function useBack(on: () => boolean, close: () => void) {
       });
     };
   });
+  // A layer that changes its address while on top, such as Browse moving to another source.
+  createEffect(
+    () => at?.(),
+    (to) => {
+      if (!to || layer === undefined || history.state?.layer !== layer) return;
+      history.replaceState(history.state, "", to);
+      addresses.set(layer, address());
+    },
+  );
 }
 
 /**

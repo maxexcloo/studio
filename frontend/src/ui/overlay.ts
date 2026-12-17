@@ -6,8 +6,8 @@ import { tapOut } from "./backdrop";
  * leave that to their route. Returns its backdrop's tap-out, for those with a backdrop. Each plays
  * its exit through `lib/leave.ts`.
  */
-export function useOverlay(back: () => boolean, close: () => void) {
-  useBack(back, close);
+export function useOverlay(back: () => boolean, close: () => void, at?: () => string | undefined) {
+  useBack(back, close, at);
   return tapOut(close);
 }
 
