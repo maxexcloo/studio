@@ -275,6 +275,7 @@ func setHead(ctx context.Context, tx *sql.Tx, conversation string, id int64) err
 
 // resume restarts the turns a shutdown cut, from their saved messages with the generation settings
 // of their last user message. One that can't restart fails with Retry.
+// Starting, it also clears files never attached.
 func (s *service) resume(ctx context.Context) {
 	type cut struct {
 		account int64
@@ -282,6 +283,9 @@ func (s *service) resume(ctx context.Context) {
 	}
 	var cuts []cut
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		if err := clearUnattached(ctx, tx); err != nil {
+			return err
+		}
 		rows, err := tx.QueryContext(ctx, `UPDATE chat_conversations SET status='idle' WHERE status='running' RETURNING account_id,id`)
 		if err != nil {
 			return err
