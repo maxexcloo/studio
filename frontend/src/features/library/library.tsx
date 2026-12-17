@@ -27,7 +27,7 @@ import { Editor } from "./editor";
 import { Files } from "./files";
 import { Loras } from "./loras";
 import { Models } from "./models";
-import { BarSlot, SectionTitle } from "./parts";
+import { SectionTitle } from "./parts";
 import { Templates } from "./templates";
 
 type Section = {
@@ -82,7 +82,6 @@ const SECTIONS: Section[] = [
     ),
     group: "Yours",
     plugin: "dream",
-    plain: true,
   },
   {
     id: "suggestions",
@@ -94,7 +93,6 @@ const SECTIONS: Section[] = [
     ),
     group: "Yours",
     plugin: "dream",
-    plain: true,
   },
   {
     id: "taste",
@@ -126,7 +124,6 @@ export default function Library() {
   const current = createMemo(
     () => visible().find((s) => s.id === (params.section ?? last.section)) ?? visible()[0],
   );
-  const [bar, setBar] = createSignal<HTMLElement>();
   const [visited, setVisited] = createSignal<string[]>([]);
   const seen = (id: string) => visited().includes(id) || current().id === id;
   const open = (id: string) => {
@@ -160,7 +157,6 @@ export default function Library() {
       label="Library"
       title={desktop() ? "Library" : picker()}
       onClose={() => navigate(`/${page()}`)}
-      bar={setBar}
       scroller={() => bodies.get(current().id)}
       place={() => current().id}
     >
@@ -203,22 +199,20 @@ export default function Library() {
                     current().id === s.id ? "flex" : "hidden",
                   ]}
                 >
-                  <BarSlot value={() => (current().id === s.id ? bar() : undefined)}>
-                    <SectionTitle value={s.title}>
-                      <Page class="flex flex-1 flex-col">
-                        <Show when={s.plain && desktop()}>
-                          <h2 class="flex min-h-16 items-center pl-4 text-lg font-medium">
-                            {s.title}
-                          </h2>
-                        </Show>
-                        <Guard what={s.title}>
-                          <Loading fallback={<LoadingState label={`Loading ${s.title}`} />}>
-                            <Dynamic component={s.view} />
-                          </Loading>
-                        </Guard>
-                      </Page>
-                    </SectionTitle>
-                  </BarSlot>
+                  <SectionTitle value={s.title}>
+                    <Page class="flex flex-1 flex-col">
+                      <Show when={s.plain && desktop()}>
+                        <h2 class="flex min-h-16 items-center pl-4 text-lg font-medium">
+                          {s.title}
+                        </h2>
+                      </Show>
+                      <Guard what={s.title}>
+                        <Loading fallback={<LoadingState label={`Loading ${s.title}`} />}>
+                          <Dynamic component={s.view} />
+                        </Loading>
+                      </Guard>
+                    </Page>
+                  </SectionTitle>
                 </div>
               </Show>
             )}

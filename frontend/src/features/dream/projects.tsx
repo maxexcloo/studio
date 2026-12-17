@@ -13,6 +13,7 @@ import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { SwitchRow } from "../../ui/switch";
+import { Toolbar } from "../library/parts";
 import { limitBadges } from "./limits";
 import { ProjectForm } from "./project-form";
 import { ProjectSheet } from "./project-sheet";
@@ -25,13 +26,16 @@ export function Projects() {
   const open = () => Number(search.project) || undefined;
   return (
     <div class="flex w-full flex-1 flex-col space-y-3 pb-8">
-      <div class="flex items-center gap-2 py-1">
-        <p class="flex-1 text-sm text-muted">Dream takes turns between your enabled projects.</p>
-        <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
-          <Icon of={Plus} />
-          New Project
-        </Button>
-      </div>
+      <Toolbar
+        noun="Projects"
+        action={
+          <Button variant="secondary" onClick={() => setEditing("new")}>
+            <Icon of={Plus} />
+            New Project
+          </Button>
+        }
+      />
+      <p class="text-sm text-muted">Dream takes turns between your enabled projects.</p>
       <Show
         when={projects.data.length}
         fallback={<Empty title="No Projects Yet">A project tells Dream what to explore.</Empty>}
@@ -105,8 +109,8 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
             </Button>
           )}
           items={[
-            { label: "Edit", icon: <Icon of={Pencil} />, onSelect: props.onEdit },
             { label: "Open", icon: <Icon of={Info} />, onSelect: open },
+            { label: "Edit", icon: <Icon of={Pencil} />, onSelect: props.onEdit },
             {
               label: "Delete",
               icon: <Icon of={Trash2} />,
