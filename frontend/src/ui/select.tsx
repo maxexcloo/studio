@@ -50,7 +50,7 @@ export function Select(props: {
     >
       <KSelect.Label class="sr-only">{props.label}</KSelect.Label>
       <KSelect.Trigger class={TRIGGER}>
-        <KSelect.Value<Choice> class="flex-1 text-start text-base wrap-break-word text-current sm:text-sm">
+        <KSelect.Value<Choice> class="min-w-0 flex-1 truncate text-start text-base text-current sm:text-sm">
           {(s) => s.selectedOption()?.label}
         </KSelect.Value>
         <KSelect.Icon class="absolute inset-y-0 end-2 my-auto flex shrink-0 items-center justify-center text-field-placeholder">
