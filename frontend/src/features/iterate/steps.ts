@@ -3,7 +3,7 @@ import { createEffect, createMemo } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { queries } from "../../data/core";
-import { pending, setLatestTrail, trailAfter, trails, trailSteps } from "./trail";
+import { pending, setLatestTrail, startedFrom, trailAfter, trails, trailSteps } from "./trail";
 
 /** One Generate on the trail: its prompt, the change that wrote it, its results and the run still making them. */
 export type Step = {
@@ -98,7 +98,20 @@ export function useSteps() {
         },
       ];
     });
-    return [...sent, ...running, ...groups.values()];
+    const from = startedFrom();
+    const start: Step[] =
+      from?.trail === trailAfter(latest())
+        ? [
+            {
+              key: `from:${from.item.id}`,
+              prompt: from.item.prompt,
+              items: [from.item],
+              waiting: 0,
+              aspect: aspectOf(from.item),
+            },
+          ]
+        : [];
+    return [...sent, ...running, ...groups.values(), ...start];
   });
   return { steps, list };
 }

@@ -1,7 +1,7 @@
 // Iterate's trail: its steps, each one Generate, kept as the results' origin reference.
 import { createSignal } from "solid-js";
 
-import type { StoreJob, StudioRequest } from "../../api/types.gen";
+import type { StoreJob, StoreMedia, StudioRequest } from "../../api/types.gen";
 import { askAssistant } from "../../queries/composer";
 import { page } from "../shell/pages";
 
@@ -29,6 +29,8 @@ export const trailSteps = (ref: string) => ({ "origin-ref": ref, limit: "12" });
 // The latest trail as Studio lists it; one New Trail started in this page; one for an account with none.
 export const [latestTrail, setLatestTrail] = createSignal<string>();
 const [started, setStarted] = createSignal<string>();
+/** The picture New Trail started from, which heads that trail as its first step. */
+export const [startedFrom, setStartedFrom] = createSignal<{ trail: string; item: StoreMedia }>();
 const first = fresh();
 
 /** The trail the page shows and adds to given the latest: that, until New Trail starts another. */
@@ -44,8 +46,11 @@ export const [writer, setWriter] = createSignal("");
 /** Whether the composer sends to Iterate: while its page shows. */
 export const iterating = () => page() === "iterate";
 
-export function newTrail() {
-  setStarted(fresh());
+/** Starts a fresh trail, from a picture when given, so the next change builds on that picture's prompt. */
+export function newTrail(from?: StoreMedia) {
+  const id = fresh();
+  setStarted(id);
+  setStartedFrom(from && { trail: id, item: from });
   setPending([]);
 }
 

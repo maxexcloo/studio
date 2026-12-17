@@ -109,7 +109,7 @@ export default function Iterate() {
     >
       <Page class="flex h-12 shrink-0 items-center">
         <span class="flex-1" />
-        <Button variant="secondary" size="sm" onClick={newTrail}>
+        <Button variant="secondary" size="sm" onClick={() => newTrail()}>
           <Icon of={Plus} />
           New Trail
         </Button>
