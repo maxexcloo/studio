@@ -170,3 +170,31 @@ test("Select Subject fills the mask, undoably, and shows why it failed @shared",
   await expect(editor.getByRole("alert")).toHaveText("Radiance could not read the picture");
   expect(await middle()).toBe(0);
 });
+
+test("A mask goes with the picture it was painted on @shared", async ({ page }) => {
+  await openComposer(page);
+  await page
+    .getByRole("button", { name: /Fixture Image/ })
+    .first()
+    .click();
+  const picker = page.getByRole("dialog", { name: "Model", exact: true });
+  await picker.getByRole("textbox", { name: "Search Models", exact: true }).fill("Fixture Inpaint");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(picker).toBeHidden();
+  const references = page.getByRole("button", { name: "References", exact: true });
+  await references.click();
+  const pictures = page.getByRole("group", { name: "Pictures", exact: true });
+  await pictures.locator("button[aria-pressed=false]").first().click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Paint Mask", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Mask", exact: true });
+  await editor.getByRole("button", { name: "Select Subject", exact: true }).click();
+  await expect(editor.getByRole("button", { name: "Select Subject", exact: true })).toBeEnabled();
+  await editor.getByRole("button", { name: "Use Mask", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Edit Mask", exact: true })).toBeVisible();
+  await references.click();
+  await pictures.getByRole("button", { pressed: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Paint Mask", exact: true })).toBeVisible();
+});
