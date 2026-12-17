@@ -210,6 +210,12 @@ export const useUpdateChat = () =>
   useMutation(() => ({
     mutationFn: (v: { id: string; change: ChatChange }) => updateChat(v.id, v.change),
   }));
+/** Saves a conversation's unsent message to the account, so it shows on every device. */
+export const saveUnsent = (id: string, unsent: string) =>
+  api.request("PUT /api/plugins/chat/conversations/{id}/draft", {
+    params: { id },
+    body: { unsent },
+  });
 /** Deletes conversations, each leaving the list at once and coming back if its own delete fails. */
 export const useDeleteChats = () => {
   const remove = useMutation(() => ({
