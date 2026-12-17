@@ -31,15 +31,15 @@ export type MenuItem = {
 const row = `${LIST_ITEM} data-disabled:opacity-50`;
 /** A menu's panel and the list inside it, shared with context menus. */
 export const PANEL =
-  "popover flex max-w-[min(100%,calc(100svw-2rem))] flex-col overflow-y-auto overscroll-none outline-none";
+  "popover flex max-w-[min(100%,calc(100svw-2rem))] flex-col overflow-y-auto overscroll-contain outline-none";
 export const LIST = "relative flex w-full flex-col overflow-clip p-1";
 
 /**
  * Lets a menu's list scroll as a phone's own lists do. Kobalte holds the page still by cancelling
  * each touch move the list can't take, judged once from the first move, so a drag that starts
  * against either end is cancelled whole: WebKit never scrolls or sends pointercancel, and Kobalte
- * picks the row the finger lifts over. A list that scrolls takes its own moves instead, without
- * chaining or bouncing, and a press that moved, scrolled the list or stopped its momentum picks
+ * picks the row the finger lifts over. A list that scrolls takes its own moves instead, bouncing at
+ * its ends without chaining to the page, and a press that moved, scrolled the list or stopped its momentum picks
  * nothing.
  */
 export const scrollList = (el: HTMLElement) => {
