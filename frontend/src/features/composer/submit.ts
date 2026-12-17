@@ -109,15 +109,18 @@ function blockers(d: Draft, p: MediaModel | undefined, all: MediaModel[], loras?
   ].filter((r): r is string => !!r);
 }
 
+/** Whether the draft edits its reference picture. */
+export const editing = (d: Draft, p: MediaModel | undefined) =>
+  p?.caps.kind !== "video" && !!d.references.length && !!p?.caps.edit;
+
 /** The submit label: Generate 4 Images, Edit Image, Generate Video, or Compare · N. */
 export function label(d: Draft, p: MediaModel | undefined, short: boolean, count: number) {
   if (d.compare) return `Compare · ${variantCount(d.compare, d)}`;
-  const editing = p?.caps.kind !== "video" && !!d.references.length && !!p?.caps.edit;
-  if (short) return editing ? "Edit" : "Generate";
+  if (short) return editing(d, p) ? "Edit" : "Generate";
   if (p?.caps.kind === "video") return "Generate Video";
   if (p?.caps.kind === "audio")
     return p.caps.audioKind === "music" ? "Generate Music" : "Generate Speech";
-  if (editing) return "Edit Image";
+  if (editing(d, p)) return "Edit Image";
   const n = p?.cloud ? 1 : count;
   return n > 1 ? `Generate ${n} Images` : "Generate Image";
 }

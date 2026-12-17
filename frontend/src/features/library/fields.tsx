@@ -18,10 +18,12 @@ const SHOWN = [
   { value: "edit", label: "Edit" },
   { value: "recreate", label: "Recreate" },
 ];
-const ROLES = ["Character", "Concept", "Enhancer", "Pose", "Speed", "Style"].map((label) => ({
-  value: label.toLowerCase(),
-  label,
-}));
+const ROLES = ["Character", "Concept", "Edit", "Enhancer", "Pose", "Speed", "Style"].map(
+  (label) => ({
+    value: label.toLowerCase(),
+    label,
+  }),
+);
 const NONE = "";
 
 const Text = (props: {

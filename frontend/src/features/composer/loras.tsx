@@ -18,7 +18,7 @@ import { LoraRating } from "../library/lora-rating";
 import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
 import { LoraStack, MAX } from "./lora-stack";
-import { useCurrent } from "./submit";
+import { editing, useCurrent } from "./submit";
 
 const SORTS = ["Liked First", "Most Used", "Least Used", "Name"];
 const byName = (a: LibraryLora, b: LibraryLora) => a.name.localeCompare(b.name);
@@ -93,6 +93,7 @@ function Picker(props: {
       .filter(
         (l) =>
           (browse.scope === "all" || props.usable(l.name)) &&
+          (l.role !== "edit" || editing(draft(), current())) &&
           (!browse.family || l.family === browse.family) &&
           l.name.toLowerCase().includes(q().toLowerCase()) &&
           !stack().some((s) => s.name === l.name),
@@ -115,6 +116,7 @@ function Picker(props: {
         generationModel: current()?.id,
         model: model(),
         prompt,
+        referenceIds: editing(draft(), current()) ? draft().references : undefined,
       });
       const before = stack();
       const added = (loras ?? [])
