@@ -1,12 +1,12 @@
 import { useNavigate } from "@solidjs/router";
-import { Check, Images, Link, Pencil, SquareCheck, Trash2 } from "lucide";
+import { Check, Images, Link, Pencil, Pin, PinOff, SquareCheck, Trash2 } from "lucide";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { ChatConversation } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { dayLabel, timeLabel } from "../../lib/format";
-import { chatItems, renameChat, useChats } from "../../queries/chat";
+import { chatItems, updateChat, useChats } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty } from "../../ui/empty";
@@ -56,13 +56,18 @@ export function chatMenu(
           label: "Title",
           action: "Rename",
           initial: c.title,
-          run: (title) => void renameChat({ ...c, title }),
+          run: (title) => void updateChat(c.id, { title }),
         }),
     },
     {
       label: "Copy Chat Link",
       icon: <Icon of={Link} />,
       onSelect: () => void copy(`${location.origin}/chat/${c.id}`),
+    },
+    {
+      label: c.pinned ? "Unpin" : "Pin",
+      icon: <Icon of={c.pinned ? PinOff : Pin} />,
+      onSelect: () => void updateChat(c.id, { pinned: !c.pinned }),
     },
     {
       label: "Delete",
@@ -99,7 +104,7 @@ const firstLine = (text = "") =>
     )
     .find(Boolean) ?? "";
 
-/** The rows, under Today and Earlier; a row's menu opens on a right-click or a hold. */
+/** The rows, under Pinned, Today and Earlier; a row's menu opens on a right-click or a hold. */
 export function Rows(props: { q: string }) {
   const navigate = useNavigate();
   const openChat = useOpenChat();
@@ -117,9 +122,11 @@ export function Rows(props: { q: string }) {
   });
   const rows = () => (all() ? chatItems(chats.data) : chatItems(chats.data).slice(0, 15));
   const groups = createMemo(() => {
-    const today = rows().filter((c) => dayLabel(c.updatedAt) === "Today");
-    const earlier = rows().filter((c) => dayLabel(c.updatedAt) !== "Today");
+    const pinned = rows().filter((c) => c.pinned);
+    const today = rows().filter((c) => !c.pinned && dayLabel(c.updatedAt) === "Today");
+    const earlier = rows().filter((c) => !c.pinned && dayLabel(c.updatedAt) !== "Today");
     return [
+      { label: "Pinned", items: pinned },
       { label: "Today", items: today },
       { label: "Earlier", items: earlier },
     ].filter((g) => g.items.length);

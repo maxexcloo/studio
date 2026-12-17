@@ -4,7 +4,7 @@ import { createEffect, createSignal, Loading, Show, untrack } from "solid-js";
 
 import type { ChatConversation } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
-import { createChat, sendMessage, titleFrom, useRenameChat, useStop } from "../../queries/chat";
+import { createChat, sendMessage, titleFrom, useUpdateChat, useStop } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
@@ -34,7 +34,7 @@ export function Composer(props: {
   const { routing } = useGenerationModels();
   const stop = useStop();
   const navigate = useNavigate();
-  const rename = useRenameChat();
+  const update = useUpdateChat();
   const fresh = () => props.id === "new";
   // Text stays local so typing never re-renders the thread; each chat keeps its draft.
   const [text, setText] = createSignal(
@@ -60,7 +60,7 @@ export function Composer(props: {
       model: id,
       recent: [id, ...chatPrefs.recent.filter((r) => r !== id)].slice(0, 5),
     });
-    if (props.conversation) rename.mutate({ ...props.conversation, model: id });
+    if (props.conversation) update.mutate({ id: props.conversation.id, change: { model: id } });
   };
 
   const send = async (steer = false) => {
