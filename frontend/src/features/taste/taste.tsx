@@ -28,11 +28,9 @@ export default function Taste() {
         <TastePreferences prefs={prefs()} onSave={(patch) => save.mutate(patch)} />
         <Learnt
           traits={taste.data!.learnt.liked ?? []}
-          title="Learnt From Your Ratings"
+          title={`Learnt From ${taste.data!.learnt.samples ? count(taste.data!.learnt.samples, "Rating") : "Your Ratings"}`}
           hint={
-            taste.data!.learnt.samples
-              ? `${taste.data!.learnt.summary} across ${count(taste.data!.learnt.samples, "rating")}.`
-              : "Like and dislike a few results, then Refresh."
+            taste.data!.learnt.samples ? undefined : "Like and dislike a few results, then Refresh."
           }
           action="Add to Likes"
           onAdd={(ref) => addRef("likes", ref)}
