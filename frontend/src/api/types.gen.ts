@@ -2476,7 +2476,7 @@ export type ChatAssistantInputInput = { "action": string; "change"?: string; "ge
 
 export type ChatChangeAction = "animate" | "edit" | "recreate";
 
-export type ChatConversation = { "contextFrom"?: number; "cover"?: number; "error"?: string; "id": string; "instructions"?: string; "model": string; "preview"?: string; "status": string; "thinking"?: string; "title": string; "turn"?: string; "unsent"?: string; "updatedAt": number; };
+export type ChatConversation = { "contextFrom"?: number; "cover"?: number; "error"?: string; "id": string; "instructions"?: string; "match"?: ChatMatch; "model": string; "preview"?: string; "status": string; "thinking"?: string; "title": string; "turn"?: string; "unsent"?: string; "updatedAt": number; };
 
 export type ChatDraft = { "text": string; "thinking": string; "turn": string; };
 
@@ -2489,6 +2489,8 @@ export type ChatInspection = { "issue"?: string; "reason"?: string; "status": st
 export type ChatListedTool = { "description": string; "name": string; "parameters": JSONValue; "title": string; };
 
 export type ChatLoraPick = { "name": string; "reason": string; "strength": number; };
+
+export type ChatMatch = { "line": string; "messageId": number; };
 
 export type ChatMessage = { "content"?: string; "id": number; "images"?: Array<number>; "queue"?: string; "role": string; "stats"?: ChatStats; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; "versions"?: ChatVersions; };
 
