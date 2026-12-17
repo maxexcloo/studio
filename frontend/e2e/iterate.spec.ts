@@ -160,6 +160,8 @@ test("A clip animated from a step's picture shows in that step @shared", async (
   if (await review.isVisible())
     await review.getByRole("button", { name: "Run", exact: true }).click();
   await expect(clip).toBeVisible();
+  // It shows its length, as a gallery tile does.
+  await expect(clip).toContainText(/^\d+:\d\d$/);
   // The clip doesn't start a step of its own under the motion prompt.
   await expect(
     page.getByRole("region", { name: "A deterministic Studio fixture reply." }),
