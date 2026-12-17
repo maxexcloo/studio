@@ -177,3 +177,58 @@ func TestRecreateWithAIReadsImagesWithACloudVisionModel(t *testing.T) {
 		t.Fatalf("prompt %q; cloud asked %v; Radiance read the image %d times", out.Prompt, cloudModels, localVision)
 	}
 }
+
+// A cloud writer writes Animate's motion prompt through the Cloud plugin's gateway, and a refusal
+// reaches the person with the gateway's reason.
+func TestAnimateWritesMotionWithACloudWriter(t *testing.T) {
+	t.Parallel()
+	var refuse sync.Mutex
+	refusing := false
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			io.WriteString(w, `{"data":[{"id":"cloud/fixture-text"}]}`)
+			return
+		}
+		refuse.Lock()
+		defer refuse.Unlock()
+		if refusing {
+			w.WriteHeader(http.StatusBadRequest)
+			io.WriteString(w, `{"error":{"message":"the writer is over its quota"}}`)
+			return
+		}
+		// The gateway streams as Radiance does.
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, `data: {"choices":[{"index":0,"delta":{"content":"The branches sway in a light wind."},"finish_reason":null}]}`+"\n\n"+
+			`data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
+	}))
+	t.Cleanup(gateway.Close)
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "cloud": cloud.Plugin{}}, map[string]config.Plugin{
+		"chat": {Enabled: true},
+		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 1,
+			"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
+	})
+	upload, err := f.files.Ingest(t.Context(), "", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload"},
+		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func() struct {
+		Prompts []struct{ Prompt, Error string }
+	} {
+		body := fmt.Sprintf(`{"ids":[%d],"model":"cloud/fixture-text","generationModel":%q,"seconds":5}`, upload.ID, radiancefake.VideoModel)
+		return readJSON[struct {
+			Prompts []struct{ Prompt, Error string }
+		}](t, request(t, f, "POST", "/api/plugins/chat/animate/prompts", body, nil, 200))
+	}
+	if out := write(); len(out.Prompts) != 1 || out.Prompts[0].Prompt != "The branches sway in a light wind." {
+		t.Fatalf("the cloud writer wrote no motion prompt: %+v", out)
+	}
+	refuse.Lock()
+	refusing = true
+	refuse.Unlock()
+	if out := write(); len(out.Prompts) != 1 || !strings.Contains(out.Prompts[0].Error, "the writer is over its quota") {
+		t.Fatalf("the writer's refusal lost its reason: %+v", out)
+	}
+}
