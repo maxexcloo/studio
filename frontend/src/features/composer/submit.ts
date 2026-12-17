@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 // Turning the draft into a run: the request Studio takes, why Generate is blocked, and sending it.
-import { createMemo, createSignal } from "solid-js";
+import { createContext, createMemo, createSignal, useContext } from "solid-js";
 
 import { checkJob, uploading, useCompareRun } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
@@ -34,7 +34,7 @@ export function useCount() {
 }
 
 /** The models for the current output and the one the run uses. */
-export function useCurrent() {
+export function readCurrent() {
   const models = useMediaModels();
   const work = useWorkDefaults();
   const list = createMemo(() => models.list(composer.kind));
@@ -61,6 +61,10 @@ export function useCurrent() {
   };
   return { list, current, missing };
 }
+
+/** One reading of `readCurrent` for the whole composer, which its chips share. */
+export const CurrentModel = createContext<ReturnType<typeof readCurrent> | null>(null);
+export const useCurrent = () => useContext(CurrentModel) ?? readCurrent();
 
 /** The prompt field's name and hint: audio's is the text spoken, or a song's lyrics. */
 export function usePromptText() {

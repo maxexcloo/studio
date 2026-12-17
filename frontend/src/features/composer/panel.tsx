@@ -24,7 +24,7 @@ import { RecentChip } from "./recent";
 import { ReferencesChip } from "./references";
 import { CountChip, LengthChip, SeedChip, SettingsChip } from "./settings-chip";
 import { SizeChip } from "./size-chip";
-import { error, label, sent, useCount, useGenerate } from "./submit";
+import { CurrentModel, error, label, readCurrent, sent, useCount, useGenerate } from "./submit";
 
 /**
  * The expanded composer under the prompt: the chips in Studio's order (Model, References, Mask,
@@ -33,6 +33,14 @@ import { error, label, sent, useCount, useGenerate } from "./submit";
  * names first, then the last three move into More.
  */
 export default function Panel(props: { flush?: boolean; onSent: () => void }) {
+  return (
+    <CurrentModel value={readCurrent()}>
+      <Expanded {...props} />
+    </CurrentModel>
+  );
+}
+
+function Expanded(props: { flush?: boolean; onSent: () => void }) {
   const me = useMe(),
     gen = useGenerate(),
     count = useCount();
