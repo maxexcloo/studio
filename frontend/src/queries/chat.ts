@@ -4,7 +4,7 @@ import { type InfiniteData, useInfiniteQuery, useMutation, useQuery } from "@tan
 import { createStore } from "solid-js";
 
 import { api } from "../api/client";
-import type { ChatConversation, ChatMessage } from "../api/types.gen";
+import type { ChatConversation, ChatMessage, StudioRequest } from "../api/types.gen";
 import {
   chatKeys,
   chatQueries,
@@ -197,12 +197,14 @@ export const useForkChat = (onSuccess: (id: string) => void) =>
         body: { messageId: v.messageId },
       }),
   }));
-export const renameChat = (c: Pick<ChatConversation, "id" | "title" | "model">) =>
-  api.request("PUT /api/plugins/chat/conversations/{id}", {
-    params: { id: c.id },
-    body: { title: c.title, model: c.model },
-  });
-export const useRenameChat = () => useMutation(() => ({ mutationFn: renameChat }));
+type ChatChange = StudioRequest<"PUT /api/plugins/chat/conversations/{id}">;
+/** Changes what `change` names on a conversation; the rest stays. */
+export const updateChat = (id: string, change: ChatChange) =>
+  api.request("PUT /api/plugins/chat/conversations/{id}", { params: { id }, body: change });
+export const useUpdateChat = () =>
+  useMutation(() => ({
+    mutationFn: (v: { id: string; change: ChatChange }) => updateChat(v.id, v.change),
+  }));
 /** Deletes conversations, each leaving the list at once and coming back if its own delete fails. */
 export const useDeleteChats = () => {
   const remove = useMutation(() => ({
