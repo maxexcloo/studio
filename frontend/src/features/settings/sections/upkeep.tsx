@@ -2,6 +2,7 @@ import { createSignal, For, Show } from "solid-js";
 
 import type { GalleryStatus } from "../../../api/types.gen";
 import { count, timeLabel } from "../../../lib/format";
+import { sortedBy } from "../../../lib/sort";
 import {
   useAdmin,
   useCatchUp,
@@ -15,7 +16,6 @@ import { Empty } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
-import { byName } from "../form";
 
 /** What still waits: captions and vectors only count while their pass is on. */
 const left = (u: GalleryStatus) =>
@@ -69,7 +69,7 @@ export function DangerZone() {
   const [whose, setWhose] = createSignal("");
   const name = (id: number) =>
     admin.data?.accounts?.find((a) => a.id === id)?.name ?? `Account ${id}`;
-  const owners = () => byName(failed.data?.owners, (o) => name(o.accountId));
+  const owners = () => sortedBy(failed.data?.owners, (o) => name(o.accountId));
   // An account cleared elsewhere falls back to everyone.
   const picked = () => failed.data?.owners?.find((o) => String(o.accountId) === whose());
   const total = () => (picked() ? picked()!.count : (failed.data?.total ?? 0));

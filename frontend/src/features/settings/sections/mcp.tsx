@@ -1,6 +1,7 @@
 import { createSignal, Show } from "solid-js";
 
 import { dayLabel } from "../../../lib/format";
+import { sortedBy } from "../../../lib/sort";
 import { useMcpTokens, useNewToken, useRevokeToken } from "../../../queries/account";
 import { useDeployment } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
@@ -11,7 +12,7 @@ import { Group } from "../../../ui/group";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { Row } from "../../../ui/row";
 import { TextField } from "../../../ui/text-field";
-import { byName, Preview } from "../form";
+import { Preview } from "../form";
 
 /** MCP: the endpoint AI tools connect to, and the tokens they sign in with. */
 export default function Mcp() {
@@ -40,7 +41,7 @@ export default function Mcp() {
         }
       >
         <Preview
-          items={byName(tokens.data, (t) => t.label)}
+          items={sortedBy(tokens.data, (t) => t.label)}
           fallback={<Empty>No tokens yet.</Empty>}
         >
           {(t) => (

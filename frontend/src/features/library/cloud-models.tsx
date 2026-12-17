@@ -1,6 +1,7 @@
 import { For, Show } from "solid-js";
 
 import { count } from "../../lib/format";
+import { byName } from "../../lib/sort";
 import { useLibraryItems } from "../../queries/library";
 import { useCloudModels } from "../../queries/models";
 import { Group, RecordRow } from "../../ui/group";
@@ -22,7 +23,7 @@ export function CloudModels(props: { q: string; filtered: boolean }) {
       row.kinds.push(m.kind === "video" ? "Video" : "Image");
       byId.set(m.id, row);
     }
-    return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+    return [...byId.values()].sort(byName);
   };
   return (
     <>

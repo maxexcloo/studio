@@ -4,10 +4,6 @@ import { createSignal, For, Show } from "solid-js";
 
 import { Icon } from "../../ui/icon";
 
-/** A copy of a list sorted A–Z by the name each item shows. */
-export const byName = <T,>(items: readonly T[] | null | undefined, name: (item: T) => string) =>
-  [...(items ?? [])].sort((a, b) => name(a).localeCompare(name(b)));
-
 /** Words a key spells differently from its label. */
 const WORDS: Record<string, string> = {
   api: "API",

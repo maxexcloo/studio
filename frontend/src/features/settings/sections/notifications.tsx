@@ -2,6 +2,7 @@ import { createSignal, For, Show } from "solid-js";
 
 import type { StorePushPreferences } from "../../../api/types.gen";
 import { dayLabel } from "../../../lib/format";
+import { sortedBy } from "../../../lib/sort";
 import { deviceId, type PushStatus } from "../../../pwa/push";
 import {
   useDevices,
@@ -17,7 +18,6 @@ import { Confirm } from "../../../ui/confirm";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { SwitchRow } from "../../../ui/switch";
-import { byName } from "../form";
 
 const EVENTS: { key: keyof StorePushPreferences; label: string; hint: string }[] = [
   {
@@ -89,7 +89,7 @@ export default function Notifications() {
           onChange={(on) => (on ? enable.mutate(deviceName()) : disable.mutate())}
         />
         <For
-          each={byName(
+          each={sortedBy(
             devices.data?.filter((d) => d.id !== deviceId()),
             (d) => d.label,
           )}

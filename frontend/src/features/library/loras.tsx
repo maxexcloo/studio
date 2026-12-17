@@ -4,6 +4,7 @@ import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { ago, count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
+import { byName } from "../../lib/sort";
 import { useCheckUpdates, useLibraryItems } from "../../queries/library";
 import { useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -35,7 +36,6 @@ const [sorting, setSorting] = persisted("library-loras-sort", {
   by: "name" as Sort,
   descending: false,
 });
-const byName = (a: LibraryEntry, b: LibraryEntry) => a.name.localeCompare(b.name);
 const compare = (by: Sort) => (a: LibraryEntry, b: LibraryEntry) =>
   (by === "added"
     ? (a.savedAt ?? 0) - (b.savedAt ?? 0)

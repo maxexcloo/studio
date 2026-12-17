@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
 
+import { sortedBy } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { usePageCounts } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -53,8 +54,6 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     saveView = useSaveView(),
     deleteView = useDeleteView(),
     pages = usePageCounts(() => props.kind);
-  const byName = <T extends { name: string }>(list: T[] | null | undefined) =>
-    [...(list ?? [])].sort((a, b) => a.name.localeCompare(b.name));
   const go = (view: string) => {
     setTransient(props.kind, {});
     choose(props.kind, { view });
@@ -104,14 +103,14 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
         if (v === "all") clearFilters(props.kind);
       },
     })),
-    ...byName(ready(views)).map((v, i) => ({
+    ...sortedBy(ready(views), (v) => v.name).map((v, i) => ({
       section: i ? undefined : "Saved Views",
       label: v.name,
       hint: String(v.count),
       checked: c().saved === v.id,
       onSelect: () => openView(props.kind, v),
     })),
-    ...byName(ready(collections)).map((x, i) => ({
+    ...sortedBy(ready(collections), (c) => c.name).map((x, i) => ({
       section: i ? undefined : "Collections",
       label: x.name,
       hint: String(x.count),

@@ -2,6 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { Clapperboard, FolderPlus, type IconNode, Maximize2, Pencil, RefreshCw } from "lucide";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { byName } from "../../lib/sort";
 import { useCompareMedia } from "../../queries/compare";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useAddToCollection, useCollections, useRemoveFromCollection } from "../../queries/views";
@@ -113,13 +114,11 @@ export function useCollectionItems(ids: () => number[], kind: () => Kind) {
     collections = useCollections();
   const view = () => choices(kind()).view;
   return (): MenuItem[] => [
-    ...[...(collections.isSuccess ? (collections.data ?? []) : [])]
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((c) => ({
-        label: c.name,
-        hint: String(c.count),
-        onSelect: () => void addTo.mutate({ collection: c.id, ids: ids() }).catch(noop),
-      })),
+    ...[...(collections.isSuccess ? (collections.data ?? []) : [])].sort(byName).map((c) => ({
+      label: c.name,
+      hint: String(c.count),
+      onSelect: () => void addTo.mutate({ collection: c.id, ids: ids() }).catch(noop),
+    })),
     {
       divider: true,
       label: "New Collection…",

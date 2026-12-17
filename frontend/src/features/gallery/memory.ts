@@ -6,7 +6,7 @@ import { onScrollFrame } from "../../lib/scroll-frame";
 import { installedIos } from "../../lib/viewport";
 import { setTransient, transient, type Kind } from "./state";
 
-const narrowed = (kind: Kind) => {
+const narrowedWithEntry = (kind: Kind) => {
   const t = transient(kind);
   return !!(t.set || t.ids || t.thread || t.jump);
 };
@@ -18,7 +18,7 @@ const narrowed = (kind: Kind) => {
  */
 export function useNarrowHistory(kind: () => Kind) {
   createEffect(
-    () => narrowed(kind()),
+    () => narrowedWithEntry(kind()),
     (on, was) => {
       if (installedIos) return;
       if (on && !was) pushEntry({ narrow: true });
@@ -27,7 +27,7 @@ export function useNarrowHistory(kind: () => Kind) {
   );
   onSettled(() => {
     const popped = () => {
-      if (!history.state?.narrow && narrowed(kind())) setTransient(kind(), {});
+      if (!history.state?.narrow && narrowedWithEntry(kind())) setTransient(kind(), {});
     };
     window.addEventListener("popstate", popped);
     return () => window.removeEventListener("popstate", popped);

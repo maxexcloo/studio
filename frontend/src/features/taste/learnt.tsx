@@ -2,6 +2,7 @@ import { Ellipsis } from "lucide";
 import { For, Show } from "solid-js";
 
 import type { DreamKeepRate, TasteRef, TasteTrait } from "../../api/types.gen";
+import { byName } from "../../lib/sort";
 import { useKeepRates } from "../../queries/dream";
 import { useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -63,7 +64,7 @@ function Rates(props: { title: string; kind: string; rates: DreamKeepRate[] }) {
   return (
     <Show when={props.rates.length}>
       <Group title={props.title}>
-        <For each={[...props.rates].sort((a, b) => a.name.localeCompare(b.name))}>
+        <For each={[...props.rates].sort(byName)}>
           {(r) => (
             <Row label={refName(props.kind, r.name, models.data)}>
               <span class="text-sm text-muted tabular-nums">

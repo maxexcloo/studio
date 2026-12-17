@@ -1,5 +1,6 @@
 import { createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 
+import { words } from "../../lib/format";
 import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
 import { Slider } from "../../ui/slider";
@@ -41,11 +42,6 @@ const Text = (props: {
 );
 const FOR_MODEL = "Written for the text model, in American English.";
 const NEGATIVE = "Added to a job's negative prompt when used, in American English.";
-const words = (v: string) =>
-  v
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
 
 /** The strengths a LoRA suits; held as typed until both are numbers. */
 function StrengthRange(props: {
@@ -168,7 +164,7 @@ export function Fields(props: {
           label="Trigger Words"
           placeholder="Comma-separated"
           value={(d().triggers ?? []).join(", ")}
-          onChange={(v) => props.set({ triggers: words(v) })}
+          onChange={(v) => props.set({ triggers: words(v, ",") })}
         />
         <Slider
           label="Default Strength"
@@ -187,7 +183,7 @@ export function Fields(props: {
           label="Tags"
           placeholder="Comma-separated"
           value={(d().tags ?? []).join(", ")}
-          onChange={(v) => props.set({ tags: words(v) })}
+          onChange={(v) => props.set({ tags: words(v, ",") })}
         />
         <Text
           label="Guidance"

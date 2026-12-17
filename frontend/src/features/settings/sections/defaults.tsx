@@ -1,6 +1,7 @@
 import { For, Show } from "solid-js";
 
 import type { StoreProvider, StoreWorkDefaults } from "../../../api/types.gen";
+import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange, useSaveWorkDefaults } from "../../../queries/admin";
 import { modelName, useModels } from "../../../queries/models";
 import {
@@ -17,7 +18,6 @@ import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
 import { askText } from "../../gallery/dialogs";
-import { byName } from "../form";
 import { DefaultRows, DefaultsGroup } from "./default-rows";
 
 /** Defaults: what new work starts with, yours over Studio's, and for administrators Studio's for everyone. */
@@ -118,7 +118,7 @@ export function ModelPolicy() {
       hint="People who turn on Uncensored in Account see only these models' uncensored use."
     >
       <For
-        each={byName(
+        each={sortedBy(
           models.data?.filter((m) => m.capabilities.kind !== "mask"),
           (m) => modelName(models.data, m.id),
         )}

@@ -2,6 +2,7 @@ import { BookmarkPlus, Plus } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { RedditFeed } from "../../data/plugins/reddit/queries";
+import { byName } from "../../lib/sort";
 import {
   useRedditBookmark,
   useRedditBookmarks,
@@ -14,8 +15,6 @@ import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { FeedDialog } from "./reddit-feed";
 import { feedPlace, memberLabel, memberOf, memberPath, placeLabel, type Member } from "./redlib";
-
-const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
 /**
  * Reddit's lists: the place menu (Front Page, then feeds, subreddits and users, each A–Z) and Add
