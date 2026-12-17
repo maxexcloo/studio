@@ -13,10 +13,12 @@ import { settingsKeys } from "./settings.ts";
 export function applyEvent(client: QueryClient, event: StudioEvent) {
   switch (event.type) {
     case "reset":
-      // Previews exist only as events; running jobs send newer ones.
+      // Previews exist only as events; running jobs send newer ones. Models join the batch that
+      // returning to the page and job events read them in, so they're read once.
       void client.invalidateQueries({
-        predicate: (query) => query.queryKey[0] !== keys.previewLists[0],
+        predicate: ({ queryKey: [key] }) => key !== keys.previewLists[0] && key !== keys.models[0],
       });
+      refreshSoon(client, keys.models);
       break;
     case "job.cancelled":
     case "job.cancelling":
