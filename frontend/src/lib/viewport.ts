@@ -20,6 +20,9 @@ const [narrow, setNarrow] = createSignal(narrowQuery.matches);
 narrowQuery.addEventListener("change", () => setNarrow(narrowQuery.matches));
 export { narrow };
 
+/** A touch screen with no pointer that hovers, so most likely no keyboard either. */
+export const touchOnly = matchMedia("(pointer: coarse) and (hover: none)").matches;
+
 export const ios =
   /iPad|iPhone|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

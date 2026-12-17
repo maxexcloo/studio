@@ -35,6 +35,8 @@ export type Section = {
   /** Hidden when Studio has the one user. */
   accounts?: boolean;
   plugin?: string;
+  /** Hidden on touch screens, which have no keyboard to use it with. */
+  keyboard?: boolean;
   view: Component;
 };
 
@@ -198,6 +200,7 @@ export const SECTIONS: Section[] = [
     title: "Keyboard Shortcuts",
     group: "",
     icon: Keyboard,
+    keyboard: true,
     view: lazy(() => import("./sections/shortcuts")),
   },
   {
