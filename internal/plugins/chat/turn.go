@@ -443,7 +443,7 @@ func (s *service) stop(w http.ResponseWriter, r *http.Request, a store.Account) 
 // userMessage is a user message with its content and images, which must be the account's own.
 func (s *service) userMessage(ctx context.Context, account int64, content string, images, files []int64) (Message, error) {
 	content = strings.TrimSpace(content)
-	// Up to 64 KB of text, room for an attached text file.
+	// Up to 64 KB of text.
 	if content == "" && len(images) == 0 && len(files) == 0 || len(content) > 64<<10 {
 		return Message{}, errInput
 	}

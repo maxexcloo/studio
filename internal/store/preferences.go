@@ -165,12 +165,15 @@ func (p Preferences) Valid() bool {
 	return (p.Appearance == nil || p.Appearance.Valid()) && len(p.Enhance) <= 200 && p.WorkOverrides.Valid() && p.menusValid()
 }
 
-// MaxChatInstructions bounds a chat's own instructions, in bytes.
-const MaxChatInstructions = 16384
+// MaxChatInstructions bounds a chat's own instructions and MaxChatDraft an unsent message, in bytes.
+const (
+	MaxChatInstructions = 16384
+	MaxChatDraft        = 1 << 17
+)
 
 func (p Preferences) menusValid() bool {
 	short := func(v string) bool { return len(v) <= 256 && strings.TrimSpace(v) == v }
-	return (p.ChatInstructions == nil || len(*p.ChatInstructions) <= MaxChatInstructions) && (p.ChatDraft == nil || len(*p.ChatDraft) <= 1<<17) && (p.ChatModel == nil || short(*p.ChatModel)) &&
+	return (p.ChatInstructions == nil || len(*p.ChatInstructions) <= MaxChatInstructions) && (p.ChatDraft == nil || len(*p.ChatDraft) <= MaxChatDraft) && (p.ChatModel == nil || short(*p.ChatModel)) &&
 		(p.UpscaleEngine == nil || short(*p.UpscaleEngine)) && (p.UpscaleSize == nil || short(*p.UpscaleSize)) &&
 		(p.Modifiers == nil || len(*p.Modifiers) <= 100 && !slices.ContainsFunc(*p.Modifiers, func(m string) bool { return !short(m) }))
 }
