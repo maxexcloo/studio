@@ -87,10 +87,11 @@ export function Dock() {
   document.addEventListener("pointerdown", onPointerDown);
   onCleanup(() => document.removeEventListener("pointerdown", onPointerDown));
 
-  // The gallery shown, which the composer makes; Audio only once a model's card says it makes audio.
+  // What the page shown makes, a gallery's kind or Iterate's images, which the composer makes too;
+  // Audio only once a model's card says it makes audio. Each kind keeps its own draft.
   const models = useMediaModels();
   const gallery = () => {
-    const kind = kindAt(`/${page()}`);
+    const kind = iterating() ? "image" : kindAt(`/${page()}`);
     return kind === "audio" && !models.list("audio").length ? undefined : kind;
   };
   createEffect(gallery, (kind) => {
