@@ -1,5 +1,5 @@
 import { Portal } from "@solidjs/web";
-import { GalleryHorizontal, Info, Keyboard, X } from "lucide";
+import { GalleryHorizontal, Info, Keyboard, Maximize, PenLine } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
@@ -13,12 +13,13 @@ import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
 import { VideoControls } from "../../ui/video-controls";
 import type { useItemActions } from "../gallery/actions";
+import { openRename } from "../gallery/dialogs";
 import { openShortcuts } from "../shell/sheets";
 import { ViewerBar } from "./bar";
 import { CompareSides } from "./compare";
 import { Details, EditDetails } from "./details";
-import { Heading } from "./heading";
-import { setBars } from "./layout";
+import { Heading, Position } from "./heading";
+import { bars, setBars } from "./layout";
 import { zoomed, type zoomShortcuts } from "./slides";
 import { comparing, showResults, Strip } from "./strip";
 import { sound, saveSound } from "./video";
@@ -48,7 +49,7 @@ export function ViewerChrome(props: {
   strip: boolean;
   onStrip: () => void;
   zoom: ReturnType<typeof zoomShortcuts>;
-  onClose: () => void;
+  onFullScreen: () => void;
   onPick: (m: StoreMedia) => void;
   onRun: (j: StoreJob) => void;
   onStar: () => void;
@@ -82,32 +83,33 @@ export function ViewerChrome(props: {
         <header
           data-chrome
           ref={(el) => new ResizeObserver(() => measure(el, "top")).observe(el)}
-          class="pointer-events-auto absolute inset-x-0 top-0 flex min-h-14 items-center gap-1 border-b border-border bg-background px-1 pt-[env(safe-area-inset-top)] md:px-2"
-          style={{ right: props.wide ? `${PANEL}px` : 0 }}
+          class="pointer-events-auto absolute inset-x-0 top-0 flex items-center gap-0.5 border-b border-border bg-background px-1 pt-[env(safe-area-inset-top)]"
         >
-          <ActionButton label="Close" onClick={() => props.onClose()}>
-            <Icon of={X} />
-          </ActionButton>
-          <NoticeSlot class="flex-1 px-2">
-            <Show when={!props.wide}>
-              <Heading item={it()} position={props.position} models={props.models} />
-            </Show>
+          <NoticeSlot class="min-w-0 flex-1 px-3">
+            <Heading item={it()} models={props.models} />
           </NoticeSlot>
-          <div class="ml-auto flex">
-            <Show when={desktop()}>
-              <ActionButton label="Keyboard Shortcuts" onClick={openShortcuts}>
-                <Icon of={Keyboard} />
-              </ActionButton>
-            </Show>
-            <ActionButton
-              label="Details"
-              on={desktop() ? props.wide : undefined}
-              class="aria-pressed:bg-on-media/15"
-              onClick={() => props.onDetails()}
-            >
-              <Icon of={Info} />
+          <Position item={it()} position={props.position} />
+          <Show when={props.wide}>
+            <ActionButton label="Title & Notes" onClick={() => openRename(it())}>
+              <Icon of={PenLine} />
             </ActionButton>
-          </div>
+          </Show>
+          <ActionButton label="Full Screen" onClick={() => props.onFullScreen()}>
+            <Icon of={Maximize} />
+          </ActionButton>
+          <Show when={desktop()}>
+            <ActionButton label="Keyboard Shortcuts" onClick={openShortcuts}>
+              <Icon of={Keyboard} />
+            </ActionButton>
+          </Show>
+          <ActionButton
+            label="Details"
+            on={desktop() ? props.wide : undefined}
+            class="aria-pressed:bg-on-media/15"
+            onClick={() => props.onDetails()}
+          >
+            <Icon of={Info} />
+          </ActionButton>
         </header>
         <div
           data-chrome
@@ -125,7 +127,7 @@ export function ViewerChrome(props: {
                   if (!muted) void v.play().catch(() => {});
                 }}
                 seek
-                class="mx-auto h-14 w-full max-w-xl px-1"
+                class="mx-auto h-12 w-full max-w-xl px-1"
               />
             )}
           </Show>
@@ -160,28 +162,38 @@ export function ViewerChrome(props: {
                 <Strip list={props.list} item={it()} onPick={props.onPick} onRun={props.onRun} />
               </div>
             </Show>
-            {/* The actions sit centred between Thumbnails and, on desktop, Zoom. */}
-            <div class="flex w-full items-center px-1">
-              {/* Phones keep it out of the way while zoomed in. */}
-              <Show
-                when={props.opened && !comparing(it()) && (desktop() || !zoomed())}
-                fallback={<span />}
-              >
-                <ActionButton
-                  label="Thumbnails"
-                  on={props.strip}
-                  class="aria-pressed:bg-on-media/15"
-                  onClick={() => props.onStrip()}
-                >
-                  <Icon of={GalleryHorizontal} />
-                </ActionButton>
+            {/* The actions sit centred; desktop keeps Thumbnails at their left and Zoom at their right. */}
+            <div class={["relative flex w-full", desktop() ? "px-36" : "px-1"]}>
+              <Show when={desktop() && props.opened && !comparing(it())}>
+                <div class="absolute inset-y-0 left-1 flex items-center">
+                  <ActionButton
+                    label="Thumbnails"
+                    on={props.strip}
+                    class="aria-pressed:bg-on-media/15"
+                    onClick={() => props.onStrip()}
+                  >
+                    <Icon of={GalleryHorizontal} />
+                  </ActionButton>
+                </div>
               </Show>
               {/* The actions' own width decides whether they show by name. */}
               <div class="@container flex min-w-0 flex-1 justify-center">
-                <ViewerBar item={it()} actions={props.actions} onStar={() => props.onStar()} />
+                <ViewerBar
+                  item={it()}
+                  actions={props.actions}
+                  onStar={() => props.onStar()}
+                  strip={
+                    // Phones keep it out of the way while zoomed in; a comparison always shows its sides.
+                    !desktop() && props.opened && !comparing(it()) && !zoomed()
+                      ? { on: props.strip, toggle: props.onStrip }
+                      : undefined
+                  }
+                />
               </div>
               <Show when={desktop() && it().kind === "image"}>
-                <ZoomControls by={props.zoom} />
+                <div class="absolute inset-y-0 right-1 flex items-center">
+                  <ZoomControls by={props.zoom} />
+                </div>
               </Show>
             </div>
           </div>
@@ -189,17 +201,11 @@ export function ViewerChrome(props: {
         <Show when={props.wide}>
           <aside
             aria-label="Details"
-            class="pointer-events-auto absolute inset-y-0 right-0 flex flex-col border-l border-border bg-background text-foreground"
-            style={{ width: `${PANEL}px` }}
+            class="pointer-events-auto absolute right-0 bottom-0 overflow-y-auto border-l border-border bg-background px-4 pb-6 text-foreground"
+            style={{ width: `${PANEL}px`, top: `${bars().top}px` }}
           >
             <Show when={props.opened}>
-              <div class="flex shrink-0 items-center gap-1 pt-2 pr-2 pl-1">
-                <Heading item={it()} position={props.position} models={props.models} panel />
-                <EditDetails item={it()} />
-              </div>
-              <div class="min-h-0 overflow-y-auto px-4 pt-2 pb-6">
-                <Details item={it()} />
-              </div>
+              <Details item={it()} />
             </Show>
           </aside>
         </Show>

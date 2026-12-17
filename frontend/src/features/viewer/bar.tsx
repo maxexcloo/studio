@@ -1,4 +1,4 @@
-import { Clapperboard, Ellipsis, Maximize2, Pencil, RefreshCw } from "lucide";
+import { Clapperboard, Ellipsis, GalleryHorizontal, Maximize2, Pencil, RefreshCw } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -17,8 +17,8 @@ const NAMED = [
   ["Recreate", "recreate", RefreshCw],
   ["Upscale", "upscale", Maximize2],
 ] as const;
-// Phones keep these beside the create menus; desktop shows every action but Title & Notes, which
-// Details edits.
+// Phones keep these beside the create menus; desktop shows every action but Title & Notes, which the
+// header offers beside Details.
 const PHONE_BAR = ["dislike", "like"];
 const RECORD = ["chat", "rename", "delete"];
 
@@ -28,7 +28,13 @@ const RECORD = ["chat", "rename", "delete"];
  * Recreate, Like and Dislike and fold the rest into ⋯. Each create menu's trigger carries
  * `data-menu`, so keys can open it.
  */
-export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: () => void }) {
+export function ViewerBar(props: {
+  item: StoreMedia;
+  actions: Actions;
+  onStar: () => void;
+  /** A phone's Thumbnails, which leads its ⋯ where the strip is offered. */
+  strip?: { on: boolean; toggle: () => void };
+}) {
   const modes = {
     animate: "motion",
     edit: "edit",
@@ -69,11 +75,22 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
       )
       .map((a) => a.id),
   );
-  // A phone's ⋯: what its bar leaves out, then the item's record and Delete.
+  // A phone's ⋯: Thumbnails, what its bar leaves out, then the item's record and Delete.
   const more = (): MenuItem[] => {
     const kept = ["animate", "edit", "recreate", ...PHONE_BAR];
     const rest = all().filter((a) => !kept.includes(a.id));
+    const strip = props.strip;
     return [
+      ...(strip
+        ? [
+            {
+              label: "Thumbnails",
+              icon: <Icon of={GalleryHorizontal} />,
+              checked: strip.on,
+              onSelect: strip.toggle,
+            },
+          ]
+        : []),
       ...pickActions(
         rest,
         rest.filter((a) => !RECORD.includes(a.id)).map((a) => a.id),
@@ -129,28 +146,27 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
       </Show>
     );
   };
+  // Two groups, the create menus and the rest, a step apart; buttons within each sit at the bar's gap.
   return (
-    <div
-      role="toolbar"
-      class="flex flex-wrap items-center justify-center gap-0.5 max-md:w-full max-md:justify-between"
-    >
-      {named()}
+    <div role="toolbar" class="flex flex-wrap items-center justify-center gap-2">
       <Show when={creates().length}>
-        <span class="mx-1 h-6 w-px bg-on-media/15" />
+        <div class="flex flex-wrap items-center justify-center gap-0.5">{named()}</div>
       </Show>
-      <For each={shown()}>{(id) => action(id)}</For>
-      <Show when={!desktop()}>
-        <Menu
-          label="More"
-          placement="top-end"
-          items={more()}
-          trigger={(p) => (
-            <ActionButton {...p} label="More">
-              <Icon of={Ellipsis} />
-            </ActionButton>
-          )}
-        />
-      </Show>
+      <div class="flex flex-wrap items-center justify-center gap-0.5">
+        <For each={shown()}>{(id) => action(id)}</For>
+        <Show when={!desktop()}>
+          <Menu
+            label="More"
+            placement="top-end"
+            items={more()}
+            trigger={(p) => (
+              <ActionButton {...p} label="More">
+                <Icon of={Ellipsis} />
+              </ActionButton>
+            )}
+          />
+        </Show>
+      </div>
     </div>
   );
 }

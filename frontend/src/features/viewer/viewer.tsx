@@ -17,6 +17,7 @@ import { followTile, revealTile } from "../gallery/reveal";
 import { choices, filterOf, kindAt, transient, type Kind } from "../gallery/state";
 import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
 import { sideShortcuts } from "./compare";
+import { useFullScreen } from "./full-screen";
 import { bars, stripShown, togglePanel, toggleStrip, wide } from "./layout";
 import { closeViewer, scopeFilter, viewerPath, viewerScope } from "./link";
 import { onDeleted, stepAway, useLiveItem } from "./live";
@@ -53,6 +54,7 @@ export default function Viewer() {
   const [ui, setUi] = createSignal(false);
   // The chrome mounts as the opening zoom starts, so PhotoSwipe's start doesn't wait on it.
   const [started, setStarted] = createSignal(false);
+  useFullScreen(ui, setUi, started);
   // Details and the strip fill in once the opening zoom ends, so they never hold up the media.
   const [opened, setOpened] = createSignal(false);
   const [sheet, setSheet] = createSignal(false);
@@ -150,9 +152,8 @@ export default function Viewer() {
       if (!scope && choices(kind()).viewed) void source.refetch();
       if (!scope) requestAnimationFrame(() => revealTile(m.id));
     });
-    // On phones a tap toggles the UI at once; a double tap undoes that, then zooms in at the point or
-    // back out, as do the pinch and the wheel. On desktop C toggles the UI, a click on the media does
-    // nothing and one well beside it and clear of the bars closes; near misses within 32 px are ignored.
+    // A phone's tap toggles Full Screen; a double tap undoes that and zooms at the point or out. On desktop a
+    // click on the media does nothing and one well beside it and clear of the bars closes (32 px slop).
     let uiBefore = true;
     const beside = besideMedia(viewer);
     viewerGestures(viewer, {
@@ -282,7 +283,7 @@ export default function Viewer() {
             strip={stripShown()}
             onStrip={toggleStrip}
             zoom={zoom}
-            onClose={() => pswp?.close()}
+            onFullScreen={() => setUi(false)}
             onPick={place}
             onRun={(j) => follow(j)}
             onStar={() => star(it())}

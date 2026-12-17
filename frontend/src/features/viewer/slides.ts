@@ -8,7 +8,7 @@ import { SHORTCUTS } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { reducedMotion } from "../../theme/motion";
 import { toast } from "../../ui/toast";
-import { ARROW, VIDEO_CONTROLS } from "./layout";
+import { VIDEO_CONTROLS } from "./layout";
 import { sound } from "./video";
 
 /** The active slide's zoom as a fraction of the media's own size. */
@@ -246,9 +246,7 @@ export const viewerOptions = (
   paddingFn: (_size, data) => {
     const b = bars() ?? { top: 0, bottom: 0 };
     const video = data.type === "video" && bars() ? VIDEO_CONTROLS : 0;
-    // Desktop's page arrows keep side margins of their own, so they never sit on wide media.
-    const side = desktop() && bars() ? ARROW : 0;
-    return { top: b.top, bottom: b.bottom + video, left: side, right: inset() + side };
+    return { top: b.top, bottom: b.bottom + video, left: 0, right: inset() };
   },
 });
 

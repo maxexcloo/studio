@@ -1,39 +1,14 @@
-import { Maximize, Pause, Play, Volume2, VolumeX } from "lucide";
+import { Pause, Play, Volume2, VolumeX } from "lucide";
 import { createSignal, onSettled, Show } from "solid-js";
 
 import { duration } from "../lib/format";
 import { ActionButton } from "./action-bar";
 import { Icon } from "./icon";
 
-type Lockable = ScreenOrientation & { lock?: (o: "landscape") => Promise<void> };
-
 /**
- * Shows the video full screen with its own controls; a landscape video turns the phone sideways
- * where the browser allows it. iPhones only take a video full screen through WebKit's own call.
- */
-async function fullScreen(v: HTMLVideoElement) {
-  if (!v.requestFullscreen) {
-    (v as HTMLVideoElement & { webkitEnterFullscreen?: () => void }).webkitEnterFullscreen?.();
-    return;
-  }
-  await v.requestFullscreen().catch(() => {});
-  if (document.fullscreenElement !== v) return;
-  v.controls = true;
-  const orientation = screen.orientation as Lockable | undefined;
-  if (v.videoWidth > v.videoHeight) await orientation?.lock?.("landscape").catch(() => {});
-  const exit = () => {
-    if (document.fullscreenElement) return;
-    v.controls = false;
-    orientation?.unlock();
-    document.removeEventListener("fullscreenchange", exit);
-  };
-  document.addEventListener("fullscreenchange", exit);
-}
-
-/**
- * The one row of video controls, in the bar beneath the video: Full Screen at the left, Mute then
- * Play at the right and, with `seek`, the playhead between them. The video pauses while the tab is
- * hidden and plays on when it returns.
+ * The one row of video controls, in the bar beneath the video: Play, then with `seek` the playhead,
+ * then Mute. The video pauses while the tab is hidden and plays on when it
+ * returns.
  */
 export function VideoControls(props: {
   video: HTMLVideoElement;
@@ -76,11 +51,11 @@ export function VideoControls(props: {
       class={["pointer-events-none flex items-center gap-2", props.class]}
     >
       <ActionButton
-        label="Full Screen"
+        label={playing() ? "Pause" : "Play"}
         class="pointer-events-auto"
-        onClick={() => void fullScreen(props.video)}
+        onClick={() => (props.video.paused ? play() : props.video.pause())}
       >
-        <Icon of={Maximize} />
+        <Icon of={playing() ? Pause : Play} />
       </ActionButton>
       <div class="flex min-w-0 flex-1 justify-center">
         <Show when={props.seek}>
@@ -112,13 +87,6 @@ export function VideoControls(props: {
         }}
       >
         <Icon of={props.muted ? VolumeX : Volume2} />
-      </ActionButton>
-      <ActionButton
-        label={playing() ? "Pause" : "Play"}
-        class="pointer-events-auto"
-        onClick={() => (props.video.paused ? play() : props.video.pause())}
-      >
-        <Icon of={playing() ? Pause : Play} />
       </ActionButton>
     </div>
   );
