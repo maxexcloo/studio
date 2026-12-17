@@ -222,7 +222,8 @@ test("On a phone, a tap outside the composer returns to the page beneath, from a
     await on.getByRole("textbox", { name: "Prompt", exact: true }).click();
     await expect(on.getByRole("dialog", { name: "Composer", exact: true })).toBeVisible();
     await expect(on).toHaveURL(/\/create/);
-    await on.touchscreen.tap(195, 60);
+    // Above the risen sheet, whose top is 2.5rem down.
+    await on.touchscreen.tap(195, 20);
     await expect(on.getByRole("dialog", { name: "Composer", exact: true })).toBeHidden();
     await expect(on).toHaveURL(beneath);
   };
