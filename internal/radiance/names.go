@@ -64,3 +64,18 @@ func CloudModelName(id string) string {
 	}
 	return ModelName(strings.Join(words, " "))
 }
+
+// GatewayModel is the ID the cloud gateway knows a cloud chat model by: a cloud/ alias as written,
+// and a provider's model, which Studio names "cloud/<provider>/<model>", without Studio's prefix.
+func GatewayModel(id string) string {
+	if rest := strings.TrimPrefix(id, "cloud/"); strings.Contains(rest, "/") {
+		return rest
+	}
+	return id
+}
+
+// CloudProvider is the gateway provider serving a cloud chat model, "cloud" for its aliases.
+func CloudProvider(id string) string {
+	provider, _, _ := strings.Cut(GatewayModel(id), "/")
+	return provider
+}

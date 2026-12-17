@@ -51,7 +51,7 @@ type settings struct {
 		Image string `yaml:"image" options:"models:image" doc:"The local image model that takes cloud image work Chat, MCP or Dream starts that Grok refuses, the daily limit leaves no room for or Grok's weekly credits hold back." example:"image-model" app:"true"`
 		Video string `yaml:"video" options:"models:video" doc:"The local video model that takes cloud video work Chat, MCP or Dream starts that Grok refuses, the daily limit leaves no room for or Grok's weekly credits hold back." example:"video-model" app:"true"`
 	} `yaml:"fallback" doc:"Local models that run cloud work Grok can't; optional."`
-	Chat *chatGateway `yaml:"chat" doc:"An OpenAI-compatible gateway serving cloud/ chat models, which Chat lists and the assistant may name; Studio sends their IDs as written. Optional."`
+	Chat *chatGateway `yaml:"chat" doc:"An OpenAI-compatible gateway whose chat models Chat lists and the assistant may name: its cloud/ aliases by their IDs, and every other chat model it lists as cloud/ and its ID. Optional."`
 }
 
 func (Plugin) Settings() any { return &settings{} }

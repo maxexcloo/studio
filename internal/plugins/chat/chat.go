@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"embed"
@@ -154,6 +155,21 @@ func (s *service) model(ctx context.Context, a store.Account, id string) (radian
 	return chatModel(models, id)
 }
 
+// uncensoredProviders are the gateway providers that serve only uncensored models.
+var uncensoredProviders = map[string]bool{"abliteration": true, "refuseless": true}
+
+// providerNames are the gateway providers whose IDs don't read as their names.
+var providerNames = map[string]string{"allmodels": "AllModels", "cliproxy-anthropic": "Claude", "cliproxy-google": "Gemini",
+	"cliproxy-grok": "Grok", "cliproxy-openai": "GPT", "deepseek": "DeepSeek", "openai": "OpenAI API", "opencode-go": "OpenCode Go",
+	"opencode-zen": "OpenCode Zen", "openrouter": "OpenRouter"}
+
+// cloudProvider is the name of the gateway provider serving a cloud chat model, which a picker
+// groups by: "Cloud" for the gateway's aliases.
+func cloudProvider(id string) string {
+	provider := radiance.CloudProvider(id)
+	return cmp.Or(providerNames[provider], radiance.ModelName(provider))
+}
+
 // cloudModels lists the Cloud plugin's chat models the account may use: none without cloud model
 // access, and uncensored ones only with uncensored model access.
 func (s *service) cloudModels(ctx context.Context, a store.Account) ([]radiance.Model, error) {
@@ -165,7 +181,8 @@ func (s *service) cloudModels(ctx context.Context, a store.Account) ([]radiance.
 		return nil, err
 	}
 	return slices.DeleteFunc(slices.Clone(models), func(m radiance.Model) bool {
-		return strings.HasSuffix(m.ID, "-uncensored") && !a.Access.Features["uncensoredModels"]
+		uncensored := strings.HasSuffix(m.ID, "-uncensored") || uncensoredProviders[radiance.CloudProvider(m.ID)]
+		return uncensored && !a.Access.Features["uncensoredModels"]
 	}), nil
 }
 
@@ -246,9 +263,21 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 		// Radiance's models still chat while the gateway is out.
 		slog.Warn("Studio could not list the cloud chat models", "error", err)
 	}
+	// The cloud aliases come first, then each provider's models together, as a picker groups them.
+	group := func(id string) string {
+		if radiance.CloudProvider(id) == "cloud" {
+			return ""
+		}
+		return cloudProvider(id)
+	}
+	slices.SortStableFunc(clouds, func(a, b radiance.Model) int { return strings.Compare(group(a.ID), group(b.ID)) })
 	for _, m := range clouds {
-		list = append(list, map[string]any{"id": m.ID, "name": radiance.CloudModelName(m.ID), "cloud": true,
-			"capabilities": map[string]bool{"image": m.Capabilities.ImageInput}})
+		name := radiance.CloudModelName(m.ID)
+		if gateway := radiance.GatewayModel(m.ID); gateway != m.ID {
+			name = cmp.Or(m.Metadata.Name, radiance.ModelName(gateway[strings.LastIndex(gateway, "/")+1:]))
+		}
+		list = append(list, map[string]any{"id": m.ID, "name": name, "cloud": true, "provider": cloudProvider(m.ID),
+			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"image": m.Capabilities.ImageInput}})
 	}
 	// Default is the text model a writer or a new chat uses when nobody chose one; empty when none fits.
 	fallback, _ := s.writer(r.Context(), a, "")

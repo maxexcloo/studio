@@ -15,7 +15,8 @@ import (
 )
 
 // chatGateway is the OpenAI-compatible gateway serving the cloud chat models assistant-model,
-// assistant-vision-model and Chat conversations may name.
+// assistant-vision-model and Chat conversations may name: its cloud/ aliases, and every other chat
+// model it lists, which Studio names "cloud/<provider>/<model>".
 type chatGateway struct {
 	URL string `yaml:"url" doc:"The gateway's address." example:"https://text-gateway.example.org"`
 	Key string `yaml:"api-key-env" doc:"The environment variable holding its API key." example:"STUDIO_CLOUD_CHAT_API_KEY"`
@@ -39,22 +40,32 @@ func (g chatGateway) cloud() (*plugin.Cloud, error) {
 		}
 		chat := []radiance.Model{}
 		for _, m := range all {
-			if radiance.CloudModel(m.ID) {
-				m.Capabilities.Chat, m.Capabilities.Tools = true, true
-				chat = append(chat, m)
+			// Studio lists Radiance's own models itself, so the gateway's local providers are left out.
+			provider, _, _ := strings.Cut(m.ID, "/")
+			if !m.Capabilities.Chat || provider == "local" || provider == "local-images" {
+				continue
 			}
+			if !radiance.CloudModel(m.ID) {
+				m.ID = "cloud/" + m.ID
+			}
+			m.Capabilities.Tools = true
+			chat = append(chat, m)
 		}
 		slices.SortFunc(chat, func(a, b radiance.Model) int { return strings.Compare(a.ID, b.ID) })
 		return chat, nil
 	}
 	// The gateway streams chat completions as Radiance does.
-	return &plugin.Cloud{Chat: ask(client), Converse: radiance.New(g.URL, key).Chat, Models: models}, nil
+	gateway := radiance.New(g.URL, key)
+	converse := func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
+		return gateway.Chat(ctx, radiance.GatewayModel(model), messages, tools, delta)
+	}
+	return &plugin.Cloud{Chat: ask(client), Converse: converse, Models: models}, nil
 }
 
 func ask(client *remote.Client) func(context.Context, string, []radiance.ChatMessage) (string, error) {
 	return func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
 		// Studio asks the cloud only for short structured replies, which need no reasoning first.
-		request := map[string]any{"model": model, "messages": radiance.Wire(messages), "reasoning_effort": "none"}
+		request := map[string]any{"model": radiance.GatewayModel(model), "messages": radiance.Wire(messages), "reasoning_effort": "none"}
 		if tokens := radiance.MaxTokens(ctx); tokens > 0 {
 			request["max_tokens"] = tokens
 		}
