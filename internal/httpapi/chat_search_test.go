@@ -42,7 +42,8 @@ func TestChatSearchFindsTheMatchingLine(t *testing.T) {
 	}
 }
 
-// A pinned chat heads the list until it is unpinned, and renaming it keeps it pinned.
+// A pinned chat heads the list until it is unpinned, and renaming it keeps it pinned; pinning
+// leaves its place among the others alone.
 func TestChatPinnedChatsHeadTheList(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
@@ -82,7 +83,19 @@ func TestChatPinnedChatsHeadTheList(t *testing.T) {
 	if got := order(); !strings.HasPrefix(got, ids[0]+"* ") {
 		t.Fatalf("renaming unpinned %s: %s", ids[0], got)
 	}
-	request(t, f, "PUT", base+"/"+ids[0], `{"title":"Kept again","model":"fixture-chat","pinned":false}`, nil, 200).Body.Close()
+	// Pinning, unpinning and the other settings leave a conversation's place and title alone.
+	type conversation struct {
+		Title     string
+		UpdatedAt int64
+		Pinned    bool
+	}
+	before := readJSON[struct{ Conversation conversation }](t, request(t, f, "GET", base+"/"+ids[0], "", nil, 200)).Conversation
+	after := readJSON[conversation](t, request(t, f, "PUT", base+"/"+ids[0], `{"pinned":false,"thinking":"low","instructions":"Be brief."}`, nil, 200))
+	if after.Pinned || after.Title != "Kept again" || after.UpdatedAt != before.UpdatedAt {
+		t.Fatalf("unpinning changed %+v to %+v", before, after)
+	}
+	request(t, f, "PUT", base+"/"+ids[0], `{"thinking":"most"}`, nil, 400).Body.Close()
+	request(t, f, "PUT", base+"/"+ids[0], `{"title":" "}`, nil, 400).Body.Close()
 	if got := order(); strings.Contains(got, "*") || len(strings.Fields(got)) != 3 {
 		t.Fatalf("after unpinning, list %s", got)
 	}
