@@ -88,7 +88,7 @@ func (s *Store) Timeline(ctx context.Context, account int64, filter GalleryFilte
 type FacetValue struct {
 	Value string `json:"value"`
 	Count int    `json:"count"`
-	// Label names a model or LoRA as its record does; Value is the record, else the stored spelling.
+	// Label names a value for people: a model or LoRA as its record does, a size or aspect in Title Case.
 	Label string `json:"label,omitempty"`
 }
 
@@ -210,10 +210,7 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 		err = tagErr
 	}
 	sizeOrder := func(id string) int {
-		return slices.IndexFunc(GallerySizes, func(band struct {
-			ID       string
-			Min, Max int
-		}) bool {
+		return slices.IndexFunc(GallerySizes, func(band GallerySize) bool {
 			return band.ID == id
 		})
 	}
@@ -224,8 +221,13 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 	for target, values := range counts {
 		for value, n := range values {
 			v := FacetValue{Value: value, Count: n}
-			if target == &out.Models {
+			switch target {
+			case &out.Models:
 				v.Label = label("model", value)
+			case &out.Sizes:
+				v.Label = GallerySizes[sizeOrder(value)].Label
+			case &out.Aspects:
+				v.Label = strings.ToUpper(value[:1]) + value[1:]
 			}
 			*target = append(*target, v)
 		}
