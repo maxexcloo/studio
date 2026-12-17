@@ -18,6 +18,7 @@ export function TextField(props: {
   onBlur?: () => void;
   error?: string;
   class?: string;
+  ref?: (el: HTMLInputElement) => void;
 }) {
   return (
     <KTextField
@@ -37,6 +38,7 @@ export function TextField(props: {
           </span>
         </Show>
         <KTextField.Input
+          ref={props.ref}
           type={props.type ?? "text"}
           autocomplete={props.autocomplete}
           autofocus={props.autofocus}

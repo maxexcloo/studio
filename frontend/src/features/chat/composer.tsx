@@ -11,8 +11,9 @@ import { Menu } from "../../ui/menu";
 import { TextArea } from "../../ui/text-field";
 import { AttachChip } from "./attach";
 import { Attachments, useAttachments } from "./attachments";
-import { chatPrefs, saveChatPrefs, saveDraft } from "./current";
+import { askEdit, chatPrefs, saveChatPrefs, saveDraft } from "./current";
 import { GenerationChip, useGenerationModels } from "./generation";
+import { messagesOf } from "./keys";
 import { handover, setHandover } from "./links";
 import { useChatModel } from "./model";
 
@@ -106,6 +107,17 @@ export function Composer(props: {
     },
   );
   const keyDown = (e: KeyboardEvent) => {
+    // From an empty box, Escape stops the reply and ↑ edits the last message sent.
+    if (!text() && !e.isComposing && props.conversation) {
+      const last = messagesOf(props.id).findLast((m) => m.role === "user" && !m.queue);
+      if (e.key === "Escape" && replying()) {
+        e.preventDefault();
+        stop.mutate(props.conversation.id);
+      } else if (e.key === "ArrowUp" && !replying() && last) {
+        e.preventDefault();
+        askEdit(last.id);
+      }
+    }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !touch.matches) {
       e.preventDefault();
       void send(e.altKey && replying());

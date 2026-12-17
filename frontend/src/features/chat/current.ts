@@ -21,3 +21,5 @@ export const saveDraft = (id: string, text: string) =>
 export const [deleting, setDeleting] = createSignal<ChatConversation[]>();
 /** The message whose Delete is being confirmed in the open thread. */
 export const [deletingMessage, setDeletingMessage] = createSignal<ChatMessage>();
+/** The message a key asked to edit, which its bubble opens for editing. */
+export const [editAsked, askEdit] = createSignal<number>();

@@ -1,5 +1,5 @@
 import { ChevronDown, Pencil, RefreshCw } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { ChatMessage, ChatVersions } from "../../api/types.gen";
@@ -19,6 +19,7 @@ import { type MenuItem } from "../../ui/menu";
 import { TextArea } from "../../ui/text-field";
 import { useOpenViewer } from "../viewer/link";
 import { Actions, statsLine } from "./actions";
+import { askEdit, editAsked } from "./current";
 import { Markdown } from "./markdown";
 import { useTapToShow } from "./tap-to-show";
 import { Tool } from "./tool";
@@ -147,6 +148,15 @@ export function Mine(props: {
   const tap = useTapToShow();
   const openViewer = useOpenViewer();
   const [editing, setEditing] = createSignal(false);
+  createEffect(
+    () => editAsked() === props.message.id,
+    (on) => {
+      if (on) {
+        setEditing(true);
+        askEdit(undefined);
+      }
+    },
+  );
   const edit = useEditMessage(() => setEditing(false));
   const [text, setText] = createSignal(() => props.message.content ?? "");
   const changed = () => !!text().trim() && text() !== (props.message.content ?? "");
