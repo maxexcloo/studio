@@ -47,8 +47,6 @@ export function Reply(props: {
   routing: () => Routing;
   ends: boolean;
   last: boolean;
-  /** After the last user message, so phones show its actions. */
-  recent: boolean;
   busy: boolean;
   /** The reply's versions, which its first message carries. */
   versions?: ChatVersions;
@@ -97,10 +95,11 @@ export function Reply(props: {
             arguments={call.function.arguments}
             result={props.results.get(`${props.message.id}:${call.id}`)}
             chat={props.lost === `${props.message.id}:${call.id}` ? props.id : undefined}
+            actions={tap.shows()}
           />
         )}
       </For>
-      <Show when={props.ends && tap.shows(props.recent)}>
+      <Show when={props.ends && tap.shows()}>
         <div class="flex flex-wrap items-center gap-x-2">
           <Show when={meta()}>
             <p class="text-xs text-muted">{meta()}</p>
@@ -120,7 +119,11 @@ export function Reply(props: {
                 size="sm"
                 label="Regenerate"
                 onClick={() =>
-                  regenerate.mutate({ id: props.id, model: props.model, routing: props.routing() })
+                  regenerate.mutate({
+                    id: props.id,
+                    model: props.model,
+                    routing: props.routing(),
+                  })
                 }
               >
                 <Icon of={RefreshCw} />
@@ -139,7 +142,6 @@ export function Mine(props: {
   message: ChatMessage;
   model?: string;
   routing: () => Routing;
-  last: boolean;
   busy: boolean;
 }) {
   const tap = useTapToShow();
@@ -187,7 +189,7 @@ export function Mine(props: {
                 {props.message.content}
               </p>
             </Show>
-            <Show when={tap.shows(props.last)}>
+            <Show when={tap.shows()}>
               <Actions
                 id={props.id}
                 message={props.message}

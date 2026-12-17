@@ -17,7 +17,6 @@ import { deletingMessage, setDeletingMessage } from "./current";
 import { useGenerationModels } from "./generation";
 import { Markdown } from "./markdown";
 import { useChatModel } from "./model";
-import { TurnResults } from "./results";
 import { toolOutcome } from "./tools";
 
 /** What an empty chat says, a new one or one with nothing said yet. */
@@ -47,7 +46,6 @@ export function Messages(props: {
   const queued = createMemo(() => (chat.data.messages ?? []).filter((m) => m.queue));
   const running = () => chat.data.conversation.status === "running";
   const lastTurn = () => messages().at(-1)?.turn;
-  const lastAsk = () => messages().findLast((m) => m.role === "user")?.id ?? 0;
   // Tool messages show inside the call that asked for them, by the asking message and call ID,
   // since models may reuse call IDs from one reply to the next.
   const results = createMemo(() => {
@@ -84,10 +82,6 @@ export function Messages(props: {
       ? messages().find((m) => m.id >= from)?.id
       : undefined;
   };
-  const turnJobs = (turn: string) =>
-    messages().flatMap((m) =>
-      m.turn === turn && m.role === "tool" ? toolOutcome(m.content).jobs : [],
-    );
   // A reply's versions are on its first message, after the user message it answers.
   const replyVersions = (m: ChatMessage) => {
     const list = messages();
@@ -124,12 +118,18 @@ export function Messages(props: {
         // A reader already at the very top (a tap on the tab, a long fling) stays there as the
         // earlier rows arrive, so it reaches the start; anyone else keeps their place.
         const below = el.scrollTop > 0 ? el.scrollHeight - el.scrollTop : undefined;
-        setMounted({ id: props.id, first: messages()[Math.max(0, at - MORE)]!.id });
+        setMounted({
+          id: props.id,
+          first: messages()[Math.max(0, at - MORE)]!.id,
+        });
         flush();
         if (below !== undefined) el.scrollTop = el.scrollHeight - below;
       },
       // The window scrolls a phone's thread, whose root is then the viewport.
-      { root: desktop() ? props.scroller() : null, rootMargin: "1000px 0px 0px 0px" },
+      {
+        root: desktop() ? props.scroller() : null,
+        rootMargin: "1000px 0px 0px 0px",
+      },
     );
     watch.observe(top);
     return () => watch.disconnect();
@@ -169,7 +169,6 @@ export function Messages(props: {
                     id={props.id}
                     message={m()}
                     model={model()}
-                    last={m().id === lastAsk()}
                     routing={routing}
                     busy={running()}
                   />
@@ -184,22 +183,12 @@ export function Messages(props: {
                     routing={routing}
                     ends={lastOfTurn(m()) && !(running() && m().turn === lastTurn())}
                     last={m().turn === lastTurn()}
-                    recent={m().id > lastAsk()}
                     busy={running()}
                     versions={replyVersions(m())}
                     lost={lost()}
                   />
                 </Match>
               </Switch>
-              <Show
-                when={
-                  m().role === "assistant" &&
-                  lastOfTurn(m()) &&
-                  !(running() && m().turn === lastTurn())
-                }
-              >
-                <TurnResults jobs={turnJobs(m().turn)} />
-              </Show>
             </div>
           </>
         )}
@@ -232,7 +221,13 @@ export function Messages(props: {
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => regenerate.mutate({ id: props.id, model: model(), routing: routing() })}
+            onClick={() =>
+              regenerate.mutate({
+                id: props.id,
+                model: model(),
+                routing: routing(),
+              })
+            }
           >
             Retry
           </Button>

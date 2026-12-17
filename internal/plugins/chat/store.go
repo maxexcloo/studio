@@ -23,6 +23,10 @@ type Conversation struct {
 	UpdatedAt int64  `json:"updatedAt"`
 	// ContextFrom is the oldest message the last turn sent its model; any before it fell outside.
 	ContextFrom int64 `json:"contextFrom,omitempty"`
+	// Preview is the start of the newest message or reply with text, and Cover the newest item the
+	// chat made, for its row in the list.
+	Preview string `json:"preview,omitempty"`
+	Cover   int64  `json:"cover,omitempty"`
 }
 
 type Message struct {
@@ -67,11 +71,15 @@ type Stats struct {
 	DurationMS   int64  `json:"durationMs"`
 }
 
-const fields = "id,title,model,status,error,turn,updated_at,context_from"
+const fields = `id,title,model,status,error,turn,updated_at,context_from,
+	coalesce((SELECT substr(m.content,1,200) FROM chat_messages m WHERE m.conversation_id=chat_conversations.id AND m.id<=chat_conversations.head
+		AND m.queue='' AND m.role IN ('user','assistant') AND m.content<>'' ORDER BY m.id DESC LIMIT 1),''),
+	coalesce((SELECT r.id FROM media r WHERE r.account_id=chat_conversations.account_id AND r.origin_ref=chat_conversations.id
+		AND r.origin='chat' AND r.hidden=0 AND r.deleted_at IS NULL ORDER BY r.id DESC LIMIT 1),0)`
 
 func scan(row interface{ Scan(...any) error }) (Conversation, error) {
 	var c Conversation
-	err := row.Scan(&c.ID, &c.Title, &c.Model, &c.Status, &c.Error, &c.Turn, &c.UpdatedAt, &c.ContextFrom)
+	err := row.Scan(&c.ID, &c.Title, &c.Model, &c.Status, &c.Error, &c.Turn, &c.UpdatedAt, &c.ContextFrom, &c.Preview, &c.Cover)
 	return c, err
 }
 
@@ -85,14 +93,14 @@ func (s *service) lookup(ctx context.Context, account int64, id string) (Convers
 	return c, err
 }
 
-// list reads the account's conversations, newest change first, after a cursor; with a query, only
-// those whose title or a person's message or reply contains it, ignoring case.
+// list reads the account's conversations that have messages, newest change first, after a cursor;
+// with a query, only those whose title or a person's message or reply contains it, ignoring case.
 func (s *service) list(ctx context.Context, account int64, query string, afterTime int64, afterID string, limit int) ([]Conversation, error) {
 	out := []Conversation{}
 	pattern := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(query) + "%"
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT "+fields+` FROM chat_conversations c WHERE account_id=?1 AND (?2='' OR (updated_at,id)<(?3,?2))
-			AND (?4='' OR title LIKE ?5 ESCAPE '\' OR EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id=c.id
+		rows, err := tx.QueryContext(ctx, "SELECT "+fields+` FROM chat_conversations WHERE account_id=?1 AND head<>0 AND (?2='' OR (updated_at,id)<(?3,?2))
+			AND (?4='' OR title LIKE ?5 ESCAPE '\' OR EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id=chat_conversations.id
 				AND m.role IN ('user','assistant') AND m.content LIKE ?5 ESCAPE '\'))
 			ORDER BY updated_at DESC,id DESC LIMIT ?6`, account, afterID, afterTime, query, pattern, limit)
 		if err != nil {

@@ -1,7 +1,17 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, isPhone, test, unique } from "./fixtures";
-import { createChat, earlier, log, messageBox, openChat, say, send, toTop } from "./helpers-chat";
+import {
+  answered,
+  createChat,
+  log,
+  messageBox,
+  openChat,
+  say,
+  send,
+  toTop,
+  withActions,
+} from "./helpers-chat";
 
 const thread = (request: APIRequestContext, id: string) =>
   request
@@ -13,11 +23,12 @@ const thread = (request: APIRequestContext, id: string) =>
 
 /** Opens a new chat, sends `reply` for the fake model to give back and waits for it to show. */
 async function reply(page: Page, request: APIRequestContext, text: string) {
-  const { title } = await createChat(request, "Markdown");
-  await openChat(page, title);
+  const { id, title } = await createChat(request, "Markdown");
+  await openChat(page, { id, title });
   await say(page, `fixture:reply ${text}`);
   // The saved reply replaces the one streamed in, so wait for it before acting on it.
-  await expect(log(page).getByRole("button", { name: "Regenerate", exact: true })).toBeVisible();
+  await expect(log(page).locator("[data-message]")).toHaveCount(2);
+  await expect(log(page)).not.toHaveAttribute("aria-busy", "true");
   return log(page);
 }
 
@@ -59,37 +70,38 @@ test("A reply's code block copies with its Copy Code @shared", async ({
 
 test("A chat's messages copy, regenerate and edit", async ({ page, request }) => {
   const { id, title } = await createChat(request, "Edits");
-  await openChat(page, title);
+  await openChat(page, { id, title });
   await say(page, "fixture:reply First answer.");
-  const messages = log(page);
-  const regenerate = messages.getByRole("button", { name: "Regenerate", exact: true });
+  const answer = await withActions(page, "First answer.");
+  const regenerate = answer.getByRole("button", { name: "Regenerate", exact: true });
   await expect(regenerate).toBeVisible();
 
-  await messages.getByRole("button", { name: "Copy", exact: true }).last().click();
-  await expect(messages.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
+  await answer.getByRole("button", { name: "Copy", exact: true }).click();
+  await expect(answer.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
 
   const before = (await thread(request, id)).messages.at(-1)!.id;
   await regenerate.click();
   await expect
     .poll(async () => (await thread(request, id)).messages.at(-1)!.id)
     .toBeGreaterThan(before);
-  await expect(page.getByText("First answer.", { exact: true })).toHaveCount(1);
+  await expect(log(page).getByText("First answer.", { exact: true })).toHaveCount(1);
 
-  await messages.getByRole("button", { name: "Edit", exact: true }).click();
+  const asked = await withActions(page, "fixture:reply First answer.");
+  await asked.getByRole("button", { name: "Edit", exact: true }).click();
   await page
     .getByRole("textbox", { name: "Edit Message", exact: true })
     .fill("fixture:reply Second answer.");
   await page.getByRole("button", { name: "Send", exact: true }).first().click();
-  await expect(page.getByText("Second answer.", { exact: true })).toBeVisible();
-  await expect(page.getByText("First answer.", { exact: true })).toHaveCount(0);
+  await expect(log(page).getByText("Second answer.", { exact: true })).toBeVisible();
+  await expect(log(page).getByText("First answer.", { exact: true })).toHaveCount(0);
 });
 
 test("A reply shows its model and length, and keeps them after a reload @shared", async ({
   page,
   request,
 }) => {
-  const { title } = await createChat(request, "Stats");
-  await openChat(page, title);
+  const { id, title } = await createChat(request, "Stats");
+  await openChat(page, { id, title });
   await say(page, "fixture:reply Four words of reply.");
   const stats = log(page).getByText(/^Fixture Chat · .*4 tokens/);
   await expect(stats).toBeVisible();
@@ -101,15 +113,15 @@ test("Fork Chat Here opens a new chat with the messages up to that reply", async
   page,
   request,
 }) => {
-  const { title } = await createChat(request, "Forking");
-  await openChat(page, title);
+  const { id, title } = await createChat(request, "Forking");
+  await openChat(page, { id, title });
   await say(page, "fixture:reply First answer.");
-  await expect(log(page).getByRole("button", { name: "Regenerate", exact: true })).toBeVisible();
+  await answered(page, "First answer.");
   await say(page, "fixture:reply Second answer.");
-  await expect(page.getByText("Second answer.", { exact: true })).toBeVisible();
+  await answered(page, "Second answer.");
 
   await (
-    await earlier(page, "First answer.")
+    await withActions(page, "First answer.")
   )
     .getByRole("button", { name: "More", exact: true })
     .click();
@@ -123,16 +135,16 @@ test("An earlier reply regenerates with a chosen model, and deleting it restores
   page,
   request,
 }) => {
-  const { title } = await createChat(request, "Retrying");
-  await openChat(page, title);
+  const { id, title } = await createChat(request, "Retrying");
+  await openChat(page, { id, title });
   const messages = log(page);
   await say(page, "fixture:reply First answer.");
-  await expect(messages.getByRole("button", { name: "Regenerate", exact: true })).toBeVisible();
+  await answered(page, "First answer.");
   await say(page, "fixture:reply Second answer.");
-  await expect(page.getByText("Second answer.", { exact: true })).toBeVisible();
+  await answered(page, "Second answer.");
 
   await (
-    await earlier(page, "First answer.")
+    await withActions(page, "First answer.")
   )
     .getByRole("button", { name: "More", exact: true })
     .click();
@@ -141,19 +153,22 @@ test("An earlier reply regenerates with a chosen model, and deleting it restores
   // Kobalte as leaving the menu, which closes the submenu.
   const model = page.getByRole("menuitem", { name: "Fixture Chat", exact: true });
   await (isPhone(page) ? model.tap() : model.click());
-  await expect(page.getByText("Second answer.", { exact: true })).toHaveCount(0);
-  await expect(messages.getByRole("button", { name: "Regenerate", exact: true })).toBeVisible();
-  await expect(page.getByText("First answer.", { exact: true })).toHaveCount(1);
+  await expect(log(page).getByText("Second answer.", { exact: true })).toHaveCount(0);
+  await expect(log(page).getByText("First answer.", { exact: true })).toHaveCount(1);
 
-  await messages.getByRole("button", { name: "More", exact: true }).last().click();
+  await (
+    await withActions(page, "First answer.")
+  )
+    .getByRole("button", { name: "More", exact: true })
+    .click();
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   await page
     .getByRole("dialog", { name: "Delete Message", exact: true })
     .getByRole("button", { name: "Delete", exact: true })
     .click();
   // The earlier version takes its place, with the turn that followed it.
-  await expect(page.getByText("Second answer.", { exact: true })).toBeVisible();
-  await expect(page.getByText("First answer.", { exact: true })).toHaveCount(1);
+  await expect(log(page).getByText("Second answer.", { exact: true })).toBeVisible();
+  await expect(log(page).getByText("First answer.", { exact: true })).toHaveCount(1);
   await expect(messages.getByRole("group", { name: "Versions", exact: true })).toHaveCount(0);
 });
 
@@ -161,8 +176,8 @@ test("Scroll to Newest shows once the thread is scrolled up, and jumps back to t
   page,
   request,
 }) => {
-  const { title } = await createChat(request, "Scrolling");
-  await openChat(page, title);
+  const { id, title } = await createChat(request, "Scrolling");
+  await openChat(page, { id, title });
   const lines = Array.from({ length: 60 }, (_, line) => `Line ${line + 1} of a long answer.`);
   await say(page, `fixture:reply ${lines.join("\n\n")}`);
   const newest = log(page).getByText("Line 60 of a long answer.", { exact: true });
@@ -181,8 +196,8 @@ test("Chat keeps the newest reply in view across sends with a growing message bo
   page,
   request,
 }) => {
-  const { title } = await createChat(request, "Following");
-  await openChat(page, title);
+  const { id, title } = await createChat(request, "Following");
+  await openChat(page, { id, title });
   for (const turn of [1, 2, 3, 4]) {
     // A long message grows the field, and its reply is long too.
     const lines = Array.from({ length: 12 }, (_, line) => `Line ${turn}.${line + 1}`);
@@ -193,30 +208,16 @@ test("Chat keeps the newest reply in view across sends with a growing message bo
 });
 
 test("A running reply stops and keeps what it had", async ({ page, request }) => {
-  const { title } = await createChat(request, "Stopping");
-  await openChat(page, title);
+  const { id, title } = await createChat(request, "Stopping");
+  await openChat(page, { id, title });
   await say(page, "fixture:hold Partial");
-  await expect(page.getByText("Partial", { exact: true })).toBeVisible();
+  await expect(log(page).getByText("Partial", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeHidden();
-  await expect(log(page).getByRole("button", { name: "Regenerate", exact: true })).toBeVisible();
-  await expect(page.getByText("Partial", { exact: true })).toBeVisible();
-});
-
-test("On a phone, the newest reply's actions stay in reach after typing", async ({
-  page,
-  request,
-}) => {
-  test.skip(!isPhone(page), "Phones type with the keyboard over the thread.");
-  const { title } = await createChat(request, "Long Reply");
-  await openChat(page, title);
-  const lines = Array.from({ length: 30 }, (_, line) => `Line ${line + 1} of a long answer.`);
-  await say(page, `fixture:reply ${lines.join("\n")}`);
-  const messages = log(page);
-  await expect(messages.getByRole("button", { name: "Regenerate", exact: true })).toBeVisible();
-  const copy = messages.getByRole("button", { name: "Copy", exact: true }).last();
-  await copy.tap();
-  await expect(messages.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
+  await expect(
+    (await withActions(page, "Partial")).getByRole("button", { name: "Regenerate", exact: true }),
+  ).toBeVisible();
+  await expect(log(page).getByText("Partial", { exact: true })).toBeVisible();
 });
 
 test("A chat whose model is gone answers on an available one", async ({ page, request }) => {
@@ -229,21 +230,21 @@ test("A chat whose model is gone answers on an available one", async ({ page, re
       json: { ...body, conversation: { ...body.conversation, model: "gone-chat" } },
     });
   });
-  await openChat(page, title);
+  await openChat(page, { id, title });
   await expect(page.getByRole("button", { name: "Fixture Chat", exact: true })).toBeVisible();
   await messageBox(page).fill("fixture:reply Still here.");
   const sent = page.waitForRequest(`**/api/plugins/chat/conversations/${id}/messages`);
   await send(page).click();
   expect((await sent).postDataJSON()).toMatchObject({ model: "fixture-chat" });
-  await expect(page.getByText("Still here.", { exact: true })).toBeVisible();
+  await expect(log(page).getByText("Still here.", { exact: true })).toBeVisible();
 });
 
 test("A reply streams in as it arrives, and each tool call shows as one card, however many run at once", async ({
   page,
   request,
 }) => {
-  const { title } = await createChat(request, "Streaming");
-  await openChat(page, title);
+  const { id, title } = await createChat(request, "Streaming");
+  await openChat(page, { id, title });
   const messages = log(page);
 
   // The fake holds this reply open, so the text shows while it still runs.
@@ -255,7 +256,7 @@ test("A reply streams in as it arrives, and each tool call shows as one card, ho
   // A call's runs share its card and grid.
   const prompts = [unique("A lighthouse at dusk"), unique("A red bicycle on a pier")];
   await say(page, `fixture:tool generate ${JSON.stringify({ prompts })}`);
-  await expect(messages.getByText("Generate", { exact: true })).toHaveCount(1);
+  await expect(messages.getByText("2 Images", { exact: true })).toHaveCount(1);
   await expect(messages.locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(2);
 
   // Ten calls at once stream under indices past any small limit.
@@ -268,8 +269,8 @@ test("A reply that ends early keeps its text, says why and offers Retry", async 
   page,
   request,
 }) => {
-  const { title } = await createChat(request, "Cut Short");
-  await openChat(page, title);
+  const { id, title } = await createChat(request, "Cut Short");
+  await openChat(page, { id, title });
   await say(page, "fixture:cut Half a thought");
   await expect(log(page).getByText("Half a thought", { exact: true })).toBeVisible();
   await expect(log(page).getByText("Radiance stopped this reply", { exact: true })).toBeVisible();
@@ -280,8 +281,8 @@ test("A reply's reasoning shows under Thinking while the model thinks", async ({
   page,
   request,
 }) => {
-  const { title } = await createChat(request, "Thinking");
-  await openChat(page, title);
+  const { id, title } = await createChat(request, "Thinking");
+  await openChat(page, { id, title });
   await say(page, "fixture:think Weighing the light.");
   const thinking = page.getByText("Thinking…", { exact: true });
   await expect(thinking).toBeVisible();

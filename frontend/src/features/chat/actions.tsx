@@ -9,7 +9,7 @@ import { CopyButton } from "../../ui/copy-button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { setDeletingMessage } from "./current";
-import { useOpenChat } from "./list";
+import { useOpenChat } from "./rows";
 
 /** "Model · 42 tok/s · 812 tokens · 0.4 s to first token", leaving out what wasn't measured. */
 export function statsLine(stats: ChatStats, model: string) {

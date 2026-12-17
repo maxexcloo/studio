@@ -57,7 +57,9 @@ function stream(
 export default {
   events: {
     "chat.conversation.changed": (conversation, client) => {
-      relist(client, conversation.id, conversation);
+      // The list leaves out chats with nothing said yet.
+      const listed = conversation.preview || conversation.cover;
+      relist(client, conversation.id, listed ? conversation : undefined);
       client.setQueryData<Thread>(
         chatKeys.conversation(conversation.id),
         (thread) => thread && { ...thread, conversation },

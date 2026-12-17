@@ -16,7 +16,7 @@ test("Attach Files attaches gallery images from the reference picker @shared", a
 }) => {
   await upload(request, `${unique("Attach")}.png`, [200, 40, 40]);
   const { id, title } = await createChat(request, "Attach");
-  await openChat(page, title);
+  await openChat(page, { id, title });
   const picker = await attachFiles(page);
   // `pressed: false` also matches the upload tile's file input, so pick a toggle by its state.
   const pictures = picker.getByRole("group", { name: "Pictures", exact: true });

@@ -29,7 +29,7 @@ export default function Chat() {
   return (
     <div class="flex h-full">
       <Show when={desktop()} fallback={<PhonePanes />}>
-        <aside aria-label="Chats" class="flex w-72 shrink-0 flex-col border-r border-separator p-3">
+        <aside aria-label="Chats" class="flex w-80 shrink-0 flex-col border-r border-separator p-3">
           <ChatList />
         </aside>
         <Loading fallback={<LoadingState label="Loading Chat" />}>

@@ -14,7 +14,7 @@ test("A swipe back to the chat list and forward again keeps the chat, its draft 
   test.skip(!isPhone(page), "Desktop shows the list beside the chat");
   test.skip(browserName !== "chromium", "Touch swipes need Chromium's input");
   const { id, title } = await createChat(request, "Swiped Back");
-  await openChat(page, title);
+  await openChat(page, { id, title });
   const draft = unique("A draft kept across swipes");
   await messageBox(page).fill(draft);
   const entries = await page.evaluate(() => history.length);

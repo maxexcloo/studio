@@ -33,7 +33,7 @@ test("A chat's generation shows as tiles that open the viewer over the chat and 
   request,
 }) => {
   const { id, title } = await createChat(request, "Tiles");
-  await openChat(page, title);
+  await openChat(page, { id, title });
   const prompt = unique("A harbour at dawn");
   await say(
     page,
