@@ -263,3 +263,50 @@
     --button-fg: var(--danger-foreground);
   }
 }
+
+/* Chat's highlighted code, in the theme's own colours. */
+@layer components {
+  .hljs-comment,
+  .hljs-quote {
+    color: var(--muted);
+    font-style: italic;
+  }
+  .hljs-keyword,
+  .hljs-selector-tag,
+  .hljs-deletion {
+    color: var(--danger);
+  }
+  .hljs-string,
+  .hljs-regexp,
+  .hljs-addition,
+  .hljs-meta .hljs-string {
+    color: var(--success);
+  }
+  .hljs-number,
+  .hljs-literal,
+  .hljs-built_in,
+  .hljs-symbol,
+  .hljs-variable,
+  .hljs-template-variable,
+  .hljs-attr,
+  .hljs-attribute {
+    color: var(--warning);
+  }
+  .hljs-title,
+  .hljs-section,
+  .hljs-type,
+  .hljs-name,
+  .hljs-selector-class,
+  .hljs-selector-id {
+    color: var(--accent);
+  }
+  .hljs-meta {
+    color: var(--muted);
+  }
+  .hljs-emphasis {
+    font-style: italic;
+  }
+  .hljs-strong {
+    font-weight: 600;
+  }
+}
