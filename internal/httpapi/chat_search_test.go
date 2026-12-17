@@ -41,3 +41,49 @@ func TestChatSearchFindsTheMatchingLine(t *testing.T) {
 		t.Fatalf("the list without a search has %+v", got.Items)
 	}
 }
+
+// A pinned chat heads the list until it is unpinned, and renaming it keeps it pinned.
+func TestChatPinnedChatsHeadTheList(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	f := libraryStudio(t, upstream.URL)
+	ev := stream(t, f, "")
+	base := "/api/plugins/chat/conversations"
+	var ids []string
+	for range 3 {
+		id := readJSON[struct{ ID string }](t, request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
+		request(t, f, "POST", base+"/"+id+"/messages", `{"content":"Hello"}`, nil, 202).Body.Close()
+		for !strings.Contains(string(eventOf(t, ev, "chat.turn").data), `"status":"idle"`) {
+		}
+		ids = append(ids, id)
+	}
+	order := func() string {
+		list := readJSON[struct {
+			Items []struct {
+				ID     string
+				Pinned bool
+			}
+		}](t, request(t, f, "GET", base, "", nil, 200))
+		var got []string
+		for _, c := range list.Items {
+			got = append(got, c.ID+map[bool]string{true: "*"}[c.Pinned])
+		}
+		return strings.Join(got, " ")
+	}
+	// The oldest chat, pinned, comes first though two others changed after it.
+	request(t, f, "PUT", base+"/"+ids[0], `{"title":"Kept","model":"fixture-chat","pinned":true}`, nil, 200).Body.Close()
+	request(t, f, "PUT", base+"/"+ids[1], `{"title":"Later","model":"fixture-chat"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", base+"/"+ids[2], `{"title":"Last","model":"fixture-chat"}`, nil, 200).Body.Close()
+	if got := order(); !strings.HasPrefix(got, ids[0]+"* ") || strings.Count(got, "*") != 1 {
+		t.Fatalf("list %s, want %s pinned first", got, ids[0])
+	}
+	request(t, f, "PUT", base+"/"+ids[0], `{"title":"Kept again","model":"fixture-chat"}`, nil, 200).Body.Close()
+	if got := order(); !strings.HasPrefix(got, ids[0]+"* ") {
+		t.Fatalf("renaming unpinned %s: %s", ids[0], got)
+	}
+	request(t, f, "PUT", base+"/"+ids[0], `{"title":"Kept again","model":"fixture-chat","pinned":false}`, nil, 200).Body.Close()
+	if got := order(); strings.Contains(got, "*") || len(strings.Fields(got)) != 3 {
+		t.Fatalf("after unpinning, list %s", got)
+	}
+}
