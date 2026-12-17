@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { Play } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
@@ -19,8 +20,11 @@ const status = (step: Step) => {
   return step.waiting ? `${made} of ${made + step.waiting}` : "";
 };
 
-/** One step: its prompt as the heading with the change that wrote it, then its results, and a tile for each still to come. */
-export function StepView(props: { step: Step }) {
+/**
+ * One step: its prompt as the heading with any `children` at its end, the change that wrote it and
+ * its progress beneath, then its results, and a tile for each still to come.
+ */
+export function StepView(props: { step: Step; children?: JSX.Element }) {
   const making = () => props.step.waiting > 0;
   return (
     <section
@@ -29,24 +33,30 @@ export function StepView(props: { step: Step }) {
       // Steps out of view skip layout and paint, so a long trail scrolls as lightly as a short one.
       style={{ "content-visibility": "auto", "contain-intrinsic-size": "auto 32rem" }}
     >
-      <Page class="flex min-h-10 items-center gap-2 pb-2">
-        <h2 class="flex max-w-4/5 min-w-0 shrink-0 items-center gap-2 rounded-md bg-surface px-3 py-1.5 text-sm font-medium">
-          <Show when={making()}>
-            <Spinner />
-          </Show>
-          <span class="truncate">{props.step.prompt}</span>
-        </h2>
-        <Show when={props.step.change}>
-          <span class="min-w-0 flex-1 truncate text-xs text-muted">{props.step.change}</span>
+      <Page class="space-y-1 pb-2">
+        <div class="flex min-h-10 items-center gap-2">
+          <h2 class="flex max-w-full min-w-0 items-center gap-2 rounded-md bg-surface px-3 py-1.5 text-sm font-medium">
+            <Show when={making()}>
+              <Spinner />
+            </Show>
+            <span class="truncate">{props.step.prompt}</span>
+          </h2>
+          <span class="flex-1" />
+          {props.children}
+        </div>
+        <Show when={props.step.change || status(props.step)}>
+          <p class="flex gap-2 px-3 text-xs text-muted">
+            <span class="min-w-0 flex-1 truncate">{props.step.change}</span>
+            <span
+              class={[
+                "shrink-0 tabular-nums",
+                { "text-danger": props.step.job?.status === "failed" },
+              ]}
+            >
+              {status(props.step)}
+            </span>
+          </p>
         </Show>
-        <span
-          class={[
-            "ml-auto shrink-0 text-xs tabular-nums",
-            props.step.job?.status === "failed" ? "text-danger" : "text-muted",
-          ]}
-        >
-          {status(props.step)}
-        </span>
       </Page>
       <div class="grid grid-cols-2 gap-1 px-1 md:grid-cols-4 md:gap-1.5 md:px-(--page-inset)">
         <For each={props.step.items} keyed={(m) => m.id}>

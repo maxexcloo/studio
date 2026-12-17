@@ -12,8 +12,16 @@ const prompt = (page: Page) => page.getByRole("textbox", { name: "Prompt", exact
 /** Opens Iterate on a trail of its own, so no other spec's steps show. */
 async function freshTrail(page: Page) {
   await open(page, "/iterate");
-  await page.getByRole("button", { name: "New Trail", exact: true }).click();
-  await expect(page.getByText("Start a Trail")).toBeVisible();
+  await newTrail(page);
+}
+
+/** Starts a new trail; New Trail shows on the newest step, so an empty trail is already new. */
+async function newTrail(page: Page) {
+  const button = page.getByRole("button", { name: "New Trail", exact: true });
+  const empty = page.getByText("Start a Trail");
+  await expect(button.or(empty)).toBeVisible();
+  if (await button.isVisible()) await button.click();
+  await expect(empty).toBeVisible();
 }
 
 async function send(page: Page, text: string) {
@@ -209,7 +217,7 @@ test("A long trail scrolls its oldest step clear of the composer, after Chat has
   // Chat's own composer shares the dock's look; Iterate must make room for its own.
   await open(page, "/chat");
   await page.getByRole("tab", { name: "Iterate", exact: true }).click();
-  await page.getByRole("button", { name: "New Trail", exact: true }).click();
+  await newTrail(page);
   const first = unique("A tin robot");
   await send(page, first);
   const oldest = page.getByRole("region", { name: first, exact: true });
