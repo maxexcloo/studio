@@ -158,10 +158,12 @@ export const queries = {
         api.request("GET /api/media", { query: { ...filter, cursor: pageParam } }),
       queryKey: keys.media(filter),
     }),
+  // Radiance sends no event when a model's state changes, so the list is read again on focus.
   models: () =>
     queryOptions({
       queryFn: () => api.request("GET /api/models"),
       queryKey: keys.models,
+      refetchOnWindowFocus: "always",
     }),
   /** The library voices Radiance offers an audio model. */
   voices: (model: string) =>
