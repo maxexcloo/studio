@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { Match, Show, Switch } from "solid-js";
 
-import { useDreamCount, useDreamState } from "../../queries/dream";
+import { useDreamCount, useDreamState, usePause } from "../../queries/dream";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -10,12 +10,13 @@ import { KINDS } from "./deck-head";
 import { prefs } from "./state";
 
 /**
- * An empty deck says why; the header switches kind and resumes Dream. While Studio still counts ready
- * cards, the deck is fetching them, so it says nothing else; the daily limit is only a quiet line.
+ * An empty deck says why, and a paused one offers Resume. While Studio still counts ready cards,
+ * the deck is fetching them, so it says nothing else; the daily limit is only a quiet line.
  */
 export function DeckEmpty() {
   const state = useDreamState();
   const count = useDreamCount();
+  const pause = usePause();
   const me = useMe(),
     navigate = useNavigate();
   const quota = () => state.data[prefs.kind];
@@ -38,7 +39,12 @@ export function DeckEmpty() {
         </Empty>
       </Match>
       <Match when={state.data.paused}>
-        <Empty title="Dream Is Paused">Resume it to make new cards.</Empty>
+        <Empty
+          title="Dream Is Paused"
+          action={<Button onClick={() => pause.mutate(false)}>Resume</Button>}
+        >
+          Resume it to make new cards.
+        </Empty>
       </Match>
       <Match when={count.data[prefs.kind].ready}>
         <LoadingState label="Loading Dream" />

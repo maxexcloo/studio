@@ -25,3 +25,15 @@ test("An empty Dream page fetches on while Studio still counts ready cards @shar
   );
   await expect(page.getByText("No More Images")).toHaveCount(0);
 });
+
+test("A paused, empty Dream offers Resume @shared", async ({ page }) => {
+  await page.route("**/api/plugins/dream/cards?*", (route) =>
+    route.fulfill({ json: { cards: [] } }),
+  );
+  const resumed = page.waitForRequest("**/api/plugins/dream/resume");
+  await page.route("**/api/plugins/dream/resume", (route) => route.fulfill({ json: {} }));
+  await open(page, "/dream");
+  await expect(page.getByText("Dream Is Paused")).toBeVisible();
+  await page.getByRole("button", { name: "Resume", exact: true }).last().click();
+  await resumed;
+});

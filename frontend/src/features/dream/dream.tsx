@@ -29,22 +29,22 @@ function DreamMenu() {
       )}
       items={[
         {
-          label: "Dream Settings…",
+          label: "Settings…",
           icon: <Icon of={Settings2} />,
           onSelect: () => setSettingsOpen(true),
         },
         {
-          label: "Dream Discards…",
+          label: "Discards…",
           icon: <Icon of={ArchiveRestore} />,
           onSelect: () => setDiscardsOpen(true),
         },
         {
-          label: "Dream Status…",
+          label: "Status…",
           icon: <Icon of={Gauge} />,
           onSelect: () => setStatusOpen(true),
         },
         {
-          label: "Dream Taste",
+          label: "Taste",
           icon: <Icon of={Sparkles} />,
           onSelect: () => navigate("/library/taste"),
         },
