@@ -5,7 +5,7 @@ import { createEffect, createMemo, createSignal } from "solid-js";
  * so opening a page of a hundred rows paints its top without one long task. `groups` lists the
  * groups with a row shown, and `rows` a group's rows shown so far.
  */
-export function useRevealed<G, R>(all: () => G[], rowsOf: (g: G) => R[], step = 10) {
+export function useRevealed<G, R>(all: () => G[], rowsOf: (g: G) => R[], step = 6) {
   const starts = createMemo(() => {
     let total = 0;
     const at = new Map<G, number>();
