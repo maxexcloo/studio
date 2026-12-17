@@ -39,8 +39,10 @@ const VIEWS: [string, string, "all" | "dream" | "review" | "uploads" | undefined
   ["uploads", "Uploads", "uploads"],
 ];
 
-/** The View menu: views, saved views, collections and Save View; its button names the view and its count. */
-/** `count` is what the view's search and filters leave, which its button shows once known. */
+/**
+ * The View menu: views, saved views, collections and Save View. Its button names the view and, once
+ * known, `count`: what the view's search and filters leave.
+ */
 export function ViewMenu(props: { kind: Kind; count?: number }) {
   const c = () => choices(props.kind);
   const me = useMe(),

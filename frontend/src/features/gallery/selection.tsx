@@ -27,7 +27,7 @@ import {
   useCompareSelected,
 } from "./selection-menus";
 import { selection, setSelecting, setSelection, setSelectionMenu } from "./selection-state";
-import { downloadAll, shareItem, ShareSelected } from "./share";
+import { downloadAll, shareItem } from "./share";
 import { type Kind } from "./state";
 
 /**
@@ -164,7 +164,6 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
           >
             <Icon of={Download} />
           </ActionButton>
-          <ShareSelected picked={picked()} done={() => keep([])} />
           <CollectionMenu ids={ids()} kind={props.kind} />
           <ActionButton
             label="Delete"

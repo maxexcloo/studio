@@ -84,7 +84,6 @@ export function Fields(props: {
   kind: string;
   data: RecordData;
   set: (patch: Partial<RecordData>) => void;
-  onName: (name: string) => void;
 }) {
   const d = () => props.data;
   const kind = () => d().kind ?? "improve";

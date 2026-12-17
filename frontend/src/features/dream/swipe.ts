@@ -3,7 +3,7 @@ import { reducedMotion } from "../../theme/motion";
 import { FAR, lean, release, type Fling } from "./release";
 
 /** The top card and the one behind it, which comes forward as the top one is dragged. */
-export type Parts = { id: number; card: HTMLElement; next?: HTMLElement };
+type Parts = { id: number; card: HTMLElement; next?: HTMLElement };
 
 /** A flung card leaves within these times (ms), at the finger's speed where they allow. */
 const LEAVE = { min: 120, max: 260 };

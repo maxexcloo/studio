@@ -1,7 +1,4 @@
 // Copy ▾, Download and Share: copies, links to a public page, files and the native share sheet.
-import { Share } from "lucide";
-import { createEffect, Show } from "solid-js";
-
 import { api } from "../../api/client";
 import { fileUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
@@ -9,8 +6,6 @@ import { copy } from "../../lib/clipboard";
 import { desktop } from "../../lib/viewport";
 import { fetchDetail, hasLinks, revokeShares, shareLink } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { ActionButton } from "../../ui/action-bar";
-import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { outputRows, settingRows, timingRows } from "../viewer/facts";
@@ -50,7 +45,6 @@ export function downloadAll(list: StoreMedia[]) {
 }
 const MAX_SELECTION = 100;
 
-/** The details line Copy Details puts on the clipboard. */
 /** Every Details value as "Label: value" lines, empty ones left out. */
 export function details(m: StoreMedia) {
   const p = m.settings;
@@ -107,26 +101,6 @@ async function shareFiles(list: StoreMedia[]) {
   }
   downloadAll(list);
   return true;
-}
-
-/** Share beside Download for a selection of up to 20 items on a phone that shares files; its files are fetched as it shows. */
-export function ShareSelected(props: { picked: StoreMedia[]; done: () => void }) {
-  const fits = () => props.picked.length <= MAX_SHARE;
-  createEffect(
-    () => (fits() ? props.picked : []),
-    (list) => void list.forEach((m) => prepare(m).catch(() => {})),
-  );
-  return (
-    <Show when={canShareFiles()}>
-      <ActionButton
-        label="Share"
-        disabled={!fits()}
-        onClick={() => void shareFiles(props.picked).then((shared) => shared && props.done())}
-      >
-        <Icon of={Share} />
-      </ActionButton>
-    </Show>
-  );
 }
 
 /** Share for a phone's overflow menu; nothing where files can't be shared. */

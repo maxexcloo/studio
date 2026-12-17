@@ -5,7 +5,7 @@ import { limitBadges } from "./limits";
 export type TextField = "description" | "avoid" | "styles" | "animationTheme";
 
 /** One field a suggestion changes: its label, its text before and after, and whether it's editable. */
-export type FieldChange = { label: string; before: string; after: string; text?: TextField };
+type FieldChange = { label: string; before: string; after: string; text?: TextField };
 
 const turns = (p?: Pick<DreamProjectInput, "enabled" | "favoured">) =>
   !p ? "" : !p.enabled ? "Paused" : p.favoured ? "More turns" : "On";

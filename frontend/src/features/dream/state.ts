@@ -12,7 +12,7 @@ export const [prefs, savePrefs] = persisted("dream", { kind: "image" as DreamKin
  * A judged card, or one result of a card with several, with what the deck showed of it, so Undo
  * puts it back as it was.
  */
-export type Judgement = { card: DreamCard; liked: boolean; media?: number };
+type Judgement = { card: DreamCard; liked: boolean; media?: number };
 
 /**
  * The deck's id for a card, or for one result of a card with several, which the deck deals as a
