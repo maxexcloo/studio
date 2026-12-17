@@ -21,6 +21,7 @@ import { Icon } from "../../ui/icon";
 import { DialogFooter } from "../../ui/modal";
 import { Popup } from "../../ui/popup";
 import { TextArea, TextField } from "../../ui/text-field";
+import { Toolbar } from "../library/parts";
 import { useOpenViewer } from "../viewer/link";
 import { wordDiff } from "./diff";
 import { fieldChanges, textOf, withText } from "./proposal-diff";
@@ -34,23 +35,22 @@ export function Suggestions() {
   const [clearing, setClearing] = createSignal(false);
   return (
     <div class="flex w-full flex-1 flex-col space-y-3 pb-8">
-      <div class="flex items-center gap-2 py-1">
-        <p class="flex-1 text-sm text-muted">Nothing changes until you accept it.</p>
+      <Toolbar
+        noun="Suggestions"
+        action={
+          <Button variant="secondary" disabled={suggest.isPending} onClick={() => suggest.mutate()}>
+            <Icon of={Sparkles} />
+            {suggest.isPending ? "Suggesting…" : "Suggest Now"}
+          </Button>
+        }
+      >
         <Show when={proposals.data.length}>
-          <Button variant="ghost" size="sm" onClick={() => setClearing(true)}>
+          <Button variant="ghost" onClick={() => setClearing(true)}>
             Clear
           </Button>
         </Show>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={suggest.isPending}
-          onClick={() => suggest.mutate()}
-        >
-          <Icon of={Sparkles} />
-          {suggest.isPending ? "Suggesting…" : "Suggest Now"}
-        </Button>
-      </div>
+      </Toolbar>
+      <p class="text-sm text-muted">Nothing changes until you accept it.</p>
       <Confirm
         open={clearing()}
         onOpenChange={setClearing}
