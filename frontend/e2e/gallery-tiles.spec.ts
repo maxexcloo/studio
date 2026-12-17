@@ -3,9 +3,12 @@ import { searchFor, searchGallery, tile, viewButton } from "./helpers";
 
 test("A hovered tile likes and dislikes from its own buttons", async ({ page, request }) => {
   test.skip(isPhone(page), "Tile buttons show for a hovering pointer");
-  const [starred] = (await generate(request, { prompt: unique("A starred pier") })).results;
-  const [hidden] = (await generate(request, { prompt: unique("A hidden pier") })).results;
+  const pier = unique("A pier");
+  const [starred] = (await generate(request, { prompt: pier, seed: 1 })).results;
+  const [hidden] = (await generate(request, { prompt: pier, seed: 2 })).results;
   await open(page, "/images");
+  // A search refetches rather than taking in other specs' results, which would move the hovered tile.
+  await searchFor(page, pier, 2);
   await tile(page, starred!).hover();
   await tile(page, starred!).getByRole("button", { name: "Like", exact: true }).click();
   await expect(
