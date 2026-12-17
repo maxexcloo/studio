@@ -46,7 +46,7 @@ test("A dialog taller than the window scrolls to its last control", async ({ pag
   await page.setViewportSize({ width: 1440, height: 560 });
   await open(page, "/dream");
   await page.getByRole("button", { name: "Dream Menu", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Dream Settings…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Settings…", exact: true }).click();
   const last = page
     .getByRole("dialog", { name: "Dream Settings", exact: true })
     .getByText("New Ideas", { exact: true });
