@@ -33,7 +33,8 @@ test("Chat's model picker groups many models by provider, searches them and puts
   await newChat(page);
   const picker = page.getByRole("dialog", { name: "Model", exact: true });
   await page.getByRole("button", { name: "Fixture Chat", exact: true }).click();
-  for (const group of ["Recent", "Local", ...providers])
+  // Fixture Chat, the one local model, is current, so it heads Recent.
+  for (const group of ["Recent", ...providers])
     await expect(picker.getByText(group, { exact: true })).toBeVisible();
   await picker.getByRole("textbox", { name: "Search Models" }).fill("model 299");
   await expect(picker.locator("button[data-option]")).toHaveCount(1);
