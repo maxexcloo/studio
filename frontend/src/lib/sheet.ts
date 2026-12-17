@@ -2,11 +2,11 @@ import { animate, SLIDE, SNAP } from "../theme/motion";
 import { drag, flung, pull, type Drag } from "./drag";
 
 /**
- * Motion for a bottom sheet: slides the panel in, drags it from its handle to the nearest snap
- * point (fractions of its height, 0 = fully open), or the next one a flick points to, dismisses it
- * past the last one, and slides it out from wherever it is once it has closed.
+ * Motion for a bottom sheet: slides the panel in, drags it from its handle and dismisses it on a
+ * downward flick or past half its height, else settles it back open, and slides it out from
+ * wherever it is once it has closed.
  */
-export function createSheetMotion(snaps: () => number[], onDismiss: () => void) {
+export function createSheetMotion(onDismiss: () => void) {
   let panel!: HTMLElement,
     backdrop!: HTMLElement,
     y = 0,
@@ -40,18 +40,8 @@ export function createSheetMotion(snaps: () => number[], onDismiss: () => void) 
     ];
   };
   let from = 0;
-  const settle = (dy: number, vy: number) => {
-    const points = snaps().map((s) => s * panel.offsetHeight);
-    // A flick goes to the next snap point its way, or closes past the last; a drag settles on the nearest.
-    if (flung(dy, vy, Infinity)) {
-      const next = vy > 0 ? points.find((p) => p > y + 1) : points.findLast((p) => p < y - 1);
-      return next === undefined ? (vy > 0 ? onDismiss() : move(points[0])) : move(next);
-    }
-    const h = panel.offsetHeight,
-      lowest = points.at(-1)!;
-    if (y > lowest + (h - lowest) / 2) return onDismiss();
-    move(points.reduce((a, b) => (Math.abs(b - y) < Math.abs(a - y) ? b : a)));
-  };
+  const settle = (dy: number, vy: number) =>
+    (flung(dy, vy, Infinity) ? vy > 0 : y > panel.offsetHeight / 2) ? onDismiss() : move(0);
   const grab = () => {
     // Caught mid-slide, the panel stays where it is under the finger.
     from = y = new DOMMatrix(getComputedStyle(panel).transform).m42;
@@ -70,7 +60,7 @@ export function createSheetMotion(snaps: () => number[], onDismiss: () => void) 
     drag(el, {
       ...follow,
       start: (e) => {
-        // The header's buttons aren't handles: WebKit sends a captured pointer's click to the handle, so Close never fired.
+        // The header's buttons aren't handles: WebKit would send a captured pointer's click to the handle, not Close.
         if ((e.target as Element).closest("button")) return false;
         grab();
         return true;

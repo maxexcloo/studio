@@ -18,8 +18,6 @@ import { onEvent } from "./events";
 /** A chat model; `images` says its card reads images. */
 type ChatModel = { id: string; name: string; cloud: boolean; images: boolean };
 export type { Thread };
-/** An open conversation's query key. */
-export const chatKey = chatKeys.conversation;
 
 export const useChats = (q: () => string) => useInfiniteQuery(() => chatQueries.conversations(q()));
 export const chatItems = (pages: InfiniteData<ConversationPage, unknown>) =>
@@ -106,7 +104,7 @@ onEvent("chat.turn", ({ conversationId, status }) => {
 export const createChat = async (model: string, title: string) => {
   const c = await api.request("POST /api/plugins/chat/conversations", { body: { model, title } });
   queryClient.setQueryData(
-    chatKey(c.id),
+    chatKeys.conversation(c.id),
     (old: object | undefined) => old ?? { conversation: c, messages: [], nextAfter: 0 },
   );
   return c;

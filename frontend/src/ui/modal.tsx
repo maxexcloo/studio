@@ -29,8 +29,6 @@ const BACKDROP =
  */
 export function Modal(props: {
   open: boolean;
-  /** False lets a layer opened over it, such as the viewer, take the keyboard and screen readers. */
-  modal?: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   size?: keyof typeof widths;
@@ -56,7 +54,7 @@ export function Modal(props: {
       return el.getAnimations().map((a) => a.finished);
     });
   return (
-    <Dialog open={props.open} modal={props.modal} onOpenChange={props.onOpenChange}>
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <Dialog.Portal>
         <Leave nodes={() => [overlay, frame]} play={exit} />
         <Dialog.Overlay
@@ -78,7 +76,6 @@ export function Modal(props: {
                 props.class,
               ]}
               {...backdropped}
-              onInteractOutside={(e: Event) => props.modal === false && e.preventDefault()}
               // A field marked autofocus, else the first control, usually Close.
               onOpenAutoFocus={openFocus(
                 (el) =>

@@ -70,7 +70,6 @@ export function TextArea(props: {
   rows?: number;
   class?: string;
   onKeyDown?: (e: KeyboardEvent) => void;
-  onFocus?: () => void;
   ref?: (el: HTMLTextAreaElement) => void;
   enterkeyhint?: "send" | "enter";
 }) {
@@ -84,7 +83,6 @@ export function TextArea(props: {
       <KTextField.Label class="sr-only">{props.label}</KTextField.Label>
       <KTextField.TextArea
         ref={props.ref}
-        onFocus={() => props.onFocus?.()}
         autoResize={!sized}
         rows={props.rows ?? 2}
         style={{ "--rows": props.rows ?? 2 }}

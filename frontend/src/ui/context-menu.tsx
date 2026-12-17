@@ -17,7 +17,6 @@ export function ContextMenu(props: {
   items: () => MenuItem[];
   children: JSX.Element;
   class?: string;
-  onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpen] = createSignal(false);
   // Kobalte's context menu isn't controlled, so Back dismisses it as Escape does.
@@ -31,15 +30,7 @@ export function ContextMenu(props: {
     sy = 0;
   const stop = () => clearTimeout(hold);
   return (
-    <KContextMenu
-      slide
-      overlap
-      overflowPadding={8}
-      onOpenChange={(next) => {
-        setOpen(next);
-        props.onOpenChange?.(next);
-      }}
-    >
+    <KContextMenu slide overlap overflowPadding={8} onOpenChange={setOpen}>
       <KContextMenu.Trigger
         as="div"
         class={props.class}

@@ -49,12 +49,11 @@ export function RecordRow(props: {
   cover?: number;
   /** Shown in place of a thumbnail, such as an avatar. */
   lead?: JSX.Element;
-  dim?: boolean;
   /** Set when opening the row shows more beneath it. */
   expanded?: boolean;
 }) {
   return (
-    <div class={["flex min-h-row items-center gap-3 py-2", { "opacity-60": props.dim }]}>
+    <div class="flex min-h-row items-center gap-3 py-2">
       <button
         class="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left"
         onClick={() => props.onOpen?.()}
