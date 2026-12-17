@@ -165,3 +165,35 @@ func TestVerdictFollowsDreamTasteArea(t *testing.T) {
 		t.Errorf("a pass should leave results unrated while Dream's taste is off: %d", got)
 	}
 }
+
+func TestDreamLikesWeighAboveKeeps(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := screenStore(t)
+	s := &service{Store: db}
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO taste_profiles VALUES (?,?)", a.ID, `{"areas":["dream"]}`); err != nil {
+			return err
+		}
+		for _, vote := range []struct{ prompt, action string }{{"A lighthouse at dusk", "like"}, {"A harbour at noon", "keep"}} {
+			card := comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{angled(0)})
+			if _, err := tx.ExecContext(ctx, "UPDATE media SET prompt=? WHERE id IN (SELECT m.id FROM media m JOIN dream_jobs d ON d.job_id=m.job_id WHERE d.card_id=?)", vote.prompt, card); err != nil {
+				return err
+			}
+			if _, err := s.decide(ctx, tx, a.ID, card, feedback{Action: vote.action}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	liked, err := taste.Inspiration(ctx, db, a.ID, "dream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(liked) != 2 || liked[0].Prompt != "A lighthouse at dusk" {
+		t.Errorf("a liked result should lead a kept one: %+v", liked)
+	}
+}

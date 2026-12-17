@@ -649,8 +649,8 @@ func (b builder) projectIdea(p project) (card, error) {
 }
 
 // liked are the liked prompts a new idea's writer sees, with their rendered captions, drawn
-// afresh from the account's best liked so no idea works through them all: likedPrompts of them,
-// exploreLikedPrompts for a new concept. A taste idea's basis always comes first.
+// afresh from the account's likedPool best liked so no idea works through them all: likedPrompts
+// of them, exploreLikedPrompts for a new concept. A taste idea's basis always comes first.
 func (b builder) liked(explore bool, basis string) []taste.Liked {
 	least, most := likedPrompts[0], likedPrompts[1]
 	if explore {
@@ -661,7 +661,7 @@ func (b builder) liked(explore bool, basis string) []taste.Liked {
 	for _, i := range b.rng.Perm(len(b.prompts)) {
 		if b.prompts[i].Prompt == basis {
 			out = append([]taste.Liked{b.prompts[i]}, out...)
-		} else if len(out) < n {
+		} else if len(out) < n && i < likedPool {
 			out = append(out, b.prompts[i])
 		}
 	}
@@ -671,9 +671,12 @@ func (b builder) liked(explore bool, basis string) []taste.Liked {
 // How many liked prompts a new idea's writer sees, fewest and most; a new concept sees fewer, so
 // familiar motifs don't lead it.
 var (
-	likedPrompts        = [2]int{4, 6}
-	exploreLikedPrompts = [2]int{0, 2}
+	likedPrompts        = [2]int{6, 8}
+	exploreLikedPrompts = [2]int{1, 3}
 )
+
+// likedPool is how many of the best liked prompts new ideas draw from.
+const likedPool = 24
 
 // comparison is a kept or liked image made two or three ways with one seed, varying one thing;
 // its project's limits bound every side.
