@@ -255,7 +255,7 @@ function Rows(props: { q: string }) {
                     <span class="size-2 shrink-0 self-center rounded-full bg-brand" />
                     <span class="sr-only">Unread</span>
                   </Show>
-                  <span class="shrink-0 text-xs text-muted tabular-nums">{when(c.updatedAt)}</span>
+                  <span class="shrink-0 text-xs text-muted">{when(c.updatedAt)}</span>
                 </span>
                 <span class={["truncate text-xs text-muted", { "pr-8": !selecting() }]}>
                   <Show when={c.status === "running"} fallback={model(c.model)}>
