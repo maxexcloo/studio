@@ -194,8 +194,12 @@ export function SettingsChip() {
                   label="Steps"
                   value={draft().steps ?? caps().defaultSteps ?? 20}
                   onChange={(steps) => updateDraft({ steps })}
-                  min={caps().stepRange?.[0] ?? 1}
-                  max={caps().stepRange?.[1] ?? caps().maxSteps ?? 60}
+                  // A Library record's default may sit outside the card's recommended range.
+                  min={Math.min(caps().stepRange?.[0] ?? 1, caps().defaultSteps ?? Infinity)}
+                  max={Math.max(
+                    caps().stepRange?.[1] ?? caps().maxSteps ?? 60,
+                    caps().defaultSteps ?? 0,
+                  )}
                   format={(v) => (draft().steps === undefined ? `${v} · Default` : String(v))}
                 />
               </Show>
