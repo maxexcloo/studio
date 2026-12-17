@@ -88,10 +88,10 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     const g = groups();
     return picked().length ? keys.flatMap((k) => group(g[k])) : [];
   };
-  // A phone's bar keeps the likes and Delete in reach; everything else is in one ⋯.
+  // A phone's bar keeps the likes in reach; everything else is in one ⋯, Delete last.
   const overflow = (): MenuItem[] => [
     { label: "Select None", onSelect: () => setSelection(props.kind, []) },
-    ...sections(["create", "share", "record"]),
+    ...sections(["create", "share", "record", "delete"]),
   ];
   // Right-click while selecting offers everything the bar does.
   setSelectionMenu(() => () => [
@@ -166,14 +166,14 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
           </ActionButton>
           <ShareSelected picked={picked()} done={() => keep([])} />
           <CollectionMenu ids={ids()} kind={props.kind} />
+          <ActionButton
+            label="Delete"
+            class="text-danger"
+            onClick={() => confirmDelete(media().length, remove)}
+          >
+            <Icon of={Trash2} />
+          </ActionButton>
         </Show>
-        <ActionButton
-          label="Delete"
-          class="text-danger"
-          onClick={() => confirmDelete(media().length, remove)}
-        >
-          <Icon of={Trash2} />
-        </ActionButton>
       </Show>
       <Show when={!desktop() && picked().length}>
         <Menu
