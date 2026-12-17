@@ -15,7 +15,7 @@ export function Swatches<T extends string>(props: {
       value={props.value}
       onChange={(v) => props.onChange(v as T)}
       aria-label={props.label}
-      class={props.round ? "flex flex-wrap gap-2" : "grid grid-cols-4 gap-3"}
+      class={props.round ? "flex flex-wrap gap-1.5" : "grid grid-cols-4 gap-3"}
     >
       <For each={props.options}>
         {(o) => (
