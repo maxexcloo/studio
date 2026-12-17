@@ -151,15 +151,16 @@ export default function Workers() {
   );
 }
 
-/** Unfinished Items: each person's queued, running and failed work, with Stop, Retry and Clear. */
+/** Unfinished Items: each person's queued and running work, then failed and cancelled, with Stop, Retry and Clear. */
 export function Unfinished() {
   const jobs = useAdminJobs();
   const act = useAdminJobAction();
   const maintenance = useMaintenance();
   const models = useModels();
   const [status, setStatus] = createSignal<"waiting" | "failed">("waiting");
-  const shown = () =>
-    (jobs.data ?? []).filter((j) => (status() === "failed") === (j.status === "failed"));
+  // Failed and cancelled work has ended: it waits for Retry or Clear, never for Stop.
+  const ended = (j: StoreAccountJob) => j.status === "failed" || j.status === "cancelled";
+  const shown = () => (jobs.data ?? []).filter((j) => (status() === "failed") === ended(j));
   const people = () => {
     const by = new Map<string, StoreAccountJob[]>();
     for (const j of shown()) by.set(j.account, [...(by.get(j.account) ?? []), j]);
@@ -172,7 +173,7 @@ export function Unfinished() {
   );
   return (
     <Group
-      title={status() === "failed" ? "Failed" : "Running and Queued"}
+      title={status() === "failed" ? "Failed & Cancelled" : "Running and Queued"}
       hint={
         maintenance.data &&
         `${count(maintenance.data.unfinished, "item")} waiting or running for everyone`
@@ -184,7 +185,7 @@ export function Unfinished() {
           onChange={setStatus}
           options={[
             { value: "waiting", label: "Waiting" },
-            { value: "failed", label: "Failed" },
+            { value: "failed", label: "Failed & Cancelled" },
           ]}
         />
       }
@@ -215,11 +216,13 @@ export function Unfinished() {
                           ? "Running"
                           : j.status === "queued"
                             ? "Queued"
-                            : j.error}{" "}
+                            : j.status === "cancelled"
+                              ? "Cancelled"
+                              : j.error}{" "}
                         · {ago(j.createdAt)}
                       </p>
                     </div>
-                    <Show when={j.status === "failed"} fallback={button("Stop", "stop", [j.id])}>
+                    <Show when={ended(j)} fallback={button("Stop", "stop", [j.id])}>
                       {button("Retry", "retry", [j.id])}
                       {button("Clear", "clear", [j.id])}
                     </Show>
