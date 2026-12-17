@@ -106,6 +106,9 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 			items = items[:100]
 			next = items[99].ID
 		}
+		if c.Unsent, err = s.unsent(ctx, a.ID, id); !respond(w, err) {
+			return
+		}
 		plugin.JSON(w, 200, map[string]any{"conversation": c, "messages": items, "nextAfter": next, "draft": s.draftOf(id)})
 	case http.MethodPut:
 		var form struct{ Title, Model string }
@@ -281,4 +284,39 @@ func (s *service) listTools(w http.ResponseWriter, r *http.Request, a store.Acco
 		out[name] = listedTool{radiance.ToolDefinition{Name: name, Description: tool.Description, Parameters: schema}, tool.Title}
 	}
 	plugin.JSON(w, 200, out)
+}
+
+// maxUnsent bounds an unsent message: the composer's text with its inlined files.
+const maxUnsent = 1 << 17
+
+// setUnsent saves the message the person is writing in a conversation, so another device opens
+// the chat with it.
+func (s *service) setUnsent(w http.ResponseWriter, r *http.Request, a store.Account) {
+	var form struct {
+		Unsent string `json:"unsent"`
+	}
+	if !plugin.Decode(w, r, &form) {
+		return
+	}
+	if len(form.Unsent) > maxUnsent {
+		respond(w, errInput)
+		return
+	}
+	if respond(w, s.saveUnsent(r.Context(), a.ID, r.PathValue("id"), form.Unsent)) {
+		w.WriteHeader(204)
+	}
+}
+
+func (s *service) saveUnsent(ctx context.Context, account int64, id, text string) error {
+	return s.Store.Write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `UPDATE chat_conversations SET draft=? WHERE account_id=? AND id=? RETURNING id`, text, account, id).Scan(&id)
+	})
+}
+
+func (s *service) unsent(ctx context.Context, account int64, id string) (string, error) {
+	var text string
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT draft FROM chat_conversations WHERE account_id=? AND id=?`, account, id).Scan(&text)
+	})
+	return text, err
 }
