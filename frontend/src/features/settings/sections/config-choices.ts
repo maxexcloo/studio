@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/solid-query";
+import { createMemo } from "solid-js";
 
 import type { HttpapiAppSetting } from "../../../api/types.gen";
 import { modelName } from "../../../data/core";
@@ -43,7 +44,8 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
         capabilities?: { image?: boolean };
       }[],
   }));
-  return () => {
+  // One map for every row, rebuilt only when a setting or a model list changes.
+  return createMemo(() => {
     const local = (kind: string): Choice[] =>
       (models.data ?? []).flatMap(({ capabilities, id, name }) => {
         const fits =
@@ -91,5 +93,5 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
       choices.set(s.key, offered);
     }
     return { choices, unavailable };
-  };
+  });
 }
