@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { chatRuns, expect, isPhone, open, test, unique } from "./fixtures";
+import { chatRuns, expect, generate, isPhone, open, test, unique } from "./fixtures";
 
 /** Scrolls the tallest scroller in view, the document included, down a little and returns a reader of its offset. */
 async function scrollDown(page: Page) {
@@ -80,8 +80,12 @@ test("A header page that scrolls with the window holds it only while it shows, b
 
 test("The gallery scrolls with the window on a phone, keeps its place and goes to the top on a tap of its tab", async ({
   page,
+  request,
 }) => {
   test.skip(!isPhone(page), "Pages scroll with the window on phones");
+  // Enough of its own results for the gallery to outgrow the screen, whatever else is there.
+  const prompt = unique("A tall stack");
+  for (let i = 0; i < 6; i++) await generate(request, { prompt: `${prompt} ${i}`, count: 4 });
   const html = page.locator("html");
   await open(page, "/images");
   await expect(html).toHaveAttribute("data-scroll", "page");
