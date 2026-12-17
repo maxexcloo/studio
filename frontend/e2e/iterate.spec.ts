@@ -2,6 +2,9 @@ import type { Page } from "@playwright/test";
 
 import { expect, open, test, unique } from "./fixtures";
 
+// Iterate opens on the account's latest trail, which every spec here moves, so they run one at a time.
+test.describe.configure({ mode: "serial" });
+
 const prompt = (page: Page) => page.getByRole("textbox", { name: "Prompt", exact: true });
 
 /** Opens Iterate on a trail of its own, so no other spec's steps show. */
@@ -90,4 +93,26 @@ test("A change the writer can't use stays in the field @shared", async ({ page }
   await send(page, "Add a long tail");
   await expect(page.getByText("The chat model returned an unusable reply")).toBeVisible();
   await expect(prompt(page)).toHaveValue("Add a long tail");
+});
+
+test("Another browser opens on the latest trail and follows its new steps @shared", async ({
+  browser,
+  page,
+}) => {
+  await freshTrail(page);
+  const first = unique("A brass key");
+  await send(page, first);
+  await expect(
+    page.getByRole("region", { name: first, exact: true }).locator("[data-id]").first(),
+  ).toBeVisible();
+  const other = await browser.newContext({ baseURL: process.env.STUDIO_URL });
+  const second = await other.newPage();
+  await open(second, "/iterate");
+  await expect(second.getByRole("region", { name: first, exact: true })).toBeVisible();
+  const rewritten = `${first} on a chain`;
+  await send(page, `fixture:reply {"prompt":"${rewritten}"}`);
+  await expect(
+    second.getByRole("region", { name: rewritten, exact: true }).locator("[data-id]").first(),
+  ).toBeVisible();
+  await other.close();
 });

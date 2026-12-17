@@ -26,4 +26,12 @@ func TestATrailedJobsResultsListAsTheTrailsStep(t *testing.T) {
 	if len(sets.Items) != 1 || sets.Items[0].ID != *made.SetID {
 		t.Fatalf("the trail's steps: %+v", sets.Items)
 	}
+	latest := readJSON[struct {
+		Items []struct {
+			OriginRef string `json:"originRef"`
+		} `json:"items"`
+	}](t, request(t, f, "GET", "/api/media?origin-ref-prefix=trail:&limit=1", "", nil, 200))
+	if len(latest.Items) != 1 || latest.Items[0].OriginRef != "trail:t1" {
+		t.Fatalf("the latest trail: %+v", latest.Items)
+	}
 }

@@ -56,6 +56,7 @@ export function matches(filter: MediaFilter, item: StoreMedia): boolean | undefi
     filter.verdict ? item.verdict === filter.verdict : item.verdict !== "hide",
     !filter.set || String(item.setId) === filter.set,
     !filter["origin-ref"] || item.originRef === filter["origin-ref"],
+    !filter["origin-ref-prefix"] || !!item.originRef?.startsWith(filter["origin-ref-prefix"]),
     models.length === 0 || models.includes(item.model),
     !from || item.createdAt >= from,
     !until || item.createdAt < until,
