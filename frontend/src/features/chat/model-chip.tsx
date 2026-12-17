@@ -1,0 +1,90 @@
+import { Search } from "lucide";
+import { createMemo, createSignal, For } from "solid-js";
+
+import { type ChatModel, useChatModels } from "../../queries/chat";
+import { Empty } from "../../ui/empty";
+import { Icon } from "../../ui/icon";
+import { pickerKeys } from "../../ui/picker-keys";
+import { TextField } from "../../ui/text-field";
+import { Chip, Choice } from "../composer/chip";
+import { chatPrefs } from "./current";
+
+/** Chat models to pick from: a search, the current and recent ones, then each provider's under its name. */
+function ChatModelList(props: { model: string; onPick: (id: string) => void }) {
+  const models = useChatModels();
+  const [q, setQ] = createSignal("");
+  const groups = createMemo(() => {
+    const all = models.data ?? [];
+    const find = q().trim().toLowerCase();
+    const out = new Map<string, ChatModel[]>();
+    const add = (group: string, m: ChatModel) => {
+      const list = out.get(group);
+      if (list) list.push(m);
+      else out.set(group, [m]);
+    };
+    const byId = new Map(all.map((m) => [m.id, m]));
+    const recent = new Set(find ? [] : [props.model, ...chatPrefs.recent]);
+    for (const id of recent) if (byId.has(id)) add("Recent", byId.get(id)!);
+    for (const m of all)
+      if (!recent.has(m.id) && `${m.name} ${m.provider}`.toLowerCase().includes(find))
+        add(m.provider, m);
+    return [...out];
+  });
+  return (
+    <div {...pickerKeys}>
+      <TextField
+        label="Search Models"
+        hideLabel
+        value={q()}
+        onChange={setQ}
+        placeholder="Search Models"
+        icon={<Icon of={Search} />}
+        inputmode="search"
+      />
+      <For
+        each={groups()}
+        keyed={([group]) => group}
+        fallback={<Empty compact>No models match.</Empty>}
+      >
+        {(group) => (
+          <div>
+            <p class="px-3 pt-2 pb-1 text-xs text-muted">{group()[0]}</p>
+            <For each={group()[1]} keyed={(m) => m.id}>
+              {(m) => (
+                <Choice on={props.model === m().id} onClick={() => props.onPick(m().id)}>
+                  <span class="block truncate">{m().name}</span>
+                </Choice>
+              )}
+            </For>
+          </div>
+        )}
+      </For>
+    </div>
+  );
+}
+
+/** The chat's model chip. */
+export function ChatModelChip(props: {
+  model: string;
+  disabled: boolean;
+  onPick: (id: string) => void;
+}) {
+  const models = useChatModels();
+  return (
+    <Chip
+      label="Model"
+      disabled={props.disabled}
+      text={models.data?.find((m) => m.id === props.model)?.name ?? "Model"}
+    >
+      {(close) => (
+        <ChatModelList
+          model={props.model}
+          onPick={(id) => {
+            props.onPick(id);
+            close();
+          }}
+        />
+      )}
+    </Chip>
+  );
+}

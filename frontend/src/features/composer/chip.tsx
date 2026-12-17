@@ -13,6 +13,7 @@ type ChipProps = {
   text?: JSX.Element;
   icon?: JSX.Element;
   active?: boolean;
+  disabled?: boolean;
   /** Chips beside full-height controls, such as the actions row, match them. */
   size?: "md" | "sm";
   /** The wide popup, for pickers that browse a library; the rest share the standard width. */
@@ -39,6 +40,7 @@ export function Chip(props: ChipProps) {
           {...p}
           size={props.size ?? "sm"}
           variant={props.active ? "accent" : "secondary"}
+          disabled={props.disabled}
           label={named() ? undefined : props.label}
           class="shrink-0 gap-1.5 [&_svg]:size-4"
         >

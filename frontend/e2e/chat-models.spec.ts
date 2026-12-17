@@ -1,0 +1,57 @@
+import { expect, test } from "./fixtures";
+import { newChat } from "./helpers-chat";
+
+test("Chat lists each model once by its readable name @shared", async ({ page }) => {
+  // The fake Radiance lists a chat/ alias beside its chat model, as Radiance does.
+  await newChat(page);
+  const chip = page.getByRole("button", { name: "Fixture Chat", exact: true });
+  const picker = page.getByRole("dialog", { name: "Model", exact: true });
+  await expect(async () => {
+    await chip.click({ timeout: 2_000 });
+    await expect(picker).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await expect(picker.locator("button[data-option]")).toHaveCount(1);
+  await expect(picker.getByRole("button", { name: "Fixture Chat", exact: true })).toBeVisible();
+});
+
+test("Chat's model picker groups many models by provider, searches them and puts recent ones first @shared", async ({
+  page,
+}) => {
+  // The fake Radiance serves no cloud models, so the gateway's long list is added here.
+  const providers = ["DeepSeek", "Gemini", "OpenRouter"];
+  const clouds = Array.from({ length: 300 }, (_, i) => ({
+    id: `cloud-${i}`,
+    name: `Cloud Model ${i}`,
+    cloud: true,
+    provider: providers[i % 3],
+    capabilities: {},
+  }));
+  await page.route("**/api/plugins/chat/models", async (route) => {
+    const models = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...models, data: [...models.data, ...clouds] } });
+  });
+  await newChat(page);
+  const picker = page.getByRole("dialog", { name: "Model", exact: true });
+  await page.getByRole("button", { name: "Fixture Chat", exact: true }).click();
+  // Fixture Chat, the one local model, is current, so it heads Recent.
+  for (const group of ["Recent", ...providers])
+    await expect(picker.getByText(group, { exact: true })).toBeVisible();
+  await picker.getByRole("textbox", { name: "Search Models" }).fill("model 299");
+  await expect(picker.locator("button[data-option]")).toHaveCount(1);
+  await picker.getByRole("button", { name: "Cloud Model 299", exact: true }).click();
+  await page.getByRole("button", { name: "Cloud Model 299", exact: true }).click();
+  const recent = picker.locator("div", { has: page.getByText("Recent", { exact: true }) });
+  await expect(recent.last().locator("button[data-option]")).toHaveText(["Cloud Model 299"]);
+  await expect(picker.getByText("Local", { exact: true })).toBeVisible();
+});
+
+test("New Chat starts on Studio's text model, not the first listed @shared", async ({ page }) => {
+  // Radiance can list a chat-capable model ahead of Studio's text default, which the fake Radiance doesn't.
+  await page.route("**/api/plugins/chat/models", async (route) => {
+    const models = await (await route.fetch()).json();
+    const upsampler = { id: "aaa-upsampler", name: "Aaa Upsampler", capabilities: { chat: true } };
+    await route.fulfill({ json: { ...models, data: [upsampler, ...models.data] } });
+  });
+  await newChat(page);
+  await expect(page.getByRole("button", { name: "Fixture Chat", exact: true })).toBeVisible();
+});

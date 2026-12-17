@@ -15,8 +15,14 @@ import {
 import { optimistic, queryClient } from "./client";
 import { onEvent } from "./events";
 
-/** A chat model; `images` says its card reads images. */
-type ChatModel = { id: string; name: string; cloud: boolean; images: boolean };
+/** A chat model; `images` says its card reads images and `provider` is the group a picker shows it under. */
+export type ChatModel = {
+  id: string;
+  name: string;
+  cloud: boolean;
+  images: boolean;
+  provider: string;
+};
 export type { Thread };
 
 export const useChats = (q: () => string) => useInfiniteQuery(() => chatQueries.conversations(q()));
@@ -29,7 +35,7 @@ export const useChat = (id: () => string) =>
     const options = chatQueries.conversation(id());
     return { ...options, enabled: id() !== "new" };
   });
-/** Radiance's chat models, then the Cloud plugin's. */
+/** Radiance's chat models, then the Cloud plugin's: its aliases, then each provider's together. */
 export const useChatModels = () =>
   useQuery(() => ({
     ...chatQueries.models(),
@@ -39,6 +45,7 @@ export const useChatModels = () =>
           id?: string;
           name?: string;
           cloud?: boolean;
+          provider?: string;
           capabilities?: { image?: boolean };
         } | null;
         return c?.id
@@ -48,6 +55,7 @@ export const useChatModels = () =>
                 name: c.name || c.id,
                 cloud: c.cloud === true,
                 images: c.capabilities?.image === true,
+                provider: c.cloud ? c.provider || "Cloud" : "Local",
               },
             ]
           : [];

@@ -5,38 +5,12 @@ import {
   createChat,
   log,
   messageBox,
-  newChat,
   openChat,
   say,
   send,
   toTop,
   withActions,
 } from "./helpers-chat";
-
-test("Chat lists each model once by its readable name @shared", async ({ page }) => {
-  // The fake Radiance lists a chat/ alias beside its chat model, as Radiance does.
-  await newChat(page);
-  const chip = page.getByRole("button", { name: "Fixture Chat", exact: true });
-  await expect(chip).toBeVisible();
-  const models = page.getByRole("menuitemradio");
-  await expect(async () => {
-    await chip.click({ timeout: 2_000 });
-    await expect(models.first()).toBeVisible({ timeout: 1_000 });
-  }).toPass();
-  await expect(models).toHaveCount(1);
-  await expect(page.getByRole("menuitemradio", { name: "Fixture Chat" })).toBeVisible();
-});
-
-test("New Chat starts on Studio's text model, not the first listed @shared", async ({ page }) => {
-  // Radiance can list a chat-capable model ahead of Studio's text default, which the fake Radiance doesn't.
-  await page.route("**/api/plugins/chat/models", async (route) => {
-    const models = await (await route.fetch()).json();
-    const upsampler = { id: "aaa-upsampler", name: "Aaa Upsampler", capabilities: { chat: true } };
-    await route.fulfill({ json: { ...models, data: [upsampler, ...models.data] } });
-  });
-  await newChat(page);
-  await expect(page.getByRole("button", { name: "Fixture Chat", exact: true })).toBeVisible();
-});
 
 test("A long chat marks where earlier messages fall outside the model's context @shared", async ({
   page,
