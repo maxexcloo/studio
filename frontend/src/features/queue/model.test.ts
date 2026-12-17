@@ -63,3 +63,9 @@ test("a running job shows one state", () => {
   expect(runState(0, 50)).toBe("Starting…");
   expect(runState(86, 50, "About 10 s Left")).toBe("Step 43 of 50 · About 10 s Left");
 });
+
+test("a retried failure leaves its run's count, and a finished job stays in it", () => {
+  entries([job(101, 100, "failed", { model: "a" }), job(102, 100, "running", { model: "a" })]);
+  const [run] = entries([job(103, 100, "queued", { model: "a" })]);
+  expect([run!.done, run!.total]).toEqual([1, 2]);
+});

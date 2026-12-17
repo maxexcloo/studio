@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
@@ -259,10 +260,23 @@ func TestRetryClaimsOnceAndHoldsRelease(t *testing.T) {
 	if _, err := q.PauseGroup(ctx, second.ID, b.GroupID, true); err != nil {
 		t.Fatal(err)
 	}
+	_, _, stream, _, stop := hub.Subscribe(second.ID, "test", "")
+	defer stop()
 	if _, err := q.Retry(ctx, second, b.ID); err != nil {
 		t.Fatal(err)
 	}
 	recorded("b", "a", "a", "b")
+	// Only the queue's counts tell the app the original left the failed list.
+	for {
+		select {
+		case event := <-stream:
+			if event.Type == "queue.state" {
+				return
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("a retry published no queue state")
+		}
+	}
 }
 
 // A queued job whose provider plugin is no longer enabled fails on restart, saying so.

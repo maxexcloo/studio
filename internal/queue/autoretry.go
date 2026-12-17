@@ -65,9 +65,6 @@ func (q *Queue) retryAfter(job store.Job, delay time.Duration) {
 				if err := q.db.SetRetry(ctx, next.ID, 0, job.RetryAttempts+1); err != nil {
 					slog.Warn("count an automatic retry", "job", next.ID, "error", err)
 				}
-				if state, err := q.db.QueueState(ctx, job.AccountID); err == nil {
-					q.hub.Publish(job.AccountID, "queue.state", state)
-				}
 				return
 			}
 		}

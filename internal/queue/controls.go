@@ -189,6 +189,8 @@ func (q *Queue) Retry(ctx context.Context, a store.Account, id int64) (store.Job
 		}
 		return old, err
 	}
+	// The original left the list, which only the queue's counts tell the app.
+	_, _ = q.publishState(ctx, a.ID)
 	return job, nil
 }
 
@@ -226,11 +228,6 @@ func (q *Queue) RetryEach(ctx context.Context, a store.Account, ids []int64) ([]
 			outcome.Error = "Studio could not retry this job"
 		}
 		outcomes = append(outcomes, outcome)
-	}
-	if len(ids) > 0 {
-		if state, err := q.db.QueueState(ctx, a.ID); err == nil {
-			q.hub.Publish(a.ID, "queue.state", state)
-		}
 	}
 	return outcomes, nil
 }
