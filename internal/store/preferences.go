@@ -14,6 +14,10 @@ import (
 type Preferences struct {
 	// Appearance holds the header's Appearance settings; a patch changes only the settings it sets.
 	Appearance *Appearance `json:"appearance,omitempty"`
+	// ChatDraft is the message being written for a new chat and ChatModel the chat model last
+	// picked, so both follow the account across devices.
+	ChatDraft *string `json:"chatDraft,omitempty"`
+	ChatModel *string `json:"chatModel,omitempty"`
 	// ChatRead is where each conversation was last viewed, by its ID, so unread chats follow the
 	// account across devices; a patch changes only the conversations it names.
 	ChatRead map[string]ChatRead `json:"chatRead,omitempty"`
@@ -161,7 +165,8 @@ func (p Preferences) Valid() bool {
 
 func (p Preferences) menusValid() bool {
 	short := func(v string) bool { return len(v) <= 256 && strings.TrimSpace(v) == v }
-	return (p.UpscaleEngine == nil || short(*p.UpscaleEngine)) && (p.UpscaleSize == nil || short(*p.UpscaleSize)) &&
+	return (p.ChatDraft == nil || len(*p.ChatDraft) <= 1<<17) && (p.ChatModel == nil || short(*p.ChatModel)) &&
+		(p.UpscaleEngine == nil || short(*p.UpscaleEngine)) && (p.UpscaleSize == nil || short(*p.UpscaleSize)) &&
 		(p.Modifiers == nil || len(*p.Modifiers) <= 100 && !slices.ContainsFunc(*p.Modifiers, func(m string) bool { return !short(m) }))
 }
 

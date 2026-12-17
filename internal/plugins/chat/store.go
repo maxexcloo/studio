@@ -27,6 +27,8 @@ type Conversation struct {
 	// chat made, for its row in the list.
 	Preview string `json:"preview,omitempty"`
 	Cover   int64  `json:"cover,omitempty"`
+	// Unsent is the message the person is writing, read only when the conversation opens.
+	Unsent string `json:"unsent,omitempty"`
 }
 
 type Message struct {

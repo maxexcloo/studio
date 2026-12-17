@@ -45,6 +45,13 @@ func (s *service) start(w http.ResponseWriter, r *http.Request, a store.Account)
 	}
 	id := r.PathValue("id")
 	gen := generation{form.AllowGeneration, form.ImageModel, form.VideoModel}
+	// A sent message is no longer the conversation's unsent one.
+	sent := func(c Conversation) {
+		if err := s.saveUnsent(ctx, a.ID, c.ID, ""); err != nil {
+			slog.Warn("Clear a chat's unsent message", "conversation", c.ID, "error", err)
+		}
+		plugin.JSON(w, 202, c)
+	}
 	// Each try either starts a turn or queues behind a running one; a turn ending in between retries.
 	for range 3 {
 		var c Conversation
@@ -53,7 +60,7 @@ func (s *service) start(w http.ResponseWriter, r *http.Request, a store.Account)
 		})
 		if !errors.Is(err, errRunning) {
 			if respond(w, err) {
-				plugin.JSON(w, 202, c)
+				sent(c)
 			}
 			return
 		}
@@ -82,7 +89,7 @@ func (s *service) start(w http.ResponseWriter, r *http.Request, a store.Account)
 		}
 		if respond(w, err) {
 			s.Publish(a.ID, "message", map[string]any{"conversationId": c.ID, "message": queued})
-			plugin.JSON(w, 202, c)
+			sent(c)
 		}
 		return
 	}
