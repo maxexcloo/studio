@@ -38,6 +38,7 @@ type generateArgs struct {
 	Count          int            `json:"count,omitempty"`
 	NegativePrompt string         `json:"negative_prompt,omitempty"`
 	References     []int64        `json:"references,omitempty"`
+	Song           int64          `json:"song,omitempty"`
 	LoRAs          []loraArgument `json:"loras,omitempty"`
 	Aspect         string         `json:"aspect,omitempty"`
 	Resolution     string         `json:"resolution,omitempty"`
@@ -66,6 +67,7 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "title":{"type":"string","description":"A short Title Case name for the run, such as its subject; keep names the user gave."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs to edit from or follow."},
+"song":{"type":"integer","description":"A gallery audio ID to use as a video's soundtrack, only on a video model whose models entry has song."},
 "loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when the user asks.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"The LoRA's name as loras lists it."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Non-zero strength; omit for the LoRA's default."}},"required":["name"]}},
 "aspect":{"type":"string","description":"Width to height, such as 16:9."},
 "resolution":{"enum":["480p","720p","1080p"],"description":"A video's scale."},
@@ -310,6 +312,10 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 	}
 	for _, id := range args.References {
 		settings.References = append(settings.References, store.Reference{ID: id})
+	}
+	// The queue refuses a song for a model whose card takes none.
+	if args.Song != 0 {
+		settings.References = append(settings.References, store.Reference{ID: args.Song, Role: "song"})
 	}
 	if len(args.LoRAs) > 0 {
 		settings.LoRAs = nil
