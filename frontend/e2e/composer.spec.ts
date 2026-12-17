@@ -235,3 +235,26 @@ test("On a phone, a tap outside the composer returns to the page beneath, from a
   await open(fresh, "/images");
   await outside(fresh, /\/images$/);
 });
+
+test("On a phone, a tap outside a picker over the composer closes only the picker", async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), "Phones stack the picker's sheet over the composer's.");
+  await open(page, "/images");
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).tap();
+  const composer = page.getByRole("dialog", { name: "Composer", exact: true });
+  await expect(composer).toBeVisible();
+  await composer
+    .getByRole("button", { name: /Fixture Image/ })
+    .first()
+    .tap();
+  const picker = page.getByRole("dialog", { name: "Model", exact: true });
+  await expect(picker).toBeVisible();
+  await page.touchscreen.tap(195, 20);
+  await expect(picker).toBeHidden();
+  await expect(composer).toBeVisible();
+  await expect(page).toHaveURL(/\/create/);
+  await page.touchscreen.tap(195, 20);
+  await expect(composer).toBeHidden();
+  await expect(page).toHaveURL(/\/images$/);
+});
