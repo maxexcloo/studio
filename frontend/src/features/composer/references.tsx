@@ -208,7 +208,6 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
             placeholder="Search"
             icon={<Icon of={Search} />}
             inputmode="search"
-            class="text-sm pointer-coarse:text-base"
           />
         </div>
         <Show when={tab() === "gallery" && !clip()}>

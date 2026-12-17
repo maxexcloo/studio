@@ -153,7 +153,6 @@ export function ChatList() {
         onChange={search}
         placeholder="Search Chats"
         icon={<Icon of={Search} />}
-        class="[&_input]:text-base md:[&_input]:text-sm"
       />
       <nav aria-label="Chats" class="pane -mx-2 flex min-h-0 flex-1 flex-col px-2">
         <Loading fallback={<LoadingState label="Loading Chats" />}>

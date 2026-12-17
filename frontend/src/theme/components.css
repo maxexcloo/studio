@@ -126,7 +126,7 @@
   /* Text inputs and text areas: the field surface, its hover and focus, kept through autofill. */
   .field {
     --field-bg: var(--color-field);
-    @apply rounded-field bg-(--field-bg) px-3 py-2 text-base text-field-foreground outline-none placeholder:text-field-placeholder motion-reduce:transition-none sm:text-sm;
+    @apply rounded-field bg-(--field-bg) px-3 py-2 text-sm text-field-foreground outline-none placeholder:text-field-placeholder motion-reduce:transition-none pointer-coarse:text-base;
     transition:
       background-color 150ms var(--ease-smooth),
       box-shadow 150ms var(--ease-out);

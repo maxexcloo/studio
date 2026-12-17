@@ -105,7 +105,6 @@ function AskDialog(props: { ask: Ask; onClose: () => void }) {
               value={text()}
               onChange={setText}
               placeholder={props.ask.placeholder}
-              class="[&_input]:text-base md:[&_input]:text-sm"
             />
           }
         >
@@ -115,7 +114,6 @@ function AskDialog(props: { ask: Ask; onClose: () => void }) {
             onChange={setText}
             placeholder={props.ask.placeholder}
             rows={3}
-            class="text-base md:text-sm"
           />
         </Show>
         <Show when={props.ask.hint}>
@@ -146,20 +144,8 @@ function RenameDialog(props: { item: StoreMedia; onClose: () => void }) {
   return (
     <Modal open onOpenChange={(o) => !o && props.onClose()} title="Title & Notes" size="lg">
       <form onSubmit={save} class="space-y-4">
-        <TextField
-          label="Title"
-          value={title()}
-          onChange={setTitle}
-          class="[&_input]:text-base md:[&_input]:text-sm"
-        />
-        <TextArea
-          label="Notes"
-          value={notes()}
-          onChange={setNotes}
-          placeholder="Notes"
-          rows={3}
-          class="text-base md:text-sm"
-        />
+        <TextField label="Title" value={title()} onChange={setTitle} />
+        <TextArea label="Notes" value={notes()} onChange={setNotes} placeholder="Notes" rows={3} />
         <DialogFooter>
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel

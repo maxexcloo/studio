@@ -165,7 +165,6 @@ function Proposal(props: { proposal: DreamProposal; undo: (id: number) => void }
           value={text()}
           onChange={setText}
           rows={3}
-          class="text-sm pointer-coarse:text-base"
         />
       </Show>
       <div class="flex flex-wrap justify-end gap-2">

@@ -113,7 +113,6 @@ export function ModelList(props: {
         placeholder="Search Models"
         icon={<Icon of={Search} />}
         inputmode="search"
-        class="text-sm pointer-coarse:text-base"
       />
       {/* Keyed, so typing a search keeps the rows that still match. */}
       <For

@@ -66,7 +66,6 @@ export function BriefField(props: {
         onChange={props.onChange}
         rows={props.rows}
         placeholder={props.placeholder}
-        class="text-sm pointer-coarse:text-base"
       />
     </div>
   );

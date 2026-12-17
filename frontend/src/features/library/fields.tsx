@@ -31,13 +31,7 @@ const Text = (props: {
   onChange: (v: string) => void;
 }) => (
   <Labelled label={props.label}>
-    <TextArea
-      label={props.label}
-      value={props.value ?? ""}
-      onChange={props.onChange}
-      rows={4}
-      class="text-base md:text-sm"
-    />
+    <TextArea label={props.label} value={props.value ?? ""} onChange={props.onChange} rows={4} />
     <Show when={props.hint}>
       <p class="text-xs text-muted">{props.hint}</p>
     </Show>
