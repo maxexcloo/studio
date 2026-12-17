@@ -3,11 +3,13 @@ import { createSignal, For, Show } from "solid-js";
 
 import { mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import { duration } from "../../lib/format";
 import { usePreviews } from "../../queries/jobs";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Page } from "../../ui/page";
+import { CORNER, HoverClip } from "../gallery/clip";
 import type { Step } from "./steps";
 
 const status = (step: Step) => {
@@ -64,15 +66,27 @@ export function StepView(props: { step: Step }) {
   );
 }
 
-/** A result: its thumbnail over its ThumbHash, fading in once loaded, and on a picture a play button that animates it; the page's handlers open it, its menu or Animate. */
+/**
+ * A result: its thumbnail over its ThumbHash, fading in once loaded; a clip shows its length and, like
+ * the gallery's, plays on hover with a mouse, and a picture has a play button that animates it. The
+ * page's handlers open it, its menu or Animate.
+ */
 function Made(props: { item: StoreMedia; aspect: string }) {
   const [loaded, setLoaded] = createSignal(false);
+  const [hover, setHover] = createSignal(false);
   return (
     <div
+      onPointerEnter={(e) => setHover(props.item.kind === "video" && e.pointerType === "mouse")}
+      onPointerLeave={() => setHover(false)}
       data-id={props.item.id}
       role="button"
       tabindex="0"
-      aria-label={mediaLabel(props.item)}
+      // A clip shares its picture's title, so its name says which is which.
+      aria-label={
+        props.item.kind === "video" && props.item.title
+          ? `${props.item.title} (Video)`
+          : mediaLabel(props.item)
+      }
       class="relative cursor-pointer overflow-hidden rounded-tile outline-none focus-visible:ring-2 focus-visible:ring-focus"
       style={{ "aspect-ratio": props.aspect, background: warmedPlaceholderOf(props.item) }}
     >
@@ -87,6 +101,10 @@ function Made(props: { item: StoreMedia; aspect: string }) {
           loaded() ? (props.item.verdict === "hide" ? "opacity-40" : "") : "opacity-0",
         ]}
       />
+      <HoverClip item={props.item} playing={hover()} />
+      <Show when={props.item.kind === "video"}>
+        <span class={CORNER}>{duration(props.item.duration)}</span>
+      </Show>
       <Show when={props.item.kind === "image"}>
         <Button
           data-animate

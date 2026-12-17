@@ -1,12 +1,13 @@
 import { Check, Maximize2, MessageSquare, Pencil, Plug, WandSparkles } from "lucide";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 
-import { displayUrl, fileUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
+import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { dayLabel, duration, timeLabel } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
+import { CORNER, HoverClip } from "./clip";
 import { LINE, LINE_MIN_WIDTH, type Box, type Cell } from "./layout";
 import { TileActions, TileThumbs, TileUpscale } from "./tile-actions";
 
@@ -155,16 +156,7 @@ export function Tile(props: {
           class={`size-full object-cover select-none transition-opacity duration-(--duration-fast) ${loaded() ? (props.item.verdict === "hide" ? "opacity-40" : "") : "opacity-0"}`}
         />
       </Show>
-      <Show when={hover()}>
-        <video
-          src={fileUrl(props.item)}
-          autoplay
-          muted
-          loop
-          playsinline
-          class="absolute inset-0 size-full object-cover"
-        />
-      </Show>
+      <HoverClip item={props.item} playing={hover()} />
       <div
         class={`pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-shade/50 to-transparent pt-6 pr-17 pb-0.5 pl-(--tile-inset) pointer-coarse:pr-19 pointer-coarse:pb-0 text-xs leading-4 text-on-media transition-opacity duration-(--duration-fast) ${
           // Unpinned, the caption shows only on hover or focus.
@@ -210,7 +202,7 @@ export function Tile(props: {
       <Show when={desktop()}>
         <time
           datetime={new Date(props.item.createdAt).toISOString()}
-          class={`absolute top-(--tile-inset) right-(--tile-inset) flex max-w-3/4 items-center gap-1 rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 font-medium text-on-media tabular-nums transition-opacity duration-(--duration-fast) ${
+          class={`${CORNER} transition-opacity duration-(--duration-fast) ${
             // With a mouse, ⋯ takes its place on hover.
             props.selecting || props.upscale
               ? ""
