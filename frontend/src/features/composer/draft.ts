@@ -111,7 +111,9 @@ const touch = () => {
 export const draft = () => composer[composer.kind];
 export const updateDraft = (patch: Partial<Draft>) => {
   setComposer((c) => {
-    Object.assign(c[c.kind], patch);
+    // A mask is painted over the first reference, so it goes when that picture does.
+    const moved = patch.references && patch.references[0] !== c[c.kind].references[0];
+    Object.assign(c[c.kind], moved ? { mask: "", ...patch } : patch);
   });
   touch();
 };

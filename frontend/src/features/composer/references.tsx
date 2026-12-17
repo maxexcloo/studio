@@ -63,9 +63,9 @@ export function ReferencesChip() {
           class="ml-auto"
           disabled={!refs().length}
           onClick={() => {
-            const { references, clips, sounds } = draft();
+            const { references, clips, sounds, mask } = draft();
             updateDraft({ references: [], clips: [], sounds: [] });
-            undoable("References cleared", () => updateDraft({ references, clips, sounds }));
+            undoable("References cleared", () => updateDraft({ references, clips, sounds, mask }));
           }}
         >
           Clear
