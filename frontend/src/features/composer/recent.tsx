@@ -2,12 +2,10 @@ import { History, Pin, Search, X } from "lucide";
 import { createSignal, For, Loading } from "solid-js";
 
 import { clearRecent, likePrompt, useForget, usePin, useRecent } from "../../queries/composer";
-import { usePreferences, useSavePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { pickerKeys } from "../../ui/picker-keys";
-import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
 import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
@@ -15,7 +13,7 @@ import { propose } from "./proposal";
 
 /**
  * Recent prompts, or negative prompts for their own field: search, pinned first, use counts, Pin,
- * Forget, Like Current, Clear with Undo and Keep. Loading a prompt replaces it with Undo.
+ * Forget, Pin Current Prompt, and Clear All with Undo. Loading a prompt replaces it with Undo.
  */
 export function RecentChip(props: { field?: "negative" | "prompt" }) {
   const field = () => props.field ?? "prompt";
@@ -23,8 +21,6 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
   const recent = useRecent(field(), q);
   const forget = useForget(),
     pin = usePin();
-  const preferences = usePreferences(),
-    save = useSavePreferences();
   const current = () => (field() === "negative" ? draft().negative : draft().prompt);
   const use = (text: string) =>
     field() === "negative"
@@ -35,30 +31,27 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
       label={field() === "negative" ? "Recent Negative Prompts" : "Recent"}
       icon={<Icon of={History} />}
       size="md"
+      actions={
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={!(recent.data ?? []).some((p) => !p.pinned)}
+          onClick={() => clearRecent(field())}
+        >
+          Clear All
+        </Button>
+      }
       footer={
-        <div class="flex w-full items-center justify-between gap-2">
-          <SwitchRow
-            label="Keep"
-            checked={preferences.data?.promptHistory ?? true}
-            onChange={(promptHistory) => save.mutate({ promptHistory })}
-          />
-          <span class="flex gap-1">
-            <Button
-              variant="ghost"
-              disabled={!current().trim()}
-              title="Cmd or Ctrl+S"
-              onClick={() => void likePrompt(current().trim(), field())}
-            >
-              Like Current
-            </Button>
-            <Button
-              variant="ghost"
-              disabled={!(recent.data ?? []).some((p) => !p.pinned)}
-              onClick={() => clearRecent(field())}
-            >
-              Clear
-            </Button>
-          </span>
+        <div class="flex w-full justify-end">
+          <Button
+            variant="secondary"
+            disabled={!current().trim()}
+            title="Cmd or Ctrl+S"
+            onClick={() => void likePrompt(current().trim(), field())}
+          >
+            <Icon of={Pin} />
+            Pin Current Prompt
+          </Button>
         </div>
       }
     >

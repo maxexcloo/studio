@@ -19,6 +19,8 @@ type ChipProps = {
   /** The wide popup, for pickers that browse a library; the rest share the standard width. */
   wide?: boolean;
   footer?: JSX.Element | ((close: () => void) => JSX.Element);
+  /** Whole-list actions, in the header beside Close. */
+  actions?: JSX.Element;
   children: (close: () => void) => JSX.Element;
 };
 
@@ -35,6 +37,7 @@ export function Chip(props: ChipProps) {
       untitled
       class={props.wide ? "w-224" : "w-100"}
       footer={props.footer}
+      actions={props.actions}
       trigger={(p) => (
         <Button
           {...p}
