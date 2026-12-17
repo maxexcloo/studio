@@ -109,13 +109,13 @@ test("A tapped menu row does not also tap the tile beneath it", async ({ page, r
   test.skip(!isPhone(page), "A late click follows a touch screen's tap");
   await generate(request, { prompt: unique("A pier under the menu") });
   await open(page, "/images");
-  await expect(page.locator('[role="button"][data-id]').first()).toBeVisible();
+  await expect(page.locator('[role="button"][data-id]:not([inert] *)').first()).toBeVisible();
   await viewButton(page).tap();
   const row = page.getByRole("menuitemradio", { name: /^All\b/ });
   // A point on the current view's row that lies over a tile.
   const point = await row.evaluate((el) => {
     const r = el.getBoundingClientRect();
-    for (const tile of document.querySelectorAll('[role="button"][data-id]')) {
+    for (const tile of document.querySelectorAll('[role="button"][data-id]:not([inert] *)')) {
       const t = tile.getBoundingClientRect();
       const [left, right] = [Math.max(r.left, t.left), Math.min(r.right, t.right)];
       const [top, bottom] = [Math.max(r.top, t.top), Math.min(r.bottom, t.bottom)];

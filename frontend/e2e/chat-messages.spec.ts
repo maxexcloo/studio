@@ -256,7 +256,7 @@ test("A reply streams in as it arrives, and each tool call shows as one card, ho
   const prompts = [unique("A lighthouse at dusk"), unique("A red bicycle on a pier")];
   await say(page, `fixture:tool generate ${JSON.stringify({ prompts })}`);
   await expect(messages.getByText("Generate", { exact: true })).toHaveCount(1);
-  await expect(messages.locator('[role="button"][data-id]')).toHaveCount(2);
+  await expect(messages.locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(2);
 
   // Ten calls at once stream under indices past any small limit.
   await say(page, `fixture:tools 10 search {"query":"fixture"}`);

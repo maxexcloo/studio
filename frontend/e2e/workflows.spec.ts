@@ -39,7 +39,7 @@ test("A chat's generation shows as tiles that open the viewer over the chat and 
     page,
     `fixture:tool generate ${JSON.stringify({ prompt, models: ["fixture-image"], count: 2 })}`,
   );
-  const tiles = log(page).locator('[role="button"][data-id]');
+  const tiles = log(page).locator('[role="button"][data-id]:not([inert] *)');
   await expect(tiles).toHaveCount(2);
   await tiles.first().click();
   await expect(page).toHaveURL(new RegExp(`/images/\\d+\\?from=/chat/${id}&ids=\\d+,\\d+$`));
@@ -122,7 +122,7 @@ test("A cold start loads the first screen's pictures before any animation frame"
     window.requestAnimationFrame = () => 0;
   });
   await open(page, "/images");
-  const first = page.locator('[role="button"][data-id] img').first();
+  const first = page.locator('[role="button"][data-id]:not([inert] *) img').first();
   await expect(first).toHaveJSProperty("loading", "eager");
   await expect(first).toHaveJSProperty("complete", true);
 });

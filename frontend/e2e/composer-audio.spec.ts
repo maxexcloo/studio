@@ -18,7 +18,7 @@ test("Music takes lyrics and the style its card requires, and the song joins the
   expect((await sent).status()).toBe(202);
   await page.keyboard.press("Escape");
   await page.getByRole("searchbox", { name: "Search Audio", exact: true }).fill(lyrics);
-  await expect(page.locator('[role="button"][data-id]')).toHaveCount(1);
+  await expect(page.locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(1);
 });
 
 test("The speech composer's chip row holds still once it settles @shared", async ({ page }) => {

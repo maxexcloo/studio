@@ -4,7 +4,8 @@ import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { expect, isPhone } from "./fixtures";
 
 /** A gallery tile by its media ID; generated items are named by model and time, not prompt. */
-export const tile = (page: Page, id: number) => page.locator(`[role="button"][data-id="${id}"]`);
+export const tile = (page: Page, id: number) =>
+  page.locator(`[role="button"][data-id="${id}"]:not([inert] *)`);
 
 /** The gallery search field; phones open it from a button. */
 export async function searchGallery(page: Page, text: string) {
@@ -17,7 +18,7 @@ export async function searchGallery(page: Page, text: string) {
 /** Searches the gallery and waits for the filter to apply, which leaves only the `count` matches. */
 export async function searchFor(page: Page, text: string, count: number) {
   const field = await searchGallery(page, text);
-  await expect(page.locator('[role="button"][data-id]')).toHaveCount(count);
+  await expect(page.locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(count);
   return field;
 }
 

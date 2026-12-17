@@ -137,10 +137,10 @@ test("Chat looks at gallery images through Review Images @shared", async ({ page
   const call = log(page).getByText("Review Images", { exact: true });
   await expect(call).toBeVisible();
   await expect(log(page).getByText("1 Item", { exact: true })).toBeVisible();
-  await expect(log(page).locator('[role="button"][data-id]')).toHaveCount(0);
+  await expect(log(page).locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(0);
   await call.click();
   await expect(log(page).getByText(String(id), { exact: true })).toBeVisible();
-  await expect(log(page).locator('[role="button"][data-id]')).toHaveCount(1);
+  await expect(log(page).locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(1);
   // The fake model says how many images reached it.
   await expect(log(page).getByText(/^I see 1 image\./)).toBeVisible();
 });
@@ -154,7 +154,7 @@ test("A chat's Results lead to what it made", async ({ page, request }) => {
   await pick(page, "Results");
   await expect(page).toHaveURL(/\/images$/);
   // Chat stays mounted beside the gallery with its own tiles.
-  const tiles = page.locator('[role="button"][data-id]:not([role="log"] *)');
+  const tiles = page.locator('[role="button"][data-id]:not([role="log"] *, [inert] *)');
   await expect(tiles).toHaveCount(2);
 });
 
@@ -184,7 +184,7 @@ test("A chat result's card shows its actions, and its tile opens the gallery's i
   await actions.getByRole("button", { name: "More Actions", exact: true }).click();
   await expect(page.getByRole("menu").getByText("Undo Like", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  const result = log(page).locator('[role="button"][data-id]');
+  const result = log(page).locator('[role="button"][data-id]:not([inert] *)');
   await result.click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "Animate", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Recreate", exact: true })).toBeVisible();
@@ -198,7 +198,9 @@ test("A chat turn's Show in Gallery leads to what it made @shared", async ({ pag
   await expect(links).toHaveCount(2);
   await links.first().click();
   await expect(page).toHaveURL(/\/images$/);
-  await expect(page.locator('[role="button"][data-id]:not([role="log"] *)')).toHaveCount(1);
+  await expect(page.locator('[role="button"][data-id]:not([role="log"] *, [inert] *)')).toHaveCount(
+    1,
+  );
 });
 
 test("Selecting chats deletes them together @shared", async ({ page, request }) => {

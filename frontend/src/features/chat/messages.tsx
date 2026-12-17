@@ -21,7 +21,7 @@ import { toolOutcome } from "./tools";
 
 // Rows a chat mounts as it opens, about two screens, then one more at a time as the reader nears
 // the top, so each mount fits in a frame or two.
-const OPENING = 8;
+const OPENING = 4;
 const MORE = 1;
 
 /** A conversation's messages, the reply being written, any failure, and the line where the model's memory starts. */
