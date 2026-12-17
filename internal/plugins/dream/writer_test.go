@@ -24,7 +24,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("a quiet harbour at dawn ", 60)
 	w := writing{kind: "image", model: "image-model", loras: []string{"ink"}, liked: []taste.Liked{{Prompt: long, Caption: "A harbour in mist"}}, direction: len(visualDirections) + 1,
-		aim: "a new concept", medium: "a 3D render", framing: "a close-up",
+		aim: "a new concept", look: look{Medium: "a 3D render", Framing: "a close-up", Twist: "nature behaving impossibly"},
 		steering: []string{"What they like: boats"}, motifs: []string{"fog"}, disliked: []string{"Clowns"}, captions: []string{"A pier in fog"},
 		project: &project{Name: "Harbours", Brief: brief{Description: "Working harbours", Avoid: "cars"}}}
 	for range recentIdeas {
@@ -42,7 +42,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 		t.Errorf("the instruction should set no scene of its own:\n%s", system)
 	}
 	for _, want := range []string{"What they like: boats", "This idea explores a new concept.", "Project brief (Harbours):", "- Avoid: cars", "Liked prompts:",
-		"motifs to leave out this time: fog", "Disliked subjects to avoid: Clowns", "- A pier in fog", "Make it a 3D render", "Compose it as a close-up.", "these LoRAs; frame and dress the shot so what each one changes stays clearly visible: ink"} {
+		"motifs to leave out this time: fog", "Disliked subjects to avoid: Clowns", "- A pier in fog", "Make it a 3D render", "Compose it as a close-up.", "twist, still one coherent scene: nature behaving impossibly.", "these LoRAs; frame and dress the shot so what each one changes stays clearly visible: ink"} {
 		if !strings.Contains(user, want) {
 			t.Errorf("the writer should be given %q:\n%s", want, user)
 		}

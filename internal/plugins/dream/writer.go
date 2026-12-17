@@ -81,9 +81,8 @@ type writing struct {
 	// explicit lets the idea be as sensual or explicit as their taste or brief, for an account that
 	// may use uncensored models.
 	explicit bool
-	// medium and framing are the look and composition drawn for this idea (drawLook); medium is ""
-	// where the basis or brief sets the look.
-	medium, framing string
+	// look is the look drawn for this idea (drawLook).
+	look look
 	// recent are the account's latest idea prompts, which the writer must not repeat.
 	recent                               []string
 	subjects, disliked, motifs, captions []string
@@ -110,7 +109,7 @@ func (b builder) history(w *writing) error {
 	}
 	var err error
 	if w.kind == "image" {
-		if w.medium, w.framing, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, b.rng); err != nil {
+		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, b.rng); err != nil {
 			return err
 		}
 	}
@@ -250,11 +249,21 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	if w.aim != "" {
 		user = append(user, "This idea explores "+clip(w.aim, ideaCharacters)+".")
 	}
-	if w.medium != "" {
-		user = append(user, "Make it "+w.medium+", unless what they avoid or the model's guide rules that out.")
+	l := w.look
+	if l.Medium != "" {
+		user = append(user, "Make it "+l.Medium+", unless what they avoid or the model's guide rules that out.")
 	}
-	if w.framing != "" {
-		user = append(user, "Compose it as "+w.framing+".")
+	if l.Framing != "" {
+		user = append(user, "Compose it as "+l.Framing+".")
+	}
+	if l.Lighting != "" {
+		user = append(user, "Light it with "+l.Lighting+", unless the medium rules that out.")
+	}
+	if l.Palette != "" {
+		user = append(user, "Use "+l.Palette+", where the medium allows.")
+	}
+	if l.Twist != "" {
+		user = append(user, "Give the idea a surprising twist, still one coherent scene: "+l.Twist+".")
 	}
 	add("Taste profile:", w.steering, likeCharacters)
 	add("What they told Chat about their taste:", w.notes, likeCharacters)
@@ -413,7 +422,7 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 			for _, l := range w.liked {
 				in.Likes = append(in.Likes, l.Prompt)
 			}
-			in.Medium, in.Framing = w.medium, w.framing
+			in.look = w.look
 			if i := slices.IndexFunc(w.offered, func(l lora) bool { return l.Name == strings.TrimSpace(written.LoRA) }); i >= 0 {
 				if in.Params == nil {
 					in.Params = map[string]any{}

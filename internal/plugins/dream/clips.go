@@ -27,6 +27,10 @@ var (
 		{"a push-in at medium speed, timed to the event", 1},
 		{"a locked-off frame that the action crosses or fills", 1},
 		{"a tracking shot that moves alongside the subject", 1},
+		{"a slow orbit around the subject at the event's peak, as if time almost stops", 1},
+		{"a crane shot rising to reveal the place", 1},
+		{"a whip pan to a reaction", 1},
+		{"a first-person view moving through the scene", 1},
 	}
 	clipEvents = []option[string]{
 		{"an exchange with someone in frame, or someone stepping in from out of frame", 1},
