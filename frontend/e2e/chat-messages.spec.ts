@@ -53,7 +53,7 @@ test("A reply's Markdown shows formatted, with highlighted code and maths", asyn
     .toBeGreaterThan(500);
   await expect(messages.getByRole("cell", { name: "Krea", exact: true })).toBeVisible();
   await expect(messages.locator(".katex")).toHaveCount(2);
-  await expect(messages.getByText("$", { exact: false })).toHaveCount(0);
+  await expect(messages.locator("[data-message]").last().getByText("$")).toHaveCount(0);
   // The code is highlighted and scrolls within its block rather than widening the page.
   await expect(messages.locator("pre .hljs-keyword").first()).toHaveText("const");
   expect(await messages.locator("pre").evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
