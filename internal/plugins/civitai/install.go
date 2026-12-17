@@ -30,7 +30,7 @@ func (s *service) install(w http.ResponseWriter, r *http.Request, a store.Accoun
 	}
 	metadata, _ := json.Marshal(s.loraMetadata(r.Context(), v, file))
 	d, err := s.Library.Download(r.Context(), agent.Request{URL: file.DownloadURL, Directory: "loras",
-		Name: file.Name, SHA256: file.Hashes.SHA256, Metadata: metadata})
+		Name: loraFile(v.Model.Name, v.modelVersion), SHA256: file.Hashes.SHA256, Metadata: metadata})
 	if err != nil {
 		plugin.DownloadFailed(w, err)
 		return

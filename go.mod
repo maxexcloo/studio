@@ -9,6 +9,7 @@ require (
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/crypto v0.62.0
 	golang.org/x/oauth2 v0.38.0
+	golang.org/x/text v0.45.0
 	golang.org/x/tools v0.54.0
 	modernc.org/sqlite v1.64.0
 )

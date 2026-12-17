@@ -59,7 +59,8 @@ var directories = map[string]struct {
 	"models": {[]string{".gguf", ".rad", ".safetensors"}, false},
 }
 
-func loraName(name string) bool {
+// LoRAName reports whether Radiance takes name as a LoRA file's name.
+func LoRAName(name string) bool {
 	stem := strings.TrimSuffix(name, path.Ext(name))
 	if len(stem) > 200 || strings.Contains(stem, "..") || strings.Count(stem, "/") > 1 {
 		return false
@@ -198,7 +199,7 @@ func checkName(directory, name string) error {
 	if !slices.Contains(rules.extensions, path.Ext(name)) {
 		return errors.New(directory + " accepts " + strings.Join(rules.extensions, ", ") + " files")
 	}
-	if directory == "loras" && !loraName(name) {
+	if directory == "loras" && !LoRAName(name) {
 		return errors.New("LoRA names use letters, digits, spaces and _-.()+, at most one folder deep")
 	}
 	return nil
