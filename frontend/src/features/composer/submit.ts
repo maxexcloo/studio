@@ -5,7 +5,7 @@ import { createMemo, createSignal } from "solid-js";
 import { checkJob, uploading, useCompareRun } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
 import { useLoraNames } from "../../queries/library";
-import { type MediaModel, useMediaModels } from "../../queries/models";
+import { type MediaModel, rereadModels, useMediaModels } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/settings";
 import { toast } from "../../ui/toast";
 import { iterating, sendStep } from "../iterate/trail";
@@ -216,6 +216,8 @@ export function useGenerate() {
   /** Sends the draft unless it's blocked or already sending: true once it's queued, false when it can't be, nothing while a send is in flight. */
   const run = async () => {
     if (inFlight) return;
+    // A model that reads blocked may have started since its state was read, so it is read again first.
+    if (reasons().length && current() && stateOf(current()!.state).blocked) await rereadModels();
     if (reasons().length) return false;
     setError("");
     inFlight = true;

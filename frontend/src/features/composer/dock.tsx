@@ -8,7 +8,7 @@ import { leave } from "../../lib/back";
 import { desktop } from "../../lib/viewport";
 import { useUploadReferences } from "../../queries/composer";
 import { fetchItem } from "../../queries/media";
-import { useMediaModels } from "../../queries/models";
+import { rereadModels, useMediaModels } from "../../queries/models";
 import { swallowClick } from "../../ui/backdrop";
 import { Button } from "../../ui/button";
 import { LoadingState, Spinner } from "../../ui/empty";
@@ -51,6 +51,13 @@ export function Dock() {
   // Phones open the composer as a drawer above the compact bar; desktops expand the dock itself.
   const held = () => iterating() && !open();
   const expanded = () => (open() && desktop()) || held();
+  // The composer opening reads the models' states again, which may have changed since.
+  createEffect(
+    () => open() || held(),
+    (shown) => {
+      if (shown) void rereadModels();
+    },
+  );
   const source = () => Number(location.pathname.match(/^\/create\/(\d+)/)?.[1]) || 0;
   let prompt!: HTMLTextAreaElement,
     from: StoreMedia | undefined,
