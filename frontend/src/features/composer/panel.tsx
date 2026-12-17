@@ -69,7 +69,11 @@ function Expanded(props: PanelProps) {
   onCleanup(() => clearTimeout(closing));
   const generate = async () => {
     if (closing) return;
-    if (await gen.run()) closing = setTimeout(() => props.onSent(), SENT_SEEN);
+    if (!(await gen.run())) return;
+    closing = setTimeout(() => {
+      closing = undefined;
+      props.onSent();
+    }, SENT_SEEN);
   };
   let el!: HTMLDivElement, chips!: HTMLDivElement;
   const step = useChipFit(() => chips);
