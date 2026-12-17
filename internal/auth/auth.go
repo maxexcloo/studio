@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -15,7 +16,12 @@ import (
 )
 
 const sessionCookie = "studio_session"
-const sessionAge = 30 * 24 * time.Hour
+
+// A session ends after a week unused; each use pushes its end out again, at most hourly.
+const (
+	sessionIdle  = 7 * 24 * time.Hour
+	sessionRenew = time.Hour
+)
 
 type Service struct {
 	db           *store.Store
@@ -28,6 +34,8 @@ type Service struct {
 	client   *http.Client
 	oauth    oauth2.Config
 	verifier *oidc.IDTokenVerifier
+	// renewed holds when each session's end was last pushed out by this process.
+	renewed sync.Map
 }
 
 type Session struct {
@@ -66,6 +74,13 @@ func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session,
 		key := store.TokenHash(cookie.Value)
 		account, err := s.db.Session(r.Context(), key)
 		if err == nil && account.Local == s.local {
+			if last, ok := s.renewed.Load(key); !ok || time.Since(last.(time.Time)) > sessionRenew {
+				if err := s.db.RenewSession(r.Context(), key, time.Now().Add(sessionIdle)); err != nil {
+					return Session{}, err
+				}
+				s.renewed.Store(key, time.Now())
+				s.cookie(w, sessionCookie, cookie.Value, int(sessionIdle.Seconds()))
+			}
 			return Session{Account: account, Key: key}, nil
 		}
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -89,9 +104,11 @@ func (s *Service) Active(ctx context.Context, session Session) bool {
 
 func (s *Service) Logout(w http.ResponseWriter, r *http.Request) error {
 	if cookie, err := r.Cookie(sessionCookie); err == nil && cookie.Value != "" {
-		if err := s.db.DeleteSession(r.Context(), store.TokenHash(cookie.Value)); err != nil {
+		key := store.TokenHash(cookie.Value)
+		if err := s.db.DeleteSession(r.Context(), key); err != nil {
 			return err
 		}
+		s.renewed.Delete(key)
 	}
 	s.cookie(w, sessionCookie, "", -1)
 	return nil
@@ -100,7 +117,7 @@ func (s *Service) Logout(w http.ResponseWriter, r *http.Request) error {
 func (s *Service) session(ctx context.Context, account store.Account) (token, key string, err error) {
 	token = oauth2.GenerateVerifier()
 	key = store.TokenHash(token)
-	return token, key, s.db.SaveSession(ctx, account.ID, key, time.Now().Add(sessionAge))
+	return token, key, s.db.SaveSession(ctx, account.ID, key, time.Now().Add(sessionIdle))
 }
 
 func (s *Service) start(w http.ResponseWriter, r *http.Request, account store.Account) (Session, error) {
@@ -108,7 +125,7 @@ func (s *Service) start(w http.ResponseWriter, r *http.Request, account store.Ac
 	if err != nil {
 		return Session{}, err
 	}
-	s.cookie(w, sessionCookie, token, int(sessionAge.Seconds()))
+	s.cookie(w, sessionCookie, token, int(sessionIdle.Seconds()))
 	return Session{Account: account, Key: key}, nil
 }
 

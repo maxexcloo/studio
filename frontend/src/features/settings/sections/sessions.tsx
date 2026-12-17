@@ -1,4 +1,4 @@
-import { createSignal, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
 import { dayLabel } from "../../../lib/format";
 import { signOut as signOutHere, useSessions, useSignOutSession } from "../../../queries/settings";
@@ -6,22 +6,26 @@ import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
-import { Preview } from "../form";
 
-/** Where this account is signed in; this device first. */
+const SHOWN = 3;
+
+/** Where this account was signed in most recently, this device first; Sign Out Others ends the rest. */
 export default function Sessions() {
   const sessions = useSessions();
   const signOut = useSignOutSession();
   const [confirming, setConfirming] = createSignal(false);
   const sorted = () =>
     [...(sessions.data ?? [])].sort(
-      (a, b) => Number(b.current) - Number(a.current) || b.createdAt - a.createdAt,
+      // A session's end moves out as it is used, so the latest end is the latest use.
+      (a, b) => Number(b.current) - Number(a.current) || b.expiresAt - a.expiresAt,
     );
+  const hidden = () => sorted().length - SHOWN;
   const others = () => sorted().filter((s) => !s.current).length;
   return (
     <>
       <Group
         title="Signed In"
+        hint={hidden() > 0 ? `And ${hidden()} more.` : undefined}
         action={
           <Show when={others()}>
             <Button size="sm" variant="secondary" onClick={() => setConfirming(true)}>
@@ -30,22 +34,22 @@ export default function Sessions() {
           </Show>
         }
       >
-        <Preview items={sorted()}>
+        <For each={sorted().slice(0, SHOWN)} keyed={(s) => s.id}>
           {(s) => (
             <Row
-              label={s.current ? "This Device" : `Signed in ${dayLabel(s.createdAt)}`}
-              hint={`${s.current ? `Signed in ${dayLabel(s.createdAt)} · ` : ""}Ends ${dayLabel(s.expiresAt * 1000)}`}
+              label={s().current ? "This Device" : `Signed in ${dayLabel(s().createdAt)}`}
+              hint={`${s().current ? `Signed in ${dayLabel(s().createdAt)} · ` : ""}Ends ${dayLabel(s().expiresAt * 1000)}`}
             >
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() => (s.current ? void signOutHere() : signOut.mutate(s.id))}
+                onClick={() => (s().current ? void signOutHere() : signOut.mutate(s().id))}
               >
                 Sign Out
               </Button>
             </Row>
           )}
-        </Preview>
+        </For>
       </Group>
       <Confirm
         open={confirming()}
