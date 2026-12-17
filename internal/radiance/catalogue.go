@@ -107,8 +107,10 @@ type Model struct {
 		// ImageInput is a chat model that reads images.
 		ImageInput bool `json:"image"`
 		Tools      bool `json:"tools"`
-		Embedding  bool `json:"embedding"`
-		Rerank     bool `json:"rerank"`
+		// Reasoning is a chat model that thinks before it answers, at a reasoning effort.
+		Reasoning bool `json:"reasoning"`
+		Embedding bool `json:"embedding"`
+		Rerank    bool `json:"rerank"`
 		// ImageUpscale is a model that upscales stills on /v1/images/edits, restoring at one of
 		// UpscaleScales and making at most UpscaleMaxPixels, unbounded at 0. VideoUpscale, nil while
 		// the card doesn't say, is one that also upscales clips of up to UpscaleMaxFrames frames on
