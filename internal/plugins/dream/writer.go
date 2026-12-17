@@ -395,7 +395,7 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		retry = "Keep what the brief describes and its styles and choose a different scene, action and composition; do not paraphrase the rejected idea."
 	}
 	for attempt := range 2 {
-		reply, ok, err := s.writerReply(ctx, models, messages)
+		reply, ok, err := s.writerReply(ctx, a, models, messages)
 		if err != nil || !ok {
 			if err != nil {
 				slog.Warn("Dream's idea writer failed", "error", err)
@@ -489,7 +489,7 @@ func (s *service) changed(ctx context.Context, a store.Account, w writing) strin
 	if err != nil {
 		slog.Warn("Dream's writer could not read the model's prompting guide", "model", w.model, "error", err)
 	}
-	reply, ok, err := s.writerReply(ctx, models, w.changeMessages(strings.Join(guides, "\n")))
+	reply, ok, err := s.writerReply(ctx, a, models, w.changeMessages(strings.Join(guides, "\n")))
 	if err != nil || !ok {
 		if err != nil {
 			slog.Warn("Dream's writer failed; the change keeps its template", "error", err)
@@ -577,7 +577,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 	}
 	reply, ok, err := s.seeingReply(ctx, models, brief)
 	if err == nil && !ok {
-		reply, ok, err = s.writerReply(ctx, models, brief.Messages())
+		reply, ok, err = s.writerReply(ctx, a, models, brief.Messages())
 	}
 	if err != nil || !ok {
 		if err != nil {
@@ -663,10 +663,21 @@ func writerSampling(ctx context.Context) context.Context {
 
 const writerTokens = 1500
 
-// writerReply answers with the cloud assistant model, else a resident Radiance chat model; ok is
-// false without either, since loading one would hold up generation.
-func (s *service) writerReply(ctx context.Context, models []radiance.Model, messages []radiance.ChatMessage) (string, bool, error) {
+// writerReply answers with writer-model where the account may use it, else the cloud assistant
+// model, else a resident Radiance chat model; ok is false without any, since loading one would
+// hold up generation.
+func (s *service) writerReply(ctx context.Context, a store.Account, models []radiance.Model, messages []radiance.ChatMessage) (string, bool, error) {
 	ctx = writerSampling(ctx)
+	if model := s.WriterModel; model != "" && s.Cloud != nil && s.Cloud.Converse != nil &&
+		(!strings.HasSuffix(model, "-uncensored") || a.Access.Features["uncensoredModels"]) {
+		asked, cancel := context.WithTimeout(ctx, radiance.CloudWait)
+		reply, err := s.Cloud.Converse(asked, model, messages, nil, nil)
+		cancel()
+		if err == nil {
+			return radiance.WithoutThinking(reply.Content), true, nil
+		}
+		slog.Warn("Dream's writer model failed; the assistant model writes instead", "model", model, "error", err)
+	}
 	if reply, ok, err := s.Assistant.AskCloud(ctx, messages); err != nil || ok {
 		return reply, ok, err
 	}
