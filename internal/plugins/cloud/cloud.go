@@ -174,13 +174,14 @@ func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) 
 		plugin.Problem(w, 403, "Your group does not grant cloud model access")
 		return
 	}
-	ids, err := c.listed.list(r.Context())
+	listed, err := c.listed.list(r.Context())
 	if err != nil {
 		plugin.Problem(w, 502, "Could not load cloud models")
 		return
 	}
 	items := []generationModel{}
-	for _, id := range ids {
+	for _, m := range listed {
+		id := m.ID
 		for _, kind := range []string{"image", "video"} {
 			if matches(kind, id) {
 				items = append(items, generationModel{ID: id, Name: radiance.CloudModelName(id), Kind: kind, Family: radiance.CloudFamily,

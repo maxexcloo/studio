@@ -1,0 +1,67 @@
+package chat
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"io/fs"
+	"path/filepath"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// A cloud model reads images when the gateway says it does: Chat takes a picture with it and the
+// writers send theirs; one that doesn't still refuses a picture in Chat.
+func TestCloudModelsReadImagesAsTheGatewaySays(t *testing.T) {
+	ctx := t.Context()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	migrations, _ := fs.Sub(embedded, "migrations")
+	if err := db.MigratePlugin(ctx, "chat", migrations); err != nil {
+		t.Fatal(err)
+	}
+	a := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true}}}
+	err = db.Write(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('owner','Owner','administrator') RETURNING id").Scan(&a.ID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at)
+			VALUES ('c',?,'Look','cloud/sighted','idle','','t',0)`, a.ID)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := []radiance.Model{{ID: "cloud/blind"}, {ID: "cloud/sighted"}}
+	listed[1].Capabilities.ImageInput = true
+	for i := range listed {
+		listed[i].Capabilities.Chat = true
+	}
+	s := &service{Services: plugin.Services{Store: db, Context: ctx, Publish: func(int64, string, any) error { return nil },
+		Cloud: &plugin.Cloud{
+			Models: func(context.Context) ([]radiance.Model, error) { return listed, nil }}},
+		running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}}
+	t.Cleanup(s.wg.Wait)
+
+	for id, reads := range map[string]bool{"cloud/blind": false, "cloud/sighted": true} {
+		m, err := s.model(ctx, a, id)
+		if err != nil || m.Capabilities.ImageInput != reads {
+			t.Fatalf("%s reads images: %v, %v", id, m.Capabilities.ImageInput, err)
+		}
+	}
+	picture := func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
+		return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "What is this?"}, Images: []int64{1}}}, nil
+	}
+	if _, err := s.begin(ctx, a, "c", "cloud/blind", generation{}, nil, picture); !errors.Is(err, errBlind) {
+		t.Fatalf("a model that can't read images took a picture: %v", err)
+	}
+	if _, err := s.begin(ctx, a, "c", "cloud/sighted", generation{}, nil, picture); err != nil {
+		t.Fatal(err)
+	}
+}
