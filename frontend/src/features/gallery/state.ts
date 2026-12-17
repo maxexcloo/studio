@@ -91,9 +91,10 @@ export const choose = (kind: Kind, patch: Partial<Choices>) =>
     ...("sort" in patch ? { seed: String(Math.floor(Math.random() * 2 ** 31)) } : {}),
     ...patch,
   });
-export const clearFilters = (kind: Kind) =>
+/** Clears every filter and, unless one is given to keep, the search. */
+export const clearFilters = (kind: Kind, q = "") =>
   choose(kind, {
-    q: "",
+    q,
     date: "",
     rating: "",
     viewed: "",

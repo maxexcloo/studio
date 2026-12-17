@@ -108,12 +108,12 @@ test("Filters list the gallery's own values with counts, each time they open", a
   }
 });
 
-test("A search with nothing to show offers Clear Filters @shared", async ({ page, request }) => {
+test("A search with nothing to show offers Clear Search @shared", async ({ page, request }) => {
   const [id] = (await generate(request, { prompt: unique("A found key") })).results;
   await open(page, "/images");
   await searchGallery(page, unique("Nothing like this"));
   await expect(page.getByText("No images match.", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Clear Filters", exact: true }).click();
+  await page.getByRole("button", { name: "Clear Search", exact: true }).click();
   await expect(tile(page, id!)).toBeVisible();
 });
 
