@@ -31,13 +31,14 @@ import { selected, selecting, setSelected, setSelecting, toggleSelected } from "
 import { useIsUnread } from "./unread";
 
 /**
- * A conversation's menu, shared by its list row (which adds Select) and the thread header. Rename
- * and Delete wait while it replies.
+ * A conversation's menu, shared by its list row (which adds Select) and the thread header (which
+ * counts the chat's results). Rename and Delete wait while it replies.
  */
 export function chatMenu(
   c: ChatConversation,
   navigate: (to: string) => void,
   row = false,
+  results?: number,
 ): MenuItem[] {
   return [
     ...(row
@@ -54,6 +55,7 @@ export function chatMenu(
       : []),
     {
       label: "Show in Gallery",
+      hint: results ? String(results) : undefined,
       divider: row,
       icon: <Icon of={Images} />,
       onSelect: () => navigate(`/images?origin=chat&origin-ref=${c.id}`),

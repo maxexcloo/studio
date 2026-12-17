@@ -66,6 +66,17 @@ export const useChatModels = () =>
 /** The text model writers and new chats use when nobody chose one: Studio's text default, else assistant.model, else a loaded one. */
 export const useTextModel = () =>
   useQuery(() => ({ ...chatQueries.models(), select: (r) => r.default }));
+/** How many items a chat has made, for its Show in Gallery. */
+export const useChatResults = (id: () => string) =>
+  useQuery(() => ({
+    queryKey: ["plugin", "chat", "results", id()],
+    queryFn: () =>
+      api.request("GET /api/media", {
+        query: { origin: "chat", "origin-ref": id(), ids: "true" },
+      }),
+    enabled: id() !== "new",
+    select: (r) => r.ids?.length ?? 0,
+  }));
 /** The tools chat offers, by name, with their titles. */
 export const useChatTools = () => useQuery(() => chatQueries.tools());
 /** Text and reasoning streaming in for each conversation's running turn. */

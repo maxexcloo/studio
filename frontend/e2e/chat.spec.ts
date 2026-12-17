@@ -126,6 +126,7 @@ test("A chat's Show in Gallery leads to what it made", async ({ page, request })
   const id = await chatRuns(request, title, [first, second]);
   await openChat(page, { id, title });
   await page.getByRole("button", { name: "Chat Menu", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Show in Gallery" })).toContainText("2");
   await pick(page, "Show in Gallery");
   await expect(page).toHaveURL(/\/images$/);
   // Chat stays mounted beside the gallery with its own tiles.
