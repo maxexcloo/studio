@@ -78,10 +78,10 @@ export default function Dream() {
         </Loading>
         <span class="flex-1" />
         <Loading>
-          <PauseToggle />
+          <DreamMenu />
         </Loading>
         <Loading>
-          <DreamMenu />
+          <PauseToggle />
         </Loading>
       </Page>
       <div ref={scroller} class="flex min-h-0 flex-1 flex-col">
