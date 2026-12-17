@@ -124,7 +124,7 @@ export function Wordmark(props: { items?: MenuItem[]; crowded?: boolean }) {
           props.crowded ? "min-[500px]:inline" : "min-[430px]:inline",
         ]}
       >
-        Studio<span class="text-brand">.</span>
+        Studio.
       </span>
     </Button>
   );
