@@ -4,10 +4,15 @@ import { useStudioDefaults } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
-import { Stepper } from "../../../ui/stepper";
 
 type ModelKey = "imageModel" | "editModel" | "videoModel" | "textModel";
 const NONE = "unset";
+const COUNTS = [0, 1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
+const SECONDS = [0, 5, 8, 10, 15];
+const seconds = (n: number) => `${n} seconds`;
+/** The choices, with a value set elsewhere (the API, an older choice) kept so the select shows it. */
+const withCurrent = (list: number[], value?: number) =>
+  value && !list.includes(value) ? [...list, value].sort((a, b) => a - b) : list;
 
 /**
  * The defaults new work starts with, under the same names for Studio and for one account. An
@@ -26,7 +31,9 @@ export function DefaultRows(props: {
     const id = studio.data?.[key];
     return id ? `Studio Default (${modelName(models.data, id)})` : "Studio Default";
   };
-  const zero = (label: string) => (props.account ? "Studio Default" : label);
+  // 0 is unset: an account follows Studio's value, and Studio's own falls back to the model's.
+  const unsetNumber = (studioValue: number | undefined, name: (n: number) => string, own: string) =>
+    !props.account ? own : studioValue ? `Studio Default (${name(studioValue)})` : "Studio Default";
   const model = (key: ModelKey, label: string, kind: string, hint?: string, edit = false) => (
     <Row label={label} hint={hint} stack>
       <Select
@@ -45,16 +52,15 @@ export function DefaultRows(props: {
   return (
     <>
       {model("editModel", "Edit Model", "image", "Edit, Recreate and masks use it.", true)}
-      <Row
-        label="Image Count"
-        hint={props.account ? "0 keeps Studio's default." : "Images a run makes; 0 makes one."}
-      >
-        <Stepper
+      <Row label="Image Count" hint={props.account ? undefined : "Images a run makes."} stack>
+        <Select
           label="Image Count"
-          value={props.value.imageCount ?? 0}
-          min={0}
-          max={MAX_IMAGE_COUNT}
-          onChange={(imageCount) => props.onChange({ imageCount })}
+          value={String(props.value.imageCount ?? 0)}
+          options={withCurrent(COUNTS, props.value.imageCount).map((n) => ({
+            value: String(n),
+            label: n ? String(n) : unsetNumber(studio.data?.imageCount, String, "Default (1)"),
+          }))}
+          onChange={(v) => props.onChange({ imageCount: Number(v) })}
         />
       </Row>
       {model("imageModel", "Image Model", "image")}
@@ -63,9 +69,9 @@ export function DefaultRows(props: {
         <Select
           label="Video Length"
           value={String(props.value.videoSeconds ?? 0)}
-          options={[0, 5, 8, 10, 15].map((n) => ({
+          options={withCurrent(SECONDS, props.value.videoSeconds).map((n) => ({
             value: String(n),
-            label: n ? `${n} seconds` : zero("Auto"),
+            label: n ? seconds(n) : unsetNumber(studio.data?.videoSeconds, seconds, "Auto"),
           }))}
           onChange={(v) => props.onChange({ videoSeconds: Number(v) })}
         />
