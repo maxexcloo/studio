@@ -124,6 +124,8 @@
   --border: color-mix(in srgb, var(--ink) calc(var(--step) * 2), var(--ground));
   --overlay: var(--ground);
   --segment: var(--overlay);
+  /* A selected chip: darker than a default fill in light, the selected segment in dark. */
+  --selected: color-mix(in srgb, var(--ink) calc(var(--step) * 4), var(--ground));
   --default-foreground: var(--foreground);
   --accent: var(--foreground);
   --accent-foreground: var(--background);
@@ -137,6 +139,7 @@
   --step: 9%;
   --overlay: color-mix(in srgb, var(--ink) calc(var(--step) * 1.2), var(--ground));
   --segment: color-mix(in srgb, var(--ink) calc(var(--step) * 3), var(--ground));
+  --selected: var(--segment);
   --accent-soft: color-mix(in oklab, var(--foreground) 10%, transparent);
   --surface-shadow: none;
 }
