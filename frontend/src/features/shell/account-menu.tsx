@@ -74,7 +74,7 @@ export function AccountMenu(props: { class: string }) {
           onPointerEnter={preloadSettings}
           onFocus={preloadSettings}
         >
-          <span class="grid size-8.5 place-items-center rounded-full bg-default text-sm leading-none font-bold text-foreground uppercase ring-[1.5px] ring-brand/85 ring-inset font-stretch-[118%]">
+          <span class="grid size-8.5 place-items-center rounded-full bg-default text-sm leading-none font-bold text-foreground uppercase font-stretch-[118%]">
             <Loading fallback="">{me.data?.name.slice(0, 1)}</Loading>
           </span>
         </Button>
