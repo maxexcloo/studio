@@ -5,8 +5,7 @@ import (
 	"testing"
 )
 
-// A new idea takes the medium and composition Dream's latest ideas have had least of, and a medium
-// that keeps poorly gets fewer turns.
+// A new idea takes the medium and composition Dream's latest ideas have had least of.
 func TestIdeasVaryTheirMediumAndComposition(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -21,16 +20,16 @@ func TestIdeasVaryTheirMediumAndComposition(t *testing.T) {
 		}
 		rng := seeded()
 		for range 20 {
-			medium, framing, err := drawLook(ctx, tx, a.ID, true, rng)
+			l, err := drawLook(ctx, tx, a.ID, true, rng)
 			if err != nil {
 				return err
 			}
-			if medium == ideaMedia[0].value || framing == ideaFramings[0].value {
-				t.Fatalf("a look the latest ideas overused came again: %q %q", medium, framing)
+			if l.Medium == ideaMedia[0].value || l.Framing == ideaFramings[0].value || l.Lighting == "" {
+				t.Fatalf("a look the latest ideas overused came again, or none was drawn: %+v", l)
 			}
 		}
-		if medium, framing, err := drawLook(ctx, tx, a.ID, false, rng); err != nil || medium != "" || framing == "" {
-			t.Fatalf("a taste idea keeps its basis's medium but takes a composition: %q %q %v", medium, framing, err)
+		if l, err := drawLook(ctx, tx, a.ID, false, rng); err != nil || (l != look{Framing: l.Framing}) || l.Framing == "" {
+			t.Fatalf("a taste idea keeps its basis's look but takes a composition: %+v %v", l, err)
 		}
 		return nil
 	})

@@ -49,10 +49,8 @@ type inputs struct {
 	Mode   string `json:"mode,omitempty"`
 	// Roles are the references' roles, in order; without one a reference takes its kind's default.
 	Roles []string `json:"referenceRoles,omitempty"`
-	// Medium and Framing are a new image idea's drawn look and composition, which later ideas
-	// balance against.
-	Medium  string `json:"medium,omitempty"`
-	Framing string `json:"framing,omitempty"`
+	// look is a new image idea's drawn look, which later ideas balance against.
+	look
 	// Motion is a clip's plan, which later clips balance against.
 	Motion *motion.Plan `json:"motion,omitempty"`
 }
@@ -483,7 +481,7 @@ func (b builder) idea() (card, error) {
 		case "model":
 			in.Model, c.Reason, aim = other, "Exploring another model", "another model, so show what it does well"
 		case "lora":
-			params["loras"], c.Reason, aim = []lora{{Name: fresh, Weight: 1}}, "Trying the "+fresh+" LoRA", "the "+fresh+" LoRA"
+			params["loras"], c.Reason, aim = []lora{recorded(b.learnt.loras, fresh)}, "Trying the "+fresh+" LoRA", "the "+fresh+" LoRA"
 		default:
 			c.Reason, aim = "Exploring a new concept", "a new concept"
 		}
@@ -494,7 +492,7 @@ func (b builder) idea() (card, error) {
 	var offered []lora
 	if b.steering.On && b.kind == "image" && !onCloud {
 		_, exploring := params["loras"]
-		prefer(params, in.Model, b.learnt.scores, b.catalogue[in.Model], b.rng.Float64(), b.mix, b.learnt.distilled[in.Model])
+		prefer(params, in.Model, b.learnt.scores, b.catalogue[in.Model], b.learnt.loras, b.rng.Float64(), b.mix, b.learnt.distilled[in.Model])
 		// A learnt LoRA, with a few others for the model, is only offered to the writer, which loads
 		// one where it suits the idea it writes; a LoRA being explored is the idea's point.
 		if learnt := stackOf(params["loras"]); !exploring && len(learnt) > 0 {
@@ -541,14 +539,14 @@ func (b builder) basis() (string, error) {
 const offeredLoRAs = 3
 
 // offer is the learnt LoRA stack's first and up to offeredLoRAs-1 others of the model's catalogue,
-// drawn by their weight in the mix.
+// drawn by their weight in the mix, each at its recorded strength.
 func (b builder) offer(model string, learnt []lora) []lora {
 	out := learnt[:1]
 	others := slices.DeleteFunc(slices.Clone(b.catalogue[model]), func(name string) bool { return name == out[0].Name })
 	for len(out) < offeredLoRAs && len(others) > 0 {
 		name := drawn(b.rng, others, func(name string) float64 { return b.mix.weight("lora:" + name) })
 		others = slices.DeleteFunc(others, func(n string) bool { return n == name })
-		out = append(out, lora{Name: name, Weight: 1})
+		out = append(out, recorded(b.learnt.loras, name))
 	}
 	return out
 }

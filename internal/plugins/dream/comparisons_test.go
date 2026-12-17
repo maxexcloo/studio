@@ -202,7 +202,7 @@ func TestDistilledModelsKeepTheirGuidance(t *testing.T) {
 	}
 	params := map[string]any{"num_inference_steps": 8.0}
 	scores := map[string]float64{"steps:a:4": 3, "cfg:a:2": 3}
-	prefer(params, "a", scores, nil, 1, mix{}, true)
+	prefer(params, "a", scores, nil, nil, 1, mix{}, true)
 	if params["num_inference_steps"] != 8.0 || params["guidance_scale"] != nil {
 		t.Fatalf("a distilled model took learnt steps or guidance: %v", params)
 	}

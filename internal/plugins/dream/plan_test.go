@@ -83,7 +83,7 @@ func planIdeas(t *testing.T, liked []taste.Liked, n int) ([]writing, []string) {
 		}
 		var in inputs
 		_ = json.Unmarshal(c.Inputs, &in)
-		in.Medium, in.Framing = draft.medium, draft.framing
+		in.look = draft.look
 		c = withInputs(c, in)
 		briefs, sources = append(briefs, draft), append(sources, c.Source)
 		if err := db.Write(ctx, func(tx *sql.Tx) error {
@@ -135,11 +135,14 @@ func TestADaysIdeasVary(t *testing.T) {
 	}
 	briefs, sources := planIdeas(t, liked, 200)
 	by := map[string]func(writing) string{
-		"basis":   func(w writing) string { return w.basis },
-		"aim":     func(w writing) string { return w.aim },
-		"medium":  func(w writing) string { return w.medium },
-		"framing": func(w writing) string { return w.framing },
-		"model":   func(w writing) string { return w.model },
+		"basis":    func(w writing) string { return w.basis },
+		"aim":      func(w writing) string { return w.aim },
+		"medium":   func(w writing) string { return w.look.Medium },
+		"framing":  func(w writing) string { return w.look.Framing },
+		"lighting": func(w writing) string { return w.look.Lighting },
+		"palette":  func(w writing) string { return w.look.Palette },
+		"twist":    func(w writing) string { return w.look.Twist },
+		"model":    func(w writing) string { return w.model },
 		"lora": func(w writing) string {
 			if len(w.loras) > 0 {
 				return "explore " + strings.Join(w.loras, "+")
@@ -158,7 +161,7 @@ func TestADaysIdeasVary(t *testing.T) {
 	// A near duplicate is a brief asking for the same basis, aim, look, composition and model as
 	// one of the 20 before it.
 	key := func(w writing) string {
-		return strings.Join([]string{w.basis, w.aim, w.medium, w.framing, w.model}, "|")
+		return strings.Join([]string{w.basis, w.aim, w.look.Medium, w.look.Framing, w.model}, "|")
 	}
 	var near int
 	for i, w := range briefs {
@@ -176,6 +179,23 @@ func TestADaysIdeasVary(t *testing.T) {
 	}
 	if taste := counts["taste"]; taste > 0 && len(bases) < min(taste, len(liked))*2/3 {
 		t.Errorf("%d taste ideas built on only %d of %d liked prompts", taste, len(bases), len(liked))
+	}
+	// Every medium comes up, and no part of the look repeats from the last idea that had one.
+	media := spread(briefs, by["medium"])
+	for _, o := range ideaMedia {
+		if media[o.value] == 0 {
+			t.Errorf("no idea was %q", o.value)
+		}
+	}
+	for _, name := range []string{"medium", "framing", "lighting", "palette", "twist"} {
+		last := ""
+		for _, w := range briefs {
+			value := by[name](w)
+			if value != "" && value == last {
+				t.Errorf("%s %q came twice in a row", name, value)
+			}
+			last = cmp.Or(value, last)
+		}
 	}
 	for name, of := range map[string]func(writing) string{"framing": by["framing"], "model": by["model"]} {
 		for value, n := range spread(briefs, of) {

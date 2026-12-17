@@ -53,7 +53,9 @@ var plainWords = []string{"flux", "illustrious", "lora", "locon", "lycoris", "mo
 type LoRA struct {
 	Role Role
 	// OnOff compares the LoRA only with and without it.
-	OnOff    bool
+	OnOff bool
+	// Strength is the record's default strength, 0 where it gives none.
+	Strength float64
 	names    []string
 	triggers []string
 }
@@ -98,6 +100,7 @@ func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
 		var data struct {
 			Role         Role     `json:"role"`
 			CompareOnOff *bool    `json:"compareOnOff"`
+			Strength     float64  `json:"strength"`
 			Triggers     []string `json:"triggers"`
 			Civitai      struct {
 				Tags     []string `json:"tags"`
@@ -109,7 +112,7 @@ func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
 		if err := json.Unmarshal(raw, &data); err != nil {
 			return nil, err
 		}
-		l := LoRA{Role: data.Role, names: []string{id, name}, triggers: data.Triggers}
+		l := LoRA{Role: data.Role, Strength: data.Strength, names: []string{id, name}, triggers: data.Triggers}
 		if !slices.Contains(roles, l.Role) {
 			l.Role = RoleOf(id, name)
 			// Civitai's character category marks most character LoRAs, whose names rarely say so.

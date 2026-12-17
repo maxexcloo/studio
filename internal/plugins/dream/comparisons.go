@@ -33,6 +33,11 @@ type lora struct {
 	Weight float64 `json:"weight"`
 }
 
+// recorded is a LoRA at the strength its Library record gives, else at full strength.
+func recorded(k library.LoRAs, name string) lora {
+	return lora{Name: name, Weight: cmp.Or(k.Of(name).Strength, 1)}
+}
+
 // base is a kept or liked image a comparison, revisit or series starts from.
 type base struct {
 	id         int64
@@ -218,7 +223,7 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 	trials := slices.Clone(stack)
 	for _, name := range catalogue[b.model] {
 		if allowed(name) && !in(name) {
-			trials = append(trials, lora{Name: name, Weight: 1})
+			trials = append(trials, recorded(k.loras, name))
 		}
 	}
 	// LoRAs whose comparisons showed a preference without settling it go first; untried ones count
@@ -662,8 +667,8 @@ const loraShare = .4
 
 // prefer steers a new idea's request by what comparisons taught: a favoured LoRA at its favoured
 // strength for loraShare of ideas, one making much of the latest images weighing less, else one
-// the person likes or stars, and the model's favoured guidance.
-func prefer(params map[string]any, model string, scores map[string]float64, catalogue []string, roll float64, m mix, distilled bool) {
+// the person likes or stars at its recorded strength, and the model's favoured guidance.
+func prefer(params map[string]any, model string, scores map[string]float64, catalogue []string, k library.LoRAs, roll float64, m mix, distilled bool) {
 	best := func(prefix string) (string, float64) {
 		var name string
 		top := 0.0
@@ -686,11 +691,11 @@ func prefer(params map[string]any, model string, scores map[string]float64, cata
 			name = m.favourite(catalogue)
 		}
 		if name != "" {
-			weight := 1.0
+			l := recorded(k, name)
 			if strength, _ := best("strength:" + name + "@"); strength != "" {
-				weight, _ = strconv.ParseFloat(strength, 64)
+				l.Weight, _ = strconv.ParseFloat(strength, 64)
 			}
-			params["loras"] = []lora{{Name: name, Weight: weight}}
+			params["loras"] = []lora{l}
 		}
 	}
 	// A distilled model keeps the guidance it was trained for, whatever comparisons taught.

@@ -4,20 +4,29 @@ import (
 	"context"
 	"database/sql"
 	"math/rand/v2"
+	"slices"
 )
 
-// A new image idea draws a medium and a composition, each the one furthest below its share of
-// Dream's latest ideas, so ideas don't settle into one look or framing. A medium's share follows
-// how well ideas in it keep.
+// A new image idea draws its look from these, in each the option furthest below its share of
+// Dream's latest ideas and never the last idea's, so ideas don't settle into one look. An option's
+// share follows how well ideas with it keep.
 var (
 	ideaMedia = []option[string]{
-		{"a photograph", 3},
-		{"a cinematic film still", 2},
+		{"a photograph", 2},
+		{"a cinematic film still", 1},
 		{"a black-and-white photograph", 1},
+		{"a fine-art analog photograph with film grain", 1},
 		{"an oil or acrylic painting", 1},
 		{"a watercolor or gouache illustration", 1},
 		{"a 3D render", 1},
 		{"an anime illustration", 1},
+		{"a screen-print or risograph poster", 1},
+		{"a linocut or woodcut print", 1},
+		{"a paper-cut diorama", 1},
+		{"a needle-felted or clay miniature", 1},
+		{"isometric pixel art", 1},
+		{"late-1980s hand-drawn cel animation", 1},
+		{"a mixed-media collage", 1},
 	}
 	ideaFramings = []option[string]{
 		{"a wide view that sets the subject in its surroundings", 1},
@@ -29,39 +38,94 @@ var (
 		{"a medium shot at eye level", 1},
 		{"a view through a foreground frame, such as a doorway, window or foliage", 1},
 	}
+	ideaLighting = []option[string]{
+		{"golden-hour sunlight", 1},
+		{"blue-hour twilight", 1},
+		{"neon light at night", 1},
+		{"soft overcast daylight", 1},
+		{"hard midday sun with crisp shadows", 1},
+		{"candlelight or firelight", 1},
+		{"strong rim light that outlines the subject", 1},
+		{"direct on-camera flash at night", 1},
+	}
+	ideaPalettes = []option[string]{
+		{"a two-color palette", 1},
+		{"muted, faded analog tones", 1},
+		{"a saturated complementary color pair", 1},
+		{"monochrome with one accent color", 1},
+	}
+	ideaTwists = []option[string]{
+		{"an impossible change of scale", 1},
+		{"an object made of an unexpected material", 1},
+		{"two different worlds meeting in one place", 1},
+		{"an everyday moment from an unusual viewpoint", 1},
+		{"nature behaving impossibly", 1},
+		{"an animal or creature doing a human job", 1},
+		{"a familiar place in another era", 1},
+	}
 )
 
+// look is a new image idea's drawn medium, composition, light, palette and twist; each but the
+// composition is "" where the idea keeps a basis's or brief's look or draws none.
+type look struct {
+	Medium   string `json:"medium,omitempty"`
+	Framing  string `json:"framing,omitempty"`
+	Lighting string `json:"lighting,omitempty"`
+	Palette  string `json:"palette,omitempty"`
+	Twist    string `json:"twist,omitempty"`
+}
+
 // varietyHistory is how many of Dream's latest ideas a new one balances against, and judgedIdeas
-// how many judged ideas a medium's keep rate reads.
+// how many judged ideas an option's keep rate reads. paletteShare of new concepts get a palette and
+// twistShare a twist.
 const (
 	varietyHistory = 20
 	judgedIdeas    = 200
+	paletteShare   = .5
+	twistShare     = 1. / 3
 )
 
-// drawLook draws a new idea's medium and composition for an account; medium is "" where wanted is
-// false, as a taste idea keeps its basis's look and a project's brief sets its own.
-func drawLook(ctx context.Context, tx *sql.Tx, account int64, wanted bool, rng *rand.Rand) (medium, framing string, err error) {
-	recent := func(key string) ([]string, error) {
-		return column(ctx, tx, `SELECT inputs->>?2 FROM dream_cards WHERE account_id=?1 AND kind='image' AND status!='withdrawn'
-			AND inputs->>?2 IS NOT NULL ORDER BY id DESC LIMIT ?3`, account, key, varietyHistory)
+// drawLook draws a new idea's look for an account: only a composition where open is false, as a
+// taste idea keeps its basis's look and a project's brief sets its own.
+func drawLook(ctx context.Context, tx *sql.Tx, account int64, open bool, rng *rand.Rand) (look, error) {
+	var l look
+	var err error
+	if l.Framing, err = drawOption(ctx, tx, account, "framing", ideaFramings, rng); err != nil || !open {
+		return l, err
 	}
-	framings, err := recent("framing")
+	if l.Medium, err = drawOption(ctx, tx, account, "medium", ideaMedia, rng); err != nil {
+		return l, err
+	}
+	if l.Lighting, err = drawOption(ctx, tx, account, "lighting", ideaLighting, rng); err != nil {
+		return l, err
+	}
+	if rng.Float64() < paletteShare {
+		if l.Palette, err = drawOption(ctx, tx, account, "palette", ideaPalettes, rng); err != nil {
+			return l, err
+		}
+	}
+	if rng.Float64() < twistShare {
+		l.Twist, err = drawOption(ctx, tx, account, "twist", ideaTwists, rng)
+	}
+	return l, err
+}
+
+// drawOption is the option of one part of the look (key) furthest below its share of the latest
+// ideas with that part, other than the last one's, its share scaled by its keep rate over the
+// latest judged ideas, where a like counts twice.
+func drawOption(ctx context.Context, tx *sql.Tx, account int64, key string, options []option[string], rng *rand.Rand) (string, error) {
+	recent, err := column(ctx, tx, `SELECT inputs->>?2 FROM dream_cards WHERE account_id=?1 AND kind='image' AND status!='withdrawn'
+		AND inputs->>?2 IS NOT NULL ORDER BY id DESC LIMIT ?3`, account, key, varietyHistory)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
-	framing = balanced(ideaFramings, framings, nil, rng)
-	if !wanted {
-		return "", framing, nil
-	}
-	media, err := recent("medium")
+	rows, err := tx.QueryContext(ctx, `SELECT v,sum(CASE WHEN liked THEN 2 WHEN kept THEN 1 ELSE 0 END),sum(CASE WHEN liked THEN 2 ELSE 1 END)
+		FROM (SELECT c.inputs->>?2 v,EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.choice='like') liked,
+		EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.choice='keep') kept
+		FROM dream_cards c WHERE account_id=?1 AND status='decided' AND decided_by='you' AND inputs->>?2 IS NOT NULL
+		AND pass_reason IN ('','taste','skip') ORDER BY id DESC LIMIT ?3) GROUP BY 1`, account, key, judgedIdeas)
 	if err != nil {
-		return "", "", err
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT c.inputs->>'medium',count(CASE WHEN EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id
-		AND m.choice IN ('keep','like')) THEN 1 END),count(*) FROM (SELECT * FROM dream_cards WHERE account_id=? AND status='decided'
-		AND decided_by='you' AND inputs->>'medium' IS NOT NULL AND pass_reason IN ('','taste','skip') ORDER BY id DESC LIMIT ?) c GROUP BY 1`, account, judgedIdeas)
-	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	defer rows.Close()
 	rates := map[string]tally{}
@@ -69,13 +133,15 @@ func drawLook(ctx context.Context, tx *sql.Tx, account int64, wanted bool, rng *
 		var name string
 		var t tally
 		if err := rows.Scan(&name, &t.kept, &t.total); err != nil {
-			return "", "", err
+			return "", err
 		}
 		rates[name] = t
 	}
 	if err := rows.Err(); err != nil {
-		return "", "", err
+		return "", err
 	}
-	medium = balanced(ideaMedia, media, func(m string) float64 { return rates[m].rate() }, rng)
-	return medium, framing, nil
+	if len(recent) > 0 {
+		options = slices.DeleteFunc(slices.Clone(options), func(o option[string]) bool { return o.value == recent[0] })
+	}
+	return balanced(options, recent, func(v string) float64 { return rates[v].rate() }, rng), nil
 }
