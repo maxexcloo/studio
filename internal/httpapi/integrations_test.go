@@ -269,7 +269,7 @@ func TestChatOnCloudModels(t *testing.T) {
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/models":
-			io.WriteString(w, `{"data":[{"id":"cloud/glm-flash"},{"id":"cloud/kimi-uncensored"},{"id":"deepseek/deepseek-chat"}]}`)
+			io.WriteString(w, `{"data":[{"id":"cloud/glm-flash","architecture":{"input_modalities":["text","image"]}},{"id":"cloud/kimi-uncensored"},{"id":"deepseek/deepseek-chat"}]}`)
 		case "POST /v1/chat/completions":
 			var body struct {
 				Model    string
@@ -300,7 +300,7 @@ func TestChatOnCloudModels(t *testing.T) {
 		"chat": {Enabled: true},
 		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 1,
 			"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
-	}, func(s *plugin.Services) { s.Assistant = &radiance.Assistant{Vision: "cloud/glm-flash"} })
+	})
 	type modelList struct{ Data []struct{ ID, Name string } }
 	models := readJSON[modelList](t, request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
 	if fmt.Sprint(models.Data) != "[{chat-fixture Chat Fixture} {cloud/glm-flash GLM Flash} {cloud/kimi-uncensored Kimi Uncensored}]" {
@@ -319,7 +319,7 @@ func TestChatOnCloudModels(t *testing.T) {
 		t.Fatalf("cloud turn did not reach the gateway: %s", turn.data)
 	}
 
-	// The configured assistant-vision-model reads the images a message attaches.
+	// A cloud model the gateway lists as taking image input reads the images a message attaches.
 	vision := readJSON[struct {
 		Data []struct {
 			ID           string
