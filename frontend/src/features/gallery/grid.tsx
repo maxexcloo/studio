@@ -39,6 +39,8 @@ type GridProps = {
   /** Upscales in progress, by the item they upscale. */
   upscaling: ReadonlyMap<number, StoreJob>;
   scroller: () => HTMLElement;
+  /** The page's pane, given rather than looked up, as the grid can mount before it is attached. */
+  pane: HTMLElement;
   /** Asks for the next page as the end comes near. */
   onEnd: () => void;
   /** Asks for newer items as the start comes near; a date jump pages them in above. */
@@ -151,7 +153,7 @@ export function Grid(props: GridProps) {
   onSettled(() => {
     const resize = new ResizeObserver(() => measure(props.scroller()));
     resize.observe(grid);
-    resize.observe(grid.closest(".pane")!.firstElementChild!);
+    resize.observe(props.pane.firstElementChild!);
     return () => resize.disconnect();
   });
   onSettled(() => {
@@ -191,8 +193,7 @@ export function Grid(props: GridProps) {
       ?.box.height;
     if (top === undefined || height === undefined) return;
     const s = props.scroller(),
-      seen =
-        s.clientHeight - parseFloat(getComputedStyle(grid.closest(".pane")!).scrollPaddingBottom),
+      seen = s.clientHeight - parseFloat(getComputedStyle(props.pane).scrollPaddingBottom),
       view = s.scrollTop - margin();
     if (top >= view && top + height <= view + seen) return;
     s.scrollTo({ top: top + height / 2 + margin() - seen / 2, behavior: "instant" });

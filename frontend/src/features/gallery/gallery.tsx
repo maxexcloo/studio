@@ -119,12 +119,15 @@ export function Gallery(props: { kind: Kind }) {
               <Guard what="the gallery">
                 <Loading fallback={<LoadingState label="Loading Gallery" />}>
                   <Show when={pane()}>
-                    <Results
-                      kind={props.kind}
-                      scroller={() => view()!}
-                      search={() => search}
-                      days={days()}
-                    />
+                    {(el) => (
+                      <Results
+                        kind={props.kind}
+                        scroller={() => view()!}
+                        pane={el()}
+                        search={() => search}
+                        days={days()}
+                      />
+                    )}
                   </Show>
                 </Loading>
               </Guard>

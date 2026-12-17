@@ -48,6 +48,7 @@ const ACTIVE = ["queued", "running", "cancelling"];
 export function Results(props: {
   kind: Kind;
   scroller: () => HTMLElement;
+  pane: HTMLElement;
   search: () => HTMLInputElement | undefined;
   /** Undefined until the timeline first arrives. */
   days: { period: string; items: number }[] | undefined;
@@ -212,6 +213,7 @@ export function Results(props: {
               differs={differs()}
               upscaling={upscales()}
               scroller={props.scroller}
+              pane={props.pane}
               onEnd={more}
               onStart={moreNewer}
               holdTop={!!jumped()}
