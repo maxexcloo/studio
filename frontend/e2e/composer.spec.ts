@@ -213,3 +213,25 @@ test("Close on a phone's composer closes it, rather than reopening it", async ({
   await expect(sheet).toHaveCount(0);
   await expect(page).toHaveURL(/\/images$/);
 });
+
+test("On a phone, a tap outside the composer returns to the page beneath, from a fresh tab too", async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), "Phones open the composer as a sheet over the page.");
+  const outside = async (on: Page, beneath: RegExp) => {
+    await on.getByRole("textbox", { name: "Prompt", exact: true }).click();
+    await expect(on.getByRole("dialog", { name: "Composer", exact: true })).toBeVisible();
+    await expect(on).toHaveURL(/\/create/);
+    await on.touchscreen.tap(195, 60);
+    await expect(on.getByRole("dialog", { name: "Composer", exact: true })).toBeHidden();
+    await expect(on).toHaveURL(beneath);
+  };
+  await open(page, "/videos");
+  await page.getByRole("tab", { name: "Images", exact: true }).click();
+  await expect(page).toHaveURL(/\/images$/);
+  await outside(page, /\/images$/);
+  // A tab whose first page is the gallery has nothing earlier to fall back to.
+  const fresh = await page.context().newPage();
+  await open(fresh, "/images");
+  await outside(fresh, /\/images$/);
+});
