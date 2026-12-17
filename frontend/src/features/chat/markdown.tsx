@@ -1,9 +1,11 @@
 import { Dynamic } from "@solidjs/web";
-import { type Token, type Tokens, lexer } from "marked";
+import type { Token, Tokens } from "marked";
 import { For, Match, Show, Switch } from "solid-js";
 
 import { Checkbox } from "../../ui/checkbox";
-import { CopyButton } from "../../ui/copy-button";
+import { Code } from "./code";
+import { tailLexer } from "./lex";
+import { Maths } from "./maths";
 
 const style = [
   "space-y-3 text-base leading-relaxed md:text-sm [overflow-wrap:anywhere]",
@@ -15,14 +17,15 @@ const style = [
 
 /** A reply's markdown as elements, never HTML: raw HTML shows as text and only web links are followed. */
 export function Markdown(props: { text: string }) {
+  const lex = tailLexer();
   return (
     <div class={style}>
-      <Blocks tokens={lexer(props.text)} />
+      <Blocks tokens={lex(props.text)} />
     </div>
   );
 }
 
-// Each delta re-lexes the reply into new tokens, so the lists below go by place: an unchanged
+// Each delta re-lexes the reply's tail into new tokens, so the lists below go by place: an unchanged
 // block keeps its elements and only the growing one updates.
 const Blocks = (props: { tokens: Token[] }) => (
   <For each={props.tokens} keyed={false}>
@@ -51,6 +54,9 @@ function Block(props: { token: Token }) {
       </Match>
       <Match when={t().type === "code"}>
         <Code text={(t() as Tokens.Code).text} lang={(t() as Tokens.Code).lang} />
+      </Match>
+      <Match when={t().type === "mathBlock"}>
+        <Maths text={(t() as Tokens.Generic).text} display />
       </Match>
       <Match when={t().type === "blockquote"}>
         <blockquote>
@@ -128,20 +134,6 @@ function Table(props: { table: Tokens.Table }) {
   );
 }
 
-function Code(props: { text: string; lang?: string }) {
-  return (
-    <div class="overflow-hidden rounded-md border border-border bg-surface">
-      <div class="flex items-center justify-between pl-3 text-xs text-muted">
-        <span>{props.lang}</span>
-        <CopyButton text={props.text} label="Copy Code" />
-      </div>
-      <pre class="px-3 pb-3 text-sm break-words whitespace-pre-wrap">
-        <code>{props.text}</code>
-      </pre>
-    </div>
-  );
-}
-
 const web = (href: string) => /^https?:\/\//i.test(href);
 // Only Studio's own media loads in place: a web image's address could carry the chat out.
 const studioMedia = (src: string) => /^\/api\/media\/\d+\//.test(src);
@@ -171,6 +163,9 @@ function Inline(props: { tokens: Token[] }) {
           </Match>
           <Match when={t().type === "codespan"}>
             <code>{(t() as Tokens.Codespan).text}</code>
+          </Match>
+          <Match when={t().type === "math"}>
+            <Maths text={(t() as Tokens.Generic).text} display={(t() as Tokens.Generic).display} />
           </Match>
           <Match when={t().type === "br"}>
             <br />

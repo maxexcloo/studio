@@ -32,12 +32,17 @@ async function reply(page: Page, request: APIRequestContext, text: string) {
   return log(page);
 }
 
-test("A reply's Markdown shows formatted", async ({ page, request }) => {
+test("A reply's Markdown shows formatted, with highlighted code and maths", async ({
+  page,
+  request,
+}) => {
+  const long = `const line = "${"wide ".repeat(60)}";`;
   const messages = await reply(
     page,
     request,
-    "## Plan\n\n- **First** step\n- Second step\n\n| Model | Steps |\n| - | - |\n| Krea | 8 |\n\n```sh\nmise run build\n```",
+    `## Plan\n\n- **First** step\n- Second step\n\n| Model | Steps |\n| - | - |\n| Krea | 8 |\n\nSo $x^2$ grows.\n\n$$\nE = mc^2\n$$\n\n\`\`\`ts\n${long}\n\`\`\``,
   );
+  await expect(messages.getByRole("heading", { name: "Plan", exact: true })).toBeVisible();
   await expect(messages.getByRole("listitem")).toHaveCount(2);
   await expect
     .poll(() =>
@@ -47,12 +52,12 @@ test("A reply's Markdown shows formatted", async ({ page, request }) => {
     )
     .toBeGreaterThan(500);
   await expect(messages.getByRole("cell", { name: "Krea", exact: true })).toBeVisible();
-  await expect(messages.getByText("mise run build", { exact: true })).toBeVisible();
-});
-
-test("A reply's headings are headings", async ({ page, request }) => {
-  const messages = await reply(page, request, "## Plan\n\nText");
-  await expect(messages.getByRole("heading", { name: "Plan", exact: true })).toBeVisible();
+  await expect(messages.locator(".katex")).toHaveCount(2);
+  await expect(messages.getByText("$", { exact: false })).toHaveCount(0);
+  // The code is highlighted and scrolls within its block rather than widening the page.
+  await expect(messages.locator("pre .hljs-keyword").first()).toHaveText("const");
+  expect(await messages.locator("pre").evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test("A reply's code block copies with its Copy Code @shared", async ({
