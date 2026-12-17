@@ -40,8 +40,14 @@ export function useSteps() {
   }));
   const steps = createMemo(() => {
     const groups = new Map<string, Step>();
-    for (const m of list.data?.pages.flatMap((p) => p.items ?? []) ?? []) {
-      const key = `set:${m.setId ?? m.id}`;
+    const listed = list.data?.pages.flatMap((p) => p.items ?? []) ?? [];
+    // A clip animated from a step's picture shows in that step, after the step's own results.
+    const sets = new Map(listed.map((m) => [m.id, m.setId ?? m.id]));
+    const parentSet = (m: StoreMedia) =>
+      m.action === "animate" && m.parentId ? sets.get(m.parentId) : undefined;
+    const clips = listed.filter((m) => parentSet(m));
+    for (const m of [...listed.filter((m) => !parentSet(m)), ...clips]) {
+      const key = `set:${parentSet(m) ?? m.setId ?? m.id}`;
       const step = groups.get(key);
       if (step) step.items.push(m);
       else

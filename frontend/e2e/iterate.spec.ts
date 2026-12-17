@@ -139,3 +139,23 @@ test("Iterate's composer makes pictures whatever another page made last", async 
   await page.getByRole("tab", { name: "Videos", exact: true }).click();
   await expect(prompt(page)).toHaveAttribute("placeholder", "Describe a video…");
 });
+
+test("A clip animated from a step's picture shows in that step @shared", async ({ page }) => {
+  await freshTrail(page);
+  const first = unique("A windmill");
+  await send(page, first);
+  const step = page.getByRole("region", { name: first, exact: true });
+  await expect(step.getByRole("button", { name: "Image" })).toHaveCount(1);
+  await step.getByRole("button", { name: "Animate", exact: true }).first().click();
+  // Review Prompt, a shared preference, may hold the motion prompt for Run.
+  const review = page.getByRole("dialog", { name: "Review Prompt" });
+  const clip = step.getByRole("button", { name: "Video" });
+  await expect(review.or(clip)).toBeVisible();
+  if (await review.isVisible())
+    await review.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(clip).toBeVisible();
+  // The clip doesn't start a step of its own under the motion prompt.
+  await expect(
+    page.getByRole("region", { name: "A deterministic Studio fixture reply." }),
+  ).toHaveCount(0);
+});

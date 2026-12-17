@@ -20,7 +20,7 @@ import { page, scrollers } from "../shell/pages";
 import { useOpenViewer } from "../viewer/link";
 import { StepView } from "./step-view";
 import { useSteps } from "./steps";
-import { newTrail, setLatest, setWriter } from "./trail";
+import { newTrail, setLatest, setWriter, trail } from "./trail";
 
 /** The composer's height over the page, so the last step scrolls clear of it. */
 function useDockRoom() {
@@ -49,7 +49,7 @@ export default function Iterate() {
   const { steps, list } = useSteps();
   const openViewer = useOpenViewer();
   const actions = useItemActions();
-  const animating = useAnimateRun(useItemJobs({}));
+  const animating = useAnimateRun(useItemJobs({ trail }));
   const room = useDockRoom();
   const [menuFor, setMenuFor] = createSignal<StoreMedia>();
   const me = useMe();
