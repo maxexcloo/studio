@@ -7,7 +7,6 @@ import { desktop } from "../../lib/viewport";
 import { createChat, sendMessage, titleFrom, useRenameChat, useStop } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
 import { TextArea } from "../../ui/text-field";
 import { AttachChip } from "./attach";
 import { Attachments, useAttachments } from "./attachments";
@@ -15,6 +14,7 @@ import { chatPrefs, saveChatPrefs, saveDraft } from "./current";
 import { GenerationChip, useGenerationModels } from "./generation";
 import { handover, setHandover } from "./links";
 import { useChatModel } from "./model";
+import { ChatModelChip } from "./model-chip";
 
 export type Failure = { message: string; retry: () => void };
 const touch = matchMedia("(pointer: coarse)");
@@ -29,7 +29,7 @@ export function Composer(props: {
   onFailure: (f?: Failure) => void;
   onSend: () => void;
 }) {
-  const { models, model, readsImages } = useChatModel(() => props.conversation);
+  const { model, readsImages } = useChatModel(() => props.conversation);
   const { routing } = useGenerationModels();
   const stop = useStop();
   const navigate = useNavigate();
@@ -55,7 +55,10 @@ export function Composer(props: {
     timer = window.setTimeout(() => saveDraft(id, v), 500);
   };
   const pickModel = (id: string) => {
-    saveChatPrefs({ model: id });
+    saveChatPrefs({
+      model: id,
+      recent: [id, ...chatPrefs.recent.filter((r) => r !== id)].slice(0, 5),
+    });
     if (props.conversation) rename.mutate({ ...props.conversation, model: id });
   };
 
@@ -160,35 +163,7 @@ export function Composer(props: {
             images={readsImages()}
           />
           <Loading fallback={null}>
-            <Menu
-              placement="top-start"
-              label="Model"
-              trigger={(t) => (
-                <Button
-                  {...t}
-                  variant="secondary"
-                  size="sm"
-                  menu
-                  disabled={replying()}
-                  class="min-w-0"
-                >
-                  <span class="truncate">
-                    {models.data.find((m) => m.id === model())?.name ?? "Model"}
-                  </span>
-                </Button>
-              )}
-              items={models.data.map((m, i) => ({
-                label: m.name,
-                checked: m.id === model(),
-                onSelect: () => pickModel(m.id),
-                section:
-                  i === models.data.findIndex((x) => x.cloud === m.cloud)
-                    ? m.cloud
-                      ? "Cloud"
-                      : "Local"
-                    : undefined,
-              }))}
-            />
+            <ChatModelChip model={model()} disabled={replying()} onPick={pickModel} />
           </Loading>
           <Loading fallback={null}>
             <GenerationChip />
