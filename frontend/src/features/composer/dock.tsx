@@ -175,8 +175,10 @@ export function Dock() {
             );
           }}
           onKeyDown={onKeyDown}
+          // Phones open on a tap: the drawer hands focus back to this prompt as it closes.
           onFocusIn={(e) => {
-            if (!open() && !held() && !refocusing && e.target === prompt) navigate("/create");
+            if (desktop() && !open() && !held() && !refocusing && e.target === prompt)
+              navigate("/create");
           }}
           // The collapsed prompt may already have focus, so a click reopens it too.
           onClick={(e) => {
