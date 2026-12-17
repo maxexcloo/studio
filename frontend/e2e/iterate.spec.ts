@@ -116,3 +116,31 @@ test("Another browser opens on the latest trail and follows its new steps @share
   ).toBeVisible();
   await other.close();
 });
+
+test("A picture's play button says why Animate couldn't run @shared", async ({ page }) => {
+  // The reply names a failure per item only when Radiance's writer fails, which the fake doesn't.
+  await page.route("**/api/plugins/chat/animate", (route) =>
+    route.fulfill({ json: { prompts: [{ id: 1, error: "The motion writer failed" }], jobs: [] } }),
+  );
+  // Without Review Prompt, the play button animates at once.
+  await page.route("**/api/preferences", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), reviewFirst: false } });
+  });
+  await freshTrail(page);
+  const first = unique("A paper boat");
+  await send(page, first);
+  const step = page.getByRole("region", { name: first, exact: true });
+  await step.getByRole("button", { name: "Animate", exact: true }).first().click();
+  await expect(page.getByText("The motion writer failed")).toBeVisible();
+});
+
+test("Iterate's composer makes pictures whatever another page made last", async ({ page }) => {
+  await open(page, "/videos");
+  await expect(prompt(page)).toHaveAttribute("placeholder", "Describe a video…");
+  await page.getByRole("tab", { name: "Iterate", exact: true }).click();
+  await expect(prompt(page)).toHaveAttribute("placeholder", "Describe an image…");
+  await page.getByRole("tab", { name: "Videos", exact: true }).click();
+  await expect(prompt(page)).toHaveAttribute("placeholder", "Describe a video…");
+});
