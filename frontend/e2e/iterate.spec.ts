@@ -78,3 +78,16 @@ test("A failed step says why above the composer @shared", async ({ page }) => {
   // The queue's spec counts the seeded failure alone.
   await page.request.delete(`/api/jobs/${id}`);
 });
+
+test("A change the writer can't use stays in the field @shared", async ({ page }) => {
+  await freshTrail(page);
+  const first = unique("A red kite");
+  await send(page, first);
+  await expect(
+    page.getByRole("region", { name: first, exact: true }).locator("[data-id]").first(),
+  ).toBeVisible();
+  // The fake writer's plain reply has no prompt in it.
+  await send(page, "Add a long tail");
+  await expect(page.getByText("The chat model returned an unusable reply")).toBeVisible();
+  await expect(prompt(page)).toHaveValue("Add a long tail");
+});
