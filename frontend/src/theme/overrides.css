@@ -199,6 +199,19 @@ body {
 .pswp .pswp__hide-on-close {
   transition: none;
 }
+/* Desktop's page arrows are small controls on the media's edge, not a column of their own. */
+.pswp .pswp__button--arrow {
+  width: 3rem;
+  height: 4rem;
+  margin-top: -2rem;
+}
+.pswp .pswp__button--arrow .pswp__icn {
+  left: 0.25rem;
+}
+.pswp .pswp__button--arrow--next .pswp__icn {
+  left: auto;
+  right: 0.25rem;
+}
 
 /* An icon is 16px, 20px on touch screens; a size class on the icon overrides it. */
 @layer components {

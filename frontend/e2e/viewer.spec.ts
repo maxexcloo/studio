@@ -181,7 +181,7 @@ test("Arrow keys carry the viewer past the loaded pages @shared", async ({ page,
   }
 });
 
-test("Details has Edit in its header, and the title shows after saving @shared", async ({
+test("Title & Notes sits beside Details in the header, and the title shows after saving @shared", async ({
   page,
   request,
 }) => {
@@ -189,7 +189,7 @@ test("Details has Edit in its header, and the title shows after saving @shared",
   const title = unique("A named jetty");
   // Desktop opens with Details beside the media.
   const details = page.getByRole("complementary", { name: "Details", exact: true });
-  await details.getByRole("button", { name: "Edit", exact: true }).click();
+  await action(page, "Title & Notes").click();
   const dialog = page.getByRole("dialog", { name: "Title & Notes", exact: true });
   await dialog.getByRole("textbox", { name: "Title", exact: true }).fill(title);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
@@ -207,7 +207,7 @@ test("Compare shows the item's comparison, and choosing a side opens it alone @s
   expect(made.ok()).toBe(true);
   await open(page, `/images/${results[0]}`);
   await viewerReady(page);
-  await page.getByRole("button", { name: "Thumbnails", exact: true }).click();
+  await viewerAction(page, "Thumbnails");
   await page.getByRole("radio", { name: "Compare", exact: true }).click({ force: true });
   // Not Details' Show Run.
   const sides = page.getByRole("button", { name: /^Show (?!Run$)/ });
@@ -227,7 +227,7 @@ test("The thumbnail strip opens from its handle, and a thumbnail opens its item"
   const show = page.getByRole("radiogroup", { name: "Show" });
   // Hidden until its handle shows it.
   await expect(show).toHaveCount(0);
-  await page.getByRole("button", { name: "Thumbnails", exact: true }).click();
+  await viewerAction(page, "Thumbnails");
   await show.getByRole("radio", { name: "Run", exact: true }).click({ force: true });
   // The thumbnails sit beside the switch, in the strip that holds it.
   const thumbs = show.locator("xpath=../..").getByRole("button");
@@ -257,4 +257,26 @@ test("Dragging the Details sheet's handle down closes it", async ({ page, reques
   // Most of the way down, which closes it whatever the release speed.
   await drag(page, [box.x + box.width / 2, y], 0, page.viewportSize()!.height - 10 - y);
   await expect(sheet).toBeHidden();
+});
+
+test("Full Screen hides the bars and takes the browser full screen, and any way out leaves both @shared", async ({
+  page,
+  request,
+}) => {
+  await view(page, request);
+  const viewer = page.locator(".pswp");
+  const full = () => page.evaluate(() => !!document.fullscreenElement);
+  await action(page, "Full Screen").click();
+  await expect(viewer).not.toHaveClass(/pswp--ui-visible/);
+  await expect.poll(full).toBe(true);
+  // Escape leaves it before it closes anything.
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveClass(/pswp--ui-visible/);
+  await expect.poll(full).toBe(false);
+  // C goes in again, and the browser's own exit brings the bars back.
+  await page.keyboard.press("c");
+  await expect.poll(full).toBe(true);
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(viewer).toHaveClass(/pswp--ui-visible/);
+  await expect(action(page, "Recreate")).toBeVisible();
 });
