@@ -10,9 +10,11 @@ export function ReferenceFilters(props: {
   onChange: (value: PickerFilter) => void;
 }) {
   const set = (patch: Partial<PickerFilter>) => props.onChange({ ...props.value, ...patch });
+  // Each select takes its label's width and wraps to a second row rather than cutting a label short.
   return (
-    <div class="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-2">
+    <div class="flex flex-wrap gap-2">
       <Select
+        class="grow"
         label="Type"
         value={props.value.kind}
         onChange={(kind) => set({ kind })}
@@ -22,12 +24,14 @@ export function ReferenceFilters(props: {
         ]}
       />
       <Select
+        class="grow"
         label="Rating"
         value={props.value.verdict}
         onChange={(verdict) => set({ verdict })}
         options={[{ value: "", label: "Any Rating" }, ...RATING_OPTIONS]}
       />
       <Select
+        class="grow"
         label="Sort"
         value={props.value.sort}
         onChange={(sort) => set({ sort })}
