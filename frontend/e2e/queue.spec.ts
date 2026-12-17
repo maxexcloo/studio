@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, generate, open, test } from "./fixtures";
+import { expect, generate, isPhone, open, test, unique } from "./fixtures";
 
 // Pausing or clearing the queue would reach every spec on the shared account, so these read the
 // seeded failure and leave it in place. Another spec's `fixture:fail` can list above it for a moment,
@@ -209,4 +209,16 @@ test.describe(() => {
     const queue = await openQueue(page);
     await expect(queue.getByText("An administrator has paused the queue.")).toBeVisible();
   });
+});
+
+test("Generate on a phone says Sent before the composer closes", async ({ page }) => {
+  test.skip(!isPhone(page), "desktop keeps the composer open");
+  await open(page, "/images");
+  const sheet = page.getByRole("dialog", { name: "Composer", exact: true });
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).first().click();
+  await expect(sheet.getByRole("button", { name: /Fixture Image/ }).first()).toBeVisible();
+  await sheet.getByRole("textbox", { name: "Prompt", exact: true }).fill(unique("A sent kite"));
+  await sheet.locator("[data-send]").click();
+  await expect(sheet.getByRole("button", { name: "Sent", exact: true })).toBeVisible();
+  await expect(sheet).toHaveCount(0);
 });
