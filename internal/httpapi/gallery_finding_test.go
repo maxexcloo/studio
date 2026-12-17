@@ -564,6 +564,10 @@ func TestGalleryFiltersComparedItems(t *testing.T) {
 	}
 	created := readJSON[struct{ ID int64 }](t, request(t, f, "POST", url, fmt.Sprintf(`{"mediaIds":[%d,%d]}`, items[1], more[0]), nil, 201))
 	path := fmt.Sprint(url, "/", created.ID)
+	again := readJSON[struct{ ID int64 }](t, request(t, f, "POST", url, fmt.Sprintf(`{"mediaIds":[%d,%d]}`, items[1], more[0]), nil, 201))
+	if again.ID != created.ID {
+		t.Fatalf("the same images compared again made comparison %d, not %d", again.ID, created.ID)
+	}
 	type variant struct {
 		Status string
 		Media  []struct{ ID int64 }
