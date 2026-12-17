@@ -1,6 +1,6 @@
-import { Portal, type JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 import { Search, Upload } from "lucide";
-import { createContext, createSignal, onSettled, Show, untrack, useContext } from "solid-js";
+import { createContext, createSignal, Show, useContext } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
@@ -46,51 +46,27 @@ export function useCanEdit() {
   return (_kind: string) => isAdmin(me);
 }
 
-/** Where a phone's section toolbar goes: the Layer header, for the current section only. */
-export const BarSlot = createContext<() => HTMLElement | undefined>(() => undefined);
-
-/** Sections whose phone toolbar outgrew the header, so later visits stack it at once. */
-const tooWide = new Set<string>();
-
 /** The current section's title, which desktop toolbars lead with. */
 export const SectionTitle = createContext("");
 
 /**
  * A section's sticky top, the same in every section. Desktop puts the title and the section's New
  * (`action`) on one row, then search and the section's controls on the next, in one order: Sort,
- * Filters, views, tools, Import & Export. Phones put search, the controls and New in one row.
+ * Filters, views, tools, Import & Export. Phones put them on one row under the header: search on
+ * the left, the controls and New on the right. A section without a list to search leaves out `onQ`.
  */
 export function Toolbar(props: {
-  q: string;
-  onQ: (q: string) => void;
+  q?: string;
+  onQ?: (q: string) => void;
   noun: string;
   action?: JSX.Element;
   children?: JSX.Element;
 }) {
-  const slot = useContext(BarSlot);
   const title = useContext(SectionTitle);
   const [open, setOpen] = createSignal(false);
-  // A phone toolbar sits beside the picker where it fits, else on its own row below the header.
-  const [stacked, setStacked] = createSignal(
-    untrack(() => tooWide.has(props.noun)),
-    {
-      ownedWrite: true,
-    },
-  );
-  let row: HTMLDivElement | undefined;
-  onSettled(() => {
-    if (!row) return;
-    const fit = new ResizeObserver(() => {
-      if (!row || row.scrollWidth <= row.clientWidth) return;
-      tooWide.add(props.noun);
-      setStacked(true);
-    });
-    fit.observe(row);
-    return () => fit.disconnect();
-  });
   // On phones search is an icon that takes the whole row while open or filled.
   const field = () => desktop() || open() || !!props.q;
-  const search = () => (
+  const search = (onQ: (q: string) => void) => (
     <TextField
       class={desktop() ? "max-w-80 min-w-40 flex-1" : "min-w-0 flex-1"}
       label={`Search ${props.noun}`}
@@ -99,50 +75,41 @@ export function Toolbar(props: {
       icon={<Icon of={Search} />}
       inputmode="search"
       autofocus={!desktop()}
-      value={props.q}
-      onChange={props.onQ}
+      value={props.q ?? ""}
+      onChange={onQ}
       onBlur={() => setOpen(false)}
     />
-  );
-  const phone = () => (
-    <Show
-      when={field()}
-      fallback={
-        <>
-          <Button variant="ghost" label={`Search ${props.noun}`} onClick={() => setOpen(true)}>
-            <Icon of={Search} />
-          </Button>
-          {props.children}
-          {props.action}
-        </>
-      }
-    >
-      {search()}
-    </Show>
   );
   return (
     <Show
       when={desktop()}
       fallback={
-        <Show
-          when={!stacked() && slot()}
-          fallback={
-            <div class="sticky top-0 z-(--layer-raised) -mx-(--page-inset) flex min-h-14 flex-wrap items-center gap-2 bg-background px-(--page-inset) py-1.5">
-              {phone()}
+        <div class="sticky top-0 z-(--layer-raised) -mx-(--page-inset) flex min-h-14 items-center gap-1 bg-background px-(--page-inset) py-1.5">
+          <Show when={props.onQ}>
+            {(onQ) => (
+              <Show
+                when={field()}
+                fallback={
+                  <Button
+                    variant="ghost"
+                    label={`Search ${props.noun}`}
+                    onClick={() => setOpen(true)}
+                  >
+                    <Icon of={Search} />
+                  </Button>
+                }
+              >
+                {search(onQ())}
+              </Show>
+            )}
+          </Show>
+          <Show when={!field() || !props.onQ}>
+            <div class="ml-auto flex items-center gap-1">
+              {props.children}
+              {props.action}
             </div>
-          }
-        >
-          {(el) => (
-            <Portal mount={el()}>
-              {/* Content wider than the slot overflows rightwards, where scrollWidth measures it. */}
-              <div ref={row} class="flex min-w-0 flex-1">
-                <div class={["flex items-center gap-1", field() ? "flex-1" : "ml-auto w-max"]}>
-                  {phone()}
-                </div>
-              </div>
-            </Portal>
-          )}
-        </Show>
+          </Show>
+        </div>
       }
     >
       <div class="sticky top-0 z-(--layer-raised) -mx-(--page-inset) bg-overlay px-(--page-inset) pb-3">
@@ -150,10 +117,12 @@ export function Toolbar(props: {
           <h2 class="min-w-0 flex-1 truncate pl-4 text-lg font-medium">{title}</h2>
           {props.action}
         </div>
-        <div class="flex items-center gap-2">
-          {search()}
-          <div class="ml-auto flex shrink-0 items-center gap-2">{props.children}</div>
-        </div>
+        <Show when={props.onQ || props.children}>
+          <div class="flex items-center gap-2">
+            <Show when={props.onQ}>{(onQ) => search(onQ())}</Show>
+            <div class="ml-auto flex shrink-0 items-center gap-2">{props.children}</div>
+          </div>
+        </Show>
       </div>
     </Show>
   );

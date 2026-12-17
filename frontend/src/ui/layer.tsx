@@ -21,8 +21,6 @@ type LayerProps = {
   onClose: () => void;
   /** Phones show Back in place of nothing when a drill-in has somewhere to go back to. */
   onBack?: () => void;
-  /** Receives the header's slot beside the title, which phones fill with a section's toolbar. */
-  bar?: (el: HTMLElement) => void;
   /** The scroller a tap on the header's empty space takes to the top. */
   scroller?: () => HTMLElement | undefined;
   /** Names what it shows, such as a section; scrolling with the window, each keeps its own place. */
@@ -93,10 +91,6 @@ export function Layer(props: LayerProps) {
                 <Dialog.Title as="div" class="flex shrink-0 items-center pr-2 pl-2 page-title">
                   {props.title}
                 </Dialog.Title>
-                <div
-                  ref={props.bar}
-                  class="flex min-w-0 flex-1 items-center justify-end overflow-hidden empty:hidden"
-                />
               </NoticeSlot>
               <Button variant="ghost" label="Close" class="ml-auto" onClick={() => props.onClose()}>
                 <Icon of={X} />
