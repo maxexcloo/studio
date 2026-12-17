@@ -39,17 +39,15 @@ export type ItemAction = MenuItem & {
   id: string;
   group: "create" | "rate" | "share" | "record" | "end";
 };
+/** The actions with a divider where their group changes. */
 // Copies keep each action's `items` getter, so a menu's rows are built only when it opens.
-const divide = (list: ItemAction[]): ItemAction[] =>
+export const divide = (list: ItemAction[]): ItemAction[] =>
   list.map((a, i) =>
     Object.defineProperties({} as ItemAction, {
       ...Object.getOwnPropertyDescriptors(a),
       divider: { value: i > 0 && a.group !== list[i - 1]!.group, enumerable: true },
     }),
   );
-/** The actions with these ids, in the shared order. */
-export const pickActions = (list: ItemAction[], ids: string[]) =>
-  divide(list.filter((a) => ids.includes(a.id)));
 
 // Audio has no picture to make from or ask about, only the waveform or cover standing in for one.
 const PICTURE_ONLY = ["animate", "chat", "discover", "edit", "recreate", "upscale"];

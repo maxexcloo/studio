@@ -8,15 +8,17 @@ import { ORIGINS, useOriginThread } from "./origin";
 import { useRunPosition } from "./strip";
 
 // Audio's size is its picture's, which says nothing about it.
-const meta = (m: StoreMedia, models: Parameters<typeof modelName>[0]) =>
-  [
-    m.model && modelName(models, m.model),
-    stepsLabel(m.settings.steps, m.model ? modelName(models, m.model) : ""),
+const meta = (m: StoreMedia, models: Parameters<typeof modelName>[0]) => {
+  const model = m.model ? modelName(models, m.model) : "";
+  return [
+    model,
+    stepsLabel(m.settings.steps, model),
     m.kind === "audio" ? "" : `${m.width}×${m.height}`,
     m.duration ? duration(m.duration) : "",
   ]
     .filter(Boolean)
     .join(" · ");
+};
 
 /**
  * The header's one line: the item's title (else its time), origin, model and size, truncating.

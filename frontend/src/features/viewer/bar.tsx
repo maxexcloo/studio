@@ -9,14 +9,15 @@ import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { PREPARE_AFTER } from "../gallery/action-menus";
-import { pickActions, type useItemActions } from "../gallery/actions";
+import { divide, type useItemActions } from "../gallery/actions";
 
 type Actions = ReturnType<typeof useItemActions>;
+// Each create menu with its suggestions' mode; Upscale has none.
 const NAMED = [
-  ["Animate", "animate", Clapperboard],
-  ["Edit", "edit", Pencil],
-  ["Recreate", "recreate", RefreshCw],
-  ["Upscale", "upscale", Maximize2],
+  ["Animate", "animate", Clapperboard, "motion"],
+  ["Edit", "edit", Pencil, "edit"],
+  ["Recreate", "recreate", RefreshCw, "recreate"],
+  ["Upscale", "upscale", Maximize2, undefined],
 ] as const;
 // Phones keep these beside the create menus; desktop shows every action but Title & Notes, which the
 // header offers beside Details.
@@ -35,11 +36,6 @@ export function ViewerBar(props: {
   /** A phone's Thumbnails, which leads its ⋯ where the strip is offered. */
   strip?: { on: boolean; toggle: () => void };
 }) {
-  const modes = {
-    animate: "motion",
-    edit: "edit",
-    recreate: "recreate",
-  } as const;
   // The menus' suggestions are asked for once the item has shown for a moment, and again as a
   // menu is about to open.
   createEffect(
@@ -49,19 +45,17 @@ export function ViewerBar(props: {
       return () => clearTimeout(t);
     },
   );
-  const want = (key: (typeof NAMED)[number][1]) =>
-    key !== "upscale" && props.actions.want(modes[key], props.item);
   // Audio has none of them.
   const creates = () =>
     (desktop() ? NAMED : NAMED.slice(0, 3)).filter(([, key]) => all().some((a) => a.id === key));
   const named = () => (
     <For each={creates()}>
-      {([label, key, icon]) => (
+      {([label, key, icon, mode]) => (
         <span
           class="contents"
-          onPointerOver={() => want(key)}
-          onFocusIn={() => want(key)}
-          onClick={() => want(key)}
+          onPointerOver={() => mode && props.actions.want(mode, props.item)}
+          onFocusIn={() => mode && props.actions.want(mode, props.item)}
+          onClick={() => mode && props.actions.want(mode, props.item)}
         >
           <Menu
             label={label}
@@ -88,7 +82,7 @@ export function ViewerBar(props: {
     end = createMemo(() => shown(true));
   // A phone's ⋯: Thumbnails, then what its bar leaves out, in their groups.
   const more = (): MenuItem[] => {
-    const kept = ["animate", "edit", "recreate", ...PHONE_BAR];
+    const kept = [...creates().map(([, key]) => key as string), ...PHONE_BAR];
     const rest = all().filter((a) => !kept.includes(a.id));
     const strip = props.strip;
     return [
@@ -102,10 +96,7 @@ export function ViewerBar(props: {
             },
           ]
         : []),
-      ...pickActions(
-        rest,
-        rest.map((a) => a.id),
-      ),
+      ...divide(rest),
     ];
   };
   // Verdicts wait while a new version of this result is made.

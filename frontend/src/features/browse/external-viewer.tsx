@@ -22,7 +22,7 @@ export type ExternalItem = {
   subtitle?: string;
 };
 
-export type ExternalAction = {
+type ExternalAction = {
   label: string;
   icon: IconNode;
   run: () => unknown;
