@@ -1,6 +1,6 @@
 import { expect, open, test, unique } from "./fixtures";
 import { pick } from "./helpers";
-import { chatWithReply } from "./helpers-chat";
+import { chatWithReply, createChat, log, openChat, say } from "./helpers-chat";
 
 test("A pinned chat heads the list under Pinned until it's unpinned @shared", async ({
   page,
@@ -21,4 +21,19 @@ test("A pinned chat heads the list under Pinned until it's unpinned @shared", as
   await pick(page, "Unpin");
   await expect(pinned).toHaveCount(0);
   await expect(row).toBeVisible();
+});
+
+test("A chat's Instructions… reach the model with every reply @shared", async ({
+  page,
+  request,
+}) => {
+  const chat = await createChat(request, "Instructed");
+  await openChat(page, chat);
+  await page.getByRole("button", { name: "Chat Menu", exact: true }).click();
+  await pick(page, "Instructions…");
+  const dialog = page.getByRole("dialog", { name: "Chat Instructions", exact: true });
+  await dialog.getByRole("textbox", { name: "Instructions" }).fill("Answer like a pirate.");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await say(page, "fixture:system");
+  await expect(log(page).getByText(/Answer like a pirate\./)).toBeVisible();
 });

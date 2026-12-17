@@ -18,6 +18,8 @@ type Ask = {
   initial?: string;
   long?: boolean;
   hint?: string;
+  /** The text may be left empty, as clearing it is the answer. */
+  optional?: boolean;
   run: (text: string) => void;
 };
 type Open =
@@ -90,7 +92,7 @@ function AskDialog(props: { ask: Ask; onClose: () => void }) {
   const [text, setText] = createSignal(() => props.ask.initial ?? "");
   const submit = (e: Event) => {
     e.preventDefault();
-    if (!text().trim()) return;
+    if (!text().trim() && !props.ask.optional) return;
     props.ask.run(text().trim());
     props.onClose();
   };
@@ -123,7 +125,7 @@ function AskDialog(props: { ask: Ask; onClose: () => void }) {
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
-          <Button type="submit" disabled={!text().trim()}>
+          <Button type="submit" disabled={!text().trim() && !props.ask.optional}>
             {props.ask.action}
           </Button>
         </DialogFooter>

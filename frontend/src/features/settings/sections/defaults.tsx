@@ -11,10 +11,12 @@ import {
   useSavePreferences,
   useStudioDefaults,
 } from "../../../queries/settings";
+import { Button } from "../../../ui/button";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
+import { askText } from "../../gallery/dialogs";
 import { byName } from "../form";
 import { DefaultRows, DefaultsGroup } from "./default-rows";
 
@@ -30,6 +32,33 @@ export default function Defaults() {
         value={preferences.data ?? {}}
         onChange={(patch) => savePreferences.mutate(patch)}
       />
+      <Show when={hasPlugin(me, "chat")}>
+        <Group title="Chat">
+          <Row
+            label="Chat Instructions"
+            hint={preferences.data?.chatInstructions?.split("\n")[0] || "New chats follow these."}
+          >
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                askText({
+                  title: "Chat Instructions",
+                  label: "Instructions",
+                  action: "Save",
+                  initial: preferences.data?.chatInstructions,
+                  long: true,
+                  optional: true,
+                  hint: "New chats start with these; each chat's Instructions… changes its own.",
+                  run: (chatInstructions) => savePreferences.mutate({ chatInstructions }),
+                })
+              }
+            >
+              Edit
+            </Button>
+          </Row>
+        </Group>
+      </Show>
       <Show when={isAdmin(me)}>
         <StudioDefaults />
       </Show>

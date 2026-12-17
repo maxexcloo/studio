@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Check, Images, Link, Pencil, Pin, PinOff, SquareCheck, Trash2 } from "lucide";
+import { Check, Images, Link, Pencil, Pin, PinOff, ScrollText, SquareCheck, Trash2 } from "lucide";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -57,6 +57,21 @@ export function chatMenu(
           action: "Rename",
           initial: c.title,
           run: (title) => void updateChat(c.id, { title }),
+        }),
+    },
+    {
+      label: "Instructions…",
+      icon: <Icon of={ScrollText} />,
+      onSelect: () =>
+        askText({
+          title: "Chat Instructions",
+          label: "Instructions",
+          action: "Save",
+          initial: c.instructions,
+          long: true,
+          optional: true,
+          hint: "Every reply in this chat follows them.",
+          run: (instructions) => void updateChat(c.id, { instructions }),
         }),
     },
     {
