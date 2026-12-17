@@ -227,9 +227,13 @@ func (c Capabilities) settings() []string {
 // WithLibrary adjusts a model's card for the Library: its default guidance, steps and size.
 func (c Capabilities) WithLibrary(m radiance.Model, guidance float64, steps int, size string) Capabilities {
 	c = c.WithLibraryGuidance(m, guidance)
-	// The record's steps and size win when a job runs, so they are the defaults it shows.
+	// The record's steps and size win when a job runs, held to the card's most, so they are the
+	// defaults it shows.
 	if steps > 0 && c.FixedSteps == 0 {
 		c.DefaultSteps = steps
+		if c.MaxSteps > 0 {
+			c.DefaultSteps = min(steps, c.MaxSteps)
+		}
 	}
 	if c.Generates() && size != "" {
 		c.DefaultSize = size

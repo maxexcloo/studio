@@ -19,7 +19,7 @@ func TestStepsFollowTheCard(t *testing.T) {
 	}
 	still := `{"id":"still","capabilities":{"image_generation":true,"image_fixed_steps":4}}`
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"data":[` + card("fixed", `,"video_fixed_steps":9`) + `,` + card("ranged", `,"video_default_steps":30,"video_max_steps":50`) + `,` + card("silent", ``) + `,` + still + `]}`))
+		w.Write([]byte(`{"data":[` + card("fixed", `,"video_fixed_steps":9`) + `,` + card("ranged", `,"video_default_steps":30,"video_max_steps":50`) + `,` + card("silent", ``) + `,` + card("capped", `,"video_max_steps":6`) + `,` + still + `]}`))
 	}))
 	defer upstream.Close()
 	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
@@ -31,7 +31,7 @@ func TestStepsFollowTheCard(t *testing.T) {
 		t.Fatal(err)
 	}
 	var entries []Entry
-	for _, id := range []string{"fixed", "ranged", "silent", "still"} {
+	for _, id := range []string{"capped", "fixed", "ranged", "silent", "still"} {
 		kind := "video"
 		if id == "still" {
 			kind = "image"
@@ -50,6 +50,9 @@ func TestStepsFollowTheCard(t *testing.T) {
 	cards, err := Capabilities(ctx, db, models)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if cards["capped"].DefaultSteps != 6 {
+		t.Errorf("a record's default past the card's most shows the most that runs: %d", cards["capped"].DefaultSteps)
 	}
 	if cards["ranged"].DefaultSteps != 8 || cards["fixed"].DefaultSteps != 0 || cards["fixed"].FixedSteps != 9 {
 		t.Errorf("ranged default %d, fixed default %d and fixed %d; want 8, 0 and 9",
