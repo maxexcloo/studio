@@ -107,28 +107,18 @@ func (a API) clearFailedGroup(w http.ResponseWriter, r *http.Request, session au
 	}
 }
 
-type jobSelection struct {
-	IDs []int64 `json:"ids"`
-}
-
-func (a API) selectedJobs(w http.ResponseWriter, r *http.Request) ([]int64, bool) {
-	var form jobSelection
+func (a API) retryJobs(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	var form struct {
+		IDs []int64 `json:"ids"`
+	}
 	if !plugin.Decode(w, r, &form) {
-		return nil, false
+		return
 	}
 	if !store.ValidSelection(form.IDs) {
 		plugin.Problem(w, 400, "Choose up to 100 unique job IDs")
-		return nil, false
-	}
-	return form.IDs, true
-}
-
-func (a API) retryJobs(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	ids, ok := a.selectedJobs(w, r)
-	if !ok {
 		return
 	}
-	outcomes, err := a.Queue.RetryEach(r.Context(), session.Account, ids)
+	outcomes, err := a.Queue.RetryEach(r.Context(), session.Account, form.IDs)
 	if lookup(w, err) {
 		plugin.JSON(w, 202, outcomes)
 	}
