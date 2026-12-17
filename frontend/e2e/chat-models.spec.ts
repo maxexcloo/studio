@@ -41,10 +41,8 @@ test("Chat's model picker groups many models by provider, searches them and puts
   await picker.getByRole("button", { name: "Cloud Model 299", exact: true }).click();
   await page.getByRole("button", { name: "Cloud Model 299", exact: true }).click();
   const recent = picker.locator("div", { has: page.getByText("Recent", { exact: true }) });
-  await expect(recent.last().locator("button[data-option]")).toHaveText([
-    "Cloud Model 299",
-    "Fixture Chat",
-  ]);
+  await expect(recent.last().locator("button[data-option]")).toHaveText(["Cloud Model 299"]);
+  await expect(picker.getByText("Local", { exact: true })).toBeVisible();
 });
 
 test("New Chat starts on Studio's text model, not the first listed @shared", async ({ page }) => {
