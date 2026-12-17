@@ -67,8 +67,8 @@ export function startSync(client: QueryClient) {
   });
   // Radiance sends no event when a model's state changes, so returning to the page reads the
   // models again, in one batch with the events the stream replays then.
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") refreshSoon(client, keys.models);
+  pageLifecycle.subscribe(() => {
+    if (pageLifecycle.visible()) refreshSoon(client, keys.models);
   });
   return {
     /** Swaps in the registry once enabled plugins have loaded, so their events reach them. */
