@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -57,12 +58,22 @@ func (s *service) upload(w http.ResponseWriter, r *http.Request, a store.Account
 		return
 	}
 	err = s.Store.Write(r.Context(), func(tx *sql.Tx) error {
-		return tx.QueryRowContext(r.Context(), `INSERT INTO chat_files(account_id,name,mime,data) VALUES (?,?,?,?) RETURNING id`,
-			a.ID, f.Name, f.MIME, data).Scan(&f.ID)
+		if err := clearUnattached(r.Context(), tx); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(r.Context(), `INSERT INTO chat_files(account_id,name,mime,data,created_at) VALUES (?,?,?,?,?) RETURNING id`,
+			a.ID, f.Name, f.MIME, data, time.Now().UnixMilli()).Scan(&f.ID)
 	})
 	if respond(w, err) {
 		plugin.JSON(w, 201, f)
 	}
+}
+
+// clearUnattached removes files uploaded over a day ago that no message attaches.
+func clearUnattached(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM chat_files WHERE created_at<? AND NOT EXISTS (SELECT 1 FROM chat_messages m,
+		json_each(m.value,'$.files') f WHERE m.value LIKE '%"files"%' AND f.value->>'id'=chat_files.id)`, time.Now().Add(-24*time.Hour).UnixMilli())
+	return err
 }
 
 // file serves an attached file.
