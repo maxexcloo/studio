@@ -107,6 +107,7 @@ export function AttachChip(props: {
               }
             >
               <Grid
+                label="Pictures"
                 filter={
                   tab() === "uploads"
                     ? { origin: "upload", q: q() || undefined }

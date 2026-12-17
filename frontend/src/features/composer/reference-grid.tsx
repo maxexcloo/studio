@@ -6,8 +6,9 @@ import type { StoreMedia } from "../../api/types.gen";
 import { useMediaList } from "../../queries/media";
 import { Empty } from "../../ui/empty";
 
-/** The pictures to pick from, with an upload tile first; picked ones show their slot number. */
+/** The items to pick from, named by what they are, with an upload tile first; picked ones show their slot number. */
 export function Grid(props: {
+  label: string;
   filter: { kind?: string; origin?: string; q?: string; sort?: string; verdict?: string };
   picked: number[];
   onPick: (m: StoreMedia) => void;
@@ -37,7 +38,7 @@ export function Grid(props: {
   return (
     <div
       role="group"
-      aria-label="Pictures"
+      aria-label={props.label}
       // Rows as tall as their tiles: WebKit would squeeze auto rows of clipped tiles into the max height.
       class={[
         "grid auto-rows-max gap-1.5 overflow-y-auto",

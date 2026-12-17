@@ -84,7 +84,7 @@ test("A video model whose card takes a song sends one from the Audio gallery as 
   await page.getByRole("radio", { name: "Song", exact: true }).click({ force: true });
   await page.getByRole("textbox", { name: "Search", exact: true }).fill(lyrics);
   await page
-    .getByRole("group", { name: "Pictures", exact: true })
+    .getByRole("group", { name: "Songs", exact: true })
     .locator("button[aria-pressed=false]")
     .first()
     .click();
