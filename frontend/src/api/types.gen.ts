@@ -2008,7 +2008,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: HttpapiJobSelectionInput;
+    request: { "ids": Array<number> | null; };
     response: Array<QueueRetryOutcome> | null;
     transport: "json";
   };
@@ -2663,8 +2663,6 @@ export type HttpapiBulkResult = { "error"?: string; "id": number; };
 export type HttpapiCloudUsage = { "limit": number; "resetsAt": string; "used": number; };
 
 export type HttpapiCredentialsInput = { "password": string; "username": string; };
-
-export type HttpapiJobSelectionInput = { "ids": Array<number> | null; };
 
 export type HttpapiMediaSelectionInput = { "ids": Array<number> | null; };
 

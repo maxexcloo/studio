@@ -30,8 +30,8 @@ type Config struct {
 	Models     Models            `yaml:"models" doc:"The Radiance models Studio's own AI work uses; each is optional."`
 	Generation Generation        `yaml:"generation" doc:"How Studio treats generations that fail."`
 	Background Background        `yaml:"background" doc:"Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors, and Dream reviews and proposals), which yields to people and runs only while its model is resident or a card has room for it."`
-	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, styles, guides and people."`
-	Plugins    map[string]Plugin `yaml:"plugins" doc:"The compiled-in plugins; Chat, Compare, People, Push and Shares run unless turned off, the rest once enabled."`
+	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, styles and guides."`
+	Plugins    map[string]Plugin `yaml:"plugins" doc:"The compiled-in plugins; Chat, Compare, Push and Shares run unless turned off, the rest once enabled."`
 }
 
 type Server struct {
@@ -75,7 +75,7 @@ type Agent struct {
 }
 
 type Models struct {
-	Vision    string `yaml:"vision" options:"models:vision" doc:"The vision chat model that captions, titles and tags gallery media, describes Library imports and people, and reviews Dream project results." example:"vision-chat" app:"true"`
+	Vision    string `yaml:"vision" options:"models:vision" doc:"The vision chat model that captions, titles and tags gallery media, describes Library imports and reviews Dream project results." example:"vision-chat" app:"true"`
 	Embedding string `yaml:"embedding" options:"models:embedding" doc:"The embedding model that finds Similar items and that Taste learns with; Taste needs it." example:"embedding-model" app:"true"`
 }
 
@@ -105,7 +105,7 @@ type Library struct {
 }
 
 type Plugin struct {
-	Enabled  bool           `yaml:"enabled" doc:"Run this plugin. Chat, Compare, People, Push and Shares run unless turned off; the rest need their settings first." default:"false" app:"true"`
+	Enabled  bool           `yaml:"enabled" doc:"Run this plugin. Chat, Compare, Push and Shares run unless turned off; the rest need their settings first." default:"false" app:"true"`
 	Settings map[string]any `yaml:",inline"`
 }
 
