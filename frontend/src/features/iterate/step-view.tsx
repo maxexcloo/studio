@@ -1,4 +1,3 @@
-import type { JSX } from "@solidjs/web";
 import { Play } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
@@ -21,10 +20,10 @@ const status = (step: Step) => {
 };
 
 /**
- * One step: its prompt as the heading with any `children` at its end, the change that wrote it and
- * its progress beneath, then its results, and a tile for each still to come.
+ * One step: its prompt as the heading, the change that wrote it and its progress beneath, then its
+ * results, and a tile for each still to come.
  */
-export function StepView(props: { step: Step; children?: JSX.Element }) {
+export function StepView(props: { step: Step }) {
   const making = () => props.step.waiting > 0;
   const [open, setOpen] = createSignal(false);
   return (
@@ -51,8 +50,6 @@ export function StepView(props: { step: Step; children?: JSX.Element }) {
               {props.step.prompt}
             </button>
           </h2>
-          <span class="flex-1" />
-          {props.children}
         </div>
         <Show when={props.step.change || status(props.step)}>
           <p class="flex gap-2 px-3 text-xs text-muted">
