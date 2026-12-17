@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -128,8 +129,9 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 	case http.MethodPut:
 		var form struct {
 			Title, Model string
-			// Instructions are kept when left out.
+			// Instructions and Thinking are kept when left out.
 			Instructions *string `json:"instructions,omitempty"`
+			Thinking     *string `json:"thinking,omitempty"`
 		}
 		if !plugin.Decode(w, r, &form) {
 			return
@@ -137,6 +139,11 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 		form.Title = strings.TrimSpace(form.Title)
 		if form.Instructions == nil {
 			form.Instructions = &c.Instructions
+		}
+		thinking := cmp.Or(form.Thinking, &c.Thinking)
+		if !slices.Contains([]string{"", "off", "low", "medium", "high"}, *thinking) {
+			respond(w, errInput)
+			return
 		}
 		instructions := strings.TrimSpace(*form.Instructions)
 		if form.Title == "" || len(form.Title) > 160 || len(instructions) > store.MaxChatInstructions {
@@ -151,8 +158,8 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 		}
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 			var err error
-			c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET title_auto=title_auto AND title=?1,title=?1,model=?2,updated_at=?3,instructions=?6
-				WHERE account_id=?4 AND id=?5 AND status<>'running' RETURNING `+fields, form.Title, form.Model, time.Now().UnixMilli(), a.ID, id, instructions))
+			c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET title_auto=title_auto AND title=?1,title=?1,model=?2,updated_at=?3,instructions=?6,thinking=?7
+				WHERE account_id=?4 AND id=?5 AND status<>'running' RETURNING `+fields, form.Title, form.Model, time.Now().UnixMilli(), a.ID, id, instructions, *thinking))
 			if err == sql.ErrNoRows {
 				return errRunning
 			}
@@ -247,7 +254,7 @@ func (s *service) fork(w http.ResponseWriter, r *http.Request, a store.Account) 
 	}
 	const suffix = " (fork)"
 	f := Conversation{ID: rand.Text(), Title: radiance.Truncate(c.Title, 160-len(suffix)) + suffix, Model: c.Model, Status: "idle",
-		UpdatedAt: time.Now().UnixMilli(), Instructions: c.Instructions}
+		UpdatedAt: time.Now().UnixMilli(), Instructions: c.Instructions, Thinking: c.Thinking}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, branch+`SELECT turn FROM chat_messages WHERE id=?2 AND id IN branch AND role IN ('user','assistant')`,
 			c.ID, form.MessageID).Scan(&f.Turn)
@@ -257,8 +264,8 @@ func (s *service) fork(w http.ResponseWriter, r *http.Request, a store.Account) 
 		if err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,title_auto,instructions)
-			VALUES (?,?,?,?,?,'',?,?,0,?)`, f.ID, a.ID, f.Title, f.Model, f.Status, f.Turn, f.UpdatedAt, f.Instructions); err != nil {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,title_auto,instructions,thinking)
+			VALUES (?,?,?,?,?,'',?,?,0,?,?)`, f.ID, a.ID, f.Title, f.Model, f.Status, f.Turn, f.UpdatedAt, f.Instructions, f.Thinking); err != nil {
 			return err
 		}
 		// The fork copies the branch the thread shows, as one branch.

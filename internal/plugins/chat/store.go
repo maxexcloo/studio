@@ -25,6 +25,9 @@ type Conversation struct {
 	ContextFrom int64 `json:"contextFrom,omitempty"`
 	// Instructions are the person's own, sent to the model before Studio's.
 	Instructions string `json:"instructions,omitempty"`
+	// Thinking is how hard a reasoning model thinks: off, low, medium or high; empty leaves it to
+	// the model.
+	Thinking string `json:"thinking,omitempty"`
 	// Preview is the start of the newest message or reply with text, and Cover the newest item the
 	// chat made, for its row in the list.
 	Preview string `json:"preview,omitempty"`
@@ -75,7 +78,7 @@ type Stats struct {
 	DurationMS   int64  `json:"durationMs"`
 }
 
-const fields = `id,title,model,status,error,turn,updated_at,context_from,instructions,
+const fields = `id,title,model,status,error,turn,updated_at,context_from,instructions,thinking,
 	coalesce((SELECT substr(m.content,1,200) FROM chat_messages m WHERE m.conversation_id=chat_conversations.id AND m.id<=chat_conversations.head
 		AND m.queue='' AND m.role IN ('user','assistant') AND m.content<>'' ORDER BY m.id DESC LIMIT 1),''),
 	coalesce((SELECT r.id FROM media r WHERE r.account_id=chat_conversations.account_id AND r.origin_ref=chat_conversations.id
@@ -83,7 +86,7 @@ const fields = `id,title,model,status,error,turn,updated_at,context_from,instruc
 
 func scan(row interface{ Scan(...any) error }) (Conversation, error) {
 	var c Conversation
-	err := row.Scan(&c.ID, &c.Title, &c.Model, &c.Status, &c.Error, &c.Turn, &c.UpdatedAt, &c.ContextFrom, &c.Instructions, &c.Preview, &c.Cover)
+	err := row.Scan(&c.ID, &c.Title, &c.Model, &c.Status, &c.Error, &c.Turn, &c.UpdatedAt, &c.ContextFrom, &c.Instructions, &c.Thinking, &c.Preview, &c.Cover)
 	return c, err
 }
 

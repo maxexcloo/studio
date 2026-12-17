@@ -78,8 +78,9 @@ func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage,
 		Options     map[string]bool `json:"stream_options"`
 		Max         int             `json:"max_completion_tokens,omitempty"`
 		Temperature *float64        `json:"temperature,omitempty"`
+		Effort      string          `json:"reasoning_effort,omitempty"`
 		Priority    int             `json:"priority,omitempty"`
-	}{model, Wire(messages), tools, true, map[string]bool{"include_usage": true}, limit, Temperature(ctx), priority(ctx)})
+	}{model, Wire(messages), tools, true, map[string]bool{"include_usage": true}, limit, Temperature(ctx), ReasoningEffort(ctx), priority(ctx)})
 	if err != nil {
 		return ChatMessage{}, err
 	}
@@ -157,6 +158,20 @@ func MaxTokens(ctx context.Context) int {
 }
 
 type maxTokensKey struct{}
+
+// WithReasoningEffort sets the reasoning_effort of chat calls made with ctx, as OpenAI names it:
+// none, low, medium or high.
+func WithReasoningEffort(ctx context.Context, effort string) context.Context {
+	return context.WithValue(ctx, effortKey{}, effort)
+}
+
+// ReasoningEffort returns the effort WithReasoningEffort set on ctx, or "".
+func ReasoningEffort(ctx context.Context) string {
+	effort, _ := ctx.Value(effortKey{}).(string)
+	return effort
+}
+
+type effortKey struct{}
 
 // WithTemperature sets the sampling temperature of chat calls made with ctx, on Radiance or the
 // cloud gateway; without it each model keeps its own.

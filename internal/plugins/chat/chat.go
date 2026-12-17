@@ -278,7 +278,7 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 			name = cmp.Or(m.Metadata.Name, radiance.ModelName(gateway[strings.LastIndex(gateway, "/")+1:]))
 		}
 		list = append(list, map[string]any{"id": m.ID, "name": name, "cloud": true, "provider": cloudProvider(m.ID),
-			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"image": m.Capabilities.ImageInput}})
+			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"image": m.Capabilities.ImageInput, "reasoning": m.Capabilities.Reasoning}})
 	}
 	// Default is the text model a writer or a new chat uses when nobody chose one; empty when none fits.
 	fallback, _ := s.writer(r.Context(), a, "")

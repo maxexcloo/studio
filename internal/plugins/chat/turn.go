@@ -699,7 +699,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			pieces++
 		}
 		// The reply runs as long as its model allows, reasoning included; tools keep their own caps.
-		reply, err := s.chat(radiance.WithMaxTokens(radiance.WithThinking(ctx, func(text string) {
+		asked := ctx
+		if c.Thinking != "" && model.Capabilities.Reasoning {
+			asked = radiance.WithReasoningEffort(ctx, strings.Replace(c.Thinking, "off", "none", 1))
+		}
+		reply, err := s.chat(radiance.WithMaxTokens(radiance.WithThinking(asked, func(text string) {
 			piece()
 			thinking.add(text)
 		}), radiance.Uncapped), c.Model, history, offered, func(text string) {

@@ -265,24 +265,26 @@ func TestCloudReferencesReachGrok(t *testing.T) {
 
 func TestChatOnCloudModels(t *testing.T) {
 	t.Parallel()
-	var asked, sawImage atomic.Value
+	var asked, sawImage, effort atomic.Value
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/models":
 			io.WriteString(w, `{"data":[{"id":"cloud/glm-flash","architecture":{"input_modalities":["text","image"]}},{"id":"cloud/kimi-uncensored"},
-				{"id":"deepseek/deepseek-chat","name":"DeepSeek Chat","context_length":131072},{"id":"abliteration/qwen"},{"id":"local/fixture"},
+				{"id":"deepseek/deepseek-chat","name":"DeepSeek Chat","context_length":131072,"supported_parameters":["tools","reasoning"]},{"id":"abliteration/qwen"},{"id":"local/fixture"},
 				{"id":"openai/text-embedding-3-small"},{"id":"openrouter/maker/painter","architecture":{"output_modalities":["image","text"]}}]}`)
 		case "POST /v1/chat/completions":
 			var body struct {
 				Model    string
 				Stream   bool
 				Messages json.RawMessage
+				Effort   string `json:"reasoning_effort"`
 			}
 			if json.NewDecoder(r.Body).Decode(&body) != nil || !body.Stream {
 				http.Error(w, "invalid chat", 400)
 				return
 			}
 			asked.Store(body.Model)
+			effort.Store(body.Effort)
 			sawImage.Store(strings.Contains(string(body.Messages), `"image_url"`))
 			io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Hello.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 		default:
@@ -350,6 +352,13 @@ func TestChatOnCloudModels(t *testing.T) {
 	request(t, f, "POST", "/api/plugins/chat/conversations/"+conversation.ID+"/messages", `{"content":"hello"}`, nil, 202).Body.Close()
 	if turn := eventOf(t, ev, "chat.turn"); !strings.Contains(string(turn.data), `"status":"idle"`) || asked.Load() != "deepseek/deepseek-chat" {
 		t.Fatalf("provider turn did not reach the gateway as %v: %s", asked.Load(), turn.data)
+	}
+	// A reasoning model thinks as hard as the chat says; Off asks it not to.
+	request(t, f, "PUT", "/api/plugins/chat/conversations/"+conversation.ID, `{"title":"Fixture","model":"cloud/deepseek/deepseek-chat","thinking":"off"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/plugins/chat/conversations/"+conversation.ID, `{"title":"Fixture","model":"cloud/deepseek/deepseek-chat","thinking":"most"}`, nil, 400).Body.Close()
+	request(t, f, "POST", "/api/plugins/chat/conversations/"+conversation.ID+"/messages", `{"content":"briefly"}`, nil, 202).Body.Close()
+	if turn := eventOf(t, ev, "chat.turn"); !strings.Contains(string(turn.data), `"status":"idle"`) || effort.Load() != "none" {
+		t.Fatalf("thinking off reached the gateway as %q: %s", effort.Load(), turn.data)
 	}
 	// Chat's text replies on cloud models leave the daily cloud limit untouched.
 	if usage := readJSON[struct{ Used int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200)); usage.Used != 0 {
