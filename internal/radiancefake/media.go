@@ -85,6 +85,14 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 		problem(w, http.StatusBadRequest, "fixture image generation failed")
 		return
 	}
+	// "fixture:slow <text>" answers a few seconds later, so a test can see the run while it runs.
+	if strings.HasPrefix(input.Prompt, "fixture:slow ") {
+		select {
+		case <-time.After(4 * time.Second):
+		case <-r.Context().Done():
+			return
+		}
+	}
 	if input.Stream {
 		w.Header().Set("Content-Type", "text/event-stream")
 		// A stream that ends in a load failure ends with the refusal's error body.

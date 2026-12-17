@@ -114,6 +114,12 @@ test("Another browser opens on the latest trail and follows its new steps @share
   await expect(
     second.getByRole("region", { name: rewritten, exact: true }).locator("[data-id]").first(),
   ).toBeVisible();
+  // A step shows on the other page as soon as it's queued, with its tiles generating.
+  const slow = `fixture:slow ${first} in the rain`;
+  await send(page, `fixture:reply {"prompt":"${slow}"}`);
+  const running = second.getByRole("region", { name: slow, exact: true });
+  await expect(running.getByLabel("Generating").first()).toBeVisible();
+  await expect(running.locator("[data-id]").first()).toBeVisible();
   await other.close();
 });
 

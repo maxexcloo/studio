@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQueries } from "@tanstack/solid-query";
+import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
@@ -35,6 +35,8 @@ export function useSteps() {
     ...queries.media({ "origin-ref": trail() }),
     enabled: !newest.isPending,
   }));
+  // Steps another page or device sent, while they run: the queue's jobs follow every job event.
+  const queued = useQuery(() => queries.queueJobs());
   const jobs = useQueries(() => ({
     queries: pending().flatMap((p) => (p.job ? [queries.job(p.job)] : [])),
   }));
@@ -78,7 +80,26 @@ export function useSteps() {
         aspect: p.aspect,
       };
     });
-    return [...sent, ...groups.values()];
+    const mine = new Set(pending().flatMap((p) => (p.job ? [p.job] : [])));
+    const running = (queued.data ?? []).flatMap((job): Step[] => {
+      if (job.originRef !== trail() || job.action || mine.has(job.id)) return [];
+      if (!["queued", "running"].includes(job.status)) return [];
+      const listed = job.setId ? groups.get(`set:${job.setId}`) : undefined;
+      if (listed) groups.delete(listed.key);
+      const items = listed?.items ?? [];
+      return [
+        {
+          key: `job:${job.id}`,
+          prompt: listed?.prompt ?? job.prompt ?? "",
+          change: listed?.change,
+          items,
+          job,
+          waiting: Math.max(0, (job.requestSummary?.count ?? 1) - items.length),
+          aspect: job.requestSummary?.aspectRatio?.replace(":", "/") ?? "1",
+        },
+      ];
+    });
+    return [...sent, ...running, ...groups.values()];
   });
   return { steps, list };
 }
