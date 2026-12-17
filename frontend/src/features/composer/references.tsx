@@ -235,7 +235,8 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
             picked={refs()}
             onPick={pick}
             onPreview={setPreview}
-            class="max-h-155 grid-cols-3 sm:grid-cols-6"
+            // In a short window the sheet scrolls the grid with its slots and filters, so pictures always show.
+            class="max-h-155 grid-cols-3 sm:grid-cols-6 [@media(max-height:32rem)]:max-h-none"
             upload={
               <label class="grid aspect-square cursor-pointer place-items-center rounded-md border border-dashed border-border text-center text-xs text-muted hover:bg-default">
                 <span class="flex flex-col items-center gap-1 px-1">

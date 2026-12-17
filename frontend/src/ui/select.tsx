@@ -12,7 +12,7 @@ const named = (o: string | Choice): Choice => (typeof o === "string" ? { value: 
 export const LIST_ITEM =
   "relative flex min-h-9 w-full items-center justify-start gap-3 rounded-field px-2 py-1.5 outline-none no-highlight cursor-(--cursor-interactive) transition-transform duration-250 ease-(--ease-out-quart) motion-reduce:transition-none hover:bg-default focus-visible:status-focused active:scale-98 pointer-coarse:min-h-11";
 const TRIGGER =
-  "relative isolate inline-flex min-h-9 w-full items-center justify-between rounded-field bg-field py-2 ps-3 pe-7 text-sm text-field-foreground outline-none select-none no-highlight cursor-(--cursor-interactive) transition-[background-color,box-shadow] duration-150 ease-(--ease-smooth) motion-reduce:transition-none hover:bg-field-hover focus-visible:status-focused focus-visible:bg-(--field-focus) disabled:status-disabled pointer-coarse:min-h-11";
+  "relative isolate inline-flex min-h-9 w-full items-center justify-between rounded-field bg-field py-2 ps-3 pe-8 text-sm text-field-foreground outline-none select-none no-highlight cursor-(--cursor-interactive) transition-[background-color,box-shadow] duration-150 ease-(--ease-smooth) motion-reduce:transition-none hover:bg-field-hover focus-visible:status-focused focus-visible:bg-(--field-focus) disabled:status-disabled pointer-coarse:min-h-11 pointer-coarse:pe-9";
 
 export function Select(props: {
   value: string;
@@ -50,7 +50,7 @@ export function Select(props: {
     >
       <KSelect.Label class="sr-only">{props.label}</KSelect.Label>
       <KSelect.Trigger class={TRIGGER}>
-        <KSelect.Value<Choice> class="flex-1 text-start text-base wrap-break-word text-current sm:text-sm">
+        <KSelect.Value<Choice> class="min-w-0 flex-1 truncate text-start text-base text-current sm:text-sm">
           {(s) => s.selectedOption()?.label}
         </KSelect.Value>
         <KSelect.Icon class="absolute inset-y-0 end-2 my-auto flex shrink-0 items-center justify-center text-field-placeholder">

@@ -29,6 +29,6 @@ const linked = window.location.pathname.slice(1).split("/")[0] ?? "";
 /** The page under any overlay: the page stack shows it and overlays close back to it. Compare counts as Images. */
 export const [page, setPage] = createSignal<Page>(isPage(linked) ? linked : "images");
 
-/** Each page's scroller, so the logo, an empty header tap or the active tab can scroll it to the top. */
+/** Each page's scroller, so an empty header tap, the active tab or, with no browser on, the wordmark can scroll it to the top. */
 export const scrollers = new Map<Page, HTMLElement>();
 export const scrollToTop = (p: Page) => scrollTop(scrollers.get(p));
