@@ -79,7 +79,7 @@ export default function Appearance() {
           onChange={(trueBlack) => saveTheme({ trueBlack })}
         />
         {segmented("corners", "Corners", CORNERS)}
-        {segmented("density", "Density", DENSITIES)}
+        <Show when={desktop()}>{segmented("density", "Density", DENSITIES)}</Show>
         {segmented("layout", "Layout", LAYOUTS)}
         <Row label="Theme" stack>
           <Swatches
