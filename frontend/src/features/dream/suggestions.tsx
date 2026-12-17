@@ -1,5 +1,5 @@
 import { Check, Pencil, Sparkles, X } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { DreamProposal } from "../../api/types.gen";
@@ -33,9 +33,20 @@ export function Suggestions() {
   const undo = useUndoDecision();
   const clear = useClearInbox();
   const [clearing, setClearing] = createSignal(false);
+  const [q, setQ] = createSignal("");
+  const projects = useProjects();
+  const shown = createMemo(() =>
+    proposals.data.filter((p) =>
+      `${p.title} ${p.why} ${projects.data.find((x) => x.id === p.projectId)?.name ?? ""}`
+        .toLowerCase()
+        .includes(q().trim().toLowerCase()),
+    ),
+  );
   return (
     <div class="flex w-full flex-1 flex-col space-y-3 pb-8">
       <Toolbar
+        q={q()}
+        onQ={setQ}
         noun="Suggestions"
         action={
           <Button variant="secondary" disabled={suggest.isPending} onClick={() => suggest.mutate()}>
@@ -62,9 +73,15 @@ export function Suggestions() {
         Dream declines all {proposals.data.length} waiting suggestions.
       </Confirm>
       <For
-        each={proposals.data}
+        each={shown()}
         keyed={(p) => p.id}
-        fallback={<Empty title="No Suggestions">Dream suggests changes as you rate cards.</Empty>}
+        fallback={
+          proposals.data.length ? (
+            <Empty>No suggestions match.</Empty>
+          ) : (
+            <Empty title="No Suggestions">Dream suggests changes as you rate cards.</Empty>
+          )
+        }
       >
         {(p) => <Proposal proposal={p()} undo={(id) => undo.mutate(id)} />}
       </For>

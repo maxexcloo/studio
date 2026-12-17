@@ -1,6 +1,6 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
 import { Ellipsis, Info, Pencil, Plus, Trash2 } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { DreamProject } from "../../api/types.gen";
@@ -24,9 +24,17 @@ export function Projects() {
   const [editing, setEditing] = createSignal<DreamProject | "new">();
   const [search] = useSearchParams<{ project?: string }>();
   const open = () => Number(search.project) || undefined;
+  const [q, setQ] = createSignal("");
+  const shown = createMemo(() =>
+    projects.data.filter((p) =>
+      `${p.name} ${p.brief.description}`.toLowerCase().includes(q().trim().toLowerCase()),
+    ),
+  );
   return (
     <div class="flex w-full flex-1 flex-col space-y-3 pb-8">
       <Toolbar
+        q={q()}
+        onQ={setQ}
         noun="Projects"
         action={
           <Button variant="secondary" onClick={() => setEditing("new")}>
@@ -37,11 +45,17 @@ export function Projects() {
       />
       <p class="text-sm text-muted">Dream takes turns between your enabled projects.</p>
       <Show
-        when={projects.data.length}
-        fallback={<Empty title="No Projects Yet">A project tells Dream what to explore.</Empty>}
+        when={shown().length}
+        fallback={
+          projects.data.length ? (
+            <Empty>No projects match.</Empty>
+          ) : (
+            <Empty title="No Projects Yet">A project tells Dream what to explore.</Empty>
+          )
+        }
       >
         <div class="grid gap-3 md:grid-cols-2">
-          <For each={projects.data} keyed={(p) => p.id}>
+          <For each={shown()} keyed={(p) => p.id}>
             {(p) => <ProjectCard project={p()} onEdit={() => setEditing(p())} />}
           </For>
         </div>

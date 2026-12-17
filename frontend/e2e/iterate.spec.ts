@@ -15,7 +15,7 @@ async function freshTrail(page: Page) {
   await newTrail(page);
 }
 
-/** Starts a new trail; New Trail shows on the newest step, so an empty trail is already new. */
+/** Starts a new trail; New Trail shows once a trail has a step, so an empty trail is already new. */
 async function newTrail(page: Page) {
   const button = page.getByRole("button", { name: "New Trail", exact: true });
   const empty = page.getByText("Start a Trail");
@@ -45,7 +45,10 @@ test("New Trail starts an empty one @shared", async ({ page }) => {
   await freshTrail(page);
   const first = unique("A green pear");
   await send(page, first);
-  await expect(page.getByRole("region", { name: first, exact: true })).toBeVisible();
+  const step = page.getByRole("region", { name: first, exact: true });
+  await expect(step).toBeVisible();
+  // New Trail is on the page's toolbar, not a step's heading.
+  await expect(step.getByRole("button", { name: "New Trail", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "New Trail", exact: true }).click();
   await expect(page.getByText("Start a Trail")).toBeVisible();
   await expect(page.getByRole("region", { name: first, exact: true })).toBeHidden();

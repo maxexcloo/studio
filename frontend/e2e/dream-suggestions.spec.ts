@@ -51,6 +51,12 @@ test("A suggestion shows each field it changes, and its evidence opens @shared",
   await expect(card.getByText("Avoid", { exact: true })).toBeVisible();
   await expect(card.getByText("Paused")).toBeVisible();
   await expect(card.getByText("Brief", { exact: true })).toHaveCount(0);
+  // Search narrows the list to what matches.
+  const search = page.getByRole("textbox", { name: "Search Suggestions", exact: true });
+  await search.fill(unique("Nothing"));
+  await expect(page.getByText("No suggestions match.")).toBeVisible();
+  await search.fill("fog");
+  await expect(card).toBeVisible();
   await card.getByRole("button", { name: "Open Result" }).click();
   await expect(page).toHaveURL(new RegExp(`/images/${id}`));
 });

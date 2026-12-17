@@ -1,7 +1,6 @@
 import { Pause, Play } from "lucide";
 import { Show } from "solid-js";
 
-import { desktop } from "../../lib/viewport";
 import { reportError } from "../../queries/client";
 import { sendUndo, useDreamCount, useDreamState, usePause } from "../../queries/dream";
 import { Button } from "../../ui/button";
@@ -76,24 +75,15 @@ export function undoLast() {
   });
 }
 
-/**
- * Pause or Resume Dream, in the header on the deck, unless an administrator set whether it runs;
- * an icon named for its action on phones, so the toolbar keeps one row.
- */
+/** Pause or Resume Dream, last in its toolbar, unless an administrator set whether it runs. */
 export function PauseToggle() {
   const state = useDreamState();
   const pause = usePause();
-  const action = () => (state.data.paused ? "Resume" : "Pause");
   return (
     <Show when={!state.data.locked?.includes("paused")}>
-      <Button
-        variant="ghost"
-        class="gap-1"
-        label={desktop() ? undefined : `${action()} Dream`}
-        onClick={() => pause.mutate(!state.data.paused)}
-      >
+      <Button variant="secondary" onClick={() => pause.mutate(!state.data.paused)}>
         <Icon of={state.data.paused ? Play : Pause} />
-        <Show when={desktop()}>{action()}</Show>
+        {state.data.paused ? "Resume" : "Pause"}
       </Button>
     </Show>
   );
