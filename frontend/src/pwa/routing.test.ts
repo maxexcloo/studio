@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { mayReload } from "./register.ts";
+import { chunkFailed, mayReload } from "./register.ts";
 import { strategy } from "./routing.ts";
 
 const origin = "https://studio.example";
@@ -28,4 +28,15 @@ test("missing chunks reload the page at most once a minute", () => {
   expect(mayReload(100_000, undefined)).toBe(true);
   expect(mayReload(100_000, 50_000)).toBe(false);
   expect(mayReload(100_000, 40_000)).toBe(true);
+});
+
+test("a chunk a newer deploy removed is told from other failures, in each engine's words", () => {
+  for (const message of [
+    "Failed to fetch dynamically imported module: https://studio.example/assets/a.js",
+    "Importing a module script failed.",
+    "error loading dynamically imported module: https://studio.example/assets/a.js",
+  ])
+    expect(chunkFailed(new TypeError(message))).toBe(true);
+  expect(chunkFailed(new TypeError("Failed to fetch"))).toBe(false);
+  expect(chunkFailed(new Error("Importing a module script failed."))).toBe(false);
 });
