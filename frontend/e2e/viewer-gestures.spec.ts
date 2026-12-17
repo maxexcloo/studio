@@ -35,6 +35,8 @@ test("Leaving the viewer while it opens leaves the app usable @shared", async ({
   // Other specs' results can push it below the fold, so it is found by its prompt.
   await searchFor(page, prompt, 1);
   await tile(page, media!).click();
+  // The viewer's entry lands once its code has, which a cold start can still be fetching.
+  await expect(page).toHaveURL(new RegExp(`/images/${media}$`));
   await page.goBack();
   await expect(page).toHaveURL(/\/images$/);
   await expect(page.locator("[data-shell]")).not.toHaveAttribute("inert");
