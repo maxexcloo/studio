@@ -382,12 +382,16 @@ func TestModelsRestAfterThreeFailuresInARow(t *testing.T) {
 	now := time.Now()
 	hour := time.Hour.Milliseconds()
 	// Oldest first: broken fails thrice within six hours; flaky fails twice since it last worked;
-	// stale's first failure is older than six hours.
+	// stale's first failure is older than six hours; busy fails once besides Radiance refusing to
+	// load it while other models held the memory.
+	refusal := radiance.LoadRefusal
 	jobs := []struct {
 		model, status string
 		age           int64
-	}{{"broken", "failed", 5}, {"flaky", "done", 5}, {"stale", "failed", 7}, {"broken", "failed", 4}, {"flaky", "failed", 3},
-		{"stale", "failed", 2}, {"broken", "cancelled", 2}, {"broken", "failed", 1}, {"flaky", "failed", 1}, {"stale", "failed", 1}}
+		error         string
+	}{{"broken", "failed", 5, ""}, {"flaky", "done", 5, ""}, {"stale", "failed", 7, ""}, {"broken", "failed", 4, ""}, {"flaky", "failed", 3, ""},
+		{"stale", "failed", 2, ""}, {"broken", "cancelled", 2, ""}, {"broken", "failed", 1, ""}, {"flaky", "failed", 1, ""}, {"stale", "failed", 1, ""},
+		{"busy", "failed", 4, ""}, {"busy", "failed", 3, refusal}, {"busy", "failed", 2, refusal}, {"busy", "failed", 1, refusal}}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(id,account_id,format,kind,status,prompt,reason,created_at)
 			VALUES (1,?,'single','image','failed','fixture','fixture',0)`, a.ID); err != nil {
@@ -395,8 +399,8 @@ func TestModelsRestAfterThreeFailuresInARow(t *testing.T) {
 		}
 		for i, j := range jobs {
 			at := now.UnixMilli() - j.age*hour
-			if _, err := tx.ExecContext(ctx, `INSERT INTO jobs(id,account_id,kind,model,request,status,created_at,updated_at)
-				VALUES (?,?,'image',?,'{}',?,?,?)`, i+1, a.ID, j.model, j.status, at, at); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO jobs(id,account_id,kind,model,request,status,error,created_at,updated_at)
+				VALUES (?,?,'image',?,'{}',?,?,?,?)`, i+1, a.ID, j.model, j.status, j.error, at, at); err != nil {
 				return err
 			}
 			if _, err := tx.ExecContext(ctx, "INSERT INTO dream_jobs(card_id,job_id) VALUES (1,?)", i+1); err != nil {

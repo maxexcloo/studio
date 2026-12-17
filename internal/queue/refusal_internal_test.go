@@ -1,0 +1,102 @@
+package queue
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// A model Radiance refuses to load while other models hold the memory is sent again, waiting for
+// memory meanwhile, and fails saying so once Radiance has refused it refusalTries times; a request
+// Radiance can't serve fails at once as before.
+func TestARefusedLoadWaitsForMemory(t *testing.T) {
+	delay := refusalDelay
+	refusalDelay = 10 * time.Millisecond
+	t.Cleanup(func() { refusalDelay = delay })
+	for _, c := range []struct {
+		name            string
+		status, refuses int
+		body            string
+		sent            int32
+		want            string
+	}{
+		{"refused then loads", 500, 2, `{"error":{"message":"model 'image' could not be loaded","type":"server_error","code":"unsupported"}}`, 3, ""},
+		{"refused throughout", 500, 99, `{"error":{"message":"model 'image' could not be loaded","type":"server_error","code":"unsupported"}}`, refusalTries + 1, radiance.LoadRefusal},
+		{"invalid", 400, 99, `{"error":{"message":"size: must be one of 1024x1024","type":"invalid_request_error"}}`, 1, "Radiance returned HTTP 400: size: must be one of 1024x1024"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			dir := t.TempDir()
+			db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			hub := events.New()
+			files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+			if err != nil {
+				t.Fatal(err)
+			}
+			account, err := db.Account(ctx, "a", "a")
+			if err != nil {
+				t.Fatal(err)
+			}
+			fake := radiancefake.New()
+			var sent atomic.Int32
+			var waiting atomic.Value
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/v1/images/generations" {
+					// The job is the database's first.
+					if n := sent.Add(1); n > 1 {
+						held, _ := db.Job(ctx, account.ID, 1)
+						waiting.Store(held.Waiting)
+					}
+					if int(sent.Load()) <= c.refuses {
+						w.Header().Set("Content-Type", "application/json")
+						w.WriteHeader(c.status)
+						_, _ = w.Write([]byte(c.body))
+						return
+					}
+				}
+				fake.ServeHTTP(w, r)
+			}))
+			defer server.Close()
+			q := New(ctx, db, files, hub, RadianceProviders(radiance.New(server.URL, ""), time.Millisecond))
+			defer q.Wait()
+			defer cancel()
+			batch := []store.Job{{Kind: "image", Model: radiancefake.ImageModel, Request: []byte(`{"prompt":"a gum tree"}`)}}
+			if err := q.AdmitBatch(ctx, account, batch, nil); err != nil {
+				t.Fatal(err)
+			}
+			for {
+				done, err := db.Job(ctx, account.ID, batch[0].ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if done.Status == "done" || done.Status == "failed" {
+					if done.Error != c.want || sent.Load() != c.sent {
+						t.Fatalf("%d requests and error %q, want %d and %q", sent.Load(), done.Error, c.sent, c.want)
+					}
+					break
+				}
+				if err := wait(ctx, 10*time.Millisecond); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.status == 500 && waiting.Load() != waitingForMemory {
+				t.Errorf("while refused the job waits for %q, want %q", waiting.Load(), waitingForMemory)
+			}
+		})
+	}
+}

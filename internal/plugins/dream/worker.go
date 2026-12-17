@@ -835,7 +835,8 @@ const (
 	restFor   = 6 * time.Hour
 )
 
-// resting is when each of the kind's models that Dream sets aside may run again.
+// resting is when each of the kind's models that Dream sets aside may run again. Radiance refusing
+// to load a model while other models hold the memory says nothing of the model, so isn't counted.
 func (s *service) resting(ctx context.Context, account int64, kind string, now time.Time) (map[string]time.Time, error) {
 	type outcome struct {
 		Model  string
@@ -845,8 +846,8 @@ func (s *service) resting(ctx context.Context, account int64, kind string, now t
 	var outcomes []outcome
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT j.model,j.status='failed',j.created_at FROM jobs j JOIN dream_jobs d ON d.job_id=j.id
-			WHERE j.account_id=? AND j.kind=? AND j.created_at>=? AND j.status IN ('done','failed') ORDER BY j.id DESC`,
-			account, kind, now.Add(-restFor).UnixMilli())
+			WHERE j.account_id=? AND j.kind=? AND j.created_at>=? AND j.status IN ('done','failed') AND j.error<>? ORDER BY j.id DESC`,
+			account, kind, now.Add(-restFor).UnixMilli(), radiance.LoadRefusal)
 		if err != nil {
 			return err
 		}
