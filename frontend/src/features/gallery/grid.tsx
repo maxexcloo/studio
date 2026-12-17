@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack }
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { modelName as readable } from "../../data/core";
+import { documentScroller } from "../../lib/document-scroll";
 import { nextScrollFrame } from "../../lib/scroll-frame";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
@@ -72,11 +73,15 @@ export function Grid(props: GridProps) {
     captions = createSettled(() => props.captions),
     compactDays = createSettled(() => props.compactDays),
     names = createSettled(() => props.models && new Map(props.models.map((m) => [m.id, m.name])));
+  // A phone's shown page scrolls with the window. A grid whose page gives it up (to another tab or
+  // a layer over it) is hidden, and keeps its layout: measuring it would force a layout of what opens.
+  const shown = () => desktop() || props.scroller() === documentScroller();
   // Items' sizes and dates are read untracked: they never change, and subscribing to each would
   // make every page's arrival settle them all.
   let font = 0;
   const built = createMemo((prev?: Layout) => {
     if (!width()) return EMPTY;
+    if (prev && !shown()) return prev;
     // Lines measured in the fallback font are measured afresh.
     const kept = font === (font = fonts()) ? prev : undefined;
     const args = [
@@ -108,7 +113,7 @@ export function Grid(props: GridProps) {
   });
   let grid!: HTMLDivElement;
   const virtual = createVirtualizer(
-    () => props.scroller(),
+    () => (shown() ? props.scroller() : undefined),
     () => ({
       sizes: sizes(),
       scrollMargin: margin(),
@@ -147,7 +152,10 @@ export function Grid(props: GridProps) {
         (s === document.scrollingElement ? 0 : s.getBoundingClientRect().top),
     );
   };
-  createEffect(() => props.scroller(), measure);
+  createEffect(
+    () => shown() && props.scroller(),
+    (s) => void (s && measure(s)),
+  );
   onSettled(() => {
     const resize = new ResizeObserver(() => measure(props.scroller()));
     resize.observe(grid);
