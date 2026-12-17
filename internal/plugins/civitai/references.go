@@ -5,12 +5,20 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
+	"golang.org/x/text/runes"
+	"golang.org/x/text/transform"
+	"golang.org/x/text/unicode/norm"
+
+	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -37,19 +45,36 @@ func weights(v modelVersion) *modelFile {
 	return file
 }
 
+// loraFile is the name a LoRA version's file installs under in Radiance's lora-dir: Civitai's
+// file name where Radiance takes it, else the model's and version's names in ASCII letters, digits
+// and spaces; it is empty when Civitai lists no file.
+func loraFile(modelName string, v modelVersion) string {
+	file := weights(v)
+	switch {
+	case file == nil:
+		return ""
+	case agent.LoRAName(file.Name):
+		return file.Name
+	}
+	ascii, _, _ := transform.String(transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn))), modelName+" "+v.Name)
+	words := strings.FieldsFunc(ascii, func(r rune) bool { return r > unicode.MaxASCII || !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	stem := radiance.Truncate(strings.Join(words, " "), 200)
+	if stem == "" {
+		stem = "Civitai " + strconv.FormatInt(v.ID, 10)
+	}
+	return stem + path.Ext(file.Name)
+}
+
 // loraID keys a LoRA version's Library record by the adapter its install puts in Radiance's
 // lora-dir, the file without .safetensors; it is empty when Civitai lists no file.
-func loraID(v modelVersion) string {
-	if file := weights(v); file != nil {
-		return strings.TrimSuffix(file.Name, ".safetensors")
-	}
-	return ""
+func loraID(modelName string, v modelVersion) string {
+	return strings.TrimSuffix(loraFile(modelName, v), ".safetensors")
 }
 
 // versionKey is the Library record that marks a version imported.
-func versionKey(modelType string, model int64, v modelVersion) string {
+func versionKey(modelType, modelName string, model int64, v modelVersion) string {
 	if isLora(modelType) {
-		return loraID(v)
+		return loraID(modelName, v)
 	}
 	return refID(model, v.ID)
 }
@@ -68,7 +93,7 @@ func (s *service) annotate(ctx context.Context, account store.Account, models []
 		keys = append(keys, refID(m.ID, 0))
 		for j := range m.Versions {
 			v := &m.Versions[j]
-			keys = append(keys, versionKey(m.Type, m.ID, *v))
+			keys = append(keys, versionKey(m.Type, m.Name, m.ID, *v))
 			v.Images = slices.DeleteFunc(v.Images, func(image versionImage) bool {
 				return levelBits(strings.Trim(string(image.NSFWLevel), `"`))&levels == 0
 			})
@@ -86,7 +111,7 @@ func (s *service) annotate(ctx context.Context, account store.Account, models []
 		m.Imported = imported[refID(m.ID, 0)]
 		for j := range m.Versions {
 			v := &m.Versions[j]
-			v.Imported = imported[versionKey(m.Type, m.ID, *v)]
+			v.Imported = imported[versionKey(m.Type, m.Name, m.ID, *v)]
 			m.Imported = m.Imported || isLora(m.Type) && v.Imported
 		}
 	}
@@ -131,7 +156,7 @@ func (s *service) versionDetail(w http.ResponseWriter, r *http.Request, a store.
 	if !ok {
 		return
 	}
-	id := versionKey(v.Model.Type, v.ModelID, v.modelVersion)
+	id := versionKey(v.Model.Type, v.Model.Name, v.ModelID, v.modelVersion)
 	imported, err := library.ImportedReferences(r.Context(), s.Store, []string{id}, a.Access.Features["uncensoredModels"])
 	if err != nil {
 		plugin.Internal(w, err)
