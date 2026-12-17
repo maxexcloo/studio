@@ -2,7 +2,6 @@ import { SquareCheck } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { modelName as readable } from "../../data/core";
 import { documentScroller } from "../../lib/document-scroll";
 import { nextScrollFrame } from "../../lib/scroll-frame";
 import { desktop } from "../../lib/viewport";
@@ -21,7 +20,7 @@ import { registerReveal } from "./reveal";
 import { selecting, selection, selectionMenu } from "./selection-state";
 import { createSettled } from "./settled";
 import { type Kind } from "./state";
-import { Lines, Tile } from "./tile";
+import { Lines, Tile, tileDetail } from "./tile";
 import { useTileDetails } from "./tile-details";
 
 type GridProps = {
@@ -74,7 +73,7 @@ export function Grid(props: GridProps) {
     upscaling = createSettled(() => props.upscaling),
     captions = createSettled(() => props.captions),
     compactDays = createSettled(() => props.compactDays),
-    names = createSettled(() => props.models && new Map(props.models.map((m) => [m.id, m.name])));
+    models = createSettled(() => props.models && new Map(props.models.map((m) => [m.id, m])));
   // A phone's shown page scrolls with the window. A grid whose page gives it up (to another tab or
   // a layer over it) is hidden, and keeps its layout: measuring it would force a layout of what opens.
   const shown = () => desktop() || props.scroller() === documentScroller();
@@ -281,7 +280,7 @@ export function Grid(props: GridProps) {
               item={t().item}
               box={t().box}
               captions={captions()}
-              detail={names() ? names()!.get(t().item.model) || readable(t().item.model) : ""}
+              detail={tileDetail(t().item, models())}
               byDay={props.days}
               selecting={selecting(props.kind)}
               selected={selection(props.kind).has(t().item.id)}

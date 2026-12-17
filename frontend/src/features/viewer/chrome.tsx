@@ -15,11 +15,12 @@ import { VideoControls } from "../../ui/video-controls";
 import type { useItemActions } from "../gallery/actions";
 import { openRename } from "../gallery/dialogs";
 import { openShortcuts } from "../shell/sheets";
+import { AudioPanel } from "./audio";
 import { ViewerBar } from "./bar";
 import { CompareSides } from "./compare";
 import { Details, EditDetails } from "./details";
 import { Heading, Position } from "./heading";
-import { bars, setBars } from "./layout";
+import { bars, setBars, VIDEO_CONTROLS } from "./layout";
 import { zoomed, type zoomShortcuts } from "./slides";
 import { comparing, showResults, Strip } from "./strip";
 import { sound, saveSound } from "./video";
@@ -60,6 +61,20 @@ export function ViewerChrome(props: {
   const it = () => props.item;
   return (
     <Portal>
+      {/* A clip's words stay between the bars' places in Full Screen too. */}
+      <Show when={it().kind === "audio"}>
+        <div
+          data-theme="dark"
+          class="pointer-events-none fixed left-0 z-(--layer-screen) text-on-media"
+          style={{
+            top: `${bars().top}px`,
+            bottom: `${bars().bottom + VIDEO_CONTROLS}px`,
+            right: props.wide ? `${PANEL}px` : 0,
+          }}
+        >
+          <AudioPanel item={it()} models={props.models} />
+        </div>
+      </Show>
       {/* Dark, as the viewer is in either scheme. */}
       <div
         data-theme="dark"
@@ -121,11 +136,16 @@ export function ViewerChrome(props: {
               <VideoControls
                 video={v}
                 muted={sound.muted}
-                onMute={(muted) => {
-                  saveSound({ muted });
-                  // Sound on also plays a video autoplay held back.
-                  if (!muted) void v.play().catch(() => {});
-                }}
+                // A clip is all sound, so it has no Mute.
+                onMute={
+                  it().kind === "audio"
+                    ? undefined
+                    : (muted) => {
+                        saveSound({ muted });
+                        // Sound on also plays a video autoplay held back.
+                        if (!muted) void v.play().catch(() => {});
+                      }
+                }
                 seek
                 class="mx-auto h-12 w-full max-w-xl px-1"
               />

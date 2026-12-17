@@ -1,7 +1,51 @@
-import { Ellipsis } from "lucide";
+import { Ellipsis, Pause, Play } from "lucide";
+import { createSignal, onCleanup } from "solid-js";
 
+import { fileUrl } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
+
+// One clip plays from the gallery at a time, with sound, as its Play was pressed for it.
+const [playing, setPlaying] = createSignal(0, { ownedWrite: true });
+let player: HTMLAudioElement | undefined;
+const stop = () => {
+  player?.pause();
+  player = undefined;
+  setPlaying(0);
+};
+document.addEventListener("visibilitychange", () => document.hidden && stop());
+
+/** Play over an audio tile, top left: plays the clip in place, and Pause stops it. */
+export function TilePlay(props: { item: StoreMedia }) {
+  const on = () => playing() === props.item.id;
+  onCleanup(() => on() && stop());
+  const toggle = () => {
+    const again = !on();
+    stop();
+    if (!again) return;
+    const p = (player = new Audio(fileUrl(props.item)));
+    p.addEventListener("ended", () => player === p && stop());
+    void p.play().then(
+      () => player === p && setPlaying(props.item.id),
+      () => player === p && stop(),
+    );
+  };
+  return (
+    <button
+      type="button"
+      tabindex="-1"
+      title={on() ? "Pause" : "Play"}
+      aria-label={on() ? "Pause" : "Play"}
+      class="absolute top-(--tile-inset) left-(--tile-inset) grid size-9 place-items-center rounded-full bg-scrim text-on-media hover:bg-shade/75 focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:size-11"
+      onClick={(e) => {
+        e.stopPropagation();
+        toggle();
+      }}
+    >
+      <Icon of={on() ? Pause : Play} class="size-4 fill-current" />
+    </button>
+  );
+}
 
 /** ⋯ over a tile for a pointer that hovers; it opens the grid's context menu at the button. */
 export function TileActions() {

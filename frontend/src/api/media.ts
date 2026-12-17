@@ -52,9 +52,11 @@ export const warmedPlaceholderOf = (m: Pick<StoreMedia, "thumbhash">) => {
   warmed();
   return undefined;
 };
-/** How tiles and thumbnails name an item: its title, else its kind. */
-export const mediaLabel = (m: Pick<StoreMedia, "kind" | "title">) =>
-  m.title || ({ audio: "Audio", video: "Video" }[m.kind] ?? "Image");
+/** How tiles and thumbnails name an item: its title, else a clip's first words, else its kind. */
+export const mediaLabel = (m: Pick<StoreMedia, "kind" | "prompt" | "title">) =>
+  m.title ||
+  (m.kind === "audio" && m.prompt?.split(/[,.\n]/)[0].trim()) ||
+  ({ audio: "Audio", video: "Video" }[m.kind] ?? "Image");
 const divisor = (w: number, h: number): number => (h ? divisor(h, w % h) : w);
 /** An item's aspect ratio, such as 16:9, as its settings name it or its size makes it. */
 export function aspectOf(m: StoreMedia) {

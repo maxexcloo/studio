@@ -73,8 +73,8 @@ export function usePromptText() {
     if (composer.kind === "image") return { label: "Prompt", placeholder: "Describe an image…" };
     if (composer.kind === "video") return { label: "Prompt", placeholder: "Describe a video…" };
     return current()?.caps.audioKind === "music"
-      ? { label: "Lyrics", placeholder: "Write the lyrics…" }
-      : { label: "Text", placeholder: "Write what's spoken…" };
+      ? { label: "Lyrics", placeholder: "Lyrics: write the words sung…" }
+      : { label: "Text", placeholder: "Text: write the words spoken…" };
   };
 }
 
