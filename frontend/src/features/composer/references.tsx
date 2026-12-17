@@ -98,6 +98,8 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
     return t !== "references" && props.media[t].length ? t : "references";
   };
   const clip = () => field() !== "references";
+  const label = () =>
+    ({ references: "Pictures", clips: "Clips", sounds: "Sounds", song: "Songs" })[field()];
   const want = () => (field() === "song" ? "audio" : clip() ? "video" : "image");
   const roles = () => (clip() ? props.media[field() as keyof Media] : props.roles);
   const refs = () => draft()[field()];
@@ -222,11 +224,12 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
           fallback={
             <p class="flex items-center gap-2 py-6 text-sm text-muted">
               <Spinner />
-              Loading pictures…
+              Loading {label().toLowerCase()}…
             </p>
           }
         >
           <Grid
+            label={label()}
             filter={
               tab() === "uploads"
                 ? { origin: "upload", kind: clip() ? want() : undefined, q: q() || undefined }
