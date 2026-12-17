@@ -23,6 +23,9 @@ let ids = 0,
   // Pops of our own entries still to arrive, and the history steps waiting for them.
   popping = 0,
   leaving = 0,
+  // Whether a leave's step back is on its way: one press can reach two closers, and a second step
+  // would leave the page beneath too.
+  stepping = false,
   deferred: (() => void)[] = [];
 const resume = () => deferred.splice(0).forEach((run) => run());
 const afterPops = (run: () => void) => (popping || leaving ? deferred.push(run) : run());
@@ -48,6 +51,7 @@ clearStray();
 addEventListener(
   "popstate",
   (e) => {
+    stepping = false;
     if (popping) {
       e.stopImmediatePropagation();
       if (--popping) return;
@@ -143,12 +147,14 @@ export const pushEntry = (state: object) =>
  */
 export function leave(home: () => void, mark = "pushed") {
   afterPops(() => {
+    if (stepping) return;
     if (!history.state?.[mark]) return home();
     // An address takes the layers over it along; layers left open over anything else keep it.
     if (mark !== "pushed" && entries.length) return;
     const n = entries.length + 1;
     entries.length = 0;
     behind = false;
+    stepping = true;
     history.go(-n);
   });
 }
