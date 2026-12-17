@@ -292,3 +292,14 @@ test("On a phone, a tap outside a picker over the composer closes only the picke
   await expect(composer).toBeHidden();
   await expect(page).toHaveURL(/\/images$/);
 });
+
+test("Recent pins the current prompt from its footer @shared", async ({ page }) => {
+  const prompt = unique("A pinned lantern");
+  await (await openComposer(page)).fill(prompt);
+  await page.getByRole("button", { name: "Recent", exact: true }).click();
+  const recent = page.getByRole("dialog", { name: "Recent", exact: true });
+  await expect(recent.getByRole("button", { name: "Clear All", exact: true })).toBeVisible();
+  await recent.getByRole("button", { name: "Pin Current Prompt", exact: true }).click();
+  await recent.getByRole("textbox", { name: "Search Recent", exact: true }).fill(prompt);
+  await expect(recent.getByText(prompt, { exact: true })).toBeVisible();
+});
