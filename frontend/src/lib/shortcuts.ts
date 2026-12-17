@@ -1,6 +1,6 @@
 import { createSignal, onCleanup } from "solid-js";
 
-export type Scope = { name: string; list: Shortcut[] };
+type Scope = { name: string; list: Shortcut[] };
 
 /** The rating keys the viewer, gallery, decks and comparisons share. */
 export const RATING_KEYS = {

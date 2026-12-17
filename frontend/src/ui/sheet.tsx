@@ -22,8 +22,6 @@ type SheetProps = {
   actions?: JSX.Element;
   /** Where the panel sits on desktop, right being a centred modal; phones always use a bottom sheet. */
   placement?: "bottom" | "right";
-  /** Snap points as fractions of the sheet's height, 0 = fully open. */
-  snaps?: number[];
   /** Full height rather than fitting its content. */
   tall?: boolean;
   /** Focus the first field on phones too, raising the keyboard. */
@@ -57,7 +55,7 @@ export function Sheet(props: SheetProps) {
 function Drawer(props: SheetProps) {
   const dismiss = () => props.onOpenChange(false);
   const tap = useOverlay(() => props.open && !props.routed, dismiss);
-  const motion = createSheetMotion(() => props.snaps ?? [0], dismiss);
+  const motion = createSheetMotion(dismiss);
   let backdrop: HTMLElement | undefined, frame: HTMLDivElement | undefined;
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>

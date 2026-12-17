@@ -33,20 +33,19 @@ async function fullScreen(v: HTMLVideoElement) {
 /**
  * The one row of video controls, in the bar beneath the video: Full Screen at the left, Mute then
  * Play at the right and, with `seek`, the playhead between them. The video pauses while the tab is
- * hidden and plays on when it returns. `play` replaces a plain `play()`, as for an autoplay fallback.
+ * hidden and plays on when it returns.
  */
 export function VideoControls(props: {
   video: HTMLVideoElement;
   muted: boolean;
   onMute: (muted: boolean) => void;
-  play?: () => void;
   seek?: boolean;
   class?: string;
 }) {
   const [playing, setPlaying] = createSignal(false, { ownedWrite: true });
   const [time, setTime] = createSignal(0, { ownedWrite: true });
   const [length, setLength] = createSignal(0, { ownedWrite: true });
-  const play = () => (props.play ? props.play() : void props.video.play().catch(() => {}));
+  const play = () => void props.video.play().catch(() => {});
   onSettled(() => {
     const v = props.video;
     const sync = () => {

@@ -6,7 +6,7 @@ type Spec<R extends StudioRoute> = StudioRoutes[R];
 type Empty<T> = [T] extends [Record<string, never>] ? true : false;
 
 /** Routes answered with JSON or bytes; redirects, pages and the event stream are excluded. */
-export type FetchRoute = {
+type FetchRoute = {
   [R in StudioRoute]: Spec<R>["transport"] extends "json" | "binary" ? R : never;
 }[StudioRoute];
 
@@ -16,7 +16,7 @@ type Body<R extends StudioRoute> = [Spec<R>["request"]] extends [void]
   ? { body?: undefined }
   : { body: Spec<R>["request"] };
 
-export type RequestOptions<R extends StudioRoute> = Params<R> &
+type RequestOptions<R extends StudioRoute> = Params<R> &
   Body<R> & {
     headers?: Spec<R>["headers"];
     query?: Spec<R>["query"];
@@ -176,8 +176,6 @@ async function read<R extends FetchRoute>(response: Response): Promise<Spec<R>["
   const json = response.headers.get("Content-Type")?.startsWith("application/json");
   return json ? response.json() : response.blob();
 }
-
-export type StudioClient = ReturnType<typeof createClient>;
 
 // Reads the global at call time, so tests can stub fetch.
 export const studioFetch: typeof fetch = (input, init) => fetch(input, init);

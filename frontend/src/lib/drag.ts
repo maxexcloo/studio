@@ -1,4 +1,4 @@
-export type Axis = "x" | "y";
+type Axis = "x" | "y";
 /** A drag so far: its offset and, at release, its speed in px/ms over the last moments. */
 export type Drag = { axis: Axis; x: number; y: number; vx: number; vy: number };
 

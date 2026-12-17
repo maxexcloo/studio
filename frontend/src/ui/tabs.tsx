@@ -10,8 +10,6 @@ export function TabList<T extends string>(props: {
   options: { value: T; label: string; count?: number }[];
   label: string;
   class?: string;
-  /** Tighter tabs, for a header that is short of width. */
-  compact?: boolean;
 }) {
   return (
     <KTabs value={props.value} onChange={(v) => props.onChange(v as T)} class={props.class}>
@@ -26,7 +24,7 @@ export function TabList<T extends string>(props: {
               <KTabs.Trigger
                 value={o.value}
                 data-selected={dataTrue(props.value === o.value)}
-                class={["tabs__tab min-w-0 gap-1.5 whitespace-nowrap", { "px-2": props.compact }]}
+                class="tabs__tab min-w-0 gap-1.5 whitespace-nowrap"
               >
                 <Show when={props.value === o.value}>
                   <span class="tabs__indicator" />
