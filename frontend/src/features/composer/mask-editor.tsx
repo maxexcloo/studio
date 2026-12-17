@@ -1,5 +1,5 @@
 import { Brush, Eraser, FlipHorizontal2, Hand, Redo2, Trash2, Undo2, WandSparkles } from "lucide";
-import { createSignal, onSettled, Show } from "solid-js";
+import { createSignal, onCleanup, onSettled, Show } from "solid-js";
 
 import { fileUrl } from "../../api/media";
 import { useModels } from "../../queries/models";
@@ -8,11 +8,26 @@ import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Slider } from "../../ui/slider";
-import { draft, updateDraft } from "./draft";
+import { draft } from "./draft";
 import { subjectMask } from "./subject";
 
+/** The mask's tint on screen, which reads on light and dark pictures alike; Studio sends it white. */
+const TINT = [255, 40, 110] as const;
+/** Sets every pixel's colour, keeping how much of it the mask covers. */
+const colour = (d: ImageData, [r, g, b]: readonly number[]) => {
+  for (let i = 0; i < d.data.length; i += 4) {
+    d.data[i] = r;
+    d.data[i + 1] = g;
+    d.data[i + 2] = b;
+  }
+  return d;
+};
+
+/** The editor's state its dialog's footer reads: whether Select Subject runs, and the mask to use. */
+export type MaskEditor = { busy: () => boolean; take: () => string };
+
 /** A canvas over the picture: Select Subject when Radiance has a mask model, Paint and Erase with a brush, Hand to pan and pinch or wheel to zoom, Invert, Undo and Redo (Mod+Z, Mod+Shift+Z) and Clear. */
-export function Editor(props: { id: number; onDone: () => void }) {
+export function Editor(props: { id: number; ref: (editor: MaskEditor) => void }) {
   const src = () => fileUrl({ id: props.id });
   const [tool, setTool] = createSignal<"paint" | "erase" | "hand">("paint");
   const [view, setView] = createSignal({ x: 0, y: 0, k: 1 });
@@ -35,20 +50,36 @@ export function Editor(props: { id: number; onDone: () => void }) {
   const models = useModels();
   const [selecting, setSelecting] = createSignal(false);
   const [failure, setFailure] = createSignal("");
+  // Stop, or closing the editor, ends the request, and Studio stops asking Radiance.
+  let stop: AbortController | undefined;
+  onCleanup(() => stop?.abort());
   // The subject replaces the mask as one undoable step; a failure leaves the mask as it was.
   const selectSubject = async () => {
+    // A past failure stays until the answer, so nothing moves while it runs.
     setSelecting(true);
-    setFailure("");
+    const signal = (stop = new AbortController()).signal;
     try {
-      const mask = await subjectMask(props.id, canvas.width, canvas.height);
+      const mask = await subjectMask(props.id, canvas.width, canvas.height, signal);
+      setFailure("");
       save();
-      ctx.putImageData(mask, 0, 0);
+      ctx.putImageData(colour(mask, TINT), 0, 0);
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : String(error));
+      setFailure(signal.aborted ? "" : error instanceof Error ? error.message : String(error));
     } finally {
       setSelecting(false);
     }
   };
+  // oxlint-disable-next-line solid/reactivity -- the dialog takes the editor once, as it mounts
+  props.ref({
+    busy: selecting,
+    take: () => {
+      const out = document.createElement("canvas");
+      out.width = canvas.width;
+      out.height = canvas.height;
+      out.getContext("2d")!.putImageData(colour(shot(), [255, 255, 255]), 0, 0);
+      return out.toDataURL("image/png");
+    },
+  });
   const step = (from: ImageData[], to: ImageData[]) => {
     const s = from.pop();
     if (s) {
@@ -65,7 +96,10 @@ export function Editor(props: { id: number; onDone: () => void }) {
       canvas.height = img.naturalHeight;
       if (draft().mask) {
         const m = new Image();
-        m.onload = () => ctx.drawImage(m, 0, 0);
+        m.onload = () => {
+          ctx.drawImage(m, 0, 0);
+          ctx.putImageData(colour(shot(), TINT), 0, 0);
+        };
         m.src = draft().mask;
       }
     };
@@ -97,10 +131,10 @@ export function Editor(props: { id: number; onDone: () => void }) {
   const down = (e: PointerEvent) => {
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (tool() === "hand" || pointers.size > 1) return;
+    if (tool() === "hand" || pointers.size > 1 || selecting()) return;
     save();
     ctx.globalCompositeOperation = tool() === "paint" ? "source-over" : "destination-out";
-    ctx.strokeStyle = ctx.fillStyle = "rgba(255,255,255,1)";
+    ctx.strokeStyle = ctx.fillStyle = `rgb(${TINT.join(",")})`;
     ctx.lineCap = ctx.lineJoin = "round";
     // The canvas holds still through a stroke, so it is measured once.
     const r = canvas.getBoundingClientRect();
@@ -128,12 +162,11 @@ export function Editor(props: { id: number; onDone: () => void }) {
     const d = shot();
     for (let i = 3; i < d.data.length; i += 4) {
       d.data[i] = 255 - d.data[i];
-      d.data[i - 1] = d.data[i - 2] = d.data[i - 3] = 255;
     }
-    ctx.putImageData(d, 0, 0);
+    ctx.putImageData(colour(d, TINT), 0, 0);
   };
   const keys = (e: KeyboardEvent) => {
-    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z") return;
+    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z" || selecting()) return;
     e.preventDefault();
     if (e.shiftKey) step(redo, undo);
     else step(undo, redo);
@@ -142,7 +175,7 @@ export function Editor(props: { id: number; onDone: () => void }) {
   return (
     <div class="space-y-3" onKeyDown={keys}>
       <div
-        class="mx-auto w-fit overflow-hidden rounded-md"
+        class="relative mx-auto w-fit overflow-hidden rounded-md"
         onWheel={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
           zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - r.left, e.clientY - r.top);
@@ -156,17 +189,29 @@ export function Editor(props: { id: number; onDone: () => void }) {
         >
           {/* oxlint-disable-next-line studio/no-raw-style -- media geometry: the picture fits the viewport */}
           <img src={src()} alt="Picture to edit" class="block max-h-[55vh] max-w-full" />
-          {/* The painted mask shows as a translucent white wash over the picture. */}
+          {/* The painted mask shows as a translucent tint over the picture. */}
           <canvas
             ref={canvas}
             onPointerDown={down}
             onPointerMove={gesture}
             onPointerUp={lift}
             onPointerCancel={lift}
-            class="absolute inset-0 size-full touch-none opacity-60"
+            class="absolute inset-0 size-full touch-none opacity-50"
             style={{ cursor: tool() === "hand" ? "grab" : "crosshair" }}
           />
         </div>
+        <Show when={selecting()}>
+          <p
+            role="status"
+            class="absolute bottom-(--tile-inset) left-(--tile-inset) flex items-center gap-2 rounded-lg bg-scrim py-1 pr-1 pl-3 text-xs text-on-media"
+          >
+            <Spinner />
+            Selecting Subject…
+            <Button variant="ghost" size="sm" class="text-on-media" onClick={() => stop?.abort()}>
+              Stop
+            </Button>
+          </p>
+        </Show>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <Segmented
@@ -218,24 +263,25 @@ export function Editor(props: { id: number; onDone: () => void }) {
             <Show when={selecting()} fallback={<Icon of={WandSparkles} />}>
               <Spinner />
             </Show>
-            {selecting() ? "Selecting Subject…" : "Select Subject"}
+            Select Subject
           </Button>
         </Show>
-        <Button variant="ghost" size="sm" onClick={() => step(undo, redo)}>
+        <Button variant="ghost" size="sm" disabled={selecting()} onClick={() => step(undo, redo)}>
           <Icon of={Undo2} />
           Undo
         </Button>
-        <Button variant="ghost" size="sm" onClick={() => step(redo, undo)}>
+        <Button variant="ghost" size="sm" disabled={selecting()} onClick={() => step(redo, undo)}>
           <Icon of={Redo2} />
           Redo
         </Button>
-        <Button variant="ghost" size="sm" onClick={invert}>
+        <Button variant="ghost" size="sm" disabled={selecting()} onClick={invert}>
           <Icon of={FlipHorizontal2} />
           Invert
         </Button>
         <Button
           variant="ghost"
           size="sm"
+          disabled={selecting()}
           onClick={() => {
             save();
             ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -243,24 +289,6 @@ export function Editor(props: { id: number; onDone: () => void }) {
         >
           <Icon of={Trash2} />
           Clear
-        </Button>
-        <span class="flex-1" />
-        <Button
-          variant="tertiary"
-          onClick={() => {
-            updateDraft({ mask: "" });
-            props.onDone();
-          }}
-        >
-          Remove Mask
-        </Button>
-        <Button
-          onClick={() => {
-            updateDraft({ mask: canvas.toDataURL("image/png") });
-            props.onDone();
-          }}
-        >
-          Use Mask
         </Button>
       </div>
     </div>

@@ -14,7 +14,7 @@ import { pickerKeys } from "../../ui/picker-keys";
 import { TextField } from "../../ui/text-field";
 import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
-import { abilities, modelLabel, slots, stateOf } from "./profile";
+import { abilities, modelLabel, stateOf } from "./profile";
 import { useCurrent } from "./submit";
 
 const Dot = (props: { state: string }) => (
@@ -37,19 +37,23 @@ function chooseModel(p: MediaModel) {
   });
 }
 
-/** The models that take references, to switch to in one tap from one that doesn't. */
-export function ReferenceTakers(props: { close: () => void }) {
+/** The models that take something (references, a mask), to switch to in one tap from one that doesn't. */
+export function ModelTakers(props: {
+  what: string;
+  takes: (p: MediaModel) => boolean;
+  close?: () => void;
+}) {
   const { current, list } = useCurrent();
-  const takers = () => list().filter((p) => slots(p.caps).length);
+  const takers = () => list().filter(props.takes);
   return (
     <div>
       <p class="px-3 pb-2 text-sm text-muted">
-        {current()?.name} doesn't take references.
+        {current()?.name} doesn't take {props.what}.
         {takers().length ? " Switch to a model that does:" : " No other model here does."}
       </p>
       <For each={takers()}>
         {(p) => (
-          <Choice onClick={() => (chooseModel(p), props.close())}>
+          <Choice onClick={() => (chooseModel(p), props.close?.())}>
             <span class="block truncate">{p.name}</span>
             <Show when={abilities(p)}>
               <span class="block truncate text-xs text-muted">{abilities(p)}</span>

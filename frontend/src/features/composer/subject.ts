@@ -1,9 +1,9 @@
 import { api } from "../../api/client";
 
 /** The picture's subject from Radiance's mask model, as the editor paints a mask: white, opaque over the subject. */
-export async function subjectMask(id: number, width: number, height: number) {
+export async function subjectMask(id: number, width: number, height: number, signal: AbortSignal) {
   const grey = await createImageBitmap(
-    await api.request("POST /api/media/{id}/mask", { params: { id: String(id) } }),
+    await api.request("POST /api/media/{id}/mask", { params: { id: String(id) }, signal }),
   );
   const canvas = document.createElement("canvas");
   canvas.width = width;

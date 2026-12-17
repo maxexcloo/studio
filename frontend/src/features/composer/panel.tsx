@@ -165,9 +165,7 @@ function Expanded(props: PanelProps) {
             </Show>
             <Show when={composer.kind !== "audio"}>
               <ReferencesChip />
-              <Show when={caps()?.inpaint}>
-                <MaskChip />
-              </Show>
+              <MaskChip />
               <Show when={caps()?.loras}>
                 <LorasChip />
               </Show>

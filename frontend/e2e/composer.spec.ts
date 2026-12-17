@@ -169,6 +169,39 @@ test("Select Subject fills the mask, undoably, and shows why it failed @shared",
   await select.click();
   await expect(editor.getByRole("alert")).toHaveText("Radiance could not read the picture");
   expect(await middle()).toBe(0);
+  // A subject still being found can be stopped, and nothing else moves meanwhile.
+  await page.unroute("**/api/media/*/mask");
+  await page.route("**/api/media/*/mask", () => {});
+  const undo = editor.getByRole("button", { name: "Undo", exact: true });
+  const before = await undo.boundingBox();
+  await select.click();
+  await expect(editor.getByRole("status")).toContainText("Selecting Subject…");
+  await expect(undo).toBeDisabled();
+  await expect(editor.getByRole("button", { name: "Use Mask", exact: true })).toBeDisabled();
+  expect(await undo.boundingBox()).toEqual(before);
+  await editor.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(editor.getByRole("status")).toBeHidden();
+  await expect(select).toBeEnabled();
+  await expect(editor.getByRole("alert")).toBeHidden();
+});
+
+test("Paint Mask on a model without masks offers the models that take one @shared", async ({
+  page,
+}) => {
+  await openComposer(page);
+  await page.getByRole("button", { name: "References", exact: true }).click();
+  const pictures = page.getByRole("group", { name: "Pictures", exact: true });
+  await pictures.locator("button[aria-pressed=false]").first().click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Paint Mask", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Mask", exact: true });
+  await expect(editor).toContainText("doesn't take a mask");
+  await editor
+    .getByRole("button", { name: /Fixture Inpaint/ })
+    .first()
+    .click();
+  await expect(editor.getByRole("button", { name: "Select Subject", exact: true })).toBeVisible();
+  await expect(editor.getByRole("button", { name: "Use Mask", exact: true })).toBeVisible();
 });
 
 test("A mask goes with the picture it was painted on @shared", async ({ page }) => {

@@ -21,7 +21,7 @@ import {
   updateDraft,
   type ReferenceField,
 } from "./draft";
-import { ReferenceTakers } from "./model-chip";
+import { ModelTakers } from "./model-chip";
 import { clipSlots, slots, takesBoth, type VideoMode } from "./profile";
 import { fresh, ReferenceFilters, type PickerFilter } from "./reference-filters";
 import { Grid } from "./reference-grid";
@@ -29,6 +29,7 @@ import { Slots, withoutAt } from "./reference-slots";
 import { useCurrent } from "./submit";
 
 type Media = { clips: string[]; sounds: string[] };
+const takesReferences = (p: { caps: Parameters<typeof slots>[0] }) => !!slots(p.caps).length;
 
 /** The References chip: numbered slots by role, unused references, and a picker of the gallery and uploads. */
 export function ReferencesChip() {
@@ -130,7 +131,7 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
   return (
     <Show
       when={props.roles.length || kinds().length > 1}
-      fallback={<ReferenceTakers close={props.close} />}
+      fallback={<ModelTakers what="references" takes={takesReferences} close={props.close} />}
     >
       <div class="space-y-3">
         <Show when={takesBoth(current()?.caps ?? { kind: "video" })}>
