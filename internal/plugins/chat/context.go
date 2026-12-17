@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -42,4 +43,14 @@ func fit(messages []Message, limit int, count func(start int) (int, error)) (int
 		}
 	}
 	return cuts[low], nil
+}
+
+// estimateTokens guesses a prompt's tokens as a quarter of its characters, for a cloud model,
+// whose gateway doesn't count them; images are left out.
+func estimateTokens(messages []radiance.ChatMessage, tools []radiance.ChatTool) (int, error) {
+	raw, err := json.Marshal(struct {
+		Messages []radiance.ChatMessage
+		Tools    []radiance.ChatTool
+	}{messages, tools})
+	return len(raw) / 4, err
 }

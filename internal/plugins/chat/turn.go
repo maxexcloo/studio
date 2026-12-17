@@ -592,6 +592,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		}
 	}
 	contextFrom := c.ContextFrom
+	// A cloud model's context comes from its gateway's list, so a refusal as too long refits once
+	// on half of it.
+	limit, refitted := model.MaxModelLen, false
 	generated, nudged := false, false
 	for round := range maxRounds {
 		// Messages sent into the turn join it before each step.
@@ -641,11 +644,10 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			}
 			return history
 		}
-		limit := model.MaxModelLen
-		if radiance.CloudModel(c.Model) {
-			limit = 0
-		}
 		start, err := fit(records, limit, func(start int) (int, error) {
+			if radiance.CloudModel(c.Model) {
+				return estimateTokens(prompt(start), offered)
+			}
 			return s.Radiance.InputTokens(ctx, c.Model, prompt(start), offered)
 		})
 		if err != nil {
@@ -692,6 +694,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		// A stopped or broken reply keeps the text written so far.
 		if err != nil && written.Len() > 0 {
 			return &Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: written.String()}, Stats: stats}, err
+		}
+		var refused *radiance.HTTPError
+		if err != nil && !refitted && limit > 0 && errors.As(err, &refused) && refused.Status == http.StatusBadRequest && tooLong.MatchString(refused.Message) {
+			refitted, limit = true, limit/2
+			continue
 		}
 		if err != nil {
 			return nil, err

@@ -122,7 +122,7 @@ const branch = `WITH RECURSIVE branch(id) AS (SELECT head FROM chat_conversation
 	UNION ALL SELECT m.parent FROM chat_messages m JOIN branch b ON m.id=b.id WHERE m.parent<>0) `
 
 // records reads the messages on a conversation's branch after an ID, queued ones included, with
-// their versions; for history, the sent ones from its twelfth-last user message on.
+// their versions; for history, all the sent ones.
 func (s *service) records(ctx context.Context, account int64, id string, after int64, history bool) ([]Message, error) {
 	out := []Message{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -130,8 +130,7 @@ func (s *service) records(ctx context.Context, account int64, id string, after i
 			AND (queue<>'' OR id IN branch) AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND account_id=?2) ORDER BY id LIMIT 101`
 		if history {
 			query = branch + "SELECT " + messageFields + ` FROM chat_messages WHERE conversation_id=?1 AND id IN branch
-				AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND account_id=?2) AND id >= COALESCE((SELECT id FROM chat_messages
-				WHERE id IN branch AND role='user' ORDER BY id DESC LIMIT 1 OFFSET 11),0) ORDER BY id`
+				AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND account_id=?2) ORDER BY id`
 		}
 		rows, err := tx.QueryContext(ctx, query, id, account, after)
 		if err != nil {
