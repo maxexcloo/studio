@@ -165,3 +165,34 @@ test("Notifications offers its events", async ({ page }) => {
   await open(page, "/settings/notifications");
   await expect(page.getByRole("heading", { name: "Events", level: 3 })).toBeVisible();
 });
+
+test("Sessions shows the three latest, this device first, and Sign Out Others for the rest @shared", async ({
+  page,
+}) => {
+  const day = 24 * 3600;
+  const now = Math.floor(Date.now() / 1000);
+  const session = (id: string, used: number, current = false) => ({
+    id,
+    createdAt: (now - 20 * day) * 1000,
+    expiresAt: now + 7 * day - used * day,
+    current,
+  });
+  await page.route("**/api/sessions", (route) =>
+    route.fulfill({
+      json: [
+        session("a", 5),
+        session("b", 1),
+        session("here", 2, true),
+        session("c", 3),
+        session("d", 4),
+      ],
+    }),
+  );
+  await open(page, "/settings/sessions");
+  const rows = page.getByRole("button", { name: "Sign Out", exact: true });
+  await expect(rows).toHaveCount(3);
+  await expect(page.getByText("This Device", { exact: true })).toBeVisible();
+  await expect(page.getByText("And 2 more.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show More (2)" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sign Out Others", exact: true })).toBeVisible();
+});

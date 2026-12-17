@@ -43,6 +43,12 @@ func (s *Store) Session(ctx context.Context, hash string) (Account, error) {
 		WHERE s.token_hash=? AND s.expires_at>? AND `+enabledAccount, hash, time.Now().Unix()))
 }
 
+// RenewSession moves a session's end to expires.
+func (s *Store) RenewSession(ctx context.Context, hash string, expires time.Time) error {
+	_, err := s.write.ExecContext(ctx, "UPDATE sessions SET expires_at=? WHERE token_hash=?", expires.Unix(), hash)
+	return err
+}
+
 func (s *Store) DeleteSession(ctx context.Context, hash string) error {
 	_, err := s.write.ExecContext(ctx, "DELETE FROM sessions WHERE token_hash = ?", hash)
 	return err

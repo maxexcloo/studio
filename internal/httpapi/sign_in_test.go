@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"database/sql"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
@@ -91,4 +92,29 @@ func TestLocalSignInSetsUpItsAdministratorThenAccounts(t *testing.T) {
 	again := browser()
 	request(t, again, "POST", "/api/sign-in", `{"username":"bea","password":"bea's first one"}`, nil, 401).Body.Close()
 	request(t, again, "POST", "/api/sign-in", `{"username":"bea","password":"bea's second one"}`, nil, 204).Body.Close()
+}
+
+// TestSessionsEndAWeekUnused checks that using a session pushes its end a week out, and that one
+// left past its end no longer signs in.
+func TestSessionsEndAWeekUnused(t *testing.T) {
+	t.Parallel()
+	db := openStore(t)
+	f := signInStudio(t, db, config.Auth{Mode: "local"})()
+	request(t, f, "POST", "/api/sign-in/set-up", `{"username":"Ada","password":"correct horse"}`, nil, 204).Body.Close()
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if err := db.Write(t.Context(), func(tx *sql.Tx) error { _, err := tx.ExecContext(t.Context(), query, args...); return err }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("UPDATE sessions SET expires_at = unixepoch() + 60")
+	request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
+	var left int64
+	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(t.Context(), "SELECT expires_at - unixepoch() FROM sessions").Scan(&left)
+	}); err != nil || left < 6*24*3600 {
+		t.Fatalf("a used session ends in %ds (%v), want about a week", left, err)
+	}
+	exec("UPDATE sessions SET expires_at = unixepoch() - 1")
+	request(t, f, "GET", "/api/me", "", nil, 401).Body.Close()
 }
