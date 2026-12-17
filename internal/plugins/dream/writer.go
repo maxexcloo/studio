@@ -341,11 +341,8 @@ func (w writing) problem(prompt string) string {
 	if len(listed.FindAllString(prompt, 2)) > 1 {
 		return "Your prompt is a list; describe one single picture of one moment in plain prose."
 	}
-	lower := strings.ToLower(prompt)
-	for _, phrase := range w.excluded {
-		if strings.Contains(lower, strings.ToLower(phrase)) {
-			return `Your prompt includes "` + phrase + `", which their taste says never to include.`
-		}
+	if i := slices.IndexFunc(w.excluded, func(phrase string) bool { return excluded(prompt, []string{phrase}) }); i >= 0 {
+		return `Your prompt includes "` + w.excluded[i] + `", which their taste says never to include.`
 	}
 	own := normalised(prompt)
 	for _, l := range w.liked {
@@ -601,8 +598,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		}
 		return
 	}
-	prompt := written.Prompt
-	c.Prompt = trimPrompt(prompt)
+	c.Prompt = trimPrompt(written.Prompt)
 	if brief.Plan != nil {
 		_ = json.Unmarshal(c.Inputs, &in)
 		in.Motion = brief.Plan
