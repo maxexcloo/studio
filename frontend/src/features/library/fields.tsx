@@ -158,12 +158,6 @@ export function Fields(props: {
           />
         </Labelled>
         <SwitchRow
-          label="Hidden"
-          hint="Left out of LoRA pickers, chats and Dream; stacks that have it still run it."
-          checked={d().hidden === true}
-          onChange={(on) => props.set({ hidden: on || undefined })}
-        />
-        <SwitchRow
           label="Compare As On/Off"
           hint="Dream compares it only with and without it, as enhancers are by default."
           checked={d().compareOnOff ?? d().role === "enhancer"}
