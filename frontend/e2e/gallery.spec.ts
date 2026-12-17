@@ -133,8 +133,10 @@ test("Select All covers matches not loaded yet @shared", async ({ page, request 
   const { results } = await generate(request, { prompt, count: 3 });
   await onePage(page);
   await open(page, "/images");
+  // One page shows two tiles searched or not, so Select All waits for the search to apply.
+  const searched = page.waitForResponse((r) => new URL(r.url()).searchParams.get("q") === prompt);
   await searchGallery(page, prompt);
-  await expect(page.locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(2);
+  await searched;
   await page.getByRole("button", { name: "Select", exact: true }).click();
   const bar = selectionBar(page);
   await bar.getByRole("button", { name: "All", exact: true }).click();
