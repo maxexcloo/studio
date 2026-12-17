@@ -34,6 +34,19 @@ export const PANEL =
   "popover flex max-w-[min(100%,calc(100svw-2rem))] flex-col overflow-y-auto overscroll-contain outline-none";
 export const LIST = "relative flex w-full flex-col overflow-clip p-1";
 
+/** The open menu's close: opening another menu, hold menu or select list closes it first. */
+let shown: (() => void) | undefined;
+/** Notes a menu opening, closing whichever other was open. */
+export function opening(close: () => void) {
+  const was = shown;
+  shown = close;
+  if (was && was !== close) was();
+}
+/** Notes a menu closing, so a later opening leaves it be. */
+export const closing = (close: () => void) => {
+  if (shown === close) shown = undefined;
+};
+
 /**
  * Lets a menu's list scroll as a phone's own lists do. Kobalte holds the page still by cancelling
  * each touch move the list can't take, judged once from the first move, so a drag that starts
@@ -218,12 +231,19 @@ export function Menu(props: {
   // Modal only while a dialog is open, whose aria-hidden would otherwise hide the portalled menu.
   // Without one, a modal menu's pointer-events on the body restyles the whole page as it opens.
   const [modal, setModal] = createSignal(false);
-  useOverlay(open, () => setOpen(false));
+  const close = () => setOpen(false);
+  useOverlay(open, close);
   let content: HTMLElement | undefined;
+  const show = (next: boolean) => {
+    if (next) {
+      opening(close);
+      setModal(!!document.querySelector("[role=dialog]"));
+    } else closing(close);
+    setOpen(next);
+  };
   const first = () => {
-    setModal(!!document.querySelector("[role=dialog]"));
     setUsed(true);
-    setOpen(true);
+    show(true);
   };
   return (
     <Show
@@ -236,10 +256,7 @@ export function Menu(props: {
     >
       <DropdownMenu
         open={open()}
-        onOpenChange={(next) => {
-          if (next) setModal(!!document.querySelector("[role=dialog]"));
-          setOpen(next);
-        }}
+        onOpenChange={show}
         modal={modal()}
         placement={props.placement ?? "bottom-end"}
         gutter={6}

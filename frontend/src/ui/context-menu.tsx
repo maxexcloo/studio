@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { createSignal } from "solid-js";
 
 import { useBack } from "../lib/back";
-import { Items, LIST, type MenuItem, PANEL, scrollList } from "./menu";
+import { closing, Items, LIST, type MenuItem, opening, PANEL, scrollList } from "./menu";
 
 /** A phone hold opens the menu sooner than Kobalte's own 700 ms long press. */
 const HOLD_MS = 400;
@@ -19,10 +19,10 @@ export function ContextMenu(props: {
   class?: string;
 }) {
   const [open, setOpen] = createSignal(false);
-  // Kobalte's context menu isn't controlled, so Back dismisses it as Escape does.
-  useBack(open, () =>
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
-  );
+  // Kobalte's context menu isn't controlled, so Back, or another menu opening, dismisses it as Escape does.
+  const close = () =>
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  useBack(open, close);
   let hold = 0,
     holding = false,
     held = false,
@@ -30,7 +30,15 @@ export function ContextMenu(props: {
     sy = 0;
   const stop = () => clearTimeout(hold);
   return (
-    <KContextMenu slide overlap overflowPadding={8} onOpenChange={setOpen}>
+    <KContextMenu
+      slide
+      overlap
+      overflowPadding={8}
+      onOpenChange={(next) => {
+        if (!next) closing(close);
+        setOpen(next);
+      }}
+    >
       <KContextMenu.Trigger
         as="div"
         class={props.class}
@@ -48,7 +56,10 @@ export function ContextMenu(props: {
         }
         // Children decline the menu by cancelling the event, so a hold they decline stays a tap.
         onContextMenu={(e: MouseEvent) => {
-          if (holding && !e.defaultPrevented) held = true;
+          if (e.defaultPrevented) return;
+          // Before Kobalte opens this one, while the other is still the top layer Escape reaches.
+          opening(close);
+          if (holding) held = true;
         }}
         onPointerDown={(e: PointerEvent) => {
           held = false;
