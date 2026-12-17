@@ -68,12 +68,11 @@ test("Escape closes the viewer and returns to its tile @shared", async ({ page, 
   await expect(tile(page, media)).toBeFocused();
 });
 
-test("Share copies the prompt and the details @shared", async ({ context, page, request }) => {
+test("Copy copies the prompt and the details @shared", async ({ context, page, request }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const { prompt } = await view(page, request);
   const copy = async (name: string) => {
-    await action(page, "Share").click();
-    await pick(page, "Copy");
+    await action(page, "Copy").click();
     await pick(page, name);
     return page.evaluate(() => navigator.clipboard.readText());
   };

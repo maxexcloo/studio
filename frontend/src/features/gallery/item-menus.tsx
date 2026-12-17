@@ -15,13 +15,13 @@ import { useEditMenu } from "./edit-menu";
 import { useItemChoices, type Options, type useItemJobs } from "./item-jobs";
 import { useRecreateMenu } from "./recreate-menu";
 import { reviewPrompt } from "./review-prompt";
-import { shareActions } from "./share";
+import { copyActions } from "./share";
 import { GALLERIES, showSimilar, type Kind } from "./state";
 import { useSuggestions } from "./suggestions";
 import { useUpscaleMenu } from "./upscale-menu";
 
 /**
- * The submenus of an item's actions: Animate, Edit, Recreate, Upscale, Discover and Share, one
+ * The submenus of an item's actions: Animate, Edit, Recreate, Upscale, Discover and Copy, one
  * definition for tiles, the viewer, the selection and Dream's deck. `want` asks for an item's
  * suggestions as its Animate, Edit or Recreate menu is about to open.
  */
@@ -33,7 +33,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     review = useReviewFirst(),
     choices = useItemChoices(),
     templates = useTemplates("change");
-  const share = shareActions(),
+  const copy = copyActions(),
     more = useMoreLikeThis();
   const compose = (fill: () => void) => {
     fill();
@@ -143,13 +143,8 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             ),
       },
     ],
-    share: share.menu,
+    copy,
   };
 
-  return {
-    menus,
-    prepare: suggestions.prepare,
-    want: suggestions.want,
-    download: share.download,
-  };
+  return { menus, prepare: suggestions.prepare, want: suggestions.want };
 }

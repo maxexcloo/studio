@@ -198,18 +198,29 @@ test("A tile's menu shows key letters only with a keyboard, and Revoke Links onc
   await open(page, "/images");
   await searchFor(page, prompt, 1);
   const like = page.getByRole("menuitem", { name: /^Like/ });
+  const copy = page.getByRole("menuitem", { name: "Copy", exact: true });
   const revoke = page.getByRole("menuitem", { name: "Revoke Links", exact: true });
+  // Escape closes one menu level at a time.
+  const close = async () => {
+    while (await page.getByRole("menu").count()) await page.keyboard.press("Escape");
+  };
+  const copyMenu = async () => {
+    await tile(page, made!).click({ button: "right" });
+    await copy.click();
+    await expect(page.getByRole("menuitem", { name: "Details", exact: true }).last()).toBeVisible();
+  };
   await tile(page, made!).click({ button: "right" });
   await expect(like).toHaveText(isPhone(page) ? "Like" : "LikeF");
+  await close();
+  await copyMenu();
   await expect(revoke).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await close();
   await request.post(`/api/plugins/shares/media/${made}`);
   await page.reload();
   await searchFor(page, prompt, 1);
-  await tile(page, made!).click({ button: "right" });
-  await expect(revoke).toBeVisible();
+  await copyMenu();
   await revoke.click();
-  await tile(page, made!).click({ button: "right" });
-  await expect(like).toBeVisible();
+  await close();
+  await copyMenu();
   await expect(revoke).toHaveCount(0);
 });

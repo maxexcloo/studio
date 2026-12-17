@@ -2,6 +2,8 @@ import { useNavigate } from "@solidjs/router";
 import {
   Clapperboard,
   Compass,
+  Copy,
+  Download,
   Flag,
   Maximize2,
   MessageSquare,
@@ -26,6 +28,7 @@ import { useItemMenus } from "./action-menus";
 import { confirmDelete, openRename } from "./dialogs";
 import { noop, useItemJobs, type Options } from "./item-jobs";
 import { group } from "./menu-parts";
+import { download, downloadGif, shareOne } from "./share";
 
 export { noop };
 
@@ -34,7 +37,7 @@ const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
 /** An item action with a stable id; its group sets where menus draw dividers. */
 export type ItemAction = MenuItem & {
   id: string;
-  group: "create" | "rate" | "share" | "record" | "delete";
+  group: "create" | "rate" | "share" | "record" | "end";
 };
 // Copies keep each action's `items` getter, so a menu's rows are built only when it opens.
 const divide = (list: ItemAction[]): ItemAction[] =>
@@ -54,7 +57,7 @@ const PICTURE_ONLY = ["animate", "chat", "discover", "edit", "recreate", "upscal
 export function useItemActions(options: Options = {}) {
   const navigate = useNavigate();
   const jobs = useItemJobs(options);
-  const { menus, prepare, want, download } = useItemMenus(options, jobs);
+  const { menus, prepare, want } = useItemMenus(options, jobs);
   const rating = useRating(),
     del = useDelete();
 
@@ -62,8 +65,9 @@ export function useItemActions(options: Options = {}) {
   const hide = (m: StoreMedia) => rating.hide(m);
   const remove = (m: StoreMedia) => confirmDelete(1, () => void del.mutate(m.id).catch(noop));
 
-  const every = (m: StoreMedia): ItemAction[] =>
-    divide([
+  const every = (m: StoreMedia): ItemAction[] => {
+    const share = shareOne(m);
+    return divide([
       {
         id: "animate",
         group: "create",
@@ -121,13 +125,6 @@ export function useItemActions(options: Options = {}) {
         onSelect: () => hide(m),
       },
       {
-        id: "report",
-        group: "rate",
-        label: "Report…",
-        icon: icon(Flag),
-        onSelect: () => openReport(m),
-      },
-      {
         id: "discover",
         group: "share",
         label: "Discover",
@@ -136,15 +133,41 @@ export function useItemActions(options: Options = {}) {
           return menus.discover(m);
         },
       },
+      // Copy, Download and Share A–Z after Discover, whose rows a context menu shows inline.
       {
-        id: "share",
+        id: "copy",
         group: "share",
-        label: "Share",
-        icon: icon(Share),
+        label: "Copy",
+        icon: icon(Copy),
         get items() {
-          return menus.share(m);
+          return menus.copy(m);
         },
       },
+      {
+        id: "download",
+        group: "share",
+        label: "Download",
+        icon: icon(Download),
+        ...(m.kind === "video"
+          ? {
+              items: [
+                { label: "Video", onSelect: () => void download(m) },
+                { label: "GIF", onSelect: () => downloadGif(m) },
+              ],
+            }
+          : { onSelect: () => void download(m) }),
+      },
+      ...(share
+        ? [
+            {
+              id: "share",
+              group: "share" as const,
+              label: "Share…",
+              icon: icon(Share),
+              onSelect: share,
+            },
+          ]
+        : []),
       {
         id: "chat",
         group: "record",
@@ -162,25 +185,32 @@ export function useItemActions(options: Options = {}) {
         icon: icon(PenLine),
         onSelect: () => openRename(m),
       },
+      // Report and Delete end every list, apart from the rest.
+      {
+        id: "report",
+        group: "end",
+        label: "Report…",
+        icon: icon(Flag),
+        onSelect: () => openReport(m),
+      },
       {
         id: "delete",
-        group: "delete",
+        group: "end",
         label: "Delete",
         icon: icon(Trash2),
         danger: true,
         onSelect: () => remove(m),
       },
     ]);
+  };
 
   /** Every action for one item, as the context menu and the viewer's bar and More menu show them. */
   const all = (m: StoreMedia) =>
     m.kind === "audio" ? divide(every(m).filter((a) => !PICTURE_ONLY.includes(a.id))) : every(m);
 
-  /** The context menu's rows: every action, with Discover's and Share's options as unlabelled sections. */
+  /** The context menu's rows: every action, with Discover's options as an unlabelled section. */
   const context = (m: StoreMedia): MenuItem[] =>
-    all(m).flatMap((a): MenuItem[] =>
-      a.id === "discover" || a.id === "share" ? group(menus[a.id](m)) : [a],
-    );
+    all(m).flatMap((a): MenuItem[] => (a.id === "discover" ? group(menus.discover(m)) : [a]));
 
   return {
     menus,
@@ -194,7 +224,6 @@ export function useItemActions(options: Options = {}) {
     want,
     motion: jobs.motion,
     upscale: jobs.upscale,
-    download,
     report: openReport,
   };
 }

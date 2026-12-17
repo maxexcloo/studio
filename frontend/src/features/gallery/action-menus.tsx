@@ -3,7 +3,6 @@ import { createSignal, getOwner, isDisposed, runWithOwner } from "solid-js";
 import type { StoreMedia } from "../../api/types.gen";
 import type { MenuItem } from "../../ui/menu";
 import type { Options, useItemJobs } from "./item-jobs";
-import { download } from "./share";
 import type { Mode } from "./suggestions";
 
 type Loaded = ReturnType<typeof import("./item-menus").useItemMenus>;
@@ -50,7 +49,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       recreate: menu("recreate"),
       upscale: menu("upscale"),
       discover: menu("discover"),
-      share: menu("share"),
+      copy: menu("copy"),
     },
     /** Asks for an item's suggestions as its Animate, Edit or Recreate menu is about to open. */
     want: (mode: Mode, m: StoreMedia) => {
@@ -65,6 +64,5 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       shown = m;
       start();
     },
-    download,
   };
 }
