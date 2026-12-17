@@ -82,6 +82,8 @@ type Model struct {
 		VideoMaxRefs      int `json:"video_max_ref_images"`
 		VideoMaxRefVideos int `json:"video_max_ref_videos"`
 		VideoMaxRefAudios int `json:"video_max_ref_audios"`
+		// VideoGuideAudio says whether a video model takes a song as its soundtrack (guide_audio).
+		VideoGuideAudio bool `json:"video_guide_audio"`
 		// VideoFixedSteps is the only step count a distilled video model takes, else
 		// VideoDefaultSteps is its default and VideoMaxSteps its most; all 0 while the card doesn't say.
 		VideoFixedSteps   int `json:"video_fixed_steps"`

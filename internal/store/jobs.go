@@ -74,8 +74,9 @@ type Job struct {
 	UpdatedAt  int64       `json:"updatedAt"`
 }
 
-// Reference is a gallery image a job sends and the role it plays: an image job's are
-// "reference"; a video's are "start", "end" or "reference".
+// Reference is a gallery item a job sends and the role it plays: an image job's are
+// "reference"; a video's are "start", "end" or "reference" pictures, "video" or "audio" clips
+// and a "song".
 type Reference struct {
 	ID   int64  `json:"id"`
 	Role string `json:"role"`

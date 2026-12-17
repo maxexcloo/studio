@@ -61,12 +61,13 @@ type Capabilities struct {
 	Length *VideoLength `json:"length,omitempty"`
 	// StartFrame and EndFrame say whether a video model starts from a picture and ends on one;
 	// VideoReferences, VideoClips and VideoSounds are how many reference pictures, clips and
-	// sounds it takes.
+	// sounds it takes; Song says whether it takes a song as its soundtrack.
 	StartFrame      bool `json:"startFrame,omitempty"`
 	EndFrame        bool `json:"endFrame,omitempty"`
 	VideoReferences int  `json:"videoReferences,omitempty"`
 	VideoClips      int  `json:"videoClips,omitempty"`
 	VideoSounds     int  `json:"videoSounds,omitempty"`
+	Song            bool `json:"song,omitempty"`
 	// Vision is a chat model that reads images.
 	Vision bool `json:"vision,omitempty"`
 	// AudioKind is an audio model's speech or music; MaxSeconds its longest clip, 0 where it ends
@@ -154,7 +155,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 			DefaultSteps: cmp.Or(int(requestDefault(m, "num_inference_steps")), m.Capabilities.VideoDefaultSteps),
 			StepRange:    m.Capabilities.VideoRecommendedSteps, LoRARank: m.Capabilities.MaxLoRARank,
 			Length: videoLength(m), DefaultSize: m.Capabilities.VideoDefaultSize, StartFrame: inputs.keyframes || !inputs.noPicture, EndFrame: inputs.keyframes,
-			VideoReferences: inputs.images, VideoClips: inputs.videos, VideoSounds: inputs.audios}
+			VideoReferences: inputs.images, VideoClips: inputs.videos, VideoSounds: inputs.audios, Song: inputs.song}
 	// A card from before Radiance stated audio_kind isn't offered for audio.
 	case m.Capabilities.Audio && m.Capabilities.AudioKind != "":
 		a := m.Capabilities.AudioCapabilities

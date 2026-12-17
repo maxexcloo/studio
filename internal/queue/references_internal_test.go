@@ -38,6 +38,9 @@ func TestVideoReferencesFollowTheCard(t *testing.T) {
 		{`{"video_image_cond":true}`, "input_reference", []string{"start"}},
 		{`{"video_max_ref_images":1,"video_max_ref_videos":2,"video_max_ref_audios":1}`, "ref_image_1 ref_video_1 ref_video_2 ref_audio_1",
 			[]string{"reference", "video", "video", "audio"}},
+		// A song goes with keyframes or reference media alike, once the card says the model takes one.
+		{`{"video_keyframes":true,"video_guide_audio":true}`, "first_frame guide_audio", []string{"start", "song"}},
+		{`{"video_max_ref_images":1,"video_guide_audio":true}`, "ref_image_1 guide_audio", []string{"reference", "song"}},
 	} {
 		fields, err := referenceFields("video", c.roles, video(t, c.card))
 		if got := strings.Join(fields, " "); err != nil || got != c.want {
@@ -54,6 +57,8 @@ func TestVideoReferencesFollowTheCard(t *testing.T) {
 		{`{"video_max_ref_images":2}`, []string{"start", "reference"}},
 		{`{"video_max_ref_images":2}`, []string{"video"}},
 		{`{"video_keyframes":true,"video_max_ref_audios":1}`, []string{"start", "audio"}},
+		{`{"video_keyframes":true}`, []string{"song"}},
+		{`{"video_guide_audio":true}`, []string{"song", "song"}},
 	} {
 		if _, err := referenceFields("video", c.roles, video(t, c.card)); !errors.Is(err, ErrInvalidJob) {
 			t.Errorf("%s %v was not refused: %v", c.card, c.roles, err)

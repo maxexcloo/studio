@@ -179,6 +179,37 @@ func TestVideoClipAndSoundReferencesReachRadiance(t *testing.T) {
 	}
 }
 
+func TestASongReachesRadianceAsTheGuideAudio(t *testing.T) {
+	t.Parallel()
+	rec, url := recordingRadiance(t)
+	f := studio(t, t.TempDir(), url)
+	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+	song, err := f.files.Ingest(t.Context(), "song", media.Input{Record: store.Media{AccountID: 1, Kind: "audio", MIME: "audio/mpeg",
+		Duration: 1, Prompt: "song"}, Body: io.NopCloser(strings.NewReader("song fixture soundtrack"))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Only a model whose card takes a song does.
+	problem := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+		`{"kind":"video","model":%q,"request":{"prompt":"x","references":[{"id":%d,"role":"song"}]}}`, radiancefake.VideoModel, song.ID), nil, 400))
+	if problem["field"] != "request.references" {
+		t.Fatalf("a song for a model that takes none was not refused on its field: %v", problem)
+	}
+	events := stream(t, f, "")
+	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+		`{"kind":"video","model":%q,"request":{"prompt":"x","references":[{"id":%d,"role":"song"}]}}`, radiancefake.FramesVideoModel, song.ID), nil, 202))
+	until(t, events, func(ev event) bool {
+		if ev.kind == "job.failed" {
+			t.Fatalf("job failed: %s", ev.data)
+		}
+		return ev.kind == "job.done" && strings.Contains(string(ev.data), fmt.Sprintf(`"id":%d,`, job.ID))
+	})
+	fields, parts := rec.sent("/v1/videos")
+	if len(parts) != 1 || string(parts["guide_audio"]) != "song fixture soundtrack" || fields["task"] != nil {
+		t.Fatalf("a song reached Radiance as file parts %v and fields %v", parts, fields)
+	}
+}
+
 func TestPoolReferencesGoToTheMemberRadianceFits(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex

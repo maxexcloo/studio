@@ -186,24 +186,26 @@ export function slots(caps: QueueCapabilities, mode: VideoMode = "frames"): stri
   return referenceMode(caps, mode) ? numbered(caps.videoReferences, "Video Reference") : frames;
 }
 
-/** A video model's slots for reference clips and sounds, taken from gallery videos. */
+/** A video model's slots for reference clips and sounds, taken from gallery videos, and for a song, from audio. */
 export function clipSlots(caps: QueueCapabilities, mode: VideoMode = "frames") {
   const on = caps.kind === "video" && referenceMode(caps, mode);
   return {
     clips: on ? numbered(caps.videoClips, "Clip") : [],
     sounds: on ? numbered(caps.videoSounds, "Sound") : [],
+    song: caps.kind === "video" && caps.song ? ["Song"] : [],
   };
 }
 
-/** The draft's clips and sounds as Studio's request names them, in slot order. */
+/** The draft's clips, sounds and song as Studio's request names them, in slot order. */
 export const clipReferences = (
-  d: { clips: number[]; sounds: number[]; videoMode: VideoMode },
+  d: { clips: number[]; sounds: number[]; song: number[]; videoMode: VideoMode },
   caps: QueueCapabilities,
 ) => {
-  const { clips, sounds } = clipSlots(caps, d.videoMode);
+  const { clips, sounds, song } = clipSlots(caps, d.videoMode);
   return [
     ...d.clips.slice(0, clips.length).map((id) => ({ id, role: "video" })),
     ...d.sounds.slice(0, sounds.length).map((id) => ({ id, role: "audio" })),
+    ...d.song.slice(0, song.length).map((id) => ({ id, role: "song" })),
   ];
 };
 
