@@ -5,7 +5,7 @@ import { queryClient } from "../../queries/client";
 import { hasPlugin, meQuery } from "../../queries/settings";
 import { choices, filterOf, kindAt, transient } from "../gallery/state";
 import { FilterBody } from "../gallery/toolbar";
-import { PAGES, TABS } from "./pages";
+import { type Page, PAGES, TABS } from "./pages";
 import { preload, preloadGallery, preloadLibrary, screens } from "./preload";
 
 /**
@@ -20,8 +20,35 @@ export function warmStart() {
 }
 
 let warmed = false;
-/** Whether the idle warm-up has run, after which the page stack mounts Dream ahead of its first visit. */
-export const [warm, setWarm] = createSignal(false);
+/** The pages the page stack mounts ahead of their first visit, once the idle warm-up has run. */
+export const [ahead, setAhead] = createSignal<Page[]>([]);
+const AHEAD: Page[] = ["dream", "chat", "iterate"];
+
+/** Runs `work` once the browser is idle, or after half a second where it can't say; returns its cancel. */
+function whenIdle(work: () => void) {
+  if (!("requestIdleCallback" in window)) {
+    const timer = setTimeout(work, 500);
+    return () => clearTimeout(timer);
+  }
+  const idle = requestIdleCallback(work, { timeout: 2000 });
+  return () => cancelIdleCallback(idle);
+}
+
+// When the reader last scrolled, tapped or typed, so pages mount ahead only while they're still.
+let lastInput = 0;
+for (const type of ["keydown", "pointerdown", "scroll", "wheel"])
+  addEventListener(type, () => (lastInput = performance.now()), { capture: true, passive: true });
+
+/** Mounts the pages one an idle moment, each once the reader has been still for a second, so none lands in a scroll. */
+function mountAhead(pages: Page[]) {
+  const [next, ...rest] = pages;
+  if (!next) return;
+  whenIdle(() => {
+    if (performance.now() - lastInput < 1000) return mountAhead(pages);
+    setAhead((a) => [...a, next]);
+    mountAhead(rest);
+  });
+}
 /**
  * When the browser is idle, reads the code of every screen, the composer and the gallery's Filters
  * and, unless the connection is slow or saving data, each page's first data and the galleries'
@@ -38,13 +65,14 @@ export function warmPages() {
     const light = !!connection?.saveData || /2g/.test(connection?.effectiveType ?? "");
     const me = { data: queryClient.getQueryData(meQuery.queryKey) };
     void import("../composer/panel");
-    for (const p of PAGES) if (!TABS[p].plugin || hasPlugin(me, TABS[p].plugin)) preload(p, light);
+    const shown = PAGES.filter((p) => !TABS[p].plugin || hasPlugin(me, TABS[p].plugin));
+    for (const p of shown) preload(p, light);
     void screens.viewer.preload();
     preloadLibrary(light);
     void screens.settings.preload();
     void FilterBody.preload();
     if (light) return;
-    setWarm(true);
+    mountAhead(AHEAD.filter((p) => shown.includes(p)));
     // Kept past the usual unused lifetime, so Filters opened much later still shows at once.
     for (const kind of ["image", "video"] as const)
       void queryClient.prefetchQuery({
@@ -52,10 +80,5 @@ export function warmPages() {
         gcTime: Infinity,
       });
   };
-  if (!("requestIdleCallback" in window)) {
-    const timer = setTimeout(warm, 500);
-    return () => clearTimeout(timer);
-  }
-  const idle = requestIdleCallback(warm, { timeout: 2000 });
-  return () => cancelIdleCallback(idle);
+  return whenIdle(warm);
 }
