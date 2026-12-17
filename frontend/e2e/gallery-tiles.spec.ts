@@ -169,3 +169,22 @@ test("A drag across a menu scrolls it and chooses nothing", async ({ page }) => 
   await expect(menu).toBeVisible();
   await expect(menu.locator('[aria-checked="true"]')).toHaveText(before);
 });
+
+test("Opening a menu closes the one already open", async ({ page }) => {
+  await open(page, "/images");
+  const tiles = page.locator('[role="button"][data-id]:not([inert] *)');
+  const menus = page.getByRole("menu");
+  const tileRow = menus.getByRole("menuitem", { name: "Select", exact: true });
+  await viewButton(page).click();
+  await expect(menus).toHaveCount(1);
+  // Held as an element, once opened builds the menu's own trigger: a modal hold menu hides the
+  // page, the View button included, from role queries.
+  const view = (await viewButton(page).elementHandle())!;
+  await tiles.first().dispatchEvent("contextmenu", { bubbles: true, cancelable: true });
+  await expect(menus).toHaveCount(1);
+  await expect(tileRow).toBeVisible();
+  // A menu opened from a control, here by its key, closes the hold menu.
+  await view.dispatchEvent("keydown", { bubbles: true, key: "Enter" });
+  await expect(menus).toHaveCount(1);
+  await expect(tileRow).toBeHidden();
+});

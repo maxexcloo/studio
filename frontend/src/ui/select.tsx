@@ -1,8 +1,9 @@
 import { Select as KSelect } from "@kobalte/core/select";
 import { Check, ChevronDown } from "lucide";
+import { createSignal } from "solid-js";
 
 import { Icon } from "./icon";
-import { scrollList } from "./menu";
+import { closing, opening, scrollList } from "./menu";
 
 /** An option shown by its label; a plain string is its own label. */
 export type Choice = { value: string; label: string };
@@ -23,8 +24,16 @@ export function Select(props: {
   disabled?: boolean;
 }) {
   const options = () => props.options.map(named);
+  const [open, setOpen] = createSignal(false);
+  const close = () => setOpen(false);
   return (
     <KSelect<Choice>
+      open={open()}
+      onOpenChange={(next) => {
+        if (next) opening(close);
+        else closing(close);
+        setOpen(next);
+      }}
       value={options().find((o) => o.value === props.value)}
       onChange={(v) => v && props.onChange(v.value)}
       options={options()}
