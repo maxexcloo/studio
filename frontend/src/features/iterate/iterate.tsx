@@ -22,16 +22,21 @@ import { StepView } from "./step-view";
 import { useSteps } from "./steps";
 import { newTrail, setLatest, setWriter, trail } from "./trail";
 
-/** The composer's height over the page, so the last step scrolls clear of it. */
+/** The composer's height over the page while Iterate shows, so the last step scrolls clear of it. */
 function useDockRoom() {
   const [room, setRoom] = createSignal(0, { ownedWrite: true });
-  onSettled(() => {
-    const dock = document.querySelector(".composer-dock");
-    if (!dock) return;
-    const fit = new ResizeObserver(() => setRoom((dock as HTMLElement).offsetHeight));
-    fit.observe(dock);
-    return () => fit.disconnect();
-  });
+  createEffect(
+    () => page() === "iterate",
+    (shown) => {
+      // The dock is remade as pages change, and Chat's composer shares its class: find it around its form.
+      const dock =
+        shown && document.querySelector("form[aria-label=Composer]")?.closest(".composer-dock");
+      if (!dock) return;
+      const fit = new ResizeObserver(() => setRoom((dock as HTMLElement).offsetHeight));
+      fit.observe(dock);
+      return () => fit.disconnect();
+    },
+  );
   return room;
 }
 

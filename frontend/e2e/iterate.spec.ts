@@ -202,3 +202,36 @@ test("A Chat result continues in Iterate on a trail that builds on it", async ({
   await send(page, `fixture:reply {"prompt":"${rewritten}"}`);
   await expect(page.getByRole("region", { name: rewritten, exact: true })).toBeVisible();
 });
+
+test("A long trail scrolls its oldest step clear of the composer, after Chat has shown", async ({
+  page,
+}) => {
+  // Chat's own composer shares the dock's look; Iterate must make room for its own.
+  await open(page, "/chat");
+  await page.getByRole("tab", { name: "Iterate", exact: true }).click();
+  await page.getByRole("button", { name: "New Trail", exact: true }).click();
+  const first = unique("A tin robot");
+  await send(page, first);
+  const oldest = page.getByRole("region", { name: first, exact: true });
+  await expect(oldest.locator("[data-id]:not([inert] *)").first()).toBeVisible();
+  for (const change of ["in snow", "at night", "under rain"]) {
+    const text = `${first} ${change}`;
+    await send(page, `fixture:reply {"prompt":"${text}"}`);
+    await expect(
+      page
+        .getByRole("region", { name: text, exact: true })
+        .locator("[data-id]:not([inert] *)")
+        .first(),
+    ).toBeVisible();
+  }
+  const composer = page.getByRole("form", { name: "Composer" });
+  await expect(async () => {
+    await page.evaluate(() => {
+      document.scrollingElement!.scrollTo(0, 1e6);
+      for (const pane of document.querySelectorAll(".pane")) pane.scrollTop = 1e6;
+    });
+    const tile = (await oldest.locator("[data-id]:not([inert] *)").last().boundingBox())!;
+    const dock = (await composer.boundingBox())!;
+    expect(tile.y + tile.height).toBeLessThanOrEqual(dock.y);
+  }).toPass();
+});
