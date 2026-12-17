@@ -41,17 +41,19 @@ func roleReferences(job *store.Job) error {
 
 // videoInputs is what a video model's card says it reads: keyframes (first_frame and last_frame
 // file parts), reference media under ref2va (pictures as ref_image_N, clips as ref_video_N and
-// sounds as ref_audio_N) and, unless the card says otherwise, a start picture (input_reference).
+// sounds as ref_audio_N), a song as its soundtrack (guide_audio) and, unless the card says
+// otherwise, a start picture (input_reference).
 type videoInputs struct {
 	images, videos, audios int
 	keyframes              bool
 	noPicture              bool
+	song                   bool
 }
 
 func videoInputsOf(m radiance.Model) videoInputs {
 	c := m.Capabilities
 	return videoInputs{images: c.VideoMaxRefs, videos: c.VideoMaxRefVideos, audios: c.VideoMaxRefAudios,
-		keyframes: c.VideoKeyframes != nil && *c.VideoKeyframes, noPicture: c.VideoImageCond != nil && !*c.VideoImageCond}
+		keyframes: c.VideoKeyframes != nil && *c.VideoKeyframes, noPicture: c.VideoImageCond != nil && !*c.VideoImageCond, song: c.VideoGuideAudio}
 }
 
 // clipRole says whether a video reference role takes a video rather than a picture: a clip
@@ -62,7 +64,7 @@ func clipRole(role string) bool { return role == "video" || role == "audio" }
 // card. An image job's references are edit pictures (images). A video's start is a first_frame
 // for a keyframe model and otherwise input_reference; its end is a last_frame; its references are
 // ref_image_N, its videos ref_video_N and its audios ref_audio_N. Keyframes and reference media
-// don't mix.
+// don't mix; a song (guide_audio) goes with either.
 func referenceFields(kind string, roles []string, video videoInputs) ([]string, error) {
 	fields := make([]string, len(roles))
 	count := map[string]int{}
@@ -85,6 +87,8 @@ func referenceFields(kind string, roles []string, video videoInputs) ([]string, 
 			fields[i] = "ref_video_" + strconv.Itoa(count[role])
 		case kind == "video" && role == "audio" && count[role] <= video.audios:
 			fields[i] = "ref_audio_" + strconv.Itoa(count[role])
+		case kind == "video" && role == "song" && count[role] == 1 && video.song:
+			fields[i] = "guide_audio"
 		case kind == "image":
 			return nil, fmt.Errorf("%w: Radiance takes image references only in the \"reference\" role", ErrInvalidJob)
 		default:
@@ -114,6 +118,9 @@ func (v videoInputs) describe() string {
 	}
 	if v.audios > 0 {
 		takes = append(takes, "up to "+strconv.Itoa(v.audios)+" in the \"audio\" role")
+	}
+	if v.song {
+		takes = append(takes, "one in the \"song\" role")
 	}
 	if len(takes) == 0 {
 		return "no video references"
@@ -174,11 +181,14 @@ func (q *Queue) validateReferences(ctx context.Context, account int64, job store
 }
 
 // reference reads a reference's media when it is the account's and of the kind its role takes: a
-// video for a clip or sound, else a picture.
+// video for a clip or sound, audio for a song, else a picture.
 func (q *Queue) reference(ctx context.Context, account int64, ref store.Reference) (store.Media, bool) {
 	item, err := q.db.Media(ctx, account, ref.ID)
 	want := "image"
-	if clipRole(ref.Role) {
+	switch {
+	case ref.Role == "song":
+		want = "audio"
+	case clipRole(ref.Role):
 		want = "video"
 	}
 	return item, err == nil && item.Kind == want
@@ -207,13 +217,16 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 		if !ok {
 			return job, ErrReference
 		}
-		if clipRole(ref.Role) {
-			// Radiance reads a clip's or sound's file as it is, taking a sound from its audio track.
+		if clipRole(ref.Role) || ref.Role == "song" {
+			// Radiance reads a clip's, sound's or song's file as it is, taking a sound from its audio track.
 			data, sound, err := q.files.Clip(ctx, item)
 			if err != nil {
 				return job, fmt.Errorf("Studio could not read reference %d: %w", i+1, err)
 			}
 			params[fields[i]], _ = json.Marshal("data:" + item.MIME + ";base64," + base64.StdEncoding.EncodeToString(data))
+			if ref.Role == "song" {
+				continue
+			}
 			// A clip's soundtrack goes with it to a model that reads sounds.
 			if n, ok := strings.CutPrefix(fields[i], "ref_video_"); ok && sound && card.Capabilities.VideoMaxRefAudios > 0 {
 				params["ref_video_audio_"+n] = params[fields[i]]

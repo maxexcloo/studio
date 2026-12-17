@@ -39,9 +39,10 @@ export type Draft = {
   transparent: boolean;
   loras: Lora[];
   references: number[];
-  /** Gallery videos a video draft takes as reference clips and as sounds. */
+  /** Gallery videos a video draft takes as reference clips and as sounds, and audio as its song. */
   clips: number[];
   sounds: number[];
+  song: number[];
   mask: string;
   compare: Compare | null;
   upscale: boolean;
@@ -68,6 +69,7 @@ const fresh = (kind: Kind): Draft => ({
   references: [],
   clips: [],
   sounds: [],
+  song: [],
   mask: "",
   compare: null,
   upscale: false,
@@ -122,6 +124,14 @@ export const switchKind = (kind: Kind) =>
     c.kind = kind;
   });
 
+/** An Undo that puts a kind's draft back as it was. */
+const restore = (kind: Kind, before: Draft) => () => {
+  setComposer((c) => {
+    c[kind] = before;
+  });
+  touch();
+};
+
 /** Clears the draft and returns an Undo that puts it back. */
 export function clearDraft() {
   const kind = composer.kind,
@@ -130,12 +140,7 @@ export function clearDraft() {
     c[kind] = fresh(kind);
   });
   touch();
-  return () => {
-    setComposer((c) => {
-      c[kind] = before;
-    });
-    touch();
-  };
+  return restore(kind, before);
 }
 
 /** Recreate in Composer: an item's prompt, settings, LoRAs and references, with it as the parent. */
@@ -144,13 +149,7 @@ export function recreate(m: StoreMedia) {
     kind = m.kind as Kind,
     before = snapshot(composer[kind]);
   if (before.prompt.trim() && before.prompt !== m.prompt)
-    undoable("Draft replaced", () => {
-      setComposer((c) => {
-        c[kind] = before;
-      });
-      touch();
-    });
-  const roles = p.references ?? [];
+    undoable("Draft replaced", restore(kind, before));
   setComposer((c) => {
     c.kind = kind;
     c[kind] = {
@@ -171,23 +170,24 @@ export function recreate(m: StoreMedia) {
       voice: p.voice,
       seconds: kind === "audio" ? (p.seconds ?? 0) : 0,
       loras: (p.loras ?? []).map(({ name, strength }) => ({ name, strength, enabled: true })),
-      ...byRole(roles),
+      ...byRole(p.references ?? []),
       parentId: m.id,
     };
   });
   touch();
 }
 
-/** The draft's lists of references: pictures, clips and sounds. */
-export type ReferenceField = "references" | "clips" | "sounds";
+/** The draft's lists of references: pictures, clips, sounds and its song. */
+export type ReferenceField = "references" | "clips" | "sounds" | "song";
 
 /** A request's references as the draft holds them: pictures, clips and sounds, in reference mode when any is not a frame. */
 function byRole(refs: { id: number; role?: string }[]) {
   const of = (role: string) => refs.filter((r) => r.role === role).map((r) => r.id);
   return {
-    references: refs.filter((r) => r.role !== "video" && r.role !== "audio").map((r) => r.id),
+    references: refs.filter((r) => !["video", "audio", "song"].includes(r.role!)).map((r) => r.id),
     clips: of("video"),
     sounds: of("audio"),
+    song: of("song"),
     videoMode: (refs.some((r) => ["reference", "video", "audio"].includes(r.role ?? ""))
       ? "references"
       : "frames") as VideoMode,

@@ -1,14 +1,13 @@
 import { ImagePlus, Search, Upload } from "lucide";
 import { createSignal, For, Loading, Show } from "solid-js";
 
-import { fileUrl, thumbUrl } from "../../api/media";
+import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { undoable } from "../../lib/undo";
 import { useUploadReferences } from "../../queries/composer";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Modal } from "../../ui/modal";
 import { Segmented } from "../../ui/segmented";
 import { TabList } from "../../ui/tabs";
 import { TextField } from "../../ui/text-field";
@@ -25,10 +24,11 @@ import { ModelTakers } from "./model-chip";
 import { clipSlots, slots, takesBoth, type VideoMode } from "./profile";
 import { fresh, ReferenceFilters, type PickerFilter } from "./reference-filters";
 import { Grid } from "./reference-grid";
+import { ReferencePreview } from "./reference-preview";
 import { Slots, withoutAt } from "./reference-slots";
 import { useCurrent } from "./submit";
 
-type Media = { clips: string[]; sounds: string[] };
+type Media = { clips: string[]; sounds: string[]; song: string[] };
 const takesReferences = (p: { caps: Parameters<typeof slots>[0] }) => !!slots(p.caps).length;
 
 /** The References chip: numbered slots by role, unused references, and a picker of the gallery and uploads. */
@@ -36,7 +36,8 @@ export function ReferencesChip() {
   const { current } = useCurrent();
   const caps = () => current()?.caps ?? { kind: composer.kind };
   const roles = () => slots(caps(), draft().videoMode);
-  const refs = () => [...draft().references, ...draft().clips, ...draft().sounds].filter(Boolean);
+  const refs = () =>
+    [...draft().references, ...draft().clips, ...draft().sounds, ...draft().song].filter(Boolean);
   return (
     <Chip
       label="References"
@@ -64,9 +65,11 @@ export function ReferencesChip() {
           class="ml-auto"
           disabled={!refs().length}
           onClick={() => {
-            const { references, clips, sounds, mask } = draft();
-            updateDraft({ references: [], clips: [], sounds: [] });
-            undoable("References cleared", () => updateDraft({ references, clips, sounds, mask }));
+            const { references, clips, sounds, song, mask } = draft();
+            updateDraft({ references: [], clips: [], sounds: [], song: [] });
+            undoable("References cleared", () =>
+              updateDraft({ references, clips, sounds, song, mask }),
+            );
           }}
         >
           Clear
@@ -89,18 +92,19 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
   const [replacing, setReplacing] = createSignal<number | null>(null);
   const [preview, setPreview] = createSignal<number | null>(null);
   const [target, setTarget] = createSignal<ReferenceField>("references");
-  // Pictures, or the clips or sounds the model takes, which are gallery videos as they are.
+  // Pictures, the clips or sounds the model takes, which are gallery videos as they are, or its song.
   const field = () => {
     const t = target();
     return t !== "references" && props.media[t].length ? t : "references";
   };
   const clip = () => field() !== "references";
+  const want = () => (field() === "song" ? "audio" : clip() ? "video" : "image");
   const roles = () => (clip() ? props.media[field() as keyof Media] : props.roles);
   const refs = () => draft()[field()];
   const set = (list: number[]) => updateDraft({ [field()]: list });
   const full = () => refs().filter(Boolean).length >= roles().length && replacing() === null;
   const pick = async (m: StoreMedia) => {
-    if (clip() && m.kind !== "video") return;
+    if (clip() && m.kind !== want()) return;
     const at = replacing();
     if (at !== null) {
       const id = clip() ? m.id : await referenceOf(m);
@@ -113,11 +117,10 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
     if (clip()) set([...refs(), m.id]);
     else await addItemReference(m);
     // Single-slot models are done after one pick.
-    if (roles().length === 1 && !props.media.clips.length && !props.media.sounds.length)
-      props.close();
+    if (roles().length === 1 && kinds().length === 1) props.close();
   };
   const files = async (list: FileList | null) => {
-    const wanted = [...(list ?? [])].filter((f) => f.type.startsWith(clip() ? "video/" : "image/"));
+    const wanted = [...(list ?? [])].filter((f) => f.type.startsWith(`${want()}/`));
     if (!wanted.length) return;
     const items = (await upload.mutate(wanted)) ?? [];
     set([...refs(), ...items.map((m) => m.id)].slice(0, Math.max(roles().length, refs().length)));
@@ -126,6 +129,7 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
     { value: "references" as const, label: "Pictures" },
     ...(props.media.clips.length ? [{ value: "clips" as const, label: "Clips" }] : []),
     ...(props.media.sounds.length ? [{ value: "sounds" as const, label: "Sounds" }] : []),
+    ...(props.media.song.length ? [{ value: "song" as const, label: "Song" }] : []),
   ];
 
   return (
@@ -188,7 +192,7 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
         </Show>
         <Show when={replacing() !== null}>
           <p class="text-xs text-muted">
-            Pick the {clip() ? "video" : "picture"} for slot {replacing()! + 1}.
+            Pick the {want() === "image" ? "picture" : want()} for slot {replacing()! + 1}.
           </p>
         </Show>
         <div class="flex items-center gap-2">
@@ -225,10 +229,10 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
           <Grid
             filter={
               tab() === "uploads"
-                ? { origin: "upload", kind: clip() ? "video" : undefined, q: q() || undefined }
+                ? { origin: "upload", kind: clip() ? want() : undefined, q: q() || undefined }
                 : {
                     ...filters(),
-                    kind: clip() ? "video" : filters().kind,
+                    kind: clip() ? want() : filters().kind,
                     verdict: filters().verdict || undefined,
                     q: q() || undefined,
                   }
@@ -248,7 +252,7 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
                 </span>
                 <input
                   type="file"
-                  accept={clip() ? "video/*" : "image/*"}
+                  accept={`${want()}/*`}
                   multiple
                   class="sr-only"
                   onChange={(e) => files(e.currentTarget.files)}
@@ -259,42 +263,17 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
         </Loading>
         <Show when={field() !== "references"}>
           <p class="text-xs text-muted">
-            {field() === "clips"
-              ? "A clip sends its sound too, when it has any."
-              : "A sound is a video's soundtrack."}
+            {
+              {
+                clips: "A clip sends its sound too, when it has any.",
+                sounds: "A sound is a video's soundtrack.",
+                song: "The song plays as the video's soundtrack, from its start.",
+              }[field() as keyof Media]
+            }
           </p>
         </Show>
       </div>
-      <Modal
-        open={preview() !== null}
-        onOpenChange={(o) => !o && setPreview(null)}
-        title="Preview"
-        size="xl"
-      >
-        <div>
-          <Show when={preview()}>
-            {(id) => (
-              <Show
-                when={clip()}
-                fallback={
-                  <img
-                    src={fileUrl({ id: id() })}
-                    alt="Reference preview"
-                    class="max-h-[70vh] w-full rounded-md object-contain"
-                  />
-                }
-              >
-                <video
-                  src={fileUrl({ id: id() })}
-                  controls
-                  aria-label="Reference preview"
-                  class="max-h-[70vh] w-full rounded-md object-contain"
-                />
-              </Show>
-            )}
-          </Show>
-        </div>
-      </Modal>
+      <ReferencePreview id={preview()} kind={want()} onClose={() => setPreview(null)} />
     </Show>
   );
 }

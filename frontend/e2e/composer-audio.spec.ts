@@ -1,4 +1,4 @@
-import { expect, open, test, unique } from "./fixtures";
+import { expect, generate, open, test, unique } from "./fixtures";
 
 test("Music takes lyrics and the style its card requires, and the song joins the Audio gallery @shared", async ({
   page,
@@ -52,4 +52,47 @@ test("The speech composer's chip row holds still once it settles @shared", async
       }),
   );
   expect(layouts).toHaveLength(1);
+});
+
+test("A video model whose card takes a song sends one from the Audio gallery as its soundtrack @shared", async ({
+  page,
+  request,
+}) => {
+  const lyrics = unique("Tide song");
+  const [song] = (
+    await generate(request, { prompt: lyrics, instructions: "Folk" }, "done", {
+      kind: "audio",
+      model: "fixture-music",
+    })
+  ).results;
+  await open(page, "/videos");
+  await page
+    .getByRole("textbox", { name: "Prompt", exact: true })
+    .fill(unique("A harbour at dusk"));
+  await page
+    .getByRole("button", { name: /Fixture Video/ })
+    .first()
+    .click();
+  const picker = page.getByRole("dialog", { name: "Model", exact: true });
+  await picker
+    .getByRole("textbox", { name: "Search Models", exact: true })
+    .fill("Fixture Video Frames");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(picker).toBeHidden();
+  await page.getByRole("button", { name: "References", exact: true }).click();
+  await page.getByRole("radio", { name: "Song", exact: true }).click({ force: true });
+  await page.getByRole("textbox", { name: "Search", exact: true }).fill(lyrics);
+  await page
+    .getByRole("group", { name: "Pictures", exact: true })
+    .locator("button[aria-pressed=false]")
+    .first()
+    .click();
+  await expect(page.getByRole("button", { name: "Preview Song", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  const sent = page.waitForRequest(
+    (r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/jobs",
+  );
+  await page.getByRole("button", { name: /^Generate/ }).click();
+  expect((await sent).postDataJSON().request.references).toEqual([{ id: song, role: "song" }]);
 });

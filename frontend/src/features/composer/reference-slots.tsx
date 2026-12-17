@@ -25,8 +25,9 @@ export const withoutAt = (list: number[], roles: string[], i: number) =>
     ? list.map((r, k) => (k === i ? 0 : r))
     : list.filter((_, k) => k !== i).filter((r, k, all) => r || all.slice(k).some(Boolean));
 
-/** A dropped item as a clip or sound: only a video. */
-const droppedClip = async (id: number) => ((await fetchItem(id)).kind === "video" ? id : 0);
+/** A dropped item as a clip or sound, only a video, or as a song, only audio. */
+const droppedMedia = async (id: number, kind: string) =>
+  (await fetchItem(id)).kind === kind ? id : 0;
 
 /** The model's numbered slots by role, each with its picture's or video's actions. */
 export function Slots(props: {
@@ -70,7 +71,11 @@ export function Slots(props: {
               if (!id) return;
               e.preventDefault();
               e.stopPropagation();
-              void (props.field === "references" ? droppedReference(id) : droppedClip(id)).then(
+              void (
+                props.field === "references"
+                  ? droppedReference(id)
+                  : droppedMedia(id, props.field === "song" ? "audio" : "video")
+              ).then(
                 (ref) =>
                   ref &&
                   set(

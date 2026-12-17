@@ -28,6 +28,7 @@ const draft: Draft = {
   references: [11, 12, 13],
   clips: [],
   sounds: [],
+  song: [],
   mask: "mask-1",
   compare: null,
   upscale: true,

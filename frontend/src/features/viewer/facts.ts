@@ -51,6 +51,7 @@ export function timingRows({ timing: t }: StoreMedia): Row[] {
 const ROLES: Record<string, string> = {
   audio: "Sound",
   end: "End Frame",
+  song: "Song",
   start: "Start Frame",
   video: "Clip",
 };
