@@ -247,12 +247,12 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 		if err := json.Unmarshal(raw, &available); err != nil {
 			return recreation{}, err
 		}
-		edits, err := library.EditOnly(ctx, s.Store)
+		k, err := library.LoadLoRAs(ctx, s.Store)
 		if err != nil {
 			return recreation{}, err
 		}
 		for _, adapter := range available.Data[:min(100, len(available.Data))] {
-			if !edits[adapter.ID] {
+			if k.Of(adapter.ID).Role != library.RoleEdit {
 				candidates = append(candidates, adapter.ID)
 			}
 		}

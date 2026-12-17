@@ -171,7 +171,7 @@ func (l library) loraList(ctx context.Context, a store.Account, model string) (a
 	if err := json.Unmarshal(raw, &list); err != nil {
 		return nil, err
 	}
-	edits, err := EditOnly(ctx, l.Store)
+	k, err := LoadLoRAs(ctx, l.Store)
 	if err != nil {
 		return nil, err
 	}
@@ -187,7 +187,7 @@ func (l library) loraList(ctx context.Context, a store.Account, model string) (a
 		if len(description) > 160 {
 			description = append(description[:160], '…')
 		}
-		out = append(out, lora{d.ID, string(description), edits[d.ID]})
+		out = append(out, lora{d.ID, string(description), k.Of(d.ID).Role == RoleEdit})
 	}
 	return out, nil
 }
