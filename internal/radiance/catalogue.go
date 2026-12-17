@@ -109,6 +109,8 @@ type Model struct {
 		// ImageInput is a chat model that reads images.
 		ImageInput bool `json:"image"`
 		Tools      bool `json:"tools"`
+		// Documents is a chat model that reads PDFs and text files as file parts.
+		Documents bool `json:"documents"`
 		// Reasoning is a chat model that thinks before it answers, at a reasoning effort.
 		Reasoning bool `json:"reasoning"`
 		Embedding bool `json:"embedding"`

@@ -12,7 +12,7 @@ import (
 )
 
 // gatewayModels keeps a gateway's models with the display name and context length it lists, each
-// reading images when the gateway lists image among its input modalities, chatting when it writes
+// reading images or files when the gateway lists them among its input modalities, chatting when it writes
 // only text and reasoning when it takes a reasoning parameter. The first request waits for the list; later ones get the kept list at once,
 // which refreshes in the background once it is a minute old.
 type gatewayModels struct {
@@ -71,6 +71,7 @@ func (m *gatewayModels) fetch(ctx context.Context) ([]radiance.Model, error) {
 	for i, listed := range result.Data {
 		models[i].ID, models[i].MaxModelLen, models[i].Metadata.Name = listed.ID, listed.ContextLength, listed.Name
 		models[i].Capabilities.ImageInput = slices.Contains(listed.Architecture.InputModalities, "image")
+		models[i].Capabilities.Documents = slices.Contains(listed.Architecture.InputModalities, "file")
 		models[i].Capabilities.Reasoning = slices.ContainsFunc(listed.Parameters, func(p string) bool {
 			return p == "reasoning" || p == "reasoning_effort" || p == "include_reasoning"
 		})

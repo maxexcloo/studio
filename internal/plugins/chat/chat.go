@@ -126,6 +126,8 @@ func (Plugin) Configure(deps plugin.Services, _ map[string]any) (plugin.Contribu
 			{Method: "POST", Path: "/conversations/{id}/messages/{messageId}/version", Handler: s.version},
 			{Method: "POST", Path: "/conversations/{id}/regenerate", Handler: s.regenerate},
 			{Method: "POST", Path: "/conversations/{id}/stop", Handler: s.stop},
+			{Method: "POST", Path: "/files", Handler: s.upload},
+			{Method: "GET", Path: "/files/{fileId}", Handler: s.file},
 			{Method: "GET", Path: "/tools", Handler: s.listTools},
 		},
 	}, nil
@@ -228,6 +230,8 @@ func respond(w http.ResponseWriter, err error) bool {
 		plugin.Problem(w, 400, err.Error())
 	case errors.Is(err, errImages), errors.Is(err, errBlind):
 		plugin.JSON(w, 400, map[string]string{"error": err.Error(), "field": "images"})
+	case errors.Is(err, errFiles), errors.Is(err, errDocuments):
+		plugin.JSON(w, 400, map[string]string{"error": err.Error(), "field": "files"})
 	case errors.Is(err, errReply):
 		plugin.Problem(w, 502, err.Error())
 	case errors.Is(err, context.DeadlineExceeded):
@@ -279,7 +283,8 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 			name = cmp.Or(m.Metadata.Name, radiance.ModelName(gateway[strings.LastIndex(gateway, "/")+1:]))
 		}
 		list = append(list, map[string]any{"id": m.ID, "name": name, "cloud": true, "provider": cloudProvider(m.ID),
-			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"image": m.Capabilities.ImageInput, "reasoning": m.Capabilities.Reasoning}})
+			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"documents": m.Capabilities.Documents, "image": m.Capabilities.ImageInput,
+				"reasoning": m.Capabilities.Reasoning}})
 	}
 	// Default is the text model a writer or a new chat uses when nobody chose one; empty when none fits.
 	fallback, _ := s.writer(r.Context(), a, "")

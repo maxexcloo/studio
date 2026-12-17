@@ -596,6 +596,14 @@ export interface StudioRoutes {
     response: Blob;
     transport: "binary";
   };
+  "GET /api/plugins/chat/files/{fileId}": {
+    params: { "fileId": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Blob;
+    transport: "binary";
+  };
   "GET /api/plugins/chat/models": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1568,7 +1576,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "allowGeneration": boolean; "content": string; "imageModel"?: string; "images"?: Array<number> | null; "model"?: string; "steer"?: boolean; "videoModel"?: string; };
+    request: { "allowGeneration": boolean; "content": string; "files"?: Array<number> | null; "imageModel"?: string; "images"?: Array<number> | null; "model"?: string; "steer"?: boolean; "videoModel"?: string; };
     response: ChatConversation;
     transport: "json";
   };
@@ -1610,6 +1618,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: ChatEditInputInput;
     response: ChatEditResult;
+    transport: "json";
+  };
+  "POST /api/plugins/chat/files": {
+    params: Record<string, never>;
+    query: { "name"?: string; };
+    headers: Record<string, never>;
+    request: Blob;
+    response: ChatFile;
     transport: "json";
   };
   "POST /api/plugins/chat/more": {
@@ -2176,7 +2192,7 @@ export interface StudioRoutes {
     params: { "id": string; "messageId": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "allowGeneration"?: boolean; "content": string; "imageModel"?: string; "images"?: Array<number> | null; "model"?: string; "videoModel"?: string; };
+    request: { "allowGeneration"?: boolean; "content": string; "files"?: Array<number> | null; "imageModel"?: string; "images"?: Array<number> | null; "model"?: string; "videoModel"?: string; };
     response: ChatConversation;
     transport: "json";
   };
@@ -2492,6 +2508,8 @@ export type ChatEditInputInput = { "change"?: string; "count"?: number; "generat
 
 export type ChatEditResult = { "jobs": Array<StoreJob> | null; "prompt": string; };
 
+export type ChatFile = { "id": number; "mime": string; "name": string; "size": number; };
+
 export type ChatInspection = { "issue"?: string; "reason"?: string; "status": string; };
 
 export type ChatListedTool = { "description": string; "name": string; "parameters": JSONValue; "title": string; };
@@ -2500,7 +2518,7 @@ export type ChatLoraPick = { "name": string; "reason": string; "strength": numbe
 
 export type ChatMatch = { "line": string; "messageId": number; };
 
-export type ChatMessage = { "content"?: string; "id": number; "images"?: Array<number>; "queue"?: string; "role": string; "stats"?: ChatStats; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; "versions"?: ChatVersions; };
+export type ChatMessage = { "content"?: string; "files"?: Array<ChatFile>; "id": number; "images"?: Array<number>; "queue"?: string; "role": string; "stats"?: ChatStats; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; "versions"?: ChatVersions; };
 
 export type ChatMoreInputInput = { "count"?: number; "id": number; "model": string; "scope"?: string; };
 
