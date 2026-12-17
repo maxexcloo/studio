@@ -52,9 +52,9 @@ const queued = ({ kind, model, provider, request }: StudioRequest<"POST /api/job
     updatedAt: now,
   };
 };
-const swap = (id: number, job?: StoreJob) =>
+const drop = (id: number) =>
   queryClient.setQueryData<StoreJob[]>(keys.queueJobs, (list) =>
-    list?.flatMap((each) => (each.id !== id ? each : job ? [job] : [])),
+    list?.filter((each) => each.id !== id),
   );
 export const useSubmit = () =>
   useMutation(() => {
@@ -67,13 +67,11 @@ export const useSubmit = () =>
       ) => {
         const stand = queued(job);
         queryClient.setQueryData<StoreJob[]>(keys.queueJobs, (list) => list && [stand, ...list]);
+        // The answer joins through onSuccess, which skips it once the job's events have moved on.
         try {
-          const saved = await base.mutationFn!(job, context);
-          swap(stand.id, saved);
-          return saved;
-        } catch (e) {
-          swap(stand.id);
-          throw e;
+          return await base.mutationFn!(job, context);
+        } finally {
+          drop(stand.id);
         }
       },
     };

@@ -39,8 +39,8 @@ const VIEWS: [string, string, "all" | "dream" | "review" | "uploads" | undefined
 ];
 
 /** The View menu: views, saved views, collections and Save View; its button names the view and its count. */
-/** `left` is what Review's search and filters leave, which its button counts down. */
-export function ViewMenu(props: { kind: Kind; left?: number }) {
+/** `count` is what the view's search and filters leave, which its button shows once known. */
+export function ViewMenu(props: { kind: Kind; count?: number }) {
   const c = () => choices(props.kind);
   const me = useMe(),
     views = useViews(),
@@ -60,7 +60,7 @@ export function ViewMenu(props: { kind: Kind; left?: number }) {
   const noun = () => TABS[galleryPage(props.kind)].label;
   const total = () => {
     const v = c().view;
-    if (v === "review") return props.left;
+    if (v === "review" || props.count !== undefined) return props.count;
     if (c().saved) return saved()?.count;
     if (v.startsWith("collection:"))
       return ready(collections)?.find((x) => `collection:${x.id}` === v)?.count;
