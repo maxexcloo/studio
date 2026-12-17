@@ -71,7 +71,7 @@ func (v feedback) choose(ids []int64) (map[int64]choice, error) {
 	case "keep":
 		all("keep", 1)
 	case "like":
-		all("like", 2)
+		all("like", 1)
 	case "dislike":
 		all("pass", pass*n)
 	case "tie":
@@ -106,7 +106,7 @@ func (v feedback) choose(ids []int64) (map[int64]choice, error) {
 		// A result deleted since the card was drawn may still carry a choice; it is ignored.
 		for _, id := range ids {
 			verdict, ok := v.Members[id]
-			weight, known := map[string]float64{"keep": 1, "like": 2, "pass": pass, "dislike": passWeight}[verdict]
+			weight, known := map[string]float64{"keep": 1, "like": 1, "pass": pass, "dislike": passWeight}[verdict]
 			if !ok || !known {
 				return nil, errVerdict
 			}
@@ -204,7 +204,8 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 		if c.teaches {
 			switch {
 			case ch.verdict == "like":
-				verdict = "star"
+				// The star counts 1 in Taste as well, so a like weighs above a keep.
+				verdict, weights[media] = "star", ch.weight
 			case ch.verdict == "pass" && ch.weight < 0 && vote.Action != "rate":
 				verdict = "hide"
 			case ch.weight != 0:
