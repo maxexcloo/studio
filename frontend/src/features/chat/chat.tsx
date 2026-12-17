@@ -19,6 +19,7 @@ import { Confirm } from "../../ui/confirm";
 import { LoadingState } from "../../ui/empty";
 import { page, scrollers } from "../shell/pages";
 import { current, deleting, setCurrent, setDeleting, setShown, shown } from "./current";
+import { ChatKeys } from "./keys";
 import { handover, setHandover } from "./links";
 import { ChatList } from "./list";
 import { selecting, setSelected, setSelecting } from "./selection";
@@ -37,6 +38,9 @@ export default function Chat() {
         </Loading>
       </Show>
       <Dialogs />
+      <Show when={page() === "chat"}>
+        <ChatKeys />
+      </Show>
     </div>
   );
 }

@@ -13,7 +13,8 @@ export const RATING_KEYS = {
 } as const;
 
 type Key = { keys: string; label: string };
-type Shortcut = Key & { run: (e: KeyboardEvent) => void };
+/** A shortcut runs `run`, or with none is only listed, as a field handles it; `inFields` runs it while typing. */
+type Shortcut = Key & { run?: (e: KeyboardEvent) => void; inFields?: boolean };
 const SIDES = "1 or 2 or 3 or 4 or 5 or 6 or 7 or 8 or 9";
 /**
  * Every surface's keys and labels, by surface: each surface adds what a key does, and Settings
@@ -55,6 +56,13 @@ export const SHORTCUTS = {
     zoomOut: { keys: "-", label: "Zoom Out" },
     fit: { keys: "0", label: "Cycle Fit, Fill & Actual Size" },
     close: { keys: "Escape", label: "Leave Full Screen, Close Details, Then the Viewer" },
+  },
+  Chat: {
+    search: { keys: "Mod+k", label: "Search Chats" },
+    newChat: { keys: "Mod+Shift+o", label: "New Chat" },
+    copy: { keys: "Mod+Shift+c", label: "Copy the Last Reply" },
+    stop: { keys: "Escape", label: "Stop the Reply, From an Empty Message Box" },
+    edit: { keys: "ArrowUp", label: "Edit Your Last Message, From an Empty Message Box" },
   },
   Deck: {
     accept: { keys: "a", label: "Accept" },
@@ -101,27 +109,29 @@ const matches = (e: KeyboardEvent, keys: string) =>
     );
   });
 
+// Studio's own keys work beside a page's, such as Gallery's or Chat's, but not under a full screen.
+const fullScreen = () => !!document.querySelector(".pswp, [data-screen]");
+const answers = (e: KeyboardEvent, s: Shortcut) =>
+  !!s.run && matches(e, s.keys) && (!!s.inFields || !typing(e.target));
+
 /**
- * Keys for one surface while it is mounted. The latest surface answers first; keys never fire
- * while typing, composing or under an open dialog that isn't the surface's own.
+ * Keys for one surface while it is mounted. The latest surface answers, then Studio's; keys never fire
+ * while composing, under an open dialog that isn't the surface's own or, unless `inFields`, while typing.
  */
 export function useShortcuts(name: string, list: Shortcut[]) {
   const scope = { name, list };
   setScopes((s) => [...s, scope]);
   const onKey = (e: KeyboardEvent) => {
-    if (
-      e.defaultPrevented ||
-      e.isComposing ||
-      typing(e.target) ||
-      layerOpen() ||
-      scopes().at(-1) !== scope
-    )
-      return;
-    const hit = list.find((s) => matches(e, s.keys));
-    if (hit) {
-      e.preventDefault();
-      hit.run(e);
-    }
+    if (e.defaultPrevented || e.isComposing || layerOpen()) return;
+    const hit = list.find((s) => answers(e, s));
+    const front = scopes().at(-1)!;
+    const owner =
+      front.list.some((s) => answers(e, s)) || fullScreen()
+        ? front
+        : scopes().find((s) => s.name === "Studio");
+    if (!hit || owner !== scope) return;
+    e.preventDefault();
+    hit.run!(e);
   };
   document.addEventListener("keydown", onKey);
   onCleanup(() => {

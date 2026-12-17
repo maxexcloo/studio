@@ -23,6 +23,9 @@ function NewChat() {
   );
 }
 
+let searchField: HTMLInputElement | undefined;
+export const focusChatSearch = () => searchField?.focus();
+
 /** Conversations with messages, newest first, searchable over titles and messages. */
 export function ChatList() {
   useBack(selecting, exitSelecting);
@@ -44,6 +47,7 @@ export function ChatList() {
           class="min-w-0 flex-1"
           label="Search Chats"
           hideLabel
+          ref={(el) => (searchField = el)}
           value={typed()}
           onChange={search}
           placeholder="Search Chats"
