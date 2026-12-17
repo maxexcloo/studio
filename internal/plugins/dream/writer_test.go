@@ -98,7 +98,7 @@ func fakeChat(t *testing.T, state string, replies ...string) (*service, store.Ac
 	var sent []string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/models" {
-			io.WriteString(w, `{"data":[{"id":"writer","object":"model","state":"`+state+`","capabilities":{"chat":true}},
+			io.WriteString(w, `{"data":[{"id":"writer","object":"model","state":"`+state+`","capabilities":{"chat":true,"reasoning":true,"grammar":true}},
 				{"id":"h3","object":"model","state":"cold","metadata":{"family_name":"minimax_h3"},"capabilities":{"video_generation":true,"video_audio_shift":1}}]}`)
 			return
 		}
@@ -125,11 +125,14 @@ func TestWriteIdeaRewritesARepeat(t *testing.T) {
 	if want := "A lighthouse keeper repairs a lamp in a storm."; c.Prompt != want {
 		t.Fatalf("the written idea should replace the template:\n%q", c.Prompt)
 	}
-	if len(*sent) != 2 || !strings.Contains((*sent)[1], "Rejected prompt: A red boat in fog.") {
+	if len(*sent) != 2 || !strings.Contains((*sent)[1], "You repeated a recent idea.") {
 		t.Fatalf("a repeated idea should be rewritten once: %v", *sent)
 	}
 	if !strings.Contains((*sent)[0], `"max_completion_tokens":1500`) || !strings.Contains((*sent)[0], `"temperature":1`) {
 		t.Errorf("the writer should sample freely with a capped reply: %s", (*sent)[0])
+	}
+	if !strings.Contains((*sent)[0], `"reasoning_effort":"none"`) || !strings.Contains((*sent)[0], `"response_format":{"type":"json_object"}`) {
+		t.Errorf("the writer should answer without reasoning, in the JSON object its model offers: %s", (*sent)[0])
 	}
 	if !strings.Contains((*sent)[0], "any more sexual or explicit") {
 		t.Errorf("an account without uncensored models keeps ideas no more explicit than their taste")
@@ -306,17 +309,25 @@ func TestWriteSeriesMovesEachShotOnItsOwn(t *testing.T) {
 	if !slices.Equal(in.Prompts, []string{"A dancer in a red dress in a jazz club at midnight.", "second"}) {
 		t.Fatalf("each written shot should replace its own prompt, and an unusable one keep it: %q", in.Prompts)
 	}
-	if len(*sent) != 2 || !strings.Contains((*sent)[1], "a diner") || strings.Contains((*sent)[1], "jazz club") {
+	if len(*sent) != 3 || !strings.Contains((*sent)[1], "a diner") || strings.Contains((*sent)[1], "jazz club") {
 		t.Fatalf("each shot should be written with its own place alone: %v", *sent)
 	}
 }
 
-// h3Reply is a motion prompt as the writer returns it for MiniMax H3.
-const h3Reply = `integrated_multimodal_description: [Shot 1] Live-action, handheld, a medium shot of the woman in black leggings and a cropped gray hoodie shown in <Picture 1>, mid-stride on a wet beach boardwalk at dawn; the camera tracks beside her with small amplitude at slow speed as she slows to a stop at the railing. [Shot 2] At 00:04.000, the camera cuts to a close-up of her face as she catches her breath and turns to someone just out of frame; the woman with a bright, breathless voice (S1) says: <d>[English] One more lap, then coffee.</d>
+// h3Prompt is a motion prompt as the writer writes it for MiniMax H3, and h3Reply the writer's reply.
+const h3Prompt = `integrated_multimodal_description: [Shot 1] Live-action, handheld, a medium shot of the woman in black leggings and a cropped gray hoodie shown in <Picture 1>, mid-stride on a wet beach boardwalk at dawn; the camera tracks beside her with small amplitude at slow speed as she slows to a stop at the railing. [Shot 2] At 00:04.000, the camera cuts to a close-up of her face as she catches her breath and turns to someone just out of frame; the woman with a bright, breathless voice (S1) says: <d>[English] One more lap, then coffee.</d>
 
 overall_soundscape: Waves break below the boardwalk, her trainers slap the wet boards and gulls call overhead.
 
 non_diegetic_music: N/A`
+
+var h3Reply = written(h3Prompt)
+
+// written is a writer's reply holding prompt.
+func written(prompt string) string {
+	reply, _ := json.Marshal(map[string]string{"prompt": prompt})
+	return string(reply)
+}
 
 func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 	t.Parallel()
@@ -359,6 +370,19 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 		!strings.Contains((*sent)[0], `openingScene`) || !strings.Contains((*sent)[0], "receives only your prompt") ||
 		!strings.Contains((*sent)[0], "This clip's plan") || !strings.Contains(string(c.Inputs), `"motion"`) {
 		t.Fatalf("a new idea's clip opens on its scene, without a first-frame line:\n%s\n%v", c.Prompt, *sent)
+	}
+
+	// A reply that leads with the writer's planning is never the prompt: it is asked again, and only
+	// the sections the format requires are kept.
+	planning := "I need craft prompt only three sections ~250 words. Should analyze image and plan.\n\n"
+	s, a, sent = fakeChat(t, "resident", planning+h3Prompt, written(planning+h3Prompt))
+	if err := library.Migrate(ctx, s.Store); err != nil {
+		t.Fatal(err)
+	}
+	c = card{Kind: "video", Source: "explore", Prompt: "A woman runs along a wet boardwalk at dawn.", Inputs: json.RawMessage(`{"model":"h3"}`)}
+	s.writeClip(ctx, a, &c, cards, 8)
+	if c.Prompt != h3Prompt || len(*sent) != 2 || !strings.Contains((*sent)[1], "no JSON object") {
+		t.Fatalf("a clip should take only the written sections, asking again after a reply without them:\n%s\n%d chats", c.Prompt, len(*sent))
 	}
 
 	c = card{Kind: "video", Source: "explore", Prompt: "A woman runs along a wet boardwalk at dawn.", Inputs: json.RawMessage(`{"model":"h3"}`)}

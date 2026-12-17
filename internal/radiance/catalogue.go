@@ -113,6 +113,8 @@ type Model struct {
 		Documents bool `json:"documents"`
 		// Reasoning is a chat model that thinks before it answers, at a reasoning effort.
 		Reasoning bool `json:"reasoning"`
+		// Grammar is a chat model that holds its reply to a JSON object on request (response_format).
+		Grammar   bool `json:"grammar"`
 		Embedding bool `json:"embedding"`
 		Rerank    bool `json:"rerank"`
 		// ImageUpscale is a model that upscales stills on /v1/images/edits, restoring at one of

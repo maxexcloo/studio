@@ -566,7 +566,13 @@ func cloudNextSteps(t *testing.T, gateway http.HandlerFunc) cloudSteps {
 		fake.ServeHTTP(w, r)
 	}))
 	t.Cleanup(upstream.Close)
-	cloudServer := httptest.NewServer(gateway)
+	cloudServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			io.WriteString(w, `{"data":[]}`)
+			return
+		}
+		gateway(w, r)
+	}))
 	t.Cleanup(cloudServer.Close)
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "cloud": cloud.Plugin{}}, map[string]config.Plugin{
 		"chat": {Enabled: true},

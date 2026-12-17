@@ -160,7 +160,7 @@ non_diegetic_music: one to three sentences of the score's instruments, tempo and
 	}
 	add(fmt.Sprintf("Leave out filler (stunning, breathtaking, beautiful, masterpiece, smooth, dynamic, epic). Describe only what is seen and heard. Write about %d words unless the guide sets a length.", Words(seconds, h3)))
 	add(plugin.AmericanEnglish)
-	add("Reply with only the prompt in plain text, without preamble, Markdown or enclosing quotes.")
+	add(`Reply with JSON only: {"prompt": "<the prompt>"}.`)
 	if b.Theme != "" {
 		add("Theme: " + b.Theme)
 	}
@@ -200,6 +200,39 @@ func (b Brief) Source() string {
 // Messages are the writer's instruction and what it is given.
 func (b Brief) Messages() []radiance.ChatMessage {
 	return []radiance.ChatMessage{{Role: "system", Content: b.Instruction()}, {Role: "user", Content: b.Source()}}
+}
+
+// Written is the motion writer's reply.
+type Written struct {
+	Prompt string `json:"prompt"`
+}
+
+// h3Sections are H3's section labels, in the order its prompt holds them.
+var h3Sections = []string{"integrated_multimodal_description:", "overall_soundscape:", "non_diegetic_music:"}
+
+// Check readies a written prompt for the video model (Finish), keeping an H3 prompt from its first
+// section on, and says why it is unusable, or "": it is empty, or an H3 prompt lacks a section.
+func (b Brief) Check(w *Written) string {
+	text := strings.TrimSpace(w.Prompt)
+	if b.Family == H3Family {
+		at := 0
+		for _, label := range h3Sections {
+			i := strings.Index(text[at:], label)
+			if i < 0 {
+				return "Your prompt lacks H3's " + strings.TrimSuffix(label, ":") + " section; write the three sections in order and nothing before them."
+			}
+			if at == 0 {
+				text = text[i:]
+			} else {
+				at += i
+			}
+			at += len(label)
+		}
+	}
+	if w.Prompt = b.Finish(text); w.Prompt == "" {
+		return "Your reply had no prompt."
+	}
+	return ""
 }
 
 // Finish readies the writer's reply for the video model: it drops enclosing quotes and leads an

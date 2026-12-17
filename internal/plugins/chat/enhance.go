@@ -23,8 +23,8 @@ const tidyStyle = "improve:tidy"
 
 // Negative prompts follow the level: Tidy only cleans them up, any other style also extends them.
 const (
-	tidyNegative   = "Tidy the supplied negative prompt of a visual generation: a comma-separated list of unwanted traits. Fix spelling, write it in English, merge repeated entries and drop anything that isn't a trait to avoid. Add nothing. Return only the negative prompt."
-	extendNegative = "Extend the negative prompt of the supplied visual generation, given as JSON: keep every entry and add up to eight unwanted traits (artifacts, defects, styles) likely to spoil this image, in English, comma-separated, at most 50 words in all. Never list anything the prompt asks for. Return only the negative prompt."
+	tidyNegative   = "Tidy the supplied negative prompt of a visual generation: a comma-separated list of unwanted traits. Fix spelling, write it in English, merge repeated entries and drop anything that isn't a trait to avoid. Add nothing. Reply with JSON only: {\"text\": \"<the negative prompt>\"}."
+	extendNegative = "Extend the negative prompt of the supplied visual generation, given as JSON: keep every entry and add up to eight unwanted traits (artifacts, defects, styles) likely to spoil this image, in English, comma-separated, at most 50 words in all. Never list anything the prompt asks for. Reply with JSON only: {\"text\": \"<the negative prompt>\"}."
 )
 
 // enhanceMemo keeps each rewrite for the jobs admitted together, so a run's jobs, a comparison's
@@ -146,9 +146,12 @@ func (s *service) rewrite(ctx context.Context, a store.Account, job *store.Job, 
 		data, _ := json.Marshal(map[string]string{"prompt": out.prompt, "negativePrompt": negative})
 		instruction, text = extendNegative, string(data)
 	}
-	if out.negative, err = s.write(ctx, writer, instruction, text); err != nil {
-		return enhancement{}, err
-	}
-	out.negative = strings.TrimSpace(out.negative)
-	return out, nil
+	written, err := writeAs(ctx, s, a, writer, written(instruction, text), func(reply *struct{ Text string }) string {
+		if reply.Text = strings.TrimSpace(reply.Text); reply.Text == "" {
+			return `Your reply had no "text".`
+		}
+		return ""
+	})
+	out.negative = written.Text
+	return out, err
 }
