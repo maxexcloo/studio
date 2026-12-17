@@ -106,7 +106,11 @@ html[data-scroll="page"] [data-shell] {
   padding-top: 0;
   translate: none;
 }
-/* Where a page's sticky bars start: under the top bar while the page scrolls with the window. */
+/* The top bar is the design's 60px at every density. Where a page's sticky bars start: under it
+   while the page scrolls with the window. */
+.shell-top {
+  height: 3.75rem;
+}
 :root {
   --shell-top: 0px;
 }

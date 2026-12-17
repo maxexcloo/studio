@@ -12,7 +12,6 @@ import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Page } from "../../ui/page";
 import { useItemActions } from "../gallery/actions";
 import { useAnimateRun } from "../gallery/animate-menu";
 import { useItemJobs } from "../gallery/item-jobs";
@@ -109,16 +108,9 @@ export default function Iterate() {
   return (
     <div
       ref={scroller}
-      class="pane flex h-full flex-col"
+      class="pane flex h-full flex-col pt-2"
       style={{ "padding-bottom": `${room()}px`, "scroll-padding-bottom": `${room()}px` }}
     >
-      <Page class="flex h-12 shrink-0 items-center">
-        <span class="flex-1" />
-        <Button variant="secondary" size="sm" onClick={() => newTrail()}>
-          <Icon of={Plus} />
-          New Trail
-        </Button>
-      </Page>
       <Show
         when={steps().length}
         fallback={
@@ -155,7 +147,17 @@ export default function Iterate() {
             }}
           >
             <For each={steps()} keyed={(s) => s.key}>
-              {(s) => <StepView step={s()} />}
+              {(s) => (
+                <StepView step={s()}>
+                  {/* New Trail sits on the newest step's heading, so the page needs no row of its own. */}
+                  <Show when={steps()[0]?.key === s().key}>
+                    <Button variant="secondary" size="sm" onClick={() => newTrail()}>
+                      <Icon of={Plus} />
+                      New Trail
+                    </Button>
+                  </Show>
+                </StepView>
+              )}
             </For>
           </div>
         </ContextMenu>
