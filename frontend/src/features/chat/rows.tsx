@@ -1,0 +1,241 @@
+import { useNavigate } from "@solidjs/router";
+import { Check, Images, Link, Pencil, SquareCheck, Trash2 } from "lucide";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+
+import { thumbUrl } from "../../api/media";
+import type { ChatConversation } from "../../api/types.gen";
+import { copy } from "../../lib/clipboard";
+import { dayLabel, timeLabel } from "../../lib/format";
+import { chatItems, renameChat, useChats } from "../../queries/chat";
+import { Button } from "../../ui/button";
+import { ContextMenu } from "../../ui/context-menu";
+import { Empty } from "../../ui/empty";
+import { Icon } from "../../ui/icon";
+import type { MenuItem } from "../../ui/menu";
+import { askText } from "../gallery/dialogs";
+import { current, setDeleting } from "./current";
+import { setHandover } from "./links";
+import { selected, selecting, setSelected, setSelecting, toggleSelected } from "./selection";
+import { useIsUnread } from "./unread";
+
+/**
+ * A conversation's menu, shared by its list row (which adds Select) and the thread header. Rename
+ * and Delete wait while it replies.
+ */
+export function chatMenu(
+  c: ChatConversation,
+  navigate: (to: string) => void,
+  row = false,
+): MenuItem[] {
+  return [
+    ...(row
+      ? [
+          {
+            label: "Select",
+            icon: <Icon of={SquareCheck} />,
+            onSelect: () => {
+              setSelected(new Set([c.id]));
+              setSelecting(true);
+            },
+          },
+        ]
+      : []),
+    {
+      label: "Results",
+      divider: row,
+      icon: <Icon of={Images} />,
+      onSelect: () => navigate(`/images?origin=chat&origin-ref=${c.id}`),
+    },
+    {
+      label: "Rename…",
+      icon: <Icon of={Pencil} />,
+      disabled: c.status === "running",
+      onSelect: () =>
+        askText({
+          title: "Rename Chat",
+          label: "Title",
+          action: "Rename",
+          initial: c.title,
+          run: (title) => void renameChat({ ...c, title }),
+        }),
+    },
+    {
+      label: "Copy Chat Link",
+      icon: <Icon of={Link} />,
+      onSelect: () => void copy(`${location.origin}/chat/${c.id}`),
+    },
+    {
+      label: "Delete",
+      icon: <Icon of={Trash2} />,
+      danger: true,
+      divider: true,
+      disabled: c.status === "running",
+      onSelect: () => setDeleting([c]),
+    },
+  ];
+}
+
+/** Today's time, else the day. */
+const when = (t: number) => (dayLabel(t) === "Today" ? timeLabel(t) : dayLabel(t));
+
+/** Opens a chat at its address, dropping any draft handed over for a new one. */
+export function useOpenChat() {
+  const navigate = useNavigate();
+  return (id: string) => {
+    setHandover(undefined);
+    navigate(`/chat/${id}`);
+  };
+}
+
+/** A message's first line as plain text, for its chat's row. */
+const firstLine = (text = "") =>
+  text
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/^[#>*\-\s]+/, "")
+        .replace(/[*`]/g, "")
+        .trim(),
+    )
+    .find(Boolean) ?? "";
+
+/** The rows, under Today and Earlier; a row's menu opens on a right-click or a hold. */
+export function Rows(props: { q: string }) {
+  const navigate = useNavigate();
+  const openChat = useOpenChat();
+  const chats = useChats(() => props.q);
+  const isUnread = useIsUnread();
+  // A screenful of rows renders with the list and the rest just after its first frame, so Chat opens at once.
+  const [all, setAll] = createSignal(false, { ownedWrite: true });
+  onSettled(() => {
+    let timer = 0;
+    const frame = requestAnimationFrame(() => (timer = window.setTimeout(() => setAll(true))));
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  });
+  const rows = () => (all() ? chatItems(chats.data) : chatItems(chats.data).slice(0, 15));
+  const groups = createMemo(() => {
+    const today = rows().filter((c) => dayLabel(c.updatedAt) === "Today");
+    const earlier = rows().filter((c) => dayLabel(c.updatedAt) !== "Today");
+    return [
+      { label: "Today", items: today },
+      { label: "Earlier", items: earlier },
+    ].filter((g) => g.items.length);
+  });
+  const [menuFor, setMenuFor] = createSignal<ChatConversation>();
+  return (
+    <>
+      <ContextMenu
+        items={() => (menuFor() && !selecting() ? chatMenu(menuFor()!, navigate, true) : [])}
+      >
+        <div
+          onContextMenu={(e) => {
+            const id = (e.target as HTMLElement).closest<HTMLElement>("[data-chat]")?.dataset.chat;
+            const c = rows().find((x) => x.id === id);
+            if (!c || selecting()) return e.preventDefault();
+            setMenuFor(c);
+          }}
+        >
+          <For
+            each={groups()}
+            keyed={(g) => g.label}
+            fallback={<Empty>{props.q ? "No chats match." : "No chats."}</Empty>}
+          >
+            {(g) => (
+              <section aria-label={g().label}>
+                <h3 class="px-1 pt-3 pb-1 text-xs font-medium text-muted">{g().label}</h3>
+                <For each={g().items} keyed={(c) => c.id}>
+                  {(c) => (
+                    <Row
+                      chat={c()}
+                      unread={isUnread(c())}
+                      onOpen={() => (selecting() ? toggleSelected(c().id) : openChat(c().id))}
+                    />
+                  )}
+                </For>
+              </section>
+            )}
+          </For>
+        </div>
+      </ContextMenu>
+      <Show when={chats.hasNextPage}>
+        <Button
+          variant="ghost"
+          class="w-full"
+          disabled={chats.isFetchingNextPage}
+          onClick={() => void chats.fetchNextPage()}
+        >
+          Load More
+        </Button>
+      </Show>
+    </>
+  );
+}
+
+/** A chat's row: its newest picture, title, last line and time. */
+function Row(props: { chat: ChatConversation; unread: boolean; onOpen: () => void }) {
+  const c = () => props.chat;
+  return (
+    <button
+      type="button"
+      data-chat={c().id}
+      onClick={() => props.onOpen()}
+      aria-pressed={selecting() ? (selected().has(c().id) ? "true" : "false") : undefined}
+      aria-current={!selecting() && c().id === current() ? "page" : undefined}
+      class="flex min-h-row w-full items-center gap-3 rounded-md p-1.5 text-left hover:bg-default aria-[current]:bg-default aria-pressed:bg-default"
+    >
+      <Show when={selecting()}>
+        <span
+          class={[
+            "grid size-5 shrink-0 place-items-center rounded-full border-2",
+            selected().has(c().id)
+              ? "tick border-accent bg-accent text-accent-foreground"
+              : "border-muted",
+          ]}
+        >
+          <Show when={selected().has(c().id)}>
+            <Icon of={Check} class="size-3" />
+          </Show>
+        </span>
+      </Show>
+      <span class="size-11 shrink-0 overflow-hidden rounded-md bg-default">
+        <Show when={c().cover}>
+          {(id) => (
+            <img
+              src={thumbUrl({ id: id() })}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              draggable="false"
+              class="size-full object-cover"
+            />
+          )}
+        </Show>
+      </span>
+      <span class="flex min-w-0 flex-1 flex-col">
+        <span class="flex w-full items-baseline gap-2">
+          <span
+            class={[
+              "min-w-0 flex-1 truncate text-base md:text-sm",
+              { "font-semibold": props.unread },
+            ]}
+          >
+            {c().title}
+          </span>
+          <Show when={props.unread}>
+            <span class="size-2 shrink-0 self-center rounded-full bg-brand" />
+            <span class="sr-only">Unread</span>
+          </Show>
+          <span class="shrink-0 text-xs text-muted">{when(c().updatedAt)}</span>
+        </span>
+        <span class="truncate text-sm text-muted md:text-xs">
+          <Show when={c().status === "running"} fallback={firstLine(c().preview)}>
+            <span class="animate-pulse text-foreground">Replying…</span>
+          </Show>
+        </span>
+      </span>
+    </button>
+  );
+}

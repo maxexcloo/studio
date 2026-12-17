@@ -1,7 +1,6 @@
-import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { useQueries } from "@tanstack/solid-query";
-import { Film, Images } from "lucide";
+import { Film } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
@@ -11,7 +10,6 @@ import { duration } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { usePreviews, useQueueJobs } from "../../queries/jobs";
 import { cachedMedia, useItem } from "../../queries/media";
-import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -30,7 +28,9 @@ export function useJobs(ids: () => number[]) {
     const wanted = new Set(ids());
     return list.filter((x) => wanted.has(x.id));
   });
-  const fetched = useQueries(() => ({ queries: ids().map((id) => queries.job(id)) }));
+  const fetched = useQueries(() => ({
+    queries: ids().map((id) => queries.job(id)),
+  }));
   return () =>
     ids().map(
       (id, i) =>
@@ -46,16 +46,30 @@ export function useJobs(ids: () => number[]) {
  * pointed at, else the first; runs they queue join the grid. Small, for what a call found, has no
  * actions row.
  */
-export function Results(props: { media: StoreMedia[]; jobs: number[]; small?: boolean }) {
+export function Results(props: {
+  media: StoreMedia[];
+  jobs: number[];
+  small?: boolean;
+  /** False hides the actions, as a message's own hide until it is tapped. */
+  actions?: boolean;
+}) {
   const openViewer = useOpenViewer();
   const [queued, setQueued] = createSignal<number[]>([]);
-  const actions = useItemActions({ onJob: (j) => setQueued((q) => [...q, j.id]) });
+  const actions = useItemActions({
+    onJob: (j) => setQueued((q) => [...q, j.id]),
+  });
   const jobs = useJobs(() => [...props.jobs, ...queued()]);
   const made = createMemo(() => [
-    ...props.media.map((m) => ({ id: m.id, ratio: ratioOf(m.width, m.height) })),
+    ...props.media.map((m) => ({
+      id: m.id,
+      ratio: ratioOf(m.width, m.height),
+    })),
     ...jobs().flatMap((j) =>
       j?.status === "done"
-        ? (j.results ?? []).map((r) => ({ id: r.id, ratio: ratioOf(r.width, r.height) }))
+        ? (j.results ?? []).map((r) => ({
+            id: r.id,
+            ratio: ratioOf(r.width, r.height),
+          }))
         : [],
     ),
   ]);
@@ -126,8 +140,12 @@ export function Results(props: { media: StoreMedia[]; jobs: number[]; small?: bo
           </For>
         </div>
       </ContextMenu>
-      <Show when={!props.small && target()}>
-        {(id) => <CardActions id={id()} actions={actions} />}
+      <Show when={!props.small && props.actions !== false && target()}>
+        {(id) => (
+          <div class="md:[@media(hover:hover)]:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
+            <CardActions id={id()} actions={actions} />
+          </div>
+        )}
       </Show>
     </div>
   );
@@ -266,31 +284,5 @@ function Pending(props: { job: StoreJob; index: number }) {
         </Show>
       </div>
     </Slot>
-  );
-}
-
-/** Show in Gallery for what a turn's runs made, narrowing the gallery to just those. */
-export function TurnResults(props: { jobs: number[] }) {
-  const jobs = useJobs(() => props.jobs);
-  const navigate = useNavigate();
-  const made = () => jobs().flatMap((j) => (j?.status === "done" ? (j.results ?? []) : []));
-  const page = () => (made().every((r) => r.kind === "video") ? "videos" : "images");
-  return (
-    <Show when={made().length}>
-      <Button
-        variant="secondary"
-        size="sm"
-        onClick={() =>
-          navigate(
-            `/${page()}?ids=${made()
-              .map((r) => r.id)
-              .join(",")}`,
-          )
-        }
-      >
-        <Icon of={Images} />
-        Show in Gallery ({made().length})
-      </Button>
-    </Show>
   );
 }

@@ -33,7 +33,8 @@ func TestListSearchesTitlesAndMessages(t *testing.T) {
 			id, title string
 			messages  []radiance.ChatMessage
 		}{
-			{"title", "Fox Portraits", nil},
+			{"empty", "Fox Sketches", nil},
+			{"title", "Fox Portraits", []radiance.ChatMessage{{Role: "user", Content: "Hello"}}},
 			{"asked", "Plans", []radiance.ChatMessage{{Role: "user", Content: "Make a FOX in snow"}}},
 			{"replied", "Ideas", []radiance.ChatMessage{{Role: "user", Content: "Ideas?"}, {Role: "assistant", Content: "A red fox at dusk, 100% sharp."}}},
 			{"tool", "Search", []radiance.ChatMessage{{Role: "tool", Content: `{"title":"fox"}`}}},
@@ -77,5 +78,13 @@ func TestListSearchesTitlesAndMessages(t *testing.T) {
 	}
 	if got := found(""); len(got) != 4 {
 		t.Errorf("no query found %v", got)
+	}
+	// A row shows its newest text, and a chat with no messages isn't listed.
+	list, err := s.list(ctx, account, "", 0, "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list[1].ID != "replied" || list[1].Preview != "A red fox at dusk, 100% sharp." {
+		t.Errorf("replied lists as %+v", list[1])
 	}
 }

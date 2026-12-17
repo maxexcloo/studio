@@ -5,7 +5,14 @@ import { createRegistry } from "../registry.ts";
 import chat from "./index.ts";
 import { chatKeys, type Drafts, type Thread } from "./queries.ts";
 
-const conversation = { id: "c1", model: "m", status: "running", title: "T", updatedAt: 1 };
+const conversation = {
+  id: "c1",
+  model: "m",
+  status: "running",
+  title: "T",
+  updatedAt: 1,
+  preview: "Hello",
+};
 
 test("a reply streams into a draft that its saved message replaces once", () => {
   const client = new QueryClient();

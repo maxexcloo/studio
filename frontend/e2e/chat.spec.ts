@@ -1,6 +1,17 @@
-import { chatRuns, expect, open, test, unique, upload } from "./fixtures";
+import { chatRuns, expect, isPhone, open, test, unique, upload } from "./fixtures";
 import { pick } from "./helpers";
-import { createChat, log, messageBox, newChat, openChat, say, send, toTop } from "./helpers-chat";
+import {
+  chatWithReply,
+  createChat,
+  log,
+  messageBox,
+  newChat,
+  openChat,
+  say,
+  send,
+  toTop,
+  withActions,
+} from "./helpers-chat";
 
 test("Chat lists each model once by its readable name @shared", async ({ page }) => {
   // The fake Radiance lists a chat/ alias beside its chat model, as Radiance does.
@@ -46,7 +57,7 @@ test("A long chat marks where earlier messages fall outside the model's context 
     });
     await expect.poll(messages).toBe(turn * 2);
   }
-  await openChat(page, title);
+  await openChat(page, { id, title });
   // A chat opens on its newest messages; earlier ones, and the mark, mount on the way up.
   const mark = page.getByText("Earlier messages are outside this model's context", { exact: true });
   await expect
@@ -61,26 +72,17 @@ test("A long chat marks where earlier messages fall outside the model's context 
 
 test("Chat search finds a chat by what its reply said @shared", async ({ page, request }) => {
   const word = unique("Marmalade").replace(/\W/g, "");
-  const found = await createChat(request, "Breakfast");
-  await createChat(request, "Lunch");
-  await request.post(`/api/plugins/chat/conversations/${found.id}/messages`, {
-    data: { content: `fixture:reply Try ${word} on toast.` },
-  });
-  await expect
-    .poll(async () => {
-      const thread = await (
-        await request.get(`/api/plugins/chat/conversations/${found.id}`)
-      ).json();
-      return (thread as { messages: { role: string }[] }).messages.at(-1)?.role;
-    })
-    .toBe("assistant");
+  const found = await chatWithReply(request, "Breakfast", `Try ${word} on toast.`);
 
   await open(page, "/chat");
   const chats = page.getByRole("navigation", { name: "Chats", exact: true });
   const search = page.getByRole("textbox", { name: "Search Chats", exact: true });
   await search.fill(word.toLowerCase());
   await expect(chats.getByText(found.title, { exact: true })).toBeVisible();
-  await expect(chats.getByRole("button").filter({ hasText: /Fixture Chat$/ })).toHaveCount(1);
+  // A row shows its chat's last line.
+  await expect(chats.getByRole("button").filter({ hasText: `Try ${word} on toast.` })).toHaveCount(
+    1,
+  );
   await search.fill(`${word} nowhere`);
   await expect(chats.getByText("No chats match.", { exact: true })).toBeVisible();
 });
@@ -89,8 +91,8 @@ test("The chat list stays beside the thread on desktop and opens it over the lis
   page,
   request,
 }) => {
-  const { title } = await createChat(request, unique("Sidebar"));
-  await openChat(page, title);
+  const { id, title } = await chatWithReply(request, unique("Sidebar"), "Listed.");
+  await openChat(page, { id, title });
   const chats = page.getByRole("navigation", { name: "Chats", exact: true });
   if (page.viewportSize()!.width < 600) {
     // The list waits beside the open chat, off screen.
@@ -99,7 +101,7 @@ test("The chat list stays beside the thread on desktop and opens it over the lis
     await expect(page).toHaveURL(/\/chat$/);
     await expect(chats).toBeInViewport();
   } else {
-    await expect(chats.getByRole("button", { name: new RegExp(`^${title} \\d`) })).toHaveAttribute(
+    await expect(chats.getByRole("button", { name: new RegExp(`^${title} `) })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -108,7 +110,7 @@ test("The chat list stays beside the thread on desktop and opens it over the lis
 
 test("Chat generates on the image model its composer picks @shared", async ({ page, request }) => {
   const { id, title } = await createChat(request, "Picked Model");
-  await openChat(page, title);
+  await openChat(page, { id, title });
   const sent = async () => {
     await messageBox(page).fill("fixture:reply Noted.");
     const request = page.waitForRequest(`**/api/plugins/chat/conversations/${id}/messages`);
@@ -130,8 +132,7 @@ test("Chat generates on the image model its composer picks @shared", async ({ pa
 
 test("Chat looks at gallery images through Review Images @shared", async ({ page, request }) => {
   const id = await upload(request, `${unique("Review")}.png`, [90, 160, 60]);
-  const { title } = await createChat(request, "Review");
-  await openChat(page, title);
+  await openChat(page, await createChat(request, "Review"));
   await say(page, `fixture:tool review {"ids":[${id}]}`);
   // The call folds its arguments and what it found under its name and count.
   const call = log(page).getByText("Review Images", { exact: true });
@@ -148,8 +149,8 @@ test("Chat looks at gallery images through Review Images @shared", async ({ page
 test("A chat's Results lead to what it made", async ({ page, request }) => {
   const title = unique("Kite Ideas");
   const [first, second] = [unique("A red kite"), unique("A blue kite")];
-  await chatRuns(request, title, [first, second]);
-  await openChat(page, title);
+  const id = await chatRuns(request, title, [first, second]);
+  await openChat(page, { id, title });
   await page.getByRole("button", { name: "Chat Menu", exact: true }).click();
   await pick(page, "Results");
   await expect(page).toHaveURL(/\/images$/);
@@ -161,7 +162,7 @@ test("A chat's Results lead to what it made", async ({ page, request }) => {
 test("A chat's Copy Chat Link copies its address @shared", async ({ context, page, request }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const { id, title } = await createChat(request, "Linked");
-  await openChat(page, title);
+  await openChat(page, { id, title });
   await page.getByRole("button", { name: "Chat Menu", exact: true }).click();
   await pick(page, "Copy Chat Link");
   await expect
@@ -174,8 +175,10 @@ test("A chat result's card shows its actions, and its tile opens the gallery's i
   request,
 }) => {
   const title = unique("Kite Tweaks");
-  await chatRuns(request, title, [unique("A green kite")]);
-  await openChat(page, title);
+  const id = await chatRuns(request, title, [unique("A green kite")]);
+  await openChat(page, { id, title });
+  // A result's actions show with its message's, on hover or once it's tapped.
+  await withActions(page, "1 Image");
   const actions = log(page).getByRole("toolbar", { name: "Result Actions", exact: true });
   for (const name of ["More Like This", "Run Again", "Edit", "Animate", "Upscale"])
     await expect(actions.getByRole("button", { name, exact: true })).toBeVisible();
@@ -190,11 +193,11 @@ test("A chat result's card shows its actions, and its tile opens the gallery's i
   await expect(page.getByRole("menuitem", { name: "Recreate", exact: true })).toBeVisible();
 });
 
-test("A chat turn's Show in Gallery leads to what it made @shared", async ({ page, request }) => {
+test("A generation's Open leads to what it made @shared", async ({ page, request }) => {
   const title = unique("Kite Turns");
-  await chatRuns(request, title, [unique("A red kite"), unique("A blue kite")]);
-  await openChat(page, title);
-  const links = page.getByRole("button", { name: "Show in Gallery (1)", exact: true });
+  const id = await chatRuns(request, title, [unique("A red kite"), unique("A blue kite")]);
+  await openChat(page, { id, title });
+  const links = log(page).getByRole("button", { name: "Open", exact: true });
   await expect(links).toHaveCount(2);
   await links.first().click();
   await expect(page).toHaveURL(/\/images$/);
@@ -203,18 +206,23 @@ test("A chat turn's Show in Gallery leads to what it made @shared", async ({ pag
   );
 });
 
-test("Selecting chats deletes them together @shared", async ({ page, request }) => {
+test("Selecting chats deletes them together, and chats with no messages aren't listed @shared", async ({
+  page,
+  request,
+}) => {
   const [a, b, kept] = await Promise.all(
-    ["Bulk A", "Bulk B", "Bulk Keep"].map((p) => createChat(request, p)),
+    ["Bulk A", "Bulk B", "Bulk Keep"].map((p) => chatWithReply(request, p, "Listed.")),
   );
+  const empty = await createChat(request, "Bulk Empty");
   await open(page, "/chat");
   const chats = page.getByRole("navigation", { name: "Chats", exact: true });
-  // A row's name ends in its time or day, after Unread when new; its menu button's ends in Menu.
-  const row = (title: string) =>
-    chats.getByRole("button", { name: new RegExp(`^${title} (Unread )?\\d`) });
+  const row = (title: string) => chats.getByRole("button", { name: new RegExp(`^${title} `) });
   await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill("Bulk");
-  await page.getByRole("button", { name: "Select", exact: true }).click();
-  await row(a.title).click();
+  await expect(row(kept.title)).toBeVisible();
+  await expect(row(empty.title)).toHaveCount(0);
+  // A row's menu opens on a right-click, or a hold on a phone.
+  await row(a.title).click({ button: "right" });
+  await pick(page, "Select");
   await row(b.title).click();
   await expect(page.getByText("2 Selected")).toBeVisible();
   await page.getByRole("button", { name: "Delete", exact: true }).click();
@@ -229,9 +237,13 @@ test("Selecting chats deletes them together @shared", async ({ page, request }) 
 });
 
 test("A chat row's Select starts selecting with that chat picked", async ({ page, request }) => {
-  const { title } = await createChat(request, "Pick Me");
+  const { title } = await chatWithReply(request, "Pick Me", "Listed.");
   await open(page, "/chat");
-  await page.getByRole("button", { name: `${title} Menu`, exact: true }).click();
+  await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill(title);
+  await page
+    .getByRole("navigation", { name: "Chats", exact: true })
+    .getByRole("button", { name: new RegExp(`^${title} `) })
+    .click({ button: "right" });
   await pick(page, "Select");
   await expect(page.getByText("1 Selected")).toBeVisible();
   await expect(
@@ -245,8 +257,8 @@ test("Messages sent during a reply wait for it, and Stop leaves them to run next
   page,
   request,
 }) => {
-  const { title } = await createChat(request, "Queue");
-  await openChat(page, title);
+  const { id, title } = await createChat(request, "Queue");
+  await openChat(page, { id, title });
   const messages = log(page);
   await say(page, "fixture:hold Working");
   await expect(messages.getByText("Working", { exact: true })).toBeVisible();
@@ -261,4 +273,18 @@ test("Messages sent during a reply wait for it, and Stop leaves them to run next
   await expect(messages.getByText("Queued answer.", { exact: true })).toBeVisible();
   await expect(remove).toHaveCount(0);
   await expect(messages.getByText("Dropped answer.")).toHaveCount(0);
+});
+
+test("On a phone, a long reply's actions stay in reach once it is tapped", async ({
+  page,
+  request,
+}) => {
+  test.skip(!isPhone(page), "Phones type with the keyboard over the thread.");
+  const { id, title } = await createChat(request, "Long Reply");
+  await openChat(page, { id, title });
+  const lines = Array.from({ length: 30 }, (_, line) => `Line ${line + 1} of a long answer.`);
+  await say(page, `fixture:reply ${lines.join("\n")}`);
+  const reply = await withActions(page, "Line 30 of a long answer.");
+  await reply.getByRole("button", { name: "Copy", exact: true }).tap();
+  await expect(reply.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
 });

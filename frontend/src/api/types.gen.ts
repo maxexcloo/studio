@@ -2468,7 +2468,7 @@ export type ChatAssistantInputInput = { "action": string; "change"?: string; "ge
 
 export type ChatChangeAction = "animate" | "edit" | "recreate";
 
-export type ChatConversation = { "contextFrom"?: number; "error"?: string; "id": string; "model": string; "status": string; "title": string; "turn"?: string; "updatedAt": number; };
+export type ChatConversation = { "contextFrom"?: number; "cover"?: number; "error"?: string; "id": string; "model": string; "preview"?: string; "status": string; "title": string; "turn"?: string; "updatedAt": number; };
 
 export type ChatDraft = { "text": string; "thinking": string; "turn": string; };
 

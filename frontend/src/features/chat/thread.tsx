@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { ArrowDown, ArrowLeft, Ellipsis, MessageSquarePlus } from "lucide";
+import { ArrowDown, ArrowLeft, Ellipsis } from "lucide";
 import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
 import { documentScroller, ownsWindow } from "../../lib/document-scroll";
@@ -14,8 +14,8 @@ import { Page } from "../../ui/page";
 import { scrollers } from "../shell/pages";
 import { Composer, type Failure } from "./composer";
 import { setHandover } from "./links";
-import { chatMenu, useOpenChat } from "./list";
 import { Messages, NEW_CHAT } from "./messages";
+import { chatMenu } from "./rows";
 import { useUnread } from "./unread";
 
 /** One conversation: header, messages and the message box. Follows new text only while the end is in view. */
@@ -34,7 +34,6 @@ export function Thread(props: { id: string }) {
     () => (chat.isSuccess ? chat.data : undefined),
   );
   const navigate = useNavigate();
-  const openChat = useOpenChat();
   const [failure, setFailure] = createSignal<Failure>();
   // Scrolled up from the newest message, which then shows Scroll to Newest.
   const [away, setAway] = createSignal(false);
@@ -141,7 +140,7 @@ export function Thread(props: { id: string }) {
           {(c) => (
             <Menu
               trigger={(t) => (
-                <Button {...t} variant="ghost" label="Chat Menu" class="md:-mr-2">
+                <Button {...t} variant="ghost" label="Chat Menu" class="-mr-2">
                   <Icon of={Ellipsis} />
                 </Button>
               )}
@@ -149,14 +148,6 @@ export function Thread(props: { id: string }) {
             />
           )}
         </Show>
-        <Button
-          variant="ghost"
-          label="New Chat"
-          class="-mr-2 md:hidden"
-          onClick={() => openChat("new")}
-        >
-          <Icon of={MessageSquarePlus} />
-        </Button>
       </Page>
       <div class="relative flex min-h-0 flex-1 flex-col">
         <div

@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { chatRuns, expect, open, test, unique } from "./fixtures";
 import { pick } from "./helpers";
-import { log, openChat } from "./helpers-chat";
+import { log, openChat, withActions } from "./helpers-chat";
 
 // Iterate opens on the account's latest trail, which every spec here moves, so they run one at a time.
 test.describe.configure({ mode: "serial" });
@@ -198,8 +198,9 @@ test("A Chat result continues in Iterate on a trail that builds on it", async ({
 }) => {
   const title = unique("Kite Trail");
   const first = unique("A yellow kite");
-  await chatRuns(request, title, [first]);
-  await openChat(page, title);
+  const id = await chatRuns(request, title, [first]);
+  await openChat(page, { id, title });
+  await withActions(page, "1 Image");
   await log(page)
     .getByRole("toolbar", { name: "Result Actions", exact: true })
     .getByRole("button", { name: "More Actions", exact: true })

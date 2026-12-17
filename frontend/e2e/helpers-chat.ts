@@ -1,4 +1,4 @@
-// Chat in the Solid app: it has no address per chat, so a chat is opened from its list.
+// Chat in the Solid app: a chat opens at its address, since the list leaves out chats with no messages.
 import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, isPhone, open, unique } from "./fixtures";
@@ -22,13 +22,25 @@ export async function createChat(api: APIRequestContext, prefix: string) {
   return { id, title };
 }
 
-/** Opens a chat from the list by searching its title; on phones the list is the chat home. */
-export async function openChat(page: Page, title: string) {
-  await open(page, "/chat");
-  const chats = page.getByRole("navigation", { name: "Chats", exact: true });
-  await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill(title);
-  await chats.getByText(title, { exact: true }).click();
-  await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+/** Starts a chat through the API with one exchange, so the list shows it. */
+export async function chatWithReply(api: APIRequestContext, prefix: string, reply: string) {
+  const chat = await createChat(api, prefix);
+  await api.post(`/api/plugins/chat/conversations/${chat.id}/messages`, {
+    data: { content: `fixture:reply ${reply}` },
+  });
+  await expect
+    .poll(async () => {
+      const thread = await (await api.get(`/api/plugins/chat/conversations/${chat.id}`)).json();
+      return (thread as { messages: { role: string }[] }).messages.at(-1)?.role;
+    })
+    .toBe("assistant");
+  return chat;
+}
+
+/** Opens a chat at its address. */
+export async function openChat(page: Page, chat: { id: string; title: string }) {
+  await open(page, `/chat/${chat.id}`);
+  await expect(page.getByRole("heading", { name: chat.title, exact: true })).toBeVisible();
 }
 
 /** Scrolls the open chat to its top: its pane on desktop, the window on a phone. */
@@ -53,11 +65,19 @@ export async function say(page: Page, text: string) {
   await send(page).click();
 }
 
-/** An earlier reply with its actions showing: phones show only the last turn's until it's tapped. */
-export async function earlier(page: Page, text: string) {
+/** Waits for a message to be saved and its turn to end. */
+export async function answered(page: Page, text: string) {
   const message = log(page)
     .locator("[data-message]")
     .filter({ has: page.getByText(text, { exact: true }) });
+  await expect(message).toBeVisible();
+  await expect(log(page)).not.toHaveAttribute("aria-busy", "true");
+  return message;
+}
+
+/** A saved message with its actions showing: desktop shows them on hover, phones once it's tapped. */
+export async function withActions(page: Page, text: string) {
+  const message = await answered(page, text);
   if (isPhone(page)) await message.getByText(text, { exact: true }).tap();
   return message;
 }

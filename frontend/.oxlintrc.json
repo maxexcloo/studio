@@ -135,7 +135,7 @@
       "files": [
         "src/features/browse/civitai-tiles.tsx",
         "src/features/chat/bubbles.tsx",
-        "src/features/chat/list.tsx",
+        "src/features/chat/rows.tsx",
         "src/features/compare/side.tsx",
         "src/features/composer/reference-grid.tsx",
         "src/features/composer/reference-slots.tsx",
