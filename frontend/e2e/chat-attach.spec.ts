@@ -60,15 +60,20 @@ test("A file that is neither text nor an image is refused", async ({ page }) => 
   await expect(page.getByText("notes.txt isn't a text file or an image.")).toBeVisible();
 });
 
-test("The picker's rows sit one under another when it scrolls", async ({ page, request }) => {
-  await Promise.all(
-    Array.from({ length: 30 }, (_, i) =>
-      upload(request, `${unique("Row")}.png`, [i * 8, 120, 120]),
-    ),
-  );
+test("The picker's rows sit one under another when it scrolls", async ({ page }) => {
+  // Enough pictures to scroll, repeated in this page alone: uploads would crowd other specs' galleries.
+  await page.route(/\/api\/media\?/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { items?: { id: number }[] };
+    const items = body.items ?? [];
+    const padded = Array.from({ length: 30 }, (_, i) => ({
+      ...items[i % items.length],
+      id: 900000 + i,
+    }));
+    await route.fulfill({ response, json: { ...body, items: items.length ? padded : items } });
+  });
   await newChat(page);
   const picker = await attachFiles(page);
-  await picker.getByText("Uploads", { exact: true }).click();
   const pictures = picker.getByRole("group", { name: "Pictures", exact: true });
   await expect(pictures.locator("button[aria-pressed]").nth(24)).toBeAttached();
   // The first tile of each of the first three rows.
