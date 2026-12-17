@@ -70,12 +70,11 @@ func (a API) descriptions(w http.ResponseWriter, r *http.Request, session auth.S
 		plugin.Problem(w, 409, "Gallery descriptions need a vision or embedding model")
 		return
 	}
+	read := a.Gallery.Status
 	if r.Method == http.MethodPost {
-		if err := a.Gallery.CatchUp(r.Context()); !lookup(w, err) {
-			return
-		}
+		read = a.Gallery.CatchUp
 	}
-	status, err := a.Gallery.Status(r.Context())
+	status, err := read(r.Context())
 	if lookup(w, err) {
 		plugin.JSON(w, 200, status)
 	}

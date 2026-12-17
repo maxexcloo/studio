@@ -158,11 +158,13 @@ type Status struct {
 	store.DescriptionStatus
 }
 
-// CatchUp starts a pass over what is left, retrying what failed.
-func (s *Service) CatchUp(ctx context.Context) error {
+// CatchUp starts a pass over what is left, retrying what failed, and answers with what it starts on:
+// counted before the pass wakes, which can otherwise finish some of it first.
+func (s *Service) CatchUp(ctx context.Context) (Status, error) {
 	if err := s.db.RetryDescriptions(ctx); err != nil {
-		return err
+		return Status{}, err
 	}
+	status, err := s.Status(ctx)
 	s.signal()
-	return nil
+	return status, err
 }
