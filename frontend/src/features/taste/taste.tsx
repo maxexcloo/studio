@@ -29,7 +29,11 @@ export default function Taste() {
         <Learnt
           traits={taste.data!.learnt.liked ?? []}
           title="Learnt From Your Ratings"
-          hint={`${taste.data!.learnt.summary || "Like and dislike a few results, then Refresh."} ${taste.data!.learnt.samples ? ` From ${count(taste.data!.learnt.samples, "rating")}.` : ""}`}
+          hint={
+            taste.data!.learnt.samples
+              ? `${taste.data!.learnt.summary} across ${count(taste.data!.learnt.samples, "rating")}.`
+              : "Like and dislike a few results, then Refresh."
+          }
           action="Add to Likes"
           onAdd={(ref) => addRef("likes", ref)}
         />
