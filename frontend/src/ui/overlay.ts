@@ -49,3 +49,16 @@ export const openFocus =
     const overlay = e.currentTarget as HTMLElement;
     if (!overlay.contains(document.activeElement)) focus(pick(overlay) ?? overlay);
   };
+
+// Whether the last press was a key, so an overlay closed by a tap or click returns no focus.
+let keyed = false;
+addEventListener("keydown", () => (keyed = true), { capture: true, passive: true });
+addEventListener("pointerdown", () => (keyed = false), { capture: true, passive: true });
+
+/**
+ * Kobalte's focus on closing: back to the trigger after a key, and nowhere after a tap or click,
+ * where WebKit would ring the refocused trigger, or show a tile's focus look, as if keyed to.
+ */
+export const closeFocus = (e: Event) => {
+  if (!keyed) e.preventDefault();
+};

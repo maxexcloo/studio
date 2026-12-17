@@ -4,6 +4,7 @@ import { createSignal } from "solid-js";
 
 import { Icon } from "./icon";
 import { closing, opening, scrollList } from "./menu";
+import { closeFocus } from "./overlay";
 
 /** An option shown by its label; a plain string is its own label. */
 export type Choice = { value: string; label: string };
@@ -67,7 +68,10 @@ export function Select(props: {
         </KSelect.Icon>
       </KSelect.Trigger>
       <KSelect.Portal>
-        <KSelect.Content class="popover z-(--layer-popover) flex min-w-(--kb-popper-anchor-width) flex-col overflow-y-auto overscroll-contain">
+        <KSelect.Content
+          onCloseAutoFocus={closeFocus}
+          class="popover z-(--layer-popover) flex min-w-(--kb-popper-anchor-width) flex-col overflow-y-auto overscroll-contain"
+        >
           <KSelect.Listbox
             ref={scrollList}
             class="relative max-h-72 w-full overflow-x-clip overflow-y-auto overscroll-contain p-1 [&>*+*]:mt-1"

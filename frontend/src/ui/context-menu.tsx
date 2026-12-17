@@ -4,6 +4,7 @@ import { createSignal } from "solid-js";
 
 import { useBack } from "../lib/back";
 import { closing, Items, LIST, type MenuItem, opening, PANEL, scrollList } from "./menu";
+import { closeFocus } from "./overlay";
 
 /** A phone hold opens the menu sooner than Kobalte's own 700 ms long press. */
 const HOLD_MS = 400;
@@ -91,6 +92,7 @@ export function ContextMenu(props: {
       </KContextMenu.Trigger>
       <KContextMenu.Portal>
         <KContextMenu.Content
+          onCloseAutoFocus={closeFocus}
           ref={scrollList}
           class={[PANEL, "z-(--layer-menu) max-h-[min(32rem,70vh)] min-w-56"]}
         >

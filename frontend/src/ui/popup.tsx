@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { createSignal, merge, Show } from "solid-js";
 
 import { desktop } from "../lib/viewport";
-import { focus, useOverlay } from "./overlay";
+import { closeFocus, focus, useOverlay } from "./overlay";
 import { Sheet } from "./sheet";
 
 type PopupProps = {
@@ -71,6 +71,7 @@ export function Popup(props: PopupProps) {
           {/* Escape returns focus to the trigger, so a second Escape reaches the layer beneath. */}
           <Popover.Content
             tabindex="-1"
+            onCloseAutoFocus={closeFocus}
             onEscapeKeyDown={() => focus(trigger)}
             class={["popover z-(--layer-popover) max-w-[calc(100vw-1rem)]", props.class ?? "w-80"]}
           >

@@ -12,7 +12,7 @@ import { animate, SLIDE } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { NoticeSlot } from "./notice-slot";
-import { backdropped, openFocus, topOnly, useOverlay } from "./overlay";
+import { backdropped, closeFocus, openFocus, topOnly, useOverlay } from "./overlay";
 
 type LayerProps = {
   title: JSX.Element;
@@ -72,6 +72,7 @@ export function Layer(props: LayerProps) {
             aria-label={props.label}
             {...backdropped}
             onInteractOutside={topOnly(() => frame)}
+            onCloseAutoFocus={closeFocus}
             onOpenAutoFocus={openFocus()}
             tabindex="-1"
             class="layer-content pointer-events-auto flex h-full w-full animate-[rise_var(--duration-sheet)_var(--ease-out)] flex-col bg-background pt-[env(safe-area-inset-top)] outline-none md:h-[min(50rem,100%)] md:w-[min(64rem,100%)] md:rounded-xl md:bg-overlay md:pt-0 md:shadow-overlay"

@@ -50,7 +50,7 @@ export function TilePlay(props: { item: StoreMedia }) {
 /** ⋯ over a tile for a pointer that hovers; it opens the grid's context menu at the button. */
 export function TileActions() {
   return (
-    <div class="absolute top-(--tile-inset) right-(--tile-inset) hidden opacity-0 transition-opacity duration-(--duration-fast) group-focus-within:opacity-100 group-hover:opacity-100 starting:opacity-0 [@media(hover:hover)]:flex">
+    <div class="absolute top-(--tile-inset) right-(--tile-inset) hidden opacity-0 transition-opacity duration-(--duration-fast) group-focus-visible:opacity-100 group-hover:opacity-100 starting:opacity-0 [@media(hover:hover)]:flex">
       <button
         type="button"
         tabindex="-1"
@@ -88,7 +88,7 @@ export function TileThumbs(props: {
     `${props.quiet ? (on ? "pointer-events-none" : "hidden") : "pointer-events-auto"} grid h-9 w-8 pointer-coarse:h-11 pointer-coarse:w-9 place-items-center rounded-full transition-opacity duration-(--duration-fast) starting:opacity-0 focus-visible:ring-2 focus-visible:ring-focus ${
       on
         ? `${color} [&_svg]:fill-current`
-        : "text-on-media [&>span]:bg-scrim [@media(hover:hover)]:hidden [@media(hover:hover)]:group-focus-within:grid [@media(hover:hover)]:group-hover:grid"
+        : "text-on-media [&>span]:bg-scrim [@media(hover:hover)]:hidden [@media(hover:hover)]:group-focus-visible:grid [@media(hover:hover)]:group-hover:grid"
     }`;
   const liked = () => props.item.verdict === "star",
     disliked = () => props.item.verdict === "hide";
