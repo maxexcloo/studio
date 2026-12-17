@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -49,8 +50,22 @@ func (s *service) conversations(w http.ResponseWriter, r *http.Request, a store.
 	var form struct {
 		Title string `json:"title,omitempty"`
 		Model string `json:"model"`
+		// Instructions start as the account's Chat Instructions unless given.
+		Instructions *string `json:"instructions,omitempty"`
 	}
 	if !plugin.Decode(w, r, &form) {
+		return
+	}
+	if form.Instructions == nil {
+		prefs, err := s.Store.Preferences(r.Context(), a.ID)
+		if !respond(w, err) {
+			return
+		}
+		form.Instructions = cmp.Or(prefs.ChatInstructions, new(string))
+	}
+	c.Instructions = strings.TrimSpace(*form.Instructions)
+	if len(c.Instructions) > store.MaxChatInstructions {
+		respond(w, errInput)
 		return
 	}
 	if strings.TrimSpace(form.Title) != "" {
@@ -71,8 +86,8 @@ func (s *service) conversations(w http.ResponseWriter, r *http.Request, a store.
 	form.Model = model
 	c.Model = form.Model
 	err = s.Store.Write(r.Context(), func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(r.Context(), `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,title_auto)
-			VALUES (?,?,?,?,?,?,?,?,1)`, c.ID, a.ID, c.Title, c.Model, c.Status, "", "", c.UpdatedAt)
+		_, err := tx.ExecContext(r.Context(), `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,title_auto,instructions)
+			VALUES (?,?,?,?,?,?,?,?,1,?)`, c.ID, a.ID, c.Title, c.Model, c.Status, "", "", c.UpdatedAt, c.Instructions)
 		return err
 	})
 	if respond(w, err) {
@@ -111,12 +126,20 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 		}
 		plugin.JSON(w, 200, map[string]any{"conversation": c, "messages": items, "nextAfter": next, "draft": s.draftOf(id)})
 	case http.MethodPut:
-		var form struct{ Title, Model string }
+		var form struct {
+			Title, Model string
+			// Instructions are kept when left out.
+			Instructions *string `json:"instructions,omitempty"`
+		}
 		if !plugin.Decode(w, r, &form) {
 			return
 		}
 		form.Title = strings.TrimSpace(form.Title)
-		if form.Title == "" || len(form.Title) > 160 {
+		if form.Instructions == nil {
+			form.Instructions = &c.Instructions
+		}
+		instructions := strings.TrimSpace(*form.Instructions)
+		if form.Title == "" || len(form.Title) > 160 || len(instructions) > store.MaxChatInstructions {
 			respond(w, errInput)
 			return
 		}
@@ -128,8 +151,8 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 		}
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 			var err error
-			c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET title_auto=title_auto AND title=?1,title=?1,model=?2,updated_at=?3
-				WHERE account_id=?4 AND id=?5 AND status<>'running' RETURNING `+fields, form.Title, form.Model, time.Now().UnixMilli(), a.ID, id))
+			c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET title_auto=title_auto AND title=?1,title=?1,model=?2,updated_at=?3,instructions=?6
+				WHERE account_id=?4 AND id=?5 AND status<>'running' RETURNING `+fields, form.Title, form.Model, time.Now().UnixMilli(), a.ID, id, instructions))
 			if err == sql.ErrNoRows {
 				return errRunning
 			}
@@ -224,7 +247,7 @@ func (s *service) fork(w http.ResponseWriter, r *http.Request, a store.Account) 
 	}
 	const suffix = " (fork)"
 	f := Conversation{ID: rand.Text(), Title: radiance.Truncate(c.Title, 160-len(suffix)) + suffix, Model: c.Model, Status: "idle",
-		UpdatedAt: time.Now().UnixMilli()}
+		UpdatedAt: time.Now().UnixMilli(), Instructions: c.Instructions}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, branch+`SELECT turn FROM chat_messages WHERE id=?2 AND id IN branch AND role IN ('user','assistant')`,
 			c.ID, form.MessageID).Scan(&f.Turn)
@@ -234,8 +257,8 @@ func (s *service) fork(w http.ResponseWriter, r *http.Request, a store.Account) 
 		if err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,title_auto)
-			VALUES (?,?,?,?,?,'',?,?,0)`, f.ID, a.ID, f.Title, f.Model, f.Status, f.Turn, f.UpdatedAt); err != nil {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,title_auto,instructions)
+			VALUES (?,?,?,?,?,'',?,?,0,?)`, f.ID, a.ID, f.Title, f.Model, f.Status, f.Turn, f.UpdatedAt, f.Instructions); err != nil {
 			return err
 		}
 		// The fork copies the branch the thread shows, as one branch.

@@ -18,6 +18,8 @@ type Preferences struct {
 	// picked, so both follow the account across devices.
 	ChatDraft *string `json:"chatDraft,omitempty"`
 	ChatModel *string `json:"chatModel,omitempty"`
+	// ChatInstructions are Settings › Defaults' Chat Instructions, which each new chat starts with.
+	ChatInstructions *string `json:"chatInstructions,omitempty"`
 	// ChatRead is where each conversation was last viewed, by its ID, so unread chats follow the
 	// account across devices; a patch changes only the conversations it names.
 	ChatRead map[string]ChatRead `json:"chatRead,omitempty"`
@@ -163,9 +165,12 @@ func (p Preferences) Valid() bool {
 	return (p.Appearance == nil || p.Appearance.Valid()) && len(p.Enhance) <= 200 && p.WorkOverrides.Valid() && p.menusValid()
 }
 
+// MaxChatInstructions bounds a chat's own instructions, in bytes.
+const MaxChatInstructions = 16384
+
 func (p Preferences) menusValid() bool {
 	short := func(v string) bool { return len(v) <= 256 && strings.TrimSpace(v) == v }
-	return (p.ChatDraft == nil || len(*p.ChatDraft) <= 1<<17) && (p.ChatModel == nil || short(*p.ChatModel)) &&
+	return (p.ChatInstructions == nil || len(*p.ChatInstructions) <= MaxChatInstructions) && (p.ChatDraft == nil || len(*p.ChatDraft) <= 1<<17) && (p.ChatModel == nil || short(*p.ChatModel)) &&
 		(p.UpscaleEngine == nil || short(*p.UpscaleEngine)) && (p.UpscaleSize == nil || short(*p.UpscaleSize)) &&
 		(p.Modifiers == nil || len(*p.Modifiers) <= 100 && !slices.ContainsFunc(*p.Modifiers, func(m string) bool { return !short(m) }))
 }
