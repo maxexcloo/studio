@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/maxexcloo/studio/internal/media"
+	"io"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -135,6 +137,20 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	ok("generate", `{"prompt":"a gum tree","kind":"video","seconds":4}`, &picked)
 	if len(picked.Jobs) != 1 || picked.Jobs[0].Model != radiancefake.VideoModel {
 		t.Fatalf("generate without a model did not pick the video model: %+v", picked)
+	}
+	// A song goes only to a video model whose card takes one.
+	song, err := f.files.Ingest(t.Context(), "song", media.Input{Record: store.Media{AccountID: 1, Kind: "audio", MIME: "audio/mpeg",
+		Duration: 1, Prompt: "song"}, Body: io.NopCloser(strings.NewReader("song fixture"))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reply := call("generate", fmt.Sprintf(`{"prompt":"a gum tree","kind":"video","models":[%q],"song":%d}`, radiancefake.VideoModel, song.ID)); !reply.IsError {
+		t.Fatalf("a song went to a model that takes none: %+v", reply)
+	}
+	var scored struct{ Jobs []struct{ ID int64 } }
+	ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","kind":"video","models":[%q],"song":%d}`, radiancefake.FramesVideoModel, song.ID), &scored)
+	if len(scored.Jobs) != 1 || !slices.Equal(referencesOf(t, f, scored.Jobs[0].ID), []store.Reference{{ID: song.ID, Role: "song"}}) {
+		t.Fatalf("the song was not queued as the video's soundtrack: %+v", scored)
 	}
 
 	reply := call("review", fmt.Sprintf(`{"ids":[%d]}`, uploaded.Media.ID))
