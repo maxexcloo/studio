@@ -173,3 +173,35 @@ export function badgeOf(parts: Part[], shared: number[]) {
   }
   return kept.map((n) => parts[n].short).join(" · ");
 }
+
+/** A prompt's first clause, short enough to name a side. */
+const clause = (prompt: string) => {
+  const first = prompt.split(",")[0].trim();
+  return first.length > 32 ? `${first.slice(0, 31)}…` : first;
+};
+
+/**
+ * What items set side by side differ in: the settings' labels ("Prompt", "Model", … "Seed") and each
+ * item's name by its own values, its title or prompt first where prompts differ and its seed only
+ * where nothing else does; a name is "" where nothing sets the item apart.
+ */
+export function contrast(items: StoreMedia[]) {
+  const facts = items.map(factsOf),
+    all = facts.map(settings);
+  const keys = [...new Set(all.flatMap((s) => [...s.keys()]))];
+  const varied = keys.filter((k) => new Set(all.map((s) => s.get(k)?.text)).size > 1);
+  const prompts = new Set(facts.map((f) => f.prompt)).size > 1;
+  const named =
+    prompts || varied.some((k) => k !== "seed") ? varied.filter((k) => k !== "seed") : varied;
+  const labels = [
+    ...(prompts ? ["Prompt"] : []),
+    ...varied.map((k) => all.find((s) => s.has(k))!.get(k)!.label),
+  ];
+  const names = items.map((m, i) =>
+    [
+      ...(prompts ? [m.title || clause(facts[i].prompt)] : []),
+      ...named.flatMap((k) => all[i].get(k)?.short ?? []),
+    ].join(" · "),
+  );
+  return { labels: [...new Set(labels)], names };
+}

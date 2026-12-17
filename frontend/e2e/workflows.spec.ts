@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { action, pick, selectionBar, tile, viewerAction, viewerReady } from "./helpers";
+import { action, selectionBar, tile, viewerAction, viewerReady } from "./helpers";
 import { createChat, log, openChat, say } from "./helpers-chat";
 
 /** Escape closes the details panel first when it is shown, then the viewer. */
@@ -98,15 +98,11 @@ test("Compare on a selection compares the selected images as they are", async ({
   await tile(page, second!).click();
   const bar = selectionBar(page);
   await expect(bar).toContainText("2 Selected");
-  const compare = page.getByRole("menuitem", { name: "Compare", exact: true });
   if (isPhone(page)) {
     await bar.getByRole("button", { name: "More Actions", exact: true }).click();
-    await pick(page, "Recreate");
-    // A mouse moving into the submenu reads to Kobalte as leaving the menu, so phones tap.
-    await compare.tap();
+    await page.getByRole("menuitem", { name: "Compare", exact: true }).tap();
   } else {
-    await bar.getByRole("button", { name: "Recreate", exact: true }).click();
-    await compare.click();
+    await bar.getByRole("button", { name: "Compare", exact: true }).click();
   }
   await expect(page).toHaveURL(/\/compare\/\d+$/);
   const id = new URL(page.url()).pathname.split("/").pop();

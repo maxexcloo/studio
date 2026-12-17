@@ -76,27 +76,27 @@ export const upscaleItems = (each: Each, actions: Actions): MenuItem[] => [
   { label: "4×", onSelect: each((m) => actions.upscale(m, { scale: 4 })) },
 ];
 
-export const recreateItems = (sel: Applied, each: Each, compare?: MenuItem): MenuItem[] => [
+export const recreateItems = (sel: Applied, each: Each): MenuItem[] => [
   ...applied(sel, sel.actions.menus.recreate, () => false).filter((i) => i.label === "Recreate On"),
   { label: "Run Again", onSelect: each((m) => m.prompt && sel.actions.again(m)) },
   {
     label: "Run Again, Same Seed",
     onSelect: each((m) => m.prompt && sel.actions.again(m, { seed: m.settings.seed })),
   },
-  ...(compare ? [compare] : []),
 ];
 
-/** Compare on 2 to 26 selected images, opening the comparison it makes. */
+/** Compare, for 2 to 26 selected images, opening the comparison it makes. */
 export function useCompareSelected() {
   const me = useMe(),
     compare = useCompareMedia(),
     navigate = useNavigate();
   return (sel: Applied): MenuItem | undefined =>
-    hasPlugin(me, "compare") && sel.picked[0]?.kind === "image"
+    hasPlugin(me, "compare") &&
+    sel.picked[0]?.kind === "image" &&
+    sel.picked.length >= 2 &&
+    sel.picked.length <= MAX_COMPARED
       ? {
-          divider: true,
           label: "Compare",
-          disabled: sel.picked.length < 2 || sel.picked.length > MAX_COMPARED,
           onSelect: () =>
             void compare.mutate(sel.picked.map((m) => m.id)).then(({ id }) => {
               sel.keep([]);
@@ -169,12 +169,12 @@ export function UpscaleMenu(props: { each: Each; actions: Actions }) {
   );
 }
 
-export function RecreateMenu(props: Applied & { each: Each; compare?: MenuItem }) {
+export function RecreateMenu(props: Applied & { each: Each }) {
   return (
     <Menu
       label="Recreate"
       placement="top-start"
-      items={recreateItems(props, props.each, props.compare)}
+      items={recreateItems(props, props.each)}
       trigger={trigger("Recreate", RefreshCw)}
     />
   );
