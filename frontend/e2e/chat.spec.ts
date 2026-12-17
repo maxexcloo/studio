@@ -146,13 +146,13 @@ test("Chat looks at gallery images through Review Images @shared", async ({ page
   await expect(log(page).getByText(/^I see 1 image\./)).toBeVisible();
 });
 
-test("A chat's Results lead to what it made", async ({ page, request }) => {
+test("A chat's Show in Gallery leads to what it made", async ({ page, request }) => {
   const title = unique("Kite Ideas");
   const [first, second] = [unique("A red kite"), unique("A blue kite")];
   const id = await chatRuns(request, title, [first, second]);
   await openChat(page, { id, title });
   await page.getByRole("button", { name: "Chat Menu", exact: true }).click();
-  await pick(page, "Results");
+  await pick(page, "Show in Gallery");
   await expect(page).toHaveURL(/\/images$/);
   // Chat stays mounted beside the gallery with its own tiles.
   const tiles = page.locator('[role="button"][data-id]:not([role="log"] *, [inert] *)');

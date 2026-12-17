@@ -41,7 +41,7 @@ export function chatMenu(
         ]
       : []),
     {
-      label: "Results",
+      label: "Show in Gallery",
       divider: row,
       icon: <Icon of={Images} />,
       onSelect: () => navigate(`/images?origin=chat&origin-ref=${c.id}`),
