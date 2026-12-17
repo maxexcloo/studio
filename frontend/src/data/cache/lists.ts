@@ -77,6 +77,11 @@ export function patch<T>(client: QueryClient, key: QueryKey, change: (data: T) =
     fetching.then(apply, apply);
     return;
   }
+  refreshAfter(client, key, fetching);
+}
+
+/** Refetches `key` once `fetching` settles, however often it is asked to. */
+function refreshAfter(client: QueryClient, key: QueryKey, fetching: Promise<unknown>) {
   if (refreshing.has(fetching)) return;
   refreshing.add(fetching);
   const refresh = () => client.invalidateQueries({ exact: true, queryKey: key });
@@ -86,7 +91,11 @@ export function patch<T>(client: QueryClient, key: QueryKey, change: (data: T) =
 /** Queries waiting to refetch, by client, each listed once. */
 const due = new WeakMap<QueryClient, Map<string, { exact?: boolean; queryKey: QueryKey }>>();
 
-/** Refetches a query once per burst of changes, half a second after the burst's first. */
+/**
+ * Refetches a query once per burst of changes, half a second after the burst's first. A query
+ * mid-fetch finishes that fetch and then refetches, as cancelling it for each burst would starve a
+ * list slower to answer than changes arrive.
+ */
 export function refreshSoon(client: QueryClient, queryKey: QueryKey, exact?: boolean) {
   let queued = due.get(client);
   if (!queued) {
@@ -95,7 +104,12 @@ export function refreshSoon(client: QueryClient, queryKey: QueryKey, exact?: boo
     due.set(client, batch);
     setTimeout(() => {
       due.delete(client);
-      for (const filters of batch.values()) void client.invalidateQueries(filters);
+      for (const filters of batch.values()) {
+        for (const query of client.getQueryCache().findAll(filters))
+          if (query.state.fetchStatus === "fetching" && query.promise)
+            refreshAfter(client, query.queryKey, query.promise);
+        void client.invalidateQueries(filters, { cancelRefetch: false });
+      }
     }, 500);
   }
   queued.set(JSON.stringify([queryKey, exact]), { exact, queryKey });
