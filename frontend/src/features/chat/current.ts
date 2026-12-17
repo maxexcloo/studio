@@ -24,3 +24,5 @@ export const [deleting, setDeleting] = createSignal<ChatConversation[]>();
 export const [deletingMessage, setDeletingMessage] = createSignal<ChatMessage>();
 /** The message a key asked to edit, which its bubble opens for editing. */
 export const [editAsked, askEdit] = createSignal<number>();
+/** The message a search result opens its chat at. */
+export const [jump, setJump] = createSignal<{ chat: string; message: number }>();

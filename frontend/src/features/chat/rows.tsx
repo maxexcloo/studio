@@ -13,7 +13,7 @@ import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { askText } from "../gallery/dialogs";
-import { current, setDeleting } from "./current";
+import { current, setDeleting, setJump } from "./current";
 import { setHandover } from "./links";
 import { selected, selecting, setSelected, setSelecting, toggleSelected } from "./selection";
 import { useIsUnread } from "./unread";
@@ -158,7 +158,12 @@ export function Rows(props: { q: string }) {
                     <Row
                       chat={c()}
                       unread={isUnread(c())}
-                      onOpen={() => (selecting() ? toggleSelected(c().id) : openChat(c().id))}
+                      onOpen={() => {
+                        if (selecting()) return toggleSelected(c().id);
+                        const match = c().match;
+                        setJump(match && { chat: c().id, message: match.messageId });
+                        openChat(c().id);
+                      }}
                     />
                   )}
                 </For>
@@ -181,7 +186,7 @@ export function Rows(props: { q: string }) {
   );
 }
 
-/** A chat's row: its newest picture, title, last line and time. */
+/** A chat's row: its newest picture, title, last line (or the line a search matched) and time. */
 function Row(props: { chat: ChatConversation; unread: boolean; onOpen: () => void }) {
   const c = () => props.chat;
   return (
@@ -238,7 +243,10 @@ function Row(props: { chat: ChatConversation; unread: boolean; onOpen: () => voi
           <span class="shrink-0 text-xs text-muted">{when(c().updatedAt)}</span>
         </span>
         <span class="truncate text-sm text-muted md:text-xs">
-          <Show when={c().status === "running"} fallback={firstLine(c().preview)}>
+          <Show
+            when={c().status === "running"}
+            fallback={firstLine(c().match?.line ?? c().preview)}
+          >
             <span class="animate-pulse text-foreground">Replying…</span>
           </Show>
         </span>

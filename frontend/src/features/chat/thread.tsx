@@ -13,6 +13,7 @@ import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
 import { scrollers } from "../shell/pages";
 import { Composer, type Failure } from "./composer";
+import { jump, setJump } from "./current";
 import { setHandover } from "./links";
 import { Messages, NEW_CHAT } from "./messages";
 import { chatMenu } from "./rows";
@@ -77,6 +78,27 @@ export function Thread(props: { id: string }) {
       atEnd = true;
       setAway(false);
       setFailure(undefined);
+    },
+  );
+  // A search result opens at the message it matched, which flashes once in view.
+  const found = () => (jump()?.chat === props.id ? jump()!.message : undefined);
+  createEffect(
+    // On a phone the window scrolls the thread only once it shows it.
+    () => (chat.isSuccess && live() ? found() : undefined),
+    (id) => {
+      if (!id) return;
+      atEnd = false;
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const el = pane.querySelector<HTMLElement>(`[data-message="${id}"]`);
+          el?.scrollIntoView({ block: "center" });
+          el?.animate(
+            [{ backgroundColor: "var(--accent-soft)" }, { backgroundColor: "transparent" }],
+            { duration: 2000, easing: "ease-out" },
+          );
+          setJump(undefined);
+        }),
+      );
     },
   );
   // A chat taking the window back goes to its end if it was there, as it may have grown meanwhile.
@@ -162,7 +184,7 @@ export function Thread(props: { id: string }) {
                   <Messages
                     id={props.id}
                     scroller={() => (live() ? scroller() : undefined)}
-                    from={unread()?.first}
+                    from={found() ?? unread()?.first}
                   />
                 </Loading>
               </Show>
