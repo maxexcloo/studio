@@ -1,15 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import {
-  Check,
-  Ellipsis,
-  Images,
-  Link,
-  MessageSquarePlus,
-  Pencil,
-  Search,
-  SquareCheck,
-  Trash2,
-} from "lucide";
+import { Check, Ellipsis, Images, Link, Pencil, Plus, Search, SquareCheck, Trash2 } from "lucide";
 import { createSignal, For, Loading, onCleanup, onSettled, Show } from "solid-js";
 
 import type { ChatConversation } from "../../api/types.gen";
@@ -60,10 +50,10 @@ export function chatMenu(
         ]
       : []),
     {
-      label: "Copy Chat Link",
+      label: "Results",
       divider: row,
-      icon: <Icon of={Link} />,
-      onSelect: () => void copy(`${location.origin}/chat/${c.id}`),
+      icon: <Icon of={Images} />,
+      onSelect: () => navigate(`/images?origin=chat&origin-ref=${c.id}`),
     },
     {
       label: "Rename…",
@@ -79,9 +69,9 @@ export function chatMenu(
         }),
     },
     {
-      label: "Results",
-      icon: <Icon of={Images} />,
-      onSelect: () => navigate(`/images?origin=chat&origin-ref=${c.id}`),
+      label: "Copy Chat Link",
+      icon: <Icon of={Link} />,
+      onSelect: () => void copy(`${location.origin}/chat/${c.id}`),
     },
     {
       label: "Delete",
@@ -119,15 +109,15 @@ function ChatTools() {
       >
         <Icon of={SquareCheck} />
       </Button>
-      <Button variant="ghost" label="New Chat" onClick={() => openChat("new")}>
-        <Icon of={MessageSquarePlus} />
+      <Button variant="secondary" onClick={() => openChat("new")}>
+        <Icon of={Plus} />
+        New Chat
       </Button>
     </>
   );
 }
 
 /** Conversations newest first, searchable over titles and messages. */
-/** The chat list. */
 export function ChatList() {
   const [typed, setTyped] = createSignal("");
   const [q, setQ] = createSignal("");
