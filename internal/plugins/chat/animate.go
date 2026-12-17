@@ -129,14 +129,10 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 	return brief, err
 }
 
-func (s *service) writeMotion(ctx context.Context, b animateBrief, item store.Media) (string, error) {
+func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBrief, item store.Media) (string, error) {
 	b.Opening = &item
-	reply, err := s.chat(ctx, b.writerModel, b.Messages(), nil, nil)
-	text := b.Finish(reply.Content)
-	if err == nil && text == "" {
-		err = errReply
-	}
-	return text, err
+	written, err := writeAs(ctx, s, a, b.writerModel, b.Messages(), b.Check)
+	return written.Prompt, err
 }
 
 // Animate writes a motion prompt for each item, unless one was reviewed, and queues the videos
@@ -185,7 +181,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			prompt, err := s.writeMotion(ctx, brief, item)
+			prompt, err := s.writeMotion(ctx, a, brief, item)
 			if err != nil {
 				slog.Warn("Studio could not write a motion prompt", "media", item.ID, "model", brief.writerModel, "error", err)
 				result.Prompts[i].Error = "Studio couldn't write this motion prompt: " + err.Error()

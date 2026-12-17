@@ -92,8 +92,9 @@ func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage,
 		Max         int             `json:"max_completion_tokens,omitempty"`
 		Temperature *float64        `json:"temperature,omitempty"`
 		Effort      string          `json:"reasoning_effort,omitempty"`
+		Format      any             `json:"response_format,omitempty"`
 		Priority    int             `json:"priority,omitempty"`
-	}{model, Wire(messages), tools, true, map[string]bool{"include_usage": true}, limit, Temperature(ctx), ReasoningEffort(ctx), priority(ctx)})
+	}{model, Wire(messages), tools, true, map[string]bool{"include_usage": true}, limit, Temperature(ctx), ReasoningEffort(ctx), ReplyFormat(ctx), priority(ctx)})
 	if err != nil {
 		return ChatMessage{}, err
 	}

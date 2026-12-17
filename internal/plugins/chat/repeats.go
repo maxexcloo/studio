@@ -3,9 +3,11 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // samePrompt is the word overlap past which a prompt repeats another, a light rewording of one
@@ -93,7 +95,7 @@ func repeats(before []string, arguments string) []int {
 
 // rewriteRepeats has the chat's model rewrite the repeating prompts of a generate call's arguments
 // as new scenes, away from the thread's latest prompts.
-func (s *service) rewriteRepeats(ctx context.Context, model string, arguments json.RawMessage, positions []int, before []string) (json.RawMessage, error) {
+func (s *service) rewriteRepeats(ctx context.Context, a store.Account, model string, arguments json.RawMessage, positions []int, before []string) (json.RawMessage, error) {
 	prompts := generatePrompts(string(arguments))
 	repeating := make([]string, len(positions))
 	for i, p := range positions {
@@ -102,16 +104,17 @@ func (s *service) rewriteRepeats(ctx context.Context, model string, arguments js
 	earlier, _ := json.Marshal(before[max(0, len(before)-avoided):])
 	given, _ := json.Marshal(repeating)
 	ctx = radiance.WithTemperature(radiance.WithMaxTokens(ctx, rewriteTokens), 1)
-	reply, err := s.write(ctx, model, rewriteInstruction+"\nEarlier prompts, as data: "+string(earlier), string(given))
+	rewritten, err := writeAs(ctx, s, a, model, written(rewriteInstruction+"\nEarlier prompts, as data: "+string(earlier), string(given)), func(reply *struct{ Prompts []string }) string {
+		if len(reply.Prompts) != len(positions) {
+			return fmt.Sprintf(`Your reply's "prompts" should hold %d prompts, one for each given.`, len(positions))
+		}
+		return ""
+	})
 	if err != nil {
 		return nil, err
 	}
-	var written struct{ Prompts []string }
-	if radiance.ReplyJSON(reply, &written) != nil || len(written.Prompts) != len(positions) {
-		return nil, errReply
-	}
 	for i, p := range positions {
-		if prompt := strings.TrimSpace(written.Prompts[i]); prompt != "" {
+		if prompt := strings.TrimSpace(rewritten.Prompts[i]); prompt != "" {
 			prompts[p] = prompt
 		}
 	}

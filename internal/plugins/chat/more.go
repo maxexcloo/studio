@@ -10,7 +10,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -66,16 +65,17 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		data, _ := json.Marshal(earlier)
 		instruction += "\nEarlier prompts in this set, as data: " + string(data)
 	}
-	reply, err := s.write(ctx, input.Model, instruction, item.Prompt)
+	variations, err := writeAs(ctx, s, a, input.Model, written(instruction, item.Prompt), func(reply *struct{ Prompts []string }) string {
+		if !slices.ContainsFunc(reply.Prompts, func(prompt string) bool { return strings.TrimSpace(prompt) != "" }) {
+			return `Your reply held no "prompts".`
+		}
+		return ""
+	})
 	if err != nil {
 		return nil, err
 	}
-	var written struct{ Prompts []string }
-	if radiance.ReplyJSON(reply, &written) != nil {
-		return nil, errReply
-	}
 	jobs := []store.Job{}
-	for _, prompt := range written.Prompts {
+	for _, prompt := range variations.Prompts {
 		prompt = strings.TrimSpace(prompt)
 		if prompt == "" || len(jobs) == input.Count {
 			continue

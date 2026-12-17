@@ -274,25 +274,26 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 		parts = append(parts, "Prompting guide for "+model+":\n"+strings.Join(guides, "\n"))
 	}
 	instruction, text := strings.Join(parts, "\n")+steering, description
-	reply, ok, err := s.Assistant.AskCloud(ctx, written(instruction, text))
-	if err != nil {
-		return recreation{}, err
-	}
-	if !ok {
-		local, err := s.localModel(ctx, a, "")
-		if err != nil {
-			return recreation{}, err
-		}
-		if reply, err = s.write(ctx, local, instruction, text); err != nil {
-			return recreation{}, err
-		}
-	}
-	var parsed struct {
+	type reply struct {
 		Prompt, Negative string
 		LoRAs            []loraPick
 	}
-	if radiance.ReplyJSON(reply, &parsed) != nil || strings.TrimSpace(parsed.Prompt) == "" || len(parsed.Prompt) > 16384 {
-		return recreation{}, errReply
+	check := func(parsed *reply) string {
+		if parsed.Prompt = strings.TrimSpace(parsed.Prompt); parsed.Prompt == "" || len(parsed.Prompt) > 16384 {
+			return `Your reply had no usable "prompt".`
+		}
+		return ""
+	}
+	parsed, err := radiance.Write(ctx, written(instruction, text), s.askCloud, check)
+	if errors.Is(err, errCloudOut) {
+		var local string
+		if local, err = s.localModel(ctx, a, ""); err != nil {
+			return recreation{}, err
+		}
+		parsed, err = writeAs(ctx, s, a, local, written(instruction, text), check)
+	}
+	if err != nil {
+		return recreation{}, err
 	}
 	out := recreation{Prompt: strings.TrimSpace(parsed.Prompt), Size: recreateSize(item.Width, item.Height, c)}
 	if c.Negative {

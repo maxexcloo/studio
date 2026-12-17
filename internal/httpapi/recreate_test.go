@@ -127,6 +127,10 @@ func TestRecreateWithAIReadsImagesWithACloudVisionModel(t *testing.T) {
 	var cloudModels []string
 	localVision := 0
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			io.WriteString(w, `{"data":[]}`)
+			return
+		}
 		data, _ := io.ReadAll(r.Body)
 		var body struct{ Model string }
 		_ = json.Unmarshal(data, &body)
@@ -198,7 +202,7 @@ func TestAnimateWritesMotionWithACloudWriter(t *testing.T) {
 		}
 		// The gateway streams as Radiance does.
 		w.Header().Set("Content-Type", "text/event-stream")
-		io.WriteString(w, `data: {"choices":[{"index":0,"delta":{"content":"The branches sway in a light wind."},"finish_reason":null}]}`+"\n\n"+
+		io.WriteString(w, `data: {"choices":[{"index":0,"delta":{"content":"{\"prompt\":\"The branches sway in a light wind.\"}"},"finish_reason":null}]}`+"\n\n"+
 			`data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
 	}))
 	t.Cleanup(gateway.Close)

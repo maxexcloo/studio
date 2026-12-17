@@ -786,7 +786,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					}
 					before := earlierPrompts(earlier)
 					if same := repeats(before, string(args)); len(same) > 0 {
-						if fresh, err := s.rewriteRepeats(ctx, c.Model, args, same, before); err == nil {
+						if fresh, err := s.rewriteRepeats(ctx, a, c.Model, args, same, before); err == nil {
 							args = fresh
 						} else {
 							slog.Warn("Chat could not rewrite repeated prompts", "conversation", c.ID, "error", err)

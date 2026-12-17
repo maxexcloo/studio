@@ -12,8 +12,9 @@ import (
 )
 
 // gatewayModels keeps a gateway's models with the display name and context length it lists, each
-// reading images or files when the gateway lists them among its input modalities, chatting when it writes
-// only text and reasoning when it takes a reasoning parameter. The first request waits for the list; later ones get the kept list at once,
+// reading images or files when the gateway lists them among its input modalities, chatting when it
+// writes only text, reasoning when it takes a reasoning parameter and answering in a JSON object when
+// it takes response_format. The first request waits for the list; later ones get the kept list at once,
 // which refreshes in the background once it is a minute old.
 type gatewayModels struct {
 	client     *remote.Client
@@ -75,6 +76,7 @@ func (m *gatewayModels) fetch(ctx context.Context) ([]radiance.Model, error) {
 		models[i].Capabilities.Reasoning = slices.ContainsFunc(listed.Parameters, func(p string) bool {
 			return p == "reasoning" || p == "reasoning_effort" || p == "include_reasoning"
 		})
+		models[i].Capabilities.Grammar = slices.Contains(listed.Parameters, "response_format")
 		out := listed.Architecture.OutputModalities
 		models[i].Capabilities.Chat = slices.Equal(out, []string{"text"}) || len(out) == 0 && !notChat.MatchString(listed.ID)
 	}

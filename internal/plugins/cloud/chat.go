@@ -59,13 +59,22 @@ func (g chatGateway) cloud() (*plugin.Cloud, error) {
 	converse := func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
 		return gateway.Chat(ctx, radiance.GatewayModel(model), messages, tools, delta)
 	}
-	return &plugin.Cloud{Chat: ask(client), Converse: converse, Models: models}, nil
+	return &plugin.Cloud{Chat: ask(client, listed), Converse: converse, Models: models}, nil
 }
 
-func ask(client *remote.Client) func(context.Context, string, []radiance.ChatMessage) (string, error) {
+func ask(client *remote.Client, listed *gatewayModels) func(context.Context, string, []radiance.ChatMessage) (string, error) {
 	return func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
 		// Studio asks the cloud only for short structured replies, which need no reasoning first.
 		request := map[string]any{"model": radiance.GatewayModel(model), "messages": radiance.Wire(messages), "reasoning_effort": "none"}
+		if all, err := listed.list(ctx); err == nil {
+			for _, m := range all {
+				if m.ID == radiance.GatewayModel(model) {
+					if format := radiance.ReplyFormat(radiance.Fit(ctx, m)); format != nil {
+						request["response_format"] = format
+					}
+				}
+			}
+		}
 		if tokens := radiance.MaxTokens(ctx); tokens > 0 {
 			request["max_tokens"] = tokens
 		}
