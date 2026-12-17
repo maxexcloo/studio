@@ -74,7 +74,7 @@ export function Popup(props: PopupProps) {
             onEscapeKeyDown={() => focus(trigger)}
             class={["popover z-(--layer-popover) max-w-[calc(100vw-1rem)]", props.class ?? "w-80"]}
           >
-            <div class="max-h-[min(60vh,36rem)] overflow-y-auto overscroll-none p-4 outline-none">
+            <div class="max-h-[min(60vh,36rem)] overflow-y-auto overscroll-contain p-4 outline-none">
               <Show
                 when={!props.untitled || props.actions}
                 fallback={<Popover.Title class="sr-only">{props.title}</Popover.Title>}
