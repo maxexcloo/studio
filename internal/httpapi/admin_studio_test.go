@@ -122,7 +122,7 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 		t.Fatalf("wrong work defaults: %+v", got)
 	}
 	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"gpu","dreamVideoProvider":"radiance","videoSeconds":5}`, nil, 400).Body.Close()
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"radiance","dreamVideoProvider":"radiance","videoSeconds":7}`, nil, 400).Body.Close()
+	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"radiance","dreamVideoProvider":"radiance","videoSeconds":61}`, nil, 400).Body.Close()
 	saved := work{ImageModel: "image-model", VideoModel: "video-model", EditModel: "edit-model", TextModel: "text-model", DreamImageProvider: "radiance", DreamVideoProvider: "cloud", VideoSeconds: 8}
 	body, _ := json.Marshal(map[string]any{"imageModel": saved.ImageModel, "videoModel": saved.VideoModel, "editModel": saved.EditModel,
 		"textModel": saved.TextModel, "dreamImageProvider": "radiance", "dreamVideoProvider": "cloud", "videoSeconds": 8})
