@@ -19,6 +19,21 @@ export function useOverlay(back: () => boolean, close: () => void) {
  */
 export const backdropped = { disableOutsidePointerEvents: false };
 
+/**
+ * `onInteractOutside` for a backdropped overlay's `Dialog.Content`, given its frame: without the pointer block, Kobalte would dismiss it
+ * for a press on a layer opened above it, which Kobalte doesn't always stack; that press is the top
+ * layer's alone.
+ */
+export const topOnly =
+  (frame: () => Element | undefined) => (e: CustomEvent<{ originalEvent: Event }>) => {
+    const at = e.detail.originalEvent.target;
+    if (
+      at instanceof Node &&
+      frame()!.compareDocumentPosition(at) & Node.DOCUMENT_POSITION_FOLLOWING
+    )
+      e.preventDefault();
+  };
+
 /** Focuses without scrolling anything to bring the element into view. */
 export const focus = (el: HTMLElement | null | undefined) => el?.focus({ preventScroll: true });
 
