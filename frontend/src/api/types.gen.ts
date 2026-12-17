@@ -2838,7 +2838,7 @@ export type StudioRPCRequest = { "id"?: string | number | null; "jsonrpc": "2.0"
 
 export type StudioRPCResponse = { "id"?: string | number | null; "jsonrpc": "2.0"; "result": JSONValue; } | { "error": { "code": number; "data"?: JSONValue; "message": string; }; "id"?: string | number | null; "jsonrpc": "2.0"; };
 
-export type TasteLearnt = { "disliked": Array<TasteTrait> | null; "liked": Array<TasteTrait> | null; "samples": number; "summary": string; };
+export type TasteLearnt = { "disliked": Array<TasteTrait> | null; "liked": Array<TasteTrait> | null; "samples": number; };
 
 export type TasteNote = { "createdAt": number; "id": number; "text": string; };
 

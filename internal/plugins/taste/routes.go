@@ -14,7 +14,6 @@ import (
 
 // learnt is what Studio learnt from an account's ratings, less what its preferences already say.
 type learnt struct {
-	Summary  string  `json:"summary"`
 	Liked    []trait `json:"liked"`
 	Disliked []trait `json:"disliked"`
 	Samples  int     `json:"samples"`
@@ -40,7 +39,7 @@ func (s *service) explanation(ctx context.Context, account int64) (learnt, error
 	for _, item := range samples {
 		rated[item.id] = true
 	}
-	out = learnt{"Learnt from your likes and dislikes", slices.DeleteFunc(liked, open), slices.DeleteFunc(disliked, open), len(rated)}
+	out = learnt{slices.DeleteFunc(liked, open), slices.DeleteFunc(disliked, open), len(rated)}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// A change while this ran may have made it stale.
