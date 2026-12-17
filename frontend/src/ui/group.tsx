@@ -72,8 +72,9 @@ export function RecordRow(props: {
           )}
         </Show>
         <span class="min-w-0 flex-1">
-          <span class="flex items-center gap-2">
-            <span class="truncate text-base md:text-sm">{props.name}</span>
+          {/* A long name takes two lines, its flags wrapping after it, rather than shrinking to a word. */}
+          <span class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span class="line-clamp-2 text-base wrap-break-word md:text-sm">{props.name}</span>
             <For each={props.flags?.filter((f) => !!f)}>{(f) => <Chip size="sm">{f}</Chip>}</For>
           </span>
           <span class="block truncate text-xs text-muted">{props.meta}</span>
