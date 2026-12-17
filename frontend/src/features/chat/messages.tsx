@@ -11,6 +11,7 @@ import {
 } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
+import { Empty } from "../../ui/empty";
 import { Mine, Queued, Reply, Thinking } from "./bubbles";
 import { deletingMessage, setDeletingMessage } from "./current";
 import { useGenerationModels } from "./generation";
@@ -18,6 +19,9 @@ import { Markdown } from "./markdown";
 import { useChatModel } from "./model";
 import { TurnResults } from "./results";
 import { toolOutcome } from "./tools";
+
+/** What an empty chat says, a new one or one with nothing said yet. */
+export const NEW_CHAT = "Ask anything, or describe an image to make.";
 
 // Rows a chat mounts as it opens, about two screens, then one more at a time as the reader nears
 // the top, so each mount fits in a frame or two.
@@ -132,13 +136,18 @@ export function Messages(props: {
   });
 
   const lastOfTurn = (m: ChatMessage) => messages().findLast((x) => x.turn === m.turn)?.id === m.id;
+  // A chat with nothing said yet reads as a new one does, not as a blank page.
+  const empty = () => !messages().length && !running();
   return (
     <div
       role="log"
       aria-label="Messages"
       aria-busy={running() ? "true" : undefined}
-      class="space-y-4"
+      class={["space-y-4", { "flex flex-1 flex-col": empty() }]}
     >
+      <Show when={empty()}>
+        <Empty>{NEW_CHAT}</Empty>
+      </Show>
       <Show when={start() > 0}>
         <div ref={top} aria-hidden="true" class="h-px" />
       </Show>
