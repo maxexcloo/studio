@@ -1,17 +1,16 @@
 import { expect, isPhone, open, test } from "./fixtures";
-import { action, pick, viewerReady } from "./helpers";
+import { action, viewerReady } from "./helpers";
 
 test("Download saves an upload under the name it came with @shared", async ({ page, seeded }) => {
   await open(page, `/images/${seeded.uploads[0]}`);
   await viewerReady(page);
   const saved = page.waitForEvent("download");
-  await action(page, "Share").click();
-  await pick(page, "Download");
+  await action(page, "Download").click();
   expect((await saved).suggestedFilename()).toBe("Coast.png");
 });
 
 test("Share on a phone hands the file to the share sheet", async ({ page, seeded }) => {
-  test.skip(!isPhone(page), "Desktop shares through its menu's copies and downloads.");
+  test.skip(!isPhone(page), "Desktop copies and downloads instead.");
   // A stand-in share sheet records what it was given.
   await page.addInitScript(() => {
     Object.assign(navigator, {
@@ -25,9 +24,8 @@ test("Share on a phone hands the file to the share sheet", async ({ page, seeded
   });
   await open(page, `/images/${seeded.uploads[0]}`);
   await viewerReady(page);
-  // Phones keep Share in the viewer's ⋯; its options open as a submenu, taken by a tap.
+  // Phones keep Share… in the viewer's ⋯, taken by a tap.
   await action(page, "More").click();
-  await page.getByRole("menuitem", { name: "Share", exact: true }).click();
   await page.getByRole("menuitem", { name: "Share…", exact: true }).tap();
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { shared?: string[] }).shared))

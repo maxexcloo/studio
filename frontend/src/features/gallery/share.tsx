@@ -1,4 +1,4 @@
-// Share ▾ and Download: links to a public page, copies, the native share sheet and files.
+// Copy ▾, Download and Share: copies, links to a public page, files and the native share sheet.
 import { Share } from "lucide";
 import { createEffect, Show } from "solid-js";
 
@@ -7,7 +7,7 @@ import { fileUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { desktop } from "../../lib/viewport";
-import { fetchDetail, revokeShares, shareLink } from "../../queries/media";
+import { fetchDetail, hasLinks, revokeShares, shareLink } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { ActionButton } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
@@ -144,43 +144,38 @@ export function shareItem(chosen: () => StoreMedia[], keep: (ids: number[]) => v
   ];
 }
 
-export function shareActions() {
+/** Saves a video as an animated GIF. */
+export const downloadGif = (m: StoreMedia) =>
+  save(api.url("GET /api/media/{id}/gif", { params: { id: String(m.id) } }), `${m.title}.gif`);
+
+/** Opens the share sheet with one item's file, fetched now (the viewer has usually loaded it); none where files can't be shared. */
+export function shareOne(m: StoreMedia) {
+  if (!canShareFiles()) return;
+  void prepare(m).catch(() => {});
+  return () => void shareFiles([m]);
+}
+
+/** Copy's rows: Details, Link and Prompt, then Revoke Links while the item has a link. */
+export function copyActions() {
   const me = useMe();
   const copied = (what: string, text: string | Promise<string>) =>
     void Promise.resolve(text)
       .then((t) => copy(t))
       .catch(() => toast.error(`Couldn't copy the ${what.toLowerCase()}.`));
-  // Copies, then files, A–Z within each, then Revoke Links.
-  const menu = (m: StoreMedia): MenuItem[] => {
-    if (canShareFiles()) void prepare(m).catch(() => {});
+  return (m: StoreMedia): MenuItem[] => {
+    const shares = hasPlugin(me, "shares");
     return [
-      { label: "Copy Details", onSelect: () => copied("Details", details(m)) },
-      ...(hasPlugin(me, "shares")
-        ? [{ label: "Copy Link", onSelect: () => copied("Link", shareLink(m.id)) }]
-        : []),
-      { label: "Copy Prompt", disabled: !m.prompt, onSelect: () => copied("Prompt", m.prompt) },
-      { divider: true, label: "Download", onSelect: () => download(m) },
-      ...(m.kind === "video"
-        ? [
-            {
-              label: "Download GIF",
-              onSelect: () =>
-                save(
-                  api.url("GET /api/media/{id}/gif", { params: { id: String(m.id) } }),
-                  `${m.title}.gif`,
-                ),
-            },
-          ]
-        : []),
-      { label: "Share…", onSelect: () => void shareFiles([m]) },
-      ...(hasPlugin(me, "shares")
+      { label: "Details", onSelect: () => copied("Details", details(m)) },
+      ...(shares ? [{ label: "Link", onSelect: () => copied("Link", shareLink(m.id)) }] : []),
+      { label: "Prompt", disabled: !m.prompt, onSelect: () => copied("Prompt", m.prompt) },
+      ...(shares && hasLinks(m.id)
         ? [
             {
               divider: true,
               label: "Revoke Links",
               onSelect: () =>
                 void revokeShares(m.id).then(
-                  (n) => toast.success(n ? "Links revoked." : "Nothing is shared."),
+                  () => toast.success("Links revoked."),
                   () => toast.error("Couldn't revoke the links."),
                 ),
             },
@@ -188,5 +183,4 @@ export function shareActions() {
         : []),
     ];
   };
-  return { menu, download };
 }

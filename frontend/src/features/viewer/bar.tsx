@@ -21,7 +21,6 @@ const NAMED = [
 // Phones keep these beside the create menus; desktop shows every action but Title & Notes, which the
 // header offers beside Details.
 const PHONE_BAR = ["dislike", "like"];
-const RECORD = ["chat", "rename", "delete"];
 
 /**
  * The viewer's one bar: the create menus (Animate, Edit, Recreate, Upscale), named where the bar has
@@ -77,14 +76,17 @@ export function ViewerBar(props: {
     </For>
   );
   const all = () => props.actions.all(props.item);
-  const shown = createMemo(() =>
+  const shown = (end: boolean) =>
     all()
       .filter((a) =>
-        desktop() ? a.group !== "create" && a.id !== "rename" : PHONE_BAR.includes(a.id),
+        desktop()
+          ? a.group !== "create" && a.id !== "rename" && (a.group === "end") === end
+          : !end && PHONE_BAR.includes(a.id),
       )
-      .map((a) => a.id),
-  );
-  // A phone's ⋯: Thumbnails, what its bar leaves out, then the item's record and Delete.
+      .map((a) => a.id);
+  const main = createMemo(() => shown(false)),
+    end = createMemo(() => shown(true));
+  // A phone's ⋯: Thumbnails, then what its bar leaves out, in their groups.
   const more = (): MenuItem[] => {
     const kept = ["animate", "edit", "recreate", ...PHONE_BAR];
     const rest = all().filter((a) => !kept.includes(a.id));
@@ -102,9 +104,8 @@ export function ViewerBar(props: {
         : []),
       ...pickActions(
         rest,
-        rest.filter((a) => !RECORD.includes(a.id)).map((a) => a.id),
+        rest.map((a) => a.id),
       ),
-      ...pickActions(rest, RECORD).map((i, n) => (n ? i : { ...i, divider: true })),
     ];
   };
   // Verdicts wait while a new version of this result is made.
@@ -155,14 +156,15 @@ export function ViewerBar(props: {
       </Show>
     );
   };
-  // Two groups, the create menus and the rest, a step apart; buttons within each sit at the bar's gap.
+  // The create menus, the rest, then Report and Delete, a step apart; buttons within each sit at the
+  // bar's gap.
   return (
     <div role="toolbar" class="flex flex-wrap items-center justify-center gap-2">
       <Show when={creates().length}>
         <div class="flex flex-wrap items-center justify-center gap-0.5">{named()}</div>
       </Show>
       <div class="flex flex-wrap items-center justify-center gap-0.5">
-        <For each={shown()}>{(id) => action(id)}</For>
+        <For each={main()}>{(id) => action(id)}</For>
         <Show when={!desktop()}>
           <Menu
             label="More"
@@ -176,6 +178,11 @@ export function ViewerBar(props: {
           />
         </Show>
       </div>
+      <Show when={end().length}>
+        <div class="flex flex-wrap items-center justify-center gap-0.5">
+          <For each={end()}>{(id) => action(id)}</For>
+        </div>
+      </Show>
     </div>
   );
 }
