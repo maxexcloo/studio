@@ -19,6 +19,8 @@ export type DeckMenus = {
   upscaleNow: () => void;
   /** Asks for the result's suggestions as its Animate, Edit or Recreate menu is about to open. */
   want: (mode: Mode) => void;
+  /** Asks ahead for every menu's suggestions while the result shows. */
+  prepare: () => void;
 };
 
 /** What Chat learns of a card, attached as a text file; its field names describe it to the model. */
@@ -101,7 +103,7 @@ export function useCardAsks() {
 
 /** The deck's create menus for the result shown: the gallery's own. */
 export function useDeckMenus() {
-  const { menus, upscale, want } = useItemActions();
+  const { menus, prepare, upscale, want } = useItemActions();
   const choices = useItemChoices();
   return (media: StoreMedia): DeckMenus => ({
     animate: media.kind === "image" ? menus.animate(media) : undefined,
@@ -110,5 +112,6 @@ export function useDeckMenus() {
     upscale: menus.upscale(media),
     upscaleNow: () => void upscale(media, choices.sizeRequest()),
     want: (mode) => want(mode, media),
+    prepare: () => prepare(media),
   });
 }

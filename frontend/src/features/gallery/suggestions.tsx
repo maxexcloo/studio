@@ -23,7 +23,7 @@ const narrowed = (m: StoreMedia, mode: Mode) =>
 
 /**
  * The assistant's suggestions for an item's Edit, Recreate and Animate menus (`next-steps`), asked
- * for when a menu is about to open (`want`). Studio writes them in the background and its
+ * for ahead as the item shows (`prepare`) and again when a menu is about to open (`want`). Studio writes them in the background and its
  * `chat.next-steps` event fills them in; Refresh asks for others. `pick` runs a chosen one.
  */
 export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string) => void) {
@@ -54,6 +54,18 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
     // A video's only suggestions are Recreate's.
     if (m.kind !== "image" && mode !== "recreate") return;
     if (on() && (w?.m.id !== m.id || w.mode !== mode)) setWanted({ m, mode });
+  };
+  // Every menu's suggestions for the item shown, so they are written before a menu opens; steps
+  // being written wait for their event rather than asking again.
+  const prepare = (m: StoreMedia) => {
+    if (!on()) return;
+    const modes: Mode[] = m.kind === "image" ? ["edit", "recreate", "motion"] : ["recreate"];
+    for (const mode of modes)
+      void queryClient.prefetchQuery({
+        ...chatQueries.nextSteps(m.id, narrowed(m, mode)),
+        staleTime: 10 * 60 * 1000,
+        retry: false,
+      });
   };
   const refresh = (m: StoreMedia, mode: Mode) => {
     setRefreshing(true);
@@ -110,5 +122,5 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
       ],
     };
   };
-  return { items, want };
+  return { items, prepare, want };
 }

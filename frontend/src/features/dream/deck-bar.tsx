@@ -8,12 +8,13 @@ import {
   SkipForward,
   Undo2,
 } from "lucide";
-import { For, Show } from "solid-js";
+import { createEffect, For, Show } from "solid-js";
 
 import { ActionBar, ActionButton, NamedAction } from "../../ui/action-bar";
 import { ContextMenu } from "../../ui/context-menu";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
+import { PREPARE_AFTER } from "../gallery/action-menus";
 import type { DeckMenus } from "./menus";
 import type { Fling } from "./release";
 import { REASONS, type Reason } from "./verdict";
@@ -63,6 +64,14 @@ export function DeckBar(props: {
   review?: boolean;
   menus?: DeckMenus;
 }) {
+  // The menus' suggestions are asked for once a result has shown for a moment.
+  createEffect(
+    () => props.menus,
+    (m) => {
+      const t = setTimeout(() => m?.prepare(), PREPARE_AFTER);
+      return () => clearTimeout(t);
+    },
+  );
   return (
     // Phones spread one row across the width; the tools narrow first, the circles keep 44 px.
     <div class="max-md:w-full max-md:[&>*]:w-full max-md:[&>*]:flex-nowrap max-md:[&>*>div]:flex max-md:[&>*>div]:min-w-0">

@@ -54,7 +54,7 @@ const PICTURE_ONLY = ["animate", "chat", "discover", "edit", "recreate", "upscal
 export function useItemActions(options: Options = {}) {
   const navigate = useNavigate();
   const jobs = useItemJobs(options);
-  const { menus, want, download } = useItemMenus(options, jobs);
+  const { menus, prepare, want, download } = useItemMenus(options, jobs);
   const rating = useRating(),
     del = useDelete();
 
@@ -190,6 +190,7 @@ export function useItemActions(options: Options = {}) {
     hide,
     remove,
     again: jobs.again,
+    prepare,
     want,
     motion: jobs.motion,
     upscale: jobs.upscale,

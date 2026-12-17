@@ -148,6 +148,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
 
   return {
     menus,
+    prepare: suggestions.prepare,
     want: suggestions.want,
     download: share.download,
   };
