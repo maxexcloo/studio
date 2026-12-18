@@ -4,7 +4,14 @@ import { createEffect, createSignal, Loading, Show, untrack } from "solid-js";
 
 import type { ChatConversation } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
-import { createChat, sendMessage, titleFrom, useUpdateChat, useStop } from "../../queries/chat";
+import {
+  createChat,
+  sendMessage,
+  titleFrom,
+  updateChat,
+  useStop,
+  useUpdateChat,
+} from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
@@ -55,6 +62,8 @@ export function Composer(props: {
     const id = props.id;
     timer = window.setTimeout(() => saveDraft(id, v), 500);
   };
+  // A new chat keeps its Thinking until it's made.
+  const [freshThinking, setFreshThinking] = createSignal("");
   const pickModel = (id: string) => {
     saveChatPrefs({
       model: id,
@@ -84,7 +93,9 @@ export function Composer(props: {
     let id = props.id;
     try {
       if (fresh()) {
-        id = (await createChat(model(), titleFrom(content))).id;
+        const made = await createChat(model(), titleFrom(content));
+        id = made.id;
+        if (freshThinking()) await updateChat(made.id, { thinking: freshThinking() });
         navigate(`/chat/${id}`, { replace: true, scroll: false });
       }
       await sendMessage(id, {
@@ -175,7 +186,17 @@ export function Composer(props: {
             images={readsImages()}
           />
           <Loading fallback={null}>
-            <ChatModelChip model={model()} disabled={replying()} onPick={pickModel} />
+            <ChatModelChip
+              model={model()}
+              disabled={replying()}
+              onPick={pickModel}
+              thinking={props.conversation?.thinking ?? freshThinking()}
+              onThinking={(thinking) =>
+                props.conversation
+                  ? update.mutate({ id: props.conversation.id, change: { thinking } })
+                  : setFreshThinking(thinking)
+              }
+            />
           </Loading>
           <Loading fallback={null}>
             <GenerationChip />

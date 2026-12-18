@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { newChat } from "./helpers-chat";
+import { createChat, newChat, openChat } from "./helpers-chat";
 
 test("Chat lists each model once by its readable name @shared", async ({ page }) => {
   // The fake Radiance lists a chat/ alias beside its chat model, as Radiance does.
@@ -54,4 +54,26 @@ test("New Chat starts on Studio's text model, not the first listed @shared", asy
   });
   await newChat(page);
   await expect(page.getByRole("button", { name: "Fixture Chat", exact: true })).toBeVisible();
+});
+
+test("A reasoning model's picker sets how hard the chat thinks @shared", async ({
+  page,
+  request,
+}) => {
+  // The fake Radiance's chat model doesn't reason, so its card says so here.
+  await page.route("**/api/plugins/chat/models", async (route) => {
+    const models = await (await route.fetch()).json();
+    for (const m of models.data) m.capabilities = { ...m.capabilities, reasoning: true };
+    await route.fulfill({ json: models });
+  });
+  const chat = await createChat(request, "Thinking");
+  await openChat(page, chat);
+  await page.getByRole("button", { name: "Fixture Chat", exact: true }).click();
+  const thinking = page.getByRole("radiogroup", { name: "Thinking", exact: true });
+  const saved = page.waitForRequest(
+    (r) => r.method() === "PUT" && r.url().endsWith(`/conversations/${chat.id}`),
+  );
+  await thinking.getByRole("radio", { name: "High", exact: true }).click({ force: true });
+  expect((await saved).postDataJSON().thinking).toBe("high");
+  await expect(thinking.getByRole("radio", { name: "High", exact: true })).toBeChecked();
 });

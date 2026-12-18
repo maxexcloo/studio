@@ -1,10 +1,11 @@
 import { Search } from "lucide";
-import { createMemo, createSignal, For } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { type ChatModel, useChatModels } from "../../queries/chat";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { pickerKeys } from "../../ui/picker-keys";
+import { Segmented } from "../../ui/segmented";
 import { TextField } from "../../ui/text-field";
 import { Chip, Choice } from "../composer/chip";
 import { chatPrefs } from "./current";
@@ -63,18 +64,42 @@ function ChatModelList(props: { model: string; onPick: (id: string) => void }) {
   );
 }
 
-/** The chat's model chip. */
+type Thinking = "off" | "low" | "medium" | "high";
+const THINKING: { value: Thinking; label: string }[] = [
+  { value: "off", label: "Off" },
+  { value: "low", label: "Low" },
+  { value: "medium", label: "Medium" },
+  { value: "high", label: "High" },
+];
+
+/** The chat's model chip, with how hard the model thinks for a model that reasons. */
 export function ChatModelChip(props: {
   model: string;
   disabled: boolean;
   onPick: (id: string) => void;
+  thinking: string;
+  onThinking: (v: Thinking) => void;
 }) {
   const models = useChatModels();
+  const current = () => models.data?.find((m) => m.id === props.model);
   return (
     <Chip
       label="Model"
       disabled={props.disabled}
-      text={models.data?.find((m) => m.id === props.model)?.name ?? "Model"}
+      text={current()?.name ?? "Model"}
+      footer={
+        <Show when={current()?.reasoning}>
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-sm">Thinking</span>
+            <Segmented
+              label="Thinking"
+              value={props.thinking as Thinking}
+              onChange={props.onThinking}
+              options={THINKING}
+            />
+          </div>
+        </Show>
+      }
     >
       {(close) => (
         <ChatModelList

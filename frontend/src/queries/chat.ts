@@ -15,12 +15,13 @@ import {
 import { optimistic, queryClient } from "./client";
 import { onEvent } from "./events";
 
-/** A chat model; `images` says its card reads images and `provider` is the group a picker shows it under. */
+/** A chat model; `images` says its card reads images, `reasoning` that it thinks before replying, and `provider` is the group a picker shows it under. */
 export type ChatModel = {
   id: string;
   name: string;
   cloud: boolean;
   images: boolean;
+  reasoning: boolean;
   provider: string;
 };
 export type { Thread };
@@ -46,7 +47,7 @@ export const useChatModels = () =>
           name?: string;
           cloud?: boolean;
           provider?: string;
-          capabilities?: { image?: boolean };
+          capabilities?: { image?: boolean; reasoning?: boolean };
         } | null;
         return c?.id
           ? [
@@ -55,6 +56,7 @@ export const useChatModels = () =>
                 name: c.name || c.id,
                 cloud: c.cloud === true,
                 images: c.capabilities?.image === true,
+                reasoning: c.capabilities?.reasoning === true,
                 provider: c.cloud ? c.provider || "Cloud" : "Local",
               },
             ]
