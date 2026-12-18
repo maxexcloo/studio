@@ -125,19 +125,22 @@ export function shifted(jobs: StoreJob[], id: number, by: -1 | 1) {
   return newPositions(line);
 }
 
+/**
+ * A running job's time left at its pace since its first step, once that pace has held for a tenth
+ * of the run (a model's load before the first step would stretch it); seconds under a minute, else minutes.
+ */
 export function timeLeft(job: StoreJob, at: number) {
   const start = starts.get(job.id);
+  if (job.progress <= 0) return;
   if (!start || job.progress < start.progress) {
     starts.set(job.id, { at, progress: job.progress });
     return;
   }
   const elapsed = (at - start.at) / 1000,
     done = job.progress - start.progress;
-  if (elapsed < 2 || done <= 0) return;
-  const left = Math.max(1, Math.round(((100 - job.progress) * elapsed) / done));
-  return left < 60
-    ? `About ${Math.ceil(left / 5) * 5} s Left`
-    : `About ${Math.round(left / 60)} min Left`;
+  if (elapsed < 2 || done < 10) return;
+  const left = Math.ceil(Math.max(1, ((100 - job.progress) * elapsed) / done) / 5) * 5;
+  return left < 60 ? `About ${left} s Left` : `About ${Math.round(left / 60)} min Left`;
 }
 
 /** "Paused · Generating · 2 Waiting · 1 Failed". */

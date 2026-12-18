@@ -44,10 +44,10 @@ const stateLabel = (s: Service) => {
   const serving = s.state === "ready" || s.state === "configured";
   return s.paused
     ? "Paused"
-    : serving && s.loading
-      ? "Loading"
-      : serving && s.running
-        ? "Busy"
+    : serving && s.running
+      ? "Busy"
+      : serving && s.loading
+        ? "Loading"
         : (STATE[s.state]?.label ?? s.state);
 };
 /** A service's state as a word and a coloured dot. */

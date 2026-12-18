@@ -85,7 +85,8 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
   const title = () => (props.run ? runJobTitle(props.run, job(), name()) : jobTitle(job()));
   const meta = () =>
     [
-      !props.run?.comparison && name(),
+      // A phone fits the model or a reason to wait, not both, so the reason takes the line.
+      !props.run?.comparison && !(queued() && job().waiting) && name(),
       queued() && (job().waiting || (loading() && "Loading Model")),
       queued() && held() && "Paused",
       failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),
@@ -188,7 +189,9 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
         <Show when={live()}>
           <Progress value={Math.round(job().progress)} label="Progress" />
           <p class="text-xs text-muted tabular-nums">
-            {runState(job().progress, steps(), timeLeft(job(), now()), loading())}
+            {job().progress <= 0 && job().waiting
+              ? job().waiting
+              : runState(job().progress, steps(), timeLeft(job(), now()), loading())}
           </p>
           <Show when={Object.keys(previews()).length > 1}>
             <div class="flex gap-1.5">
