@@ -80,11 +80,16 @@ export function patch<T>(client: QueryClient, key: QueryKey, change: (data: T) =
   refreshAfter(client, key, fetching);
 }
 
-/** Refetches `key` once `fetching` settles, however often it is asked to. */
+/**
+ * Refetches `key` once `fetching` settles, however often it is asked to. The refetch starts after
+ * the cache has told its readers the result landed: Solid Query holds a query's shown data while a
+ * fetch is in flight, so one started at once would hide that result until it lands too.
+ */
 function refreshAfter(client: QueryClient, key: QueryKey, fetching: Promise<unknown>) {
   if (refreshing.has(fetching)) return;
   refreshing.add(fetching);
-  const refresh = () => client.invalidateQueries({ exact: true, queryKey: key });
+  const refresh = () =>
+    void setTimeout(() => client.invalidateQueries({ exact: true, queryKey: key }));
   fetching.then(refresh, refresh);
 }
 

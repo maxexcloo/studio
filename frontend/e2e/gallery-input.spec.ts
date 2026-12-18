@@ -148,10 +148,7 @@ test("A selection becomes a new collection the View menu opens", async ({ page, 
 
 // Fails in parallel runs: the list's answers hold the uploads, but the grid commits none of them
 // while other specs' events keep a gallery refetch always under way.
-test.fixme("Uploads arriving while the list refreshes both show @shared", async ({
-  page,
-  request,
-}) => {
+test("Uploads arriving while the list refreshes both show @shared", async ({ page, request }) => {
   const first = await upload(request, `${unique("A first kite")}.png`, [40, 160, 90]);
   await open(page, "/images");
   await chooseView(page, "Uploads");
