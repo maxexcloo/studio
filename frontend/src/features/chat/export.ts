@@ -1,5 +1,6 @@
 import type { ChatConversation, StoreMedia } from "../../api/types.gen";
 import { chatQueries } from "../../data/plugins/chat/queries";
+import { chatResults } from "../../queries/chat";
 import { queryClient } from "../../queries/client";
 import { toolOutcome } from "./tools";
 
@@ -9,18 +10,20 @@ const link = (m: Pick<StoreMedia, "id" | "kind">) =>
 
 /** The chat's shown branch as Markdown: each message under who wrote it, a reply under its model, Studio media as links. */
 export async function chatMarkdown(c: ChatConversation) {
-  const [thread, models] = await Promise.all([
+  const [thread, models, results] = await Promise.all([
     queryClient.fetchQuery(chatQueries.conversation(c.id)),
     queryClient.fetchQuery(chatQueries.models()),
+    queryClient.fetchQuery(chatResults(c.id)),
   ]);
   const name = (id = "") =>
     (models.data as { id?: string; name?: string }[] | null)?.find((m) => m?.id === id)?.name ||
     id ||
     "Assistant";
-  const out = [
-    `# ${c.title}`,
-    `Pictures and videos it made: ${location.origin}/images?origin=chat&origin-ref=${c.id}`,
-  ];
+  const out = [`# ${c.title}`];
+  if (results.ids?.length)
+    out.push(
+      `Pictures and videos it made: ${location.origin}/images?origin=chat&origin-ref=${c.id}`,
+    );
   let speaker = "";
   for (const m of thread.messages ?? []) {
     if (m.queue) continue;

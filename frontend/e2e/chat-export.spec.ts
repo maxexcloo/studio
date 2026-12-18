@@ -16,4 +16,6 @@ test("A chat exports as Markdown under who said what @shared", async ({ page, re
   expect(text).toContain(`# ${chat.title}`);
   expect(text).toContain("## You\n\nfixture:reply Plant them in spring.");
   expect(text).toContain("## Fixture Chat\n\nPlant them in spring.");
+  // It made no pictures or videos, so it links to none.
+  expect(text).not.toContain("Pictures and videos it made");
 });

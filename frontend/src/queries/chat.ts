@@ -68,14 +68,18 @@ export const useChatModels = () =>
 /** The text model writers and new chats use when nobody chose one: Studio's text default, else assistant.model, else a loaded one. */
 export const useTextModel = () =>
   useQuery(() => ({ ...chatQueries.models(), select: (r) => r.default }));
+/** The IDs of the items a chat has made. */
+export const chatResults = (id: string) => ({
+  queryKey: ["plugin", "chat", "results", id],
+  queryFn: () =>
+    api.request("GET /api/media", {
+      query: { origin: "chat", "origin-ref": id, ids: "true" },
+    }),
+});
 /** How many items a chat has made, for its Show in Gallery. */
 export const useChatResults = (id: () => string) =>
   useQuery(() => ({
-    queryKey: ["plugin", "chat", "results", id()],
-    queryFn: () =>
-      api.request("GET /api/media", {
-        query: { origin: "chat", "origin-ref": id(), ids: "true" },
-      }),
+    ...chatResults(id()),
     enabled: id() !== "new",
     select: (r) => r.ids?.length ?? 0,
   }));
