@@ -53,7 +53,6 @@ test("Models lists each model once and opens one's editor @shared", async ({ pag
   await expect(pool).toHaveCount(4);
   await search(page, "Models", "fixture-image");
   const row = page.getByRole("button", { name: /^Fixture Image Image/ });
-  await expect(row).toBeVisible();
   await row.click();
   await expect(page.getByRole("dialog", { name: /Model$/ })).toBeVisible();
 });
