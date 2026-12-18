@@ -16,6 +16,9 @@ import { stale, summary, UNHEALTHY } from "./model";
 const QueuePanel = lazy(() => import("./panel"));
 const Actions = lazy(() => import("./panel").then((m) => ({ default: m.Actions })));
 const Health = lazy(() => import("./health").then((m) => ({ default: m.Health })));
+/** Reads the queue's parts ahead, so its first open mounts in the press rather than a task later. */
+export const preloadQueue = () =>
+  [QueuePanel, Actions, Health].forEach((part) => void part.preload());
 
 const RING = 2 * Math.PI * 17;
 
@@ -85,11 +88,14 @@ function Glyph() {
 /** Opens the queue as its header button does, with a job's row in view. */
 export function openQueue(job: number) {
   document.querySelector<HTMLElement>("[data-queue]")?.click();
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() =>
-      document.querySelector(`[data-queue-job="${job}"]`)?.scrollIntoView({ block: "nearest" }),
-    ),
-  );
+  // The rows fill in a few a frame, so this waits a bounded number of frames for the job's.
+  let frames = 60;
+  const find = () => {
+    const row = document.querySelector(`[data-queue-job="${job}"]`);
+    if (row) row.scrollIntoView({ block: "nearest" });
+    else if (frames--) requestAnimationFrame(find);
+  };
+  requestAnimationFrame(find);
 }
 
 /** The queue: a popover on desktop and a sheet on phones; its sections carry the counts. */

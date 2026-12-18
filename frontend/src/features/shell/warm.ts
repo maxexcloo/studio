@@ -6,6 +6,7 @@ import { hasPlugin, meQuery } from "../../queries/settings";
 import { listFilter } from "../gallery/filters";
 import { kindAt } from "../gallery/state";
 import { FilterBody } from "../gallery/toolbar";
+import { preloadQueue } from "../queue/queue";
 import { type Page, PAGES, TABS } from "./pages";
 import { preload, preloadGallery, preloadLibrary, screens } from "./preload";
 
@@ -66,8 +67,7 @@ export function warmPages() {
     const light = !!connection?.saveData || /2g/.test(connection?.effectiveType ?? "");
     const me = { data: queryClient.getQueryData(meQuery.queryKey) };
     void import("../composer/panel");
-    void import("../queue/panel");
-    void import("../queue/health");
+    preloadQueue();
     const shown = PAGES.filter((p) => !TABS[p].plugin || hasPlugin(me, TABS[p].plugin));
     for (const p of shown) preload(p, light);
     void screens.viewer.preload();
