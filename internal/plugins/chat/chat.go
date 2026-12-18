@@ -283,14 +283,14 @@ func cloudRows(clouds []radiance.Model) []any {
 		return cmp.Or(m.Metadata.Name, model)
 	}
 	slices.SortStableFunc(clouds, func(a, b radiance.Model) int { return strings.Compare(group(a), group(b)) })
-	named := map[[2]string]int{}
+	named := map[string]int{}
 	for _, m := range clouds {
-		named[[2]string{group(m), name(m)}]++
+		named[name(m)]++
 	}
 	for _, m := range clouds {
-		// A model more than one gateway provider serves names its provider on each row.
+		// A name more than one gateway provider serves, under whichever maker, names its provider on each row.
 		shown := name(m)
-		if named[[2]string{group(m), shown}] > 1 {
+		if named[shown] > 1 {
 			shown += " · " + radiance.CloudProvider(m.ID)
 		}
 		rows = append(rows, map[string]any{"id": m.ID, "name": shown, "cloud": true, "provider": group(m),
