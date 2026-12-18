@@ -65,7 +65,9 @@ addEventListener(
   "popstate",
   (e) => {
     stepping = false;
-    setDeparting(false);
+    // A task later: the router reads this pop in its own listener, and a flush between the two would
+    // show what is leaving at its old address again, mounting it a second time.
+    setTimeout(() => setDeparting(false));
     if (popping) {
       e.stopImmediatePropagation();
       if (--popping) return;
