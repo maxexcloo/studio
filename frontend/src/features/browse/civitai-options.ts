@@ -65,3 +65,11 @@ export function readPage(saved: string) {
     },
   };
 }
+
+export type Tab = "models" | "images" | "videos" | "saved";
+export const TABS: { value: Tab; label: string }[] = [
+  { value: "models", label: "Models" },
+  { value: "images", label: "Images" },
+  { value: "videos", label: "Videos" },
+  { value: "saved", label: "Saved" },
+];

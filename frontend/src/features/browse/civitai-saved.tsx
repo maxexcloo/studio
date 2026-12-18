@@ -11,7 +11,7 @@ import { TextField } from "../../ui/text-field";
 type SavedPage = { id: string; name: string; path: string };
 
 /** Saves the listing on screen under a name, to open again from Saved. */
-export function SaveSearch(props: { path: () => string }) {
+export function SaveSearch(props: { path: () => string | undefined }) {
   const save = useSaveCivitaiPage();
   const [open, setOpen] = createSignal(false);
   const [name, setName] = createSignal("");
@@ -22,12 +22,12 @@ export function SaveSearch(props: { path: () => string }) {
       .replace(/^-|-$/g, "")
       .slice(0, 64);
     if (!id) return;
-    await save.mutate({ id, name: name().trim(), path: props.path() });
+    await save.mutate({ id, name: name().trim(), path: props.path()! });
     setOpen(false);
     setName("");
   };
   return (
-    <>
+    <Show when={props.path()}>
       <Button variant="ghost" label="Save Search" class="shrink-0" onClick={() => setOpen(true)}>
         <Icon of={BookmarkPlus} />
       </Button>
@@ -56,7 +56,7 @@ export function SaveSearch(props: { path: () => string }) {
           <TextField label="Name" value={name()} onChange={setName} autofocus />
         </form>
       </Modal>
-    </>
+    </Show>
   );
 }
 
