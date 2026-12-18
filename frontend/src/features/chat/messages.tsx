@@ -207,7 +207,9 @@ export function Messages(props: {
         )}
       </Show>
       <Show when={running() && !draft()}>
-        <p class="animate-pulse text-sm text-muted">Replying…</p>
+        <p class="animate-pulse text-sm text-muted">
+          {chat.data.conversation.waiting || "Replying…"}
+        </p>
       </Show>
       <For each={queued()}>
         {(m) => (

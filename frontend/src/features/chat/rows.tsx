@@ -279,7 +279,7 @@ function Row(props: { chat: ChatConversation; unread: boolean; onOpen: () => voi
             when={c().status === "running"}
             fallback={firstLine(c().match?.line ?? c().preview)}
           >
-            <span class="animate-pulse text-foreground">Replying…</span>
+            <span class="animate-pulse text-foreground">{c().waiting || "Replying…"}</span>
           </Show>
         </span>
       </span>
