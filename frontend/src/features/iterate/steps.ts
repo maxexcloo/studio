@@ -10,8 +10,6 @@ export type Step = {
   key: string;
   prompt: string;
   change?: string;
-  /** While the writer turns the change into its prompt. */
-  writing?: boolean;
   items: StoreMedia[];
   job?: StoreJob;
   /** Results still to come, and their shape. */
@@ -21,10 +19,20 @@ export type Step = {
 
 const aspectOf = (m: StoreMedia) => `${m.width || 1}/${m.height || 1}`;
 
+/** A trail as the picker lists it: named by its first step, with how many steps it has. */
+export type Trail = { ref: string; name: string; steps: number };
+
 /** The trail's steps, newest first: what Studio lists, joined with what this page sent and is still making. */
 export function useSteps() {
-  const newest = useInfiniteQuery(() => queries.media(trails));
-  const latest = () => newest.data?.pages[0]?.items?.[0]?.originRef;
+  // Every trail's steps, newest first; the last one seen of a trail is its first step.
+  const sets = useQuery(() => queries.allSets(trails));
+  const known = createMemo(() => {
+    const found = new Map<string, Trail>();
+    for (const { originRef: ref = "", name } of sets.data ?? [])
+      found.set(ref, { ref, name, steps: (found.get(ref)?.steps ?? 0) + 1 });
+    return [...found.values()];
+  });
+  const latest = () => known()[0]?.ref;
   createEffect(latest, (ref) => {
     if (ref) setLatestTrail(ref);
   });
@@ -32,7 +40,7 @@ export function useSteps() {
   // effect above, so the first request is the right trail's.
   const list = useInfiniteQuery(() => ({
     ...queries.media(trailSteps(trailAfter(latest()))),
-    enabled: !newest.isPending,
+    enabled: !sets.isPending,
   }));
   // Steps another page or device sent, while they run: the queue's jobs follow every job event.
   const queued = useQuery(() => queries.queueJobs());
@@ -72,7 +80,6 @@ export function useSteps() {
         key: `sent:${p.key}`,
         prompt: listed?.prompt ?? p.prompt,
         change: listed?.change ?? p.change,
-        writing: p.writing,
         items,
         job,
         waiting: making ? Math.max(0, p.count - items.length) : 0,
@@ -113,5 +120,5 @@ export function useSteps() {
         : [];
     return [...sent, ...running, ...groups.values(), ...start];
   });
-  return { steps, list };
+  return { steps, list, trails: known };
 }

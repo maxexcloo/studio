@@ -13,8 +13,6 @@ export type Pending = {
   prompt: string;
   /** The short change typed, which the writer turned into the prompt. */
   change?: string;
-  /** While the writer rewrites the last step's prompt. */
-  writing?: boolean;
   /** How many results it makes, and their shape, so its tiles hold their place. */
   count: number;
   aspect: string;
@@ -22,19 +20,19 @@ export type Pending = {
 };
 
 const fresh = () => `trail:${crypto.randomUUID()}`;
-/** Every trail's results, newest first, so the newest names the account's latest trail on any device. */
-export const trails = { "origin-ref-prefix": "trail:", limit: "1" };
+/** Every trail's steps: sets of pictures, newest first, so the newest names the account's latest trail. */
+export const trails = { "origin-ref-prefix": "trail:", kind: "image" };
 /** A trail's results a page at a time, a few steps more than a screen shows, so it opens quickly. */
 export const trailSteps = (ref: string) => ({ "origin-ref": ref, limit: "12" });
-// The latest trail as Studio lists it; one New Trail started in this page; one for an account with none.
+// The latest trail as Studio lists it; one picked or started in this page; one for an account with none.
 export const [latestTrail, setLatestTrail] = createSignal<string>();
-const [started, setStarted] = createSignal<string>();
+const [chosen, setChosen] = createSignal<string>();
 /** The picture New Trail started from, which heads that trail as its first step. */
 export const [startedFrom, setStartedFrom] = createSignal<{ trail: string; item: StoreMedia }>();
 const first = fresh();
 
-/** The trail the page shows and adds to given the latest: that, until New Trail starts another. */
-export const trailAfter = (latest: string | undefined) => started() ?? latest ?? first;
+/** The trail the page shows and adds to given the latest: that, until another is picked or started. */
+export const trailAfter = (latest: string | undefined) => chosen() ?? latest ?? first;
 /** The trail the page shows and adds to. */
 export const trail = () => trailAfter(latestTrail());
 export const [pending, setPending] = createSignal<Pending[]>([]);
@@ -46,12 +44,17 @@ export const [writer, setWriter] = createSignal("");
 /** Whether the composer sends to Iterate: while its page shows. */
 export const iterating = () => page() === "iterate";
 
+/** Shows an earlier trail, whose next step builds on its newest. */
+export function openTrail(ref: string) {
+  setChosen(ref);
+  setPending([]);
+}
+
 /** Starts a fresh trail, from a picture when given, so the next change builds on that picture's prompt. */
 export function newTrail(from?: StoreMedia) {
   const id = fresh();
-  setStarted(id);
+  openTrail(id);
   setStartedFrom(from && { trail: id, item: from });
-  setPending([]);
 }
 
 /**
@@ -68,7 +71,6 @@ export async function sendStep(body: Body, submit: (body: Body) => Promise<Store
   const step: Pending = {
     key,
     prompt: typed,
-    writing: changing,
     count: body.kind === "image" ? (body.request.count ?? 1) : 1,
     aspect: size?.length === 2 ? `${size[0]}/${size[1]}` : "1",
   };
@@ -87,10 +89,10 @@ export async function sendStep(body: Body, submit: (body: Body) => Promise<Store
         change: typed,
       });
       prompt = typeof out.patch?.prompt === "string" ? out.patch.prompt : last;
-      update({ prompt, change: typed, writing: false });
+      update({ prompt, change: typed });
     }
     const job = await submit({ ...body, request: { ...body.request, prompt }, trail: trail() });
-    setPending((list) => list.map((s) => (s.key === key ? { ...s, job: job.id } : s)));
+    update({ job: job.id });
   } catch (e) {
     setPending((list) => list.filter((s) => s.key !== key));
     throw e;

@@ -1,4 +1,4 @@
-import { CircleAlert, Plus, X } from "lucide";
+import { Plus } from "lucide";
 import { createEffect, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -12,6 +12,7 @@ import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
 import { useItemActions } from "../gallery/actions";
 import { useAnimateRun } from "../gallery/animate-menu";
@@ -19,8 +20,8 @@ import { useItemJobs } from "../gallery/item-jobs";
 import { page, scrollers } from "../shell/pages";
 import { useOpenViewer } from "../viewer/link";
 import { StepView } from "./step-view";
-import { useSteps } from "./steps";
-import { newTrail, setLatest, setWriter, trail } from "./trail";
+import { type Trail, useSteps } from "./steps";
+import { newTrail, openTrail, setLatest, setWriter, trail } from "./trail";
 
 /** The composer's height over the page while Iterate shows, so the last step scrolls clear of it. */
 function useDockRoom() {
@@ -48,10 +49,39 @@ function Writer() {
   return null;
 }
 
+/** The toolbar's trail picker: the trail shown, named by its first step, and the account's others. */
+function TrailMenu(props: { trails: Trail[] }) {
+  const shown = () => props.trails.find((t) => t.ref === trail());
+  return (
+    <Menu
+      label="Trails"
+      placement="bottom-start"
+      items={props.trails.map((t) => ({
+        label: t.name,
+        hint: String(t.steps),
+        checked: t.ref === trail(),
+        onSelect: () => openTrail(t.ref),
+      }))}
+      trigger={(p) => (
+        <Button
+          {...p}
+          variant="ghost"
+          menu
+          disabled={!props.trails.length}
+          class="-ml-3 min-w-0 gap-1.5 text-base font-medium md:text-sm"
+        >
+          <span class="truncate">{shown()?.name ?? "Trails"}</span>
+          <span class="shrink-0 font-normal text-muted tabular-nums">{shown()?.steps}</span>
+        </Button>
+      )}
+    />
+  );
+}
+
 /** Iterate: the trail's steps, newest at the top, over the composer held open beneath them. */
 export default function Iterate() {
   let scroller!: HTMLDivElement, end!: HTMLDivElement;
-  const { steps, list } = useSteps();
+  const { steps, list, trails } = useSteps();
   const openViewer = useOpenViewer();
   const actions = useItemActions();
   const animating = useAnimateRun(useItemJobs({ trail }));
@@ -76,12 +106,6 @@ export default function Iterate() {
         }
     },
   );
-  // A failed newest step says why above the composer, until dismissed or the next step.
-  const [dismissed, setDismissed] = createSignal(0);
-  const failed = () => {
-    const job = steps()[0]?.job;
-    return job?.status === "failed" && job.id !== dismissed() ? job : undefined;
-  };
   // On a phone the page scrolls with the window while it shows, as lib/document-scroll.ts sets out.
   createEffect(
     () => !desktop() && page() === "iterate",
@@ -112,10 +136,10 @@ export default function Iterate() {
       class="pane flex h-full flex-col"
       style={{ "padding-bottom": `${room()}px`, "scroll-padding-bottom": `${room()}px` }}
     >
-      <Page class="flex h-12 shrink-0 items-center gap-2">
-        <h2 class="min-w-0 flex-1 truncate text-base font-medium">Trail</h2>
+      <Page class="flex h-12 shrink-0 items-center gap-2 md:h-14">
+        <TrailMenu trails={trails()} />
         <Show when={steps().length}>
-          <Button variant="secondary" onClick={() => newTrail()}>
+          <Button variant="secondary" class="ml-auto" onClick={() => newTrail()}>
             <Icon of={Plus} />
             New Trail
           </Button>
@@ -165,31 +189,6 @@ export default function Iterate() {
       <div ref={end} />
       <Show when={hasPlugin(me, "chat")}>
         <Writer />
-      </Show>
-      <Show when={failed()}>
-        {(job) => (
-          <div
-            role="alert"
-            class="fixed inset-x-0 z-(--layer-dock) px-(--dock-inset)"
-            style={{ bottom: `${room() + 8}px` }}
-          >
-            <div class="mx-auto flex max-w-205 items-start gap-2 rounded-lg bg-surface p-3 shadow-(--overlay-shadow)">
-              <Icon of={CircleAlert} class="mt-0.5 shrink-0 text-danger" />
-              <div class="min-w-0 flex-1">
-                <p class="text-sm font-semibold">Couldn't Generate</p>
-                <p class="line-clamp-2 text-xs text-muted">{job().error ?? "The run failed."}</p>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                label="Dismiss"
-                onClick={() => setDismissed(job().id)}
-              >
-                <Icon of={X} />
-              </Button>
-            </div>
-          </div>
-        )}
       </Show>
     </div>
   );
