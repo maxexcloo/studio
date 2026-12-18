@@ -6,12 +6,14 @@ import type { ChatConversation } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import {
   createChat,
+  saveUnsent,
   sendMessage,
   titleFrom,
   updateChat,
   useStop,
   useUpdateChat,
 } from "../../queries/chat";
+import { usePreferences, useSavePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
@@ -43,10 +45,26 @@ export function Composer(props: {
   const navigate = useNavigate();
   const update = useUpdateChat();
   const fresh = () => props.id === "new";
-  // Text stays local so typing never re-renders the thread; each chat keeps its draft.
+  // Text stays local so typing never re-renders the thread. Each chat's unsent message is saved to
+  // the account; this browser's copy paints it at once and the account's replaces it until typing starts.
   const [text, setText] = createSignal(
     () => (fresh() && handover()?.text) || untrack(() => chatPrefs.drafts[props.id]) || "",
   );
+  const prefs = usePreferences();
+  const savePrefs = useSavePreferences();
+  let typedIn = "";
+  createEffect(
+    () => (fresh() ? prefs.data?.chatDraft : props.conversation?.unsent),
+    (unsent) => {
+      if (unsent !== undefined && typedIn !== props.id && !(fresh() && handover()?.text))
+        setText(unsent);
+    },
+  );
+  const saveUnsentNow = (id: string, v: string) => {
+    saveDraft(id, v);
+    if (id === "new") savePrefs.mutate({ chatDraft: v });
+    else void saveUnsent(id, v).catch(() => {});
+  };
   const { attachments, setAttachments, add, attach, uploading } = useAttachments(
     () => (fresh() && handover()) || { images: [] },
     readsImages,
@@ -58,13 +76,15 @@ export function Composer(props: {
 
   const type = (v: string) => {
     setText(v);
+    typedIn = props.id;
     clearTimeout(timer);
     const id = props.id;
-    timer = window.setTimeout(() => saveDraft(id, v), 500);
+    timer = window.setTimeout(() => saveUnsentNow(id, v), 500);
   };
   // A new chat keeps its Thinking until it's made.
   const [freshThinking, setFreshThinking] = createSignal("");
   const pickModel = (id: string) => {
+    savePrefs.mutate({ chatModel: id });
     saveChatPrefs({
       model: id,
       recent: [id, ...chatPrefs.recent.filter((r) => r !== id)].slice(0, 5),
@@ -86,6 +106,8 @@ export function Composer(props: {
     setText("");
     setAttachments([]);
     saveDraft(props.id, "");
+    // Sending clears a chat's saved message; a new chat's is the account's to clear.
+    if (fresh()) savePrefs.mutate({ chatDraft: "" });
     setHandover(undefined);
     saveChatPrefs({ model: model() });
     props.onFailure(undefined);
@@ -109,7 +131,7 @@ export function Composer(props: {
       // A failed send puts the text and attachments back.
       setText(content);
       setAttachments(items);
-      saveDraft(id, content);
+      saveUnsentNow(id, content);
       props.onFailure({ message: (e as Error).message, retry: () => void send(steer) });
     }
   };
