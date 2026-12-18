@@ -167,13 +167,28 @@ test("Closing the viewer after paging far lands on the last item shown", async (
 }) => {
   const prompt = unique("A paged quay");
   await Promise.all(
-    Array.from({ length: 10 }, (_, i) => generate(request, { prompt: `${prompt} ${i}`, count: 4 })),
+    Array.from({ length: 3 }, (_, i) => generate(request, { prompt: `${prompt} ${i}`, count: 4 })),
   );
   const order = (
     (await (await request.get(`/api/media?q=${encodeURIComponent(prompt)}`)).json()) as {
       items: { id: number }[];
     }
   ).items.map((m) => m.id);
+  // Pages of four, so paging to the eleventh result fetches two pages past the first.
+  const fetched = new Set<number>();
+  await page.route(/\/api\/media\?/, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("q") !== prompt) return route.continue();
+    url.searchParams.set("limit", "4");
+    // A request the app drops meanwhile, such as a superseded search, has no answer to read.
+    const answer = await route.fetch({ url: url.toString() }).catch(() => undefined);
+    const json = (await answer?.json().catch(() => undefined)) as
+      | { items?: { id: number }[] }
+      | undefined;
+    if (!answer || !json) return route.abort().catch(() => {});
+    for (const m of json.items ?? []) fetched.add(m.id);
+    return route.fulfill({ response: answer, json }).catch(() => {});
+  });
   await open(page, "/images");
   // The viewer keeps the list it opens on, so the tap waits for the search to apply.
   const searched = page.waitForResponse((r) => new URL(r.url()).searchParams.get("q") === prompt);
@@ -181,21 +196,22 @@ test("Closing the viewer after paging far lands on the last item shown", async (
   await searched;
   await tile(page, order[0]!).click();
   await viewerReady(page);
-  // Chromium phones swipe through touch input; elsewhere the arrow keys move.
+  // Chromium phones swipe through touch input; elsewhere the arrow keys move. Each step waits for
+  // its item's page, as a step at the loaded end only asks for more; one that starts while the last
+  // slide still settles doesn't page, so it goes again.
   const touch = isPhone(page) && browserName === "chromium";
-  for (const id of order.slice(1, 31)) {
+  for (const id of order.slice(1, 11)) {
     const next = new RegExp(`/images/${id}$`);
-    if (!touch) await page.keyboard.press("ArrowRight");
-    // A swipe that starts while the last slide still settles doesn't page, so it swipes again.
-    else
-      await expect(async () => {
-        if (!next.test(page.url())) await swipe(page, true, page.viewportSize()!.height / 2);
-        await expect(page).toHaveURL(next, { timeout: 1000 });
-      }).toPass();
-    await expect(page).toHaveURL(next);
+    await expect.poll(() => fetched.has(id)).toBe(true);
+    await expect(async () => {
+      if (next.test(page.url())) return;
+      if (touch) await swipe(page, true, page.viewportSize()!.height / 2);
+      else await page.keyboard.press("ArrowRight");
+      await expect(page).toHaveURL(next, { timeout: 1000 });
+    }).toPass();
   }
   await closeViewer(page);
-  await expect(tile(page, order[30]!)).toBeInViewport({ ratio: 1 });
+  await expect(tile(page, order[10]!)).toBeInViewport({ ratio: 1 });
 });
 
 test("The viewer's menus open with their suggestions already asked for", async ({
