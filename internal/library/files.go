@@ -250,8 +250,8 @@ func (l library) administrators(ctx context.Context) []int64 {
 	return ids
 }
 
-// renameFile moves a model or LoRA file to another name in its folder; a LoRA's metadata moves
-// with it.
+// renameFile moves a model or LoRA file to another name in its folder; a LoRA's metadata and a
+// model's fleet entries move with it.
 func (l library) renameFile(w http.ResponseWriter, r *http.Request, a store.Account) {
 	var form struct {
 		Name string `json:"name"`
@@ -267,6 +267,13 @@ func (l library) renameFile(w http.ResponseWriter, r *http.Request, a store.Acco
 	}
 	for _, id := range l.administrators(r.Context()) {
 		l.Publish(id, "file.removed", map[string]string{"directory": directory, "name": name})
+	}
+	// The agent repointed the model's fleet entries, which Radiance reads again.
+	if directory == "models" {
+		if err := l.Radiance.Reload(context.WithoutCancel(r.Context())); err != nil {
+			slog.Error("Radiance did not reload its fleet file after a model file moved", "error", err)
+		}
+		l.fleetChanged(r.Context())
 	}
 	plugin.JSON(w, 200, file)
 }

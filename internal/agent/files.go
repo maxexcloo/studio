@@ -18,7 +18,8 @@ import (
 	"time"
 )
 
-// rename moves a file to another name in its directory, creating a LoRA's folder as needed.
+// rename moves a file to another name in its directory, creating a LoRA's folder as needed; a
+// model's fleet entries follow it.
 func (s *Server) rename(w http.ResponseWriter, r *http.Request) {
 	directory, name := r.PathValue("directory"), r.PathValue("name")
 	var req struct {
@@ -65,6 +66,13 @@ func (s *Server) rename(w http.ResponseWriter, r *http.Request) {
 		if err := root.Rename(metadataName(name), metadataName(req.Name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			slog.Error("studio-agent could not move a LoRA's metadata", "directory", directory, "name", name, "to", req.Name, "error", err)
 			problem(w, http.StatusInternalServerError, "Could not move the LoRA's metadata")
+			return
+		}
+	}
+	if directory == "models" && s.fleet != nil {
+		if err := s.fleet.repoint(name, req.Name); err != nil {
+			slog.Error("studio-agent could not repoint the fleet file", "name", name, "to", req.Name, "error", err)
+			problem(w, http.StatusInternalServerError, "Moved the file, but could not repoint the fleet file")
 			return
 		}
 	}

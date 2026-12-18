@@ -152,6 +152,43 @@ func TestFleetEdits(t *testing.T) {
 	noTemps(t, f.models)
 }
 
+// A moved model file takes its fleet entries with it, by its path or by its path under the
+// directory, an entry merging another's included; other entries stay as they are.
+func TestRenameRepointsFleet(t *testing.T) {
+	f := newFixture(t, 1<<20, huggingFace(t, content, checksum(content)), civitaiFiles(t, content))
+	for _, name := range []string{"image.rad", "new.rad"} {
+		if err := os.WriteFile(filepath.Join(f.models, name), []byte("weights"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fleet, err := f.client.Fleet(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.client.SetFleetModel(t.Context(), fleet.Version, FleetModel{Name: "a-model", Model: f.models + "/new.rad", TP: 1}); err != nil {
+		t.Fatal(err)
+	}
+	for from, to := range map[string]string{"image.rad": "image-v2.rad", "new.rad": "renamed.rad"} {
+		if _, err := f.client.Rename(t.Context(), "models", from, to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fleet, err = f.client.Fleet(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"a-model": f.models + "/renamed.rad", "chat-model": "/models/chat.rad", "image-model": "/models/image-v2.rad", "image-model-cpu": "/models/image-v2.rad"}
+	for _, m := range fleet.Models {
+		if m.Model != want[m.Name] {
+			t.Errorf("%s: model %q, want %q", m.Name, m.Model, want[m.Name])
+		}
+	}
+	raw, _ := os.ReadFile(filepath.Join(f.models, "radiance.yaml"))
+	if !strings.Contains(string(raw), "# A chat model.") {
+		t.Errorf("the fleet file lost its comments:\n%s", raw)
+	}
+}
+
 func TestStartInProcess(t *testing.T) {
 	client, err := Start(t.Context(), Config{Directories: map[string]string{"loras": t.TempDir(), "models": t.TempDir()}, MaxBytes: MaxBytes})
 	if err != nil {
