@@ -612,7 +612,7 @@ func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job)
 		out = append(out, entry)
 	}
 	return map[string]any{"jobs": out, "gallery": gallery,
-		"note": "Queued: results arrive in the user's Studio gallery, which gallery links to. Don't poll; read a job with queue only when asked."}, nil
+		"note": "Queued, not made yet: each job still has to run. Tell the user what you queued, never that it is made. Results arrive in the user's Studio gallery, which gallery links to. Don't poll; read a job with queue only when asked."}, nil
 }
 
 func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
