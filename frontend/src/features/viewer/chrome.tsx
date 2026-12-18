@@ -1,6 +1,6 @@
 import { Portal } from "@solidjs/web";
 import { GalleryHorizontal, Info, Keyboard, Maximize, PenLine } from "lucide";
-import { Show } from "solid-js";
+import { createSignal, onCleanup, Show } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
@@ -59,6 +59,11 @@ export function ViewerChrome(props: {
   retry?: () => void;
 }) {
   const it = () => props.item;
+  // The bars mount hidden and fade in from the next frame, with the opening zoom, rather than
+  // painting over the gallery before PhotoSwipe's own transitions start.
+  const [shown, setShown] = createSignal(false, { ownedWrite: true });
+  let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => setShown(true))));
+  onCleanup(() => cancelAnimationFrame(frame));
   return (
     <Portal>
       {/* A clip's words stay between the bars' places in Full Screen too. */}
@@ -81,7 +86,7 @@ export function ViewerChrome(props: {
         data-preset={document.documentElement.dataset.preset}
         class={[
           "pointer-events-none fixed inset-0 z-(--layer-screen) text-on-media transition-opacity duration-(--duration-fast)",
-          { "opacity-0 [&_*]:pointer-events-none!": !props.ui },
+          { "opacity-0 [&_*]:pointer-events-none!": !props.ui || !shown() },
         ]}
       >
         <Show when={comparing(it())}>
