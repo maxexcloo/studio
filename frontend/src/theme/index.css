@@ -3,7 +3,6 @@
 @import "@heroui/styles/base" layer(base);
 @import "@heroui/styles/themes/default" layer(theme);
 @import "@heroui/styles/utilities";
-@import "@heroui/styles/variants";
 @import "photoswipe/style.css";
 @import "./tokens.css";
 @import "./presets.css";
