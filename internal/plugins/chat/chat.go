@@ -162,18 +162,6 @@ func (s *service) model(ctx context.Context, a store.Account, id string) (radian
 // uncensoredProviders are the gateway providers that serve only uncensored models.
 var uncensoredProviders = map[string]bool{"abliteration": true, "refuseless": true}
 
-// providerNames are the gateway providers whose IDs don't read as their names.
-var providerNames = map[string]string{"allmodels": "AllModels", "cliproxy-anthropic": "Claude", "cliproxy-google": "Gemini",
-	"cliproxy-grok": "Grok", "cliproxy-openai": "GPT", "deepseek": "DeepSeek", "openai": "OpenAI API", "opencode-go": "OpenCode Go",
-	"opencode-zen": "OpenCode Zen", "openrouter": "OpenRouter"}
-
-// cloudProvider is the name of the gateway provider serving a cloud chat model, which a picker
-// groups by: "Cloud" for the gateway's aliases.
-func cloudProvider(id string) string {
-	provider := radiance.CloudProvider(id)
-	return cmp.Or(providerNames[provider], radiance.ModelName(provider))
-}
-
 // cloudModels lists the Cloud plugin's chat models the account may use: none without cloud model
 // access, and uncensored ones only with uncensored model access.
 func (s *service) cloudModels(ctx context.Context, a store.Account) ([]radiance.Model, error) {
@@ -269,26 +257,47 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 		// Radiance's models still chat while the gateway is out.
 		slog.Warn("Studio could not list the cloud chat models", "error", err)
 	}
-	// The cloud aliases come first, then each provider's models together, as a picker groups them.
-	group := func(id string) string {
-		if radiance.CloudProvider(id) == "cloud" {
-			return ""
-		}
-		return cloudProvider(id)
-	}
-	slices.SortStableFunc(clouds, func(a, b radiance.Model) int { return strings.Compare(group(a.ID), group(b.ID)) })
-	for _, m := range clouds {
-		name := radiance.CloudModelName(m.ID)
-		if gateway := radiance.GatewayModel(m.ID); gateway != m.ID {
-			name = cmp.Or(m.Metadata.Name, radiance.ModelName(gateway[strings.LastIndex(gateway, "/")+1:]))
-		}
-		list = append(list, map[string]any{"id": m.ID, "name": name, "cloud": true, "provider": cloudProvider(m.ID),
-			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"documents": m.Capabilities.Documents, "image": m.Capabilities.ImageInput,
-				"reasoning": m.Capabilities.Reasoning}})
-	}
+	list = append(list, cloudRows(clouds)...)
 	// Default is the text model a writer or a new chat uses when nobody chose one; empty when none fits.
 	fallback, _ := s.writer(r.Context(), a, "")
 	plugin.JSON(w, 200, map[string]any{"data": list, "default": fallback})
+}
+
+// cloudRows are the picker's rows for the cloud chat models.
+func cloudRows(clouds []radiance.Model) []any {
+	rows := []any{}
+	// The cloud aliases come first, then each maker's models together, as a picker groups them: the
+	// maker the gateway names, else the gateway provider serving it.
+	group := func(m radiance.Model) string {
+		if radiance.CloudProvider(m.ID) == "cloud" {
+			return ""
+		}
+		return cmp.Or(m.Owner, radiance.CloudProvider(m.ID))
+	}
+	// The gateway's display name, else its ID as given after the provider.
+	name := func(m radiance.Model) string {
+		if radiance.CloudProvider(m.ID) == "cloud" {
+			return radiance.CloudModelName(m.ID)
+		}
+		_, model, _ := strings.Cut(radiance.GatewayModel(m.ID), "/")
+		return cmp.Or(m.Metadata.Name, model)
+	}
+	slices.SortStableFunc(clouds, func(a, b radiance.Model) int { return strings.Compare(group(a), group(b)) })
+	named := map[[2]string]int{}
+	for _, m := range clouds {
+		named[[2]string{group(m), name(m)}]++
+	}
+	for _, m := range clouds {
+		// A model more than one gateway provider serves names its provider on each row.
+		shown := name(m)
+		if named[[2]string{group(m), shown}] > 1 {
+			shown += " · " + radiance.CloudProvider(m.ID)
+		}
+		rows = append(rows, map[string]any{"id": m.ID, "name": shown, "cloud": true, "provider": group(m),
+			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"documents": m.Capabilities.Documents, "image": m.Capabilities.ImageInput,
+				"reasoning": m.Capabilities.Reasoning}})
+	}
+	return rows
 }
 
 func (s *service) finish(ctx context.Context, a store.Account, c Conversation, last *Message, failure error) {

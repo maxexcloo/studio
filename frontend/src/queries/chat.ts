@@ -36,7 +36,7 @@ export const useChat = (id: () => string) =>
     const options = chatQueries.conversation(id());
     return { ...options, enabled: id() !== "new" };
   });
-/** Radiance's chat models, then the Cloud plugin's: its aliases, then each provider's together. */
+/** Radiance's chat models, then the Cloud plugin's: its aliases, then each maker's together. */
 export const useChatModels = () =>
   useQuery(() => ({
     ...chatQueries.models(),

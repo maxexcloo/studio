@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -52,7 +53,15 @@ func (g chatGateway) cloud() (*plugin.Cloud, error) {
 			chat = append(chat, m)
 		}
 		slices.SortFunc(chat, func(a, b radiance.Model) int { return strings.Compare(a.ID, b.ID) })
-		return chat, nil
+		// A dated snapshot is left out when its provider lists the model undated too.
+		ids := map[string]bool{}
+		for _, m := range chat {
+			ids[m.ID] = true
+		}
+		return slices.DeleteFunc(chat, func(m radiance.Model) bool {
+			undated := snapshot.ReplaceAllString(m.ID, "")
+			return undated != m.ID && ids[undated]
+		}), nil
 	}
 	// The gateway streams chat completions as Radiance does.
 	gateway := radiance.New(g.URL, key)
@@ -61,6 +70,9 @@ func (g chatGateway) cloud() (*plugin.Cloud, error) {
 	}
 	return &plugin.Cloud{Chat: ask(client, listed), Converse: converse, Models: models}, nil
 }
+
+// snapshot matches the date ending a model ID: 2025-04-14, 20250414 or 0414.
+var snapshot = regexp.MustCompile(`-(\d{4}-\d{2}-\d{2}|\d{8}|\d{4})$`)
 
 func ask(client *remote.Client, listed *gatewayModels) func(context.Context, string, []radiance.ChatMessage) (string, error) {
 	return func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {

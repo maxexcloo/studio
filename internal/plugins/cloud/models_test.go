@@ -60,12 +60,20 @@ func TestGatewayModelsServeTheKeptListWhileRefreshing(t *testing.T) {
 	}
 }
 
-// A cloud chat model reads images when the gateway lists image among its input modalities, and
-// its context is the length the gateway lists.
-func TestChatModelsReadImagesAsTheGatewaySays(t *testing.T) {
+// Chat lists the gateway's models whose only output is text, as the gateway names them, with their
+// maker, the images they read and their context; a dated snapshot of a model also listed undated is
+// left out.
+func TestChatModelsAreTheGatewaysTextModels(t *testing.T) {
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"data":[{"id":"cloud/sighted","context_length":131072,"architecture":{"input_modalities":["text","image"]}},
-			{"id":"cloud/blind","architecture":{"input_modalities":["text"]}},{"id":"cloud/unstated"},{"id":"grok-imagine-image"}]}`)
+		fmt.Fprint(w, `{"data":[
+			{"id":"cloud/sighted","context_length":131072,"architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}},
+			{"id":"openai/gpt-4.1","normalized_name":"GPT 4.1","name":"gpt-4.1","owned_by":"openai","architecture":{"output_modalities":["text"]}},
+			{"id":"openai/gpt-4.1-2025-04-14","owned_by":"openai","architecture":{"output_modalities":["text"]}},
+			{"id":"deploy/deepseek-v4-1017","owned_by":"deepseek","architecture":{"output_modalities":["text"]}},
+			{"id":"openai/gpt-realtime","architecture":{"output_modalities":["text","audio"]}},
+			{"id":"openai/text-embedding-3","architecture":{"output_modalities":["embeddings"]}},
+			{"id":"openai/unstated"},
+			{"id":"local/qwen","architecture":{"output_modalities":["text"]}}]}`)
 	}))
 	defer gateway.Close()
 	t.Setenv("STUDIO_TEST_CHAT_KEY", "key")
@@ -77,11 +85,12 @@ func TestChatModelsReadImagesAsTheGatewaySays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]string{}
+	got := []string{}
 	for _, m := range models {
-		got[m.ID] = fmt.Sprint(m.Capabilities.ImageInput, m.MaxModelLen)
+		got = append(got, fmt.Sprint(m.ID, " ", m.Metadata.Name, " ", m.Owner, " ", m.Capabilities.ImageInput, " ", m.MaxModelLen))
 	}
-	if fmt.Sprint(got) != "map[cloud/blind:false 0 cloud/sighted:true 131072 cloud/unstated:false 0]" {
+	want := "[cloud/deploy/deepseek-v4-1017  deepseek false 0 cloud/openai/gpt-4.1 GPT 4.1 openai false 0 cloud/sighted   true 131072]"
+	if fmt.Sprint(got) != want {
 		t.Fatalf("models: %v", got)
 	}
 }
