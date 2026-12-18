@@ -8,7 +8,7 @@ import { useCivitaiBookmark, useCivitaiInstall, useCivitaiModel } from "../../qu
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { DetailSection } from "../../ui/detail-section";
-import { Spinner } from "../../ui/empty";
+import { LoadingState, Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Facts, Row } from "../../ui/row";
 import { Select } from "../../ui/select";
@@ -19,7 +19,6 @@ import { Thumb } from "./civitai-tiles";
 
 // Studio adds LoRAs from Civitai; Radiance serves its own converted checkpoints.
 const addable = (type: string) => ["LORA", "LoCon"].includes(type);
-// The file Studio adds: the primary one, else the first.
 const weights = (files: CivitaiModelFile[] = []) => files.find((f) => f.primary) ?? files[0];
 
 /**
@@ -83,14 +82,7 @@ export function CivitaiModel(props: {
       placement="right"
       tall
     >
-      <Show
-        when={data()}
-        fallback={
-          <div class="flex justify-center py-16">
-            <Spinner />
-          </div>
-        }
-      >
+      <Show when={data()} fallback={<LoadingState label="Loading Model" />}>
         {(m) => (
           <div class="flex flex-col gap-4 pb-4 text-sm">
             <div class="flex flex-wrap gap-2">
