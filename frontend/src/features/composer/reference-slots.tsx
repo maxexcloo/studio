@@ -104,8 +104,8 @@ export function Slots(props: {
                     type="button"
                     aria-label={`Preview ${role}`}
                     onClick={() => props.onPreview(id())}
-                    ref={(el) => reorder(el, { at: i, move: shift })}
-                    class="size-full cursor-grab touch-none"
+                    ref={(el) => reorder(el, { at: i, move: shift, hold: true })}
+                    class="size-full cursor-grab select-none [-webkit-touch-callout:none]"
                   >
                     <img
                       src={thumbUrl({ id: id() })}
