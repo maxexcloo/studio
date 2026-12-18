@@ -173,3 +173,36 @@ export function pull(
   el.addEventListener("touchend", () => finish(true));
   el.addEventListener("touchcancel", () => finish(false));
 }
+
+/**
+ * Reorders a list by dragging `handle`, by touch or mouse: as the pointer passes over another of
+ * the list's items (marked `data-order` with their place) the dragged one takes that place. Arrow
+ * keys on the handle move it one place.
+ */
+export function reorder(
+  handle: HTMLElement,
+  h: { at: () => number; move: (from: number, to: number) => void },
+) {
+  let x = 0,
+    y = 0,
+    from = 0;
+  handle.addEventListener("keydown", (e) => {
+    const by = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
+    if (!by || h.at() + by < 0) return;
+    e.preventDefault();
+    h.move(h.at(), h.at() + by);
+  });
+  drag(handle, {
+    start: (e) => ((x = e.clientX), (y = e.clientY), (from = h.at()), true),
+    move: (d) => {
+      const over = document
+        .elementFromPoint(x + d.x, y + d.y)
+        ?.closest<HTMLElement>("[data-order]");
+      const to =
+        over && handle.closest("[data-reorder]")!.contains(over) ? +over.dataset.order! : from;
+      if (to !== from) h.move(from, (from = to));
+    },
+    end: () => {},
+    cancel: () => {},
+  });
+}
