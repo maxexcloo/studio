@@ -1,6 +1,8 @@
 import { animate, SLIDE, SNAP } from "../theme/motion";
 import { drag, flung, pull, type Drag } from "./drag";
 
+const FRAME_MS = 16;
+
 /**
  * Motion for a bottom sheet: slides the panel in, drags it from its handle and dismisses it on a
  * downward flick or past half its height, else settles it back open, and slides it out from
@@ -34,10 +36,14 @@ export function createSheetMotion(onDismiss: () => void) {
       faded = moving(fade) ? getComputedStyle(backdrop).opacity : "1";
     slide?.cancel();
     fade?.cancel();
-    return [
-      animate(backdrop, { opacity: [faded, "0"] }, SLIDE).finished,
-      animate(panel, { transform: [at, "translateY(100%)"] }, SLIDE).finished,
+    const leaving = [
+      animate(backdrop, { opacity: [faded, "0"] }, SLIDE),
+      animate(panel, { transform: [at, "translateY(100%)"] }, SLIDE),
     ];
+    // A frame in already: a new animation's first frame draws its start, so the close would show
+    // one frame late.
+    for (const a of leaving) a.currentTime = FRAME_MS;
+    return leaving.map((a) => a.finished);
   };
   let from = 0;
   const settle = (dy: number, vy: number) =>
