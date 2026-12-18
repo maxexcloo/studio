@@ -1,7 +1,6 @@
 import { ChevronDown, Pencil, RefreshCw } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
-import { thumbUrl } from "../../api/media";
 import type { ChatMessage, ChatVersions } from "../../api/types.gen";
 import {
   thoughts,
@@ -15,8 +14,8 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { type MenuItem } from "../../ui/menu";
 import { TextArea } from "../../ui/text-field";
-import { useOpenViewer } from "../viewer/link";
 import { Actions, makeImages, statsLine } from "./actions";
+import { Sent } from "./attachments";
 import { askEdit, editAsked } from "./current";
 import { Markdown } from "./markdown";
 import { useReadAloud } from "./read-aloud";
@@ -150,7 +149,6 @@ export function Mine(props: {
   busy: boolean;
 }) {
   const tap = useTapToShow();
-  const openViewer = useOpenViewer();
   const [editing, setEditing] = createSignal(false);
   createEffect(
     () => editAsked() === props.message.id,
@@ -178,22 +176,7 @@ export function Mine(props: {
     });
   return (
     <div class="group relative flex flex-col items-end gap-1" onClick={tap.toggle}>
-      <Show when={props.message.images?.length}>
-        <div class="flex max-w-17/20 flex-wrap justify-end gap-1">
-          <For each={props.message.images}>
-            {(id) => (
-              <button
-                type="button"
-                aria-label="Open Image"
-                onClick={() => openViewer({ id, kind: "image" }, props.message.images)}
-                class="overflow-hidden rounded-md"
-              >
-                <img src={thumbUrl({ id })} alt="" class="size-24 object-cover" />
-              </button>
-            )}
-          </For>
-        </div>
-      </Show>
+      <Sent message={props.message} />
       <Show
         when={editing()}
         fallback={

@@ -134,6 +134,7 @@
     {
       "files": [
         "src/features/browse/civitai-tiles.tsx",
+        "src/features/chat/attachments.tsx",
         "src/features/chat/bubbles.tsx",
         "src/features/chat/rows.tsx",
         "src/features/compare/side.tsx",

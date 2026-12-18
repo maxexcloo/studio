@@ -15,8 +15,8 @@ import { type Attachment, textTypes } from "./attachments";
 
 /**
  * Attach Files: the composer's reference picker over the gallery and uploads, where a tap attaches
- * an image (a video's last frame) or takes it off again, with an upload tile for images and text
- * files. For a model that can't read images, only text files.
+ * an image (a video's last frame) or takes it off again, with an upload tile for images, PDFs and
+ * text files. A model gets only the kinds it reads; every model takes text files.
  */
 export function AttachChip(props: {
   items: Attachment[];
@@ -24,6 +24,7 @@ export function AttachChip(props: {
   onRemove: (id: number) => void;
   onFiles: (files: FileList) => void;
   images: boolean;
+  documents: boolean;
 }) {
   const [tab, setTab] = createSignal<"gallery" | "uploads">("gallery");
   const [q, setQ] = createSignal("");
@@ -44,7 +45,9 @@ export function AttachChip(props: {
       <input
         type="file"
         multiple
-        accept={props.images ? `image/*,${textTypes}` : textTypes}
+        accept={[props.images && "image/*", props.documents && "application/pdf,.pdf", textTypes]
+          .filter(Boolean)
+          .join(",")}
         aria-label="Upload Files"
         class="sr-only"
         onChange={(e) => {
@@ -68,7 +71,8 @@ export function AttachChip(props: {
           fallback={
             <div class="space-y-3">
               <p class="text-sm text-muted">
-                This chat model can't read images, so only text files can be attached.
+                This chat model can't read images, so only{" "}
+                {props.documents ? "PDFs and text files" : "text files"} can be attached.
               </p>
               <div class="grid w-24">{upload()}</div>
             </div>

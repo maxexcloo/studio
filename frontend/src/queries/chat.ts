@@ -15,12 +15,13 @@ import {
 import { optimistic, queryClient } from "./client";
 import { onEvent } from "./events";
 
-/** A chat model; `images` says its card reads images, `reasoning` that it thinks before replying, and `provider` is the group a picker shows it under. */
+/** A chat model; `images` says its card reads images, `documents` that it reads PDFs, `reasoning` that it thinks before replying, and `provider` is the group a picker shows it under. */
 export type ChatModel = {
   id: string;
   name: string;
   cloud: boolean;
   images: boolean;
+  documents: boolean;
   reasoning: boolean;
   provider: string;
 };
@@ -47,7 +48,7 @@ export const useChatModels = () =>
           name?: string;
           cloud?: boolean;
           provider?: string;
-          capabilities?: { image?: boolean; reasoning?: boolean };
+          capabilities?: { image?: boolean; documents?: boolean; reasoning?: boolean };
         } | null;
         return c?.id
           ? [
@@ -56,6 +57,7 @@ export const useChatModels = () =>
                 name: c.name || c.id,
                 cloud: c.cloud === true,
                 images: c.capabilities?.image === true,
+                documents: c.capabilities?.documents === true,
                 reasoning: c.capabilities?.reasoning === true,
                 provider: c.cloud ? c.provider || "Cloud" : "Local",
               },
@@ -139,7 +141,13 @@ const generating = <T extends Routing>(r: T) => ({
 /** Sends without the shared failure toast: the thread shows a failed send in place, with the text put back. */
 export const sendMessage = (
   id: string,
-  body: { content: string; images?: number[]; model?: string; steer?: boolean } & Routing,
+  body: {
+    content: string;
+    images?: number[];
+    files?: number[];
+    model?: string;
+    steer?: boolean;
+  } & Routing,
 ) =>
   api.request("POST /api/plugins/chat/conversations/{id}/messages", {
     params: { id },
@@ -221,6 +229,9 @@ export const useUpdateChat = () =>
   useMutation(() => ({
     mutationFn: (v: { id: string; change: ChatChange }) => updateChat(v.id, v.change),
   }));
+/** Stores a PDF or text file for a message to carry, as its own file rather than pasted text. */
+export const uploadChatFile = (file: File) =>
+  api.request("POST /api/plugins/chat/files", { query: { name: file.name }, body: file });
 /** Saves a conversation's unsent message to the account, so it shows on every device. */
 export const saveUnsent = (id: string, unsent: string) =>
   api.request("PUT /api/plugins/chat/conversations/{id}/draft", {
