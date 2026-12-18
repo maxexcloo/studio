@@ -255,3 +255,44 @@ func TestLocalReplyCountWaitsForMemory(t *testing.T) {
 		t.Fatalf("turn %v", end)
 	}
 }
+
+// A title refused for memory waits its Retry-After and asks again, rather than keeping the prompt.
+func TestTitleWaitsForMemory(t *testing.T) {
+	kept := holdLimit
+	holdLimit = 3 * time.Second
+	t.Cleanup(func() { holdLimit = kept })
+	var calls atomic.Int32
+	radianceStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		if calls.Add(1) == 1 {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			fmt.Fprint(w, `{"error":{"code":"insufficient_memory","message":"not enough memory"}}`)
+			return
+		}
+		streamed(w, `data: {"choices":[{"delta":{"content":"Herons At Rest"},"finish_reason":"stop"}]}`, "data: [DONE]")
+	}))
+	t.Cleanup(radianceStub.Close)
+	s, a := testChat(t, nil, func(string, any) {})
+	s.Radiance = radiance.New(radianceStub.URL, "")
+	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(t.Context(), "UPDATE chat_conversations SET model='qwen', title_auto=1 WHERE id='c'"); err != nil {
+			return err
+		}
+		_, err := appendMessages(t.Context(), tx, Conversation{ID: "c", Turn: "t"},
+			Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Name a wading bird"}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.title(t.Context(), a.ID, Conversation{ID: "c", Model: "qwen"}, "A heron.")
+	var title string
+	if err := s.Store.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(t.Context(), "SELECT title FROM chat_conversations WHERE id='c'").Scan(&title)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if title != "Herons At Rest" || calls.Load() != 2 {
+		t.Fatalf("title %q after %d requests", title, calls.Load())
+	}
+}
