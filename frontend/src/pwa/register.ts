@@ -1,10 +1,15 @@
 // Page side of the service worker: registration, telling the app once a newer build's worker takes
-// control so the person chooses when to reload, at most one reload a minute for route chunks a newer
-// deploy removed, and clearing notices once the app is seen.
+// control so the person chooses when to reload, reloading onto the newest build (at most once a
+// minute by itself, for route chunks a newer deploy removed) and clearing notices once the app is seen.
 import { api } from "../api/client.ts";
 
 const RELOAD_SPACING_MS = 60_000;
 const RELOADED_AT = "studio-chunk-reload";
+/** The bundle a page ran when it reloaded to update, and the last bundle whose worker was cleared. */
+const UPDATED_FROM = "studio-updated-from";
+const RESET_FROM = "studio-reset-from";
+/** How long an update waits for a newer worker to take over before it reloads anyway. */
+const ACTIVATION_TIMEOUT_MS = 10_000;
 
 let updateReady = false;
 const updateListeners = new Set<() => void>();
@@ -22,6 +27,63 @@ export function reloadForChunk() {
   const last = Number(sessionStorage.getItem(RELOADED_AT)) || undefined;
   if (!mayReload(Date.now(), last)) return false;
   sessionStorage.setItem(RELOADED_AT, String(Date.now()));
+  void update();
+  return true;
+}
+
+const runningBundle = () =>
+  document.querySelector("script[type=module][src]")?.getAttribute("src") ?? "";
+
+/** Settles once `worker` is active or has failed, or after the timeout. */
+function activated(worker: ServiceWorker | null) {
+  if (!worker) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, ACTIVATION_TIMEOUT_MS);
+    worker.addEventListener("statechange", () => {
+      if (worker.state === "activated" || worker.state === "redundant") resolve();
+    });
+  });
+}
+
+/**
+ * Reloads onto the newest build. The old worker answers pages from its own cached shell, so a newer
+ * one is fetched and given the chance to take over first; the next load checks that it did.
+ */
+export async function update() {
+  sessionStorage.setItem(UPDATED_FROM, runningBundle());
+  const registration = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
+  if (registration) {
+    await registration.update().catch(() => {});
+    await activated(registration.installing ?? registration.waiting);
+  }
+  location.reload();
+}
+
+/**
+ * Whether a page that reloaded to update but still runs the bundle it left, while Studio serves
+ * another, clears its worker and caches and reloads: at most once per bundle, so it never loops.
+ */
+export function mustReset(
+  left: string | null,
+  running: string,
+  reset: string | null,
+  newest: boolean,
+) {
+  return left === running && reset !== running && !newest;
+}
+
+/** Clears the worker and its caches and reloads, when `mustReset`; returns whether it did. */
+async function landUpdate() {
+  const left = sessionStorage.getItem(UPDATED_FROM);
+  sessionStorage.removeItem(UPDATED_FROM);
+  const running = runningBundle();
+  const reset = sessionStorage.getItem(RESET_FROM);
+  // Only a page still on the bundle it left asks Studio which bundle it serves.
+  if (left !== running || !mustReset(left, running, reset, await runsNewestBundle())) return false;
+  sessionStorage.setItem(RESET_FROM, running);
+  for (const registration of await navigator.serviceWorker.getRegistrations())
+    await registration.unregister();
+  for (const name of await caches.keys()) await caches.delete(name);
   location.reload();
   return true;
 }
@@ -42,17 +104,18 @@ async function clearAttention(registration: ServiceWorkerRegistration) {
   await api.request("POST /api/plugins/push/seen").catch(() => {});
 }
 
+/** Whether the page runs the bundle Studio serves now; unknown, as offline, counts as yes. */
 async function runsNewestBundle() {
-  const entry = document.querySelector("script[type=module][src]")?.getAttribute("src");
   const shell = await fetch("/", { cache: "no-store" }).then(
-    (r) => r.text(),
-    () => "",
+    (r) => (r.ok ? r.text() : undefined),
+    () => undefined,
   );
-  return !!entry && shell.includes(entry);
+  return shell === undefined || shell.includes(runningBundle());
 }
 
 export async function registerServiceWorker() {
   if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
+  if (await landUpdate()) return;
   // The first worker to take control is this build's own; any later one is a newer build.
   let controlled = navigator.serviceWorker.controller !== null;
   navigator.serviceWorker.addEventListener("controllerchange", async () => {

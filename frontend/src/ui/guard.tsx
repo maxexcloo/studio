@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { Errored } from "solid-js";
 
-import { chunkFailed, reloadForChunk } from "../pwa/register";
+import { chunkFailed, reloadForChunk, update } from "../pwa/register";
 import { refetchFailed } from "../queries/client";
 import { Button } from "./button";
 import { Empty } from "./empty";
@@ -12,18 +12,18 @@ import { Empty } from "./empty";
  */
 export function newBuild(error: unknown, props: { class?: string; compact?: boolean } = {}) {
   if (!chunkFailed(error) || reloadForChunk()) return chunkFailed(error) ? null : undefined;
-  const update = (
-    <Button size={props.compact ? "sm" : undefined} onClick={() => location.reload()}>
+  const button = (
+    <Button size={props.compact ? "sm" : undefined} onClick={() => void update()}>
       Update
     </Button>
   );
   return props.compact ? (
     <p class="flex items-center gap-2 text-xs text-muted">
       A new version of Studio is ready.
-      {update}
+      {button}
     </p>
   ) : (
-    <Empty class={props.class} action={update}>
+    <Empty class={props.class} action={button}>
       A new version of Studio is ready.
     </Empty>
   );
