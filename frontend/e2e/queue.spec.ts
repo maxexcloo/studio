@@ -236,3 +236,43 @@ test("Generate on a phone says Sent before the composer closes", async ({ page }
   await expect(sheet.getByRole("button", { name: "Sent", exact: true })).toBeVisible();
   await expect(sheet).toHaveCount(0);
 });
+
+test("A waiting row shows its whole reason, not its model again", async ({ page }) => {
+  const reason = "Waiting for Fixture Video Long Name to finish";
+  await page.route("**/api/jobs?*", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            action: "",
+            createdAt: 95,
+            groupId: 95,
+            id: 95,
+            kind: "image",
+            model: "fixture-image",
+            origin: "composer",
+            progress: 0,
+            prompt: "Harbour at dusk",
+            title: "Harbour at dusk",
+            queuePosition: 0,
+            provider: "radiance",
+            results: null,
+            retryable: true,
+            status: "queued",
+            updatedAt: 95,
+            waiting: reason,
+          },
+        ],
+      },
+    }),
+  );
+  const queue = await openQueue(page);
+  const line = queue.getByText(reason);
+  await expect(line).toBeVisible();
+  // Wrapped onto a second line where it doesn't fit, never cut short with an ellipsis.
+  expect(
+    await line.evaluate(
+      (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+    ),
+  ).toBe(true);
+});
