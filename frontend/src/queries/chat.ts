@@ -119,8 +119,12 @@ export const createChat = async (model: string, title: string) => {
   );
   return c;
 };
-/** The image and video models a reply generates on, as the person picked them. */
-export type Routing = { imageModel?: string; videoModel?: string };
+/** The image and video models a reply generates on, as the person picked them, and whether it may generate (yes unless false). */
+export type Routing = { allowGeneration?: boolean; imageModel?: string; videoModel?: string };
+const generating = <T extends Routing>(r: T) => ({
+  ...r,
+  allowGeneration: r.allowGeneration ?? true,
+});
 /** Sends without the shared failure toast: the thread shows a failed send in place, with the text put back. */
 export const sendMessage = (
   id: string,
@@ -128,7 +132,7 @@ export const sendMessage = (
 ) =>
   api.request("POST /api/plugins/chat/conversations/{id}/messages", {
     params: { id },
-    body: { ...body, allowGeneration: true },
+    body: generating(body),
   });
 
 export const useStop = () =>
@@ -141,7 +145,7 @@ export const useRegenerate = () =>
     mutationFn: (v: { id: string; model?: string; messageId?: number; routing: Routing }) =>
       api.request("POST /api/plugins/chat/conversations/{id}/regenerate", {
         params: { id: v.id },
-        body: { allowGeneration: true, model: v.model, messageId: v.messageId, ...v.routing },
+        body: { model: v.model, messageId: v.messageId, ...generating(v.routing) },
       }),
   }));
 /** Shows another version of a message; the thread follows it. */
@@ -181,11 +185,10 @@ export const useEditMessage = (onSuccess?: () => void) =>
       api.request("PUT /api/plugins/chat/conversations/{id}/messages/{messageId}", {
         params: { id: v.id, messageId: String(v.message.id) },
         body: {
-          allowGeneration: true,
           content: v.content,
           images: v.message.images,
           model: v.model,
-          ...v.routing,
+          ...generating(v.routing),
         },
       }),
   }));
