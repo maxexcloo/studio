@@ -1,5 +1,3 @@
-import type { APIRequestContext, Page } from "@playwright/test";
-
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
 import {
   action,
@@ -12,22 +10,14 @@ import {
   tile,
   viewerAction,
   viewerReady,
+  viewNew,
 } from "./helpers";
-
-/** Opens a new result in the viewer once its actions show. */
-async function view(page: Page, request: APIRequestContext) {
-  const prompt = unique("A viewed jetty");
-  const [media] = (await generate(request, { prompt })).results;
-  await open(page, `/images/${media}`);
-  await viewerReady(page);
-  return { media: media!, prompt };
-}
 
 test("Report records its reason and fixes the image as a new version @shared", async ({
   page,
   request,
 }) => {
-  const { media, prompt } = await view(page, request);
+  const { media, prompt } = await viewNew(page, request);
   // The bar drops a label's ellipsis; ⋯'s menu keeps it.
   await viewerAction(page, isPhone(page) ? "Report…" : "Report");
   const dialog = page.getByRole("dialog", { name: "Report", exact: true });
@@ -47,7 +37,7 @@ test("R runs the shown image again and P recreates it in the composer @shared", 
   page,
   request,
 }) => {
-  const { prompt } = await view(page, request);
+  const { prompt } = await viewNew(page, request);
   const runs = async () =>
     (await (await request.get(`/api/media?${new URLSearchParams({ q: prompt })}`)).json()).items
       .length;
@@ -62,7 +52,7 @@ test("R runs the shown image again and P recreates it in the composer @shared", 
 });
 
 test("Escape closes the viewer and returns to its tile @shared", async ({ page, request }) => {
-  const { media } = await view(page, request);
+  const { media } = await viewNew(page, request);
   // The details panel, when shown, closes first.
   await closeViewer(page);
   await expect(tile(page, media)).toBeFocused();
@@ -70,7 +60,7 @@ test("Escape closes the viewer and returns to its tile @shared", async ({ page, 
 
 test("Copy copies the prompt and the details @shared", async ({ context, page, request }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  const { prompt } = await view(page, request);
+  const { prompt } = await viewNew(page, request);
   const copy = async (name: string) => {
     await action(page, "Copy").click();
     await pick(page, name);
@@ -85,7 +75,7 @@ test("Copy copies the prompt and the details @shared", async ({ context, page, r
 });
 
 test("Chat About This starts a chat draft that names the image", async ({ page, request }) => {
-  await view(page, request);
+  await viewNew(page, request);
   await viewerAction(page, "Chat About This");
   await expect(page).toHaveURL(/\/chat\/new$/);
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveAttribute(
@@ -185,7 +175,7 @@ test("Title & Notes sits beside Details in the header, and the title shows after
   page,
   request,
 }) => {
-  await view(page, request);
+  await viewNew(page, request);
   const title = unique("A named jetty");
   // Desktop opens with Details beside the media.
   const details = page.getByRole("complementary", { name: "Details", exact: true });
@@ -238,7 +228,7 @@ test("The thumbnail strip opens from its handle, and a thumbnail opens its item"
 
 test("A drag down closes the viewer", async ({ page, request }) => {
   test.skip(!isPhone(page), "Desktop closes with Escape");
-  await view(page, request);
+  await viewNew(page, request);
   const { width, height } = page.viewportSize()!;
   await drag(page, [width / 2, height / 2], 0, 300);
   await expect(page).toHaveURL(/\/images$/);
@@ -246,7 +236,7 @@ test("A drag down closes the viewer", async ({ page, request }) => {
 
 test("Dragging the Details sheet's handle down closes it", async ({ page, request }) => {
   test.skip(!isPhone(page), "Desktop shows Details as a panel");
-  await view(page, request);
+  await viewNew(page, request);
   await action(page, "Details").click();
   const sheet = page.getByRole("dialog", { name: "Details", exact: true });
   await expect(sheet).toBeVisible();
@@ -263,7 +253,7 @@ test("Full Screen hides the bars and takes the browser full screen, and any way 
   page,
   request,
 }) => {
-  await view(page, request);
+  await viewNew(page, request);
   const viewer = page.locator(".pswp");
   const full = () => page.evaluate(() => !!document.fullscreenElement);
   await action(page, "Full Screen").click();

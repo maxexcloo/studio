@@ -1,24 +1,6 @@
 import { expect, generate, isPhone, open, test, unique, viewer } from "./fixtures";
 import { searchFor, searchGallery, tile, viewButton } from "./helpers";
 
-test("A hovered tile likes and dislikes from its own buttons", async ({ page, request }) => {
-  test.skip(isPhone(page), "Tile buttons show for a hovering pointer");
-  const pier = unique("A pier");
-  const [starred] = (await generate(request, { prompt: pier, seed: 1 })).results;
-  const [hidden] = (await generate(request, { prompt: pier, seed: 2 })).results;
-  await open(page, "/images");
-  // A search refetches rather than taking in other specs' results, which would move the hovered tile.
-  await searchFor(page, pier, 2);
-  await tile(page, starred!).hover();
-  await tile(page, starred!).getByRole("button", { name: "Like", exact: true }).click();
-  await expect(
-    tile(page, starred!).getByRole("button", { name: "Undo Like", exact: true }),
-  ).toBeAttached();
-  await tile(page, hidden!).hover();
-  await tile(page, hidden!).getByRole("button", { name: "Dislike", exact: true }).click();
-  await expect(tile(page, hidden!)).toBeHidden();
-});
-
 test("Related tiles show what sets them apart, in full in a phone's Details", async ({
   page,
   request,

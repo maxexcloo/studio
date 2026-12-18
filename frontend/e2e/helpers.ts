@@ -1,7 +1,7 @@
 // Locators and actions the specs share.
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
-import { expect, isPhone } from "./fixtures";
+import { expect, generate, isPhone, open, unique } from "./fixtures";
 
 /** A gallery tile by its media ID; generated items are named by model and time, not prompt. */
 export const tile = (page: Page, id: number) =>
@@ -78,6 +78,15 @@ export const selectionBar = (page: Page) =>
 // The Details panel repeats some names (Edit); the bar comes first. Tiles' own buttons don't count.
 export const action = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true }).and(page.locator(":not([data-id] *)")).first();
+
+/** Opens a new result in the viewer once its actions show. */
+export async function viewNew(page: Page, request: APIRequestContext, text = "A viewed jetty") {
+  const prompt = unique(text);
+  const [media] = (await generate(request, { prompt })).results;
+  await open(page, `/images/${media}`);
+  await viewerReady(page);
+  return { media: media!, prompt };
+}
 
 /** Waits for the viewer's actions, which show once the item has loaded. */
 export const viewerReady = (page: Page) => expect(action(page, "Recreate")).toBeVisible();

@@ -13,7 +13,6 @@ import {
 } from "./helpers";
 
 test("Delete on a selection deletes it after asking @shared", async ({ page, request }) => {
-  test.skip(isPhone(page), "Phones have no keyboard");
   const [media] = (await generate(request, { prompt: unique("A deleted dune") })).results;
   await open(page, "/images");
   await page.getByRole("button", { name: "Select", exact: true }).click();

@@ -1,18 +1,10 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { action, closeViewer, searchGallery, swipe, tile, viewerReady } from "./helpers";
-
-/** Opens a new result in the viewer once its actions show. */
-async function view(page: Page, request: APIRequestContext) {
-  const [media] = (await generate(request, { prompt: unique("A judged jetty") })).results;
-  await open(page, `/images/${media}`);
-  await viewerReady(page);
-  return media!;
-}
+import { action, closeViewer, searchGallery, swipe, tile, viewerReady, viewNew } from "./helpers";
 
 test("Like and Dislike show their state at once @shared", async ({ page, request }) => {
-  await view(page, request);
+  await viewNew(page, request);
   await action(page, "Like").click();
   await expect(action(page, "Undo Like")).toBeVisible();
   await action(page, "Dislike").click();
@@ -24,7 +16,7 @@ test("Delete asks first, then deletes the item and leaves it @shared", async ({
   page,
   request,
 }) => {
-  const media = await view(page, request);
+  const { media } = await viewNew(page, request);
   await page.keyboard.press("Delete");
   await page
     .getByRole("dialog", { name: "Delete Item", exact: true })
@@ -153,7 +145,7 @@ test("A click on an action or on the media neither closes nor zooms the viewer @
   page,
   request,
 }) => {
-  const media = await view(page, request);
+  const { media } = await viewNew(page, request);
   const level = page.getByRole("button", { name: /^(Fit|Fill|Actual Size|Zoom)$/ });
   await action(page, "Like").click();
   await action(page, "Copy").click();
@@ -218,7 +210,7 @@ test("The viewer's menus open with their suggestions already asked for", async (
       json: { mediaId: Number(url.pathname.split("/").pop()), mode, steps, motion: steps },
     });
   });
-  await view(page, request);
+  await viewNew(page, request);
   // No menu has opened, yet each one's suggestions are asked for.
   await expect.poll(() => [...asked].sort()).toEqual(["", "edit", "recreate"]);
   await action(page, "Edit").click();
