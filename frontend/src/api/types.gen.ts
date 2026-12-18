@@ -638,18 +638,10 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/civitai/media": {
     params: Record<string, never>;
-    query: { "baseModel"?: string | string[]; "cursor"?: string; "kind"?: string; "modelId"?: string; "page"?: string; "period"?: string; "q"?: string; "rating"?: string; "sort"?: string; "tag"?: string; "tagId"?: string; "type"?: string; "username"?: string; "versionId"?: string; };
+    query: { "baseModel"?: string | string[]; "cursor"?: string; "kind"?: string; "modelId"?: string; "page"?: string; "q"?: string; "rating"?: string; "tagId"?: string; "type"?: string; "versionId"?: string; };
     headers: Record<string, never>;
     request: void;
     response: CivitaiMediaPage;
-    transport: "json";
-  };
-  "GET /api/plugins/civitai/media/{id}": {
-    params: { "id": string; };
-    query: { "type"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: CivitaiItem;
     transport: "json";
   };
   "GET /api/plugins/civitai/media/{id}/metadata": {
@@ -660,17 +652,9 @@ export interface StudioRoutes {
     response: { "metadata": MediaAIMetadata | null; };
     transport: "json";
   };
-  "GET /api/plugins/civitai/model-versions/{id}": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: CivitaiVersionDetail;
-    transport: "json";
-  };
   "GET /api/plugins/civitai/models": {
     params: Record<string, never>;
-    query: { "baseModel"?: string | string[]; "cursor"?: string; "kind"?: string | string[]; "page"?: string; "period"?: string; "q"?: string; "rating"?: string; "sort"?: string; "tag"?: string; "username"?: string; };
+    query: { "baseModel"?: string | string[]; "cursor"?: string; "kind"?: string | string[]; "page"?: string; "q"?: string; "rating"?: string; };
     headers: Record<string, never>;
     request: void;
     response: { "hasNext": boolean; "items": Array<CivitaiModel> | null; "nextCursor": string; };
@@ -2541,8 +2525,6 @@ export type CivitaiModelStats = { "downloadCount": number; "rating": number; "ra
 export type CivitaiModelVersion = { "baseModel": string; "files"?: Array<CivitaiModelFile>; "id": number; "images"?: Array<CivitaiVersionImage>; "imported": boolean; "name": string; "publishedAt"?: string; "trainedWords"?: Array<string>; };
 
 export type CivitaiSavedPage = { "id": string; "name": string; "path": string; };
-
-export type CivitaiVersionDetail = { "baseModel": string; "files"?: Array<CivitaiModelFile>; "id": number; "images"?: Array<CivitaiVersionImage>; "imported": boolean; "model": { "name": string; "nsfw": boolean | null; "type": string; }; "modelId": number; "name": string; "publishedAt"?: string; "trainedWords"?: Array<string>; };
 
 export type CivitaiVersionImage = { "height": number; "nsfwLevel"?: JSONValue; "thumbnail": string; "type"?: string; "url": string; "width": number; };
 

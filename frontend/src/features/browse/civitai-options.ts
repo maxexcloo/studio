@@ -73,3 +73,12 @@ export const TABS: { value: Tab; label: string }[] = [
   { value: "videos", label: "Videos" },
   { value: "saved", label: "Saved" },
 ];
+
+// Civitai's model types in plain words; the rest read as Civitai names them.
+const TYPE_NAMES: Record<string, string> = {
+  Controlnet: "ControlNet",
+  LORA: "LoRA",
+  MotionModule: "Motion Module",
+  TextualInversion: "Embedding",
+};
+export const typeName = (type: string) => TYPE_NAMES[type] ?? type;

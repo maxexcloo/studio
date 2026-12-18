@@ -4,6 +4,7 @@ import { createSignal, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
 import { Icon } from "../../ui/icon";
+import { typeName } from "./civitai-options";
 
 const compact = new Intl.NumberFormat("en-AU", { notation: "compact" }).format;
 const pill = "absolute rounded-full bg-scrim px-2 py-0.5 text-xs text-on-media tabular-nums";
@@ -90,8 +91,9 @@ export function ModelTile(props: {
       <div class="p-2">
         <p class="truncate text-sm font-medium">{props.model.name}</p>
         <p class="flex items-center gap-2 truncate text-xs text-muted tabular-nums">
-          {props.model.type === "LORA" ? "LoRA" : props.model.type}
-          <Show when={version()?.baseModel}>
+          {typeName(props.model.type)}
+          {/* An upscaler's base is its type again. */}
+          <Show when={version()?.baseModel !== props.model.type && version()?.baseModel}>
             <span class="truncate">{version()!.baseModel}</span>
           </Show>
           <span class="flex items-center gap-0.5">

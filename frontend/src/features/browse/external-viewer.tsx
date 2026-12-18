@@ -4,9 +4,12 @@ import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
 import { viewerGestures } from "../../lib/gestures";
-import { ActionBar, ActionButton } from "../../ui/action-bar";
+import { desktop } from "../../lib/viewport";
+import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
-import { pauseAll, viewerOptions, zoomShortcuts } from "../viewer/slides";
+import { PANEL } from "../viewer/chrome";
+import { bars, setBars, togglePanel, wide } from "../viewer/layout";
+import { besideMedia, pauseAll, viewerOptions, zoomShortcuts } from "../viewer/slides";
 import { sound } from "../viewer/video";
 import { setViewing } from "./open";
 
@@ -34,9 +37,13 @@ const slide = (m: ExternalItem): SlideData =>
     ? { type: "video", src: m.url, msrc: m.thumbnail, width: 1600, height: 900, alt: m.title }
     : { src: m.url, msrc: m.thumbnail, width: 0, height: 0, alt: m.title };
 
+const measure = (el: HTMLElement, edge: "top" | "bottom") =>
+  new ResizeObserver(() => setBars((b) => ({ ...b, [edge]: el.offsetHeight }))).observe(el);
+
 /**
- * The viewer's stage for media from an outside source: swipe, zoom, arrows and the same chrome,
- * with the caller's actions in the bottom bar and optional details in a sheet.
+ * The viewer for media from an outside source, as Studio's own: the media between two solid bars,
+ * the title and place in the header, the caller's actions in the bottom bar, and details beside it on
+ * desktop or in a sheet on phones.
  */
 export function ExternalViewer(props: {
   items: ExternalItem[];
@@ -49,7 +56,9 @@ export function ExternalViewer(props: {
 }) {
   const [index, setIndex] = createSignal(untrack(() => props.start));
   const [ui, setUi] = createSignal(true);
-  const [details, setDetails] = createSignal(false);
+  const [sheet, setSheet] = createSignal(false);
+  const panel = () => !!props.details && wide();
+  const showDetails = () => (desktop() ? togglePanel() : setSheet(true));
   let pswp: PhotoSwipe | undefined;
   const item = () => props.items[index()];
   const itemAt = (i: number) => props.items[i];
@@ -62,10 +71,10 @@ export function ExternalViewer(props: {
       ...viewerOptions(
         props.items.map(slide),
         props.start,
-        () => 0,
-        () => undefined,
+        () => (untrack(panel) ? PANEL : 0),
+        // Desktop gives the hidden bars' space to the media; a phone keeps it.
+        () => (untrack(ui) || !desktop() ? untrack(bars) : undefined),
       ),
-      paddingFn: () => ({ top: 56, bottom: 96, left: 8, right: 8 }),
     });
     pswp = viewer;
     // Sizes come from the loaded picture; a video plays as a plain element.
@@ -127,10 +136,20 @@ export function ExternalViewer(props: {
       pswp = undefined;
       closed();
     });
+    // As Studio's viewer: a phone's tap hides the bars and a swipe up shows Details; a desktop click
+    // well beside the media closes.
+    const beside = besideMedia(viewer);
     viewerGestures(viewer, {
-      onTap: () => setUi(!ui()),
-      onDoubleTap: () => {},
-      onSwipe: () => {},
+      onTap: (onMedia) => {
+        if (!desktop()) setUi(!ui());
+        else if (!onMedia && beside()) viewer.close();
+      },
+      onDoubleTap: (x, y) => {
+        if (viewer.currSlide?.isZoomable()) viewer.currSlide.toggleZoom({ x, y });
+      },
+      onSwipe: (up) => {
+        if (up && props.details) showDetails();
+      },
       onVerticalDrag: () => false,
     });
     viewer.init();
@@ -146,7 +165,6 @@ export function ExternalViewer(props: {
       const hit = zoom.find((z) => z.keys.split(" or ").includes(e.key));
       if (e.key === "ArrowLeft") pswp?.prev();
       else if (e.key === "ArrowRight") pswp?.next();
-      else if (e.key === "Escape" && details()) setDetails(false);
       else if (e.key === "Escape") pswp?.close();
       else if (hit) hit.run();
       else return;
@@ -182,72 +200,94 @@ export function ExternalViewer(props: {
   createEffect(ui, (on) => {
     pswp?.element?.classList.toggle("pswp--ui-visible", on);
   });
+  // The media keeps between the bars and clear of the panel, as does the Next arrow.
+  createEffect(
+    () => [panel(), desktop() && ui(), bars()] as const,
+    ([on]) => {
+      if (pswp?.opener.isOpen) pswp.updateSize(true);
+      const next = pswp?.element?.querySelector<HTMLElement>(".pswp__button--arrow--next");
+      if (next) next.style.right = on ? `${PANEL}px` : "";
+    },
+  );
 
   return (
     <Portal>
+      {/* Dark, as the viewer is in either scheme. */}
       <div
+        data-theme="dark"
         class={[
           "pointer-events-none fixed inset-0 z-[100003] text-on-media transition-opacity duration-(--duration-fast)",
           { "opacity-0 [&_*]:pointer-events-none!": !ui() },
         ]}
       >
-        <div class="absolute inset-x-0 top-0 flex items-start gap-2 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:px-4 md:pt-3">
-          <ActionButton
-            label="Close"
-            class="pointer-events-auto bg-chrome"
-            onClick={() => pswp?.close()}
+        <header
+          data-chrome
+          ref={(el) => measure(el, "top")}
+          class="pointer-events-auto absolute inset-x-0 top-0 flex min-h-12 items-center gap-0.5 border-b border-border bg-background px-1 pt-[env(safe-area-inset-top)]"
+        >
+          <p class="min-w-0 flex-1 truncate px-3 text-sm">
+            <span class="font-medium">{item()?.title}</span>
+            <Show when={item()?.subtitle}>
+              <span class="opacity-60"> · {item()!.subtitle}</span>
+            </Show>
+          </p>
+          <span
+            role="status"
+            aria-label="Current Result"
+            class="shrink-0 px-1 text-xs opacity-60 tabular-nums"
           >
-            <Icon of={X} />
-          </ActionButton>
-          <Show when={item()}>
-            {(it) => (
-              <div class="pointer-events-auto min-w-0 rounded-lg bg-chrome/90 px-4 py-1.5">
-                <p class="truncate text-sm font-medium">{it().title}</p>
-                <Show when={it().subtitle}>
-                  <p class="truncate text-xs text-on-media/60">{it().subtitle}</p>
-                </Show>
-              </div>
-            )}
-          </Show>
-          <span role="status" aria-label="Current Result" class="sr-only">
             {index() + 1} / {props.items.length}
           </span>
-        </div>
-        <div class="absolute inset-x-0 bottom-0 flex justify-center px-2 pb-(--safe-bottom) md:pb-3">
-          <ActionBar>
+          <Show when={props.details}>
+            <ActionButton
+              label="Details"
+              on={desktop() ? panel() : undefined}
+              class="aria-pressed:bg-on-media/15"
+              onClick={showDetails}
+            >
+              <Icon of={Info} />
+            </ActionButton>
+          </Show>
+        </header>
+        <div
+          data-chrome
+          ref={(el) => measure(el, "bottom")}
+          class="@container pointer-events-auto absolute bottom-0 left-0 border-t border-border bg-background pb-(--safe-bottom)"
+          style={{ right: panel() ? `${PANEL}px` : 0 }}
+        >
+          <div role="toolbar" class="flex flex-wrap items-center justify-center gap-0.5 px-1">
             <For each={props.actions(index())}>
               {(a) => (
-                <ActionButton label={a.label} disabled={a.busy} onClick={() => a.run()}>
-                  <Icon of={a.icon} />
-                </ActionButton>
+                <NamedAction
+                  label={a.label}
+                  icon={<Icon of={a.icon} />}
+                  disabled={a.busy}
+                  onClick={() => a.run()}
+                />
               )}
             </For>
-            <Show when={props.details}>
-              <ActionButton label="Details" onClick={() => setDetails(true)}>
-                <Icon of={Info} />
-              </ActionButton>
-            </Show>
-          </ActionBar>
+          </div>
         </div>
-        <Show when={details() && props.details}>
-          {(render) => (
-            <aside
-              aria-label="Details"
-              class="pointer-events-auto absolute inset-x-0 bottom-0 flex max-h-7/10 flex-col rounded-t-2xl border-t border-border bg-surface text-foreground md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:w-96 md:rounded-none md:border-t-0 md:border-l"
-            >
-              <div class="flex h-12 shrink-0 items-center justify-between px-4 text-sm font-medium">
+        {/* Desktop's panel under the header, or a phone's sheet, within the viewer's layer. */}
+        <Show when={desktop() ? panel() : props.details && sheet()}>
+          <aside
+            aria-label="Details"
+            class={[
+              "pointer-events-auto absolute right-0 bottom-0 overflow-y-auto bg-background px-4 pb-6 text-foreground",
+              desktop() ? "border-l border-border pt-4" : "left-0 max-h-7/10 rounded-t-3xl",
+            ]}
+            style={desktop() ? { width: `${PANEL}px`, top: `${bars().top}px` } : undefined}
+          >
+            <Show when={!desktop()}>
+              <div class="flex h-12 items-center justify-between text-sm font-medium">
                 Details
-                <ActionButton
-                  label="Hide Details"
-                  class="text-foreground! hover:bg-default!"
-                  onClick={() => setDetails(false)}
-                >
+                <ActionButton label="Hide Details" onClick={() => setSheet(false)}>
                   <Icon of={X} />
                 </ActionButton>
               </div>
-              <div class="min-h-0 overflow-y-auto px-4 pb-6">{render()(index())}</div>
-            </aside>
-          )}
+            </Show>
+            {props.details!(index())}
+          </aside>
         </Show>
       </div>
     </Portal>

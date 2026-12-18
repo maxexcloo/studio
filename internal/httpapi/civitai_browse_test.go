@@ -20,6 +20,14 @@ func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
 		q := r.URL.Query()
 		switch r.URL.Path {
 		case "/models":
+			// As Civitai: an unknown creator is a 404, and a search pages by cursor only.
+			if q.Get("username") == "nobody" || q.Has("query") && q.Has("page") {
+				http.NotFound(w, r)
+				return
+			} else if q.Has("query") {
+				io.WriteString(w, `{"items":[]}`)
+				return
+			}
 			models.Add(1)
 			if !slices.Equal(q["types"], []string{"LoCon", "VAE"}) || !slices.Equal(q["baseModels"], []string{"SDXL 1.0", "Flux.1 D"}) ||
 				q.Get("tag") != "landscape" || q.Get("nsfw") != "false" {
@@ -74,6 +82,8 @@ func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
 		t.Fatalf("Civitai answers were not shared: %d requests", models.Load())
 	}
 	request(t, f, "GET", c+"/models?kind=checkpoint", "", nil, 400).Body.Close()
+	request(t, f, "GET", c+"/models?q=gum", "", nil, 200).Body.Close()
+	request(t, f, "GET", c+"/models?username=nobody", "", nil, 200).Body.Close()
 	safe := readJSON[struct{ Items []struct{ ID int } }](t, request(t, f, "GET", c+"/media?rating=1", "", nil, 200))
 	if len(safe.Items) != 1 || safe.Items[0].ID != 1 {
 		t.Fatalf("rating levels were not applied: %+v", safe)

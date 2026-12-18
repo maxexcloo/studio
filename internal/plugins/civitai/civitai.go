@@ -124,12 +124,10 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models}, {Method: "GET", Path: "/models/{id}", Handler: s.detail},
 			{Method: "GET", Path: "/media", Handler: s.browse},
-			{Method: "GET", Path: "/media/{id}", Handler: s.mediaDetail},
 			{Method: "POST", Path: "/media/{id}/import", Handler: s.importMedia},
 			{Method: "GET", Path: "/media/{id}/metadata", Handler: s.metadata},
 			{Method: "GET", Path: "/thumb", Handler: s.thumb},
 			{Method: "GET", Path: "/enums", Handler: s.enums},
-			{Method: "GET", Path: "/model-versions/{id}", Handler: s.versionDetail},
 			{Method: "POST", Path: "/model-versions/{id}/install", Handler: s.install},
 			{Method: "POST", Path: "/updates/check", Handler: s.checkNow},
 			{Method: "GET", Path: "/bookmarks", Handler: s.bookmarks},
@@ -165,7 +163,7 @@ func ratingLevels(raw string, a store.Account) (int, bool) {
 	return n & allowed, true
 }
 
-func listing(w http.ResponseWriter, r *http.Request) (url.Values, bool) {
+func listing(r *http.Request) url.Values {
 	q := r.URL.Query()
 	page := 1
 	if v, err := strconv.Atoi(q.Get("page")); err == nil && v > 0 && v <= 1000 {
@@ -176,47 +174,28 @@ func listing(w http.ResponseWriter, r *http.Request) (url.Values, bool) {
 		values.Set("cursor", cursor)
 		values.Del("page")
 	}
-	for name, key := range map[string]string{"sort": "sort", "period": "period", "username": "username", "tag": "tag"} {
+	for _, name := range []string{"sort", "period", "username", "tag"} {
 		if value := q.Get(name); value != "" {
-			if len(value) > 80 {
-				plugin.Problem(w, 400, "Civitai filters must be shorter than 80 characters")
-				return nil, false
-			}
-			values.Set(key, value)
+			values.Set(name, value)
 		}
 	}
-	bases := q["baseModel"]
-	if len(bases) > 10 {
-		plugin.Problem(w, 400, "Choose at most ten base models")
-		return nil, false
-	}
-	for _, base := range bases {
-		if base == "" || len(base) > 80 {
-			plugin.Problem(w, 400, "Choose valid base models")
-			return nil, false
-		}
+	for _, base := range q["baseModel"] {
 		values.Add("baseModels", base)
 	}
-	return values, true
+	return values
 }
 
 func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account) {
-	query, ok := listing(w, r)
-	if !ok {
-		return
-	}
+	query := listing(r)
 	levels, ok := ratingLevels(r.URL.Query().Get("rating"), a)
 	if !ok {
 		plugin.Problem(w, 400, "Choose rating levels your account can see")
 		return
 	}
-	q := r.URL.Query().Get("q")
-	if len(q) > 200 {
-		plugin.Problem(w, 400, "Search is too long")
-		return
-	}
-	if q != "" {
+	if q := r.URL.Query().Get("q"); q != "" {
+		// Civitai pages a search by cursor only.
 		query.Set("query", q)
+		query.Del("page")
 	}
 	for _, kind := range r.URL.Query()["kind"] {
 		if modelTypes[kind] == "" {
@@ -233,7 +212,7 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 		Items    []model
 		Metadata struct{ NextPage, NextCursor string }
 	}
-	if err := s.get(r.Context(), "/models?"+query.Encode(), &list); err != nil {
+	if err := s.get(r.Context(), "/models?"+query.Encode(), &list); err != nil && !notFound(err) {
 		failed(w, err, "Could not search Civitai")
 		return
 	}
@@ -282,7 +261,7 @@ func (s *service) load(w http.ResponseWriter, r *http.Request, a store.Account) 
 		return m, false
 	}
 	if err := s.get(r.Context(), "/models/"+strconv.FormatInt(id, 10), &m); err != nil {
-		if upstream, ok := err.(*remote.Error); ok && upstream.Status == 404 {
+		if notFound(err) {
 			plugin.Problem(w, 404, "Civitai model not found")
 		} else {
 			failed(w, err, "Could not load the Civitai model")
@@ -303,6 +282,12 @@ func failed(w http.ResponseWriter, err error, message string) {
 	} else {
 		plugin.Problem(w, 502, message)
 	}
+}
+
+// notFound is Civitai's 404, which for a listing's creator means nothing matches.
+func notFound(err error) bool {
+	var upstream *remote.Error
+	return errors.As(err, &upstream) && upstream.Status == 404
 }
 
 // enums lists Civitai's base models for the browse filters.
@@ -327,6 +312,7 @@ func (s *service) enums(w http.ResponseWriter, r *http.Request, _ store.Account)
 
 func (s *service) detail(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if m, ok := s.load(w, r, a); ok {
+		m.Description = plainText(m.Description)
 		items := []model{m}
 		levels, _ := ratingLevels("", a)
 		if err := s.annotate(r.Context(), a, items, levels); err != nil {

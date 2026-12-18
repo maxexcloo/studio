@@ -40,8 +40,8 @@ func (s *service) loraMetadata(ctx context.Context, v versionDetail, file *model
 	if m.Creator != nil {
 		studio["creator"] = m.Creator.Username
 	}
-	if text := strings.TrimSpace(html.UnescapeString(htmlTag.ReplaceAllString(m.Description, " "))); text != "" {
-		studio["description"] = truncate(strings.Join(strings.Fields(text), " "), 1000)
+	if text := plainText(m.Description); text != "" {
+		studio["description"] = truncate(text, 1000)
 	}
 	if licence := licence(m); licence != "" {
 		studio["licence"] = licence
@@ -64,6 +64,11 @@ func (s *service) loraMetadata(ctx context.Context, v versionDetail, file *model
 		metadata["preview_url"] = previews[0]
 	}
 	return metadata
+}
+
+// plainText is Civitai's HTML description as one line of text.
+func plainText(description string) string {
+	return strings.Join(strings.Fields(html.UnescapeString(htmlTag.ReplaceAllString(description, " "))), " ")
 }
 
 func truncate(text string, n int) string {

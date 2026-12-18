@@ -58,7 +58,9 @@ test("Search lists matching posts @shared", async ({ page }) => {
 
 test("A post opens in the viewer, and its details show the comments @shared", async ({ page }) => {
   await openPost(page, "A heron at dawn");
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  // Desktop's Details panel is remembered per account, so it may already show.
+  const toggle = page.getByRole("button", { name: "Details", exact: true });
+  if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
   await expect(page.getByText("What a patient bird.")).toBeVisible();
   await expect(page.getByText(/^u\/robin · /)).toBeVisible();
   const details = page.getByRole("complementary", { name: "Details" });
