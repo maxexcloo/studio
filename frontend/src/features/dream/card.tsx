@@ -33,48 +33,35 @@ export const modelOf = (card: DreamCard, models: Model[] | undefined, media?: nu
 };
 type Inputs = { sides?: { label?: string }[] } | null;
 /**
- * What sets one result of a card with several apart: its job's label, as Dream named its side, or
- * on a comparison of models the model's name, which the label gives only as its id.
+ * What sets one result of a card with several apart: its job's label, as Dream named its side, with
+ * each LoRA by its Library name, or on a comparison of models the model's name.
  */
 export const sideOf = (card: DreamCard, media: StoreMedia, models: Model[] | undefined) => {
   const side = (card.jobs ?? []).findIndex((j) => j.media?.some((m) => m.id === media.id));
   const job = card.jobs?.[side];
   if (job && card.axis === "model") return modelName(models, job.model);
-  return (
-    job?.label ||
-    (card.inputs as Inputs)?.sides?.[side]?.label ||
-    (job && modelName(models, job.model))
-  );
+  const label = job?.label || (card.inputs as Inputs)?.sides?.[side]?.label;
+  if (!label) return job && modelName(models, job.model);
+  return mediaOf(card)
+    .flatMap((m) => Object.entries(m.loraNames ?? {}))
+    .sort(([a], [b]) => b.length - a.length)
+    .reduce((out, [id, name]) => out.replaceAll(id, name), label);
 };
-/** One result of a card with several: its place among them and what sets it apart. */
-const resultOf = (card: DreamCard, media: StoreMedia, models: Model[] | undefined) => {
+/**
+ * The line beside a card's title: a comparison's question, a set's place and what sets the result
+ * apart, or the card's model.
+ */
+export const captionOf = (card: DreamCard, models: Model[] | undefined, media?: StoreMedia) => {
+  if (card.axis && card.question) return card.question;
+  if (!media) return modelOf(card, models) ?? "";
   const all = mediaOf(card);
   return [
     `${all.findIndex((m) => m.id === media.id) + 1} of ${all.length}`,
     sideOf(card, media, models),
-  ];
-};
-/**
- * The caption under a card's prompt: its model, or for one result of a card with several, where it
- * comes and what sets it apart, and why it is here.
- */
-export const captionOf = (
-  card: DreamCard,
-  models: Model[] | undefined,
-  project?: string,
-  media?: StoreMedia,
-) =>
-  [...(media ? resultOf(card, media, models) : [modelOf(card, models)]), whyLine(card, project)]
+  ]
     .filter(Boolean)
     .join(" · ");
-/** Dream's own review of the card's results against its project brief: their mean score out of 10. */
-export const aiScore = (card: DreamCard) => {
-  const scores = (card.choices ?? []).flatMap((c) => c.aiScore ?? []);
-  return scores.length ? (scores.reduce((a, b) => a + b) / scores.length).toFixed(1) : undefined;
 };
-/** The one-line Why: source, project and Dream's own score. */
-export const whyLine = (card: DreamCard, project?: string) =>
-  [sourceLabel(card), project, aiScore(card)].filter(Boolean).join(" · ");
 
 type FaceProps = {
   prompt: string;

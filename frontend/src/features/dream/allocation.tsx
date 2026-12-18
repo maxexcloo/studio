@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
 
-import { useDreamCount, useDreamState, useResetLimit, type DreamKind } from "../../queries/dream";
+import { useDreamState, useResetLimit, type DreamKind } from "../../queries/dream";
 import { Button } from "../../ui/button";
 import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
@@ -34,10 +34,9 @@ export function ResetLimit(props: { kind: DreamKind }) {
   );
 }
 
-/** What Dream is doing, how much of each kind's daily limit is used and how many cards are ready, and Reset Limit unless the administrator's ceiling is reached. */
+/** What Dream is doing and how much of each kind's daily limit is used, with Reset Limit unless the administrator's ceiling is reached; the kind switch counts the cards ready. */
 export function DreamStatus() {
   const state = useDreamState();
-  const count = useDreamCount();
   const status = () =>
     state.data.paused ? "Paused" : (STATUS[state.data.status] ?? STATUS.waiting);
   const kinds = () =>
@@ -73,7 +72,6 @@ export function DreamStatus() {
                   value={k.hard ? 100 : Math.min(100, (k.q.used / k.q.limit) * 100)}
                 />
               </Show>
-              <p class="text-xs text-muted tabular-nums">{count.data[k.kind].ready} ready</p>
               <Show when={k.hard}>
                 <p class="text-xs text-muted">Administrator's daily ceiling reached.</p>
               </Show>

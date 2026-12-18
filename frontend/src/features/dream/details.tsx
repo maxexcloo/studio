@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Clapperboard, Flag, Maximize2, RotateCcw } from "lucide";
+import { Flag, Maximize2 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -13,9 +13,8 @@ import { Icon } from "../../ui/icon";
 import { Row } from "../../ui/row";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
-import { animate, recreate } from "../composer/draft";
 import { useOpenViewer } from "../viewer/link";
-import { aiScore, modelOf, sourceLabel } from "./card";
+import { modelOf, sourceLabel } from "./card";
 import { useCardAsks } from "./menus";
 
 /** A detail's row, shown only with a value. */
@@ -84,9 +83,8 @@ export function Details(props: {
           <Detail label="Project">{props.project?.name}</Detail>
           <Detail label="Styles">{styles()}</Detail>
           <Detail label="Model">{modelOf(props.card, models.data, props.media?.id)}</Detail>
-          <Detail label="Score">{aiScore(props.card)}</Detail>
           <Detail label="Dream's Review">{review()}</Detail>
-          <Detail label="Failed">{props.card.error}</Detail>
+          <Detail label="Failed">{props.card.error && "Couldn't make every result."}</Detail>
         </div>
         <Show when={props.card.sourceId}>
           {(id) => (
@@ -120,34 +118,12 @@ export function Details(props: {
           <Section title={m().title}>
             <div class="divide-y divide-separator">
               <Detail label="Size">{`${m().width} × ${m().height}`}</Detail>
-              <Detail label="Seed">{m().settings.seed?.toString()}</Detail>
-              <Detail label="Steps">{m().settings.steps?.toString()}</Detail>
               <Detail label="Made">{dateTime(m().createdAt)}</Detail>
             </div>
             <div class="flex flex-wrap gap-2 pt-3">
               <For
                 each={[
                   { label: "Open", icon: Maximize2, run: () => go(m()) },
-                  {
-                    label: "Recreate",
-                    icon: RotateCcw,
-                    run: () => {
-                      recreate(m());
-                      go("/create");
-                    },
-                  },
-                  ...(m().kind === "image"
-                    ? [
-                        {
-                          label: "Animate",
-                          icon: Clapperboard,
-                          run: () => {
-                            animate(m());
-                            go("/create");
-                          },
-                        },
-                      ]
-                    : []),
                   ...asks(props.card, m()).map((a) => ({
                     ...a,
                     run: () => {
