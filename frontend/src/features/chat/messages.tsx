@@ -9,10 +9,9 @@ import {
   useDrafts,
   useRegenerate,
 } from "../../queries/chat";
-import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
-import { Mine, Reply, Thinking } from "./bubbles";
+import { Failed, Mine, Reply, Thinking } from "./bubbles";
 import { deletingMessage, setDeletingMessage } from "./current";
 import { useGenerationModels } from "./generation";
 import { Markdown } from "./markdown";
@@ -219,22 +218,18 @@ export function Messages(props: {
         )}
       </For>
       <Show when={chat.data.conversation.status === "failed" && chat.data.conversation.error}>
-        <div role="alert" class="flex items-center gap-2 text-sm">
-          <span class="min-w-0 flex-1 text-danger">{chat.data.conversation.error}</span>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() =>
+        {(error) => (
+          <Failed
+            error={error()}
+            onRetry={() =>
               regenerate.mutate({
                 id: props.id,
                 model: model(),
                 routing: routing(),
               })
             }
-          >
-            Retry
-          </Button>
-        </div>
+          />
+        )}
       </Show>
       <Confirm
         open={!!deletingMessage()}

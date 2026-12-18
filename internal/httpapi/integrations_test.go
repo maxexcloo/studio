@@ -310,7 +310,7 @@ func TestChatOnCloudModels(t *testing.T) {
 			"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
 	})
 	// Chat lists every chat model the gateway serves but its local ones, the aliases first and the
-	// rest by maker, with the gateway's names and contexts.
+	// rest by provider, with the gateway's names, else their IDs read as words, and contexts.
 	type modelList struct {
 		Data []struct {
 			ID, Name, Provider string
@@ -319,7 +319,7 @@ func TestChatOnCloudModels(t *testing.T) {
 	}
 	models := readJSON[modelList](t, request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
 	if fmt.Sprint(models.Data) != "[{chat-fixture Chat Fixture  0} {cloud/glm-flash GLM Flash  0} {cloud/kimi-uncensored Kimi Uncensored  0} "+
-		"{cloud/abliteration/qwen qwen abliteration 0} {cloud/deepseek/deepseek-chat DeepSeek Chat deepseek 131072}]" {
+		"{cloud/abliteration/qwen Qwen Abliteration 0} {cloud/deepseek/deepseek-chat DeepSeek Chat DeepSeek 131072}]" {
 		t.Fatalf("wrong chat models: %+v", models.Data)
 	}
 	request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()

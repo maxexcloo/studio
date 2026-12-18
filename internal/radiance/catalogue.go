@@ -35,8 +35,6 @@ type Model struct {
 	Parent string `json:"parent"`
 	// Member marks a card a pool lists: a request may name it to force it, but no list offers it.
 	Member bool `json:"-"`
-	// Owner is who makes a cloud gateway's model, as its listing's owned_by says.
-	Owner string `json:"-"`
 	// Metadata holds the facts radiance.yaml states for the model; Studio reads its own keys.
 	Metadata struct {
 		// Name is the model's display name, which radiance.yaml states as display_name.

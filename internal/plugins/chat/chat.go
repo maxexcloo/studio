@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -267,41 +268,32 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 	plugin.JSON(w, 200, map[string]any{"data": list, "default": fallback})
 }
 
-// cloudRows are the picker's rows for the cloud chat models.
+// cloudRows are the picker's rows for the cloud chat models: the cloud aliases first, then each
+// gateway provider's under its name.
 func cloudRows(clouds []radiance.Model) []any {
-	rows := []any{}
-	// The cloud aliases come first, then each maker's models together, as a picker groups them: the
-	// maker the gateway names, else the gateway provider serving it.
 	group := func(m radiance.Model) string {
-		if radiance.CloudProvider(m.ID) == "cloud" {
-			return ""
+		if provider := radiance.CloudProvider(m.ID); provider != "cloud" {
+			return radiance.ModelName(provider)
 		}
-		return cmp.Or(m.Owner, radiance.CloudProvider(m.ID))
-	}
-	// The gateway's display name, else its ID as given after the provider.
-	name := func(m radiance.Model) string {
-		if radiance.CloudProvider(m.ID) == "cloud" {
-			return radiance.CloudModelName(m.ID)
-		}
-		_, model, _ := strings.Cut(radiance.GatewayModel(m.ID), "/")
-		return cmp.Or(m.Metadata.Name, model)
+		return ""
 	}
 	slices.SortStableFunc(clouds, func(a, b radiance.Model) int { return strings.Compare(group(a), group(b)) })
-	named := map[string]int{}
+	rows := []any{}
 	for _, m := range clouds {
-		named[name(m)]++
-	}
-	for _, m := range clouds {
-		// A name more than one gateway provider serves, under whichever maker, names its provider on each row.
-		shown := name(m)
-		if named[shown] > 1 {
-			shown += " · " + radiance.CloudProvider(m.ID)
-		}
-		rows = append(rows, map[string]any{"id": m.ID, "name": shown, "cloud": true, "provider": group(m),
+		rows = append(rows, map[string]any{"id": m.ID, "name": cloudName(m), "cloud": true, "provider": group(m),
 			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"documents": m.Capabilities.Documents, "image": m.Capabilities.ImageInput,
 				"reasoning": m.Capabilities.Reasoning}})
 	}
 	return rows
+}
+
+// cloudName is a cloud chat model as the picker names it: the gateway's display name, else its ID
+// after the provider read as words.
+func cloudName(m radiance.Model) string {
+	if radiance.CloudProvider(m.ID) == "cloud" {
+		return radiance.CloudModelName(m.ID)
+	}
+	return cmp.Or(m.Metadata.Name, radiance.ModelName(path.Base(radiance.GatewayModel(m.ID))))
 }
 
 func (s *service) finish(ctx context.Context, a store.Account, c Conversation, last *Message, failure error) {
@@ -357,16 +349,18 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 	}
 }
 
-// failed names why a reply failed, briefly, for the chat to show beside Retry: a model's refusal in
-// its server's own words, as the composer shows a cloud failure.
+// failed says why a reply failed: one plain sentence for the thread to show beside Retry, then on
+// the next line, when there is one, the reason as reported, which the thread keeps folded away.
 func failed(err error) string {
 	var refused *radiance.HTTPError
 	errors.As(err, &refused)
 	var ended *radiance.StreamError
 	var held queue.HeldError
 	switch {
-	case errors.As(err, &ended):
+	case errors.As(err, &ended) && radiance.LoadFailure(ended.Code) != "":
 		return ended.Error()
+	case ended != nil:
+		return "Radiance stopped this reply\n" + ended.Error()
 	case errors.As(err, &held):
 		return held.Error()
 	case refused != nil && radiance.LoadFailure(refused.Code) != "":
@@ -378,7 +372,7 @@ func failed(err error) string {
 	case refused != nil && refused.Status == http.StatusBadRequest && tooLong.MatchString(refused.Message):
 		return "Too long for this model"
 	case refused != nil && refused.Message != "":
-		return "The model refused this reply: " + radiance.Truncate(refused.Message, 300)
+		return "The model refused this reply\n" + radiance.Truncate(refused.Message, 300)
 	case errors.Is(err, radiance.ErrEnded):
 		return "Radiance stopped this reply"
 	}

@@ -101,17 +101,17 @@ test("A chat's messages copy, regenerate and edit", async ({ page, request }) =>
   await expect(log(page).getByText("First answer.", { exact: true })).toHaveCount(0);
 });
 
-test("A reply shows its model and length, and keeps them after a reload @shared", async ({
+test("A reply shows its model, with its length on hover, and keeps them after a reload @shared", async ({
   page,
   request,
 }) => {
   const { id, title } = await createChat(request, "Stats");
   await openChat(page, { id, title });
   await say(page, "fixture:reply Four words of reply.");
-  const stats = log(page).getByText(/^Fixture Chat · .*4 tokens/);
-  await expect(stats).toBeVisible();
+  const stats = log(page).getByText("Fixture Chat", { exact: true });
+  await expect(stats).toHaveAttribute("title", /4 tokens/);
   await page.reload();
-  await expect(stats).toBeVisible();
+  await expect(stats).toHaveAttribute("title", /4 tokens/);
 });
 
 test("Fork Chat Here opens a new chat with the messages up to that reply", async ({

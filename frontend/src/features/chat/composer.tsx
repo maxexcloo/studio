@@ -216,7 +216,7 @@ export function Composer(props: {
           enterkeyhint={desktop() ? "send" : "enter"}
           class="max-h-48 min-h-9 border-0! bg-transparent! px-2.5 text-sm shadow-none! focus:ring-0! pointer-coarse:min-h-11 pointer-coarse:text-base"
         />
-        <div class="flex items-center gap-1.5 p-1">
+        <div class="flex flex-wrap items-center justify-end gap-1.5 p-1">
           <AttachChip
             items={attachments()}
             onAdd={add}

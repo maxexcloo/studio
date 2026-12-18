@@ -60,7 +60,6 @@ func (m *gatewayModels) fetch(ctx context.Context) ([]radiance.Model, error) {
 			Name string
 			// Bifrost's name from its datasheet's base model.
 			NormalizedName string   `json:"normalized_name"`
-			OwnedBy        string   `json:"owned_by"`
 			ContextLength  int      `json:"context_length"`
 			Parameters     []string `json:"supported_parameters"`
 			Architecture   struct {
@@ -79,7 +78,7 @@ func (m *gatewayModels) fetch(ctx context.Context) ([]radiance.Model, error) {
 	first, unstated, guessed := m.at.IsZero(), 0, []string{}
 	models := make([]radiance.Model, len(result.Data))
 	for i, listed := range result.Data {
-		models[i].ID, models[i].MaxModelLen, models[i].Owner = listed.ID, listed.ContextLength, listed.OwnedBy
+		models[i].ID, models[i].MaxModelLen = listed.ID, listed.ContextLength
 		models[i].Metadata.Name = cmp.Or(listed.NormalizedName, listed.Name)
 		models[i].Capabilities.ImageInput = slices.Contains(listed.Architecture.InputModalities, "image")
 		models[i].Capabilities.Documents = slices.Contains(listed.Architecture.InputModalities, "file")

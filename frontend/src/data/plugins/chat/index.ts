@@ -53,6 +53,15 @@ function patchThread(client: QueryClient, id: string, change: (thread: Thread) =
   if (query?.state.fetchStatus === "fetching") void query.fetch().then(apply, () => {});
 }
 
+/** Ends a conversation's streamed draft, and the one a load under way read before it ended. */
+function endDraft(client: QueryClient, id: string) {
+  setDraft(client, id);
+  patchThread(client, id, (thread) => {
+    if (client.getQueryData<Drafts>(chatKeys.drafts)?.[id] === thread.draft) setDraft(client, id);
+    return thread;
+  });
+}
+
 /** Adds streamed text or reasoning to a conversation's draft, starting afresh for a new turn. */
 function stream(
   client: QueryClient,
@@ -83,7 +92,7 @@ export default {
       stream(client, conversationId, turn, "text", text),
     "chat.message": ({ conversationId, message }, client) => {
       // The saved message replaces the text streamed for it.
-      if (message.role === "assistant") setDraft(client, conversationId);
+      if (message.role === "assistant") endDraft(client, conversationId);
       // A queued message comes again when it is sent into the running turn.
       patchThread(client, conversationId, (thread) => {
         const messages = thread.messages ?? [];
@@ -115,7 +124,7 @@ export default {
     "chat.recreation": (written, client) =>
       client.setQueryData<Recreation>(chatKeys.recreation(written.mediaId, written.model), written),
     "chat.turn": ({ conversationId, error, status, turn }, client) => {
-      if (status !== "running") setDraft(client, conversationId);
+      if (status !== "running") endDraft(client, conversationId);
       // A finished turn changes only the conversation's status and error.
       const settle = (conversation: Conversation) =>
         conversation.id === conversationId && conversation.turn === turn

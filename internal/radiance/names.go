@@ -42,27 +42,20 @@ var (
 	scale = regexp.MustCompile(`(?i)^\d+x$`)
 )
 
-// modelBrands are names in model IDs that capitalising can't spell.
-var modelBrands = map[string]string{"dat": "DAT", "esrgan": "ESRGAN", "fasth3": "FastH3", "flashvsr": "FlashVSR", "hq": "HQ",
-	"imagesr": "ImageSR", "kromafine": "KromaFine", "realplksr": "RealPLKSR", "seedvr2": "SeedVR2", "ultrasharp": "UltraSharp", "vsr": "VSR"}
+// modelBrands are names in model and gateway provider IDs that capitalising can't spell.
+var modelBrands = map[string]string{"dat": "DAT", "deepseek": "DeepSeek", "esrgan": "ESRGAN", "fasth3": "FastH3", "flashvsr": "FlashVSR",
+	"glm": "GLM", "gpt": "GPT", "hq": "HQ", "imagesr": "ImageSR", "kromafine": "KromaFine", "mimo": "MiMo", "minimax": "MiniMax",
+	"openai": "OpenAI", "opencode": "OpenCode", "openrouter": "OpenRouter", "realplksr": "RealPLKSR", "seedvr2": "SeedVR2",
+	"ultrasharp": "UltraSharp", "vsr": "VSR"}
 
 func isNumber(word string) bool {
 	return word != "" && !strings.ContainsFunc(word, func(r rune) bool { return !unicode.IsDigit(r) })
 }
 
-// cloudBrands are the brands cloud chat model IDs can't spell.
-var cloudBrands = map[string]string{"deepseek": "DeepSeek", "glm": "GLM", "mimo": "MiMo"}
-
 // CloudModelName is a cloud chat model as people read it: "cloud/glm-flash" reads "GLM Flash".
 // Pickers list it under Cloud, so its name doesn't repeat that.
 func CloudModelName(id string) string {
-	words := strings.Split(strings.TrimPrefix(id, "cloud/"), "-")
-	for n, word := range words {
-		if brand, ok := cloudBrands[word]; ok {
-			words[n] = brand
-		}
-	}
-	return ModelName(strings.Join(words, " "))
+	return ModelName(strings.TrimPrefix(id, "cloud/"))
 }
 
 // GatewayModel is the ID the cloud gateway knows a cloud chat model by: a cloud/ alias as written,

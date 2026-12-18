@@ -155,16 +155,13 @@ export function Rows(props: { q: string }) {
     };
   });
   const rows = () => (all() ? chatItems(chats.data) : chatItems(chats.data).slice(0, 15));
-  const groups = createMemo(() => {
-    const pinned = rows().filter((c) => c.pinned);
-    const today = rows().filter((c) => !c.pinned && dayLabel(c.updatedAt) === "Today");
-    const earlier = rows().filter((c) => !c.pinned && dayLabel(c.updatedAt) !== "Today");
-    return [
-      { label: "Pinned", items: pinned },
-      { label: "Today", items: today },
-      { label: "Earlier", items: earlier },
-    ].filter((g) => g.items.length);
-  });
+  const group = (c: ChatConversation) =>
+    c.pinned ? "Pinned" : dayLabel(c.updatedAt) === "Today" ? "Today" : "Earlier";
+  const groups = createMemo(() =>
+    ["Pinned", "Today", "Earlier"]
+      .map((label) => ({ label, items: rows().filter((c) => group(c) === label) }))
+      .filter((g) => g.items.length),
+  );
   const [menuFor, setMenuFor] = createSignal<ChatConversation>();
   return (
     <>

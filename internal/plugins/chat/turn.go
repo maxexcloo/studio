@@ -732,6 +732,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			if first.IsZero() {
 				first = time.Now()
 				begun.Store(true)
+				s.wait(account, c.ID, "")
 			}
 			pieces++
 		}
@@ -751,7 +752,15 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		}
 		var reply radiance.ChatMessage
 		if radiance.CloudModel(c.Model) {
+			// A cloud reply with nothing to show after a while says what it waits for.
+			slow := time.AfterFunc(10*time.Second, func() {
+				if !begun.Load() {
+					s.wait(account, c.ID, "Waiting for "+cloudName(model))
+				}
+			})
 			reply, err = s.chat(asked, c.Model, history, offered, write)
+			slow.Stop()
+			s.wait(account, c.ID, "")
 		} else {
 			reply, err = s.localReply(asked, account, c, open, held, history, offered, write, &begun)
 			open = open || err == nil

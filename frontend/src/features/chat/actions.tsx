@@ -11,12 +11,11 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { setDeletingMessage } from "./current";
 import { useOpenChat } from "./rows";
 
-/** "Model · 42 tok/s · 812 tokens · 0.4 s to first token", leaving out what wasn't measured. */
-export function statsLine(stats: ChatStats, model: string) {
+/** "42 tok/s · 812 tokens · 0.4 s to first token", leaving out what wasn't measured. */
+export function statsLine(stats: ChatStats) {
   const writing = (stats.durationMs - (stats.firstTokenMs ?? 0)) / 1000;
   const speed = stats.outputTokens / writing;
   return [
-    model,
     writing > 0 &&
       stats.outputTokens > 1 &&
       `${speed < 10 ? speed.toFixed(1) : Math.round(speed)} tok/s`,
@@ -44,16 +43,12 @@ export const makeImages = (id: string, text: string, routing: Routing): MenuItem
     }),
 });
 
-/**
- * Copy, the given actions and the message's menu, `extra` after Fork Chat Here; on desktop they show
- * on hover, below the message unless `inline`.
- */
+/** Copy, the given actions and the message's menu, `extra` after Fork Chat Here; hover shows them. */
 export function Actions(props: {
   id: string;
   message: ChatMessage;
   text: string;
   align?: "end";
-  inline?: boolean;
   busy: boolean;
   extra?: MenuItem[];
   children?: JSX.Element;
@@ -80,7 +75,7 @@ export function Actions(props: {
     <div
       class={[
         "flex gap-0.5 text-muted md:[@media(hover:hover)]:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100",
-        !props.inline && (props.align === "end" ? "md:-mr-2" : "md:-ml-2"),
+        props.align === "end" ? "md:-mr-2" : "md:-ml-2",
       ]}
     >
       <CopyButton text={props.text} />

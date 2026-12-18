@@ -12,7 +12,6 @@ import {
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { type MenuItem } from "../../ui/menu";
 import { Modal } from "../../ui/modal";
 import { TextArea } from "../../ui/text-field";
 import { Actions, makeImages, statsLine } from "./actions";
@@ -25,17 +24,41 @@ import { useTapToShow } from "./tap-to-show";
 import { Tool } from "./tool";
 import { VersionSteps } from "./versions";
 
-/** Reasoning folded away: "Thinking…" while it runs, then how long it took. */
-export const Thinking = (props: { text: string; secs?: number }) => (
+/** Text folded under a muted label: a reply's reasoning or a failure's reported reason. */
+export const Fold = (props: { label: string; text: string; busy?: boolean }) => (
   <details class="group text-sm text-muted">
     <summary class="flex min-h-8 cursor-pointer list-none items-center gap-1 hover:text-foreground">
-      <span class={{ "animate-pulse": props.secs === undefined }}>
-        {props.secs === undefined ? "Thinking…" : `Thought for ${props.secs} s`}
-      </span>
+      <span class={{ "animate-pulse": props.busy }}>{props.label}</span>
       <Icon of={ChevronDown} class="size-4 shrink-0 transition-transform group-open:rotate-180" />
     </summary>
-    <p class="mt-1 border-l-2 border-border pl-3 whitespace-pre-wrap">{props.text}</p>
+    <p class="mt-1 border-l-2 border-border pl-3 whitespace-pre-wrap [overflow-wrap:anywhere]">
+      {props.text}
+    </p>
   </details>
+);
+
+/** A failure in one plain sentence beside Retry, with what follows its first line folded away. */
+export const Failed = (props: { error: string; onRetry: () => void }) => (
+  <div role="alert">
+    <div class="flex items-center gap-2 text-sm">
+      <span class="min-w-0 flex-1 text-danger">{props.error.split("\n")[0]}</span>
+      <Button variant="secondary" size="sm" onClick={() => props.onRetry()}>
+        Retry
+      </Button>
+    </div>
+    <Show when={props.error.split("\n").slice(1).join("\n")}>
+      {(reported) => <Fold label="Details" text={reported()} />}
+    </Show>
+  </div>
+);
+
+/** Reasoning folded away: "Thinking…" while it runs, then how long it took. */
+export const Thinking = (props: { text: string; secs?: number }) => (
+  <Fold
+    label={props.secs === undefined ? "Thinking…" : `Thought for ${props.secs} s`}
+    busy={props.secs === undefined}
+    text={props.text}
+  />
 );
 
 /** An assistant message: its reasoning, text and tool calls, whose results arrive as tool messages. */
@@ -59,21 +82,13 @@ export function Reply(props: {
   const tap = useTapToShow();
   const chatModels = useChatModels();
   const models = useModels();
-  const meta = () => {
-    const stats = props.message.stats;
-    if (!stats) return undefined;
-    const name =
-      chatModels.data?.find((m) => m.id === stats.model)?.name ??
-      modelName(models.data, stats.model);
-    return statsLine(stats, name);
+  const name = () => {
+    const model = props.message.stats?.model;
+    return (
+      model && (chatModels.data?.find((m) => m.id === model)?.name ?? modelName(models.data, model))
+    );
   };
   const [choosing, setChoosing] = createSignal(false);
-  const regenerateWith = (): MenuItem => ({
-    label: "Regenerate With…",
-    icon: <Icon of={RefreshCw} />,
-    disabled: props.busy,
-    onSelect: () => setChoosing(true),
-  });
   return (
     <div class="group relative space-y-2" onClick={tap.toggle}>
       <Show when={thoughts[props.message.id]}>
@@ -98,17 +113,23 @@ export function Reply(props: {
       </Show>
       <Show when={props.ends && tap.shows()}>
         <div class="flex flex-wrap items-center gap-x-2">
-          <Show when={meta()}>
-            <p class="text-xs text-muted">{meta()}</p>
+          <Show when={name()}>
+            <p class="text-xs text-muted" title={statsLine(props.message.stats!)}>
+              {name()}
+            </p>
           </Show>
           <Actions
             id={props.id}
             message={props.message}
             text={props.text}
-            inline={!!meta()}
             busy={props.busy}
             extra={[
-              regenerateWith(),
+              {
+                label: "Regenerate With…",
+                icon: <Icon of={RefreshCw} />,
+                disabled: props.busy,
+                onSelect: () => setChoosing(true),
+              },
               makeImages(props.id, props.text, props.routing()),
               readAloud(props.id, props.message.id),
             ]}
@@ -153,6 +174,15 @@ export function Reply(props: {
   );
 }
 
+/** What you said, in its bubble. */
+export const Said = (props: { message: ChatMessage }) => (
+  <Show when={props.message.content}>
+    <p class="max-w-17/20 rounded-xl rounded-br-xs bg-default px-4 py-2 text-base whitespace-pre-wrap [overflow-wrap:anywhere] md:text-sm">
+      {props.message.content}
+    </p>
+  </Show>
+);
+
 /** Your message; Edit answers it again as a new version, keeping this one. */
 export function Mine(props: {
   id: string;
@@ -194,11 +224,7 @@ export function Mine(props: {
         when={editing()}
         fallback={
           <>
-            <Show when={props.message.content}>
-              <p class="max-w-17/20 rounded-xl rounded-br-xs bg-default px-4 py-2 text-base whitespace-pre-wrap [overflow-wrap:anywhere] md:text-sm">
-                {props.message.content}
-              </p>
-            </Show>
+            <Said message={props.message} />
             <Show when={tap.shows()}>
               <Actions
                 id={props.id}

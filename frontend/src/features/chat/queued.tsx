@@ -4,6 +4,7 @@ import type { ChatMessage } from "../../api/types.gen";
 import { useDeleteMessage, useSteer } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Sent } from "./attachments";
+import { Said } from "./bubbles";
 
 /**
  * A message waiting for the reply to end. Steer sends it into the reply at its next step, or
@@ -15,12 +16,7 @@ export function Queued(props: { id: string; message: ChatMessage }) {
   return (
     <div class="flex flex-col items-end gap-1 opacity-60">
       <Sent message={props.message} small />
-
-      <Show when={props.message.content}>
-        <p class="max-w-17/20 rounded-xl rounded-br-xs bg-default px-4 py-2 text-base whitespace-pre-wrap [overflow-wrap:anywhere] md:text-sm">
-          {props.message.content}
-        </p>
-      </Show>
+      <Said message={props.message} />
       <div class="flex gap-0.5 text-muted">
         <Show when={props.message.queue !== "steer"}>
           <Button
