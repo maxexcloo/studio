@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"database/sql"
 	"encoding/json"
+	"math/rand/v2"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
@@ -217,5 +219,41 @@ func TestKeptEditsAnimateFromTheirSourceOnKeyframeModels(t *testing.T) {
 	if c.Source != "animate" || *c.SourceID != edit || in.Model != "keys" || !slices.Equal(in.References, []int64{source, edit}) ||
 		!slices.Equal(in.Roles, []string{"start", "end"}) {
 		t.Fatalf("a kept edit should animate from its source to itself on a keyframe model: %+v %+v", c, in)
+	}
+}
+
+// A clip takes the LoRAs its video model offers the way a new image does: the one Taste favours, at
+// its record's strength, and never an edit LoRA.
+func TestClipsTakeTheirModelsFavouredLoRAs(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict)
+			VALUES (?,'image','x',1,1,0,'image/png','a lantern in fog','still',0,'star')`, a.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	k := library.LoRAs{"motion": {Strength: .6, StrengthRange: []float64{.4, .8}}, "widen": {Role: library.RoleEdit}}
+	var stacks []string
+	for i := range 20 {
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			b := builder{tx: tx, ctx: ctx, account: a, kind: "video", models: []string{"clip"}, steering: taste.Steering{On: true},
+				cards: map[string]queue.Capabilities{"clip": {StartFrame: true}}, rng: rand.New(rand.NewPCG(uint64(i), 3)),
+				catalogue: suited(map[string][]string{"clip": {"motion", "widen"}}, k)}
+			b.learnt.loras, b.learnt.scores = k, map[string]float64{"lora:motion": 1, "lora:widen": .5}
+			c, err := b.animate()
+			var in inputs
+			_ = json.Unmarshal(c.Inputs, &in)
+			got, _ := json.Marshal(in.Params["loras"])
+			stacks = append(stacks, string(got))
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Contains(stacks, `[{"name":"motion","weight":0.6}]`) || !slices.Contains(stacks, "null") || slices.ContainsFunc(stacks, func(s string) bool { return strings.Contains(s, "widen") }) {
+		t.Fatalf("clips should sometimes load the favoured LoRA at its strength and never the edit one: %v", stacks)
 	}
 }
