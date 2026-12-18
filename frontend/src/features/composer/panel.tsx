@@ -79,10 +79,11 @@ function Expanded(props: PanelProps) {
   const step = useChipFit(() => chips);
   const compact = () => step() > 0;
   const more = () => desktop() && step() > 1;
-  // The dock keeps the panel built while collapsed, hidden, and shows it again on each expand.
+  // The dock keeps the panel built while collapsed, hidden, and shows it again on each expand; the
+  // phone's drawer slides in with it, so it shows at once.
   const shown = () => props.shown ?? true;
   createEffect(shown, (on) => {
-    if (!on) return;
+    if (!on || props.shown === undefined) return;
     animate(
       el,
       { opacity: [0, 1], transform: ["translateY(12px)", "translateY(0px)"] },

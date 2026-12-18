@@ -1,4 +1,4 @@
-import { createSignal, Show, lazy, Loading, onSettled } from "solid-js";
+import { lazy, Loading } from "solid-js";
 
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
@@ -17,16 +17,6 @@ const Panel = lazy(() => import("./panel"));
 export function ComposerDrawer(props: { onClose: () => void }) {
   let prompt!: HTMLTextAreaElement;
   const text = usePromptText();
-  // The panel builds once the sheet has slid in, so building it doesn't drop the slide's frames.
-  const [slid, setSlid] = createSignal(false);
-  onSettled(() => {
-    requestAnimationFrame(() => {
-      const sheet = prompt.closest("[role=dialog]")!;
-      void Promise.allSettled(sheet.getAnimations().map((a) => a.finished)).then(() =>
-        setSlid(true),
-      );
-    });
-  });
   return (
     <Sheet
       open
@@ -61,13 +51,11 @@ export function ComposerDrawer(props: { onClose: () => void }) {
             <PromptTools />
           </div>
         </div>
-        <Show when={slid()}>
-          <Loading fallback={<LoadingState compact label="Loading Models" />}>
-            <Guard what="the composer">
-              <Panel flush onSent={props.onClose} />
-            </Guard>
-          </Loading>
-        </Show>
+        <Loading fallback={<LoadingState compact label="Loading Models" />}>
+          <Guard what="the composer">
+            <Panel flush onSent={props.onClose} />
+          </Guard>
+        </Loading>
       </form>
     </Sheet>
   );
