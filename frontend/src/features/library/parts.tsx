@@ -41,7 +41,7 @@ export type RecordData = {
 export const dataOf = (e: Pick<LibraryEntry, "data">) => (e.data ?? {}) as RecordData;
 
 export const [files, showFiles] = persisted("library-files", { shown: false });
-/** Show Files & Variants, an administrator's: Files, file actions, pool members, non-generation models and IDs. */
+/** Files & Variants, an administrator's: Files, file actions, pool members, non-generation models and IDs. */
 export function useFilesShown() {
   const me = useMe();
   return () => isAdmin(me) && files.shown;

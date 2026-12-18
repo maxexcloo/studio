@@ -47,9 +47,7 @@ test("Models lists each model once and opens one's editor @shared", async ({ pag
   await open(page, "/library/models");
   const pool = page.getByRole("button", { name: /^More for Fixture Pool/ });
   await expect(pool).toHaveCount(1);
-  await page
-    .getByRole("switch", { name: "Show Files & Variants", exact: true })
-    .click({ force: true });
+  await page.getByRole("switch", { name: "Files & Variants", exact: true }).click({ force: true });
   await expect(pool).toHaveCount(4);
   await search(page, "Models", "fixture-image");
   const row = page.getByRole("button", { name: /^Fixture Image Image/ });

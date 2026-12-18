@@ -38,7 +38,7 @@ type Section = {
   view: Component;
   group: (typeof GROUPS)[number];
   admin?: boolean;
-  /** Studio-agent's files: listed only while Show Files & Variants is on; its address still opens it. */
+  /** Studio-agent's files: listed only while Files & Variants is on; its address still opens it. */
   agent?: boolean;
   feature?: string;
   plugin?: string;
@@ -140,7 +140,7 @@ export default function Library() {
           ...(isAdmin(me)
             ? [
                 {
-                  label: "Show Files & Variants",
+                  label: "Files & Variants",
                   checked: filesShown(),
                   keepOpen: true,
                   onSelect: () => showFiles({ shown: !filesShown() }),
@@ -202,7 +202,7 @@ export default function Library() {
               <Show when={isAdmin(me)}>
                 <div class="pl-3">
                   <SwitchRow
-                    label="Show Files & Variants"
+                    label="Files & Variants"
                     checked={filesShown()}
                     onChange={(shown) => showFiles({ shown })}
                   />
