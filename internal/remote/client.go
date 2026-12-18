@@ -19,13 +19,31 @@ type Client struct {
 	http  *http.Client
 }
 
-// Error is an upstream refusal with the start of its body, which can name the reason.
+// Error is an upstream refusal with the start of its body, which can name the reason, and the
+// message its JSON error gives, as {"error":"…"} or {"error":{"message":"…"}}.
 type Error struct {
-	Status int
-	Detail string
+	Status  int
+	Detail  string
+	Message string
 }
 
-func (e *Error) Error() string { return fmt.Sprintf("upstream returned HTTP %d", e.Status) }
+func (e *Error) Error() string {
+	if e.Message == "" {
+		return fmt.Sprintf("upstream returned HTTP %d", e.Status)
+	}
+	return "The provider refused this: " + e.Message
+}
+
+func message(detail []byte) string {
+	var body struct{ Error json.RawMessage }
+	var text string
+	var nested struct{ Message string }
+	if json.Unmarshal(detail, &body) != nil || json.Unmarshal(body.Error, &text) == nil {
+		return text
+	}
+	json.Unmarshal(body.Error, &nested)
+	return nested.Message
+}
 
 // FollowSameHost is an http.Client CheckRedirect that follows one redirect within the host that
 // was first asked and returns any other redirect unfollowed.
@@ -65,7 +83,7 @@ func (c *Client) JSON(ctx context.Context, method, path string, body []byte, out
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		detail, _ := io.ReadAll(io.LimitReader(res.Body, 2<<10))
-		return &Error{res.StatusCode, string(detail)}
+		return &Error{res.StatusCode, string(detail), message(detail)}
 	}
 	if out == nil {
 		return nil
