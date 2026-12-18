@@ -94,9 +94,15 @@ function List(props: { list: Tokens.List }) {
       )}
     </For>
   );
+  // A reply of just "56." parses as an empty numbered item; it reads as the number it is.
   return (
-    <Show when={props.list.ordered} fallback={<ul>{items()}</ul>}>
-      <ol start={Number(props.list.start) || 1}>{items()}</ol>
+    <Show
+      when={props.list.items.some((i) => i.text.trim())}
+      fallback={<p>{props.list.raw.trim()}</p>}
+    >
+      <Show when={props.list.ordered} fallback={<ul>{items()}</ul>}>
+        <ol start={Number(props.list.start) || 1}>{items()}</ol>
+      </Show>
     </Show>
   );
 }

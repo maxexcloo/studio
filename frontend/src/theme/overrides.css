@@ -155,6 +155,12 @@ html[data-scroll="page"] .composer-dock {
     margin-top: var(--shell-top);
   }
 }
+/* Scrolled to, it stops clear of the top bar and a page's 3rem header while the page scrolls with the window. */
+@utility below-bars {
+  html[data-scroll="page"] & {
+    scroll-margin-top: calc(var(--shell-top) + 3rem);
+  }
+}
 /* A region that scrolls on its own, unless its view scrolls with the window. */
 @utility pane {
   min-width: 0;

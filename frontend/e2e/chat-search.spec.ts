@@ -30,5 +30,14 @@ test("A chat search shows the line that matched and opens the chat at it", async
     .getByRole("button", { name: new RegExp(`^${chat.title} `) });
   await expect(row).toContainText(`Bake the ${word} slowly.`);
   await row.click();
-  await expect(log(page).getByText(`Bake the ${word} slowly.`, { exact: true })).toBeInViewport();
+  const line = log(page).getByText(`Bake the ${word} slowly.`, { exact: true });
+  await expect(line).toBeInViewport();
+  // It stops clear of the chat's header, which sits over a phone's scrolled page.
+  const header = page.getByRole("heading", { name: chat.title, level: 2 });
+  await expect
+    .poll(async () => {
+      const [l, h] = [(await line.boundingBox())!, (await header.boundingBox())!];
+      return l.y - (h.y + h.height);
+    })
+    .toBeGreaterThanOrEqual(0);
 });

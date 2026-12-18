@@ -163,7 +163,7 @@ export function Messages(props: {
                 Earlier messages are outside this model's context
               </div>
             </Show>
-            <div data-message={m().id}>
+            <div data-message={m().id} class="below-bars">
               <Switch>
                 <Match when={m().role === "user"}>
                   <Mine
@@ -211,7 +211,7 @@ export function Messages(props: {
       </Show>
       <For each={queued()}>
         {(m) => (
-          <div data-message={m.id}>
+          <div data-message={m.id} class="below-bars">
             <Queued id={props.id} message={m} />
           </div>
         )}
