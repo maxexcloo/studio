@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
@@ -54,8 +53,8 @@ func TestCloudFallsBackToLocalModelOnlyForAgents(t *testing.T) {
 	own := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, 202))
 	var failed store.Job
 	if err := json.Unmarshal(eventOf(t, ev, "job.failed").data, &failed); err != nil || failed.ID != own.ID ||
-		failed.Model != "grok-imagine-image" || failed.Fallback != "" || !strings.Contains(failed.Error, "429") {
-		t.Fatalf("a person's refused cloud job should fail on its model with the cloud's reason: %+v %v", failed, err)
+		failed.Model != "grok-imagine-image" || failed.Fallback != "" || failed.Error != "The provider refused this: usage limit reached" {
+		t.Fatalf("a person's refused cloud job should fail on its model with the provider's own text: %+v %v", failed, err)
 	}
 	if used := usage(); used != 0 {
 		t.Fatalf("a person's cloud jobs should not count against the daily limit: %d", used)
