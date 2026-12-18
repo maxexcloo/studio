@@ -2,18 +2,6 @@ import { useNavigate } from "@solidjs/router";
 
 import type { StoreMedia } from "../../api/types.gen";
 
-export const ORIGINS: Record<string, string> = {
-  chat: "Chat",
-  civitai: "Civitai",
-  compare: "Compare",
-  composer: "Composer",
-  dream: "Dream",
-  import: "Import",
-  mcp: "MCP",
-  reddit: "Reddit",
-  upload: "Upload",
-};
-
 /** Where an item came from, as a page to open: its chat or comparison here, or its post or page on the web. */
 export function useOriginThread() {
   const navigate = useNavigate();

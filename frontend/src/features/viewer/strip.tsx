@@ -11,6 +11,7 @@ import { useVersions } from "../../queries/media";
 import { Spinner } from "../../ui/empty";
 import { Segmented } from "../../ui/segmented";
 import type { Kind } from "../gallery/state";
+import { stripShown } from "./layout";
 
 type Source = "results" | "run" | "compare" | "versions";
 const LABELS: Record<Source, string> = {
@@ -30,12 +31,12 @@ export const showSides = () => saveStrip({ source: "compare" });
 export const showVersions = () => saveStrip({ source: "versions" });
 
 /** The item's whole run, newest first as the gallery lists it, read whether or not the gallery has loaded it. */
-function useRun(item: () => StoreMedia) {
+function useRun(item: () => StoreMedia, on = () => true) {
   const run = useInfiniteQuery(() => {
     const m = item();
     return {
       ...queries.media({ kind: m.kind as Kind, set: String(m.setId ?? 0) }),
-      enabled: !!m.setId,
+      enabled: !!m.setId && on(),
       select: (data: { pages: { items: StoreMedia[] | null }[] }) =>
         data.pages.flatMap((page) => page.items ?? []),
     };
@@ -44,15 +45,15 @@ function useRun(item: () => StoreMedia) {
     () => run.hasNextPage && !run.isFetchingNextPage,
     (more) => void (more && run.fetchNextPage()),
   );
-  return () => (item().setId && run.isSuccess ? run.data : [item()]);
+  return () => (item().setId && on() && run.isSuccess ? run.data : [item()]);
 }
 
-/** "2 / 4" within the item's run while the strip shows it, else undefined. */
+/** "2 / 4" within the item's run while the strip shows it, else undefined; the run loads only then. */
 export function useRunPosition(item: () => StoreMedia) {
-  const run = useRun(item);
+  const run = useRun(item, () => stripShown() && strip.source === "run");
   return () => {
     const list = run();
-    return strip.source === "run" && list.length > 1
+    return list.length > 1
       ? `${list.findIndex((m) => m.id === item().id) + 1} / ${list.length}`
       : undefined;
   };

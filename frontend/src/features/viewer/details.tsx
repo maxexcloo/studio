@@ -7,7 +7,6 @@ import type { StoreMedia } from "../../api/types.gen";
 import { ready } from "../../queries/client";
 import { useVersions } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
-import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { CopyButton } from "../../ui/copy-button";
@@ -33,7 +32,6 @@ export const EditDetails = (props: { item: StoreMedia }) => (
 export function Details(props: { item: StoreMedia }) {
   const navigate = useNavigate();
   const openViewer = useOpenViewer();
-  const me = useMe();
   const models = useModels(),
     cloud = useCloudModels();
   const p = () => props.item.settings;
@@ -88,10 +86,6 @@ export function Details(props: { item: StoreMedia }) {
       p().served && p().served !== props.item.model
         ? modelName(ready(models), p().served!)
         : undefined,
-    ],
-    [
-      "Model ID",
-      isAdmin(me) && props.item.modelName !== props.item.model ? props.item.model : undefined,
     ],
     ["Fallback", props.item.fallback],
     ...(p().loras ?? []).map((l): [string, string] => [

@@ -261,3 +261,16 @@ test("Download names a GIF in the making with a spinner, then saves it @shared",
   expect((await saved).suggestedFilename()).toMatch(/\.gif$/);
   await expect(action(page, "Download")).toBeVisible();
 });
+
+test("? lists the viewer's keys in a popover from its header @shared", async ({
+  page,
+  request,
+}) => {
+  await viewNew(page, request);
+  await page.keyboard.press("Shift+Slash");
+  const keys = page.getByRole("dialog", { name: "Keyboard Shortcuts", exact: true });
+  await expect(keys.getByText("Thumbnails", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(keys).toBeHidden();
+  await expect(page.getByRole("dialog", { name: "Viewer", exact: true })).toBeVisible();
+});

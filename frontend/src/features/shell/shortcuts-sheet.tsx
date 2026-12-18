@@ -24,14 +24,7 @@ export function ShortcutsSheet() {
           {(scope) => (
             <section>
               <h3 class="mb-1 text-xs text-muted">{scope.name}</h3>
-              <For each={scope.list}>
-                {(s) => (
-                  <div class="flex min-h-10 items-center justify-between gap-4 text-sm">
-                    <span>{s.label}</span>
-                    <Keys keys={s.keys} />
-                  </div>
-                )}
-              </For>
+              <ShortcutList list={scope.list} />
             </section>
           )}
         </For>
@@ -39,3 +32,15 @@ export function ShortcutsSheet() {
     </Sheet>
   );
 }
+
+/** A surface's keys, one row each: what it does, then its keys. */
+export const ShortcutList = (props: { list: { keys: string; label: string }[] }) => (
+  <For each={props.list}>
+    {(s) => (
+      <div class="flex min-h-10 items-center justify-between gap-4 text-sm">
+        <span>{s.label}</span>
+        <Keys keys={s.keys} />
+      </div>
+    )}
+  </For>
+);

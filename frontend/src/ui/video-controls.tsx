@@ -61,7 +61,7 @@ export function VideoControls(props: {
       <div class="flex min-w-0 flex-1 justify-center">
         <Show when={props.seek}>
           <div class="pointer-events-auto flex h-12 w-full items-center gap-2 px-2">
-            <span class="w-9 shrink-0 text-right text-xs tabular-nums">{duration(time())}</span>
+            <span class="shrink-0 text-xs tabular-nums">{duration(time())}</span>
             <input
               type="range"
               aria-label="Position"
@@ -72,9 +72,7 @@ export function VideoControls(props: {
               onInput={(e) => (props.video.currentTime = Number(e.currentTarget.value))}
               class="h-11 min-w-0 flex-1 accent-on-media"
             />
-            <span class="w-9 shrink-0 text-xs text-on-media/60 tabular-nums">
-              {duration(length())}
-            </span>
+            <span class="shrink-0 text-xs text-on-media/60 tabular-nums">{duration(length())}</span>
           </div>
         </Show>
       </div>
