@@ -143,6 +143,11 @@ html[data-scroll="page"] .page-view:not([inert]) {
     flex-direction: column;
   }
 }
+/* The expanded composer is a surface over the page, not a floating bar, so it is solid in every layout. */
+@utility solid-dock {
+  --dock-surface: var(--overlay);
+  --dock-blur: none;
+}
 html[data-scroll="page"] .composer-dock {
   position: fixed;
   bottom: var(--kb);
