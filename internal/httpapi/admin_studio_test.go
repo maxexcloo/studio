@@ -83,20 +83,6 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 		t.Fatalf("measuring stored media disagreed with ingest: %+v %+v", again, owners)
 	}
 
-	type failed struct {
-		Total  int64
-		Owners []struct{ AccountID, Count int64 }
-	}
-	if got := readJSON[failed](t, request(t, f, "GET", "/api/admin/failed", "", nil, 200)); got.Total != 3 || len(got.Owners) != 2 {
-		t.Fatalf("wrong failed counts: %+v", got)
-	}
-	if got := readJSON[failed](t, request(t, f, "DELETE", fmt.Sprintf("/api/admin/failed?owner=%d", other.ID), "", nil, 200)); got.Total != 1 || got.Owners[0].AccountID != 1 {
-		t.Fatalf("clearing one account touched another: %+v", got)
-	}
-	if got := readJSON[failed](t, request(t, f, "DELETE", "/api/admin/failed", "", nil, 200)); got.Total != 0 {
-		t.Fatalf("clearing every account left items: %+v", got)
-	}
-
 	events := stream(t, f, "")
 	if got := readJSON[struct{ Removed int64 }](t, request(t, f, "DELETE", "/api/admin/accounts/1/gallery", "", nil, 200)); got.Removed != 2 {
 		t.Fatalf("wrong deleted count: %+v", got)

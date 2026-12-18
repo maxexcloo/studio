@@ -8,7 +8,6 @@ export const settingsKeys = {
   configuration: ["settings", "configuration"],
   descriptions: ["settings", "descriptions"],
   diagnostics: ["settings", "diagnostics"],
-  failed: ["settings", "failed"],
   jobs: ["settings", "jobs"],
   maintenance: ["settings", "maintenance"],
   owners: ["settings", "owners"],
@@ -33,12 +32,6 @@ export const settingsQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/diagnostics"),
       queryKey: settingsKeys.diagnostics,
-    }),
-  /** Failed and cancelled work by account. */
-  failed: () =>
-    queryOptions({
-      queryFn: () => api.request("GET /api/admin/failed"),
-      queryKey: settingsKeys.failed,
     }),
   /** Every account's unfinished work, then its failed and cancelled work still in the queue. */
   jobs: () =>

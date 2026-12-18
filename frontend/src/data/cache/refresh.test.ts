@@ -25,15 +25,15 @@ test("a job changing state refreshes the models' live state", () => {
   expect(client.getQueryState(keys.models)?.isInvalidated).toBe(true);
 });
 
-test("a job starting refreshes the models and counts, not usage or failures", () => {
+test("a job starting refreshes the models and counts, not usage", () => {
   vi.useFakeTimers();
   const client = new QueryClient();
-  const stale = [keys.models, keys.queue, settingsKeys.usage, settingsKeys.failed];
+  const stale = [keys.models, keys.queue, settingsKeys.usage];
   for (const key of [...stale, keys.queueJobs]) client.setQueryData(key, [job(4)]);
   applyEvent(client, { payload: job(4, { status: "running" }), type: "job.progress" });
   vi.advanceTimersByTime(500).useRealTimers();
   const refreshed = stale.map((key) => client.getQueryState(key)?.isInvalidated);
-  expect(refreshed).toEqual([true, true, false, false]);
+  expect(refreshed).toEqual([true, true, false]);
 });
 
 test("queue counts go stale when a job changes state, not on its progress", () => {

@@ -15,7 +15,6 @@ import {
   Server,
   ShieldCheck,
   SlidersHorizontal,
-  TriangleAlert,
   User,
   Users,
   UsersRound,
@@ -48,7 +47,7 @@ const usage = () => import("./sections/usage");
 const upkeep = () => import("./sections/upkeep");
 const configuration = () => import("./sections/configuration");
 
-/** Settings' sections, A–Z within each group: You, then Studio's groups for admins with the Danger Zone last, then Keyboard Shortcuts and About apart. */
+/** Settings' sections, A–Z within each group: You, then Studio's groups for admins, then Keyboard Shortcuts and About apart. */
 export const SECTIONS: Section[] = [
   {
     id: "account",
@@ -186,14 +185,6 @@ export const SECTIONS: Section[] = [
     icon: ChartColumn,
     admin: true,
     view: of(usage, (m) => m.default),
-  },
-  {
-    id: "danger",
-    title: "Danger Zone",
-    group: "Upkeep",
-    icon: TriangleAlert,
-    admin: true,
-    view: of(upkeep, (m) => m.DangerZone),
   },
   {
     id: "shortcuts",

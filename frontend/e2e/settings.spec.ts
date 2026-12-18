@@ -17,7 +17,6 @@ const SECTIONS = [
   ["reddit", "Reddit"],
   ["civitai", "Civitai"],
   ["upkeep", "Gallery Upkeep"],
-  ["danger", "Danger Zone"],
   ["shortcuts", "Keyboard Shortcuts"],
   ["about", "About"],
 ] as const;

@@ -1,6 +1,7 @@
 import { createSignal, createStore, For, Show, snapshot } from "solid-js";
 
 import type { StoreFeature, StoreGroup } from "../../../api/types.gen";
+import { count } from "../../../lib/format";
 import { useAdmin, useAdminChange } from "../../../queries/admin";
 import { modelName, useModels } from "../../../queries/models";
 import { Button } from "../../../ui/button";
@@ -34,9 +35,9 @@ export default function Groups() {
             <RecordRow
               name={g.name}
               flags={[admin.data?.defaultGroup === g.id && "Default"]}
-              meta={`${people(g.id)} ${people(g.id) === 1 ? "person" : "people"} · ${
-                g.allModels ? "All models" : `${g.models?.length ?? 0} models`
-              } · ${Object.values(g.features ?? {}).filter(Boolean).length} features`}
+              meta={`${count(people(g.id), "person", "people")} · ${
+                g.allModels ? "All models" : count(g.models?.length ?? 0, "model")
+              } · ${count(Object.values(g.features ?? {}).filter(Boolean).length, "feature")}`}
               onOpen={() => setEditing(g)}
               menu={[
                 { label: "Edit", onSelect: () => setEditing(g) },

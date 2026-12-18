@@ -105,7 +105,7 @@ type Library struct {
 }
 
 type Plugin struct {
-	Enabled  bool           `yaml:"enabled" doc:"Run this plugin. Chat, Compare, Push and Shares run unless turned off; the rest need their settings first." default:"false" app:"true"`
+	Enabled  bool           `yaml:"enabled" doc:"Run this plugin." default:"false" app:"true"`
 	Settings map[string]any `yaml:",inline"`
 }
 

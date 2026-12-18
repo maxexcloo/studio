@@ -173,8 +173,6 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/settings/deployment", a.authenticated(a.deploymentSettings))
 	mux.HandleFunc("GET /api/settings/work", a.authenticated(a.workDefaults))
 	mux.HandleFunc("PUT /api/admin/work", a.authenticated(a.workDefaults))
-	mux.HandleFunc("GET /api/admin/failed", a.authenticated(a.failedItems))
-	mux.HandleFunc("DELETE /api/admin/failed", a.authenticated(a.failedItems))
 
 	for id, part := range a.Plugins {
 		for _, mount := range part.Mounts {
