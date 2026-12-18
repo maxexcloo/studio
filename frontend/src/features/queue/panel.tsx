@@ -1,5 +1,5 @@
 import { Ellipsis } from "lucide";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import { count } from "../../lib/format";
 import { useAdminJobs } from "../../queries/admin";
@@ -24,6 +24,8 @@ import { RunGroup } from "./group";
 import { Notices } from "./health";
 import { entries, linePositions, movable, newPositions, shifted, type Entry } from "./model";
 import { JobRow, type RowContext } from "./rows";
+
+const ROWS_A_FRAME = 10;
 
 function Jobs(props: { close: () => void }) {
   const jobs = useQueueJobs(),
@@ -67,11 +69,23 @@ function Jobs(props: { close: () => void }) {
     const next = [...order];
     return base().map((e) => (movable(e) ? byId.get(next.shift()!)! : e));
   });
+  // The rows mount once the panel has painted, a few a frame, so the sheet moves at once however long
+  // the queue is; then they all show, so jobs arriving later list at once.
+  const [shown, setShown] = createSignal(0);
+  onSettled(() => {
+    let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(next)));
+    const next = () => {
+      if (shown() + ROWS_A_FRAME >= rows().length) return setShown(Infinity);
+      setShown((n) => n + ROWS_A_FRAME);
+      frame = requestAnimationFrame(next);
+    };
+    return () => cancelAnimationFrame(frame);
+  });
   // Runs of several jobs are groups of their own; the single jobs between them share one, keyed by
   // the run above it, so a job listing at its top keeps the rows below (and an open one) in place.
   const blocks = createMemo(() => {
     const out: { id: string; run?: Entry; singles: Entry[] }[] = [];
-    for (const e of rows()) {
+    for (const e of rows().slice(0, shown())) {
       const last = out.at(-1);
       if (e.total > 1) out.push({ id: e.id, run: e, singles: [] });
       else if (last && !last.run) last.singles.push(e);
