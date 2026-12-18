@@ -51,6 +51,8 @@ export function RecordRow(props: {
   lead?: JSX.Element;
   /** Set when opening the row shows more beneath it. */
   expanded?: boolean;
+  /** The detail line wraps to a second line rather than cutting off. */
+  wrapMeta?: boolean;
 }) {
   return (
     <div class="flex min-h-row items-center gap-3 py-2">
@@ -77,7 +79,14 @@ export function RecordRow(props: {
             <span class="line-clamp-2 text-base wrap-break-word md:text-sm">{props.name}</span>
             <For each={props.flags?.filter((f) => !!f)}>{(f) => <Chip size="sm">{f}</Chip>}</For>
           </span>
-          <span class="block truncate text-xs text-muted">{props.meta}</span>
+          <span
+            class={[
+              "block text-xs text-muted",
+              props.wrapMeta ? "line-clamp-2 wrap-break-word" : "truncate",
+            ]}
+          >
+            {props.meta}
+          </span>
         </span>
       </button>
       {props.trailing}

@@ -83,11 +83,12 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
   const loading = () => model()?.state === "loading";
   const retryIn = () => Math.max(0, Math.round(((job().retryAt ?? 0) - now()) / 1000));
   const title = () => (props.run ? runJobTitle(props.run, job(), name()) : jobTitle(job()));
+  const reason = () => queued() && (job().waiting || (loading() && "Loading Model"));
   const meta = () =>
     [
-      // A phone fits the model or a reason to wait, not both, so the reason takes the line.
-      !props.run?.comparison && !(queued() && job().waiting) && name(),
-      queued() && (job().waiting || (loading() && "Loading Model")),
+      // A reason to wait takes the model's place, so a phone shows it whole.
+      !props.run?.comparison && !reason() && name(),
+      reason(),
       queued() && held() && "Paused",
       failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),
       !props.run && origin(job()),
@@ -186,6 +187,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
           </span>
         }
         expanded={open()}
+        wrapMeta
         onOpen={() => setOpen((o) => !o)}
         trailing={trailing()}
         menu={menu()}
