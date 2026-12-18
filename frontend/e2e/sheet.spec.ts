@@ -41,8 +41,8 @@ test("A sheet opens and closes over the gallery where it was scrolled", async ({
   expect(await scrollY()).toBe(at);
 });
 
-test("A dialog taller than the window scrolls to its last control", async ({ page }) => {
-  test.skip(isPhone(page), "Phones show it as a bottom sheet");
+// Desktop alone: phones show it as a bottom sheet.
+test("A dialog taller than the window scrolls to its last control @shared", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 560 });
   await open(page, "/dream");
   await page.getByRole("button", { name: "Dream Menu", exact: true }).click();
