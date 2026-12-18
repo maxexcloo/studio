@@ -120,8 +120,9 @@ const sideFor = (trigger: HTMLElement, parent: Side): Side => {
   return room[parent] >= SUB_WIDTH || room[parent] >= room[other] ? parent : other;
 };
 
-/** The rows of a menu; Kobalte shares them between dropdown and context menus. */
+/** A menu's rows (dropdown or context); iconless rows keep an icon's room where others have one. */
 export function Items(props: { items: MenuItem[]; side?: Side }) {
+  const indent = () => props.items.some((x) => x.icon);
   return (
     // Keyed by section and label: callers rebuild their rows on each update, which must not remount
     // an open row or submenu.
@@ -155,7 +156,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                   onPointerUp={swallowClick}
                   class={row}
                 >
-                  {item().icon}
+                  {item().icon ?? (indent() && <span class="icon shrink-0" />)}
                   <span class="min-w-0 flex-1 truncate">{item().label}</span>
                   <Show when={item().hint}>
                     <span class="text-xs text-muted">{item().hint}</span>
@@ -187,7 +188,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                     disabled={item().disabled}
                     class={row}
                   >
-                    {item().icon}
+                    {item().icon ?? (indent() && <span class="icon shrink-0" />)}
                     <span class="min-w-0 flex-1 truncate">{item().label}</span>
                     <Show when={item().hint}>
                       <span class="truncate text-xs text-muted">{item().hint}</span>

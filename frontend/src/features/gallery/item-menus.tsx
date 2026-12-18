@@ -1,11 +1,14 @@
-import { useNavigate } from "@solidjs/router";
+import { useLocation, useNavigate } from "@solidjs/router";
+import { ScanSearch, Sparkles } from "lucide";
 
 import { api } from "../../api/client";
 import type { StoreMedia } from "../../api/types.gen";
+import { leave } from "../../lib/back";
 import { ready } from "../../queries/client";
 import { useAssistantModel, useTemplates } from "../../queries/composer";
 import { useMoreLikeThis } from "../../queries/edits";
 import { hasPlugin, useMe } from "../../queries/settings";
+import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { addItemReference, animate, recreate, updateDraft } from "../composer/draft";
@@ -28,7 +31,8 @@ import { useUpscaleMenu } from "./upscale-menu";
  */
 export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJobs>) {
   const { again, edit, writing } = jobs;
-  const navigate = useNavigate();
+  const navigate = useNavigate(),
+    location = useLocation();
   const me = useMe(),
     writer = useAssistantModel(),
     review = useReviewFirst(),
@@ -106,12 +110,19 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
           updateDraft({ model, prompt: "" });
         });
       },
-      maskInComposer: (m, model) =>
-        compose(() => {
-          void addItemReference(m);
-          updateDraft({ model, prompt: "" });
-          askMask();
-        }),
+      maskInComposer: (m, model) => {
+        const from = location.pathname + location.search;
+        compose(
+          () =>
+            void askMask(
+              async () => {
+                updateDraft({ model, prompt: "" });
+                await addItemReference(m);
+              },
+              () => leave(() => navigate(from, { replace: true })),
+            ),
+        );
+      },
       referenceInComposer: (m) => compose(() => addItemReference(m)),
     }),
     recreate: useRecreateMenu({
@@ -130,11 +141,13 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     discover: (m: StoreMedia): MenuItem[] => [
       {
         label: "More Like This",
+        icon: <Icon of={Sparkles} />,
         disabled: !m.prompt || !writer() || !hasPlugin(me, "chat"),
         onSelect: () => more.mutate({ id: m.id, model: writer()! }),
       },
       {
         label: "Similar",
+        icon: <Icon of={ScanSearch} />,
         // Asked first, so a gallery without an embedding model says so instead of failing to list.
         onSelect: () =>
           void api
