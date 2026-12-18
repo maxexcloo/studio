@@ -177,9 +177,11 @@ func TestLocalReplyShowsTheModelLoadingWhileCounting(t *testing.T) {
 	}
 }
 
-// Stop ends a reply whose token count waits for the model to load.
+// Stop ends a reply whose token count waits for the model to load, leaving an empty reply marked Stopped.
 func TestLocalReplyStopsWhileCounting(t *testing.T) {
+	var served *service
 	end, _, _ := localChat(t, 3*time.Second, coldQwen, func(w http.ResponseWriter, r *http.Request, s *service) {
+		served = s
 		s.mu.Lock()
 		stop := s.running["c"]
 		s.mu.Unlock()
@@ -189,8 +191,12 @@ func TestLocalReplyStopsWhileCounting(t *testing.T) {
 		case <-time.After(5 * time.Second):
 		}
 	}, nil)
-	if end["status"] != "stopped" {
-		t.Fatalf("turn %v", end)
+	m, err := served.records(context.Background(), 1, "c", 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := m[len(m)-1]; end["status"] != "stopped" || last.Role != "assistant" || last.Stats == nil || !last.Stats.Stopped {
+		t.Fatalf("turn %v, last %+v", end, last)
 	}
 }
 
