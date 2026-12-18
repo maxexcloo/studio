@@ -17,6 +17,9 @@ export function useNow() {
   return now;
 }
 
+/** The job `openQueue` brings into view, listed however far down it is. */
+export const [wantedJob, setWantedJob] = createSignal<number>();
+
 const RANK: Record<string, number> = {
   running: 0,
   cancelling: 0,
