@@ -27,7 +27,7 @@ func TestTheTextDefaultIsTheAssistantModel(t *testing.T) {
 	fake := radiancefake.New()
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/models" {
-			io.WriteString(w, `{"data":[{"id":"cloud/fixture-text"}]}`)
+			io.WriteString(w, `{"data":[{"id":"cloud/fixture-text","architecture":{"output_modalities":["text"]}}]}`)
 			return
 		}
 		var body map[string]json.RawMessage
