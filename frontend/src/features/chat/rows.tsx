@@ -1,5 +1,16 @@
 import { useNavigate } from "@solidjs/router";
-import { Check, Images, Link, Pencil, Pin, PinOff, ScrollText, SquareCheck, Trash2 } from "lucide";
+import {
+  Check,
+  FileDown,
+  Images,
+  Link,
+  Pencil,
+  Pin,
+  PinOff,
+  ScrollText,
+  SquareCheck,
+  Trash2,
+} from "lucide";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -14,6 +25,7 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { askText } from "../gallery/dialogs";
 import { current, setDeleting, setJump } from "./current";
+import { exportChat } from "./export";
 import { setHandover } from "./links";
 import { selected, selecting, setSelected, setSelecting, toggleSelected } from "./selection";
 import { useIsUnread } from "./unread";
@@ -73,6 +85,11 @@ export function chatMenu(
           hint: "Every reply in this chat follows them.",
           run: (instructions) => void updateChat(c.id, { instructions }),
         }),
+    },
+    {
+      label: "Export as Markdown",
+      icon: <Icon of={FileDown} />,
+      onSelect: () => void exportChat(c),
     },
     {
       label: "Copy Chat Link",

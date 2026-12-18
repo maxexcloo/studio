@@ -1,0 +1,50 @@
+import type { ChatConversation, StoreMedia } from "../../api/types.gen";
+import { chatQueries } from "../../data/plugins/chat/queries";
+import { queryClient } from "../../queries/client";
+import { toolOutcome } from "./tools";
+
+const PAGES: Record<string, string> = { image: "images", video: "videos", audio: "audio" };
+const link = (m: Pick<StoreMedia, "id" | "kind">) =>
+  `[${m.kind[0]!.toUpperCase()}${m.kind.slice(1)} ${m.id}](${location.origin}/${PAGES[m.kind] ?? "images"}/${m.id})`;
+
+/** The chat's shown branch as Markdown: each message under who wrote it, a reply under its model, Studio media as links. */
+export async function chatMarkdown(c: ChatConversation) {
+  const [thread, models] = await Promise.all([
+    queryClient.fetchQuery(chatQueries.conversation(c.id)),
+    queryClient.fetchQuery(chatQueries.models()),
+  ]);
+  const name = (id = "") =>
+    (models.data as { id?: string; name?: string }[] | null)?.find((m) => m?.id === id)?.name ||
+    id ||
+    "Assistant";
+  const out = [
+    `# ${c.title}`,
+    `Pictures and videos it made: ${location.origin}/images?origin=chat&origin-ref=${c.id}`,
+  ];
+  let speaker = "";
+  for (const m of thread.messages ?? []) {
+    if (m.queue) continue;
+    const media =
+      m.role === "tool"
+        ? toolOutcome(m.content).media
+        : (m.images ?? []).map((id) => ({ id, kind: "image" }));
+    const text = m.role === "tool" ? "" : (m.content ?? "").trim();
+    if (!text && !media.length) continue;
+    const who = m.role === "user" ? "You" : name(m.stats?.model ?? c.model);
+    if (who !== speaker && m.role !== "tool") out.push(`## ${who}`);
+    if (m.role !== "tool") speaker = who;
+    if (text) out.push(text);
+    if (media.length) out.push(media.map((x) => `- ${link(x)}`).join("\n"));
+  }
+  return `${out.join("\n\n")}\n`;
+}
+
+/** Downloads the chat as a Markdown file named for its title. */
+export async function exportChat(c: ChatConversation) {
+  const file = new Blob([await chatMarkdown(c)], { type: "text/markdown" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file);
+  a.download = `${c.title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Chat"}.md`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
