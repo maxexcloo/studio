@@ -3,7 +3,7 @@ import { For, Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { StoreJob } from "../../api/types.gen";
 
-/** What a job was sent with: prompt, negative prompt, settings and references. */
+/** What a job was sent with (prompt, negative prompt, settings and references) and any error as reported. */
 export function Sent(props: { job: StoreJob }) {
   const settings = () => {
     const s = props.job.requestSummary ?? {};
@@ -40,6 +40,9 @@ export function Sent(props: { job: StoreJob }) {
             )}
           </For>
         </div>
+      </Show>
+      <Show when={props.job.error}>
+        {(error) => <p class="text-muted select-text">{error()}</p>}
       </Show>
     </div>
   );

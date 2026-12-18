@@ -72,17 +72,15 @@ test("a running job shows one state", () => {
   expect(runState(86, 50, "About 10 s Left")).toBe("Step 43 of 50 · About 10 s Left");
 });
 
-test("time left waits out the model's load and a first step, then reads one way", () => {
+test("time left waits for three steps and isn't stretched by a model's load, then reads one way", () => {
   const at = (progress: number, s: number) =>
     timeLeft(job(201, 200, "running", { progress }), s * 1000);
   expect(at(0, 0)).toBeUndefined();
-  expect(at(5, 300)).toBeUndefined();
-  expect(at(10, 305)).toBeUndefined();
-  expect(at(15, 310)).toBe("About 1 min Left");
-  expect(at(91, 386)).toBe("About 10 s Left");
-  // 56 s rounds up to a minute rather than reading "About 60 s Left".
-  expect(timeLeft(job(202, 200, "running", { progress: 5 }), 0)).toBeUndefined();
-  expect(timeLeft(job(202, 200, "running", { progress: 50 }), 50_000)).toBe("About 1 min Left");
+  // A load reported as progress before the first step doesn't count toward the pace.
+  expect(at(1, 1)).toBeUndefined();
+  expect(at(10, 300)).toBeUndefined();
+  expect(at(15, 305)).toBe("About 1 min Left");
+  expect(at(91, 381)).toBe("About 10 s Left");
 });
 
 test("a retried failure leaves its run's count, and a finished job stays in it", () => {

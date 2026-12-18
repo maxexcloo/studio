@@ -85,7 +85,7 @@ func TestCloudFallsBackToLocalModelOnlyForAgents(t *testing.T) {
 		*timing.StartedAt < timing.QueuedAt || timing.FinishedAt != done.UpdatedAt || timing.FinishedAt < *timing.StartedAt {
 		t.Fatalf("the result's generation timing is wrong: %+v for %+v", item.Timing, done)
 	}
-	if done.Fallback != "Cloud limit reached, ran locally on "+radiancefake.ImageModel || item.Fallback != done.Fallback {
+	if done.Fallback != "Cloud limit reached, so it ran locally" || item.Fallback != done.Fallback {
 		t.Fatalf("fallback was not recorded: %+v %+v", item, done)
 	}
 	if used := usage(); used != 0 {
@@ -158,7 +158,7 @@ func TestDreamRunsLocallyWhileGrokCreditsAreHeld(t *testing.T) {
 		t.Fatalf("held cloud work did not run locally: %+v", cards)
 	}
 	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", cards[0].Jobs[0].Media[0].ID), "", nil, 200))
-	if item.Fallback != "Grok's weekly credits are nearly used, ran locally on "+radiancefake.ImageModel {
+	if item.Fallback != "Grok's weekly credits are nearly used, so it ran locally" {
 		t.Fatalf("the hold was not recorded: %q", item.Fallback)
 	}
 	if usage := readJSON[struct{ Used int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200)); usage.Used != 0 {

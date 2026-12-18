@@ -26,7 +26,7 @@ func (p provider) Fallback(ctx context.Context, a store.Account, j store.Job, re
 		return j, false
 	}
 	return store.Job{Kind: p.kind, Provider: store.ProviderRadiance, Model: model, Request: request, Enhance: j.Enhance,
-		Fallback: fallbackMessage(model, reason), ParentID: j.ParentID, SetID: j.SetID, Run: j.Run, AccountID: j.AccountID}, true
+		Fallback: fallbackMessage(reason), ParentID: j.ParentID, SetID: j.SetID, Run: j.Run, AccountID: j.AccountID}, true
 }
 
 // refusal names why the cloud refused a job, or returns "" for a failure a rerun can't avoid.
@@ -101,15 +101,15 @@ func localRequest(j store.Job) (json.RawMessage, error) {
 	return json.Marshal(out)
 }
 
-// fallbackMessage says why a cloud job ran on the local model instead.
-func fallbackMessage(model, reason string) string {
+// fallbackMessage says why a cloud job ran on a local model instead; the job names the model.
+func fallbackMessage(reason string) string {
 	switch reason {
 	case "moderation":
-		return "Grok refused, ran on " + model
+		return "Grok refused, so it ran locally"
 	case "credits":
-		return "Grok's weekly credits are nearly used, ran locally on " + model
+		return "Grok's weekly credits are nearly used, so it ran locally"
 	}
-	return "Cloud limit reached, ran locally on " + model
+	return "Cloud limit reached, so it ran locally"
 }
 
 // sizeFor keeps an aspect ratio such as 16:9 at the standard canvas.

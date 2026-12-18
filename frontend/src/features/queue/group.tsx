@@ -8,6 +8,7 @@ import {
   useGroupStop,
   usePauseGroup,
 } from "../../queries/jobs";
+import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
@@ -16,7 +17,7 @@ import { Grip, type Drag } from "./drag";
 import { runTitle, type Entry } from "./model";
 import { JobRow, type RowContext } from "./rows";
 
-/** A run of several jobs: a heading saying what it is with "N of M Done" and its actions, then its jobs. */
+/** A run of several jobs: a heading saying what it is, its model and "N of M Done" with its actions, then its jobs. */
 export function RunGroup(props: { entry: Entry; ctx: RowContext; drag?: Drag }) {
   const pause = usePauseGroup(),
     stop = useGroupStop(),
@@ -27,8 +28,15 @@ export function RunGroup(props: { entry: Entry; ctx: RowContext; drag?: Drag }) 
   const held = () => props.ctx.held.includes(id());
   // A chat's run opens its chat.
   const chat = () => props.entry.jobs[0].origin === "chat" && props.entry.jobs[0].originRef;
+  const models = useModels();
+  // A run on one model names it here rather than on each of its jobs.
   const title = () =>
-    [runTitle(props.entry), `${props.entry.done} of ${props.entry.total} Done`, held() && "Paused"]
+    [
+      runTitle(props.entry),
+      !props.entry.comparison && modelName(models.data, props.entry.jobs[0].model),
+      `${props.entry.done} of ${props.entry.total} Done`,
+      held() && "Paused",
+    ]
       .filter(Boolean)
       .join(" · ");
   const has = (status: string) => props.entry.jobs.some((j) => j.status === status);

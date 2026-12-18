@@ -20,50 +20,16 @@ const Health = lazy(() => import("./health").then((m) => ({ default: m.Health })
 export const preloadQueue = () =>
   [QueuePanel, Actions, Health].forEach((part) => void part.preload());
 
-const RING = 2 * Math.PI * 17;
-
-/** The queue button: an orange dot while busy, a red count once a job fails, a progress ring while one runs, and health when idle. */
+/** The queue button: an orange dot while busy, a red count once a job fails, and health when idle. */
 function Glyph() {
   const jobs = useQueueJobs(),
     services = useServices();
   const list = () => (jobs.data ?? []).filter((j) => !stale(j));
-  const running = () => list().find((j) => j.status === "running");
   const failed = () => list().filter((j) => j.status === "failed").length;
   const active = () => list().length - failed();
   const unwell = () => !active() && (services.data ?? []).some((s) => UNHEALTHY.includes(s.state));
   return (
     <>
-      <Show when={running()}>
-        {(job) => (
-          <svg
-            viewBox="0 0 40 40"
-            class="pointer-events-none absolute inset-0 m-auto size-8 -rotate-90 text-brand"
-            aria-hidden="true"
-          >
-            <circle
-              cx="20"
-              cy="20"
-              r="17"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              opacity="0.2"
-            />
-            <circle
-              cx="20"
-              cy="20"
-              r="17"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-dasharray={String(RING)}
-              stroke-dashoffset={String(RING * (1 - job().progress / 100))}
-              class="transition-[stroke-dashoffset] duration-500 ease-linear"
-            />
-          </svg>
-        )}
-      </Show>
       <Icon
         of={ListOrdered}
         class={["size-5", { "text-danger": unwell(), "opacity-50": connection() !== "live" }]}

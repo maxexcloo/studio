@@ -15,8 +15,8 @@ import { useCloud } from "./models";
 import { patchCached } from "./settings";
 
 export const useAdmin = () => useQuery(() => queries.admin());
-export const useAdminJobs = (enabled: () => boolean = () => true) =>
-  useQuery(() => ({ ...settingsQueries.jobs(), enabled: enabled(), select: (jobs) => jobs ?? [] }));
+export const useAdminJobs = () =>
+  useQuery(() => ({ ...settingsQueries.jobs(), select: (jobs) => jobs ?? [] }));
 export const useOwners = () =>
   useQuery(() => ({ ...settingsQueries.owners(), select: (owners) => owners ?? [] }));
 export const useMaintenance = () => useQuery(() => settingsQueries.maintenance());

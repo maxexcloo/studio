@@ -38,7 +38,7 @@ type Job struct {
 	// Action is what the work does to its parent, one of Actions, which its results keep.
 	Action string `json:"action,omitempty"`
 	// Fallback says why a cloud job ran on a local model instead, such as "Cloud limit reached,
-	// ran locally on qwen-image".
+	// so it ran locally".
 	Fallback  string   `json:"fallback,omitempty"`
 	ID        int64    `json:"id"`
 	AccountID int64    `json:"-"`
