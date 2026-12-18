@@ -16,7 +16,7 @@ import { useMarks } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { LoadingState } from "../../ui/empty";
 import { page } from "../shell/pages";
-import { captionOf, sideOf, whyLine } from "./card";
+import { captionOf, sideOf } from "./card";
 import type { Sides } from "./corners";
 import { deal } from "./deal";
 import { Deck, type DeckCard } from "./deck";
@@ -106,16 +106,7 @@ export function DreamDeck() {
     id: idOf(e),
     kind: e.card.kind,
     prompt: e.card.prompt,
-    // A comparison's switch shows its side and place, so its header asks its question instead.
-    caption:
-      e.card.axis && e.card.question
-        ? [e.card.question, whyLine(e.card, projectOf(e.card.projectId)?.name)].join(" · ")
-        : captionOf(
-            e.card,
-            models.data,
-            projectOf(e.card.projectId)?.name,
-            e.several ? e.media : undefined,
-          ),
+    caption: captionOf(e.card, models.data, e.several ? e.media : undefined),
     media: e.media,
     // A comparison's base isn't one of its sides, so it offers no Original.
     parent: e.card.axis ? undefined : e.card.parent,

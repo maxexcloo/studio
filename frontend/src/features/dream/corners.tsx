@@ -61,7 +61,7 @@ export function Corners(props: {
               >
                 <span class="text-xs opacity-70">{s().axis}</span>
                 <span class="min-w-0 truncate">{s().all[s().shown]?.label}</span>
-                <span class="text-xs opacity-70 tabular-nums">
+                <span class="shrink-0 text-xs whitespace-nowrap opacity-70 tabular-nums">
                   {s().shown + 1} of {s().all.length}
                 </span>
                 <Icon of={ChevronDown} class="size-4 shrink-0 opacity-70" />
