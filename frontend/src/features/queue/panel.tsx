@@ -67,14 +67,15 @@ function Jobs(props: { close: () => void }) {
     const next = [...order];
     return base().map((e) => (movable(e) ? byId.get(next.shift()!)! : e));
   });
-  // Runs of several jobs are groups of their own; the single jobs between them share one.
+  // Runs of several jobs are groups of their own; the single jobs between them share one, keyed by
+  // the run above it, so a job listing at its top keeps the rows below (and an open one) in place.
   const blocks = createMemo(() => {
     const out: { id: string; run?: Entry; singles: Entry[] }[] = [];
     for (const e of rows()) {
       const last = out.at(-1);
       if (e.total > 1) out.push({ id: e.id, run: e, singles: [] });
       else if (last && !last.run) last.singles.push(e);
-      else out.push({ id: `singles:${e.id}`, singles: [e] });
+      else out.push({ id: `singles after ${last?.id ?? "none"}`, singles: [e] });
     }
     return out;
   });
