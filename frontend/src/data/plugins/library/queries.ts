@@ -30,7 +30,7 @@ export const withDownload = (
     ...listing,
     downloads: [download, ...(listing.downloads ?? []).filter((each) => each.id !== download.id)],
   };
-export type LibraryPage = StudioResponse<"GET /api/plugins/library/items/{kind}">;
+type LibraryPage = StudioResponse<"GET /api/plugins/library/items/{kind}">;
 
 /** Every Library query sits under one root, which the plugin's events refresh. */
 export const libraryKeys = {
