@@ -13,11 +13,13 @@ import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { type MenuItem } from "../../ui/menu";
+import { Modal } from "../../ui/modal";
 import { TextArea } from "../../ui/text-field";
 import { Actions, makeImages, statsLine } from "./actions";
 import { Sent } from "./attachments";
 import { askEdit, editAsked } from "./current";
 import { Markdown } from "./markdown";
+import { ChatModelList } from "./model-chip";
 import { useReadAloud } from "./read-aloud";
 import { useTapToShow } from "./tap-to-show";
 import { Tool } from "./tool";
@@ -65,20 +67,12 @@ export function Reply(props: {
       modelName(models.data, stats.model);
     return statsLine(stats, name);
   };
+  const [choosing, setChoosing] = createSignal(false);
   const regenerateWith = (): MenuItem => ({
-    label: "Regenerate With",
+    label: "Regenerate With…",
     icon: <Icon of={RefreshCw} />,
     disabled: props.busy,
-    items: (chatModels.data ?? []).map((m) => ({
-      label: m.name,
-      onSelect: () =>
-        regenerate.mutate({
-          id: props.id,
-          model: m.id,
-          messageId: props.message.id,
-          routing: props.routing(),
-        }),
-    })),
+    onSelect: () => setChoosing(true),
   });
   return (
     <div class="group relative space-y-2" onClick={tap.toggle}>
@@ -135,6 +129,22 @@ export function Reply(props: {
             </Show>
           </Actions>
         </div>
+      </Show>
+      <Show when={choosing()}>
+        <Modal open onOpenChange={setChoosing} title="Regenerate With" size="sm">
+          <ChatModelList
+            model={props.message.stats?.model ?? props.model ?? ""}
+            onPick={(model) => {
+              setChoosing(false);
+              regenerate.mutate({
+                id: props.id,
+                model,
+                messageId: props.message.id,
+                routing: props.routing(),
+              });
+            }}
+          />
+        </Modal>
       </Show>
     </div>
   );

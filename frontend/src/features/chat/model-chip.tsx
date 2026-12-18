@@ -11,7 +11,7 @@ import { Chip, Choice } from "../composer/chip";
 import { chatPrefs } from "./current";
 
 /** Chat models to pick from: a search, the current and recent ones, then each provider's under its name. */
-function ChatModelList(props: { model: string; onPick: (id: string) => void }) {
+export function ChatModelList(props: { model: string; onPick: (id: string) => void }) {
   const models = useChatModels();
   const [q, setQ] = createSignal("");
   const groups = createMemo(() => {
