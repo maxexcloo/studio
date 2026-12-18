@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { StoreJob } from "../../api/types.gen";
-import { entries, runJobTitle, runs, runState, runTitle } from "./model.ts";
+import { entries, runJobTitle, runs, runState, runTitle, timeLeft } from "./model.ts";
 
 const job = (id: number, groupId: number, status: string, more: Partial<StoreJob> = {}) =>
   ({
@@ -62,6 +62,19 @@ test("a running job shows one state", () => {
   expect(runState(0, 50, undefined, true)).toBe("Loading Model");
   expect(runState(0, 50)).toBe("Starting…");
   expect(runState(86, 50, "About 10 s Left")).toBe("Step 43 of 50 · About 10 s Left");
+});
+
+test("time left waits out the model's load and a first step, then reads one way", () => {
+  const at = (progress: number, s: number) =>
+    timeLeft(job(201, 200, "running", { progress }), s * 1000);
+  expect(at(0, 0)).toBeUndefined();
+  expect(at(5, 300)).toBeUndefined();
+  expect(at(10, 305)).toBeUndefined();
+  expect(at(15, 310)).toBe("About 1 min Left");
+  expect(at(91, 386)).toBe("About 10 s Left");
+  // 56 s rounds up to a minute rather than reading "About 60 s Left".
+  expect(timeLeft(job(202, 200, "running", { progress: 5 }), 0)).toBeUndefined();
+  expect(timeLeft(job(202, 200, "running", { progress: 50 }), 50_000)).toBe("About 1 min Left");
 });
 
 test("a retried failure leaves its run's count, and a finished job stays in it", () => {
