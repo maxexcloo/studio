@@ -9,9 +9,9 @@ import { Button } from "../../ui/button";
 import { ToggleChip } from "../../ui/chips";
 import { Icon } from "../../ui/icon";
 import { TextField } from "../../ui/text-field";
-import { filterOf } from "./filters";
+import { listFilter } from "./filters";
 import { originName } from "./origins";
-import { choices, choose, transient, type Facet, type Kind } from "./state";
+import { choices, choose, type Facet, type Kind } from "./state";
 
 /** The facets' titles, in the filters' A–Z order. */
 export const TITLES: Record<Facet, string> = {
@@ -164,7 +164,7 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
 
 /** Each facet's values, and the facets that would narrow the list: more than one value, or one chosen. */
 export function useShownFacets(kind: () => Kind) {
-  const facets = useFacets(() => filterOf(kind(), choices(kind()), transient(kind())));
+  const facets = useFacets(() => listFilter(kind()));
   const values = (f: Facet) => facets.data?.[KEYS[f]] ?? [];
   return {
     shown: () =>

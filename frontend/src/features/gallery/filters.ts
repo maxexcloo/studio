@@ -74,6 +74,9 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
   return Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined)) as MediaFilter;
 }
 
+/** The list query for the gallery as it stands: its choices and any narrowing. */
+export const listFilter = (kind: Kind) => filterOf(kind, choices(kind), transient(kind));
+
 /** How many filters narrow the list, for the Filters button's badge. */
 export const activeCount = (c: Choices) =>
   FACETS.reduce((n, k) => n + c[k].length, 0) +
