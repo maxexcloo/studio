@@ -164,14 +164,14 @@ func TestHoldFailsOnlyAfterAnUnbrokenHold(t *testing.T) {
 	job := f.admit("cold", "")
 	active := &run{model: job.Model, job: job}
 	r := &Reporter{queue: f.q, run: active}
-	long := func() { r.heldSince = time.Now().Add(-holdLimit - time.Minute) }
+	long := func() { r.heldSince = time.Now().Add(-HoldLimit - time.Minute) }
 	if err := r.hold("Loading Cold"); err != nil || active.job.Waiting != "Loading Cold" {
 		t.Fatalf("hold = %v, waiting %q", err, active.job.Waiting)
 	}
 	long()
 	// Its error names what held it, without the progress last seen.
-	if held, ok := errors.AsType[heldError](r.hold("Loading Cold · 40% Read")); !ok || held.why != "Loading Cold" {
-		t.Fatalf("hold past the limit = %v, want heldError for Loading Cold", held)
+	if held, ok := errors.AsType[HeldError](r.hold("Loading Cold · 40% Read")); !ok || held.Why != "Loading Cold" {
+		t.Fatalf("hold past the limit = %v, want HeldError for Loading Cold", held)
 	}
 	long()
 	if err := r.hold(""); err != nil || active.job.Waiting != "" {
@@ -185,7 +185,7 @@ func TestHoldFailsOnlyAfterAnUnbrokenHold(t *testing.T) {
 	f.q.active[-1] = &run{paced: true, model: "warm", done: make(chan struct{})}
 	f.q.mu.Unlock()
 	long()
-	if err := r.hold(waitingForMemory); err != nil {
+	if err := r.hold(WaitingForMemory); err != nil {
 		t.Fatalf("waiting for memory behind another run = %v, want no failure", err)
 	}
 	f.q.mu.Lock()

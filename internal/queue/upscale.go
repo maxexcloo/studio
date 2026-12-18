@@ -346,7 +346,7 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 // upscaleVideo queues a clip's upscale on Radiance, or follows the one already queued, as any video
 // job.
 func (p *Upscale) upscaleVideo(ctx context.Context, job store.Job, source store.Media, scale int, reporter *Reporter) error {
-	reason := holdReason(p.client, job.Model)
+	reason := HoldReason(p.client, job.Model)
 	submit := submitVideo(ctx, reporter, reason, func(ctx context.Context) (radiance.Video, error) {
 		clip, err := p.files.Open(source, false)
 		if err != nil {

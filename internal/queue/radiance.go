@@ -64,10 +64,10 @@ func (p imageProvider) fleet(ctx context.Context) (radiance.Fleet, map[string]ra
 	return fleet, cards, err
 }
 
-// holdReason asks Radiance why it holds a request for model it hasn't started: the model, or a
+// HoldReason asks Radiance why it holds a request for model it hasn't started: the model, or a
 // member of its pool while none is resident, loading, waiting for room or failed to load; empty
 // while it only waits its turn.
-func holdReason(client *radiance.Client, model string) func(context.Context) string {
+func HoldReason(client *radiance.Client, model string) func(context.Context) string {
 	return func(ctx context.Context) string {
 		fleet, err := client.FleetLoad(ctx)
 		if err != nil {
@@ -83,11 +83,11 @@ func holdReason(client *radiance.Client, model string) func(context.Context) str
 			case "loading":
 				return "Loading " + cmp.Or(cards[m.ID].Metadata.Name, m.ID) + loadDetail(m.LoadProgress)
 			case "waiting":
-				return waitingForMemory
+				return WaitingForMemory
 			case "failed":
 				// Radiance's fleet fails a model it can't fit beside other models' memory as unsupported.
 				if m.ErrorCode == "unsupported" {
-					return waitingForMemory
+					return WaitingForMemory
 				}
 				return cmp.Or(radiance.LoadFailure(m.ErrorCode), "The model failed to load")
 			}
@@ -112,12 +112,12 @@ func loadDetail(p *radiance.LoadProgress) string {
 	return ""
 }
 
-// Run sends the job's image request, which fails with why Radiance held it once it has waited holdLimit.
+// Run sends the job's image request, which fails with why Radiance held it once it has waited HoldLimit.
 func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	err := p.run(ctx, stop, job, reporter)
-	if held, ok := errors.AsType[heldError](context.Cause(ctx)); ok {
+	if held, ok := errors.AsType[HeldError](context.Cause(ctx)); ok {
 		return held
 	}
 	return err
@@ -160,7 +160,7 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 		reporter.Loading(loading)
 		_ = reporter.hold("Loading " + cmp.Or(cards[loading].Metadata.Name, loading))
 	})
-	defer reporter.watchHold(ctx, stop, holdReason(p.client, model))()
+	defer reporter.watchHold(ctx, stop, HoldReason(p.client, model))()
 	first := time.Now()
 	refusals := 0
 	for _, size := range batches(n, limit) {
@@ -271,7 +271,7 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	if err != nil {
 		return err
 	}
-	reason := holdReason(p.client, job.Model)
+	reason := HoldReason(p.client, job.Model)
 	submit := submitVideo(ctx, reporter, reason, func(ctx context.Context) (radiance.Video, error) {
 		sent, err := p.alignFrames(ctx, job, request)
 		if err != nil {
@@ -375,7 +375,7 @@ func resend(err error, refusals int) (time.Duration, bool) {
 func refused(reporter *Reporter, err error, refusals *int) {
 	if radiance.Refused(err) {
 		*refusals++
-		_ = reporter.hold(waitingForMemory)
+		_ = reporter.hold(WaitingForMemory)
 	}
 }
 

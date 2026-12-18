@@ -79,7 +79,7 @@ func TestTurnPublishesDeltasAsTheyArrive(t *testing.T) {
 			Converse: func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
 				return gateway.Chat(ctx, model, messages, tools, delta)
 			}}},
-		running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}}
+		running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}}
 	t.Cleanup(s.wg.Wait)
 
 	ask := func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {

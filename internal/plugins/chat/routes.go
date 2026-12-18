@@ -136,6 +136,9 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 		if !respond(w, err) {
 			return
 		}
+		s.mu.Lock()
+		c.Waiting = s.waiting[id]
+		s.mu.Unlock()
 		plugin.JSON(w, 200, map[string]any{"conversation": c, "messages": items, "nextAfter": next, "draft": s.draftOf(id)})
 	case http.MethodPut:
 		// Each field left out is kept. Renaming or changing the model moves the conversation up the

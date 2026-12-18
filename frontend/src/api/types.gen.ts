@@ -2500,7 +2500,7 @@ export type ChatAssistantInputInput = { "action": string; "change"?: string; "ge
 
 export type ChatChangeAction = "animate" | "edit" | "recreate";
 
-export type ChatConversation = { "contextFrom"?: number; "cover"?: number; "error"?: string; "id": string; "instructions"?: string; "match"?: ChatMatch; "model": string; "pinned"?: boolean; "preview"?: string; "status": string; "thinking"?: string; "title": string; "turn"?: string; "unsent"?: string; "updatedAt": number; };
+export type ChatConversation = { "contextFrom"?: number; "cover"?: number; "error"?: string; "id": string; "instructions"?: string; "match"?: ChatMatch; "model": string; "pinned"?: boolean; "preview"?: string; "status": string; "thinking"?: string; "title": string; "turn"?: string; "unsent"?: string; "updatedAt": number; "waiting"?: string; };
 
 export type ChatDraft = { "text": string; "thinking": string; "turn": string; };
 
