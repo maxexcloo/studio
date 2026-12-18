@@ -52,6 +52,9 @@ func TestUnusedFilesAreCleared(t *testing.T) {
 		}
 		return ids
 	}
+	// A queued message that is sent leaves the queue as a new row, so its file stays.
+	exec(`INSERT INTO chat_messages(id,conversation_id,turn,role,content,value,queue) VALUES (4,'b','t','user','','{"files":[{"id":4}]}','next')`)
+	exec(`DELETE FROM chat_messages WHERE id=4`)
 	exec(`DELETE FROM chat_messages WHERE id=3`)
 	exec(`DELETE FROM chat_conversations WHERE id='a'`)
 	if got := files(); !slices.Equal(got, []int64{1, 4, 5}) {
