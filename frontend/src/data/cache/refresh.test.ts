@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 import type { StoreMedia } from "../../api/types.gen.ts";
 import { ids, job, media, pages, queueState } from "../fixtures.ts";
 import { applyEvent } from "./events.ts";
-import type { Pages } from "./lists.ts";
+import { type Pages, refreshSoon } from "./lists.ts";
 import { keys, type MediaFilter } from "./queries.ts";
 import { settingsKeys } from "./settings.ts";
 
@@ -97,4 +97,32 @@ test("gallery summaries refresh only for changes they count", () => {
   applyEvent(client, { payload: media(5, { tags: ["gum"], viewedAt: 2 }), type: "media.updated" });
   expect(stale()).toBe(true);
   vi.useRealTimers();
+});
+
+test("a shown list refreshes beside its query, so changes meanwhile show at once", async () => {
+  vi.useFakeTimers();
+  const client = new QueryClient();
+  const filter: MediaFilter = {};
+  let answer!: (value: Pages<StoreMedia>["pages"][number]) => void;
+  const query = {
+    getNextPageParam: () => undefined,
+    initialPageParam: undefined as string | undefined,
+    queryFn: () => new Promise<Pages<StoreMedia>["pages"][number]>((resolve) => (answer = resolve)),
+    queryKey: keys.media(filter),
+  };
+  client.setQueryData(keys.media(filter), pages([[media(9), media(5)]]));
+  const unsubscribe = new InfiniteQueryObserver(client, {
+    ...query,
+    staleTime: Infinity,
+  }).subscribe(() => {});
+  refreshSoon(client, keys.media(filter), true);
+  vi.advanceTimersByTime(500);
+  vi.useRealTimers();
+  expect(client.getQueryState(keys.media(filter))?.fetchStatus).toBe("idle");
+  applyEvent(client, { payload: media(9), type: "media.deleted" });
+  expect(ids(client, keys.media(filter))).toEqual([[5]]);
+  answer(pages([[media(8), media(7), media(5)]]).pages[0]);
+  await new Promise((later) => setTimeout(later));
+  expect(ids(client, keys.media(filter))).toEqual([[8, 7, 5]]);
+  unsubscribe();
 });
