@@ -36,15 +36,12 @@ export const civitaiKeys = {
   all: ["plugin", "civitai"],
   bookmarks: ["plugin", "civitai", "bookmarks"],
   /** Whether a LoRA update check this device started is still running. */
-  checking: ["plugin", "civitai", "checking"],
   enums: ["plugin", "civitai", "enums"],
   media: (query: CivitaiMediaQuery) => ["plugin", "civitai", "media", query],
-  mediaItem: (id: number) => ["plugin", "civitai", "media-item", id],
   metadata: (id: number) => ["plugin", "civitai", "metadata", id],
   model: (id: number) => ["plugin", "civitai", "model", id],
   models: (query: CivitaiModelQuery) => ["plugin", "civitai", "models", query],
   pages: ["plugin", "civitai", "pages"],
-  version: (id: number) => ["plugin", "civitai", "version", id],
 } as const;
 
 const fresh = 5 * 60_000;
@@ -84,13 +81,6 @@ export const civitaiQueries = {
       queryKey: civitaiKeys.metadata(id),
       staleTime: Infinity,
     }),
-  mediaItem: (id: number) =>
-    queryOptions({
-      queryFn: () =>
-        api.request("GET /api/plugins/civitai/media/{id}", { params: { id: String(id) } }),
-      queryKey: civitaiKeys.mediaItem(id),
-      staleTime: fresh,
-    }),
   model: (id: number) =>
     queryOptions({
       queryFn: () =>
@@ -114,16 +104,5 @@ export const civitaiQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/civitai/pages"),
       queryKey: civitaiKeys.pages,
-    }),
-  /** One model version with its model's name and type, as an image's resources name them. */
-  version: (id: number) =>
-    queryOptions({
-      queryFn: () =>
-        api.request("GET /api/plugins/civitai/model-versions/{id}", {
-          params: { id: String(id) },
-        }),
-      queryKey: civitaiKeys.version(id),
-      retry: false,
-      staleTime: fresh,
     }),
 };

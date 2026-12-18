@@ -107,33 +107,28 @@ export function Selection(props: {
   onExit: () => void;
 }) {
   return (
-    <div class="pointer-events-none absolute inset-x-0 bottom-(--dock-bottom) flex justify-center px-(--dock-inset)">
-      <div class="pointer-events-auto">
-        <SelectionBar
-          inline
-          count={props.count}
-          onExit={() => props.onExit()}
-          select={
-            desktop()
-              ? [
-                  { label: "All", onSelect: () => props.onAll() },
-                  { label: "None", onSelect: () => props.onNone() },
-                ]
-              : undefined
-          }
-        >
-          <Button
-            variant="ghost"
-            size="sm"
-            class="shrink-0"
-            disabled={!props.count || props.busy}
-            onClick={() => props.onAct()}
-          >
-            {props.busy ? <Spinner /> : <Icon of={props.icon} />}
-            {props.action}
-          </Button>
-        </SelectionBar>
-      </div>
-    </div>
+    <SelectionBar
+      count={props.count}
+      onExit={() => props.onExit()}
+      select={
+        desktop()
+          ? [
+              { label: "All", onSelect: () => props.onAll() },
+              { label: "None", onSelect: () => props.onNone() },
+            ]
+          : undefined
+      }
+    >
+      <Button
+        variant="ghost"
+        size="sm"
+        class="shrink-0"
+        disabled={!props.count || props.busy}
+        onClick={() => props.onAct()}
+      >
+        {props.busy ? <Spinner /> : <Icon of={props.icon} />}
+        {props.action}
+      </Button>
+    </SelectionBar>
   );
 }

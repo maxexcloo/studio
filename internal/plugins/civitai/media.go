@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,7 +13,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -57,10 +55,7 @@ type mediaPage struct {
 }
 
 func (s *service) browse(w http.ResponseWriter, r *http.Request, a store.Account) {
-	query, ok := listing(w, r)
-	if !ok {
-		return
-	}
+	query := listing(r)
 	levels, ok := ratingLevels(r.URL.Query().Get("rating"), a)
 	if !ok {
 		plugin.Problem(w, 400, "Choose rating levels your account can see")
@@ -98,7 +93,7 @@ func (s *service) browse(w http.ResponseWriter, r *http.Request, a store.Account
 		return
 	}
 	result, err := s.readMedia(r.Context(), query, levels)
-	if err != nil {
+	if err != nil && !notFound(err) {
 		failed(w, err, "Could not load Civitai media")
 		return
 	}
@@ -123,12 +118,6 @@ func (s *service) browse(w http.ResponseWriter, r *http.Request, a store.Account
 	plugin.JSON(w, 200, result)
 }
 
-func (s *service) mediaDetail(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if record, ok := s.findMedia(w, r, a); ok {
-		plugin.JSON(w, 200, record)
-	}
-}
-
 // findMedia reads the Civitai image or video the path names, as the account may see it.
 func (s *service) findMedia(w http.ResponseWriter, r *http.Request, a store.Account) (item, bool) {
 	id, ok := plugin.PathID(w, r, "id", "Civitai media")
@@ -139,8 +128,7 @@ func (s *service) findMedia(w http.ResponseWriter, r *http.Request, a store.Acco
 	levels, _ := ratingLevels("", a)
 	items, err := s.readMedia(r.Context(), query, levels)
 	if err != nil {
-		var upstream *remote.Error
-		if errors.As(err, &upstream) && upstream.Status == 404 {
+		if notFound(err) {
 			plugin.Problem(w, 404, "Civitai media not found")
 		} else {
 			failed(w, err, "Could not load Civitai media")

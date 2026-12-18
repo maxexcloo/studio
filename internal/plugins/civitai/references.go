@@ -159,18 +159,3 @@ func (s *service) loadVersion(w http.ResponseWriter, r *http.Request, a store.Ac
 	}
 	return v, true
 }
-
-func (s *service) versionDetail(w http.ResponseWriter, r *http.Request, a store.Account) {
-	v, ok := s.loadVersion(w, r, a)
-	if !ok {
-		return
-	}
-	id := versionKey(v.Model.Type, v.Model.Name, v.ModelID, v.modelVersion)
-	imported, err := library.ImportedReferences(r.Context(), s.Store, []string{id}, a.Access.Features["uncensoredModels"])
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	v.Imported = imported[id]
-	plugin.JSON(w, 200, v)
-}

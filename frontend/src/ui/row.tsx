@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Show } from "solid-js";
+import { For, Show } from "solid-js";
 
 /** A label on the left and its control or value on the right: a setting at least 44px tall on phones, or with `dense` a detail. */
 export const Row = (props: {
@@ -41,4 +41,17 @@ export const Row = (props: {
       {props.children}
     </div>
   </div>
+);
+
+/** Dense detail rows from label and value pairs, leaving out those without a value. */
+export const Facts = (props: { rows: readonly (readonly [string, JSX.Element])[] }) => (
+  <For each={props.rows}>
+    {([label, value]) => (
+      <Show when={value}>
+        <Row dense label={label}>
+          {value}
+        </Row>
+      </Show>
+    )}
+  </For>
 );

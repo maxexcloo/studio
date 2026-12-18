@@ -1,14 +1,15 @@
 import { For, Show } from "solid-js";
 
 import type { MediaAIMetadata } from "../../api/types.gen";
-import { copy } from "../../lib/clipboard";
+import { DetailSection } from "../../ui/detail-section";
+import { Facts } from "../../ui/row";
 
 /** What an image's embedded generation metadata says: its prompt, negative prompt, tool, model and seed. */
 export function Embedded(props: { metadata?: MediaAIMetadata | null }) {
   return (
     <Show when={props.metadata}>
       {(m) => (
-        <div class="flex flex-col gap-3 text-sm">
+        <div class="text-sm">
           <For
             each={[
               ["Prompt", m().prompt],
@@ -17,30 +18,21 @@ export function Embedded(props: { metadata?: MediaAIMetadata | null }) {
           >
             {([title, text]) => (
               <Show when={text}>
-                <div>
-                  <p class="mb-1 flex items-center justify-between text-xs text-muted">
-                    {title}
-                    <button type="button" class="hover:text-foreground" onClick={() => copy(text!)}>
-                      Copy
-                    </button>
-                  </p>
+                <DetailSection title={title} copy={{ text: text!, label: `Copy ${title}` }}>
                   <p>{text}</p>
-                </div>
+                </DetailSection>
               </Show>
             )}
           </For>
-          <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 tabular-nums">
-            <dt class="text-muted">Made With</dt>
-            <dd>{m().tool}</dd>
-            <Show when={m().model}>
-              <dt class="text-muted">Model</dt>
-              <dd>{m().model}</dd>
-            </Show>
-            <Show when={m().seed}>
-              <dt class="text-muted">Seed</dt>
-              <dd>{m().seed}</dd>
-            </Show>
-          </dl>
+          <div class="tabular-nums">
+            <Facts
+              rows={[
+                ["Made With", m().tool],
+                ["Model", m().model],
+                ["Seed", m().seed],
+              ]}
+            />
+          </div>
         </div>
       )}
     </Show>

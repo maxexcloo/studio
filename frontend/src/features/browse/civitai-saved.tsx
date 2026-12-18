@@ -1,8 +1,9 @@
-import { BookmarkPlus, X } from "lucide";
+import { BookmarkPlus } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { useDeleteCivitaiPage, useSaveCivitaiPage } from "../../queries/browse";
 import { Button } from "../../ui/button";
+import { Chip } from "../../ui/chips";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
@@ -65,25 +66,19 @@ export function SavedPages(props: { pages: SavedPage[]; onOpen: (path: string) =
   const remove = useDeleteCivitaiPage();
   return (
     <Show when={props.pages.length}>
-      <ul class="mb-4 flex flex-wrap gap-2" aria-label="Saved Searches">
+      <div class="mb-4 flex flex-wrap gap-2" aria-label="Saved Searches">
         <For each={props.pages}>
           {(p) => (
-            <li class="flex items-center rounded-full bg-surface pl-3">
-              <button type="button" class="text-sm" onClick={() => props.onOpen(p.path)}>
-                {p.name}
-              </button>
-              <Button
-                variant="ghost"
-                size="sm"
-                label={`Remove ${p.name}`}
-                onClick={() => remove.mutate(p.id)}
-              >
-                <Icon of={X} />
-              </Button>
-            </li>
+            <Chip
+              onClick={() => props.onOpen(p.path)}
+              onRemove={() => remove.mutate(p.id)}
+              removeLabel={`Remove ${p.name}`}
+            >
+              {p.name}
+            </Chip>
           )}
         </For>
-      </ul>
+      </div>
     </Show>
   );
 }
