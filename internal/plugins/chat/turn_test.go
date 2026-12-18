@@ -110,3 +110,38 @@ func TestChatKeepsOtherFactsOutOfTaste(t *testing.T) {
 		t.Fatalf("a chat without generation was offered Edit Taste: %v", r.tools)
 	}
 }
+
+// After a generation tool queues work, the assistant is told it is queued, not made, and that the
+// conversation's cards show it, so its reply says what is true.
+func TestChatSaysGenerationIsQueued(t *testing.T) {
+	type asked struct {
+		system string
+		last   radiance.ChatMessage
+	}
+	requests := make(chan asked, 4)
+	turns := make(chan map[string]string, 8)
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		requests <- asked{system: messages[0].Content, last: messages[len(messages)-1]}
+		if len(requests) == 1 {
+			call := radiance.ChatCall{ID: "call", Type: "function"}
+			call.Function.Name, call.Function.Arguments = "generate", `{"prompts":["A heron at dawn"]}`
+			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{call}}, nil
+		}
+		return radiance.ChatMessage{Role: "assistant", Content: "I queued one picture of a heron."}, nil
+	}, func(kind string, value any) {
+		if kind == "turn" {
+			turns <- value.(map[string]string)
+		}
+	})
+	s.Tools = map[string]plugin.Tool{"generate": {Mutates: true, Generates: true, InputSchema: json.RawMessage(`{"type":"object"}`),
+		Call: func(context.Context, store.Account, json.RawMessage) (any, error) {
+			return map[string]any{"jobs": []map[string]any{{"id": 1, "status": "queued"}}, "note": "Queued, not made yet"}, nil
+		}}}
+
+	say(t, s, a, turns, "Make a picture of a heron", generation{Allowed: true})
+	<-requests
+	r := <-requests
+	if !strings.Contains(r.system, "A generation tool only queues the work") || r.last.Role != "tool" || !strings.Contains(r.last.Content, "Queued, not made yet") {
+		t.Fatalf("the assistant was not told its pictures are queued: %+v", r)
+	}
+}
