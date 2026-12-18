@@ -50,7 +50,7 @@ func testChat(t *testing.T, converse func(context.Context, string, []radiance.Ch
 		Cloud: &plugin.Cloud{
 			Models:   func(context.Context) ([]radiance.Model, error) { return listed, nil },
 			Converse: converse}},
-		running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}}
+		running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}}
 	t.Cleanup(s.wg.Wait)
 	return s, a
 }
@@ -61,7 +61,7 @@ func say(t *testing.T, s *service, a store.Account, turns <-chan map[string]stri
 	ask := func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
 		return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: words}}}, nil
 	}
-	if _, err := s.begin(t.Context(), a, "c", "cloud/talker", gen, nil, ask); err != nil {
+	if _, err := s.begin(t.Context(), a, "c", "", gen, nil, ask); err != nil {
 		t.Fatal(err)
 	}
 	for {

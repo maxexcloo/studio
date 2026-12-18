@@ -46,7 +46,7 @@ func TestCloudModelsReadImagesAsTheGatewaySays(t *testing.T) {
 	s := &service{Services: plugin.Services{Store: db, Context: ctx, Publish: func(int64, string, any) error { return nil },
 		Cloud: &plugin.Cloud{
 			Models: func(context.Context) ([]radiance.Model, error) { return listed, nil }}},
-		running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}}
+		running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}}
 	t.Cleanup(s.wg.Wait)
 
 	for id, reads := range map[string]bool{"cloud/blind": false, "cloud/sighted": true} {

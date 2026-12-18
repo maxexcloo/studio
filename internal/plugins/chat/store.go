@@ -31,6 +31,9 @@ type Conversation struct {
 	Thinking string `json:"thinking,omitempty"`
 	// Pinned conversations head the list.
 	Pinned bool `json:"pinned,omitempty"`
+	// Waiting is what a running reply on a local model waits for before its first token, such as
+	// loading the model or memory; Studio keeps it only while it lasts.
+	Waiting string `json:"waiting,omitempty"`
 	// Preview is the start of the newest message or reply with text, and Cover the newest item the
 	// chat made, for its row in the list.
 	Preview string `json:"preview,omitempty"`

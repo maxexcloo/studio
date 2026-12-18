@@ -94,8 +94,8 @@ func TestARefusedLoadWaitsForMemory(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if c.status == 500 && waiting.Load() != waitingForMemory {
-				t.Errorf("while refused the job waits for %q, want %q", waiting.Load(), waitingForMemory)
+			if c.status == 500 && waiting.Load() != WaitingForMemory {
+				t.Errorf("while refused the job waits for %q, want %q", waiting.Load(), WaitingForMemory)
 			}
 		})
 	}

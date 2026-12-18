@@ -1,0 +1,128 @@
+package chat
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/radiance"
+)
+
+// localChat is testChat on the Radiance model "qwen", which reply answers: Chat's turn on c ends
+// with its last turn event, and waited collects what the conversation showed it waiting for.
+func localChat(t *testing.T, limit time.Duration, reply http.HandlerFunc) (end map[string]string, waited []string, content string) {
+	t.Helper()
+	poll, kept := holdPoll, holdLimit
+	holdPoll, holdLimit = 10*time.Millisecond, limit
+	t.Cleanup(func() { holdPoll, holdLimit = poll, kept })
+	radianceStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/models":
+			fmt.Fprint(w, `{"data":[{"id":"qwen","capabilities":{"chat":true},"metadata":{"display_name":"Qwen Local"}}]}`)
+		case "POST /v1/chat/completions":
+			reply(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(radianceStub.Close)
+	turns := make(chan map[string]string, 16)
+	waits := make(chan string, 64)
+	s, a := testChat(t, nil, func(kind string, value any) {
+		switch kind {
+		case "turn":
+			turns <- value.(map[string]string)
+		case "conversation.changed":
+			waits <- value.(Conversation).Waiting
+		}
+	})
+	s.Radiance, a.Access.AllModels = radiance.New(radianceStub.URL, ""), true
+	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), "UPDATE chat_conversations SET model='qwen' WHERE id='c'")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	end = say(t, s, a, turns, "Write three hundred words about herons", generation{})
+	for len(waits) > 0 {
+		if why := <-waits; why != "" {
+			waited = append(waited, why)
+		}
+	}
+	m, err := s.records(context.Background(), a.ID, "c", 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := m[len(m)-1]; last.Role == "assistant" {
+		content = last.Content
+	}
+	return end, waited, content
+}
+
+func streamed(w http.ResponseWriter, lines ...string) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	for _, line := range lines {
+		fmt.Fprint(w, line+"\n\n")
+		w.(http.Flusher).Flush()
+	}
+}
+
+const answered = `data: {"choices":[{"delta":{"content":"Herons wait."},"finish_reason":"stop"}]}`
+
+// A model Radiance loads for the reply shows as loading on the chat until its first token.
+func TestLocalReplyShowsTheModelLoading(t *testing.T) {
+	end, waited, content := localChat(t, 400*time.Millisecond, func(w http.ResponseWriter, r *http.Request) {
+		streamed(w, ": loading model qwen")
+		time.Sleep(50 * time.Millisecond)
+		streamed(w, ": loading model qwen", answered, "data: [DONE]")
+	})
+	if end["status"] != "idle" || content != "Herons wait." || fmt.Sprint(waited) != "[Loading Qwen Local]" {
+		t.Fatalf("turn %v, reply %q, waited %v", end, content, waited)
+	}
+}
+
+// A load Radiance gives up on ends the reply with its reason.
+func TestLocalReplyEndsWithTheLoadFailure(t *testing.T) {
+	end, _, _ := localChat(t, 400*time.Millisecond, func(w http.ResponseWriter, r *http.Request) {
+		streamed(w, ": loading model qwen", `event: error`+"\n"+`data: {"error":{"message":"model load timed out","code":"load_timeout"}}`)
+	})
+	if end["status"] != "failed" || end["error"] != "The model took too long to load" {
+		t.Fatalf("turn %v", end)
+	}
+}
+
+// A refusal for memory waits its Retry-After, saying so, then sends the reply again.
+func TestLocalReplyWaitsForMemory(t *testing.T) {
+	refused := false
+	end, waited, content := localChat(t, 3*time.Second, func(w http.ResponseWriter, r *http.Request) {
+		if !refused {
+			refused = true
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			fmt.Fprint(w, `{"error":{"code":"insufficient_memory","message":"not enough memory"}}`)
+			return
+		}
+		streamed(w, answered, "data: [DONE]")
+	})
+	if end["status"] != "idle" || content != "Herons wait." || fmt.Sprint(waited) != "[Waiting for memory]" {
+		t.Fatalf("turn %v, reply %q, waited %v", end, content, waited)
+	}
+}
+
+// A model that never sends a first token fails with what held it once the reply waited too long.
+func TestLocalReplyStopsWaitingForAModelThatNeverStarts(t *testing.T) {
+	end, _, _ := localChat(t, 400*time.Millisecond, func(w http.ResponseWriter, r *http.Request) {
+		streamed(w, ": loading model qwen")
+		for r.Context().Err() == nil {
+			streamed(w, ": keepalive")
+			time.Sleep(20 * time.Millisecond)
+		}
+	})
+	if end["status"] != "failed" || end["error"] != "Loading Qwen Local for 15 minutes, so Studio stopped waiting" {
+		t.Fatalf("turn %v", end)
+	}
+}

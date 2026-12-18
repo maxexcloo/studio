@@ -239,6 +239,12 @@ func Truncate(text string, length int) string {
 // silent or the stream closed without a finish reason.
 var ErrEnded = errors.New("Radiance ended the reply early")
 
+// StreamError is the error event a streamed reply ended with, such as a model that took too long
+// to load.
+type StreamError struct{ Message, Code string }
+
+func (e *StreamError) Error() string { return cmp.Or(loadFailures[e.Code], e.Message) }
+
 var errSilent = fmt.Errorf("%w: Radiance stopped answering", ErrEnded)
 
 // stream posts a streamed chat completion and reads its reply. Radiance answers a stream for a
@@ -311,7 +317,7 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 			return reply, err
 		}
 		if chunk.Error.Message != "" {
-			return reply, errors.New(chunk.Error.Message)
+			return reply, &StreamError{Message: chunk.Error.Message, Code: chunk.Error.Code}
 		}
 		// The usage chunk, asked for in stream_options, comes last with no choices.
 		if chunk.Usage.CompletionTokens > 0 {

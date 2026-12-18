@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -44,6 +45,9 @@ type service struct {
 	// drafts holds the reply each running turn has streamed so far, by conversation, for threads
 	// opened mid-reply; s.mu guards it.
 	drafts map[string]*draft
+	// waiting is what each running reply waits for before its first token, by conversation; s.mu
+	// guards it.
+	waiting map[string]string
 	// enhanced keeps the prompts written for jobs that ask for enhancement.
 	enhanced enhanceMemo
 }
@@ -94,7 +98,7 @@ var errStopping = errors.New("Studio is stopping")
 var errUnavailable = errors.New("Not available yet: no chat model can write suggestions without holding up other work")
 
 func (Plugin) Configure(deps plugin.Services, _ map[string]any) (plugin.Contribution, error) {
-	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]bool{}}, recreating: map[string]bool{}, running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}}
+	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]bool{}}, recreating: map[string]bool{}, running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}}
 	tasks := []func(context.Context){s.shutdown, s.resume}
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
@@ -349,7 +353,15 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 func failed(err error) string {
 	var refused *radiance.HTTPError
 	errors.As(err, &refused)
+	var ended *radiance.StreamError
+	var held queue.HeldError
 	switch {
+	case errors.As(err, &ended):
+		return ended.Error()
+	case errors.As(err, &held):
+		return held.Error()
+	case refused != nil && radiance.LoadFailure(refused.Code) != "":
+		return refused.Error()
 	case errors.Is(err, context.Canceled):
 		return "Studio stopped during this reply"
 	case refused != nil && (refused.Status == http.StatusTooManyRequests || refused.Status == http.StatusServiceUnavailable):

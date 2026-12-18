@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -713,9 +714,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		})
 		var written strings.Builder
 		started, first, pieces := time.Now(), time.Time{}, 0
+		var begun atomic.Bool
 		piece := func() {
 			if first.IsZero() {
 				first = time.Now()
+				begun.Store(true)
 			}
 			pieces++
 		}
@@ -724,14 +727,21 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		if c.Thinking != "" && model.Capabilities.Reasoning {
 			asked = radiance.WithReasoningEffort(ctx, strings.Replace(c.Thinking, "off", "none", 1))
 		}
-		reply, err := s.chat(radiance.WithMaxTokens(radiance.WithThinking(asked, func(text string) {
+		asked = radiance.WithMaxTokens(radiance.WithThinking(asked, func(text string) {
 			piece()
 			thinking.add(text)
-		}), radiance.Uncapped), c.Model, history, offered, func(text string) {
+		}), radiance.Uncapped)
+		write := func(text string) {
 			piece()
 			written.WriteString(text)
 			deltas.add(text)
-		})
+		}
+		var reply radiance.ChatMessage
+		if radiance.CloudModel(c.Model) {
+			reply, err = s.chat(asked, c.Model, history, offered, write)
+		} else {
+			reply, err = s.localReply(asked, account, c, model, history, offered, write, &begun)
+		}
 		thinking.close()
 		deltas.close()
 		// Dropped before the reply is saved, so a thread never reads it beside its saved message.
