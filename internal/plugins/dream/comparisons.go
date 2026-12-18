@@ -581,11 +581,13 @@ func axisScores(ctx context.Context, tx *sql.Tx, account int64) (map[string]floa
 }
 
 // loraCatalogue reads the LoRAs Radiance offers each model, without the uncensored ones for an
-// account that may not use them.
-func (s *service) loraCatalogue(ctx context.Context, a store.Account, models []string) map[string][]string {
+// account that may not use them: of an open model those Radiance applies, and of a closed one those
+// it has said it applies, since asking would open it. A pause or any change to the account's Dream
+// since version stops it between asks with errConflict.
+func (s *service) loraCatalogue(ctx context.Context, a store.Account, version int64, models []string) (map[string][]string, error) {
 	out := map[string][]string{}
 	if !a.Access.Features["loras"] {
-		return out
+		return out, nil
 	}
 	restricted := map[string]bool{}
 	if !a.Access.Features["uncensoredModels"] {
@@ -607,10 +609,17 @@ func (s *service) loraCatalogue(ctx context.Context, a store.Account, models []s
 		// Without the list of uncensored LoRAs, none can be offered safely.
 		if err != nil {
 			slog.Warn("Dream could not read which LoRAs are uncensored", "error", err)
-			return out
+			return out, nil
 		}
 	}
 	for _, model := range models {
+		if !s.running(ctx, a.ID, version) {
+			return nil, errConflict
+		}
+		if !s.Radiance.Open(ctx, model) {
+			out[model] = slices.DeleteFunc(s.Radiance.KnownLoRAs(ctx, model), func(name string) bool { return restricted[name] })
+			continue
+		}
 		raw, err := s.Radiance.LoRAs(ctx, model)
 		if err != nil {
 			continue
@@ -623,17 +632,25 @@ func (s *service) loraCatalogue(ctx context.Context, a store.Account, models []s
 			if entry.ID == "" || restricted[entry.ID] {
 				continue
 			}
-			// Radiance can't check a model's adapters until it is open, so it offers none until then.
-			fits, known := s.Radiance.LoRAFits(ctx, model, entry.ID)
-			if !known {
-				break
+			if !s.running(ctx, a.ID, version) {
+				return nil, errConflict
 			}
-			if fits {
+			if fits, _ := s.Radiance.LoRAFits(ctx, model, entry.ID); fits {
 				out[model] = append(out[model], entry.ID)
 			}
 		}
 	}
-	return out
+	return out, nil
+}
+
+// running reports whether the account's Dream runs unchanged since version, which its pause or any
+// change to its settings ends.
+func (s *service) running(ctx context.Context, account, version int64) bool {
+	var on bool
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SELECT paused=0 AND version=? FROM dream_accounts WHERE account_id=?", version, account).Scan(&on)
+	})
+	return err == nil && on
 }
 
 // suited keeps of each model's LoRAs those Dream may choose for it: never an acceleration LoRA,

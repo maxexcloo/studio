@@ -482,7 +482,10 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	var catalogue map[string][]string
 	if provider == store.ProviderRadiance {
-		catalogue = s.loraCatalogue(ctx, a, slices.DeleteFunc(slices.Clone(selected), func(m string) bool { return families[m] == "" }))
+		catalogue, err = s.loraCatalogue(ctx, a, state.Version, slices.DeleteFunc(slices.Clone(selected), func(m string) bool { return families[m] == "" }))
+		if err != nil {
+			return err
+		}
 		for model, names := range catalogue {
 			catalogue[model] = slices.DeleteFunc(names, func(name string) bool { return !lean.allows("lora:" + name) })
 		}

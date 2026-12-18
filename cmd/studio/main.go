@@ -155,6 +155,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		return err
 	}
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey)
+	client.Fits = db
 	providers := queue.RadianceProviders(client, time.Second)
 	providers["upscale"] = queue.NewUpscale(db, files, client, time.Second)
 	jobCtx, stopJobs := context.WithCancel(context.Background())
