@@ -47,7 +47,7 @@ const RUN_GROUPS: (keyof typeof RUN_SORTS)[][] = [
   ["name", "nameReverse"],
   ["newest", "oldest"],
 ];
-/** The View menu and search, then Zoom, Sort, Filters, Select and Import; search expands over the row on phones. */
+/** The View menu, then Search, Zoom, Sort, Filters, Select and Import; a phone's Search expands over the row. */
 export function Toolbar(props: {
   kind: Kind;
   count?: number;
@@ -130,6 +130,8 @@ export function Toolbar(props: {
           <Show when={desktop()}>
             <FilterChips kind={props.kind} inline />
           </Show>
+        </div>
+        <div class="ml-auto flex items-center gap-0.5 md:gap-1">
           <Button
             class="md:hidden"
             disabled={empty()}
@@ -139,8 +141,6 @@ export function Toolbar(props: {
           >
             <Icon of={Search} />
           </Button>
-        </div>
-        <div class="ml-auto flex items-center gap-0.5 md:gap-1">
           {/* Review shows one card, so there are no tiles to size. */}
           <Show when={desktop() && c().view !== "review"}>
             <div class="mr-2 flex shrink-0 items-center gap-1">

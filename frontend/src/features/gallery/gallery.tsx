@@ -79,6 +79,11 @@ export function Gallery(props: { kind: Kind }) {
     },
   );
   createEffect(view, (el) => el && onScrollFrame(el, (top) => setAtTop(top < 200)));
+  // At the top the new results are in view, so they count as seen.
+  createEffect(
+    () => atTop() && unseen() > 0,
+    (seen) => void (seen && dismiss()),
+  );
   const onDrop = async (e: DragEvent) => {
     e.preventDefault();
     setDragging(false);
@@ -92,7 +97,7 @@ export function Gallery(props: { kind: Kind }) {
         class={[
           "pane h-full",
           // Review's deck fills the page down to its own docked bar; the grid scrolls clear of the composer.
-          { "pb-20 scroll-pb-20": c().view !== "review" },
+          { "pb-(--dock-clear) scroll-pb-(--dock-clear)": c().view !== "review" },
         ]}
         onDragOver={(e) => {
           if (e.dataTransfer?.types.includes("Files")) {
@@ -147,8 +152,8 @@ export function Gallery(props: { kind: Kind }) {
           </Switch>
         </Page>
       </div>
-      {/* Pops up with what is new since the last visit, at the top too; a tap goes to it and dismisses it. */}
-      <Show when={unseen() > 0}>
+      {/* Pops up with what is new since the last visit while it is out of view; a tap goes to it. */}
+      <Show when={!atTop() && unseen() > 0}>
         <NewPill
           count={unseen()}
           onClick={() => {

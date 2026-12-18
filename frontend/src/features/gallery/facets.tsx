@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { StoreFacetValue } from "../../api/types.gen";
 import { ready } from "../../queries/client";
+import { useLibraryItems } from "../../queries/library";
 import { useFacets } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -69,7 +70,7 @@ const az = (l: Map<string, string>, a: StoreFacetValue, b: StoreFacetValue) =>
   collate(l.get(a.value)!, l.get(b.value)!);
 
 /**
- * A facet's values. Short ones run A–Z, Models grouped by family. Long ones run most used first,
+ * A facet's values. Short ones run A–Z (Size small to large), Models and LoRAs grouped by family. Long ones run most used first,
  * then A–Z, with a search field, showing the top ones and the chosen until Show All.
  */
 export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFacetValue[] }) {
@@ -106,16 +107,27 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
     }
     return [...props.values.filter((v) => chosen.includes(v.value)).sort(used), ...top];
   });
+  // A LoRA's family is its base model's.
+  const loras = useLibraryItems(() => "loras");
+  const familyOf = (v: string) => {
+    if (props.facet === "model")
+      return ready(cloud)?.some((m) => m.id === v)
+        ? "Cloud"
+        : ready(models)?.find((m) => m.id === v)?.familyName;
+    const family = (loras.data?.find((e) => e.id === v)?.data as { family?: string } | undefined)
+      ?.family;
+    return family && (ready(models)?.find((m) => m.family === family)?.familyName ?? family);
+  };
   const groups = createMemo(() => {
     if (long()) return [{ family: "", values: shown() }];
+    // Sizes come small to large.
+    if (props.facet === "size") return [{ family: "", values: props.values }];
     const l = labels();
     const sorted = props.values.toSorted((a, b) => az(l, a, b));
-    if (props.facet !== "model") return [{ family: "", values: sorted }];
+    if (props.facet !== "model" && props.facet !== "lora") return [{ family: "", values: sorted }];
     const by = new Map<string, StoreFacetValue[]>();
     for (const v of sorted) {
-      const family = ready(cloud)?.some((m) => m.id === v.value)
-        ? "Cloud"
-        : (ready(models)?.find((m) => m.id === v.value)?.familyName ?? "Other");
+      const family = familyOf(v.value) || "Other";
       by.set(family, [...(by.get(family) ?? []), v]);
     }
     return [...by]
@@ -147,7 +159,14 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
               label={TITLES[props.facet]}
               values={g().values}
               selected={c()[props.facet]}
-              name={label}
+              name={(v) => {
+                // Under its family's heading a name needn't repeat it.
+                const name = label(v),
+                  suffix = ` (${g().family})`;
+                return groups().length > 1 && name.endsWith(suffix)
+                  ? name.slice(0, -suffix.length)
+                  : name;
+              }}
               onChange={(v) => choose(props.kind, { [props.facet]: v })}
             />
           </>
@@ -173,10 +192,4 @@ export function useShownFacets(kind: () => Kind) {
       ),
     values,
   };
-}
-
-/** One facet on its own, as its filter chip edits it. */
-export function FacetEdit(props: { kind: Kind; facet: Facet }) {
-  const facets = useShownFacets(() => props.kind);
-  return <FacetValues kind={props.kind} facet={props.facet} values={facets.values(props.facet)} />;
 }

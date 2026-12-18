@@ -1,5 +1,19 @@
-import { Columns2, Download, Ellipsis, Trash2 } from "lucide";
-import { onCleanup, Show } from "solid-js";
+import {
+  Clapperboard,
+  Columns2,
+  Download,
+  Ellipsis,
+  FolderPlus,
+  type IconNode,
+  Maximize2,
+  Pencil,
+  RefreshCw,
+  Square,
+  SquareCheckBig,
+  Trash2,
+  X,
+} from "lucide";
+import { For, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
@@ -15,20 +29,17 @@ import { group } from "./menu-parts";
 import { selectAll } from "./select-all";
 import {
   animateItems,
-  AnimateMenu,
-  CollectionMenu,
   editItems,
-  EditMenu,
   recreateItems,
-  RecreateMenu,
   upscaleItems,
-  UpscaleMenu,
   useCollectionItems,
   useCompareSelected,
 } from "./selection-menus";
 import { selection, setSelecting, setSelection, setSelectionMenu } from "./selection-state";
 import { downloadAll, shareItem } from "./share";
 import { type Kind } from "./state";
+
+const icon = (of: IconNode) => <Icon of={of} />;
 
 /**
  * The selection bar: the count, quick selects and only the bulk actions that apply. A finished
@@ -44,7 +55,6 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     picked().forEach(fn);
     keep([]);
   };
-  const btn = "shrink-0";
   // A verdict every selected item already has shows pressed, and another tap takes it back.
   const all = (verdict: string) =>
     picked().length > 0 && picked().every((m) => m.verdict === verdict);
@@ -53,25 +63,32 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const sel = () => ({ picked: picked(), actions, keep });
   const like = () => (all("star") ? "Undo Like" : "Like"),
     dislike = () => (all("hide") ? "Undo Dislike" : "Dislike");
-  // The bulk actions in the shared item-action order, each group its own section.
+  const rate = (verdict: "star" | "hide") => () => run(all(verdict) ? "neutral" : verdict);
+  // The bulk actions in the shared item-action order, each group its own section; the bar and
+  // both menus show them from here.
   const groups = (): Record<"create" | "rate" | "share" | "record" | "delete", MenuItem[]> => ({
     create:
       props.kind === "audio"
         ? []
         : [
-            { label: "Animate", items: animateItems(sel()) },
-            ...(compareSelected(sel()) ? [compareSelected(sel())!] : []),
-            ...(props.kind === "image" ? [{ label: "Edit", items: editItems(sel()) }] : []),
-            { label: "Recreate", items: recreateItems(sel(), each) },
-            { label: "Upscale", items: upscaleItems(each, actions) },
+            { label: "Animate", icon: icon(Clapperboard), items: animateItems(sel()) },
+            ...(compareSelected(sel())
+              ? [{ ...compareSelected(sel())!, icon: icon(Columns2) }]
+              : []),
+            ...(props.kind === "image"
+              ? [{ label: "Edit", icon: icon(Pencil), items: editItems(sel()) }]
+              : []),
+            { label: "Recreate", icon: icon(RefreshCw), items: recreateItems(sel(), each) },
+            { label: "Upscale", icon: icon(Maximize2), items: upscaleItems(each, actions) },
           ],
     rate: [
-      { label: like(), onSelect: () => run(all("star") ? "neutral" : "star") },
-      { label: dislike(), onSelect: () => run(all("hide") ? "neutral" : "hide") },
+      { label: like(), icon: icon(LIKE), onSelect: rate("star") },
+      { label: dislike(), icon: icon(DISLIKE), onSelect: rate("hide") },
     ],
     share: [
       {
         label: "Download",
+        icon: icon(Download),
         onSelect: () => {
           downloadAll(picked());
           keep([]);
@@ -79,25 +96,31 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       },
       ...shareItem(picked, keep),
     ],
-    record: [{ label: "Add to Collection", items: collectionItems() }],
+    record: [{ label: "Add to Collection", icon: icon(FolderPlus), items: collectionItems() }],
     delete: [
-      { label: "Delete", danger: true, onSelect: () => confirmDelete(media().length, remove) },
+      {
+        label: "Delete",
+        icon: icon(Trash2),
+        danger: true,
+        onSelect: () => confirmDelete(media().length, remove),
+      },
     ],
   });
   const sections = (keys: (keyof ReturnType<typeof groups>)[]) => {
     const g = groups();
     return picked().length ? keys.flatMap((k) => group(g[k])) : [];
   };
+  const selectNone = { label: "Select None", icon: icon(Square), onSelect: () => keep([]) };
   // A phone's bar keeps the likes in reach; everything else is in one ⋯, Delete last.
   const overflow = (): MenuItem[] => [
-    { label: "Select None", onSelect: () => setSelection(props.kind, []) },
+    selectNone,
     ...sections(["create", "share", "record", "delete"]),
   ];
   // Right-click while selecting offers everything the bar does.
   setSelectionMenu(() => () => [
-    { label: "Exit Selection", onSelect: () => setSelecting(props.kind, false) },
-    { label: "Select All", onSelect: () => void selectAll(props.kind) },
-    { label: "Select None", onSelect: () => setSelection(props.kind, []) },
+    { label: "Exit Selection", icon: icon(X), onSelect: () => setSelecting(props.kind, false) },
+    { label: "Select All", icon: icon(SquareCheckBig), onSelect: () => void selectAll(props.kind) },
+    selectNone,
     ...sections(["create", "rate", "share", "record", "delete"]),
   ]);
   onCleanup(() => setSelectionMenu(undefined));
@@ -107,85 +130,100 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     // and the actions keep to the right.
     <Bar count={selection(props.kind).size}>
       <span class="mx-1 h-6 w-px shrink-0 bg-separator" />
-      <Button variant="ghost" size="sm" class={btn} onClick={() => void selectAll(props.kind)}>
+      <Button variant="ghost" size="sm" class="shrink-0" onClick={() => void selectAll(props.kind)}>
         All
       </Button>
       <Show when={desktop()}>
         <Button
           variant="ghost"
           size="sm"
-          class={btn}
+          class="shrink-0"
           disabled={!selection(props.kind).size}
-          onClick={() => setSelection(props.kind, [])}
+          onClick={() => keep([])}
         >
           None
         </Button>
       </Show>
       <span class="ml-auto" />
       <Show when={picked().length}>
-        <Show when={desktop() && props.kind !== "audio"}>
-          <AnimateMenu {...sel()} />
-          <Show when={compareSelected(sel())}>
-            {(compare) => (
-              <NamedAction
-                label="Compare"
-                icon={<Icon of={Columns2} />}
-                onClick={() => compare().onSelect?.()}
-              />
-            )}
-          </Show>
-          <Show when={props.kind === "image"}>
-            <EditMenu {...sel()} />
-          </Show>
-          <RecreateMenu {...sel()} each={each} />
-          <UpscaleMenu each={each} actions={actions} />
+        <Show when={desktop()}>
+          <For each={groups().create} keyed={(i) => i.label}>
+            {(i) => <BarAction item={i()} named />}
+          </For>
         </Show>
-        <ActionButton
-          label={like()}
-          on={all("star")}
-          onClick={() => run(all("star") ? "neutral" : "star")}
-        >
+        <ActionButton label={like()} on={all("star")} onClick={rate("star")}>
           <Icon of={LIKE} />
         </ActionButton>
-        <ActionButton
-          label={dislike()}
-          on={all("hide")}
-          onClick={() => run(all("hide") ? "neutral" : "hide")}
-        >
+        <ActionButton label={dislike()} on={all("hide")} onClick={rate("hide")}>
           <Icon of={DISLIKE} />
         </ActionButton>
-        <Show when={desktop()}>
-          <ActionButton
-            label="Download"
-            onClick={() => {
-              downloadAll(picked());
-              keep([]);
-            }}
+        <Show
+          when={desktop()}
+          fallback={
+            <Menu
+              label="More Actions"
+              placement="top-end"
+              items={overflow()}
+              trigger={(p) => (
+                <ActionButton {...p} label="More Actions">
+                  <Icon of={Ellipsis} />
+                </ActionButton>
+              )}
+            />
+          }
+        >
+          <For
+            each={[...groups().share, ...groups().record, ...groups().delete]}
+            keyed={(i) => i.label}
           >
-            <Icon of={Download} />
-          </ActionButton>
-          <CollectionMenu ids={ids()} kind={props.kind} />
-          <ActionButton
-            label="Delete"
-            class="text-danger"
-            onClick={() => confirmDelete(media().length, remove)}
-          >
-            <Icon of={Trash2} />
-          </ActionButton>
+            {(i) => <BarAction item={i()} />}
+          </For>
         </Show>
       </Show>
-      <Show when={!desktop() && picked().length}>
-        <Menu
-          label="More Actions"
-          placement="top-end"
-          items={overflow()}
-          trigger={(p) => (
-            <ActionButton {...p} label="More Actions">
-              <Icon of={Ellipsis} />
-            </ActionButton>
-          )}
-        />
-      </Show>
     </Bar>
+  );
+}
+
+/**
+ * A selection row as a bar button: named where there is room for the create actions, else its icon,
+ * opening its submenu as a menu.
+ */
+function BarAction(props: { item: MenuItem; named?: boolean }) {
+  const button = (p: object) =>
+    props.named ? (
+      <NamedAction
+        {...p}
+        label={props.item.label}
+        icon={props.item.icon}
+        menu={!!props.item.items}
+      />
+    ) : (
+      <ActionButton
+        {...p}
+        label={props.item.label}
+        class={props.item.danger ? "text-danger" : undefined}
+      >
+        {props.item.icon}
+      </ActionButton>
+    );
+  return (
+    <Show
+      when={props.item.items}
+      fallback={button({
+        get disabled() {
+          return props.item.disabled;
+        },
+        onClick: () => props.item.onSelect?.(),
+      })}
+    >
+      {(items) => (
+        <Menu
+          label={props.item.label}
+          placement={props.named ? "top-start" : "top-end"}
+          items={items()}
+          trigger={button}
+        />
+      )}
+    </Show>
   );
 }
