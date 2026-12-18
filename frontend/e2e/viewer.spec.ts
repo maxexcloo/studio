@@ -280,3 +280,16 @@ test("Full Screen hides the bars and takes the browser full screen, and any way 
   await expect(viewer).toHaveClass(/pswp--ui-visible/);
   await expect(action(page, "Recreate")).toBeVisible();
 });
+
+test("Edit's Paint Mask… opens the composer's mask editor on the item, on a model that takes one @shared", async ({
+  page,
+  request,
+}) => {
+  await view(page, request);
+  await viewerAction(page, "Edit");
+  await pick(page, "Paint Mask…");
+  await expect(page).toHaveURL(/\/create$/);
+  const editor = page.getByRole("dialog", { name: "Mask", exact: true });
+  await expect(editor.getByRole("button", { name: "Select Subject", exact: true })).toBeVisible();
+  await expect(editor.getByRole("button", { name: "Use Mask", exact: true })).toBeVisible();
+});

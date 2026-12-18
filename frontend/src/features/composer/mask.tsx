@@ -1,11 +1,12 @@
 import { SquareDashed } from "lucide";
-import { createSignal, Show, useContext } from "solid-js";
+import { createEffect, createSignal, Show, useContext } from "solid-js";
 
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { CompactChips } from "./chip";
 import { composer, draft, updateDraft } from "./draft";
+import { maskAsked, setMaskAsked } from "./mask-ask";
 import { Editor, type MaskEditor } from "./mask-editor";
 import { ModelTakers } from "./model-chip";
 import { useCurrent } from "./submit";
@@ -25,6 +26,14 @@ export function MaskChip() {
     (composer.kind === "image" && !!draft().references[0] && list().some((p) => p.caps.inpaint));
   const name = () => (draft().mask ? "Edit Mask" : "Paint Mask");
   const editing = () => inpaints() && !!draft().references[0];
+  createEffect(
+    () => maskAsked() && offered(),
+    (asked) => {
+      if (!asked) return;
+      setMaskAsked(false);
+      setOpen(true);
+    },
+  );
   const done = (mask: string) => {
     updateDraft({ mask });
     setOpen(false);

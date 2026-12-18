@@ -7,10 +7,12 @@ import {
   Pencil,
   Rewind,
   Snail,
+  SquareDashed,
   Waves,
 } from "lucide";
 
 import type { LibraryTemplate, StoreMedia } from "../../api/types.gen";
+import { firstReady } from "../../data/models";
 import { ready } from "../../queries/client";
 import { useSaveFrame, useVideoEdit } from "../../queries/edits";
 import { modelName, useMediaModels, useModels } from "../../queries/models";
@@ -41,6 +43,8 @@ export function useEditMenu(ctx: {
   writing: () => boolean;
   change: (m: StoreMedia, ask: ChangeAsk) => void;
   editInComposer: (m: StoreMedia) => void;
+  /** Opens the composer's mask editor on the item, on `model`, which takes a mask. */
+  maskInComposer: (m: StoreMedia, model: string) => void;
   referenceInComposer: (m: StoreMedia) => void;
 }) {
   const choices = useItemChoices(),
@@ -70,6 +74,9 @@ export function useEditMenu(ctx: {
   return (m: StoreMedia, suggest = true): MenuItem[] => {
     if (m.kind === "video") return video(m);
     const editors = media.loaded("image").filter((x) => x.caps.edit);
+    // Paint Mask stays on the Edit model where it takes a mask, else the first ready one that does.
+    const inpainters = editors.filter((x) => x.caps.inpaint);
+    const masker = inpainters.find((x) => x.id === choices.editModel()) ?? firstReady(inpainters);
     const ideas =
       suggest && ctx.writing() ? ctx.suggestions.items("edit", m) : { options: [], refresh: [] };
     const groups = ctx.writing()
@@ -115,6 +122,15 @@ export function useEditMenu(ctx: {
         disabled: !editors.length,
         onSelect: () => ctx.editInComposer(m),
       },
+      ...(masker
+        ? [
+            {
+              label: "Paint Mask…",
+              icon: icon(SquareDashed),
+              onSelect: () => ctx.maskInComposer(m, masker.id),
+            },
+          ]
+        : []),
       reference(m),
     ];
   };
