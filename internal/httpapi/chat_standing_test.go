@@ -70,11 +70,11 @@ func TestChatKeepsEarlierAsksInLaterTurns(t *testing.T) {
 		}
 	}
 	mu.Unlock()
-	// Without generation the chat is a plain one.
+	// Without generation the chat is a plain one, told its tools only read.
 	send("How do lighthouses work?", false)
 	mu.Lock()
 	defer mu.Unlock()
-	if !strings.Contains(system, "Format replies in Markdown") || strings.Contains(system, "generation") {
+	if !strings.Contains(system, "Format replies in Markdown") || !strings.Contains(system, "only look things up") || strings.Contains(system, "generation") {
 		t.Errorf("a chat without generation was told %q", system)
 	}
 }
