@@ -1,4 +1,4 @@
-import { Clapperboard, Ellipsis, GalleryHorizontal, Maximize2, Pencil, RefreshCw } from "lucide";
+import { Clapperboard, Ellipsis, Maximize2, Pencil, RefreshCw } from "lucide";
 import { createEffect, createMemo, For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -25,17 +25,11 @@ const PHONE_BAR = ["dislike", "like"];
 
 /**
  * The viewer's one bar: the create menus (Animate, Edit, Recreate, Upscale), named where the bar has
- * room, then the item's other actions as icons in their shared order. Phones keep Animate, Edit,
- * Recreate, Like and Dislike and fold the rest into ⋯. Each create menu's trigger carries
+ * room, then the item's other actions as icons in their shared order. Phones keep the create
+ * menus, Like and Dislike and fold the rest into ⋯. Each create menu's trigger carries
  * `data-menu`, so keys can open it.
  */
-export function ViewerBar(props: {
-  item: StoreMedia;
-  actions: Actions;
-  onStar: () => void;
-  /** A phone's Thumbnails, which leads its ⋯ where the strip is offered. */
-  strip?: { on: boolean; toggle: () => void };
-}) {
+export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: () => void }) {
   // The menus' suggestions are asked for once the item has shown for a moment, and again as a
   // menu is about to open.
   createEffect(
@@ -46,8 +40,7 @@ export function ViewerBar(props: {
     },
   );
   // Audio has none of them.
-  const creates = () =>
-    (desktop() ? NAMED : NAMED.slice(0, 3)).filter(([, key]) => all().some((a) => a.id === key));
+  const creates = () => NAMED.filter(([, key]) => all().some((a) => a.id === key));
   const named = () => (
     <For each={creates()}>
       {([label, key, icon, mode]) => (
@@ -80,24 +73,10 @@ export function ViewerBar(props: {
       .map((a) => a.id);
   const main = createMemo(() => shown(false)),
     end = createMemo(() => shown(true));
-  // A phone's ⋯: Thumbnails, then what its bar leaves out, in their groups.
+  // A phone's ⋯: what its bar leaves out, in their groups.
   const more = (): MenuItem[] => {
     const kept = [...creates().map(([, key]) => key as string), ...PHONE_BAR];
-    const rest = all().filter((a) => !kept.includes(a.id));
-    const strip = props.strip;
-    return [
-      ...(strip
-        ? [
-            {
-              label: "Thumbnails",
-              icon: <Icon of={GalleryHorizontal} />,
-              checked: strip.on,
-              onSelect: strip.toggle,
-            },
-          ]
-        : []),
-      ...divide(rest),
-    ];
+    return divide(all().filter((a) => !kept.includes(a.id)));
   };
   // Verdicts wait while a new version of this result is made.
   const queue = useQueueJobs((list) =>
