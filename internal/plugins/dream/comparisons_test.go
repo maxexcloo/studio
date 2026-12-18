@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -157,7 +158,8 @@ func mediaRow(t *testing.T, tx *sql.Tx, account int64, vector []float32) int64 {
 	return id
 }
 
-// Without the list of uncensored LoRAs (here the Library's table is missing), Dream offers none.
+// Without the list of uncensored LoRAs (here the Library's table is missing), Dream offers none;
+// a pause stops the read between Radiance's answers.
 func TestLoRACatalogueFailsClosed(t *testing.T) {
 	t.Parallel()
 	db, a := dreamStore(t)
@@ -165,12 +167,21 @@ func TestLoRACatalogueFailsClosed(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	s := &service{Store: db, Radiance: radiance.New(upstream.URL, "fixture")}
 	a.Access.Features = map[string]bool{"loras": true}
-	if got := s.loraCatalogue(t.Context(), a, []string{radiancefake.ImageModel}); len(got) != 0 {
-		t.Fatalf("offered LoRAs without knowing which are uncensored: %v", got)
+	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec("INSERT INTO dream_accounts(account_id,paused,status,settings,version) VALUES (?,0,'learning','{}',1)", a.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.loraCatalogue(t.Context(), a, 1, []string{radiancefake.ImageModel}); err != nil || len(got) != 0 {
+		t.Fatalf("offered LoRAs without knowing which are uncensored: %v, %v", got, err)
 	}
 	a.Access.Features["uncensoredModels"] = true
-	if got := s.loraCatalogue(t.Context(), a, []string{radiancefake.ImageModel}); len(got[radiancefake.ImageModel]) == 0 {
-		t.Fatalf("an account with uncensored access lost its LoRAs: %v", got)
+	if got, err := s.loraCatalogue(t.Context(), a, 1, []string{radiancefake.ImageModel}); err != nil || len(got[radiancefake.ImageModel]) == 0 {
+		t.Fatalf("an account with uncensored access lost its LoRAs: %v, %v", got, err)
+	}
+	if got, err := s.loraCatalogue(t.Context(), a, 2, []string{radiancefake.ImageModel}); !errors.Is(err, errConflict) {
+		t.Fatalf("a changed Dream went on reading LoRAs: %v, %v", got, err)
 	}
 }
 

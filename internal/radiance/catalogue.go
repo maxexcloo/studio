@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -312,23 +315,27 @@ func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, erro
 
 // LoRAFits reports whether adapters apply to a model together, each exactly within its adapter
 // slots: their ranks must sum within the card's max_lora_rank, which needs no open model, and
-// Radiance's /v1/loras/validate must accept them on the open model. known is false while neither
-// can say, such as while the model isn't open. What it says is kept for the client's life.
+// Radiance's /v1/loras/validate must accept them on the open model, which is never opened just to
+// ask. known is false while neither can say. What Radiance says is kept in Fits until its build or
+// the model's card changes.
 func (c *Client) LoRAFits(ctx context.Context, model string, names ...string) (fits, known bool) {
-	key := [2]string{model, strings.Join(names, "\x00")}
-	c.mu.Lock()
-	fits, known = c.fits[key]
-	c.mu.Unlock()
-	if known {
-		return fits, true
-	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
+	basis, err := c.fitBasis(ctx)
+	if err != nil {
+		return false, false
+	}
+	stamp, joined := basis.stamps[model], strings.Join(names, "\x00")
+	if c.Fits != nil {
+		if fits, known, err := c.Fits.LoRAFit(ctx, model, joined, stamp); err != nil || known {
+			return fits, known
+		}
+	}
 	if c.ranksExceed(ctx, model, names) {
-		c.mu.Lock()
-		c.fits[key] = false
-		c.mu.Unlock()
 		return false, true
+	}
+	if !basis.open[model] {
+		return false, false
 	}
 	loras := make([]map[string]string, len(names))
 	for i, name := range names {
@@ -336,7 +343,7 @@ func (c *Client) LoRAFits(ctx context.Context, model string, names ...string) (f
 	}
 	payload, _ := json.Marshal(map[string]any{"model": model, "loras": loras})
 	var answer struct{}
-	err := c.json(ctx, http.MethodPost, "/v1/loras/validate", payload, &answer)
+	err = c.json(ctx, http.MethodPost, "/v1/loras/validate", payload, &answer)
 	var refusal *HTTPError
 	switch {
 	case err == nil:
@@ -347,10 +354,80 @@ func (c *Client) LoRAFits(ctx context.Context, model string, names ...string) (f
 	default:
 		return false, false
 	}
-	c.mu.Lock()
-	c.fits[key] = fits
-	c.mu.Unlock()
+	if c.Fits != nil {
+		if err := c.Fits.SaveLoRAFit(ctx, model, joined, stamp, fits); err != nil {
+			slog.Warn("Studio could not keep what Radiance said of a model's LoRAs", "model", model, "error", err)
+		}
+	}
 	return fits, true
+}
+
+// KnownLoRAs are the adapters Radiance has said a model applies alone, under its build and the
+// model's card now, without asking it again.
+func (c *Client) KnownLoRAs(ctx context.Context, model string) []string {
+	basis, err := c.fitBasis(ctx)
+	if err != nil || c.Fits == nil {
+		return nil
+	}
+	names, err := c.Fits.FittingLoRAs(ctx, model, basis.stamps[model])
+	if err != nil {
+		return nil
+	}
+	return names
+}
+
+// Open reports whether a model is open in Radiance, where asking about its adapters costs nothing.
+func (c *Client) Open(ctx context.Context, model string) bool {
+	basis, err := c.fitBasis(ctx)
+	return err == nil && basis.open[model]
+}
+
+// fitBasis is Radiance's build and cards as LoRAFits reads them: each model's stamp, its build
+// and its card but for its state, and which models are open. One read serves a pass's answers for
+// fitFresh.
+type fitBasis struct {
+	read   time.Time
+	stamps map[string]string
+	open   map[string]bool
+}
+
+const fitFresh = 30 * time.Second
+
+func (c *Client) fitBasis(ctx context.Context) (fitBasis, error) {
+	c.mu.Lock()
+	basis := c.basis
+	c.mu.Unlock()
+	if time.Since(basis.read) < fitFresh {
+		return basis, nil
+	}
+	var build struct {
+		Version string `json:"version"`
+	}
+	if err := c.json(ctx, http.MethodGet, "/version", nil, &build); err != nil {
+		return basis, err
+	}
+	raw, err := c.Models(ctx)
+	if err != nil {
+		return basis, err
+	}
+	var cards struct{ Data []map[string]json.RawMessage }
+	if err := json.Unmarshal(raw, &cards); err != nil {
+		return basis, err
+	}
+	basis = fitBasis{read: time.Now(), stamps: map[string]string{}, open: map[string]bool{}}
+	for _, card := range cards.Data {
+		var id, state string
+		_ = json.Unmarshal(card["id"], &id)
+		_ = json.Unmarshal(card["state"], &state)
+		delete(card, "state")
+		listed, _ := json.Marshal(card)
+		sum := sha256.Sum256(append([]byte(build.Version+"\x00"), listed...))
+		basis.stamps[id], basis.open[id] = hex.EncodeToString(sum[:]), state == "resident"
+	}
+	c.mu.Lock()
+	c.basis = basis
+	c.mu.Unlock()
+	return basis, nil
 }
 
 // ranksExceed reports whether adapters' ranks, as Radiance lists them without opening the model,

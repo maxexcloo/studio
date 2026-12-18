@@ -15,6 +15,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 type Client struct {
@@ -27,9 +29,13 @@ type Client struct {
 	// model included, before Studio gives up on it.
 	Silence time.Duration
 
+	// Fits keeps what Radiance said of adapters on a model across restarts (LoRAFits); nil keeps
+	// nothing.
+	Fits *store.Store
+
 	mu sync.Mutex
-	// fits is what Radiance said of adapters on a model, by model and adapters (LoRAFits).
-	fits map[[2]string]bool
+	// basis is LoRAFits' latest read of Radiance's build and cards.
+	basis fitBasis
 }
 
 // loadWait bounds a call that Radiance answers only after loading a cold model without streaming
@@ -45,7 +51,7 @@ func New(origin, key string) *Client {
 	patient.ResponseHeaderTimeout = 0
 	redirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &Client{
-		url: strings.TrimRight(origin, "/"), key: key, Silence: 45 * time.Second, fits: map[[2]string]bool{},
+		url: strings.TrimRight(origin, "/"), key: key, Silence: 45 * time.Second,
 		http:    &http.Client{Transport: transport, CheckRedirect: redirect},
 		patient: &http.Client{Transport: patient, CheckRedirect: redirect},
 	}
