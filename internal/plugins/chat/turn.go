@@ -695,6 +695,10 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		prompt := func(start int) []radiance.ChatMessage {
 			history := []radiance.ChatMessage{system}
 			for _, m := range records[start:] {
+				// A reply stopped before its first word has nothing for the model.
+				if m.Role == "assistant" && m.Content == "" && len(m.Calls) == 0 {
+					continue
+				}
 				history = append(history, m.ChatMessage)
 			}
 			return history

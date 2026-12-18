@@ -319,8 +319,14 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 		status, message = "failed", failed(failure)
 		slog.Warn("Chat reply interrupted", "conversation", c.ID, "error", failure)
 	}
-	if stopped && last != nil && last.Stats != nil {
-		last.Stats.Stopped = true
+	if stopped {
+		// A reply stopped before its first word is kept empty, so the thread still shows it stopped.
+		if last == nil {
+			last = &Message{ChatMessage: radiance.ChatMessage{Role: "assistant"}, Stats: &Stats{Model: c.Model}}
+		}
+		if last.Stats != nil {
+			last.Stats.Stopped = true
+		}
 	}
 	var records []Message
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -346,7 +352,7 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 		status = "stopped"
 	}
 	s.Publish(a.ID, "turn", map[string]string{"conversationId": c.ID, "turn": c.Turn, "status": status, "error": message, "title": c.Title})
-	if failure == nil && last != nil {
+	if (failure == nil || stopped) && last != nil {
 		s.title(ctx, a.ID, c, last.Content)
 	}
 }
