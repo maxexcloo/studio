@@ -37,7 +37,7 @@ export function SelectionBar(props: {
           </Button>
         )}
       </Show>
-      <span class="shrink-0 px-1 text-sm font-medium tabular-nums">{props.count} Selected</span>
+      <span class="shrink-0 px-1 text-sm font-medium">{props.count} Selected</span>
       <Show when={props.select}>
         {(items) => (
           <Menu

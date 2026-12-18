@@ -44,7 +44,6 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
         keys.failedJobs,
         keys.queue,
         keys.queueJobs,
-        settingsKeys.failed,
         settingsKeys.jobs,
         settingsKeys.maintenance,
       ])
@@ -190,7 +189,6 @@ function affected(was: string | undefined, now: string) {
     ...(!was || now === "running" || ended ? [keys.models] : []),
     ...(!was || unfinished(was) !== unfinished(now) ? [settingsKeys.maintenance] : []),
     ...(!was || ended ? [settingsKeys.usage] : []),
-    ...(!was || was === "failed" || now === "failed" ? [settingsKeys.failed] : []),
   ];
 }
 

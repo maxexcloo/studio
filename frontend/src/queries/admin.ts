@@ -20,7 +20,6 @@ export const useAdminJobs = (enabled: () => boolean = () => true) =>
 export const useOwners = () =>
   useQuery(() => ({ ...settingsQueries.owners(), select: (owners) => owners ?? [] }));
 export const useMaintenance = () => useQuery(() => settingsQueries.maintenance());
-export const useFailed = () => useQuery(() => settingsQueries.failed());
 /** Results by model and day over `days`, for one account's ID or everyone's (empty owner). */
 export const useUsage = (days: () => number, owner: () => string = () => "") =>
   useQuery(() => ({
@@ -150,16 +149,6 @@ export const useAdminJobAction = () =>
     mutationFn: (p: { action: "stop" | "retry" | "clear"; ids: number[] }) =>
       api.request("POST /api/admin/jobs", { body: p }),
     onSuccess: (jobs) => queryClient.setQueryData(settingsKeys.jobs, jobs),
-  }));
-/** Deletes one account's failed items (its ID), or everyone's (empty owner). */
-export const useDeleteFailed = () =>
-  useMutation(() => ({
-    mutationFn: (owner: string) =>
-      api.request("DELETE /api/admin/failed", { query: owner ? { owner } : {} }),
-    onSuccess: (f) => {
-      queryClient.setQueryData(settingsKeys.failed, f);
-      void queryClient.invalidateQueries({ queryKey: settingsKeys.jobs });
-    },
   }));
 /** Holds every account's queue; the queue cache keeps its counts and takes the new hold. */
 export const useHoldQueue = () => {

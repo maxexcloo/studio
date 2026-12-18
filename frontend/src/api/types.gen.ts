@@ -20,14 +20,6 @@ export interface StudioRoutes {
     response: { "removed": number; };
     transport: "json";
   };
-  "DELETE /api/admin/failed": {
-    params: Record<string, never>;
-    query: { "owner"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: { "owners": Array<{ "accountId": number; "count": number; }> | null; "total": number; };
-    transport: "json";
-  };
   "DELETE /api/admin/groups/{group}": {
     params: { "group": string; };
     query: Record<string, never>;
@@ -322,14 +314,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: StoreWorkOverrides;
-    transport: "json";
-  };
-  "GET /api/admin/failed": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "owners": Array<{ "accountId": number; "count": number; }> | null; "total": number; };
     transport: "json";
   };
   "GET /api/admin/gallery/descriptions": {
