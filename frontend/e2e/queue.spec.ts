@@ -125,7 +125,8 @@ test.describe(() => {
     // A run counts the jobs the list has shown, so it starts at none done.
     await expect(queue.getByText("2 Images · 0 of 2 Done", { exact: true })).toBeVisible();
     await expect(queue.getByText(/Loading Krea 2/)).toBeVisible();
-    await expect(queue.getByRole("button", { name: /^Image 2.*#1 in Line/ })).toBeVisible();
+    // Jobs at one position run oldest first.
+    await expect(queue.getByRole("button", { name: /^Image 1.*#1 in Line/ })).toBeVisible();
     await queue.getByRole("button", { name: /^Image 1/ }).click();
     await expect(queue.getByText("Negative: blurry", { exact: true })).toBeVisible();
     await expect(queue.getByText(/ink-wash:0\.8/)).toBeVisible();
