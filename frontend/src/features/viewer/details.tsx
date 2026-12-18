@@ -9,6 +9,7 @@ import { useVersions } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { Chip } from "../../ui/chips";
 import { CopyButton } from "../../ui/copy-button";
 import { DetailSection as Section } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
@@ -24,7 +25,7 @@ import { OriginRows } from "./origin-rows";
 export const EditDetails = (props: { item: StoreMedia }) => (
   <Button size="sm" variant="ghost" onClick={() => openRename(props.item)}>
     <Icon of={PenLine} />
-    Edit
+    Title & Notes
   </Button>
 );
 
@@ -137,15 +138,7 @@ export function Details(props: { item: StoreMedia }) {
           <Show when={props.item.tags?.length}>
             <div class="mt-3 flex flex-wrap gap-1.5">
               <For each={props.item.tags}>
-                {(t) => (
-                  <button
-                    type="button"
-                    onClick={() => searchTag(t)}
-                    class="rounded-md bg-default px-2.5 py-1 text-xs hover:bg-default-hover"
-                  >
-                    {t}
-                  </button>
-                )}
+                {(t) => <Chip onClick={() => searchTag(t)}>{t}</Chip>}
               </For>
             </div>
           </Show>

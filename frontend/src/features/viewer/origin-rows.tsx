@@ -2,6 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { Button } from "../../ui/button";
 import { Row } from "../../ui/row";
 import { GALLERIES, narrow, type Kind } from "../gallery/state";
 import { ORIGINS, useOriginThread } from "./origin";
@@ -48,9 +49,9 @@ export function OriginRows(props: { item: StoreMedia }) {
       <Show when={props.item.setId}>
         {(id) => (
           <Row dense label="Run">
-            <button
-              type="button"
-              class={link}
+            <Button
+              size="sm"
+              variant="secondary"
               onClick={() =>
                 inGallery({
                   set: { id: id(), title: props.item.setTitle || props.item.prompt || "Run" },
@@ -58,29 +59,29 @@ export function OriginRows(props: { item: StoreMedia }) {
               }
             >
               Show Run
-            </button>
+            </Button>
           </Row>
         )}
       </Show>
       <Show when={props.item.origin === "chat" && props.item.originRef}>
         {(ref) => (
           <Row dense label="Chat">
-            <button
-              type="button"
-              class={link}
+            <Button
+              size="sm"
+              variant="secondary"
               onClick={() => inGallery({ thread: { origin: ["chat"], ref: ref() } })}
             >
               Results From This Chat
-            </button>
+            </Button>
           </Row>
         )}
       </Show>
       <Show when={props.item.comparisonId}>
         {(id) => (
           <Row dense label="Comparison">
-            <button type="button" class={link} onClick={() => navigate(`/compare/${id()}`)}>
+            <Button size="sm" variant="secondary" onClick={() => navigate(`/compare/${id()}`)}>
               Open Comparison
-            </button>
+            </Button>
           </Row>
         )}
       </Show>
