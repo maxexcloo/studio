@@ -40,13 +40,27 @@ test("Clearing a failed job takes it out of the queue @shared", async ({ request
   expect((listed.items ?? []).map((j: { id: number }) => j.id)).not.toContain(id);
 });
 
-test("A queue row expands to its details and collapses again @shared", async ({ page }) => {
+test("A queue row expands to its details, stays open as a job lists above it, and collapses @shared", async ({
+  page,
+  request,
+}) => {
   const queue = await openQueue(page);
-  const failure = queue.getByRole("button", { name: /^fixture:fail/ }).last();
+  // Rows by job id, so other specs' failures listing or leaving can't swap them.
+  const row = (job: string | number) =>
+    queue.locator(`[data-queue-job="${job}"]`).getByRole("button", { name: /^fixture:fail/ });
+  const oldest = await queue
+    .getByRole("button", { name: /^fixture:fail/ })
+    .last()
+    .evaluate((el) => el.closest("[data-queue-job]")!.getAttribute("data-queue-job")!);
+  const failure = row(oldest);
   await failure.click();
+  await expect(failure).toHaveAttribute("aria-expanded", "true");
+  const { id } = await generate(request, { prompt: "fixture:fail" }, "failed");
+  await expect(row(id)).toBeVisible();
   await expect(failure).toHaveAttribute("aria-expanded", "true");
   await failure.click();
   await expect(failure).toHaveAttribute("aria-expanded", "false");
+  await request.delete(`/api/jobs/${id}`);
 });
 
 test.describe(() => {
