@@ -640,6 +640,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	// A cloud model's context comes from its gateway's list, so a refusal as too long refits once
 	// on half of it.
 	limit, refitted := model.MaxModelLen, false
+	// A local model stays open once it has replied in the turn.
+	open := model.State == "resident"
 	generated, nudged := false, false
 	for round := range maxRounds {
 		// Messages sent into the turn join it before each step.
@@ -692,13 +694,15 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			}
 			return history
 		}
+		held := time.Now()
 		start, err := fit(records, limit, func(start int) (int, error) {
 			if radiance.CloudModel(c.Model) {
 				return estimateTokens(prompt(start), offered)
 			}
-			return s.Radiance.InputTokens(ctx, c.Model, prompt(start), offered)
+			return s.inputTokens(ctx, account, c, model, open, held, prompt(start), offered)
 		})
 		if err != nil {
+			s.wait(account, c.ID, "")
 			return nil, err
 		}
 		history := prompt(start)
@@ -740,7 +744,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		if radiance.CloudModel(c.Model) {
 			reply, err = s.chat(asked, c.Model, history, offered, write)
 		} else {
-			reply, err = s.localReply(asked, account, c, model, history, offered, write, &begun)
+			reply, err = s.localReply(asked, account, c, model, held, history, offered, write, &begun)
+			open = open || err == nil
 		}
 		thinking.close()
 		deltas.close()

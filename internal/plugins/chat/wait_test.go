@@ -4,25 +4,38 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
-// localChat is testChat on the Radiance model "qwen", which reply answers: Chat's turn on c ends
-// with its last turn event, and waited collects what the conversation showed it waiting for.
-func localChat(t *testing.T, limit time.Duration, reply http.HandlerFunc) (end map[string]string, waited []string, content string) {
+// qwenCard is the Radiance card of the model "qwen", without the context that has Chat count tokens.
+const qwenCard = `{"id":"qwen","capabilities":{"chat":true},"metadata":{"display_name":"Qwen Local"}}`
+
+// localChat is testChat on the Radiance model card, which reply answers and count counts tokens
+// for: Chat's turn on c ends with its last turn event, and waited collects what the conversation
+// showed it waiting for.
+func localChat(t *testing.T, limit time.Duration, card string, count func(http.ResponseWriter, *http.Request, *service),
+	reply http.HandlerFunc) (end map[string]string, waited []string, content string) {
 	t.Helper()
+	var served atomic.Pointer[service]
 	poll, kept := holdPoll, holdLimit
 	holdPoll, holdLimit = 10*time.Millisecond, limit
 	t.Cleanup(func() { holdPoll, holdLimit = poll, kept })
 	radianceStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/models":
-			fmt.Fprint(w, `{"data":[{"id":"qwen","capabilities":{"chat":true},"metadata":{"display_name":"Qwen Local"}}]}`)
+			fmt.Fprint(w, `{"data":[`+card+`]}`)
+		case "POST /v1/chat/completions/input_tokens":
+			// A read body lets the request's context end when Studio gives up on it.
+			io.Copy(io.Discard, r.Body)
+			count(w, r, served.Load())
 		case "POST /v1/chat/completions":
 			reply(w, r)
 		default:
@@ -41,8 +54,15 @@ func localChat(t *testing.T, limit time.Duration, reply http.HandlerFunc) (end m
 		}
 	})
 	s.Radiance, a.Access.AllModels = radiance.New(radianceStub.URL, ""), true
+	served.Store(s)
 	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(t.Context(), "UPDATE chat_conversations SET model='qwen' WHERE id='c'")
+		if _, err := tx.ExecContext(t.Context(), "UPDATE chat_conversations SET model='qwen' WHERE id='c'"); err != nil {
+			return err
+		}
+		// An earlier exchange gives the reply's context a turn to leave out, so Chat counts tokens.
+		_, err := appendMessages(t.Context(), tx, Conversation{ID: "c", Turn: "t"},
+			Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Name a wading bird"}},
+			Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: "A heron."}})
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -75,7 +95,7 @@ const answered = `data: {"choices":[{"delta":{"content":"Herons wait."},"finish_
 
 // A model Radiance loads for the reply shows as loading on the chat until its first token.
 func TestLocalReplyShowsTheModelLoading(t *testing.T) {
-	end, waited, content := localChat(t, 400*time.Millisecond, func(w http.ResponseWriter, r *http.Request) {
+	end, waited, content := localChat(t, 400*time.Millisecond, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
 		streamed(w, ": loading model qwen")
 		time.Sleep(50 * time.Millisecond)
 		streamed(w, ": loading model qwen", answered, "data: [DONE]")
@@ -87,7 +107,7 @@ func TestLocalReplyShowsTheModelLoading(t *testing.T) {
 
 // A load Radiance gives up on ends the reply with its reason.
 func TestLocalReplyEndsWithTheLoadFailure(t *testing.T) {
-	end, _, _ := localChat(t, 400*time.Millisecond, func(w http.ResponseWriter, r *http.Request) {
+	end, _, _ := localChat(t, 400*time.Millisecond, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
 		streamed(w, ": loading model qwen", `event: error`+"\n"+`data: {"error":{"message":"model load timed out","code":"load_timeout"}}`)
 	})
 	if end["status"] != "failed" || end["error"] != "The model took too long to load" {
@@ -98,7 +118,7 @@ func TestLocalReplyEndsWithTheLoadFailure(t *testing.T) {
 // A refusal for memory waits its Retry-After, saying so, then sends the reply again.
 func TestLocalReplyWaitsForMemory(t *testing.T) {
 	refused := false
-	end, waited, content := localChat(t, 3*time.Second, func(w http.ResponseWriter, r *http.Request) {
+	end, waited, content := localChat(t, 3*time.Second, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
 		if !refused {
 			refused = true
 			w.Header().Set("Retry-After", "1")
@@ -115,7 +135,7 @@ func TestLocalReplyWaitsForMemory(t *testing.T) {
 
 // A model that never sends a first token fails with what held it once the reply waited too long.
 func TestLocalReplyStopsWaitingForAModelThatNeverStarts(t *testing.T) {
-	end, _, _ := localChat(t, 400*time.Millisecond, func(w http.ResponseWriter, r *http.Request) {
+	end, _, _ := localChat(t, 400*time.Millisecond, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
 		streamed(w, ": loading model qwen")
 		for r.Context().Err() == nil {
 			streamed(w, ": keepalive")
@@ -124,5 +144,75 @@ func TestLocalReplyStopsWaitingForAModelThatNeverStarts(t *testing.T) {
 	})
 	if end["status"] != "failed" || end["error"] != "Loading Qwen Local for 15 minutes, so Studio stopped waiting" {
 		t.Fatalf("turn %v", end)
+	}
+}
+
+// coldQwen is qwen's card while Radiance has it closed, with a context that has Chat count tokens.
+const coldQwen = `{"id":"qwen","state":"cold","max_model_len":32768,"capabilities":{"chat":true},"metadata":{"display_name":"Qwen Local"}}`
+
+// waitingIn is what the conversation c shows its reply waiting for.
+func waitingIn(s *service) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.waiting["c"]
+}
+
+// Radiance holds a closed model's token count until it opens, so the chat shows it loading first.
+func TestLocalReplyShowsTheModelLoadingWhileCounting(t *testing.T) {
+	shown := ""
+	end, waited, content := localChat(t, 3*time.Second, coldQwen, func(w http.ResponseWriter, r *http.Request, s *service) {
+		time.Sleep(50 * time.Millisecond)
+		shown = waitingIn(s)
+		fmt.Fprint(w, `{"input_tokens":10}`)
+	}, func(w http.ResponseWriter, r *http.Request) {
+		streamed(w, answered, "data: [DONE]")
+	})
+	if end["status"] != "idle" || content != "Herons wait." || shown != "Loading Qwen Local" || fmt.Sprint(waited) != "[Loading Qwen Local]" {
+		t.Fatalf("turn %v, reply %q, shown %q, waited %v", end, content, shown, waited)
+	}
+}
+
+// Stop ends a reply whose token count waits for the model to load.
+func TestLocalReplyStopsWhileCounting(t *testing.T) {
+	end, _, _ := localChat(t, 3*time.Second, coldQwen, func(w http.ResponseWriter, r *http.Request, s *service) {
+		s.mu.Lock()
+		stop := s.running["c"]
+		s.mu.Unlock()
+		stop(errStopped)
+		select {
+		case <-r.Context().Done():
+		case <-time.After(5 * time.Second):
+		}
+	}, nil)
+	if end["status"] != "stopped" {
+		t.Fatalf("turn %v", end)
+	}
+}
+
+// A token count held past the hold limit ends the reply with what held it.
+func TestLocalReplyStopsWaitingForACount(t *testing.T) {
+	end, _, _ := localChat(t, 100*time.Millisecond, coldQwen, func(w http.ResponseWriter, r *http.Request, s *service) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(5 * time.Second):
+		}
+	}, nil)
+	if end["status"] != "failed" || end["error"] != "Loading Qwen Local for 15 minutes, so Studio stopped waiting" {
+		t.Fatalf("turn %v", end)
+	}
+}
+
+// An open model's tokens are counted exactly, with nothing shown waiting.
+func TestLocalReplyCountsAnOpenModel(t *testing.T) {
+	counted := false
+	open := strings.Replace(coldQwen, "cold", "resident", 1)
+	end, waited, content := localChat(t, 3*time.Second, open, func(w http.ResponseWriter, r *http.Request, s *service) {
+		counted = true
+		fmt.Fprint(w, `{"input_tokens":10}`)
+	}, func(w http.ResponseWriter, r *http.Request) {
+		streamed(w, answered, "data: [DONE]")
+	})
+	if end["status"] != "idle" || content != "Herons wait." || !counted || len(waited) > 0 {
+		t.Fatalf("turn %v, reply %q, counted %v, waited %v", end, content, counted, waited)
 	}
 }

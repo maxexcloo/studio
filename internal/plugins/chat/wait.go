@@ -23,12 +23,11 @@ const waitingForModel = "Waiting for the model"
 
 // localReply answers with a Radiance model as the queue runs a job: until the first token it says
 // on the conversation why Radiance holds the reply (loading the model, waiting for memory), sends it
-// again after a refusal for memory's Retry-After, and fails with the reason once it has waited holdLimit.
-// begun reports whether the model has sent anything yet.
-func (s *service) localReply(ctx context.Context, account int64, c Conversation, model radiance.Model, messages []radiance.ChatMessage,
-	tools []radiance.ChatTool, delta func(string), begun *atomic.Bool) (radiance.ChatMessage, error) {
+// again after a refusal for memory's Retry-After, and fails with the reason once it has waited holdLimit
+// since start. begun reports whether the model has sent anything yet.
+func (s *service) localReply(ctx context.Context, account int64, c Conversation, model radiance.Model, start time.Time,
+	messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string), begun *atomic.Bool) (radiance.ChatMessage, error) {
 	name := map[string]string{model.ID: model.Metadata.Name}
-	start := time.Now()
 	defer s.wait(account, c.ID, "")
 	// Radiance names the model it loads for the reply, as the queue shows a loading job.
 	shown := radiance.Loading(ctx)
@@ -94,6 +93,25 @@ func (s *service) localReply(ctx context.Context, account int64, c Conversation,
 		case <-time.After(again):
 		}
 	}
+}
+
+// inputTokens counts a prompt's tokens on a Radiance model. Radiance answers only once the model
+// is open, so for one that isn't the conversation shows it loading first; the count ends with the
+// reason once the reply has waited holdLimit since start.
+func (s *service) inputTokens(ctx context.Context, account int64, c Conversation, model radiance.Model, open bool, start time.Time,
+	messages []radiance.ChatMessage, tools []radiance.ChatTool) (int, error) {
+	why := waitingForModel
+	if !open {
+		why = "Loading " + cmp.Or(model.Metadata.Name, radiance.ModelName(model.ID))
+		s.wait(account, c.ID, why)
+	}
+	counting, cancel := context.WithDeadlineCause(ctx, start.Add(holdLimit), queue.HeldError{Why: why})
+	defer cancel()
+	tokens, err := s.Radiance.InputTokens(counting, c.Model, messages, tools)
+	if err != nil && counting.Err() != nil {
+		err = context.Cause(counting)
+	}
+	return tokens, err
 }
 
 // wait shows on the conversation what its reply waits for, or clears it.
