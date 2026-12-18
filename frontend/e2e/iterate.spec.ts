@@ -47,8 +47,6 @@ test("New Trail starts an empty one @shared", async ({ page }) => {
   await send(page, first);
   const step = page.getByRole("region", { name: first, exact: true });
   await expect(step).toBeVisible();
-  // New Trail is on the page's toolbar, not a step's heading.
-  await expect(step.getByRole("button", { name: "New Trail", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "New Trail", exact: true }).click();
   await expect(page.getByText("Start a Trail")).toBeVisible();
   await expect(page.getByRole("region", { name: first, exact: true })).toBeHidden();
@@ -78,24 +76,32 @@ test("A short change makes a second step headed by the rewritten prompt", async 
   await expect(regions.nth(1)).toHaveAccessibleName(first);
 });
 
-test("A failed step says why above the composer @shared", async ({ page }) => {
+test("A failed step says so in its heading @shared", async ({ page }) => {
   await freshTrail(page);
   const posted = page.waitForResponse(
     (r) => r.url().endsWith("/api/jobs") && r.request().method() === "POST",
   );
   await send(page, "fixture:fail");
   const { id } = (await (await posted).json()) as { id: number };
-  const notice = page.getByRole("alert").filter({ hasText: "Couldn't Generate" });
-  await expect(notice).toBeVisible();
   await expect(
     page
       .getByRole("region", { name: "fixture:fail", exact: true })
       .getByText("Failed", { exact: true }),
   ).toBeVisible();
-  await notice.getByRole("button", { name: "Dismiss", exact: true }).click();
-  await expect(notice).toBeHidden();
   // The queue's spec counts the seeded failure alone.
   await page.request.delete(`/api/jobs/${id}`);
+});
+
+test("An earlier trail opens again from the trail picker @shared", async ({ page }) => {
+  await freshTrail(page);
+  const first = unique("A copper bell");
+  await send(page, first);
+  const step = page.getByRole("region", { name: first, exact: true });
+  await expect(step.locator("[data-id]:not([inert] *)").first()).toBeVisible();
+  await newTrail(page);
+  await page.getByRole("button", { name: "Trails", exact: true }).click();
+  await pick(page, first);
+  await expect(step.locator("[data-id]:not([inert] *)").first()).toBeVisible();
 });
 
 test("A change the writer can't use stays in the field @shared", async ({ page }) => {

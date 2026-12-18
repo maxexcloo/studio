@@ -20,52 +20,51 @@ const status = (step: Step) => {
 };
 
 /**
- * One step: its prompt as the heading, the change that wrote it and its progress beneath, then its
- * results, and a tile for each still to come.
+ * One step: the change that wrote it, then the prompt it ran as its heading with its progress, then
+ * its results and a tile for each still to come.
  */
 export function StepView(props: { step: Step }) {
-  const making = () => props.step.waiting > 0;
   const [open, setOpen] = createSignal(false);
   return (
     <section
       aria-label={props.step.prompt}
-      class="pb-4"
+      class="pb-6"
       // Steps out of view skip layout and paint, so a long trail scrolls as lightly as a short one.
       style={{ "content-visibility": "auto", "contain-intrinsic-size": "auto 32rem" }}
     >
-      <Page class="space-y-1 pb-2">
-        <div class="flex min-h-10 items-start gap-2">
-          <h2 class="flex max-w-full min-w-0 items-center gap-2 rounded-md bg-surface px-3 py-1.5 text-sm font-medium">
-            <Show when={making()}>
-              <Spinner />
-            </Show>
+      <Page class="pb-2">
+        <Show when={props.step.change}>
+          <p class="truncate text-xs text-muted">{props.step.change}</p>
+        </Show>
+        <div class="flex items-start gap-2">
+          <h2 class="min-w-0 flex-1 text-sm font-medium">
             {/* A long prompt shows two lines; a tap shows the rest. */}
             {/* oxlint-disable-next-line studio/no-raw-control -- the heading's own text is the control */}
             <button
               type="button"
               aria-expanded={open() ? "true" : "false"}
-              class={["min-w-0 text-left", { "line-clamp-2": !open() }]}
+              class={["text-left", { "line-clamp-2": !open() }]}
               onClick={() => setOpen(!open())}
             >
               {props.step.prompt}
             </button>
           </h2>
-        </div>
-        <Show when={props.step.change || status(props.step)}>
-          <p class="flex gap-2 px-3 text-xs text-muted">
-            <span class="min-w-0 flex-1 truncate">{props.step.change}</span>
+          <Show when={status(props.step)}>
             <span
               class={[
-                "shrink-0 tabular-nums",
-                { "text-danger": props.step.job?.status === "failed" },
+                "mt-0.5 flex shrink-0 items-center gap-1.5 text-xs tabular-nums",
+                props.step.job?.status === "failed" ? "text-danger" : "text-muted",
               ]}
             >
+              <Show when={props.step.waiting > 0}>
+                <Spinner />
+              </Show>
               {status(props.step)}
             </span>
-          </p>
-        </Show>
+          </Show>
+        </div>
       </Page>
-      <div class="grid grid-cols-2 gap-1 px-1 md:grid-cols-4 md:gap-1.5 md:px-(--page-inset)">
+      <div class="grid grid-cols-2 gap-1 px-(--media-inset) md:grid-cols-4 md:gap-1.5">
         <For each={props.step.items} keyed={(m) => m.id}>
           {(m) => <Made item={m()} aspect={props.step.aspect} />}
         </For>
