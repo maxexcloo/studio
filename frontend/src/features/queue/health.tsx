@@ -126,7 +126,10 @@ const usage = (u: Service["usage"]) =>
       ? `Agents' Limit Reached · ${resets(u.resetsAt)}`
       : `Agents ${u.used} of ${u.limit} Today`;
 
-/** Per-kind health with what waits on each, and the cloud's daily usage near its limit. */
+/**
+ * Each service's state and what waits on it in one short line, wrapping only when it must; an idle
+ * service shows only its dot, and the cloud's daily usage shows near its limit.
+ */
 export function Health(props: { close: () => void }) {
   const services = useServices(),
     me = useMe(),
@@ -135,26 +138,30 @@ export function Health(props: { close: () => void }) {
     <For each={running(services.data ?? undefined)}>
       {(s) => (
         <span
-          class="col-span-2 grid min-h-5 grid-cols-subgrid items-center tabular-nums"
+          class="flex items-center gap-1.5 tabular-nums"
           title={`${s.running} running · ${s.queued} waiting · ${s.resident} of ${s.models} models loaded`}
         >
           <Dot service={s} />
-          <span>
-            <span class="text-foreground">{KINDS[s.id] ?? s.id}</span>
-            {` · ${[stateLabel(s), s.queued && `${s.queued} Waiting`, usage(s.usage)].filter(Boolean).join(" · ")}`}
-          </span>
+          <span class="text-foreground">{KINDS[s.id] ?? s.id}</span>
+          {[stateLabel(s), s.queued && `${s.queued} Waiting`, usage(s.usage)]
+            .filter((part) => part && part !== "Idle")
+            .map((part) => ` · ${part}`)
+            .join("")}
+          <Show when={stateLabel(s) === "Idle"}>
+            <span class="sr-only">Idle</span>
+          </Show>
         </span>
       )}
     </For>
   );
-  const grid = "grid w-full grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-xs text-muted";
+  const line = "flex w-full flex-wrap gap-x-3 gap-y-1 text-xs text-muted";
   return (
-    <Show when={isAdmin(me)} fallback={<div class={grid}>{rows()}</div>}>
+    <Show when={isAdmin(me)} fallback={<div class={line}>{rows()}</div>}>
       <button
         type="button"
         aria-label="Open Workers"
         onClick={() => (props.close(), navigate("/settings/workers"))}
-        class={[grid, "rounded-sm text-left hover:text-foreground"]}
+        class={[line, "rounded-sm text-left hover:text-foreground"]}
       >
         {rows()}
       </button>

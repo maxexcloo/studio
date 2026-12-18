@@ -58,8 +58,8 @@ export function runs(jobs: StoreJob[]): StoreJob[][] {
 // whether it compares models after its finished jobs leave the list. A failure that leaves was
 // cleared or retried, not finished, so it stops counting.
 const seen = new Map<number, Map<number, StoreJob>>();
-// The first progress seen for each running job; the pace since then gives the time left.
-const starts = new Map<number, { at: number; progress: number }>();
+// Each running job's latest progress marks while in view, from which its pace comes.
+const marks = new Map<number, { at: number; progress: number }[]>();
 /** A run's jobs; `done` and `total` count every job it has shown, `ids` in the order they came. */
 export type Entry = {
   id: string;
@@ -85,7 +85,7 @@ export function entries(jobs: StoreJob[]): Entry[] {
   const live = new Set(list.map((run) => run[0].groupId));
   for (const group of seen.keys()) if (!live.has(group)) seen.delete(group);
   const ids = new Set(jobs.map((j) => j.id));
-  for (const id of starts.keys()) if (!ids.has(id)) starts.delete(id);
+  for (const id of marks.keys()) if (!ids.has(id)) marks.delete(id);
   return list.map((run) => {
     const group = run[0].groupId,
       shown = seen.get(group)!;
@@ -134,20 +134,26 @@ export function shifted(jobs: StoreJob[], id: number, by: -1 | 1) {
 }
 
 /**
- * A running job's time left at its pace since its first step, once that pace has held for a tenth
- * of the run (a model's load before the first step would stretch it); seconds under a minute, else minutes.
+ * A running job's time left at the median pace of its last few moves seen, once it has made three,
+ * so a model's load or a slow first step doesn't stretch it; seconds under a minute, else minutes.
  */
 export function timeLeft(job: StoreJob, at: number) {
-  const start = starts.get(job.id);
-  if (job.progress <= 0) return;
-  if (!start || job.progress < start.progress) {
-    starts.set(job.id, { at, progress: job.progress });
+  const seen = marks.get(job.id),
+    last = seen?.at(-1);
+  if (job.progress <= 0 || !seen || !last || job.progress < last.progress) {
+    marks.set(job.id, [{ at, progress: job.progress }]);
     return;
   }
-  const elapsed = (at - start.at) / 1000,
-    done = job.progress - start.progress;
-  if (elapsed < 2 || done < 10) return;
-  const left = Math.ceil(Math.max(1, ((100 - job.progress) * elapsed) / done) / 5) * 5;
+  if (job.progress > last.progress) seen.push({ at, progress: job.progress });
+  if (seen.length > 5) seen.shift();
+  if (seen.length < 4) return;
+  const paces = seen
+    .slice(1)
+    .map((m, i) => (m.at - seen[i].at) / (m.progress - seen[i].progress))
+    .sort((a, b) => a - b);
+  const end = seen.at(-1)!,
+    pace = paces[Math.floor(paces.length / 2)];
+  const left = Math.ceil(Math.max(1, ((100 - end.progress) * pace - (at - end.at)) / 1000) / 5) * 5;
   return left < 60 ? `About ${left} s Left` : `About ${Math.round(left / 60)} min Left`;
 }
 
@@ -206,6 +212,10 @@ export function runState(progress: number, steps: number, left?: string, loading
     .filter(Boolean)
     .join(" · ");
 }
+
+/** A failure in one plain sentence; the error as reported shows once its row opens. */
+export const failure = (job: StoreJob) =>
+  `Couldn't make this ${{ audio: "clip", video: "video" }[job.kind] ?? "image"}.`;
 
 /** A job's short title: the first clause of what its prompt describes. */
 export const jobTitle = (job: StoreJob) =>

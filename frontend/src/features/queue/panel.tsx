@@ -1,8 +1,6 @@
 import { Ellipsis } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
-import { count } from "../../lib/format";
-import { useAdminJobs } from "../../queries/admin";
 import {
   useClearFailed,
   useMove,
@@ -44,7 +42,8 @@ function scrollerOf(el: HTMLElement) {
   return null;
 }
 
-function Jobs(props: { close: () => void }) {
+/** The queue's popover body: notices, then one list of runs in queue order. */
+export default function QueuePanel(props: { close: () => void }) {
   const jobs = useQueueJobs(),
     state = useQueueState();
   // Places in line change only as jobs join, leave or move, so progress reuses them.
@@ -175,8 +174,7 @@ function Jobs(props: { close: () => void }) {
 export function Actions() {
   const state = useQueueState(),
     jobs = useQueueJobs(),
-    me = useMe(),
-    everyone = useAdminJobs(() => isAdmin(me));
+    me = useMe();
   const pause = usePauseQueue(),
     retry = useRetryFailed(),
     clear = useClearFailed(),
@@ -184,10 +182,8 @@ export function Actions() {
   const [confirming, setConfirming] = createSignal(false);
   const failed = () => (jobs.data ?? []).filter((j) => j.status === "failed");
   // Stop All stops what is waiting or running, Dream's included, and everyone's for an administrator.
-  const stoppable = (j: { status: string }) => j.status === "queued" || j.status === "running";
-  const yours = () => (jobs.data ?? []).filter(stoppable).length;
-  const others = () =>
-    isAdmin(me) ? Math.max(0, (everyone.data ?? []).filter(stoppable).length - yours()) : 0;
+  const stoppable = () =>
+    isAdmin(me) || (jobs.data ?? []).some((j) => j.status === "queued" || j.status === "running");
   return (
     <>
       <Menu
@@ -217,7 +213,7 @@ export function Actions() {
             label: "Stop All",
             danger: true,
             divider: true,
-            disabled: !yours() && !others(),
+            disabled: !stoppable(),
             onSelect: () => setConfirming(true),
           },
         ]}
@@ -231,19 +227,12 @@ export function Actions() {
         onConfirm={() => stop.mutate(undefined)}
       >
         <p>
-          {[
-            others()
-              ? `Studio stops every waiting and running generation: ${yours()} of yours and ${count(others(), "generation")} from other accounts, Dream's included.`
-              : `Studio stops your ${count(yours(), "waiting or running generation", "waiting and running generations")}, Dream's included.`,
-            "Results already saving are kept.",
-          ].join(" ")}
+          {isAdmin(me)
+            ? "Studio stops every account's waiting and running generations, Dream's included."
+            : "Studio stops your waiting and running generations, Dream's included."}{" "}
+          Results already saving are kept.
         </p>
       </Confirm>
     </>
   );
-}
-
-/** The queue's popover body: notices, then one list of runs in queue order. */
-export default function QueuePanel(props: { close: () => void }) {
-  return <Jobs close={props.close} />;
 }

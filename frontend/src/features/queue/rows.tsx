@@ -13,7 +13,16 @@ import { type MenuItem } from "../../ui/menu";
 import { Progress } from "../../ui/progress";
 import { composerKind, fromJob } from "../composer/draft";
 import { Grip, type Drag } from "./drag";
-import { jobTitle, origin, runJobTitle, runState, timeLeft, useNow, type Entry } from "./model";
+import {
+  failure,
+  jobTitle,
+  origin,
+  runJobTitle,
+  runState,
+  timeLeft,
+  useNow,
+  type Entry,
+} from "./model";
 import { Sent } from "./sent";
 
 /** Shared context for rows: which runs are paused, places in line and moving one. */
@@ -58,8 +67,8 @@ function Lead(props: { job: StoreJob; place?: number }) {
 
 /**
  * One job as a record row: a lead, its title, one detail line (model, why it waits, origin), one
- * trailing action (Stop, Retry or the reorder grip) and its menu; beneath, its progress or failure,
- * clamped until the row opens to the full error and what was sent. In a run it is titled by what
+ * trailing action (Stop, Retry or the reorder grip) and its menu; beneath, its progress or a plain
+ * failure, and once opened what was sent and the error as reported. In a run it is titled by what
  * tells it from the run's other jobs.
  */
 export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; drag?: Drag }) {
@@ -86,8 +95,9 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
   const reason = () => queued() && (job().waiting || (loading() && "Loading Model"));
   const meta = () =>
     [
-      // A reason to wait takes the model's place, so a phone shows it whole.
-      !props.run?.comparison && !reason() && name(),
+      // A run names its model in its heading, unless it compares models; a reason to wait takes the
+      // model's place, so a phone shows it whole.
+      (!props.run || props.run.comparison) && !reason() && name(),
       reason(),
       queued() && held() && "Paused",
       failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),
@@ -216,9 +226,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
           </Show>
         </Show>
         <Show when={failed()}>
-          <p class={["text-xs text-danger select-text", { "line-clamp-2": !open() }]}>
-            {job().error ?? "The run failed."}
-          </p>
+          <p class="text-xs text-danger">{failure(job())}</p>
         </Show>
         <Show when={job().fallback}>
           <p class="text-xs text-muted">{job().fallback}</p>

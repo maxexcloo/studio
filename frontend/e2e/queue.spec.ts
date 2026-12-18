@@ -16,7 +16,7 @@ async function openQueue(page: Page) {
   return queue;
 }
 
-test("The queue lists a failure with Radiance's reason", async ({ page }) => {
+test("The queue lists a failure plainly and Radiance's reason once it opens", async ({ page }) => {
   await open(page, "/images");
   await expect(page.getByRole("button", { name: "Queue", exact: true })).toHaveAttribute(
     "title",
@@ -28,7 +28,10 @@ test("The queue lists a failure with Radiance's reason", async ({ page }) => {
     .getByRole("button", { name: /^fixture:fail/ })
     .last();
   await expect(failure).toBeVisible();
-  await expect(queue.getByText(/fixture image generation failed/).last()).toBeVisible();
+  await expect(queue.getByText("Couldn't make this image.").last()).toBeVisible();
+  await expect(queue.getByText(/fixture image generation failed/)).toHaveCount(0);
+  await failure.click();
+  await expect(queue.getByText(/fixture image generation failed/)).toBeVisible();
   await queue.getByRole("button", { name: "Queue Actions", exact: true }).click();
   await expect(page.getByText("Clear Failed", { exact: true })).toBeVisible();
 });
@@ -122,8 +125,8 @@ test.describe(() => {
       }),
     );
     const queue = await openQueue(page);
-    // A run counts the jobs the list has shown, so it starts at none done.
-    await expect(queue.getByText("2 Images · 0 of 2 Done", { exact: true })).toBeVisible();
+    // A run counts the jobs the list has shown, so it starts at none done, and names its one model.
+    await expect(queue.getByText(/^2 Images · Fixture Image · 0 of 2 Done$/)).toBeVisible();
     await expect(queue.getByText(/Loading Krea 2/)).toBeVisible();
     // Jobs at one position run oldest first.
     await expect(queue.getByRole("button", { name: /^Image 1.*#1 in Line/ })).toBeVisible();
@@ -164,7 +167,7 @@ test.describe(() => {
     const queue = await openQueue(page);
     // A run's heading names it and its rows tell its jobs apart; a job of its own reads its prompt.
     await expect(
-      queue.getByText("Dream · Harbour · 2 Images · 0 of 2 Done", { exact: true }),
+      queue.getByText(/^Dream · Harbour · 2 Images · Fixture Image · 0 of 2 Done$/),
     ).toBeVisible();
     await expect(queue.getByRole("button", { name: /^Image 2/ })).toBeVisible();
     await expect(queue.getByText("Job 1", { exact: true })).toHaveCount(0);
