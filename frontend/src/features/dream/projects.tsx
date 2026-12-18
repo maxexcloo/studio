@@ -43,7 +43,9 @@ export function Projects() {
           </Button>
         }
       />
-      <p class="text-sm text-muted">Dream takes turns between your enabled projects.</p>
+      <Show when={projects.data.length}>
+        <p class="text-sm text-muted">Dream takes turns between your enabled projects.</p>
+      </Show>
       <Show
         when={shown().length}
         fallback={
