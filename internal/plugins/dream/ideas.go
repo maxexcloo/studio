@@ -510,7 +510,7 @@ func (b builder) idea() (card, error) {
 		c.Provider = store.ProviderCloud
 	}
 	*b.draft = writing{template: c.Prompt, kind: b.kind, model: in.Model, loras: names(stackOf(params["loras"])),
-		aim: aim, basis: basis, liked: b.liked(c.Source == "explore", basis), offered: offered}
+		aim: aim, basis: basis, liked: b.liked(c.Source == "explore", basis), offered: offered, known: b.learnt.loras}
 	return withInputs(c, in), nil
 }
 

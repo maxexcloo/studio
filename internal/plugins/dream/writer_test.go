@@ -392,17 +392,21 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 	}
 }
 
-// The writer loads an offered LoRA only where it chooses one that suits its idea.
+// The writer loads up to two offered LoRAs only where it chooses them, never two doing one job.
 func TestWriterChoosesAnOfferedLoRAOnlyWhereItFits(t *testing.T) {
 	t.Parallel()
-	offered := []lora{{Name: "ink", Weight: .8}, {Name: "glow", Weight: 1}}
+	offered := []lora{{Name: "ink", Weight: .8}, {Name: "glow", Weight: 1}, {Name: "grain", Weight: .5}}
+	known := library.LoRAs{"ink": {Role: library.RoleStyle}, "grain": {Role: library.RoleStyle}, "glow": {Role: library.RoleEnhancer}}
 	for reply, want := range map[string]string{
-		`{"prompt":"An ink drawing of a heron.","lora":"ink"}`:   `[{"name":"ink","weight":0.8}]`,
-		`{"prompt":"A lighthouse in a storm.","lora":""}`:        "null",
-		`{"prompt":"A lighthouse in a storm.","lora":"unknown"}`: "null",
+		`{"prompt":"An ink drawing of a heron.","loras":["ink"]}`:                `[{"name":"ink","weight":0.8}]`,
+		`{"prompt":"An ink drawing of a heron.","loras":["ink","glow"]}`:         `[{"name":"ink","weight":0.8},{"name":"glow","weight":1}]`,
+		`{"prompt":"An ink drawing of a heron.","loras":["ink","grain"]}`:        `[{"name":"ink","weight":0.8}]`,
+		`{"prompt":"An ink drawing of a heron.","loras":["ink","glow","grain"]}`: `[{"name":"ink","weight":0.8},{"name":"glow","weight":1}]`,
+		`{"prompt":"A lighthouse in a storm.","loras":[]}`:                       "null",
+		`{"prompt":"A lighthouse in a storm.","loras":["unknown"]}`:              "null",
 	} {
 		s, a, sent := fakeChat(t, "resident", reply)
-		w := writing{template: "A new idea.", kind: "image", model: "m", offered: offered, about: map[string]string{"ink": "Ink: line drawing"}}
+		w := writing{template: "A new idea.", kind: "image", model: "m", offered: offered, about: map[string]string{"ink": "Ink: line drawing"}, known: known}
 		c := card{Prompt: w.template, Inputs: json.RawMessage(`{}`)}
 		if !s.writeIdea(t.Context(), a, &c, w) {
 			t.Fatal("the writer should report the written idea")

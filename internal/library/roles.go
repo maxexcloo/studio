@@ -56,10 +56,12 @@ type LoRA struct {
 	Role Role
 	// OnOff compares the LoRA only with and without it.
 	OnOff bool
-	// Strength is the record's default strength, 0 where it gives none.
-	Strength float64
-	names    []string
-	triggers []string
+	// Strength is the record's default strength, 0 where it gives none, and StrengthRange the
+	// [low, high] it suits, nil where it gives none.
+	Strength      float64
+	StrengthRange []float64
+	names         []string
+	triggers      []string
 }
 
 // LoRAs holds the Library's LoRA records by Radiance name.
@@ -100,10 +102,11 @@ func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
 			return nil, err
 		}
 		var data struct {
-			Role         Role     `json:"role"`
-			CompareOnOff *bool    `json:"compareOnOff"`
-			Strength     float64  `json:"strength"`
-			Triggers     []string `json:"triggers"`
+			Role         Role      `json:"role"`
+			CompareOnOff *bool     `json:"compareOnOff"`
+			Strength     float64   `json:"strength"`
+			Range        []float64 `json:"strengthRange"`
+			Triggers     []string  `json:"triggers"`
 			Civitai      struct {
 				Tags     []string `json:"tags"`
 				Versions []struct {
@@ -115,6 +118,9 @@ func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
 			return nil, err
 		}
 		l := LoRA{Role: data.Role, Strength: data.Strength, names: []string{id, name}, triggers: data.Triggers}
+		if len(data.Range) == 2 && data.Range[0] <= data.Range[1] {
+			l.StrengthRange = data.Range
+		}
 		if !slices.Contains(roles, l.Role) {
 			l.Role = RoleOf(id, name)
 			// Civitai's character category marks most character LoRAs, whose names rarely say so.

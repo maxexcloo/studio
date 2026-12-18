@@ -241,3 +241,21 @@ func TestRequestsKeepOnlyLoRAsTheirModelTakes(t *testing.T) {
 		}
 	}
 }
+
+// A LoRA's strengths keep to its record's range: its default, what Taste learnt and the strengths
+// Dream compares.
+func TestLoRAStrengthsKeepToTheRecordsRange(t *testing.T) {
+	t.Parallel()
+	k := library.LoRAs{"grain": {StrengthRange: []float64{.4, .8}}, "detail": {Strength: .5}}
+	if recorded(k, "grain").Weight != .8 || recorded(k, "detail").Weight != .5 || recorded(k, "plain").Weight != 1 {
+		t.Fatalf("defaults: %v %v %v", recorded(k, "grain"), recorded(k, "detail"), recorded(k, "plain"))
+	}
+	if fmt.Sprint(ladder(k, "grain")) != "[0.4 0.5 0.6 0.7 0.8]" || fmt.Sprint(ladder(k, "plain")) != fmt.Sprint(strengthLadder) {
+		t.Fatalf("ladders: %v %v", ladder(k, "grain"), ladder(k, "plain"))
+	}
+	params := map[string]any{}
+	prefer(params, "m", map[string]float64{"lora:grain": 1, "strength:grain@1.2": 1}, []string{"grain"}, k, 0, mix{}, false)
+	if got := stackOf(params["loras"]); len(got) != 1 || got[0].Weight != .8 {
+		t.Fatalf("a learnt strength past the range should be held to it: %v", got)
+	}
+}
