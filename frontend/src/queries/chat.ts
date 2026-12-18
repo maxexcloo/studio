@@ -15,7 +15,7 @@ import {
 import { optimistic, queryClient } from "./client";
 import { onEvent } from "./events";
 
-/** A chat model; `images` says its card reads images, `documents` that it reads PDFs, `reasoning` that it thinks before replying, and `provider` is the group a picker shows it under. */
+/** A chat model; `images` says its card reads images, `documents` that it reads PDFs, `reasoning` that it thinks before replying, `provider` is the group a picker shows it under, and `member` marks a pool's member, which a picker leaves out. */
 export type ChatModel = {
   id: string;
   name: string;
@@ -24,6 +24,7 @@ export type ChatModel = {
   documents: boolean;
   reasoning: boolean;
   provider: string;
+  member: boolean;
 };
 export type { Thread };
 
@@ -37,7 +38,7 @@ export const useChat = (id: () => string) =>
     const options = chatQueries.conversation(id());
     return { ...options, enabled: id() !== "new" };
   });
-/** Radiance's chat models, then the Cloud plugin's: its aliases, then each maker's together. */
+/** Radiance's chat models by name, then the Cloud plugin's: its aliases, then each provider's together. */
 export const useChatModels = () =>
   useQuery(() => ({
     ...chatQueries.models(),
@@ -47,6 +48,7 @@ export const useChatModels = () =>
           id?: string;
           name?: string;
           cloud?: boolean;
+          member?: boolean;
           provider?: string;
           capabilities?: { image?: boolean; documents?: boolean; reasoning?: boolean };
         } | null;
@@ -60,6 +62,7 @@ export const useChatModels = () =>
                 documents: c.capabilities?.documents === true,
                 reasoning: c.capabilities?.reasoning === true,
                 provider: c.cloud ? c.provider || "Cloud" : "Local",
+                member: c.member === true,
               },
             ]
           : [];

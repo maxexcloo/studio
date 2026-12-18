@@ -244,6 +244,13 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 	if !respond(w, err) {
 		return
 	}
+	// A pool's member is the pool to a person: it takes the pool's name, and the picker leaves it out.
+	poolOf := map[string]string{}
+	for _, m := range models {
+		for _, member := range m.Pool {
+			poolOf[member] = m.ID
+		}
+	}
 	list := []any{}
 	for _, m := range models {
 		if !m.Capabilities.Chat {
@@ -254,9 +261,13 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 			plugin.Internal(w, err)
 			return
 		}
-		card["name"] = radiance.ModelName(m.ID)
+		card["name"] = radiance.ModelName(cmp.Or(poolOf[m.ID], m.ID))
+		card["member"] = m.Member
 		list = append(list, card)
 	}
+	slices.SortStableFunc(list, func(a, b any) int {
+		return cmp.Compare(a.(map[string]any)["name"].(string), b.(map[string]any)["name"].(string))
+	})
 	clouds, err := s.cloudModels(r.Context(), a)
 	if err != nil {
 		// Radiance's models still chat while the gateway is out.

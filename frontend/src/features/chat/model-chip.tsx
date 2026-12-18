@@ -27,7 +27,7 @@ export function ChatModelList(props: { model: string; onPick: (id: string) => vo
     const recent = new Set(find ? [] : [props.model, ...chatPrefs.recent]);
     for (const id of recent) if (byId.has(id)) add("Recent", byId.get(id)!);
     for (const m of all)
-      if (!recent.has(m.id) && `${m.name} ${m.provider}`.toLowerCase().includes(find))
+      if (!m.member && !recent.has(m.id) && `${m.name} ${m.provider}`.toLowerCase().includes(find))
         add(m.provider, m);
     return [...out];
   });

@@ -498,3 +498,24 @@ func TestCloudTextCreditsReadOnDemandAndCache(t *testing.T) {
 		t.Fatalf("cache made %d upstream calls", calls.Load())
 	}
 }
+
+// A chat pool's members take the pool's name, so a chat on one still reads as the pool, and the
+// picker leaves them out; local models list by name.
+func TestChatPoolMembersReadAsThePool(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"data":[{"id":"writer-fast","capabilities":{"chat":true}},
+			{"id":"writer","virtual":true,"pool":["writer-fast"],"capabilities":{"chat":true}},
+			{"id":"alpha","capabilities":{"chat":true}}]}`)
+	}))
+	defer upstream.Close()
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}}, map[string]config.Plugin{"chat": {Enabled: true}})
+	models := readJSON[struct {
+		Data []struct {
+			ID, Name string
+			Member   bool
+		}
+	}](t, request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
+	if fmt.Sprint(models.Data) != "[{alpha Alpha false} {writer-fast Writer true} {writer Writer false}]" {
+		t.Fatalf("wrong chat models: %+v", models.Data)
+	}
+}
