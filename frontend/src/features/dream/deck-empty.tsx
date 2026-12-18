@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Match, Show, Switch } from "solid-js";
+import { Match, onCleanup, Show, Switch } from "solid-js";
 
 import { useDreamCount, useDreamState, usePause } from "../../queries/dream";
 import { isAdmin, useMe } from "../../queries/settings";
@@ -7,7 +7,7 @@ import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { ResetLimit } from "./allocation";
 import { KINDS } from "./deck-head";
-import { prefs } from "./state";
+import { prefs, setResumeInDeck } from "./state";
 
 /**
  * An empty deck says why, and a paused one offers Resume. While Studio still counts ready cards,
@@ -39,10 +39,7 @@ export function DeckEmpty() {
         </Empty>
       </Match>
       <Match when={state.data.paused}>
-        <Empty
-          title="Dream Is Paused"
-          action={<Button onClick={() => pause.mutate(false)}>Resume</Button>}
-        >
+        <Empty title="Dream Is Paused" action={<Resume onClick={() => pause.mutate(false)} />}>
           Resume it to make new cards.
         </Empty>
       </Match>
@@ -66,4 +63,11 @@ export function DeckEmpty() {
       </Match>
     </Switch>
   );
+}
+
+/** The paused deck's Resume, which takes the toolbar's place while it shows. */
+function Resume(props: { onClick: () => void }) {
+  setResumeInDeck(true);
+  onCleanup(() => setResumeInDeck(false));
+  return <Button onClick={props.onClick}>Resume</Button>;
 }
