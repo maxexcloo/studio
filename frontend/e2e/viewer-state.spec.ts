@@ -166,7 +166,9 @@ test("Closing the viewer after paging far lands on the last item shown", async (
   browserName,
 }) => {
   const prompt = unique("A paged quay");
-  for (let i = 0; i < 10; i++) await generate(request, { prompt: `${prompt} ${i}`, count: 4 });
+  await Promise.all(
+    Array.from({ length: 10 }, (_, i) => generate(request, { prompt: `${prompt} ${i}`, count: 4 })),
+  );
   const order = (
     (await (await request.get(`/api/media?q=${encodeURIComponent(prompt)}`)).json()) as {
       items: { id: number }[];
