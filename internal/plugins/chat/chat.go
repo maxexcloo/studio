@@ -372,7 +372,7 @@ func failed(err error) string {
 	case refused != nil && refused.Status == http.StatusBadRequest && tooLong.MatchString(refused.Message):
 		return "Too long for this model"
 	case refused != nil && refused.Message != "":
-		return "The model refused this reply\n" + radiance.Truncate(refused.Message, 300)
+		return "The model could not reply\n" + radiance.Truncate(refused.Message, 300)
 	case errors.Is(err, radiance.ErrEnded):
 		return "Radiance stopped this reply"
 	}
