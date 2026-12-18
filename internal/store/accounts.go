@@ -37,11 +37,22 @@ func (s *Store) SaveSession(ctx context.Context, account int64, hash string, exp
 	return tx.Commit()
 }
 
-func (s *Store) Session(ctx context.Context, hash string) (Account, error) {
-	return scanAccount(s.read.QueryRowContext(ctx, "SELECT "+accountFields+`
+// Session is a live session's account and when the session ends.
+func (s *Store) Session(ctx context.Context, hash string) (Account, time.Time, error) {
+	var expires int64
+	a, err := scanAccount(withExtra{s.read.QueryRowContext(ctx, "SELECT "+accountFields+`,s.expires_at
 		FROM sessions s JOIN accounts a ON a.id=s.account_id LEFT JOIN account_groups g ON g.id=a.group_id
-		WHERE s.token_hash=? AND s.expires_at>? AND `+enabledAccount, hash, time.Now().Unix()))
+		WHERE s.token_hash=? AND s.expires_at>? AND `+enabledAccount, hash, time.Now().Unix()), []any{&expires}})
+	return a, time.Unix(expires, 0), err
 }
+
+// withExtra scans a row's trailing columns into extra.
+type withExtra struct {
+	row   scanner
+	extra []any
+}
+
+func (w withExtra) Scan(dest ...any) error { return w.row.Scan(append(dest, w.extra...)...) }
 
 // RenewSession moves a session's end to expires.
 func (s *Store) RenewSession(ctx context.Context, hash string, expires time.Time) error {

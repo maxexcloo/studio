@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -34,8 +33,6 @@ type Service struct {
 	client   *http.Client
 	oauth    oauth2.Config
 	verifier *oidc.IDTokenVerifier
-	// renewed holds when each session's end was last pushed out by this process.
-	renewed sync.Map
 }
 
 type Session struct {
@@ -72,13 +69,12 @@ func New(ctx context.Context, db *store.Store, cfg config.Auth, publicURL string
 func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session, error) {
 	if cookie, err := r.Cookie(sessionCookie); err == nil && cookie.Value != "" {
 		key := store.TokenHash(cookie.Value)
-		account, err := s.db.Session(r.Context(), key)
+		account, expires, err := s.db.Session(r.Context(), key)
 		if err == nil && account.Local == s.local {
-			if last, ok := s.renewed.Load(key); !ok || time.Since(last.(time.Time)) > sessionRenew {
+			if time.Until(expires) < sessionIdle-sessionRenew {
 				if err := s.db.RenewSession(r.Context(), key, time.Now().Add(sessionIdle)); err != nil {
 					return Session{}, err
 				}
-				s.renewed.Store(key, time.Now())
 				s.cookie(w, sessionCookie, cookie.Value, int(sessionIdle.Seconds()))
 			}
 			return Session{Account: account, Key: key}, nil
@@ -98,7 +94,7 @@ func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session,
 }
 
 func (s *Service) Active(ctx context.Context, session Session) bool {
-	a, err := s.db.Session(ctx, session.Key)
+	a, _, err := s.db.Session(ctx, session.Key)
 	return err == nil && a.Local == s.local
 }
 
@@ -108,7 +104,6 @@ func (s *Service) Logout(w http.ResponseWriter, r *http.Request) error {
 		if err := s.db.DeleteSession(r.Context(), key); err != nil {
 			return err
 		}
-		s.renewed.Delete(key)
 	}
 	s.cookie(w, sessionCookie, "", -1)
 	return nil
