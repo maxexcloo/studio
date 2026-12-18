@@ -27,7 +27,9 @@ import {
   noFilters,
   PERIODS,
   readPage,
+  TABS,
   type Filters,
+  type Tab,
 } from "./civitai-options";
 import { NoSaved, SavedPages, SaveSearch } from "./civitai-saved";
 import { MediaTile, ModelTile } from "./civitai-tiles";
@@ -35,8 +37,6 @@ import { CivitaiViewer } from "./civitai-viewer";
 import { Frame, SelectButton, Selection } from "./frame";
 import { civitaiKind, setCivitaiKind } from "./open";
 import { More, Pending } from "./pending";
-
-type Tab = "models" | "images" | "videos" | "saved";
 
 export default function Civitai() {
   const [tab, setTab] = createSignal<Tab>("models");
@@ -93,8 +93,9 @@ export default function Civitai() {
     setTab(next);
     setSelected(undefined);
   };
-  // The listing on screen as a saved page's path, which the plugin takes per kind.
+  // The listing on screen as a saved page's path, which the plugin takes per kind; Saved has none.
   const path = createMemo(() => {
+    if (tab() === "saved") return undefined;
     const p = new URLSearchParams();
     if (tab() === "models") {
       if (q()) p.set("query", q());
@@ -109,7 +110,7 @@ export default function Civitai() {
     if (f().rating) p.set("browsingLevel", f().rating);
     p.set("sort", isMedia() ? mediaSort() : modelSort());
     p.set("period", PERIODS[f().period]!);
-    return `/${tab() === "saved" ? "models" : tab()}?${p}`;
+    return `/${tab()}?${p}`;
   });
   const openPage = (saved: string) => {
     const page = readPage(saved);
@@ -169,12 +170,7 @@ export default function Civitai() {
             label="Show"
             value={tab()}
             onChange={switchTab}
-            options={[
-              { value: "models", label: "Models" },
-              { value: "images", label: "Images" },
-              { value: "videos", label: "Videos" },
-              { value: "saved", label: "Saved" },
-            ]}
+            options={TABS}
             class="shrink-0"
           />
           <Show when={tab() !== "saved"}>
@@ -191,15 +187,17 @@ export default function Civitai() {
               value={f()}
               onChange={setFilters}
             />
-            <SaveSearch path={path} />
           </Show>
         </>
       }
       actions={
-        <SelectButton
-          on={!!selected()}
-          onClick={() => setSelected(selected() ? undefined : new Set<number>())}
-        />
+        <>
+          <SelectButton
+            on={!!selected()}
+            onClick={() => setSelected(selected() ? undefined : new Set<number>())}
+          />
+          <SaveSearch path={path} />
+        </>
       }
       foot={
         <Show when={selected()}>
