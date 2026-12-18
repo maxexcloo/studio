@@ -34,6 +34,8 @@ test("A paused, empty Dream offers Resume @shared", async ({ page }) => {
   await page.route("**/api/plugins/dream/resume", (route) => route.fulfill({ json: {} }));
   await open(page, "/dream");
   await expect(page.getByText("Dream Is Paused")).toBeVisible();
-  await page.getByRole("button", { name: "Resume", exact: true }).last().click();
+  const resume = page.getByRole("button", { name: "Resume", exact: true });
+  await expect(resume).toHaveCount(1);
+  await resume.click();
   await resumed;
 });
