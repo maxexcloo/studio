@@ -3,11 +3,9 @@ import type { JSX } from "@solidjs/web";
 import { createSignal } from "solid-js";
 
 import { useBack } from "../lib/back";
+import { HOLD_MS } from "../lib/drag";
 import { closing, Items, LIST, type MenuItem, opening, PANEL, scrollList } from "./menu";
 import { closeFocus } from "./overlay";
-
-/** A phone hold opens the menu sooner than Kobalte's own 700 ms long press. */
-const HOLD_MS = 400;
 
 /**
  * One context menu for a whole area: `items` builds the menu for whatever was right-clicked, held

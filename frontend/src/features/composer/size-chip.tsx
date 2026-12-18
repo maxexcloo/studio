@@ -7,6 +7,7 @@ import { Chip } from "./chip";
 import { composer, draft, updateDraft } from "./draft";
 import {
   ASPECTS,
+  aspectOf,
   customSize,
   dimensions,
   ownSize,
@@ -97,6 +98,20 @@ export function SizeChip() {
   const choices = () => (current()?.cloud ? resolutions(current()!, draft()) : []);
   const resolution = () =>
     draft().resolution && choices().includes(draft().resolution!) ? draft().resolution : undefined;
+  // The chip reads the size's aspect, then its tier where the model offers one, else its long side;
+  // unset, the model's own size's.
+  const summary = () => {
+    const [w = 0, h = 0] = (draft().size || (own() ? `${own()!.w}x${own()!.h}` : ""))
+      .split("x")
+      .map(Number);
+    const tier =
+      resolution() ??
+      [`${Math.round(Math.max(w, h) / 1024)}k`, `${Math.min(w, h)}p`].find((t) =>
+        choices().includes(t),
+      );
+    if (!w && !tier) return "Default Size";
+    return `${w ? aspectOf(w, h) : draft().aspect} · ${tier ? resolutionLabel(tier) : Math.max(w, h)}`;
+  };
   const pickAspect = (a: string) => {
     const d = dimensions(a, area(), caps());
     pick({ aspect: a, size: `${d.w}x${d.h}` });
@@ -110,15 +125,7 @@ export function SizeChip() {
           size={14}
         />
       }
-      text={
-        resolution()
-          ? `${draft().size ? draft().aspect : "Default"} · ${resolutionLabel(resolution()!)}`
-          : draft().size
-            ? `${draft().aspect} · ${chosen()}`
-            : own()
-              ? `Default · ${own()!.w} × ${own()!.h}`
-              : "Default Size"
-      }
+      text={summary()}
       footer={(close) => (
         <Button
           variant="tertiary"

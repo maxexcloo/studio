@@ -2,6 +2,8 @@ type Axis = "x" | "y";
 /** A drag so far: its offset and, at release, its speed in px/ms over the last moments. */
 export type Drag = { axis: Axis; x: number; y: number; vx: number; vy: number };
 
+/** How long a touch is held to act as a hold (a tile's menu, a drag to reorder). */
+export const HOLD_MS = 400;
 /** Movement before a drag picks its axis; anything less stays a tap. */
 const SLOP = 8;
 /** Release speed in px/ms that counts as a flick. */
@@ -176,16 +178,21 @@ export function pull(
 
 /**
  * Reorders a list by dragging `handle`, by touch or mouse: as the pointer passes over another of
- * the list's items (marked `data-order` with their place) the dragged one takes that place. Arrow
- * keys on the handle move it one place.
+ * the list's items (marked `data-order` with their place) the dragged one takes that place. With
+ * `hold`, a touch drags only once held, so a swipe still scrolls. Arrow keys move it one place.
  */
 export function reorder(
   handle: HTMLElement,
-  h: { at: () => number; move: (from: number, to: number) => void },
+  h: { at: () => number; move: (from: number, to: number) => void; hold?: boolean },
 ) {
   let x = 0,
     y = 0,
-    from = 0;
+    from = 0,
+    down = 0;
+  const held = () => performance.now() - down >= HOLD_MS;
+  // A held touch takes its movement from the browser's scroll.
+  if (h.hold)
+    handle.addEventListener("touchmove", (e) => held() && e.preventDefault(), { passive: false });
   handle.addEventListener("keydown", (e) => {
     const by = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
     if (!by || h.at() + by < 0) return;
@@ -193,8 +200,14 @@ export function reorder(
     h.move(h.at(), h.at() + by);
   });
   drag(handle, {
-    start: (e) => ((x = e.clientX), (y = e.clientY), (from = h.at()), true),
+    start: (e) => {
+      ({ clientX: x, clientY: y } = e);
+      from = h.at();
+      down = h.hold && e.pointerType === "touch" ? performance.now() : -Infinity;
+      return true;
+    },
     move: (d) => {
+      if (!held()) return;
       const over = document
         .elementFromPoint(x + d.x, y + d.y)
         ?.closest<HTMLElement>("[data-order]");

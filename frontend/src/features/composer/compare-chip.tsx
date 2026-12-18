@@ -53,6 +53,7 @@ export function CompareChip() {
   return (
     <Chip
       label="Compare"
+      panel
       icon={<Icon of={Columns2} />}
       active={!!c()}
       text={c() ? `Compare · ${variantCount(c()!, draft())}` : "Compare"}

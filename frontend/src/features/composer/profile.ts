@@ -68,6 +68,12 @@ export const ratio = (aspect: string) => {
   return w! / h! || 1;
 };
 
+/** The listed aspect nearest a width and height. */
+export const aspectOf = (w: number, h: number) =>
+  ASPECTS.image.reduce((a, b) =>
+    Math.abs(Math.log((ratio(b) * h) / w)) < Math.abs(Math.log((ratio(a) * h) / w)) ? b : a,
+  );
+
 /** Resolution tiers by pixel count, the second being the usual one where a card names no size. */
 const TIERS = {
   image: [

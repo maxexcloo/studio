@@ -136,6 +136,7 @@ export function SettingsChip() {
   return (
     <Chip
       label="Settings"
+      panel
       icon={<Icon of={SlidersHorizontal} />}
       text="Settings"
       active={draft().steps !== undefined || draft().guidance !== undefined || !!draft().sampler}

@@ -18,6 +18,8 @@ type ChipProps = {
   size?: "md" | "sm";
   /** The wide popup, for pickers that browse a library; the rest share the standard width. */
   wide?: boolean;
+  /** Opens a panel of controls rather than a list of choices, so it shows no ▾. */
+  panel?: boolean;
   footer?: JSX.Element | ((close: () => void) => JSX.Element);
   /** Whole-list actions, in the header beside Close. */
   actions?: JSX.Element;
@@ -52,7 +54,9 @@ export function Chip(props: ChipProps) {
           {props.icon}
           <Show when={named()}>
             <span class="max-w-72 truncate">{props.text}</span>
-            <Icon of={ChevronDown} class="shrink-0 opacity-60" />
+            <Show when={!props.panel}>
+              <Icon of={ChevronDown} class="shrink-0 opacity-60" />
+            </Show>
           </Show>
         </Button>
       )}

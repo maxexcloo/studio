@@ -41,6 +41,7 @@ export function ReferencesChip() {
   return (
     <Chip
       label="References"
+      panel
       active={!!refs().length}
       icon={
         <Show when={refs().length} fallback={<Icon of={ImagePlus} />}>
