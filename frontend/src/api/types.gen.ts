@@ -2516,7 +2516,7 @@ export type ChatPromptIdea = { "brief"?: string; "label": string; "prompt": stri
 
 export type ChatRecreation = { "error"?: string; "loras"?: Array<ChatLoraPick>; "mediaId": number; "model": string; "negative"?: string; "prompt"?: string; "size"?: string; };
 
-export type ChatStats = { "durationMs": number; "firstTokenMs"?: number; "model": string; "outputTokens": number; };
+export type ChatStats = { "durationMs": number; "firstTokenMs"?: number; "model": string; "outputTokens": number; "stopped"?: boolean; };
 
 export type ChatVersions = { "count": number; "ids": Array<number> | null; "index": number; };
 

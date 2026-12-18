@@ -38,7 +38,7 @@ func (s *service) title(ctx context.Context, account int64, c Conversation, repl
 		return err
 	})
 	if err == nil {
-		s.Publish(account, "conversation.changed", titled)
+		s.changed(account, titled)
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		slog.Warn("Save a chat's title", "conversation", c.ID, "error", err)
 	}

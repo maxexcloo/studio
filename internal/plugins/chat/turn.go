@@ -548,6 +548,7 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 	if err != nil {
 		return c, err
 	}
+	// s.mu is held here, and a turn starting waits for nothing yet.
 	s.Publish(a.ID, "conversation.changed", c)
 	if after != nil {
 		s.Publish(a.ID, "messages.removed", map[string]any{"conversationId": c.ID, "after": *after})
@@ -703,7 +704,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			if radiance.CloudModel(c.Model) {
 				return estimateTokens(prompt(start), offered)
 			}
-			return s.inputTokens(ctx, account, c, model, open, held, prompt(start), offered)
+			return s.inputTokens(ctx, account, c, open, held, prompt(start), offered)
 		})
 		if err != nil {
 			s.wait(account, c.ID, "")
@@ -748,7 +749,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		if radiance.CloudModel(c.Model) {
 			reply, err = s.chat(asked, c.Model, history, offered, write)
 		} else {
-			reply, err = s.localReply(asked, account, c, model, held, history, offered, write, &begun)
+			reply, err = s.localReply(asked, account, c, open, held, history, offered, write, &begun)
 			open = open || err == nil
 		}
 		thinking.close()
@@ -866,7 +867,7 @@ func (s *service) markContext(ctx context.Context, account int64, id string, fro
 		slog.Warn("Save where a chat's context starts", "conversation", id, "error", err)
 		return
 	}
-	s.Publish(account, "conversation.changed", c)
+	s.changed(account, c)
 }
 
 // imageURLs are the images as data URLs of their thumbnails, leaving out any purged since.

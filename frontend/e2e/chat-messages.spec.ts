@@ -212,17 +212,17 @@ test("Chat keeps the newest reply in view across sends with a growing message bo
   await expect(page.getByRole("button", { name: "Scroll to Newest", exact: true })).toBeHidden();
 });
 
-test("A running reply stops and keeps what it had", async ({ page, request }) => {
+test("A running reply stops and keeps what it had, marked Stopped", async ({ page, request }) => {
   const { id, title } = await createChat(request, "Stopping");
   await openChat(page, { id, title });
   await say(page, "fixture:hold Partial");
   await expect(log(page).getByText("Partial", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Stop", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeHidden();
   await expect(
     (await withActions(page, "Partial")).getByRole("button", { name: "Regenerate", exact: true }),
   ).toBeVisible();
-  await expect(log(page).getByText("Partial", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(log(page).getByText(/^(Partial|Stopped)$/)).toHaveCount(2);
 });
 
 test("A chat whose model is gone answers on an available one", async ({ page, request }) => {

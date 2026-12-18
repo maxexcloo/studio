@@ -93,6 +93,9 @@ export function Reply(props: {
           />
         )}
       </For>
+      <Show when={props.message.stats?.stopped}>
+        <p class="text-xs text-muted">Stopped</p>
+      </Show>
       <Show when={props.ends && tap.shows()}>
         <div class="flex flex-wrap items-center gap-x-2">
           <Show when={meta()}>
