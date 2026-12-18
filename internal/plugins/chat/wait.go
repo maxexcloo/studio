@@ -60,10 +60,7 @@ func (s *service) localReply(ctx context.Context, account int64, c Conversation,
 					s.wait(account, c.ID, why)
 				}
 				if time.Since(start) >= holdLimit {
-					s.mu.Lock()
-					why, _, _ := strings.Cut(s.waiting[c.ID], " · ")
-					s.mu.Unlock()
-					stop(queue.HeldError{Why: cmp.Or(why, waitingForModel)})
+					stop(s.held(c.ID))
 					return
 				}
 			}
@@ -79,39 +76,70 @@ func (s *service) localReply(ctx context.Context, account int64, c Conversation,
 		if err == nil || begun.Load() {
 			return reply, err
 		}
-		// Only a refusal for memory is worth waiting for; any other refusal ends the reply with its reason.
-		again, ok := radiance.Again(err)
-		refused, is := errors.AsType[*radiance.HTTPError](err)
-		if !ok || !is || refused.Code != "insufficient_memory" || time.Since(start)+again >= holdLimit {
+		if err = s.waitForMemory(ctx, account, c, start, err); err != nil {
 			return reply, err
-		}
-		s.wait(account, c.ID, queue.WaitingForMemory)
-		slog.Info("Chat waits for Radiance", "conversation", c.ID, "model", c.Model, "for", again, "error", err)
-		select {
-		case <-ctx.Done():
-			return reply, context.Cause(ctx)
-		case <-time.After(again):
 		}
 	}
 }
 
+// waitForMemory waits out a refusal for memory's Retry-After, showing so on the conversation, and
+// returns nil to send the request again; any other refusal, or a wait past holdLimit since start,
+// returns the refusal to end the reply with its reason.
+func (s *service) waitForMemory(ctx context.Context, account int64, c Conversation, start time.Time, err error) error {
+	again, ok := radiance.Again(err)
+	refused, is := errors.AsType[*radiance.HTTPError](err)
+	if !ok || !is || refused.Code != "insufficient_memory" || time.Since(start)+again >= holdLimit {
+		return err
+	}
+	s.wait(account, c.ID, queue.WaitingForMemory)
+	slog.Info("Chat waits for Radiance", "conversation", c.ID, "model", c.Model, "for", again, "error", err)
+	select {
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	case <-time.After(again):
+		return nil
+	}
+}
+
+// held is the reply's failure once it has waited holdLimit, named for what the conversation shows.
+func (s *service) held(id string) queue.HeldError {
+	s.mu.Lock()
+	why, _, _ := strings.Cut(s.waiting[id], " · ")
+	s.mu.Unlock()
+	return queue.HeldError{Why: cmp.Or(why, waitingForModel)}
+}
+
 // inputTokens counts a prompt's tokens on a Radiance model. Radiance answers only once the model
-// is open, so for one that isn't the conversation shows it loading first; the count ends with the
-// reason once the reply has waited holdLimit since start.
+// is open, so for one that isn't the conversation shows it loading first; a refusal for memory is
+// waited out as for the reply, and the count ends with the reason once the reply has waited
+// holdLimit since start.
 func (s *service) inputTokens(ctx context.Context, account int64, c Conversation, model radiance.Model, open bool, start time.Time,
 	messages []radiance.ChatMessage, tools []radiance.ChatTool) (int, error) {
-	why := waitingForModel
+	shown := ""
 	if !open {
-		why = "Loading " + cmp.Or(model.Metadata.Name, radiance.ModelName(model.ID))
-		s.wait(account, c.ID, why)
+		shown = "Loading " + cmp.Or(model.Metadata.Name, radiance.ModelName(model.ID))
 	}
-	counting, cancel := context.WithDeadlineCause(ctx, start.Add(holdLimit), queue.HeldError{Why: why})
+	counting, cancel := context.WithDeadline(ctx, start.Add(holdLimit))
 	defer cancel()
-	tokens, err := s.Radiance.InputTokens(counting, c.Model, messages, tools)
-	if err != nil && counting.Err() != nil {
-		err = context.Cause(counting)
+	for {
+		s.wait(account, c.ID, shown)
+		tokens, err := s.Radiance.InputTokens(counting, c.Model, messages, tools)
+		if err == nil {
+			return tokens, nil
+		}
+		if counting.Err() == nil {
+			if err = s.waitForMemory(counting, account, c, start, err); err == nil {
+				continue
+			}
+		}
+		switch {
+		case ctx.Err() != nil:
+			return 0, context.Cause(ctx)
+		case counting.Err() != nil:
+			return 0, s.held(c.ID)
+		}
+		return 0, err
 	}
-	return tokens, err
 }
 
 // wait shows on the conversation what its reply waits for, or clears it.
