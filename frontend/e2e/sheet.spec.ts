@@ -53,3 +53,44 @@ test("A dialog taller than the window scrolls to its last control @shared", asyn
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport();
 });
+
+test.describe("With motion", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("A closed sheet still slides out when the frame after the close comes late", async ({
+    page,
+  }) => {
+    await page.getByRole("textbox", { name: "Prompt", exact: true }).first().tap();
+    const sheet = page.getByRole("dialog", { name: "Composer", exact: true });
+    await expect(sheet.getByRole("button", { name: /Fixture Image/ }).first()).toBeVisible();
+    const close = sheet.getByRole("button", { name: "Close", exact: true });
+    await close.scrollIntoViewIfNeeded();
+    // Where the sheet sits in each frame until it has gone, with the first frame after the close
+    // drawn late, as WebKit draws a session's first close.
+    const tops = sheet.evaluate(
+      (panel) =>
+        new Promise<number[]>((done) => {
+          const tops = [panel.getBoundingClientRect().top];
+          const stall = () => {
+            const end = performance.now() + 300;
+            while (performance.now() < end);
+          };
+          addEventListener("click", () => requestAnimationFrame(stall), {
+            capture: true,
+            once: true,
+          });
+          const frame = () => {
+            if (!panel.isConnected || tops.length > 200) return done(tops);
+            tops.push(panel.getBoundingClientRect().top);
+            requestAnimationFrame(frame);
+          };
+          requestAnimationFrame(frame);
+        }),
+    );
+    await close.tap();
+    const [rest, ...frames] = await tops;
+    const bottom = page.viewportSize()!.height;
+    // Past where the first frame left it, rather than gone.
+    expect(frames.filter((top) => top > rest + 1 && top < bottom - 1).length).toBeGreaterThan(1);
+  });
+});

@@ -41,8 +41,18 @@ export function createSheetMotion(onDismiss: () => void) {
       animate(panel, { transform: [at, "translateY(100%)"] }, SLIDE),
     ];
     // A frame in already: a new animation's first frame draws its start, so the close would show
-    // one frame late.
-    for (const a of leaving) a.currentTime = FRAME_MS;
+    // one frame late. Held there until that frame draws: WebKit can draw it hundreds of ms late
+    // (a session's first close), by when a running slide would have ended unseen. A frame held up
+    // partway keeps the time it began at, so the slide starts after it.
+    for (const a of leaving) {
+      a.currentTime = FRAME_MS;
+      a.pause();
+    }
+    requestAnimationFrame((began) => {
+      const play = () => leaving.forEach((a) => a.play());
+      if (performance.now() - began > FRAME_MS) setTimeout(play);
+      else play();
+    });
     return leaving.map((a) => a.finished);
   };
   let from = 0;
