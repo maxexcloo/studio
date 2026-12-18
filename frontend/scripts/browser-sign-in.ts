@@ -3,10 +3,12 @@
 // exec; this process exchanges it for a Pocket ID session, lets a private agent-browser
 // session complete Studio's normal OIDC sign-in with it (confirming Pocket ID's prompt), keeps
 // only Studio's cookies, then signs the Pocket ID session out. Tokens and cookies go only into
-// private files and are never printed.
+// private files and are never printed. Each sign-in gets its own file, which
+// `mise run browser-sign-out <file>` signs out and deletes once the agent is done.
 //
 //   mise run browser-sign-in
 import { execFileSync, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -105,7 +107,7 @@ const directory = path.join(
 );
 fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
 const scratch = fs.mkdtempSync(path.join(directory, "studio-sign-in-"));
-const file = path.join(directory, "studio-sign-in.json");
+const file = path.join(directory, `studio-sign-in-${randomUUID().slice(0, 8)}.json`);
 try {
   const seed = path.join(scratch, "seed.json");
   fs.writeFileSync(seed, JSON.stringify({ cookies: identity, origins: [] }), { mode: 0o600 });
@@ -127,13 +129,18 @@ try {
   );
   if (signedIn.length === 0)
     throw new Error(`${host} didn't sign in; check that ${email} may use its Pocket ID client.`);
-  fs.writeFileSync(file, JSON.stringify({ cookies: signedIn, origins: [] }), { mode: 0o600 });
+  fs.writeFileSync(
+    file,
+    JSON.stringify({ cookies: signedIn, origins: [{ origin: studio, localStorage: [] }] }),
+    { mode: 0o600 },
+  );
   fs.chmodSync(file, 0o600);
   const until = Math.min(...signedIn.map((item) => (item.expires > 0 ? item.expires : Infinity)));
   console.log(
     `Signed in to ${host}${Number.isFinite(until) ? ` until ${new Date(until * 1000).toLocaleString("en-AU")}` : ""}.`,
   );
   console.log(`agent-browser --session <name> state load ${file}`);
+  console.log(`mise run browser-sign-out ${file}`);
 } finally {
   spawnSync("agent-browser", ["--session", "studio-sign-in", "close"], { stdio: "ignore" });
   fs.rmSync(scratch, { recursive: true, force: true });
