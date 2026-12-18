@@ -4,7 +4,7 @@ import { createSignal, Show } from "solid-js";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 
-/** Clears a field and becomes Undo until the field changes again. */
+/** Clears a field and becomes Undo until the field changes again; an empty field has neither. */
 export function FieldClear(props: {
   label: string;
   value: string;
@@ -19,17 +19,18 @@ export function FieldClear(props: {
     <Show
       when={undo()}
       fallback={
-        <Button
-          variant="secondary"
-          label={`Clear ${props.label}`}
-          disabled={!props.value}
-          onClick={() => {
-            setCleared({ text: props.value, at: "" });
-            props.onChange("");
-          }}
-        >
-          <Icon of={X} />
-        </Button>
+        <Show when={props.value}>
+          <Button
+            variant="secondary"
+            label={`Clear ${props.label}`}
+            onClick={() => {
+              setCleared({ text: props.value, at: "" });
+              props.onChange("");
+            }}
+          >
+            <Icon of={X} />
+          </Button>
+        </Show>
       }
     >
       {(c) => (

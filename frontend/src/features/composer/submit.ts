@@ -20,9 +20,14 @@ import { request } from "./request";
 
 /** The video length a run asks for: the draft's, else the defaults' when the model allows it, else the model's own (0). */
 export function useLength(current: () => MediaModel | undefined) {
+  const standard = useStandardLength(current);
+  return () => draft().seconds || standard();
+}
+
+/** The Studio default video length where the model allows it, else 0 for the model's own. */
+export function useStandardLength(current: () => MediaModel | undefined) {
   const work = useWorkDefaults();
   return () => {
-    if (draft().seconds) return draft().seconds;
     const own = work.data?.videoSeconds ?? 0;
     return current() && lengths(current()!.caps).choices.includes(own) ? own : 0;
   };
@@ -73,8 +78,8 @@ export function usePromptText() {
     if (composer.kind === "image") return { label: "Prompt", placeholder: "Describe an image…" };
     if (composer.kind === "video") return { label: "Prompt", placeholder: "Describe a video…" };
     return current()?.caps.audioKind === "music"
-      ? { label: "Lyrics", placeholder: "Lyrics: write the words sung…" }
-      : { label: "Text", placeholder: "Text: write the words spoken…" };
+      ? { label: "Lyrics", placeholder: "Write the words sung…" }
+      : { label: "Text", placeholder: "Write the words spoken…" };
   };
 }
 

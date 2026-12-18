@@ -3,7 +3,6 @@ import { createSignal, For, Loading, Show } from "solid-js";
 
 import type { JSONValue, LibraryTemplate } from "../../api/types.gen";
 import { askAssistant, askIdeas, useChoices, useTemplates } from "../../queries/composer";
-import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { allows, byLabel } from "../gallery/menu-parts";
@@ -145,39 +144,32 @@ export function Ideas(props: { model: string; pick: (idea: string) => void }) {
         text: i,
       })),
   );
+  // With no ideas the section leaves the menu rather than saying so.
   return (
-    <div>
-      <p class="flex items-center gap-2 px-3 pb-1 text-xs text-muted">
-        <Icon of={Lightbulb} class="size-3.5" />
-        Prompt Ideas from your taste
-      </p>
-      <Loading
-        fallback={
-          <p class="flex items-center gap-2 px-3 py-2 text-xs text-muted">
-            <Spinner />
-            Finding ideas…
-          </p>
-        }
-      >
-        <For
-          each={ideas.data}
+    <Show when={ideas.isPending || ideas.data?.length}>
+      <div>
+        <p class="flex items-center gap-2 px-3 pb-1 text-xs text-muted">
+          <Icon of={Lightbulb} class="size-3.5" />
+          Prompt Ideas from your taste
+        </p>
+        <Loading
           fallback={
-            <p class="flex items-center justify-between gap-2 px-3 py-1 text-xs text-muted">
-              No ideas right now.
-              <Button size="sm" variant="ghost" onClick={() => void ideas.refetch()}>
-                Retry
-              </Button>
+            <p class="flex items-center gap-2 px-3 py-2 text-xs text-muted">
+              <Spinner />
+              Finding ideas…
             </p>
           }
         >
-          {(i) => (
-            <Choice onClick={() => props.pick(i.text)}>
-              <span class="block">{i.label}</span>
-              <span class="block truncate text-xs text-muted">{i.text}</span>
-            </Choice>
-          )}
-        </For>
-      </Loading>
-    </div>
+          <For each={ideas.data}>
+            {(i) => (
+              <Choice onClick={() => props.pick(i.text)}>
+                <span class="block">{i.label}</span>
+                <span class="block truncate text-xs text-muted">{i.text}</span>
+              </Choice>
+            )}
+          </For>
+        </Loading>
+      </div>
+    </Show>
   );
 }

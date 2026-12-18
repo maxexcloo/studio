@@ -11,7 +11,7 @@ import { Segmented } from "../../ui/segmented";
 import { TextArea } from "../../ui/text-field";
 import { AssistantChip } from "./assistant";
 import { DurationChip, Instructions, VoiceChip } from "./audio";
-import { Chip, CompactChips } from "./chip";
+import { Chip, CompactChips, NarrowChips } from "./chip";
 import { useChipFit } from "./chip-fit";
 import { CompareChip } from "./compare-chip";
 import { clearDraft, composer, draft, revision, switchKind, updateDraft, type Kind } from "./draft";
@@ -30,7 +30,7 @@ import { CurrentModel, error, label, readCurrent, sent, useCount, useGenerate } 
  * The expanded composer under the prompt: the chips in Studio's order (Model, References, Mask,
  * LoRAs, Size & Aspect, Count or Length, Settings, then Seed, AI Tools and Compare), then the
  * output switch, Clear, Recent and Generate. Desktops keep it all on one row: chips drop their
- * names first, then the last three move into More.
+ * names first, then the last three move into More. Phones drop names, narrow the rest, then wrap.
  */
 type PanelProps = { flush?: boolean; shown?: boolean; onSent: () => void };
 /** How long Generate's Sent shows before the composer reacts to the send. */
@@ -78,7 +78,7 @@ function Expanded(props: PanelProps) {
   let el!: HTMLDivElement, chips!: HTMLDivElement;
   const step = useChipFit(() => chips);
   const compact = () => step() > 0;
-  const more = () => step() > 1;
+  const more = () => desktop() && step() > 1;
   // The dock keeps the panel built while collapsed, hidden, and shows it again on each expand.
   const shown = () => props.shown ?? true;
   createEffect(shown, (on) => {
@@ -168,39 +168,41 @@ function Expanded(props: PanelProps) {
           class={["flex min-w-0 flex-1 flex-wrap", desktop() ? "gap-1.5" : "gap-1"]}
         >
           <CompactChips value={compact}>
-            <ModelChip />
-            <Show when={composer.kind === "audio"}>
-              <DurationChip />
-              <VoiceChip />
-              <SeedChip />
-            </Show>
-            <Show when={composer.kind !== "audio"}>
-              <ReferencesChip />
-              <MaskChip />
-              <Show when={caps()?.loras}>
-                <LorasChip />
+            <NarrowChips value={() => !desktop() && step() > 1}>
+              <ModelChip />
+              <Show when={composer.kind === "audio"}>
+                <DurationChip />
+                <VoiceChip />
+                <SeedChip />
               </Show>
-              <SizeChip />
-              <Show when={composer.kind === "image"} fallback={<LengthChip />}>
-                <Show when={!gen.current()?.cloud}>
-                  <CountChip />
+              <Show when={composer.kind !== "audio"}>
+                <ReferencesChip />
+                <MaskChip />
+                <Show when={caps()?.loras}>
+                  <LorasChip />
+                </Show>
+                <SizeChip />
+                <Show when={composer.kind === "image"} fallback={<LengthChip />}>
+                  <Show when={!gen.current()?.cloud}>
+                    <CountChip />
+                  </Show>
+                </Show>
+                <Show
+                  when={
+                    !gen.current()?.cloud ||
+                    gen.current()?.qualities?.length ||
+                    (composer.kind === "video" && gen.current()?.caps.audio)
+                  }
+                >
+                  <SettingsChip />
+                </Show>
+                <Show when={more()} fallback={lesser()}>
+                  <Chip label="More" icon={<Icon of={Ellipsis} />}>
+                    {() => <div class="flex flex-wrap gap-1.5">{lesser()}</div>}
+                  </Chip>
                 </Show>
               </Show>
-              <Show
-                when={
-                  !gen.current()?.cloud ||
-                  gen.current()?.qualities?.length ||
-                  (composer.kind === "video" && gen.current()?.caps.audio)
-                }
-              >
-                <SettingsChip />
-              </Show>
-              <Show when={more()} fallback={lesser()}>
-                <Chip label="More" icon={<Icon of={Ellipsis} />}>
-                  {() => <div class="flex flex-wrap gap-1.5">{lesser()}</div>}
-                </Chip>
-              </Show>
-            </Show>
+            </NarrowChips>
           </CompactChips>
         </div>
         <div
