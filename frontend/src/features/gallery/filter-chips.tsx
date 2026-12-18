@@ -1,11 +1,10 @@
-import { For, Loading, Show } from "solid-js";
+import { For, Show } from "solid-js";
 
 import { ready } from "../../queries/client";
 import { modelName, useModels } from "../../queries/models";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
-import { LoadingState } from "../../ui/empty";
-import { FacetChoices, RATINGS } from "../../ui/filter-popup";
-import { FacetEdit, TITLES, useShownFacets } from "./facets";
+import { RATINGS } from "../../ui/filter-popup";
+import { TITLES, useShownFacets } from "./facets";
 import { COMPARISONS, LENGTHS, RANGES, VIEWED } from "./filters";
 import { originName } from "./origins";
 import {
@@ -14,7 +13,6 @@ import {
   clearFilters,
   setTransient,
   transient,
-  type Choices,
   type Facet,
   type Kind,
 } from "./state";
@@ -92,55 +90,22 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
         {(chip) => (
           <FilterChip
             label={name(chip().f, chip().v)}
-            title={TITLES[chip().f]}
             onRemove={() =>
               choose(props.kind, { [chip().f]: c()[chip().f].filter((v) => v !== chip().v) })
             }
-            edit={() => (
-              <Loading fallback={<LoadingState label="Counting" />}>
-                <FacetEdit kind={props.kind} facet={chip().f} />
-              </Loading>
-            )}
           />
         )}
       </For>
       <Show when={c().date}>
         <FilterChip
           label={RANGES[c().date as keyof typeof RANGES].label}
-          title="Date"
           onRemove={() => choose(props.kind, { date: "" })}
-          edit={(close) => (
-            <FacetChoices
-              title="Date"
-              value={c().date}
-              onChange={(date) => {
-                choose(props.kind, { date: date as Choices["date"] });
-                close();
-              }}
-              options={Object.entries(RANGES).map(([value, r]) => ({
-                value,
-                label: r.label.replace("Past ", ""),
-              }))}
-            />
-          )}
         />
       </Show>
       <Show when={c().length !== "any"}>
         <FilterChip
           label={LENGTHS[c().length as keyof typeof LENGTHS].label}
-          title="Length"
           onRemove={() => choose(props.kind, { length: "any" })}
-          edit={(close) => (
-            <FacetChoices
-              title="Length"
-              value={c().length}
-              onChange={(length) => {
-                choose(props.kind, { length: (length || "any") as Choices["length"] });
-                close();
-              }}
-              options={Object.entries(LENGTHS).map(([value, l]) => ({ value, label: l.label }))}
-            />
-          )}
         />
       </Show>
       <Show when={c().rating}>

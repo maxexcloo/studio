@@ -24,6 +24,13 @@ test("compact days share a row and keep their headings", () => {
   expect(compact.height).toBeLessThan(plain.height);
 });
 
+test("a day's last row of half the lanes' tiles fills the width", () => {
+  const two = layout([...day(0, 1), ...day(1, 3)], 1000, 2, 40);
+  expect(two.rows.flatMap((r) => r.tiles.map((t) => t.box.width))).toEqual([1000, 497, 497, 1000]);
+  const four = layout(day(0, 6), 1000, 4, 40);
+  expect(four.rows.flatMap((r) => r.tiles.map((t) => t.box.width)).slice(4)).toEqual([497, 497]);
+});
+
 test("a layout carried on from the last matches one made whole", () => {
   const sizes = [1, 3, 40, 2, 7, 1, 60, 5, 1, 1, 30];
   const items = sizes.flatMap((n, d) =>
@@ -32,10 +39,12 @@ test("a layout carried on from the last matches one made whole", () => {
   const whole = (r: ReturnType<typeof layout>) => ({ ...r, resume: undefined });
   // A longer line wraps to a second row.
   const wraps = (line: string) => (line.length > 6 ? 2 : 1);
-  for (const [heading, compact] of [
-    [0, false],
-    [40, false],
-    [40, true],
+  for (const [heading, compact, columns] of [
+    [0, false, 5],
+    [40, false, 5],
+    [40, true, 5],
+    [40, false, 2],
+    [40, false, 4],
   ] as const) {
     let prev: ReturnType<typeof layout> | undefined;
     for (let n = 13; n < items.length + 13; n += 13) {
@@ -44,11 +53,12 @@ test("a layout carried on from the last matches one made whole", () => {
       const lines = new Map(
         cells.slice(0, -13).map((c, i) => [c.item.id, i % 3 ? "Seed 1" : "Model Kromoss"]),
       );
-      const next = layout(cells, 1000, 5, heading, lines, compact, prev, wraps);
+      const next = layout(cells, 1000, columns, heading, lines, compact, prev, wraps);
       expect(whole(next)).toEqual(
-        whole(layout(cells, 1000, 5, heading, lines, compact, undefined, wraps)),
+        whole(layout(cells, 1000, columns, heading, lines, compact, undefined, wraps)),
       );
-      if (prev && prev.rows.length > 2) expect(next.rows[0]).toBe(prev.rows[0]);
+      // From the third page on, the first page's lines stay as they were.
+      if (prev && prev.rows.length > 2 && n > 26) expect(next.rows[0]).toBe(prev.rows[0]);
       prev = next;
     }
     // An item changed mid-way lays out again from there.
@@ -56,8 +66,8 @@ test("a layout carried on from the last matches one made whole", () => {
       type: "media" as const,
       item: i === 70 ? { ...item, width: 9 } : item,
     }));
-    expect(whole(layout(cells, 1000, 5, heading, new Map(), compact, prev))).toEqual(
-      whole(layout(cells, 1000, 5, heading, new Map(), compact)),
+    expect(whole(layout(cells, 1000, columns, heading, new Map(), compact, prev))).toEqual(
+      whole(layout(cells, 1000, columns, heading, new Map(), compact)),
     );
   }
 });

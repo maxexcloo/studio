@@ -252,6 +252,8 @@
   --dock-safe: max(0px, calc(env(safe-area-inset-bottom) - var(--kb)));
   --dock-bottom: max(var(--dock-floor), calc(var(--dock-outside) * var(--dock-safe)));
   --dock-pad-bottom: calc((1 - var(--dock-outside)) * var(--dock-safe));
+  /* The room a page leaves at its foot so its last row clears the composer's bar. */
+  --dock-clear: calc(4.5rem + var(--dock-bottom));
   /* Lists' card boxes, and how far past the page's gutter they reach. */
   --card-surface: var(--surface);
   --card-radius: var(--radius-lg);

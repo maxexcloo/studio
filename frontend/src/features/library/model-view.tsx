@@ -100,11 +100,7 @@ export function ModelFilterChips(props: {
     >
       <For each={FACETS.filter((f) => props.filters[f])}>
         {(f) => (
-          <FilterChip
-            label={props.filters[f]!}
-            title={f}
-            onRemove={() => props.onFilter(f, undefined)}
-          />
+          <FilterChip label={props.filters[f]!} onRemove={() => props.onFilter(f, undefined)} />
         )}
       </For>
     </ActiveFilters>

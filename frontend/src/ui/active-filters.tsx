@@ -4,33 +4,12 @@ import { Show } from "solid-js";
 
 import { Button } from "./button";
 import { Icon } from "./icon";
-import { Popup } from "./popup";
 
-/** One active filter: its label optionally opens just that choice; ✕ removes it. */
-export function FilterChip(props: {
-  label: string;
-  onRemove: () => void;
-  edit?: (close: () => void) => JSX.Element;
-  title?: string;
-}) {
+/** One active filter, which its ✕ removes. */
+export function FilterChip(props: { label: string; onRemove: () => void }) {
   return (
     <span class="flex h-9 items-center rounded-md bg-default text-sm md:h-8">
-      <Show when={props.edit} fallback={<span class="pl-3">{props.label}</span>}>
-        {(edit) => (
-          <Popup
-            title={props.title ?? props.label}
-            floating
-            placement="bottom-start"
-            trigger={(p) => (
-              <button type="button" {...p} class="h-full rounded-md pl-3 hover:underline">
-                {props.label}
-              </button>
-            )}
-          >
-            {(close) => edit()(close)}
-          </Popup>
-        )}
-      </Show>
+      <span class="pl-3">{props.label}</span>
       <button
         type="button"
         aria-label={`Remove ${props.label}`}

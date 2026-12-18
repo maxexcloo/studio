@@ -1,4 +1,5 @@
 // Copy ▾, Download and Share: copies, links to a public page, files and the native share sheet.
+import { Share } from "lucide";
 import { createSignal } from "solid-js";
 
 import { api } from "../../api/client";
@@ -8,6 +9,7 @@ import { copy } from "../../lib/clipboard";
 import { desktop } from "../../lib/viewport";
 import { fetchDetail, hasLinks, revokeShares, shareLink } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
+import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { outputRows, settingRows, timingRows } from "../viewer/facts";
@@ -113,7 +115,8 @@ export function shareItem(chosen: () => StoreMedia[], keep: (ids: number[]) => v
   if (fits) picked.forEach((m) => void prepare(m).catch(() => {}));
   return [
     {
-      label: "Share",
+      label: "Share…",
+      icon: <Icon of={Share} />,
       disabled: !fits,
       onSelect: () => void shareFiles(picked).then((shared) => shared && keep([])),
     },

@@ -91,10 +91,12 @@ export function layout(
   const lane = (width - GAP * (columns - 1)) / columns;
   const days = heading > 0;
   const sharing = compact && days;
-  const lined = lane >= LINE_MIN_WIDTH;
-  const lineOf = (cell: Cell) => {
-    const line = lined && lines.get(cell.item.id);
-    return line ? LINE * wraps(line, lane) : 0;
+  // A day's last row of half the lanes' tiles takes two lanes a tile, so a line may show there.
+  const wide = 2 * lane + GAP;
+  const lined = wide >= LINE_MIN_WIDTH;
+  const lineOf = (cell: Cell, w = lane) => {
+    const line = w >= LINE_MIN_WIDTH && lines.get(cell.item.id);
+    return line ? LINE * wraps(line, w) : 0;
   };
   const keyOf = (cell: Cell) => (days ? dayKey(cell.item.createdAt) : "");
   const params = `${width} ${columns} ${heading} ${compact}`;
@@ -130,6 +132,12 @@ export function layout(
   }
   const keys = was ? was.keys.slice(0, from) : [];
   for (let i = from; i < cells.length; i++) keys.push(keyOf(cells[i]));
+  // Where each cell's day ends.
+  const ends: number[] = [];
+  for (let i = cells.length - 1; i >= from; i--)
+    ends[i] = keys[i + 1] === keys[i] && i + 1 < cells.length ? ends[i + 1] : i + 1;
+  // Where a widened last row ended the cells, which a later page may add to.
+  let widened = -1;
   const placed = was ? was.placed.slice(0, from) : [];
   const marks = was ? was.marks.slice(0, from) : [];
   const dayTops = was ? was.dayTops.slice(0, mark?.days ?? 0) : [];
@@ -193,6 +201,23 @@ export function layout(
       // Past a row's worth of cells, more of the same day can't make it compact.
       marks[i] = snap();
     }
+    const row = cells.slice(i, ends[i]);
+    if (
+      row.length * 2 === columns &&
+      Math.max(...lanes!) - Math.min(...lanes!) <= GAP &&
+      !row.some((c) => holds.has(c.item.id))
+    ) {
+      // Its tiles are placed at once, keeping no marks: a later layout carries on from before them.
+      const top = Math.max(...lanes!);
+      row.forEach((c, k) => {
+        const height = Math.round(wide / ratioOf(c));
+        placed.push({ cell: c, box: { left: 2 * k * (lane + GAP), top, width: wide, height } });
+        lanes![2 * k] = lanes![2 * k + 1] = top + height + lineOf(c, wide) + GAP;
+      });
+      i = widened = ends[i];
+      i--;
+      continue;
+    }
     const shape = holds.get(cell.item.id);
     if (shape) {
       const by = Math.max(...lanes!.map((t, l) => t - shape[l]));
@@ -206,7 +231,8 @@ export function layout(
     placed.push({ cell, box: { left: at * (lane + GAP), top: lanes![at], width: lane, height } });
     lanes![at] += height + lineOf(cell) + GAP;
   }
-  if (lanes && (!sharing || cells.length - start > columns)) marks[cells.length] = snap();
+  if (lanes && widened < cells.length && (!sharing || cells.length - start > columns))
+    marks[cells.length] = snap();
   if (lanes) bottom = Math.max(...lanes);
   const height = placed.length ? bottom - GAP : 0;
   // Bands above where this layout carried on hold only kept tiles, so they keep their rows.

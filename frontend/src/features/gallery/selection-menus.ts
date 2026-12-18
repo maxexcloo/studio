@@ -1,14 +1,11 @@
 import { useNavigate } from "@solidjs/router";
-import { Clapperboard, FolderPlus, type IconNode, Maximize2, Pencil, RefreshCw } from "lucide";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { byName } from "../../lib/sort";
 import { useCompareMedia } from "../../queries/compare";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useAddToCollection, useCollections, useRemoveFromCollection } from "../../queries/views";
-import { ActionButton, NamedAction } from "../../ui/action-bar";
-import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
+import type { MenuItem } from "../../ui/menu";
 import type { useItemActions } from "./actions";
 import { askText } from "./dialogs";
 import { noop } from "./item-jobs";
@@ -21,11 +18,6 @@ type Each = (fn: (m: StoreMedia) => void) => () => void;
 const MAX_COMPARED = 26;
 
 type Applied = { picked: StoreMedia[]; actions: Actions; keep: (ids: number[]) => void };
-
-/** A ghost menu button with a chevron, as the selection bar's menus use. */
-const trigger = (label: string, icon: IconNode) => (p: object) => (
-  <NamedAction {...p} label={label} icon={<Icon of={icon} />} menu />
-);
 
 /** The item's entry at a menu path, unless it or a parent is unavailable. */
 const at = (items: MenuItem[] | undefined, path: string[]): MenuItem | undefined => {
@@ -144,67 +136,4 @@ export function useCollectionItems(ids: () => number[], kind: () => Kind) {
         ]
       : []),
   ];
-}
-
-export function AnimateMenu(props: Applied) {
-  return (
-    <Menu
-      label="Animate"
-      placement="top-start"
-      items={animateItems(props)}
-      trigger={trigger("Animate", Clapperboard)}
-    />
-  );
-}
-
-export function UpscaleMenu(props: { each: Each; actions: Actions }) {
-  return (
-    <Menu
-      label="Upscale"
-      placement="top-start"
-      items={upscaleItems(props.each, props.actions)}
-      trigger={trigger("Upscale", Maximize2)}
-    />
-  );
-}
-
-export function RecreateMenu(props: Applied & { each: Each }) {
-  return (
-    <Menu
-      label="Recreate"
-      placement="top-start"
-      items={recreateItems(props, props.each)}
-      trigger={trigger("Recreate", RefreshCw)}
-    />
-  );
-}
-
-export function CollectionMenu(props: { ids: number[]; kind: Kind }) {
-  const items = useCollectionItems(
-    () => props.ids,
-    () => props.kind,
-  );
-  return (
-    <Menu
-      label="Add to Collection"
-      placement="top-end"
-      items={items()}
-      trigger={(p) => (
-        <ActionButton {...p} label="Add to Collection">
-          <Icon of={FolderPlus} />
-        </ActionButton>
-      )}
-    />
-  );
-}
-
-export function EditMenu(props: Applied) {
-  return (
-    <Menu
-      label="Edit"
-      placement="top-start"
-      items={editItems(props)}
-      trigger={trigger("Edit", Pencil)}
-    />
-  );
 }

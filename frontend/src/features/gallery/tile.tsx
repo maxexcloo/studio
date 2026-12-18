@@ -125,7 +125,7 @@ export function Tile(props: {
       onDragStart={(e) =>
         e.dataTransfer?.setData("application/x-studio-media", String(props.item.id))
       }
-      class="group absolute cursor-pointer overflow-hidden rounded-tile outline-none transition-transform duration-(--duration-fast) [&:active:not(:has(button:active))]:scale-98 after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-on-media/10 after:ring-inset focus-visible:ring-2 focus-visible:ring-focus"
+      class="group absolute cursor-pointer overflow-hidden rounded-tile outline-none transition-transform duration-(--duration-fast) [&:active:not(:has(button:active))]:scale-98 after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-on-media/10 after:ring-inset [@media(hover:hover)]:focus-visible:ring-2 [@media(hover:hover)]:focus-visible:ring-focus"
       style={{ ...place(props.box), background: warmedPlaceholderOf(props.item) }}
       // Hovering a video tile plays it muted with a mouse; touch never autoplays.
       onPointerEnter={(e) => {
@@ -169,10 +169,10 @@ export function Tile(props: {
       <HoverClip item={props.item} playing={hover()} />
       <div
         class={`pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-shade/50 to-transparent pt-6 pr-17 pb-0.5 pl-(--tile-inset) pointer-coarse:pr-19 pointer-coarse:pb-0 text-xs leading-4 text-on-media transition-opacity duration-(--duration-fast) ${
-          // Unpinned, the caption shows only on hover or focus.
+          // Unpinned, the caption shows only on hover or focus, and never stays after a touch.
           props.captions || audio()
             ? ""
-            : "opacity-0 group-focus-visible:opacity-100 [@media(hover:hover)]:group-hover:opacity-100"
+            : "opacity-0 [@media(hover:hover)]:group-focus-visible:opacity-100 [@media(hover:hover)]:group-hover:opacity-100"
         }`}
       >
         {/* Title and detail share the thumbs' row. */}
