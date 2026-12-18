@@ -246,20 +246,18 @@ function Row(props: { chat: ChatConversation; unread: boolean; onOpen: () => voi
           </Show>
         </span>
       </Show>
-      <span class="size-11 shrink-0 overflow-hidden rounded-md bg-default">
-        <Show when={c().cover}>
-          {(id) => (
-            <img
-              src={thumbUrl({ id: id() })}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              draggable="false"
-              class="size-full object-cover"
-            />
-          )}
-        </Show>
-      </span>
+      <Show when={c().cover}>
+        {(id) => (
+          <img
+            src={thumbUrl({ id: id() })}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            draggable="false"
+            class="size-11 shrink-0 rounded-md bg-default object-cover"
+          />
+        )}
+      </Show>
       <span class="flex min-w-0 flex-1 flex-col">
         <span class="flex w-full items-baseline gap-2">
           <span

@@ -49,3 +49,15 @@ test("A reply's Read Aloud plays it and Stop Reading ends it", async ({ page, re
   await reply.getByRole("button", { name: "More", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Read Aloud" })).toBeVisible();
 });
+
+test("A reply that is only a number keeps the message's inset @shared", async ({
+  page,
+  request,
+}) => {
+  const chat = await createChat(request, "Number");
+  await openChat(page, chat);
+  await say(page, "fixture:reply 56.");
+  const answer = log(page).getByText("56.", { exact: true });
+  await expect(answer).toBeVisible();
+  await expect(log(page).getByRole("listitem")).toHaveCount(0);
+});
