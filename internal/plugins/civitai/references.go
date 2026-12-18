@@ -47,7 +47,8 @@ func weights(v modelVersion) *modelFile {
 
 // loraFile is the name a LoRA version's file installs under in Radiance's lora-dir: Civitai's
 // file name where Radiance takes it, else the model's and version's names in ASCII letters, digits
-// and spaces; it is empty when Civitai lists no file.
+// and spaces, the version left off a model name that already ends with it; it is empty when
+// Civitai lists no file.
 func loraFile(modelName string, v modelVersion) string {
 	file := weights(v)
 	switch {
@@ -56,13 +57,21 @@ func loraFile(modelName string, v modelVersion) string {
 	case agent.LoRAName(file.Name):
 		return file.Name
 	}
-	ascii, _, _ := transform.String(transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn))), modelName+" "+v.Name)
-	words := strings.FieldsFunc(ascii, func(r rune) bool { return r > unicode.MaxASCII || !unicode.IsLetter(r) && !unicode.IsDigit(r) })
-	stem := radiance.Truncate(strings.Join(words, " "), 200)
+	name, version := asciiWords(modelName), asciiWords(v.Name)
+	if len(version) > len(name) || !strings.EqualFold(strings.Join(name[len(name)-len(version):], " "), strings.Join(version, " ")) {
+		name = append(name, version...)
+	}
+	stem := radiance.Truncate(strings.Join(name, " "), 200)
 	if stem == "" {
 		stem = "Civitai " + strconv.FormatInt(v.ID, 10)
 	}
 	return stem + path.Ext(file.Name)
+}
+
+// asciiWords is a name's words in ASCII letters and digits, accents dropped.
+func asciiWords(name string) []string {
+	ascii, _, _ := transform.String(transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn))), name)
+	return strings.FieldsFunc(ascii, func(r rune) bool { return r > unicode.MaxASCII || !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 }
 
 // loraID keys a LoRA version's Library record by the adapter its install puts in Radiance's
