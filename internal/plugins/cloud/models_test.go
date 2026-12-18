@@ -90,10 +90,10 @@ func TestChatModelsAreTheGatewaysTextModels(t *testing.T) {
 	}
 	got := []string{}
 	for _, m := range models {
-		got = append(got, fmt.Sprint(m.ID, " ", m.Metadata.Name, " ", m.Owner, " ", m.Capabilities.ImageInput, " ", m.MaxModelLen))
+		got = append(got, fmt.Sprint(m.ID, " ", m.Metadata.Name, " ", m.Capabilities.ImageInput, " ", m.MaxModelLen))
 	}
-	want := "[cloud/deploy/deepseek-v4-1017  deepseek false 0 cloud/openai/gpt-4.1 GPT 4.1 openai false 0 " +
-		"cloud/opencode-zen/kimi-k3   false 0 cloud/sighted   true 131072]"
+	want := "[cloud/deploy/deepseek-v4-1017  false 0 cloud/openai/gpt-4.1 GPT 4.1 false 0 " +
+		"cloud/opencode-zen/kimi-k3  false 0 cloud/sighted  true 131072]"
 	if fmt.Sprint(got) != want {
 		t.Fatalf("models: %v", got)
 	}

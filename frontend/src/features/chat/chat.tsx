@@ -97,37 +97,35 @@ function Dialogs() {
   const remove = useDeleteChats();
   const navigate = useNavigate();
   return (
-    <>
-      <Confirm
-        open={!!deleting()}
-        onOpenChange={(open) => !open && setDeleting(undefined)}
-        title={
-          deleting()?.length === 1
-            ? `Delete ${deleting()![0].title}`
-            : `Delete ${deleting()?.length} Chats`
+    <Confirm
+      open={!!deleting()}
+      onOpenChange={(open) => !open && setDeleting(undefined)}
+      title={
+        deleting()?.length === 1
+          ? `Delete ${deleting()![0].title}`
+          : `Delete ${deleting()?.length} Chats`
+      }
+      action="Delete"
+      danger
+      onConfirm={() => {
+        const list = deleting()!;
+        if (list.some((c) => c.id === current())) {
+          setCurrent(undefined);
+          navigate("/chat", { replace: true });
         }
-        action="Delete"
-        danger
-        onConfirm={() => {
-          const list = deleting()!;
-          if (list.some((c) => c.id === current())) {
-            setCurrent(undefined);
-            navigate("/chat", { replace: true });
-          }
-          void remove.mutate(list).then((results) => {
-            if (!selecting()) return;
-            const failed = list.filter((_, i) => results[i].status === "rejected");
-            setSelected(new Set(failed.map((c) => c.id)));
-            if (!failed.length) setSelecting(false);
-          });
-        }}
-      >
-        {deleting()?.length === 1
-          ? "The chat and its messages are"
-          : "The chats and their messages are"}{" "}
-        deleted. Results {deleting()?.length === 1 ? "it" : "they"} made stay in your gallery.
-      </Confirm>
-    </>
+        void remove.mutate(list).then((results) => {
+          if (!selecting()) return;
+          const failed = list.filter((_, i) => results[i].status === "rejected");
+          setSelected(new Set(failed.map((c) => c.id)));
+          if (!failed.length) setSelecting(false);
+        });
+      }}
+    >
+      {deleting()?.length === 1
+        ? "The chat and its messages are"
+        : "The chats and their messages are"}{" "}
+      deleted. Results {deleting()?.length === 1 ? "it" : "they"} made stay in your gallery.
+    </Confirm>
   );
 }
 

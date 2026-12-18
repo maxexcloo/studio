@@ -14,10 +14,10 @@ import { Results, useJobs } from "./results";
 import { toolArguments, toolOutcome, toolTitle } from "./tools";
 
 /**
- * One tool call in a reply: a generation as one card of what it makes, a lookup as one quiet line,
- * and any other call as a card whose arguments, and the media a call such as Search Gallery found,
- * fold away under its name, which shows how many it found. `chat` names the chat whose media this
- * call shows in place of a result it no longer has; `actions` shows the results' actions.
+ * One tool call in a reply: a generation as one card of what it makes, a lookup as one quiet line
+ * naming it, and any other call as a card whose arguments, and the media a call such as Search
+ * Gallery found, fold away under its name with how many it found. `chat` names the chat whose
+ * media stands in for a result the call no longer has; `actions` shows the results' actions.
  */
 export function Tool(props: {
   name: string;
@@ -76,12 +76,7 @@ export function Tool(props: {
             <Show when={state() !== "busy"} fallback={<Spinner />}>
               <Icon of={Sparkles} class="size-4 shrink-0" />
             </Show>
-            <span class="shrink-0">{title()}</span>
-            <span class="min-w-0 truncate">
-              {args()
-                .map(([, v]) => v)
-                .join(" · ")}
-            </span>
+            <span class="min-w-0 truncate">{title()}</span>
           </p>
         }
       >
@@ -116,10 +111,7 @@ export function Tool(props: {
             </summary>
             <Show when={open()}>
               <div class="space-y-2 pt-2 pl-6">
-                <Show
-                  when={args().length}
-                  fallback={<p class="text-xs text-muted">No arguments.</p>}
-                >
+                <Show when={args().length}>
                   <dl class="space-y-0.5 text-xs">
                     <For each={args()}>
                       {([key, value]) => (

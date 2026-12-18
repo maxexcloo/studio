@@ -39,6 +39,7 @@ test("Chat's model picker groups many models by provider, searches them and puts
   await picker.getByRole("textbox", { name: "Search Models" }).fill("model 299");
   await expect(picker.locator("button[data-option]")).toHaveCount(1);
   await picker.getByRole("button", { name: "Cloud Model 299", exact: true }).click();
+  await expect(picker).toBeHidden();
   await page.getByRole("button", { name: "Cloud Model 299", exact: true }).click();
   const recent = picker.locator("div", { has: page.getByText("Recent", { exact: true }) });
   await expect(recent.last().locator("button[data-option]")).toHaveText(["Cloud Model 299"]);

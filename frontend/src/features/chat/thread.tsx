@@ -12,6 +12,7 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
 import { scrollers } from "../shell/pages";
+import { Failed } from "./bubbles";
 import { Composer, type Failure } from "./composer";
 import { jump, setJump } from "./current";
 import { setHandover } from "./links";
@@ -197,14 +198,7 @@ export function Thread(props: { id: string }) {
                 )}
               </Show>
               <Show when={failure()}>
-                {(f) => (
-                  <div role="alert" class="flex items-center gap-2 text-sm">
-                    <span class="flex-1 text-danger">{f().message}</span>
-                    <Button variant="secondary" size="sm" onClick={() => f().retry()}>
-                      Retry
-                    </Button>
-                  </div>
-                )}
+                {(f) => <Failed error={f().message} onRetry={f().retry} />}
               </Show>
             </div>
           </Page>
