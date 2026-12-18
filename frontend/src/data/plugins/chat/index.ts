@@ -41,6 +41,18 @@ export function relist(client: QueryClient, id: string, changed?: Conversation) 
   });
 }
 
+/**
+ * Changes an open thread. A load under way read the thread before this change, so the change is
+ * made again on what it brings; each change can be made twice.
+ */
+function patchThread(client: QueryClient, id: string, change: (thread: Thread) => Thread) {
+  const key = chatKeys.conversation(id);
+  const apply = () => client.setQueryData<Thread>(key, (thread) => thread && change(thread));
+  apply();
+  const query = client.getQueryCache().find({ queryKey: key, exact: true });
+  if (query?.state.fetchStatus === "fetching") void query.fetch().then(apply, () => {});
+}
+
 /** Adds streamed text or reasoning to a conversation's draft, starting afresh for a new turn. */
 function stream(
   client: QueryClient,
@@ -60,10 +72,7 @@ export default {
       // The list leaves out chats with nothing said yet.
       const listed = conversation.preview || conversation.cover;
       relist(client, conversation.id, listed ? conversation : undefined);
-      client.setQueryData<Thread>(
-        chatKeys.conversation(conversation.id),
-        (thread) => thread && { ...thread, conversation },
-      );
+      patchThread(client, conversation.id, (thread) => ({ ...thread, conversation }));
     },
     "chat.conversation.deleted": ({ id }, client) => {
       relist(client, id);
@@ -76,8 +85,7 @@ export default {
       // The saved message replaces the text streamed for it.
       if (message.role === "assistant") setDraft(client, conversationId);
       // A queued message comes again when it is sent into the running turn.
-      client.setQueryData<Thread>(chatKeys.conversation(conversationId), (thread) => {
-        if (!thread) return thread;
+      patchThread(client, conversationId, (thread) => {
         const messages = thread.messages ?? [];
         return {
           ...thread,
@@ -88,24 +96,16 @@ export default {
       });
     },
     "chat.messages.deleted": ({ conversationId, ids }, client) =>
-      client.setQueryData<Thread>(
-        chatKeys.conversation(conversationId),
-        (thread) =>
-          thread && {
-            ...thread,
-            messages: thread.messages?.filter((message) => !ids?.includes(message.id)) ?? null,
-          },
-      ),
+      patchThread(client, conversationId, (thread) => ({
+        ...thread,
+        messages: thread.messages?.filter((message) => !ids?.includes(message.id)) ?? null,
+      })),
     // Regenerating or editing replaces a conversation's messages after a point.
     "chat.messages.removed": ({ after, conversationId }, client) =>
-      client.setQueryData<Thread>(
-        chatKeys.conversation(conversationId),
-        (thread) =>
-          thread && {
-            ...thread,
-            messages: thread.messages?.filter((message) => message.id <= after) ?? null,
-          },
-      ),
+      patchThread(client, conversationId, (thread) => ({
+        ...thread,
+        messages: thread.messages?.filter((message) => message.id <= after) ?? null,
+      })),
     "chat.thinking": ({ conversationId, text, turn }, client) =>
       stream(client, conversationId, turn, "thinking", text),
     // Next steps written in the background fill the viewer's menus, or say why they can't.
@@ -124,10 +124,10 @@ export default {
       const settleAll = (list: List | undefined) => inPages(list, (items) => items.map(settle));
       client.setQueryData<List>(chatKeys.conversations, settleAll);
       client.setQueriesData<List>({ queryKey: chatKeys.search() }, settleAll);
-      client.setQueryData<Thread>(
-        chatKeys.conversation(conversationId),
-        (thread) => thread && { ...thread, conversation: settle(thread.conversation) },
-      );
+      patchThread(client, conversationId, (thread) => ({
+        ...thread,
+        conversation: settle(thread.conversation),
+      }));
     },
   },
   id: "chat",
