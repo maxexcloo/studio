@@ -1,4 +1,5 @@
 import type { StoreMedia } from "../../api/types.gen";
+import { byName } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useUpscalers } from "../../queries/edits";
 import type { MenuItem } from "../../ui/menu";
@@ -37,7 +38,7 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
         ...e,
         name: named.filter((o) => o.name === e.name).length > 1 ? `${e.name} · ${e.id}` : e.name,
       }))
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort(byName);
   };
   return (m: StoreMedia): MenuItem[] => [
     ...sizeItems("Scale", [

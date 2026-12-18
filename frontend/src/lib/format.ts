@@ -55,3 +55,10 @@ export const stepsLabel = (steps: number | undefined, model: string) =>
   steps && !/\d+ steps/i.test(model) ? `${steps} Steps` : "";
 /** Capped badge counts, as on the tabs. */
 export const badge = (n: number) => (n > 99 ? "99+" : String(n));
+
+/** The trimmed, non-empty entries of a list typed with `sep` between them. */
+export const words = (v: string, sep: string) =>
+  v
+    .split(sep)
+    .map((s) => s.trim())
+    .filter(Boolean);

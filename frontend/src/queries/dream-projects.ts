@@ -5,11 +5,12 @@ import { api } from "../api/client";
 import type { DreamProjectInputInput } from "../api/types.gen";
 import type { DreamKind } from "../data/plugins/dream/queries";
 import { dreamViews, type DreamPastChoice } from "../data/plugins/dream/views";
+import { byName } from "../lib/sort";
 
 export const useProjects = () =>
   useQuery(() => ({
     ...dreamViews.projects(),
-    select: (r) => [...(r.projects ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    select: (r) => [...(r.projects ?? [])].sort(byName),
   }));
 export const useProjectResults = (id: () => number) =>
   useInfiniteQuery(() => ({

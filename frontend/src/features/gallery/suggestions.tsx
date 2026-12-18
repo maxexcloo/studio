@@ -18,7 +18,7 @@ type Written = Exclude<NextSteps, { status: string }> & { steps?: ChatNextStep[]
 const written = (data?: NextSteps): data is Written =>
   !!data && !("status" in data) && !("error" in data);
 /** Motion ideas come with an image's unnarrowed answer, as a video's changes do. */
-const narrowed = (m: StoreMedia, mode: Mode) =>
+const answerMode = (m: StoreMedia, mode: Mode) =>
   mode === "motion" || m.kind !== "image" ? "" : mode;
 
 /**
@@ -33,11 +33,11 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
   // The menu last about to open; one shows at a time.
   const [wanted, setWanted] = createSignal<{ m: StoreMedia; mode: Mode }>();
   const [refreshing, setRefreshing] = createSignal(false);
-  const key = (m: StoreMedia, mode: Mode) => chatKeys.nextSteps(m.id, narrowed(m, mode));
+  const key = (m: StoreMedia, mode: Mode) => chatKeys.nextSteps(m.id, answerMode(m, mode));
   const query = useQuery(() => {
     const w = wanted();
     const options = w
-      ? chatQueries.nextSteps(w.m.id, narrowed(w.m, w.mode))
+      ? chatQueries.nextSteps(w.m.id, answerMode(w.m, w.mode))
       : chatQueries.nextSteps(0, "");
     return {
       ...options,
@@ -62,7 +62,7 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
     const modes: Mode[] = m.kind === "image" ? ["edit", "recreate", "motion"] : ["recreate"];
     for (const mode of modes)
       void queryClient.prefetchQuery({
-        ...chatQueries.nextSteps(m.id, narrowed(m, mode)),
+        ...chatQueries.nextSteps(m.id, answerMode(m, mode)),
         staleTime: 10 * 60 * 1000,
         retry: false,
       });
@@ -74,13 +74,13 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
       action: "next-steps",
       model: writer(),
       mediaId: m.id,
-      mode: narrowed(m, mode) || undefined,
+      mode: answerMode(m, mode) || undefined,
     })
       .then(
         (d) =>
           queryClient.setQueryData<NextSteps>(k, {
             mediaId: m.id,
-            mode: narrowed(m, mode),
+            mode: answerMode(m, mode),
             steps: d.steps,
             motion: d.motion,
           }),

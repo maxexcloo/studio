@@ -2,6 +2,7 @@ import { Layers, Search, Sparkles } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { persisted } from "../../lib/persisted";
+import { byName } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { useLoras, type Lora as LibraryLora } from "../../queries/library";
@@ -21,7 +22,6 @@ import { LoraStack, MAX } from "./lora-stack";
 import { editing, useCurrent } from "./submit";
 
 const SORTS = ["Liked First", "Most Used", "Least Used", "Name"];
-const byName = (a: LibraryLora, b: LibraryLora) => a.name.localeCompare(b.name);
 const sorters: Record<string, (a: LibraryLora, b: LibraryLora) => number> = {
   "Liked First": (a, b) =>
     Number(b.rating === "star") - Number(a.rating === "star") || byName(a, b),

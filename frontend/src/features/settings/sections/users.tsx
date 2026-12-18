@@ -2,12 +2,12 @@ import { createSignal, For, Match, Show, Switch } from "solid-js";
 
 import type { StoreAdminAccount, StoreOwnerStats } from "../../../api/types.gen";
 import { bytes, count } from "../../../lib/format";
+import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange, useOwners } from "../../../queries/admin";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group, RecordRow } from "../../../ui/group";
 import { Modal } from "../../../ui/modal";
-import { byName } from "../form";
 import { AccountForm, type Dialog } from "./account-form";
 import { PersonSettings } from "./person";
 
@@ -70,7 +70,7 @@ export default function Users() {
           </Button>
         }
       >
-        <For each={byName(admin.data?.accounts, (a) => a.name)}>
+        <For each={sortedBy(admin.data?.accounts, (a) => a.name)}>
           {(a) => (
             <RecordRow
               name={a.name}

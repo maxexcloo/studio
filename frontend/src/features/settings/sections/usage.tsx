@@ -1,6 +1,7 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { resets } from "../../../lib/format";
+import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useTextCredits, useUsage } from "../../../queries/admin";
 import { modelName, useCloudUsage, useModels } from "../../../queries/models";
 import { Button } from "../../../ui/button";
@@ -9,7 +10,6 @@ import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { Select } from "../../../ui/select";
-import { byName } from "../form";
 
 /** Usage: results by model over a period. */
 export default function Usage() {
@@ -57,7 +57,7 @@ export default function Usage() {
             value={owner()}
             options={[
               { value: "", label: "Everyone" },
-              ...byName(admin.data?.accounts, (a) => a.name).map((a) => ({
+              ...sortedBy(admin.data?.accounts, (a) => a.name).map((a) => ({
                 value: String(a.id),
                 label: a.name,
               })),
@@ -104,7 +104,7 @@ export function CloudCredits() {
         </Row>
       </Group>
       <Group title="Providers">
-        <For each={byName(credits.data?.providers, (p) => p.label)}>
+        <For each={sortedBy(credits.data?.providers, (p) => p.label)}>
           {(p) => (
             <Row label={p.label} hint={p.reason}>
               <span class="text-sm">
@@ -132,7 +132,7 @@ export function CloudCredits() {
             </Row>
           )}
         </For>
-        <For each={byName(credits.data?.dashboards, (d) => d.label)}>
+        <For each={sortedBy(credits.data?.dashboards, (d) => d.label)}>
           {(d) => (
             <Row label={d.label} hint="Credit isn't reported here.">
               <Button

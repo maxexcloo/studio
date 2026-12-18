@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
+import { byName } from "../../lib/sort";
 import { useUsage } from "../../queries/admin";
 import { useFleet, useRemoveFleetModel } from "../../queries/fleet";
 import { useLibraryItems, useLibraryModels, useRadianceAction } from "../../queries/library";
@@ -127,9 +128,7 @@ export function Models() {
         : by === "Name"
           ? 0
           : a.facets[by].localeCompare(b.facets[by]);
-    return rows
-      .sort((a, b) => sign * (byField(a, b) || a.name.localeCompare(b.name)))
-      .map((r) => r.m);
+    return rows.sort((a, b) => sign * (byField(a, b) || byName(a, b))).map((r) => r.m);
   });
   const onFilter = (f: Facet, v?: string) => void setFilters((all) => ({ ...all, [f]: v }));
   const savedOf = (id: string) => records.data?.find((r) => r.id === id);

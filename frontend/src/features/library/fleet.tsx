@@ -1,6 +1,7 @@
 import { createSignal, untrack } from "solid-js";
 
 import type { LibraryFleetModel } from "../../api/types.gen";
+import { words } from "../../lib/format";
 import { useSaveFleetModel } from "../../queries/fleet";
 import { Button } from "../../ui/button";
 import { DialogFooter, Modal } from "../../ui/modal";
@@ -15,11 +16,6 @@ export type FleetEdit = { version: string } & (
 );
 
 const stem = (name: string) => name.replace(/\.[^.]+$/, "");
-const words = (v: string) =>
-  v
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
 
 /** Edit Radiance… and Add to Radiance…: the keys of a fleet entry Studio may change. */
 export function FleetDialog(props: { edit: FleetEdit; onClose: () => void }) {
@@ -44,7 +40,7 @@ export function FleetDialog(props: { edit: FleetEdit; onClose: () => void }) {
         version: edit.version,
         name: name().trim(),
         ...("file" in edit && { model: edit.file.path, tp: tp() }),
-        aliases: words(aliases()).length ? words(aliases()) : undefined,
+        aliases: words(aliases(), "\n").length ? words(aliases(), "\n") : undefined,
         loraDir: loraDir().trim() || undefined,
         maxLoras: slots() || undefined,
         pin: pin() || undefined,

@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../api/types.gen";
 import { useRevealed } from "../../lib/reveal";
+import { byName } from "../../lib/sort";
 import { optimistic } from "../../queries/client";
 import { useLibraryItems, useRestoreStyle, useSaveItem } from "../../queries/library";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
@@ -64,7 +65,7 @@ export function Templates() {
           (!menuOf() || usedIn(e).includes(menuOf())) &&
           (!status() || enabled(e) === (status() === "enabled")),
       )
-      .sort((a, b) => a.name.localeCompare(b.name)),
+      .sort(byName),
   );
   const groups = createMemo(() =>
     KINDS.map((k) => ({
