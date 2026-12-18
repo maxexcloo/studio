@@ -326,7 +326,7 @@ func (s *service) resume(ctx context.Context) {
 				updated_at=? WHERE id=? AND status<>'running' RETURNING `+fields, time.Now().UnixMilli(), c.id))
 			return err
 		}) == nil {
-			s.Publish(c.account, "conversation.changed", changed)
+			s.changed(c.account, changed)
 		}
 	}
 }

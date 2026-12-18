@@ -52,6 +52,11 @@ func (s *service) conversations(w http.ResponseWriter, r *http.Request, a store.
 			}
 			items = append(pinned, items...)
 		}
+		s.mu.Lock()
+		for i := range items {
+			items[i].Waiting = s.waiting[items[i].ID]
+		}
+		s.mu.Unlock()
 		plugin.JSON(w, 200, map[string]any{"items": items, "nextAfter": next})
 		return
 	}
@@ -100,7 +105,7 @@ func (s *service) conversations(w http.ResponseWriter, r *http.Request, a store.
 		return err
 	})
 	if respond(w, err) {
-		s.Publish(a.ID, "conversation.changed", c)
+		s.changed(a.ID, c)
 		plugin.JSON(w, 201, c)
 	}
 }
@@ -185,8 +190,7 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 			return err
 		})
 		if respond(w, err) {
-			s.Publish(a.ID, "conversation.changed", c)
-			plugin.JSON(w, 200, c)
+			plugin.JSON(w, 200, s.changed(a.ID, c))
 		}
 	case http.MethodDelete:
 		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -312,7 +316,7 @@ func (s *service) fork(w http.ResponseWriter, r *http.Request, a store.Account) 
 		return err
 	})
 	if respond(w, err) {
-		s.Publish(a.ID, "conversation.changed", f)
+		s.changed(a.ID, f)
 		plugin.JSON(w, 201, f)
 	}
 }

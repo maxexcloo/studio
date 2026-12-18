@@ -68,10 +68,14 @@ func localChat(t *testing.T, limit time.Duration, card string, count func(http.R
 		t.Fatal(err)
 	}
 	end = say(t, s, a, turns, "Write three hundred words about herons", generation{})
+	// Every change to the conversation carries what it waits for; waited keeps each new reason.
+	last := ""
 	for len(waits) > 0 {
-		if why := <-waits; why != "" {
+		why := <-waits
+		if why != "" && why != last {
 			waited = append(waited, why)
 		}
+		last = why
 	}
 	m, err := s.records(context.Background(), a.ID, "c", 0, true)
 	if err != nil {
@@ -100,7 +104,7 @@ func TestLocalReplyShowsTheModelLoading(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 		streamed(w, ": loading model qwen", answered, "data: [DONE]")
 	})
-	if end["status"] != "idle" || content != "Herons wait." || fmt.Sprint(waited) != "[Loading Qwen Local]" {
+	if end["status"] != "idle" || content != "Herons wait." || fmt.Sprint(waited) != "[Loading Qwen]" {
 		t.Fatalf("turn %v, reply %q, waited %v", end, content, waited)
 	}
 }
@@ -115,7 +119,8 @@ func TestLocalReplyEndsWithTheLoadFailure(t *testing.T) {
 	}
 }
 
-// A refusal for memory waits its Retry-After, saying so, then sends the reply again.
+// A closed model shows loading before Radiance says anything, and a refusal for memory waits its
+// Retry-After, saying so, then sends the reply again.
 func TestLocalReplyWaitsForMemory(t *testing.T) {
 	refused := false
 	end, waited, content := localChat(t, 3*time.Second, qwenCard, nil, func(w http.ResponseWriter, r *http.Request) {
@@ -128,7 +133,7 @@ func TestLocalReplyWaitsForMemory(t *testing.T) {
 		}
 		streamed(w, answered, "data: [DONE]")
 	})
-	if end["status"] != "idle" || content != "Herons wait." || fmt.Sprint(waited) != "[Waiting for memory]" {
+	if end["status"] != "idle" || content != "Herons wait." || fmt.Sprint(waited) != "[Loading Qwen Waiting for memory Loading Qwen]" {
 		t.Fatalf("turn %v, reply %q, waited %v", end, content, waited)
 	}
 }
@@ -142,7 +147,7 @@ func TestLocalReplyStopsWaitingForAModelThatNeverStarts(t *testing.T) {
 			time.Sleep(20 * time.Millisecond)
 		}
 	})
-	if end["status"] != "failed" || end["error"] != "Loading Qwen Local for 15 minutes, so Studio stopped waiting" {
+	if end["status"] != "failed" || end["error"] != "Loading Qwen for 15 minutes, so Studio stopped waiting" {
 		t.Fatalf("turn %v", end)
 	}
 }
@@ -167,7 +172,7 @@ func TestLocalReplyShowsTheModelLoadingWhileCounting(t *testing.T) {
 	}, func(w http.ResponseWriter, r *http.Request) {
 		streamed(w, answered, "data: [DONE]")
 	})
-	if end["status"] != "idle" || content != "Herons wait." || shown != "Loading Qwen Local" || fmt.Sprint(waited) != "[Loading Qwen Local]" {
+	if end["status"] != "idle" || content != "Herons wait." || shown != "Loading Qwen" || fmt.Sprint(waited) != "[Loading Qwen]" {
 		t.Fatalf("turn %v, reply %q, shown %q, waited %v", end, content, shown, waited)
 	}
 }
@@ -197,7 +202,7 @@ func TestLocalReplyStopsWaitingForACount(t *testing.T) {
 		case <-time.After(5 * time.Second):
 		}
 	}, nil)
-	if end["status"] != "failed" || end["error"] != "Loading Qwen Local for 15 minutes, so Studio stopped waiting" {
+	if end["status"] != "failed" || end["error"] != "Loading Qwen for 15 minutes, so Studio stopped waiting" {
 		t.Fatalf("turn %v", end)
 	}
 }
@@ -233,7 +238,7 @@ func TestLocalReplyCountWaitsForMemory(t *testing.T) {
 	}, func(w http.ResponseWriter, r *http.Request) {
 		streamed(w, answered, "data: [DONE]")
 	})
-	if end["status"] != "idle" || content != "Herons wait." || fmt.Sprint(waited) != "[Loading Qwen Local Waiting for memory Loading Qwen Local]" {
+	if end["status"] != "idle" || content != "Herons wait." || fmt.Sprint(waited) != "[Loading Qwen Waiting for memory Loading Qwen]" {
 		t.Fatalf("turn %v, reply %q, waited %v", end, content, waited)
 	}
 	end, _, _ = localChat(t, 3*time.Second, coldQwen, func(w http.ResponseWriter, r *http.Request, s *service) {
