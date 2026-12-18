@@ -1,6 +1,6 @@
 // Edits to cursor-paged lists held as infinite query data. Cursors are positions, not offsets,
 // so inserting or removing loaded items never shifts a later page.
-import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/query-core";
+import type { InfiniteData, Query, QueryClient, QueryKey } from "@tanstack/query-core";
 
 import type { Page } from "./queries.ts";
 
@@ -71,7 +71,9 @@ export function patch<T>(client: QueryClient, key: QueryKey, change: (data: T) =
   if (!query) return;
   const apply = () => client.setQueryData<T>(key, (data) => data && change(data));
   if (query.state.data !== undefined) apply();
-  const fetching = query.promise;
+  const fetching =
+    beside.get(query.queryHash) ??
+    (query.state.fetchStatus === "fetching" ? query.promise : undefined);
   if (!fetching) return;
   if (query.state.fetchMeta?.fetchMore) {
     fetching.then(apply, apply);
@@ -89,8 +91,43 @@ function refreshAfter(client: QueryClient, key: QueryKey, fetching: Promise<unkn
   if (refreshing.has(fetching)) return;
   refreshing.add(fetching);
   const refresh = () =>
-    void setTimeout(() => client.invalidateQueries({ exact: true, queryKey: key }));
+    void setTimeout(() => {
+      const query = client.getQueryCache().find({ exact: true, queryKey: key });
+      if (!query || !refetchBeside(client, query))
+        void client.invalidateQueries({ exact: true, queryKey: key });
+    });
   fetching.then(refresh, refresh);
+}
+
+/** Refetches of lists made beside them, by query hash, while in flight. */
+const beside = new Map<string, Promise<unknown>>();
+
+/**
+ * Refetches a loaded list in use beside its query, under a key of its own, and writes the result
+ * in once it lands; false for any other query, or a list already fetching. Solid Query holds the
+ * data a list shows while the list's own query fetches, which would hide every change patched in
+ * meanwhile (a Like, a rename, a delete) until the fetch lands.
+ */
+function refetchBeside(client: QueryClient, query: Query) {
+  const data = query.state.data as Pages<unknown> | undefined;
+  if (!data?.pages || !query.getObserversCount() || query.state.fetchStatus !== "idle")
+    return false;
+  const fetching = client
+    .fetchInfiniteQuery({
+      ...(query.options as Parameters<QueryClient["fetchInfiniteQuery"]>[0]),
+      gcTime: 0,
+      pages: data.pages.length,
+      queryHash: undefined,
+      queryKey: [...query.queryKey, "beside"],
+      staleTime: 0,
+    })
+    .then(
+      (fresh) => void client.setQueryData(query.queryKey, fresh),
+      () => void client.invalidateQueries({ exact: true, queryKey: query.queryKey }),
+    )
+    .finally(() => beside.delete(query.queryHash));
+  beside.set(query.queryHash, fetching);
+  return true;
 }
 
 /** Queries waiting to refetch, by client, each listed once. */
@@ -110,10 +147,20 @@ export function refreshSoon(client: QueryClient, queryKey: QueryKey, exact?: boo
     setTimeout(() => {
       due.delete(client);
       for (const filters of batch.values()) {
-        for (const query of client.getQueryCache().findAll(filters))
-          if (query.state.fetchStatus === "fetching" && query.promise)
-            refreshAfter(client, query.queryKey, query.promise);
-        void client.invalidateQueries(filters, { cancelRefetch: false });
+        // Lists refetched beside their query take no refetch of their own.
+        const quiet = new Set<Query>();
+        for (const query of client.getQueryCache().findAll(filters)) {
+          const fetching =
+            beside.get(query.queryHash) ??
+            (query.state.fetchStatus === "fetching" ? query.promise : undefined);
+          if (fetching) refreshAfter(client, query.queryKey, fetching);
+          if (beside.has(query.queryHash) || (!fetching && refetchBeside(client, query)))
+            quiet.add(query);
+        }
+        void client.invalidateQueries(
+          { ...filters, predicate: (query) => !quiet.has(query) },
+          { cancelRefetch: false },
+        );
       }
     }, 500);
   }
