@@ -74,7 +74,7 @@ func (s *service) removeNote(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 }
 
-const noteSchema = `"note":{"type":"object","additionalProperties":false,"required":["action"],"description":"Instead of editing likes and dislikes: add a short note of what the user told you about their taste, which Dream draws on; list the notes; or delete one by ID. Add one only for a lasting preference, not a one-off request.","properties":{
+const noteSchema = `"note":{"type":"object","additionalProperties":false,"required":["action"],"description":"Instead of editing likes and dislikes: add a short note of what the user told you they want in generated pictures and video, which Dream draws on; list the notes; or delete one by ID. Add one only for a lasting preference, not a one-off request.","properties":{
 "action":{"type":"string","enum":["add","list","delete"]},"text":{"type":"string","description":"For add: the note, in one sentence."},"id":{"type":"integer","description":"For delete: the note's ID."}}}`
 
 type noteAction struct {
