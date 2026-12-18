@@ -384,6 +384,37 @@ func (f *fleet) modelFile(model string) error {
 	return nil
 }
 
+// repoint names a moved model file's new path in every entry whose model named the old one, by its
+// path or, as Radiance may see the models directory elsewhere, by its path under the directory.
+func (f *fleet) repoint(name, to string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	raw, err := f.read()
+	if err != nil {
+		return err
+	}
+	doc, models, err := parse(raw)
+	if err != nil {
+		return err
+	}
+	moved := false
+	for i := 1; i < len(models.Content); i += 2 {
+		model := value(models.Content[i], "model")
+		if model != nil && (model.Value == filepath.Join(f.models, name) || strings.HasSuffix(model.Value, "/"+name)) {
+			model.Value = strings.TrimSuffix(model.Value, name) + to
+			moved = true
+		}
+	}
+	if !moved {
+		return nil
+	}
+	next, err := encode(doc)
+	if err != nil {
+		return err
+	}
+	return f.write(raw, next)
+}
+
 func (s *Server) deleteFleetModel(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	s.change(w, r, func(models *yaml.Node, _ []byte) (int, error) {
