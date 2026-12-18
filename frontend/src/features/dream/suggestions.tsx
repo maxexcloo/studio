@@ -61,7 +61,9 @@ export function Suggestions() {
           </Button>
         </Show>
       </Toolbar>
-      <p class="text-sm text-muted">Nothing changes until you accept it.</p>
+      <Show when={proposals.data.length}>
+        <p class="text-sm text-muted">Nothing changes until you accept it.</p>
+      </Show>
       <Confirm
         open={clearing()}
         onOpenChange={setClearing}
