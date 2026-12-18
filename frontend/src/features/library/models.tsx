@@ -15,7 +15,6 @@ import { SortMenu } from "../../ui/sort-menu";
 import { useBrowseItems } from "../browse/entries";
 import { CloudModels } from "./cloud-models";
 import { useModelInComposer } from "./compose";
-import { AddFile, Pending } from "./downloads";
 import { blank, openEditor } from "./editor";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { openGuide } from "./guide";
@@ -36,7 +35,7 @@ import {
   type Filters,
   type ModelSort,
 } from "./model-view";
-import { ImportExport, Toolbar } from "./parts";
+import { ImportExport, Toolbar, useFilesShown } from "./parts";
 
 const [sorting, setSorting] = persisted("library-models-sort", {
   by: "Type" as ModelSort,
@@ -55,6 +54,7 @@ export function Models() {
     filters,
     sorting,
   );
+  const filesShown = useFilesShown();
   const act = useRadianceAction();
   const fleet = useFleet();
   const [edit, setEdit] = createSignal<FleetEdit>();
@@ -77,38 +77,42 @@ export function Models() {
       disabled: !named(m.id)?.civitai,
       onSelect: () => open(named(m.id)?.civitai, "_blank", "noreferrer"),
     },
-    { label: "Radiance Card…", onSelect: () => setCard(m) },
+    ...(filesShown() ? [{ label: "Radiance Card…", onSelect: () => setCard(m) }] : []),
   ];
-  const radiance = (m: Card): MenuItem[] => [
-    {
-      label: "Load",
-      disabled: m.state === "resident",
-      onSelect: () => act.mutate({ name: m.id, action: "load" }),
-    },
-    {
-      label: "Park",
-      disabled: m.state !== "resident",
-      onSelect: () => act.mutate({ name: m.id, action: "park" }),
-    },
-    {
-      label: "Unload",
-      disabled: m.state !== "resident" && m.state !== "parked",
-      onSelect: () => act.mutate({ name: m.id, action: "unload" }),
-    },
-    {
-      label: m.pinned ? "Unpin" : "Pin",
-      onSelect: () => act.mutate({ name: m.id, action: m.pinned ? "unpin" : "pin" }),
-    },
-    ...(entryOf(m.id)
-      ? [
+  // Loading and the fleet file are file detail, shown with files and variants.
+  const radiance = (m: Card): MenuItem[] =>
+    !filesShown()
+      ? []
+      : [
           {
-            label: "Edit Radiance…",
-            onSelect: () => setEdit({ version: fleet()!.version, entry: entryOf(m.id)! }),
+            label: "Load",
+            disabled: m.state === "resident",
+            onSelect: () => act.mutate({ name: m.id, action: "load" }),
           },
-          { label: "Remove from Radiance", danger: true, onSelect: () => setRemoving(m.id) },
-        ]
-      : []),
-  ];
+          {
+            label: "Park",
+            disabled: m.state !== "resident",
+            onSelect: () => act.mutate({ name: m.id, action: "park" }),
+          },
+          {
+            label: "Unload",
+            disabled: m.state !== "resident" && m.state !== "parked",
+            onSelect: () => act.mutate({ name: m.id, action: "unload" }),
+          },
+          {
+            label: m.pinned ? "Unpin" : "Pin",
+            onSelect: () => act.mutate({ name: m.id, action: m.pinned ? "unpin" : "pin" }),
+          },
+          ...(entryOf(m.id)
+            ? [
+                {
+                  label: "Edit Radiance…",
+                  onSelect: () => setEdit({ version: fleet()!.version, entry: entryOf(m.id)! }),
+                },
+                { label: "Remove from Radiance", danger: true, onSelect: () => setRemoving(m.id) },
+              ]
+            : []),
+        ];
   const editModel = (m: Card) => {
     const saved = savedOf(m.id);
     openEditor(
@@ -126,7 +130,7 @@ export function Models() {
   };
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="Models" action={<AddFile folder="models" noun="Model" />}>
+      <Toolbar q={q()} onQ={setQ} noun="Models">
         <SortMenu
           groups={SORTS}
           value={sorting.by}
@@ -149,7 +153,6 @@ export function Models() {
         />
       </Toolbar>
       <ModelFilterChips filters={filters()} onFilter={onFilter} />
-      <Pending directories={["models"]} />
       <Show
         when={cards().length}
         fallback={
@@ -164,7 +167,13 @@ export function Models() {
               <RecordRow
                 name={modelName(names.data, m.id)}
                 flags={[m.pinned && "Pinned"]}
-                meta={[kindOf(m), named(m.id)?.familyName, guideOf(m.id), usedOf(m.id)]
+                meta={[
+                  kindOf(m),
+                  named(m.id)?.familyName,
+                  guideOf(m.id),
+                  usedOf(m.id),
+                  filesShown() && m.id,
+                ]
                   .filter((v, i, all) => v && all.indexOf(v) === i)
                   .join(" · ")}
                 onOpen={() => editModel(m)}

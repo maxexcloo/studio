@@ -133,13 +133,15 @@ func (l library) models(w http.ResponseWriter, r *http.Request, a store.Account)
 	}
 	type summary struct {
 		Model json.RawMessage `json:"model"`
+		// Member marks a card a pool lists, which Models shows only with files and variants.
+		Member bool `json:"member"`
 	}
 	out := []summary{}
 	for _, m := range models {
 		if records[m.ID].Uncensored && !a.Access.Features["uncensoredModels"] {
 			continue
 		}
-		out = append(out, summary{Model: m.Card})
+		out = append(out, summary{Model: m.Card, Member: m.Member})
 	}
 	plugin.JSON(w, 200, map[string]any{"data": out})
 }

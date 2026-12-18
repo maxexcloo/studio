@@ -5,21 +5,18 @@ import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { undoable } from "../../lib/undo";
 import { useDeleteItem, useSaveItem } from "../../queries/library";
+import { isAdmin, useMe } from "../../queries/settings";
 import type { MenuItem } from "../../ui/menu";
+import { save as saveFile } from "../gallery/share";
 import { usable, useInComposer } from "./compose";
 import { blank, openEditor } from "./editor";
-import { useCanEdit } from "./parts";
 
 /** Downloads a record as the JSON the Library stores. */
 function exportEntry(e: LibraryEntry) {
   const url = URL.createObjectURL(
     new Blob([`${JSON.stringify(e, null, 2)}\n`], { type: "application/json" }),
   );
-  const a = Object.assign(document.createElement("a"), {
-    href: url,
-    download: `${e.id.replace(/[^\w.-]+/g, "-")}.json`,
-  });
-  a.click();
+  saveFile(url, `${e.id.replace(/[^\w.-]+/g, "-")}.json`);
   URL.revokeObjectURL(url);
 }
 
@@ -38,7 +35,7 @@ async function readEntry(file: File, kind: string) {
 
 /** Import Record…, for those who may change the kind: a file Download saved, opened as a new record to check before Create. */
 export function useImportRecord(kind: string): () => MenuItem[] {
-  const canEdit = useCanEdit();
+  const me = useMe();
   const read = useMutation(() => ({
     mutationFn: (file: File) => readEntry(file, kind),
     onSuccess: (e: LibraryEntry) =>
@@ -56,20 +53,25 @@ export function useImportRecord(kind: string): () => MenuItem[] {
       input.click();
     },
   };
-  return () => (canEdit(kind) ? [item] : []);
+  return () => (isAdmin(me) ? [item] : []);
 }
 
 /**
- * Every record's menu: Use in Composer and Edit, then the rest and the kind's own A–Z, then the
- * kind's own group in its order, then Delete. Records the account may not change offer Show.
+ * Every record's menu: any settings, Use in Composer and Edit, the rest and the kind's own A–Z,
+ * the kind's own group in its order, then Delete. Records the account may not change offer Show.
  */
 export function useRecordMenu() {
   const navigate = useNavigate();
   const remove = useDeleteItem();
   const save = useSaveItem();
-  const canEdit = useCanEdit();
-  return (e: LibraryEntry, extra: MenuItem[] = [], group: MenuItem[] = []): MenuItem[] => {
-    const edit = canEdit(e.kind);
+  const me = useMe();
+  return (
+    e: LibraryEntry,
+    extra: MenuItem[] = [],
+    group: MenuItem[] = [],
+    settings: MenuItem[] = [],
+  ): MenuItem[] => {
+    const edit = isAdmin(me);
     const own: MenuItem[] = [...extra];
     own.push(
       { label: "Copy ID", onSelect: () => void copy(e.id) },
@@ -83,10 +85,12 @@ export function useRecordMenu() {
     if (edit && e.version > 1)
       own.push({ label: "Versions…", onSelect: () => openEditor({ entry: e, versions: true }) });
     return [
+      ...settings,
       ...(usable(e)
         ? [
             {
               label: "Use in Composer",
+              divider: !!settings.length,
               onSelect: () => {
                 useInComposer(e);
                 navigate("/create");
@@ -94,7 +98,11 @@ export function useRecordMenu() {
             },
           ]
         : []),
-      { label: edit ? "Edit" : "Show", onSelect: () => openEditor({ entry: e }) },
+      {
+        label: edit ? "Edit" : "Show",
+        divider: !!settings.length && !usable(e),
+        onSelect: () => openEditor({ entry: e }),
+      },
       ...own.sort((a, b) => a.label.localeCompare(b.label)),
       ...group.map((item, i) => (i ? item : { ...item, divider: true })),
       ...(edit

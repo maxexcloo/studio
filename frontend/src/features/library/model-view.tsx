@@ -17,12 +17,19 @@ const KINDS: Record<string, string> = {
   chat: "Text",
   embedding: "Embedding",
   video: "Video",
+  audio: "Audio",
   image: "Image",
   image_mask: "Mask",
 };
 /** The composer output a model makes, if it makes one. */
 export const output = (m: Card) =>
   (["image", "video"] as const).find((k) => m.capabilities?.[`${k}_generation`]);
+/** Whether a model makes something a person asks for: text, images, video or sound; a card that lists nothing yet counts until its first load says. */
+export const generates = (m: Card) =>
+  !Object.keys(m.capabilities ?? {}).length ||
+  ["chat", "image_generation", "video_generation", "audio_generation"].some(
+    (k) => m.capabilities?.[k] === true,
+  );
 export const kindOf = (m: Card) =>
   KINDS[
     Object.keys(KINDS).find((k) => m.capabilities?.[k] || m.capabilities?.[`${k}_generation`]) ?? ""
@@ -73,11 +80,10 @@ export function ModelFilters(props: {
   );
 }
 
-/** A model's card as Radiance serves it. */
+/** A model's card as Radiance serves it, read-only. */
 export const RadianceCard = (props: { card: Card; title: string; onClose: () => void }) => (
   <Modal open onOpenChange={() => props.onClose()} title={props.title} size="lg">
     <div class="space-y-3 text-sm">
-      <p class="text-muted">Radiance owns this card; Studio shows it as it is.</p>
       <pre class="max-h-72 overflow-auto rounded-md bg-default p-3 text-xs">
         {JSON.stringify(props.card, null, 2)}
       </pre>

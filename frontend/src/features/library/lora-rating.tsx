@@ -4,36 +4,50 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { useLoraRatings, useRateLora } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
+import type { MenuItem } from "../../ui/menu";
 
-/** Like or dislike a LoRA in Taste; tapping the same one again clears it. Hidden while Taste is off. */
+/** Like or dislike a LoRA in Taste, as buttons; tapping the same one again clears it. Hidden while Taste is off. */
 export function LoraRating(props: { name: string }) {
-  const me = useMe();
-  const ratings = useLoraRatings();
-  const rate = useRateLora();
-  const r = () => ratings.data?.get(props.name) ?? null;
-  const set = (v: "star" | "hide") => rate(props.name, r() === v ? null : v);
+  const items = useLoraRatingItems();
+  const pick = (i: number) => items(props.name)[i]!;
   return (
-    <Show when={hasPlugin(me, "taste")}>
+    <Show when={items(props.name).length}>
       <div class="flex shrink-0">
         <Button
           variant="ghost"
           label="Like"
-          aria-pressed={String(r() === "star")}
-          onClick={() => set("star")}
+          aria-pressed={String(pick(0).checked)}
+          onClick={pick(0).onSelect}
         >
-          <Show when={r() === "star"} fallback={<Icon of={LIKE} />}>
+          <Show when={pick(0).checked} fallback={<Icon of={LIKE} />}>
             <Icon of={LIKE} class="pop fill-star text-star" />
           </Show>
         </Button>
         <Button
           variant="ghost"
           label="Dislike"
-          aria-pressed={String(r() === "hide")}
-          onClick={() => set("hide")}
+          aria-pressed={String(pick(1).checked)}
+          onClick={pick(1).onSelect}
         >
-          <Icon of={DISLIKE} class={r() === "hide" ? "text-foreground" : "text-muted"} />
+          <Icon of={DISLIKE} class={pick(1).checked ? "text-foreground" : "text-muted"} />
         </Button>
       </div>
     </Show>
   );
+}
+
+/** Like and Dislike, a LoRA's rating in Taste, as its row menu's checked options; picking the checked one clears it. None while Taste is off. */
+export function useLoraRatingItems() {
+  const me = useMe();
+  const ratings = useLoraRatings();
+  const rate = useRateLora();
+  return (name: string): MenuItem[] => {
+    const r = ratings.data?.get(name) ?? null;
+    const item = (label: string, v: "star" | "hide") => ({
+      label,
+      checked: r === v,
+      onSelect: () => rate(name, r === v ? null : v),
+    });
+    return hasPlugin(me, "taste") ? [item("Like", "star"), item("Dislike", "hide")] : [];
+  };
 }

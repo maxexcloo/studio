@@ -10,7 +10,7 @@ import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
 import { Fields } from "./fields";
-import { useCanEdit, type RecordData } from "./parts";
+import { useFilesShown, type RecordData } from "./parts";
 import { Versions } from "./versions";
 
 type Request = {
@@ -55,7 +55,7 @@ export function Editor() {
 function Form(props: { request: Request; onClose: () => void }) {
   const save = useSaveItem(true);
   const me = useMe();
-  const canEdit = useCanEdit();
+  const filesShown = useFilesShown();
   const [entry, setEntry] = createStore<LibraryEntry>((d) => {
     Object.assign(d, structuredClone(snapshot(props.request.entry)));
   }, blank(""));
@@ -67,7 +67,7 @@ function Form(props: { request: Request; onClose: () => void }) {
       e.data = { ...(e.data as object), ...patch } as JSONValue;
     });
   const isNew = () => !!props.request.isNew;
-  const editable = () => canEdit(entry.kind);
+  const editable = () => isAdmin(me);
   const id = () => entry.id || slug(entry.name);
   const existing = useLibraryItems(() => entry.kind as LibraryKind);
   const taken = () => !!props.request.isNew && !!existing.data?.some((e) => e.id === id());
@@ -149,22 +149,24 @@ function Form(props: { request: Request; onClose: () => void }) {
               })
             }
           />
-          <div class="space-y-1">
-            <TextField
-              label="ID"
-              value={id()}
-              readOnly={!props.request.isNew}
-              error={taken() ? "This ID already exists." : undefined}
-              onChange={(id) =>
-                setEntry((e) => {
-                  e.id = slug(id);
-                })
-              }
-            />
-            <Show when={props.request.isNew && !taken()}>
-              <p class="text-xs text-muted">Follows the name until edited; fixed once created.</p>
-            </Show>
-          </div>
+          <Show when={isNew() || filesShown()}>
+            <div class="space-y-1">
+              <TextField
+                label="ID"
+                value={id()}
+                readOnly={!props.request.isNew}
+                error={taken() ? "This ID already exists." : undefined}
+                onChange={(id) =>
+                  setEntry((e) => {
+                    e.id = slug(id);
+                  })
+                }
+              />
+              <Show when={props.request.isNew && !taken()}>
+                <p class="text-xs text-muted">Follows the name until edited; fixed once created.</p>
+              </Show>
+            </div>
+          </Show>
           <TextField
             label="Description"
             value={entry.description}

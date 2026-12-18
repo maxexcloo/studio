@@ -43,8 +43,12 @@ test("Models › Guide… opens the guide filed under the model's family @shared
   await expect(editor).toBeHidden();
 });
 
-test("Models lists Radiance's models and opens one's editor @shared", async ({ page }) => {
+test("Models lists each model once and opens one's editor @shared", async ({ page }) => {
   await open(page, "/library/models");
+  const pool = page.getByRole("button", { name: /^More for Fixture Pool/ });
+  await expect(pool).toHaveCount(1);
+  await page.getByRole("switch", { name: "Show Files & Variants", exact: true }).click();
+  await expect(pool).toHaveCount(4);
   await search(page, "Models", "fixture-image");
   const row = page.getByRole("button", { name: /^Fixture Image Image/ });
   await expect(row).toBeVisible();

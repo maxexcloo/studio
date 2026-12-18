@@ -9,7 +9,7 @@ import { TextArea, TextField } from "../../ui/text-field";
 import { ModelFields } from "./model-fields";
 import { Labelled, type RecordData } from "./parts";
 
-const TYPES = [
+export const TYPES = [
   { value: "animate", label: "Animate" },
   { value: "change", label: "Edit & Recreate" },
   { value: "improve", label: "Improve Prompt" },
