@@ -26,10 +26,13 @@ type ChipProps = {
 
 /** True while the chip row has outgrown its line, so chips with an icon drop their names. */
 export const CompactChips = createContext<() => boolean>(() => false);
+/** True while a phone's chip row still outgrows its line, so named chips narrow before it wraps. */
+export const NarrowChips = createContext<() => boolean>(() => false);
 
 /** A composer chip: a pill that opens its picker, anchored on desktop and a sheet on phones. */
 export function Chip(props: ChipProps) {
   const compact = useContext(CompactChips);
+  const narrow = useContext(NarrowChips);
   const named = () => !!props.text && !(props.icon && compact());
   return (
     <Popup
@@ -49,8 +52,10 @@ export function Chip(props: ChipProps) {
         >
           {props.icon}
           <Show when={named()}>
-            <span class="max-w-72 truncate">{props.text}</span>
-            <Icon of={ChevronDown} class="shrink-0 opacity-60" />
+            <span class={["truncate", narrow() ? "max-w-24" : "max-w-72"]}>{props.text}</span>
+            <Show when={!narrow()}>
+              <Icon of={ChevronDown} class="shrink-0 opacity-60" />
+            </Show>
           </Show>
         </Button>
       )}

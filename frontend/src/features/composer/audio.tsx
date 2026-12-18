@@ -23,9 +23,7 @@ export function Instructions() {
         value={draft().instructions ?? ""}
         onChange={(instructions) => updateDraft({ instructions })}
         rows={1}
-        placeholder={
-          music() ? "Style: genre, mood, instruments…" : "Instructions: how it's spoken…"
-        }
+        placeholder={music() ? "Genre, mood, instruments…" : "How it's spoken…"}
         class="max-h-24 min-h-9 border-0! bg-default/60! text-base! shadow-none! md:text-sm!"
       />
       <FieldClear

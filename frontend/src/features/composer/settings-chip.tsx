@@ -13,7 +13,7 @@ import { Chip, Choice } from "./chip";
 import { composer, draft, updateDraft } from "./draft";
 import { lengths } from "./profile";
 import { Tile } from "./size-chip";
-import { useCount, useCurrent, useLength } from "./submit";
+import { useCount, useCurrent, useStandardLength } from "./submit";
 
 const randomSeed = () => String(Math.floor(Math.random() * 4e9));
 /** Whether a recommended range leaves a choice: unknown or wider than one value. */
@@ -60,41 +60,56 @@ export function CountChip() {
   );
 }
 
-/** Video Length: the seconds the model's card allows, or its default. */
+/** A sampler's ID read as words, as samplers are known: dpmpp_2m_sde is DPM++ 2M SDE. */
+const samplerName = (id: string) =>
+  id
+    .split("_")
+    .map((w) =>
+      w === "dpmpp"
+        ? "DPM++"
+        : /\d|^(sde|lcm|ddim|ddpm)$/.test(w)
+          ? w.toUpperCase()
+          : w[0]!.toUpperCase() + w.slice(1),
+    )
+    .join(" ");
+
+/** Video Length: the seconds the model's card allows, its default marked, or the model's own. */
 export function LengthChip() {
   const { current } = useCurrent();
-  const length = useLength(current);
+  const own = useStandardLength(current);
   const range = () => lengths(current()?.caps ?? { kind: "video" });
+  const standard = () => own() || range().fallback;
   return (
     <Chip
       label="Length"
-      text={
-        draft().seconds ? `${draft().seconds} s` : length() ? `${length()} s` : "Default Length"
-      }
+      text={draft().seconds || standard() ? `${draft().seconds || standard()} s` : "Default Length"}
     >
       {(close) => (
         <div>
-          <Choice
-            on={!draft().seconds}
-            onClick={() => {
-              updateDraft({ seconds: 0 });
-              close();
-            }}
-            hint={length() || range().fallback ? `${length() || range().fallback} s` : undefined}
-          >
-            Default Length
-          </Choice>
+          <Show when={!range().choices.includes(standard())}>
+            <Choice
+              on={!draft().seconds}
+              onClick={() => {
+                updateDraft({ seconds: 0 });
+                close();
+              }}
+              hint={standard() ? `${standard()} s` : undefined}
+            >
+              Default Length
+            </Choice>
+          </Show>
           <For
             each={range().choices}
             fallback={<p class="px-3 py-2 text-xs text-muted">This model sets its own length.</p>}
           >
             {(s) => (
               <Choice
-                on={draft().seconds === s}
+                on={draft().seconds ? draft().seconds === s : s === standard()}
                 onClick={() => {
-                  updateDraft({ seconds: s });
+                  updateDraft({ seconds: s === standard() ? 0 : s });
                   close();
                 }}
+                hint={s === standard() ? "Default" : undefined}
               >
                 {s} Seconds
               </Choice>
@@ -209,7 +224,10 @@ export function SettingsChip() {
                   <Select
                     label="Sampler"
                     value={draft().sampler ?? caps().samplers![0]}
-                    options={caps().samplers!}
+                    options={caps().samplers!.map((value) => ({
+                      value,
+                      label: samplerName(value),
+                    }))}
                     onChange={(sampler) => updateDraft({ sampler })}
                   />
                 </div>

@@ -110,7 +110,7 @@ function Tools() {
                   </Choice>
                 )}
               </For>
-              <hr class="my-1 border-separator" />
+              <hr class="my-1 border-separator last:hidden" />
             </Show>
             <Show
               when={draft().prompt.trim()}
