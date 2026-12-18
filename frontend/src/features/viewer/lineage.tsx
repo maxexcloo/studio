@@ -22,7 +22,7 @@ function changes(m: StoreMedia, parent: StoreMedia) {
   const a = { ...m.settings, aspect: aspectOf(m) },
     b = { ...parent.settings, aspect: aspectOf(parent) },
     out = [m.action ? (ACTIONS[m.action] ?? m.action) : "New version"];
-  if (m.model !== parent.model) out.push(`model ${parent.model} → ${m.model}`);
+  if (m.model !== parent.model) out.push(`model ${parent.modelName} → ${m.modelName}`);
   for (const k of ["steps", "guidance", "seed", "aspect"] as const)
     if (a[k] !== undefined && a[k] !== b[k]) out.push(`${k} ${b[k] ?? "–"} → ${a[k]}`);
   if (m.prompt !== parent.prompt && m.action !== "upscale") out.push("prompt changed");

@@ -5,8 +5,8 @@ import { dayLabel, duration, timeLabel } from "../../lib/format";
 import { DetailSection as Section } from "../../ui/detail-section";
 import { Row } from "../../ui/row";
 import { Sheet } from "../../ui/sheet";
-import { ORIGINS } from "../viewer/origin";
 import type { Part } from "./differences";
+import { originName } from "./origins";
 
 const ACTIONS: Record<string, string> = { edit: "Edit", upscale: "Upscale" };
 const VERDICTS: Record<string, string> = { hide: "Disliked", star: "Liked" };
@@ -32,10 +32,7 @@ export function DetailsSheet(props: {
             </Row>
           </Show>
           <Row dense label="Origin">
-            {[
-              ORIGINS[props.item.origin] ?? props.item.origin,
-              props.item.action && ACTIONS[props.item.action!],
-            ]
+            {[originName(props.item.origin), props.item.action && ACTIONS[props.item.action!]]
               .filter(Boolean)
               .join(" · ")}
           </Row>

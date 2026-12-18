@@ -56,6 +56,7 @@ export const SHORTCUTS = {
     strip: { keys: "t", label: "Thumbnails" },
     details: { keys: RATING_KEYS.details, label: "Details" },
     remove: { keys: "Delete", label: "Delete" },
+    help: { keys: "?", label: "Keyboard Shortcuts" },
     zoomIn: { keys: "+ or =", label: "Zoom In" },
     zoomOut: { keys: "-", label: "Zoom Out" },
     fit: { keys: "0", label: "Cycle Fit, Fill & Actual Size" },
@@ -108,7 +109,8 @@ const matches = (e: KeyboardEvent, keys: string) =>
       key = parts.at(-1)!;
     return (
       (e.metaKey || e.ctrlKey) === parts.includes("Mod") &&
-      e.shiftKey === parts.includes("Shift") &&
+      // A symbol such as ? or + takes Shift to type on most layouts, so only letters and named keys check it.
+      (/^[^a-z]$/i.test(key) || e.shiftKey === parts.includes("Shift")) &&
       e.key.toLowerCase() === key.toLowerCase()
     );
   });

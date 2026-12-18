@@ -256,6 +256,7 @@ export default function Viewer() {
     { ...k.strip, run: toggleStrip },
     { ...k.details, run: showDetails },
     { ...k.remove, run: () => item() && actions.remove(item()!) },
+    { ...k.help, run: () => openMenu("shortcuts") },
     ...zoom,
     {
       ...k.close,

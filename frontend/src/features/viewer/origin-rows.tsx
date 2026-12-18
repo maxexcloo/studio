@@ -4,8 +4,9 @@ import { Show } from "solid-js";
 import type { StoreMedia } from "../../api/types.gen";
 import { Button } from "../../ui/button";
 import { Row } from "../../ui/row";
+import { originName } from "../gallery/origins";
 import { GALLERIES, narrow, type Kind } from "../gallery/state";
-import { ORIGINS, useOriginThread } from "./origin";
+import { useOriginThread } from "./origin";
 
 const link = "underline underline-offset-2";
 
@@ -26,7 +27,7 @@ export function OriginRows(props: { item: StoreMedia }) {
         <Show
           when={thread()}
           fallback={
-            (ORIGINS[props.item.origin] ?? props.item.origin) +
+            originName(props.item.origin) +
             (props.item.originDetail ? ` · ${props.item.originDetail}` : "")
           }
         >
@@ -35,12 +36,12 @@ export function OriginRows(props: { item: StoreMedia }) {
               when={t().href}
               fallback={
                 <button type="button" class={link} title={t().label} onClick={() => t().open?.()}>
-                  {ORIGINS[props.item.origin] ?? props.item.origin}
+                  {originName(props.item.origin)}
                 </button>
               }
             >
               <a href={t().href} target="_blank" rel="noreferrer" title={t().label} class={link}>
-                {ORIGINS[props.item.origin] ?? props.item.origin}
+                {originName(props.item.origin)}
               </a>
             </Show>
           )}

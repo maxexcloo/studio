@@ -23,7 +23,6 @@ export function settingRows(m: StoreMedia, music = false): Row[] {
     ["Sampler", p.sampler],
     ["Scheduler", p.scheduler],
     ["Seed", p.seed?.toString()],
-    ["Size", p.size?.replace("x", "×")],
   ];
 }
 
@@ -33,7 +32,6 @@ export const outputRows = (m: StoreMedia, original?: StoreMedia): Row[] => [
   ["Dimensions", m.kind === "audio" ? undefined : `${m.width} × ${m.height}`],
   ["Original Size", original && `${original.width} × ${original.height}`],
   ["Length", m.kind !== "image" && m.duration ? duration(m.duration) : undefined],
-  ["File", m.fileName],
   ["File Size", m.fileSize ? bytes(m.fileSize) : undefined],
   ["Type", m.mime],
   ["Made", dateTime(m.createdAt)],
