@@ -481,7 +481,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 	}
 	var catalogue map[string][]string
-	if provider == store.ProviderRadiance && kind == "image" {
+	if provider == store.ProviderRadiance {
 		catalogue = s.loraCatalogue(ctx, a, slices.DeleteFunc(slices.Clone(selected), func(m string) bool { return families[m] == "" }))
 		for model, names := range catalogue {
 			catalogue[model] = slices.DeleteFunc(names, func(name string) bool { return !lean.allows("lora:" + name) })

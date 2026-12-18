@@ -469,7 +469,7 @@ func (b builder) idea() (card, error) {
 			open = append(open, "model")
 		}
 		var fresh string
-		if b.kind == "image" && !onCloud {
+		if !onCloud {
 			fitting := slices.DeleteFunc(slices.Clone(b.catalogue[in.Model]), func(name string) bool {
 				return b.learnt.loras.Conflict(nil, name, "") != ""
 			})
@@ -490,9 +490,9 @@ func (b builder) idea() (card, error) {
 	}
 	// What comparisons taught steers ideas only while Dream's taste is on.
 	var offered []lora
-	if b.steering.On && b.kind == "image" && !onCloud {
+	if b.steering.On && !onCloud {
 		_, exploring := params["loras"]
-		prefer(params, in.Model, b.learnt.scores, b.catalogue[in.Model], b.learnt.loras, b.rng.Float64(), b.mix, b.learnt.distilled[in.Model])
+		b.prefer(in.Model, params)
 		// A learnt LoRA, with a few others for the model, is only offered to the writer, which loads
 		// one where it suits the idea it writes; a LoRA being explored is the idea's point.
 		if learnt := stackOf(params["loras"]); !exploring && len(learnt) > 0 {
@@ -533,6 +533,11 @@ func (b builder) basis() (string, error) {
 		}
 	}
 	return oldest, nil
+}
+
+// prefer sets what the account's comparisons and Taste favour on a new card for model (prefer).
+func (b builder) prefer(model string, params map[string]any) {
+	prefer(params, model, b.learnt.scores, b.catalogue[model], b.learnt.loras, b.rng.Float64(), b.mix, b.learnt.distilled[model])
 }
 
 // offeredLoRAs is how many LoRAs a writer is offered: the learnt one and others for the model.
@@ -1116,7 +1121,15 @@ func (b builder) animate() (card, error) {
 			c.ProjectID = &p.ID
 		}
 		c.clip = clipWriting{opening: source.id, theme: theme.Instruction}
-		return withInputs(c, inputs{SourceID: source.id, Model: b.mix.model(models, b.learnt.scores, b.rng), References: []int64{source.id}}), nil
+		in := inputs{SourceID: source.id, Model: b.mix.model(models, b.learnt.scores, b.rng), References: []int64{source.id}}
+		// What comparisons taught steers the clip only while Dream's taste is on.
+		if b.steering.On {
+			params := map[string]any{}
+			if b.prefer(in.Model, params); len(params) > 0 {
+				in.Params = params
+			}
+		}
+		return withInputs(c, in), nil
 	}
 	return card{}, nil
 }
