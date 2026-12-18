@@ -218,7 +218,7 @@ export function Dock() {
           onDrop={onDrop}
           class={[
             "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col border-border bg-(--dock-surface) shadow-(--dock-shadow) nest rounded-[min(var(--nest-radius),var(--dock-round))] [border-top-width:calc((1-var(--dock-outside))*1px)] [--nest-inset:--spacing(1.5)] p-(--nest-inset) pb-[calc(var(--nest-inset)+var(--dock-pad-bottom))] backdrop-(--dock-blur)",
-            expanded() ? "[--nest-radius:var(--radius-xl)]" : "[--nest-radius:9999px]",
+            expanded() ? "solid-dock [--nest-radius:var(--radius-xl)]" : "[--nest-radius:9999px]",
             { "outline-2 outline-foreground": dragging() },
           ]}
         >
