@@ -4,7 +4,7 @@
 // when it returns; a refused stream backs off exponentially with jitter, one timer at a time.
 import { STUDIO_EVENT_NAMES, type StudioEvent } from "../../api/types.gen.ts";
 
-export type StreamState =
+type StreamState =
   /** `retrying` once a connection has failed, until one opens. */
   | { retrying: boolean; status: "connecting" }
   | { status: "offline" }
@@ -36,7 +36,7 @@ export const pageLifecycle: Lifecycle = {
   visible: () => document.visibilityState === "visible",
 };
 
-export type StreamOptions = {
+type StreamOptions = {
   fetch: typeof fetch;
   lifecycle: Lifecycle;
   receive: (event: StudioEvent) => void;
@@ -148,5 +148,3 @@ export function openStream({ fetch, lifecycle, receive, session, url }: StreamOp
     },
   };
 }
-
-export type EventStream = ReturnType<typeof openStream>;
