@@ -2,7 +2,7 @@ import { createSignal, onSettled } from "solid-js";
 
 /**
  * How far the composer's chips give way to fit their row: 0 named, 1 icons only, 2 with the last
- * few in More on desktop, or with the remaining names narrowed on phones, which then wrap. The
+ * few in More on desktop, or without their ▾ on phones, which then wrap with names whole. The
  * Output switch beside them narrows as they compact, so each step's chip width is noted beside the
  * room it leaves them, and the first step that fits is the one answer for the row's width.
  */
