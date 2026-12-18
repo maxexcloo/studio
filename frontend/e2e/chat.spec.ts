@@ -104,6 +104,29 @@ test("Chat generates on the image model its composer picks @shared", async ({ pa
   expect(await sent()).toBe(after);
 });
 
+test("A chat set to Off makes nothing and the next chat still does @shared", async ({
+  page,
+  request,
+}) => {
+  const plain = await createChat(request, "Plain");
+  const other = await createChat(request, "Pictures");
+  const allows = async (id: string) => {
+    await messageBox(page).fill("fixture:reply Noted.");
+    const sent = page.waitForRequest(`**/api/plugins/chat/conversations/${id}/messages`);
+    await send(page).click();
+    return (await sent).postDataJSON().allowGeneration as boolean;
+  };
+  const chip = page.getByRole("group", { name: "Generation Models", exact: true });
+  await openChat(page, plain);
+  await chip.getByRole("button").click();
+  await page.getByRole("radio", { name: "Off", exact: true }).check({ force: true });
+  await page.keyboard.press("Escape");
+  await expect(chip).toContainText("Off");
+  expect(await allows(plain.id)).toBe(false);
+  await openChat(page, other);
+  expect(await allows(other.id)).toBe(true);
+});
+
 test("Chat looks at gallery images through Review Images @shared", async ({ page, request }) => {
   const id = await upload(request, `${unique("Review")}.png`, [90, 160, 60]);
   await openChat(page, await createChat(request, "Review"));

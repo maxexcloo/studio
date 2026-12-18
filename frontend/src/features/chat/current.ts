@@ -13,6 +13,8 @@ export const [chatPrefs, saveChatPrefs] = persisted("chat", {
   recent: [] as string[],
   imageModel: "",
   videoModel: "",
+  /** Chats that make no pictures or videos, "new" for the one not yet made. */
+  plain: [] as string[],
   drafts: {} as Record<string, string>,
 });
 export const saveDraft = (id: string, text: string) =>

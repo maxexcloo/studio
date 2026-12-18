@@ -38,7 +38,7 @@ export function Messages(props: {
   const chat = useChat(() => props.id);
   const { model } = useChatModel(() => chat.data.conversation);
   const regenerate = useRegenerate();
-  const { routing } = useGenerationModels();
+  const { routing } = useGenerationModels(() => props.id);
   const remove = useDeleteMessage();
   const drafts = useDrafts();
   const draft = () => (drafts.isSuccess ? drafts.data[props.id] : undefined);

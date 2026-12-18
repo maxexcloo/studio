@@ -39,6 +39,8 @@ export const makeImages = (id: string, text: string, routing: Routing): MenuItem
         .map((line) => `> ${line}`)
         .join("\n")}`,
       ...routing,
+      // Asked for, so it makes them in a chat set to make none.
+      allowGeneration: true,
     }),
 });
 
