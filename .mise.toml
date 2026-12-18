@@ -10,6 +10,9 @@ run = "frontend/e2e/container.sh"
 [tasks."browser-sign-in"]
 run = "node frontend/scripts/browser-sign-in.ts"
 
+[tasks."browser-sign-out"]
+run = "node frontend/scripts/browser-sign-out.ts"
+
 [tasks.build]
 run = '''
 set -eu
