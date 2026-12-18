@@ -126,7 +126,7 @@ export function Models() {
   };
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="Models" action={<AddFile folder="models" />}>
+      <Toolbar q={q()} onQ={setQ} noun="Models" action={<AddFile folder="models" noun="Model" />}>
         <SortMenu
           groups={SORTS}
           value={sorting.by}

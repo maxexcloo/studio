@@ -27,6 +27,11 @@ func (l library) refreshNames(ctx context.Context) {
 		names = append(names, store.LibraryName{Kind: kind, Alias: alias, ID: id, Name: name})
 	}
 	records := map[string]string{}
+	type lora struct {
+		id, name, base string
+		aliases        []string
+	}
+	var loras []lora
 	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT kind, id, name, data FROM library_items WHERE owner_id=0 AND kind IN (?, 'loras')", modelKind)
 		if err != nil {
@@ -39,15 +44,18 @@ func (l library) refreshNames(ctx context.Context) {
 			if err := rows.Scan(&kind, &id, &name, &data); err != nil {
 				return err
 			}
-			var held struct{ Aliases []string }
-			_ = json.Unmarshal(data, &held)
-			k := "lora"
-			if kind == modelKind {
-				k, records[id] = "model", name
+			var held struct {
+				Aliases []string
+				Base    string
 			}
-			add(k, id, id, name)
-			for _, alias := range held.Aliases {
-				add(k, alias, id, name)
+			_ = json.Unmarshal(data, &held)
+			if kind != modelKind {
+				loras = append(loras, lora{id, name, held.Base, held.Aliases})
+				continue
+			}
+			records[id] = name
+			for _, alias := range append([]string{id}, held.Aliases...) {
+				add("model", alias, id, name)
 			}
 		}
 		return rows.Err()
@@ -55,6 +63,20 @@ func (l library) refreshNames(ctx context.Context) {
 	if err != nil {
 		slog.Error("Studio could not read the Library's names", "error", err)
 		return
+	}
+	// One LoRA is often made for several base models under one name, so a shared name adds its base.
+	shared := map[string]int{}
+	for _, r := range loras {
+		shared[r.name]++
+	}
+	for _, r := range loras {
+		name := r.name
+		if shared[name] > 1 && r.base != "" {
+			name += " (" + r.base + ")"
+		}
+		for _, alias := range append([]string{r.id}, r.aliases...) {
+			add("lora", alias, r.id, name)
+		}
 	}
 	// Without Radiance's cards, models keep the names their records give until it answers.
 	if raw, err := l.Radiance.Models(ctx); err == nil {

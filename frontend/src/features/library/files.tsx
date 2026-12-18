@@ -45,7 +45,7 @@ export function Files() {
   const revealed = useRevealed(() => DIRS.filter((dir) => shown(dir).length), shown);
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="Files" action={<AddFile folder="loras" />} />
+      <Toolbar q={q()} onQ={setQ} noun="Files" action={<AddFile folder="loras" noun="File" />} />
       <Group title="Disks">
         <For each={files.data?.disks}>
           {(d) => (

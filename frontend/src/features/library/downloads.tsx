@@ -92,8 +92,8 @@ export function DownloadRow(props: { download: AgentDownload }) {
   );
 }
 
-/** New File, which downloads a link or uploads a file onto Radiance's disks; for administrators where studio-agent runs. */
-export function AddFile(props: { folder: string }) {
+/** New X (Model, LoRA, File), which downloads a link or uploads a file onto Radiance's disks; for administrators where studio-agent runs. */
+export function AddFile(props: { folder: string; noun: string }) {
   const me = useMe();
   const deployment = useDeployment();
   const [adding, setAdding] = createSignal(false);
@@ -101,16 +101,16 @@ export function AddFile(props: { folder: string }) {
     <Show when={isAdmin(me) && deployment.data?.agent}>
       <Button variant="secondary" onClick={() => setAdding(true)}>
         <Icon of={Plus} />
-        New File
+        New {props.noun}
       </Button>
       <Show when={adding()}>
-        <AddFileDialog folder={props.folder} onClose={() => setAdding(false)} />
+        <AddFileDialog folder={props.folder} noun={props.noun} onClose={() => setAdding(false)} />
       </Show>
     </Show>
   );
 }
 
-function AddFileDialog(props: { folder: string; onClose: () => void }) {
+function AddFileDialog(props: { folder: string; noun: string; onClose: () => void }) {
   const download = useDownload();
   const upload = useUploadFile();
   const [url, setUrl] = createSignal("");
@@ -146,7 +146,7 @@ function AddFileDialog(props: { folder: string; onClose: () => void }) {
       .then(props.onClose, () => {});
   };
   return (
-    <Modal open onOpenChange={() => props.onClose()} title="New File" size="md">
+    <Modal open onOpenChange={() => props.onClose()} title={`New ${props.noun}`} size="md">
       <form
         class="space-y-4"
         onSubmit={(e) => {
