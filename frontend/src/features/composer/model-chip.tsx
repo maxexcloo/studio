@@ -159,7 +159,7 @@ export function ModelChip() {
       text={
         <span class="flex items-center gap-1.5">
           <Dot state={current()?.state ?? ""} />
-          {current() ? name(current()!) : "Model"}
+          <span class="truncate">{current() ? name(current()!) : "Model"}</span>
         </span>
       }
     >
