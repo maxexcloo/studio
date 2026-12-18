@@ -12,11 +12,12 @@ import {
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
-import { Mine, Queued, Reply, Thinking } from "./bubbles";
+import { Mine, Reply, Thinking } from "./bubbles";
 import { deletingMessage, setDeletingMessage } from "./current";
 import { useGenerationModels } from "./generation";
 import { Markdown } from "./markdown";
 import { useChatModel } from "./model";
+import { Queued } from "./queued";
 import { toolOutcome } from "./tools";
 
 /** What an empty chat says, a new one or one with nothing said yet. */
