@@ -7,7 +7,7 @@ import { Icon } from "../../ui/icon";
 import { Popup } from "../../ui/popup";
 
 type ChipProps = {
-  /** The popup's title and the chip's accessible name. */
+  /** The popup's title and, for chips with an icon or no text, the accessible name. */
   label: string;
   /** What the chip shows; omitted for icon-only chips. */
   text?: JSX.Element;
@@ -48,6 +48,8 @@ export function Chip(props: ChipProps) {
           variant={props.active ? "accent" : "secondary"}
           disabled={props.disabled}
           label={named() ? undefined : props.label}
+          // A chip with an icon keeps its label as its name while its text comes and goes with the row's fit.
+          aria-label={props.icon || !props.text ? props.label : undefined}
           class="shrink-0 gap-1.5 [&_svg]:size-4"
         >
           {props.icon}
