@@ -22,10 +22,27 @@ import { Menu } from "../../ui/menu";
 import { createReorder } from "./drag";
 import { RunGroup } from "./group";
 import { Notices } from "./health";
-import { entries, linePositions, movable, newPositions, shifted, type Entry } from "./model";
+import {
+  entries,
+  linePositions,
+  movable,
+  newPositions,
+  shifted,
+  wantedJob,
+  type Entry,
+} from "./model";
 import { JobRow, type RowContext } from "./rows";
 
 const ROWS_A_FRAME = 10;
+// Finished jobs listed at first and per step as the end nears, a few screens' worth.
+const FINISHED_A_STEP = 40;
+
+/** The element that scrolls `el`, so the end's watch reaches ahead within it. */
+function scrollerOf(el: HTMLElement) {
+  for (let p = el.parentElement; p; p = p.parentElement)
+    if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return p;
+  return null;
+}
 
 function Jobs(props: { close: () => void }) {
   const jobs = useQueueJobs(),
@@ -69,13 +86,40 @@ function Jobs(props: { close: () => void }) {
     const next = [...order];
     return base().map((e) => (movable(e) ? byId.get(next.shift()!)! : e));
   });
-  // The rows mount once the panel has painted, a few a frame, so the sheet moves at once however long
-  // the queue is; then they all show, so jobs arriving later list at once.
+  // Waiting and running jobs always list, finished ones a few screens at a time as the end nears, so
+  // opening and closing cost the same however long the queue is.
+  const [finished, setFinished] = createSignal(FINISHED_A_STEP);
+  const listed = createMemo(() => {
+    let jobs = 0,
+      last = 0;
+    rows().forEach((e, i) => {
+      jobs += e.jobs.length;
+      const active = e.jobs.some((j) => j.status !== "failed");
+      if (active || jobs <= finished() || e.jobs.some((j) => j.id === wantedJob())) last = i + 1;
+    });
+    return last || Math.min(rows().length, 1);
+  });
+  const [end, setEnd] = createSignal<HTMLDivElement | null>(null, { ownedWrite: true });
+  // Watching afresh after each step catches an end still in view.
+  createEffect(
+    () => [end(), finished()] as const,
+    ([el]) => {
+      if (!el) return;
+      const watch = new IntersectionObserver(
+        ([e]) => e?.isIntersecting && setFinished((n) => n + FINISHED_A_STEP),
+        { root: scrollerOf(el), rootMargin: "800px" },
+      );
+      watch.observe(el);
+      return () => watch.disconnect();
+    },
+  );
+  // The rows mount once the panel has painted, a few a frame, so the sheet moves at once; then every
+  // listed row shows, so jobs arriving later list at once.
   const [shown, setShown] = createSignal(0);
   onSettled(() => {
     let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(next)));
     const next = () => {
-      if (shown() + ROWS_A_FRAME >= rows().length) return setShown(Infinity);
+      if (shown() + ROWS_A_FRAME >= listed()) return setShown(Infinity);
       setShown((n) => n + ROWS_A_FRAME);
       frame = requestAnimationFrame(next);
     };
@@ -85,7 +129,7 @@ function Jobs(props: { close: () => void }) {
   // the run above it, so a job listing at its top keeps the rows below (and an open one) in place.
   const blocks = createMemo(() => {
     const out: { id: string; run?: Entry; singles: Entry[] }[] = [];
-    for (const e of rows().slice(0, shown())) {
+    for (const e of rows().slice(0, Math.min(shown(), listed()))) {
       const last = out.at(-1);
       if (e.total > 1) out.push({ id: e.id, run: e, singles: [] });
       else if (last && !last.run) last.singles.push(e);
@@ -119,6 +163,9 @@ function Jobs(props: { close: () => void }) {
             )}
           </For>
         </div>
+        <Show when={shown() >= listed() && listed() < rows().length}>
+          <div ref={(el) => setEnd(el)} />
+        </Show>
       </Show>
     </>
   );

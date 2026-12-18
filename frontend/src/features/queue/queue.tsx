@@ -11,7 +11,7 @@ import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Popup } from "../../ui/popup";
-import { stale, summary, UNHEALTHY } from "./model";
+import { setWantedJob, stale, summary, UNHEALTHY } from "./model";
 
 const QueuePanel = lazy(() => import("./panel"));
 const Actions = lazy(() => import("./panel").then((m) => ({ default: m.Actions })));
@@ -87,6 +87,7 @@ function Glyph() {
 
 /** Opens the queue as its header button does, with a job's row in view. */
 export function openQueue(job: number) {
+  setWantedJob(job);
   document.querySelector<HTMLElement>("[data-queue]")?.click();
   // The rows fill in a few a frame, so this waits a bounded number of frames for the job's.
   let frames = 60;
