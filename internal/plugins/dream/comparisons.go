@@ -33,9 +33,35 @@ type lora struct {
 	Weight float64 `json:"weight"`
 }
 
-// recorded is a LoRA at the strength its Library record gives, else at full strength.
+// recorded is a LoRA at the strength its Library record gives, else at full strength, held to the
+// record's range.
 func recorded(k library.LoRAs, name string) lora {
-	return lora{Name: name, Weight: cmp.Or(k.Of(name).Strength, 1)}
+	return lora{Name: name, Weight: within(k, name, cmp.Or(k.Of(name).Strength, 1))}
+}
+
+// within holds a LoRA's strength to its record's range, where the record gives one.
+func within(k library.LoRAs, name string, w float64) float64 {
+	if r := k.Of(name).StrengthRange; r != nil {
+		return min(max(w, r[0]), r[1])
+	}
+	return w
+}
+
+// ladder is the strengths Dream compares a LoRA at: strengthLadder, else five steps across its
+// record's range.
+func ladder(k library.LoRAs, name string) []float64 {
+	r := k.Of(name).StrengthRange
+	if r == nil {
+		return strengthLadder
+	}
+	var out []float64
+	for i := range 5 {
+		w := math.Round((r[0]+(r[1]-r[0])*float64(i)/4)*20) / 20
+		if !slices.Contains(out, w) {
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 // base is a kept or liked image a comparison, revisit or series starts from.
@@ -275,10 +301,12 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 		}
 		out = append(out, x)
 	}
-	if i := slices.IndexFunc(trials, func(l lora) bool { return !k.loras.Of(l.Name).OnOff && open("strength:"+l.Name) }); i >= 0 {
+	if i := slices.IndexFunc(trials, func(l lora) bool {
+		return !k.loras.Of(l.Name).OnOff && open("strength:"+l.Name) && len(ladder(k.loras, l.Name)) > 2
+	}); i >= 0 {
 		target := trials[i]
 		var changed []float64
-		for _, strength := range strengthLadder {
+		for _, strength := range ladder(k.loras, target.Name) {
 			if strength != target.Weight {
 				changed = append(changed, strength)
 			}
@@ -689,6 +717,7 @@ func prefer(params map[string]any, model string, scores map[string]float64, cata
 			l := recorded(k, name)
 			if strength, _ := best("strength:" + name + "@"); strength != "" {
 				l.Weight, _ = strconv.ParseFloat(strength, 64)
+				l.Weight = within(k, name, l.Weight)
 			}
 			params["loras"] = []lora{l}
 		}

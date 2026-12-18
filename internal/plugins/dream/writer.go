@@ -74,10 +74,11 @@ type writing struct {
 	notes     []string
 	excluded  []string
 	direction int
-	// offered are LoRAs the writer may load one of where it suits the idea, and about what the
-	// Library says of each.
+	// offered are LoRAs the writer may load up to two of where they suit the idea, about what the
+	// Library says of each, and known what it knows of LoRAs, so two doing one job never stack.
 	offered []lora
 	about   map[string]string
+	known   library.LoRAs
 	// explicit lets the idea be as sensual or explicit as their taste or brief, for an account that
 	// may use uncensored models.
 	explicit bool
@@ -229,7 +230,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 			"It is footage, never a photograph: leave out \"photo\", \"photograph\", \"portrait\", \"still\" and anyone posing for a picture.")
 	}
 	if len(w.offered) > 0 {
-		system = append(system, plugin.AmericanEnglish, `Reply with JSON only: {"prompt": "<the prompt>", "lora": "<the ID of the LoRA to load, or empty>"}.`)
+		system = append(system, plugin.AmericanEnglish, `Reply with JSON only: {"prompt": "<the prompt>", "loras": ["<the ID of each LoRA to load: none, one or two>"]}.`)
 	} else {
 		system = append(system, plugin.AmericanEnglish, `Reply with JSON only: {"prompt": "<the prompt>"}.`)
 	}
@@ -307,7 +308,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		for _, l := range w.offered {
 			lines = append(lines, l.Name+" ("+w.about[l.Name]+")")
 		}
-		add("LoRAs you may load one of, by ID, only where what it does clearly suits the idea you write; most ideas need none, and a LoRA for a subject the idea doesn't show must stay off:", lines, likeCharacters)
+		add("LoRAs you may load up to two of, by ID, only where what each does clearly suits the idea you write; most ideas need none, two must do different jobs, and a LoRA for a subject the idea doesn't show must stay off:", lines, likeCharacters)
 	}
 	if len(w.loras) > 0 {
 		user = append(user, "It loads these LoRAs; frame and dress the shot so what each one changes stays clearly visible: "+strings.Join(w.loras, "; "))
@@ -400,7 +401,10 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 	if w.project != nil {
 		retry = "Keep what the brief describes and its styles and choose a different scene, action and composition; do not paraphrase the rejected idea."
 	}
-	written, err := write(ctx, s, a, models, messages, func(written *struct{ Prompt, LoRA string }) string {
+	written, err := write(ctx, s, a, models, messages, func(written *struct {
+		Prompt string
+		LoRAs  []string
+	}) string {
 		written.Prompt = strings.TrimSpace(written.Prompt)
 		if wrong := w.problem(written.Prompt); wrong != "" {
 			return wrong + " " + retry
@@ -420,11 +424,18 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		in.Likes = append(in.Likes, l.Prompt)
 	}
 	in.look = w.look
-	if i := slices.IndexFunc(w.offered, func(l lora) bool { return l.Name == strings.TrimSpace(written.LoRA) }); i >= 0 {
+	var stack []lora
+	for _, name := range written.LoRAs {
+		i := slices.IndexFunc(w.offered, func(l lora) bool { return l.Name == strings.TrimSpace(name) })
+		if i >= 0 && len(stack) < 2 && w.known.Conflict(names(stack), w.offered[i].Name, written.Prompt) == "" {
+			stack = append(stack, w.offered[i])
+		}
+	}
+	if len(stack) > 0 {
 		if in.Params == nil {
 			in.Params = map[string]any{}
 		}
-		in.Params["loras"] = []lora{w.offered[i]}
+		in.Params["loras"] = stack
 	}
 	c.Inputs, _ = json.Marshal(in)
 	return true
