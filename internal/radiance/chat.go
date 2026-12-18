@@ -117,7 +117,8 @@ func priority(ctx context.Context) int {
 }
 
 // InputTokens counts the tokens a chat request's prompt takes on model, rendered as Radiance
-// renders it for a reply.
+// renders it for a reply. Radiance answers only once the model is open, loading it first, so the
+// count waits as long as ctx allows.
 func (c *Client) InputTokens(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool) (int, error) {
 	payload, err := json.Marshal(struct {
 		Model    string     `json:"model"`
@@ -130,7 +131,7 @@ func (c *Client) InputTokens(ctx context.Context, model string, messages []ChatM
 	var counted struct {
 		InputTokens int `json:"input_tokens"`
 	}
-	err = c.json(ctx, http.MethodPost, "/v1/chat/completions/input_tokens", payload, &counted)
+	err = c.json(context.WithValue(ctx, patientKey{}, true), http.MethodPost, "/v1/chat/completions/input_tokens", payload, &counted)
 	return counted.InputTokens, err
 }
 
