@@ -17,19 +17,8 @@ import { RATINGS } from "../../ui/filter-popup";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { TABS } from "../shell/pages";
 import { askText, confirmAction } from "./dialogs";
-import {
-  activeCount,
-  RANGES,
-  choices,
-  choose,
-  clearFilters,
-  narrowed,
-  openView,
-  setTransient,
-  viewFilters,
-  type Kind,
-  galleryPage,
-} from "./state";
+import { activeCount, RANGES, narrowed, openView, viewFilters } from "./filters";
+import { choices, choose, clearFilters, setTransient, type Kind, galleryPage } from "./state";
 
 const VIEWS: [string, string, "all" | "dream" | "review" | "uploads" | undefined][] = [
   ["all", "All", "all"],

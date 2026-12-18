@@ -1,6 +1,7 @@
 import { api } from "../../api/client";
+import { filterOf } from "./filters";
 import { setSelecting, setSelection } from "./selection-state";
-import { choices, filterOf, transient, type Kind } from "./state";
+import { choices, transient, type Kind } from "./state";
 
 /** Selects every match of the current filters, loaded or not. */
 export async function selectAll(kind: Kind) {

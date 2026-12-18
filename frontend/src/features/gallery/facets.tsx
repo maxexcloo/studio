@@ -9,8 +9,9 @@ import { Button } from "../../ui/button";
 import { ToggleChip } from "../../ui/chips";
 import { Icon } from "../../ui/icon";
 import { TextField } from "../../ui/text-field";
+import { filterOf } from "./filters";
 import { originName } from "./origins";
-import { choices, choose, filterOf, transient, type Facet, type Kind } from "./state";
+import { choices, choose, transient, type Facet, type Kind } from "./state";
 
 /** The facets' titles, in the filters' A–Z order. */
 export const TITLES: Record<Facet, string> = {

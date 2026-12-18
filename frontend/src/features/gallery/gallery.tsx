@@ -20,11 +20,12 @@ import { NewPill } from "../../ui/new-pill";
 import { Page } from "../../ui/page";
 import { page, scrollers } from "../shell/pages";
 import { FilterChips } from "./filter-chips";
+import { filterOf } from "./filters";
 import { droppedFiles, useImport } from "./import";
 import { useNarrowHistory, useScrollMemory } from "./memory";
 import { Results } from "./results";
 import { selecting, setSelecting } from "./selection-state";
-import { choices, filterOf, transient, galleryPage, type Kind } from "./state";
+import { choices, transient, galleryPage, type Kind } from "./state";
 import { Toolbar } from "./toolbar";
 import { useUnseen } from "./unseen";
 

@@ -1,6 +1,7 @@
 import type { StoreMedia } from "../../api/types.gen";
 import { useTimeline } from "../../queries/media";
-import { choices, filterOf, transient, type Kind } from "../gallery/state";
+import { filterOf } from "../gallery/filters";
+import { choices, transient, type Kind } from "../gallery/state";
 
 /**
  * "3 / 804": the item's place in the gallery's list and among every match, counted as the gallery

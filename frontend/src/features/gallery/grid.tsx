@@ -20,8 +20,9 @@ import { registerReveal } from "./reveal";
 import { selecting, selection, selectionMenu } from "./selection-state";
 import { createSettled } from "./settled";
 import { type Kind } from "./state";
-import { Lines, Tile, tileDetail } from "./tile";
+import { Tile, tileDetail } from "./tile";
 import { useTileDetails } from "./tile-details";
+import { Lines } from "./tile-lines";
 
 type GridProps = {
   kind: Kind;

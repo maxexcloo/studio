@@ -7,8 +7,9 @@ import { toast } from "../../ui/toast";
 import { useBrowseItems } from "../browse/entries";
 import { noop } from "./actions";
 import { askText, confirmAction } from "./dialogs";
+import { filterOf } from "./filters";
 import { save } from "./share";
-import { choices, choose, filterOf, setTransient, transient, type Kind } from "./state";
+import { choices, choose, setTransient, transient, type Kind } from "./state";
 
 /** Uploads files and folders; only failures are reported, and the gallery moves to Uploads. */
 export function useImport(kind: () => Kind) {

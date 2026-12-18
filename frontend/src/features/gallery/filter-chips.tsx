@@ -6,15 +6,12 @@ import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { LoadingState } from "../../ui/empty";
 import { FacetChoices, RATINGS } from "../../ui/filter-popup";
 import { FacetEdit, TITLES, useShownFacets } from "./facets";
+import { COMPARISONS, LENGTHS, RANGES, VIEWED } from "./filters";
 import { originName } from "./origins";
 import {
   choices,
   choose,
   clearFilters,
-  COMPARISONS,
-  LENGTHS,
-  RANGES,
-  VIEWED,
   setTransient,
   transient,
   type Choices,

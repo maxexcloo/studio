@@ -13,8 +13,9 @@ import { cachedMedia, fetchItem, lastCreated, useMarks, useMediaList } from "../
 import { useModels } from "../../queries/models";
 import { recreate } from "../composer/draft";
 import { useItemActions } from "../gallery/actions";
+import { filterOf } from "../gallery/filters";
 import { followTile, revealTile } from "../gallery/reveal";
-import { choices, filterOf, kindAt, transient, type Kind } from "../gallery/state";
+import { choices, kindAt, transient, type Kind } from "../gallery/state";
 import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
 import { sideShortcuts } from "./compare";
 import { useFullScreen } from "./full-screen";
