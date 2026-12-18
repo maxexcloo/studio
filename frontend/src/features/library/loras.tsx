@@ -97,7 +97,7 @@ export function Loras() {
   };
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="LoRAs" action={<AddFile folder="loras" />}>
+      <Toolbar q={q()} onQ={setQ} noun="LoRAs" action={<AddFile folder="loras" noun="LoRA" />}>
         <SortMenu
           groups={SORTS}
           value={sorting.by}

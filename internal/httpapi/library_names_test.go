@@ -13,7 +13,7 @@ import (
 // TestFiltersListEachLibraryRecordOnce checks that the Library names each old spelling by its record
 // (a pool member, a former profile ID behind "custom:", a comma list, a LoRA's file name in any case,
 // a former ID and another precision) and a cloud model by its name, also as the old app spelt it, so
-// Filters list each once.
+// Filters list each once, and that LoRAs sharing a name are told apart by their base.
 func TestFiltersListEachLibraryRecordOnce(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
@@ -28,16 +28,18 @@ func TestFiltersListEachLibraryRecordOnce(t *testing.T) {
 			item[0]+".png", item[0], i+1)
 		exec(t, f, "INSERT INTO media_loras(media_id,account_id,name) VALUES (last_insert_rowid(),1,?)", item[1])
 	}
+	exec(t, f, "INSERT INTO media_loras(media_id,account_id,name) VALUES (last_insert_rowid(),1,'film-grain-qwen')")
 	request(t, f, "PUT", "/api/plugins/library/items/models/"+radiancefake.PoolModel, `{"name":"Pool","data":{"kind":"image","aliases":["image-pool-fast"]}}`, nil, 201).Body.Close()
-	request(t, f, "PUT", "/api/plugins/library/items/loras/film-grain", `{"name":"Film Grain","data":{"family":"flux","aliases":["grain-v1"]}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", "/api/plugins/library/items/loras/film-grain", `{"name":"Film Grain","data":{"base":"Flux","family":"flux","aliases":["grain-v1"]}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", "/api/plugins/library/items/loras/film-grain-qwen", `{"name":"Film Grain","data":{"base":"Qwen","family":"qwen"}}`, nil, 201).Body.Close()
 	var facets store.GalleryFacets
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		facets = readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
-		if len(facets.LoRAs) == 1 && len(facets.Models) == 5 && facets.Models[0].Count == 5 {
+		if len(facets.LoRAs) == 2 && facets.LoRAs[1].Label != "film-grain-qwen" && len(facets.Models) == 5 && facets.Models[0].Count == 5 {
 			break
 		}
 	}
-	if !slices.Equal(facets.LoRAs, []store.FacetValue{{Value: "film-grain", Count: 10, Label: "Film Grain"}}) || !slices.Equal(facets.Models, []store.FacetValue{
+	if !slices.Equal(facets.LoRAs, []store.FacetValue{{Value: "film-grain", Count: 10, Label: "Film Grain (Flux)"}, {Value: "film-grain-qwen", Count: 1, Label: "Film Grain (Qwen)"}}) || !slices.Equal(facets.Models, []store.FacetValue{
 		{Value: radiancefake.PoolModel, Count: 5, Label: "Pool"}, {Value: "grok-imagine", Count: 2, Label: "Grok Imagine"},
 		{Value: "custom:old-profile", Count: 1, Label: "Old Profile"}, {Value: "grok-imagine-video-1.5", Count: 1, Label: "Grok Imagine Video 1.5"},
 		{Value: "grok-imagine-video-1.5-lite", Count: 1, Label: "Grok Imagine Video 1.5 Lite"},
