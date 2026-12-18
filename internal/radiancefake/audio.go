@@ -50,6 +50,8 @@ func speech(w http.ResponseWriter, r *http.Request) {
 	input, _ := body["input"].(string)
 	instructions, _ := body["instructions"].(string)
 	switch {
+	case body["stream"] == true && body["stream_format"] == "audio":
+		problem(w, http.StatusBadRequest, "stream: stream sends Server-Sent Events and stream_format audio sends the bytes themselves; give one")
 	case strings.TrimSpace(input) == "":
 		problem(w, http.StatusBadRequest, "input: the text is required")
 	case body["model"] == MusicModel && strings.TrimSpace(instructions) == "":
