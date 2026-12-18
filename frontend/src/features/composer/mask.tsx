@@ -26,15 +26,25 @@ export function MaskChip() {
     (composer.kind === "image" && !!draft().references[0] && list().some((p) => p.caps.inpaint));
   const name = () => (draft().mask ? "Edit Mask" : "Paint Mask");
   const editing = () => inpaints() && !!draft().references[0];
+  // Opened by Paint Mask…, closing without a mask undoes what opening it did.
+  let cancel: (() => void) | undefined;
   createEffect(
-    () => maskAsked() && offered(),
+    () => offered() && maskAsked(),
     (asked) => {
       if (!asked) return;
-      setMaskAsked(false);
+      cancel = asked;
+      setMaskAsked(undefined);
       setOpen(true);
     },
   );
+  const shut = () => {
+    setOpen(false);
+    const undo = cancel;
+    cancel = undefined;
+    undo?.();
+  };
   const done = (mask: string) => {
+    cancel = undefined;
     updateDraft({ mask });
     setOpen(false);
   };
@@ -52,7 +62,7 @@ export function MaskChip() {
       </Button>
       <Modal
         open={open()}
-        onOpenChange={setOpen}
+        onOpenChange={(o) => (o ? setOpen(true) : shut())}
         title="Mask"
         class="w-[min(44rem,calc(100vw-1rem))]"
         footer={
@@ -63,7 +73,7 @@ export function MaskChip() {
                   Remove Mask
                 </Button>
               </Show>
-              <Button variant="tertiary" onClick={() => setOpen(false)}>
+              <Button variant="tertiary" onClick={shut}>
                 Cancel
               </Button>
               <Button disabled={editor()?.busy()} onClick={() => done(editor()!.take())}>

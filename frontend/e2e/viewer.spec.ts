@@ -271,15 +271,18 @@ test("Full Screen hides the bars and takes the browser full screen, and any way 
   await expect(action(page, "Recreate")).toBeVisible();
 });
 
-test("Edit's Paint Mask… opens the composer's mask editor on the item, on a model that takes one @shared", async ({
+test("Edit's Paint Mask… opens the composer's mask editor on the item, and Cancel returns to the viewer @shared", async ({
   page,
   request,
 }) => {
   await viewNew(page, request);
+  const viewer = page.url();
   await viewerAction(page, "Edit");
   await pick(page, "Paint Mask…");
   await expect(page).toHaveURL(/\/create$/);
   const editor = page.getByRole("dialog", { name: "Mask", exact: true });
   await expect(editor.getByRole("button", { name: "Select Subject", exact: true })).toBeVisible();
   await expect(editor.getByRole("button", { name: "Use Mask", exact: true })).toBeVisible();
+  await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page).toHaveURL(viewer);
 });
