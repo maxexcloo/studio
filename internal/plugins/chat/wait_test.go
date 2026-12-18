@@ -216,3 +216,31 @@ func TestLocalReplyCountsAnOpenModel(t *testing.T) {
 		t.Fatalf("turn %v, reply %q, counted %v, waited %v", end, content, counted, waited)
 	}
 }
+
+// A count refused for memory waits its Retry-After, saying so, then counts again; any other
+// refusal ends the reply with its reason.
+func TestLocalReplyCountWaitsForMemory(t *testing.T) {
+	refused := false
+	end, waited, content := localChat(t, 3*time.Second, coldQwen, func(w http.ResponseWriter, r *http.Request, s *service) {
+		if !refused {
+			refused = true
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			fmt.Fprint(w, `{"error":{"code":"insufficient_memory","message":"not enough memory"}}`)
+			return
+		}
+		fmt.Fprint(w, `{"input_tokens":10}`)
+	}, func(w http.ResponseWriter, r *http.Request) {
+		streamed(w, answered, "data: [DONE]")
+	})
+	if end["status"] != "idle" || content != "Herons wait." || fmt.Sprint(waited) != "[Loading Qwen Local Waiting for memory Loading Qwen Local]" {
+		t.Fatalf("turn %v, reply %q, waited %v", end, content, waited)
+	}
+	end, _, _ = localChat(t, 3*time.Second, coldQwen, func(w http.ResponseWriter, r *http.Request, s *service) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		fmt.Fprint(w, `{"error":{"code":"model_failed","message":"the model failed to open"}}`)
+	}, nil)
+	if end["status"] != "failed" || end["error"] == "" || strings.Contains(end["error"], "15 minutes") {
+		t.Fatalf("turn %v", end)
+	}
+}
