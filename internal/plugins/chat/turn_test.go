@@ -1,0 +1,112 @@
+package chat
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"io/fs"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// testChat is a Chat service with one conversation, "c", on the cloud model "cloud/talker", which
+// converse answers. publish hears every event Chat sends.
+func testChat(t *testing.T, converse func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error),
+	publish func(kind string, value any)) (*service, store.Account) {
+	t.Helper()
+	ctx := t.Context()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	migrations, _ := fs.Sub(embedded, "migrations")
+	if err := db.MigratePlugin(ctx, "chat", migrations); err != nil {
+		t.Fatal(err)
+	}
+	a := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true}}}
+	err = db.Write(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('owner','Owner','administrator') RETURNING id").Scan(&a.ID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at)
+			VALUES ('c',?,'Talk','cloud/talker','idle','','t',0)`, a.ID)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := []radiance.Model{{ID: "cloud/talker"}}
+	listed[0].Capabilities.Chat, listed[0].Capabilities.Tools = true, true
+	s := &service{Services: plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false },
+		Publish: func(_ int64, kind string, value any) error { publish(kind, value); return nil },
+		Cloud: &plugin.Cloud{
+			Models:   func(context.Context) ([]radiance.Model, error) { return listed, nil },
+			Converse: converse}},
+		running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}}
+	t.Cleanup(s.wg.Wait)
+	return s, a
+}
+
+// say starts a turn on "c" with the person's words and waits for it to end, returning its last event.
+func say(t *testing.T, s *service, a store.Account, turns <-chan map[string]string, words string, gen generation) map[string]string {
+	t.Helper()
+	ask := func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
+		return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: words}}}, nil
+	}
+	if _, err := s.begin(t.Context(), a, "c", "cloud/talker", gen, nil, ask); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		select {
+		case turn := <-turns:
+			if turn["status"] != "running" {
+				return turn
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatal("the turn did not finish")
+		}
+	}
+}
+
+// Taste is for what the person wants generated: a generating chat is told other facts stay in the
+// conversation, and a chat without generation isn't offered Edit Taste at all.
+func TestChatKeepsOtherFactsOutOfTaste(t *testing.T) {
+	type asked struct {
+		system string
+		tools  []string
+	}
+	requests := make(chan asked, 4)
+	turns := make(chan map[string]string, 8)
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		r := asked{system: messages[0].Content}
+		for _, tool := range tools {
+			r.tools = append(r.tools, tool.Function.Name)
+		}
+		requests <- r
+		return radiance.ChatMessage{Role: "assistant", Content: "Noted."}, nil
+	}, func(kind string, value any) {
+		if kind == "turn" {
+			turns <- value.(map[string]string)
+		}
+	})
+	s.Tools = map[string]plugin.Tool{"edit_taste": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`)}}
+
+	const words = "Remember this for later: my favourite colour is teal"
+	say(t, s, a, turns, words, generation{Allowed: true})
+	r := <-requests
+	if !strings.Contains(r.system, "Anything else they ask you to remember stays in this conversation") || !slices.Contains(r.tools, "edit_taste") {
+		t.Fatalf("a generating chat was not told taste is only for generation: %+v", r)
+	}
+	say(t, s, a, turns, words, generation{})
+	if r = <-requests; slices.Contains(r.tools, "edit_taste") {
+		t.Fatalf("a chat without generation was offered Edit Taste: %v", r.tools)
+	}
+}

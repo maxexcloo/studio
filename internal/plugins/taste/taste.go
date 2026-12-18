@@ -58,7 +58,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			"taste": {Title: "Taste", Call: s.tasteTool("explain"), InputSchema: plugin.Schema("", ""),
 				Description: "Read the user's taste: their own likes and dislikes (text plus picked words, models, LoRAs, shapes and tags; a dislike marked never is a hard rule), the areas taste applies in and what Studio has learnt from their ratings."},
 			"edit_taste": {Title: "Edit Taste", Mutates: true, Call: s.editTasteTool, InputSchema: plugin.Schema(tasteEditSchema, ""),
-				Description: "Change the user's taste when they ask: likes, dislikes (marking never what must never appear) and the areas taste applies in. Each field given replaces the old one whole, so read the taste first and send it back changed. Or keep notes of what they tell you about their taste with note."},
+				Description: "Change the user's taste, what they want in the pictures and video Studio makes, when they ask: likes, dislikes (marking never what must never appear) and the areas taste applies in. Each field given replaces the old one whole, so read the taste first and send it back changed. Or keep notes of what they tell you about their taste with note. Never for anything else they ask you to remember, such as a favourite colour, their name or plans: that stays in the conversation."},
 			"rate_lora": {Title: "Rate LoRA", Mutates: true, Call: s.rateLoRATool, InputSchema: plugin.Schema(`"name":{"type":"string","description":"The LoRA."},
 "rating":{"enum":["like","dislike","none"],"description":"none clears it."}`, `"name","rating"`),
 				Description: "Like or dislike a LoRA in the user's taste, or clear it."},
