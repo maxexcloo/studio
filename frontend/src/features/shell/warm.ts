@@ -3,7 +3,8 @@ import { createSignal } from "solid-js";
 import { queries } from "../../data/core";
 import { queryClient } from "../../queries/client";
 import { hasPlugin, meQuery } from "../../queries/settings";
-import { choices, filterOf, kindAt, transient } from "../gallery/state";
+import { listFilter } from "../gallery/filters";
+import { kindAt } from "../gallery/state";
 import { FilterBody } from "../gallery/toolbar";
 import { type Page, PAGES, TABS } from "./pages";
 import { preload, preloadGallery, preloadLibrary, screens } from "./preload";
@@ -78,7 +79,7 @@ export function warmPages() {
     // Kept past the usual unused lifetime, so Filters opened much later still shows at once.
     for (const kind of ["image", "video"] as const)
       void queryClient.prefetchQuery({
-        ...queries.facets(filterOf(kind, choices(kind), transient(kind))),
+        ...queries.facets(listFilter(kind)),
         gcTime: Infinity,
       });
   };

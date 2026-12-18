@@ -1,0 +1,140 @@
+// The gallery's filter labels, its choices as list query parameters, and saved views' stored form.
+import type { StoreGalleryFilterInput, StoreView } from "../../api/types.gen";
+import type { MediaFilter } from "../../data/core";
+import {
+  choices,
+  choose,
+  clearFilters,
+  FACETS,
+  transient,
+  type Choices,
+  type DateRange,
+  type Kind,
+  type Length,
+  type Transient,
+} from "./state";
+
+export const RANGES: Record<Exclude<DateRange, "">, { label: string; days: number }> = {
+  today: { label: "Today", days: 1 },
+  week: { label: "Past Week", days: 7 },
+  month: { label: "Past Month", days: 30 },
+  year: { label: "Past Year", days: 365 },
+};
+export const VIEWED = { unviewed: "Unviewed", viewed: "Viewed" } as const;
+export const COMPARISONS = { compared: "Comparisons", standalone: "Standalone" } as const;
+export const LENGTHS: Record<
+  Exclude<Length, "any">,
+  { label: string; min?: number; max?: number }
+> = {
+  short: { label: "Up to 5 s", max: 5 },
+  medium: { label: "6 to 10 s", min: 5, max: 10 },
+  long: { label: "Over 10 s", min: 10 },
+};
+
+/** A range's start, to the hour, so the list's query key stays put. */
+const since = (d: Exclude<DateRange, "">) =>
+  Math.floor((Date.now() - RANGES[d].days * 86_400_000) / 3_600_000) * 3_600_000;
+
+const span = (l: Length): { min?: number; max?: number } => (l === "any" ? {} : LENGTHS[l]);
+
+/** The choices as list query parameters, as the data layer builds them. */
+export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter {
+  const collection = c.view.startsWith("collection:") ? c.view.slice(11) : undefined;
+  const f: MediaFilter = {
+    kind,
+    sort: c.sort,
+    seed: c.sort === "shuffle" ? c.seed : undefined,
+    q: c.q.trim() || undefined,
+    collection,
+    review: c.view === "review" ? "pending" : undefined,
+    origin: t.thread
+      ? t.thread.origin
+      : c.view === "uploads"
+        ? ["upload", "share"]
+        : c.view === "dream"
+          ? ["dream"]
+          : c.origin.length
+            ? c.origin
+            : undefined,
+    verdict: c.rating || undefined,
+    viewed: c.viewed ? String(c.viewed === "viewed") : undefined,
+    comparison: c.comparison || undefined,
+    originals: c.originals ? "1" : undefined,
+    from: c.date ? String(since(c.date)) : undefined,
+    "min-duration": kind === "video" ? span(c.length).min?.toString() : undefined,
+    "max-duration": kind === "video" ? span(c.length).max?.toString() : undefined,
+    set: t.set ? String(t.set.id) : undefined,
+    similar: t.similar ? String(t.similar.id) : undefined,
+    until: t.jump ? String(t.jump.until) : undefined,
+    "origin-ref": t.thread?.ref,
+    ...Object.fromEntries(
+      FACETS.filter((k) => k !== "origin" && c[k].length).map((k) => [k, c[k]]),
+    ),
+  };
+  return Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined)) as MediaFilter;
+}
+
+/** The list query for the gallery as it stands: its choices and any narrowing. */
+export const listFilter = (kind: Kind) => filterOf(kind, choices(kind), transient(kind));
+
+/** How many filters narrow the list, for the Filters button's badge. */
+export const activeCount = (c: Choices) =>
+  FACETS.reduce((n, k) => n + c[k].length, 0) +
+  (c.date ? 1 : 0) +
+  (c.rating ? 1 : 0) +
+  (c.viewed ? 1 : 0) +
+  (c.comparison ? 1 : 0) +
+  (c.originals ? 1 : 0) +
+  (c.length !== "any" ? 1 : 0);
+
+/** Whether filters, a search, or a run, thread, link or date jump narrow the list. */
+export const narrowed = (kind: Kind) =>
+  !!activeCount(choices(kind)) ||
+  !!choices(kind).q.trim() ||
+  Object.keys(transient(kind)).length > 0;
+
+/** The current filters in a saved view's stored form. */
+export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => ({
+  kind,
+  q: c.q || undefined,
+  verdict: c.rating || undefined,
+  viewed: c.viewed ? c.viewed === "viewed" : undefined,
+  comparison: c.comparison || undefined,
+  originals: c.originals || undefined,
+  models: c.model,
+  loras: c.lora,
+  aspects: c.aspect,
+  sizes: c.size,
+  origins: c.origin,
+  tags: c.tag,
+  from: c.date ? since(c.date) : undefined,
+  minDuration: kind === "video" ? span(c.length).min : undefined,
+  maxDuration: kind === "video" ? span(c.length).max : undefined,
+});
+/** Applies a saved view's filters to the gallery. */
+export function openView(kind: Kind, view: StoreView) {
+  const f = view.filters as StoreGalleryFilterInput;
+  const days = f.from ? (Date.now() - f.from) / 86_400_000 : 0;
+  choose(kind, { view: "all" });
+  clearFilters(kind);
+  choose(kind, {
+    view: "all",
+    saved: view.id,
+    q: f.q ?? "",
+    rating: (["star", "neutral", "hide"] as const).find((r) => r === f.verdict) ?? "",
+    viewed: f.viewed == null ? "" : f.viewed ? "viewed" : "unviewed",
+    comparison: f.comparison === "compared" || f.comparison === "standalone" ? f.comparison : "",
+    originals: !!f.originals,
+    model: f.models ?? [],
+    lora: f.loras ?? [],
+    aspect: f.aspects ?? [],
+    size: f.sizes ?? [],
+    origin: f.origins ?? [],
+    tag: f.tags ?? [],
+    length:
+      (Object.keys(LENGTHS) as (keyof typeof LENGTHS)[]).find(
+        (k) => LENGTHS[k].min === f.minDuration && LENGTHS[k].max === f.maxDuration,
+      ) ?? "any",
+    date: !days ? "" : days <= 1.5 ? "today" : days <= 8 ? "week" : days <= 31 ? "month" : "year",
+  });
+}

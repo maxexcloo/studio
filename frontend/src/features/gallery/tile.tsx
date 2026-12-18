@@ -1,5 +1,5 @@
 import { Check, Maximize2, MessageSquare, Pencil, Plug, WandSparkles } from "lucide";
-import { createSignal, For, onCleanup, Show } from "solid-js";
+import { createSignal, onCleanup, Show } from "solid-js";
 
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
@@ -10,10 +10,8 @@ import type { Model } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { CORNER, HoverClip } from "./clip";
-import { LINE, LINE_MIN_WIDTH, type Box, type Cell } from "./layout";
+import type { Box } from "./layout";
 import { TileActions, TilePlay, TileThumbs, TileUpscale } from "./tile-actions";
-
-type MediaCell = Extract<Cell, { type: "media" }>;
 
 const ORIGIN_MARKS: Record<string, typeof Check> = {
   chat: MessageSquare,
@@ -255,39 +253,5 @@ export function Tile(props: {
         <span class="pointer-events-none absolute inset-0 rounded-tile ring-3 ring-accent ring-inset" />
       </Show>
     </div>
-  );
-}
-
-/** The Differences line under each tile of a row that has one, wrapped in full. */
-export function Lines(props: {
-  tiles: { cell: Cell; box: Box }[];
-  lines: ReadonlyMap<number, string>;
-}) {
-  return (
-    <For each={props.tiles}>
-      {(t) => (
-        <Show
-          when={
-            t.box.width >= LINE_MIN_WIDTH &&
-            t.cell.type === "media" &&
-            props.lines.get((t.cell as MediaCell).item.id)
-          }
-        >
-          {(line) => (
-            <span
-              class="pointer-events-none absolute px-0.5 text-xs wrap-anywhere text-muted"
-              style={{
-                left: `${t.box.left}px`,
-                width: `${t.box.width}px`,
-                top: `${t.box.top + t.box.height}px`,
-                "line-height": `${LINE}px`,
-              }}
-            >
-              {line()}
-            </span>
-          )}
-        </Show>
-      )}
-    </For>
   );
 }

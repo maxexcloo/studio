@@ -22,6 +22,7 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { page, TABS } from "../shell/pages";
 import { warmPages } from "../shell/warm";
 import { differences, lineOf } from "./differences";
+import { filterOf, activeCount, narrowed } from "./filters";
 import { Grid } from "./grid";
 import { GalleryKeys } from "./keys";
 import type { Cell } from "./layout";
@@ -32,10 +33,7 @@ import {
   choices,
   clearFilters,
   columnsOf,
-  filterOf,
-  activeCount,
   choose,
-  narrowed,
   setTransient,
   transient,
   type Kind,

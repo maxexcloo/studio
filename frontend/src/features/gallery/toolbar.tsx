@@ -9,10 +9,10 @@ import { Icon } from "../../ui/icon";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { TABS } from "../shell/pages";
 import { FilterChips } from "./filter-chips";
+import { activeCount } from "./filters";
 import { ImportMenu } from "./import";
 import { selecting, setSelecting } from "./selection-state";
 import {
-  activeCount,
   choices,
   choose,
   columnRange,

@@ -7,8 +7,9 @@ import { toast } from "../../ui/toast";
 import { useBrowseItems } from "../browse/entries";
 import { noop } from "./actions";
 import { askText, confirmAction } from "./dialogs";
+import { listFilter } from "./filters";
 import { save } from "./share";
-import { choices, choose, filterOf, setTransient, transient, type Kind } from "./state";
+import { choose, setTransient, type Kind } from "./state";
 
 /** Uploads files and folders; only failures are reported, and the gallery moves to Uploads. */
 export function useImport(kind: () => Kind) {
@@ -93,7 +94,7 @@ export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Elem
       run: () =>
         save(
           api.url("GET /api/gallery/export", {
-            query: filterOf(props.kind, choices(props.kind), transient(props.kind)),
+            query: listFilter(props.kind),
           }),
           "studio-export.zip",
         ),

@@ -13,8 +13,9 @@ import { cachedMedia, fetchItem, lastCreated, useMarks, useMediaList } from "../
 import { useModels } from "../../queries/models";
 import { recreate } from "../composer/draft";
 import { useItemActions } from "../gallery/actions";
+import { listFilter } from "../gallery/filters";
 import { followTile, revealTile } from "../gallery/reveal";
-import { choices, filterOf, kindAt, transient, type Kind } from "../gallery/state";
+import { choices, kindAt, type Kind } from "../gallery/state";
 import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
 import { sideShortcuts } from "./compare";
 import { useFullScreen } from "./full-screen";
@@ -45,9 +46,7 @@ export default function Viewer() {
     marks = useMarks();
   const kind = (): Kind => kindAt(location.pathname.replace(/\/[^/]*$/, "")) ?? "image";
   const scope = viewerScope(location.search);
-  const source = useMediaList(
-    () => scopeFilter(scope) ?? filterOf(kind(), choices(kind()), transient(kind())),
-  );
+  const source = useMediaList(() => scopeFilter(scope) ?? listFilter(kind()));
   const paged = createMemo(() => loaded(source));
   const [list, setList] = createSignal<StoreMedia[]>([], { ownedWrite: true });
   // The bars come in as the media starts zooming from its tile, not over the grid before it.

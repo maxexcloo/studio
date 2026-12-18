@@ -9,16 +9,8 @@ import {
 } from "../../ui/filter-popup";
 import { SwitchRow } from "../../ui/switch";
 import { FacetValues, TITLES, useShownFacets } from "./facets";
-import {
-  choices,
-  choose,
-  COMPARISONS,
-  LENGTHS,
-  RANGES,
-  VIEWED,
-  type Choices,
-  type Kind,
-} from "./state";
+import { COMPARISONS, LENGTHS, RANGES, VIEWED } from "./filters";
+import { choices, choose, type Choices, type Kind } from "./state";
 
 const options = (o: Record<string, string>) =>
   Object.entries(o).map(([value, label]) => ({ value, label }));

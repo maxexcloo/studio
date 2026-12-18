@@ -7,7 +7,8 @@ import { queryClient } from "../../queries/client";
 import { timelineQuery } from "../../queries/media";
 import { current } from "../chat/current";
 import { prefs } from "../dream/state";
-import { choices, filterOf, transient, type Kind } from "../gallery/state";
+import { filterOf } from "../gallery/filters";
+import { choices, transient, type Kind } from "../gallery/state";
 import type { Page } from "./pages";
 
 /**
