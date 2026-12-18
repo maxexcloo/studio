@@ -275,7 +275,7 @@ test("Edit's Paint Mask… opens the composer's mask editor on the item, on a mo
   page,
   request,
 }) => {
-  await view(page, request);
+  await viewNew(page, request);
   await viewerAction(page, "Edit");
   await pick(page, "Paint Mask…");
   await expect(page).toHaveURL(/\/create$/);
