@@ -4,7 +4,7 @@ import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
 import { documentScroller, ownsWindow } from "../../lib/document-scroll";
 import { desktop } from "../../lib/viewport";
-import { useChat, useChatModels } from "../../queries/chat";
+import { useChat, useChatModels, useChatResults } from "../../queries/chat";
 import { reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -35,6 +35,7 @@ export function Thread(props: { id: string }) {
     () => (chat.isSuccess ? chat.data : undefined),
   );
   const navigate = useNavigate();
+  const results = useChatResults(() => props.id);
   const [failure, setFailure] = createSignal<Failure>();
   // Scrolled up from the newest message, which then shows Scroll to Newest.
   const [away, setAway] = createSignal(false);
@@ -166,7 +167,7 @@ export function Thread(props: { id: string }) {
                   <Icon of={Ellipsis} />
                 </Button>
               )}
-              items={chatMenu(c(), navigate)}
+              items={chatMenu(c(), navigate, false, results.data)}
             />
           )}
         </Show>
