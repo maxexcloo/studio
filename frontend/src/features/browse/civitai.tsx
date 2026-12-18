@@ -191,15 +191,19 @@ export default function Civitai() {
               value={f()}
               onChange={setFilters}
             />
-            <SaveSearch path={path} />
           </Show>
         </>
       }
       actions={
-        <SelectButton
-          on={!!selected()}
-          onClick={() => setSelected(selected() ? undefined : new Set<number>())}
-        />
+        <>
+          <SelectButton
+            on={!!selected()}
+            onClick={() => setSelected(selected() ? undefined : new Set<number>())}
+          />
+          <Show when={tab() !== "saved"}>
+            <SaveSearch path={path} />
+          </Show>
+        </>
       }
       foot={
         <Show when={selected()}>
