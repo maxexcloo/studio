@@ -23,7 +23,7 @@ const waitingForModel = "Waiting for the model"
 
 // localReply answers with a Radiance model as the queue runs a job: until the first token it says
 // on the conversation why Radiance holds the reply (loading the model, waiting for memory), sends it
-// again after a refusal's Retry-After, and fails with the reason once it has waited holdLimit.
+// again after a refusal for memory's Retry-After, and fails with the reason once it has waited holdLimit.
 // begun reports whether the model has sent anything yet.
 func (s *service) localReply(ctx context.Context, account int64, c Conversation, model radiance.Model, messages []radiance.ChatMessage,
 	tools []radiance.ChatTool, delta func(string), begun *atomic.Bool) (radiance.ChatMessage, error) {
@@ -80,15 +80,13 @@ func (s *service) localReply(ctx context.Context, account int64, c Conversation,
 		if err == nil || begun.Load() {
 			return reply, err
 		}
+		// Only a refusal for memory is worth waiting for; any other refusal ends the reply with its reason.
 		again, ok := radiance.Again(err)
-		if !ok || time.Since(start)+again >= holdLimit {
+		refused, is := errors.AsType[*radiance.HTTPError](err)
+		if !ok || !is || refused.Code != "insufficient_memory" || time.Since(start)+again >= holdLimit {
 			return reply, err
 		}
-		why := waitingForModel
-		if refused, is := errors.AsType[*radiance.HTTPError](err); is && refused.Code == "insufficient_memory" {
-			why = queue.WaitingForMemory
-		}
-		s.wait(account, c.ID, why)
+		s.wait(account, c.ID, queue.WaitingForMemory)
 		slog.Info("Chat waits for Radiance", "conversation", c.ID, "model", c.Model, "for", again, "error", err)
 		select {
 		case <-ctx.Done():
