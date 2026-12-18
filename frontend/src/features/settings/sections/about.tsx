@@ -4,6 +4,7 @@ import { Show } from "solid-js";
 
 import { settingsQueries } from "../../../data/core";
 import { standalone } from "../../../lib/viewport";
+import { update } from "../../../pwa/register";
 import { useDeployment, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { CopyButton } from "../../../ui/copy-button";
@@ -105,7 +106,7 @@ export default function About() {
           </CopyButton>
         </Row>
         <Row label="Reload Studio" hint="Loads the newest version.">
-          <Button size="sm" variant="secondary" onClick={() => location.reload()}>
+          <Button size="sm" variant="secondary" onClick={() => void update()}>
             Reload
           </Button>
         </Row>

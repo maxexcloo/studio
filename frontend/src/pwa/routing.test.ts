@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { chunkFailed, mayReload } from "./register.ts";
+import { chunkFailed, mayReload, mustReset } from "./register.ts";
 import { strategy } from "./routing.ts";
 
 const origin = "https://studio.example";
@@ -39,4 +39,17 @@ test("a chunk a newer deploy removed is told from other failures, in each engine
     expect(chunkFailed(new TypeError(message))).toBe(true);
   expect(chunkFailed(new TypeError("Failed to fetch"))).toBe(false);
   expect(chunkFailed(new Error("Importing a module script failed."))).toBe(false);
+});
+
+test("an update that lands on the bundle it left clears the worker once, never in a loop", () => {
+  const a = "/assets/index-a.js";
+  expect(mustReset(a, a, null, false)).toBe(true);
+  // After the reset the same bundle again means Studio still serves it: no second reset.
+  expect(mustReset(a, a, a, false)).toBe(false);
+  // A later stuck update from another bundle gets its own reset.
+  expect(mustReset("/assets/index-b.js", "/assets/index-b.js", a, false)).toBe(true);
+  expect(mustReset(a, "/assets/index-c.js", null, false)).toBe(false);
+  expect(mustReset(null, a, null, false)).toBe(false);
+  // Studio still serves this bundle, or can't be reached: nothing newer to reach.
+  expect(mustReset(a, a, null, true)).toBe(false);
 });

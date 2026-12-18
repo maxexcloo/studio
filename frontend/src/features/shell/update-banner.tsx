@@ -1,6 +1,6 @@
 import { createSignal, onCleanup, Show } from "solid-js";
 
-import { onUpdateReady } from "../../pwa/register";
+import { onUpdateReady, update } from "../../pwa/register";
 import { Button } from "../../ui/button";
 
 /** A newer build's worker has taken control; the banner offers a reload, which never happens by itself. */
@@ -19,7 +19,7 @@ export function UpdateBanner() {
         <Button size="sm" variant="tertiary" onClick={() => setUpdateReady(false)}>
           Later
         </Button>
-        <Button size="sm" onClick={() => location.reload()}>
+        <Button size="sm" onClick={() => void update()}>
           Update
         </Button>
       </div>
