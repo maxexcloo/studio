@@ -26,21 +26,19 @@ export function CloudModels(props: { q: string; filtered: boolean }) {
     return [...byId.values()].sort(byName);
   };
   return (
-    <>
-      <Show when={!props.filtered && rows().length}>
-        <Group title={count(rows().length, "Cloud Model")}>
-          <For each={rows()} keyed={(m) => m.id}>
-            {(m) => (
-              <RecordRow
-                name={m().name}
-                meta={["Cloud", ...m().kinds, guideOf(m().family)].filter(Boolean).join(" · ")}
-                onOpen={() => guide(m())}
-                menu={[{ label: "Guide…", onSelect: () => guide(m()) }]}
-              />
-            )}
-          </For>
-        </Group>
-      </Show>
-    </>
+    <Show when={!props.filtered && rows().length}>
+      <Group title={count(rows().length, "Cloud Model")}>
+        <For each={rows()} keyed={(m) => m.id}>
+          {(m) => (
+            <RecordRow
+              name={m().name}
+              meta={["Cloud", ...m().kinds, guideOf(m().family)].filter(Boolean).join(" · ")}
+              onOpen={() => guide(m())}
+              menu={[{ label: "Guide…", onSelect: () => guide(m()) }]}
+            />
+          )}
+        </For>
+      </Group>
+    </Show>
   );
 }

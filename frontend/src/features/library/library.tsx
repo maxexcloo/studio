@@ -15,19 +15,20 @@ import { createMemo, createSignal, For, lazy, Loading, Show, type Component } fr
 
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
-import { hasPlugin, useDeployment, useMe } from "../../queries/settings";
+import { hasPlugin, isAdmin, useDeployment, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Layer, NavItem } from "../../ui/layer";
 import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
+import { SwitchRow } from "../../ui/switch";
 import { page } from "../shell/pages";
 import { Editor } from "./editor";
 import { Files } from "./files";
 import { Loras } from "./loras";
 import { Models } from "./models";
-import { SectionTitle } from "./parts";
+import { showFiles, useFilesShown } from "./parts";
 import { Templates } from "./templates";
 
 type Section = {
@@ -37,11 +38,10 @@ type Section = {
   view: Component;
   group: (typeof GROUPS)[number];
   admin?: boolean;
+  /** Studio-agent's files: listed only while Show Files & Variants is on; its address still opens it. */
   agent?: boolean;
   feature?: string;
   plugin?: string;
-  /** Without a toolbar of its own, so desktop gives it a heading. */
-  plain?: boolean;
 };
 const of = <M,>(load: () => Promise<M>, pick: (m: M) => Component) =>
   lazy(() => load().then((m) => ({ default: pick(m) })));
@@ -101,7 +101,6 @@ const SECTIONS: Section[] = [
     view: lazy(() => import("../taste/taste")),
     group: "Yours",
     plugin: "taste",
-    plain: true,
   },
 ];
 const [last, saveLast] = persisted("library", { section: "models" });
@@ -113,11 +112,12 @@ export default function Library() {
   const navigate = useNavigate();
   const me = useMe();
   const deployment = useDeployment();
+  const filesShown = useFilesShown();
   const visible = () =>
     SECTIONS.filter(
       (s) =>
         (!s.admin || me.data?.role === "administrator") &&
-        (!s.agent || deployment.data?.agent) &&
+        (!s.agent || (deployment.data?.agent && (filesShown() || params.section === s.id))) &&
         (!s.feature || me.data?.access.features?.[s.feature] !== false) &&
         (!s.plugin || hasPlugin(me, s.plugin)),
     );
@@ -136,13 +136,25 @@ export default function Library() {
       <Menu
         label="Library Section"
         placement="bottom-start"
-        items={visible().map((s, i, all) => ({
-          section: s.group !== all[i - 1]?.group ? s.group : undefined,
-          label: s.title,
-          icon: <Icon of={s.icon} />,
-          checked: s.id === current().id,
-          onSelect: () => open(s.id),
-        }))}
+        items={[
+          ...(isAdmin(me)
+            ? [
+                {
+                  label: "Show Files & Variants",
+                  checked: filesShown(),
+                  keepOpen: true,
+                  onSelect: () => showFiles({ shown: !filesShown() }),
+                },
+              ]
+            : []),
+          ...visible().map((s, i, all) => ({
+            section: s.group !== all[i - 1]?.group ? s.group : undefined,
+            label: s.title,
+            icon: <Icon of={s.icon} />,
+            checked: s.id === current().id,
+            onSelect: () => open(s.id),
+          })),
+        ]}
         trigger={(p) => (
           <button {...p} class="flex min-h-11 items-center gap-1.5 rounded-md">
             {current().title}
@@ -187,6 +199,15 @@ export default function Library() {
                   </div>
                 )}
               </For>
+              <Show when={isAdmin(me)}>
+                <div class="pl-3">
+                  <SwitchRow
+                    label="Show Files & Variants"
+                    checked={filesShown()}
+                    onChange={(shown) => showFiles({ shown })}
+                  />
+                </div>
+              </Show>
             </nav>
           </Show>
           <For each={visible()}>
@@ -199,20 +220,13 @@ export default function Library() {
                     current().id === s.id ? "flex" : "hidden",
                   ]}
                 >
-                  <SectionTitle value={s.title}>
-                    <Page class="flex flex-1 flex-col">
-                      <Show when={s.plain && desktop()}>
-                        <h2 class="flex min-h-16 items-center pl-4 text-lg font-medium">
-                          {s.title}
-                        </h2>
-                      </Show>
-                      <Guard what={s.title}>
-                        <Loading fallback={<LoadingState label={`Loading ${s.title}`} />}>
-                          <Dynamic component={s.view} />
-                        </Loading>
-                      </Guard>
-                    </Page>
-                  </SectionTitle>
+                  <Page class="flex flex-1 flex-col">
+                    <Guard what={s.title}>
+                      <Loading fallback={<LoadingState label={`Loading ${s.title}`} />}>
+                        <Dynamic component={s.view} />
+                      </Loading>
+                    </Guard>
+                  </Page>
                 </div>
               </Show>
             )}

@@ -1,3 +1,4 @@
+import { Plus } from "lucide";
 import { createSignal, For, Show, untrack } from "solid-js";
 
 import type { AgentFile, LibraryListedFile } from "../../api/types.gen";
@@ -9,6 +10,7 @@ import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { Group, RecordRow } from "../../ui/group";
+import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
@@ -26,6 +28,7 @@ export function Files() {
   const remove = useDeleteFile();
   const fleet = useFleet();
   const verify = useVerifyFile();
+  const [adding, setAdding] = createSignal(false);
   const [renaming, setRenaming] = createSignal<AgentFile>();
   const [fleetEdit, setFleetEdit] = createSignal<FleetEdit>();
   const check = (f: AgentFile) =>
@@ -45,7 +48,17 @@ export function Files() {
   const revealed = useRevealed(() => DIRS.filter((dir) => shown(dir).length), shown);
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="Files" action={<AddFile folder="loras" noun="File" />} />
+      <Toolbar
+        q={q()}
+        onQ={setQ}
+        noun="Files"
+        action={
+          <Button variant="secondary" onClick={() => setAdding(true)}>
+            <Icon of={Plus} />
+            New File
+          </Button>
+        }
+      />
       <Group title="Disks">
         <For each={files.data?.disks}>
           {(d) => (
@@ -143,6 +156,9 @@ export function Files() {
             : `${deleting()?.name} goes from the disk. Radiance can't use it until it's downloaded again.`}
         </p>
       </Confirm>
+      <Show when={adding()}>
+        <AddFile onClose={() => setAdding(false)} />
+      </Show>
       <Show when={renaming()} keyed>
         {(f) => <Rename file={f} onClose={() => setRenaming(undefined)} />}
       </Show>

@@ -1,35 +1,20 @@
-import { Plus, Upload } from "lucide";
-import { createSignal, For, onCleanup, Show, untrack } from "solid-js";
+import { Upload } from "lucide";
+import { createSignal, onCleanup, Show } from "solid-js";
 
 import type { AgentDownload } from "../../api/types.gen";
 import { bytes } from "../../lib/format";
-import { useDownload, useFiles, useStopDownload, useUploadFile } from "../../queries/library";
-import { isAdmin, useDeployment, useMe } from "../../queries/settings";
+import { useDownload, useStopDownload, useUploadFile } from "../../queries/library";
 import { Button } from "../../ui/button";
-import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Progress } from "../../ui/progress";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
+import { Labelled } from "./parts";
 
 export const FOLDERS: Record<string, string> = { loras: "LoRAs", models: "Models" };
 
 const STATE: Record<string, string> = { done: "Done", failed: "Failed", stopped: "Paused" };
-
-/** Downloads and imports into these directories, above the section's list; nothing when there are none. */
-export function Pending(props: { directories: string[] }) {
-  const files = useFiles();
-  const downloads = () =>
-    (files.data?.downloads ?? []).filter((d) => props.directories.includes(d.directory));
-  return (
-    <Show when={downloads().length}>
-      <Group title="Downloading / Importing">
-        <For each={downloads()}>{(d) => <DownloadRow download={d} />}</For>
-      </Group>
-    </Show>
-  );
-}
 
 export function DownloadRow(props: { download: AgentDownload }) {
   const stop = useStopDownload();
@@ -92,30 +77,13 @@ export function DownloadRow(props: { download: AgentDownload }) {
   );
 }
 
-/** New X (Model, LoRA, File), which downloads a link or uploads a file onto Radiance's disks; for administrators where studio-agent runs. */
-export function AddFile(props: { folder: string; noun: string }) {
-  const me = useMe();
-  const deployment = useDeployment();
-  const [adding, setAdding] = createSignal(false);
-  return (
-    <Show when={isAdmin(me) && deployment.data?.agent}>
-      <Button variant="secondary" onClick={() => setAdding(true)}>
-        <Icon of={Plus} />
-        New {props.noun}
-      </Button>
-      <Show when={adding()}>
-        <AddFileDialog folder={props.folder} noun={props.noun} onClose={() => setAdding(false)} />
-      </Show>
-    </Show>
-  );
-}
-
-function AddFileDialog(props: { folder: string; noun: string; onClose: () => void }) {
+/** New File's dialog, which downloads a link or uploads a file onto Radiance's disks. */
+export function AddFile(props: { onClose: () => void }) {
   const download = useDownload();
   const upload = useUploadFile();
   const [url, setUrl] = createSignal("");
   const [file, setFile] = createSignal<File | null>(null);
-  const [folder, setFolder] = createSignal(untrack(() => props.folder));
+  const [folder, setFolder] = createSignal("loras");
   const [name, setName] = createSignal("");
   const [sent, setSent] = createSignal(0);
   // Closing the dialog stops an upload in flight.
@@ -125,11 +93,7 @@ function AddFileDialog(props: { folder: string; noun: string; onClose: () => voi
   const submit = () => {
     const chosen = file();
     if (!chosen) {
-      download.mutate({
-        url: url(),
-        directory: folder(),
-        name: name() || undefined,
-      });
+      download.mutate({ url: url(), directory: folder(), name: name() || undefined });
       props.onClose();
       return;
     }
@@ -146,7 +110,7 @@ function AddFileDialog(props: { folder: string; noun: string; onClose: () => voi
       .then(props.onClose, () => {});
   };
   return (
-    <Modal open onOpenChange={() => props.onClose()} title={`New ${props.noun}`} size="md">
+    <Modal open onOpenChange={() => props.onClose()} title="New File" size="md">
       <form
         class="space-y-4"
         onSubmit={(e) => {
@@ -198,18 +162,14 @@ function AddFileDialog(props: { folder: string; noun: string; onClose: () => voi
             </div>
           )}
         </Show>
-        <div class="space-y-1.5">
-          <p class="label">Folder</p>
+        <Labelled label="Folder">
           <Select
             label="Folder"
             value={folder()}
-            options={Object.entries(FOLDERS).map(([value, label]) => ({
-              value,
-              label,
-            }))}
+            options={Object.entries(FOLDERS).map(([value, label]) => ({ value, label }))}
             onChange={setFolder}
           />
-        </div>
+        </Labelled>
         <TextField
           label="Name"
           placeholder={file() ? "From the file" : "From the link"}

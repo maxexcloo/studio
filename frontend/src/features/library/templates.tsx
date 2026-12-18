@@ -6,6 +6,7 @@ import { useRevealed } from "../../lib/reveal";
 import { byName } from "../../lib/sort";
 import { optimistic } from "../../queries/client";
 import { useLibraryItems, useRestoreStyle, useSaveItem } from "../../queries/library";
+import { isAdmin, useMe } from "../../queries/settings";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
@@ -14,14 +15,10 @@ import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Switch } from "../../ui/switch";
 import { blank, openEditor } from "./editor";
+import { TYPES } from "./fields";
 import { useImportRecord, useRecordMenu } from "./menu";
-import { dataOf, Toolbar, useCanEdit, ImportExport } from "./parts";
+import { dataOf, Toolbar, ImportExport } from "./parts";
 
-const KINDS = [
-  { value: "animate", label: "Animate" },
-  { value: "change", label: "Edit & Recreate" },
-  { value: "improve", label: "Improve Prompt" },
-];
 const MENUS = [
   { value: "animate", label: "Animate" },
   { value: "edit", label: "Edit" },
@@ -52,7 +49,7 @@ export function Templates() {
   const save = useSaveItem();
   const restore = useRestoreStyle();
   const menu = useRecordMenu();
-  const canEdit = useCanEdit();
+  const me = useMe();
   const enabled = (e: LibraryEntry) => {
     const f = flipped()[e.id];
     return f && f.version === e.version ? f.on : dataOf(e).enabled !== false;
@@ -68,7 +65,7 @@ export function Templates() {
       .sort(byName),
   );
   const groups = createMemo(() =>
-    KINDS.map((k) => ({
+    TYPES.map((k) => ({
       title: k.label,
       rows: shown().filter((e) => (dataOf(e).kind ?? "improve") === k.value),
     })).filter((g) => g.rows.length),
@@ -101,7 +98,7 @@ export function Templates() {
         onQ={setQ}
         noun="Templates"
         action={
-          <Show when={canEdit("styles")}>
+          <Show when={isAdmin(me)}>
             <Button
               variant="secondary"
               onClick={() =>
@@ -160,7 +157,7 @@ export function Templates() {
                   meta={meta(e())}
                   onOpen={() => openEditor({ entry: e() })}
                   trailing={
-                    <Show when={canEdit("styles")}>
+                    <Show when={isAdmin(me)}>
                       <Switch
                         label={`Enable ${e().name}`}
                         checked={enabled(e())}
@@ -171,7 +168,7 @@ export function Templates() {
                   menu={menu(
                     e(),
                     [],
-                    e().customised && canEdit("styles")
+                    e().customised && isAdmin(me)
                       ? [
                           {
                             label: "Restore Built-In Wording",

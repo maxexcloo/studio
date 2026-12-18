@@ -921,7 +921,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<{ "model": JSONValue; }> | null; };
+    response: { "data": Array<{ "member": boolean; "model": JSONValue; }> | null; };
     transport: "json";
   };
   "GET /api/plugins/library/templates/{kind}": {

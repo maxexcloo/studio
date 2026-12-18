@@ -8,6 +8,7 @@ import { modelName, useModels } from "../../queries/models";
 import { useMe } from "../../queries/settings";
 import {
   FACETS,
+  generates,
   kindOf,
   statusOf,
   type Card,
@@ -16,6 +17,7 @@ import {
   type Filters,
   type ModelSort,
 } from "./model-view";
+import { useFilesShown } from "./parts";
 
 /** Radiance's models as Models lists them: searched, filtered and sorted, with their facets and runs. */
 export function useModelList(
@@ -47,7 +49,7 @@ export function useModelList(
   const named = (id: string) => names.data?.find((m) => m.id === id);
   const usedOf = (id: string) => {
     const u = useOf(id);
-    if (!u) return "No Runs";
+    if (!u) return undefined;
     const failed = u.failed ? ` · ${Math.round((u.failed / u.runs) * 100)}% Failed` : "";
     return `${count(u.runs, "Run")}${failed}`;
   };
@@ -57,7 +59,12 @@ export function useModelList(
     Status: statusOf(m),
     Type: kindOf(m) ?? "Other",
   });
-  const listed = () => (models.data ?? []).map((row) => row.model as unknown as Card);
+  const filesShown = useFilesShown();
+  // One row per model a person picks: a pool, not its members, and only models that make something.
+  const listed = () =>
+    (models.data ?? [])
+      .filter((row) => filesShown() || (!row.member && generates(row.model as unknown as Card)))
+      .map((row) => row.model as unknown as Card);
   const options = createMemo(
     () =>
       Object.fromEntries(

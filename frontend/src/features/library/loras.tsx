@@ -15,9 +15,8 @@ import { FilterFacets, FilterPopup, RATING_OPTIONS, RATINGS } from "../../ui/fil
 import { Group, RecordRow } from "../../ui/group";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { useBrowseItems } from "../browse/entries";
-import { AddFile, Pending } from "./downloads";
 import { openEditor } from "./editor";
-import { LoraRating } from "./lora-rating";
+import { useLoraRatingItems } from "./lora-rating";
 import { LoraTest } from "./lora-test";
 import { useImportRecord, useRecordMenu } from "./menu";
 import { dataOf, ImportExport, Toolbar } from "./parts";
@@ -57,6 +56,7 @@ export function Loras() {
   const importRecord = useImportRecord("loras");
   const browse = useBrowseItems();
   const models = useModels();
+  const ratingItems = useLoraRatingItems();
   const familyOf = (l: LibraryEntry) => {
     const family = dataOf(l).family;
     return family && (models.data?.find((m) => m.family === family)?.familyName ?? family);
@@ -97,7 +97,7 @@ export function Loras() {
   };
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="LoRAs" action={<AddFile folder="loras" noun="LoRA" />}>
+      <Toolbar q={q()} onQ={setQ} noun="LoRAs">
         <SortMenu
           groups={SORTS}
           value={sorting.by}
@@ -169,20 +169,10 @@ export function Loras() {
           />
         </Show>
       </ActiveFilters>
-      <Pending directories={["loras"]} />
       <Show
         when={shown().length}
         fallback={
-          <Empty>
-            {q().trim() || rating()
-              ? "No LoRAs match."
-              : {
-                  "": "No LoRAs yet.",
-                  installed: "No LoRAs installed yet.",
-                  available: "No LoRAs available.",
-                  outdated: "Every LoRA is up to date.",
-                }[status()]}
-          </Empty>
+          <Empty>{q().trim() || rating() || status() ? "No LoRAs match." : "No LoRAs yet."}</Empty>
         }
       >
         <Group title={count(shown().length, "LoRA")}>
@@ -194,26 +184,30 @@ export function Loras() {
                 cover={dataOf(l).cover}
                 meta={meta(l)}
                 onOpen={() => openEditor({ entry: l })}
-                trailing={l.installed ? <LoraRating name={l.id} /> : undefined}
-                menu={menu(l, [
-                  ...(dataOf(l).triggers?.length
-                    ? [
-                        {
-                          label: "Copy Trigger Words",
-                          onSelect: () => void copy(dataOf(l).triggers!.join(", ")),
-                        },
-                      ]
-                    : []),
-                  { label: "Test…", disabled: !l.installed, onSelect: () => setTesting(l) },
-                  ...(dataOf(l).source
-                    ? [
-                        {
-                          label: "Open Source Page",
-                          onSelect: () => open(dataOf(l).source, "_blank", "noreferrer"),
-                        },
-                      ]
-                    : []),
-                ])}
+                menu={menu(
+                  l,
+                  [
+                    ...(dataOf(l).triggers?.length
+                      ? [
+                          {
+                            label: "Copy Trigger Words",
+                            onSelect: () => void copy(dataOf(l).triggers!.join(", ")),
+                          },
+                        ]
+                      : []),
+                    { label: "Test…", disabled: !l.installed, onSelect: () => setTesting(l) },
+                    ...(dataOf(l).source
+                      ? [
+                          {
+                            label: "Open Source Page",
+                            onSelect: () => open(dataOf(l).source, "_blank", "noreferrer"),
+                          },
+                        ]
+                      : []),
+                  ],
+                  [],
+                  l.installed ? ratingItems(l.id) : [],
+                )}
               />
             )}
           </For>

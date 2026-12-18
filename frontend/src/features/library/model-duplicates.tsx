@@ -2,7 +2,6 @@ import { Copy } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
-import { desktop } from "../../lib/viewport";
 import { useDuplicates, useMerge } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
@@ -16,13 +15,8 @@ export function Duplicates() {
   const [open, setOpen] = createSignal(false);
   return (
     <Show when={Object.keys(dupes.data ?? {}).length}>
-      <Button
-        variant="ghost"
-        label={desktop() ? undefined : "Duplicates"}
-        onClick={() => setOpen(true)}
-      >
+      <Button variant="ghost" label="Duplicates" onClick={() => setOpen(true)}>
         <Icon of={Copy} />
-        <Show when={desktop()}>Duplicates</Show>
       </Button>
       <Show when={open()}>
         <Dialog onClose={() => setOpen(false)} />
