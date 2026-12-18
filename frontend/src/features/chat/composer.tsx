@@ -2,6 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { ArrowUp, Square } from "lucide";
 import { createEffect, createSignal, Loading, Show, untrack } from "solid-js";
 
+import { StudioError } from "../../api/client";
 import type { ChatConversation } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import {
@@ -39,7 +40,7 @@ export function Composer(props: {
   onFailure: (f?: Failure) => void;
   onSend: () => void;
 }) {
-  const { model, readsImages } = useChatModel(() => props.conversation);
+  const { model, readsImages, readsDocuments } = useChatModel(() => props.conversation);
   const { routing } = useGenerationModels(() => props.id);
   const stop = useStop();
   const navigate = useNavigate();
@@ -68,9 +69,13 @@ export function Composer(props: {
   const { attachments, setAttachments, add, attach, uploading } = useAttachments(
     () => (fresh() && handover()) || { images: [] },
     readsImages,
+    readsDocuments,
   );
   // Images already attached when the model changes to one that can't read them stop the send.
-  const blind = () => !readsImages() && attachments().some((a) => a.url);
+  // So do PDFs when it changes to one that can't read them.
+  const blind = () =>
+    (!readsImages() && attachments().some((a) => a.url)) ||
+    (!readsDocuments() && attachments().some((a) => a.pdf));
   let timer = 0;
   const replying = () => props.conversation?.status === "running";
 
@@ -125,14 +130,22 @@ export function Composer(props: {
       await sendMessage(id, {
         content: body,
         images: items.flatMap((a) => (a.id ? [a.id] : [])),
+        files: items.flatMap((a) => (a.fileId ? [a.fileId] : [])),
         model: model(),
         steer: steer || undefined,
         ...routing(),
       });
     } catch (e) {
-      // A failed send puts the text and attachments back.
+      // A failed send puts the text and attachments back, a refused kind marked with the reason.
+      const refused = e instanceof StudioError && e.field;
       setText(content);
-      setAttachments(items);
+      setAttachments(
+        items.map((a) =>
+          (refused === "files" && a.file) || (refused === "images" && a.url)
+            ? { ...a, error: (e as Error).message }
+            : a,
+        ),
+      );
       saveUnsentNow(id, content);
       props.onFailure({ message: (e as Error).message, retry: () => void send(steer) });
     }
@@ -188,7 +201,9 @@ export function Composer(props: {
         />
         <Show when={blind()}>
           <p class="px-2.5 py-1 text-sm text-danger">
-            This chat model can't read images. Remove them or choose another model.
+            This chat model can't read{" "}
+            {!readsImages() && attachments().some((a) => a.url) ? "images" : "PDFs"}. Remove them or
+            choose another model.
           </p>
         </Show>
         <TextArea
@@ -208,6 +223,7 @@ export function Composer(props: {
             onRemove={(id) => setAttachments((l) => l.filter((x) => x.id !== id))}
             onFiles={attach}
             images={readsImages()}
+            documents={readsDocuments()}
           />
           <Loading fallback={null}>
             <ChatModelChip

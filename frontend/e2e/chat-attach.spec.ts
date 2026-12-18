@@ -31,7 +31,7 @@ test("Attach Files attaches gallery images from the reference picker @shared", a
 });
 
 // Parity gap: an attached text file is added when sent rather than shown in the message box.
-test("A text file attached to a chat message goes into it as a fenced block @shared", async ({
+test("A text file attached to a chat message goes with it and opens from its chip @shared", async ({
   page,
 }) => {
   await newChat(page);
@@ -48,16 +48,55 @@ test("A text file attached to a chat message goes into it as a fenced block @sha
   await expect(
     log(page).getByText("A deterministic Studio fixture reply.", { exact: true }),
   ).toBeVisible();
-  await expect(log(page).getByText("# Shots")).toBeVisible();
+  const chip = log(page).getByRole("link", { name: "shots.md" });
+  await expect(chip).toBeVisible();
+  const file = await page.request.get((await chip.getAttribute("href"))!);
+  expect(await file.text()).toBe("# Shots\n");
 });
 
 test("A file that is neither text nor an image is refused", async ({ page }) => {
   await newChat(page);
   const picker = await attachFiles(page);
-  await picker
-    .getByLabel("Upload Files", { exact: true })
-    .setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from([0, 1, 2]) });
-  await expect(page.getByText("notes.txt isn't a text file or an image.")).toBeVisible();
+  await picker.getByLabel("Upload Files", { exact: true }).setInputFiles({
+    name: "notes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from([0xff, 0xfe, 0]),
+  });
+  await expect(page.getByText(/^notes\.txt: Attach a PDF or a text file/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remove notes.txt" })).toBeHidden();
+});
+
+test("A PDF is offered only to a model that reads PDFs, and a refusal shows on it", async ({
+  page,
+}) => {
+  // The fake Radiance's chat model reads no PDFs, so its card says it does and the send refuses.
+  await page.route("**/api/plugins/chat/models", async (route) => {
+    const models = await (await route.fetch()).json();
+    for (const m of models.data) m.capabilities = { ...m.capabilities, documents: true };
+    await route.fulfill({ json: models });
+  });
+  await page.route("**/api/plugins/chat/conversations/*/messages", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          status: 400,
+          json: { error: "This chat model cannot read PDFs", field: "files" },
+        })
+      : route.fallback(),
+  );
+  await newChat(page);
+  await messageBox(page).fill("Read this.");
+  const picker = await attachFiles(page);
+  const upload = picker.getByLabel("Upload Files", { exact: true });
+  await expect(upload).toHaveAttribute("accept", /application\/pdf/);
+  await upload.setInputFiles({
+    name: "brief.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%%EOF\n"),
+  });
+  await page.keyboard.press("Escape");
+  await send(page).click();
+  await expect(page.getByText("This chat model cannot read PDFs").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remove brief.pdf" })).toBeVisible();
 });
 
 test("The picker's rows sit one under another when it scrolls", async ({ page }) => {

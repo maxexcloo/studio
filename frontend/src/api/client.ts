@@ -35,16 +35,21 @@ type Args<R extends StudioRoute> =
       : [options: RequestOptions<R>]
     : [options: RequestOptions<R>];
 
-/** A failed Studio request. Status 0 means the network failed before a response arrived. */
+/**
+ * A failed Studio request. Status 0 means the network failed before a response arrived; `field`
+ * names the request field it refused, when it says.
+ */
 export class StudioError extends Error {
   readonly route: StudioRoute;
   readonly status: number;
+  readonly field?: string;
 
-  constructor(route: StudioRoute, status: number, message: string) {
+  constructor(route: StudioRoute, status: number, message: string, field?: string) {
     super(message);
     this.name = "StudioError";
     this.route = route;
     this.status = status;
+    this.field = field;
   }
 }
 
@@ -97,7 +102,7 @@ async function failure(route: StudioRoute, response: Response) {
     (restarting.has(response.status)
       ? "Studio is restarting. Try again in a moment."
       : response.statusText || `Request failed (${response.status}).`);
-  return new StudioError(route, response.status, message);
+  return new StudioError(route, response.status, message, problem?.field);
 }
 
 /** Waits `ms`, ending early (and clearing the timer) when `signal` aborts. */
@@ -131,8 +136,8 @@ export function createClient(fetcher: typeof fetch) {
     const { body, headers, params, query, signal } = (options ?? {}) as RequestOptions<R>;
     const { method } = split(route);
     const init: RequestInit = { headers: { ...headers }, method, ...(signal ? { signal } : {}) };
-    // Uploads send their form as is, so fetch sets the multipart boundary.
-    if (body instanceof FormData) init.body = body;
+    // Uploads send their form or file as is, so fetch sets the multipart boundary or the file's type.
+    if (body instanceof FormData || body instanceof Blob) init.body = body;
     else if (body !== undefined) {
       init.body = JSON.stringify(body);
       init.headers = { ...headers, "Content-Type": "application/json" };
