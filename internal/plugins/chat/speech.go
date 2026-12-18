@@ -51,7 +51,7 @@ func (s *service) speech(w http.ResponseWriter, r *http.Request, a store.Account
 	if slices.Contains(model.Capabilities.AudioResponseFormats, "mp3") {
 		format, mime = "mp3", "audio/mpeg"
 	}
-	request := map[string]any{"model": model.ID, "input": text, "response_format": format, "stream": true, "stream_format": "audio"}
+	request := map[string]any{"model": model.ID, "input": text, "response_format": format, "stream_format": "audio"}
 	if voice := r.URL.Query().Get("voice"); voice != "" {
 		request["voice"] = voice
 	}
