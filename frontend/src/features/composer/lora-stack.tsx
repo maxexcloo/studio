@@ -1,56 +1,46 @@
-import { Ellipsis, ExternalLink, GripVertical, X } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { ExternalLink, GripVertical, X } from "lucide";
+import { For, Show } from "solid-js";
 
+import { reorder } from "../../lib/drag";
 import type { Lora as LibraryLora } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
 import { Slider } from "../../ui/slider";
 import { SwitchRow } from "../../ui/switch";
 import { draft, updateDraft, type Lora } from "./draft";
 
 export const MAX = 8;
 
-/** The chosen LoRAs: enable, strength, trigger words, source and drag order. */
+/** The chosen LoRAs: enable, strength, trigger words, source and order, dragged by the grip. */
 export function LoraStack(props: { all: LibraryLora[]; usable: (name: string) => boolean }) {
   const stack = () => draft().loras;
   const set = (name: string, patch: Partial<Lora>) =>
     updateDraft({ loras: stack().map((l) => (l.name === name ? { ...l, ...patch } : l)) });
   const enabled = () => stack().filter((l) => l.enabled).length;
   const info = (name: string) => props.all.find((l) => l.name === name);
-  const [dragging, setDragging] = createSignal(-1);
   const shift = (from: number, to: number) => {
+    if (to >= stack().length) return;
     const next = [...stack()];
     next.splice(to, 0, ...next.splice(from, 1));
     updateDraft({ loras: next });
   };
-  const move = (to: number) => {
-    const from = dragging();
-    if (from < 0 || from === to) return;
-    shift(from, to);
-    setDragging(to);
-  };
 
   return (
     <Show when={stack().length}>
-      <ul class="space-y-2">
+      <ul data-reorder class="space-y-2">
         <For each={stack()} keyed={(l) => l.name}>
           {(l, i) => (
-            <li
-              draggable={dragging() === i() ? "true" : "false"}
-              onDragOver={(e) => (e.preventDefault(), move(i()))}
-              onDragEnd={() => setDragging(-1)}
-              class="rounded-md bg-default/60 px-3 pb-2"
-            >
+            <li data-order={i()} class="rounded-md bg-default/60 px-3 pb-2">
               <div class="flex items-center gap-1">
-                <span
-                  aria-hidden="true"
-                  onPointerDown={() => setDragging(i())}
-                  onPointerUp={() => setDragging(-1)}
-                  class="-ml-2 grid size-6 shrink-0 cursor-grab place-items-center text-muted"
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  label={`Move ${l().name}`}
+                  ref={(el: HTMLElement) => reorder(el, { at: i, move: shift })}
+                  class="-ml-2 cursor-grab touch-none text-muted"
                 >
-                  <Icon of={GripVertical} class="size-4" />
-                </span>
+                  <Icon of={GripVertical} />
+                </Button>
                 <div class="min-w-0 flex-1">
                   <SwitchRow
                     label={l().name}
@@ -75,27 +65,6 @@ export function LoraStack(props: { all: LibraryLora[]; usable: (name: string) =>
                     </Button>
                   )}
                 </Show>
-                <Menu
-                  label={`${l().name} Order`}
-                  placement="bottom-end"
-                  trigger={(p) => (
-                    <Button {...p} size="sm" variant="ghost" label={`${l().name} Order`}>
-                      <Icon of={Ellipsis} />
-                    </Button>
-                  )}
-                  items={[
-                    {
-                      label: "Move Earlier",
-                      disabled: i() === 0,
-                      onSelect: () => shift(i(), i() - 1),
-                    },
-                    {
-                      label: "Move Later",
-                      disabled: i() >= stack().length - 1,
-                      onSelect: () => shift(i(), i() + 1),
-                    },
-                  ]}
-                />
                 <Button
                   size="sm"
                   variant="ghost"

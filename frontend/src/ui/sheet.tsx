@@ -24,8 +24,8 @@ type SheetProps = {
   placement?: "bottom" | "right";
   /** Full height rather than fitting its content. */
   tall?: boolean;
-  /** Focus the first field on phones too, raising the keyboard. */
-  keyboard?: boolean;
+  /** No title row: the title names it for assistive tech alone. */
+  untitled?: boolean;
   /** Its route opens and closes it, so Back already does. */
   routed?: boolean;
 };
@@ -94,10 +94,10 @@ function Panel(
         ref={props.motion.panel}
         {...backdropped}
         onInteractOutside={topOnly(() => frame)}
-        // On phones the panel rather than its first field, so the keyboard stays closed, unless asked.
+        // On phones the panel rather than its first field, so the keyboard stays closed.
         onCloseAutoFocus={closeFocus}
         onOpenAutoFocus={openFocus((panel) =>
-          desktop() || props.keyboard ? panel.querySelector<HTMLElement>("textarea, input") : null,
+          desktop() ? panel.querySelector<HTMLElement>("textarea, input") : null,
         )}
         class={[
           "boxed pointer-events-auto relative flex max-h-[calc(var(--visual-viewport-height)-2.5rem)] w-full flex-col rounded-t-[min(32px,var(--radius-2xl))] bg-overlay shadow-overlay outline-none will-change-transform md:mb-6 md:max-w-xl md:rounded-3xl",
@@ -111,17 +111,22 @@ function Panel(
           <div class="flex items-center justify-center pb-2">
             <div class="h-1 w-9 rounded-xs bg-separator" />
           </div>
-          <div class="flex items-center gap-3">
-            <NoticeSlot class="flex-1">
-              <Dialog.Title class="flex-1 align-middle text-lg font-semibold text-foreground">
-                {props.title}
-              </Dialog.Title>
-              {props.actions}
-            </NoticeSlot>
-            <Button variant="ghost" label="Close" class="-mr-2" onClick={() => props.dismiss()}>
-              <Icon of={X} />
-            </Button>
-          </div>
+          <Show
+            when={!props.untitled}
+            fallback={<Dialog.Title class="sr-only">{props.title}</Dialog.Title>}
+          >
+            <div class="flex items-center gap-3">
+              <NoticeSlot class="flex-1">
+                <Dialog.Title class="flex-1 align-middle text-lg font-semibold text-foreground">
+                  {props.title}
+                </Dialog.Title>
+                {props.actions}
+              </NoticeSlot>
+              <Button variant="ghost" label="Close" class="-mr-2" onClick={() => props.dismiss()}>
+                <Icon of={X} />
+              </Button>
+            </div>
+          </Show>
         </div>
         <div
           ref={props.motion.body}

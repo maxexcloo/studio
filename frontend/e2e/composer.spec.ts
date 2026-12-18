@@ -232,19 +232,17 @@ test("A mask goes with the picture it was painted on @shared", async ({ page }) 
   await expect(page.getByRole("button", { name: "Paint Mask", exact: true })).toBeVisible();
 });
 
-test("Close on a phone's composer closes it, rather than reopening it", async ({ page }) => {
-  test.skip(!isPhone(page), "phones open the composer as a drawer");
-  await open(page, "/images");
+test("A small phone shows Generate without scrolling, but not while typing", async ({ page }) => {
+  test.skip(!isPhone(page), "Phones open the composer as a sheet.");
+  await page.setViewportSize({ width: 375, height: 667 });
+  const prompt = await openComposer(page);
   const sheet = page.getByRole("dialog", { name: "Composer", exact: true });
-  await page.getByRole("textbox", { name: "Prompt", exact: true }).first().click();
-  // Once the panel has built under the prompt.
-  await expect(sheet.getByRole("button", { name: /Fixture Image/ }).first()).toBeVisible();
-  await sheet.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(sheet).toHaveCount(0);
-  // The drawer hands focus back to the compact prompt once it has gone, which must not reopen it.
-  await page.waitForTimeout(1000);
-  await expect(sheet).toHaveCount(0);
-  await expect(page).toHaveURL(/\/images$/);
+  const generate = sheet.locator("[data-send]");
+  await expect(generate).toBeInViewport({ ratio: 1 });
+  await prompt.tap();
+  await expect(generate).toBeHidden();
+  await sheet.getByRole("button", { name: "Done", exact: true }).tap();
+  await expect(generate).toBeInViewport({ ratio: 1 });
 });
 
 test("On a phone, a tap outside the composer returns to the page beneath, from a fresh tab too", async ({

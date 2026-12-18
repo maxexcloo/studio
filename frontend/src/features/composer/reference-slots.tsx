@@ -1,7 +1,8 @@
 import { Ellipsis, X } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
+import { reorder } from "../../lib/drag";
 import { fetchItem } from "../../queries/media";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
@@ -39,33 +40,22 @@ export function Slots(props: {
 }) {
   const refs = () => draft()[props.field];
   const set = (list: number[]) => updateDraft({ [props.field]: list });
-  const [dragging, setDragging] = createSignal(-1);
-  const drop = (to: number) => {
-    const from = dragging();
-    if (
-      from < 0 ||
-      from === to ||
-      to >= (props.roles[to] === "End Frame" ? props.roles.length : refs().length)
-    )
-      return;
-    set(move(refs(), from, to));
-    setDragging(to);
+  // An item moves into an empty slot only when that slot is the End Frame.
+  const shift = (from: number, to: number) => {
+    if (to < (props.roles[to] === "End Frame" ? props.roles.length : refs().length))
+      set(move(refs(), from, to));
   };
   const replacing = () => props.replacing;
   const remove = (i: number) => set(withoutAt(refs(), props.roles, i));
   return (
     // Many slots scroll sideways rather than shrink.
-    <ol class="flex gap-2 overflow-x-auto">
+    <ol data-reorder class="flex gap-2 overflow-x-auto">
       <For each={props.roles}>
         {(role, i) => (
           <li
+            data-order={i()}
             class="w-26 shrink-0 text-center"
-            draggable={refs()[i()] !== undefined ? "true" : "false"}
-            onDragStart={(e) => {
-              e.stopPropagation();
-              setDragging(i());
-            }}
-            onDragOver={(e) => (e.preventDefault(), drop(i()))}
+            onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               const id = droppedId(e.dataTransfer!);
               if (!id) return;
@@ -89,7 +79,6 @@ export function Slots(props: {
                   ),
               );
             }}
-            onDragEnd={() => setDragging(-1)}
           >
             <Show
               when={refs()[i()]}
@@ -115,9 +104,15 @@ export function Slots(props: {
                     type="button"
                     aria-label={`Preview ${role}`}
                     onClick={() => props.onPreview(id())}
-                    class="size-full"
+                    ref={(el) => reorder(el, { at: i, move: shift })}
+                    class="size-full cursor-grab touch-none"
                   >
-                    <img src={thumbUrl({ id: id() })} alt={role} class="size-full object-cover" />
+                    <img
+                      src={thumbUrl({ id: id() })}
+                      alt={role}
+                      draggable="false"
+                      class="size-full object-cover"
+                    />
                   </button>
                   <span class="absolute top-1 left-1 grid size-5 place-items-center rounded-full bg-scrim text-xs text-on-media tabular-nums">
                     {i() + 1}
@@ -144,17 +139,6 @@ export function Slots(props: {
                       </button>
                     )}
                     items={[
-                      {
-                        label: "Move Earlier",
-                        disabled: i() === 0,
-                        onSelect: () => set(move(refs(), i(), i() - 1)),
-                      },
-                      {
-                        label: "Move Later",
-                        disabled:
-                          i() >= (role === "Start Frame" ? props.roles.length : refs().length) - 1,
-                        onSelect: () => set(move(refs(), i(), i() + 1)),
-                      },
                       { label: "Preview", onSelect: () => props.onPreview(id()) },
                       { label: "Replace", onSelect: () => props.onReplace(i()) },
                       {

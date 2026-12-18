@@ -41,11 +41,7 @@ export function AssistStatus(props: { class: string }) {
 
 /** Copy for the prompt; Clear in the actions row clears the draft. */
 export function PromptTools() {
-  return (
-    <>
-      <CopyButton text={draft().prompt} label="Copy Prompt" disabled={!draft().prompt} />
-    </>
-  );
+  return <CopyButton text={draft().prompt} label="Copy Prompt" disabled={!draft().prompt} />;
 }
 
 /** Cmd or Ctrl+Enter presses the form's send button, and Cmd or Ctrl+S pins the prompt in Recent; true when one did. */

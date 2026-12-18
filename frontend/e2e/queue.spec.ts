@@ -233,6 +233,7 @@ test("Generate on a phone says Sent before the composer closes", async ({ page }
   await page.getByRole("textbox", { name: "Prompt", exact: true }).first().click();
   await expect(sheet.getByRole("button", { name: /Fixture Image/ }).first()).toBeVisible();
   await sheet.getByRole("textbox", { name: "Prompt", exact: true }).fill(unique("A sent kite"));
+  await sheet.getByRole("button", { name: "Done", exact: true }).click();
   await sheet.locator("[data-send]").click();
   await expect(sheet.getByRole("button", { name: "Sent", exact: true })).toBeVisible();
   await expect(sheet).toHaveCount(0);

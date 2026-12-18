@@ -1,61 +1,89 @@
-import { lazy, Loading } from "solid-js";
+import { createSignal, lazy, Loading, Show } from "solid-js";
 
+import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
+import { AssistantChip } from "./assistant";
 import { draft } from "./draft";
+import { FieldClear } from "./field-clear";
 import { AssistStatus, changePrompt, PromptTools, sendKey } from "./prompt-tools";
 import { usePromptText } from "./submit";
 
 const Panel = lazy(() => import("./panel"));
 
 /**
- * The composer on phones: a tall drawer over the gallery, the prompt first and large, the chips
- * wrapped so all show, and Generate at the bottom, above the keyboard (the sheet follows the visual viewport).
+ * The composer on phones: a sheet as tall as its content, the prompt, the chips wrapped so all
+ * show, then the footer with Generate. While the prompt is being typed into it fills the sheet
+ * above the keyboard with one bar of prompt tools and Done, and nothing else.
  */
 export function ComposerDrawer(props: { onClose: () => void }) {
   let prompt!: HTMLTextAreaElement;
   const text = usePromptText();
+  const [typing, setTyping] = createSignal(false);
   return (
     <Sheet
       open
       onOpenChange={(open) => !open && props.onClose()}
       title="Composer"
-      tall
+      untitled
+      tall={typing()}
       routed
-      keyboard
     >
       <form
         aria-label="Composer"
         onSubmit={(e) => e.preventDefault()}
         onKeyDown={(e) => sendKey(e, e.currentTarget)}
-        class="relative -mb-3 flex min-h-[calc(var(--visual-viewport-height)-8rem)] flex-col"
+        class={["flex flex-col gap-1", { "h-full": typing() }]}
       >
         <AssistStatus class="pb-1" />
-        {/* The prompt takes only the spare height, whatever its auto-resize sets, so the Panel stays in view. */}
+        {/* Typing ends when focus leaves the prompt within the sheet, or the keyboard closes; a popup over it keeps it. */}
         <div
-          class="relative flex min-h-32 flex-1 flex-col *:flex *:min-h-0 *:flex-1 *:flex-col"
-          onClick={() => prompt.focus()}
+          class={["flex flex-col", { "min-h-0 flex-1 *:min-h-0 *:flex-1": typing() }]}
+          onFocusIn={() => setTyping(true)}
+          onFocusOut={(e) => {
+            const to = e.relatedTarget as Node | null;
+            if (!to || e.currentTarget.closest("[role=dialog]")!.contains(to)) setTyping(false);
+          }}
         >
           <TextArea
             label={text().label}
             ref={(el) => (prompt = el)}
             value={draft().prompt}
             onChange={changePrompt}
-            rows={4}
+            rows={3}
             placeholder={text().placeholder}
-            class="min-h-0 flex-1 border-0! bg-transparent! pr-10! pl-0! text-base! shadow-none! focus:ring-0!"
+            class={`border-0! bg-transparent! px-0! text-base! shadow-none! focus:ring-0! ${typing() ? "flex-1" : "max-h-[40dvh]"}`}
           />
-          <div class="absolute top-0 right-0">
-            <PromptTools />
-          </div>
         </div>
         <Loading fallback={<LoadingState compact label="Loading Models" />}>
           <Guard what="the composer">
-            <Panel flush onSent={props.onClose} />
+            <Panel flush shown={!typing()} onSent={props.onClose} />
           </Guard>
         </Loading>
+        <Show when={typing()}>
+          {/* The bar's controls leave focus, and so the keyboard, in the prompt. */}
+          <div
+            role="group"
+            aria-label="Prompt Tools"
+            class="flex shrink-0 items-center gap-1 border-t border-separator pt-2"
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            <AssistantChip />
+            <PromptTools />
+            <span class="flex-1" />
+            <FieldClear label="Prompt" value={draft().prompt} onChange={changePrompt} />
+            <Button
+              onClick={() => {
+                setTyping(false);
+                prompt.blur();
+              }}
+            >
+              Done
+            </Button>
+          </div>
+        </Show>
       </form>
     </Sheet>
   );

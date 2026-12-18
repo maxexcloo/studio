@@ -60,9 +60,8 @@ test.describe("With motion", () => {
   test("A closed sheet still slides out when the frame after the close comes late", async ({
     page,
   }) => {
-    await page.getByRole("textbox", { name: "Prompt", exact: true }).first().tap();
-    const sheet = page.getByRole("dialog", { name: "Composer", exact: true });
-    await expect(sheet.getByRole("button", { name: /Fixture Image/ }).first()).toBeVisible();
+    await page.getByRole("button", { name: "Queue", exact: true }).tap();
+    const sheet = page.getByRole("dialog", { name: /^Queue/ });
     const close = sheet.getByRole("button", { name: "Close", exact: true });
     await close.scrollIntoViewIfNeeded();
     // Where the sheet sits in each frame until it has gone, with the first frame after the close

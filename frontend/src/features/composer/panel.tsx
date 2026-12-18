@@ -11,7 +11,7 @@ import { Segmented } from "../../ui/segmented";
 import { TextArea } from "../../ui/text-field";
 import { AssistantChip } from "./assistant";
 import { DurationChip, Instructions, VoiceChip } from "./audio";
-import { Chip, CompactChips, NarrowChips } from "./chip";
+import { Chip, CompactChips } from "./chip";
 import { useChipFit } from "./chip-fit";
 import { CompareChip } from "./compare-chip";
 import { clearDraft, composer, draft, revision, switchKind, updateDraft, type Kind } from "./draft";
@@ -30,9 +30,9 @@ import { CurrentModel, error, label, readCurrent, sent, useCount, useGenerate } 
  * The expanded composer under the prompt: the chips in Studio's order (Model, References, Mask,
  * LoRAs, Size & Aspect, Count or Length, Settings, then Seed, AI Tools and Compare), then the
  * output switch, Clear, Recent and Generate. Desktops keep it all on one row: chips drop their
- * names first, then the last three move into More. Phones drop names, narrow the rest, then wrap.
+ * names first, then the last three move into More. Phones keep every name and wrap.
  */
-type PanelProps = { flush?: boolean; shown?: boolean; onSent: () => void };
+type PanelProps = { flush?: boolean; shown: boolean; onSent: () => void };
 /** How long Generate's Sent shows before the composer reacts to the send. */
 const SENT_SEEN = 600;
 export default function Panel(props: PanelProps) {
@@ -77,19 +77,21 @@ function Expanded(props: PanelProps) {
   };
   let el!: HTMLDivElement, chips!: HTMLDivElement;
   const step = useChipFit(() => chips);
-  const compact = () => step() > 0;
-  const more = () => desktop() && step() > 1;
-  // The dock keeps the panel built while collapsed, hidden, and shows it again on each expand; the
-  // phone's drawer slides in with it, so it shows at once.
-  const shown = () => props.shown ?? true;
-  createEffect(shown, (on) => {
-    if (!on || props.shown === undefined) return;
-    animate(
-      el,
-      { opacity: [0, 1], transform: ["translateY(12px)", "translateY(0px)"] },
-      SPRING,
-    ).finished.then(() => (el.style.transform = ""));
-  });
+  const compact = () => desktop() && step() > 0;
+  const more = () => compact() && step() > 1;
+  // The dock keeps the panel built while collapsed, and the phone's drawer while typing, hidden,
+  // and shows it again rising.
+  createEffect(
+    () => props.shown,
+    (on) => {
+      if (!on) return;
+      animate(
+        el,
+        { opacity: [0, 1], transform: ["translateY(12px)", "translateY(0px)"] },
+        SPRING,
+      ).finished.then(() => (el.style.transform = ""));
+    },
+  );
 
   // Generate names only its verb, as the chips and the output switch already say what it makes;
   // its tooltip gives the estimate or what blocks it.
@@ -137,7 +139,7 @@ function Expanded(props: PanelProps) {
       class={[
         "min-h-0 pt-1",
         desktop() ? "space-y-2" : "space-y-1",
-        { "px-1": !props.flush, hidden: !shown() },
+        { "px-1": !props.flush, hidden: !props.shown },
       ]}
     >
       <Show when={composer.kind === "audio" && caps()?.instructions}>
@@ -169,41 +171,39 @@ function Expanded(props: PanelProps) {
           class={["flex min-w-0 flex-1 flex-wrap", desktop() ? "gap-1.5" : "gap-1"]}
         >
           <CompactChips value={compact}>
-            <NarrowChips value={() => !desktop() && step() > 1}>
-              <ModelChip />
-              <Show when={composer.kind === "audio"}>
-                <DurationChip />
-                <VoiceChip />
-                <SeedChip />
+            <ModelChip />
+            <Show when={composer.kind === "audio"}>
+              <DurationChip />
+              <VoiceChip />
+              <SeedChip />
+            </Show>
+            <Show when={composer.kind !== "audio"}>
+              <ReferencesChip />
+              <MaskChip />
+              <Show when={caps()?.loras}>
+                <LorasChip />
               </Show>
-              <Show when={composer.kind !== "audio"}>
-                <ReferencesChip />
-                <MaskChip />
-                <Show when={caps()?.loras}>
-                  <LorasChip />
-                </Show>
-                <SizeChip />
-                <Show when={composer.kind === "image"} fallback={<LengthChip />}>
-                  <Show when={!gen.current()?.cloud}>
-                    <CountChip />
-                  </Show>
-                </Show>
-                <Show
-                  when={
-                    !gen.current()?.cloud ||
-                    gen.current()?.qualities?.length ||
-                    (composer.kind === "video" && gen.current()?.caps.audio)
-                  }
-                >
-                  <SettingsChip />
-                </Show>
-                <Show when={more()} fallback={lesser()}>
-                  <Chip label="More" icon={<Icon of={Ellipsis} />}>
-                    {() => <div class="flex flex-wrap gap-1.5">{lesser()}</div>}
-                  </Chip>
+              <SizeChip />
+              <Show when={composer.kind === "image"} fallback={<LengthChip />}>
+                <Show when={!gen.current()?.cloud}>
+                  <CountChip />
                 </Show>
               </Show>
-            </NarrowChips>
+              <Show
+                when={
+                  !gen.current()?.cloud ||
+                  gen.current()?.qualities?.length ||
+                  (composer.kind === "video" && gen.current()?.caps.audio)
+                }
+              >
+                <SettingsChip />
+              </Show>
+              <Show when={more()} fallback={lesser()}>
+                <Chip label="More" icon={<Icon of={Ellipsis} />}>
+                  {() => <div class="flex flex-wrap gap-1.5">{lesser()}</div>}
+                </Chip>
+              </Show>
+            </Show>
           </CompactChips>
         </div>
         <div
@@ -258,9 +258,6 @@ function Expanded(props: PanelProps) {
             )}
           </Show>
           <RecentChip />
-          <Show when={!desktop()}>
-            <span class="flex-1" />
-          </Show>
           <Show when={gen.current()} fallback={send(() => "")}>
             <Estimate job={gen.job()}>{send}</Estimate>
           </Show>
