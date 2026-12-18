@@ -116,9 +116,22 @@ export function ViewerChrome(props: {
               <Icon of={PenLine} />
             </ActionButton>
           </Show>
-          <ActionButton label="Full Screen" onClick={() => props.onFullScreen()}>
-            <Icon of={Maximize} />
-          </ActionButton>
+          {/* A phone's tap on the media is its Full Screen, so its header offers Thumbnails instead,
+              out of the way while zoomed in; a comparison always shows its sides. */}
+          <Show
+            when={desktop()}
+            fallback={
+              <Show when={props.opened && !comparing(it()) && !zoomed()}>
+                <ActionButton label="Thumbnails" on={props.strip} onClick={() => props.onStrip()}>
+                  <Icon of={GalleryHorizontal} />
+                </ActionButton>
+              </Show>
+            }
+          >
+            <ActionButton label="Full Screen" onClick={() => props.onFullScreen()}>
+              <Icon of={Maximize} />
+            </ActionButton>
+          </Show>
           <Show when={desktop()}>
             <Popup
               title="Keyboard Shortcuts"
@@ -214,17 +227,7 @@ export function ViewerChrome(props: {
               </Show>
               {/* The actions' own width decides whether they show by name. */}
               <div class="@container flex min-w-0 flex-1 justify-center">
-                <ViewerBar
-                  item={it()}
-                  actions={props.actions}
-                  onStar={() => props.onStar()}
-                  strip={
-                    // Phones keep it out of the way while zoomed in; a comparison always shows its sides.
-                    !desktop() && props.opened && !comparing(it()) && !zoomed()
-                      ? { on: props.strip, toggle: props.onStrip }
-                      : undefined
-                  }
-                />
+                <ViewerBar item={it()} actions={props.actions} onStar={() => props.onStar()} />
               </div>
               <Show when={desktop() && it().kind === "image" && !comparing(it())}>
                 <div class="absolute inset-y-0 right-1 flex items-center">

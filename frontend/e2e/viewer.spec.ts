@@ -197,7 +197,7 @@ test("Compare shows the item's comparison, and choosing a side opens it alone @s
   expect(made.ok()).toBe(true);
   await open(page, `/images/${results[0]}`);
   await viewerReady(page);
-  await viewerAction(page, "Thumbnails");
+  await action(page, "Thumbnails").click();
   await page.getByRole("radio", { name: "Compare", exact: true }).click({ force: true });
   // Not Details' Show Run.
   const sides = page.getByRole("button", { name: /^Show (?!Run$)/ });
@@ -217,7 +217,7 @@ test("The thumbnail strip opens from its handle, and a thumbnail opens its item"
   const show = page.getByRole("radiogroup", { name: "Show" });
   // Hidden until its handle shows it.
   await expect(show).toHaveCount(0);
-  await viewerAction(page, "Thumbnails");
+  await action(page, "Thumbnails").click();
   await show.getByRole("radio", { name: "Run", exact: true }).click({ force: true });
   // The thumbnails sit beside the switch, in the strip that holds it.
   const thumbs = show.locator("xpath=../..").getByRole("button");
