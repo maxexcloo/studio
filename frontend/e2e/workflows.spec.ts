@@ -73,7 +73,10 @@ test("A deleted result is gone for good", async ({ page, request }) => {
     .getByRole("button", { name: "Delete", exact: true })
     .click();
   // Deleting leaves the viewer on a neighbour, so the gallery is opened afresh once it has.
-  await expect(page).not.toHaveURL(new RegExp(`/images/${media}$`));
+  await expect(page).toHaveURL(
+    (url) => /^\/images\/\d+$/.test(url.pathname) && !url.pathname.endsWith(`/${media}`),
+  );
+  await viewerReady(page);
   await open(page, "/images");
   await expect(tile(page, media!)).toBeHidden();
   expect((await request.get(`/api/media/${media}`)).status()).toBe(404);

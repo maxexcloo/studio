@@ -147,7 +147,10 @@ test("A drag across a menu scrolls it and chooses nothing", async ({ page }) => 
   await viewButton(page).tap();
   const menu = page.getByRole("menu");
   const row = menu.locator('[role="menuitemradio"][aria-checked="false"]').first();
-  const before = await menu.locator('[aria-checked="true"]').allTextContents();
+  // Each row ends in its count, which other specs' results change; the label is what a drag mustn't.
+  const label = (texts: string[]) => texts.map((t) => t.replace(/\d+$/, ""));
+  const checked = menu.locator('[aria-checked="true"]');
+  const before = label(await checked.allTextContents());
   // A finger that lands on a row and drags up the list, as WebKit reports it when the list can't
   // scroll any further: the touch keeps the row it pressed and ends there.
   await row.evaluate((el) => {
@@ -167,7 +170,7 @@ test("A drag across a menu scrolls it and chooses nothing", async ({ page }) => 
     el.dispatchEvent(new PointerEvent("pointerup", at(y - 40)));
   });
   await expect(menu).toBeVisible();
-  await expect(menu.locator('[aria-checked="true"]')).toHaveText(before);
+  await expect.poll(async () => label(await checked.allTextContents())).toEqual(before);
 });
 
 test("Opening a menu closes the one already open", async ({ page }) => {
