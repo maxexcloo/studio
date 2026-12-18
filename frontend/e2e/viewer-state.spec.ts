@@ -224,3 +224,30 @@ test("The viewer's menus open with their suggestions already asked for", async (
   await action(page, "Edit").click();
   await expect(page.getByRole("menuitem", { name: "Suggested edit", exact: true })).toBeVisible();
 });
+
+test("Download names a GIF in the making with a spinner, then saves it @shared", async ({
+  page,
+  request,
+}) => {
+  const [clip] = (
+    await generate(request, { prompt: unique("A judged tide") }, "done", {
+      kind: "video",
+      model: "fixture-video",
+    })
+  ).results;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/media/*/gif", async (route) => {
+    await held;
+    await route.fulfill({ contentType: "image/gif", body: Buffer.from("GIF89a") });
+  });
+  await open(page, `/videos/${clip}`);
+  await viewerReady(page);
+  await action(page, "Download").click();
+  await page.getByRole("menuitem", { name: "GIF", exact: true }).click();
+  await expect(action(page, "Making GIF")).toBeVisible();
+  const saved = page.waitForEvent("download");
+  release();
+  expect((await saved).suggestedFilename()).toMatch(/\.gif$/);
+  await expect(action(page, "Download")).toBeVisible();
+});

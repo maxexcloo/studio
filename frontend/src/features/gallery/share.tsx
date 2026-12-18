@@ -1,4 +1,6 @@
 // Copy ▾, Download and Share: copies, links to a public page, files and the native share sheet.
+import { createSignal } from "solid-js";
+
 import { api } from "../../api/client";
 import { fileUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
@@ -118,9 +120,27 @@ export function shareItem(chosen: () => StoreMedia[], keep: (ids: number[]) => v
   ];
 }
 
-/** Saves a video as an animated GIF. */
-export const downloadGif = (m: StoreMedia) =>
-  save(api.url("GET /api/media/{id}/gif", { params: { id: String(m.id) } }), `${m.title}.gif`);
+/** The video whose GIF Studio is making, which takes seconds. */
+export const [makingGif, setMakingGif] = createSignal<number>();
+
+/** Saves a video as an animated GIF, fetched here so Download can show the work under way. */
+export async function downloadGif(m: StoreMedia) {
+  if (makingGif()) return;
+  setMakingGif(m.id);
+  try {
+    const answer = await fetch(
+      api.url("GET /api/media/{id}/gif", { params: { id: String(m.id) } }),
+    );
+    if (!answer.ok) throw new Error("Couldn't make the GIF.");
+    const url = URL.createObjectURL(await answer.blob());
+    save(url, `${m.title}.gif`);
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (e) {
+    toast.error((e as Error).message);
+  } finally {
+    setMakingGif(undefined);
+  }
+}
 
 /** Opens the share sheet with one item's file, fetched now (the viewer has usually loaded it); none where files can't be shared. */
 export function shareOne(m: StoreMedia) {

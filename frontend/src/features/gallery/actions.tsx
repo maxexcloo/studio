@@ -20,6 +20,7 @@ import {
 import type { StoreMedia } from "../../api/types.gen";
 import { keyHint, RATING_KEYS } from "../../lib/shortcuts";
 import { useDelete, useRating } from "../../queries/media";
+import { Spinner } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { chatAbout } from "../chat/links";
@@ -28,7 +29,7 @@ import { useItemMenus } from "./action-menus";
 import { confirmDelete, openRename } from "./dialogs";
 import { noop, useItemJobs, type Options } from "./item-jobs";
 import { group } from "./menu-parts";
-import { download, downloadGif, shareOne } from "./share";
+import { download, downloadGif, makingGif, shareOne } from "./share";
 
 export { noop };
 
@@ -144,13 +145,14 @@ export function useItemActions(options: Options = {}) {
       {
         id: "download",
         group: "share",
-        label: "Download",
-        icon: icon(Download),
+        // Making a GIF takes seconds, so Download names it with a spinner meanwhile.
+        label: makingGif() === m.id ? "Making GIF…" : "Download",
+        icon: makingGif() === m.id ? <Spinner /> : icon(Download),
         ...(m.kind === "video"
           ? {
               items: [
                 { label: "Video", onSelect: () => void download(m) },
-                { label: "GIF", onSelect: () => downloadGif(m) },
+                { label: "GIF", disabled: !!makingGif(), onSelect: () => void downloadGif(m) },
               ],
             }
           : { onSelect: () => void download(m) }),
