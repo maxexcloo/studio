@@ -14,7 +14,7 @@ test("Chat lists each model once by its readable name @shared", async ({ page })
   await expect(picker.getByRole("button", { name: "Fixture Chat", exact: true })).toBeVisible();
 });
 
-test("Chat's model picker groups many models by provider, searches them and puts recent ones first @shared", async ({
+test("Chat's model picker groups many models as Local and Cloud, searches them and puts recent ones first @shared", async ({
   page,
 }) => {
   // The fake Radiance serves no cloud models, so the gateway's long list is added here.
@@ -34,7 +34,7 @@ test("Chat's model picker groups many models by provider, searches them and puts
   const picker = page.getByRole("dialog", { name: "Model", exact: true });
   await page.getByRole("button", { name: "Fixture Chat", exact: true }).click();
   // Fixture Chat, the one local model, is current, so it heads Recent.
-  for (const group of ["Recent", ...providers])
+  for (const group of ["Recent", "Cloud"])
     await expect(picker.getByText(group, { exact: true })).toBeVisible();
   await picker.getByRole("textbox", { name: "Search Models" }).fill("model 299");
   await expect(picker.locator("button[data-option]")).toHaveCount(1);
