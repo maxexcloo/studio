@@ -78,44 +78,34 @@ export function LengthChip() {
   const { current } = useCurrent();
   const own = useStandardLength(current);
   const range = () => lengths(current()?.caps ?? { kind: "video" });
-  const standard = () => own() || range().fallback;
+  // The model's own length, rounded to whole seconds, is one of the choices, marked Default.
+  const standard = () => Math.round(own() || range().fallback);
+  const choices = () =>
+    range().choices.length
+      ? [...new Set([...range().choices, standard()])].filter(Boolean).sort((a, b) => a - b)
+      : [];
+  const seconds = () => draft().seconds || standard();
   return (
-    <Chip
-      label="Length"
-      text={draft().seconds || standard() ? `${draft().seconds || standard()} s` : "Default Length"}
-    >
+    <Chip label="Length" text={seconds() ? `${seconds()} s` : "Default Length"}>
       {(close) => (
-        <div>
-          <Show when={!range().choices.includes(standard())}>
+        <For
+          each={choices()}
+          keyed={false}
+          fallback={<p class="px-3 py-2 text-xs text-muted">This model sets its own length.</p>}
+        >
+          {(s) => (
             <Choice
-              on={!draft().seconds}
+              on={s() === seconds()}
               onClick={() => {
-                updateDraft({ seconds: 0 });
+                updateDraft({ seconds: s() === standard() ? 0 : s() });
                 close();
               }}
-              hint={standard() ? `${standard()} s` : undefined}
+              hint={s() === standard() ? "Default" : undefined}
             >
-              Default Length
+              {s()} Second{s() === 1 ? "" : "s"}
             </Choice>
-          </Show>
-          <For
-            each={range().choices}
-            fallback={<p class="px-3 py-2 text-xs text-muted">This model sets its own length.</p>}
-          >
-            {(s) => (
-              <Choice
-                on={draft().seconds ? draft().seconds === s : s === standard()}
-                onClick={() => {
-                  updateDraft({ seconds: s === standard() ? 0 : s });
-                  close();
-                }}
-                hint={s === standard() ? "Default" : undefined}
-              >
-                {s} Seconds
-              </Choice>
-            )}
-          </For>
-        </div>
+          )}
+        </For>
       )}
     </Chip>
   );
@@ -147,6 +137,7 @@ export function SettingsChip() {
     <Chip
       label="Settings"
       icon={<Icon of={SlidersHorizontal} />}
+      text="Settings"
       active={draft().steps !== undefined || draft().guidance !== undefined || !!draft().sampler}
       footer={() =>
         !current()?.cloud && (
@@ -218,7 +209,7 @@ export function SettingsChip() {
                   format={(v) => (draft().steps === undefined ? `${v} · Default` : String(v))}
                 />
               </Show>
-              <Show when={caps().samplers?.length}>
+              <Show when={(caps().samplers?.length ?? 0) > 1}>
                 <div class="space-y-1">
                   <p class="text-sm">Sampler</p>
                   <Select

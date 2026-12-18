@@ -84,7 +84,7 @@ function Tools() {
     <>
       <Chip
         label="AI Tools"
-        size="md"
+        text="AI Tools"
         icon={
           <Show when={busy()} fallback={<Icon of={WandSparkles} />}>
             <Spinner />
