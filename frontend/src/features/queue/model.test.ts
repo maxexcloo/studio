@@ -1,7 +1,15 @@
 import { expect, test } from "vitest";
 
 import type { StoreJob } from "../../api/types.gen";
-import { entries, runJobTitle, runs, runState, runTitle, timeLeft } from "./model.ts";
+import {
+  entries,
+  linePositions,
+  runJobTitle,
+  runs,
+  runState,
+  runTitle,
+  timeLeft,
+} from "./model.ts";
 
 const job = (id: number, groupId: number, status: string, more: Partial<StoreJob> = {}) =>
   ({
@@ -81,4 +89,15 @@ test("a retried failure leaves its run's count, and a finished job stays in it",
   entries([job(101, 100, "failed", { model: "a" }), job(102, 100, "running", { model: "a" })]);
   const [run] = entries([job(103, 100, "queued", { model: "a" })]);
   expect([run!.done, run!.total]).toEqual([1, 2]);
+});
+
+test("jobs sent one after another are numbered in the order they run", () => {
+  const sent = [
+    job(9, 90, "queued", { queuePosition: 0 }),
+    job(8, 80, "queued", { queuePosition: 0 }),
+  ];
+  expect([...linePositions(sent)]).toEqual([
+    [8, 1],
+    [9, 2],
+  ]);
 });
