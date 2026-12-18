@@ -9,6 +9,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { addItemReference, animate, recreate, updateDraft } from "../composer/draft";
+import { askMask } from "../composer/mask-ask";
 import { proposeChange, queueChange, useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
 import { useEditMenu } from "./edit-menu";
@@ -105,6 +106,12 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
           updateDraft({ model, prompt: "" });
         });
       },
+      maskInComposer: (m, model) =>
+        compose(() => {
+          void addItemReference(m);
+          updateDraft({ model, prompt: "" });
+          askMask();
+        }),
       referenceInComposer: (m) => compose(() => addItemReference(m)),
     }),
     recreate: useRecreateMenu({
