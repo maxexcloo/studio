@@ -1,9 +1,9 @@
 import type { JSX } from "@solidjs/web";
-import { Ellipsis, GitFork, Trash2 } from "lucide";
+import { Ellipsis, GitFork, ImagePlus, Trash2 } from "lucide";
 
 import type { ChatMessage, ChatStats } from "../../api/types.gen";
 import { count } from "../../lib/format";
-import { useForkChat } from "../../queries/chat";
+import { type Routing, sendMessage, useForkChat } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { CopyButton } from "../../ui/copy-button";
 import { Icon } from "../../ui/icon";
@@ -27,6 +27,21 @@ export function statsLine(stats: ChatStats, model: string) {
     .join(" · ");
 }
 
+/** Make Images: the reply, quoted, as a new message asking the assistant for pictures of it. */
+export const makeImages = (id: string, text: string, routing: Routing): MenuItem => ({
+  label: "Make Images",
+  icon: <Icon of={ImagePlus} />,
+  onSelect: () =>
+    void sendMessage(id, {
+      content: `Make images from this reply:\n\n${text
+        .slice(0, 4000)
+        .split("\n")
+        .map((line) => `> ${line}`)
+        .join("\n")}`,
+      ...routing,
+    }),
+});
+
 /**
  * Copy, the given actions and the message's menu, `extra` after Fork Chat Here; on desktop they show
  * on hover, below the message unless `inline`.
@@ -38,7 +53,7 @@ export function Actions(props: {
   align?: "end";
   inline?: boolean;
   busy: boolean;
-  extra?: MenuItem;
+  extra?: MenuItem[];
   children?: JSX.Element;
 }) {
   const fork = useForkChat(useOpenChat());
@@ -49,7 +64,7 @@ export function Actions(props: {
       disabled: fork.isPending,
       onSelect: () => fork.mutate({ id: props.id, messageId: props.message.id }),
     },
-    ...(props.extra ? [props.extra] : []),
+    ...(props.extra ?? []),
     {
       label: "Delete",
       icon: <Icon of={Trash2} />,

@@ -18,7 +18,7 @@ import { Icon } from "../../ui/icon";
 import { type MenuItem } from "../../ui/menu";
 import { TextArea } from "../../ui/text-field";
 import { useOpenViewer } from "../viewer/link";
-import { Actions, statsLine } from "./actions";
+import { Actions, makeImages, statsLine } from "./actions";
 import { askEdit, editAsked } from "./current";
 import { Markdown } from "./markdown";
 import { useTapToShow } from "./tap-to-show";
@@ -111,7 +111,7 @@ export function Reply(props: {
             text={props.text}
             inline={!!meta()}
             busy={props.busy}
-            extra={regenerateWith()}
+            extra={[regenerateWith(), makeImages(props.id, props.text, props.routing())]}
           >
             <VersionSteps id={props.id} versions={props.versions} busy={props.busy} />
             <Show when={props.last}>
