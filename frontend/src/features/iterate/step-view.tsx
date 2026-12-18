@@ -28,7 +28,7 @@ export function StepView(props: { step: Step }) {
   return (
     <section
       aria-label={props.step.prompt}
-      class="pb-6"
+      class="pt-2 pb-4"
       // Steps out of view skip layout and paint, so a long trail scrolls as lightly as a short one.
       style={{ "content-visibility": "auto", "contain-intrinsic-size": "auto 32rem" }}
     >
