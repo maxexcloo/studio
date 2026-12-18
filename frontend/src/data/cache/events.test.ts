@@ -214,7 +214,8 @@ test("events during a fetch refetch once after that fetch settles", async () => 
   send(client, { payload: media(8), type: "media.created" });
   answer(pages([[media(5)]]));
   await fetching;
-  await Promise.resolve();
+  // The refetch waits for the cache to tell its readers the fetch landed.
+  await new Promise((later) => setTimeout(later));
   expect(client.getQueryState(keys.media({}))?.isInvalidated).toBe(true);
   const listRefetches = refetch.mock.calls.filter(
     ([filters]) => filters?.queryKey?.[0] === "media",
