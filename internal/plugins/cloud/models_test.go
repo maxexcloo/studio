@@ -60,20 +60,23 @@ func TestGatewayModelsServeTheKeptListWhileRefreshing(t *testing.T) {
 	}
 }
 
-// Chat lists the gateway's models whose only output is text, as the gateway names them, with their
-// maker, the images they read and their context; a dated snapshot of a model also listed undated is
+// Chat lists the gateway's models that write only text, as the gateway names them, with their maker,
+// the images they read and their context. Most entries state no output modalities: those are
+// listed unless their ID names another kind. A dated snapshot of a model also listed undated is
 // left out.
 func TestChatModelsAreTheGatewaysTextModels(t *testing.T) {
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"data":[
 			{"id":"cloud/sighted","context_length":131072,"architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}},
-			{"id":"openai/gpt-4.1","normalized_name":"GPT 4.1","name":"gpt-4.1","owned_by":"openai","architecture":{"output_modalities":["text"]}},
-			{"id":"openai/gpt-4.1-2025-04-14","owned_by":"openai","architecture":{"output_modalities":["text"]}},
-			{"id":"deploy/deepseek-v4-1017","owned_by":"deepseek","architecture":{"output_modalities":["text"]}},
-			{"id":"openai/gpt-realtime","architecture":{"output_modalities":["text","audio"]}},
-			{"id":"openai/text-embedding-3","architecture":{"output_modalities":["embeddings"]}},
-			{"id":"openai/unstated"},
-			{"id":"local/qwen","architecture":{"output_modalities":["text"]}}]}`)
+			{"id":"openai/gpt-4.1","normalized_name":"GPT 4.1","name":"gpt-4.1","owned_by":"openai"},
+			{"id":"openai/gpt-4.1-2025-04-14","owned_by":"openai"},
+			{"id":"deploy/deepseek-v4-1017","owned_by":"deepseek"},
+			{"id":"opencode-zen/kimi-k3","architecture":{"output_modalities":["text"]}},
+			{"id":"openrouter/maker/painter","architecture":{"output_modalities":["image","text"]}},
+			{"id":"openai/gpt-4o-mini-tts"},{"id":"openai/gpt-4o-transcribe"},{"id":"openai/gpt-realtime-mini"},
+			{"id":"openai/text-embedding-3-small"},{"id":"cliproxy-grok/grok-imagine-video"},{"id":"openai/gpt-image-2"},
+			{"id":"opencode-zen/seedance-2.5"},{"id":"openai/omni-moderation-latest"},{"id":"openai/gpt-5-search-api"},
+			{"id":"local/qwen"}]}`)
 	}))
 	defer gateway.Close()
 	t.Setenv("STUDIO_TEST_CHAT_KEY", "key")
@@ -89,7 +92,8 @@ func TestChatModelsAreTheGatewaysTextModels(t *testing.T) {
 	for _, m := range models {
 		got = append(got, fmt.Sprint(m.ID, " ", m.Metadata.Name, " ", m.Owner, " ", m.Capabilities.ImageInput, " ", m.MaxModelLen))
 	}
-	want := "[cloud/deploy/deepseek-v4-1017  deepseek false 0 cloud/openai/gpt-4.1 GPT 4.1 openai false 0 cloud/sighted   true 131072]"
+	want := "[cloud/deploy/deepseek-v4-1017  deepseek false 0 cloud/openai/gpt-4.1 GPT 4.1 openai false 0 " +
+		"cloud/opencode-zen/kimi-k3   false 0 cloud/sighted   true 131072]"
 	if fmt.Sprint(got) != want {
 		t.Fatalf("models: %v", got)
 	}
