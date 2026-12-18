@@ -335,7 +335,8 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 	}
 }
 
-// failed names why a reply failed, briefly, for the chat to show beside Retry.
+// failed names why a reply failed, briefly, for the chat to show beside Retry: a model's refusal in
+// its server's own words, as the composer shows a cloud failure.
 func failed(err error) string {
 	var refused *radiance.HTTPError
 	errors.As(err, &refused)
@@ -346,6 +347,8 @@ func failed(err error) string {
 		return "The model is busy"
 	case refused != nil && refused.Status == http.StatusBadRequest && tooLong.MatchString(refused.Message):
 		return "Too long for this model"
+	case refused != nil && refused.Message != "":
+		return "The model refused this reply: " + radiance.Truncate(refused.Message, 300)
 	case errors.Is(err, radiance.ErrEnded):
 		return "Radiance stopped this reply"
 	}
