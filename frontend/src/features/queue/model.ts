@@ -30,10 +30,15 @@ const rank = (job: StoreJob) =>
 export const stale = (j: StoreJob) =>
   j.status === "failed" && Date.now() - j.updatedAt > 86_400_000;
 
-/** Running first, then waiting in line order with Dream's after your own, then failed newest first. */
+/**
+ * Running first, then waiting in line order with Dream's after your own, then failed newest first.
+ * Jobs at one position run oldest first, as the server dispatches them.
+ */
 const byQueueOrder = (a: StoreJob, b: StoreJob) =>
   rank(a) - rank(b) ||
-  (a.status === "failed" ? b.updatedAt - a.updatedAt : a.queuePosition - b.queuePosition);
+  (a.status === "failed"
+    ? b.updatedAt - a.updatedAt
+    : a.queuePosition - b.queuePosition || a.id - b.id);
 
 /**
  * Jobs by run, in queue order: each run where its first job falls, so a run keeps its failures
