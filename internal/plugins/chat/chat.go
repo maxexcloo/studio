@@ -319,6 +319,9 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 		status, message = "failed", failed(failure)
 		slog.Warn("Chat reply interrupted", "conversation", c.ID, "error", failure)
 	}
+	if stopped && last != nil && last.Stats != nil {
+		last.Stats.Stopped = true
+	}
 	var records []Message
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if last != nil {

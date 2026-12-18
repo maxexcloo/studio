@@ -81,12 +81,13 @@ type generation struct {
 
 // Stats is how an assistant message was written: its model, its length in tokens (as the server
 // counted them, else its streamed pieces) and, in milliseconds, how long until its first token
-// and in all.
+// and in all; Stopped marks a reply the person stopped.
 type Stats struct {
 	Model        string `json:"model"`
 	OutputTokens int    `json:"outputTokens"`
 	FirstTokenMS int64  `json:"firstTokenMs,omitempty"`
 	DurationMS   int64  `json:"durationMs"`
+	Stopped      bool   `json:"stopped,omitempty"`
 }
 
 const fields = `id,title,model,status,error,turn,updated_at,context_from,instructions,thinking,pinned,
