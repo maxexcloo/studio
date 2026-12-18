@@ -133,3 +133,22 @@ test("removed messages leave the open thread", () => {
   } as Parameters<typeof registry.handle>[1]);
   expect(client.getQueryData<Thread>(chatKeys.conversation("c1"))?.messages).toEqual([message(1)]);
 });
+
+test("a message saved while the thread is loading shows once the load ends", async () => {
+  const client = new QueryClient();
+  const registry = createRegistry([chat]);
+  const emit = (type: string, payload: unknown) =>
+    registry.handle(client, { payload, type } as Parameters<typeof registry.handle>[1]);
+  // The thread was read before the message was saved, so the load ends without it.
+  let finish!: (thread: Thread) => void;
+  const loading = client.fetchQuery({
+    queryKey: chatKeys.conversation("c1"),
+    queryFn: () => new Promise<Thread>((resolve) => (finish = resolve)),
+  });
+  const message = { content: "Hi", id: 3, role: "user", turn: "t1" };
+  emit("chat.message", { conversationId: "c1", message });
+  finish({ conversation, messages: [], draft: null, nextAfter: 0 });
+  await loading;
+  await Promise.resolve();
+  expect(client.getQueryData<Thread>(chatKeys.conversation("c1"))?.messages).toEqual([message]);
+});
