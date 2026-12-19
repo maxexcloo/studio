@@ -103,6 +103,10 @@ func TestAudioModelValidationProfilesRemovedAndLoraConflict(t *testing.T) {
 	if err := validate(ctx, db, &validAudio); err != nil {
 		t.Fatalf("valid audio model rejected: %v", err)
 	}
+	upscaled := Entry{Kind: "models", ID: "clip", Name: "Clip", Data: json.RawMessage(`{"kind":"video","defaults":{"latent_upscale":2,"upscale_refine_steps":3}}`)}
+	if err := validate(ctx, db, &upscaled); err != nil {
+		t.Fatalf("a video model's latent upscale rejected: %v", err)
+	}
 	for _, bad := range []string{
 		`{"kind":"audio","defaults":{"size":"1024x1024"}}`,
 		`{"kind":"audio","defaults":{"sampler":"euler"}}`,

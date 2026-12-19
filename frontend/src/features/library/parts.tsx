@@ -17,7 +17,7 @@ export type RecordData = {
   base?: string;
   compareOnOff?: boolean;
   cover?: number;
-  defaults?: Record<string, string | number>;
+  defaults?: Record<string, string | number | boolean>;
   enabled?: boolean;
   family?: string;
   guidance?: string;

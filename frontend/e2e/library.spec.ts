@@ -101,3 +101,29 @@ test("Templates lists a new template and filters it by where it is used @shared"
   await page.getByRole("button", { name: "Remove Animate", exact: true }).click();
   await expect(row).toBeVisible();
 });
+
+test("A model's editor offers the Rebalance its card lists and saves On as a switch @shared", async ({
+  page,
+}) => {
+  await page.route("**/api/models", async (route) => {
+    const response = await route.fetch();
+    const models = await response.json();
+    for (const m of models.data)
+      if (m.id === "fixture-image") m.capabilities.rebalance = [false, true, "legacy", "balanced"];
+    await route.fulfill({ response, json: models });
+  });
+  let saved: { data?: { defaults?: unknown } } = {};
+  await page.route("**/api/plugins/library/items/models/fixture-image", (route) => {
+    if (route.request().method() !== "PUT") return route.continue();
+    saved = route.request().postDataJSON();
+    return route.fulfill({ status: 409, json: { error: "Not saved" } });
+  });
+  await open(page, "/library/models");
+  await page.getByRole("button", { name: /^Fixture Image/ }).click();
+  const editor = page.getByRole("dialog").last();
+  await editor.getByRole("button", { name: /Rebalance/ }).click();
+  await expect(page.getByRole("option")).toHaveText(["Default", "Off", "On", "Legacy", "Balanced"]);
+  await page.getByRole("option", { name: "On", exact: true }).click();
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(() => saved.data?.defaults).toMatchObject({ rebalance: true });
+});
