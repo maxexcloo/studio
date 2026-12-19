@@ -76,15 +76,18 @@ export function undoLast() {
   });
 }
 
-/** Pause or Resume Dream, last in its toolbar, unless an administrator set whether it runs or the empty deck offers Resume. */
+/** Pause or Resume Dream, before its menu, unless an administrator set whether it runs or the empty deck offers Resume. */
 export function PauseToggle() {
   const state = useDreamState();
   const pause = usePause();
   return (
     <Show when={!state.data.locked?.includes("paused") && !resumeInDeck()}>
-      <Button variant="secondary" onClick={() => pause.mutate(!state.data.paused)}>
+      <Button
+        variant="ghost"
+        label={state.data.paused ? "Resume" : "Pause"}
+        onClick={() => pause.mutate(!state.data.paused)}
+      >
         <Icon of={state.data.paused ? Play : Pause} />
-        {state.data.paused ? "Resume" : "Pause"}
       </Button>
     </Show>
   );

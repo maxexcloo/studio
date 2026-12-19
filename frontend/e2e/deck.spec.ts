@@ -152,13 +152,6 @@ test("A refused verdict brings the card back and leaves nothing to undo @shared"
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
 });
 
-test("Dream's Pause or Resume is a labelled button", async ({ page, request }) => {
-  await showCard(page, request, "image");
-  await expect(page.getByRole("button", { name: /^(Pause|Resume)$/ })).toHaveText(
-    /^(Pause|Resume)$/,
-  );
-});
-
 test("The bar keeps its eight actions in order on one row", async ({ page, request }) => {
   await showCard(page, request, "image");
   const buttons = page
