@@ -12,14 +12,11 @@ import { prefs, savePrefs } from "./state";
 export const MEDIA_CONTROL =
   "flex h-11 min-w-11 items-center justify-center rounded-full bg-scrim text-on-media focus-visible:status-focused";
 
-/**
- * Controls over media that show after a tap, as `on` says, and on desktop while the media is
- * hovered or holds focus.
- */
+/** Controls over media, which show as `on` says or while the media holds focus. */
 export const revealed = (on: boolean) =>
   on
     ? "transition-opacity duration-(--duration-base)"
-    : "pointer-events-none opacity-0 transition-opacity duration-(--duration-base) group-has-focus-visible/media:pointer-events-auto group-has-focus-visible/media:opacity-100 group-hover/media:pointer-events-auto group-hover/media:opacity-100";
+    : "pointer-events-none opacity-0 transition-opacity duration-(--duration-base) group-has-focus-visible/media:pointer-events-auto group-has-focus-visible/media:opacity-100";
 
 /**
  * The shown take's video, with Mute and Play at the media's top right, clear of the card's own
@@ -29,7 +26,8 @@ export const revealed = (on: boolean) =>
  */
 export function Clip(props: {
   media: StoreMedia;
-  active: boolean;
+  /** Plays or pauses it; undefined leaves it as it is. */
+  active?: boolean;
   controls: boolean;
   fill?: boolean;
 }) {
@@ -62,13 +60,18 @@ export function Clip(props: {
   // Dream stays mounted while another page shows, and beneath a viewer opened from it.
   createEffect(
     () =>
-      props.active &&
-      shown() &&
-      page() === "dream" &&
-      !/^\/(images|videos)\//.test(location.pathname),
+      props.active === undefined
+        ? undefined
+        : props.active &&
+          shown() &&
+          page() === "dream" &&
+          !/^\/(images|videos)\//.test(location.pathname),
     (on) => {
-      if (on) void play();
-      else video.pause();
+      if (on) {
+        // From the start, also on returning to Dream, rather than partway through a word.
+        video.currentTime = 0;
+        void play();
+      } else if (on === false) video.pause();
     },
   );
   // The bar is measured once per press, not on every move.

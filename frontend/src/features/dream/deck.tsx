@@ -91,16 +91,11 @@ export function Deck(props: {
     () => setBare(false),
   );
   const isDoubleImage = doubleTapper();
-  // A tap shows the media's controls for a moment; another tap hides them.
-  const [controls, setControls] = createSignal(false);
-  let fade = 0;
-  const showControls = (on: boolean) => {
-    clearTimeout(fade);
-    setControls(on);
-    if (on) fade = window.setTimeout(() => setControls(false), 2500);
-  };
+  // What lies over the media: shown at first, and hidden at first in Full Screen; a tap on the media
+  // shows or hides it, which lasts from card to card.
+  const [controls, setControls] = createSignal(() => !bare());
   const tapImage = (e: MouseEvent) => {
-    showControls(!controls());
+    setControls(!controls());
     if (!isDoubleImage()) return;
     const on = !liked();
     setLiked(on);
@@ -152,18 +147,19 @@ export function Deck(props: {
   };
 
   /** A card's face: the top one live, the rest as they arrived. */
-  const face = (c: () => DeckCard, role: () => Role) => {
+  const face = (c: () => DeckCard, role: () => Role, flying: () => boolean) => {
     const top = () => role() === "top";
     return (
       <CardFace
-        front={top()}
+        // Starting or stopping a clip stalls WebKit's frames, so clips stay as they are until a judged card has gone.
+        playing={flying() ? undefined : top()}
         loaded={role() !== "behind"}
         title={c().title}
         caption={c().caption}
         media={c().media}
         bare={top() ? bare() : role() !== "leaving"}
         alone={bare() && (top() || role() === "leaving")}
-        controls={top() && controls()}
+        controls={controls()}
         onImageTap={tapImage}
         onWhy={() => setDetails(true)}
       >
@@ -180,7 +176,7 @@ export function Deck(props: {
             </div>
           )}
         </Show>
-        <Show when={!bare() && c().source}>{(source) => <MixBadge source={source()} />}</Show>
+        <Show when={controls() && c().source}>{(source) => <MixBadge source={source()} />}</Show>
         <Show when={top()}>
           <Corners
             sides={c().sides}
@@ -189,10 +185,7 @@ export function Deck(props: {
             }
             alone={bare()}
             controls={controls()}
-            toggleAlone={() => {
-              setBare((b) => !b);
-              showControls(false);
-            }}
+            toggleAlone={() => setBare((b) => !b)}
           />
         </Show>
       </CardFace>
@@ -227,6 +220,7 @@ export function Deck(props: {
           {/* Full Screen covers the top bar, so a notification shows over the card's top edge. */}
           <NoticeSlot class="pointer-events-auto absolute inset-x-3 top-(--safe-top) z-(--layer-raised) nest-bar rounded-full bg-chrome px-3 text-on-media" />
           <AloneVerdicts
+            shown={controls()}
             review={props.review}
             undo={{ can: props.canUndo, run: props.onUndo }}
             disabled={!!props.hold}

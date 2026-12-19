@@ -160,7 +160,7 @@ test("The bar keeps its eight actions in order on one row", async ({ page, reque
     .getByRole("button");
   await expect
     .poll(() => buttons.evaluateAll((all) => all.map((b) => b.getAttribute("aria-label"))))
-    .toEqual(["Animate", "Upscale", "Undo", "Like", "Pass", "Accept", "Edit", "Recreate"]);
+    .toEqual(["Animate", "Edit", "Recreate", "Upscale", "Undo", "Like", "Pass", "Accept"]);
   // The verdicts are larger than the tools, so the row is judged by each button's middle.
   const middles = await buttons.evaluateAll((all) =>
     all.map((b) => (b.getBoundingClientRect().top + b.getBoundingClientRect().bottom) / 2),
@@ -195,17 +195,26 @@ for (const kind of ["image", "video"]) {
     await page.route("**/api/plugins/dream/cards/*/verdict", (route) =>
       route.fulfill({ json: {} }),
     );
-    // A tap on the media shows its controls, Full Screen among them; a video lies over its still.
-    await front.locator("img, video").last().click();
+    // The controls over the media show from the start; a tap hides them and another brings them back.
+    const media = front.locator("img, video").last(),
+      badge = front.getByRole("img", { name: "New Ideas", exact: true });
+    await expect(badge).toBeVisible();
+    await media.click();
+    await expect(badge).toBeHidden();
+    await media.click();
     await page.getByRole("button", { name: "Full Screen", exact: true }).click();
     const leave = page.getByRole("button", { name: "Leave Full Screen", exact: true });
     await expect(leave).toBeAttached();
     await expect(page.getByRole("button", { name: "Animate", exact: true })).toBeHidden();
-    await page.getByRole("button", { name: "Pass", exact: true }).click();
+    // Full Screen starts with the media alone, and what a tap brings back stays from card to card.
+    const pass = page.getByRole("button", { name: "Pass", exact: true });
+    await expect(badge).toBeHidden();
+    await expect(pass.locator("xpath=ancestor::*[@inert]")).toHaveCount(1);
+    await media.click();
+    await pass.click();
     await expect(front).toContainText("A swiped card 2");
-    await expect(leave).toBeAttached();
-    await front.locator("img, video").last().click();
     await leave.click();
+    await expect(badge).toBeVisible();
     await expect(page.getByRole("button", { name: "Animate", exact: true })).toBeVisible();
   });
 }

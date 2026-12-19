@@ -38,7 +38,7 @@ const PLACE: Record<Role | "hidden", string> = {
 export function Stack(props: {
   cards: DeckCard[];
   /** A card's face, made once while it shows; the card may be rebuilt with the same id. */
-  face: (card: () => DeckCard, role: () => Role) => JSX.Element;
+  face: (card: () => DeckCard, role: () => Role, flying: () => boolean) => JSX.Element;
   stamps: Record<Fling, string>;
   /** The deck's bar, whose `data-fling` lights show as their stamp lands. */
   bar?: () => HTMLElement | undefined;
@@ -49,6 +49,7 @@ export function Stack(props: {
 }) {
   const [leaving, setLeaving] = createSignal<DeckCard[]>([], { ownedWrite: true });
   const els = new Map<number, HTMLElement>();
+  const flying = () => leaving().length > 0;
   const gone = (id: number) => leaving().some((c) => c.id === id);
   const near = createMemo(() => props.cards.slice(0, DEPTH));
   const shown = createMemo(() => [...leaving(), ...near().filter((c) => !gone(c.id))]);
@@ -111,7 +112,7 @@ export function Stack(props: {
                 { "motion-safe:animate-[arrive_var(--duration-fast)_var(--ease-out)]": arrives },
               ]}
             >
-              {untrack(() => props.face(card, r))}
+              {untrack(() => props.face(card, r, flying))}
               <Show when={r() === "top" || r() === "leaving"}>
                 <Stamp to="right" class="top-16 left-6 origin-bottom-left -rotate-[9deg]">
                   {props.stamps.right}
