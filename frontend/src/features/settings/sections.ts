@@ -166,6 +166,11 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     view: of(usage, (m) => m.default),
   },
   {
+    id: "performance",
+    title: "Performance",
+    view: lazy(() => import("./sections/performance")),
+  },
+  {
     id: "cloud-credits",
     title: "Cloud Credits",
     plugin: "cloud",

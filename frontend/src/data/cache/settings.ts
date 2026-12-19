@@ -5,18 +5,27 @@ import { api } from "../../api/client.ts";
 import { queryOptions } from "./options.ts";
 
 export const settingsKeys = {
+  benchmarks: ["settings", "benchmarks"],
   configuration: ["settings", "configuration"],
   descriptions: ["settings", "descriptions"],
   diagnostics: ["settings", "diagnostics"],
   jobs: ["settings", "jobs"],
   maintenance: ["settings", "maintenance"],
   owners: ["settings", "owners"],
+  performance: ["settings", "performance"],
   problems: ["settings", "problems"],
   sessions: ["settings", "sessions"],
   usage: ["settings", "usage"],
 } as const;
 
 export const settingsQueries = {
+  /** Stored benchmark results, and what Studio can run and is running. */
+  benchmarks: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/admin/benchmarks"),
+      queryKey: settingsKeys.benchmarks,
+      staleTime: 0,
+    }),
   /** Studio's settings, each from studio.yaml, the app or its default. */
   configuration: () =>
     queryOptions({
@@ -51,6 +60,13 @@ export const settingsQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/gallery/owners"),
       queryKey: settingsKeys.owners,
+    }),
+  /** How fast each model ran over the last `days` days; every request changes it, so each visit rereads it. */
+  performance: (days: number) =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/admin/performance", { query: { days: String(days) } }),
+      queryKey: [...settingsKeys.performance, days],
+      staleTime: 0,
     }),
   /** Open problem reports submitted for administrator triage. */
   problems: () =>

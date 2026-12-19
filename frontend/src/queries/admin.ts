@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
 import type {
+  BenchmarkRunInput,
   StoreGroupInput,
   StoreProblemReport,
   StoreQueueState,
@@ -208,4 +209,30 @@ export const useClearProblems = () =>
   useMutation(() => ({
     mutationFn: () => api.request("DELETE /api/admin/problems"),
     onSuccess: () => queryClient.setQueryData<StoreProblemReport[]>(settingsKeys.problems, []),
+  }));
+export const usePerformance = (days: () => number) =>
+  useQuery(() => settingsQueries.performance(days()));
+/** Benchmark results, reread while one runs so its result appears. */
+export const useBenchmarks = () =>
+  useQuery(() => ({
+    ...settingsQueries.benchmarks(),
+    refetchInterval: (query) => (query.state.data?.runner.running ? 10_000 : false),
+  }));
+const rereadBenchmarks = () => queryClient.invalidateQueries({ queryKey: settingsKeys.benchmarks });
+export const useRunBenchmark = () =>
+  useMutation(() => ({
+    mutationFn: (body: BenchmarkRunInput) =>
+      api.request("POST /api/admin/benchmarks/run", { body }),
+    onSettled: rereadBenchmarks,
+  }));
+export const useStopBenchmark = () =>
+  useMutation(() => ({
+    mutationFn: () => api.request("DELETE /api/admin/benchmarks/run"),
+    onSettled: rereadBenchmarks,
+  }));
+export const useDeleteBenchmark = () =>
+  useMutation(() => ({
+    mutationFn: (id: number) =>
+      api.request("DELETE /api/admin/benchmarks/{id}", { params: { id: String(id) } }),
+    onSettled: rereadBenchmarks,
   }));
