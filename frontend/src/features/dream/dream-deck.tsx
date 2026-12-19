@@ -16,7 +16,7 @@ import { useMarks } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { LoadingState } from "../../ui/empty";
 import { page } from "../shell/pages";
-import { captionOf, sideOf } from "./card";
+import { axisOf, captionOf, headingOf, sideOf } from "./card";
 import type { Sides } from "./corners";
 import { deal } from "./deal";
 import { Deck, type DeckCard } from "./deck";
@@ -47,13 +47,6 @@ import { feedback, member } from "./verdict";
 
 const LOW = 8;
 
-/** The settings a comparison varies, as its switch names them. */
-const AXES: Record<string, string> = {
-  cfg: "Guidance",
-  lora: "LoRA",
-  model: "Model",
-  strength: "Strength",
-};
 /** What the deck deals: a card, or one result of a card with several, which is judged on its own. */
 type Entry = { card: DreamCard; media?: StoreMedia; several: boolean };
 
@@ -105,7 +98,7 @@ export function DreamDeck() {
   const deckCard = (e: Entry): DeckCard => ({
     id: idOf(e),
     kind: e.card.kind,
-    prompt: e.card.prompt,
+    title: headingOf(e.card, models.data, e.several ? e.media : undefined),
     caption: captionOf(e.card, models.data, e.several ? e.media : undefined),
     media: e.media,
     source: e.card.source,
@@ -119,7 +112,7 @@ export function DreamDeck() {
     const labels = all.map((m, i) => sideOf(card, m, models.data) || `Side ${i + 1}`);
     return {
       question: card.question,
-      axis: AXES[card.axis!] ?? card.axis!,
+      axis: axisOf(card)!,
       // Two sides never read the same.
       all: all.map((m, i) => ({
         label: labels.indexOf(labels[i]!) === i ? labels[i]! : `${labels[i]} (${i + 1})`,

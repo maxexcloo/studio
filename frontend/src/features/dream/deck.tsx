@@ -24,7 +24,7 @@ const FLINGS: Record<Verdict, Fling> = { accept: "right", dislike: "left", like:
 export type DeckCard = {
   id: number;
   kind: string;
-  prompt: string;
+  title: string;
   caption: string;
   /** The card's one result, or none once it was deleted. */
   media?: StoreMedia;
@@ -158,7 +158,7 @@ export function Deck(props: {
       <CardFace
         front={top()}
         loaded={role() !== "behind"}
-        prompt={c().prompt}
+        title={c().title}
         caption={c().caption}
         media={c().media}
         bare={top() ? bare() : role() !== "leaving"}
