@@ -67,3 +67,22 @@ func TestImportsKeepTheirAIMetadata(t *testing.T) {
 		t.Fatalf("a generated item's settings changed: %+v", generated)
 	}
 }
+
+func TestPromptsPeopleShareInText(t *testing.T) {
+	for text, want := range map[string]AIMetadata{
+		"Made this today.\n\na red fox, snow\nNegative prompt: blurry\nSteps: 20, Sampler: Euler, Seed: 42, Model: sdxl\n\nThanks": {
+			Tool: "Automatic1111", Prompt: "a red fox, snow", Negative: "blurry", Model: "sdxl", Seed: "42"},
+		"a heron at dawn\n\nNegative prompt: noise\n\nSteps: 9, Seed: 7": {Tool: "Automatic1111", Prompt: "a heron at dawn", Negative: "noise", Seed: "7"},
+		"Some notes\nPrompt: a gum tree in morning fog":                  {Prompt: "a gum tree in morning fog"},
+		"Prompt used:\n\na gum tree in morning fog":                      {Prompt: "a gum tree in morning fog"},
+	} {
+		if got, ok := ReadAIText(text); !ok || got != want {
+			t.Errorf("ReadAIText(%q) = %+v, %v; want %+v", text, got, ok, want)
+		}
+	}
+	for _, text := range []string{"", "Which prompt works best here?", "Steps: climb the hill", "Prompt: yes"} {
+		if got, ok := ReadAIText(text); ok {
+			t.Errorf("ReadAIText(%q) = %+v; want none", text, got)
+		}
+	}
+}

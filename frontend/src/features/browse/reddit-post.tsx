@@ -1,0 +1,269 @@
+import type { JSX } from "@solidjs/web";
+import { Bookmark, Download, ExternalLink, WandSparkles } from "lucide";
+import { createMemo, For, Show } from "solid-js";
+
+import type { MediaAIMetadata } from "../../api/types.gen";
+import type { RedditComment, RedditPost } from "../../data/plugins/reddit/queries";
+import { ago } from "../../lib/format";
+import { useRedditMetadata, useRedditPost } from "../../queries/browse";
+import { Button } from "../../ui/button";
+import { Chip } from "../../ui/chips";
+import { LoadingState } from "../../ui/empty";
+import { Icon } from "../../ui/icon";
+import { Sheet } from "../../ui/sheet";
+import { Embedded } from "./embedded";
+import type { Reddit } from "./reddit-actions";
+import { Byline, compact, Counts, Flags } from "./reddit-cards";
+import { openText } from "./reddit-state";
+
+const BLOCKS: Record<string, string> = {
+  P: "wrap-anywhere",
+  PRE: "overflow-x-auto rounded-sm bg-default p-2 font-mono text-xs whitespace-pre-wrap",
+  BLOCKQUOTE: "border-l-2 border-separator pl-3 text-muted",
+  UL: "list-disc space-y-1 pl-5",
+  OL: "list-decimal space-y-1 pl-5",
+  LI: "",
+  H1: "font-semibold",
+  H2: "font-semibold",
+  H3: "font-semibold",
+};
+
+/** Reddit's HTML rebuilt from the few elements its Markdown makes, so nothing else in it runs. */
+function Rich(props: { html: string; onOpen?: (url: string) => boolean }) {
+  const build = (node: Node): JSX.Element => {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent;
+    if (!(node instanceof HTMLElement)) return null;
+    const inside = () => [...node.childNodes].map(build);
+    const block = BLOCKS[node.tagName];
+    if (block !== undefined) {
+      if (node.tagName === "LI") return <li>{inside()}</li>;
+      if (node.tagName === "UL") return <ul class={block}>{inside()}</ul>;
+      if (node.tagName === "OL") return <ol class={block}>{inside()}</ol>;
+      if (node.tagName === "PRE") return <pre class={block}>{inside()}</pre>;
+      return <div class={block}>{inside()}</div>;
+    }
+    switch (node.tagName) {
+      case "A": {
+        const raw = node.getAttribute("href") ?? "";
+        const href = raw.startsWith("/") ? `https://www.reddit.com${raw}` : raw;
+        if (!/^https?:\/\//.test(href)) return inside();
+        return (
+          <a
+            href={href}
+            target="_blank"
+            rel="noreferrer"
+            class="underline decoration-separator underline-offset-2 hover:decoration-current"
+            onClick={(e: MouseEvent) => {
+              if (props.onOpen?.(href)) e.preventDefault();
+            }}
+          >
+            {inside()}
+          </a>
+        );
+      }
+      case "BR":
+        return <br />;
+      case "STRONG":
+        return <strong class="font-medium">{inside()}</strong>;
+      case "EM":
+        return <em>{inside()}</em>;
+      case "CODE":
+        return <code class="font-mono text-[0.9em]">{inside()}</code>;
+      case "DEL":
+        return <del>{inside()}</del>;
+      // Pictures within text are the post's media, shown with it.
+      case "IMG":
+      case "FIGURE":
+      case "SCRIPT":
+      case "STYLE":
+        return null;
+      default:
+        return inside();
+    }
+  };
+  const body = createMemo(() =>
+    build(new DOMParser().parseFromString(props.html, "text/html").body),
+  );
+  return <div class="space-y-2 wrap-anywhere">{body()}</div>;
+}
+
+/** Follows a Reddit link within Studio where it names a place to list. */
+const follow = (close: () => void) => (url: string) => {
+  if (!/^https:\/\/(?:www\.|old\.)?reddit\.com\/(?:r|u|user)\/[\w+-]+\/?$/.test(url)) return false;
+  close();
+  openText(url);
+  return true;
+};
+
+/** Settings a file, post or comment shares, and Use Prompt, which writes them in the composer. */
+function Generation(props: { metadata: MediaAIMetadata; reddit: Reddit }) {
+  return (
+    <section aria-label="Generation" class="rounded-md bg-default px-3 pb-2">
+      <Embedded metadata={props.metadata} />
+      <Show when={props.metadata.prompt}>
+        <Button
+          variant="secondary"
+          size="sm"
+          class="my-1"
+          onClick={() => props.reddit.usePrompt(props.metadata)}
+        >
+          <Icon of={WandSparkles} />
+          Use Prompt
+        </Button>
+      </Show>
+    </section>
+  );
+}
+
+function Comment(props: { comment: RedditComment; reddit: Reddit; onLeave: () => void }) {
+  return (
+    <li
+      class="border-l-2 py-2 pl-3 text-sm"
+      style={{
+        "margin-left": `${Math.min(props.comment.depth, 5) * 0.75}rem`,
+        "border-color": props.comment.depth ? "var(--separator)" : "transparent",
+      }}
+    >
+      <p class="flex items-center gap-1.5 pb-1 text-xs text-muted tabular-nums">
+        <span class="truncate font-medium">u/{props.comment.author}</span>
+        <Show when={props.comment.op}>
+          <Chip size="sm">OP</Chip>
+        </Show>
+        <span class="shrink-0"> · {ago(props.comment.created * 1000)}</span>
+        <Show when={props.comment.score !== undefined}>
+          <span class="shrink-0"> · {compact(props.comment.score!)}</span>
+        </Show>
+      </p>
+      <Rich html={props.comment.body} onOpen={follow(() => props.onLeave())} />
+      <Show when={props.comment.metadata?.prompt}>
+        <Button
+          variant="secondary"
+          size="sm"
+          class="mt-2"
+          onClick={() => props.reddit.usePrompt(props.comment.metadata!)}
+        >
+          <Icon of={WandSparkles} />
+          Use Prompt
+        </Button>
+      </Show>
+    </li>
+  );
+}
+
+/** Everything about a post beside its media: who, where, its settings, its text and its comments. */
+export function PostDetails(props: {
+  post: RedditPost;
+  reddit: Reddit;
+  /** The image shown, whose file may carry its settings. */
+  image?: string;
+  /** Closes what shows the post, as a place it names opens. */
+  onLeave: () => void;
+  onOpen: (place: string) => void;
+}) {
+  const detail = useRedditPost(() => props.post);
+  const embedded = useRedditMetadata(() => props.image);
+  // The listing's copy shows at once; the post's own page fills in what it left out.
+  const full = () => detail.data?.post;
+  const text = () => props.post.text ?? full()?.text;
+  const file = () => (props.image ? embedded.data?.metadata : undefined);
+  const metadata = () => file() ?? props.post.metadata ?? full()?.metadata;
+  return (
+    <div class="flex flex-col gap-3 text-sm">
+      <h2 class="text-base font-medium wrap-break-word">{props.post.title}</h2>
+      <Byline post={props.post} onOpen={props.onOpen} />
+      <Flags post={props.post} />
+      <div class="flex items-center justify-between gap-2">
+        <Counts
+          post={{
+            ...props.post,
+            ...(full() && { comments: full()!.comments, score: full()!.score }),
+          }}
+        />
+        <a
+          class="flex min-h-9 items-center gap-1 text-muted hover:text-foreground pointer-coarse:min-h-11"
+          href={props.reddit.link(props.post)}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Open on Reddit
+          <Icon of={ExternalLink} class="size-3.5" />
+        </a>
+      </div>
+      <Show when={metadata()}>{(m) => <Generation metadata={m()} reddit={props.reddit} />}</Show>
+      <Show when={props.post.link}>
+        <a
+          href={props.post.link}
+          target="_blank"
+          rel="noreferrer"
+          class="truncate underline underline-offset-2"
+        >
+          {props.post.link}
+        </a>
+      </Show>
+      <Show when={text()}>{(html) => <Rich html={html()} onOpen={follow(props.onLeave)} />}</Show>
+      <section aria-label="Comments" class="border-t border-separator pt-1">
+        <Show when={!detail.isPending} fallback={<LoadingState compact label="Loading Comments" />}>
+          <Show
+            when={detail.data?.comments?.length}
+            fallback={
+              <p class="py-4 text-center text-muted">
+                {detail.isError ? "Couldn't load comments." : "No comments yet."}
+              </p>
+            }
+          >
+            <ul class="-ml-3">
+              <For each={detail.data?.comments ?? []}>
+                {(c) => <Comment comment={c} reddit={props.reddit} onLeave={props.onLeave} />}
+              </For>
+            </ul>
+          </Show>
+        </Show>
+      </section>
+    </div>
+  );
+}
+
+/** A post without pictures of its own, in a sheet: its text or link, and its comments. */
+export function PostSheet(props: { post: RedditPost; reddit: Reddit; onClose: () => void }) {
+  const saved = () => props.reddit.saved().has(props.post.id);
+  return (
+    <Sheet
+      open
+      tall
+      placement="right"
+      title="Post"
+      onOpenChange={(o) => !o && props.onClose()}
+      actions={
+        <>
+          <Show when={props.post.media?.length}>
+            <Button
+              variant="ghost"
+              label="Import"
+              onClick={() => void props.reddit.importAll(props.post)}
+            >
+              <Icon of={Download} />
+            </Button>
+          </Show>
+          <Button
+            variant="ghost"
+            label={saved() ? "Saved" : "Save"}
+            aria-pressed={saved() ? "true" : "false"}
+            onClick={() => props.reddit.toggleSaved(props.post)}
+          >
+            <Icon of={Bookmark} class={{ "fill-current": saved() }} />
+          </Button>
+        </>
+      }
+    >
+      <PostDetails
+        post={props.post}
+        reddit={props.reddit}
+        onLeave={props.onClose}
+        onOpen={(place) => {
+          props.onClose();
+          openText(`https://www.reddit.com${place}`);
+        }}
+      />
+    </Sheet>
+  );
+}

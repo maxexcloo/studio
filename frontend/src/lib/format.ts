@@ -30,13 +30,14 @@ export const timeLabel = (t: number) => time.format(t);
 export const shortDate = (t: Date) => date.format(t);
 export const dateTime = (t: number) => `${timeLabel(t)}, ${dayLabel(t)}`;
 
-/** "now", "5m", "3h", "2d": compact ages for lists. */
+/** "now", "5m", "3h", "2d", "4y": compact ages for lists. */
 export function ago(t: number) {
   const s = (Date.now() - t) / 1000;
   if (s < 60) return "now";
   if (s < 3600) return `${Math.floor(s / 60)}m`;
   if (s < 86_400) return `${Math.floor(s / 3600)}h`;
-  return `${Math.floor(s / 86_400)}d`;
+  if (s < 31_536_000) return `${Math.floor(s / 86_400)}d`;
+  return `${Math.floor(s / 31_536_000)}y`;
 }
 /** "Resets in 5 h", to the nearest hour and never under one. */
 export const resets = (iso: string) =>

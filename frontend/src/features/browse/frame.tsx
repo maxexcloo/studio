@@ -14,6 +14,7 @@ import { TABS, usePages } from "../shell/pages";
 import { Wordmark } from "../shell/top-bar";
 import { useBrowseItems } from "./entries";
 import { browsing, setBrowsing } from "./open";
+import { SourceSwitch } from "./source-switch";
 
 /** The mark's menu while browsing: Studio's pages, each leaving the browser for it, then the browsers. */
 function useMarkItems() {
@@ -44,6 +45,8 @@ export function Frame(props: {
   search?: JSX.Element;
   filters?: JSX.Element;
   actions?: JSX.Element;
+  /** A column beside the content on desktop, scrolling on its own. */
+  rail?: JSX.Element;
   /** Floats over the foot of the content, such as the selection bar. */
   foot?: JSX.Element;
   children: JSX.Element;
@@ -58,23 +61,31 @@ export function Frame(props: {
     <>
       <header ref={tapToTop} class="flex shrink-0 items-center gap-2 px-3 py-2.5 md:px-4">
         <Wordmark items={items()} />
+        <SourceSwitch />
         {props.search}
         <Show when={desktop()}>
           <div class="flex min-w-0 items-center gap-2 overflow-x-auto">{props.filters}</div>
         </Show>
         <div class="ml-auto flex shrink-0 items-center gap-2">{props.actions}</div>
       </header>
-      <div
-        ref={scroller}
-        data-browse-scroller
-        class="flex min-h-0 flex-1 flex-col overflow-y-auto px-(--media-inset) pb-24"
-      >
-        <Show when={!desktop()}>
-          <div class="flex flex-wrap items-center gap-2 px-(--media-text-inset) pb-3 empty:hidden">
-            {props.filters}
-          </div>
+      <div class="isolate flex min-h-0 flex-1">
+        <Show when={desktop() && props.rail}>
+          <aside class="w-60 shrink-0 overflow-y-auto overscroll-contain px-2 pb-6">
+            {props.rail}
+          </aside>
         </Show>
-        {props.children}
+        <div
+          ref={scroller}
+          data-browse-scroller
+          class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-(--media-inset) pb-24"
+        >
+          <Show when={!desktop()}>
+            <div class="flex flex-wrap items-center gap-2 px-(--media-text-inset) pb-3 empty:hidden">
+              {props.filters}
+            </div>
+          </Show>
+          {props.children}
+        </div>
       </div>
       {props.foot}
     </>

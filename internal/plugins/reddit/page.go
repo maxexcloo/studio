@@ -1,0 +1,332 @@
+package reddit
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"golang.org/x/net/html"
+
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// Redlib's RSS leaves out what only its pages say: scores, comment counts, flags, flair, outbound
+// links, video sizes, the true next page, a subreddit's own details and threaded comments. Studio
+// reads those from the page beside each feed, and goes without them when the page doesn't answer.
+
+// subredditInfo is a subreddit as Redlib describes it.
+type subredditInfo struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Icon        string `json:"icon,omitempty"`
+	Members     int    `json:"members"`
+}
+
+// extras are a post's details from its page.
+type extras struct {
+	score         *int
+	comments      int
+	nsfw, spoiler bool
+	flair         string
+	link, preview string
+	width, height int
+}
+
+type pageDetails struct {
+	posts       map[string]extras
+	next        string
+	about       *subredditInfo
+	comments    []comment
+	communities []subredditInfo
+}
+
+func attr(n *html.Node, name string) string {
+	for _, a := range n.Attr {
+		if a.Key == name {
+			return a.Val
+		}
+	}
+	return ""
+}
+
+func hasClass(n *html.Node, class string) bool {
+	for each := range strings.FieldsSeq(attr(n, "class")) {
+		if each == class {
+			return true
+		}
+	}
+	return false
+}
+
+// find is the first element under n that matches, n included.
+func find(n *html.Node, match func(*html.Node) bool) *html.Node {
+	if n == nil {
+		return nil
+	}
+	if n.Type == html.ElementNode && match(n) {
+		return n
+	}
+	for child := n.FirstChild; child != nil; child = child.NextSibling {
+		if found := find(child, match); found != nil {
+			return found
+		}
+	}
+	return nil
+}
+
+func byClass(n *html.Node, class string) *html.Node {
+	return find(n, func(n *html.Node) bool { return hasClass(n, class) })
+}
+
+func byTag(n *html.Node, tag string) *html.Node {
+	return find(n, func(n *html.Node) bool { return n.Data == tag })
+}
+
+func byID(n *html.Node, id string) *html.Node {
+	return find(n, func(n *html.Node) bool { return attr(n, "id") == id })
+}
+
+// nodeText is an element's text, its paragraphs, list items and breaks on lines of their own.
+func nodeText(n *html.Node) string {
+	if n == nil {
+		return ""
+	}
+	var b strings.Builder
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.TextNode {
+			b.WriteString(n.Data)
+		}
+		for child := n.FirstChild; child != nil; child = child.NextSibling {
+			walk(child)
+		}
+		switch n.Data {
+		case "p", "pre", "h1", "h2", "h3", "blockquote":
+			b.WriteString("\n\n")
+		case "br", "li", "tr":
+			b.WriteString("\n")
+		}
+	}
+	walk(n)
+	return strings.TrimSpace(b.String())
+}
+
+// plainText is the text of a post's or comment's HTML.
+func plainText(source string) string {
+	root, err := html.Parse(strings.NewReader(source))
+	if err != nil {
+		return ""
+	}
+	return nodeText(root)
+}
+
+// leadingNumber reads the exact count Redlib titles its rounded ones with, such as "17 comments".
+func leadingNumber(title string) *int {
+	first, _, _ := strings.Cut(strings.TrimSpace(title), " ")
+	if n, err := strconv.Atoi(first); err == nil {
+		return &n
+	}
+	return nil
+}
+
+func titleNumber(n *html.Node) *int {
+	if n == nil {
+		return nil
+	}
+	return leadingNumber(attr(n, "title"))
+}
+
+func outbound(raw string) string {
+	if link, err := url.Parse(raw); err == nil && (link.Scheme == "http" || link.Scheme == "https") && link.Host != "" && len(raw) <= 2048 {
+		return raw
+	}
+	return ""
+}
+
+func readExtras(n *html.Node) extras {
+	e := extras{score: titleNumber(byClass(n, "post_score")), nsfw: byClass(n, "nsfw") != nil,
+		spoiler: byClass(n, "spoiler") != nil, flair: nodeText(byClass(n, "post_flair"))}
+	if count := titleNumber(byClass(n, "post_comments")); count != nil {
+		e.comments = *count
+	}
+	if video := byClass(n, "post_media_video"); video != nil {
+		e.width, _ = strconv.Atoi(attr(video, "width"))
+		e.height, _ = strconv.Atoi(attr(video, "height"))
+	}
+	if link := byID(n, "post_url"); link != nil {
+		e.link = outbound(attr(link, "href"))
+	}
+	if thumbnail := byClass(n, "post_thumbnail"); thumbnail != nil {
+		e.link = outbound(attr(thumbnail, "href"))
+		if image := byTag(thumbnail, "img"); image != nil {
+			e.preview = sitePath(attr(image, "src"))
+		}
+	}
+	return e
+}
+
+func inner(n *html.Node) string {
+	var b strings.Builder
+	for child := n.FirstChild; child != nil; child = child.NextSibling {
+		_ = html.Render(&b, child)
+	}
+	return b.String()
+}
+
+func readComment(n *html.Node, depth int) (comment, bool) {
+	author, body := byClass(n, "comment_author"), byClass(n, "comment_body")
+	if author == nil || body == nil {
+		return comment{}, false
+	}
+	c := comment{Author: strings.TrimPrefix(nodeText(author), "u/"), Body: inner(body), Depth: depth,
+		OP: hasClass(author, "op"), Score: titleNumber(byClass(n, "comment_score"))}
+	if at := byClass(n, "created"); at != nil {
+		if posted, err := time.Parse("Jan 2 2006, 15:04:05 MST", attr(at, "title")); err == nil {
+			c.Created = posted.Unix()
+		}
+	}
+	return c, true
+}
+
+// iconPath is a subreddit's icon through Studio, or empty.
+func iconPath(n *html.Node) string {
+	if n == nil {
+		return ""
+	}
+	if src := attr(n, "src"); validPath(filePath, src) {
+		return "/api/plugins/reddit/file" + src
+	}
+	return ""
+}
+
+func readPage(body io.Reader) (pageDetails, error) {
+	page := pageDetails{posts: map[string]extras{}}
+	root, err := html.Parse(body)
+	if err != nil {
+		return page, err
+	}
+	var walk func(n *html.Node, depth int)
+	walk = func(n *html.Node, depth int) {
+		if n.Type == html.ElementNode {
+			switch {
+			case n.Data == "div" && hasClass(n, "post"):
+				// A post's own page leaves out its ID.
+				page.posts[attr(n, "id")] = readExtras(n)
+				return
+			case n.Data == "div" && hasClass(n, "comment"):
+				if c, ok := readComment(n, depth); ok {
+					page.comments = append(page.comments, c)
+				}
+				if replies := byClass(n, "replies"); replies != nil {
+					walk(replies, depth+1)
+				}
+				return
+			case attr(n, "accesskey") == "N":
+				if link, err := url.Parse(attr(n, "href")); err == nil && afterID.MatchString(link.Query().Get("after")) {
+					page.next = link.Query().Get("after")
+				}
+			case attr(n, "id") == "sub_meta":
+				page.about = &subredditInfo{Name: strings.TrimPrefix(nodeText(byID(n, "sub_name")), "r/"),
+					Description: nodeText(byID(n, "sub_description")), Icon: iconPath(byID(n, "sub_icon"))}
+				if details := byID(n, "sub_details"); details != nil {
+					members := find(details, func(n *html.Node) bool { return n.Data == "div" && attr(n, "title") != "" })
+					if count := titleNumber(members); count != nil {
+						page.about.Members = *count
+					}
+				}
+				return
+			case n.Data == "a" && hasClass(n, "search_subreddit"):
+				name, ok := strings.CutPrefix(nodeText(byClass(n, "search_subreddit_name")), "r/")
+				if !ok {
+					return
+				}
+				found := subredditInfo{Name: name, Description: nodeText(byClass(n, "search_subreddit_description")), Icon: iconPath(byTag(n, "img"))}
+				if members := titleNumber(byClass(n, "search_subreddit_members")); members != nil {
+					found.Members = *members
+				}
+				page.communities = append(page.communities, found)
+				return
+			}
+		}
+		for child := n.FirstChild; child != nil; child = child.NextSibling {
+			walk(child, depth)
+		}
+	}
+	walk(root, 0)
+	return page, nil
+}
+
+// fetchPage reads a Redlib page.
+func (s *service) fetchPage(ctx context.Context, path string) (pageDetails, error) {
+	body, err := s.client.Download(ctx, s.client.Base.String()+path, nil)
+	if err != nil {
+		return pageDetails{}, err
+	}
+	defer body.Close()
+	return readPage(body)
+}
+
+// details starts reading the page beside a feed; the answer is empty when it doesn't arrive.
+func (s *service) details(ctx context.Context, path string) func() pageDetails {
+	done := make(chan pageDetails, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		page, err := s.fetchPage(ctx, path)
+		if err != nil {
+			slog.Warn("Redlib page failed; showing its feed alone", "error", err)
+		}
+		done <- page
+	}()
+	return func() pageDetails { return <-done }
+}
+
+// add fills in what a post's page says about it.
+func (p *post) add(e extras) {
+	p.Score, p.Comments, p.NSFW, p.Spoiler, p.Flair, p.Link = e.score, e.comments, e.nsfw, e.spoiler, e.flair, e.link
+	if len(p.Media) == 0 && e.preview != "" {
+		p.Preview = thumbURL(e.preview)
+	}
+	if len(p.Media) == 1 {
+		p.Media[0].Width, p.Media[0].Height = e.width, e.height
+	}
+}
+
+// subreddits suggests subreddits matching a few typed letters.
+func (s *service) subreddits(w http.ResponseWriter, r *http.Request, _ store.Account) {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	q = strings.TrimPrefix(strings.TrimPrefix(q, "/"), "r/")
+	if q == "" || len(q) > 100 {
+		plugin.Problem(w, 400, "Type part of a subreddit's name")
+		return
+	}
+	page, err := s.fetchPage(r.Context(), "/search?"+url.Values{"q": {q}, "type": {"communities"}}.Encode())
+	if err != nil {
+		slog.Warn("Redlib request failed", "error", err)
+		plugin.Problem(w, 502, "Redlib didn't answer; try again shortly")
+		return
+	}
+	items := page.communities
+	if items == nil {
+		items = []subredditInfo{}
+	}
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	plugin.JSON(w, 200, struct {
+		Items []subredditInfo `json:"items"`
+	}{items})
+}
+
+// promptIn is the generation prompt a post's or comment's HTML shares, if any.
+func promptIn(source string) *media.AIMetadata {
+	if meta, ok := media.ReadAIText(plainText(source)); ok {
+		return &meta
+	}
+	return nil
+}

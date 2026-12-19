@@ -1,237 +1,364 @@
-import { Download, ExternalLink, Images, Search } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { Bookmark, BookmarkX, Download } from "lucide";
+import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
-import type { RedditPost } from "../../data/plugins/reddit/queries";
-import { desktop } from "../../lib/viewport";
-import {
-  useRedditListing,
-  useRedditPost,
-  useRedditSite,
-  useResolveShare,
-} from "../../queries/browse";
-import { Empty } from "../../ui/empty";
+import { redditKeys, type RedditPost } from "../../data/plugins/reddit/queries";
+import { useBack } from "../../lib/back";
+import { count } from "../../lib/format";
+import { onScrollFrame } from "../../lib/scroll-frame";
+import { undoable } from "../../lib/undo";
+import { useRedditListing, useRedditPost, useResolveShare } from "../../queries/browse";
+import { queryClient } from "../../queries/client";
+import { Button } from "../../ui/button";
+import { Empty, Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { SortMenu } from "../../ui/sort-menu";
-import { TextField } from "../../ui/text-field";
+import { Menu } from "../../ui/menu";
+import { SelectionBar } from "../../ui/selection-bar";
 import { toast } from "../../ui/toast";
-import { Thumb, Tile } from "./civitai-tiles";
-import { Frame, SelectButton, Selection } from "./frame";
+import { Frame } from "./frame";
 import { More, Pending } from "./pending";
-import { RedditLists } from "./reddit-lists";
-import { importPost, PostsViewer } from "./reddit-viewer";
-import { redditLink, redditUrl } from "./redlib";
+import { setAsking, useReddit } from "./reddit-actions";
+import { Bar, type SavedSort } from "./reddit-bar";
+import { Dialogs } from "./reddit-feed";
+import { Places } from "./reddit-places";
+import { PostSheet } from "./reddit-post";
+import { Posts } from "./reddit-posts";
+import { SearchField } from "./reddit-search";
+import {
+  back,
+  openText,
+  path,
+  prefs,
+  remember,
+  savePrefs,
+  scrolled,
+  setTrail,
+  spot,
+  trail,
+  visible,
+} from "./reddit-state";
+import { PostsViewer } from "./reddit-viewer";
+import { placeLabel, SAVED } from "./redlib";
 
-const SORTS = ["hot", "new", "top"] as const;
-const isSort = (s?: string): s is (typeof SORTS)[number] => SORTS.some((x) => x === s);
-const PERIODS: Record<string, string> = {
-  Today: "day",
-  "This Week": "week",
-  "This Month": "month",
-  "This Year": "year",
-  "All Time": "all",
-};
+/** One place gone through, whose history entry Back takes before leaving Reddit. */
+function Step() {
+  useBack(() => true, back);
+  return null;
+}
+
+/** How many pages in a row may hold nothing to show before the next waits to be asked for. */
+const DRY_PAGES = 4;
 
 export default function Reddit() {
-  const [place, setPlace] = createSignal("");
-  const [sort, setSort] = createSignal<(typeof SORTS)[number]>("hot");
-  const [period, setPeriod] = createSignal("This Week");
-  const [text, setText] = createSignal("");
-  const [q, setQ] = createSignal("");
-  const [open, setOpen] = createSignal<number>();
+  const reddit = useReddit();
+  const onSaved = () => spot().place === SAVED;
+  const listing = useRedditListing(
+    () => (onSaved() ? "/hot" : path()),
+    () => !onSaved(),
+  );
+  const [collection, setCollection] = createSignal("");
+  const [savedSort, setSavedSort] = createSignal<SavedSort>("saved");
+  const [viewing, setViewing] = createSignal<{ id: string; at?: number }>();
+  const [reading, setReading] = createSignal<RedditPost>();
   const [linked, setLinked] = createSignal<{ id: string; subreddit?: string }>();
-  const [selected, setSelected] = createSignal<Set<string>>();
+  const [selected, setSelected] = createSignal<ReadonlySet<string>>();
   const [importing, setImporting] = createSignal(false);
-  const site = useRedditSite();
-  const user = () => place().startsWith("/user/");
-  const path = createMemo(() => {
-    if (user()) return place();
-    if (q())
-      return `${place()}/search?q=${encodeURIComponent(q())}${place() ? "&restrict_sr=on" : ""}`;
-    return `${place()}/${sort()}${sort() === "top" ? `?t=${PERIODS[period()]}` : ""}`;
-  });
-  const listing = useRedditListing(path);
   const post = useRedditPost(linked);
   const share = useResolveShare();
-  const posts = createMemo(() => [
-    ...new Map(
-      (listing.data?.pages.flatMap((p) => p.items ?? []) ?? []).map((p) => [p.id, p]),
-    ).values(),
-  ]);
-  const go = (to: string) => {
-    setPlace(to);
-    setQ("");
-    setOpen(undefined);
-    setLinked(undefined);
+  setTrail([]);
+
+  // A collection goes with its last post, and the choice returns to every saved post.
+  const collected = () => (reddit.collections().includes(collection()) ? collection() : "");
+  const pages = () => (!onSaved() && listing.data?.pages) || [];
+  const saves = createMemo(() => {
+    if (!onSaved()) return [];
+    const words = spot().q.toLowerCase().split(/\s+/).filter(Boolean);
+    const found = [...reddit.saved().values()].filter(
+      ({ post: p, lists }) =>
+        (!collected() || lists.includes(collected())) &&
+        words.every((w) =>
+          `${p.title} r/${p.subreddit} u/${p.author} ${p.flair ?? ""} ${p.metadata?.prompt ?? ""}`
+            .toLowerCase()
+            .includes(w),
+        ),
+    );
+    const order: Record<SavedSort, (a: (typeof found)[0], b: (typeof found)[0]) => number> = {
+      saved: (a, b) => b.savedAt - a.savedAt,
+      new: (a, b) => b.post.created - a.post.created,
+      top: (a, b) => (b.post.score ?? 0) - (a.post.score ?? 0),
+      title: (a, b) => a.post.title.localeCompare(b.post.title),
+    };
+    return found.toSorted(order[savedSort()]).map((s) => s.post);
+  });
+  const all = createMemo(() =>
+    onSaved()
+      ? saves()
+      : [
+          ...new Map(
+            pages().flatMap((p) => (p.items ?? []).map((x) => [x.id, x] as const)),
+          ).values(),
+        ],
+  );
+  // Saved posts all show, whatever the view leaves out elsewhere.
+  const posts = createMemo(() => (onSaved() ? all() : all().filter(visible)));
+  const dry = () => {
+    const list = pages();
+    const last = list.findLastIndex((p) => p.items?.some(visible));
+    return list.length - 1 - last >= DRY_PAGES;
   };
-  const search = (e: SubmitEvent) => {
-    e.preventDefault();
-    const link = redditLink(text());
-    if (!link) setQ(text().trim());
-    else if ("post" in link) setLinked(link.post);
-    else if ("share" in link)
+  const more = () => {
+    if (!onSaved() && listing.hasNextPage && !listing.isFetchingNextPage)
+      void listing.fetchNextPage();
+  };
+
+  const openPost = (p: RedditPost, at?: number) =>
+    p.media?.length ? setViewing({ id: p.id, at }) : setReading(p);
+  const onText = (text: string, everywhere: boolean) => {
+    const link = openText(text, reddit.redlib(), everywhere);
+    if (!link) return;
+    if ("post" in link) setLinked(link.post);
+    else
       void share.mutate(link.share).then(
-        (resolved) => setLinked(resolved),
+        (to) => setLinked(to),
         () => {},
       );
-    else {
-      go(link.place);
-      if (isSort(link.sort)) setSort(link.sort);
-      const named = Object.keys(PERIODS).find((k) => PERIODS[k] === link.period);
-      if (named) setPeriod(named);
-    }
-    if (link) setText("");
   };
-  const toggle = (p: RedditPost) =>
-    setSelected((s) => {
-      const next = new Set<string>(s);
-      if (!next.delete(p.id)) next.add(p.id);
-      return next;
-    });
+  const failed = () => {
+    toast.error("Couldn't open that post");
+    setLinked(undefined);
+  };
+  // A pasted link's post opens once it answers.
+  createEffect(
+    () => (linked() && !post.isPending ? { found: post.data?.post } : undefined),
+    (answer) => {
+      if (answer && !answer.found) failed();
+    },
+  );
+
+  createEffect(
+    () => (pages().length ? spot().place : ""),
+    (place) => remember(place),
+  );
+
+  const chosen = () => posts().filter((p) => selected()?.has(p.id));
   const importSelected = async () => {
-    const chosen = posts().filter((p) => selected()?.has(p.id));
     setImporting(true);
-    try {
-      for (const p of chosen) await importPost(p);
-      toast.success(
-        `Imported ${chosen.length} ${chosen.length === 1 ? "post" : "posts"} to Images`,
-      );
-      setSelected(undefined);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't import");
-    } finally {
-      setImporting(false);
-    }
+    const left = await reddit.importPosts(chosen());
+    setImporting(false);
+    setSelected(left.length ? new Set(left.map((p) => p.id)) : undefined);
   };
-  const viewing = () => (linked() ? post.data?.post : open() === undefined ? undefined : null);
+  const saveSelected = (list: string) => {
+    for (const p of chosen()) void reddit.add({ kind: "post", id: p.id, list, post: p });
+    toast.success(`Saved ${selected()!.size} to ${list}`);
+    setSelected(undefined);
+  };
+  const removeSelected = () => {
+    const list = collected() || undefined;
+    const gone = chosen().map((p) => ({ post: p, lists: reddit.saved().get(p.id)?.lists ?? [] }));
+    for (const { post: p } of gone) void reddit.remove({ kind: "post", id: p.id, list });
+    setSelected(undefined);
+    undoable(`Removed ${count(gone.length, "post")} from ${list ?? "Saved"}`, () => {
+      for (const { post: p, lists } of gone)
+        for (const l of list ? [list] : lists)
+          void reddit.add({ kind: "post", id: p.id, list: l, post: p });
+    });
+  };
+
+  // Each listing keeps its scroll, across places and while Studio's own pages are open.
+  let top: HTMLDivElement | undefined;
+  const scroller = () => top?.closest<HTMLElement>("[data-browse-scroller]") ?? undefined;
+  onSettled(() => {
+    const el = scroller();
+    return el && onScrollFrame(el, (y) => void scrolled.set(untrack(path), y));
+  });
+  createEffect(
+    () => [path(), posts().length > 0] as const,
+    ([at, ready], before) => {
+      if (before && before[0] === at && before[1] === ready) return;
+      const el = scroller();
+      if (el && ready) requestAnimationFrame(() => el.scrollTo({ top: scrolled.get(at) ?? 0 }));
+      if (before && before[0] !== at) setSelected(undefined);
+    },
+  );
+  const refresh = () => {
+    scrolled.delete(path());
+    scroller()?.scrollTo({ top: 0 });
+    void queryClient.resetQueries({
+      queryKey: onSaved() ? redditKeys.bookmarks : redditKeys.listing(path()),
+    });
+  };
+  const empty = () => {
+    if (onSaved())
+      return spot().q || collected() ? "No saved posts match." : "Save a post and it keeps here.";
+    if (spot().q) return `No posts match “${spot().q}”.`;
+    return all().length ? "Your view leaves out every post here." : "No posts here.";
+  };
   return (
     <Frame
-      search={
-        <form onSubmit={search} class="min-w-0 flex-1 md:w-64 md:min-w-40 md:flex-initial">
-          <TextField
-            label="Search Reddit or Paste a Link"
-            hideLabel
-            placeholder="Search or paste a Reddit link"
-            value={text()}
-            onChange={setText}
-            icon={<Icon of={Search} />}
-            inputmode="search"
-          />
-        </form>
-      }
-      filters={
-        <>
-          <RedditLists place={place()} onOpen={go} />
-          <Show when={!user() && !q()}>
-            <SortMenu
-              groups={[
-                [
-                  { value: "hot", label: "Hot" },
-                  { value: "new", label: "New" },
-                ],
-                Object.keys(PERIODS).map((p) => ({ value: `top:${p}`, label: `Top ${p}` })),
-              ]}
-              value={sort() === "top" ? `top:${period()}` : sort()}
-              onChange={(v) => {
-                const [s, p] = v.split(":") as [(typeof SORTS)[number], string?];
-                setSort(s);
-                if (p) setPeriod(p);
-              }}
-            />
-          </Show>
-          <a
-            class="inline-flex items-center gap-1 px-2 text-xs text-muted hover:text-foreground"
-            href={redditUrl(site.data?.redlibUrl, path())}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Open on Reddit <Icon of={ExternalLink} class="size-3" />
-          </a>
-        </>
-      }
-      actions={
-        <SelectButton
-          on={!!selected()}
-          onClick={() => setSelected(selected() ? undefined : new Set<string>())}
-        />
-      }
+      search={<SearchField reddit={reddit} onOpen={onText} />}
+      rail={<Places reddit={reddit} />}
       foot={
         <Show when={selected()}>
           {(s) => (
-            <Selection
-              count={s().size}
-              onAll={() => setSelected(new Set(posts().map((p) => p.id)))}
-              onNone={() => setSelected(new Set<string>())}
-              onExit={() => setSelected(undefined)}
-              action="Import"
-              icon={Download}
-              busy={importing()}
-              onAct={importSelected}
-            />
+            <div class="pointer-events-none absolute inset-x-0 bottom-(--dock-bottom) flex justify-center px-(--dock-inset)">
+              <div class="pointer-events-auto">
+                <SelectionBar
+                  inline
+                  count={s().size}
+                  onExit={() => setSelected(undefined)}
+                  select={[
+                    {
+                      label: "All",
+                      onSelect: () => setSelected(new Set(posts().map((p) => p.id))),
+                    },
+                    { label: "None", onSelect: () => setSelected(new Set<string>()) },
+                  ]}
+                >
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    class="shrink-0"
+                    disabled={importing() || !chosen().some((p) => p.media?.length)}
+                    onClick={() => void importSelected()}
+                  >
+                    {importing() ? <Spinner /> : <Icon of={Download} />}
+                    Import
+                  </Button>
+                  <Menu
+                    label="Save"
+                    placement="top-end"
+                    items={[
+                      ...reddit.collections().map((list) => ({
+                        label: list,
+                        onSelect: () => saveSelected(list),
+                      })),
+                      {
+                        label: "New Collection…",
+                        divider: true,
+                        onSelect: () => setAsking({ collect: chosen() }),
+                      },
+                    ]}
+                    trigger={(p) => (
+                      <Button
+                        {...p}
+                        variant="ghost"
+                        size="sm"
+                        class="shrink-0"
+                        disabled={!s().size}
+                      >
+                        <Icon of={Bookmark} />
+                        Save
+                      </Button>
+                    )}
+                  />
+                  <Show when={onSaved()}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      class="shrink-0"
+                      disabled={!s().size}
+                      onClick={removeSelected}
+                    >
+                      <Icon of={BookmarkX} />
+                      Remove
+                    </Button>
+                  </Show>
+                </SelectionBar>
+              </div>
+            </div>
           )}
         </Show>
       }
     >
+      <div ref={top} />
+      <Bar
+        reddit={reddit}
+        about={pages()[0]?.about}
+        selecting={!!selected()}
+        onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}
+        onRefresh={refresh}
+        collection={collected()}
+        onCollection={setCollection}
+        savedSort={savedSort()}
+        onSavedSort={setSavedSort}
+      />
       <Show
-        when={!listing.isPending && !listing.isError}
-        fallback={<Pending what="Reddit" query={listing} />}
+        when={onSaved() || (!listing.isPending && !listing.isError) || all().length > 0}
+        fallback={<Pending what={placeLabel(spot().place, reddit.feeds())} query={listing} />}
       >
-        <Show when={posts().length} fallback={<Empty>No posts match “{q()}”.</Empty>}>
-          <div
-            class={[
-              "grid gap-2",
-              desktop() ? "grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]" : "grid-cols-2",
-            ]}
-          >
-            <For each={posts()} keyed={(p) => p.id}>
-              {(p, i) => (
-                <Tile
-                  selecting={!!selected()}
-                  selected={selected()?.has(p().id)}
-                  onClick={() => (selected() ? toggle(p()) : setOpen(i()))}
-                >
-                  <div class="relative aspect-square overflow-hidden bg-default">
-                    <Thumb src={p().media?.[0]?.thumbnail} />
-                    <Show when={(p().media?.length ?? 0) > 1}>
-                      <span class="absolute top-(--tile-inset) right-(--tile-inset) flex items-center gap-1 rounded-full bg-scrim px-2 py-0.5 text-xs text-on-media tabular-nums">
-                        <Icon of={Images} class="size-3" />
-                        {p().media!.length}
-                      </span>
-                    </Show>
-                  </div>
-                  <div class="p-2">
-                    <p class="line-clamp-2 text-sm">{p().title}</p>
-                    <p class="truncate text-xs text-muted">
-                      r/{p().subreddit} · u/{p().author}
-                    </p>
-                  </div>
-                </Tile>
-              )}
-            </For>
-          </div>
-          <More query={listing} />
+        <Show
+          when={posts().length}
+          fallback={
+            <Show when={onSaved() || !listing.hasNextPage || dry()}>
+              <Empty
+                action={
+                  !onSaved() && all().length ? (
+                    <Button
+                      variant="secondary"
+                      onClick={() =>
+                        savePrefs({
+                          mediaOnly: false,
+                          hideImported: false,
+                          ...(prefs.nsfw === "hide" && { nsfw: "blur" }),
+                          ...(prefs.spoilers === "hide" && { spoilers: "blur" }),
+                        })
+                      }
+                    >
+                      Show All Posts
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {empty()}
+              </Empty>
+            </Show>
+          }
+        >
+          <Posts
+            posts={posts()}
+            reddit={reddit}
+            selected={selected()}
+            onSelect={setSelected}
+            onOpen={openPost}
+          />
+        </Show>
+        <Show when={!onSaved()}>
+          <More query={listing} paused={dry()} />
         </Show>
       </Show>
-      <Show when={viewing() === null}>
-        <PostsViewer
-          posts={posts()}
-          start={open()!}
-          onMore={() =>
-            listing.hasNextPage && !listing.isFetchingNextPage && listing.fetchNextPage()
-          }
-          onOpen={go}
-          onClose={() => setOpen(undefined)}
-        />
-      </Show>
-      <Show when={viewing()}>
-        {(p) => (
+      <For each={trail()} keyed={false}>
+        {() => <Step />}
+      </For>
+      <Show when={viewing()} keyed>
+        {(at) => (
           <PostsViewer
-            posts={[p() as RedditPost]}
-            start={0}
-            onOpen={go}
-            onClose={() => setLinked(undefined)}
+            posts={posts()}
+            reddit={reddit}
+            start={at.id}
+            at={at.at}
+            onMore={more}
+            onClose={() => setViewing(undefined)}
           />
         )}
       </Show>
+      <Show when={linked() && post.data?.post} keyed>
+        {(p) => (
+          <Show
+            when={p.media?.length}
+            fallback={<PostSheet post={p} reddit={reddit} onClose={() => setLinked(undefined)} />}
+          >
+            <PostsViewer
+              posts={[p]}
+              reddit={reddit}
+              start={p.id}
+              onClose={() => setLinked(undefined)}
+            />
+          </Show>
+        )}
+      </Show>
+      <Show when={reading()} keyed>
+        {(p) => <PostSheet post={p} reddit={reddit} onClose={() => setReading(undefined)} />}
+      </Show>
+      <Dialogs reddit={reddit} />
     </Frame>
   );
 }

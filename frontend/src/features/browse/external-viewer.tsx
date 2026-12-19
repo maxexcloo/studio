@@ -3,6 +3,7 @@ import { Info, X, type IconNode } from "lucide";
 import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
+import { useBack } from "../../lib/back";
 import { viewerGestures } from "../../lib/gestures";
 import { desktop } from "../../lib/viewport";
 import { ActionButton, NamedAction } from "../../ui/action-bar";
@@ -30,6 +31,8 @@ type ExternalAction = {
   icon: IconNode;
   run: () => unknown;
   busy?: boolean;
+  /** Shows as a toggle, filled while on. */
+  on?: boolean;
 };
 
 const slide = (m: ExternalItem): SlideData =>
@@ -84,15 +87,14 @@ export function ExternalViewer(props: {
       if (!data || (data.kind === "image" && e.content.data.width)) return;
       e.preventDefault();
       if (data.kind === "image") {
-        const img = Object.assign(new Image(), { src: data.url, alt: data.title });
-        img.className = "pswp__img";
-        e.content.element = img;
+        // Measured first, over its thumbnail, as a slide made without its size would stretch it.
+        const img = Object.assign(new Image(), { src: data.url });
         img.onload = () => {
           e.content.data.width = img.naturalWidth;
           e.content.data.height = img.naturalHeight;
-          e.content.width = img.naturalWidth;
-          e.content.height = img.naturalHeight;
-          e.content.onLoaded();
+          const show = () => pswp === viewer && viewer.refreshSlideContent(e.content.index);
+          if (viewer.opener.isOpen) show();
+          else viewer.on("openingAnimationEnd", show);
         };
         img.onerror = () => e.content.onError();
         return;
@@ -180,6 +182,11 @@ export function ExternalViewer(props: {
       setViewing(false);
     };
   }
+  // Back closes the viewer before what it opened over.
+  useBack(
+    () => true,
+    () => pswp?.close(),
+  );
   createEffect(
     () => props.items.length > 0,
     (ready) => {
@@ -256,13 +263,15 @@ export function ExternalViewer(props: {
           style={{ right: panel() ? `${PANEL}px` : 0 }}
         >
           <div role="toolbar" class="flex flex-wrap items-center justify-center gap-0.5 px-1">
-            <For each={props.actions(index())}>
+            <For each={props.actions(index())} keyed={false}>
               {(a) => (
                 <NamedAction
-                  label={a.label}
-                  icon={<Icon of={a.icon} />}
-                  disabled={a.busy}
-                  onClick={() => a.run()}
+                  label={a().label}
+                  icon={<Icon of={a().icon} class={{ "fill-current": !!a().on }} />}
+                  on={a().on}
+                  class="aria-pressed:bg-on-media/15"
+                  disabled={a().busy}
+                  onClick={() => a().run()}
                 />
               )}
             </For>

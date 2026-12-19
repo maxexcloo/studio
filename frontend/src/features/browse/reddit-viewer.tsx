@@ -1,67 +1,40 @@
-import { Download } from "lucide";
-import { createSignal, For, Show, untrack } from "solid-js";
+import { Bookmark, Check, Download, Images, Image as ImageIcon } from "lucide";
+import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 
-import type { RedditPost } from "../../data/plugins/reddit/queries";
-import { ago } from "../../lib/format";
-import {
-  importRedditMedia,
-  useRedditMetadata,
-  useRedditPost,
-  useRedditSite,
-} from "../../queries/browse";
-import { Spinner } from "../../ui/empty";
-import { toast } from "../../ui/toast";
-import { Embedded } from "./embedded";
+import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/queries";
 import { ExternalViewer, type ExternalItem } from "./external-viewer";
-import { redditUrl } from "./redlib";
-import { useImported, USES } from "./use";
+import type { Reddit } from "./reddit-actions";
+import { PostDetails } from "./reddit-post";
+import { allImported, imported, open } from "./reddit-state";
+import { USES } from "./use";
 
-/** Imports every image and video of a post as one run. */
-export async function importPost(p: RedditPost) {
-  await Promise.all((p.media ?? []).map((_, i) => importRedditMedia(p, i)));
-}
-
-/** Reddit renders a comment as HTML; it reads as its text. */
-const plain = (html: string) =>
-  new DOMParser().parseFromString(html, "text/html").body.textContent?.trim();
-
-function Comments(props: { post: RedditPost }) {
-  const detail = useRedditPost(() => props.post);
-  return (
-    <Show when={detail.data} fallback={<Spinner />}>
-      <ul class="divide-y divide-separator text-sm">
-        <For each={detail.data!.comments ?? []}>
-          {(c) => (
-            <li class="py-2">
-              <p class="text-xs text-muted">
-                u/{c.author} · {ago(c.created * 1000)}
-              </p>
-              <p>{plain(c.body)}</p>
-            </li>
-          )}
-        </For>
-      </ul>
-    </Show>
-  );
-}
+type Shown = { post: RedditPost; media: RedditPostMedia; index: number };
 
 /** Posts in the viewer, stepping through each one's images and videos in turn. */
 export function PostsViewer(props: {
   posts: RedditPost[];
-  /** The post the viewer opens on. */
-  start: number;
+  reddit: Reddit;
+  /** The post the viewer opens on, and which of its images or videos. */
+  start: string;
+  at?: number;
   onMore?: () => void;
-  onOpen: (place: string) => void;
   onClose: () => void;
 }) {
-  const done = useImported();
-  const site = useRedditSite();
+  // The listing may lose posts while they show, as one leaves Saved; the viewer only gains them.
+  const [posts, setPosts] = createSignal(untrack(() => props.posts));
+  createEffect(
+    () => props.posts,
+    (next) => {
+      const have = new Set(untrack(posts).map((p) => p.id));
+      const more = next.filter((p) => !have.has(p.id));
+      if (more.length) setPosts((p) => [...p, ...more]);
+    },
+  );
   const [busy, setBusy] = createSignal(false);
-  const shown = () =>
-    props.posts.flatMap((post) =>
-      (post.media ?? []).map((media, index) => ({ post, media, index })),
-    );
-  const items = (): ExternalItem[] =>
+  const shown = createMemo(() =>
+    posts().flatMap((post) => (post.media ?? []).map((media, index) => ({ post, media, index }))),
+  );
+  const items = createMemo((): ExternalItem[] =>
     shown().map(({ post, media, index }) => ({
       key: `${post.id}:${index}`,
       kind: media.kind === "video" ? "video" : "image",
@@ -69,91 +42,84 @@ export function PostsViewer(props: {
       stream: media.stream,
       thumbnail: media.thumbnail,
       title: post.title,
-      subtitle: `r/${post.subreddit} · u/${post.author}${
+      subtitle: `r/${post.subreddit}${
         (post.media?.length ?? 0) > 1 ? ` · ${index + 1} of ${post.media!.length}` : ""
       }`,
-    }));
+    })),
+  );
   const first = () =>
     Math.max(
       0,
-      shown().findIndex((s) => s.post.id === props.posts[props.start]?.id),
+      shown().findIndex((s) => s.post.id === props.start && s.index === (props.at ?? 0)),
     );
-  const guard = async (run: () => Promise<unknown>) => {
+  const guard = (run: () => Promise<unknown>) => async () => {
     setBusy(true);
-    try {
-      await run();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't import");
-    } finally {
-      setBusy(false);
-    }
+    await run();
+    setBusy(false);
+  };
+  const actions = ({ post, media, index }: Shown) => {
+    const { reddit } = props;
+    const item = imported(post, index);
+    const many = post.media!.length;
+    return [
+      {
+        label: reddit.saved().has(post.id) ? "Saved" : "Save",
+        icon: Bookmark,
+        on: reddit.saved().has(post.id),
+        run: () => reddit.toggleSaved(post),
+      },
+      item
+        ? {
+            label: "View in Gallery",
+            icon: ImageIcon,
+            run: () => reddit.view(item, media.kind),
+          }
+        : {
+            label: "Import",
+            icon: Download,
+            busy: busy(),
+            run: guard(() => reddit.importOne(post, index)),
+          },
+      ...(many > 1
+        ? [
+            {
+              label: allImported(post) ? "All Imported" : `Import All ${many}`,
+              icon: allImported(post) ? Check : Images,
+              busy: busy() || allImported(post),
+              run: guard(() => reddit.importAll(post)),
+            },
+          ]
+        : []),
+      ...USES.filter(
+        (u) => u.use !== "import" && (media.kind === "image" || u.use === "reference"),
+      ).map((u) => ({
+        label: u.label,
+        icon: u.icon,
+        busy: busy(),
+        run: guard(() => reddit.use(post, index, u.use)),
+      })),
+    ];
   };
   return (
     <ExternalViewer
       items={items()}
       start={first()}
       onClose={props.onClose}
-      onChange={(i) => i > shown().length - 4 && props.onMore?.()}
-      actions={(i) => {
-        const { post: initialPost, index: initialIndex } = untrack(() => shown()[i]!);
-        return [
-          {
-            label:
-              (initialPost.media?.length ?? 0) > 1
-                ? `Import All ${initialPost.media!.length}`
-                : "Import",
-            icon: Download,
-            busy: busy(),
-            run: () =>
-              guard(async () => {
-                await importPost(initialPost);
-                toast.success(`Imported ${initialPost.media!.length} to Images`);
-              }),
-          },
-          ...USES.filter((u) => u.use !== "import").map((u) => ({
-            label: u.label,
-            icon: u.icon,
-            busy: busy(),
-            run: () =>
-              guard(async () => done(await importRedditMedia(initialPost, initialIndex), u.use)),
-          })),
-        ];
-      }}
+      onChange={(i) => i > shown().length - 6 && props.onMore?.()}
+      actions={(i) => actions(shown()[i]!)}
       details={(i) => {
-        const post = () => shown()[i]!.post;
-        const embedded = useRedditMetadata(() => {
-          const { media } = shown()[i]!;
-          return media.kind === "video" ? undefined : media.path;
-        });
+        const at = () => shown()[i]!;
         return (
-          <div class="flex flex-col gap-3 pb-4 text-sm">
-            <p class="font-medium">{post().title}</p>
-            <p class="flex flex-wrap gap-x-3 text-muted">
-              <button
-                class="hover:text-foreground"
-                onClick={() => props.onOpen(`/r/${post().subreddit}`)}
-              >
-                r/{post().subreddit}
-              </button>
-              <button
-                class="hover:text-foreground"
-                onClick={() => props.onOpen(`/user/${post().author}/submitted`)}
-              >
-                u/{post().author}
-              </button>
-              <span>{ago(post().created * 1000)}</span>
-            </p>
-            <a
-              class="text-muted hover:text-foreground"
-              href={redditUrl(site.data?.redlibUrl, `/r/${post().subreddit}/comments/${post().id}`)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Open on Reddit
-            </a>
-            <Embedded metadata={embedded.data?.metadata} />
-            <Comments post={post()} />
-          </div>
+          <PostDetails
+            post={at().post}
+            reddit={props.reddit}
+            image={at().media.kind === "image" ? at().media.path : undefined}
+            onLeave={props.onClose}
+            onOpen={(place) => {
+              props.onClose();
+              open(place);
+            }}
+          />
         );
       }}
     />

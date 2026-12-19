@@ -10,19 +10,21 @@ import {
 import {
   redditKeys,
   redditQueries,
+  type RedditBookmark,
   type RedditFeed,
   type RedditPost,
 } from "../data/plugins/reddit/queries";
-import { queryClient } from "./client";
+import { optimistic, queryClient } from "./client";
+import { useObserved, useObservedPages } from "./observed";
 
 /** A Reddit listing path such as `/r/EarthPorn/top?t=week`, paged by `after`. */
-export const useRedditListing = (path: () => string) =>
-  useInfiniteQuery(() => redditQueries.listing(path()));
+export const useRedditListing = (path: () => string, enabled: () => boolean = () => true) =>
+  useObservedPages(() => ({ ...redditQueries.listing(path()), enabled: enabled() }));
 export const useRedditPost = (
   post: () => { id: string; subreddit?: string } | undefined,
   enabled: () => boolean = () => true,
 ) =>
-  useQuery(() => ({
+  useObserved(() => ({
     ...redditQueries.post(post()?.id ?? "", post()?.subreddit),
     enabled: !!post() && enabled(),
   }));
@@ -34,30 +36,93 @@ export const useResolveShare = () =>
   }));
 /** The generation metadata a post's image carries, once the image is open. */
 export const useRedditMetadata = (path: () => string | undefined) =>
-  useQuery(() => ({ ...redditQueries.metadata(path() ?? ""), enabled: !!path() }));
+  useObserved(() => ({ ...redditQueries.metadata(path() ?? ""), enabled: !!path() }));
 export const useRedditFeeds = () =>
-  useQuery(() => ({ ...redditQueries.feeds(), select: (r) => r.items ?? [] }));
-export const useSaveFeeds = () =>
-  useMutation(() => ({
+  useObserved(() => ({ ...redditQueries.feeds(), select: (r) => r.items ?? [] }));
+/** Saves the account's feeds in the order given, showing them at once. */
+export const useSaveFeeds = () => {
+  const save = useMutation(() => ({
     mutationFn: (feeds: RedditFeed[]) =>
       api.request("PUT /api/plugins/reddit/feeds", {
         body: { feeds: feeds.map((f) => ({ ...f, subreddits: f.subreddits ?? [] })) },
       }),
     onSuccess: (r) => queryClient.setQueryData(redditKeys.feeds, r),
   }));
-export const useRedditSite = () => useQuery(() => redditQueries.site());
+  return optimistic(save, (feeds) => {
+    const before = queryClient.getQueryData(redditQueries.feeds().queryKey);
+    queryClient.setQueryData(redditQueries.feeds().queryKey, { items: feeds });
+    return () => queryClient.setQueryData(redditQueries.feeds().queryKey, before);
+  });
+};
+export const useRedditSite = () => useObserved(() => redditQueries.site());
+/** Subreddits matching what is typed, kept from the last letters until these answer. */
+export const useRedditSubreddits = (q: () => string) =>
+  useObserved(() => ({
+    ...redditQueries.subreddits(q()),
+    enabled: q().length > 1,
+    placeholderData: (last) => last,
+    select: (r) => r.items ?? [],
+  }));
 export const useRedditBookmarks = () =>
-  useQuery(() => ({ ...redditQueries.bookmarks(), select: (r) => r.items ?? [] }));
-export const useRedditBookmark = () =>
-  useMutation(() => ({
-    mutationFn: (v: { kind: string; name: string; saved: boolean }) =>
-      api.request(
-        v.saved
-          ? "DELETE /api/plugins/reddit/bookmarks/{kind}/{id}"
-          : "PUT /api/plugins/reddit/bookmarks/{kind}/{id}",
-        { params: { kind: v.kind, id: v.name } },
+  useObserved(() => ({ ...redditQueries.bookmarks(), select: (r) => r.items ?? [] }));
+const editBookmarks = (edit: (items: RedditBookmark[]) => RedditBookmark[]) => {
+  const { queryKey } = redditQueries.bookmarks();
+  const before = queryClient.getQueryData(queryKey);
+  queryClient.setQueryData(queryKey, { items: edit(before?.items ?? []) });
+  return () => queryClient.setQueryData(queryKey, before);
+};
+const refreshBookmarks = () => queryClient.invalidateQueries({ queryKey: redditKeys.bookmarks });
+/** Saves a post to a collection, or a subreddit or user to the lists, showing it at once. */
+export const useRedditSave = () =>
+  optimistic(
+    useMutation(() => ({
+      mutationFn: (v: { kind: string; id: string; list?: string; post?: RedditPost }) =>
+        api.request("PUT /api/plugins/reddit/bookmarks/{kind}/{id}", {
+          params: { kind: v.kind, id: v.id },
+          query: v.list ? { list: v.list } : {},
+          body: v.post ? { post: { ...v.post, media: v.post.media ?? [] } } : {},
+        }),
+      onSettled: refreshBookmarks,
+    })),
+    (v) =>
+      editBookmarks((items) => [
+        { kind: v.kind, id: v.id, list: v.list ?? "Saved", post: v.post, savedAt: Date.now() },
+        ...items.filter(
+          (b) => b.kind !== v.kind || b.id !== v.id || b.list !== (v.list ?? "Saved"),
+        ),
+      ]),
+  );
+/** Removes a saved post, subreddit or user from one collection, or from all without a name. */
+export const useRedditUnsave = () =>
+  optimistic(
+    useMutation(() => ({
+      mutationFn: (v: { kind: string; id: string; list?: string }) =>
+        api.request("DELETE /api/plugins/reddit/bookmarks/{kind}/{id}", {
+          params: { kind: v.kind, id: v.id },
+          query: v.list ? { list: v.list } : {},
+          body: {},
+        }),
+      onSettled: refreshBookmarks,
+    })),
+    (v) =>
+      editBookmarks((items) =>
+        items.filter((b) => b.kind !== v.kind || b.id !== v.id || (!!v.list && b.list !== v.list)),
       ),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: redditKeys.bookmarks }),
+  );
+export const useRenameCollection = () =>
+  useMutation(() => ({
+    mutationFn: (v: { from: string; name: string }) =>
+      api.request("PUT /api/plugins/reddit/collections/{name}", {
+        params: { name: v.from },
+        body: { name: v.name },
+      }),
+    onSettled: refreshBookmarks,
+  }));
+export const useDeleteCollection = () =>
+  useMutation(() => ({
+    mutationFn: (name: string) =>
+      api.request("DELETE /api/plugins/reddit/collections/{name}", { params: { name } }),
+    onSettled: refreshBookmarks,
   }));
 /** Saves one image or video of a post to Uploads, in the post's run. */
 export const importRedditMedia = (p: RedditPost, index: number) => {
