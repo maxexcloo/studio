@@ -72,6 +72,8 @@ html[data-scroll],
 html[data-scroll] body {
   height: auto;
   overflow: visible;
+  /* The document's own bounce at its ends, without a pull to refresh. */
+  overscroll-behavior: contain;
 }
 /* Skipped rather than made invisible: visibility inherits, so hiding it would restyle every mounted page. */
 html[data-scroll="layer"] #root {
