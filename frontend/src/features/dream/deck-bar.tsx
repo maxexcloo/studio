@@ -48,7 +48,7 @@ export const ROUND = { "--field-radius": "9999px" };
 
 /**
  * A deck's bar, one row at every width: the create menus, Upscale and Undo as quiet tools, and
- * after a gap the verdicts as circles: Pass (which dislikes; Review calls it Dislike), Like and the
+ * after a gap the verdicts as circles: Like, Pass (which dislikes; Review calls it Dislike) and the
  * filled answer, Accept or Review's Skip. Undo stays in place, disabled, with nothing to undo. Upscale runs at once; holding or right-clicking it offers its settings and
  * results, as Pass offers its reasons. Each create trigger carries `data-menu`, so keys can find it.
  */
@@ -125,6 +125,16 @@ export function DeckBar(props: {
           </Show>
         </div>
         <div class="ml-2 flex shrink-0 items-center gap-1.5 max-md:ml-1" style={ROUND}>
+          <ActionButton
+            label="Like"
+            disabled={props.disabled}
+            on={props.liked}
+            class={[CIRCLE, "active:text-star"]}
+            onClick={props.like}
+          >
+            <Light to="up" class="inset-0 bg-brand" />
+            <Icon of={LIKE} class={["relative", { "fill-star text-star": props.liked }]} />
+          </ActionButton>
           <ContextMenu
             items={() => [
               ...(props.review
@@ -151,16 +161,6 @@ export function DeckBar(props: {
               <Icon of={DISLIKE} class="relative" />
             </ActionButton>
           </ContextMenu>
-          <ActionButton
-            label="Like"
-            disabled={props.disabled}
-            on={props.liked}
-            class={[CIRCLE, "active:text-star"]}
-            onClick={props.like}
-          >
-            <Light to="up" class="inset-0 bg-brand" />
-            <Icon of={LIKE} class={["relative", { "fill-star text-star": props.liked }]} />
-          </ActionButton>
           {/* The light rings the button from behind it. */}
           <span class="relative flex">
             <Light to="right" class="-inset-1 bg-accent/40" />

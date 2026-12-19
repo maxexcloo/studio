@@ -167,7 +167,7 @@ test("The bar keeps its eight actions in order on one row", async ({ page, reque
     .getByRole("button");
   await expect
     .poll(() => buttons.evaluateAll((all) => all.map((b) => b.getAttribute("aria-label"))))
-    .toEqual(["Animate", "Edit", "Recreate", "Upscale", "Undo", "Pass", "Like", "Accept"]);
+    .toEqual(["Animate", "Edit", "Recreate", "Upscale", "Undo", "Like", "Pass", "Accept"]);
   // The verdicts are larger than the tools, so the row is judged by each button's middle.
   const middles = await buttons.evaluateAll((all) =>
     all.map((b) => (b.getBoundingClientRect().top + b.getBoundingClientRect().bottom) / 2),
