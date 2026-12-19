@@ -7,7 +7,6 @@ import { TAP_SLOP } from "../lib/taps";
 import { swallowClick } from "./backdrop";
 import { Icon } from "./icon";
 import { closeFocus, focus, useOverlay } from "./overlay";
-import { LIST_ITEM } from "./select";
 
 /** A menu row: an action, a checked option or a submenu. `section` starts a labelled group. */
 export type MenuItem = {
@@ -28,10 +27,13 @@ export type MenuItem = {
   divider?: boolean;
 };
 
+/** A row in a pop-up list: 36 px, 44 px on touch screens, shaded under the pointer. */
+export const LIST_ITEM =
+  "relative flex min-h-9 w-full items-center justify-start gap-3 rounded-field px-2 py-1.5 outline-none no-highlight cursor-(--cursor-interactive) transition-transform duration-250 ease-(--ease-out) motion-reduce:transition-none hover:bg-default focus-visible:status-focused active:scale-98 pointer-coarse:min-h-11";
 const row = `${LIST_ITEM} data-disabled:opacity-50`;
 /** A menu's panel and the list inside it, shared with context menus. */
 export const PANEL =
-  "popover flex max-w-[min(100%,calc(100svw-2rem))] flex-col overflow-y-auto overscroll-contain outline-none";
+  "popover flex max-w-[min(100%,calc(100svw-2rem))] flex-col overflow-y-auto overscroll-contain outline-none data-expanded:animate-[popover-enter_150ms_var(--ease-out)] data-closed:animate-[popover-exit_100ms_var(--ease-out)_forwards] motion-reduce:animate-none";
 export const LIST = "relative flex w-full flex-col overflow-clip p-1";
 
 /** The open menu's close: opening another menu, hold menu or select list closes it first. */
@@ -154,7 +156,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                   onSelect={() => item().onSelect?.()}
                   // Kobalte picks a row on pointerup and closes the menu before a phone's click arrives.
                   onPointerUp={swallowClick}
-                  class={row}
+                  class={[row, { "text-danger": item().danger }]}
                 >
                   {item().icon ?? (indent() && <span class="icon shrink-0" />)}
                   <span class="min-w-0 flex-1 truncate">{item().label}</span>
@@ -186,7 +188,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                       el.addEventListener("pointerleave", keepCoveredOpen, { capture: true });
                     }}
                     disabled={item().disabled}
-                    class={row}
+                    class={[row, { "text-danger": item().danger }]}
                   >
                     {item().icon ?? (indent() && <span class="icon shrink-0" />)}
                     <span class="min-w-0 flex-1 truncate">{item().label}</span>

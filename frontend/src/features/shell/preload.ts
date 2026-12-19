@@ -4,6 +4,7 @@ import { queries } from "../../data/core";
 import { chatQueries } from "../../data/plugins/chat/queries";
 import { dreamQueries } from "../../data/plugins/dream/queries";
 import { queryClient } from "../../queries/client";
+import { preloadModels } from "../../queries/library";
 import { timelineQuery } from "../../queries/media";
 import { current } from "../chat/current";
 import { prefs } from "../dream/state";
@@ -74,7 +75,7 @@ export function preload(p: Page, light = false) {
 /** Library's code and, unless `light`, the first data of the section it opens on. */
 export function preloadLibrary(light: boolean) {
   void screens.library.preload();
-  if (!light) void import("../../queries/library").then((m) => m.preloadModels());
+  if (!light) preloadModels();
 }
 
 /** Settings' chunk, fetched as the account menu that opens it is reached. */
