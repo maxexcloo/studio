@@ -18,7 +18,13 @@ import { runTitle, type Entry } from "./model";
 import { JobRow, type RowContext } from "./rows";
 
 /** A run of several jobs: a heading saying what it is, its model and "N of M Done" with its actions, then its jobs. */
-export function RunGroup(props: { entry: Entry; ctx: RowContext; drag?: Drag }) {
+export function RunGroup(props: {
+  entry: Entry;
+  /** How many of its jobs show, as the opening panel mounts rows a few a frame. */
+  rows: number;
+  ctx: RowContext;
+  drag?: Drag;
+}) {
   const pause = usePauseGroup(),
     stop = useGroupStop(),
     cancelWaiting = useGroupCancelWaiting(),
@@ -92,7 +98,7 @@ export function RunGroup(props: { entry: Entry; ctx: RowContext; drag?: Drag }) 
           </div>
         }
       >
-        <For each={props.entry.jobs} keyed={(j) => j.id}>
+        <For each={props.entry.jobs.slice(0, props.rows)} keyed={(j) => j.id}>
           {(job) => <JobRow job={job()} ctx={props.ctx} run={props.entry} />}
         </For>
       </Group>

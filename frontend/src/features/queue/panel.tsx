@@ -31,7 +31,7 @@ import {
 } from "./model";
 import { JobRow, type RowContext } from "./rows";
 
-const ROWS_A_FRAME = 10;
+const ROWS_A_FRAME = 4;
 // Finished jobs listed at first and per step as the end nears, a few screens' worth.
 const FINISHED_A_STEP = 40;
 
@@ -103,6 +103,10 @@ export default function QueuePanel(props: { close: () => void }) {
     });
     return last || Math.min(rows().length, 1);
   });
+  const listedJobs = () =>
+    rows()
+      .slice(0, listed())
+      .reduce((n, e) => n + e.jobs.length, 0);
   const [end, setEnd] = createSignal<HTMLDivElement | null>(null, { ownedWrite: true });
   // Watching afresh after each step catches an end still in view.
   createEffect(
@@ -123,7 +127,7 @@ export default function QueuePanel(props: { close: () => void }) {
       frame = requestAnimationFrame(next);
     });
     const next = () => {
-      if (shown() >= listed()) return setShown(Infinity);
+      if (shown() >= listedJobs()) return setShown(Infinity);
       setShown((n) => n + ROWS_A_FRAME);
       frame = requestAnimationFrame(next);
     };
@@ -133,12 +137,15 @@ export default function QueuePanel(props: { close: () => void }) {
   // the run above it, so a job listing at its top keeps the rows below (and an open one) in place.
   const blocks = createMemo(() => {
     if (!ready()) return [];
-    const out: { id: string; run?: Entry; singles: Entry[] }[] = [];
-    for (const e of rows().slice(0, Math.min(shown(), listed()))) {
+    const out: { id: string; run?: Entry; rows: number; singles: Entry[] }[] = [];
+    let left = shown();
+    for (const e of rows().slice(0, listed())) {
+      if (left <= 0) break;
       const last = out.at(-1);
-      if (e.total > 1) out.push({ id: e.id, run: e, singles: [] });
+      if (e.total > 1) out.push({ id: e.id, run: e, rows: left, singles: [] });
       else if (last && !last.run) last.singles.push(e);
-      else out.push({ id: `singles after ${last?.id ?? "none"}`, singles: [e] });
+      else out.push({ id: `singles after ${last?.id ?? "none"}`, rows: left, singles: [e] });
+      left -= e.jobs.length;
     }
     return out;
   });
@@ -165,13 +172,13 @@ export default function QueuePanel(props: { close: () => void }) {
                     </Group>
                   }
                 >
-                  {(run) => <RunGroup entry={run()} ctx={ctx} drag={drag(run())} />}
+                  {(run) => <RunGroup entry={run()} rows={b().rows} ctx={ctx} drag={drag(run())} />}
                 </Show>
               </div>
             )}
           </For>
         </div>
-        <Show when={shown() >= listed() && listed() < rows().length}>
+        <Show when={shown() >= listedJobs() && listed() < rows().length}>
           <div ref={(el) => setEnd(el)} />
         </Show>
       </Show>

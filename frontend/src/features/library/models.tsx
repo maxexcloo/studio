@@ -3,7 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
-import { useRevealed } from "../../lib/reveal";
+import { useFirstFrame, useRevealed } from "../../lib/reveal";
 import { useFleet, useRemoveFleetModel } from "../../queries/fleet";
 import { useRadianceAction } from "../../queries/library";
 import { Chip } from "../../ui/chips";
@@ -66,7 +66,9 @@ export function Models() {
   const recordMenu = useRecordMenu();
   const importRecord = useImportRecord("models");
   const groups = createMemo(() => (cards().length ? [cards()] : []));
-  const revealed = useRevealed(groups, (rows) => rows, 12);
+  const revealed = useRevealed(groups, (rows) => rows);
+  // The toolbar mounts with the page, and the lists in tasks of their own.
+  const framed = useFirstFrame();
   // The model's own items, A–Z, and its Radiance group in lifecycle order.
   const extras = (m: Card): MenuItem[] => [
     {
@@ -189,7 +191,7 @@ export function Models() {
         }
       >
         <Group title={count(cards().length, "Model")}>
-          <For each={revealed.rows(cards())} keyed={(m) => m.id}>
+          <For each={framed() ? revealed.rows(cards()) : []} keyed={(m) => m.id}>
             {(m) => (
               <RecordRow
                 name={nameOf(m().id)}
@@ -211,7 +213,9 @@ export function Models() {
           </For>
         </Group>
       </Show>
-      <CloudModels q={q()} filtered={FACETS.some((f) => filters()[f])} />
+      <Show when={framed()}>
+        <CloudModels q={q()} filtered={FACETS.some((f) => filters()[f])} />
+      </Show>
       <Show when={card()}>
         {(m) => (
           <RadianceCard card={m()} title={nameOf(m().id)} onClose={() => setCard(undefined)} />

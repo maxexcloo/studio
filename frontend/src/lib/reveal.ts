@@ -1,4 +1,17 @@
-import { createEffect, createMemo, createSignal } from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
+
+/**
+ * False as a view mounts and true from its first frame, before that frame paints: what waits on it
+ * mounts in a task of its own without the view visibly changing.
+ */
+export function useFirstFrame() {
+  const [on, setOn] = createSignal(false, { ownedWrite: true });
+  onSettled(() => {
+    const frame = requestAnimationFrame(() => setOn(true));
+    return () => cancelAnimationFrame(frame);
+  });
+  return on;
+}
 
 /**
  * A long grouped list of controls, mounted a screenful at first and a screenful more each frame,
