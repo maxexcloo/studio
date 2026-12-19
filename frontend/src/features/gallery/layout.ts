@@ -1,11 +1,12 @@
 import type { StoreMedia } from "../../api/types.gen";
 import { dayLabel } from "../../lib/format";
 
-const GAP = 6;
 /** Day heading heights: [phone, desktop]. */
 export const HEADING = [28, 40] as const;
 /** The height of a tile's Differences line. */
 export const LINE = 18;
+/** The gap between tiles and a line's height, which Appearance's Density and Size change. */
+const METRICS = { gap: 6, line: LINE };
 /** Tiles narrower than this leave the line out. */
 export const LINE_MIN_WIDTH = 150;
 /** The height of a band, the unit the grid virtualises; taller than any tile's reach into the next. */
@@ -87,19 +88,20 @@ export function layout(
   prev?: Layout,
   wraps: (line: string, width: number) => number = () => 1,
   hold = 0,
+  { gap, line: lineHeight } = METRICS,
 ): Layout {
-  const lane = (width - GAP * (columns - 1)) / columns;
+  const lane = (width - gap * (columns - 1)) / columns;
   const days = heading > 0;
   const sharing = compact && days;
   // A day's last row of half the lanes' tiles takes two lanes a tile, so a line may show there.
-  const wide = 2 * lane + GAP;
+  const wide = 2 * lane + gap;
   const lined = wide >= LINE_MIN_WIDTH;
   const lineOf = (cell: Cell, w = lane) => {
     const line = w >= LINE_MIN_WIDTH && lines.get(cell.item.id);
-    return line ? LINE * wraps(line, w) : 0;
+    return line ? lineHeight * wraps(line, w) : 0;
   };
   const keyOf = (cell: Cell) => (days ? dayKey(cell.item.createdAt) : "");
-  const params = `${width} ${columns} ${heading} ${compact}`;
+  const params = `${width} ${columns} ${heading} ${compact} ${gap} ${lineHeight}`;
   const was =
     prev?.resume.params === params && (hold > 0 || !prev.resume.holds.size)
       ? prev.resume
@@ -173,8 +175,8 @@ export function layout(
           top: shared.top,
           height: heading,
           label: dayLabel(at),
-          left: shared.used * (lane + GAP),
-          width: (end - i) * (lane + GAP) - GAP,
+          left: shared.used * (lane + gap),
+          width: (end - i) * (lane + gap) - gap,
         });
         dayTops.push([key, shared.top]);
         for (const c of cells.slice(i, end)) {
@@ -182,9 +184,9 @@ export function layout(
           const top = shared.top + heading;
           placed.push({
             cell: c,
-            box: { left: shared.used * (lane + GAP), top, width: lane, height },
+            box: { left: shared.used * (lane + gap), top, width: lane, height },
           });
-          shared.bottom = Math.max(shared.bottom, top + height + lineOf(c) + GAP);
+          shared.bottom = Math.max(shared.bottom, top + height + lineOf(c) + gap);
           shared.used++;
         }
         bottom = shared.bottom;
@@ -204,15 +206,15 @@ export function layout(
     const row = cells.slice(i, ends[i]);
     if (
       row.length * 2 === columns &&
-      Math.max(...lanes!) - Math.min(...lanes!) <= GAP &&
+      Math.max(...lanes!) - Math.min(...lanes!) <= gap &&
       !row.some((c) => holds.has(c.item.id))
     ) {
       // Its tiles are placed at once, keeping no marks: a later layout carries on from before them.
       const top = Math.max(...lanes!);
       row.forEach((c, k) => {
         const height = Math.round(wide / ratioOf(c));
-        placed.push({ cell: c, box: { left: 2 * k * (lane + GAP), top, width: wide, height } });
-        lanes![2 * k] = lanes![2 * k + 1] = top + height + lineOf(c, wide) + GAP;
+        placed.push({ cell: c, box: { left: 2 * k * (lane + gap), top, width: wide, height } });
+        lanes![2 * k] = lanes![2 * k + 1] = top + height + lineOf(c, wide) + gap;
       });
       i = widened = ends[i];
       i--;
@@ -226,15 +228,15 @@ export function layout(
     // Lanes within a gap of the shortest count as level, so a few pixels' difference doesn't
     // send a tile under the shorter lanes and leave a hole at the left.
     const shortest = Math.min(...lanes!);
-    const at = lanes!.findIndex((t) => t <= shortest + GAP);
+    const at = lanes!.findIndex((t) => t <= shortest + gap);
     const height = Math.round(lane / ratioOf(cell));
-    placed.push({ cell, box: { left: at * (lane + GAP), top: lanes![at], width: lane, height } });
-    lanes![at] += height + lineOf(cell) + GAP;
+    placed.push({ cell, box: { left: at * (lane + gap), top: lanes![at], width: lane, height } });
+    lanes![at] += height + lineOf(cell) + gap;
   }
   if (lanes && widened < cells.length && (!sharing || cells.length - start > columns))
     marks[cells.length] = snap();
   if (lanes) bottom = Math.max(...lanes);
-  const height = placed.length ? bottom - GAP : 0;
+  const height = placed.length ? bottom - gap : 0;
   // Bands above where this layout carried on hold only kept tiles, so they keep their rows.
   const kept = Math.floor(
     (mark ? (mark.lanes ? Math.min(...mark.lanes) : (mark.shared?.top ?? mark.bottom)) : 0) / BAND,

@@ -7,13 +7,14 @@ import { nextScrollFrame } from "../../lib/scroll-frame";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
 import { type Model } from "../../queries/models";
+import { scaled, tileGap } from "../../theme/presets";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
 import { useItemActions } from "./actions";
 import type { Differs } from "./differences";
 import { useGridInput } from "./grid-input";
 import { createHeldPlace } from "./hold-place";
-import { BAND, HEADING, layout, type Box, type Cell, type Layout } from "./layout";
+import { BAND, HEADING, layout, LINE, type Box, type Cell, type Layout } from "./layout";
 import { fonts, lineRows } from "./line-rows";
 import { group } from "./menu-parts";
 import { registerReveal } from "./reveal";
@@ -90,7 +91,7 @@ export function Grid(props: GridProps) {
       cells(),
       width(),
       props.columns,
-      props.days ? HEADING[desktop() ? 1 : 0] : 0,
+      props.days ? scaled(HEADING[desktop() ? 1 : 0]) : 0,
       lines(),
       compactDays(),
       kept,
@@ -98,6 +99,7 @@ export function Grid(props: GridProps) {
       // The view's top in the grid: changes above it keep the tiles after them as they were. A
       // jump's newer pages arrive above it even at its top.
       Math.max(props.scroller().scrollTop - margin(), props.holdTop ? 1 : 0),
+      { gap: tileGap(), line: scaled(LINE) },
     ] as const;
     return untrack(() => layout(...args));
   });

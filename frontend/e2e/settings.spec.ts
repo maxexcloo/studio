@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, open, test, unique } from "./fixtures";
+import { expect, isPhone, open, test, unique } from "./fixtures";
 
 /** Settings' sections by their address, with the title each shows as its heading. */
 const SECTIONS = [
@@ -70,6 +70,61 @@ test("Appearance saves the theme to the account at once", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-black");
   await black.click({ force: true });
   await expect(page.locator("html")).not.toHaveAttribute("data-black");
+});
+
+test("Density, Size and Animations change the app at once and follow the account", async ({
+  page,
+}) => {
+  // Answered here, so the account keeps its look for the other specs.
+  let appearance: Record<string, unknown> = {};
+  await page.route("**/api/preferences", async (route) => {
+    if (route.request().method() === "PATCH") {
+      const patch = route.request().postDataJSON() as { appearance?: object };
+      appearance = { ...appearance, ...patch.appearance };
+      return route.fulfill({ json: { appearance } });
+    }
+    return route.fulfill({ json: { appearance } });
+  });
+  const pick = (group: string, name: string) =>
+    page
+      .getByRole("radiogroup", { name: group, exact: true })
+      .getByRole("radio", { name, exact: true })
+      .click({ force: true });
+  const look = () =>
+    page.evaluate(() => {
+      const root = getComputedStyle(document.documentElement);
+      const probe = document.createElement("div");
+      probe.style.cssText =
+        "width:var(--spacing);height:var(--spacing-11);font-size:var(--text-base)";
+      document.body.append(probe);
+      const at = getComputedStyle(probe);
+      const out = {
+        field: parseFloat(at.fontSize),
+        root: parseFloat(root.fontSize),
+        spacing: parseFloat(at.width),
+        target: parseFloat(at.height),
+      };
+      probe.remove();
+      return out;
+    });
+  await open(page, "/settings/appearance");
+  await pick("Density", "Roomy");
+  await expect.poll(async () => (await look()).spacing).toBeCloseTo(4.4, 1);
+  await pick("Density", "Compact");
+  await expect.poll(async () => (await look()).spacing).toBeCloseTo(3.6, 1);
+  await pick("Size", "Large");
+  await expect.poll(async () => (await look()).root).toBe(18);
+  await pick("Size", "Small");
+  await expect.poll(async () => (await look()).root).toBe(15);
+  // iOS zooms into a field under 16px, and a finger needs 44px, however small the rest.
+  expect((await look()).field).toBeGreaterThanOrEqual(16);
+  if (isPhone(page)) expect((await look()).target).toBeGreaterThanOrEqual(44);
+  await pick("Animations", "Off");
+  await expect(page.locator("html")).toHaveAttribute("data-motion", "off");
+  await page.evaluate(() => localStorage.removeItem("studio:theme"));
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-size", "small");
+  await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
 });
 
 test("Configuration holds Dream's policy, which applies once Studio restarts @shared", async ({

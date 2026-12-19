@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 
+import { scaled } from "../../theme/presets";
 import { LINE, LINE_MIN_WIDTH, type Box, type Cell } from "./layout";
 
 type MediaCell = Extract<Cell, { type: "media" }>;
@@ -26,7 +27,7 @@ export function Lines(props: {
                 left: `${t.box.left}px`,
                 width: `${t.box.width}px`,
                 top: `${t.box.top + t.box.height}px`,
-                "line-height": `${LINE}px`,
+                "line-height": `${scaled(LINE)}px`,
               }}
             >
               {line()}

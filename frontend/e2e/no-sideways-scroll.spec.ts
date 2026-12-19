@@ -12,6 +12,7 @@ const routes = [
   "/library/prompts",
   "/library/templates",
   "/settings/account",
+  "/settings/appearance",
   "/settings/configuration",
   "/settings/defaults",
 ];
@@ -38,9 +39,18 @@ const sideways = (page: Page) =>
     return out;
   });
 
-for (const width of [320, 390]) {
-  test(`Nothing scrolls sideways on a ${width}px phone`, async ({ page, seeded }) => {
+for (const [width, look] of [
+  [320, {}],
+  [390, {}],
+  [390, { density: "comfortable", size: "large" }],
+] as const) {
+  const name = "size" in look ? " at its largest" : "";
+  test(`Nothing scrolls sideways on a ${width}px phone${name}`, async ({ page, seeded }) => {
     test.skip(!isPhone(page), "Phones only");
+    if (name)
+      await page.route("**/api/preferences", (route) =>
+        route.fulfill({ json: { appearance: look } }),
+      );
     await page.setViewportSize({ width, height: 800 });
     for (const route of [...routes, `/images/${seeded.media[0]}`]) {
       await open(page, route);

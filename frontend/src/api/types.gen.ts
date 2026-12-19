@@ -2832,9 +2832,9 @@ export type StoreAdminAccount = { "disabled": boolean; "groupId": string | null;
 
 export type StoreAdminState = { "accounts": Array<StoreAdminAccount> | null; "defaultGroup": string; "features": Array<StoreFeature> | null; "groups": Array<StoreGroup> | null; "restrictedModels": Array<string> | null; };
 
-export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreColourScheme; "corners"?: StoreCorners; "density"?: StoreDensity; "motion"?: StoreMotion; "preset"?: StorePreset; "trueBlack"?: boolean; "width"?: StoreWidth; };
+export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreColourScheme; "corners"?: StoreCorners; "density"?: StoreDensity; "motion"?: StoreMotion; "preset"?: StorePreset; "size"?: StoreSize; "trueBlack"?: boolean; "width"?: StoreWidth; };
 
-export type StoreAppearanceInput = { "accent"?: StoreAccent | null; "colourScheme"?: StoreColourScheme | null; "corners"?: StoreCorners | null; "density"?: StoreDensity | null; "motion"?: StoreMotion | null; "preset"?: StorePreset | null; "trueBlack"?: boolean | null; "width"?: StoreWidth | null; };
+export type StoreAppearanceInput = { "accent"?: StoreAccent | null; "colourScheme"?: StoreColourScheme | null; "corners"?: StoreCorners | null; "density"?: StoreDensity | null; "motion"?: StoreMotion | null; "preset"?: StorePreset | null; "size"?: StoreSize | null; "trueBlack"?: boolean | null; "width"?: StoreWidth | null; };
 
 export type StoreBenchmark = { "id": number; "metrics": StoreBenchmarkMetrics; "model": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number; "suite": StoreSuite; "tasks"?: Record<string, number>; "version"?: string; };
 
@@ -2935,6 +2935,8 @@ export type StoreSchemaVersions = { "plugins": Record<string, number> | null; "s
 export type StoreSessionDevice = { "createdAt": number; "current": boolean; "expiresAt": number; "id": string; };
 
 export type StoreSettings = { "aspect"?: string; "background"?: string; "count"?: number; "guidance"?: number; "instructions"?: string; "loras"?: Array<StoreLoRA>; "negative"?: string; "quality"?: string; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean; "steps"?: number; "voice"?: string; };
+
+export type StoreSize = "large" | "small" | "standard";
 
 export type StoreSuite = "betterbench" | "qualitybench";
 

@@ -1,5 +1,7 @@
 import { createSignal } from "solid-js";
 
+import { theme } from "../../theme/presets";
+
 /** Bumped once the web fonts load, as lines measured before then used a fallback's widths. */
 export const [fonts, setFonts] = createSignal(0);
 void document.fonts.ready.then(() => setFonts(1));
@@ -10,7 +12,7 @@ const measured = new Map<string, number>();
 export function lineRows(line: string, width: number) {
   measure ??= document.createElement("canvas").getContext("2d");
   if (!measure) return 1;
-  const key = `${fonts()} ${width} ${line}`;
+  const key = `${fonts()} ${theme.size} ${width} ${line}`;
   let rows = measured.get(key);
   if (rows) return rows;
   const root = getComputedStyle(document.documentElement);
