@@ -1,0 +1,496 @@
+import type { JSX } from "@solidjs/web";
+import {
+  ArrowBigUp,
+  Bookmark,
+  Check,
+  Download,
+  Ellipsis,
+  EyeOff,
+  Images,
+  Link as LinkIcon,
+  MessageSquare,
+  Play,
+  Sparkles,
+  Type,
+} from "lucide";
+import { createMemo, createSignal, For, Show } from "solid-js";
+
+import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/queries";
+import { ago } from "../../lib/format";
+import { useRedditMetadata } from "../../queries/browse";
+import { Button } from "../../ui/button";
+import { Chip } from "../../ui/chips";
+import { Spinner } from "../../ui/empty";
+import { Icon } from "../../ui/icon";
+import { Menu } from "../../ui/menu";
+import type { Reddit } from "./reddit-actions";
+import { allImported, listing, open, prefs, spot, veil } from "./reddit-state";
+import { memberOf, memberPath } from "./redlib";
+
+export const compact = new Intl.NumberFormat("en-AU", { notation: "compact" }).format;
+/** A picture's shape once seen, so a masonry keeps its places when tiles come back. */
+export const shapes = new Map<string, number>();
+export const shapeOf = (m?: RedditPostMedia) =>
+  m ? (m.width && m.height ? m.width / m.height : shapes.get(m.path)) : undefined;
+const domain = (link: string) =>
+  URL.canParse(link) ? new URL(link).hostname.replace(/^www\./, "") : link;
+
+const BADGE =
+  "flex h-6 items-center gap-1 rounded-full bg-scrim px-2 text-xs text-on-media tabular-nums [&_svg]:size-3";
+
+/** Whether an image's file carries generation settings, asked once its picture shows; only PNGs can. */
+export function useHasPrompt(post: () => RedditPost, ready: () => boolean) {
+  const png = () => {
+    const first = post().media?.[0];
+    return ready() && first?.kind === "image" && /\.png(?:\?|$)/.test(first.path)
+      ? first.path
+      : undefined;
+  };
+  const embedded = useRedditMetadata(png);
+  return () => !!post().metadata || (!!png() && !!embedded.data?.metadata);
+}
+
+/** A post's picture, fading in over the space it holds, blurred while it is veiled; `full` sharpens it. */
+function Picture(props: {
+  src?: string;
+  full?: string;
+  contain?: boolean;
+  blurred?: boolean;
+  onShape?: (ratio: number) => void;
+}) {
+  const [loaded, setLoaded] = createSignal(false);
+  return (
+    <>
+      <img
+        src={props.src}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        onLoad={(e: Event) => {
+          const el = e.currentTarget as HTMLImageElement;
+          setLoaded(true);
+          if (el.naturalHeight) props.onShape?.(el.naturalWidth / el.naturalHeight);
+        }}
+        class={[
+          "size-full transition-opacity duration-(--duration-fast)",
+          props.contain ? "object-contain" : "object-cover",
+          { "opacity-0": !loaded(), "scale-110 blur-2xl": !!props.blurred },
+        ]}
+      />
+      <Show when={loaded() && !props.blurred && props.full}>
+        <img
+          src={props.full}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          class="absolute inset-0 size-full object-contain"
+        />
+      </Show>
+    </>
+  );
+}
+
+const Veil = (props: { of?: string }) => (
+  <Show when={props.of}>
+    <span class="pointer-events-none absolute inset-0 grid place-items-center">
+      <span class={BADGE}>
+        <Icon of={EyeOff} />
+        {props.of}
+      </span>
+    </span>
+  </Show>
+);
+
+/** What a tile says over its picture's foot: what it holds, then whether it has a prompt and is imported. */
+function Badges(props: { post: RedditPost; prompt: boolean }) {
+  const media = () => props.post.media ?? [];
+  return (
+    <div class="pointer-events-none absolute inset-x-(--tile-inset) bottom-(--tile-inset) flex items-center gap-1">
+      <Show when={media().length > 1}>
+        <span class={BADGE}>
+          <Icon of={Images} />
+          {media().length}
+        </span>
+      </Show>
+      <Show when={media().length === 1 && media()[0]!.kind === "video"}>
+        <span class={BADGE}>
+          <Icon of={Play} />
+        </span>
+      </Show>
+      <span class="ml-auto" />
+      <Show when={props.prompt}>
+        <span class={BADGE} role="img" aria-label="Has a Prompt" title="Has a Prompt">
+          <Icon of={Sparkles} />
+        </span>
+      </Show>
+      <Show when={allImported(props.post)}>
+        <span class={BADGE} role="img" aria-label="Imported" title="Imported">
+          <Icon of={Check} />
+        </span>
+      </Show>
+    </div>
+  );
+}
+
+const Tick = (props: { on: boolean }) => (
+  <>
+    <span
+      class={[
+        "pointer-events-none absolute top-(--tile-inset) left-(--tile-inset) grid size-6 place-items-center rounded-full border-2",
+        props.on
+          ? "tick border-on-media bg-accent text-accent-foreground"
+          : "border-on-media/80 bg-veil",
+      ]}
+    >
+      <Show when={props.on}>
+        <Icon of={Check} class="size-3.5" />
+      </Show>
+    </span>
+    <Show when={props.on}>
+      <span class="pointer-events-none absolute inset-0 rounded-tile ring-3 ring-accent ring-inset" />
+    </Show>
+  </>
+);
+
+/** What stands in for a picture: a link's small preview, or the start of a text post. */
+function Words(props: { post: RedditPost }) {
+  return (
+    <div class="flex size-full flex-col gap-2 p-3">
+      <Icon of={props.post.link ? LinkIcon : Type} class="size-4 shrink-0 text-muted" />
+      <p class="line-clamp-5 text-sm font-medium">{props.post.title}</p>
+      <Show when={props.post.link}>
+        <p class="truncate text-xs text-muted">{domain(props.post.link!)}</p>
+      </Show>
+    </div>
+  );
+}
+
+export type CardProps = {
+  post: RedditPost;
+  reddit: Reddit;
+  selecting: boolean;
+  selected: boolean;
+  onOpen: () => void;
+};
+
+/**
+ * A post as a tile: its first picture, badges over its foot and Save in its corner. `square` crops
+ * it to a grid's square; a masonry keeps the picture's own shape.
+ */
+export function PostTile(props: CardProps & { square: boolean }) {
+  const first = () => props.post.media?.[0];
+  const src = () => first()?.thumbnail || props.post.preview;
+  const [shape, setShape] = createSignal<number>();
+  const ratio = () =>
+    props.square ? 1 : src() ? Math.max(0.5, Math.min(2, shape() ?? shapeOf(first()) ?? 0.8)) : 1.2;
+  const [shown, setShown] = createSignal(false);
+  const prompt = useHasPrompt(() => props.post, shown);
+  const saved = () => props.reddit.saved().has(props.post.id);
+  return (
+    <article
+      data-post={props.post.id}
+      class="group relative overflow-hidden rounded-tile bg-surface [contain-intrinsic-size:auto_18rem] [content-visibility:auto]"
+    >
+      <button
+        type="button"
+        aria-label={props.post.title}
+        aria-pressed={props.selecting ? (props.selected ? "true" : "false") : undefined}
+        onClick={() => props.onOpen()}
+        class="block w-full cursor-pointer rounded-tile text-left outline-none select-none active:opacity-90 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
+      >
+        <div
+          class="relative overflow-hidden bg-default"
+          style={{ "aspect-ratio": String(ratio()) }}
+        >
+          <Show when={src()} fallback={<Words post={props.post} />}>
+            <Picture
+              src={src()}
+              blurred={!!veil(props.post)}
+              onShape={(r) => {
+                setShown(true);
+                const m = first();
+                if (m && !props.square) {
+                  shapes.set(m.path, r);
+                  setShape(r);
+                }
+              }}
+            />
+            <Veil of={veil(props.post)} />
+          </Show>
+          <Badges post={props.post} prompt={prompt()} />
+        </div>
+        <Show when={prefs.titles}>
+          <div class="p-2">
+            <Show when={src()}>
+              <p class="line-clamp-2 text-sm">{props.post.title}</p>
+            </Show>
+            <p class="flex items-center gap-1 text-xs text-muted tabular-nums">
+              <span class="min-w-0 truncate">
+                {memberOf(spot().place) && !listing().everywhere && props.post.author
+                  ? `u/${props.post.author}`
+                  : `r/${props.post.subreddit}`}
+              </span>
+              <Show when={props.post.score !== undefined}>
+                <span class="ml-auto flex shrink-0 items-center">
+                  <Icon of={ArrowBigUp} class="size-3.5" />
+                  {compact(props.post.score!)}
+                </span>
+              </Show>
+            </p>
+          </div>
+        </Show>
+      </button>
+      <Show when={!props.selecting} fallback={<Tick on={props.selected} />}>
+        <button
+          type="button"
+          aria-label={saved() ? "Saved" : "Save"}
+          aria-pressed={saved() ? "true" : "false"}
+          title={saved() ? "Saved" : "Save"}
+          onClick={() => props.reddit.toggleSaved(props.post)}
+          class={[
+            "absolute top-0 right-0 grid size-11 cursor-pointer place-items-center text-on-media outline-none transition-opacity duration-(--duration-fast) focus-visible:opacity-100",
+            { "[@media(hover:hover)]:opacity-0 group-hover:opacity-100!": !saved() },
+          ]}
+        >
+          <span
+            class={[
+              "grid size-8 place-items-center rounded-full",
+              saved() ? "bg-accent text-accent-foreground" : "bg-scrim",
+            ]}
+          >
+            <Icon of={Bookmark} class={["size-4", { "fill-current": saved() }]} />
+          </span>
+        </button>
+      </Show>
+    </article>
+  );
+}
+
+/** Flags beside a post's title: NSFW, Spoiler and its flair. */
+export const Flags = (props: { post: RedditPost }) => (
+  <Show when={props.post.nsfw || props.post.spoiler || props.post.flair}>
+    <span class="flex flex-wrap gap-1">
+      <Show when={props.post.nsfw}>
+        <Chip tone="danger">NSFW</Chip>
+      </Show>
+      <Show when={props.post.spoiler}>
+        <Chip tone="warning">Spoiler</Chip>
+      </Show>
+      <Show when={props.post.flair}>
+        <Chip>{props.post.flair}</Chip>
+      </Show>
+    </span>
+  </Show>
+);
+
+const Place = (props: { onClick: () => void; children: JSX.Element }) => (
+  <button
+    type="button"
+    class="truncate outline-none hover:text-foreground focus-visible:status-focused pointer-coarse:min-h-11"
+    onClick={() => props.onClick()}
+  >
+    {props.children}
+  </button>
+);
+/** Where and when a post was made, each name opening its place. */
+export const Byline = (props: { post: RedditPost; onOpen?: (place: string) => void }) => {
+  const to = (place: string) => (props.onOpen ?? open)(place);
+  return (
+    <p class="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+      <Show when={props.post.subreddit}>
+        <Place onClick={() => to(`/r/${props.post.subreddit}`)}>
+          <span class="font-medium text-foreground">r/{props.post.subreddit}</span>
+        </Place>
+      </Show>
+      <Show when={props.post.author}>
+        <Place onClick={() => to(memberPath({ kind: "user", name: props.post.author }))}>
+          u/{props.post.author}
+        </Place>
+      </Show>
+      <span class="shrink-0">{ago(props.post.created * 1000)}</span>
+    </p>
+  );
+};
+
+/** A post's score and comments. */
+export const Counts = (props: { post: RedditPost }) => (
+  <span class="flex items-center gap-3 text-sm text-muted tabular-nums">
+    <Show when={props.post.score !== undefined}>
+      <span class="flex items-center gap-1" title="Score">
+        <Icon of={ArrowBigUp} />
+        {compact(props.post.score!)}
+      </span>
+    </Show>
+    <span class="flex items-center gap-1" title="Comments">
+      <Icon of={MessageSquare} />
+      {compact(props.post.comments)}
+    </span>
+  </span>
+);
+
+/** Reddit's HTML as its text alone. */
+const textOf = (html: string) =>
+  new DOMParser().parseFromString(html.replaceAll("</p>", "</p> "), "text/html").body.textContent;
+
+/** A post as a card in one column: a gallery pages sideways in place, and its actions sit under it. */
+export function PostCard(props: CardProps & { onOpenAt: (index: number) => void }) {
+  const media = () => props.post.media ?? [];
+  const [at, setAt] = createSignal(0);
+  const [shape, setShape] = createSignal<number>();
+  const ratio = () => Math.max(0.75, Math.min(2, shape() ?? shapeOf(media()[0]) ?? 1));
+  const excerpt = createMemo(() => (props.post.text ? textOf(props.post.text) : ""));
+  const saved = () => props.reddit.saved().has(props.post.id);
+  const [busy, setBusy] = createSignal(false);
+  const take = async () => {
+    setBusy(true);
+    await props.reddit.importAll(props.post);
+    setBusy(false);
+  };
+  return (
+    <article
+      data-post={props.post.id}
+      class="relative overflow-hidden rounded-lg bg-surface [contain-intrinsic-size:auto_40rem] [content-visibility:auto]"
+    >
+      <div class="space-y-1.5 px-4 pt-3 pb-3">
+        <Byline post={props.post} />
+        <button
+          type="button"
+          class="block w-full cursor-pointer text-left text-base font-medium wrap-break-word outline-none focus-visible:status-focused"
+          onClick={() => props.onOpen()}
+        >
+          {props.post.title}
+        </button>
+        <Flags post={props.post} />
+      </div>
+      <Show when={media().length}>
+        <div class="relative bg-default" style={{ "aspect-ratio": String(ratio()) }}>
+          <div
+            class="flex size-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
+            onScroll={(e: Event) => {
+              const el = e.currentTarget as HTMLElement;
+              setAt(Math.round(el.scrollLeft / el.clientWidth));
+            }}
+          >
+            <For each={media()} keyed={(m) => m.path}>
+              {(m, i) => (
+                <button
+                  type="button"
+                  aria-label={
+                    media().length > 1
+                      ? `Open ${i() + 1} of ${media().length}`
+                      : `Open ${m().kind === "video" ? "Video" : "Image"}`
+                  }
+                  class="relative size-full shrink-0 cursor-pointer snap-center overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
+                  onClick={() => (props.selecting ? props.onOpen() : props.onOpenAt(i()))}
+                >
+                  <Picture
+                    src={m().thumbnail}
+                    full={m().kind === "image" ? m().file : undefined}
+                    contain
+                    blurred={!!veil(props.post)}
+                    onShape={(r) => {
+                      if (i() > 0) return;
+                      shapes.set(m().path, r);
+                      setShape(r);
+                    }}
+                  />
+                  <Show when={m().kind === "video" && !veil(props.post)}>
+                    <span class="absolute inset-0 m-auto grid size-14 place-items-center rounded-full bg-scrim text-on-media">
+                      <Icon of={Play} class="size-6 fill-current" />
+                    </span>
+                  </Show>
+                </button>
+              )}
+            </For>
+          </div>
+          <Veil of={veil(props.post)} />
+          <Show when={media().length > 1}>
+            <span class={`${BADGE} absolute right-3 bottom-3`}>
+              {at() + 1} / {media().length}
+            </span>
+          </Show>
+        </div>
+      </Show>
+      <Show when={!media().length && (props.post.link || excerpt())}>
+        <div class="flex gap-3 px-4 pb-1 text-sm">
+          <div class="min-w-0 flex-1 space-y-1">
+            <Show when={excerpt()}>
+              <p class="line-clamp-4 text-muted">{excerpt()}</p>
+            </Show>
+            <Show when={props.post.link}>
+              <a
+                href={props.post.link}
+                target="_blank"
+                rel="noreferrer"
+                class="flex items-center gap-1 text-muted hover:text-foreground"
+              >
+                <Icon of={LinkIcon} class="size-3.5" />
+                <span class="truncate">{domain(props.post.link!)}</span>
+              </a>
+            </Show>
+          </div>
+          <Show when={props.post.preview}>
+            <div class="size-16 shrink-0 overflow-hidden rounded-sm bg-default">
+              <Picture src={props.post.preview} blurred={!!veil(props.post)} />
+            </div>
+          </Show>
+        </div>
+      </Show>
+      <div class="flex min-h-12 items-center gap-1 pr-1 pl-4">
+        <Counts post={props.post} />
+        <span class="ml-auto" />
+        <Show when={props.post.metadata?.prompt}>
+          <Button
+            variant="ghost"
+            label="Use Prompt"
+            onClick={() => props.reddit.usePrompt(props.post.metadata!)}
+          >
+            <Icon of={Sparkles} />
+          </Button>
+        </Show>
+        <Show when={media().length}>
+          <Button
+            variant="ghost"
+            label={allImported(props.post) ? "Imported" : "Import"}
+            disabled={busy() || allImported(props.post)}
+            onClick={() => void take()}
+          >
+            <Show when={!busy()} fallback={<Spinner />}>
+              <Icon of={allImported(props.post) ? Check : Download} />
+            </Show>
+          </Button>
+        </Show>
+        <Button
+          variant="ghost"
+          label={saved() ? "Saved" : "Save"}
+          aria-pressed={saved() ? "true" : "false"}
+          onClick={() => props.reddit.toggleSaved(props.post)}
+        >
+          <Icon of={Bookmark} class={{ "fill-current": saved() }} />
+        </Button>
+        <Menu
+          label="Post"
+          items={props.reddit.menu(props.post, at())}
+          trigger={(p) => (
+            <Button {...p} variant="ghost" label="More">
+              <Icon of={Ellipsis} />
+            </Button>
+          )}
+        />
+      </div>
+      <Show when={props.selecting}>
+        <button
+          type="button"
+          aria-label={`Select ${props.post.title}`}
+          aria-pressed={props.selected ? "true" : "false"}
+          class="absolute inset-0 cursor-pointer"
+          onClick={() => props.onOpen()}
+        >
+          <Tick on={props.selected} />
+        </button>
+      </Show>
+    </article>
+  );
+}

@@ -1,5 +1,5 @@
-// Stands in for Studio's Redlib: its listings' and posts' RSS, which Studio lists natively, and
-// post media under /img/: `gone` media is missing, `slow` media takes a moment and the flock's
+// Stands in for Studio's Redlib: its listings' and posts' RSS, the pages that add their scores,
+// comments and subreddits, and post media under /img/: `gone` media is missing, `slow` media takes a moment and the flock's
 // first picture carries Automatic1111's settings. The share link /r/birds/s/Heron1x leads to the
 // first post. Each post's own feed holds one comment. Specs never reach Reddit or Redlib.
 import { once } from "node:events";
@@ -36,6 +36,29 @@ const commentItem = (title: string) =>
   `<pubDate>${date}</pubDate><content:encoded><![CDATA[<div class="md"><p>What a ` +
   `patient bird.</p></div>]]></content:encoded></item>`;
 
+/** A listing's page: what its feed leaves out, and the subreddit's own details. */
+const listingPage = () =>
+  `<div id="posts">${posts
+    .map(
+      ({ id, title }) =>
+        `<div class="post" id="${id}"><h2 class="post_title"><a class="post_flair"><span>Photo` +
+        `</span></a><a href="/r/birds/comments/${id}/post/">${title}</a></h2>` +
+        `<div class="post_score" title="2035">2k</div>` +
+        `<a class="post_comments" title="1 comments">1 comments</a></div>`,
+    )
+    .join("")}</div><div id="sub_meta"><p id="sub_name">r/birds</p><div id="sub_details">` +
+  `<label>Members</label><div title="2400">2.4k</div></div></div>`;
+
+/** A search's communities: one subreddit, whatever is asked. */
+const communitiesPage =
+  `<a class="search_subreddit" href="/r/herons"><p><span class="search_subreddit_name">r/herons` +
+  `</span><span class="search_subreddit_members" title="2400 Members">2.4k Members</span></p></a>`;
+
+function page(response: ServerResponse, html: string) {
+  response.writeHead(200, { "content-type": "text/html" });
+  response.end(html);
+}
+
 function feed(response: ServerResponse, items: string[]) {
   response.writeHead(200, { "content-type": "application/rss+xml" });
   response.end(
@@ -57,7 +80,7 @@ function withParameters(image: Buffer, parameters: string) {
   return Buffer.concat([image.subarray(0, 33), chunk, image.subarray(33)]);
 }
 
-function serve(path: string, response: ServerResponse) {
+function serve({ pathname: path, searchParams }: URL, response: ServerResponse) {
   // A share link redirects to its post, as Redlib does after following Reddit's own redirect.
   if (path === "/r/birds/s/Heron1x")
     return void response.writeHead(302, { location: "/r/birds/comments/heron1/post/" }).end();
@@ -65,6 +88,8 @@ function serve(path: string, response: ServerResponse) {
   const post = thread && posts.find(({ id }) => id === thread[1]);
   if (post) return feed(response, [commentItem(post.title), postItem(post)]);
   if (path.endsWith(".rss")) return feed(response, posts.map(postItem));
+  if (searchParams.get("type") === "communities") return page(response, communitiesPage);
+  if (/^\/(?:r\/[\w+]+\/?)?(?:\w+)?$/.test(path)) return page(response, listingPage());
   if (path.startsWith("/img/gone")) return response.writeHead(404).end();
   if (path.startsWith("/img/")) {
     response.writeHead(200, { "content-type": "image/png" });
@@ -85,7 +110,7 @@ function serve(path: string, response: ServerResponse) {
 /** Starts the stand-in; Studio lists it and imports its media. */
 export async function startRedlib() {
   const server = createServer((request, response) =>
-    serve(new URL(request.url!, "http://redlib.invalid").pathname, response),
+    serve(new URL(request.url!, "http://redlib.invalid"), response),
   ).listen(0, "127.0.0.1");
   await once(server, "listening");
   const { port } = server.address() as { port: number };

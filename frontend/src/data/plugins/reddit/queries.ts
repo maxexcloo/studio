@@ -1,13 +1,22 @@
 import { api } from "../../../api/client.ts";
 import type {
   RedditBookmark,
+  RedditComment,
   RedditFeed,
   RedditPost,
   RedditPostMedia,
+  RedditSubredditInfo,
 } from "../../../api/types.gen.ts";
 import { infiniteQueryOptions, queryOptions } from "../../cache/options.ts";
 
-export type { RedditBookmark, RedditFeed, RedditPost, RedditPostMedia };
+export type {
+  RedditBookmark,
+  RedditComment,
+  RedditFeed,
+  RedditPost,
+  RedditPostMedia,
+  RedditSubredditInfo,
+};
 
 /** Every Reddit query sits under one root, which the plugin's events refresh. */
 export const redditKeys = {
@@ -18,10 +27,11 @@ export const redditKeys = {
   metadata: (path: string) => ["plugin", "reddit", "metadata", path],
   post: (id: string) => ["plugin", "reddit", "post", id],
   site: ["plugin", "reddit", "site"],
+  subreddits: (q: string) => ["plugin", "reddit", "subreddits", q],
 } as const;
 
 export const redditQueries = {
-  /** A Redlib listing (`/r/pics/top?t=week`), page by page; posts without media are left out. */
+  /** A Redlib listing (`/r/pics/top?t=week`), page by page. */
   listing: (path: string) =>
     infiniteQueryOptions({
       getNextPageParam: (last: { next: string }) => last.next || undefined,
@@ -31,9 +41,11 @@ export const redditQueries = {
           query: { path, ...(pageParam && { after: pageParam }) },
         }),
       queryKey: redditKeys.listing(path),
-      staleTime: 5 * 60_000,
+      // Long enough to leave for Studio and come back to the same posts; Refresh asks again.
+      staleTime: 30 * 60_000,
+      gcTime: 60 * 60_000,
     }),
-  /** The account's saved subreddits and users. */
+  /** The account's saved posts, by collection, subreddits and users, newest first. */
   bookmarks: () =>
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/reddit/bookmarks"),
@@ -58,7 +70,14 @@ export const redditQueries = {
       queryKey: redditKeys.metadata(path),
       staleTime: Infinity,
     }),
-  /** One post, as a pasted link names it, with its comments, newest first. */
+  /** Subreddits matching a few typed letters, best first. */
+  subreddits: (q: string) =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/reddit/subreddits", { query: { q } }),
+      queryKey: redditKeys.subreddits(q),
+      staleTime: Infinity,
+    }),
+  /** One post, as a pasted link names it, with its comments, threaded best first. */
   post: (id: string, subreddit?: string) =>
     queryOptions({
       queryFn: () =>

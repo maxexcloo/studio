@@ -1,7 +1,13 @@
 import type { RedditFeed } from "../../data/plugins/reddit/queries";
 
-/** A Reddit place: the front page (""), `/r/<names>` or a user's `/user/<name>/submitted`. */
+/** A subreddit or user as one place. */
 export type Member = { kind: "subreddit" | "user"; name: string };
+
+/** Places Reddit makes itself; the front page is the empty path. */
+export const HOME = { "": "Front Page", "/r/popular": "Popular", "/r/all": "All" } as const;
+/** The account's saved posts, a place only Studio has. */
+export const SAVED = "/saved";
+const builtIn = (place: string): place is keyof typeof HOME => place in HOME;
 
 export const memberPath = (m: Member) =>
   m.kind === "user" ? `/user/${m.name}/submitted` : `/r/${m.name}`;
@@ -9,52 +15,208 @@ export const memberLabel = (m: Member) => `${m.kind === "user" ? "u" : "r"}/${m.
 export const feedPlace = (f: RedditFeed) =>
   f.user ? `/user/${f.user}/submitted` : `/r/${(f.subreddits ?? []).join("+")}`;
 
-/** The one subreddit or user a place shows, lowercased, or nothing for the front page and feeds. */
+/** The one subreddit or user a place shows, lowercased, or nothing for Reddit's own places and feeds. */
 export function memberOf(place: string): Member | undefined {
-  const sub = /^\/r\/([a-z0-9_]{2,21})$/i.exec(place)?.[1];
+  if (builtIn(place)) return;
+  const sub = /^\/r\/([\w-]{2,40})$/i.exec(place)?.[1];
   if (sub) return { kind: "subreddit", name: sub.toLowerCase() };
   const user = /^\/user\/([\w-]{1,20})\/submitted$/i.exec(place)?.[1];
   if (user) return { kind: "user", name: user.toLowerCase() };
 }
 
-export const placeLabel = (place: string) => {
+export const placeLabel = (place: string, feeds: RedditFeed[] = []) => {
+  if (place === SAVED) return "Saved";
+  if (builtIn(place)) return HOME[place];
+  const feed = feeds.find((f) => feedPlace(f) === place);
+  if (feed) return feed.name;
   const m = memberOf(place);
-  return m ? memberLabel(m) : place.startsWith("/r/") ? place.slice(1) : "Front Page";
+  return m ? memberLabel(m) : place.slice(1);
 };
+
+export const SORTS = {
+  hot: "Hot",
+  new: "New",
+  top: "Top",
+  rising: "Rising",
+  controversial: "Controversial",
+} as const;
+export const SEARCH_SORTS = {
+  relevance: "Relevance",
+  hot: "Hot",
+  top: "Top",
+  new: "New",
+  comments: "Comments",
+} as const;
+export const PERIODS = {
+  hour: "Hour",
+  day: "Day",
+  week: "Week",
+  month: "Month",
+  year: "Year",
+  all: "All Time",
+} as const;
+export type Sort = keyof typeof SORTS;
+export type SearchSort = keyof typeof SEARCH_SORTS;
+export type Period = keyof typeof PERIODS;
+/** Whether a listing's sort ranks a stretch of time. */
+export const timed = (sort: Sort) => sort === "top" || sort === "controversial";
+
+/** What a listing shows: a place in a sort, or a search within it or, when `everywhere`, all of Reddit. */
+export type Listing = {
+  place: string;
+  sort: Sort;
+  period: Period;
+  q: string;
+  everywhere: boolean;
+  searchSort: SearchSort;
+  searchPeriod: Period;
+};
+
+/** Whether a place can hold a search of its own; Reddit's own places search all of Reddit. */
+export const searchable = (place: string) => !builtIn(place) && place !== SAVED;
+
+/** A listing's path on Redlib. */
+export function listingPath(l: Listing) {
+  const m = memberOf(l.place);
+  if (l.q) {
+    const within = !l.everywhere && searchable(l.place);
+    const user = within && m?.kind === "user";
+    const query = new URLSearchParams({
+      q: user ? `author:${m.name} ${l.q}` : l.q,
+      ...(within && !user && { restrict_sr: "on" }),
+      sort: l.searchSort,
+      t: l.searchPeriod,
+    });
+    return `${within && !user ? l.place : ""}/search?${query}`;
+  }
+  if (m?.kind === "user") {
+    // Reddit has no rising posts of a user.
+    const sort = l.sort === "rising" ? "hot" : l.sort;
+    return `${l.place}?sort=${sort}${timed(sort) ? `&t=${l.period}` : ""}`;
+  }
+  return `${l.place}/${l.sort}${timed(l.sort) ? `?t=${l.period}` : ""}`;
+}
 
 /** What a pasted Reddit link names: a post, a share link Studio resolves to one, or a place to list. */
 export type Link =
   | { post: { id: string; subreddit?: string } }
   | { share: { subreddit: string; code: string } }
-  | { place: string; sort?: string; period?: string };
+  | { place: string; sort?: Sort; period?: Period; q?: string };
 
 /** A Reddit path on the Redlib Studio links to, else on reddit.com. */
 export const redditUrl = (redlib: string | undefined, path: string) =>
   `${redlib || "https://www.reddit.com"}${path}`;
+export const postPath = (p: { id: string; subreddit?: string }) =>
+  `${p.subreddit ? `/r/${p.subreddit}` : ""}/comments/${p.id}`;
 
-/** Reads a pasted reddit.com, redd.it or share link; anything else is a search. */
-export function redditLink(text: string): Link | undefined {
+const key = <T extends object>(of: T, value: string | null | undefined) =>
+  value && value in of ? (value as keyof T) : undefined;
+
+/**
+ * Reads a pasted reddit.com or redd.it link, or one on the Redlib Studio links to, or a typed
+ * r/name, r/a+b or u/name; anything else is a search.
+ */
+export function redditLink(text: string, redlib?: string): Link | undefined {
   const raw = text.trim();
+  if (/^\/?(?:r|u|user)\/[\w+-]+\/?$/i.test(raw))
+    return redditLink(`https://www.reddit.com/${raw.replace(/^\//, "")}`);
   if (!URL.canParse(raw)) return;
   const url = new URL(raw);
   const host = url.hostname.toLowerCase();
-  if (!/^(?:[\w-]+\.)?(?:reddit\.com|redd\.it)$/.test(host)) return;
+  const known = redlib && URL.canParse(redlib) && new URL(redlib).hostname === host;
+  if (!known && !/^(?:[\w-]+\.)?(?:reddit\.com|redd\.it)$/.test(host)) return;
   const short = host === "redd.it" && /^\/(\w+)\/?$/.exec(url.pathname);
   const path = short ? `/comments/${short[1]}` : url.pathname;
-  const post = /^\/(?:r\/(\w+)\/)?comments\/([a-z0-9]{1,16})(?:\/|$)/i.exec(path);
-  if (post) return { post: { id: post[2]!.toLowerCase(), subreddit: post[1] } };
+  const post = /^\/(?:(?:r|u|user)\/([\w-]+)\/)?comments\/([a-z0-9]{1,16})(?:\/|$)/i.exec(path);
+  if (post)
+    return {
+      post: {
+        id: post[2]!.toLowerCase(),
+        subreddit: /^\/u/i.test(path) ? `u_${post[1]}` : post[1],
+      },
+    };
   const share = /^\/r\/(\w+)\/s\/(\w+)\/?$/i.exec(path);
   if (share) return { share: { subreddit: share[1]!, code: share[2]! } };
-  const sub = /^\/r\/([\w+]+)/i.exec(path)?.[1];
-  if (sub) {
-    const sort = /^\/r\/[\w+]+\/(hot|new|top)\/?$/i.exec(path)?.[1]?.toLowerCase();
+  const period = key(PERIODS, url.searchParams.get("t"));
+  const sub = /^\/r\/([\w+-]+)(?:\/(\w+))?/i.exec(path);
+  if (sub)
     return {
-      place: `/r/${sub}`,
-      sort,
-      period: sort === "top" ? (url.searchParams.get("t") ?? undefined) : undefined,
+      place: `/r/${sub[1]}`,
+      sort: key(SORTS, sub[2]?.toLowerCase()),
+      period,
+      ...(sub[2] === "search" && { q: url.searchParams.get("q") ?? "" }),
     };
-  }
   const user = /^\/u(?:ser)?\/([\w-]{1,20})/i.exec(path)?.[1];
-  if (user) return { place: `/user/${user}/submitted` };
-  return { place: "" };
+  if (user)
+    return {
+      place: `/user/${user}/submitted`,
+      sort: key(SORTS, url.searchParams.get("sort")),
+      period,
+    };
+  return { place: "", sort: key(SORTS, path.slice(1)), period };
+}
+
+/** Subreddit names from names, r/ links or a feed's r/a+b, lowercased, each once. */
+export const names = (text: string) => [
+  ...new Set(
+    text
+      .split(/[\s,+]+/)
+      .map((s) =>
+        s
+          .replace(/^https?:\/\/[^/]+/i, "")
+          .replace(/^\/?r\//i, "")
+          .replace(/\/.*$/, "")
+          .toLowerCase(),
+      )
+      .filter((s) => /^[a-z0-9_]{2,21}$/.test(s)),
+  ),
+];
+
+/** Feeds as lines to share, `Name: a+b+c`. */
+export const exportFeeds = (feeds: RedditFeed[]) =>
+  feeds
+    .map((f) => `${f.name}: ${f.user ? `u/${f.user}` : (f.subreddits ?? []).join("+")}`)
+    .join("\n");
+
+/** An ID for a feed's name that no other feed has. */
+export function feedId(name: string, taken: string[]) {
+  const id =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 56) || "feed";
+  let unique = id;
+  for (let n = 2; taken.includes(unique); n++) unique = `${id}-${n}`;
+  return unique;
+}
+
+/**
+ * Feeds read from lines such as `Name: a+b+c`, a Redlib or Reddit link to several subreddits, or a
+ * bare `a+b+c`, which is named for its first subreddits. A line naming a feed there already adds to it.
+ */
+export function importFeeds(text: string, feeds: RedditFeed[]) {
+  const next = feeds.map((f) => ({ ...f }));
+  let read = 0;
+  for (const line of text.split("\n")) {
+    const named = /^\s*([^:]{1,80}?)\s*:\s*(?!\/\/)(.+)$/.exec(line);
+    const user = /^u\/([\w-]{1,20})$/.exec(named?.[2]?.trim() ?? "")?.[1];
+    const subreddits = user ? [] : names(named?.[2] ?? line);
+    if (!user && !subreddits.length) continue;
+    const name = named?.[1] ?? subreddits.slice(0, 2).join(" & ");
+    read++;
+    const same = next.find((f) => f.name.toLowerCase() === name.toLowerCase() && !f.user && !user);
+    if (same) same.subreddits = [...new Set([...(same.subreddits ?? []), ...subreddits])];
+    else
+      next.push({
+        id: feedId(
+          name,
+          next.map((f) => f.id),
+        ),
+        name,
+        subreddits,
+        ...(user && { user }),
+      });
+  }
+  return { feeds: next, read };
 }
