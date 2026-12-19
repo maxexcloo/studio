@@ -18,6 +18,8 @@ type ChipProps = {
   size?: "md" | "sm";
   /** The wide popup, for pickers that browse a library; the rest share the standard width. */
   wide?: boolean;
+  /** Narrows with its row, cutting its text short, rather than keeping its width. */
+  shrink?: boolean;
   /** Opens a panel of controls rather than a list of choices, so it shows no ▾. */
   panel?: boolean;
   footer?: JSX.Element | ((close: () => void) => JSX.Element);
@@ -49,11 +51,14 @@ export function Chip(props: ChipProps) {
           label={named() ? undefined : props.label}
           // A chip with an icon keeps its label as its name while its text comes and goes with the row's fit.
           aria-label={props.icon || !props.text ? props.label : undefined}
-          class="shrink-0 gap-1.5 [&_svg]:size-4"
+          class={[
+            "gap-1.5 [&_svg]:size-4",
+            props.shrink && named() ? "min-w-0 shrink" : "shrink-0",
+          ]}
         >
           {props.icon}
           <Show when={named()}>
-            <span class="max-w-72 truncate">{props.text}</span>
+            <span class="min-w-0 max-w-72 truncate">{props.text}</span>
             <Show when={!props.panel}>
               <Icon of={ChevronDown} class="shrink-0 opacity-60" />
             </Show>
