@@ -264,12 +264,12 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 	var id int64
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO jobs (account_id, kind, provider, model, request, parent_id, status, created_at, updated_at, set_id, linked, group_id,
-			origin, origin_detail, origin_ref, action, fallback, lora_triggers, upscale_after, enhance, prompt, negative_prompt, size, aspect_ratio,
+			origin, origin_detail, origin_ref, action, fallback, lora_triggers, upscale_after, enhance, retry_attempts, prompt, negative_prompt, size, aspect_ratio,
 			seconds, seed, steps, count, loras)
-		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 		WHERE ? IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = ? AND account_id = ? AND deleted_at IS NULL)
 		RETURNING id`, j.AccountID, j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), j.ParentID, now, now, j.SetID, linked, j.GroupID,
-		j.Origin, j.OriginDetail, j.OriginRef, j.Action, j.Fallback, string(triggers), j.UpscaleAfter, j.Enhance, l.prompt, l.negative,
+		j.Origin, j.OriginDetail, j.OriginRef, j.Action, j.Fallback, string(triggers), j.UpscaleAfter, j.Enhance, j.RetryAttempts, l.prompt, l.negative,
 		l.size, l.aspect, l.seconds, l.seed, l.steps, l.count, l.loras,
 		j.ParentID, j.ParentID, j.AccountID).Scan(&id); err != nil {
 		return j, err

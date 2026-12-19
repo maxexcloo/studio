@@ -174,8 +174,7 @@ func (q *Queue) modelName(model string) string {
 	return cmp.Or(q.view.cards[model].Metadata.Name, model)
 }
 
-// showWait shows on a waiting job why it waits unless it already does. q.mu is held, which
-// updating a queued job doesn't take.
+// showWait shows on a waiting job why it waits unless it already does. Callers must not hold q.mu.
 func (q *Queue) showWait(job store.Job, why string) {
 	if job.Waiting == why {
 		return

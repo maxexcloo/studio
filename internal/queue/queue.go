@@ -6,11 +6,19 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"log/slog"
 	"maps"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
 	"slices"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
@@ -41,7 +49,7 @@ type Queue struct {
 	expandHook  Prepare
 	providers   map[string]Provider
 
-	// retryMu guards the automatic retry settings and, while a retry is made, its attempt count.
+	// retryMu guards the automatic retry settings (delay and maximum).
 	retryMu sync.Mutex
 	delay   time.Duration
 	maximum int
@@ -102,7 +110,12 @@ func (r *run) hear() { r.heard.Store(time.Now().UnixNano()) }
 // deadlines are how long a run may go without a word from Radiance, waiting in its queue
 // included, before Studio stops it. Radiance restarts a stalled device and refuses a load it
 // can't make in time, so these only catch a run lost outright.
-var deadlines = map[string]time.Duration{"image": time.Hour, "video": 3 * time.Hour}
+var deadlines = map[string]time.Duration{
+	"image":   time.Hour,
+	"video":   3 * time.Hour,
+	"upscale": 3 * time.Hour,
+	"audio":   time.Hour,
+}
 
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
 	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run),
@@ -284,25 +297,32 @@ func (q *Queue) Running() []int64 {
 // and Dream's waiting work also waits while anyone's own work runs or waits, as every model shares
 // the GPUs.
 func (q *Queue) launch(job store.Job) *run {
+	var ownWaits bool
+	if job.Status == "queued" && job.RadianceID == "" && paced(job) && job.Background() {
+		ownWaits = q.ownWorkWaitsDB()
+	}
 	q.mu.Lock()
-	defer q.mu.Unlock()
 	var expanded *expansion
 	if job.Status == "queued" && job.RadianceID == "" && paced(job) {
 		if expanded = q.expansions[job.ID]; expanded == nil && q.expandHook != nil {
 			q.expandAhead(job)
+			q.mu.Unlock()
 			return nil
 		}
 		if expanded != nil {
 			select {
 			case <-expanded.done:
 			default:
+				q.mu.Unlock()
 				return nil
 			}
 		}
-		if q.modelBusy(job) || job.Background() && q.ownWorkRuns() {
+		if q.modelBusy(job) || job.Background() && (q.ownWorkInFlight() || ownWaits) {
+			q.mu.Unlock()
 			return nil
 		}
 		if why := q.waitsForLoad(job); why != "" {
+			q.mu.Unlock()
 			q.showWait(job, why)
 			return nil
 		}
@@ -312,6 +332,7 @@ func (q *Queue) launch(job store.Job) *run {
 	active := &run{paced: paced(job), dream: job.Background(), own: ownWork(job), model: job.Model, job: job, expansion: expanded,
 		cancel: cancel, done: make(chan struct{}), submitted: make(chan struct{})}
 	q.active[job.ID] = active
+	q.mu.Unlock()
 	q.wg.Go(func() {
 		defer cancel()
 		if err := q.process(ctx, active); err != nil && q.ctx.Err() == nil {
@@ -396,9 +417,9 @@ func ownWork(job store.Job) bool {
 	return !job.Background() && (job.Provider == "" || job.Provider == store.ProviderRadiance)
 }
 
-// ownWorkRuns reports whether anyone's own work on Radiance is in flight or waits unheld for its
-// turn; q.mu is held. When the queue can't be read, Dream's work waits for a later release.
-func (q *Queue) ownWorkRuns() bool {
+// ownWorkInFlight reports whether anyone's own work on Radiance is in flight or deferred;
+// q.mu is held.
+func (q *Queue) ownWorkInFlight() bool {
 	for _, other := range q.active {
 		if other.own {
 			return true
@@ -409,6 +430,12 @@ func (q *Queue) ownWorkRuns() bool {
 			return true
 		}
 	}
+	return false
+}
+
+// ownWorkWaitsDB reports whether anyone's own work waits unheld in the database. Callers must not
+// hold q.mu. When the queue can't be read, Dream's work waits for a later release.
+func (q *Queue) ownWorkWaitsDB() bool {
 	waits, err := q.db.OwnWorkWaits(q.ctx)
 	if err != nil && q.ctx.Err() == nil {
 		slog.Error("read waiting work; Dream's waits", "error", err)
@@ -538,7 +565,9 @@ func (q *Queue) runWithin(ctx context.Context, active *run, provider Provider, j
 	defer cancel()
 	lapsed, lapse := context.WithCancel(q.ctx)
 	defer lapse()
+	active.mu.Lock()
 	active.lapsed = lapsed
+	active.mu.Unlock()
 	active.hear()
 	go func() {
 		ticker := time.NewTicker(limit / 60)
@@ -614,29 +643,39 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		if requeue && job.Status != "cancelling" {
 			defer active.mu.Unlock()
 			if err != nil {
-				job.Status, job.Error = "failed", err.Error()
+				slog.Warn("stop a requeued job", "id", job.ID, "error", err)
+				job.Status, job.Error = "failed", "Studio could not stop this run"
 				return q.update(active, job, "job.failed")
 			}
 			job.Status, job.Progress, job.RadianceID, job.Waiting = "queued", 0, "", ""
 			return q.update(active, job, "job.queued")
 		}
 		if job.Status == "running" {
-			defer active.mu.Unlock()
 			job.Status, job.Temporary = "failed", true
 			job.Error = fmt.Sprintf("Radiance reported nothing on this run for %.0f minutes.", deadlines[job.Route()].Minutes())
 			if err != nil {
-				job.Error = fmt.Sprintf("Radiance reported nothing on this run for %.0f minutes, and stopping it failed: %v", deadlines[job.Route()].Minutes(), err)
+				slog.Warn("stop a timed-out job", "id", job.ID, "error", err)
+				job.Error = fmt.Sprintf("Radiance reported nothing on this run for %.0f minutes, and stopping it failed.", deadlines[job.Route()].Minutes())
 			}
 			if err := q.update(active, job, ""); err != nil {
+				active.mu.Unlock()
 				return err
 			}
-			active.job.RetryAt = q.scheduleRetry(active.job)
-			q.hub.Publish(job.AccountID, "job.failed", active.job)
+			failed := active.job
+			active.mu.Unlock()
+			failed.RetryAt = q.scheduleRetry(failed)
+			if failed.RetryAt != 0 {
+				active.mu.Lock()
+				active.job.RetryAt = failed.RetryAt
+				active.mu.Unlock()
+			}
+			q.hub.Publish(failed.AccountID, "job.failed", failed)
 			return nil
 		}
 		defer active.mu.Unlock()
 		if err != nil {
-			job.Status, job.Error = "failed", err.Error()
+			slog.Warn("stop a cancelled job", "id", job.ID, "error", err)
+			job.Status, job.Error = "failed", "Studio could not stop this run"
 			return q.update(active, job, "job.failed")
 		}
 		job.Status = "cancelled"
@@ -658,10 +697,10 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		job, err = q.files.Commit(ctx, job, batch)
 	}
 	active.mu.Lock()
-	defer active.mu.Unlock()
-	defer func() { active.finishing = false }()
 	if err == nil {
 		active.job = job
+		active.finishing = false
+		active.mu.Unlock()
 		q.hub.Publish(job.AccountID, "job.done", job)
 		q.settled(job)
 		if upscale {
@@ -670,15 +709,76 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		return nil
 	}
 	if q.ctx.Err() != nil {
+		active.finishing = false
+		active.mu.Unlock()
 		return q.ctx.Err()
 	}
-	job.Status, job.Error, job.Temporary = "failed", err.Error(), radiance.Temporary(err)
+	slog.Warn("generation job failed", "id", job.ID, "error", err)
+	job.Status, job.Error, job.Temporary = "failed", userJobError(err), radiance.Temporary(err)
 	if err := q.update(active, job, ""); err != nil {
+		active.finishing = false
+		active.mu.Unlock()
 		return err
 	}
-	active.job.RetryAt = q.scheduleRetry(active.job)
-	q.hub.Publish(job.AccountID, "job.failed", active.job)
+	failed := active.job
+	active.finishing = false
+	active.mu.Unlock()
+	failed.RetryAt = q.scheduleRetry(failed)
+	if failed.RetryAt != 0 {
+		active.mu.Lock()
+		active.job.RetryAt = failed.RetryAt
+		active.mu.Unlock()
+	}
+	q.hub.Publish(failed.AccountID, "job.failed", failed)
 	return nil
+}
+
+// userJobError turns a failed run's error into a plain message safe for everyday screens,
+// stripping raw HTTP status lines, network addresses and filesystem paths while keeping
+// refusal reasons and Radiance load failures intact.
+func userJobError(err error) string {
+	var response *radiance.HTTPError
+	var held HeldError
+	var urlErr *url.Error
+	var netErr net.Error
+	var pathErr *os.PathError
+	var linkErr *os.LinkError
+	var sysErr *os.SyscallError
+	var fsPathErr *fs.PathError
+	var execErr *exec.Error
+	var exitErr *exec.ExitError
+	switch {
+	case radiance.Refused(err):
+		return radiance.LoadRefusal
+	case errors.As(err, &response):
+		if reason := radiance.LoadFailure(response.Code); reason != "" {
+			return reason
+		}
+		if response.Status == http.StatusTooManyRequests {
+			return "The generator is busy right now"
+		}
+		if response.Status >= 400 && response.Status < 500 && response.Message != "" {
+			return response.Message
+		}
+		return "The generator could not complete this run"
+	case errors.As(err, &held):
+		return held.Error()
+	case Refusal(err):
+		return err.Error()
+	case errors.As(err, &urlErr), errors.As(err, &netErr), errors.Is(err, io.ErrUnexpectedEOF),
+		errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.ECONNREFUSED):
+		return "Studio could not reach the generator"
+	case errors.As(err, &pathErr), errors.As(err, &linkErr), errors.As(err, &sysErr), errors.As(err, &fsPathErr):
+		return "Studio could not access the media file"
+	case errors.As(err, &execErr), errors.As(err, &exitErr):
+		return "Studio could not process the media file"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "The run timed out"
+	case errors.Is(err, context.Canceled):
+		return "The run was cancelled"
+	default:
+		return err.Error()
+	}
 }
 
 func (q *Queue) cancelRemote(provider Provider, job store.Job) error {
