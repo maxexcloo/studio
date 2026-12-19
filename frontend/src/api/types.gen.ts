@@ -240,6 +240,14 @@ export interface StudioRoutes {
     params: { "id": string; "kind": string; };
     query: { "list"?: string; };
     headers: Record<string, never>;
+    request: { "post"?: RedditPostInput | null; };
+    response: void;
+    transport: "json";
+  };
+  "DELETE /api/plugins/reddit/collections/{name}": {
+    params: { "name": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
     request: void;
     response: void;
     transport: "json";
@@ -1082,6 +1090,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: { "redlibUrl": string; };
+    transport: "json";
+  };
+  "GET /api/plugins/reddit/subreddits": {
+    params: Record<string, never>;
+    query: { "q"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<RedditSubredditInfo> | null; };
     transport: "json";
   };
   "GET /api/plugins/reddit/thumb": {
@@ -2352,7 +2368,15 @@ export interface StudioRoutes {
     params: { "id": string; "kind": string; };
     query: { "list"?: string; };
     headers: Record<string, never>;
-    request: void;
+    request: { "post"?: RedditPostInput | null; };
+    response: void;
+    transport: "json";
+  };
+  "PUT /api/plugins/reddit/collections/{name}": {
+    params: { "name": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "name": string; };
     response: void;
     transport: "json";
   };
@@ -2442,7 +2466,7 @@ export interface StudioEventMap {
   "prompt.removed": { "id"?: string; };
   "queue.cleared": { "cleared": number; };
   "queue.state": StoreQueueState;
-  "reddit.bookmark.changed": { "action": string; "id": string; "kind": string; "list": string; };
+  "reddit.bookmark.changed": { "action": string; "id": string; "kind": string; "list": string; } | { "action": string; "list": string; };
   "reddit.feeds.changed": { "action": string; "id": string; } | { "action": string; };
   "reference.deleted": { "id": number; };
   "reference.saved": StoreMedia;
@@ -2776,6 +2800,8 @@ export type McpToken = { "createdAt": number; "id": string; "label": string; };
 
 export type MediaAIMetadata = { "model"?: string; "negative"?: string; "prompt"?: string; "seed"?: string; "tool": string; };
 
+export type MediaAIMetadataInput = { "model"?: string; "negative"?: string; "prompt"?: string; "seed"?: string; "tool": string; };
+
 export type PluginTraffic = { "cachedTokens": number; "costUsd": number; "decodeTps"?: number; "errorRate": number; "inputTokens": number; "latencyMs"?: number; "model": string; "outputTokens": number; "requests": number; "ttftMs"?: number; };
 
 export type PushBrowserKeysInput = { "auth": string; "p256dh": string; };
@@ -2804,19 +2830,25 @@ export type RadianceChatCall = { "function": RadianceChatFunction; "id": string;
 
 export type RadianceChatFunction = { "arguments": string; "name": string; };
 
-export type RedditBookmark = { "id": string; "kind": string; "list": string; "savedAt": number; };
+export type RedditBookmark = { "id": string; "kind": string; "list": string; "post"?: RedditPost; "savedAt": number; };
 
-export type RedditComment = { "author": string; "body": string; "created": number; };
+export type RedditComment = { "author": string; "body": string; "created": number; "depth": number; "metadata"?: MediaAIMetadata; "op"?: boolean; "score"?: number; };
 
 export type RedditFeed = { "id": string; "name": string; "subreddits": Array<string> | null; "user"?: string; };
 
 export type RedditFeedInput = { "id": string; "name": string; "subreddits": Array<string> | null; "user"?: string; };
 
-export type RedditListingPage = { "items": Array<RedditPost> | null; "next": string; };
+export type RedditListingPage = { "about"?: RedditSubredditInfo; "items": Array<RedditPost> | null; "next": string; };
 
-export type RedditPost = { "author": string; "created": number; "id": string; "media": Array<RedditPostMedia> | null; "subreddit": string; "title": string; };
+export type RedditPost = { "author": string; "comments": number; "created": number; "flair"?: string; "id": string; "link"?: string; "media": Array<RedditPostMedia> | null; "metadata"?: MediaAIMetadata; "nsfw"?: boolean; "preview"?: string; "score"?: number; "spoiler"?: boolean; "subreddit": string; "text"?: string; "title": string; };
 
-export type RedditPostMedia = { "file": string; "kind": string; "path": string; "stream"?: string; "thumbnail": string; };
+export type RedditPostInput = { "author": string; "comments": number; "created": number; "flair"?: string; "id": string; "link"?: string; "media": Array<RedditPostMediaInput> | null; "metadata"?: MediaAIMetadataInput | null; "nsfw"?: boolean; "preview"?: string; "score"?: number | null; "spoiler"?: boolean; "subreddit": string; "text"?: string; "title": string; };
+
+export type RedditPostMedia = { "file": string; "height"?: number; "kind": string; "mediaId"?: number; "path": string; "stream"?: string; "thumbnail": string; "width"?: number; };
+
+export type RedditPostMediaInput = { "file": string; "height"?: number; "kind": string; "mediaId"?: number; "path": string; "stream"?: string; "thumbnail": string; "width"?: number; };
+
+export type RedditSubredditInfo = { "description": string; "icon"?: string; "members": number; "name": string; };
 
 export type SharesListed = { "createdAt": number; "id": string; "url"?: string; };
 

@@ -1,7 +1,10 @@
 package reddit
 
 import (
+	"cmp"
 	"context"
+	"database/sql"
+	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"html"
@@ -10,6 +13,8 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,6 +34,19 @@ type post struct {
 	// Created is when it was posted, in Unix seconds.
 	Created int64       `json:"created"`
 	Media   []postMedia `json:"media"`
+	// Text is the post's own text, as the HTML Reddit renders it as.
+	Text string `json:"text,omitempty"`
+	// Link is the page a link post points to, and Preview its small picture.
+	Link    string `json:"link,omitempty"`
+	Preview string `json:"preview,omitempty"`
+	Flair   string `json:"flair,omitempty"`
+	// Score is missing while Reddit hides it.
+	Score    *int `json:"score,omitempty"`
+	Comments int  `json:"comments"`
+	NSFW     bool `json:"nsfw,omitempty"`
+	Spoiler  bool `json:"spoiler,omitempty"`
+	// Metadata is the generation prompt its text shares.
+	Metadata *media.AIMetadata `json:"metadata,omitempty"`
 }
 
 // postMedia is one image or video of a post. Path is Redlib's, as Import takes it; File and
@@ -39,6 +57,10 @@ type postMedia struct {
 	File      string `json:"file"`
 	Stream    string `json:"stream,omitempty"`
 	Thumbnail string `json:"thumbnail"`
+	Width     int    `json:"width,omitempty"`
+	Height    int    `json:"height,omitempty"`
+	// MediaID is the account's gallery item, once imported.
+	MediaID int64 `json:"mediaId,omitempty"`
 	// still is the Redlib path its thumbnail is made from: the image, or a video's poster.
 	still string
 }
@@ -47,66 +69,97 @@ type listingPage struct {
 	Items []post `json:"items"`
 	// Next is Reddit's `after` for the following page, empty at the end.
 	Next string `json:"next"`
+	// About describes the subreddit on its first page.
+	About *subredditInfo `json:"about,omitempty"`
 }
-
-// Redlib lists 25 posts a page; a shorter page is the last.
-const pageSize = 25
 
 var (
 	listingSorts = `(?:hot|new|top|rising|controversial|best)`
 	frontRoute   = regexp.MustCompile(`^/(` + listingSorts + `)?$`)
-	subRoute     = regexp.MustCompile(`^/r/([A-Za-z0-9_+]+)(?:/(` + listingSorts + `))?$`)
+	subRoute     = regexp.MustCompile(`^/r/([A-Za-z0-9_+-]+)(?:/(` + listingSorts + `))?$`)
 	userRoute    = regexp.MustCompile(`^/u(?:ser)?/([A-Za-z0-9_-]{1,20})(?:/(?:submitted|overview))?$`)
-	searchRoute  = regexp.MustCompile(`^(/r/[A-Za-z0-9_+]+)?/search$`)
+	searchRoute  = regexp.MustCompile(`^(/r/[A-Za-z0-9_+-]+)?/search$`)
 	afterID      = regexp.MustCompile(`^t3_[a-z0-9]{1,16}$`)
-	permalink    = regexp.MustCompile(`^/r/([A-Za-z0-9_]+)/comments/([a-z0-9]{1,16})/`)
+	permalink    = regexp.MustCompile(`^/(r|u|user)/([A-Za-z0-9_-]+)/comments/([a-z0-9]{1,16})(?:/|$)`)
 	// A post's media, in order, before its text: images, and videos with their poster.
 	mediaTags = regexp.MustCompile(`<img src="([^"]+)"|<video[^>]*?poster="([^"]*)"[^>]*><source src="([^"]+)"`)
 	vidPath   = regexp.MustCompile(`^/vid/([a-z0-9]+)/`)
 )
 
-// feedPath is the RSS feed of a Redlib listing path, keeping only the query it understands.
-func feedPath(raw, after string) (string, bool) {
+// listingPath is a Redlib listing's route and query, keeping only the query it understands.
+func listingPath(raw, after string) (route, query string, ok bool) {
 	page, err := url.Parse(raw)
-	if err != nil || len(raw) > 2048 || page.Host != "" || page.Scheme != "" {
-		return "", false
+	if err != nil || len(raw) > 4096 || page.Host != "" || page.Scheme != "" {
+		return "", "", false
 	}
-	route := strings.TrimSuffix(page.Path, "/")
+	route = strings.TrimSuffix(page.Path, "/")
 	if route == "" {
 		route = "/"
 	}
-	var feed string
-	if match := frontRoute.FindStringSubmatch(route); match != nil {
-		feed = "/" + match[1] + ".rss"
-	} else if match := subRoute.FindStringSubmatch(route); match != nil {
-		feed = "/r/" + match[1]
-		if match[2] != "" {
-			feed += "/" + match[2]
+	if match := userRoute.FindStringSubmatch(route); match != nil {
+		route = "/user/" + match[1] + "/submitted"
+	} else if searchRoute.MatchString(route) {
+		if page.Query().Get("q") == "" {
+			return "", "", false
 		}
-		feed += ".rss"
-	} else if match := userRoute.FindStringSubmatch(route); match != nil {
-		feed = "/user/" + match[1] + "/submitted.rss"
-	} else if match := searchRoute.FindStringSubmatch(route); match != nil && page.Query().Get("q") != "" {
-		feed = match[1] + "/search.rss"
-	} else {
-		return "", false
+	} else if !frontRoute.MatchString(route) && !subRoute.MatchString(route) {
+		return "", "", false
 	}
-	query := url.Values{}
+	values := url.Values{}
 	for _, name := range []string{"q", "restrict_sr", "sort", "t", "type"} {
 		if value := page.Query().Get(name); value != "" {
-			query.Set(name, value)
+			values.Set(name, value)
 		}
 	}
 	if after != "" {
 		if !afterID.MatchString(after) {
-			return "", false
+			return "", "", false
 		}
-		query.Set("after", after)
+		values.Set("after", after)
 	}
-	if len(query) > 0 {
-		feed += "?" + query.Encode()
+	if query = values.Encode(); query != "" {
+		query = "?" + query
 	}
-	return feed, true
+	return route, query, true
+}
+
+// searchMore asks for a search's nth further slice.
+var searchMore = regexp.MustCompile(`^more:([0-9]{1,2})$`)
+
+// searchSlice is the nth further slice of a search: Reddit answers a search with a handful of
+// posts and no next page, so Studio goes on with the same search over each shorter time range and
+// then by each other sort. It is false past the last.
+func searchSlice(raw string, n int) (string, bool) {
+	page, err := url.Parse(raw)
+	if err != nil || !searchRoute.MatchString(strings.TrimSuffix(page.Path, "/")) {
+		return "", false
+	}
+	query := page.Query()
+	sort, period := cmp.Or(query.Get("sort"), "relevance"), cmp.Or(query.Get("t"), "all")
+	ranges := []string{"all", "year", "month", "week", "day", "hour"}
+	ranges = ranges[max(slices.Index(ranges, period), 0):]
+	for i, each := range slices.Compact(append([]string{sort}, slices.DeleteFunc([]string{"relevance", "top", "hot", "comments", "new"},
+		func(other string) bool { return other == sort })...)) {
+		for j, t := range ranges {
+			// New lists the same posts whatever the range, and the first slice is the search itself.
+			if (i == 0 && j == 0) || (each == "new" && j > 0) {
+				continue
+			}
+			if n == 0 {
+				query.Set("sort", each)
+				query.Set("t", t)
+				return page.Path + "?" + query.Encode(), true
+			}
+			n--
+		}
+	}
+	return "", false
+}
+
+// feedPath is the RSS feed of a Redlib listing path.
+func feedPath(raw, after string) (string, bool) {
+	route, query, ok := listingPath(raw, after)
+	return route + ".rss" + query, ok
 }
 
 type rssFeed struct {
@@ -135,11 +188,15 @@ func sitePath(raw string) string {
 	return path
 }
 
+func thumbURL(path string) string {
+	return "/api/plugins/reddit/thumb?" + url.Values{"path": {path}}.Encode()
+}
+
 // shown is one of a post's media with Studio's URLs for showing it.
 func shown(kind, path, still string) postMedia {
 	item := postMedia{Kind: kind, Path: path, File: "/api/plugins/reddit/file" + path, still: still}
 	if still != "" {
-		item.Thumbnail = "/api/plugins/reddit/thumb?" + url.Values{"path": {still}}.Encode()
+		item.Thumbnail = thumbURL(still)
 	}
 	if id := vidPath.FindStringSubmatch(path); id != nil {
 		item.Stream = "/api/plugins/reddit/file/hls/" + id[1] + "/HLSPlaylist.m3u8"
@@ -147,11 +204,17 @@ func shown(kind, path, still string) postMedia {
 	return item
 }
 
-// comment is one of a post's comments; Body is the HTML Reddit renders it as.
+// comment is one of a post's comments; Body is the HTML Reddit renders it as, and Depth how many
+// comments it replies beneath.
 type comment struct {
 	Author  string `json:"author"`
 	Created int64  `json:"created"`
 	Body    string `json:"body"`
+	Score   *int   `json:"score,omitempty"`
+	Depth   int    `json:"depth"`
+	// OP marks the post's own author.
+	OP       bool              `json:"op,omitempty"`
+	Metadata *media.AIMetadata `json:"metadata,omitempty"`
 }
 
 // rssDate reads an RSS date, in Unix seconds, or 0.
@@ -162,8 +225,21 @@ func rssDate(value string) int64 {
 	return 0
 }
 
-// readFeed reads a feed's posts that have images or videos, and the page after it. A post's own
-// feed also holds its comments, newest first, which link to no post.
+// readMedia is the images and videos of a post's HTML, in order.
+func readMedia(content string) []postMedia {
+	found := []postMedia{}
+	for _, tag := range mediaTags.FindAllStringSubmatch(content, -1) {
+		if image := sitePath(tag[1]); image != "" {
+			found = append(found, shown("image", image, image))
+		} else if video := sitePath(tag[3]); video != "" {
+			found = append(found, shown("video", video, sitePath(tag[2])))
+		}
+	}
+	return found
+}
+
+// readFeed reads a feed's posts, and the page after its last one. A post's own feed also holds its
+// comments, newest first, which link to no post.
 func readFeed(body io.Reader) (listingPage, []comment, error) {
 	var raw rssFeed
 	if err := xml.NewDecoder(body).Decode(&raw); err != nil {
@@ -183,37 +259,47 @@ func readFeed(body io.Reader) (listingPage, []comment, error) {
 			}
 			continue
 		}
-		page.Next = "t3_" + match[2]
-		entry := post{ID: match[2], Title: html.UnescapeString(item.Title), Author: item.Author, Subreddit: match[1],
-			Created: rssDate(item.PubDate), Media: []postMedia{}}
-		// The post's text follows its media and may hold pictures of its own.
-		content, _, _ := strings.Cut(item.Content, "<!-- SC_OFF -->")
-		for _, tag := range mediaTags.FindAllStringSubmatch(content, -1) {
-			if image := sitePath(tag[1]); image != "" {
-				entry.Media = append(entry.Media, shown("image", image, image))
-			} else if video := sitePath(tag[3]); video != "" {
-				entry.Media = append(entry.Media, shown("video", video, sitePath(tag[2])))
-			}
+		page.Next = "t3_" + match[3]
+		subreddit := match[2]
+		if match[1] != "r" {
+			subreddit = "u_" + subreddit
 		}
-		if len(entry.Media) > 0 {
-			page.Items = append(page.Items, entry)
+		entry := post{ID: match[3], Title: html.UnescapeString(item.Title), Author: item.Author, Subreddit: subreddit,
+			Created: rssDate(item.PubDate)}
+		// The post's text follows its media; its own pictures stand in when it has no other.
+		lead, text := item.Content, ""
+		if at := strings.Index(item.Content, `<div class="md">`); at >= 0 {
+			lead, text = item.Content[:at], item.Content[at:]
 		}
-	}
-	if len(raw.Items) < pageSize {
-		page.Next = ""
+		entry.Media, entry.Text = readMedia(lead), text
+		if len(entry.Media) == 0 {
+			entry.Media = readMedia(text)
+		}
+		if text != "" {
+			entry.Metadata = promptIn(text)
+		}
+		page.Items = append(page.Items, entry)
 	}
 	return page, comments, nil
 }
 
 // listing answers a Redlib listing page (`path`, as the browser's place menu names it) after a
 // post (`after`), with the first picture of each post warming as a thumbnail.
-func (s *service) listing(w http.ResponseWriter, r *http.Request, _ store.Account) {
-	feed, ok := feedPath(r.URL.Query().Get("path"), r.URL.Query().Get("after"))
+func (s *service) listing(w http.ResponseWriter, r *http.Request, a store.Account) {
+	raw, after := r.URL.Query().Get("path"), r.URL.Query().Get("after")
+	search, slice, cursor := raw, 0, after
+	if match := searchMore.FindStringSubmatch(after); match != nil {
+		slice, _ = strconv.Atoi(match[1])
+		raw, _ = searchSlice(search, slice)
+		slice, cursor = slice+1, ""
+	}
+	route, query, ok := listingPath(raw, cursor)
 	if !ok {
 		plugin.Problem(w, 400, "Choose a subreddit, user, search or the front page")
 		return
 	}
-	body, err := s.client.Download(r.Context(), s.client.Base.String()+feed, nil)
+	details := s.details(r.Context(), route+query)
+	body, err := s.client.Download(r.Context(), s.client.Base.String()+route+".rss"+query, nil)
 	if err != nil {
 		slog.Warn("Redlib request failed", "error", err)
 		plugin.Problem(w, 502, "Redlib didn't answer; try again shortly")
@@ -226,13 +312,67 @@ func (s *service) listing(w http.ResponseWriter, r *http.Request, _ store.Accoun
 		return
 	}
 	stills := []string{}
-	for _, entry := range page.Items {
-		if still := entry.Media[0].still; still != "" {
-			stills = append(stills, still)
+	found, matched := details(), false
+	for i := range page.Items {
+		if more, ok := found.posts[page.Items[i].ID]; ok {
+			page.Items[i].add(more)
+			matched = true
 		}
+		if shown := page.Items[i].Media; len(shown) > 0 && shown[0].still != "" {
+			stills = append(stills, shown[0].still)
+		}
+	}
+	// The page knows whether another follows; without it, an empty feed is the end.
+	if matched {
+		page.Next = found.next
+	}
+	if page.Next == cursor {
+		page.Next = ""
+	}
+	if _, more := searchSlice(search, slice); more && page.Next == "" && (slice > 0 || len(page.Items) > 0) {
+		page.Next = "more:" + strconv.Itoa(slice)
+	}
+	if after == "" {
+		page.About = found.about
+	}
+	if err := s.markImported(r.Context(), a, page.Items); err != nil {
+		plugin.Internal(w, err)
+		return
 	}
 	s.Media.WarmRemoteThumbs(s.Context, stills, s.fetchMedia)
 	plugin.JSON(w, 200, page)
+}
+
+// markImported names the gallery item of each image and video the account has imported.
+func (s *service) markImported(ctx context.Context, a store.Account, posts []post) error {
+	at := map[string]*postMedia{}
+	keys := []string{}
+	for _, p := range posts {
+		for i := range p.Media {
+			key := importKey(a, p.ID, i)
+			at[key] = &p.Media[i]
+			p.Media[i].MediaID = 0
+			keys = append(keys, key)
+		}
+	}
+	wanted, _ := json.Marshal(keys)
+	return s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT source_key, media_id FROM media_ingests JOIN media ON media.id = media_id
+			WHERE source_key IN (SELECT value FROM json_each(?)) AND account_id = ? AND deleted_at IS NULL`, string(wanted), a.ID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var key string
+			var id int64
+			if err := rows.Scan(&key, &id); err != nil {
+				return err
+			}
+			at[key].MediaID = id
+		}
+		return rows.Err()
+	})
 }
 
 // fetchMedia reads one of Redlib's media paths.
@@ -251,8 +391,9 @@ func (s *service) thumb(w http.ResponseWriter, r *http.Request, _ store.Account)
 	s.Media.RemoteThumb(w, r, path, s.fetchMedia(path))
 }
 
-// filePath is media the viewer shows through Studio, HLS playlists and their parts included.
-var filePath = regexp.MustCompile(`^/(?:hls|img|packaged|preview|redgifs|vid)/[^?#]+(?:\?[^#]*)?$`)
+// filePath is media the viewer shows through Studio, HLS playlists and their parts and subreddits'
+// icons included.
+var filePath = regexp.MustCompile(`^/(?:hls|style|img|packaged|preview|redgifs|vid)/[^?#]+(?:\?[^#]*)?$`)
 
 // fileTypes are the answers passed on; anything else, such as Redlib's error pages, is not.
 var fileTypes = regexp.MustCompile(`^(?:image|video|audio)/|^application/(?:vnd\.apple\.mpegurl|x-mpegurl)`)
@@ -301,9 +442,9 @@ func (s *service) file(w http.ResponseWriter, r *http.Request, _ store.Account) 
 	_, _ = io.Copy(w, res.Body)
 }
 
-// post answers one post, as a pasted link names it, with its comments, newest first: its own feed
-// on Redlib (`/r/<subreddit>/comments/<id>.rss`), which Redlib builds from Reddit's thread.
-func (s *service) post(w http.ResponseWriter, r *http.Request, _ store.Account) {
+// post answers one post, as a pasted link names it, with its comments: its own feed on Redlib
+// (`/r/<subreddit>/comments/<id>.rss`) and the page beside it, whose comments are threaded, best first.
+func (s *service) post(w http.ResponseWriter, r *http.Request, a store.Account) {
 	id, subreddit := r.PathValue("id"), r.URL.Query().Get("subreddit")
 	if !postID.MatchString(id) || (subreddit != "" && !community.MatchString(subreddit)) {
 		plugin.Problem(w, 400, "Choose a Reddit post")
@@ -314,20 +455,26 @@ func (s *service) post(w http.ResponseWriter, r *http.Request, _ store.Account) 
 		plugin.Problem(w, 502, err.Error())
 		return
 	}
+	if shown != nil {
+		if err := s.markImported(r.Context(), a, []post{*shown}); err != nil {
+			plugin.Internal(w, err)
+			return
+		}
+	}
 	plugin.JSON(w, 200, struct {
 		Post     *post     `json:"post"`
 		Comments []comment `json:"comments"`
 	}{shown, comments})
 }
 
-// fetchPost reads a post and its comments from its own feed; the post is nil when it has no images
-// or videos.
+// fetchPost reads a post and its comments; the post is nil when its feed leaves it out.
 func (s *service) fetchPost(ctx context.Context, id, subreddit string) (*post, []comment, error) {
-	feed := "/comments/" + id + ".rss"
+	path := "/comments/" + id
 	if subreddit != "" {
-		feed = "/r/" + subreddit + feed
+		path = "/r/" + subreddit + path
 	}
-	body, err := s.client.Download(ctx, s.client.Base.String()+feed, nil)
+	details := s.details(ctx, path)
+	body, err := s.client.Download(ctx, s.client.Base.String()+path+".rss", nil)
 	if err != nil {
 		slog.Warn("Redlib request failed", "error", err)
 		return nil, nil, importRefused("Redlib didn't answer; try again shortly")
@@ -337,12 +484,34 @@ func (s *service) fetchPost(ctx context.Context, id, subreddit string) (*post, [
 	if err != nil {
 		return nil, nil, importRefused("Redlib answered with a feed Studio can't read")
 	}
+	found := details()
+	if len(found.comments) > 0 {
+		comments = found.comments
+	}
+	for i := range comments {
+		comments[i].Metadata = promptIn(comments[i].Body)
+	}
 	for i := range page.Items {
 		if page.Items[i].ID == id {
+			if more, ok := found.posts[""]; ok {
+				more.comments = len(comments)
+				page.Items[i].add(more)
+			}
 			return &page.Items[i], comments, nil
 		}
 	}
 	return nil, comments, nil
+}
+
+// previewPath is Reddit's resized copy of an uploaded image.
+var previewPath = regexp.MustCompile(`^/preview/pre/([A-Za-z0-9]+\.(?:png|jpe?g|gif|webp))(?:\?|$)`)
+
+// original is the uploaded image a resized copy was made from, else the path itself.
+func original(path string) string {
+	if match := previewPath.FindStringSubmatch(path); match != nil {
+		return "/img/" + match[1]
+	}
+	return path
 }
 
 // metadata says whether a post's image carries generation metadata (Automatic1111 or ComfyUI), and
@@ -353,7 +522,8 @@ func (s *service) metadata(w http.ResponseWriter, r *http.Request, _ store.Accou
 		plugin.Problem(w, 400, "Choose a Reddit image")
 		return
 	}
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, s.client.Base.String()+path, nil)
+	// Reddit's resized previews lose what the original holds.
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, s.client.Base.String()+original(path), nil)
 	if err != nil {
 		plugin.Problem(w, 400, "Choose a Reddit image")
 		return
@@ -404,5 +574,5 @@ func (s *service) share(w http.ResponseWriter, r *http.Request, _ store.Account)
 	plugin.JSON(w, 200, struct {
 		ID        string `json:"id"`
 		Subreddit string `json:"subreddit"`
-	}{found[2], found[1]})
+	}{found[3], found[2]})
 }

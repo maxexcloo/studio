@@ -141,6 +141,40 @@ func a1111(text string) AIMetadata {
 	return meta
 }
 
+// sharedPrompt is a line that names the prompt it or the line after it holds, as people share them.
+var sharedPrompt = regexp.MustCompile(`(?im)^[ \t*_>"“-]*(?:positive |full |image |video |my |the )?prompt(?: used)?[ \t*_"”]*:[ \t*_]*(?:\n+)?([^\n]{12,})`)
+
+// ReadAIText reads the generation settings people paste into text: Automatic1111's block ending in
+// its `Steps:` line, else a line such as `Prompt: a heron at dawn`.
+func ReadAIText(text string) (AIMetadata, bool) {
+	lines := strings.Split(text, "\n")
+	for end, line := range lines {
+		if !strings.HasPrefix(line, "Steps: ") || !strings.Contains(line, "Seed: ") {
+			continue
+		}
+		// The block runs back to its prompt: past the negative prompt, to the blank line before it.
+		last := end
+		for i := end - 1; i >= 0; i-- {
+			if strings.HasPrefix(lines[i], "Negative prompt:") {
+				last = i
+				break
+			}
+		}
+		start, content := last, false
+		for start > 0 && (!content || strings.TrimSpace(lines[start-1]) != "") {
+			start--
+			content = content || strings.TrimSpace(lines[start]) != ""
+		}
+		meta := a1111(strings.Join(lines[start:end+1], "\n"))
+		meta.Prompt = strings.TrimSpace(strings.TrimPrefix(meta.Prompt, "Prompt:"))
+		return meta, meta.Prompt != ""
+	}
+	if found := sharedPrompt.FindStringSubmatch(text); found != nil {
+		return AIMetadata{Prompt: strings.TrimSpace(found[1])}, true
+	}
+	return AIMetadata{}, false
+}
+
 type comfyNode struct {
 	Class  string                     `json:"class_type"`
 	Inputs map[string]json.RawMessage `json:"inputs"`

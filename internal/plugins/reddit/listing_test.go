@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -42,6 +43,24 @@ func TestFeedPathsFollowRedlibsRoutes(t *testing.T) {
 	}
 }
 
+func TestSearchesGoOnThroughShorterRangesThenOtherSorts(t *testing.T) {
+	slices := []string{}
+	for n := 0; ; n++ {
+		path, ok := searchSlice("/r/pics/search?q=fox&restrict_sr=on&sort=top&t=week", n)
+		if !ok {
+			break
+		}
+		slices = append(slices, path)
+	}
+	if len(slices) != 12 || slices[0] != "/r/pics/search?q=fox&restrict_sr=on&sort=top&t=day" ||
+		slices[2] != "/r/pics/search?q=fox&restrict_sr=on&sort=relevance&t=week" || !strings.Contains(slices[11], "sort=new") {
+		t.Errorf("slices = %d %q", len(slices), slices)
+	}
+	if _, ok := searchSlice("/r/pics/top?t=week", 0); ok {
+		t.Error("a listing was sliced as a search")
+	}
+}
+
 func TestFeedsListPostsWithTheirMedia(t *testing.T) {
 	file, err := os.Open("testdata/listing.rss")
 	if err != nil {
@@ -52,9 +71,13 @@ func TestFeedsListPostsWithTheirMedia(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(page.Items) != 4 || page.Next != "" {
-		t.Fatalf("posts = %d, next = %q; want four posts with media on a last page", len(page.Items), page.Next)
+	if len(page.Items) != 5 || page.Next != "t3_"+page.Items[4].ID {
+		t.Fatalf("posts = %d, next = %q; want five posts and the page after the last", len(page.Items), page.Next)
 	}
+	if text := page.Items[3]; len(text.Media) != 0 || !strings.Contains(text.Text, "head hunted") {
+		t.Errorf("text post = %+v", text)
+	}
+	page.Items = slices.DeleteFunc(page.Items, func(p post) bool { return len(p.Media) == 0 })
 	image, gallery, video := page.Items[0], page.Items[1], page.Items[2]
 	if image.ID != "1yeqa2g" || image.Subreddit != "EarthPorn" || image.Author != "jwoeste" || image.Created == 0 ||
 		len(image.Media) != 1 || image.Media[0].Path != "/img/df4kcustg16i1.jpeg" ||

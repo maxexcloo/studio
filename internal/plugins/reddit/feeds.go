@@ -56,7 +56,7 @@ func (s *service) listFeeds(w http.ResponseWriter, r *http.Request, a store.Acco
 	plugin.JSON(w, 200, map[string]any{"items": list})
 }
 
-// saveFeeds replaces the account's feeds with the ones given, so a move between feeds saves at once.
+// saveFeeds replaces the account's feeds with the ones given, in their order, so a move saves at once.
 func (s *service) saveFeeds(w http.ResponseWriter, r *http.Request, a store.Account) {
 	var input struct {
 		Feeds []feed `json:"feeds"`
@@ -80,9 +80,9 @@ func (s *service) saveFeeds(w http.ResponseWriter, r *http.Request, a store.Acco
 			return err
 		}
 		now := time.Now().UnixMilli()
-		for _, f := range input.Feeds {
+		for i, f := range input.Feeds {
 			names, _ := json.Marshal(f.Subreddits)
-			if _, err := tx.ExecContext(ctx, "INSERT INTO reddit_feeds VALUES (?,?,?,?,?,?)", a.ID, f.ID, f.Name, string(names), f.User, now); err != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO reddit_feeds VALUES (?,?,?,?,?,?,?)", a.ID, f.ID, f.Name, string(names), f.User, now, i); err != nil {
 				return err
 			}
 		}
@@ -115,7 +115,7 @@ func (s *service) readFeeds(r *http.Request, a store.Account) ([]feed, error) {
 	list := []feed{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT id,name,subreddits,user FROM reddit_feeds
-			WHERE account_id=? ORDER BY name COLLATE NOCASE,id`, a.ID)
+			WHERE account_id=? ORDER BY position,name COLLATE NOCASE,id`, a.ID)
 		if err != nil {
 			return err
 		}
