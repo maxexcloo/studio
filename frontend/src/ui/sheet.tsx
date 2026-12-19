@@ -1,11 +1,11 @@
 import { Dialog } from "@kobalte/core/dialog";
 import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
-import { onSettled, Show } from "solid-js";
+import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
 
-import { Leave } from "../lib/leave";
 import { createSheetMotion } from "../lib/sheet";
 import { desktop } from "../lib/viewport";
+import { reducedMotion } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { Modal } from "./modal";
@@ -31,8 +31,8 @@ type SheetProps = {
 };
 
 /**
- * A bottom sheet on a Kobalte dialog, moved by Motion: it closes at once and slides out after. A
- * right-hand sheet on desktop is a modal.
+ * A bottom sheet on a Kobalte dialog: stays mounted (`inert`) while sliding out, then unmounts.
+ * A right-hand sheet on desktop is a centred modal.
  */
 export function Sheet(props: SheetProps) {
   return (
@@ -56,18 +56,43 @@ function Drawer(props: SheetProps) {
   const dismiss = () => props.onOpenChange(false);
   const tap = useOverlay(() => props.open && !props.routed, dismiss);
   const motion = createSheetMotion(dismiss);
-  let backdrop: HTMLElement | undefined, frame: HTMLDivElement | undefined;
+  const [present, setPresent] = createSignal(untrack(() => props.open));
+  const [exiting, setExiting] = createSignal(false);
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (open) {
+        setExiting(false);
+        setPresent(true);
+        return;
+      }
+      if (!present()) return;
+      if (reducedMotion.matches) {
+        setPresent(false);
+        return;
+      }
+      setExiting(true);
+      void Promise.allSettled(motion.exit()).then(() => {
+        if (!props.open) {
+          setPresent(false);
+          setExiting(false);
+        }
+      });
+    },
+  );
   return (
-    // Mounted while open, as Modal is.
     <Dialog open={props.open} onOpenChange={props.onOpenChange} forceMount>
-      <Show when={props.open}>
+      <Show when={present()}>
         <Dialog.Portal>
-          <Leave nodes={() => [backdrop, frame]} play={motion.exit} />
           <Dialog.Overlay
-            ref={[motion.backdrop, (el: HTMLElement) => (backdrop = el), tap]}
-            class="fixed inset-x-0 top-(--vvtop) bottom-0 z-(--z-index-overlay) h-(--visual-viewport-height) w-full cursor-pointer bg-backdrop"
+            ref={[motion.backdrop, tap]}
+            inert={exiting()}
+            class={[
+              "fixed inset-x-0 top-(--vvtop) bottom-0 z-(--z-index-overlay) h-(--visual-viewport-height) w-full cursor-pointer bg-backdrop",
+              { "pointer-events-none": exiting() },
+            ]}
           />
-          <Panel {...props} motion={motion} dismiss={dismiss} frame={(el) => (frame = el)} />
+          <Panel {...props} motion={motion} dismiss={dismiss} exiting={exiting()} />
         </Dialog.Portal>
       </Show>
     </Dialog>
@@ -78,16 +103,17 @@ function Panel(
   props: SheetProps & {
     motion: ReturnType<typeof createSheetMotion>;
     dismiss: () => void;
-    frame: (el: HTMLDivElement) => void;
+    exiting: boolean;
   },
 ) {
   let frame: HTMLDivElement | undefined;
   onSettled(() => {
-    props.motion.open();
+    if (!reducedMotion.matches) props.motion.open();
   });
   return (
     <div
-      ref={[props.frame, (el: HTMLDivElement) => (frame = el)]}
+      ref={frame}
+      inert={props.exiting}
       class="pointer-events-none fixed inset-x-0 top-(--vvtop) bottom-0 z-(--z-index-overlay) flex h-(--visual-viewport-height) w-full min-w-0 items-end md:justify-center"
     >
       <Dialog.Content
@@ -102,6 +128,7 @@ function Panel(
         class={[
           "boxed pointer-events-auto relative flex max-h-[calc(var(--visual-viewport-height)-2.5rem)] w-full flex-col rounded-t-[min(32px,var(--radius-2xl))] bg-overlay shadow-overlay outline-none will-change-transform md:mb-6 md:max-w-xl md:rounded-3xl",
           { "h-[calc(var(--visual-viewport-height)-2.5rem)]": props.tall },
+          { "pointer-events-none": props.exiting },
         ]}
       >
         <div

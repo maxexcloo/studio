@@ -62,8 +62,15 @@ export function Dock() {
   // Phones open the composer as a drawer above the compact bar; desktops expand the dock itself.
   const held = () => iterating() && !open();
   const expanded = () => (showing() && desktop()) || held();
-  // Built once shown, or on desktops as pages mount ahead, then only hidden while collapsed.
+  // Built once shown, or as pages warm ahead on desktop; preload the panel chunk on phones too so
+  // opening the phone drawer never jumps height while lazy-loading.
   const kept = createMemo<boolean>((was) => !!was || expanded() || (!!ahead()[0] && desktop()));
+  createEffect(
+    () => !!ahead()[0],
+    (warm) => {
+      if (warm) void load();
+    },
+  );
   // The composer opening reads the models' states again, which may have changed since.
   createEffect(
     () => open() || held(),
@@ -177,6 +184,7 @@ export function Dock() {
         <form
           aria-label="Composer"
           onPointerEnter={load}
+          onPointerDown={load}
           onSubmit={(e) => e.preventDefault()}
           // A popup closes on Escape before the key reaches the form, so note whether one was open on the way down.
           ref={(el) => {
@@ -292,8 +300,8 @@ export function Dock() {
           </Show>
         </form>
       </div>
-      <Show when={showing() && !desktop()}>
-        <ComposerDrawer onClose={() => close(false)} />
+      <Show when={!desktop()}>
+        <ComposerDrawer open={showing()} panel={Panel} onClose={() => close(false)} />
       </Show>
     </Show>
   );

@@ -1,4 +1,5 @@
-import { createSignal, lazy, Loading, Show } from "solid-js";
+import { Dynamic } from "@solidjs/web";
+import { type Component, createEffect, createSignal, Loading, Show } from "solid-js";
 
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
@@ -11,20 +12,30 @@ import { FieldClear } from "./field-clear";
 import { AssistStatus, changePrompt, PromptTools, sendKey } from "./prompt-tools";
 import { usePromptText } from "./submit";
 
-const Panel = lazy(() => import("./panel"));
+type PanelComponent = Component<{ flush?: boolean; shown: boolean; onSent: () => void }>;
 
 /**
  * The composer on phones: a sheet as tall as its content, the prompt, the chips wrapped so all
  * show, then the footer with Generate. While the prompt is being typed into it fills the sheet
  * above the keyboard with one bar of prompt tools and Done, and nothing else.
  */
-export function ComposerDrawer(props: { onClose: () => void }) {
+export function ComposerDrawer(props: {
+  open: boolean;
+  panel: PanelComponent;
+  onClose: () => void;
+}) {
   let prompt!: HTMLTextAreaElement;
   const text = usePromptText();
   const [typing, setTyping] = createSignal(false);
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (!open) setTyping(false);
+    },
+  );
   return (
     <Sheet
-      open
+      open={props.open}
       onOpenChange={(open) => !open && props.onClose()}
       title="Composer"
       untitled
@@ -59,7 +70,7 @@ export function ComposerDrawer(props: { onClose: () => void }) {
         </div>
         <Loading fallback={<LoadingState compact label="Loading Models" />}>
           <Guard what="the composer">
-            <Panel flush shown={!typing()} onSent={props.onClose} />
+            <Dynamic component={props.panel} flush shown={!typing()} onSent={props.onClose} />
           </Guard>
         </Loading>
         <Show when={typing()}>
