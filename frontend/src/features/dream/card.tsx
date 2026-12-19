@@ -48,7 +48,7 @@ export const sideOf = (card: DreamCard, media: StoreMedia, models: Model[] | und
     .reduce((out, [id, name]) => out.replaceAll(id, name), label);
 };
 /**
- * The line beside a card's title: a comparison's question, a set's place and what sets the result
+ * The line under a card's title: a comparison's question, a set's place and what sets the result
  * apart, or the card's model.
  */
 export const captionOf = (card: DreamCard, models: Model[] | undefined, media?: StoreMedia) => {
@@ -65,7 +65,7 @@ export const captionOf = (card: DreamCard, models: Model[] | undefined, media?: 
 
 type FaceProps = {
   prompt: string;
-  /** Beside the prompt; the row opens Details. */
+  /** Under the prompt; the row opens Details. */
   caption: string;
   media?: StoreMedia;
   /** The top card: its clip plays and its chrome can hide. */
@@ -120,9 +120,11 @@ export function CardFace(props: FaceProps) {
           { "pointer-events-none opacity-0": props.bare, hidden: props.alone },
         ]}
       >
-        <span class="min-w-0 truncate font-semibold">{titleOf(props.prompt)}</span>
-        <span class="max-w-1/2 shrink-0 truncate text-muted">{props.caption}</span>
-        <Icon of={Info} class="ml-auto size-5 shrink-0 text-muted" />
+        <span class="min-w-0 flex-1">
+          <span class="block truncate font-semibold">{titleOf(props.prompt)}</span>
+          <span class="block truncate text-xs text-muted">{props.caption}</span>
+        </span>
+        <Icon of={Info} class="size-5 shrink-0 text-muted" />
       </button>
       <div
         ref={measure}

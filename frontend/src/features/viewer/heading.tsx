@@ -18,23 +18,22 @@ const meta = (m: StoreMedia, models: Parameters<typeof modelName>[0]) => {
     .join(" · ");
 };
 
-/** The header's one line: the item's title (else its time), origin, model and size, truncating. */
+/** The header's two lines, each truncating: the item's title (else its time), then its origin, model and size. */
 export function Heading(props: { item: StoreMedia; models: Parameters<typeof modelName>[0] }) {
   const it = () => props.item;
   const facts = () =>
     [it().origin === "composer" ? "" : originName(it().origin), meta(it(), props.models)]
       .filter(Boolean)
-      .map((f) => ` · ${f}`)
-      .join("");
+      .join(" · ");
   return (
-    <p class="min-w-0 flex-1 truncate px-3 text-sm">
-      <span class="font-medium">
+    <p class="min-w-0 flex-1 px-3 text-sm">
+      <span class="block truncate font-medium">
         {it().title ||
           (it().kind === "audio"
             ? mediaLabel(it())
             : `${timeLabel(it().createdAt)}, ${dayLabel(it().createdAt)}`)}
       </span>
-      <span class="opacity-60">{facts()}</span>
+      <span class="block truncate text-xs opacity-60">{facts()}</span>
     </p>
   );
 }
