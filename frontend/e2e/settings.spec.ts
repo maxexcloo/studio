@@ -74,15 +74,27 @@ test("Appearance saves the theme to the account at once", async ({ page }) => {
 test("Configuration holds Dream's policy, which applies once Studio restarts @shared", async ({
   page,
 }) => {
+  const save = () =>
+    page.waitForResponse(
+      (r) =>
+        r.request().method() === "PUT" &&
+        new URL(r.url()).pathname.startsWith("/api/admin/settings/") &&
+        r.ok(),
+    );
   await open(page, "/settings/configuration");
   const ceiling = page.getByRole("switch", { name: "Hard Ceiling", exact: true });
+  await expect(ceiling).toBeChecked();
   // The switch's input is visually hidden, so it is toggled from the keyboard.
+  let saved = save();
   await ceiling.press("Space");
+  await saved;
   await page.reload();
   await expect(ceiling).not.toBeChecked();
   await expect(page.getByText("Applies once Studio restarts.").first()).toBeVisible();
   // The seed keeps its hard ceiling for the other specs.
+  saved = save();
   await ceiling.press("Space");
+  await saved;
   await expect(ceiling).toBeChecked();
 });
 

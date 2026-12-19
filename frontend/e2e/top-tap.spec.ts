@@ -90,7 +90,7 @@ test("A header page that scrolls with the window holds it only while it shows, b
   await expect(html).toHaveAttribute("data-scroll", "page");
   await expect(bar).toBeInViewport();
   // The top bar stays at the top, the page in the flow beneath it.
-  expect((await bar.boundingBox())!.y).toBe(0);
+  await expect.poll(async () => (await bar.boundingBox())?.y).toBe(0);
   await page.getByRole("tab", { name: "Chat", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Search Chats", exact: true })).toBeInViewport();
   await expect(page.getByRole("region", { name: "Dream" })).toBeHidden();
@@ -101,7 +101,9 @@ test("A header page that scrolls with the window holds it only while it shows, b
     dispatchEvent(new PopStateEvent("popstate"));
   });
   await expect(html).toHaveAttribute("data-scroll", "layer");
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Configuration" });
+  await expect(settings).toBeVisible();
+  await settings.getByRole("button", { name: "Close", exact: true }).click();
   await expect(html).toHaveAttribute("data-scroll", "page");
   await expect(page.getByRole("region", { name: "Dream" })).toBeInViewport();
 });

@@ -72,16 +72,27 @@ test("The gallery scrolls to follow the viewer, so closing lands on the item @sh
   );
   const ids = jobs.flatMap((j) => j.results.map(String));
   await open(page, "/images");
+  // Wait for the debounced search response itself: our freshly generated items may already lead the unfiltered list.
+  const searched = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === "/api/media" &&
+      new URL(r.url()).searchParams.get("q") === prompt &&
+      r.ok(),
+  );
   await searchGallery(page, prompt);
-  // Other specs' newer items lead the grid until the search applies.
+  await searched;
   const first = page.locator('[role="button"][data-id]:not([inert] *)').first();
-  await expect.poll(async () => ids.includes((await first.getAttribute("data-id"))!)).toBe(true);
+  await expect
+    .poll(async () => ids.includes((await first.getAttribute("data-id")) ?? ""))
+    .toBe(true);
   await first.click();
   await viewerReady(page);
   for (let i = 0; i < 28; i++) {
     const url = page.url();
-    await page.keyboard.press("ArrowRight");
-    await expect.poll(() => page.url()).not.toBe(url);
+    await expect(async () => {
+      if (page.url() === url) await page.keyboard.press("ArrowRight");
+      expect(page.url()).not.toBe(url);
+    }).toPass();
   }
   const id = Number(new URL(page.url()).pathname.split("/").at(-1));
   await closeViewer(page);
@@ -126,9 +137,13 @@ test("A selection becomes a new collection the View menu opens", async ({ page, 
   const bar = selectionBar(page);
   if (isPhone(page)) {
     await bar.getByRole("button", { name: "More Actions", exact: true }).click();
-    await pick(page, "Add to Collection");
+    const sub = page.getByRole("menuitem", { name: "New Collection…", exact: true });
+    await expect(async () => {
+      if (!(await sub.isVisible())) await pick(page, "Add to Collection");
+      await expect(sub).toBeVisible({ timeout: 1_000 });
+    }).toPass();
     // A mouse moving into the submenu reads to Kobalte as leaving the menu, so phones tap.
-    await page.getByRole("menuitem", { name: "New Collection…", exact: true }).tap();
+    await sub.tap();
   } else {
     await bar.getByRole("button", { name: "Add to Collection", exact: true }).click();
     await pick(page, "New Collection…");
