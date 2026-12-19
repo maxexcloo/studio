@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/frontend"
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/benchmark"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/media"
@@ -38,8 +39,10 @@ type API struct {
 	// Agent reports that Studio has studio-agent, beside Radiance or in-process.
 	Agent bool
 	// Settings is nil where Studio runs without studio.yaml, as in tests.
-	Settings    *Settings
-	Version     string
+	Settings *Settings
+	Version  string
+	// Benchmarks is nil where Studio can't run them, as in tests.
+	Benchmarks  *benchmark.Runner
 	pluginNames []string
 }
 
@@ -127,6 +130,13 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/services/{service}/pause", a.authenticated(a.pauseService))
 	mux.HandleFunc("POST /api/admin/services/{service}/resume", a.authenticated(a.resumeService))
 	mux.HandleFunc("POST /api/admin/services/{service}/stop", a.authenticated(a.stopService))
+	mux.HandleFunc("GET /api/admin/performance", a.authenticated(a.performance))
+	mux.HandleFunc("GET /api/admin/benchmarks", a.authenticated(a.listBenchmarks))
+	mux.HandleFunc("POST /api/admin/benchmarks", a.authenticated(a.addBenchmark))
+	mux.HandleFunc("GET /api/admin/benchmarks/{id}", a.authenticated(a.getBenchmark))
+	mux.HandleFunc("DELETE /api/admin/benchmarks/{id}", a.authenticated(a.deleteBenchmark))
+	mux.HandleFunc("POST /api/admin/benchmarks/run", a.authenticated(a.runBenchmark))
+	mux.HandleFunc("DELETE /api/admin/benchmarks/run", a.authenticated(a.stopBenchmark))
 	mux.HandleFunc("GET /api/admin/jobs", a.authenticated(a.adminJobs))
 	mux.HandleFunc("POST /api/admin/jobs", a.authenticated(a.adminJobs))
 	mux.HandleFunc("POST /api/jobs/{id}/retry", a.authenticated(a.retryJob))

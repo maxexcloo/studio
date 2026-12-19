@@ -82,6 +82,23 @@ type Cloud struct {
 	Generation func(id string) (queue.Capabilities, bool)
 	// Usage is an account's cloud generations today and the daily limit; nil without the Cloud plugin.
 	Usage func(ctx context.Context, account int64) (used, limit int, err error)
+	// Traffic is what the chat gateway has measured of each model; nil unless it shares its metrics.
+	Traffic func(ctx context.Context) ([]Traffic, error)
+}
+
+// Traffic is a cloud model's requests from every client of the chat gateway since it started.
+type Traffic struct {
+	Model    string `json:"model"`
+	Requests int64  `json:"requests"`
+	// ErrorRate is the share of requests that failed, from 0 to 1.
+	ErrorRate    float64  `json:"errorRate"`
+	LatencyMs    *float64 `json:"latencyMs,omitempty"`
+	TTFTMs       *float64 `json:"ttftMs,omitempty"`
+	DecodeTPS    *float64 `json:"decodeTps,omitempty"`
+	InputTokens  int64    `json:"inputTokens"`
+	OutputTokens int64    `json:"outputTokens"`
+	CachedTokens int64    `json:"cachedTokens"`
+	CostUSD      float64  `json:"costUsd"`
 }
 
 // Posts lets core tools import a site's post from its link without depending on its plugin.

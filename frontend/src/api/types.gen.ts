@@ -20,6 +20,22 @@ export interface StudioRoutes {
     response: { "removed": number; };
     transport: "json";
   };
+  "DELETE /api/admin/benchmarks/run": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
+  "DELETE /api/admin/benchmarks/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "DELETE /api/admin/groups/{group}": {
     params: { "group": string; };
     query: Record<string, never>;
@@ -332,6 +348,22 @@ export interface StudioRoutes {
     response: StoreWorkOverrides;
     transport: "json";
   };
+  "GET /api/admin/benchmarks": {
+    params: Record<string, never>;
+    query: { "model"?: string; "suite"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: HttpapiBenchmarks;
+    transport: "json";
+  };
+  "GET /api/admin/benchmarks/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: StoreBenchmarkDetails;
+    transport: "json";
+  };
   "GET /api/admin/gallery/descriptions": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -346,6 +378,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: Array<StoreAccountJob> | null;
+    transport: "json";
+  };
+  "GET /api/admin/performance": {
+    params: Record<string, never>;
+    query: { "days"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: HttpapiPerformance;
     transport: "json";
   };
   "GET /api/admin/problems": {
@@ -1338,6 +1378,22 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "password"?: string | null; "role"?: string | null; "subject"?: string; };
     response: StoreAdminAccount;
+    transport: "json";
+  };
+  "POST /api/admin/benchmarks": {
+    params: Record<string, never>;
+    query: { "model"?: string; "provider"?: string; };
+    headers: Record<string, never>;
+    request: StoreBenchmarkDetailsInput;
+    response: Array<StoreBenchmark> | null;
+    transport: "json";
+  };
+  "POST /api/admin/benchmarks/run": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: BenchmarkRunInput;
+    response: BenchmarkStatus;
     transport: "json";
   };
   "POST /api/admin/gallery/descriptions": {
@@ -2490,6 +2546,12 @@ export type AgentDownload = { "directory": string; "error"?: string; "finished"?
 
 export type AgentFile = { "directory": string; "family"?: string; "metadata"?: JSONValue; "modified": number; "name": string; "path": string; "size": number; "type"?: string; };
 
+export type BenchmarkRun = { "model": string; "quick": boolean; "suite": StoreSuite; };
+
+export type BenchmarkRunInput = { "model": string; "quick": boolean; "suite": StoreSuite; };
+
+export type BenchmarkStatus = { "error"?: string; "installed": Array<StoreSuite> | null; "running"?: BenchmarkRun; };
+
 export type ChatAnimateInputInput = { "generationModel": string; "ids": Array<number> | null; "instruction"?: string; "model"?: string; "modifiers"?: Array<string> | null; "prompt"?: string; "seconds"?: number; "theme"?: string; "trail"?: string; };
 
 export type ChatAnimateResult = { "jobs": Array<StoreJob> | null; "prompts": Array<ChatMotionDraft> | null; };
@@ -2656,13 +2718,21 @@ export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed
 
 export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; "key": string; "kind": string; "max"?: number; "min"?: number; "options"?: string; "restart": boolean; "source": string; "value": JSONValue; };
 
+export type HttpapiBenchmarks = { "results": Array<StoreBenchmark> | null; "runner": BenchmarkStatus; };
+
 export type HttpapiBulkResult = { "error"?: string; "id": number; };
 
 export type HttpapiCloudUsage = { "limit": number; "resetsAt": string; "used": number; };
 
 export type HttpapiCredentialsInput = { "password": string; "username": string; };
 
+export type HttpapiFleetPerformance = { "decodeTps"?: number; "loadSeconds"?: number; "model": string; "parkSeconds"?: number; "prefillTps"?: number; "restoreSeconds"?: number; "state": string; };
+
+export type HttpapiGatewayPerformance = { "available": boolean; "models": Array<PluginTraffic> | null; };
+
 export type HttpapiMediaSelectionInput = { "ids": Array<number> | null; };
+
+export type HttpapiPerformance = { "fleet": Array<HttpapiFleetPerformance> | null; "gateway"?: HttpapiGatewayPerformance; "models": Array<StoreModelPerformance> | null; };
 
 export type HttpapiServiceDiagnostic = { "failed": number; "id": string; "loading": number; "models": number; "paused"?: boolean; "queued": number; "resident": number; "running": number; "state": string; "usage"?: HttpapiCloudUsage; };
 
@@ -2705,6 +2775,8 @@ export type LibraryTemplateGroup = "Clean Up" | "Lighting & Weather" | "Outfit &
 export type McpToken = { "createdAt": number; "id": string; "label": string; };
 
 export type MediaAIMetadata = { "model"?: string; "negative"?: string; "prompt"?: string; "seed"?: string; "tool": string; };
+
+export type PluginTraffic = { "cachedTokens": number; "costUsd": number; "decodeTps"?: number; "errorRate": number; "inputTokens": number; "latencyMs"?: number; "model": string; "outputTokens": number; "requests": number; "ttftMs"?: number; };
 
 export type PushBrowserKeysInput = { "auth": string; "p256dh": string; };
 
@@ -2764,6 +2836,16 @@ export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreCo
 
 export type StoreAppearanceInput = { "accent"?: StoreAccent | null; "colourScheme"?: StoreColourScheme | null; "corners"?: StoreCorners | null; "density"?: StoreDensity | null; "motion"?: StoreMotion | null; "preset"?: StorePreset | null; "trueBlack"?: boolean | null; "width"?: StoreWidth | null; };
 
+export type StoreBenchmark = { "id": number; "metrics": StoreBenchmarkMetrics; "model": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number; "suite": StoreSuite; "tasks"?: Record<string, number>; "version"?: string; };
+
+export type StoreBenchmarkDetails = { "details"?: JSONValue; "id": number; "metrics": StoreBenchmarkMetrics; "model": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number; "suite": StoreSuite; "tasks"?: Record<string, number>; "version"?: string; };
+
+export type StoreBenchmarkDetailsInput = { "details"?: JSONValue; "id": number; "metrics": StoreBenchmarkMetricsInput; "model": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number | null; "suite": StoreSuite; "tasks"?: Record<string, number> | null; "version"?: string; };
+
+export type StoreBenchmarkMetrics = { "decodeAverage"?: number; "decodeMedian"?: number; "decodeP01"?: number; "decodeP99"?: number; "prefill"?: number; "ttftMs"?: number; };
+
+export type StoreBenchmarkMetricsInput = { "decodeAverage"?: number | null; "decodeMedian"?: number | null; "decodeP01"?: number | null; "decodeP99"?: number | null; "prefill"?: number | null; "ttftMs"?: number | null; };
+
 export type StoreChatRead = { "at": number; "message": number; };
 
 export type StoreChatReadInput = { "at": number; "message": number; };
@@ -2812,6 +2894,8 @@ export type StoreMedia = { "action"?: string; "caption": string; "comparisonId"?
 
 export type StoreMediaMarksInput = { "review"?: string | null; "viewed"?: boolean | null; };
 
+export type StoreModelPerformance = { "averageMs"?: number; "decodeTps"?: number; "errorRate": number; "kind": string; "loadMs"?: number; "medianMs"?: number; "model": string; "outputTokens": number; "p95Ms"?: number; "prefillTps"?: number; "promptTokens": number; "provider": StoreProvider; "samples": number; "ttftMs"?: number; };
+
 export type StoreMotion = "fast" | "off" | "relaxed" | "standard";
 
 export type StoreOwnerStats = { "accountId": number; "bytes": number; "images": number; "items": number; "name": string; "recent": StoreRecent; "removed"?: boolean; "videos": number; };
@@ -2851,6 +2935,8 @@ export type StoreSchemaVersions = { "plugins": Record<string, number> | null; "s
 export type StoreSessionDevice = { "createdAt": number; "current": boolean; "expiresAt": number; "id": string; };
 
 export type StoreSettings = { "aspect"?: string; "background"?: string; "count"?: number; "guidance"?: number; "instructions"?: string; "loras"?: Array<StoreLoRA>; "negative"?: string; "quality"?: string; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean; "steps"?: number; "voice"?: string; };
+
+export type StoreSuite = "betterbench" | "qualitybench";
 
 export type StoreTiming = { "finishedAt": number; "queuedAt": number; "startedAt"?: number; };
 

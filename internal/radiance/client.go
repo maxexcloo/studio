@@ -36,6 +36,8 @@ type Client struct {
 	// Fits keeps what Radiance said of adapters on a model across restarts (LoRAFits); nil keeps
 	// nothing.
 	Fits *store.Store
+	// Samples records how chat, embedding and mask requests ran; nil records nothing.
+	Samples *store.Store
 	// ModelsTTL is how long GET /v1/models responses are cached before fetching again; when 0 and
 	// Fits is set, defaultModelsTTL applies. Fleet writes invalidate the cache immediately.
 	ModelsTTL time.Duration

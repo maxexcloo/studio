@@ -2,6 +2,8 @@ package queue
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -32,6 +34,9 @@ func (q *Queue) fallback(ctx context.Context, a store.Account, job store.Job, re
 	return local, err == nil
 }
 
+// errFellBack stands for the cloud's refusal in its performance sample.
+var errFellBack = errors.New("the cloud refused the job")
+
 // Fallback moves a running cloud job the cloud refused to its local fallback and runs it there
 // with this reporter. The job keeps its ID, links and results, and resumes on its new provider
 // after a restart. It reports false when there is no fallback, leaving the job to fail.
@@ -46,6 +51,8 @@ func (r *Reporter) Fallback(ctx context.Context, job store.Job, reason string) (
 		return false, nil
 	}
 	r.run.mu.Lock()
+	q.sample(r.run, errFellBack)
+	r.run.sent = time.Time{}
 	moved := r.run.job
 	moved.Kind, moved.Provider, moved.Model, moved.Request, moved.Enhance, moved.Fallback = local.Kind, local.Provider, local.Model,
 		local.Request, local.Enhance, local.Fallback

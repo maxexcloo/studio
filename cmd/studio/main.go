@@ -24,6 +24,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/benchmark"
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/gallery"
@@ -163,7 +164,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		return err
 	}
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey)
-	client.Fits = db
+	client.Fits, client.Samples = db, db
 	providers := queue.RadianceProviders(client, time.Second)
 	providers["upscale"] = queue.NewUpscale(db, files, client, time.Second)
 	jobCtx, stopJobs := context.WithCancel(context.Background())
@@ -238,14 +239,18 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if err := jobs.Resume(); err != nil {
 		return err
 	}
+	benchmarks := benchmark.NewRunner(ctx, db, cfg.Radiance.URL, cfg.Radiance.APIKey,
+		map[store.Suite]string{store.SuiteBetterBench: cfg.Benchmarks.BetterBench, store.SuiteQualityBench: cfg.Benchmarks.QualityBench})
 	server = newServer(ctx, cfg.Server.Address(), httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described, Background: background,
 		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Version: version,
-		Settings: settings, Agent: services.Agent != nil,
+		Settings: settings, Agent: services.Agent != nil, Benchmarks: benchmarks,
 	})
 	if described != nil {
 		tasks.Go("describe", func() { described.Run(ctx) })
 	}
+	tasks.Go("benchmark", func() { <-ctx.Done(); benchmarks.Wait() })
+	tasks.Go("keep performance samples", func() { db.KeepSamples(ctx) })
 	tasks.Go("reap", func() { files.Reap(ctx) })
 	tasks.Go("measure", func() { files.Measure(ctx) })
 	tasks.Go("measure dimensions", func() { files.MeasureDimensions(ctx) })

@@ -149,7 +149,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}
 	shared := &plugin.Cloud{}
 	if cfg.Chat != nil {
-		if shared, err = cfg.Chat.cloud(); err != nil {
+		if shared, err = cfg.Chat.cloud(deps.Store); err != nil {
 			return plugin.Contribution{}, err
 		}
 	}

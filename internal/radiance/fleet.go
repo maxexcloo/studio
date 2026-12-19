@@ -28,6 +28,11 @@ type FleetModel struct {
 	Charge int64 `json:"charge_bytes_per_card"`
 	// LoadProgress is how far a loading model has got; nil while it isn't loading.
 	LoadProgress *LoadProgress `json:"load_progress"`
+	// LoadSeconds, ParkSeconds and RestoreSeconds are how long the model's last load, park and
+	// return from parking took; zero before its first.
+	LoadSeconds    float64 `json:"load_seconds"`
+	ParkSeconds    float64 `json:"park_seconds"`
+	RestoreSeconds float64 `json:"restore_seconds"`
 }
 
 // LoadProgress is a loading model's phase (preparing, reading or starting) and, once its read is
@@ -58,6 +63,18 @@ func (c *Client) FleetLoad(ctx context.Context) (Fleet, error) {
 	var fleet Fleet
 	err := c.json(ctx, "GET", "/admin/fleet", nil, &fleet)
 	return fleet, err
+}
+
+// ModelStats are a resident text model's speeds now, in tokens a second.
+type ModelStats struct {
+	PrefillTPS float64 `json:"prefill_tps"`
+	DecodeTPS  float64 `json:"decode_tps"`
+}
+
+func (c *Client) Stats(ctx context.Context, model string) (ModelStats, error) {
+	var stats ModelStats
+	err := c.json(ctx, http.MethodGet, "/stats?model="+url.QueryEscape(model), nil, &stats)
+	return stats, err
 }
 
 // ModelAction asks Radiance's fleet to load, park, unload, pin or unpin a model. A load answers

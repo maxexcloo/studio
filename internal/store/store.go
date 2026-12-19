@@ -26,6 +26,8 @@ type Store struct {
 	facets      *recent[revised[GalleryFacets]]
 	// names counts rebuilds of library_names, which facets group by.
 	names atomic.Int64
+	// samples holds how requests ran until KeepSamples writes them.
+	samples chan ModelSample
 }
 
 // revised is a value computed from an account's media at a media revision.
@@ -61,7 +63,8 @@ func open(ctx context.Context, driver, dsn string) (*Store, error) {
 	write.SetMaxOpenConns(1)
 	read.SetMaxOpenConns(12)
 	read.SetMaxIdleConns(12)
-	s := &Store{read: read, write: write, shuffles: newRecent[[]int64](16), facets: newRecent[revised[GalleryFacets]](32)}
+	s := &Store{read: read, write: write, shuffles: newRecent[[]int64](16), facets: newRecent[revised[GalleryFacets]](32),
+		samples: make(chan ModelSample, 256)}
 	if err := s.migrate(ctx); err != nil {
 		s.Close()
 		return nil, err

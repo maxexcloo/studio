@@ -82,8 +82,10 @@ type run struct {
 	submitOnce sync.Once
 	submitted  chan struct{}
 
-	mu        sync.Mutex
-	job       store.Job
+	mu  sync.Mutex
+	job store.Job
+	// sent is when the job's current provider had its request, for sample.
+	sent      time.Time
 	expansion *expansion
 	finishing bool
 	// requeue stops a Dream request Radiance hasn't started, which a person's work needs the GPUs
@@ -630,6 +632,9 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	active.previews = nil
 	// A run past its deadline or giving way stays cancellable while its stop is confirmed.
 	active.finishing = job.Status != "cancelling" && !timedOut && !requeue
+	if job.Status != "cancelling" && !requeue && q.ctx.Err() == nil {
+		q.sample(active, err)
+	}
 	active.mu.Unlock()
 
 	if job.Status == "cancelling" || timedOut || requeue {
@@ -731,6 +736,17 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	}
 	q.hub.Publish(failed.AccountID, "job.failed", failed)
 	return nil
+}
+
+// sample records how long the run's current provider took, or that it failed; active.mu is held.
+// A run resumed after a restart, or refused before it was sent, has no time to record.
+func (q *Queue) sample(active *run, err error) {
+	if active.sent.IsZero() || err != nil && Refusal(err) {
+		return
+	}
+	job := active.job
+	q.db.AddSample(store.ModelSample{Model: job.Model, Provider: cmp.Or(job.Provider, store.ProviderRadiance), Kind: job.Kind,
+		Duration: time.Since(active.sent), Succeeded: err == nil})
 }
 
 // userJobError turns a failed run's error into a plain message safe for everyday screens,

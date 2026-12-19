@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 )
 
 func (c *Client) Embed(ctx context.Context, model string, input []string) ([][]float64, error) {
@@ -29,12 +30,19 @@ func (c *Client) embed(ctx context.Context, model string, input any, count int) 
 		return nil, err
 	}
 	var result struct {
+		Usage struct {
+			PromptTokens int `json:"prompt_tokens"`
+		}
 		Data []struct {
 			Index     int
 			Embedding []float64
 		}
 	}
-	if err := c.json(ctx, http.MethodPost, "/v1/embeddings", payload, &result); err != nil {
+	t := timing{start: time.Now()}
+	err = c.json(ctx, http.MethodPost, "/v1/embeddings", payload, &result)
+	t.prompt = result.Usage.PromptTokens
+	c.sample(ctx, model, "embed", t, err)
+	if err != nil {
 		return nil, err
 	}
 	vectors := make([][]float64, count)
@@ -72,6 +80,6 @@ func (c *Client) VisionReply(ctx context.Context, model, instruction string, ima
 	if err != nil {
 		return "", err
 	}
-	reply, err := c.stream(ctx, payload, nil)
+	reply, err := c.stream(ctx, model, payload, nil)
 	return reply.Content, err
 }

@@ -100,7 +100,7 @@ func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage,
 	if err != nil {
 		return ChatMessage{}, err
 	}
-	return c.stream(ctx, payload, delta)
+	return c.stream(ctx, model, payload, delta)
 }
 
 type backgroundKey struct{}
@@ -296,10 +296,18 @@ func (e *StreamError) Error() string {
 
 var errSilent = fmt.Errorf("%w: Radiance stopped answering", ErrEnded)
 
-// stream posts a streamed chat completion and reads its reply. Radiance answers a stream for a
+// stream runs a streamed chat completion and records how it ran.
+func (c *Client) stream(ctx context.Context, model string, payload []byte, delta func(string)) (ChatMessage, error) {
+	t := timing{start: time.Now()}
+	reply, err := c.read(ctx, payload, delta, &t)
+	c.sample(ctx, model, "chat", t, err)
+	return reply, err
+}
+
+// read posts a streamed chat completion and reads its reply, timing it in t. Radiance answers a stream for a
 // model that isn't open at once, with a keepalive comment while it loads the model and its own
 // load timeout bounding the wait, so the only time limit here is on silence.
-func (c *Client) stream(ctx context.Context, payload []byte, delta func(string)) (ChatMessage, error) {
+func (c *Client) read(ctx context.Context, payload []byte, delta func(string), t *timing) (ChatMessage, error) {
 	var reply ChatMessage
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -331,9 +339,12 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 	total := 0
 	for scanner.Scan() {
 		quiet.Reset(c.Silence)
-		if model, ok := strings.CutPrefix(scanner.Text(), ": loading model "); ok && loading != nil {
-			loading(model)
-			loading = nil
+		if model, ok := strings.CutPrefix(scanner.Text(), ": loading model "); ok {
+			t.loaded = true
+			if loading != nil {
+				loading(model)
+				loading = nil
+			}
 		}
 		line, ok := strings.CutPrefix(scanner.Text(), "data:")
 		if !ok {
@@ -363,8 +374,10 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 				Finish string `json:"finish_reason"`
 			}
 			Usage struct {
+				PromptTokens     int `json:"prompt_tokens"`
 				CompletionTokens int `json:"completion_tokens"`
 			}
+			Timings *serverTimings
 		}
 		if err := json.Unmarshal([]byte(line), &chunk); err != nil {
 			return reply, err
@@ -380,13 +393,21 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 		// The usage chunk, asked for in stream_options, comes last with no choices.
 		if chunk.Usage.CompletionTokens > 0 {
 			reply.OutputTokens = chunk.Usage.CompletionTokens
+			t.prompt, t.output = chunk.Usage.PromptTokens, chunk.Usage.CompletionTokens
+		}
+		if chunk.Timings != nil {
+			t.server = *chunk.Timings
 		}
 		if len(chunk.Choices) == 0 {
 			continue
 		}
 		choice := chunk.Choices[0]
-		if text := cmp.Or(choice.Delta.ReasoningContent, choice.Delta.Reasoning); text != "" && thinking != nil {
-			thinking(text)
+		reasoning := cmp.Or(choice.Delta.ReasoningContent, choice.Delta.Reasoning)
+		if reasoning != "" && thinking != nil {
+			thinking(reasoning)
+		}
+		if reasoning != "" || choice.Delta.Content != "" || len(choice.Delta.Calls) > 0 {
+			t.token()
 		}
 		if choice.Delta.Content != "" {
 			content.WriteString(choice.Delta.Content)
