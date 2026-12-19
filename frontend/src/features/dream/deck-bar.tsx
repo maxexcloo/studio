@@ -106,28 +106,32 @@ export function DeckBar(props: {
     },
   );
   return (
-    // Phones spread one row across the width; the tools narrow first, the circles keep 44 px.
-    <div class="max-md:w-full max-md:[&>*]:w-full">
+    // Phones spread one row across the width; the tools narrow first, the circles keep 44 px. With no
+    // result to make from, the bar is only as wide as Undo and the verdicts.
+    <div class={{ "max-md:w-full max-md:[&>*]:w-full": !!props.menus }}>
       <ActionBar page dock>
         {/* Equal sides keep the verdicts in the middle. */}
-        <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 max-md:w-full md:gap-2">
-          <div class={[TOOLS, "justify-end"]}>
-            <Show when={props.menus}>
-              {(m) => (
-                <>
-                  <Create menus={m()} of="animate" placement="top-start" />
-                  <ContextMenu items={() => m().upscale}>
-                    <NamedAction
-                      data-menu="upscale"
-                      label="Upscale"
-                      icon={<Icon of={Maximize2} />}
-                      onClick={() => m().upscaleNow()}
-                    />
-                  </ContextMenu>
-                </>
-              )}
-            </Show>
-          </div>
+        <div
+          class={{
+            "grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 max-md:w-full md:gap-2":
+              !!props.menus,
+          }}
+        >
+          <Show when={props.menus}>
+            {(m) => (
+              <div class={[TOOLS, "justify-end"]}>
+                <Create menus={m()} of="animate" placement="top-start" />
+                <ContextMenu items={() => m().upscale}>
+                  <NamedAction
+                    data-menu="upscale"
+                    label="Upscale"
+                    icon={<Icon of={Maximize2} />}
+                    onClick={() => m().upscaleNow()}
+                  />
+                </ContextMenu>
+              </div>
+            )}
+          </Show>
           <div class="flex shrink-0 items-center gap-1.5" style={ROUND}>
             <Show when={props.undo}>
               {(u) => (
@@ -189,16 +193,14 @@ export function DeckBar(props: {
               />
             </span>
           </div>
-          <div class={TOOLS}>
-            <Show when={props.menus}>
-              {(m) => (
-                <>
-                  <Create menus={m()} of="edit" placement="top-end" />
-                  <Create menus={m()} of="recreate" placement="top-end" />
-                </>
-              )}
-            </Show>
-          </div>
+          <Show when={props.menus}>
+            {(m) => (
+              <div class={TOOLS}>
+                <Create menus={m()} of="edit" placement="top-end" />
+                <Create menus={m()} of="recreate" placement="top-end" />
+              </div>
+            )}
+          </Show>
         </div>
       </ActionBar>
     </div>
