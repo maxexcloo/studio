@@ -168,6 +168,24 @@ test("The bar keeps its eight actions in order on one row", async ({ page, reque
   expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(2);
 });
 
+test("Upscale queues an upscale, and a refusal's notification can be dismissed @shared", async ({
+  page,
+  request,
+}) => {
+  await showCard(page, request, "image");
+  let sent: { kind?: string } = {};
+  await page.route("**/api/jobs", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    sent = route.request().postDataJSON();
+    return route.fulfill({ status: 400, json: { error: "Refused" } });
+  });
+  await page.getByRole("button", { name: "Upscale", exact: true }).click();
+  const dismiss = page.getByRole("button", { name: "Dismiss", exact: true });
+  await dismiss.click();
+  await expect(dismiss).toBeHidden();
+  expect(sent.kind).toBe("upscale");
+});
+
 for (const kind of ["image", "video"]) {
   test(`Full Screen shows a ${kind} result alone with its verdicts, from card to card`, async ({
     page,

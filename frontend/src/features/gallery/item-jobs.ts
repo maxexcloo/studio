@@ -177,10 +177,9 @@ export function useItemJobs(options: Options) {
     );
   const upscale = (m: StoreMedia, size: Size = { scale: 2 }) =>
     run({
-      kind: m.kind,
+      kind: "upscale",
       model: choices.engine(m.kind === "video"),
       parentId: m.id,
-      action: "upscale",
       request: size,
     });
   return {

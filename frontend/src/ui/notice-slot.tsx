@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { CircleAlert, CircleCheck } from "lucide";
+import { CircleAlert, CircleCheck, X } from "lucide";
 import { createEffect, createSignal, onCleanup, onSettled, Show } from "solid-js";
 
 import { Button } from "./button";
@@ -12,7 +12,7 @@ const [slots, setSlots] = createSignal<symbol[]>([]);
 
 /**
  * A header's title, which a notification replaces for a moment (held while pointed at), its action
- * beside it. The slot is also the live region that announces it.
+ * and Dismiss beside it. The slot is also the live region that announces it.
  */
 export function NoticeSlot(props: { children?: JSX.Element; class?: JSX.ClassValue }) {
   const slot = Symbol();
@@ -76,6 +76,15 @@ export function NoticeSlot(props: { children?: JSX.Element; class?: JSX.ClassVal
                   </Button>
                 )}
               </Show>
+              <Button
+                variant="ghost"
+                size="sm"
+                label="Dismiss"
+                class="shrink-0"
+                onClick={() => toast.dismiss(n().id)}
+              >
+                <Icon of={X} />
+              </Button>
             </>
           )}
         </Show>
