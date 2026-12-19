@@ -62,8 +62,15 @@ export function Dock() {
   // Phones open the composer as a drawer above the compact bar; desktops expand the dock itself.
   const held = () => iterating() && !open();
   const expanded = () => (showing() && desktop()) || held();
-  // Built once shown, or on desktops as pages mount ahead, then only hidden while collapsed.
+  // Built once shown, or as pages warm ahead on desktop; preload the panel chunk on phones too so
+  // opening the phone drawer never jumps height while lazy-loading.
   const kept = createMemo<boolean>((was) => !!was || expanded() || (!!ahead()[0] && desktop()));
+  createEffect(
+    () => !!ahead()[0],
+    (warm) => {
+      if (warm) void load();
+    },
+  );
   // The composer opening reads the models' states again, which may have changed since.
   createEffect(
     () => open() || held(),
@@ -177,6 +184,7 @@ export function Dock() {
         <form
           aria-label="Composer"
           onPointerEnter={load}
+          onPointerDown={load}
           onSubmit={(e) => e.preventDefault()}
           // A popup closes on Escape before the key reaches the form, so note whether one was open on the way down.
           ref={(el) => {
@@ -217,8 +225,8 @@ export function Dock() {
           }}
           onDrop={onDrop}
           class={[
-            "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col border-border bg-(--dock-surface) shadow-(--dock-shadow) nest rounded-[min(var(--nest-radius),var(--dock-round))] [border-top-width:calc((1-var(--dock-outside))*1px)] [--nest-inset:--spacing(1.5)] p-(--nest-inset) pb-[calc(var(--nest-inset)+var(--dock-pad-bottom))] backdrop-(--dock-blur)",
-            expanded() ? "solid-dock [--nest-radius:var(--radius-xl)]" : "[--nest-radius:9999px]",
+            "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col border border-border bg-overlay shadow-(--raised-shadow) nest [--nest-inset:--spacing(1.5)] p-(--nest-inset)",
+            expanded() ? "[--nest-radius:var(--radius-xl)]" : "[--nest-radius:9999px]",
             { "outline-2 outline-foreground": dragging() },
           ]}
         >
@@ -292,8 +300,8 @@ export function Dock() {
           </Show>
         </form>
       </div>
-      <Show when={showing() && !desktop()}>
-        <ComposerDrawer onClose={() => close(false)} />
+      <Show when={!desktop()}>
+        <ComposerDrawer open={showing()} panel={Panel} onClose={() => close(false)} />
       </Show>
     </Show>
   );

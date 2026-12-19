@@ -2,8 +2,6 @@ import { Switch as KSwitch } from "@kobalte/core/switch";
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
-import { dataTrue } from "./state";
-
 export function SwitchRow(props: {
   label: string;
   hint?: JSX.Element;
@@ -16,7 +14,6 @@ export function SwitchRow(props: {
       checked={props.checked}
       onChange={props.onChange}
       disabled={props.disabled}
-      data-selected={dataTrue(props.checked)}
       class="switch w-full py-2.5"
     >
       <KSwitch.Input />
@@ -43,7 +40,6 @@ export function Switch(props: { label: string; checked: boolean; onChange: (v: b
     <KSwitch
       checked={props.checked}
       onChange={props.onChange}
-      data-selected={dataTrue(props.checked)}
       class="switch min-h-11 shrink-0 items-center"
     >
       <KSwitch.Input aria-label={props.label} />

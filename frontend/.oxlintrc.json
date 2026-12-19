@@ -97,8 +97,8 @@
           {
             "patterns": [
               {
-                "group": ["@kobalte/**", "@heroui/**"],
-                "message": "Screens compose src/ui, never Kobalte or HeroUI."
+                "group": ["@kobalte/**"],
+                "message": "Screens compose src/ui, never Kobalte directly."
               }
             ]
           }

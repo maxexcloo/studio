@@ -32,8 +32,8 @@ async function scrollDown(page: Page) {
 
 test("A tap on the top bar's empty space scrolls a layer to the top", async ({ page }) => {
   test.skip(!isPhone(page), "The bar's tap is for phones");
-  await open(page, "/settings/studio");
-  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+  await open(page, "/settings/configuration");
+  await expect(page.getByRole("dialog", { name: "Configuration" })).toBeVisible();
   const offset = await scrollDown(page);
   await page.touchscreen.tap(200, 28);
   await expect.poll(offset).toBe(0);

@@ -69,9 +69,6 @@ type Appearance struct {
 	Corners *Corners `json:"corners,omitempty"`
 	// Density is how tightly controls are spaced; unset or theme keeps the preset's own.
 	Density *Density `json:"density,omitempty"`
-	// Layout is how bars, docks, gutters and cards meet the screen's edge; unset or auto is bleed on
-	// phones and inset on desktop.
-	Layout *Layout `json:"layout,omitempty"`
 	// Motion is how fast animations run; unset means standard.
 	Motion *Motion `json:"motion,omitempty"`
 	// TrueBlack makes the dark scheme a pure black page for OLED screens; unset means off.
@@ -132,15 +129,6 @@ const (
 	DensityComfortable Density = "comfortable"
 )
 
-type Layout string
-
-const (
-	LayoutAuto  Layout = "auto"
-	LayoutInset Layout = "inset"
-	LayoutFlush Layout = "flush"
-	LayoutBleed Layout = "bleed"
-)
-
 type Width string
 
 const (
@@ -185,7 +173,6 @@ func (a Appearance) Valid() bool {
 		choice(a.ColourScheme, ColourSchemeAuto, ColourSchemeLight, ColourSchemeDark) &&
 		choice(a.Corners, CornersTheme, CornersSquare, CornersSoft, CornersRound) &&
 		choice(a.Density, DensityTheme, DensityCompact, DensityStandard, DensityComfortable) &&
-		choice(a.Layout, LayoutAuto, LayoutInset, LayoutFlush, LayoutBleed) &&
 		choice(a.Width, WidthFull, WidthFixed) &&
 		choice(a.Preset, PresetBloom, PresetDarkroom, PresetDeepSea, PresetStudio) &&
 		choice(a.Motion, MotionOff, MotionFast, MotionStandard, MotionRelaxed)

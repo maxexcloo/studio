@@ -7,19 +7,12 @@
   --field-radius: max(0px, calc(var(--nest-radius) - var(--nest-inset)));
   border-radius: var(--nest-radius);
 }
-/*
- * The raised bar with its controls 4px inside: toolbars, the selection bar and the viewer's bars. The
- * layout's dock tokens shape its frame, while its controls keep corners nested in a 16px one; callers
- * give its surface and border colour.
- */
+/* The raised bar with its controls 4px inside: toolbars, the selection bar and the viewer's bars. */
 @utility nest-bar {
   --nest-inset: 0.25rem;
   --nest-radius: var(--radius-lg);
-  @apply nest;
-  border-radius: var(--dock-radius);
-  border-width: var(--dock-border);
-  box-shadow: var(--dock-shadow);
-  backdrop-filter: var(--dock-blur);
+  @apply nest border border-border;
+  box-shadow: var(--raised-shadow);
   padding: var(--nest-inset);
 }
 /* Where a bar docks at the screen's bottom edge, holding a `dock-bar`. */
@@ -27,12 +20,10 @@
   padding-inline: var(--dock-inset);
   padding-bottom: var(--dock-bottom);
 }
-/* A bar docked at the bottom edge: as wide as the layout makes it, with the safe area inside when it sits on the edge. */
+/* A bar docked at the bottom edge. */
 @utility dock-bar {
   @apply nest-bar;
   justify-content: center;
-  padding-bottom: calc(var(--nest-inset) + var(--dock-pad-bottom));
-  width: var(--dock-width);
 }
 /* A page's title; the wordmark is wider still. */
 @utility page-title {
@@ -41,10 +32,6 @@
   font-weight: var(--font-weight-bold);
   letter-spacing: var(--text-xl--letter-spacing);
   line-height: var(--text-xl--line-height);
-}
-
-[data-phone] {
-  --page-inset: 0.5rem;
 }
 
 html,
@@ -145,11 +132,6 @@ html[data-scroll="page"] .page-view:not([inert]) {
     flex-direction: column;
   }
 }
-/* The expanded composer is a surface over the page, not a floating bar, so it is solid in every layout. */
-@utility solid-dock {
-  --dock-surface: var(--overlay);
-  --dock-blur: none;
-}
 html[data-scroll="page"] .composer-dock {
   position: fixed;
   bottom: var(--kb);
@@ -244,15 +226,30 @@ body {
   }
 }
 
-/* A closed overlay's nodes, put back to play their exit (`lib/leave.ts`), don't restart their entrances. */
-.leaving:not([data-exiting]),
-.leaving :not([data-exiting]) {
-  animation: none;
-}
-
 @keyframes fade {
   from {
     opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes overlay-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(1.04);
+  }
+}
+@keyframes overlay-exit {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.95);
   }
 }
 @keyframes rise {

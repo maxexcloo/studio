@@ -23,11 +23,11 @@ export const Group = (props: {
   action?: JSX.Element;
   children: JSX.Element;
 }) => (
-  <section class="mx-(--card-outset)">
+  <section>
     <Show when={props.title || props.action}>
       <Heading action={props.action}>{props.title}</Heading>
     </Show>
-    <div class="divide-y divide-separator rounded-(--card-radius) bg-(--card-surface) px-4 shadow-(--card-edge)">
+    <div class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
       {props.children}
     </div>
     <Show when={props.hint}>

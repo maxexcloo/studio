@@ -2,7 +2,6 @@ import { Checkbox as KCheckbox } from "@kobalte/core/checkbox";
 import { Check } from "lucide";
 
 import { Icon } from "./icon";
-import { dataTrue } from "./state";
 
 /** The box: a field-coloured square whose accent fill grows in when checked. */
 const CONTROL = [
@@ -10,7 +9,7 @@ const CONTROL = [
   "transition-[background-color,border-color] duration-200 ease-out motion-reduce:transition-none",
   "before:pointer-events-none before:absolute before:inset-0 before:z-0 before:origin-center before:scale-70 before:rounded-md before:bg-accent before:opacity-0 before:transition-[scale,opacity,background-color] before:duration-200 before:ease-linear before:content-[''] motion-reduce:before:transition-none",
   "group-hover:border-field-border-hover group-hover:before:bg-accent-hover",
-  "group-data-[selected=true]:border-transparent group-data-[selected=true]:text-accent-foreground group-data-[selected=true]:before:scale-100 group-data-[selected=true]:before:opacity-100",
+  "group-data-checked:border-transparent group-data-checked:text-accent-foreground group-data-checked:before:scale-100 group-data-checked:before:opacity-100",
 ];
 
 /** A checkbox and its label; `hideLabel` keeps the label for screen readers only. */
@@ -26,10 +25,8 @@ export function Checkbox(props: {
       checked={props.checked}
       onChange={props.onChange}
       disabled={props.disabled}
-      data-selected={dataTrue(props.checked)}
-      data-disabled={dataTrue(!!props.disabled)}
       class={[
-        "group inline-flex shrink-0 cursor-(--cursor-interactive) flex-row items-center gap-3 text-sm outline-none no-highlight select-none data-[disabled=true]:status-disabled",
+        "group inline-flex shrink-0 cursor-(--cursor-interactive) flex-row items-center gap-3 text-sm outline-none no-highlight select-none data-disabled:status-disabled",
         { "min-h-9 pointer-coarse:min-h-11": !props.disabled },
       ]}
     >

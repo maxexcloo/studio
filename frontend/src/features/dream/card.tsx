@@ -128,7 +128,7 @@ export function CardFace(props: FaceProps) {
         ref={measure}
         class={[
           "group/media relative min-h-0 flex-1 overflow-hidden",
-          props.alone ? "bg-media" : "rounded-(--card-radius) bg-surface shadow-md",
+          props.alone ? "bg-media" : "rounded-lg bg-surface shadow-md",
         ]}
       >
         <Show when={props.media}>

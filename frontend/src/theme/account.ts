@@ -13,7 +13,6 @@ export function useThemeSync() {
         accent: a?.accent ?? "studio",
         corners: a?.corners ?? "theme",
         density: a?.density ?? "theme",
-        layout: a?.layout ?? "auto",
         mode: a?.colourScheme ?? "auto",
         preset: a?.preset ?? "studio",
         trueBlack: a?.trueBlack ?? false,

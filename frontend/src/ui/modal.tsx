@@ -1,9 +1,9 @@
 import { Dialog } from "@kobalte/core/dialog";
 import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
-import { Show } from "solid-js";
+import { createEffect, createSignal, Show, untrack } from "solid-js";
 
-import { Leave } from "../lib/leave";
+import { reducedMotion } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { backdropped, closeFocus, openFocus, topOnly, useOverlay } from "./overlay";
@@ -23,9 +23,8 @@ const BACKDROP =
   "fixed inset-0 z-(--z-index-overlay) flex h-(--visual-viewport-height) w-full items-center justify-center";
 
 /**
- * A centred dialog on Kobalte's, scrolling inside. Kobalte has no entering or exiting state, so the
- * container carries `data-entering` from mount and plays the enter animation once, and once closed
- * its nodes play the exit.
+ * A centred dialog on Kobalte's, scrolling inside. Keeps mounted while playing its CSS exit
+ * transition (with `inert` set immediately on close), then unmounts cleanly.
  */
 export function Modal(props: {
   open: boolean;
@@ -42,35 +41,57 @@ export function Modal(props: {
   children: JSX.Element;
 }) {
   let overlay: HTMLElement | undefined, frame: HTMLDivElement | undefined;
+  const [present, setPresent] = createSignal(untrack(() => props.open));
+  const [exiting, setExiting] = createSignal(false);
   const backdrop = useOverlay(
     () => props.open,
     () => props.onOpenChange(false),
   );
-  const exit = () =>
-    [overlay, frame?.firstElementChild as HTMLElement | null].flatMap((el) => {
-      if (!el) return [];
-      el.removeAttribute("data-entering");
-      el.dataset.exiting = "true";
-      return el.getAnimations().map((a) => a.finished);
-    });
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (open) {
+        setExiting(false);
+        setPresent(true);
+        return;
+      }
+      if (!present()) return;
+      if (reducedMotion.matches) {
+        setPresent(false);
+        return;
+      }
+      setExiting(true);
+      queueMicrotask(() => {
+        const running = [overlay, frame?.firstElementChild as HTMLElement | null].flatMap(
+          (el) => el?.getAnimations().map((a) => a.finished) ?? [],
+        );
+        void Promise.allSettled(running).then(() => {
+          if (!props.open) {
+            setPresent(false);
+            setExiting(false);
+          }
+        });
+      });
+    },
+  );
   return (
-    // Mounted while open, not by Kobalte's presence, which would hold the closed dialog until every
-    // transition inside it, such as the pressed Close button's, had ended; `Leave` plays its exit.
     <Dialog open={props.open} onOpenChange={props.onOpenChange} forceMount>
-      <Show when={props.open}>
+      <Show when={present()}>
         <Dialog.Portal>
-          <Leave nodes={() => [overlay, frame]} play={exit} />
           <Dialog.Overlay
             ref={[(el: HTMLElement) => (overlay = el), backdrop]}
+            inert={exiting()}
+            data-exiting={exiting() ? "true" : undefined}
             class={[
               BACKDROP,
-              "cursor-pointer bg-backdrop data-exiting:animate-[heroui-overlay-fade-out_100ms_var(--ease-out)] motion-reduce:animate-none",
+              "cursor-pointer bg-backdrop data-exiting:pointer-events-none data-exiting:animate-[fade-out_100ms_var(--ease-out)_forwards] motion-reduce:animate-none",
             ]}
           />
-          <div ref={frame} class={[BACKDROP, "pointer-events-none"]}>
+          <div ref={frame} inert={exiting()} class={[BACKDROP, "pointer-events-none"]}>
             <div
-              class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 data-entering:animate-[heroui-overlay-enter-105_250ms_var(--ease-out-quad)] data-exiting:animate-[heroui-overlay-exit_100ms_var(--ease-out-quad)] motion-reduce:animate-none sm:w-fit sm:p-10"
-              data-entering="true"
+              class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 data-entering:animate-[overlay-enter_200ms_var(--ease-out-quad)] data-exiting:animate-[overlay-exit_100ms_var(--ease-out-quad)_forwards] motion-reduce:animate-none sm:w-fit sm:p-10"
+              data-entering={exiting() ? undefined : "true"}
+              data-exiting={exiting() ? "true" : undefined}
             >
               <Dialog.Content
                 class={[
@@ -80,7 +101,6 @@ export function Modal(props: {
                 ]}
                 {...backdropped}
                 onInteractOutside={topOnly(() => frame)}
-                // A field marked autofocus, else the first control, usually Close.
                 onCloseAutoFocus={closeFocus}
                 onOpenAutoFocus={openFocus(
                   (el) =>
