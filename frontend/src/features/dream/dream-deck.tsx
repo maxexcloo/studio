@@ -125,7 +125,14 @@ export function DreamDeck() {
   const deck = createMemo(() => entries().map(deckCard));
   const entryOf = (card: DeckCard) => entries().find((e) => idOf(e) === card.id);
   // Only while Dream shows; mounted ahead and hidden, it fetches nothing ahead.
-  createEffect(() => shown().slice(1, page() === "dream" ? 7 : 1), prefetchCards);
+  // It waits for a judged card to have gone: making a video stalls WebKit's frames.
+  createEffect(
+    () => shown().slice(1, page() === "dream" ? 7 : 1),
+    (next) => {
+      const t = setTimeout(() => prefetchCards(next), 400);
+      return () => clearTimeout(t);
+    },
+  );
   // Studio sends the newest 20 ready cards; when they run out while it still counts some, fetch on,
   // once per count, so a count the feed can't meet never loops.
   const count = useDreamCount();

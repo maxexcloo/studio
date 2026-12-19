@@ -21,10 +21,9 @@ export type Sides = {
 };
 
 /**
- * A card's bottom corners: what is showing at the left, always there when there is a choice (a
- * comparison's side, or Current and Original), and
- * Full Screen at the right, shown with the media's other controls, which opens and leaves Media
- * Alone.
+ * A card's bottom corners, shown with the media's other controls: at the left what is showing, when
+ * there is a choice (a comparison's side, or Current and Original), and at the right Full Screen,
+ * which opens and leaves Media Alone.
  */
 export function Corners(props: {
   sides?: Sides;
@@ -56,6 +55,7 @@ export function Corners(props: {
                 class={[
                   MEDIA_CONTROL,
                   corner(props.alone),
+                  revealed(props.controls),
                   "left-3 max-w-3/4 gap-1.5 px-4 text-sm",
                 ]}
               >
@@ -77,7 +77,12 @@ export function Corners(props: {
             data-no-swipe
             aria-pressed={o().on ? "true" : "false"}
             onClick={() => o().toggle()}
-            class={[MEDIA_CONTROL, corner(props.alone), "left-3 px-4 text-sm"]}
+            class={[
+              MEDIA_CONTROL,
+              corner(props.alone),
+              revealed(props.controls),
+              "left-3 px-4 text-sm",
+            ]}
           >
             {o().on ? "Original" : "Current"}
           </button>
