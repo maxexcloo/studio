@@ -5,7 +5,7 @@ import { persisted } from "../../lib/persisted";
 import { byName } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
-import { useLoras, type Lora as LibraryLora } from "../../queries/library";
+import { useLibraryItems, useLoras, type Lora as LibraryLora } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
@@ -22,12 +22,18 @@ import { LoraStack, MAX } from "./lora-stack";
 import { editing, useCurrent } from "./submit";
 
 const SORTS = ["Liked First", "Most Used", "Least Used", "Name"];
-const sorters: Record<string, (a: LibraryLora, b: LibraryLora) => number> = {
-  "Liked First": (a, b) =>
-    Number(b.rating === "star") - Number(a.rating === "star") || byName(a, b),
-  "Most Used": (a, b) => b.uses - a.uses || byName(a, b),
-  "Least Used": (a, b) => a.uses - b.uses || byName(a, b),
-  Name: byName,
+const sorters = (
+  titleOf: (name: string) => string,
+): Record<string, (a: LibraryLora, b: LibraryLora) => number> => {
+  const byTitle = (a: LibraryLora, b: LibraryLora) =>
+    byName({ name: titleOf(a.name) }, { name: titleOf(b.name) });
+  return {
+    "Liked First": (a, b) =>
+      Number(b.rating === "star") - Number(a.rating === "star") || byTitle(a, b),
+    "Most Used": (a, b) => b.uses - a.uses || byTitle(a, b),
+    "Least Used": (a, b) => a.uses - b.uses || byTitle(a, b),
+    Name: byTitle,
+  };
 };
 /** The picker's choices, kept between openings. */
 const [browse, setBrowse] = persisted("lora-picker", {
@@ -81,6 +87,11 @@ function Picker(props: {
   const { current } = useCurrent();
   const me = useMe();
   const model = useAssistantModel();
+  const entries = useLibraryItems(() => "loras");
+  const titles = createMemo(
+    () => new Map((entries.data ?? []).map((e) => [e.id, e.name || e.id])),
+  );
+  const titleOf = (name: string) => titles().get(name) ?? name;
   const [q, setQ] = createSignal("");
   const [finding, setFinding] = createSignal(false);
   const families = createMemo(() =>
@@ -88,18 +99,21 @@ function Picker(props: {
   );
   const stack = () => draft().loras;
   const enabled = () => stack().filter((l) => l.enabled).length;
-  const list = createMemo(() =>
-    props.all
+  const list = createMemo(() => {
+    const needle = q().trim().toLowerCase();
+    return props.all
       .filter(
         (l) =>
           (browse.scope === "all" || props.usable(l.name)) &&
           (l.role !== "edit" || editing(draft(), current())) &&
-          (!browse.family || l.family === browse.family) &&
-          l.name.toLowerCase().includes(q().toLowerCase()) &&
+          (browse.scope !== "all" || !browse.family || l.family === browse.family) &&
+          (!needle ||
+            titleOf(l.name).toLowerCase().includes(needle) ||
+            l.name.toLowerCase().includes(needle)) &&
           !stack().some((s) => s.name === l.name),
       )
-      .sort(sorters[browse.sort]),
-  );
+      .sort(sorters(titleOf)[browse.sort]);
+  });
   const add = (l: LibraryLora) =>
     updateDraft({
       loras: [
@@ -138,7 +152,7 @@ function Picker(props: {
   };
   return (
     <div class="space-y-3">
-      <LoraStack all={props.all} usable={props.usable} />
+      <LoraStack all={props.all} usable={props.usable} titleOf={titleOf} />
       <Show when={props.warning}>
         <p class="text-xs text-warning">{props.warning}</p>
       </Show>
@@ -159,7 +173,7 @@ function Picker(props: {
           onChange={(sort) => setBrowse({ sort })}
           class="w-36"
         />
-        <Show when={families().length > 1}>
+        <Show when={browse.scope === "all" && families().length > 1}>
           <Select
             label="Family"
             value={browse.family}
@@ -194,6 +208,7 @@ function Picker(props: {
         <ul>
           <For
             each={list()}
+            keyed={(l) => l.name}
             fallback={
               <li>
                 <Empty compact>No more LoRAs here.</Empty>
@@ -203,13 +218,13 @@ function Picker(props: {
             {(l) => (
               <li class="flex items-center gap-1">
                 <Choice
-                  disabled={!props.usable(l.name)}
-                  onClick={() => add(l)}
-                  hint={l.kept !== null && `Kept ${l.kept}%`}
+                  disabled={!props.usable(l().name)}
+                  onClick={() => add(l())}
+                  hint={l().kept !== null && `Kept ${l().kept}%`}
                 >
-                  <span class="block truncate">{l.name}</span>
+                  <span class="block truncate">{titleOf(l().name)}</span>
                 </Choice>
-                <LoraRating name={l.name} />
+                <LoraRating name={l().name} />
               </li>
             )}
           </For>

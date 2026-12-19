@@ -38,8 +38,8 @@ import { Send } from "./send";
 import { useSharedImage } from "./share";
 import { usePromptText } from "./submit";
 
-const load = () => import("./panel");
-const Panel = lazy(load);
+const Panel = lazy(() => import("./panel"));
+const preloadPanel = () => void Panel.preload();
 
 /** Layers above the dock (popovers, menus, sheets) and a notification's action don't count as leaving it. */
 const above = (el: Element | null) =>
@@ -59,16 +59,17 @@ export function Dock() {
   useSharedImage();
   const open = () => location.pathname.startsWith("/create");
   const showing = () => open() && !departing();
-  // Phones open the composer as a drawer above the compact bar; desktops expand the dock itself.
-  const held = () => iterating() && !open();
+  // Phones open the composer as a drawer above the compact bar; desktops expand the dock itself
+  // and hold it open under Iterate.
+  const held = () => desktop() && iterating() && !open();
   const expanded = () => (showing() && desktop()) || held();
-  // Built once shown, or as pages warm ahead on desktop; preload the panel chunk on phones too so
-  // opening the phone drawer never jumps height while lazy-loading.
+  // Built once shown, or as pages warm ahead on desktop; preload the lazy Panel on phones too so
+  // opening the phone drawer renders synchronously without jumping height mid-slide.
   const kept = createMemo<boolean>((was) => !!was || expanded() || (!!ahead()[0] && desktop()));
   createEffect(
     () => !!ahead()[0],
     (warm) => {
-      if (warm) void load();
+      if (warm) preloadPanel();
     },
   );
   // The composer opening reads the models' states again, which may have changed since.
@@ -183,8 +184,8 @@ export function Dock() {
       <div class="composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-(--layer-dock) flex max-h-[75%] flex-col px-(--dock-inset) pb-(--dock-bottom)">
         <form
           aria-label="Composer"
-          onPointerEnter={load}
-          onPointerDown={load}
+          onPointerEnter={preloadPanel}
+          onPointerDown={preloadPanel}
           onSubmit={(e) => e.preventDefault()}
           // A popup closes on Escape before the key reaches the form, so note whether one was open on the way down.
           ref={(el) => {
@@ -225,7 +226,7 @@ export function Dock() {
           }}
           onDrop={onDrop}
           class={[
-            "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col border border-border bg-overlay shadow-(--raised-shadow) nest [--nest-inset:--spacing(1.5)] p-(--nest-inset)",
+            "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col border border-border bg-(--overlay-translucent) shadow-(--raised-shadow) backdrop-blur-(--blur-surface) nest [--nest-inset:--spacing(1.5)] p-(--nest-inset)",
             expanded() ? "[--nest-radius:var(--radius-xl)]" : "[--nest-radius:9999px]",
             { "outline-2 outline-foreground": dragging() },
           ]}
@@ -248,9 +249,11 @@ export function Dock() {
               ref={(el) => (prompt = el)}
               value={draft().prompt}
               onChange={changePrompt}
+              readOnly={!desktop() && !expanded()}
+              inputmode={!desktop() && !expanded() ? "none" : undefined}
               rows={1}
               placeholder={text().placeholder}
-              class={`border-0! bg-transparent! text-base! shadow-none! focus:ring-0! ${expanded() ? "max-h-[min(30vh,12rem)] min-h-14" : "max-h-11 min-h-11 overflow-hidden text-ellipsis whitespace-pre"}`}
+              class={`border-0! bg-transparent! text-base! shadow-none! focus:ring-0! ${expanded() ? "max-h-[min(30vh,12rem)] min-h-14" : "max-h-11 min-h-11 cursor-pointer overflow-hidden text-ellipsis whitespace-pre"}`}
             />
             <Show when={expanded()}>
               <PromptTools />
