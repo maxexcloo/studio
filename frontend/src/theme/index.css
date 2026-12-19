@@ -14,9 +14,14 @@
   @media (prefers-reduced-motion: reduce) {
     @slot;
   }
+  &:where(:root[data-motion="off"] *) {
+    @slot;
+  }
 }
 @custom-variant motion-safe {
   @media (prefers-reduced-motion: no-preference) {
-    @slot;
+    &:where(:root:not([data-motion="off"]) *) {
+      @slot;
+    }
   }
 }

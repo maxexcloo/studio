@@ -11,13 +11,21 @@ export const SLIDE = { duration: 200, easing: "var(--ease-out)" };
 /** A firmer spring for drags that settle on a snap point. */
 export const SNAP = { duration: 350, easing: settle };
 
-export const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const device = matchMedia("(prefers-reduced-motion: reduce)");
+const setting = () => document.documentElement.dataset.motion;
+/** Whether motion is off, by the device or by Appearance's Animations. */
+export const reducedMotion = {
+  get matches() {
+    return device.matches || setting() === "off";
+  },
+};
 
 // The theme's easings, each read once: reading one recalculates the whole document's style.
 const easings = new Map<string, string>();
 
 /**
- * Animates `el` with the Web Animations API, leaving it styled as the last keyframe. An easing
+ * Animates `el` with the Web Animations API, leaving it styled as the last keyframe, in half the
+ * time when Animations is Fast. An easing
  * may name a custom property, as the theme's are, which Element.animate can't read itself.
  */
 export function animate(
@@ -32,5 +40,6 @@ export function animate(
       easings.set(name, getComputedStyle(document.documentElement).getPropertyValue(name).trim());
     return easings.get(name)!;
   });
-  return el.animate(keyframes, { ...options, easing });
+  const duration = setting() === "fast" ? options.duration / 2 : options.duration;
+  return el.animate(keyframes, { duration, easing });
 }

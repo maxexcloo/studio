@@ -8,6 +8,8 @@ export const HOLD_MS = 400;
 const SLOP = 8;
 /** Release speed in px/ms that counts as a flick. */
 const FLICK = 0.35;
+/** How many times further a drag held to one axis goes along it than across, so a slanted scroll isn't one. */
+const LEAD = 1.5;
 /** How far back release speed looks, so a pause before letting go stops a flick. */
 const RECENT = 100;
 
@@ -15,10 +17,13 @@ const RECENT = 100;
 export const flung = (d: number, v: number, far: number) =>
   Math.abs(d) > far || (Math.abs(d) > 16 && Math.abs(v) > FLICK && Math.sign(v) === Math.sign(d));
 
+/** The pointer a drag has taken, which drags on the elements around it then leave alone. */
+let taken = -1;
+
 /**
  * One-finger drags on an element whose `touch-action` leaves the axes it takes to script, so iOS
  * neither scrolls nor cancels them. A press past a few pixels locks to one axis. Moves arrive once
- * per frame; a second finger, a cancelled pointer or a lost capture calls `cancel`, and the click
+ * per frame; the innermost element's drag takes the press; a second finger, a cancelled pointer or a lost capture calls `cancel`, and the click
  * that ends a drag is swallowed.
  */
 export function drag(
@@ -28,6 +33,8 @@ export function drag(
     start?: (e: PointerEvent) => boolean;
     /** Only take drags along this axis; motion on the other axis aborts without capturing the pointer. */
     axis?: Axis;
+    /** Whether a drag that has picked its axis may go on, asked once; otherwise the press is left alone. */
+    take?: (d: Drag) => boolean;
     move: (d: Drag) => void;
     end: (d: Drag) => void;
     cancel: () => void;
@@ -47,6 +54,7 @@ export function drag(
     frame = 0;
     const was = state;
     state = "idle";
+    if (was === "active") taken = -1;
     return was === "active";
   };
   el.addEventListener("pointerdown", (e) => {
@@ -74,10 +82,16 @@ export function drag(
     samples.push({ t: e.timeStamp, x: d.x, y: d.y });
     while (samples.length > 2 && e.timeStamp - samples[0].t > RECENT) samples.shift();
     if (state === "pending") {
+      if (taken === id) return void stop();
       if (Math.hypot(d.x, d.y) < SLOP) return;
-      d.axis = Math.abs(d.x) > Math.abs(d.y) ? "x" : "y";
-      if (h.axis && d.axis !== h.axis) return void stop();
+      const along = Math.abs(d.x),
+        across = Math.abs(d.y);
+      d.axis = along > across ? "x" : "y";
+      if (h.axis && (h.axis === "x" ? along < across * LEAD : across < along * LEAD))
+        return void stop();
+      if (h.take && !h.take(d)) return void stop();
       state = "active";
+      taken = id;
       el.setPointerCapture(e.pointerId);
       // The first move doesn't wait for a frame, which may be a slow one.
       return h.move(d);

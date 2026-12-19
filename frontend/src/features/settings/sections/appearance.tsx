@@ -1,6 +1,5 @@
 import { Show } from "solid-js";
 
-import type { StoreMotion } from "../../../api/types.gen";
 import { desktop } from "../../../lib/viewport";
 import { usePreferences, useSavePreferences } from "../../../queries/settings";
 import { useSaveTheme } from "../../../theme/account";
@@ -9,7 +8,9 @@ import {
   CORNERS,
   DENSITIES,
   MODES,
+  MOTIONS,
   PRESETS,
+  SIZES,
   theme,
   WIDTHS,
   type Theme,
@@ -29,8 +30,9 @@ export default function Appearance() {
     key: K,
     label: string,
     options: { value: Theme[K]; label: string }[],
+    hint?: string,
   ) => (
-    <Row label={label} stack>
+    <Row label={label} hint={hint} stack>
       <Segmented<Theme[K]>
         label={label}
         value={theme[key]}
@@ -58,18 +60,12 @@ export default function Appearance() {
             round
           />
         </Row>
-        <Row label="Animations" hint="Off also follows your device's Reduce Motion." stack>
-          <Segmented<StoreMotion>
-            label="Animations"
-            value={preferences.data?.appearance?.motion ?? "standard"}
-            onChange={(motion) => save.mutate({ appearance: { motion } })}
-            options={[
-              { value: "standard", label: "Standard" },
-              { value: "fast", label: "Fast" },
-              { value: "off", label: "Off" },
-            ]}
-          />
-        </Row>
+        {segmented(
+          "motion",
+          "Animations",
+          MOTIONS,
+          "Your device's Reduce Motion also turns them off.",
+        )}
         {segmented("mode", "Colour Scheme", MODES)}
         <SwitchRow
           label="True Black"
@@ -78,7 +74,8 @@ export default function Appearance() {
           onChange={(trueBlack) => saveTheme({ trueBlack })}
         />
         {segmented("corners", "Corners", CORNERS)}
-        <Show when={desktop()}>{segmented("density", "Density", DENSITIES)}</Show>
+        {segmented("density", "Density", DENSITIES, "The space around controls, rows and tiles.")}
+        {segmented("size", "Size", SIZES, "Text and controls together.")}
         <Row label="Theme" stack>
           <Swatches
             label="Theme"

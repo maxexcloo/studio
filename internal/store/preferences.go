@@ -71,6 +71,8 @@ type Appearance struct {
 	Density *Density `json:"density,omitempty"`
 	// Motion is how fast animations run; unset means standard.
 	Motion *Motion `json:"motion,omitempty"`
+	// Size is how large text and controls are; unset means standard.
+	Size *Size `json:"size,omitempty"`
 	// TrueBlack makes the dark scheme a pure black page for OLED screens; unset means off.
 	TrueBlack *bool `json:"trueBlack,omitempty"`
 	// Preset is the app's theme; unset means studio.
@@ -129,6 +131,14 @@ const (
 	DensityComfortable Density = "comfortable"
 )
 
+type Size string
+
+const (
+	SizeSmall    Size = "small"
+	SizeStandard Size = "standard"
+	SizeLarge    Size = "large"
+)
+
 type Width string
 
 const (
@@ -173,6 +183,7 @@ func (a Appearance) Valid() bool {
 		choice(a.ColourScheme, ColourSchemeAuto, ColourSchemeLight, ColourSchemeDark) &&
 		choice(a.Corners, CornersTheme, CornersSquare, CornersSoft, CornersRound) &&
 		choice(a.Density, DensityTheme, DensityCompact, DensityStandard, DensityComfortable) &&
+		choice(a.Size, SizeSmall, SizeStandard, SizeLarge) &&
 		choice(a.Width, WidthFull, WidthFixed) &&
 		choice(a.Preset, PresetBloom, PresetDarkroom, PresetDeepSea, PresetStudio) &&
 		choice(a.Motion, MotionOff, MotionFast, MotionStandard, MotionRelaxed)

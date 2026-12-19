@@ -126,6 +126,8 @@ export function useGridInput(
   const onPointerDown = (e: PointerEvent) => {
     warm(e);
     if (e.pointerType === "mouse") return;
+    // A swipe between pages takes its finger's lift with it, so the first finger down starts afresh.
+    if (e.isPrimary) fingers.clear();
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.size === 2) {
       span = gap();

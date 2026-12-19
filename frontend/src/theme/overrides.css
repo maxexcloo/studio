@@ -100,6 +100,9 @@ html[data-scroll="page"] [data-shell] {
    under it while the page scrolls with the window. */
 .shell-top {
   height: 3.75rem;
+  /* Its tabs and buttons only just fit a phone, so Density and Size leave them be. */
+  --spacing: 4px;
+  --spacing-11: 44px;
 }
 :root {
   --shell-top: 0px;
@@ -122,7 +125,7 @@ html[data-scroll="page"] .page-stack {
   flex-direction: column;
 }
 /* Each selector ends in a class: flipping data-scroll then restyles only these, not the whole page. */
-html[data-scroll="page"] .page-view:not([inert]) {
+html[data-scroll="page"] .page-view:is(:not([inert]), [data-peek]) {
   position: relative;
   display: flex;
   flex: 1 0 auto;
@@ -132,6 +135,25 @@ html[data-scroll="page"] .page-view:not([inert]) {
     display: flex;
     flex: 1 0 auto;
     flex-direction: column;
+  }
+}
+/*
+ * The page a swipe brings in beside the shown one (features/shell/page-swipe.ts). Where pages scroll
+ * with the window it fills the screen beneath the top bar, scrolled to where it was left.
+ */
+.page-view[data-peek] {
+  visibility: visible;
+  content-visibility: visible;
+}
+html[data-scroll="page"] .page-view[data-peek] {
+  position: fixed;
+  inset: var(--shell-top) 0 0;
+  overflow: hidden;
+  & > * {
+    --shell-top: 0px;
+  }
+  & > .h-full {
+    height: auto;
   }
 }
 html[data-scroll="page"] .composer-dock {

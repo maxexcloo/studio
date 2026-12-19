@@ -5,7 +5,9 @@ import type {
   StoreAccent,
   StoreCorners,
   StoreDensity,
+  StoreMotion,
   StorePreset,
+  StoreSize,
   StoreWidth,
 } from "../api/types.gen";
 import { persisted } from "../lib/persisted";
@@ -46,7 +48,17 @@ export const DENSITIES: { value: StoreDensity; label: string }[] = [
   { value: "theme", label: "Theme" },
   { value: "compact", label: "Compact" },
   { value: "standard", label: "Standard" },
-  { value: "comfortable", label: "Comfortable" },
+  { value: "comfortable", label: "Roomy" },
+];
+export const MOTIONS: { value: StoreMotion; label: string }[] = [
+  { value: "standard", label: "Standard" },
+  { value: "fast", label: "Fast" },
+  { value: "off", label: "Off" },
+];
+export const SIZES: { value: StoreSize; label: string }[] = [
+  { value: "small", label: "Small" },
+  { value: "standard", label: "Standard" },
+  { value: "large", label: "Large" },
 ];
 export const WIDTHS: { value: StoreWidth; label: string }[] = [
   { value: "full", label: "Full Width" },
@@ -57,7 +69,9 @@ export type Theme = {
   corners: StoreCorners;
   density: StoreDensity;
   mode: "auto" | "light" | "dark";
+  motion: StoreMotion;
   preset: StorePreset;
+  size: StoreSize;
   trueBlack: boolean;
   width: StoreWidth;
 };
@@ -75,12 +89,19 @@ export const [theme, paintTheme] = persisted<Theme>(
     corners: "theme",
     density: "theme",
     mode: "auto",
+    motion: "standard",
     preset: "studio",
+    size: "standard",
     trueBlack: false,
     width: "full",
   },
   true,
 );
+
+/** What Size and Density make of the gallery's own pixel sizes, as tokens.css does for the rest. */
+export const scaled = (px: number) =>
+  Math.round(px * { small: 0.9375, standard: 1, large: 1.125 }[theme.size]);
+export const tileGap = () => ({ theme: 6, compact: 4, standard: 6, comfortable: 8 })[theme.density];
 
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 const [prefersDark, setPrefersDark] = createSignal(systemDark.matches);
@@ -103,9 +124,14 @@ createRoot(() => {
     },
   );
   createEffect(
-    () => [theme.accent, theme.corners, theme.density, theme.width] as const,
-    ([accent, corners, density, width]) => {
-      Object.assign(root.dataset, { accent, corners, density, width });
-    },
+    () => ({
+      accent: theme.accent,
+      corners: theme.corners,
+      density: theme.density,
+      motion: theme.motion,
+      size: theme.size,
+      width: theme.width,
+    }),
+    (knobs) => void Object.assign(root.dataset, knobs),
   );
 });

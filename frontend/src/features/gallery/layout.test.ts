@@ -89,3 +89,11 @@ test("a change above the view moves the tiles after it only as one", () => {
     layout(cells, 1000, 5, 40).tops,
   );
 });
+
+test("the gap and a line's height follow the metrics given", () => {
+  const at = (gap: number) =>
+    layout(day(0, 2), 1000, 2, 0, new Map(), false, undefined, undefined, 0, { gap, line: 18 });
+  const second = (l: ReturnType<typeof layout>) => l.rows[0]!.tiles[1]!.box;
+  expect(second(at(4))).toMatchObject({ left: 502, width: 498 });
+  expect(second(at(8))).toMatchObject({ left: 504, width: 496 });
+});

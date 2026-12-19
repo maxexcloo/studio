@@ -9,16 +9,18 @@ import { MODES, theme } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { useBrowseItems } from "../browse/entries";
 import { preloadSettings } from "./preload";
 import { openReportProblem } from "./problem-report";
 import { openInstall, openShortcuts } from "./sheets";
 
-/** The avatar's menu: colour scheme, Library and Settings, shortcuts or install, then Sign Out alone. */
+/** The avatar's menu: colour scheme, on phones the outside browsers (the narrowest have no room for the mark's menu), Library and Settings, shortcuts or install, then Sign Out alone. */
 export function AccountMenu(props: { class: string }) {
   const navigate = useNavigate();
   const me = useMe();
   const saveTheme = useSaveTheme();
   const deployment = useDeployment();
+  const browse = useBrowseItems();
   const items = (): MenuItem[] => [
     ...MODES.map((m, i) => ({
       label: m.label,
@@ -27,6 +29,7 @@ export function AccountMenu(props: { class: string }) {
       checked: theme.mode === m.value,
       onSelect: () => saveTheme({ mode: m.value }),
     })),
+    ...(desktop() ? [] : browse()),
     {
       label: "Library",
       icon: <Icon of={Layers} />,

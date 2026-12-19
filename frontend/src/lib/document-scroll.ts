@@ -46,6 +46,24 @@ addEventListener(
   { passive: true },
 );
 
+/** Where the view `key` was left, if it has scrolled with the window. */
+export const placeOf = (key: string) => places.get(key);
+
+/**
+ * A moved element holds its fixed parts (a page's dock and what sits over its pane) itself, so for a
+ * drag they shift down by `top` and up by `bottom` to stay where they were. Returns the undo.
+ */
+export function holdFixed(el: HTMLElement, top: number, bottom: number) {
+  const over = [...el.querySelectorAll<HTMLElement>(".over-pane")],
+    docks = [...el.querySelectorAll<HTMLElement>(".composer-dock")];
+  for (const o of over) o.style.marginTop = `calc(var(--shell-top) + ${top}px)`;
+  for (const d of docks) d.style.marginBottom = `${bottom}px`;
+  return () => {
+    for (const o of over) o.style.marginTop = "";
+    for (const d of docks) d.style.marginBottom = "";
+  };
+}
+
 function settle() {
   const root = document.documentElement;
   const top = owners.at(-1);

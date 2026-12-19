@@ -18,7 +18,9 @@
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
 
   /* A list row: a 40px thumbnail and two lines (min-h-row). */
-  --spacing-row: 3.5rem;
+  --spacing-row: calc(var(--spacing) * 14);
+  /* Touch targets, 44px: touch screens keep them at least that at every density and size. */
+  --spacing-11: calc(var(--spacing) * 11);
 
   /* Five sizes, 13/15/17/21/34: captions, controls and desktop body, phone body and inputs (over 16px keeps iOS from zooming) with dialog titles, page titles, display. */
   --text-xs: 0.8125rem;
@@ -207,7 +209,7 @@
   --layer-burst: 100;
 
   /* Gutters and safe areas: one clean geometry (inset on desktop, compact edge-to-edge media on phones). */
-  --page-inset: 1rem;
+  --page-inset: calc(var(--spacing) * 4);
   --media-inset: var(--page-inset);
   --media-text-inset: calc(var(--page-inset) - var(--media-inset));
   --safe-bottom: max(0.75rem, env(safe-area-inset-bottom));
@@ -328,6 +330,14 @@
   --radius-2xl: 1.5rem;
   --radius-3xl: 1.5rem;
 }
+/* Phones keep standard spacing unless Density sets it, tighter gutters and edge-to-edge media. */
+:root[data-phone] {
+  --spacing: 0.25rem;
+  --page-inset: calc(var(--spacing) * 2);
+  --media-inset: 0px;
+  --dock-inset: calc(var(--spacing) * 1.5);
+  --dock-floor: calc(var(--spacing) * 1.5);
+}
 :root[data-density="compact"] {
   --spacing: 0.225rem;
 }
@@ -337,14 +347,23 @@
 :root[data-density="comfortable"] {
   --spacing: 0.275rem;
 }
-
-/* Phones keep standard spacing, compact 6px dock gutters and edge-to-edge media. */
-:root[data-phone] {
-  --spacing: 0.25rem;
-  --page-inset: 0.5rem;
-  --media-inset: 0px;
-  --dock-inset: 0.375rem;
-  --dock-floor: 0.375rem;
+/* Size scales every rem, so text, controls and gaps alike. Fields keep 16px, below which iOS zooms. */
+:root[data-size="small"] {
+  --text-base: max(1rem, 16px);
+  font-size: 93.75%;
+}
+:root[data-size="large"] {
+  font-size: 112.5%;
+}
+@media (pointer: coarse) {
+  :root {
+    --spacing-11: max(44px, calc(var(--spacing) * 11));
+  }
+}
+:root[data-motion="fast"] {
+  --duration-fast: 75ms;
+  --duration-base: 125ms;
+  --duration-sheet: 100ms;
 }
 
 /* Fixed Width holds the workspace to a readable width, centred. */
