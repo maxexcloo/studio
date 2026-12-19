@@ -251,8 +251,8 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	// A prebuilt stand-in derivative keeps workflow tests independent of ffmpeg; a clip's last
-	// frame comes back on stdout.
-	script := "#!/bin/sh\nfor path do :; done\nif [ \"$path\" = pipe:1 ]; then printf 'fixture frame'; else printf 'fixture thumb' > \"$path\"; fi\n"
+	// frame and a ThumbHash's picture come back on stdout.
+	script := "#!/bin/sh\nfor path do :; done\ncase \"$path\" in -|pipe:1) printf 'fixture frame';; *) printf 'fixture thumb' > \"$path\";; esac\n"
 	if err := os.WriteFile(filepath.Join(root, "ffmpeg"), []byte(script), 0o700); err != nil {
 		panic(err)
 	}
