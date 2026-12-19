@@ -1888,8 +1888,8 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "model": string; "prompt"?: string; };
-    response: { "text": string; };
+    request: { "model": string; "offered"?: Array<string> | null; "prompt"?: string; };
+    response: { "ideas": Array<TastePromptIdea> | null; };
     transport: "json";
   };
   "POST /api/plugins/taste/refresh": {
@@ -2845,6 +2845,8 @@ export type TastePreferenceEditInput = { "areas"?: Array<string> | null | null; 
 export type TastePreferences = { "areas": Array<string> | null; "dislikes": TasteSide; "likes": TasteSide; };
 
 export type TasteProfile = { "learnt": TasteLearnt; "notes": Array<TasteNote> | null; "preferences": TastePreferences; };
+
+export type TastePromptIdea = { "brief"?: string; "label": string; "prompt": string; };
 
 export type TasteRef = { "id": string; "kind": string; "never"?: boolean; };
 

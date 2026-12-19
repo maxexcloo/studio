@@ -6,27 +6,24 @@ import (
 	"unicode"
 )
 
-// motionApproaches are the kinds of motion idea next-steps offers, in the order the menu
-// interleaves them, so the ideas differ in kind rather than in wording.
-var motionApproaches = []string{"dialogue", "action", "camera", "twist", "sequence", "mood"}
+// motionApproaches are the grounded motion directions next-steps offers, in the order the menu
+// interleaves them so every suggestion feels distinct while staying true to the opening image.
+var motionApproaches = []string{"moment", "action", "dialogue", "camera", "atmosphere"}
 
-// motionIdeasInstruction asks for next-steps' motion ideas: complete clip directions of different kinds.
-const motionIdeasInstruction = `Under "motion", suggest four ideas for a video clip of about 5 to 10 seconds, with sound, that starts from this image as its first frame. First note from the details below who and what it shows, the setting, the props within reach and the light. Make the four different kinds, each built on a different detail of this image, choosing from:
-- "dialogue": someone in the frame says one or two short lines, quoted in double quotes, to someone in or just out of frame, and gets a reply or a reaction. Only when a person is in the frame.
-- "action": a committed physical action with the setting, a prop or another person or animal in frame, with its impact and follow-through.
-- "camera": one named camera move with a reason, ending on a framing that reveals or isolates something in this image.
-- "twist": a surprise this scene makes plausible and the reaction to it.
-- "sequence": two or three shots joined by cuts, each named by its size and what it adds.
-- "mood": the light or weather changes for a reason this place supplies, and the scene answers it.
-Each request is a complete direction of at most 50 words in the present tense: who acts and how, the shot sizes and camera, any cut, any spoken line in quotes, and the key sound. Keep everyone's identity and outfit and the place, add no new main character, and keep physics believable unless the image is stylized. Skip idle motion (breathing, swaying, hair in the wind) and smiling or looking at the camera.`
+// motionIdeasInstruction asks for next-steps' motion ideas: concise, grounded clip directions
+// aligned with internal/motion's single-story principles.
+const motionIdeasInstruction = `Under "motion", suggest up to four distinct, grounded ideas for a 5 to 10 second video clip with natural sound, opening on this exact image as its first frame. Start from what the image actually shows: who or what is here, what they are in the middle of, what props are within reach, and the light and place. Make each idea a different kind, choosing from:
+- "moment": continue what the subject is already doing and show its plain, immediate result.
+- "action": one committed, physically believable movement using what is already within reach, with clear weight and follow-through.
+- "dialogue": one brief, natural spoken line in double quotes to someone in or just out of frame, with a reply or quiet reaction. Only when a person is in frame; never address the camera.
+- "camera": one slow, motivated camera move (push in, pull back, arc, crane, track) that reveals or isolates something meaningful in the scene while life continues naturally.
+- "atmosphere": a natural shift in light, weather, or surroundings already supplied by the place, and how the subject calmly responds.
+Each request is one clear direction of at most 45 words in the present tense: who moves and how, the camera behavior, any single helpful cut, any quoted line, and the natural sound. Keep everyone's identity, outfit, and setting consistent; add no new characters, unexplained noises, whip-pans, contrived twists, idle breathing/swaying, or smiling at the camera.`
 
 // cameraMoves are the camera moves a camera idea must name.
 var cameraMoves = []string{"push in", "push-in", "pushes in", "dolly", "dollies", "pull back", "pulls back", "pull out",
-	"pulls out", "pan", "pans", "whip pan", "whip pans", "whip-pans", "tilt", "tilts", "tracking", "tracks", "truck", "trucks",
+	"pulls out", "pan", "pans", "tilt", "tilts", "tracking", "tracks", "truck", "trucks",
 	"arc", "arcs", "orbit", "orbits", "crane", "cranes", "handheld", "rack focus", "racks focus", "zoom", "zooms"}
-
-// cutTerms name a cut between shots in prose or H3's shot markers.
-var cutTerms = []string{"cut", "cuts", "cuts to", "hard cut", "shot 2"}
 
 // names reports whether text says one of terms as whole words.
 func names(text string, terms []string) bool {
@@ -88,22 +85,20 @@ type motionIdea struct {
 	Approach string `json:"approach"`
 }
 
-// fitsApproach reports whether an idea does what its approach promises: dialogue quotes a line, a
-// camera idea names its move and a sequence names a cut.
+// fitsApproach reports whether an idea delivers what its approach promises: dialogue quotes a line,
+// and a camera idea names its move.
 func fitsApproach(approach, request string) bool {
 	switch approach {
 	case "dialogue":
 		return quotes(request)
 	case "camera":
 		return names(request, cameraMoves)
-	case "sequence":
-		return names(request, cutTerms)
 	}
 	return slices.Contains(motionApproaches, approach)
 }
 
 // motionIdeas keeps the ideas that fit a known approach and are not paraphrases of one kept
-// before, interleaved by approach so the first few differ in kind.
+// before, interleaved by approach so the offered items differ in kind.
 func motionIdeas(ideas []motionIdea) []nextStep {
 	byApproach := map[string][]nextStep{}
 	var kept []string

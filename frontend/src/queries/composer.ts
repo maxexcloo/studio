@@ -92,10 +92,12 @@ export const askAssistant = (input: ChatAssistantInputInput, signal?: AbortSigna
 /** Suggested changes, or Taste's ideas for an empty prompt; none when the writer fails, so the menu shows its empty note. */
 export const useChoices = (
   key: () => readonly unknown[],
-  load: () => Promise<{ label: string; text: string }[]>,
+  load: () => Promise<{ label: string; brief?: string; text: string }[]>,
+  enabled: () => boolean = () => true,
 ) =>
   useQuery(() => ({
     queryKey: ["assistant", ...key()],
+    enabled: enabled(),
     queryFn: () => load().catch(() => []),
     staleTime: 10 * 60 * 1000,
   }));
@@ -104,8 +106,10 @@ export const useAssistantModel = () => {
   const text = useTextModel();
   return () => text.data ?? "";
 };
-export const askIdeas = (model: string) =>
-  api.request("POST /api/plugins/taste/prompts", { body: { model } });
+export const askIdeas = (model: string, offered?: string[]) =>
+  api.request("POST /api/plugins/taste/prompts", {
+    body: { model, ...(offered?.length ? { offered } : {}) },
+  });
 
 /** The prompt leaves the key, so typing doesn't refetch; the estimate comes from the model's recent runs. */
 export const useEstimate = (job: () => Job) =>

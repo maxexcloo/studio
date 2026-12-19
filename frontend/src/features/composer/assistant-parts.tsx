@@ -3,6 +3,7 @@ import { createSignal, For, Loading, Show } from "solid-js";
 
 import type { JSONValue, LibraryTemplate } from "../../api/types.gen";
 import { askAssistant, askIdeas, useChoices, useTemplates } from "../../queries/composer";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { allows, byLabel } from "../gallery/menu-parts";
@@ -10,26 +11,6 @@ import { Choice } from "./chip";
 import { draft, updateDraft, type Draft } from "./draft";
 import { propose } from "./proposal";
 import { useCurrent } from "./submit";
-
-/** An idea's short label: its words up to the first colon, else its first few words. */
-export const labelOf = (idea: string) => {
-  const [head, rest] = idea.split(/:\s+/, 2);
-  if (rest && head!.length <= 60) return head!;
-  const words = idea.split(/\s+/);
-  return words.length > 8 ? `${words.slice(0, 8).join(" ")}…` : idea;
-};
-const splitIdeas = (text: string) => {
-  const lines = text
-    .split(/\n+/)
-    .map((l) =>
-      l
-        .replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "")
-        .replace(/^\*\*(.+?)\*\*:?\s*/, "$1: ")
-        .trim(),
-    )
-    .filter((l) => l.length > 12);
-  return (lines.length ? lines.slice(0, 10) : [text.trim()]).filter(Boolean);
-};
 
 /** What an asked-for change sets on the draft, from Radiance's setting names. */
 export function applyPatch(patch: Record<string, JSONValue>) {
@@ -99,7 +80,7 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
             offered: offered(),
           })
         ).steps ?? []
-      ).map((s) => ({ label: s.label, text: s.request })),
+      ).map((s) => ({ label: s.label, brief: s.brief, text: s.request })),
   );
   return (
     <>
@@ -116,7 +97,14 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
           each={byLabel(suggestions.data ?? [])}
           fallback={<p class="px-3 py-2 text-xs text-muted">No suggestions right now.</p>}
         >
-          {(s) => <Choice onClick={() => props.pick(s.text)}>{s.label}</Choice>}
+          {(s) => (
+            <Choice onClick={() => props.pick(s.text)}>
+              <span class="block truncate">{s.label}</span>
+              <Show when={s.brief}>
+                <span class="block truncate text-xs text-muted">{s.brief}</span>
+              </Show>
+            </Choice>
+          )}
         </For>
       </Loading>
       <Choice
@@ -134,23 +122,29 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
   );
 }
 
-/** Prompt Ideas for an empty prompt, drawn from Taste. */
-export function Ideas(props: { model: string; pick: (idea: string) => void }) {
+/** Prompt Ideas for an empty prompt, drawn from Taste, with Refresh. */
+export function Ideas(props: { model: string; pick: (prompt: string, label: string) => void }) {
+  const me = useMe();
+  const [round, setRound] = createSignal(0);
+  const [offered, setOffered] = createSignal<string[]>([]);
+  const on = () => hasPlugin(me, "taste") && !!props.model;
   const ideas = useChoices(
-    () => ["ideas"],
+    () => ["ideas", round()],
     async () =>
-      splitIdeas((await askIdeas(props.model)).text ?? "").map((i) => ({
-        label: labelOf(i),
-        text: i,
+      ((await askIdeas(props.model, offered())).ideas ?? []).map((i) => ({
+        label: i.label,
+        brief: i.brief,
+        text: i.prompt,
       })),
+    on,
   );
-  // With no ideas the section leaves the menu rather than saying so.
+  // With no ideas (or Taste disabled) the section leaves the menu rather than saying so.
   return (
-    <Show when={ideas.isPending || ideas.data?.length}>
+    <Show when={on() && (ideas.isPending || ideas.data?.length)}>
       <div>
-        <p class="flex items-center gap-2 px-3 pb-1 text-xs text-muted">
+        <p class="flex items-center gap-2 px-3 pt-2 pb-1 text-xs text-muted">
           <Icon of={Lightbulb} class="size-3.5" />
-          Prompt Ideas from your taste
+          Prompt Ideas
         </p>
         <Loading
           fallback={
@@ -162,13 +156,26 @@ export function Ideas(props: { model: string; pick: (idea: string) => void }) {
         >
           <For each={ideas.data}>
             {(i) => (
-              <Choice onClick={() => props.pick(i.text)}>
-                <span class="block">{i.label}</span>
-                <span class="block truncate text-xs text-muted">{i.text}</span>
+              <Choice onClick={() => props.pick(i.text, i.label)}>
+                <span class="block truncate">{i.label}</span>
+                <Show when={i.brief}>
+                  <span class="block truncate text-xs text-muted">{i.brief}</span>
+                </Show>
               </Choice>
             )}
           </For>
         </Loading>
+        <Choice
+          onClick={() => {
+            setOffered(ideas.data?.map((i) => i.label) ?? []);
+            setRound((r) => r + 1);
+          }}
+        >
+          <span class="flex items-center gap-2">
+            <Icon of={RefreshCw} />
+            Refresh
+          </span>
+        </Choice>
       </div>
     </Show>
   );

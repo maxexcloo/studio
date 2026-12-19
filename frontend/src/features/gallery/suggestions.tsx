@@ -108,7 +108,11 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
         : (failed ?? "No suggestions.");
     const options: MenuItem[] = status
       ? [{ label: status, disabled: true }]
-      : steps.map((s) => ({ label: s.label, onSelect: () => pick(mode, m, s.request) }));
+      : steps.map((s) => ({
+          label: s.label,
+          description: s.brief || undefined,
+          onSelect: () => pick(mode, m, s.request),
+        }));
     return {
       options,
       refresh: [
