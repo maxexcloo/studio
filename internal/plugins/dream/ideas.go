@@ -297,7 +297,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		}
 		break
 	}
-	if c.Kind == "video" && c.Source != "remaster" {
+	if c.Kind == "video" && c.Source != "remaster" && c.Source != "comparison" {
 		s.writeClip(ctx, a, &c, cards, state.work.VideoSeconds)
 	}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -681,13 +681,15 @@ var (
 // likedPool is how many of the best liked prompts new ideas draw from.
 const likedPool = 24
 
-// comparison is a kept or liked image made two or three ways with one seed, varying one thing;
-// its project's limits bound every side.
+// comparison is a kept or liked image or clip made two or three ways with one seed, varying one
+// thing; its project's limits bound every side. Clips take long to make, so theirs compare only two
+// sides, with and without a LoRA or at two of its strengths.
 func (b builder) comparison() (card, error) {
-	if b.kind != "image" || b.available < 2 {
+	if b.available < 2 {
 		return card{}, nil
 	}
-	bases, err := kept(b.ctx, b.tx, b.account.ID, "comparison", 20, false)
+	clips := b.kind == "video"
+	bases, err := kept(b.ctx, b.tx, b.account.ID, b.kind, "comparison", 20, clips)
 	if bases = b.usable(bases); err != nil {
 		return card{}, err
 	}
@@ -696,19 +698,58 @@ func (b builder) comparison() (card, error) {
 		if err != nil {
 			return card{}, err
 		}
-		axes := comparisonAxes(source, b.models, b.catalogue, p, b.learnt, b.rng)
+		models, available := b.models, b.available
+		if clips {
+			if source = b.remade(source, p); source.model == "" {
+				continue
+			}
+			models, available = []string{source.model}, 2
+		}
+		axes := comparisonAxes(source, models, b.catalogue, p, b.learnt, b.rng)
+		if clips {
+			axes = slices.DeleteFunc(axes, func(x axis) bool { return x.name == "cfg" })
+		}
 		if len(axes) == 0 {
 			continue
 		}
-		x, sides := drawAxis(axes, b.available)
+		x, sides := drawAxis(axes, available)
 		c := card{Format: "pair", Members: len(sides), Source: "comparison", Question: x.question, Axis: x.name, Subject: x.subject, SourceID: &source.id,
 			Reason: "Comparing a result you kept", Prompt: trimPrompt(source.prompt)}
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
-		return withInputs(c, inputs{Sides: sides, SourceID: source.id, Likes: []string{source.prompt}}), nil
+		in := inputs{Sides: sides, SourceID: source.id, Likes: []string{source.prompt}}
+		if clips {
+			// Every side starts from the clip's own pictures and runs as long.
+			in.References, in.Roles, in.Params = source.references, source.roles, map[string]any{}
+			if seconds, ok := source.params["seconds"]; ok {
+				in.Params["seconds"] = seconds
+			}
+			clipSettings(in.Params, b.cards[source.model], 0)
+		}
+		return withInputs(c, in), nil
 	}
 	return card{}, nil
+}
+
+// remade is a clip as a LoRA comparison makes it again: on its own model where that takes LoRAs,
+// else with only its prompt and pictures on one its project allows that does and that starts, and
+// ends where the clip does, on a picture. Its model is "" without one.
+func (b builder) remade(clip base, p *project) base {
+	if slices.Contains(b.models, clip.model) && len(b.catalogue[clip.model]) > 0 {
+		return clip
+	}
+	models := slices.DeleteFunc(slices.Clone(b.models), func(m string) bool {
+		return len(b.catalogue[m]) == 0 || p != nil && len(p.Constraints.Models) > 0 && !slices.Contains(p.Constraints.Models, m) ||
+			slices.ContainsFunc(clip.roles, func(role string) bool {
+				return !(role == "start" && b.cards[m].StartFrame || role == "end" && b.cards[m].EndFrame)
+			})
+	})
+	clip.model, clip.params = "", nil
+	if len(models) > 0 {
+		clip.model = b.mix.model(models, b.learnt.scores, b.rng)
+	}
+	return clip
 }
 
 // project reads a card source's project while it is active; nil without one.
@@ -752,7 +793,7 @@ func (b builder) series() (card, error) {
 	if b.kind != "image" || b.settings.MixExisting == 0 || b.available < seriesLength || !turn(b.kindCount, seriesShare) {
 		return card{}, nil
 	}
-	bases, err := kept(b.ctx, b.tx, b.account.ID, "series", 20, true)
+	bases, err := kept(b.ctx, b.tx, b.account.ID, "image", "series", 20, true)
 	if bases = b.usable(bases); err != nil || len(bases) == 0 {
 		return card{}, err
 	}
@@ -804,7 +845,7 @@ func (b builder) existing() (card, error) {
 			return c, err
 		}
 	}
-	bases, err := kept(b.ctx, b.tx, b.account.ID, "revisit", 20, true)
+	bases, err := kept(b.ctx, b.tx, b.account.ID, "image", "revisit", 20, true)
 	if bases = b.usable(bases); err != nil || len(bases) == 0 {
 		return card{}, err
 	}
@@ -839,7 +880,7 @@ func (b builder) change() (card, error) {
 	if err != nil || len(templates) == 0 {
 		return card{}, err
 	}
-	bases, err := kept(b.ctx, b.tx, b.account.ID, "change", 20, false)
+	bases, err := kept(b.ctx, b.tx, b.account.ID, "image", "change", 20, false)
 	if bases = b.usable(bases); err != nil {
 		return card{}, err
 	}
@@ -1080,11 +1121,15 @@ func (b builder) extend(target int) (card, error) {
 	return card{}, nil
 }
 
+// untriedShare is how often a clip with no favoured LoRA tries one of its model's that Dream hasn't
+// had judged.
+const untriedShare = .5
+
 // animate turns a liked or kept image into a clip, with its project's animation theme, on a
 // video model its project allows; an image whose project allows none is left. Without a writer the
 // clip keeps the image's prompt and the theme's video line.
 func (b builder) animate() (card, error) {
-	bases, err := kept(b.ctx, b.tx, b.account.ID, "animate", 20, true)
+	bases, err := kept(b.ctx, b.tx, b.account.ID, "image", "animate", 20, true)
 	if bases = b.usable(bases); err != nil {
 		return card{}, err
 	}
@@ -1122,12 +1167,22 @@ func (b builder) animate() (card, error) {
 		}
 		c.clip = clipWriting{opening: source.id, theme: theme.Instruction}
 		in := inputs{SourceID: source.id, Model: b.mix.model(models, b.learnt.scores, b.rng), References: []int64{source.id}}
+		params := map[string]any{}
 		// What comparisons taught steers the clip only while Dream's taste is on.
 		if b.steering.On {
-			params := map[string]any{}
-			if b.prefer(in.Model, params); len(params) > 0 {
-				in.Params = params
+			b.prefer(in.Model, params)
+		}
+		if _, set := params["loras"]; !set && b.rng.Float64() < untriedShare {
+			fitting := slices.DeleteFunc(slices.Clone(b.catalogue[in.Model]), func(name string) bool {
+				return p != nil && !p.Constraints.allows(name) || b.learnt.loras.Conflict(nil, name, prompt) != ""
+			})
+			if fresh := b.mix.untried(fitting, b.rng); fresh != "" {
+				params["loras"] = []lora{recorded(b.learnt.loras, fresh)}
+				c.Reason = "Animating an image you liked with the " + fresh + " LoRA"
 			}
+		}
+		if len(params) > 0 {
+			in.Params = params
 		}
 		return withInputs(c, in), nil
 	}
