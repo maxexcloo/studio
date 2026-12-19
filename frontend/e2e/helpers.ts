@@ -160,3 +160,59 @@ export async function drag(page: Page, [x, y]: [number, number], dx: number, dy:
   );
   await page.mouse.up();
 }
+
+/**
+ * Drags one finger from a point to another, and lifts it unless `hold`: through Chromium's touch
+ * input, or as pointer events in WebKit, whose touch input can't be driven here.
+ */
+export async function touchDrag(
+  page: Page,
+  [x0, y0]: [number, number],
+  [x1, y1]: [number, number],
+  hold = false,
+) {
+  const steps = 12;
+  const at = (i: number) => ({
+    x: x0 + ((x1 - x0) * i) / steps,
+    y: y0 + ((y1 - y0) * i) / steps,
+  });
+  if (page.context().browser()!.browserType().name() === "chromium") {
+    const cdp = await page.context().newCDPSession(page);
+    const send = (type: "touchStart" | "touchMove" | "touchEnd", i?: number) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: i === undefined ? [] : [{ ...at(i), id: 1 }],
+      });
+    await send("touchStart", 0);
+    for (let i = 1; i <= steps; i++) await send("touchMove", i);
+    const lift = () => send("touchEnd");
+    if (!hold) await lift();
+    return lift;
+  }
+  const points = Array.from({ length: steps + 1 }, (_, i) => at(i));
+  await page.evaluate(async (points) => {
+    // A made-up pointer can't be captured; the drag hears the window either way.
+    Element.prototype.setPointerCapture = () => {};
+    const target = document.elementFromPoint(points[0]!.x, points[0]!.y)!;
+    const fire = (type: string, { x, y }: { x: number; y: number }) =>
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          clientX: x,
+          clientY: y,
+          isPrimary: true,
+          pointerId: 77,
+          pointerType: "touch",
+        }),
+      );
+    fire("pointerdown", points[0]!);
+    for (const point of points.slice(1)) {
+      fire("pointermove", point);
+      await new Promise((frame) => requestAnimationFrame(frame));
+    }
+    Object.assign(window, { lift: () => fire("pointerup", points.at(-1)!) });
+  }, points);
+  const lift = () => page.evaluate(() => void (window as never as { lift: () => void }).lift());
+  if (!hold) await lift();
+  return lift;
+}

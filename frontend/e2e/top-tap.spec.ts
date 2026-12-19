@@ -7,7 +7,7 @@ import { log } from "./helpers-chat";
 async function scrollDown(page: Page) {
   await expect
     .poll(() =>
-      page.evaluate(() => {
+      page.evaluate(async () => {
         const el = [...document.querySelectorAll<HTMLElement>("*")]
           .filter(
             (e) =>
@@ -21,7 +21,9 @@ async function scrollDown(page: Page) {
         if (!el) return false;
         el.scrollTop = 100;
         Object.assign(window, { scrolled: el });
-        return true;
+        // A view still opening puts its kept place back a frame later, so the scroll is made again.
+        await new Promise((frame) => requestAnimationFrame(() => requestAnimationFrame(frame)));
+        return el.scrollTop > 0;
       }),
     )
     .toBe(true);

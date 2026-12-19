@@ -113,7 +113,7 @@ export function Gallery(props: { kind: Kind }) {
         <Page class="flex min-h-full flex-col">
           <div
             // The toolbar stays in reach while the gallery scrolls, under the top bar on a phone.
-            class="sticky top-(--shell-top) z-(--layer-raised) -mx-(--page-inset) bg-background px-(--page-inset)"
+            class="sticky top-(--shell-top) z-(--layer-raised) -mx-(--page-inset) bg-(--surface-translucent) px-(--page-inset) backdrop-blur-(--blur-surface)"
           >
             <Toolbar kind={props.kind} count={total()} search={(el) => (search = el)} />
             <Show when={!desktop()}>

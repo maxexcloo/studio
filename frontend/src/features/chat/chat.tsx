@@ -9,7 +9,7 @@ import {
   Show,
 } from "solid-js";
 
-import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
+import { documentScroller, holdFixed, scrollWithWindow } from "../../lib/document-scroll";
 import { drag, flung } from "../../lib/drag";
 import { desktop } from "../../lib/viewport";
 import { chatItems, useChats, useDeleteChats } from "../../queries/chat";
@@ -151,6 +151,7 @@ function PhonePanes() {
     },
   );
   onSettled(() => {
+    let letGo = () => {};
     const panes = () => (atList() ? [list, thread] : [thread, list]);
     const place = (x: number) => {
       const [from, to] = panes();
@@ -159,13 +160,22 @@ function PhonePanes() {
     };
     const reset = () => {
       for (const p of [list, thread]) p.style.transform = "";
+      letGo();
       setPeek(false);
     };
-    // Only toward the other pane: leftwards from the list, rightwards from a chat.
+    // Only toward the other pane: leftwards from the list, rightwards from a chat. The other way is
+    // a swipe between pages (shell/page-swipe.ts).
     const along = (x: number) => (atList() ? Math.min(0, x) : Math.max(0, x));
     drag(list.parentElement!, {
       start: (e) => e.pointerType === "touch",
       axis: "x",
+      take: (d) => {
+        if (!along(d.x)) return false;
+        const [from] = panes(),
+          { top, bottom } = from.getBoundingClientRect();
+        letGo = holdFixed(from, -top, bottom - innerHeight);
+        return true;
+      },
       move: (d) => {
         setPeek(true);
         place(along(d.x));
@@ -199,7 +209,7 @@ function PhonePanes() {
     });
   });
   // The pane sliding in is fixed beside the shown one, a chat showing its newest end.
-  const beside = "fixed inset-x-0 top-(--shell-top) bottom-0 overflow-hidden [--shell-top:0px]";
+  const beside = "fixed inset-x-0 top-(--shell-top) bottom-0 overflow-hidden *:[--shell-top:0px]";
   return (
     <div class="flex min-w-0 flex-1 touch-pan-y">
       <section

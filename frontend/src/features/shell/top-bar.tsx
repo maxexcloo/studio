@@ -17,7 +17,7 @@ import { NoticeSlot } from "../../ui/notice-slot";
 import { useBrowseItems } from "../browse/entries";
 import { Queue } from "../queue/queue";
 import { AccountMenu } from "./account-menu";
-import { page, type Page, scrollers, scrollToTop, TABS, usePages } from "./pages";
+import { indicator, page, type Page, scrollers, scrollToTop, TABS, usePages } from "./pages";
 import { preload } from "./preload";
 
 /** The owner's top bar: the wordmark, icon-only tabs centred in the window, then the queue and the avatar. */
@@ -55,6 +55,7 @@ export function TopBar() {
           <div class={`tabs__list-container ${PILL}`}>
             <Tabs.List class="tabs__list relative isolate" data-orientation="horizontal">
               <span
+                ref={(el) => (indicator.el = el)}
                 class={`tabs__indicator transition-transform duration-(--duration-sheet) ease-out motion-reduce:transition-none top-(--nest-inset) start-(--nest-inset) ${size()}`}
                 style={{ transform: `translateX(${pages().indexOf(page()) * 100}%)` }}
               />
@@ -109,7 +110,7 @@ export function Wordmark(props: { items?: MenuItem[]; crowded?: boolean }) {
   const home = () =>
     page() === "images" && location.pathname === "/images"
       ? scrollToTop("images")
-      : navigate("/images");
+      : navigate("/images", { scroll: false });
   // The wordmark's own menu needs no heading.
   const items = () => props.items ?? browse().map((item) => ({ ...item, section: undefined }));
   const button = (trigger: object, menu = false) => (

@@ -81,7 +81,7 @@ export function ContextMenu(props: {
           }, HOLD_MS);
         }}
         onPointerMove={(e: PointerEvent) =>
-          Math.hypot(e.clientX - sx, e.clientY - sy) > 8 && stop()
+          Math.hypot(e.clientX - sx, e.clientY - sy) >= 8 && stop()
         }
         onPointerUp={stop}
         onPointerCancel={stop}

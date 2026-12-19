@@ -1,4 +1,4 @@
-import { useLocation } from "@solidjs/router";
+import { useLocation, useNavigate } from "@solidjs/router";
 import { Dynamic } from "@solidjs/web";
 import {
   createEffect,
@@ -14,6 +14,7 @@ import {
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Gallery } from "../gallery/gallery";
+import { pageSwipe } from "./page-swipe";
 import { page, TABS, usePages, type Page } from "./pages";
 import { screens } from "./preload";
 import { ahead, warmPages } from "./warm";
@@ -41,6 +42,7 @@ function Warm() {
 export function PageStack() {
   const pages = usePages();
   const location = useLocation();
+  const navigate = useNavigate();
   const [visited, setVisited] = createSignal<Page[]>([]);
   // Settings and Library cover the pages, so a link straight to one mounts no page beneath it.
   createEffect(
@@ -54,8 +56,17 @@ export function PageStack() {
       else requestAnimationFrame(() => setTimeout(mount));
     },
   );
+  let swipe: ReturnType<typeof pageSwipe> | undefined;
+  // The swiped-to page has taken its place, or a tab has opened another mid-swipe.
+  createEffect(page, () => swipe?.clear());
   return (
-    <div class="page-stack relative min-h-0 flex-1">
+    <div
+      ref={(el) => {
+        swipe = pageSwipe(el, pages, (path) => navigate(path, { scroll: false }));
+      }}
+      // Clips sideways, which unlike hiding makes no scroller, and leaves sideways touches to the swipe.
+      class="page-stack relative min-h-0 flex-1 touch-pan-y overflow-x-clip"
+    >
       <For each={pages()}>
         {(s) => (
           <section
