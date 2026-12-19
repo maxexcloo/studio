@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { SquareCheck, type IconNode } from "lucide";
+import { Layers, SquareCheck, type IconNode } from "lucide";
 import { Show } from "solid-js";
 
 import { scrollTop } from "../../lib/taps";
@@ -15,7 +15,7 @@ import { Wordmark } from "../shell/top-bar";
 import { useBrowseItems } from "./entries";
 import { browsing, setBrowsing } from "./open";
 
-/** The mark's menu while browsing: Studio's pages, each leaving the browser for it, then the browsers. */
+/** The mark's menu while browsing: Studio's pages and Library, each leaving the browser for it, then the browsers. */
 function useMarkItems() {
   const pages = usePages();
   const browse = useBrowseItems();
@@ -23,7 +23,9 @@ function useMarkItems() {
   const navigate = useNavigate();
   const leave = (path: string) => {
     setBrowsing(undefined);
-    if (location.pathname !== path) navigate(path);
+    // An open chat is already on Chat's page; the page left beneath keeps its place.
+    const open = path === "/chat" && location.pathname.startsWith("/chat/");
+    if (location.pathname !== path && !open) navigate(path, { scroll: false });
   };
   return (): MenuItem[] => [
     ...pages().map((p, i) => ({
@@ -32,6 +34,7 @@ function useMarkItems() {
       section: i === 0 ? "Studio" : undefined,
       onSelect: () => leave(`/${p}`),
     })),
+    { label: "Library", icon: <Icon of={Layers} />, onSelect: () => leave("/library") },
     ...browse().map((item) => ({ ...item, checked: item.label.toLowerCase() === browsing() })),
   ];
 }
