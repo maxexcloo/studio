@@ -25,8 +25,7 @@ export const revealed = (on: boolean) =>
  */
 export function Clip(props: {
   media: StoreMedia;
-  /** Plays or pauses it; undefined leaves it as it is. */
-  active?: boolean;
+  active: boolean;
   controls: boolean;
   fill?: boolean;
 }) {
@@ -49,29 +48,28 @@ export function Clip(props: {
       return video.play().catch(() => {});
     });
   // The deck stays mounted beneath a viewer, Library and Settings.
-  const on = createMemo(() =>
-    props.active === undefined
-      ? undefined
-      : props.active &&
-        shown() &&
-        !/^\/((images|videos|audio)\/.|library|settings)/.test(location.pathname),
+  const on = createMemo(
+    () =>
+      props.active &&
+      shown() &&
+      !/^\/((images|videos|audio)\/.|library|settings)/.test(location.pathname),
   );
   createEffect(
     () => fileUrl(props.media),
-    (src) => {
+    (src, was) => {
       const at = video.currentTime;
       video.src = src;
       video.currentTime = at;
-      if (untrack(on)) void play();
+      if (was && untrack(on)) void play();
     },
   );
   onCleanup(() => video.pause());
   createEffect(on, (now) => {
     if (now) {
       // From the start, also on returning to Dream, rather than partway through a word.
-      video.currentTime = 0;
+      if (video.currentTime) video.currentTime = 0;
       void play();
-    } else if (now === false) video.pause();
+    } else video.pause();
   });
   // The bar is measured once per press, not on every move.
   let bar = { left: 0, width: 1 };

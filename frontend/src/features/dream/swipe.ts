@@ -33,6 +33,8 @@ export function swipe(
     /** A swipe committed toward `to` on the card `id` it grabbed. */
     commit: (to: Fling, id: number) => void;
     details: () => void;
+    /** Called as a drag takes the cards and as it hands them back. */
+    dragging: (on: boolean) => void;
     /** The bar whose `data-fling` lights show with their stamp. */
     bar?: () => HTMLElement | undefined;
   },
@@ -77,6 +79,7 @@ export function swipe(
   const settle = () => {
     for (const el of [parts?.card, parts?.next, ...Object.values(stamps), ...Object.values(lights)])
       for (const p of STYLES) el?.style.removeProperty(p);
+    if (parts) h.dragging(false);
     parts = undefined;
     stamps = {};
     lights = {};
@@ -87,6 +90,7 @@ export function swipe(
   const grab = () => {
     parts = h.parts();
     if (!parts) return;
+    h.dragging(true);
     stamps = stampsOf(parts.card);
     lights = marked(h.bar?.(), "fling");
     // Each frame sets them, so their own transitions wait for the settle.

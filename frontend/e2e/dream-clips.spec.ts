@@ -28,3 +28,50 @@ test("Dream's clips play only while Dream shows", async ({ page, request }) => {
   await tab("Chat").click();
   await expect.poll(paused).toBe(true);
 });
+
+test("No clip loads or starts while a card moves", async ({ page, request }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const clip = { kind: "video", model: "fixture-video" };
+  const { results } = await generate(request, { prompt: unique("A dragged kite") }, "done", clip);
+  await routeCards(page, request, results[0]!, "video", "A moving clip", 4);
+  await page.route("**/api/plugins/dream/cards/*/verdict", (route) => route.fulfill({ json: {} }));
+  await page.addInitScript(() => {
+    const counts = { made: 0, plays: 0 };
+    Object.assign(window, { counts });
+    const { play } = HTMLMediaElement.prototype;
+    HTMLMediaElement.prototype.play = function () {
+      counts.plays++;
+      return play.call(this);
+    };
+    const src = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "src")!;
+    Object.defineProperty(HTMLMediaElement.prototype, "src", {
+      ...src,
+      set(url) {
+        counts.made++;
+        src.set!.call(this, url);
+      },
+    });
+  });
+  await open(page, "/dream");
+  const counts = () =>
+    page.evaluate(() => ({ ...(window as unknown as { counts: object }).counts }));
+  // The top card's clip plays and the next one's waits.
+  await expect.poll(counts).toEqual({ made: 2, plays: 1 });
+  const front = page.locator("[class*='touch-none'] > :not([inert])").first();
+  const box = (await front.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  const press = async (dx: number) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y, { steps: 4 });
+  };
+  await press(-200);
+  await page.mouse.up();
+  // The next card is grabbed as the judged one leaves, and held until long after it has gone.
+  await press(40);
+  const grabbed = await counts();
+  await page.waitForTimeout(800);
+  expect(await counts()).toEqual(grabbed);
+  await page.mouse.up();
+  await expect.poll(counts).toEqual({ made: 3, plays: 2 });
+});
