@@ -13,6 +13,7 @@ import { DeckBar } from "./deck-bar";
 import { DeckKeys } from "./deck-keys";
 import { Stack, type Role, type StackControl } from "./deck-stack";
 import type { DeckMenus } from "./menus";
+import { MixBadge } from "./mix";
 import type { Fling } from "./release";
 import type { Reason, Verdict } from "./verdict";
 
@@ -29,6 +30,8 @@ export type DeckCard = {
   media?: StoreMedia;
   /** The item this one was made from, for the Original toggle. */
   parent?: StoreMedia;
+  /** Why Dream made it, for its mix badge; Review's items have none. */
+  source?: string;
   /** A comparison's sides, for its switch. */
   sides?: Sides;
 };
@@ -177,6 +180,7 @@ export function Deck(props: {
             </div>
           )}
         </Show>
+        <Show when={!bare() && c().source}>{(source) => <MixBadge source={source()} />}</Show>
         <Show when={top()}>
           <Corners
             sides={c().sides}

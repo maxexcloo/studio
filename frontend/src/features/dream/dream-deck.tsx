@@ -108,6 +108,7 @@ export function DreamDeck() {
     prompt: e.card.prompt,
     caption: captionOf(e.card, models.data, e.several ? e.media : undefined),
     media: e.media,
+    source: e.card.source,
     // A comparison's base isn't one of its sides, so it offers no Original.
     parent: e.card.axis ? undefined : e.card.parent,
     sides: e.card.axis && e.media ? sidesOf(e.card, e.media) : undefined,
