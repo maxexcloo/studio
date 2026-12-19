@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/library"
@@ -67,6 +68,7 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 // jobInput reads a job submission: a kind, a provider (Radiance when blank), a model, a request by
 // Studio's names, an optional parent and an optional Iterate trail.
 func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(media.UploadTime))
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
 	decoder := json.NewDecoder(r.Body)
 	var input struct {

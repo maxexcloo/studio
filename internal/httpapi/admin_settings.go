@@ -24,6 +24,7 @@ type Settings struct {
 	Check func(config.Config) error
 	// Restart restarts Studio, which applies changed settings.
 	Restart func()
+	probe   radianceProbe
 }
 
 // appSetting is a setting with its value and source (file, app or default; empty while unset).

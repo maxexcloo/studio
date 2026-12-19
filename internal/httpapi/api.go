@@ -5,7 +5,9 @@ import (
 	"errors"
 	"maps"
 	"math"
+	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -209,7 +211,20 @@ func (a API) Handler() http.Handler {
 
 func (a API) sameOrigin(r *http.Request) bool {
 	if origin := r.Header.Get("Origin"); origin != "" {
-		return origin == strings.TrimRight(a.PublicURL, "/")
+		pub := strings.TrimRight(a.PublicURL, "/")
+		if origin == pub {
+			return true
+		}
+		o, err := url.Parse(origin)
+		if err != nil || (o.Scheme != "http" && o.Scheme != "https") || o.Host == "" {
+			return false
+		}
+		if p, err := url.Parse(pub); err == nil && isLoopbackHost(p.Hostname()) && isLoopbackHost(o.Hostname()) &&
+			o.Scheme == p.Scheme && effectivePort(o) == effectivePort(p) {
+			return true
+		}
+		unset := a.PublicURL == "" || (a.Settings != nil && !a.Settings.File.Has("server.public-url"))
+		return unset && r.Host != "" && strings.EqualFold(o.Host, r.Host)
 	}
 	switch r.Header.Get("Sec-Fetch-Site") {
 	case "cross-site", "same-site":
@@ -217,6 +232,24 @@ func (a API) sameOrigin(r *http.Request) bool {
 	default:
 		return true
 	}
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func effectivePort(u *url.URL) string {
+	if port := u.Port(); port != "" {
+		return port
+	}
+	if u.Scheme == "https" {
+		return "443"
+	}
+	return "80"
 }
 
 func (a API) authenticated(next handler) http.HandlerFunc {

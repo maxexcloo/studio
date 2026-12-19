@@ -114,6 +114,8 @@ func (f *Files) FrameRate(ctx context.Context, item store.Media) (float64, error
 
 // probeMedia reads an image or video's length, frame rate, size and whether it has sound with ffprobe.
 func probeMedia(ctx context.Context, path string) (videoInfo, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file",
 		"-show_entries", "stream=codec_type,width,height,r_frame_rate:format=duration", "-of", "json", path)
 	result, err := cmd.Output()

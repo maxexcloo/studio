@@ -50,16 +50,24 @@ func (a API) changePassword(w http.ResponseWriter, r *http.Request, session auth
 		Current  string `json:"current"`
 		Password string `json:"password"`
 	}
-	if plugin.Decode(w, r, &body) {
-		signInResult(w, a.Auth.ChangePassword(r.Context(), session.Account.ID, body.Current, body.Password))
+	if !plugin.Decode(w, r, &body) {
+		return
 	}
+	ended, err := a.Auth.ChangePassword(r.Context(), session.Account.ID, session.Key, body.Current, body.Password)
+	if err == nil {
+		for id, hash := range ended {
+			a.Events.Disconnect(hash)
+			a.Events.Publish(session.Account.ID, "session.revoked", map[string]string{"id": id})
+		}
+	}
+	signInResult(w, err)
 }
 
 func signInResult(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, auth.ErrWrongPassword):
 		plugin.Problem(w, http.StatusUnauthorized, err.Error())
-	case errors.Is(err, auth.ErrShortPassword), errors.Is(err, auth.ErrUsername):
+	case errors.Is(err, auth.ErrShortPassword), errors.Is(err, auth.ErrLongPassword), errors.Is(err, auth.ErrUsername):
 		plugin.Problem(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, store.ErrSetUp):
 		plugin.Problem(w, http.StatusConflict, err.Error())

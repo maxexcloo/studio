@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/store"
@@ -74,6 +75,8 @@ func thumbnail(ctx context.Context, input, output string) error {
 // webp writes a WebP of input's first frame, its long edge at most edge.
 // It names ffmpeg's last complaint when it fails.
 func webp(ctx context.Context, input, output string, edge, quality int) error {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
 	var stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-y",
 		"-protocol_whitelist", "file", "-threads", "1", "-i", input,
@@ -93,6 +96,8 @@ func waveform(ctx context.Context, input, output string) error {
 	if webp(ctx, input, output, 512, 75) == nil {
 		return nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
 	var stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-y",
 		"-protocol_whitelist", "file", "-threads", "1", "-i", input,

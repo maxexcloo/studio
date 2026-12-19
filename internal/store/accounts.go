@@ -22,6 +22,8 @@ func (s *Store) Account(ctx context.Context, subject, name string) (Account, err
 	return s.SignIn(ctx, subject, name, false)
 }
 
+const maxSessionsPerAccount = 50
+
 func (s *Store) SaveSession(ctx context.Context, account int64, hash string, expires time.Time) error {
 	tx, err := s.write.BeginTx(ctx, nil)
 	if err != nil {
@@ -32,6 +34,11 @@ func (s *Store) SaveSession(ctx context.Context, account int64, hash string, exp
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO sessions(token_hash,account_id,expires_at,public_id,created_at) VALUES (?,?,?,?,?)", hash, account, expires.Unix(), rand.Text(), time.Now().UnixMilli()); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE account_id = ? AND token_hash NOT IN (
+		SELECT token_hash FROM sessions WHERE account_id = ? ORDER BY expires_at DESC, created_at DESC, token_hash DESC LIMIT ?
+	)`, account, account, maxSessionsPerAccount); err != nil {
 		return err
 	}
 	return tx.Commit()

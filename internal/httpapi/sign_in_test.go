@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/auth"
@@ -62,8 +63,9 @@ func TestLocalSignInSetsUpItsAdministratorThenAccounts(t *testing.T) {
 		t.Errorf("before set-up %+v", got)
 	}
 	request(t, admin, "POST", "/api/sign-in/set-up", `{"username":"ada","password":"short"}`, nil, 400).Body.Close()
+	request(t, admin, "POST", "/api/sign-in/set-up", `{"username":"ada","password":"`+strings.Repeat("a", 73)+`"}`, nil, 400).Body.Close()
 	request(t, admin, "POST", "/api/sign-in/set-up", `{"username":"Ada Lovelace","password":"correct horse"}`, nil, 400).Body.Close()
-	request(t, admin, "POST", "/api/sign-in/set-up", `{"username":"Ada","password":"correct horse"}`, nil, 204).Body.Close()
+	request(t, admin, "POST", "/api/sign-in/set-up", `{"username":"Ada","password":"correct horse"}`, map[string]string{"Origin": "http://127.0.0.1"}, 204).Body.Close()
 	if me := readJSON[store.Account](t, request(t, admin, "GET", "/api/me", "", nil, 200)); me.Role != store.Administrator {
 		t.Errorf("set-up made %+v", me)
 	}
@@ -87,8 +89,12 @@ func TestLocalSignInSetsUpItsAdministratorThenAccounts(t *testing.T) {
 	if me := readJSON[store.Account](t, request(t, bea, "GET", "/api/me", "", nil, 200)); me.Name != "Bea" || me.Role != store.User {
 		t.Errorf("signed in as %+v", me)
 	}
+	other := browser()
+	request(t, other, "POST", "/api/sign-in", `{"username":"bea","password":"bea's first one"}`, nil, 204).Body.Close()
 	request(t, bea, "PUT", "/api/me/password", `{"current":"wrong horse","password":"bea's second one"}`, nil, 401).Body.Close()
 	request(t, bea, "PUT", "/api/me/password", `{"current":"bea's first one","password":"bea's second one"}`, nil, 204).Body.Close()
+	request(t, bea, "GET", "/api/me", "", nil, 200).Body.Close()
+	request(t, other, "GET", "/api/me", "", nil, 401).Body.Close()
 	again := browser()
 	request(t, again, "POST", "/api/sign-in", `{"username":"bea","password":"bea's first one"}`, nil, 401).Body.Close()
 	request(t, again, "POST", "/api/sign-in", `{"username":"bea","password":"bea's second one"}`, nil, 204).Body.Close()

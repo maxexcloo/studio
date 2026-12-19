@@ -1,10 +1,9 @@
 package httpapi
 
 import (
-	"encoding/json"
+	"context"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"runtime"
 	"slices"
 	"strconv"
@@ -95,7 +94,7 @@ func (a API) servicesStatus(w http.ResponseWriter, r *http.Request, session auth
 	}
 	if cloud, ok := a.Plugins["cloud"]; ok && session.Account.Access.Features["cloudModels"] {
 		rows[3].State = "configured"
-		rows[3].Usage = cloudUsageOf(r, cloud, session.Account)
+		rows[3].Usage = cloudUsageOf(ctx, cloud, session.Account)
 	}
 	plugin.JSON(w, 200, rows)
 }
@@ -184,23 +183,22 @@ type cloudUsage struct {
 	ResetsAt time.Time `json:"resetsAt"`
 }
 
-// cloudUsageOf reads the account's daily cloud usage from the Cloud plugin's own usage route. Status
-// leaves it out, rather than failing, when the plugin can't answer.
-func cloudUsageOf(r *http.Request, cloud plugin.Contribution, a store.Account) *cloudUsage {
-	for _, route := range cloud.Routes {
-		if route.Method != http.MethodGet || route.Path != "/usage" {
-			continue
-		}
-		w := httptest.NewRecorder()
-		route.Handler(w, r, a)
-		var usage cloudUsage
-		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &usage) != nil {
-			slog.Warn("read cloud usage for Status", "status", w.Code)
-			return nil
-		}
-		return &usage
+// cloudUsageOf reads the account's daily cloud usage from the Cloud plugin. Status leaves it out,
+// rather than failing, when the plugin can't answer.
+func cloudUsageOf(ctx context.Context, cloud plugin.Contribution, a store.Account) *cloudUsage {
+	if cloud.Cloud == nil || cloud.Cloud.Usage == nil {
+		return nil
 	}
-	return nil
+	used, limit, err := cloud.Cloud.Usage(ctx, a.ID)
+	if err != nil {
+		slog.Warn("read cloud usage for Status", "error", err)
+		return nil
+	}
+	return &cloudUsage{
+		Used:     used,
+		Limit:    limit,
+		ResetsAt: time.Now().UTC().Truncate(24 * time.Hour).Add(24 * time.Hour),
+	}
 }
 
 // usageOwner is whose usage to read: the caller's, or for an administrator any account's or, with no
