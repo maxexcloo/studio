@@ -32,7 +32,7 @@ Cross-app interface conventions. Implementation details live in `src/ui/`, `src/
 ## Layers, Focus & Phones
 
 - Phones are narrow viewports plus short touch screens up to 1000 px wide in landscape (`lib/viewport.ts`); landscape iPads keep tablet layout.
-- Escape and outside tap/click close only the topmost layer (first outside tap consumed on phones; Escape preserves active text edits). Every backdrop uses `cursor-pointer` and `ui/backdrop.ts` for iOS tap handling. Overlays manage focus, Escape and Back via `ui/overlay.ts` and `lib/back.ts`, animating exit via `lib/leave.ts`.
+- Escape and outside tap/click close only the topmost layer (first outside tap consumed on phones; Escape preserves active text edits). Every backdrop uses `cursor-pointer` and `ui/backdrop.ts` for iOS tap handling. Overlays manage focus, Escape and Back via `ui/overlay.ts` and `lib/back.ts`.
 - On desktop, chip popups anchor to their trigger and large views open as centred dialogs (no side sheets). On phones, full-screen sheets use the solid page surface, pin their footer above the safe area, keep the keyboard down on open, and move only the actively edited surface with the visual viewport.
 - No sideways scrolling on phones except media paging, the viewer thumbnail strip and chat code/formula blocks.
 - In installed iOS standalone mode, route changes replace history so iOS edge-swipe doesn't trap users; in browsers, routes push and Back unwinds overlays before pages.

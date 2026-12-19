@@ -226,12 +226,6 @@ body {
   }
 }
 
-/* A closed overlay's nodes, put back to play their exit (`lib/leave.ts`), don't restart their entrances. */
-.leaving:not([data-exiting]),
-.leaving :not([data-exiting]) {
-  animation: none;
-}
-
 @keyframes fade {
   from {
     opacity: 0;

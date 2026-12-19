@@ -4,11 +4,9 @@ import { ArrowLeft, X } from "lucide";
 import { createEffect, onSettled, Show } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../lib/document-scroll";
-import { Leave } from "../lib/leave";
 import { scrollsOnStatusTap } from "../lib/status-tap";
 import { tapToTop } from "../lib/taps";
 import { desktop } from "../lib/viewport";
-import { animate, SLIDE } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { NoticeSlot } from "./notice-slot";
@@ -34,21 +32,12 @@ type LayerProps = {
  * menus, sheets and dialogs open above it.
  */
 export function Layer(props: LayerProps) {
-  let overlay: HTMLElement | undefined, frame: HTMLDivElement | undefined;
+  let frame: HTMLDivElement | undefined;
   // Its route opens and closes it, so Back already does.
   const backdrop = useOverlay(
     () => false,
     () => props.onClose(),
   );
-  // Once closed it plays its entrance backwards.
-  const exit = () => [
-    animate(overlay!, { opacity: [1, 0] }, SLIDE).finished,
-    animate(
-      frame!.firstElementChild!,
-      { opacity: [1, 0], transform: ["none", "translateY(0.5rem)"] },
-      SLIDE,
-    ).finished,
-  ];
   // A phone scrolls the layer with the window, so iOS's status-bar tap reaches it; each place its own.
   createEffect(
     () => (desktop() ? undefined : `${props.label}:${props.place?.() ?? ""}`),
@@ -59,9 +48,8 @@ export function Layer(props: LayerProps) {
   return (
     <Dialog open preventScroll={desktop()} onOpenChange={(open) => !open && props.onClose()}>
       <Dialog.Portal>
-        <Leave nodes={() => [overlay, frame]} play={exit} />
         <Dialog.Overlay
-          ref={[(el: HTMLElement) => (overlay = el), backdrop]}
+          ref={backdrop}
           class="fixed inset-0 z-(--layer-overlay) hidden h-(--visual-viewport-height) w-full cursor-pointer animate-[fade_var(--duration-sheet)_var(--ease-out)] items-center justify-center bg-backdrop md:flex"
         />
         <div
