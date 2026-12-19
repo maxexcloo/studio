@@ -20,18 +20,39 @@ const minPassword = 8
 var (
 	ErrWrongPassword = errors.New("That username and password don't match")
 	ErrShortPassword = fmt.Errorf("Choose a password of at least %d characters", minPassword)
+	ErrLongPassword  = errors.New("Choose a password of at most 72 bytes")
 	ErrUsername      = errors.New("Choose a username of letters, digits, dots, dashes or underscores")
 )
 
 // checking runs password checks one at a time, so guesses can't run in parallel.
 var checking sync.Mutex
 
-// Hash is a password's bcrypt hash, refusing one too short.
+// dummyHash is compared against when an account does not exist, so missing accounts take the same
+// bcrypt work as existing ones.
+var dummyHash = sync.OnceValue(func() []byte {
+	hash, _ := bcrypt.GenerateFromPassword([]byte("studio-dummy-password"), bcrypt.DefaultCost)
+	return hash
+})
+
+// sleep pauses for d or until ctx is cancelled.
+func sleep(ctx context.Context, d time.Duration) {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+	case <-timer.C:
+	}
+}
+
+// Hash is a password's bcrypt hash, refusing one too short or longer than bcrypt's 72-byte limit.
 func Hash(password string) (string, error) {
 	if len([]rune(password)) < minPassword {
 		return "", ErrShortPassword
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if errors.Is(err, bcrypt.ErrPasswordTooLong) {
+		return "", ErrLongPassword
+	}
 	return string(hash), err
 }
 
@@ -69,6 +90,9 @@ func (s *Service) SetUp(w http.ResponseWriter, r *http.Request, username, passwo
 	}
 	account, err := s.db.SetUp(r.Context(), s.Identity(name), name, hash)
 	if err == nil {
+		if prev := s.SessionKey(r); prev != "" {
+			_ = s.db.DeleteSession(r.Context(), prev)
+		}
 		_, err = s.start(w, r, account)
 	}
 	return err
@@ -82,32 +106,46 @@ func (s *Service) SignInWithPassword(w http.ResponseWriter, r *http.Request, use
 	checking.Lock()
 	name, _ := Username(username)
 	account, hash, err := s.db.PasswordAccount(r.Context(), s.Identity(name))
-	if err == nil && (hash == "" || bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil) {
+	switch {
+	case errors.Is(err, sql.ErrNoRows), err == nil && hash == "":
+		_ = bcrypt.CompareHashAndPassword(dummyHash(), []byte(password))
 		err = ErrWrongPassword
+	case err == nil:
+		if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
+			err = ErrWrongPassword
+		}
 	}
 	checking.Unlock()
-	if errors.Is(err, ErrWrongPassword) || errors.Is(err, sql.ErrNoRows) {
-		time.Sleep(time.Second)
+	if errors.Is(err, ErrWrongPassword) {
+		sleep(r.Context(), time.Second)
 		return ErrWrongPassword
 	}
-	if err == nil {
-		_, err = s.start(w, r, account)
-	}
-	return err
-}
-
-// ChangePassword replaces an account's own password, given its current one.
-func (s *Service) ChangePassword(ctx context.Context, account int64, current, next string) error {
-	hash, err := s.db.PasswordHash(ctx, account)
 	if err != nil {
 		return err
 	}
+	if prev := s.SessionKey(r); prev != "" {
+		_ = s.db.DeleteSession(r.Context(), prev)
+	}
+	_, err = s.start(w, r, account)
+	return err
+}
+
+// ChangePassword replaces an account's own password, given its current one, and revokes every
+// other session of the account, returning each revoked session's public ID and token hash.
+func (s *Service) ChangePassword(ctx context.Context, account int64, keep, current, next string) (map[string]string, error) {
+	hash, err := s.db.PasswordHash(ctx, account)
+	if err != nil {
+		return nil, err
+	}
 	if hash == "" || bcrypt.CompareHashAndPassword([]byte(hash), []byte(current)) != nil {
-		time.Sleep(time.Second)
-		return ErrWrongPassword
+		sleep(ctx, time.Second)
+		return nil, ErrWrongPassword
 	}
 	if hash, err = Hash(next); err != nil {
-		return err
+		return nil, err
 	}
-	return s.db.SetPassword(ctx, account, account, hash)
+	if err := s.db.SetPassword(ctx, account, account, hash); err != nil {
+		return nil, err
+	}
+	return s.db.RevokeOtherSessions(ctx, account, keep)
 }

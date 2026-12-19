@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -176,6 +177,7 @@ func (s *service) authenticate(next http.Handler) http.Handler {
 // base64 of a 20 MB file.
 func requestBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	const usual = 256 << 10
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(media.UploadTime))
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, int64(base64.StdEncoding.EncodedLen(maxBase64Upload))+usual))
 	if err != nil {
 		plugin.Problem(w, http.StatusRequestEntityTooLarge, "MCP request is too large")
