@@ -88,6 +88,16 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       if (setId !== undefined) void client.invalidateQueries({ queryKey: keys.sets });
       break;
     }
+    case "media.embedded":
+      refreshSoon(client, settingsKeys.descriptions);
+      void client.invalidateQueries({
+        predicate: ({ queryKey }) => {
+          if (queryKey[0] !== keys.mediaLists[0]) return false;
+          const filter = queryKey[1] as MediaFilter | undefined;
+          return Boolean(filter?.similar || filter?.q);
+        },
+      });
+      break;
     case "gallery.purged":
       for (const id of event.payload.ids ?? []) purgeMedia(client, id);
       refreshSummaries(client);

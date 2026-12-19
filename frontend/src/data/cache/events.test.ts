@@ -7,6 +7,7 @@ import { applyEvent } from "./events.ts";
 import { type Preview, upsertJob } from "./jobs.ts";
 import type { Pages } from "./lists.ts";
 import { keys, type MediaFilter } from "./queries.ts";
+import { settingsKeys } from "./settings.ts";
 
 const send = (client: QueryClient, event: StudioEvent) => applyEvent(client, event);
 
@@ -293,4 +294,16 @@ test("changed preferences replace the cached ones", () => {
   client.setQueryData(keys.preferences, { promptHistory: true });
   send(client, { payload: { tileCaptions: true }, type: "preferences.changed" });
   expect(client.getQueryData(keys.preferences)).toEqual({ tileCaptions: true });
+});
+
+test("media.embedded refreshes description counts and similarity searches, not plain lists", () => {
+  vi.useFakeTimers();
+  const client = seed([{}, { similar: "5" }, { q: "harbour" }], pages([[media(5)]]));
+  client.setQueryData(settingsKeys.descriptions, { missingVectors: 1 });
+  send(client, { payload: { ids: [5] }, type: "media.embedded" });
+  vi.advanceTimersByTime(500).useRealTimers();
+  expect(client.getQueryState(settingsKeys.descriptions)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(keys.media({ similar: "5" }))?.isInvalidated).toBe(true);
+  expect(client.getQueryState(keys.media({ q: "harbour" }))?.isInvalidated).toBe(true);
+  expect(client.getQueryState(keys.media({}))?.isInvalidated).toBe(false);
 });

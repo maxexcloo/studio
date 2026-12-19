@@ -125,8 +125,13 @@ export function Tile(props: {
       onDragStart={(e) =>
         e.dataTransfer?.setData("application/x-studio-media", String(props.item.id))
       }
-      class="group absolute cursor-pointer overflow-hidden rounded-tile outline-none transition-transform duration-(--duration-fast) [&:active:not(:has(button:active))]:scale-98 after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-on-media/10 after:ring-inset [@media(hover:hover)]:focus-visible:ring-2 [@media(hover:hover)]:focus-visible:ring-focus"
-      style={{ ...place(props.box), background: warmedPlaceholderOf(props.item) }}
+      class={`group absolute cursor-pointer overflow-hidden rounded-tile outline-none transition-transform duration-(--duration-fast) [&:active:not(:has(button:active))]:scale-98 after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-inset [@media(hover:hover)]:focus-visible:ring-2 [@media(hover:hover)]:focus-visible:ring-focus ${
+        audio() ? "bg-surface after:ring-border" : "after:ring-on-media/10"
+      }`}
+      style={{
+        ...place(props.box),
+        background: audio() ? undefined : warmedPlaceholderOf(props.item),
+      }}
       // Hovering a video tile plays it muted with a mouse; touch never autoplays.
       onPointerEnter={(e) => {
         setNear(true);
@@ -168,7 +173,11 @@ export function Tile(props: {
       </Show>
       <HoverClip item={props.item} playing={hover()} />
       <div
-        class={`pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-shade/50 to-transparent pt-6 pr-17 pb-0.5 pl-(--tile-inset) pointer-coarse:pr-19 pointer-coarse:pb-0 text-xs leading-4 text-on-media transition-opacity duration-(--duration-fast) ${
+        class={`pointer-events-none absolute inset-x-0 bottom-0 pt-6 pr-17 pb-0.5 pl-(--tile-inset) pointer-coarse:pr-19 pointer-coarse:pb-0 text-xs leading-4 transition-opacity duration-(--duration-fast) ${
+          audio()
+            ? "bg-linear-to-t from-surface via-surface/90 to-transparent text-foreground"
+            : "bg-linear-to-t from-shade/50 to-transparent text-on-media"
+        } ${
           // Unpinned, the caption shows only on hover or focus, and never stays after a touch.
           props.captions || audio()
             ? ""
@@ -181,7 +190,7 @@ export function Tile(props: {
             {(title) => <span class="truncate font-medium">{title()}</span>}
           </Show>
           <Show when={props.detail}>
-            <span class="truncate opacity-80">{props.detail}</span>
+            <span class={`truncate ${audio() ? "text-muted" : "opacity-80"}`}>{props.detail}</span>
           </Show>
         </div>
       </div>

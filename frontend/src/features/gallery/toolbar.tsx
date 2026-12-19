@@ -194,7 +194,11 @@ export function Toolbar(props: {
               disabled={empty()}
             />
           </Show>
-          <FilterPopup active={activeCount(c())} class="w-128" disabled={grouped() || empty()}>
+          <FilterPopup
+            active={activeCount(c())}
+            class="w-128 outline-none"
+            disabled={grouped() || empty()}
+          >
             <Loading fallback={<LoadingState label="Loading Filters" />}>
               <FilterBody kind={props.kind} />
             </Loading>
@@ -202,7 +206,7 @@ export function Toolbar(props: {
           <Button
             variant={selecting(props.kind) ? "secondary" : "ghost"}
             label="Select"
-            aria-pressed={selecting(props.kind)}
+            aria-pressed={selecting(props.kind) ? "true" : "false"}
             disabled={grouped() || empty()}
             onClick={() => setSelecting(props.kind, !selecting(props.kind))}
           >
