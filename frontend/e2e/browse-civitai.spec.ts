@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
 
-import { expect, test, unique, upload } from "./fixtures";
+import { expect, isPhone, test, unique, upload } from "./fixtures";
 import { openFilters, pickFilter } from "./helpers";
-import { browser, importSelected, openSource, sheet } from "./helpers-browse";
+import { browser, importSelected, openSource, pickFromMark, sheet } from "./helpers-browse";
 import { civitaiMedia } from "./upstream";
 
 /** Civitai's media host, which the stand-in API names, answers in the browser. */
@@ -18,9 +18,7 @@ async function civitaiPictures(page: Page) {
 async function openModel(page: Page) {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
-  await browser(page)
-    .getByRole("button", { name: /Ink Wash/ })
-    .click();
+  await browser(page).getByRole("button", { name: "Ink Wash", exact: true }).click();
   const model = sheet(page, "Ink Wash");
   await expect(model).toBeVisible();
   return model;
@@ -32,7 +30,7 @@ test("Civitai lists models and opens one with its version, trigger words and lic
   const model = await openModel(page);
   await expect(model.getByText("Flux.1 D", { exact: true })).toBeVisible();
   await expect(model.getByRole("button", { name: /^inkwash/ })).toBeVisible();
-  await expect(model.getByText(/Commercial use/)).toBeVisible();
+  await expect(model.getByText(/Credit required/)).toBeVisible();
 });
 
 test("Civitai's Type filter narrows the listing @shared", async ({ page }) => {
@@ -45,7 +43,7 @@ test("Civitai's Type filter narrows the listing @shared", async ({ page }) => {
       url.pathname === "/api/plugins/civitai/models" && url.searchParams.get("kind") === "lora"
     );
   });
-  await pickFilter(panel, "Type", "LoRAs");
+  await panel.getByText("LoRAs", { exact: true }).click();
   await asked;
 });
 
@@ -57,7 +55,62 @@ test("Civitai bookmarks a model and lists it under Saved @shared", async ({ page
   await expect(model.getByRole("button", { name: "Remove Bookmark", exact: true })).toBeVisible();
   await model.getByRole("button", { name: "Close", exact: true }).click();
   await browser(page).getByText("Saved", { exact: true }).click();
-  await expect(browser(page).getByRole("button", { name: /Ink Wash/ })).toBeVisible();
+  await expect(browser(page).getByRole("button", { name: "Ink Wash", exact: true })).toBeVisible();
+});
+
+test("Civitai saves an image to a new list, which Saved narrows to", async ({ page }) => {
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  await browser(page).getByText("Images", { exact: true }).click();
+  const tile = browser(page).getByRole("button", { name: "Image by painter", exact: true });
+  await tile.first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Save to List…", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Save to List", exact: true });
+  const name = unique("Herons");
+  await dialog.getByRole("textbox", { name: "New List", exact: true }).fill(name);
+  await dialog.getByRole("button", { name: "Add List", exact: true }).click();
+  await expect(dialog.getByRole("checkbox", { name, exact: true })).toBeChecked();
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await browser(page).getByText("Saved", { exact: true }).click();
+  await browser(page).getByRole("button", { name: "List", exact: true }).click();
+  await page.getByRole("menu").getByText(name, { exact: true }).click();
+  await expect(tile).toHaveCount(1);
+  await expect(browser(page).getByRole("button", { name: "Ink Wash", exact: true })).toBeHidden();
+});
+
+test("Civitai's images narrow to those with a prompt, and search reads it", async ({ page }) => {
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  await browser(page).getByText("Images", { exact: true }).click();
+  const tile = browser(page).getByRole("button", { name: "Image by painter", exact: true });
+  await expect(tile).toHaveCount(2);
+  const search = browser(page).getByRole("textbox", { name: "Search Civitai", exact: true });
+  await search.fill("heron");
+  await expect(tile).toHaveCount(1);
+  await expect(browser(page).getByText("1 of the 2 images read so far")).toBeVisible();
+  await search.fill("");
+  await expect(tile).toHaveCount(2);
+});
+
+test("A Civitai image's prompt goes to Composer, and the browser returns where it was", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  await browser(page).getByText("Images", { exact: true }).click();
+  await browser(page)
+    .getByRole("button", { name: "Image by painter", exact: true })
+    .first()
+    .click();
+  await page.getByRole("toolbar").getByRole("button", { name: "Use Prompt", exact: true }).click();
+  await expect(page).toHaveURL(/\/create$/);
+  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
+    "a heron in ink wash",
+  );
+  await page.goBack();
+  await page.getByRole("button", { name: "Studio", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Civitai", exact: true }).click();
+  await expect(browser(page).getByRole("radio", { name: "Images", exact: true })).toBeChecked();
 });
 
 test("A Civitai image becomes a composer reference once imported", async ({ page, request }) => {
@@ -72,8 +125,10 @@ test("A Civitai image becomes a composer reference once imported", async ({ page
   });
   await openSource(page, "Civitai");
   await browser(page).getByText("Images", { exact: true }).click();
-  // Parity gap: image tiles have no accessible name, so the first is found by its picture.
-  await browser(page).locator("button:has(img)").first().click();
+  await browser(page)
+    .getByRole("button", { name: "Image by painter", exact: true })
+    .first()
+    .click();
   await page.getByRole("toolbar").getByRole("button", { name: "Reference", exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
   expect(imports).toBe(1);
@@ -103,7 +158,9 @@ test("Civitai lists videos in their own tab", async ({ page }) => {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   await browser(page).getByText("Videos", { exact: true }).click();
-  await expect(browser(page).getByRole("button", { name: "Video by painter" })).toBeVisible();
+  await expect(
+    browser(page).getByRole("button", { name: "Video by painter", exact: true }),
+  ).toBeVisible();
 });
 
 test("Selected Civitai images import together", async ({ page, request }) => {
@@ -118,8 +175,11 @@ test("Selected Civitai images import together", async ({ page, request }) => {
   await openSource(page, "Civitai");
   await browser(page).getByText("Images", { exact: true }).click();
   await browser(page).getByRole("button", { name: "Select", exact: true }).click();
-  await browser(page).getByRole("button", { name: "Image by painter" }).first().click();
-  await browser(page).getByRole("button", { name: "Image by painter" }).nth(1).click();
+  await browser(page)
+    .getByRole("button", { name: "Image by painter", exact: true })
+    .first()
+    .click();
+  await browser(page).getByRole("button", { name: "Image by painter", exact: true }).nth(1).click();
   await importSelected(page);
   await expect(page.getByText("Imported 2 to Images")).toBeVisible();
   expect(imports).toBe(2);
@@ -129,7 +189,11 @@ test("A saved Civitai search lists under Saved", async ({ page }) => {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   const name = unique("Moss");
-  await browser(page).getByRole("button", { name: "Save Search", exact: true }).click();
+  // A phone's bar keeps it under View.
+  const save = page.getByRole("button", { name: "Save Search", exact: true });
+  if (!(await save.isVisible()))
+    await browser(page).getByRole("button", { name: "View", exact: true }).click();
+  await save.click();
   const dialog = page.getByRole("dialog", { name: "Save Search", exact: true });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
@@ -148,5 +212,29 @@ test("Browse has its own address: a reload keeps it and Back closes it in one st
   await expect(page).toHaveURL(/\/images\?civitai$/);
   await page.goBack();
   await expect(browser(page)).toBeHidden();
+  await expect(page).toHaveURL(/\/images$/);
+});
+
+test("One press moves between Civitai, Reddit and Studio, each kept as it was", async ({
+  page,
+}) => {
+  const go = (source: "Civitai" | "Reddit") =>
+    isPhone(page)
+      ? pickFromMark(page, source)
+      : browser(page)
+          .getByRole("navigation", { name: "Browse", exact: true })
+          .getByRole("button", { name: source, exact: true })
+          .click();
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  await browser(page).getByText("Videos", { exact: true }).click();
+  await go("Reddit");
+  await expect(page).toHaveURL(/\?reddit$/);
+  await expect(browser(page).getByRole("textbox", { name: "Search Civitai" })).toHaveCount(0);
+  await go("Civitai");
+  await expect(browser(page).getByRole("radio", { name: "Videos", exact: true })).toBeChecked();
+  await go("Reddit");
+  await browser(page).getByRole("button", { name: "Back to Studio", exact: true }).click();
+  await expect(browser(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/images$/);
 });

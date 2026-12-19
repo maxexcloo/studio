@@ -32,7 +32,9 @@ let ids = 0,
 /** Whether a leave's step back is on its way, so what it closes can start closing at the press. */
 const [departing, setDeparting] = createSignal(false);
 export { departing };
-const resume = () => deferred.splice(0).forEach((run) => run());
+const resume = () => {
+  while (deferred.length && !popping && !leaving) deferred.shift()!();
+};
 const afterPops = (run: () => void) => (popping || leaving ? deferred.push(run) : run());
 
 const address = () => location.pathname + location.search + location.hash;
@@ -89,8 +91,10 @@ addEventListener(
   true,
 );
 
-// Entries closed in one go leave together, in one traversal.
+// Entries closed in one go leave together, in one traversal; those closed while it is under way
+// wait for it, as WebKit merges overlapping ones.
 const settle = () => {
+  if (popping) return void deferred.unshift(settle);
   let n = 0;
   while (entries.length && !open.has(entries.at(-1)!)) {
     entries.pop();
@@ -127,13 +131,15 @@ export function useBack(on: () => boolean, close: () => void, at?: () => string 
       });
     };
   });
-  // A layer that changes its address while on top, such as Browse moving to another source.
+  // A layer that changes its address while open, such as Browse moving to another source.
   createEffect(
     () => at?.(),
     (to) => {
-      if (!to || layer === undefined || history.state?.layer !== layer) return;
-      history.replaceState(history.state, "", to);
-      addresses.set(layer, address());
+      if (!to || layer === undefined) return;
+      const { pathname, search, hash } = new URL(to, location.href);
+      addresses.set(layer, pathname + search + hash);
+      // Under another layer, such as the menu that picked it, it shows once that one's entry goes.
+      if (history.state?.layer === layer) history.replaceState(history.state, "", to);
     },
   );
 }

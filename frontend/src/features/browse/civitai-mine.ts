@@ -1,0 +1,53 @@
+import { createMemo } from "solid-js";
+
+import { useCivitaiEnums } from "../../queries/browse";
+import { ready } from "../../queries/client";
+import { useLibraryItems } from "../../queries/library";
+import { useModels } from "../../queries/models";
+import { suits } from "./civitai-base";
+import { scoped, view } from "./civitai-options";
+
+/** What this Studio can use from Civitai: the base models its own models and LoRAs take, and what it has. */
+export function useMine() {
+  const enums = useCivitaiEnums(),
+    models = useModels(),
+    loras = useLibraryItems(() => "loras");
+  const taken = createMemo(() =>
+    (ready(models) ?? []).flatMap((m) =>
+      (m.loraBases ?? []).map((base) => ({ base, id: m.id, name: m.name })),
+    ),
+  );
+  /** Studio's models that run a LoRA made for `base`. */
+  const takers = (base: string) => taken().filter((t) => suits(base, t.base));
+  const all = () => ready(enums) ?? [];
+  const bases = createMemo(() => {
+    const have = new Set((ready(loras) ?? []).map((l) => l.source?.baseModel));
+    return all().filter((b) => have.has(b) || takers(b).length > 0);
+  });
+  const pages = createMemo(
+    () =>
+      new Set(
+        (ready(loras) ?? [])
+          .filter((l) => l.installed)
+          .map((l) => Number(/\/models\/(\d+)/.exec(l.source?.url ?? "")?.[1])),
+      ),
+  );
+  const served = (model: number) =>
+    ready(models)?.find((m) => new RegExp(`/models/${model}(\\D|$)`).test(m.civitai ?? ""))?.name;
+  const settled = () => !enums.isPending && !models.isPending && !loras.isPending;
+  return {
+    all,
+    bases,
+    takers,
+    /** The base models the listing asks for: those chosen, else this Studio's own, else every one. */
+    asked: () => (view.bases.length ? view.bases : view.mine && !scoped() ? bases() : []),
+    /** Whether the listing can be asked for without changing once this Studio's models are read. */
+    ready: () => !view.mine || view.bases.length > 0 || scoped() || settled(),
+    lora: (id: string | undefined) => (id ? ready(loras)?.find((l) => l.id === id) : undefined),
+    /** The name of the model Radiance serves from a Civitai model's page. */
+    served,
+    /** Whether a version of a Civitai model is installed or served here. */
+    has: (model: number) => pages().has(model) || !!served(model),
+  };
+}
+export type Mine = ReturnType<typeof useMine>;

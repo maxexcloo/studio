@@ -4,6 +4,11 @@ import type { QueryClient } from "@tanstack/query-core";
 
 import type { StudioPlugin } from "../define.ts";
 
+// A LoRA arriving in Library or leaving it changes what its model's page and an image's recipe offer.
+const installed = (_payload: unknown, client: QueryClient) => {
+  for (const kind of ["model", "resources"])
+    void client.invalidateQueries({ queryKey: ["plugin", "civitai", kind] });
+};
 const refresh = (key: string[]) => (_payload: unknown, client: QueryClient) =>
   void client.invalidateQueries({ queryKey: key });
 
@@ -12,6 +17,9 @@ export default {
     "civitai.bookmark.changed": refresh(["plugin", "civitai", "bookmarks"]),
     "civitai.pages.changed": refresh(["plugin", "civitai", "pages"]),
     // A finished update check marks outdated LoRAs in Library.
+    "library.adapter.changed": installed,
+    "library.item.deleted": installed,
+    "library.item.saved": installed,
     "civitai.updates.checked": (payload, client) => {
       client.setQueryData(["plugin", "civitai", "checking"], false);
       refresh(["plugin", "library"])(payload, client);

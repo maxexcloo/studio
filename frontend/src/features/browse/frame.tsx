@@ -1,15 +1,13 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { Layers, SquareCheck, type IconNode } from "lucide";
+import { Layers, SquareCheck, X } from "lucide";
 import { Show } from "solid-js";
 
 import { scrollTop } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
-import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { SelectionBar } from "../../ui/selection-bar";
 import { TABS, usePages } from "../shell/pages";
 import { Wordmark } from "../shell/top-bar";
 import { useBrowseItems } from "./entries";
@@ -69,7 +67,17 @@ export function Frame(props: {
         <Show when={desktop()}>
           <div class="flex min-w-0 items-center gap-2 overflow-x-auto">{props.filters}</div>
         </Show>
-        <div class="ml-auto flex shrink-0 items-center gap-2">{props.actions}</div>
+        <div class="ml-auto flex shrink-0 items-center gap-2">
+          {props.actions}
+          <Button
+            variant="ghost"
+            label="Back to Studio"
+            class="-mr-2"
+            onClick={() => setBrowsing(undefined)}
+          >
+            <Icon of={X} />
+          </Button>
+        </div>
       </header>
       <div class="isolate flex min-h-0 flex-1">
         <Show when={desktop() && props.rail}>
@@ -106,48 +114,5 @@ export function SelectButton(props: { on: boolean; onClick: () => void }) {
     >
       <Icon of={SquareCheck} />
     </Button>
-  );
-}
-
-/** The selection bar over the foot of the page: Exit, the count, All and None, then the bulk action. */
-export function Selection(props: {
-  count: number;
-  action: string;
-  icon: IconNode;
-  busy: boolean;
-  onAct: () => void;
-  onAll: () => void;
-  onNone: () => void;
-  onExit: () => void;
-}) {
-  return (
-    <div class="pointer-events-none absolute inset-x-0 bottom-(--dock-bottom) flex justify-center px-(--dock-inset)">
-      <div class="pointer-events-auto">
-        <SelectionBar
-          inline
-          count={props.count}
-          onExit={() => props.onExit()}
-          select={
-            desktop()
-              ? [
-                  { label: "All", onSelect: () => props.onAll() },
-                  { label: "None", onSelect: () => props.onNone() },
-                ]
-              : undefined
-          }
-        >
-          <Button
-            variant="ghost"
-            size="sm"
-            class="shrink-0"
-            disabled={!props.count || props.busy}
-            onClick={() => props.onAct()}
-          >
-            {props.busy ? <Spinner /> : <Icon of={props.icon} />}
-            {props.action}
-          </Button>
-        </SelectionBar>
-      </div>
-    </div>
   );
 }

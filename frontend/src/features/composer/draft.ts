@@ -177,6 +177,18 @@ export function recreate(m: StoreMedia) {
   touch();
 }
 
+/** Use Prompt in Composer: a prompt from elsewhere in the draft, keeping its model and settings. */
+export function usePrompt(kind: Kind, prompt: string, negative: string) {
+  const before = snapshot(composer[kind]);
+  if (before.prompt.trim() && before.prompt !== prompt)
+    undoable("Draft replaced", restore(kind, before));
+  setComposer((c) => {
+    c.kind = kind;
+    Object.assign(c[kind], { prompt, negative });
+  });
+  touch();
+}
+
 /** The draft's lists of references: pictures, clips, sounds and its song. */
 export type ReferenceField = "references" | "clips" | "sounds" | "song";
 

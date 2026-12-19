@@ -1,5 +1,8 @@
 import { api } from "../../../api/client.ts";
 import type {
+  CivitaiBookmark,
+  CivitaiBookmarkEditInput,
+  CivitaiBookmarkList,
   CivitaiItem,
   CivitaiMediaPage,
   CivitaiMediaStats,
@@ -10,7 +13,16 @@ import type {
 } from "../../../api/types.gen.ts";
 import { infiniteQueryOptions, queryOptions } from "../../cache/options.ts";
 
-export type { CivitaiItem, CivitaiMediaStats, CivitaiModel, CivitaiModelVersion, CivitaiSavedPage };
+export type {
+  CivitaiBookmark,
+  CivitaiBookmarkEditInput,
+  CivitaiBookmarkList,
+  CivitaiItem,
+  CivitaiMediaStats,
+  CivitaiModel,
+  CivitaiModelVersion,
+  CivitaiSavedPage,
+};
 export type CivitaiModelQuery = Omit<
   StudioRoutes["GET /api/plugins/civitai/models"]["query"],
   "cursor" | "page"
@@ -35,20 +47,42 @@ const nextPage = (last: Listing, pages: Listing[]): Cursor | undefined =>
 export const civitaiKeys = {
   all: ["plugin", "civitai"],
   bookmarks: ["plugin", "civitai", "bookmarks"],
-  /** Whether a LoRA update check this device started is still running. */
   enums: ["plugin", "civitai", "enums"],
   media: (query: CivitaiMediaQuery) => ["plugin", "civitai", "media", query],
   metadata: (id: number) => ["plugin", "civitai", "metadata", id],
   model: (id: number) => ["plugin", "civitai", "model", id],
   models: (query: CivitaiModelQuery) => ["plugin", "civitai", "models", query],
   pages: ["plugin", "civitai", "pages"],
-  savedModels: (ids: number[]) => ["plugin", "civitai", "saved-models", ids],
+  resources: (versions: string[], hashes: string[]) => [
+    "plugin",
+    "civitai",
+    "resources",
+    versions,
+    hashes,
+  ],
+  saved: (kind: "media" | "models", ids: number[]) => ["plugin", "civitai", "saved", kind, ids],
 } as const;
 
 const fresh = 5 * 60_000;
 
+/**
+ * A listing keeps its pages, and so its place, for half an hour after it is left. It never refetches
+ * by itself, which would ask Civitai for every page again; Refresh does.
+ */
+const listed = { gcTime: 30 * 60_000, staleTime: Infinity };
+
+/** The most IDs one request takes. */
+const IDS = 200;
+/** Reads records by ID, a request per batch, in the IDs' order. */
+async function byId<T>(ids: number[], read: (ids: string[]) => Promise<T[]>) {
+  const all: T[] = [];
+  for (let i = 0; i < ids.length; i += IDS)
+    all.push(...(await read(ids.slice(i, i + IDS).map(String))));
+  return all;
+}
+
 export const civitaiQueries = {
-  /** The account's saved models and media, newest first. */
+  /** The account's saved models and media, newest first, with its lists. */
   bookmarks: () =>
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/civitai/bookmarks"),
@@ -70,7 +104,7 @@ export const civitaiQueries = {
           query: { ...query, ...pageParam },
         }),
       queryKey: civitaiKeys.media(query),
-      staleTime: fresh,
+      ...listed,
     }),
   /** The generation metadata an image's file carries, else what Civitai lists for it. */
   metadata: (id: number) =>
@@ -98,7 +132,7 @@ export const civitaiQueries = {
           query: { ...query, ...pageParam },
         }),
       queryKey: civitaiKeys.models(query),
-      staleTime: fresh,
+      ...listed,
     }),
   /** The account's saved creators and searches. */
   pages: () =>
@@ -106,14 +140,39 @@ export const civitaiQueries = {
       queryFn: () => api.request("GET /api/plugins/civitai/pages"),
       queryKey: civitaiKeys.pages,
     }),
-  /** Bookmarked models fetched directly by ID rather than filtered from the current listing. */
+  /** The models an image or video was made with, named by version ID or file hash. */
+  resources: (versions: string[], hashes: string[]) =>
+    queryOptions({
+      queryFn: () =>
+        api.request("GET /api/plugins/civitai/resources", {
+          query: { hash: hashes, version: versions },
+        }),
+      queryKey: civitaiKeys.resources(versions, hashes),
+      staleTime: fresh,
+    }),
+  /** Images and videos by ID, such as the saved ones or a model's samples. */
+  savedMedia: (ids: number[]) =>
+    queryOptions({
+      queryFn: () =>
+        byId(ids, async (batch) => {
+          const page = await api.request("GET /api/plugins/civitai/media", {
+            query: { ids: batch },
+          });
+          return page.items ?? [];
+        }),
+      queryKey: civitaiKeys.saved("media", ids),
+      staleTime: fresh,
+    }),
   savedModels: (ids: number[]) =>
     queryOptions({
       queryFn: () =>
-        api.request("GET /api/plugins/civitai/models", {
-          query: { ids: ids.map(String) } as CivitaiModelQuery,
+        byId(ids, async (batch) => {
+          const page = await api.request("GET /api/plugins/civitai/models", {
+            query: { ids: batch },
+          });
+          return page.items ?? [];
         }),
-      queryKey: civitaiKeys.savedModels(ids),
+      queryKey: civitaiKeys.saved("models", ids),
       staleTime: fresh,
     }),
 };
