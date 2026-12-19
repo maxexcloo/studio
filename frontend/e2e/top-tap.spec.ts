@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { chatRuns, expect, generate, isPhone, open, test, unique } from "./fixtures";
+import { log } from "./helpers-chat";
 
 /** Scrolls the tallest scroller in view, the document included, down a little and returns a reader of its offset. */
 async function scrollDown(page: Page) {
@@ -60,7 +61,10 @@ test("Coming back to a page by its tab keeps its place", async ({ page, request 
     ["One", "Two", "Three", "Four"].map(unique),
   );
   await open(page, `/chat/${id}`);
-  const offset = await scrollDown(page);
+  const pane = page.locator(".pane").filter({ has: log(page) });
+  const offset = () => pane.evaluate((e) => e.scrollTop);
+  await expect.poll(offset).toBeGreaterThan(100);
+  await pane.evaluate((e) => (e.scrollTop = 100));
   // Earlier messages mount above, which moves the offset but not the view.
   let before = NaN;
   await expect.poll(async () => before === (before = await offset())).toBe(true);
