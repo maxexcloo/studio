@@ -6,7 +6,7 @@ import { Select } from "../../ui/select";
 import { TextArea, TextField } from "../../ui/text-field";
 import { Labelled, type RecordData } from "./parts";
 
-type Defaults = Record<string, string | number | undefined>;
+type Defaults = Record<string, string | number | boolean | undefined>;
 const FORMATS = [
   { value: "", label: "Default" },
   { value: "jpeg", label: "JPEG" },
@@ -18,7 +18,6 @@ const TEXT = [
   ["sampler", "Sampler", "Default"],
   ["scheduler", "Scheduler", "Default"],
   ["quality", "Quality", "Default"],
-  ["rebalance", "Rebalance", "Default"],
 ] as const;
 const NUMBERS = [
   ["num_inference_steps", "Steps"],
@@ -27,6 +26,8 @@ const NUMBERS = [
   ["seed", "Seed"],
 ] as const;
 
+const titled = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
+
 /** A model record: the request defaults Studio applies; Radiance's own defaults stay where a field is empty. */
 export function ModelFields(props: {
   id: string;
@@ -34,7 +35,7 @@ export function ModelFields(props: {
   set: (patch: Partial<RecordData>) => void;
 }) {
   const defaults = () => (props.data.defaults ?? {}) as Defaults;
-  const put = (key: string, value: string | number | undefined) => {
+  const put = (key: string, value: Defaults[string]) => {
     const next = { ...defaults(), [key]: value };
     if (value === undefined || value === "") delete next[key];
     props.set({
@@ -52,6 +53,14 @@ export function ModelFields(props: {
     if (props.data.kind === "video" || capKind === "video") return "video";
     return "image";
   };
+  // Off, On or a preset's name, as the model's card lists them.
+  const rebalances = () => [
+    { value: "", label: "Default" },
+    ...(caps()?.rebalance ?? []).map((v) => ({
+      value: String(v),
+      label: v === true ? "On" : v === false ? "Off" : titled(String(v)),
+    })),
+  ];
   const music = () => caps()?.audioKind === "music";
   const grid = () => ["grid gap-3", desktop() && "grid-cols-2"];
   return (
@@ -135,12 +144,33 @@ export function ModelFields(props: {
             <Show
               when={kind() !== "video"}
               fallback={
-                <TextField
-                  label="Seconds"
-                  inputmode="numeric"
-                  value={String(defaults().seconds ?? "")}
-                  onChange={(v) => number("seconds", v)}
-                />
+                <>
+                  <TextField
+                    label="Seconds"
+                    inputmode="numeric"
+                    value={String(defaults().seconds ?? "")}
+                    onChange={(v) => number("seconds", v)}
+                  />
+                  <Show when={caps()?.latentUpscale}>
+                    {(most) => (
+                      <>
+                        <TextField
+                          label="Latent Upscale"
+                          placeholder={`1 to ${most()}`}
+                          value={String(defaults().latent_upscale ?? "")}
+                          onChange={(v) => number("latent_upscale", v)}
+                        />
+                        <TextField
+                          label="Refine Steps"
+                          inputmode="numeric"
+                          placeholder={String(caps()?.refineSteps ?? "")}
+                          value={String(defaults().upscale_refine_steps ?? "")}
+                          onChange={(v) => number("upscale_refine_steps", v)}
+                        />
+                      </>
+                    )}
+                  </Show>
+                </>
               }
             >
               <Labelled label="Format">
@@ -151,6 +181,21 @@ export function ModelFields(props: {
                   onChange={(v) => put("output_format", v)}
                 />
               </Labelled>
+              <Show when={caps()?.rebalance}>
+                <Labelled label="Rebalance">
+                  <Select
+                    label="Rebalance"
+                    value={String(defaults().rebalance ?? "")}
+                    options={rebalances()}
+                    onChange={(v) =>
+                      put(
+                        "rebalance",
+                        caps()?.rebalance?.find((r) => String(r) === v) as Defaults[string],
+                      )
+                    }
+                  />
+                </Labelled>
+              </Show>
             </Show>
           </div>
           <Labelled label="Negative Prompt">

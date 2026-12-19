@@ -52,12 +52,14 @@ export function Thread(props: { id: string }) {
   // Only a scroll up leaves the end, as a scroll event can arrive after the thread has grown
   // beneath it. Reaching the end rejoins it.
   let lastTop = 0,
+    lastHeight = 0,
     clamped = false;
   const toEnd = () => {
     if (!live()) return;
     const s = scroller();
     s.scrollTop = s.scrollHeight;
     lastTop = s.scrollTop;
+    lastHeight = s.clientHeight;
   };
   const firstUnread = () => pane.querySelector<HTMLElement>(`[data-message="${unread()?.first}"]`);
   // The pill goes once the first new message has scrolled into view.
@@ -78,8 +80,10 @@ export function Thread(props: { id: string }) {
     // Ignore elastic overscroll past either end on iOS so bounce doesn't look like scrolling up.
     if (top < 0 || top + s.clientHeight > s.scrollHeight) return;
     if (s.scrollHeight - top - s.clientHeight < 80) atEnd = true;
-    else if (top < lastTop && !clamped) atEnd = false;
+    // On a desktop a box shrinking after a send grows the pane, which clamps its scroll up.
+    else if (top < lastTop && s.clientHeight <= lastHeight && !clamped) atEnd = false;
     lastTop = top;
+    lastHeight = s.clientHeight;
     setAway(!atEnd);
     seenUnread();
   };

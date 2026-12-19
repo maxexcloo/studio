@@ -31,6 +31,14 @@ func TestNegativePromptOnlyWhereTheModelGuides(t *testing.T) {
 	if c := ModelCapabilities(distilled).WithLibraryGuidance(distilled, 5); c.Negative || c.FixedSteps != 4 || offers(c) {
 		t.Fatalf("the card's no outweighs the Library: %+v", c)
 	}
+	stated := model(`,"image_negative_prompt":false,"image_guidance_off":0`)
+	if c := ModelCapabilities(stated).WithLibraryGuidance(stated, 1); !c.Negative {
+		t.Fatalf("guidance past the card's off value applies a negative prompt: %+v", c)
+	}
+	raised := model(`,"image_negative_prompt":true,"image_guidance_off":1`)
+	if c := ModelCapabilities(raised).WithLibraryGuidance(raised, 1); c.Negative {
+		t.Fatalf("guidance at the card's off value applies none: %+v", c)
+	}
 	unknown := model("")
 	if c := ModelCapabilities(unknown); c.Negative || offers(c) || slices.Contains(c.settings(), "negative_prompt") {
 		t.Fatalf("an unknown model offered a negative prompt: %+v", c)

@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { useFirstFrame } from "../../lib/reveal";
 import { undoable } from "../../lib/undo";
 import { useUploadReferences } from "../../queries/composer";
 import { Button } from "../../ui/button";
@@ -87,6 +88,7 @@ export function ReferencesChip() {
 function Picker(props: { roles: string[]; media: Media; close: () => void }) {
   const { current } = useCurrent();
   const upload = useUploadReferences();
+  const framed = useFirstFrame();
   const [tab, setTab] = createSignal<"gallery" | "uploads">("gallery");
   const [q, setQ] = createSignal("");
   const [filters, setFilters] = createSignal<PickerFilter>(fresh);
@@ -235,7 +237,9 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
         {/* Uploads keeps the filters' room and the grid its height, so changing source moves nothing. */}
         <Show when={!clip()}>
           <div class={tab() === "uploads" ? "invisible" : undefined} inert={tab() === "uploads"}>
-            <ReferenceFilters value={filters()} onChange={setFilters} />
+            <Show when={framed()}>
+              <ReferenceFilters value={filters()} onChange={setFilters} />
+            </Show>
           </div>
         </Show>
         {/* In a short window the sheet scrolls the grid with its slots and filters, so pictures always show. */}

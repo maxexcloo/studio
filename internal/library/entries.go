@@ -185,7 +185,7 @@ func validModelDefault(kind, key string) bool {
 		}
 	case "video":
 		switch key {
-		case "size", "num_inference_steps", "negative_prompt", "seed", "seconds", "guidance_scale", "true_cfg_scale", "sampler", "scheduler", "quality", "rebalance":
+		case "size", "num_inference_steps", "negative_prompt", "seed", "seconds", "guidance_scale", "true_cfg_scale", "sampler", "scheduler", "quality", "rebalance", "latent_upscale", "upscale_refine_steps":
 			return true
 		}
 	case "audio":

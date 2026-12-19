@@ -54,6 +54,12 @@ type Capabilities struct {
 	MaxSteps      int       `json:"maxSteps,omitempty"`
 	StepRange     []float64 `json:"stepRange,omitempty"`
 	GuidanceRange []float64 `json:"guidanceRange,omitempty"`
+	// Rebalance is the values an image model's rebalance takes, booleans and preset names.
+	Rebalance []any `json:"rebalance,omitempty"`
+	// LatentUpscale is the largest factor a video model's latent upscaler takes, and RefineSteps the
+	// steps it runs after one when a request sends none; 0 without an upscaler.
+	LatentUpscale float64 `json:"latentUpscale,omitempty"`
+	RefineSteps   int     `json:"refineSteps,omitempty"`
 	// LoRARank is the combined rank a LoRA stack keeps whole, once the card says.
 	LoRARank int `json:"loraRank,omitempty"`
 	// Length is the clip lengths a video model makes, once its card says.
@@ -122,7 +128,8 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 		out := Capabilities{Kind: "image", Edit: c.ImageEdit, Inpaint: inpaints(m),
 			MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, DefaultSize: c.ImageDefaultSize, Batch: c.ImageMaxBatch, LoRAs: takesLoRAs(m),
 			FixedSteps: c.ImageFixedSteps, DefaultSteps: cmp.Or(int(requestDefault(m, "num_inference_steps")), c.ImageDefaultSteps),
-			StepRange: c.ImageRecommendedSteps, GuidanceRange: c.ImageRecommendedGuidance, LoRARank: c.MaxLoRARank, Transparent: c.ImageTransparent}
+			StepRange: c.ImageRecommendedSteps, GuidanceRange: c.ImageRecommendedGuidance, LoRARank: c.MaxLoRARank, Transparent: c.ImageTransparent,
+			Rebalance: c.ImageRebalance}
 		out.Guidance = requestDefault(m, "guidance_scale")
 		if c.ImageGuidance != nil && out.Guidance == 0 {
 			out.Guidance = *c.ImageGuidance
@@ -146,6 +153,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 			FixedSteps: m.Capabilities.VideoFixedSteps, MaxSteps: m.Capabilities.VideoMaxSteps,
 			DefaultSteps: cmp.Or(int(requestDefault(m, "num_inference_steps")), m.Capabilities.VideoDefaultSteps),
 			StepRange:    m.Capabilities.VideoRecommendedSteps, LoRARank: m.Capabilities.MaxLoRARank,
+			LatentUpscale: m.Capabilities.VideoLatentUpscaleMax, RefineSteps: m.Capabilities.VideoUpscaleRefineSteps,
 			Length: videoLength(m), DefaultSize: m.Capabilities.VideoDefaultSize, StartFrame: inputs.keyframes || !inputs.noPicture, EndFrame: inputs.keyframes,
 			VideoReferences: inputs.images, VideoClips: inputs.videos, VideoSounds: inputs.audios, Song: inputs.song}
 	// A card from before Radiance stated audio_kind isn't offered for audio.
@@ -233,10 +241,16 @@ func (c Capabilities) WithLibrary(m radiance.Model, guidance float64, steps int,
 	return c
 }
 
-// WithLibraryGuidance lets a Library model's default guidance above 1 stand in for a card that
-// doesn't say whether the model applies a negative prompt.
+// WithLibraryGuidance says whether a Library model's default guidance applies a negative prompt: past
+// the scale its card says turns guidance off, else past 1 for a card that doesn't say whether the
+// model applies one.
 func (c Capabilities) WithLibraryGuidance(m radiance.Model, guidance float64) Capabilities {
-	if c.Generates() && m.Capabilities.ImageNegative == nil && guidance > 1 {
+	off := m.Capabilities.ImageGuidanceOff
+	switch {
+	case !c.Generates() || guidance <= 0:
+	case off != nil:
+		c.Negative = guidance > *off
+	case m.Capabilities.ImageNegative == nil && guidance > 1:
 		c.Negative = true
 	}
 	return c

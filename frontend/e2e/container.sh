@@ -4,8 +4,8 @@
 set -eu
 cd "$(dirname "$0")/../.."
 npm run build --prefix frontend
-CGO_ENABLED=0 go build -trimpath -o .studio-ci/e2e/studio ./cmd/studio
-CGO_ENABLED=0 go build -trimpath -o .studio-ci/e2e/fake-radiance ./cmd/fake-radiance
+CGO_ENABLED=0 GOOS=linux go build -trimpath -o .studio-ci/e2e/studio ./cmd/studio
+CGO_ENABLED=0 GOOS=linux go build -trimpath -o .studio-ci/e2e/fake-radiance ./cmd/fake-radiance
 version="$(cd frontend && node -p 'require("@playwright/test/package.json").version')"
 engine="$(command -v podman || command -v docker)"
 exec "$engine" run --rm --init --ipc=host --security-opt label=disable \

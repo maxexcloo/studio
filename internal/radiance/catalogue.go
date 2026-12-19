@@ -74,13 +74,13 @@ type Model struct {
 		// ImageGuidanceOff is the scale at which guidance turns off; ImageRebalance lists the
 		// rebalance values the model accepts (booleans and preset names); ImageFixedSteps is the
 		// only step count a distilled model takes, else ImageDefaultSteps its default.
-		ImageNegative     *bool             `json:"image_negative_prompt"`
-		ImageGuidance     *float64          `json:"image_default_guidance"`
-		ImageGuidanceOff  *float64          `json:"image_guidance_off,omitempty"`
-		ImageRebalance    []json.RawMessage `json:"image_rebalance,omitempty"`
-		ImageFixedSteps   int               `json:"image_fixed_steps"`
-		ImageDefaultSteps int               `json:"image_default_steps"`
-		Video             bool              `json:"video_generation"`
+		ImageNegative     *bool    `json:"image_negative_prompt"`
+		ImageGuidance     *float64 `json:"image_default_guidance"`
+		ImageGuidanceOff  *float64 `json:"image_guidance_off,omitempty"`
+		ImageRebalance    []any    `json:"image_rebalance,omitempty"`
+		ImageFixedSteps   int      `json:"image_fixed_steps"`
+		ImageDefaultSteps int      `json:"image_default_steps"`
+		Video             bool     `json:"video_generation"`
 		// VideoMaxRefs, VideoMaxRefVideos and VideoMaxRefAudios are how many pictures, clips and
 		// sounds a video model reads under ref2va.
 		VideoMaxRefs      int `json:"video_max_ref_images"`
