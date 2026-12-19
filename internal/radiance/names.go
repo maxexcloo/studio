@@ -67,6 +67,14 @@ func GatewayModel(id string) string {
 	return id
 }
 
+// CloudID is Studio's ID for a chat model the gateway knows as id, undoing GatewayModel.
+func CloudID(id string) string {
+	if CloudModel(id) {
+		return id
+	}
+	return "cloud/" + id
+}
+
 // CloudProvider is the gateway provider serving a cloud chat model, "cloud" for its aliases.
 func CloudProvider(id string) string {
 	provider, _, _ := strings.Cut(GatewayModel(id), "/")

@@ -30,6 +30,7 @@ type Config struct {
 	Models     Models            `yaml:"models" doc:"The Radiance models Studio's own AI work uses; each is optional."`
 	Generation Generation        `yaml:"generation" doc:"How Studio treats generations that fail."`
 	Background Background        `yaml:"background" doc:"Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors, and Dream reviews and proposals), which yields to people and runs only while its model is resident or a card has room for it."`
+	Benchmarks Benchmarks        `yaml:"benchmarks" doc:"The benchmark tools administrators may run on Radiance's chat models from Settings › Admin › Performance, where they are installed beside Studio."`
 	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, styles and guides."`
 	Plugins    map[string]Plugin `yaml:"plugins" doc:"The compiled-in plugins; Chat, Compare, Push and Shares run unless turned off, the rest once enabled."`
 }
@@ -98,6 +99,11 @@ type Background struct {
 	// From and To are the window's times after midnight in Location.
 	From, To time.Duration  `yaml:"-"`
 	Location *time.Location `yaml:"-"`
+}
+
+type Benchmarks struct {
+	BetterBench  string `yaml:"betterbench" doc:"BetterBench's command, on the PATH or in full." default:"betterbench"`
+	QualityBench string `yaml:"qualitybench" doc:"QualityBench's command, on the PATH or in full." default:"qualitybench"`
 }
 
 type Library struct {

@@ -14,6 +14,7 @@ const SECTIONS = [
   ["workers", "Workers"],
   ["unfinished", "Unfinished Items"],
   ["usage", "Usage"],
+  ["performance", "Performance"],
   ["reddit", "Reddit"],
   ["civitai", "Civitai"],
   ["upkeep", "Gallery Upkeep"],

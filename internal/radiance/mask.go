@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"time"
 )
 
 // Mask is a grey PNG mask of a picture's subject, white where the subject is, from a model whose
@@ -20,7 +21,9 @@ func (c *Client) Mask(ctx context.Context, model string, picture []byte, mime st
 	if err != nil {
 		return nil, err
 	}
+	t := timing{start: time.Now()}
 	response, err := c.send(ctx, http.MethodPost, "/v1/images/mask", contentType, body)
+	c.sample(ctx, model, "mask", t, err)
 	if err != nil {
 		return nil, err
 	}

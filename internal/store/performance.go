@@ -1,0 +1,217 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"log/slog"
+	"math"
+	"slices"
+	"strings"
+	"time"
+)
+
+// ModelSample is how one finished request ran. A zero measurement is unknown.
+type ModelSample struct {
+	Model    string
+	Provider Provider
+	// Kind is a job's kind, or chat, embed or mask for a request outside the queue.
+	Kind string
+	// Duration leaves out Load, the wait for the model to load, where that is known.
+	Duration, Load time.Duration
+	// TTFT is the time to a streamed reply's first token.
+	TTFT                       time.Duration
+	PromptTokens, OutputTokens int
+	// PrefillTPS and DecodeTPS are the tokens read and written a second.
+	PrefillTPS, DecodeTPS float64
+	Succeeded             bool
+	At                    time.Time
+}
+
+// Samples older than sampleDays, and all but the newest maxSamples, are pruned.
+const (
+	sampleDays = 30
+	maxSamples = 50000
+)
+
+// AddSample queues a sample for KeepSamples to write. It never waits: a sample that finds the
+// queue full is dropped. A nil Store drops them all.
+func (s *Store) AddSample(sample ModelSample) {
+	if s == nil {
+		return
+	}
+	sample.At = time.Now()
+	select {
+	case s.samples <- sample:
+	default:
+	}
+}
+
+// KeepSamples writes queued samples and prunes old ones until ctx ends, then writes what is left.
+func (s *Store) KeepSamples(ctx context.Context) {
+	prune := time.NewTicker(time.Hour)
+	defer prune.Stop()
+	s.pruneSamples(ctx)
+	for {
+		select {
+		case <-ctx.Done():
+			s.writeSamples(context.WithoutCancel(ctx), nil)
+			return
+		case <-prune.C:
+			s.pruneSamples(ctx)
+		case sample := <-s.samples:
+			s.writeSamples(context.WithoutCancel(ctx), []ModelSample{sample})
+		}
+	}
+}
+
+// writeSamples writes batch and whatever else is queued in one transaction.
+func (s *Store) writeSamples(ctx context.Context, batch []ModelSample) {
+	for len(s.samples) > 0 {
+		batch = append(batch, <-s.samples)
+	}
+	if len(batch) == 0 {
+		return
+	}
+	ms := func(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		for _, m := range batch {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO model_samples
+				(model,provider,kind,duration_ms,ttft_ms,prompt_tokens,output_tokens,prefill_tps,decode_tps,load_ms,succeeded,created_at)
+				VALUES (?,?,?,?,nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),?,?)`,
+				m.Model, m.Provider, m.Kind, m.Duration.Milliseconds(), ms(m.TTFT), m.PromptTokens, m.OutputTokens,
+				m.PrefillTPS, m.DecodeTPS, ms(m.Load), m.Succeeded, m.At.UnixMilli()); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		slog.Warn("record model performance", "error", err)
+	}
+}
+
+func (s *Store) pruneSamples(ctx context.Context) {
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `DELETE FROM model_samples WHERE created_at<?
+			OR id<=(SELECT max(id) FROM model_samples)-?`, time.Now().AddDate(0, 0, -sampleDays).UnixMilli(), maxSamples)
+		return err
+	})
+	if err != nil && ctx.Err() == nil {
+		slog.Warn("prune model performance", "error", err)
+	}
+}
+
+// ModelPerformance averages a model's samples of one kind. Failed requests count only towards
+// ErrorRate; a measurement no sample has is left out.
+type ModelPerformance struct {
+	Model    string   `json:"model"`
+	Provider Provider `json:"provider"`
+	Kind     string   `json:"kind"`
+	Samples  int      `json:"samples"`
+	// ErrorRate is the share of samples that failed, from 0 to 1.
+	ErrorRate    float64  `json:"errorRate"`
+	AverageMs    *float64 `json:"averageMs,omitempty"`
+	MedianMs     *float64 `json:"medianMs,omitempty"`
+	P95Ms        *float64 `json:"p95Ms,omitempty"`
+	TTFTMs       *float64 `json:"ttftMs,omitempty"`
+	LoadMs       *float64 `json:"loadMs,omitempty"`
+	PrefillTPS   *float64 `json:"prefillTps,omitempty"`
+	DecodeTPS    *float64 `json:"decodeTps,omitempty"`
+	PromptTokens int64    `json:"promptTokens"`
+	OutputTokens int64    `json:"outputTokens"`
+}
+
+// Performance averages the last days' samples by model and kind.
+func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT model,provider,kind,succeeded,duration_ms,ttft_ms,load_ms,prefill_tps,decode_tps,
+		coalesce(prompt_tokens,0),coalesce(output_tokens,0) FROM model_samples WHERE created_at>=?`, time.Now().AddDate(0, 0, -days).UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	type key struct {
+		model    string
+		provider Provider
+		kind     string
+	}
+	type group struct {
+		ModelPerformance
+		failed                                   int
+		durations, ttfts, loads, prefill, decode []float64
+	}
+	groups := map[key]*group{}
+	for rows.Next() {
+		var k key
+		var succeeded bool
+		var duration float64
+		var ttft, load, prefill, decode sql.NullFloat64
+		var prompt, output int64
+		if err := rows.Scan(&k.model, &k.provider, &k.kind, &succeeded, &duration, &ttft, &load, &prefill, &decode, &prompt, &output); err != nil {
+			return nil, err
+		}
+		g := groups[k]
+		if g == nil {
+			g = &group{ModelPerformance: ModelPerformance{Model: k.model, Provider: k.provider, Kind: k.kind}}
+			groups[k] = g
+		}
+		g.Samples++
+		if !succeeded {
+			g.failed++
+			continue
+		}
+		g.PromptTokens += prompt
+		g.OutputTokens += output
+		g.durations = append(g.durations, duration)
+		for _, m := range []struct {
+			value sql.NullFloat64
+			into  *[]float64
+		}{{ttft, &g.ttfts}, {load, &g.loads}, {prefill, &g.prefill}, {decode, &g.decode}} {
+			if m.value.Valid {
+				*m.into = append(*m.into, m.value.Float64)
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]ModelPerformance, 0, len(groups))
+	for _, g := range groups {
+		p := g.ModelPerformance
+		p.ErrorRate = float64(g.failed) / float64(p.Samples)
+		p.AverageMs, p.MedianMs, p.P95Ms = Mean(g.durations), Percentile(g.durations, 50), Percentile(g.durations, 95)
+		p.TTFTMs, p.LoadMs, p.PrefillTPS, p.DecodeTPS = Mean(g.ttfts), Mean(g.loads), Mean(g.prefill), Mean(g.decode)
+		out = append(out, p)
+	}
+	slices.SortFunc(out, func(a, b ModelPerformance) int {
+		return strings.Compare(a.Model+"\x00"+a.Kind+string(a.Provider), b.Model+"\x00"+b.Kind+string(b.Provider))
+	})
+	return out, nil
+}
+
+// Mean is the average of values, nil without any.
+func Mean(values []float64) *float64 {
+	if len(values) == 0 {
+		return nil
+	}
+	total := 0.0
+	for _, v := range values {
+		total += v
+	}
+	total /= float64(len(values))
+	return &total
+}
+
+// Percentile is the pth percentile of values, interpolated between the nearest two, nil without any.
+func Percentile(values []float64, p float64) *float64 {
+	if len(values) == 0 {
+		return nil
+	}
+	sorted := slices.Sorted(slices.Values(values))
+	at := p / 100 * float64(len(sorted)-1)
+	low := int(math.Floor(at))
+	value := sorted[low]
+	if low+1 < len(sorted) {
+		value += (sorted[low+1] - value) * (at - float64(low))
+	}
+	return &value
+}

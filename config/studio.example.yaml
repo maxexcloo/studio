@@ -122,6 +122,14 @@
 #   # Suggest projects to Dream's Inbox; Suggest Now still works. (app)
 #   dream-proposals: true
 
+# # The benchmark tools administrators may run on Radiance's chat models from Settings › Admin ›
+# # Performance, where they are installed beside Studio.
+# benchmarks:
+#   # BetterBench's command, on the PATH or in full.
+#   betterbench: betterbench
+#   # QualityBench's command, on the PATH or in full.
+#   qualitybench: qualitybench
+
 # # Library, Studio's records of models, LoRAs, styles and guides.
 # library:
 #   # LoRA files by adapter ID, for adapters Radiance doesn't list; optional.
@@ -186,6 +194,13 @@
 #       url: https://text-gateway.example.org
 #       # The environment variable holding its API key.
 #       api-key-env: STUDIO_CLOUD_CHAT_API_KEY
+#       # Bifrost's Prometheus metrics, which add every client's cloud speeds and costs to Settings
+#       # › Admin › Performance; optional.
+#       metrics-url: https://text-gateway.example.org/metrics
+#       # The environment variable holding the metrics' bearer token; optional.
+#       metrics-token-env: STUDIO_CLOUD_METRICS_TOKEN
+#       # The header that carries the token as it is, in place of a bearer Authorization; optional.
+#       metrics-header: X-Metrics-Key
 #   compare:
 #     # Run this plugin. (app)
 #     enabled: true

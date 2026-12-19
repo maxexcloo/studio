@@ -105,6 +105,11 @@ func (r *Reporter) Partial(index, step int, preview Preview) {
 // Submitted records the job's start and lets the next unpaused job start; Submit calls it once
 // the provider has the job. Streaming providers call it just before sending their request.
 func (r *Reporter) Submitted() {
+	r.run.mu.Lock()
+	if r.run.sent.IsZero() {
+		r.run.sent = time.Now()
+	}
+	r.run.mu.Unlock()
 	r.run.submitOnce.Do(func() {
 		r.run.mu.Lock()
 		id := r.run.job.ID

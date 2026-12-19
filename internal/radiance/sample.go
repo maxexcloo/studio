@@ -1,0 +1,68 @@
+package radiance
+
+import (
+	"context"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// timing is what a request's stream says of how it ran.
+type timing struct {
+	start time.Time
+	// first is when the first token arrived, and loaded whether the request waited for a load.
+	first          time.Time
+	loaded         bool
+	prompt, output int
+	server         serverTimings
+}
+
+// serverTimings are the timings Radiance ends a streamed reply with. Its rates count neither the
+// network nor the tokens its prefix cache held.
+type serverTimings struct {
+	PromptMs   float64 `json:"prompt_ms"`
+	PrefillTPS float64 `json:"prompt_per_second"`
+	DecodeTPS  float64 `json:"predicted_per_second"`
+}
+
+func (t *timing) token() {
+	if t.first.IsZero() {
+		t.first = time.Now()
+	}
+}
+
+// burst is the shortest stream whose rate says how fast a model writes, rather than how a
+// gateway flushes a reply it held.
+const burst = 100 * time.Millisecond
+
+// sample records how a request to model ran. A request its caller stopped isn't recorded, nor is
+// one Radiance couldn't take yet, which callers send again.
+func (c *Client) sample(ctx context.Context, model, kind string, t timing, err error) {
+	if c.Samples == nil || ctx.Err() != nil {
+		return
+	}
+	if _, again := Again(err); again && c.upstream == "" {
+		return
+	}
+	s := store.ModelSample{Model: model, Provider: store.ProviderRadiance, Kind: kind, Duration: time.Since(t.start),
+		PromptTokens: t.prompt, OutputTokens: t.output, PrefillTPS: t.server.PrefillTPS, DecodeTPS: t.server.DecodeTPS, Succeeded: err == nil}
+	if c.upstream != "" {
+		s.Model, s.Provider = CloudID(model), store.ProviderCloud
+	}
+	if !t.first.IsZero() {
+		s.TTFT = t.first.Sub(t.start)
+		if writing := time.Since(t.first); s.DecodeTPS == 0 && t.output > 1 && writing >= burst {
+			s.DecodeTPS = float64(t.output-1) / writing.Seconds()
+		}
+	}
+	if t.loaded {
+		// Radiance's own prompt time starts once the model is open, so the rest was the load.
+		waited := s.TTFT
+		s.TTFT = time.Duration(t.server.PromptMs * float64(time.Millisecond))
+		if s.TTFT > 0 && s.TTFT < waited {
+			s.Load = waited - s.TTFT
+			s.Duration -= s.Load
+		}
+	}
+	c.Samples.AddSample(s)
+}
