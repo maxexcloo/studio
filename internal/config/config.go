@@ -86,7 +86,7 @@ type Generation struct {
 
 type Background struct {
 	Window       string `yaml:"window" doc:"The daily span of local time when captions and Dream reviews run; embeddings run whenever Radiance is idle. Unset, any time." example:"01:00-07:00" app:"true"`
-	Timezone     string `yaml:"timezone" options:"timezone" doc:"The window's time zone." example:"Australia/Sydney" app:"true"`
+	Timezone     string `yaml:"timezone" options:"timezone" doc:"The window's time zone." example:"UTC" app:"true"`
 	IdleMinutes  int    `yaml:"idle-minutes" doc:"Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside the window too. 0 keeps them to the window." default:"15" app:"true"`
 	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"The most background requests a minute." default:"12" app:"true"`
 	// Each switch below turns one background task on or off.
@@ -309,7 +309,7 @@ func (b *Background) parse() error {
 		time.Duration(end.Hour())*time.Hour+time.Duration(end.Minute())*time.Minute
 	var err error
 	if b.Location, err = time.LoadLocation(b.Timezone); err != nil || b.Timezone == "" {
-		return fmt.Errorf("background.timezone: expected a time zone such as Australia/Sydney with background.window")
+		return fmt.Errorf("background.timezone: expected a time zone such as UTC with background.window")
 	}
 	return nil
 }

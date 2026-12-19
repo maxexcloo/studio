@@ -40,18 +40,18 @@ type provider struct {
 }
 
 type settings struct {
-	URL        string           `yaml:"url" doc:"The cloud gateway that makes cloud images and videos." example:"https://cloud-gateway.example.org" app:"true"`
-	Key        string           `yaml:"api-key-env" doc:"The environment variable holding the gateway's API key." example:"STUDIO_CLOUD_API_KEY"`
-	Limit      int              `yaml:"daily-limit" min:"1" max:"10000" doc:"Cloud jobs Chat, MCP and Dream may start for each account a day; what a person starts from the composer or an item runs uncounted." example:"10" app:"true"`
-	Hosts      []string         `yaml:"media-hosts" doc:"Hosts Studio may download cloud results from." example:"[imagine-public.x.ai, vidgen.x.ai]" app:"true"`
-	Credits    []creditSource   `yaml:"text-credits" doc:"Text providers whose balances administrators can read on demand; optional."`
-	Dashboards []dashboard      `yaml:"dashboards" doc:"Links administrators to providers' own usage pages; optional."`
-	GrokUsage  *grokUsageSource `yaml:"grok-usage" doc:"Reads each Grok account's weekly credits through CLIProxyAPI's management API; once every account has used 80%, cloud work Chat, MCP and Dream start runs on its fallback model until the week resets. Optional."`
+	URL        string           `yaml:"url" doc:"OpenAI-compatible cloud gateway for image and video generation." example:"https://cloud-gateway.example.org" app:"true"`
+	Key        string           `yaml:"api-key-env" doc:"Environment variable holding the gateway API key." example:"STUDIO_CLOUD_API_KEY"`
+	Limit      int              `yaml:"daily-limit" min:"1" max:"10000" doc:"Daily cloud generation limit per account for Chat, MCP and Dream (direct composer/item runs are uncounted)." example:"10" app:"true"`
+	Hosts      []string         `yaml:"media-hosts" doc:"Allowed hosts for downloading cloud-generated media." example:"[media.example.org]" app:"true"`
+	Credits    []creditSource   `yaml:"text-credits" doc:"Optional text provider balance endpoints."`
+	Dashboards []dashboard      `yaml:"dashboards" doc:"Optional links to provider usage pages."`
+	GrokUsage  *grokUsageSource `yaml:"grok-usage" doc:"Optional weekly credit check; falls back locally past 80% usage."`
 	Fallback   struct {
-		Image string `yaml:"image" options:"models:image" doc:"The local image model that takes cloud image work Chat, MCP or Dream starts that Grok refuses, the daily limit leaves no room for or Grok's weekly credits hold back." example:"image-model" app:"true"`
-		Video string `yaml:"video" options:"models:video" doc:"The local video model that takes cloud video work Chat, MCP or Dream starts that Grok refuses, the daily limit leaves no room for or Grok's weekly credits hold back." example:"video-model" app:"true"`
-	} `yaml:"fallback" doc:"Local models that run cloud work Grok can't; optional."`
-	Chat *chatGateway `yaml:"chat" doc:"An OpenAI-compatible gateway whose chat models Chat lists and the assistant may name: its cloud/ aliases by their IDs, and every other chat model it lists as cloud/ and its ID. Optional."`
+		Image string `yaml:"image" options:"models:image" doc:"Local fallback image model when cloud work is refused or capped." example:"image-model" app:"true"`
+		Video string `yaml:"video" options:"models:video" doc:"Local fallback video model when cloud work is refused or capped." example:"video-model" app:"true"`
+	} `yaml:"fallback" doc:"Optional local fallback models for Chat, MCP and Dream."`
+	Chat *chatGateway `yaml:"chat" doc:"Optional OpenAI-compatible gateway for cloud/ chat models."`
 }
 
 func (Plugin) Settings() any { return &settings{} }

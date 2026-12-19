@@ -56,10 +56,8 @@ type Model struct {
 		// nil while Radiance's card does not say, when the image limits below are 0.
 		ImageMask *bool `json:"image_edit_mask"`
 		// ImageMaxRefs is how many pictures an edit takes, a float because a pool's card writes it
-		// as one (8.0); ImageMinPixels, ImageMaxPixels and ImageSizeMultiple bound the size an image
-		// model makes.
+		// as one (8.0); ImageMaxPixels and ImageSizeMultiple bound the size an image model makes.
 		ImageMaxRefs      float64 `json:"image_max_ref_images"`
-		ImageMinPixels    int     `json:"image_min_output_pixels"`
 		ImageMaxPixels    int     `json:"image_max_output_pixels"`
 		ImageSizeMultiple int     `json:"image_size_multiple"`
 		// ImageDefaultSize and VideoDefaultSize are the "WxH" a model makes when a request names
@@ -121,13 +119,12 @@ type Model struct {
 		Embedding bool `json:"embedding"`
 		Rerank    bool `json:"rerank"`
 		// ImageUpscale is a model that upscales stills on /v1/images/edits, restoring at one of
-		// UpscaleScales and making at most UpscaleMaxPixels, unbounded at 0. VideoUpscale, nil while
-		// the card doesn't say, is one that also upscales clips of up to UpscaleMaxFrames frames on
-		// /v1/videos, making each side at most UpscaleMaxClipSide and a multiple of UpscaleClipMultiple.
+		// UpscaleScales. VideoUpscale, nil while the card doesn't say, is one that also upscales
+		// clips of up to UpscaleMaxFrames frames on /v1/videos, making each side at most
+		// UpscaleMaxClipSide and a multiple of UpscaleClipMultiple.
 		ImageUpscale        bool  `json:"image_upscale"`
 		VideoUpscale        *bool `json:"video_upscale"`
 		UpscaleScales       []int `json:"upscale_scales"`
-		UpscaleMaxPixels    int   `json:"upscale_max_output_pixels"`
 		UpscaleMaxFrames    int   `json:"upscale_max_frames"`
 		UpscaleMaxClipSide  int   `json:"upscale_max_clip_side"`
 		UpscaleClipMultiple int   `json:"upscale_clip_size_multiple"`

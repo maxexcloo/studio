@@ -103,7 +103,7 @@
 #   # Radiance is idle. Unset, any time. (app)
 #   window: 01:00-07:00
 #   # The window's time zone. (app)
-#   timezone: Australia/Sydney
+#   timezone: UTC
 #   # Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside
 #   # the window too. 0 keeps them to the window. (app)
 #   idle-minutes: 15
@@ -143,16 +143,16 @@
 #   cloud:
 #     # Run this plugin. (app)
 #     enabled: false
-#     # The cloud gateway that makes cloud images and videos. (app)
+#     # OpenAI-compatible cloud gateway for image and video generation. (app)
 #     url: https://cloud-gateway.example.org
-#     # The environment variable holding the gateway's API key.
+#     # Environment variable holding the gateway API key.
 #     api-key-env: STUDIO_CLOUD_API_KEY
-#     # Cloud jobs Chat, MCP and Dream may start for each account a day; what a person starts from
-#     # the composer or an item runs uncounted. (app)
+#     # Daily cloud generation limit per account for Chat, MCP and Dream (direct composer/item runs
+#     # are uncounted). (app)
 #     daily-limit: 10
-#     # Hosts Studio may download cloud results from. (app)
-#     media-hosts: [imagine-public.x.ai, vidgen.x.ai]
-#     # Text providers whose balances administrators can read on demand; optional.
+#     # Allowed hosts for downloading cloud-generated media. (app)
+#     media-hosts: [media.example.org]
+#     # Optional text provider balance endpoints.
 #     text-credits:
 #         # The provider: deepseek or refuseless.
 #       - kind: deepseek
@@ -162,31 +162,25 @@
 #         api-key-env: DEEPSEEK_API_KEY
 #         # Its usage page.
 #         dashboard-url: https://platform.deepseek.com/usage
-#     # Links administrators to providers' own usage pages; optional.
+#     # Optional links to provider usage pages.
 #     dashboards:
 #         # The link's name.
 #       - label: Cloud Gateway
 #         # The page.
 #         url: https://cloud-gateway.example.org/management.html
-#     # Reads each Grok account's weekly credits through CLIProxyAPI's management API; once every
-#     # account has used 80%, cloud work Chat, MCP and Dream start runs on its fallback model until
-#     # the week resets. Optional.
+#     # Optional weekly credit check; falls back locally past 80% usage.
 #     grok-usage:
-#       # CLIProxyAPI's address.
+#       # Gateway management API address.
 #       url: https://cloud-gateway.example.org
-#       # The environment variable holding CLIProxyAPI's management key.
-#       management-key-env: STUDIO_CLIPROXY_MANAGEMENT_KEY
-#     # Local models that run cloud work Grok can't; optional.
+#       # Environment variable holding the management API key.
+#       management-key-env: STUDIO_CLOUD_MANAGEMENT_KEY
+#     # Optional local fallback models for Chat, MCP and Dream.
 #     fallback:
-#       # The local image model that takes cloud image work Chat, MCP or Dream starts that Grok
-#       # refuses, the daily limit leaves no room for or Grok's weekly credits hold back. (app)
+#       # Local fallback image model when cloud work is refused or capped. (app)
 #       image: image-model
-#       # The local video model that takes cloud video work Chat, MCP or Dream starts that Grok
-#       # refuses, the daily limit leaves no room for or Grok's weekly credits hold back. (app)
+#       # Local fallback video model when cloud work is refused or capped. (app)
 #       video: video-model
-#     # An OpenAI-compatible gateway whose chat models Chat lists and the assistant may name: its
-#     # cloud/ aliases by their IDs, and every other chat model it lists as cloud/ and its ID.
-#     # Optional.
+#     # Optional OpenAI-compatible gateway for cloud/ chat models.
 #     chat:
 #       # The gateway's address.
 #       url: https://text-gateway.example.org
@@ -198,14 +192,10 @@
 #   dream:
 #     # Run this plugin. (app)
 #     enabled: false
-#     # Cloud image models Dream may use, wherever Settings › Defaults has Dream make images and
-#     # for one in ten new ideas on Radiance while under half the Cloud limit is used; they need the
-#     # Cloud plugin. (app)
-#     cloud-image-models: [grok-imagine-image]
-#     # Cloud video models Dream may use, wherever Settings › Defaults has Dream make videos and
-#     # for one in ten new ideas on Radiance while under half the Cloud limit is used; they need the
-#     # Cloud plugin. (app)
-#     cloud-video-models: [grok-imagine-video]
+#     # Cloud image models Dream may use (requires the Cloud plugin). (app)
+#     cloud-image-models: [cloud-image-model]
+#     # Cloud video models Dream may use (requires the Cloud plugin). (app)
+#     cloud-video-models: [cloud-video-model]
 #     # Radiance image models Dream may use; with none, Dream uses every image model Radiance offers
 #     # that a Library model record names once image-daily-limit is set. Dream needs Taste. (app)
 #     image-models: [image-model]
@@ -246,12 +236,10 @@
 #   reddit:
 #     # Run this plugin. (app)
 #     enabled: false
-#     # The Redlib Studio lists Reddit from and downloads imported post media through, a plain
-#     # Redlib with RSS on. (app)
-#     redlib-url: https://redlib.example.com
-#     # The Redlib browsers reach, where Open on Reddit opens a post or page in a new tab; empty
-#     # opens reddit.com. (app)
-#     redlib-link-url: https://redlib.example.com
+#     # Redlib instance URL with RSS enabled for listing and media import. (app)
+#     redlib-url: https://redlib.example.org
+#     # Optional browser-facing Redlib URL for outbound links (defaults to reddit.com). (app)
+#     redlib-link-url: https://redlib.example.org
 #   shares:
 #     # Run this plugin. (app)
 #     enabled: true

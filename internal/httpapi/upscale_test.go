@@ -58,7 +58,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	source := madeImage(t, f, events)
 
 	options := readJSON[queue.UpscaleOptions](t, request(t, f, "GET", "/api/upscale", "", nil, 200))
-	if fmt.Sprint(options) != "{[{fixture-imagesr Fixture ImageSR [1 2 4] [2048 4096] false} {fixture-seedvr2 Fixture SeedVR2 [1 2 4] [2048] true}]}" {
+	if fmt.Sprint(options) != "{[{fixture-imagesr Fixture ImageSR [1 2 4] [2048 4096] false} {fixture-seedvr2 Fixture SeedVR2 [1 2 4] [2048 4096] true}]}" {
 		t.Fatalf("upscale options: %v", options)
 	}
 	// The account's chosen upscaler comes first, so it is the default everywhere.

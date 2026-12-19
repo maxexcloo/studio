@@ -347,7 +347,9 @@ jobs:
           provenance: mode=max
           push: true
           sbom: true
-          tags: ${{ env.AGENT_IMAGE }}:${{ needs.image.outputs.version }}
+          tags: |
+            ${{ env.AGENT_IMAGE }}:${{ needs.image.outputs.version }}
+            ${{ env.AGENT_IMAGE }}:latest
           target: agent
       - name: Deploy Through Kubelab
         if: steps.kubelab.outputs.title
