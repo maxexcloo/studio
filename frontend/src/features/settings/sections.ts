@@ -124,6 +124,11 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     view: of(configuration, (m) => m.default),
   },
   {
+    id: "studio-defaults",
+    title: "Defaults",
+    view: of(defaults, (m) => m.StudioDefaults),
+  },
+  {
     id: "model-policy",
     title: "Model Policy",
     view: of(defaults, (m) => m.ModelPolicy),

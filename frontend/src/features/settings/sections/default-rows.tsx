@@ -26,14 +26,23 @@ export function DefaultRows(props: {
 }) {
   const models = useModels();
   const studio = useStudioDefaults();
-  // Every unset value reads Studio Default, naming Studio's value where an account follows one.
+  // An account's unset value reads Studio Default (naming Studio's choice when set); Studio's own reads Automatic.
   const unset = (key: ModelKey) => {
-    const id = props.account && studio.data?.[key];
+    if (!props.account) return "Automatic";
+    const id = studio.data?.[key];
     return id ? `Studio Default (${modelName(models.data, id)})` : "Studio Default";
   };
-  // 0 is unset: an account follows Studio's value, and Studio's own falls back to the model's.
-  const unsetNumber = (studioValue: number | undefined, name: (n: number) => string) =>
-    props.account && studioValue ? `Studio Default (${name(studioValue)})` : "Studio Default";
+  // 0 is unset: an account follows Studio's value, and Studio's own falls back to the default or model's own.
+  const unsetNumber = (
+    studioValue: number | undefined,
+    name: (n: number) => string,
+    studioFallback: string,
+  ) =>
+    !props.account
+      ? studioFallback
+      : studioValue
+        ? `Studio Default (${name(studioValue)})`
+        : "Studio Default";
   const model = (key: ModelKey, label: string, kind: string, hint?: string, edit = false) => (
     <Row label={label} hint={hint} stack>
       <Select
@@ -58,7 +67,7 @@ export function DefaultRows(props: {
           value={String(props.value.imageCount ?? 0)}
           options={withCurrent(COUNTS, props.value.imageCount).map((n) => ({
             value: String(n),
-            label: n ? String(n) : unsetNumber(studio.data?.imageCount, String),
+            label: n ? String(n) : unsetNumber(studio.data?.imageCount, String, "Automatic"),
           }))}
           onChange={(v) => props.onChange({ imageCount: Number(v) })}
         />
@@ -71,7 +80,7 @@ export function DefaultRows(props: {
           value={String(props.value.videoSeconds ?? 0)}
           options={withCurrent(SECONDS, props.value.videoSeconds).map((n) => ({
             value: String(n),
-            label: n ? seconds(n) : unsetNumber(studio.data?.videoSeconds, seconds),
+            label: n ? seconds(n) : unsetNumber(studio.data?.videoSeconds, seconds, "Model Default"),
           }))}
           onChange={(v) => props.onChange({ videoSeconds: Number(v) })}
         />

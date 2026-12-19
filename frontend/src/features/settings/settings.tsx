@@ -1,7 +1,7 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import { Dynamic } from "@solidjs/web";
 import { ChevronRight } from "lucide";
-import { For, Loading, Show } from "solid-js";
+import { createEffect, For, Loading, Show } from "solid-js";
 
 import { persisted } from "../../lib/persisted";
 import { desktop, touchOnly } from "../../lib/viewport";
@@ -18,7 +18,9 @@ const [last, saveLast] = persisted("settings", { section: "account", admin: "wor
 
 /** Settings: a modal with section navigation on desktop; on phones a list of sections, each its own page. */
 export default function Settings() {
-  let list: HTMLElement | undefined, body: HTMLDivElement | undefined;
+  let list: HTMLElement | undefined,
+    body: HTMLDivElement | undefined,
+    tablist: HTMLDivElement | undefined;
   const params = useParams<{ section?: string }>();
   const navigate = useNavigate();
   const me = useMe();
@@ -64,8 +66,38 @@ export default function Settings() {
   const active = () => (current()?.id === "admin" ? adminTab() : current());
   const named = () => {
     if (desktop()) return undefined;
-    if (adminMatch()) return adminMatch();
+    if (inAdmin()) return adminTab();
     return SECTIONS.find((s) => s.id === params.section);
+  };
+  createEffect(
+    () => (current()?.id === "admin" ? adminTab()?.id : undefined),
+    (id) => {
+      if (!id || !tablist) return;
+      tablist
+        .querySelector<HTMLElement>(`[data-tab="${id}"]`)
+        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    },
+  );
+  const onTabKey = (e: KeyboardEvent) => {
+    const tabs = adminSections();
+    if (tabs.length < 2) return;
+    const at = tabs.findIndex((a) => a.id === active()?.id);
+    if (at < 0) return;
+    const next =
+      e.key === "ArrowRight"
+        ? (at + 1) % tabs.length
+        : e.key === "ArrowLeft"
+          ? (at - 1 + tabs.length) % tabs.length
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? tabs.length - 1
+              : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    const id = tabs[next]!.id;
+    openAdminTab(id);
+    queueMicrotask(() => tablist?.querySelector<HTMLElement>(`[data-tab="${id}"]`)?.focus());
   };
   const item = (s: Section) => (
     <NavItem
@@ -108,48 +140,59 @@ export default function Settings() {
               </div>
             </nav>
           </Show>
-          <Show when={active()} keyed>
-            {(s) => (
-              <div
-                ref={body}
-                class="flex min-h-0 flex-1 flex-col pane pt-4 pb-(--safe-bottom) md:pt-0"
-              >
-                <Page width="reading" class="flex flex-1 flex-col space-y-6">
-                  <Show when={current()?.id === "admin" && adminSections().length > 1}>
-                    <div
-                      role="tablist"
-                      aria-label="Admin Sections"
-                      class="flex flex-wrap gap-1 px-4"
-                    >
-                      <For each={adminSections()}>
-                        {(a) => (
+          <Show when={active()}>
+            <div
+              ref={body}
+              class="flex min-h-0 flex-1 flex-col pane pt-4 pb-(--safe-bottom) md:pt-0"
+            >
+              <Page width="reading" class="flex flex-1 flex-col space-y-6">
+                <Show when={current()?.id === "admin" && adminSections().length > 1}>
+                  <div
+                    ref={tablist}
+                    role="tablist"
+                    aria-label="Admin Sections"
+                    onKeyDown={onTabKey}
+                    class="flex flex-nowrap gap-1 overflow-x-auto px-4 pb-1 [scrollbar-width:none]"
+                  >
+                    <For each={adminSections()} keyed={(a) => a.id}>
+                      {(a) => {
+                        const selected = () => active()?.id === a().id;
+                        return (
                           <button
                             type="button"
                             role="tab"
-                            aria-selected={s.id === a.id ? "true" : "false"}
-                            onClick={() => openAdminTab(a.id)}
+                            data-tab={a().id}
+                            tabindex={selected() ? 0 : -1}
+                            aria-selected={selected() ? "true" : "false"}
+                            onClick={() => openAdminTab(a().id)}
                             class={[
-                              "inline-flex h-8 items-center rounded-field px-3 text-sm font-medium transition-colors pointer-coarse:min-h-11 focus-visible:status-focused",
-                              s.id === a.id
+                              "inline-flex h-8 shrink-0 items-center rounded-field px-3 text-sm font-medium whitespace-nowrap transition-colors pointer-coarse:min-h-11 focus-visible:status-focused",
+                              selected()
                                 ? "bg-default text-foreground"
                                 : "text-muted hover:bg-default/60 hover:text-foreground",
                             ]}
                           >
-                            {a.title}
+                            {a().title}
                           </button>
-                        )}
-                      </For>
-                    </div>
-                  </Show>
-                  <h2 class="hidden px-4 text-lg font-medium md:block">{s.title}</h2>
-                  <Loading fallback={<LoadingState label={`Loading ${s.title}`} />}>
-                    <Guard what={s.title}>
-                      <Show when={s.view}>{(View) => <Dynamic component={View()} />}</Show>
-                    </Guard>
-                  </Loading>
-                </Page>
-              </div>
-            )}
+                        );
+                      }}
+                    </For>
+                  </div>
+                </Show>
+                <Show when={active()} keyed>
+                  {(s) => (
+                    <>
+                      <h2 class="hidden px-4 text-lg font-medium md:block">{s.title}</h2>
+                      <Loading fallback={<LoadingState label={`Loading ${s.title}`} />}>
+                        <Guard what={s.title}>
+                          <Show when={s.view}>{(View) => <Dynamic component={View()} />}</Show>
+                        </Guard>
+                      </Loading>
+                    </>
+                  )}
+                </Show>
+              </Page>
+            </div>
           </Show>
         </Loading>
       </Guard>

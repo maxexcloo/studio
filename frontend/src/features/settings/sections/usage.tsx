@@ -65,21 +65,25 @@ export default function Usage() {
             onChange={setOwner}
           />
         </Row>
-        <For each={rows()} fallback={<Empty>No results in this period.</Empty>}>
+        <For
+          each={rows()}
+          keyed={(r) => r.model}
+          fallback={<Empty>No results in this period.</Empty>}
+        >
           {(r) => (
             <div class="space-y-1.5 py-3">
               <div class="flex justify-between gap-3 text-sm">
-                <span class="truncate">{modelName(models.data, r.model)}</span>
+                <span class="truncate">{modelName(models.data, r().model)}</span>
                 <span class="text-muted tabular-nums">
-                  {r.outputs} results
-                  {r.marked ? ` · ${Math.round((r.starred / r.marked) * 100)}% liked` : ""}
-                  {r.failed ? ` · ${r.failed} failed` : ""}
+                  {r().outputs} results
+                  {r().marked ? ` · ${Math.round((r().starred / r().marked) * 100)}% liked` : ""}
+                  {r().failed ? ` · ${r().failed} failed` : ""}
                 </span>
               </div>
               <div class="h-1.5 overflow-hidden rounded-full bg-default">
                 <div
                   class="h-full origin-left rounded-full bg-foreground/70"
-                  style={{ transform: `scaleX(${r.outputs / most()})` }}
+                  style={{ transform: `scaleX(${r().outputs / most()})` }}
                 />
               </div>
             </div>
@@ -104,18 +108,18 @@ export function CloudCredits() {
         </Row>
       </Group>
       <Group title="Providers">
-        <For each={sortedBy(credits.data?.providers, (p) => p.label)}>
+        <For each={sortedBy(credits.data?.providers, (p) => p.label)} keyed={(p) => p.label}>
           {(p) => (
-            <Row label={p.label} hint={p.reason}>
+            <Row label={p().label} hint={p().reason}>
               <span class="text-sm">
-                {p.amounts
-                  ?.map(
+                {p()
+                  .amounts?.map(
                     (a) =>
                       `${a.available.toLocaleString("en-AU", { style: "currency", currency: a.currency })} left`,
                   )
                   .join(", ")}
               </span>
-              <Show when={p.dashboardUrl}>
+              <Show when={p().dashboardUrl}>
                 {(url) => (
                   <Button
                     as="a"
@@ -132,14 +136,14 @@ export function CloudCredits() {
             </Row>
           )}
         </For>
-        <For each={sortedBy(credits.data?.dashboards, (d) => d.label)}>
+        <For each={sortedBy(credits.data?.dashboards, (d) => d.label)} keyed={(d) => d.label}>
           {(d) => (
-            <Row label={d.label} hint="Credit isn't reported here.">
+            <Row label={d().label} hint="Credit isn't reported here.">
               <Button
                 as="a"
                 size="sm"
                 variant="secondary"
-                href={d.url}
+                href={d().url}
                 target="_blank"
                 rel="noreferrer"
               >
