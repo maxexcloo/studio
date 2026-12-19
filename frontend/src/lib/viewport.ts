@@ -37,7 +37,7 @@ export const installedIos = ios && standalone;
 
 /**
  * Sizes the app to the visual viewport so composers and sheets sit above the iOS keyboard.
- * `--visual-viewport-height` is the variable HeroUI's drawer already reads.
+ * `--visual-viewport-height` is read by modals, sheets and the shell.
  */
 export function trackKeyboard() {
   const vv = window.visualViewport!;

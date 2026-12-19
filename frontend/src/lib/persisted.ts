@@ -6,6 +6,16 @@ import { accountKey } from "./account";
  * A store saved to localStorage under the account's own key, or `studio:<key>` when `device` makes
  * it device-wide. `unsaved` keys, such as search queries, live in the store but never in storage.
  */
+const parse = (raw: string | null) => {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
 export function persisted<T extends object>(
   key: string,
   init: T,
@@ -14,7 +24,7 @@ export function persisted<T extends object>(
 ) {
   const name = () => (device ? `studio:${key}` : accountKey(key));
   // Saved from this copy, since store writes apply only on flush and back-to-back saves would drop the first.
-  const stored = JSON.parse(localStorage.getItem(name()) ?? "{}");
+  const stored = parse(localStorage.getItem(name()));
   for (const f of unsaved) delete stored[f];
   let saved: T = { ...init, ...stored };
   const [state, setState] = createStore<T>({ ...init, ...stored });
@@ -22,7 +32,11 @@ export function persisted<T extends object>(
     saved = { ...saved, ...patch };
     const out = { ...saved };
     for (const f of unsaved) delete out[f];
-    localStorage.setItem(name(), JSON.stringify(out));
+    try {
+      localStorage.setItem(name(), JSON.stringify(out));
+    } catch {
+      // Storage may be unavailable or full (e.g. private browsing); keep the in-memory update.
+    }
     setState((s) => {
       Object.assign(s, patch);
     });
@@ -30,7 +44,7 @@ export function persisted<T extends object>(
   // Another tab's save replaces this tab's copy of the saved keys.
   window.addEventListener("storage", (e) => {
     if (e.key !== name() || e.storageArea !== localStorage) return;
-    const stored = JSON.parse(e.newValue ?? "{}");
+    const stored = parse(e.newValue);
     for (const f of unsaved) delete stored[f];
     const next = { ...init, ...stored };
     saved = { ...saved, ...next };

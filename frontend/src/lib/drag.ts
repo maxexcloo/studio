@@ -26,6 +26,8 @@ export function drag(
   h: {
     /** Whether a press may start a drag. */
     start?: (e: PointerEvent) => boolean;
+    /** Only take drags along this axis; motion on the other axis aborts without capturing the pointer. */
+    axis?: Axis;
     move: (d: Drag) => void;
     end: (d: Drag) => void;
     cancel: () => void;
@@ -74,6 +76,7 @@ export function drag(
     if (state === "pending") {
       if (Math.hypot(d.x, d.y) < SLOP) return;
       d.axis = Math.abs(d.x) > Math.abs(d.y) ? "x" : "y";
+      if (h.axis && d.axis !== h.axis) return void stop();
       state = "active";
       el.setPointerCapture(e.pointerId);
       // The first move doesn't wait for a frame, which may be a slow one.

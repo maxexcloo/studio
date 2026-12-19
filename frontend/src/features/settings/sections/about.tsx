@@ -51,7 +51,7 @@ export default function About() {
       <Group title="Credits">
         <Row label="Radiance" hint="Runs the image, video and text models." />
         <Row
-          label="Solid, Kobalte, HeroUI, TanStack Query, PhotoSwipe, Motion and Lucide"
+          label="Solid, Kobalte, TanStack Query, PhotoSwipe and Lucide"
           hint="The interface's open-source parts."
         />
       </Group>

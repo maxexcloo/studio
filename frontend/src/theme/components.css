@@ -9,8 +9,13 @@
   .switch {
     @apply flex flex-col items-start gap-1 no-highlight;
     cursor: var(--cursor-interactive);
-    /* An off switch reads against the page in light mode too. */
-    --switch-off: color-mix(in oklab, var(--foreground) 32%, var(--background));
+    /* An off switch reads clearly inactive in both light and dark themes. */
+    --switch-off: color-mix(in oklab, var(--foreground) 26%, var(--background));
+    --switch-thumb-off: #ffffff;
+  }
+  [data-theme="dark"] .switch {
+    --switch-off: color-mix(in oklab, var(--foreground) 18%, var(--background));
+    --switch-thumb-off: color-mix(in oklab, var(--foreground) 58%, var(--background));
   }
   .switch__content {
     @apply relative inline-flex cursor-[inherit] items-center gap-3 text-sm font-medium text-foreground outline-none select-none no-highlight;
@@ -22,7 +27,7 @@
       background-color 250ms var(--ease-smooth),
       box-shadow 150ms var(--ease-out);
     .switch:is(:hover, :active) & {
-      background-color: color-mix(in oklab, var(--switch-off), transparent 20%);
+      background-color: color-mix(in oklab, var(--switch-off) 88%, var(--foreground) 12%);
     }
     .switch[data-checked] & {
       background-color: var(--accent);
@@ -32,12 +37,14 @@
     }
   }
   .switch__thumb {
-    @apply relative ms-0.5 flex h-4 w-5.5 origin-center transform-gpu rounded-lg bg-white text-black shadow-field motion-reduce:transition-none;
+    @apply relative ms-0.5 flex h-4 w-5.5 origin-center transform-gpu rounded-lg text-black shadow-field motion-reduce:transition-none;
+    background-color: var(--switch-thumb-off);
     transition:
       translate var(--duration-base) var(--ease-spring),
       background-color var(--duration-fast) var(--ease-out);
     .switch[data-checked] & {
-      @apply bg-accent-foreground text-accent;
+      background-color: var(--accent-foreground);
+      @apply text-accent;
       translate: --spacing(3.5);
       box-shadow:
         0 0 5px 0 rgb(0 0 0 / 0.02),
@@ -81,11 +88,11 @@
     @apply flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[calc(var(--radius)*2)] bg-default text-xs font-medium;
   }
 
-  /* Menus, selects and popovers: the overlay surface, its rows nested 4px inside its radius. */
+  /* Menus, selects and popovers: translucent overlay with subtle blur, rows nested 4px inside its radius. */
   .popover {
     --nest-inset: 0.25rem;
     --nest-radius: var(--radius-overlay);
-    @apply nest origin-(--trigger-anchor-point) bg-overlay p-0 text-sm;
+    @apply nest origin-(--kb-popper-content-transform-origin,center) bg-(--overlay-translucent) p-0 text-sm backdrop-blur-(--blur-surface);
     box-shadow: var(--overlay-shadow);
   }
 
@@ -196,7 +203,7 @@
       }
     }
     & svg {
-      @apply pointer-events-none -mx-0.5 my-0.5 size-5 shrink-0 self-center sm:my-1 sm:size-4;
+      @apply pointer-events-none -mx-0.5 my-0.5 size-5 shrink-0 self-center md:my-1 md:size-4;
     }
   }
   .button--sm {

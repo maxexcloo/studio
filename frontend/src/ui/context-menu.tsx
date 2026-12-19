@@ -92,7 +92,7 @@ export function ContextMenu(props: {
         <KContextMenu.Content
           onCloseAutoFocus={closeFocus}
           ref={scrollList}
-          class={[PANEL, "z-(--layer-menu) max-h-[min(32rem,70vh)] min-w-56"]}
+          class={[PANEL, "z-(--layer-popover) max-h-[min(32rem,70vh)] min-w-56"]}
         >
           <div class={LIST}>
             <Items items={props.items()} />

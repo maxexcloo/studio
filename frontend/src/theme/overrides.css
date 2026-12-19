@@ -83,7 +83,8 @@ html[data-scroll="layer"] .layer-header {
   z-index: var(--layer-raised);
   height: calc(3.5rem + env(safe-area-inset-top));
   padding-top: env(safe-area-inset-top);
-  background: var(--background);
+  background: var(--surface-translucent);
+  backdrop-filter: blur(var(--blur-surface));
 }
 html[data-scroll="page"] #root {
   height: auto;
@@ -112,7 +113,8 @@ html[data-scroll="page"] .shell-top {
   z-index: var(--layer-raised);
   height: var(--shell-top);
   padding-top: env(safe-area-inset-top);
-  background: var(--background);
+  background: var(--surface-translucent);
+  backdrop-filter: blur(var(--blur-surface));
 }
 html[data-scroll="page"] .page-stack {
   display: flex;
@@ -234,6 +236,18 @@ body {
 @keyframes fade-out {
   to {
     opacity: 0;
+  }
+}
+@keyframes popover-enter {
+  from {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+@keyframes popover-exit {
+  to {
+    opacity: 0;
+    scale: 0.97;
   }
 }
 @keyframes overlay-enter {

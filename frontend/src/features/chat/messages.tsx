@@ -111,19 +111,40 @@ export function Messages(props: {
   let top: HTMLDivElement | undefined;
   createEffect(start, (at) => {
     if (!at || !top) return;
+    let waiting: (() => void) | undefined;
+    const stopWaiting = () => {
+      if (!waiting) return;
+      removeEventListener("scroll", waiting);
+      waiting = undefined;
+    };
+    const reveal = (el: HTMLElement) => {
+      // Skip scrollTop clamping while iOS is rubber-banding above the top (scrollTop < 0).
+      if (el.scrollTop < 0) {
+        if (!waiting) {
+          waiting = () => {
+            if (el.scrollTop < 0) return;
+            stopWaiting();
+            reveal(el);
+          };
+          addEventListener("scroll", waiting, { passive: true });
+        }
+        return;
+      }
+      // A reader already at the very top (a tap on the tab, a long fling) stays there as the
+      // earlier rows arrive, so it reaches the start; anyone else keeps their place.
+      const below = el.scrollTop > 0 ? el.scrollHeight - el.scrollTop : undefined;
+      setMounted({
+        id: props.id,
+        first: messages()[Math.max(0, at - MORE)]!.id,
+      });
+      flush();
+      if (below !== undefined && el.scrollTop >= 0) el.scrollTop = el.scrollHeight - below;
+    };
     const watch = new IntersectionObserver(
       ([e]) => {
         const el = props.scroller();
         if (!e.isIntersecting || !el) return;
-        // A reader already at the very top (a tap on the tab, a long fling) stays there as the
-        // earlier rows arrive, so it reaches the start; anyone else keeps their place.
-        const below = el.scrollTop > 0 ? el.scrollHeight - el.scrollTop : undefined;
-        setMounted({
-          id: props.id,
-          first: messages()[Math.max(0, at - MORE)]!.id,
-        });
-        flush();
-        if (below !== undefined) el.scrollTop = el.scrollHeight - below;
+        reveal(el);
       },
       // The window scrolls a phone's thread, whose root is then the viewport.
       {
@@ -132,7 +153,10 @@ export function Messages(props: {
       },
     );
     watch.observe(top);
-    return () => watch.disconnect();
+    return () => {
+      stopWaiting();
+      watch.disconnect();
+    };
   });
 
   const lastOfTurn = (m: ChatMessage) => messages().findLast((x) => x.turn === m.turn)?.id === m.id;
