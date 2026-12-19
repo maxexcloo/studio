@@ -25,12 +25,13 @@ export function TopBar() {
   const pages = usePages();
   const me = useMe();
   // Six tabs leave a phone no room to centre them: they narrow and sit between the mark and the
-  // buttons, and below 390 px the mark gives way, never Account.
+  // buttons, and below 390 px the mark gives way, never Account. Each is as wide as it is tall, so the
+  // selected one is a circle.
   const crowded = () => pages().length > 5;
-  const width = () =>
+  const size = () =>
     crowded()
-      ? "w-12 pointer-coarse:w-11 max-[499px]:w-10 pointer-coarse:max-[499px]:w-10 max-[359px]:w-9 pointer-coarse:max-[359px]:w-9"
-      : "w-12 pointer-coarse:w-11 max-[389px]:w-10 pointer-coarse:max-[389px]:w-11 max-[359px]:w-9 pointer-coarse:max-[359px]:w-9";
+      ? "size-9.5 pointer-coarse:size-11 pointer-coarse:max-[499px]:size-10 pointer-coarse:max-[359px]:size-9"
+      : "size-9.5 pointer-coarse:size-11 pointer-coarse:max-[359px]:size-9";
   onSettled(() => scrollsOnStatusTap(() => scrollers.get(page())));
   return (
     <header
@@ -51,7 +52,7 @@ export function TopBar() {
           <div class={`tabs__list-container ${PILL}`}>
             <Tabs.List class="tabs__list relative isolate" data-orientation="horizontal">
               <span
-                class={`tabs__indicator transition-transform duration-(--duration-sheet) ease-out inset-y-(--nest-inset) start-(--nest-inset) h-auto ${width()}`}
+                class={`tabs__indicator transition-transform duration-(--duration-sheet) ease-out top-(--nest-inset) start-(--nest-inset) ${size()}`}
                 style={{ transform: `translateX(${pages().indexOf(page()) * 100}%)` }}
               />
               <For each={pages()}>
@@ -63,7 +64,7 @@ export function TopBar() {
                     onClick={() => page() === p && scrollToTop(p)}
                     onPointerEnter={() => preload(p)}
                     onFocus={() => preload(p)}
-                    class={`tabs__tab relative h-9.5! px-0 pointer-coarse:h-11! ${width()}`}
+                    class={`tabs__tab relative shrink-0 px-0 ${size()}`}
                   >
                     <Icon of={TABS[p].icon} class="size-5" />
                     <Show when={p === "dream" && hasPlugin(me, "dream")}>
