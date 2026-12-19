@@ -18,6 +18,9 @@ export function modelLabel(p: MediaModel, all: MediaModel[]) {
   return `${p.name} · ${own.slice(start, end).join("-")}`;
 }
 
+/** Title-cases a quality tier such as "low" -> "Low". */
+export const qualityLabel = (q: string) => q.replace(/\b[a-z]/g, (c) => c.toUpperCase());
+
 /** "Edit · 4 References · LoRAs · Up to 4.2 MP · 8 Steps": what a model can do, for the picker. */
 export function abilities(p: MediaModel) {
   const c = p.caps;
@@ -32,7 +35,7 @@ export function abilities(p: MediaModel) {
     c.transparent && "Transparent",
     c.maxPixels && `Up to ${Number((c.maxPixels / 1e6).toFixed(1))} MP`,
     (c.fixedSteps ?? c.defaultSteps) && `${c.fixedSteps ?? c.defaultSteps} Steps`,
-    p.qualities?.join(" · "),
+    p.qualities?.map(qualityLabel).join(" · "),
     p.resolutions?.map(resolutionLabel).join(" · "),
   ]
     .filter(Boolean)
@@ -45,15 +48,16 @@ const DOTS: Record<string, string> = {
   red: "bg-danger",
   yellow: "bg-warning",
 };
-/** Why a model that failed, stopped or went offline can't run. */
+/** Why a model that failed, is parked or went offline can't run. */
 const BLOCKED: Record<string, string> = {
-  Failed: "failed to load. Check Settings › Models.",
+  Failed: "failed to load. Check Library › Models.",
   Offline: "is offline.",
-  Stopped: "is stopped. Start it in Settings › Models.",
+  Parked: "is parked. Load it in Library › Models.",
 };
-/** A Radiance state's name and dot as the data layer names it, and why it blocks a run if it does. */
+/** A Radiance state's name and dot, aligned with Library › Models (`Parked` for parked models), and why it blocks a run if it does. */
 export const stateOf = (state: string) => {
-  const [label, , color] = modelState(state);
+  const [raw, , color] = modelState(state);
+  const label = state === "parked" ? "Parked" : raw;
   return { label, dot: DOTS[color] ?? "bg-muted", blocked: BLOCKED[label] };
 };
 

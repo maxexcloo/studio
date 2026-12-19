@@ -99,7 +99,13 @@ export function ModelList(props: {
     if (p.cloud && props.limited) {
       const u = usage.data,
         to = fallbacks.data?.find((f) => f.kind === p.caps.kind);
-      const fallback = to ? ` · Falls back to ${modelName(models.data, to.model)}` : "";
+      const target = to && models.data?.find((m) => m.id === to.model);
+      const blocked = target && stateOf(target.state).blocked;
+      const fallback = to
+        ? blocked
+          ? ` · Fallback ${modelName(models.data, to.model)} (${stateOf(target.state).label})`
+          : ` · Falls back to ${modelName(models.data, to.model)}`
+        : "";
       return u && u.used >= u.limit
         ? `Limit Reached${fallback}`
         : `${u?.used ?? 0} of ${u?.limit ?? 0} Today${fallback}`;

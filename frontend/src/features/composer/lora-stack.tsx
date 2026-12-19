@@ -12,7 +12,11 @@ import { draft, updateDraft, type Lora } from "./draft";
 export const MAX = 8;
 
 /** The chosen LoRAs: enable, strength, trigger words, source and order, dragged by the grip. */
-export function LoraStack(props: { all: LibraryLora[]; usable: (name: string) => boolean }) {
+export function LoraStack(props: {
+  all: LibraryLora[];
+  usable: (name: string) => boolean;
+  titleOf: (name: string) => string;
+}) {
   const stack = () => draft().loras;
   const set = (name: string, patch: Partial<Lora>) =>
     updateDraft({ loras: stack().map((l) => (l.name === name ? { ...l, ...patch } : l)) });
@@ -35,7 +39,7 @@ export function LoraStack(props: { all: LibraryLora[]; usable: (name: string) =>
                 <Button
                   size="sm"
                   variant="ghost"
-                  label={`Move ${l().name}`}
+                  label={`Move ${props.titleOf(l().name)}`}
                   ref={(el: HTMLElement) => reorder(el, { at: i, move: shift })}
                   class="-ml-2 cursor-grab touch-none text-muted"
                 >
@@ -43,7 +47,7 @@ export function LoraStack(props: { all: LibraryLora[]; usable: (name: string) =>
                 </Button>
                 <div class="min-w-0 flex-1">
                   <SwitchRow
-                    label={l().name}
+                    label={props.titleOf(l().name)}
                     hint={props.usable(l().name) ? undefined : "Not for this model"}
                     checked={l().enabled}
                     disabled={!l().enabled && enabled() >= MAX}
@@ -59,7 +63,7 @@ export function LoraStack(props: { all: LibraryLora[]; usable: (name: string) =>
                       rel="noreferrer"
                       size="sm"
                       variant="ghost"
-                      label={`View Source for ${l().name}`}
+                      label={`View Source for ${props.titleOf(l().name)}`}
                     >
                       <Icon of={ExternalLink} />
                     </Button>
@@ -68,7 +72,7 @@ export function LoraStack(props: { all: LibraryLora[]; usable: (name: string) =>
                 <Button
                   size="sm"
                   variant="ghost"
-                  label={`Remove ${l().name}`}
+                  label={`Remove ${props.titleOf(l().name)}`}
                   onClick={() => updateDraft({ loras: stack().filter((s) => s.name !== l().name) })}
                 >
                   <Icon of={X} />

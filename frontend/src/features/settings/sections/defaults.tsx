@@ -6,7 +6,6 @@ import { useAdmin, useAdminChange, useSaveWorkDefaults } from "../../../queries/
 import { modelName, useModels } from "../../../queries/models";
 import {
   hasPlugin,
-  isAdmin,
   useMe,
   usePreferences,
   useSavePreferences,
@@ -20,7 +19,7 @@ import { SwitchRow } from "../../../ui/switch";
 import { askText } from "../../gallery/dialogs";
 import { DefaultRows, DefaultsGroup } from "./default-rows";
 
-/** Defaults: what new work starts with, yours over Studio's, and for administrators Studio's for everyone. */
+/** Defaults: what new work starts with for this account, overriding Studio's defaults. */
 export default function Defaults() {
   const me = useMe();
   const preferences = usePreferences();
@@ -59,14 +58,12 @@ export default function Defaults() {
           </Row>
         </Group>
       </Show>
-      <Show when={isAdmin(me)}>
-        <StudioDefaults />
-      </Show>
     </>
   );
 }
 
-function StudioDefaults() {
+/** Studio-wide defaults for everyone, edited under Settings › Admin › Defaults. */
+export function StudioDefaults() {
   const me = useMe();
   const work = useStudioDefaults();
   const save = useSaveWorkDefaults();
@@ -107,7 +104,9 @@ function StudioDefaults() {
   );
 }
 
-/** Model Policy: which local models may run uncensored prompts; mask models take none. */
+const POLICY_KINDS = new Set(["image", "video", "audio", "chat"]);
+
+/** Model Policy: which local generation and chat models are restricted to people with Uncensored Models access. */
 export function ModelPolicy() {
   const admin = useAdmin();
   const models = useModels();
@@ -115,20 +114,21 @@ export function ModelPolicy() {
   return (
     <Group
       title="Uncensored Models"
-      hint="People who turn on Uncensored in Account see only these models' uncensored use."
+      hint="Models turned on here show only to people with Uncensored Models access."
     >
       <For
         each={sortedBy(
-          models.data?.filter((m) => m.capabilities.kind !== "mask"),
+          models.data?.filter((m) => POLICY_KINDS.has(m.capabilities.kind)),
           (m) => modelName(models.data, m.id),
         )}
+        keyed={(m) => m.id}
       >
         {(m) => (
           <SwitchRow
-            label={modelName(models.data, m.id)}
-            hint={m.familyName}
-            checked={!admin.data?.restrictedModels?.includes(m.id)}
-            onChange={(uncensored) => change.mutate({ op: "policy", model: m.id, uncensored })}
+            label={modelName(models.data, m().id)}
+            hint={m().familyName}
+            checked={!!admin.data?.restrictedModels?.includes(m().id)}
+            onChange={(uncensored) => change.mutate({ op: "policy", model: m().id, uncensored })}
           />
         )}
       </For>

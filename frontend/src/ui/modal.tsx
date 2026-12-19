@@ -6,6 +6,7 @@ import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { reducedMotion } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
+import { NoticeSlot } from "./notice-slot";
 import { backdropped, closeFocus, openFocus, topOnly, useOverlay } from "./overlay";
 
 const CONTROL =
@@ -33,6 +34,10 @@ export function Modal(props: {
   size?: keyof typeof widths;
   /** Without the close button, for a question that must be answered. */
   required?: boolean;
+  /** No title row: the title names it for assistive tech alone. */
+  untitled?: boolean;
+  /** Its route opens and closes it, so Back already does. */
+  routed?: boolean;
   class?: string;
   /** Controls beside the close button. */
   actions?: JSX.Element;
@@ -41,10 +46,13 @@ export function Modal(props: {
   children: JSX.Element;
 }) {
   let overlay: HTMLElement | undefined, frame: HTMLDivElement | undefined;
-  const [present, setPresent] = createSignal(untrack(() => props.open));
-  const [exiting, setExiting] = createSignal(false);
+  const [present, setPresent] = createSignal(
+    untrack(() => props.open),
+    { ownedWrite: true },
+  );
+  const [exiting, setExiting] = createSignal(false, { ownedWrite: true });
   const backdrop = useOverlay(
-    () => props.open,
+    () => props.open && !props.routed,
     () => props.onOpenChange(false),
   );
   createEffect(
@@ -81,21 +89,22 @@ export function Modal(props: {
           <Dialog.Overlay
             ref={[(el: HTMLElement) => (overlay = el), backdrop]}
             inert={exiting()}
+            data-entering={exiting() ? undefined : "true"}
             data-exiting={exiting() ? "true" : undefined}
             class={[
               BACKDROP,
-              "cursor-pointer bg-backdrop data-exiting:pointer-events-none data-exiting:animate-[fade-out_100ms_var(--ease-out)_forwards] motion-reduce:animate-none",
+              "cursor-pointer bg-backdrop data-exiting:pointer-events-none motion-safe:data-entering:animate-[fade_150ms_var(--ease-out)] motion-safe:data-exiting:animate-[fade-out_100ms_var(--ease-out)_forwards]",
             ]}
           />
           <div ref={frame} inert={exiting()} class={[BACKDROP, "pointer-events-none"]}>
             <div
-              class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 data-entering:animate-[overlay-enter_200ms_var(--ease-out-quad)] data-exiting:animate-[overlay-exit_100ms_var(--ease-out-quad)_forwards] motion-reduce:animate-none sm:w-fit sm:p-10"
+              class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 motion-safe:data-entering:animate-[overlay-enter_200ms_var(--ease-out-quad)] motion-safe:data-exiting:animate-[overlay-exit_100ms_var(--ease-out-quad)_forwards] md:w-fit md:p-10"
               data-entering={exiting() ? undefined : "true"}
               data-exiting={exiting() ? "true" : undefined}
             >
               <Dialog.Content
                 class={[
-                  "boxed pointer-events-auto relative my-auto flex max-h-full min-h-0 flex-col overflow-clip rounded-[min(32px,var(--radius-3xl))] bg-overlay shadow-overlay outline-none",
+                  "boxed pointer-events-auto relative my-auto flex max-h-full min-h-0 flex-col overflow-clip rounded-[min(32px,var(--radius-3xl))] bg-(--overlay-translucent) shadow-overlay backdrop-blur-(--blur-surface) outline-none",
                   widths[props.size ?? "md"],
                   props.class,
                 ]}
@@ -108,22 +117,29 @@ export function Modal(props: {
                     el.querySelector<HTMLElement>(CONTROL),
                 )}
               >
-                <div class="flex items-center gap-3 px-6 pt-5 pb-2">
-                  <Dialog.Title class="flex-1 align-middle text-lg font-semibold text-foreground">
-                    {props.title}
-                  </Dialog.Title>
-                  {props.actions}
-                  <Show when={!props.required}>
-                    <Button
-                      variant="ghost"
-                      label="Close"
-                      class="-mr-2"
-                      onClick={() => props.onOpenChange(false)}
-                    >
-                      <Icon of={X} />
-                    </Button>
-                  </Show>
-                </div>
+                <Show
+                  when={!props.untitled}
+                  fallback={<Dialog.Title class="sr-only">{props.title}</Dialog.Title>}
+                >
+                  <div class="flex items-center gap-3 px-6 pt-5 pb-2">
+                    <NoticeSlot class="flex-1">
+                      <Dialog.Title class="flex-1 align-middle text-lg font-semibold text-foreground">
+                        {props.title}
+                      </Dialog.Title>
+                      {props.actions}
+                    </NoticeSlot>
+                    <Show when={!props.required}>
+                      <Button
+                        variant="ghost"
+                        label="Close"
+                        class="-mr-2"
+                        onClick={() => props.onOpenChange(false)}
+                      >
+                        <Icon of={X} />
+                      </Button>
+                    </Show>
+                  </div>
+                </Show>
                 <div class="mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pt-[3px] pb-5 text-sm leading-[1.43] text-foreground">
                   {props.children}
                 </div>
