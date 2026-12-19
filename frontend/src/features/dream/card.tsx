@@ -42,30 +42,42 @@ export const sideOf = (card: DreamCard, media: StoreMedia, models: Model[] | und
   if (job && card.axis === "model") return modelName(models, job.model);
   const label = job?.label || (card.inputs as Inputs)?.sides?.[side]?.label;
   if (!label) return job && modelName(models, job.model);
-  return mediaOf(card)
+  const named = mediaOf(card)
     .flatMap((m) => Object.entries(m.loraNames ?? {}))
     .sort(([a], [b]) => b.length - a.length)
     .reduce((out, [id, name]) => out.replaceAll(id, name), label);
+  // Dream names a strength's side "LoRA 0.4"; the strength leads, so a long name can't cut it off.
+  return card.axis === "strength" ? named.replace(/^(.+) (\S+)$/, "$2 · $1") : named;
 };
+/** The settings a comparison varies, as its card names them. */
+const AXES: Record<string, string> = {
+  cfg: "Guidance",
+  lora: "LoRA",
+  model: "Model",
+  strength: "Strength",
+};
+export const axisOf = (card: DreamCard) => card.axis && (AXES[card.axis] ?? card.axis);
+/** A card's title: the side a comparison shows, else its prompt's. */
+export const headingOf = (card: DreamCard, models: Model[] | undefined, media?: StoreMedia) =>
+  (card.axis && media && sideOf(card, media, models)) || titleOf(card.prompt);
 /**
- * The line under a card's title: a comparison's question, a set's place and what sets the result
- * apart, or the card's model.
+ * The line under a card's title: what a comparison varies, the result's place and the prompt; a set's
+ * place and what sets the result apart; or the card's model.
  */
 export const captionOf = (card: DreamCard, models: Model[] | undefined, media?: StoreMedia) => {
-  if (card.axis && card.question) return card.question;
   if (!media) return modelOf(card, models) ?? "";
   const all = mediaOf(card);
-  return [
-    `${all.findIndex((m) => m.id === media.id) + 1} of ${all.length}`,
-    sideOf(card, media, models),
-  ]
+  const place = `${all.findIndex((m) => m.id === media.id) + 1} of ${all.length}`;
+  return (
+    card.axis ? [axisOf(card), place, titleOf(card.prompt)] : [place, sideOf(card, media, models)]
+  )
     .filter(Boolean)
     .join(" · ");
 };
 
 type FaceProps = {
-  prompt: string;
-  /** Under the prompt; the row opens Details. */
+  title: string;
+  /** Under the title; the row opens Details. */
   caption: string;
   media?: StoreMedia;
   /** The top card: its clip plays and its chrome can hide. */
@@ -95,7 +107,7 @@ export const fills = (media: Pick<StoreMedia, "width" | "height">, box: number) 
 };
 
 /**
- * A card: the prompt, plainly, and its caption on a line each above the result, which fills the
+ * A card: its title and its caption on a line each above the result, which fills the
  * rest when its shape is close and otherwise fits inside it.
  */
 export function CardFace(props: FaceProps) {
@@ -121,7 +133,7 @@ export function CardFace(props: FaceProps) {
         ]}
       >
         <span class="min-w-0 flex-1">
-          <span class="block truncate font-semibold">{titleOf(props.prompt)}</span>
+          <span class="block truncate font-semibold">{props.title}</span>
           <span class="block truncate text-xs text-muted">{props.caption}</span>
         </span>
         <Icon of={Info} class="size-5 shrink-0 text-muted" />

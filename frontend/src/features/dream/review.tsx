@@ -5,6 +5,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { reportError } from "../../queries/client";
 import { isDecided, sendReview, type ReviewAction } from "../../queries/dream";
 import { page, type Page } from "../shell/pages";
+import { titleOf } from "./caption";
 import { Deck, type DeckCard } from "./deck";
 import { useDeckMenus } from "./menus";
 
@@ -27,7 +28,7 @@ export function Review(props: {
   const deckCard = (m: StoreMedia): DeckCard => ({
     id: m.id,
     kind: m.kind,
-    prompt: m.prompt,
+    title: titleOf(m.prompt),
     caption: m.modelName,
     media: m,
   });

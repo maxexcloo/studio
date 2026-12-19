@@ -55,7 +55,7 @@ for (const kind of ["image", "video"]) {
     await expect(page.getByRole("button", { name: "Current", exact: true })).toHaveCount(0);
 
     await expect(page.getByRole("button", { name: "Details" }).first()).toContainText(
-      "Which LoRA?",
+      "With inkLoRA · 1 of 3 · A compared lighthouse",
     );
     await sides.click();
     await expect(page.getByRole("menu").getByText("Which LoRA?")).toBeVisible();

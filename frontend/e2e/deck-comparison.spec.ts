@@ -23,6 +23,7 @@ test("A comparison is judged result by result and sent once all are judged @shar
       json: {
         cards: [
           {
+            axis: "strength",
             choices: null,
             createdAt: 1,
             format: "pair",
@@ -51,22 +52,27 @@ test("A comparison is judged result by result and sent once all are judged @shar
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const top = page.getByRole("button", { name: "Details" }).first();
 
+  // Each side's strength and LoRA lead the card.
+  const side = (i: number) => {
+    const [lora, strength] = labels[i]!.split(" ");
+    return new RegExp(`^${strength} · ${lora}.*Strength · ${i + 1} of 3 · A compared card$`);
+  };
   // The old Comparisons address shows the deck.
   await open(page, "/dream/comparisons");
-  await expect(top).toContainText(`1 of 3 · ${labels[0]}`);
+  await expect(top).toContainText(side(0));
   await expect(page.getByRole("img", { name: "Comparison", exact: true }).first()).toBeVisible();
   await button("Pass").click();
-  await expect(top).toContainText(`2 of 3 · ${labels[1]}`);
+  await expect(top).toContainText(side(1));
   await button("Undo").click();
-  await expect(top).toContainText(`1 of 3 · ${labels[0]}`);
+  await expect(top).toContainText(side(0));
   await button("Like").click();
   await button("Accept").click();
-  await expect(top).toContainText(`3 of 3 · ${labels[2]}`);
+  await expect(top).toContainText(side(2));
   expect(sent).toEqual([]);
   await button("Pass").click();
   await expect(page.getByText("A compared card")).toHaveCount(0);
   await button("Undo").click();
-  await expect(top).toContainText(`3 of 3 · ${labels[2]}`);
+  await expect(top).toContainText(side(2));
   await button("Accept").click();
   const members = (last: string) => ({
     action: "members",
