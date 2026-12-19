@@ -15,39 +15,15 @@ type option[T comparable] struct {
 // A clip's plan draws each part from these, as the motion writer is told them.
 var (
 	clipEnergies = []option[string]{
-		{"calm: unhurried real-time movement that leaves one small but visible change", 25},
-		{"moderate: purposeful real-time movement, a clear event and a reaction", 40},
-		{"high action: fast, physical, full-body movement with visible momentum, such as running, jumping, dancing, throwing, catching, a collision or a chase", 35},
+		{"calm: one small, unhurried action", 40},
+		{"moderate: one purposeful everyday action at real-time speed", 45},
+		{"high: fast, full-body movement, only where the picture already shows or clearly leads to it, such as sport, dancing or running", 15},
 	}
-	clipShots   = []option[int]{{1, 50}, {2, 35}, {3, 15}}
-	clipCameras = []option[string]{
-		{"handheld, close to the action, with a slight shake", 1},
-		{"an arc around the subject as they move", 1},
-		{"a pull-back that reveals more of the place as the event lands", 1},
-		{"a push-in at medium speed, timed to the event", 1},
-		{"a locked-off frame that the action crosses or fills", 1},
-		{"a tracking shot that moves alongside the subject", 1},
-		{"a slow orbit around the subject at the event's peak, as if time almost stops", 1},
-		{"a crane shot rising to reveal the place", 1},
-		{"a whip pan to a reaction", 1},
-		{"a first-person view moving through the scene", 1},
-	}
-	clipEvents = []option[string]{
-		{"an exchange with someone in frame, or someone stepping in from out of frame", 1},
-		{"a surprise or mishap in the scene and how they deal with it", 1},
-		{"a full-body move: they get up, walk, run, turn or change position", 1},
-		{"something in the place changes and they respond", 1},
-		{"they use a prop that is in the frame, and it does something", 1},
-		{"a reveal: they show, open or uncover something in the scene", 1},
-	}
-	clipTones = []option[string]{{"confident", 1}, {"playful", 1}, {"tender", 1}, {"tense", 1}, {"wistful", 1}}
+	clipShots = []option[int]{{1, 70}, {2, 30}}
 )
 
-// A clip cuts once only from twoShotSeconds long, twice from threeShotSeconds.
-const (
-	twoShotSeconds   = 6
-	threeShotSeconds = 8
-)
+// A clip cuts only from twoShotSeconds long.
+const twoShotSeconds = 8
 
 // Dream balances a clip's plan against its latest planHistory clips and shows the writer its
 // latest shownClips clip prompts.
@@ -62,9 +38,6 @@ func nextPlan(recent []motion.Plan, seconds float64, rng *rand.Rand) motion.Plan
 	recent = recent[:min(len(recent), planHistory)]
 	shots := clipShots[:1]
 	if seconds >= twoShotSeconds {
-		shots = clipShots[:2]
-	}
-	if seconds >= threeShotSeconds {
 		shots = clipShots
 	}
 	parts := func(part func(motion.Plan) string) []string {
@@ -81,9 +54,6 @@ func nextPlan(recent []motion.Plan, seconds float64, rng *rand.Rand) motion.Plan
 	return motion.Plan{
 		Energy: balanced(clipEnergies, parts(func(p motion.Plan) string { return p.Energy }), nil, rng),
 		Shots:  balanced(shots, shotsHad, nil, rng),
-		Camera: balanced(clipCameras, parts(func(p motion.Plan) string { return p.Camera }), nil, rng),
-		Event:  balanced(clipEvents, parts(func(p motion.Plan) string { return p.Event }), nil, rng),
-		Tone:   balanced(clipTones, parts(func(p motion.Plan) string { return p.Tone }), nil, rng),
 	}
 }
 

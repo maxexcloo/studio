@@ -199,7 +199,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	// Studio writes a clip's prompt in its model's format from the idea afterwards.
 	if w.kind == "video" {
 		system = []string{
-			"You write one new video idea for a person: the opening scene of a clip for the video model " + w.model + ", in plain descriptive prose without section labels, shot markers or tags, setting up something about to happen.",
+			"You write one new video idea for a person: the opening scene of a clip for the video model " + w.model + ", in plain descriptive prose without section labels, shot markers or tags, with someone partway through something a viewer recognizes at once.",
 			"The person's intent decides what is depicted.",
 		}
 	}
@@ -226,7 +226,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		contentRule(w.explicit),
 	)
 	if w.kind == "video" {
-		system = append(system, "Describe the clip's opening scene in one consistent setting and light, in the medium and look their taste favors, with someone or something about to act; Studio writes what happens from it afterwards.",
+		system = append(system, "Describe the clip's opening scene in one consistent setting and light, in the medium and look their taste favors, with one clear thing being done and everything it needs in view; Studio writes what happens from it afterwards.",
 			"It is footage, never a photograph: leave out \"photo\", \"photograph\", \"portrait\", \"still\" and anyone posing for a picture.")
 	}
 	if len(w.offered) > 0 {
