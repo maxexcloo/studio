@@ -8,16 +8,20 @@ const OFF = "off";
 /** The levels, lightest first; any other Improve Prompt template also works as one. */
 export const LEVELS = [
   { id: OFF, name: "Off", hint: "Send as typed" },
-  { id: "improve:tidy", name: "Tidy", hint: "Fix the wording, add nothing" },
-  { id: "improve:enhance", name: "Enhance", hint: "Expand what's there" },
-  { id: "improve:creative", name: "Creative", hint: "Add details freely" },
+  { id: "improve:tidy", name: "Tidy", hint: "Clean up wording, add nothing" },
+  { id: "improve:enhance", name: "Enhance", hint: "Make what's there specific" },
+  { id: "improve:creative", name: "Creative", hint: "Build a vivid scene" },
 ];
 
 /** The account's default level, its other Improve Prompt templates and the draft's level. */
 export function useEnhance() {
   const preferences = usePreferences(),
     styles = useTemplates("improve");
-  const fallback = () => preferences.data?.enhance || OFF;
+  const fallback = () => {
+    const saved = preferences.data?.enhance || OFF;
+    if (saved === OFF || !styles.data) return saved;
+    return styles.data.some((s) => s.id === saved) ? saved : OFF;
+  };
   return {
     fallback,
     others: () => (styles.data ?? []).filter((s) => !LEVELS.some((l) => l.id === s.id)),
