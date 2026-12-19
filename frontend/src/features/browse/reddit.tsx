@@ -2,6 +2,7 @@ import { Download, ExternalLink, Images, Search } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
+import { desktop } from "../../lib/viewport";
 import {
   useRedditListing,
   useRedditPost,
@@ -51,7 +52,11 @@ export default function Reddit() {
   const listing = useRedditListing(path);
   const post = useRedditPost(linked);
   const share = useResolveShare();
-  const posts = () => listing.data?.pages.flatMap((p) => p.items ?? []) ?? [];
+  const posts = createMemo(() => [
+    ...new Map(
+      (listing.data?.pages.flatMap((p) => p.items ?? []) ?? []).map((p) => [p.id, p]),
+    ).values(),
+  ]);
   const go = (to: string) => {
     setPlace(to);
     setQ("");
@@ -171,27 +176,32 @@ export default function Reddit() {
         fallback={<Pending what="Reddit" query={listing} />}
       >
         <Show when={posts().length} fallback={<Empty>No posts match “{q()}”.</Empty>}>
-          <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            <For each={posts()}>
+          <div
+            class={[
+              "grid gap-2",
+              desktop() ? "grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]" : "grid-cols-2",
+            ]}
+          >
+            <For each={posts()} keyed={(p) => p.id}>
               {(p, i) => (
                 <Tile
                   selecting={!!selected()}
-                  selected={selected()?.has(p.id)}
-                  onClick={() => (selected() ? toggle(p) : setOpen(i()))}
+                  selected={selected()?.has(p().id)}
+                  onClick={() => (selected() ? toggle(p()) : setOpen(i()))}
                 >
                   <div class="relative aspect-square overflow-hidden bg-default">
-                    <Thumb src={p.media?.[0]?.thumbnail} />
-                    <Show when={(p.media?.length ?? 0) > 1}>
+                    <Thumb src={p().media?.[0]?.thumbnail} />
+                    <Show when={(p().media?.length ?? 0) > 1}>
                       <span class="absolute top-(--tile-inset) right-(--tile-inset) flex items-center gap-1 rounded-full bg-scrim px-2 py-0.5 text-xs text-on-media tabular-nums">
                         <Icon of={Images} class="size-3" />
-                        {p.media!.length}
+                        {p().media!.length}
                       </span>
                     </Show>
                   </div>
                   <div class="p-2">
-                    <p class="line-clamp-2 text-sm">{p.title}</p>
+                    <p class="line-clamp-2 text-sm">{p().title}</p>
                     <p class="truncate text-xs text-muted">
-                      r/{p.subreddit} · u/{p.author}
+                      r/{p().subreddit} · u/{p().author}
                     </p>
                   </div>
                 </Tile>

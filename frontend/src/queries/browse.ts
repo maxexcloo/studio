@@ -77,6 +77,12 @@ export const importRedditMedia = (p: RedditPost, index: number) => {
 
 export const useCivitaiModels = (query: () => CivitaiModelQuery, enabled = () => true) =>
   useInfiniteQuery(() => ({ ...civitaiQueries.models(query()), enabled: enabled() }));
+export const useCivitaiSavedModels = (ids: () => number[], enabled = () => true) =>
+  useQuery(() => ({
+    ...civitaiQueries.savedModels(ids()),
+    enabled: enabled() && ids().length > 0,
+    select: (r) => r.items ?? [],
+  }));
 export const useCivitaiModel = (id: () => number | undefined) =>
   useQuery(() => ({ ...civitaiQueries.model(id()!), enabled: id() !== undefined }));
 export const useCivitaiMedia = (query: () => CivitaiMediaQuery, enabled = () => true) =>

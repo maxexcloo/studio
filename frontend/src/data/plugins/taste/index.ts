@@ -8,6 +8,6 @@ const refresh = (_payload: unknown, client: QueryClient) =>
   void client.invalidateQueries({ queryKey: ["plugin", "taste"] });
 
 export default {
-  events: { "taste.changed": refresh, "taste.vectors": refresh },
+  events: { "taste.changed": refresh, "taste.refreshing": refresh, "taste.vectors": refresh },
   id: "taste",
 } satisfies StudioPlugin;

@@ -2,6 +2,7 @@ import { createSignal, Show } from "solid-js";
 
 import { fileUrl, placeholderOf, posterUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { sound } from "../../lib/sound";
 
 /** A side's name, in a row above its media. */
 export const LABEL = "flex h-8 shrink-0 items-center gap-2 text-xs font-medium";
@@ -85,7 +86,7 @@ export function Split(props: {
           style={{ transform: `translateX(${(at() - 1) * 100}%)` }}
         >
           <div class="size-full" style={{ transform: `translateX(${(1 - at()) * 100}%)` }}>
-            <Fitted item={props.left} play />
+            <Fitted item={props.left} play sound={!sound.muted} />
           </div>
         </div>
         <div
@@ -99,7 +100,7 @@ export function Split(props: {
           class="pointer-events-none absolute inset-0 outline-none focus-visible:[&>span]:ring-2"
           style={{ transform: `translateX(${(at() - 0.5) * 100}%)` }}
         >
-          <span class="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-on-media shadow-[0_0_8px_rgb(0_0_0/0.6)]" />
+          <span class="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-on-media shadow-[0_0_8px_var(--color-scrim)]" />
         </div>
       </div>
     </div>

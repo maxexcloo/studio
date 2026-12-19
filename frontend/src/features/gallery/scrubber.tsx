@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import { count, shortDate } from "../../lib/format";
 import { onScrollFrame } from "../../lib/scroll-frame";
+import { desktop } from "../../lib/viewport";
 
 type Day = { period: string; items: number };
 const label = (period: string) => shortDate(new Date(`${period}T12:00`));
@@ -26,7 +27,7 @@ export function Scrubber(props: {
     });
   });
   const [active, setActive] = createSignal<number>();
-  let track!: HTMLDivElement, thumb!: HTMLDivElement;
+  let track!: HTMLDivElement, thumb: HTMLDivElement | undefined;
 
   /** The day at a fraction of the track. */
   const dayOf = (f: number) => {
@@ -55,7 +56,8 @@ export function Scrubber(props: {
     (s) => {
       const sync = (top: number) => {
         const at = top / Math.max(1, s.scrollHeight - s.clientHeight);
-        thumb.style.transform = `translateY(${at * (track.clientHeight - thumb.offsetHeight)}px)`;
+        if (thumb)
+          thumb.style.transform = `translateY(${at * (track.clientHeight - thumb.offsetHeight)}px)`;
         if (active() === undefined) announce(dayOf(at));
       };
       sync(s.scrollTop);
@@ -112,18 +114,20 @@ export function Scrubber(props: {
       onBlur={release}
       class="group over-pane top-16 right-0 bottom-28 z-(--layer-raised) w-6 touch-none outline-none md:w-8"
     >
-      <For each={props.days}>
-        {(d, i) => (
-          <span
-            class="absolute right-1 h-px rounded-full bg-muted/40 group-hover:bg-muted pointer-coarse:hidden"
-            style={{ top: `${starts()[i()] * 100}%`, width: `${4 + (d.items / max()) * 12}px` }}
-          />
-        )}
-      </For>
-      <div
-        ref={thumb}
-        class="absolute top-0 right-0.5 h-10 w-1 rounded-full bg-foreground/50 group-hover:bg-foreground pointer-coarse:hidden"
-      />
+      <Show when={desktop()}>
+        <For each={props.days}>
+          {(d, i) => (
+            <span
+              class="absolute right-1 h-px rounded-full bg-muted/40 group-hover:bg-muted pointer-coarse:hidden"
+              style={{ top: `${starts()[i()] * 100}%`, width: `${4 + (d.items / max()) * 12}px` }}
+            />
+          )}
+        </For>
+        <div
+          ref={thumb}
+          class="absolute top-0 right-0.5 h-10 w-1 rounded-full bg-foreground/50 group-hover:bg-foreground pointer-coarse:hidden"
+        />
+      </Show>
       <Show when={active() !== undefined && props.days[active()!]}>
         {(d) => (
           <span

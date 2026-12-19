@@ -1,5 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 
+import { sound } from "../../lib/sound";
 import type { Layout } from "./compare";
 import { Side, SideBar, SplitView } from "./side";
 import type { Side as SideOf } from "./sides";
@@ -43,7 +44,7 @@ export function Stage(props: {
                     ids={ids()}
                     selected={props.sides.length > 1 && selected() === s}
                     tall={props.layout === "scroll"}
-                    heard={tapped() === s.key}
+                    heard={!sound.muted && selected() === s}
                     onSelect={() => {
                       setTapped(s.key);
                       props.onSelect?.(s);

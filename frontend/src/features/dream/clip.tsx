@@ -4,8 +4,8 @@ import { createEffect, createMemo, createSignal, onCleanup, untrack } from "soli
 
 import { fileUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { saveSound, sound } from "../../lib/sound";
 import { Icon } from "../../ui/icon";
-import { prefs, savePrefs } from "./state";
 
 /** A quiet round control over a card's media, as its corners and a video's own controls use. */
 export const MEDIA_CONTROL =
@@ -83,7 +83,7 @@ export function Clip(props: {
       <video
         ref={video}
         preload="auto"
-        muted={prefs.muted}
+        muted={sound.muted}
         loop
         playsinline
         onTimeUpdate={() => setTime(video.currentTime)}
@@ -108,7 +108,7 @@ export function Clip(props: {
         class="absolute inset-x-0 bottom-0 flex h-6 touch-none items-end"
       >
         <span
-          class="h-1 w-full origin-left bg-on-media shadow-[0_0_3px_rgb(0_0_0/0.8)] will-change-transform"
+          class="h-1 w-full origin-left bg-on-media shadow-[0_0_3px_var(--color-shade)] will-change-transform"
           style={{ transform: `scaleX(${length() ? time() / length() : 0})` }}
         />
       </button>
@@ -119,14 +119,14 @@ export function Clip(props: {
       >
         <button
           type="button"
-          aria-label={prefs.muted ? "Unmute" : "Mute"}
+          aria-label={sound.muted ? "Unmute" : "Mute"}
           class={MEDIA_CONTROL}
           onClick={() => {
-            video.muted = !prefs.muted;
-            savePrefs({ muted: video.muted });
+            video.muted = !sound.muted;
+            saveSound({ muted: video.muted });
           }}
         >
-          <Icon of={prefs.muted ? VolumeX : Volume2} class="size-5" />
+          <Icon of={sound.muted ? VolumeX : Volume2} class="size-5" />
         </button>
         <button
           type="button"

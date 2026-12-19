@@ -46,8 +46,13 @@ function scrollerOf(el: HTMLElement) {
 export default function QueuePanel(props: { close: () => void }) {
   const jobs = useQueueJobs(),
     state = useQueueState();
+  // Defer heavy list/block computation until after first paint, then mount rows a few per frame.
+  const [shown, setShown] = createSignal(0, { ownedWrite: true });
+  const ready = () => shown() > 0;
   // Places in line change only as jobs join, leave or move, so progress reuses them.
-  const line = createMemo(() => linePositions(jobs.data ?? []));
+  const line = createMemo(() =>
+    ready() ? linePositions(jobs.data ?? []) : new Map<number, number>(),
+  );
   const ctx: RowContext = {
     get held() {
       return state.data?.heldGroups ?? [];
@@ -59,7 +64,7 @@ export default function QueuePanel(props: { close: () => void }) {
     close: () => props.close(),
   };
   const move = useMove();
-  const base = createMemo(() => entries(jobs.data ?? []));
+  const base = createMemo(() => (ready() ? entries(jobs.data ?? []) : []));
   // Progress leaves the movable rows as they are, so a drag in hand survives it.
   const ids = createMemo(
     () =>
@@ -87,7 +92,7 @@ export default function QueuePanel(props: { close: () => void }) {
   });
   // Waiting and running jobs always list, finished ones a few screens at a time as the end nears, so
   // opening and closing cost the same however long the queue is.
-  const [finished, setFinished] = createSignal(FINISHED_A_STEP);
+  const [finished, setFinished] = createSignal(FINISHED_A_STEP, { ownedWrite: true });
   const listed = createMemo(() => {
     let jobs = 0,
       last = 0;
@@ -112,13 +117,13 @@ export default function QueuePanel(props: { close: () => void }) {
       return () => watch.disconnect();
     },
   );
-  // The rows mount once the panel has painted, a few a frame, so the sheet moves at once; then every
-  // listed row shows, so jobs arriving later list at once.
-  const [shown, setShown] = createSignal(0);
   onSettled(() => {
-    let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(next)));
+    let frame = requestAnimationFrame(() => {
+      setShown(ROWS_A_FRAME);
+      frame = requestAnimationFrame(next);
+    });
     const next = () => {
-      if (shown() + ROWS_A_FRAME >= listed()) return setShown(Infinity);
+      if (shown() >= listed()) return setShown(Infinity);
       setShown((n) => n + ROWS_A_FRAME);
       frame = requestAnimationFrame(next);
     };
@@ -127,6 +132,7 @@ export default function QueuePanel(props: { close: () => void }) {
   // Runs of several jobs are groups of their own; the single jobs between them share one, keyed by
   // the run above it, so a job listing at its top keeps the rows below (and an open one) in place.
   const blocks = createMemo(() => {
+    if (!ready()) return [];
     const out: { id: string; run?: Entry; singles: Entry[] }[] = [];
     for (const e of rows().slice(0, Math.min(shown(), listed()))) {
       const last = out.at(-1);
@@ -140,7 +146,10 @@ export default function QueuePanel(props: { close: () => void }) {
   return (
     <>
       <Notices />
-      <Show when={rows().length} fallback={<Empty compact>The queue is empty.</Empty>}>
+      <Show
+        when={(jobs.data?.length ?? 0) > 0}
+        fallback={<Empty compact>The queue is empty.</Empty>}
+      >
         <div aria-label="Jobs" role="list" class="space-y-3">
           {/* Keyed, so a progress update keeps each row, and its open menu, in place. */}
           <For each={blocks()} keyed={(b) => b.id}>

@@ -153,7 +153,12 @@ export function Templates() {
               {(e) => (
                 <RecordRow
                   name={e().name}
-                  flags={[!enabled(e()) && "Disabled", e().uncensored && "Uncensored"]}
+                  flags={[
+                    !enabled(e()) && "Disabled",
+                    e().uncensored &&
+                      e().name.trim().toLowerCase() !== "uncensored" &&
+                      "Uncensored",
+                  ]}
                   meta={meta(e())}
                   onOpen={() => openEditor({ entry: e() })}
                   trailing={
