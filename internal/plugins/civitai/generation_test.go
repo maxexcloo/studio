@@ -1,0 +1,27 @@
+package civitai
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestReadGenerationTakesWhatEachToolWrites(t *testing.T) {
+	onsite := readGeneration([]byte(`{"prompt":" a fox ","steps":8,"cfgScale":1.5,"seed":4848972692747391000,"sampler":"euler",
+		"civitaiResources":[{"type":"checkpoint","modelVersionId":30},{"type":"lora","weight":0.4,"modelVersionId":31}],
+		"resources":[{"name":"ignored","hash":"abc"}]}`), []int64{30, 31, 32})
+	want := &generation{Prompt: "a fox", Steps: "8", Guidance: "1.5", Seed: "4848972692747391000", Sampler: "euler",
+		Resources: []resource{{VersionID: 30, Type: "checkpoint"}, {VersionID: 31, Type: "lora", Weight: 0.4}, {VersionID: 32}}}
+	if !reflect.DeepEqual(onsite, want) {
+		t.Fatalf("on-site: %+v", onsite)
+	}
+	file := readGeneration([]byte(`{"meta":{"prompt":"a moth","comfy":"{}","Schedule type":"Karras",
+		"resources":[{"name":"ink","type":"lora","hash":"43C97C9EBF","weight":"0.8"},{"type":"model"}]}}`), nil)
+	if file.Tool != "ComfyUI" || file.Scheduler != "Karras" || !reflect.DeepEqual(file.Resources, []resource{{Hash: "43C97C9EBF", Name: "ink", Type: "lora", Weight: 0.8}}) {
+		t.Fatalf("file: %+v", file)
+	}
+	for _, raw := range []string{`null`, `{}`, `{"width":512}`, ``} {
+		if g := readGeneration([]byte(raw), nil); g != nil {
+			t.Fatalf("%q lists no settings: %+v", raw, g)
+		}
+	}
+}

@@ -1,0 +1,103 @@
+package civitai
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"regexp"
+	"strings"
+	"sync"
+
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+const maxResources = 20
+
+// fileHash is a file's hash as tools write it into an image: the first ten characters or more.
+var fileHash = regexp.MustCompile(`^[0-9a-fA-F]{8,64}$`)
+
+// usedResource names the model an item was made with and says whether Library has it.
+type usedResource struct {
+	// Ref is the version ID or file hash asked for.
+	Ref       string `json:"ref"`
+	ModelID   int64  `json:"modelId"`
+	VersionID int64  `json:"versionId"`
+	Name      string `json:"name"`
+	Version   string `json:"version"`
+	Type      string `json:"type"`
+	BaseModel string `json:"baseModel"`
+	Imported  bool   `json:"imported"`
+	LibraryID string `json:"libraryId,omitempty"`
+}
+
+// resources names the model versions an image or video used, by version ID or file hash, four
+// lookups at a time. Those Civitai doesn't know, or the account may not see, are left out.
+func (s *service) resources(w http.ResponseWriter, r *http.Request, a store.Account) {
+	ids, ok := parseIDs(r.URL.Query()["version"])
+	if !ok {
+		plugin.Problem(w, 400, "Choose valid Civitai version IDs")
+		return
+	}
+	refs := ids
+	paths := map[string]string{}
+	for _, id := range ids {
+		paths[id] = "/model-versions/" + id
+	}
+	for _, hash := range r.URL.Query()["hash"] {
+		if !fileHash.MatchString(hash) {
+			plugin.Problem(w, 400, "Choose valid file hashes")
+			return
+		}
+		if paths[hash] == "" {
+			refs = append(refs, hash)
+			paths[hash] = "/model-versions/by-hash/" + strings.ToUpper(hash)
+		}
+	}
+	if len(refs) > maxResources {
+		refs = refs[:maxResources]
+	}
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	found := make([]versionDetail, len(refs))
+	failures := make([]error, len(refs))
+	var lookups sync.WaitGroup
+	places := make(chan struct{}, 4)
+	for i, ref := range refs {
+		lookups.Go(func() {
+			places <- struct{}{}
+			defer func() { <-places }()
+			if failures[i] = s.get(ctx, paths[ref], &found[i]); notFound(failures[i]) {
+				failures[i] = nil
+			}
+		})
+	}
+	lookups.Wait()
+	if err := errors.Join(failures...); err != nil {
+		failed(w, err, "Could not name the models used")
+		return
+	}
+	items, keys := []usedResource{}, []string{}
+	for i, v := range found {
+		if v.ID <= 0 || ((v.Model.NSFW == nil || *v.Model.NSFW) && !a.Access.Features["uncensoredModels"]) {
+			continue
+		}
+		key := versionKey(v.Model.Type, v.Model.Name, v.ModelID, v.modelVersion)
+		keys = append(keys, key)
+		items = append(items, usedResource{Ref: refs[i], ModelID: v.ModelID, VersionID: v.ID, Name: v.Model.Name,
+			Version: v.Name, Type: v.Model.Type, BaseModel: v.BaseModel, LibraryID: key})
+	}
+	imported, err := library.ImportedReferences(r.Context(), s.Store, keys, a.Access.Features["uncensoredModels"])
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	for i := range items {
+		items[i].Imported = imported[items[i].LibraryID]
+		if !items[i].Imported || !isLora(items[i].Type) {
+			items[i].LibraryID = ""
+		}
+	}
+	plugin.JSON(w, 200, map[string]any{"items": items})
+}

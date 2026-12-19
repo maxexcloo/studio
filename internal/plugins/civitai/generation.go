@@ -1,0 +1,101 @@
+package civitai
+
+import (
+	"encoding/json"
+	"strconv"
+	"strings"
+)
+
+// generation is how an image or video was made, as Civitai lists it. Each tool that posts there
+// writes its own names and mixes numbers with text, so values are read loosely and shown as text.
+type generation struct {
+	Prompt    string     `json:"prompt,omitempty"`
+	Negative  string     `json:"negative,omitempty"`
+	Tool      string     `json:"tool,omitempty"`
+	Model     string     `json:"model,omitempty"`
+	Sampler   string     `json:"sampler,omitempty"`
+	Scheduler string     `json:"scheduler,omitempty"`
+	Steps     string     `json:"steps,omitempty"`
+	Guidance  string     `json:"guidance,omitempty"`
+	Seed      string     `json:"seed,omitempty"`
+	Resources []resource `json:"resources,omitempty"`
+}
+
+// resource is a model or LoRA an item was made with: by its Civitai version where the post names
+// it, else by the file hash or name its tool wrote.
+type resource struct {
+	VersionID int64   `json:"versionId,omitempty"`
+	Hash      string  `json:"hash,omitempty"`
+	Name      string  `json:"name,omitempty"`
+	Type      string  `json:"type,omitempty"`
+	Weight    float64 `json:"weight,omitempty"`
+}
+
+// loose reads a JSON text or number as text, and anything else as nothing.
+func loose(raw json.RawMessage) string {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return strings.TrimSpace(text)
+	}
+	var number json.Number
+	if json.Unmarshal(raw, &number) == nil {
+		return number.String()
+	}
+	return ""
+}
+
+// readGeneration reads an item's settings and the versions its post names; nil when it has neither.
+func readGeneration(raw json.RawMessage, versions []int64) *generation {
+	var meta map[string]json.RawMessage
+	_ = json.Unmarshal(metaOf(raw), &meta)
+	g := generation{
+		Prompt: loose(meta["prompt"]), Negative: loose(meta["negativePrompt"]), Model: loose(meta["Model"]),
+		Sampler: loose(meta["sampler"]), Scheduler: loose(meta["scheduler"]), Steps: loose(meta["steps"]),
+		Guidance: loose(meta["cfgScale"]), Seed: loose(meta["seed"]), Tool: loose(meta["engine"]),
+	}
+	if g.Scheduler == "" {
+		g.Scheduler = loose(meta["Schedule type"])
+	}
+	if len(meta["comfy"]) > 0 {
+		g.Tool = "ComfyUI"
+	}
+	seen := map[int64]bool{}
+	var named []struct {
+		Type    string          `json:"type"`
+		Weight  json.RawMessage `json:"weight"`
+		Version int64           `json:"modelVersionId"`
+	}
+	_ = json.Unmarshal(meta["civitaiResources"], &named)
+	for _, r := range named {
+		if r.Version > 0 && !seen[r.Version] {
+			seen[r.Version] = true
+			weight, _ := strconv.ParseFloat(loose(r.Weight), 64)
+			g.Resources = append(g.Resources, resource{VersionID: r.Version, Type: r.Type, Weight: weight})
+		}
+	}
+	for _, id := range versions {
+		if id > 0 && !seen[id] {
+			seen[id] = true
+			g.Resources = append(g.Resources, resource{VersionID: id})
+		}
+	}
+	if len(g.Resources) == 0 {
+		var files []struct {
+			Type   string          `json:"type"`
+			Name   string          `json:"name"`
+			Hash   string          `json:"hash"`
+			Weight json.RawMessage `json:"weight"`
+		}
+		_ = json.Unmarshal(meta["resources"], &files)
+		for _, r := range files {
+			if r.Name != "" || r.Hash != "" {
+				weight, _ := strconv.ParseFloat(loose(r.Weight), 64)
+				g.Resources = append(g.Resources, resource{Hash: r.Hash, Name: r.Name, Type: r.Type, Weight: weight})
+			}
+		}
+	}
+	if g.Prompt == "" && g.Negative == "" && g.Model == "" && g.Steps == "" && g.Seed == "" && g.Tool == "" && len(g.Resources) == 0 {
+		return nil
+	}
+	return &g
+}

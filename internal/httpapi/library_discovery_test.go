@@ -138,8 +138,11 @@ func TestCivitaiAndRedditDiscovery(t *testing.T) {
 		})
 	request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()
 	c := "/api/plugins/civitai"
-	page := readJSON[pages[struct{ ID int }]](t, request(t, f, "GET", c+"/media?kind=video&sort=Newest&q=GUM", "", nil, 200))
-	if len(page.Items) != 1 || page.Items[0].ID != 6 || page.NextCursor != "later" {
+	page := readJSON[pages[struct {
+		ID         int
+		Generation struct{ Prompt string }
+	}]](t, request(t, f, "GET", c+"/media?kind=video&sort=Newest", "", nil, 200))
+	if len(page.Items) != 2 || page.Items[0].ID != 6 || page.Items[0].Generation.Prompt != "A gum tree" || page.NextCursor != "later" {
 		t.Fatalf("media filters did not preserve the cursor: %+v", page)
 	}
 	request(t, f, "GET", c+"/media/8", "", nil, 404).Body.Close()
@@ -148,16 +151,24 @@ func TestCivitaiAndRedditDiscovery(t *testing.T) {
 	}
 	model := readJSON[struct {
 		Imported bool
-		Versions []struct{ Imported bool } `json:"modelVersions"`
+		Versions []struct {
+			Imported  bool
+			LibraryID string
+		} `json:"modelVersions"`
 	}](t, request(t, f, "GET", c+"/models/42", "", nil, 200))
-	if !model.Imported || len(model.Versions) != 1 || !model.Versions[0].Imported {
+	if !model.Imported || len(model.Versions) != 1 || !model.Versions[0].Imported || model.Versions[0].LibraryID != "fixture" {
 		t.Fatalf("a LoRA record should mark its Civitai version imported: %+v", model)
 	}
-	request(t, f, "PUT", c+"/bookmarks/media/6", "", nil, 204).Body.Close()
-	saved := readJSON[struct{ Items []struct{ ID int } }](t, request(t, f, "GET", c+"/bookmarks", "", nil, 200))
-	if len(saved.Items) != 1 || saved.Items[0].ID != 6 {
-		t.Fatalf("Civitai bookmark not found: %+v", saved)
+	used := readJSON[struct {
+		Items []struct {
+			Ref, Name, LibraryID string
+			Imported             bool
+		}
+	}](t, request(t, f, "GET", c+"/resources?version=38&version=39&hash=ABCDEF0123", "", nil, 200))
+	if len(used.Items) != 1 || used.Items[0].Ref != "38" || used.Items[0].Name != "Fixture" || !used.Items[0].Imported || used.Items[0].LibraryID != "fixture" {
+		t.Fatalf("the models an image used: %+v", used)
 	}
+	request(t, f, "GET", c+"/resources?hash=../models", "", nil, 400).Body.Close()
 	r := "/api/plugins/reddit"
 	// Recreate with AI imports the post's image without a prompt, titled as the post.
 	imported := readJSON[store.Media](t, request(t, f, "POST", r+"/posts/po12/import",

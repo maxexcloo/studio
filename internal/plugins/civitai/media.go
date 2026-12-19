@@ -2,6 +2,7 @@ package civitai
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,20 +19,23 @@ import (
 )
 
 type item struct {
-	ID        int64           `json:"id"`
-	URL       string          `json:"url"`
-	Thumbnail string          `json:"thumbnail"`
-	Kind      string          `json:"kind"`
-	Width     int             `json:"width"`
-	Height    int             `json:"height"`
-	NSFWLevel string          `json:"nsfwLevel"`
-	Username  string          `json:"username"`
-	Meta      json.RawMessage `json:"meta"`
-	CreatedAt string          `json:"createdAt,omitempty"`
-	Source    string          `json:"source"`
-	Tags      []mediaTag      `json:"tags,omitempty"`
-	BaseModel string          `json:"baseModel,omitempty"`
-	Stats     *mediaStats     `json:"stats,omitempty"`
+	ID        int64  `json:"id"`
+	URL       string `json:"url"`
+	Thumbnail string `json:"thumbnail"`
+	Kind      string `json:"kind"`
+	Width     int    `json:"width"`
+	Height    int    `json:"height"`
+	NSFWLevel string `json:"nsfwLevel"`
+	Username  string `json:"username"`
+	// Generation is how it was made, nil when its post doesn't say.
+	Generation *generation `json:"generation,omitempty"`
+	CreatedAt  string      `json:"createdAt,omitempty"`
+	Source     string      `json:"source"`
+	Tags       []mediaTag  `json:"tags,omitempty"`
+	BaseModel  string      `json:"baseModel,omitempty"`
+	Stats      *mediaStats `json:"stats,omitempty"`
+	// MediaID is the account's own copy, once imported.
+	MediaID int64 `json:"mediaId,omitempty"`
 }
 
 // mediaStats counts an image or video's reactions on Civitai.
@@ -55,8 +59,9 @@ type mediaPage struct {
 	Next    string `json:"nextCursor"`
 }
 
+// browse lists images or videos: those Civitai's filters match, or with ids those asked for.
 func (s *service) browse(w http.ResponseWriter, r *http.Request, a store.Account) {
-	query := listing(r)
+	query := listing(r, "100")
 	levels, ok := ratingLevels(r.URL.Query().Get("rating"), a)
 	if !ok {
 		plugin.Problem(w, 400, "Choose rating levels your account can see")
@@ -86,6 +91,20 @@ func (s *service) browse(w http.ResponseWriter, r *http.Request, a store.Account
 		}
 		query.Set("tags", strconv.FormatInt(id, 10))
 	}
+	if rawIDs := r.URL.Query()["ids"]; len(rawIDs) > 0 {
+		ids, valid := parseIDs(rawIDs)
+		if !valid {
+			plugin.Problem(w, 400, "Choose valid Civitai media IDs")
+			return
+		}
+		records, err := s.getByIDs(r.Context(), "/images", mediaQuery(url.Values{}, levels), ids)
+		if err != nil {
+			failed(w, err, "Could not load Civitai media")
+			return
+		}
+		s.answerMedia(w, r, a, mediaPage{Items: s.readItems(records, "", levels)})
+		return
+	}
 	kind := r.URL.Query().Get("kind")
 	if kind == "image" || kind == "video" {
 		query.Set("type", kind)
@@ -98,16 +117,22 @@ func (s *service) browse(w http.ResponseWriter, r *http.Request, a store.Account
 		failed(w, err, "Could not load Civitai media")
 		return
 	}
-	if term := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))); term != "" {
-		matching := result.Items[:0]
-		for _, media := range result.Items {
-			var meta struct{ Prompt string }
-			_ = json.Unmarshal(media.Meta, &meta)
-			if strings.Contains(strings.ToLower(media.Username), term) || strings.Contains(strings.ToLower(meta.Prompt), term) {
-				matching = append(matching, media)
-			}
-		}
-		result.Items = matching
+	s.answerMedia(w, r, a, result)
+}
+
+// answerMedia marks what the account has imported and makes the page's thumbnails ahead of its tiles.
+func (s *service) answerMedia(w http.ResponseWriter, r *http.Request, a store.Account, result mediaPage) {
+	keys := make([]string, len(result.Items))
+	for i, media := range result.Items {
+		keys[i] = ingestKey(a.ID, media.ID)
+	}
+	imported, err := s.Store.IngestedMedia(r.Context(), a.ID, keys)
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	for i := range result.Items {
+		result.Items[i].MediaID = imported[keys[i]]
 	}
 	sources := make([]string, 0, len(result.Items))
 	for _, media := range result.Items {
@@ -165,21 +190,8 @@ func (s *service) metadata(w http.ResponseWriter, r *http.Request, a store.Accou
 		}
 	}
 	if found == nil {
-		var listed struct {
-			Prompt   string          `json:"prompt"`
-			Negative string          `json:"negativePrompt"`
-			Model    string          `json:"Model"`
-			Seed     json.Number     `json:"seed"`
-			Comfy    json.RawMessage `json:"comfy"`
-		}
-		_ = json.Unmarshal(metaOf(record.Meta), &listed)
-		if listed.Prompt != "" || listed.Comfy != nil {
-			tool := "Civitai"
-			if listed.Comfy != nil {
-				tool = "ComfyUI"
-			}
-			found = &media.AIMetadata{Tool: tool, Prompt: listed.Prompt, Negative: listed.Negative, Model: listed.Model,
-				Seed: listed.Seed.String()}
+		if g := record.Generation; g != nil && (g.Prompt != "" || g.Tool == "ComfyUI") {
+			found = &media.AIMetadata{Tool: cmp.Or(g.Tool, "Civitai"), Prompt: g.Prompt, Negative: g.Negative, Model: g.Model, Seed: g.Seed}
 		}
 	}
 	w.Header().Set("Cache-Control", "private, max-age=86400")
@@ -218,6 +230,9 @@ func (u *uploadLimitReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// ingestKey names a Civitai item among what the account imported, so importing it again finds it.
+func ingestKey(account, id int64) string { return fmt.Sprintf("civitai:%d:%d", account, id) }
+
 // importMedia saves a Civitai image or video's original to the account's Uploads with what made
 // it, its prompt and negative prompt, and who posted it, so the gallery can recreate it and say
 // where it came from.
@@ -253,16 +268,26 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 		plugin.Problem(w, 502, "Civitai did not return supported media")
 		return
 	}
-	var meta struct {
-		Prompt   string `json:"prompt"`
-		Negative string `json:"negativePrompt"`
+	var made generation
+	if record.Generation != nil {
+		made = *record.Generation
 	}
-	_ = json.Unmarshal(metaOf(record.Meta), &meta)
-	metadata, _ := json.Marshal(map[string]string{"source": record.Source, "author": record.Username})
-	key := fmt.Sprintf("civitai:%d:%d", a.ID, record.ID)
+	// The settings suit the model that made it, not Studio's, so they stay facts of the source.
+	source := map[string]any{"source": record.Source, "author": record.Username}
+	if record.Generation != nil {
+		source["metadata"] = cmp.Or(made.Tool, "Civitai")
+		source["model_name"] = made.Model
+		source["generation"] = made
+	}
+	metadata, _ := json.Marshal(source)
+	settings := store.Settings{Negative: made.Negative}
+	if seed, err := strconv.ParseUint(made.Seed, 10, 64); err == nil {
+		settings.Seed = &seed
+	}
+	key := ingestKey(a.ID, record.ID)
 	saved, err := s.Media.Ingest(r.Context(), key, media.Input{Record: store.Media{
-		AccountID: a.ID, Kind: record.Kind, MIME: mime, Prompt: strings.TrimSpace(meta.Prompt), SourceMetadata: metadata,
-		Settings: store.Settings{Negative: strings.TrimSpace(meta.Negative)},
+		AccountID: a.ID, Kind: record.Kind, MIME: mime, Prompt: made.Prompt, SourceMetadata: metadata,
+		Settings: settings,
 		Origin:   "civitai", OriginRef: record.Source, OriginDetail: record.Username,
 	}, Body: struct {
 		io.Reader
@@ -298,12 +323,36 @@ func levelBits(level string) int {
 	return n
 }
 
-func (s *service) readMedia(ctx context.Context, query url.Values, levels int) (mediaPage, error) {
+// mediaQuery asks a media listing for the rating levels given, with each item's settings and tags.
+func mediaQuery(query url.Values, levels int) url.Values {
 	query.Set("browsingLevel", strconv.Itoa(levels))
 	query.Set("withMeta", "true")
 	query.Set("withTags", "true")
+	return query
+}
+
+func (s *service) readMedia(ctx context.Context, query url.Values, levels int) (mediaPage, error) {
 	var list struct {
-		Items []struct {
+		Items    []json.RawMessage
+		Metadata struct {
+			NextPage   string
+			NextCursor json.RawMessage
+		}
+	}
+	if err := s.get(ctx, "/images?"+mediaQuery(query, levels).Encode(), &list); err != nil {
+		return mediaPage{Items: []item{}}, err
+	}
+	// A model's images page by a number, the rest by text.
+	cursor := loose(list.Metadata.NextCursor)
+	return mediaPage{Items: s.readItems(list.Items, query.Get("type"), levels),
+		HasNext: list.Metadata.NextPage != "" || cursor != "", Next: cursor}, nil
+}
+
+// readItems reads a listing's records, leaving out those of another kind or outside the rating levels.
+func (s *service) readItems(records []json.RawMessage, only string, levels int) []item {
+	items := []item{}
+	for _, record := range records {
+		var raw struct {
 			ID            int64
 			URL           string
 			Type          string
@@ -316,21 +365,18 @@ func (s *service) readMedia(ctx context.Context, query url.Values, levels int) (
 			Tags          []mediaTag
 			BaseModel     string
 			Stats         *mediaStats
+			Versions      []int64 `json:"modelVersionIds"`
 		}
-		Metadata struct{ NextPage, NextCursor string }
-	}
-	if err := s.get(ctx, "/images?"+query.Encode(), &list); err != nil {
-		return mediaPage{}, err
-	}
-	result := mediaPage{Items: []item{}, HasNext: list.Metadata.NextPage != "" || list.Metadata.NextCursor != "", Next: list.Metadata.NextCursor}
-	for _, raw := range list.Items {
+		if json.Unmarshal(record, &raw) != nil {
+			continue
+		}
 		kind := strings.ToLower(raw.Type)
 		if kind == "" {
 			kind = "image"
 		}
 		link, err := url.Parse(raw.URL)
 		if raw.ID <= 0 || err != nil || link.Scheme != "https" || link.Host == "" || link.User != nil ||
-			(kind != "image" && kind != "video") || (query.Get("type") != "" && query.Get("type") != kind) {
+			(kind != "image" && kind != "video") || (only != "" && only != kind) {
 			continue
 		}
 		level := strings.Trim(string(raw.NSFWLevel), "\"")
@@ -346,10 +392,10 @@ func (s *service) readMedia(ctx context.Context, query url.Values, levels int) (
 				tags = append(tags, tag)
 			}
 		}
-		result.Items = append(result.Items, item{ID: raw.ID, URL: link.String(), Thumbnail: thumbnail(link.String()), Kind: kind, Width: raw.Width,
-			Height: raw.Height, NSFWLevel: level, Username: raw.Username, Meta: raw.Meta, CreatedAt: raw.CreatedAt,
+		items = append(items, item{ID: raw.ID, URL: link.String(), Thumbnail: thumbnail(link.String()), Kind: kind, Width: raw.Width,
+			Height: raw.Height, NSFWLevel: level, Username: raw.Username, Generation: readGeneration(raw.Meta, raw.Versions), CreatedAt: raw.CreatedAt,
 			Source: fmt.Sprintf("https://civitai.com/images/%d", raw.ID), Tags: tags,
 			BaseModel: raw.BaseModel, Stats: raw.Stats})
 	}
-	return result, nil
+	return items
 }

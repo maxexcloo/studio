@@ -4,6 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -18,8 +22,12 @@ var errBusy = errors.New("Civitai is limiting requests; try again shortly")
 type answers struct {
 	mu      sync.Mutex
 	entries map[string]answer
-	paused  time.Time
+	// size is what entries hold in bytes, cleared together past maxAnswers: a page runs to megabytes.
+	size   int
+	paused time.Time
 }
+
+const maxAnswers = 64 << 20
 
 type answer struct {
 	body  json.RawMessage
@@ -27,13 +35,12 @@ type answer struct {
 }
 
 func (s *service) get(ctx context.Context, path string, out any) error {
+	if body, ok := s.cache.read(path); ok {
+		return json.Unmarshal(body, out)
+	}
 	s.cache.mu.Lock()
-	cached, ok := s.cache.entries[path]
 	paused := time.Now().Before(s.cache.paused)
 	s.cache.mu.Unlock()
-	if ok && time.Now().Before(cached.until) {
-		return json.Unmarshal(cached.body, out)
-	}
 	if paused {
 		return errBusy
 	}
@@ -49,11 +56,65 @@ func (s *service) get(ctx context.Context, path string, out any) error {
 	if err != nil {
 		return err
 	}
-	s.cache.mu.Lock()
-	if len(s.cache.entries) >= 512 {
-		clear(s.cache.entries)
-	}
-	s.cache.entries[path] = answer{body, time.Now().Add(5 * time.Minute)}
-	s.cache.mu.Unlock()
+	s.cache.keep(path, body)
 	return json.Unmarshal(body, out)
+}
+
+func (c *answers) read(key string) (json.RawMessage, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	cached, ok := c.entries[key]
+	return cached.body, ok && time.Now().Before(cached.until)
+}
+
+func (c *answers) keep(key string, body json.RawMessage) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.size+len(body) > maxAnswers {
+		clear(c.entries)
+		c.size = 0
+	}
+	c.size += len(body) - len(c.entries[key].body)
+	c.entries[key] = answer{body, time.Now().Add(5 * time.Minute)}
+}
+
+// getByIDs reads records of a listing by ID, a batch a request, in the order asked. Each record is
+// cached on its own, so saving one more asks Civitai only for that one; those it no longer lists
+// are left out.
+func (s *service) getByIDs(ctx context.Context, listing string, query url.Values, ids []string) ([]json.RawMessage, error) {
+	prefix := listing + "?" + query.Encode() + "#"
+	found, missing := map[string]json.RawMessage{}, []string{}
+	for _, id := range ids {
+		if body, ok := s.cache.read(prefix + id); ok {
+			found[id] = body
+		} else {
+			missing = append(missing, id)
+		}
+	}
+	for batch := range slices.Chunk(missing, idsBatch) {
+		var list struct{ Items []json.RawMessage }
+		path := listing + "?ids=" + strings.Join(batch, ",") + "&limit=" + strconv.Itoa(len(batch)) + "&" + query.Encode()
+		if err := s.get(ctx, path, &list); err != nil && !notFound(err) {
+			return nil, err
+		}
+		for _, id := range batch {
+			found[id] = json.RawMessage("null")
+		}
+		for _, item := range list.Items {
+			var record struct{ ID json.Number }
+			if json.Unmarshal(item, &record) == nil {
+				found[record.ID.String()] = item
+			}
+		}
+		for _, id := range batch {
+			s.cache.keep(prefix+id, found[id])
+		}
+	}
+	items := []json.RawMessage{}
+	for _, id := range ids {
+		if body := found[id]; string(body) != "null" {
+			items = append(items, body)
+		}
+	}
+	return items, nil
 }

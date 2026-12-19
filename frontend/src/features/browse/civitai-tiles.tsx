@@ -1,13 +1,94 @@
 import type { JSX } from "@solidjs/web";
-import { Check, Download, Heart, Play, Star } from "lucide";
+import {
+  Bookmark,
+  BookmarkCheck,
+  Check,
+  Download,
+  Heart,
+  ListPlus,
+  Play,
+  Text,
+  ThumbsUp,
+} from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
 import { Icon } from "../../ui/icon";
-import { typeName } from "./civitai-options";
+import { typeName, view } from "./civitai-options";
 
 const compact = new Intl.NumberFormat("en-AU", { notation: "compact" }).format;
-const pill = "absolute rounded-full bg-scrim px-2 py-0.5 text-xs text-on-media tabular-nums";
+export const PILL =
+  "flex items-center gap-1 rounded-full bg-scrim px-2 py-0.5 text-xs text-on-media tabular-nums";
+/** The room under a model's picture for its name and, with details shown, its facts. */
+export const modelFoot = () => (view.facts ? 56 : 34);
+
+/** A thumbnail fading in once loaded, over the placeholder that already holds its space. */
+export function Thumb(props: { src?: string; class?: string }) {
+  const [loaded, setLoaded] = createSignal(false);
+  return (
+    <img
+      src={props.src}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      onLoad={() => setLoaded(true)}
+      class={[
+        "size-full object-cover transition-opacity duration-(--duration-fast)",
+        { "opacity-0": !loaded() },
+        props.class,
+      ]}
+    />
+  );
+}
+
+/** Marks a picture that lists the prompt it was made with. */
+export const PromptMark = () => (
+  <span
+    class="grid size-6 place-items-center rounded-full bg-scrim text-on-media"
+    title="Has Prompt"
+  >
+    <Icon of={Text} class="size-3.5" />
+    <span class="sr-only">Has Prompt</span>
+  </span>
+);
+
+type TileProps = {
+  selecting: boolean;
+  selected?: boolean;
+  saved: boolean;
+  onClick: () => void;
+  onSave: () => void;
+  onLists: () => void;
+};
+
+/** A round control in a tile's corner: a mouse finds it by pointing at the tile, a finger always. */
+const Corner = (props: {
+  label: string;
+  on?: boolean;
+  of: typeof Bookmark;
+  class?: string;
+  onClick: () => void;
+}) => (
+  <button
+    type="button"
+    aria-label={props.label}
+    title={props.label}
+    onClick={() => props.onClick()}
+    class={[
+      "grid size-9 cursor-pointer place-items-center outline-none pointer-coarse:size-11 [&>span]:focus-visible:ring-2 [&>span]:focus-visible:ring-focus",
+      {
+        "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100":
+          !props.on,
+      },
+      props.class,
+    ]}
+  >
+    <span class="grid size-7 place-items-center rounded-full bg-scrim text-on-media">
+      <Icon of={props.of} class="size-4" />
+    </span>
+  </button>
+);
 
 /**
  * A browser's tile, pressed, focused and selected as the gallery's: a tap opens it at once, or while
@@ -53,96 +134,137 @@ export function Tile(props: {
   );
 }
 
-/** A thumbnail fading in once loaded, over the placeholder that already holds its space. */
-export function Thumb(props: { src?: string; class?: string }) {
-  const [loaded, setLoaded] = createSignal(false);
+/** A tile with Save top-right, and Save to List beside it for a mouse. */
+function Savable(
+  props: TileProps & { label: string; name: string; id: string; children: JSX.Element },
+) {
   return (
-    <img
-      src={props.src}
-      alt=""
-      loading="lazy"
-      decoding="async"
-      draggable={false}
-      onLoad={() => setLoaded(true)}
-      class={[
-        "size-full object-cover transition-opacity duration-(--duration-fast)",
-        { "opacity-0": !loaded() },
-        props.class,
-      ]}
-    />
-  );
-}
-
-export function ModelTile(props: {
-  model: CivitaiModel;
-  selecting: boolean;
-  selected?: boolean;
-  onClick: () => void;
-}) {
-  const version = () => props.model.modelVersions?.[0];
-  return (
-    <Tile selecting={props.selecting} selected={props.selected} onClick={() => props.onClick()}>
-      <div class="relative aspect-4/5 overflow-hidden bg-default">
-        <Thumb src={version()?.images?.[0]?.thumbnail} />
-        <Show when={props.model.imported}>
-          <span class={`${pill} top-(--tile-inset) right-(--tile-inset)`}>In Library</span>
-        </Show>
-      </div>
-      <div class="p-2">
-        <p class="truncate text-sm font-medium">{props.model.name}</p>
-        <p class="flex items-center gap-2 truncate text-xs text-muted tabular-nums">
-          {typeName(props.model.type)}
-          {/* An upscaler's base is its type again. */}
-          <Show when={version()?.baseModel !== props.model.type && version()?.baseModel}>
-            <span class="truncate">{version()!.baseModel}</span>
-          </Show>
-          <span class="flex items-center gap-0.5">
-            <Icon of={Download} class="size-3" />
-            {compact(props.model.stats?.downloadCount ?? 0)}
-          </span>
-          <Show when={props.model.stats?.rating}>
-            {(rating) => (
-              <span class="flex items-center gap-0.5">
-                <Icon of={Star} class="size-3" />
-                {rating().toFixed(1)}
-              </span>
-            )}
-          </Show>
-        </p>
-      </div>
-    </Tile>
-  );
-}
-
-export function MediaTile(props: {
-  item: CivitaiItem;
-  selecting: boolean;
-  selected?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <Tile
-      label={`${props.item.kind === "video" ? "Video" : "Image"} by ${props.item.username}`}
-      selecting={props.selecting}
-      selected={props.selected}
-      class="mb-2 break-inside-avoid"
-      onClick={() => props.onClick()}
-    >
-      <div
-        class="bg-default"
-        style={{ "aspect-ratio": `${props.item.width || 1} / ${props.item.height || 1}` }}
+    <div data-tile={props.id} class="group relative size-full">
+      <Tile
+        label={props.label}
+        selecting={props.selecting}
+        selected={props.selected}
+        class="h-full"
+        onClick={() => props.onClick()}
       >
-        <Thumb src={props.item.thumbnail} />
-      </div>
-      <Show when={props.item.kind === "video"}>
-        <span class="absolute top-(--tile-inset) right-(--tile-inset) rounded-full bg-scrim p-1 text-on-media">
-          <Icon of={Play} class="size-3" />
-        </span>
+        {props.children}
+      </Tile>
+      <Show when={!props.selecting}>
+        <div class="absolute top-0 right-0 flex">
+          <Corner
+            label={`Save ${props.name} to List`}
+            of={ListPlus}
+            class="-mr-2 pointer-coarse:hidden"
+            onClick={() => props.onLists()}
+          />
+          <Corner
+            label={props.saved ? `Remove ${props.name} from Saved` : `Save ${props.name}`}
+            on={props.saved}
+            of={props.saved ? BookmarkCheck : Bookmark}
+            onClick={() => props.onSave()}
+          />
+        </div>
       </Show>
-      <span class={`${pill} bottom-(--tile-inset) left-(--tile-inset) flex items-center gap-1`}>
-        <Icon of={Heart} class="size-3" />
-        {compact(props.item.stats?.likeCount ?? 0)}
+    </div>
+  );
+}
+
+const badges = "pointer-events-none absolute flex items-center gap-1";
+
+export function ModelTile(props: TileProps & { model: CivitaiModel; installed?: boolean }) {
+  const version = () => props.model.modelVersions?.[0];
+  const cover = () => version()?.images?.[0];
+  return (
+    <Savable
+      {...props}
+      id={`model:${props.model.id}`}
+      label={props.model.name}
+      name={props.model.name}
+    >
+      <span class="flex size-full flex-col">
+        <span class="relative block min-h-0 w-full flex-1 overflow-hidden bg-default">
+          <Thumb src={cover()?.thumbnail} />
+          <Show when={view.badges}>
+            <Show when={(props.installed || props.model.imported) && !props.selecting}>
+              <span class={`${badges} ${PILL} top-(--tile-inset) left-(--tile-inset)`}>
+                <Icon of={Check} class="size-3" />
+                {props.installed ? "Installed" : "In Library"}
+              </span>
+            </Show>
+            <span class={`${badges} bottom-(--tile-inset) left-(--tile-inset)`}>
+              <span class={PILL}>{typeName(props.model.type)}</span>
+              <Show when={cover()?.hasPositivePrompt}>
+                <PromptMark />
+              </Show>
+            </span>
+          </Show>
+        </span>
+        <span class="block w-full shrink-0 px-2 py-1.5" style={{ height: `${modelFoot()}px` }}>
+          <span class="block truncate text-sm font-medium">{props.model.name}</span>
+          <Show when={view.facts}>
+            <span class="flex items-center justify-between gap-2 text-xs text-muted tabular-nums">
+              <span class="min-w-0 truncate">
+                {/* An upscaler's base is its type again. */}
+                {version()?.baseModel !== props.model.type ? version()?.baseModel : ""}
+              </span>
+              <span class="flex shrink-0 items-center gap-2">
+                <span class="flex items-center gap-0.5">
+                  <Icon of={Download} class="size-3" />
+                  {compact(props.model.stats?.downloadCount ?? 0)}
+                </span>
+                <span class="hidden items-center gap-0.5 md:flex">
+                  <Icon of={ThumbsUp} class="size-3" />
+                  {compact(props.model.stats?.thumbsUpCount ?? 0)}
+                </span>
+              </span>
+            </span>
+          </Show>
+        </span>
       </span>
-    </Tile>
+    </Savable>
+  );
+}
+
+export const mediaName = (item: CivitaiItem) =>
+  `${item.kind === "video" ? "Video" : "Image"} by ${item.username}`;
+
+export function MediaTile(props: TileProps & { item: CivitaiItem }) {
+  return (
+    <Savable
+      {...props}
+      id={`media:${props.item.id}`}
+      label={mediaName(props.item)}
+      name={mediaName(props.item)}
+    >
+      <span class="relative block size-full overflow-hidden bg-default">
+        <Thumb src={props.item.thumbnail} />
+        <Show when={!props.selecting}>
+          <span class={`${badges} top-(--tile-inset) left-(--tile-inset)`}>
+            <Show when={props.item.kind === "video"}>
+              <span class="grid size-6 place-items-center rounded-full bg-scrim text-on-media">
+                <Icon of={Play} class="size-3" />
+              </span>
+            </Show>
+            <Show when={view.badges && props.item.mediaId}>
+              <span class={PILL}>
+                <Icon of={Check} class="size-3" />
+                Imported
+              </span>
+            </Show>
+          </span>
+        </Show>
+        <span class={`${badges} inset-x-(--tile-inset) bottom-(--tile-inset) justify-between`}>
+          <Show when={view.facts} fallback={<span />}>
+            <span class={PILL}>
+              <Icon of={Heart} class="size-3" />
+              {compact((props.item.stats?.likeCount ?? 0) + (props.item.stats?.heartCount ?? 0))}
+            </span>
+          </Show>
+          <Show when={view.badges && props.item.generation?.prompt}>
+            <PromptMark />
+          </Show>
+        </span>
+      </span>
+    </Savable>
   );
 }

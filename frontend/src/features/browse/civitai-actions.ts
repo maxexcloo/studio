@@ -1,0 +1,100 @@
+import { useNavigate } from "@solidjs/router";
+import { createSignal } from "solid-js";
+
+import type { CivitaiItem, CivitaiUsedResource } from "../../api/types.gen";
+import { civitaiQueries } from "../../data/plugins/civitai/queries";
+import { importCivitaiMedia } from "../../queries/browse";
+import { queryClient, ready } from "../../queries/client";
+import { useDeployment, isAdmin, useMe } from "../../queries/settings";
+import { toast } from "../../ui/toast";
+import { updateDraft, usePrompt as promptDraft } from "../composer/draft";
+import { openEditor } from "../library/editor";
+import type { Mine } from "./civitai-mine";
+import { setBrowsing } from "./open";
+import { useImported, type Use } from "./use";
+
+/** What the models an item used are asked for by. */
+export const refsOf = (item: CivitaiItem) => {
+  const used = item.generation?.resources ?? [];
+  return {
+    versions: used.flatMap((r) => (r.versionId ? [String(r.versionId)] : [])),
+    hashes: used.flatMap((r) => (!r.versionId && r.hash ? [r.hash] : [])),
+  };
+};
+
+/** Whether the account may install LoRAs: an administrator's, with studio-agent beside Radiance. */
+export function useInstalls() {
+  const me = useMe(),
+    deployment = useDeployment();
+  return () => isAdmin(me) && !!ready(deployment)?.agent;
+}
+
+/** Carries something from Civitai into Studio, leaving the browser where it was to come back to. */
+export function useHandoff(mine: Mine) {
+  const navigate = useNavigate();
+  const imported = useImported();
+  const [busy, setBusy] = createSignal(false);
+  const go = (to: string) => {
+    setBrowsing(undefined);
+    navigate(to);
+  };
+  /** The LoRAs an item used that are installed here, and a model of this Studio's that runs them. */
+  const recipe = async (item: CivitaiItem): Promise<Parameters<typeof updateDraft>[0]> => {
+    const { versions, hashes } = refsOf(item);
+    if (!versions.length && !hashes.length) return {};
+    const used: CivitaiUsedResource[] = await queryClient
+      .fetchQuery(civitaiQueries.resources(versions, hashes))
+      .then(
+        (r) => r.items ?? [],
+        () => [],
+      );
+    const have = used.filter((u) => mine.lora(u.libraryId)?.installed);
+    const model = have.length && mine.takers(have[0]!.baseModel)[0]?.id;
+    if (!model) return {};
+    const weight = (u: CivitaiUsedResource) =>
+      item.generation?.resources?.find((r) => String(r.versionId ?? r.hash) === u.ref)?.weight || 1;
+    return {
+      model,
+      loras: have
+        .filter((u) => mine.takers(u.baseModel).some((t) => t.id === model))
+        .map((u) => ({ name: u.libraryId!, strength: weight(u), enabled: true })),
+    };
+  };
+  return {
+    busy,
+    usePrompt(item: CivitaiItem) {
+      promptDraft(
+        item.kind === "video" ? "video" : "image",
+        item.generation!.prompt!,
+        item.generation!.negative ?? "",
+      );
+      go("/create");
+    },
+    /** Imports an item, or takes the copy already imported, then uses it. */
+    async use(item: CivitaiItem, use: Use) {
+      setBusy(true);
+      try {
+        const saved = await importCivitaiMedia(item.id);
+        // An import shows in place, as the item's Imported mark.
+        if (use === "import") return;
+        // Read first, as carrying it into Composer closes the browser.
+        const made = use === "recreate" ? await recipe(item) : undefined;
+        imported(saved, use);
+        if (made) updateDraft(made);
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Couldn't import");
+      } finally {
+        setBusy(false);
+      }
+    },
+    inGallery: (item: CivitaiItem) =>
+      go(`/${item.kind === "video" ? "videos" : "images"}/${item.mediaId}`),
+    /** Opens an installed LoRA in Library. */
+    inLibrary(id: string) {
+      const entry = mine.lora(id);
+      go("/library/loras");
+      if (entry) openEditor({ entry });
+    },
+  };
+}
+export type Handoff = ReturnType<typeof useHandoff>;

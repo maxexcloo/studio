@@ -26,7 +26,15 @@ const version = {
       hashes: {},
     },
   ],
-  images: [{ url: `${civitaiMedia}/sample.png`, nsfwLevel: 1, width: 512, height: 640 }],
+  images: [
+    {
+      url: `${civitaiMedia}/9.png`,
+      nsfwLevel: 1,
+      width: 512,
+      height: 640,
+      hasPositivePrompt: true,
+    },
+  ],
 };
 const model = {
   id: 7,
@@ -36,8 +44,8 @@ const model = {
   description: "<p>Soft ink washes.</p>",
   tags: ["style"],
   creator: { username: "painter" },
-  stats: { downloadCount: 1200, thumbsUpCount: 80, rating: 4.8, ratingCount: 12 },
-  allowNoCredit: true,
+  stats: { downloadCount: 1200, thumbsUpCount: 80 },
+  allowNoCredit: false,
   allowCommercialUse: ["Image"],
   modelVersions: [version],
 };
@@ -50,7 +58,14 @@ const image = (id: number, type: "image" | "video", prompt?: string) => ({
   nsfwLevel: "None",
   username: "painter",
   createdAt: "2026-11-02T00:00:00Z",
-  meta: prompt ? { prompt, negativePrompt: "", steps: 20, Model: "Flux.1 D" } : null,
+  meta: prompt
+    ? {
+        prompt,
+        negativePrompt: "blurry",
+        steps: 20,
+        civitaiResources: [{ type: "lora", modelVersionId: 70, weight: 0.8 }],
+      }
+    : null,
 });
 
 function civitai(path: string, query: URLSearchParams, response: ServerResponse) {
@@ -68,13 +83,16 @@ function civitai(path: string, query: URLSearchParams, response: ServerResponse)
     });
   }
   if (path === "/images") {
-    const id = Number(query.get("imageId"));
-    const items =
-      query.get("type") === "video"
-        ? [image(10, "video", "a heron in ink wash")]
-        : [image(9, "image", "a heron in ink wash"), image(11, "image")];
+    const ids = (query.get("ids") ?? query.get("imageId") ?? "").split(",").map(Number);
+    const all = [
+      image(9, "image", "a heron in ink wash"),
+      image(10, "video", "a heron in ink wash"),
+      image(11, "image"),
+    ];
     return json(response, {
-      items: id ? items.filter((item) => item.id === id) : items,
+      items: all.filter((item) =>
+        ids[0] ? ids.includes(item.id) : item.type === query.get("type"),
+      ),
       metadata: {},
     });
   }

@@ -1,9 +1,12 @@
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
+import { type InfiniteData, useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
+import type { CivitaiMediaPage, StudioResponse } from "../api/types.gen";
 import {
   civitaiKeys,
   civitaiQueries,
+  type CivitaiBookmarkEditInput,
+  type CivitaiItem,
   type CivitaiMediaQuery,
   type CivitaiModelQuery,
 } from "../data/plugins/civitai/queries";
@@ -14,7 +17,7 @@ import {
   type RedditFeed,
   type RedditPost,
 } from "../data/plugins/reddit/queries";
-import { optimistic, queryClient } from "./client";
+import { optimistic, queryClient, useRollback } from "./client";
 import { useObserved, useObservedPages } from "./observed";
 
 /** A Reddit listing path such as `/r/EarthPorn/top?t=week`, paged by `after`. */
@@ -140,18 +143,31 @@ export const importRedditMedia = (p: RedditPost, index: number) => {
   });
 };
 
-export const useCivitaiModels = (query: () => CivitaiModelQuery, enabled = () => true) =>
-  useInfiniteQuery(() => ({ ...civitaiQueries.models(query()), enabled: enabled() }));
+/** Records read by ID, whatever listing they came from. */
 export const useCivitaiSavedModels = (ids: () => number[], enabled = () => true) =>
   useQuery(() => ({
     ...civitaiQueries.savedModels(ids()),
     enabled: enabled() && ids().length > 0,
+  }));
+export const useCivitaiSavedMedia = (ids: () => number[], enabled = () => true) =>
+  useQuery(() => ({
+    ...civitaiQueries.savedMedia(ids()),
+    enabled: enabled() && ids().length > 0,
+  }));
+/** The models an item was made with, by version ID or file hash. */
+export const useCivitaiResources = (refs: () => { versions: string[]; hashes: string[] }) =>
+  useQuery(() => ({
+    ...civitaiQueries.resources(refs().versions, refs().hashes),
+    enabled: refs().versions.length + refs().hashes.length > 0,
     select: (r) => r.items ?? [],
   }));
 export const useCivitaiModel = (id: () => number | undefined) =>
   useQuery(() => ({ ...civitaiQueries.model(id()!), enabled: id() !== undefined }));
 export const useCivitaiMedia = (query: () => CivitaiMediaQuery, enabled = () => true) =>
-  useInfiniteQuery(() => ({ ...civitaiQueries.media(query()), enabled: enabled() }));
+  useObservedPages(() => ({ ...civitaiQueries.media(query()), enabled: enabled() }));
+export const useCivitaiModels = (query: () => CivitaiModelQuery, enabled = () => true) =>
+  useObservedPages(() => ({ ...civitaiQueries.models(query()), enabled: enabled() }));
+/** The metadata in an image's own file, read only when its listing names no prompt. */
 export const useCivitaiMetadata = (id: () => number) =>
   useQuery(() => civitaiQueries.metadata(id()));
 export const useCivitaiEnums = () =>
@@ -173,29 +189,107 @@ export const useDeleteCivitaiPage = () =>
       api.request("DELETE /api/plugins/civitai/pages/{id}", { params: { id } }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: civitaiKeys.pages }),
   }));
+/** What the account saved, newest first, by kind: a model and an image can share an ID. */
 export const useCivitaiBookmarks = () =>
-  useQuery(() => ({ ...civitaiQueries.bookmarks(), select: (r) => r.items ?? [] }));
-export const useCivitaiBookmark = () =>
-  useMutation(() => ({
-    mutationFn: (v: { id: number; on: boolean }) =>
-      api.request(
-        v.on
-          ? "PUT /api/plugins/civitai/bookmarks/{kind}/{id}"
-          : "DELETE /api/plugins/civitai/bookmarks/{kind}/{id}",
-        { params: { kind: "model", id: String(v.id) } },
-      ),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: civitaiKeys.bookmarks }),
+  useQuery(() => ({
+    ...civitaiQueries.bookmarks(),
+    select: (r) => ({
+      models: (r.items ?? []).filter((b) => b.kind === "model"),
+      media: (r.items ?? []).filter((b) => b.kind === "media"),
+      lists: r.lists ?? [],
+    }),
   }));
-export const useCivitaiImport = () =>
+/** Saves, removes or lists items together; `add` with `from` moves them between lists. */
+export type CivitaiBookmarkChange = {
+  items: CivitaiBookmarkEditInput[];
+  remove?: boolean;
+  add?: number;
+  from?: number;
+};
+const key = (b: { kind: string; id: number }) => `${b.kind}:${b.id}`;
+type Bookmarks = StudioResponse<"GET /api/plugins/civitai/bookmarks">;
+/** The bookmarks as a change leaves them, shown before Studio answers. */
+export function changed(now: Bookmarks, change: CivitaiBookmarkChange, at: number): Bookmarks {
+  const edits = new Map(change.items.map((i) => [key(i), i]));
+  const have = now.items ?? [];
+  if (change.remove) return { ...now, items: have.filter((b) => !edits.has(key(b))) };
+  const known = new Set(have.map(key));
+  const fresh = change.items
+    .filter((i) => !known.has(key(i)))
+    .map((i) => ({ kind: i.kind, id: i.id, savedAt: at, lists: [] as number[] }));
+  return {
+    ...now,
+    items: [...fresh, ...have].map((b) => {
+      const edit = edits.get(key(b));
+      if (!edit) return b;
+      const lists = new Set(edit.lists ?? b.lists ?? []);
+      if (change.from) lists.delete(change.from);
+      if (change.add) lists.add(change.add);
+      return { ...b, note: edit.note ?? ("note" in b ? b.note : undefined), lists: [...lists] };
+    }),
+  };
+}
+export const useCivitaiBookmark = () =>
+  useRollback({
+    mutationFn: (change: CivitaiBookmarkChange) =>
+      api.request("POST /api/plugins/civitai/bookmarks", { body: change }),
+    onMutate: (change) => {
+      const before = queryClient.getQueryData<Bookmarks>(civitaiKeys.bookmarks);
+      if (before)
+        queryClient.setQueryData(civitaiKeys.bookmarks, changed(before, change, Date.now()));
+      return before;
+    },
+    onError: (_error, _change, before) =>
+      void queryClient.setQueryData(civitaiKeys.bookmarks, before),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: civitaiKeys.bookmarks }),
+  });
+const relist = () => queryClient.invalidateQueries({ queryKey: civitaiKeys.bookmarks });
+/** Makes a list, or renames the one with `id`. */
+export const useSaveCivitaiList = () =>
+  useMutation(() => ({
+    mutationFn: (v: { id?: number; name: string }) =>
+      v.id === undefined
+        ? api.request("POST /api/plugins/civitai/lists", { body: { name: v.name } })
+        : api.request("PUT /api/plugins/civitai/lists/{id}", {
+            params: { id: String(v.id) },
+            body: { name: v.name },
+          }),
+    onSettled: relist,
+  }));
+export const useDeleteCivitaiList = () =>
   useMutation(() => ({
     mutationFn: (id: number) =>
-      api.request("POST /api/plugins/civitai/media/{id}/import", { params: { id: String(id) } }),
+      api.request("DELETE /api/plugins/civitai/lists/{id}", { params: { id: String(id) } }),
+    onSettled: relist,
   }));
+/** Marks an item imported in every listing on hand, so none asks Civitai again for it. */
+function markImported(id: number, mediaId: number) {
+  const mark = (i: CivitaiItem) => (i.id === id ? { ...i, mediaId } : i);
+  queryClient.setQueriesData<InfiniteData<CivitaiMediaPage>>(
+    { queryKey: [...civitaiKeys.all, "media"] },
+    (data) =>
+      data && {
+        ...data,
+        pages: data.pages.map((p) => ({ ...p, items: (p.items ?? []).map(mark) })),
+      },
+  );
+  queryClient.setQueriesData<CivitaiItem[]>(
+    { queryKey: [...civitaiKeys.all, "saved", "media"] },
+    (items) => items?.map(mark),
+  );
+}
+/** Saves an image or video to Uploads. */
+export const importCivitaiMedia = async (id: number) => {
+  const saved = await api.request("POST /api/plugins/civitai/media/{id}/import", {
+    params: { id: String(id) },
+  });
+  markImported(id, saved.id);
+  return saved;
+};
 export const useCivitaiInstall = () =>
   useMutation(() => ({
     mutationFn: (versionId: number) =>
       api.request("POST /api/plugins/civitai/model-versions/{id}/install", {
         params: { id: String(versionId) },
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: civitaiKeys.all }),
   }));

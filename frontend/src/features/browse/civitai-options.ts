@@ -1,70 +1,47 @@
-export const MODEL_SORTS = ["Highest Rated", "Most Downloaded", "Newest"];
-export const MEDIA_SORTS = ["Most Reactions", "Most Comments", "Newest"];
+import { persisted } from "../../lib/persisted";
+
+export const MODEL_SORTS = ["Highest Rated", "Most Downloaded", "Most Liked", "Newest"];
+export const MEDIA_SORTS = ["Most Reactions", "Most Comments", "Most Collected", "Newest"];
+/** Civitai's periods by the name each is shown with. */
 export const PERIODS: Record<string, string> = {
-  "All Time": "AllTime",
-  "This Year": "Year",
-  "This Month": "Month",
-  "This Week": "Week",
-  Today: "Day",
+  Day: "Today",
+  Week: "This Week",
+  Month: "This Month",
+  Year: "This Year",
+  AllTime: "All Time",
 };
-export const KINDS: Record<string, string | undefined> = {
-  "All Types": undefined,
-  Checkpoints: "model",
-  LoRAs: "lora",
-  LoCons: "locon",
-  VAEs: "vae",
+/** The kinds of model to filter by, as Studio's server names them. */
+export const TYPES: Record<string, string> = {
+  model: "Checkpoints",
+  lora: "LoRAs",
+  locon: "LyCORIS",
+  dora: "DoRAs",
+  embedding: "Embeddings",
+  controlnet: "ControlNets",
+  upscaler: "Upscalers",
+  vae: "VAEs",
+  workflow: "Workflows",
 };
-export const ALL = "All Bases";
+/** Civitai's rating levels; accounts without uncensored models see PG and PG-13 only. */
+export const RATINGS: Record<string, string> = { 1: "PG", 2: "PG-13", 4: "R", 8: "X", 16: "XXX" };
 
-export type Filters = {
-  period: string;
-  type: string;
-  base: string;
-  /** A rating level, empty for every level the account may see. */
-  rating: string;
-  creator: string;
-  tag: string;
-  /** The model version whose images the media tabs list. */
-  version?: { id: number; name: string };
+// Civitai's model types in plain words; the rest read as Civitai names them.
+const TYPE_NAMES: Record<string, string> = {
+  Controlnet: "ControlNet",
+  LORA: "LoRA",
+  LoCon: "LyCORIS",
+  MotionModule: "Motion Module",
+  TextualInversion: "Embedding",
+  Workflows: "Workflow",
+  checkpoint: "Checkpoint",
+  locon: "LyCORIS",
+  lora: "LoRA",
+  lycoris: "LyCORIS",
+  model: "Checkpoint",
 };
-export const noFilters = (type = "All Types"): Filters => ({
-  period: "All Time",
-  type,
-  base: ALL,
-  rating: "",
-  creator: "",
-  tag: "",
-});
-
-export const named = (map: Record<string, string | undefined>, value: string) =>
-  Object.keys(map).find((k) => map[k] === value);
-
-/** A saved page's path read back into the listing's tab, search and filters. */
-export function readPage(saved: string) {
-  const url = new URL(saved, "https://studio.invalid");
-  const p = url.searchParams;
-  return {
-    tab: url.pathname.slice(1),
-    q: p.get("query") ?? p.get("prompt") ?? "",
-    sort: p.get("sort"),
-    filters: {
-      ...noFilters(named(KINDS, p.get("types") ?? "")),
-      base: p.get("baseModels") ?? ALL,
-      period: named(PERIODS, p.get("period") ?? "") ?? "All Time",
-      rating: p.get("browsingLevel") ?? "",
-      creator: p.get("username") ?? "",
-      tag: p.get("tag") ?? "",
-      ...(p.get("modelVersionId")
-        ? {
-            version: {
-              id: Number(p.get("modelVersionId")),
-              name: `Version ${p.get("modelVersionId")}`,
-            },
-          }
-        : {}),
-    },
-  };
-}
+export const typeName = (type: string) => TYPE_NAMES[type] ?? type;
+/** Studio installs LoRAs from Civitai; Radiance serves its own converted checkpoints. */
+export const installable = (type: string) => type === "LORA" || type === "LoCon";
 
 export type Tab = "models" | "images" | "videos" | "saved";
 export const TABS: { value: Tab; label: string }[] = [
@@ -73,12 +50,160 @@ export const TABS: { value: Tab; label: string }[] = [
   { value: "videos", label: "Videos" },
   { value: "saved", label: "Saved" },
 ];
+export const SIZES = [
+  { value: "small", label: "Small" },
+  { value: "medium", label: "Medium" },
+  { value: "large", label: "Large" },
+] as const;
+export type Size = (typeof SIZES)[number]["value"];
 
-// Civitai's model types in plain words; the rest read as Civitai names them.
-const TYPE_NAMES: Record<string, string> = {
-  Controlnet: "ControlNet",
-  LORA: "LoRA",
-  MotionModule: "Motion Module",
-  TextualInversion: "Embedding",
+/** A filter by something of Civitai's own, shown by its name. */
+export type Named = { id: number; name: string };
+export type View = {
+  tab: Tab;
+  modelSort: string;
+  modelPeriod: string;
+  mediaSort: string;
+  mediaPeriod: string;
+  types: string[];
+  /** Base models chosen by name; `mine` narrows to those this Studio's models take instead. */
+  bases: string[];
+  mine: boolean;
+  /** A rating level, empty for every level the account may see. */
+  rating: string;
+  /** Only images and videos that list their prompt. */
+  prompted: boolean;
+  /** Hides models in Library and media already imported. */
+  hideOwned: boolean;
+  badges: boolean;
+  facts: boolean;
+  size: Size;
+  savedKind: "" | "models" | "images" | "videos";
+  savedSort: "newest" | "oldest" | "name" | "popular";
+  // The rest last until the page reloads.
+  q: string;
+  savedQ: string;
+  creator: string;
+  /** Models filter by a tag's name, media by its ID. */
+  tag: string;
+  mediaTag?: Named;
+  /** The model, or one version of it, whose images show. */
+  model?: Named;
+  version?: Named;
+  list?: number;
 };
-export const typeName = (type: string) => TYPE_NAMES[type] ?? type;
+
+const FILTERS = {
+  types: [] as string[],
+  bases: [] as string[],
+  mine: true,
+  rating: "",
+  prompted: false,
+  creator: "",
+  tag: "",
+  mediaTag: undefined,
+  model: undefined,
+  version: undefined,
+};
+/** The browser's tab, sorts, filters and display, kept per account; searches and links only until a reload. */
+export const [view, setView] = persisted<View>(
+  "civitai",
+  {
+    tab: "models",
+    modelSort: "Highest Rated",
+    modelPeriod: "AllTime",
+    mediaSort: "Most Reactions",
+    mediaPeriod: "Month",
+    hideOwned: false,
+    badges: true,
+    facts: true,
+    size: "medium",
+    savedKind: "",
+    savedSort: "newest",
+    q: "",
+    savedQ: "",
+    list: undefined,
+    ...FILTERS,
+  },
+  false,
+  ["q", "savedQ", "creator", "tag", "mediaTag", "model", "version", "list"],
+);
+
+export const isMedia = () => view.tab === "images" || view.tab === "videos";
+export const clearFilters = () => setView({ ...FILTERS, mine: false });
+/** Whether the listing is one creator's or model's, which shows whole rather than narrowed by base model. */
+export const scoped = () =>
+  isMedia() ? !!(view.creator || view.model || view.version) : !!view.creator;
+/** The listing's period: a creator's or model's shows from all time. */
+export const period = () =>
+  scoped() ? "AllTime" : isMedia() ? view.mediaPeriod : view.modelPeriod;
+/** Opens a listing of one thing, such as a creator's models, over whatever was filtered before. */
+export const showOnly = (patch: Partial<View>) =>
+  setView({
+    q: "",
+    creator: "",
+    tag: "",
+    mediaTag: undefined,
+    model: undefined,
+    version: undefined,
+    ...patch,
+  });
+
+/** The listing on screen as a saved search's path, as Studio's server takes it; Saved has none. */
+export function listingPath(bases: string[]) {
+  if (view.tab === "saved") return undefined;
+  const p = new URLSearchParams();
+  if (view.tab === "models") {
+    if (view.q) p.set("query", view.q);
+    for (const t of view.types) p.append("types", t);
+    if (view.tag) p.set("tag", view.tag);
+  } else {
+    if (view.q) p.set("prompt", view.q);
+    if (view.model) p.set("modelId", String(view.model.id));
+    if (view.version) p.set("modelVersionId", String(view.version.id));
+    if (view.mediaTag) {
+      p.set("tag", view.mediaTag.name);
+      p.set("tagId", String(view.mediaTag.id));
+    }
+  }
+  for (const b of bases) p.append("baseModels", b);
+  if (view.creator) p.set("username", view.creator);
+  if (view.rating) p.set("rating", view.rating);
+  p.set("sort", isMedia() ? view.mediaSort : view.modelSort);
+  p.set("period", period());
+  return `/${view.tab}?${p}`;
+}
+
+/** Opens a saved search's path in place of the current filters. */
+export function openPath(path: string) {
+  const url = new URL(path, "https://studio.invalid");
+  const p = url.searchParams;
+  const tab = url.pathname.slice(1) as Tab;
+  const media = tab !== "models";
+  const tagId = Number(p.get("tagId"));
+  const named = (key: string, noun: string) =>
+    p.get(key) ? { id: Number(p.get(key)), name: `${noun} ${p.get(key)}` } : undefined;
+  setView({
+    ...FILTERS,
+    tab,
+    q: p.get("query") ?? p.get("prompt") ?? "",
+    types: p.getAll("types"),
+    bases: p.getAll("baseModels"),
+    mine: false,
+    rating: p.get("rating") ?? "",
+    creator: p.get("username") ?? "",
+    ...(media
+      ? {
+          mediaSort: p.get("sort") ?? MEDIA_SORTS[0]!,
+          mediaPeriod: p.get("period") ?? "AllTime",
+          mediaTag: tagId ? { id: tagId, name: p.get("tag") ?? "Tag" } : undefined,
+          model: named("modelId", "Model"),
+          version: named("modelVersionId", "Version"),
+        }
+      : {
+          modelSort: p.get("sort") ?? MODEL_SORTS[0]!,
+          modelPeriod: p.get("period") ?? "AllTime",
+          tag: p.get("tag") ?? "",
+        }),
+  });
+}

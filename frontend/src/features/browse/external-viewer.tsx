@@ -22,6 +22,9 @@ export type ExternalItem = {
   /** A video's HLS playlist, played where the browser can. */
   stream?: string;
   thumbnail: string;
+  /** The picture's size where the source gives it; otherwise it comes once loaded. */
+  width?: number;
+  height?: number;
   title: string;
   subtitle?: string;
 };
@@ -38,7 +41,13 @@ type ExternalAction = {
 const slide = (m: ExternalItem): SlideData =>
   m.kind === "video"
     ? { type: "video", src: m.url, msrc: m.thumbnail, width: 1600, height: 900, alt: m.title }
-    : { src: m.url, msrc: m.thumbnail, width: 0, height: 0, alt: m.title };
+    : {
+        src: m.url,
+        msrc: m.thumbnail,
+        width: m.width ?? 0,
+        height: m.height ?? 0,
+        alt: m.title,
+      };
 
 const measure = (el: HTMLElement, edge: "top" | "bottom") =>
   new ResizeObserver(() => setBars((b) => ({ ...b, [edge]: el.offsetHeight }))).observe(el);
