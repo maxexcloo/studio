@@ -12,6 +12,8 @@ export type Card = {
   state?: string;
   capabilities?: Record<string, unknown>;
   pinned?: boolean;
+  pool?: string[];
+  routes_to?: string;
 };
 const KINDS: Record<string, string> = {
   chat: "Text",
@@ -23,7 +25,7 @@ const KINDS: Record<string, string> = {
 };
 /** The composer output a model makes, if it makes one. */
 export const output = (m: Card) =>
-  (["image", "video"] as const).find((k) => m.capabilities?.[`${k}_generation`]);
+  (["image", "video", "audio"] as const).find((k) => m.capabilities?.[`${k}_generation`]);
 /** Whether a model makes something a person asks for: text, images, video or sound; a card that lists nothing yet counts until its first load says. */
 export const generates = (m: Card) =>
   !Object.keys(m.capabilities ?? {}).length ||
