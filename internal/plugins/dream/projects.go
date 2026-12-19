@@ -44,6 +44,11 @@ type constraints struct {
 	Ranges      map[string]span `json:"ranges,omitempty"`
 }
 
+// allows reports whether a project's cards may load a LoRA.
+func (c constraints) allows(lora string) bool {
+	return !c.NoLoRAs && (len(c.LoRAs) == 0 || slices.Contains(c.LoRAs, lora))
+}
+
 // sizes are the sizes a project allows for each kind, as WIDTHxHEIGHT.
 type sizes struct {
 	Image []string `json:"image,omitempty"`

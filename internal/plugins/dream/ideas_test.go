@@ -257,3 +257,108 @@ func TestClipsTakeTheirModelsFavouredLoRAs(t *testing.T) {
 		t.Fatalf("clips should sometimes load the favoured LoRA at its strength and never the edit one: %v", stacks)
 	}
 }
+
+// A clip on a model whose LoRAs Dream hasn't had judged sometimes tries one its project allows.
+func TestClipsTryUnjudgedLoRAs(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict)
+			VALUES (?,'image','x',1,1,0,'image/png','a lantern in fog','still',0,'star')`, a.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tried := 0
+	for i := range 40 {
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			b := builder{tx: tx, ctx: ctx, account: a, kind: "video", models: []string{"clip"}, steering: taste.Steering{On: true},
+				cards: map[string]queue.Capabilities{"clip": {StartFrame: true}}, rng: rand.New(rand.NewPCG(uint64(i), 3)),
+				catalogue: map[string][]string{"clip": {"motion"}}}
+			// An image model's LoRA scoring best never stands in the way.
+			b.learnt.scores = map[string]float64{"lora:still_ink": 3}
+			c, err := b.animate()
+			var in inputs
+			_ = json.Unmarshal(c.Inputs, &in)
+			if stack := stackOf(in.Params["loras"]); len(stack) == 1 && stack[0] == (lora{"motion", 1}) && strings.Contains(c.Reason, "motion") {
+				tried++
+			} else if len(stack) > 0 {
+				t.Errorf("an odd stack: %v", stack)
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if tried < 10 || tried > 30 {
+		t.Fatalf("about half the clips should try the LoRA, not %d of 40", tried)
+	}
+}
+
+// A kept clip is compared with and without a LoRA, or at two strengths, from its own start picture
+// at its own length; a clip on a model without LoRAs is made again on one that takes them.
+func TestKeptClipsAreComparedOnTheirLoRAs(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	var picture, clip int64
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
+			VALUES (?,'image','x',1,1,0,'image/png','a lantern','still',0) RETURNING id`, a.ID).Scan(&picture); err != nil {
+			return err
+		}
+		var job int64
+		if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
+			VALUES (?,'video','clip','{}','done',0,0) RETURNING id`, a.ID).Scan(&job); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO job_references(job_id,position,media_id,role) VALUES (?,0,?,'start')", job, picture); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict,job_id,settings)
+			VALUES (?,'video','y',1,1,8,'video/mp4','a lantern sways','clip',0,'star',?,'{"seconds":8,"loras":[{"name":"motion","strength":0.8}]}') RETURNING id`,
+			a.ID, job).Scan(&clip)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	compare := func(catalogue map[string][]string, cards map[string]queue.Capabilities) (card, inputs) {
+		t.Helper()
+		var c card
+		if err := db.Read(ctx, func(tx *sql.Tx) (err error) {
+			b := builder{tx: tx, ctx: ctx, account: a, kind: "video", available: 5, models: []string{"clip", "other"},
+				cards: cards, steering: taste.Steering{On: true}, catalogue: catalogue, rng: seeded()}
+			c, err = b.comparison()
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var in inputs
+		_ = json.Unmarshal(c.Inputs, &in)
+		return c, in
+	}
+	for range 20 {
+		c, in := compare(map[string][]string{"clip": {"motion", "grain"}}, nil)
+		if c.Source != "comparison" || *c.SourceID != clip || c.Members != 2 || len(in.Sides) != 2 || (c.Axis != "lora" && c.Axis != "strength") ||
+			!slices.Equal(in.References, []int64{picture}) || !slices.Equal(in.Roles, []string{"start"}) || in.Params["seconds"] != "8" {
+			t.Fatalf("a kept clip should be compared on its LoRAs from its start: %+v %+v", c, in)
+		}
+		if n := differences(in.Sides[0], in.Sides[1], nil); n != 1 || in.Sides[0].Model != "clip" {
+			t.Fatalf("sides should differ in one way on the clip's model, not %d: %+v", n, in.Sides)
+		}
+		for _, s := range in.Sides {
+			for _, l := range stackOf(s.Params["loras"]) {
+				if l.Name != "motion" && l.Name != "grain" {
+					t.Fatalf("a side lost its LoRA's name: %+v", in.Sides)
+				}
+			}
+		}
+	}
+	others := map[string][]string{"other": {"grain"}}
+	if c, _ := compare(others, nil); c.Prompt != "" {
+		t.Fatalf("a model that can't start from the clip's picture can't remake it: %+v", c)
+	}
+	if _, in := compare(others, map[string]queue.Capabilities{"other": {StartFrame: true}}); len(in.Sides) != 2 || in.Sides[0].Model != "other" || len(in.Params) != 0 {
+		t.Fatalf("a clip on a model without LoRAs should be remade on one with them: %+v", in)
+	}
+}

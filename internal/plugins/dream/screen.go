@@ -14,7 +14,8 @@ import (
 
 // A ready comparison whose sides all look more alike than screenPercentile of the account's latest
 // screenHistory comparisons that showed a preference is passed as Too Similar before it is shown.
-// With fewer than screenSamples of those, Dream screens nothing.
+// With fewer than screenSamples of those, Dream screens nothing. Clips are never screened, as their
+// vectors see only the start they share.
 const (
 	screenPercentile = .95
 	screenHistory    = 200
@@ -27,7 +28,7 @@ func (s *service) screen(ctx context.Context, account int64) error {
 	sides := map[int64][]int64{}
 	var media []int64
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id FROM dream_cards WHERE account_id=? AND source='comparison' AND status='ready'`, account)
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM dream_cards WHERE account_id=? AND source='comparison' AND kind='image' AND status='ready'`, account)
 		if err != nil {
 			return err
 		}
@@ -104,7 +105,7 @@ func (s *service) screenThreshold(ctx context.Context, account int64) (float64, 
 	var cards [][]int64
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT (SELECT json_group_array(m.media_id) FROM dream_members m WHERE m.card_id=c.id)
-			FROM dream_cards c WHERE c.account_id=? AND c.source='comparison' AND c.status='decided'
+			FROM dream_cards c WHERE c.account_id=? AND c.source='comparison' AND c.kind='image' AND c.status='decided'
 			AND (SELECT count(DISTINCT m.choice) FROM dream_members m WHERE m.card_id=c.id)>1
 			ORDER BY c.decided_at DESC,c.id DESC LIMIT ?`, account, screenHistory)
 		if err != nil {

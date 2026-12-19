@@ -33,6 +33,22 @@ type lora struct {
 	Weight float64 `json:"weight"`
 }
 
+// UnmarshalJSON also reads "name:weight", as an item's settings give a request's LoRAs.
+func (l *lora) UnmarshalJSON(raw []byte) error {
+	type entry lora
+	var text string
+	if json.Unmarshal(raw, &text) != nil {
+		return json.Unmarshal(raw, (*entry)(l))
+	}
+	*l = lora{Name: text, Weight: 1}
+	if i := strings.LastIndex(text, ":"); i > 0 {
+		if weight, err := strconv.ParseFloat(text[i+1:], 64); err == nil {
+			*l = lora{Name: text[:i], Weight: weight}
+		}
+	}
+	return nil
+}
+
 // recorded is a LoRA at the strength its Library record gives, else at full strength, held to the
 // record's range.
 func recorded(k library.LoRAs, name string) lora {
@@ -64,7 +80,7 @@ func ladder(k library.LoRAs, name string) []float64 {
 	return out
 }
 
-// base is a kept or liked image a comparison, revisit or series starts from.
+// base is a kept or liked image a comparison, revisit or series starts from, or a clip a comparison does.
 type base struct {
 	id         int64
 	prompt     string
@@ -72,7 +88,9 @@ type base struct {
 	params     map[string]any
 	projectID  *int64
 	references []int64
-	// dreamKept is true when Dream kept the image, rather than only the gallery liking it.
+	// roles are the references' roles, in order.
+	roles []string
+	// dreamKept is true when Dream kept it, rather than only the gallery liking it.
 	dreamKept bool
 }
 
@@ -94,10 +112,10 @@ func names(stack []lora) []string {
 	return out
 }
 
-// kept are the account's kept and liked images that can start new work, newest liked first:
+// kept are the account's kept and liked items of a kind that can start new work, newest liked first:
 // generated here with a prompt, not hidden or deleted, not used by `source` within the last week
-// (an animation, ever), and with references only where `referenced` allows them.
-func kept(ctx context.Context, tx *sql.Tx, account int64, source string, limit int, referenced bool) ([]base, error) {
+// (an animation, ever), and with references only where `referenced` allows them, all still there.
+func kept(ctx context.Context, tx *sql.Tx, account int64, kind, source string, limit int, referenced bool) ([]base, error) {
 	since := time.Now().Add(-7 * 24 * time.Hour).UnixMilli()
 	if source == "animate" {
 		since = 0
@@ -105,24 +123,27 @@ func kept(ctx context.Context, tx *sql.Tx, account int64, source string, limit i
 	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.prompt,m.model,m.settings,
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL),
 		(SELECT json_group_array(r.media_id ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
+		(SELECT json_group_array(r.role ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
 		EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like'))
-		FROM media m WHERE m.account_id=?1 AND m.kind='image' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND m.origin NOT IN ('upload','share','import','civitai','reddit') AND m.action NOT IN ('frame','video-edit')
+		FROM media m WHERE m.account_id=?1 AND m.kind=?6 AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND m.origin NOT IN ('upload','share','import','civitai','reddit') AND m.action NOT IN ('frame','video-edit')
 		AND (m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like')))
 		AND (?5 OR NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source=?2 AND c.created_at>=?3)
-		ORDER BY m.verdict='star' DESC,m.id DESC LIMIT ?4`, account, source, since, limit, referenced)
+		AND (?6='image' OR m.action!='upscale' AND NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NULL))
+		ORDER BY m.verdict='star' DESC,m.id DESC LIMIT ?4`, account, source, since, limit, referenced, kind)
 	if err != nil {
 		return nil, err
 	}
 	return store.Collect(rows, func(rows *sql.Rows) (base, error) {
 		var b base
 		var settings []byte
-		var refs []byte
-		if err := rows.Scan(&b.id, &b.prompt, &b.model, &settings, &b.projectID, &refs, &b.dreamKept); err != nil {
+		var refs, roles []byte
+		if err := rows.Scan(&b.id, &b.prompt, &b.model, &settings, &b.projectID, &refs, &roles, &b.dreamKept); err != nil {
 			return b, err
 		}
 		_ = json.Unmarshal(refs, &b.references)
-		b.params = requestOf(settings, "image")
+		_ = json.Unmarshal(roles, &b.roles)
+		b.params = requestOf(settings, kind)
 		return b, nil
 	})
 }
@@ -136,6 +157,9 @@ func requestOf(settings []byte, kind string) map[string]any {
 		var value any
 		_ = json.Unmarshal(raw, &value)
 		out[key] = value
+	}
+	if stack := stackOf(out["loras"]); len(stack) > 0 {
+		out["loras"] = stack
 	}
 	return out
 }
@@ -201,8 +225,7 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 	open := func(subject string) bool { return !k.subjects[subject].settled() }
 	// The base's LoRAs are kept only as far as they make sense together on its model.
 	stack := b.loras()
-	allowed := func(name string) bool { return !c.NoLoRAs && (len(c.LoRAs) == 0 || slices.Contains(c.LoRAs, name)) }
-	stack = slices.DeleteFunc(stack, func(l lora) bool { return !allowed(l.Name) })
+	stack = slices.DeleteFunc(stack, func(l lora) bool { return !c.allows(l.Name) })
 	if fitting := k.loras.Combine(names(stack), b.prompt, nil); len(fitting) < len(stack) {
 		stack = slices.DeleteFunc(stack, func(l lora) bool { return !slices.Contains(fitting, l.Name) })
 		params["loras"] = stack
@@ -248,7 +271,7 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 	in := func(name string) bool { return slices.ContainsFunc(stack, func(l lora) bool { return l.Name == name }) }
 	trials := slices.Clone(stack)
 	for _, name := range catalogue[b.model] {
-		if allowed(name) && !in(name) {
+		if c.allows(name) && !in(name) {
 			trials = append(trials, recorded(k.loras, name))
 		}
 	}
@@ -680,11 +703,9 @@ func fitLoRAs(params map[string]any, k library.LoRAs, prompt, family string, fit
 	}
 	named := make([]string, len(entries))
 	for i, entry := range entries {
-		if json.Unmarshal(entry, &named[i]) != nil {
-			var l lora
-			_ = json.Unmarshal(entry, &l)
-			named[i] = l.Name
-		}
+		var l lora
+		_ = json.Unmarshal(entry, &l)
+		named[i] = l.Name
 	}
 	kept := k.Combine(named, prompt, fits)
 	if len(kept) == len(named) {
@@ -717,6 +738,9 @@ func prefer(params map[string]any, model string, scores map[string]float64, cata
 				continue
 			}
 			if prefix == "lora:" {
+				if !slices.Contains(catalogue, strings.TrimPrefix(attr, prefix)) {
+					continue
+				}
 				score *= m.spread(attr)
 			}
 			if score > top {
@@ -727,7 +751,7 @@ func prefer(params map[string]any, model string, scores map[string]float64, cata
 	}
 	if _, set := params["loras"]; !set && roll < loraShare {
 		name, _ := best("lora:")
-		if !slices.Contains(catalogue, name) {
+		if name == "" {
 			name = m.favourite(catalogue)
 		}
 		if name != "" {
