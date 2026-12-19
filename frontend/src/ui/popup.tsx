@@ -73,7 +73,10 @@ export function Popup(props: PopupProps) {
             tabindex="-1"
             onCloseAutoFocus={closeFocus}
             onEscapeKeyDown={() => focus(trigger)}
-            class={["popover z-(--layer-popover) max-w-[calc(100vw-1rem)]", props.class ?? "w-80"]}
+            class={[
+              "popover z-(--layer-popover) max-w-[calc(100vw-1rem)] data-expanded:animate-[popover-enter_150ms_var(--ease-out)] data-closed:animate-[popover-exit_100ms_var(--ease-out)_forwards] motion-reduce:animate-none",
+              props.class ?? "w-80",
+            ]}
           >
             <div class="max-h-[min(60vh,36rem)] overflow-y-auto overscroll-contain p-4 outline-none">
               <Show

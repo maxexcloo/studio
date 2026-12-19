@@ -28,8 +28,8 @@ type LayerProps = {
 
 /**
  * Library's and Settings' frame: a large modal on desktop and a full-screen layer on phones, over
- * the current page. Escape and the backdrop close it. It sits below HeroUI's overlay layer, so its
- * menus, sheets and dialogs open above it.
+ * the current page. Escape and the backdrop close it. It sits below the modal and sheet overlay
+ * layer, so its menus, sheets and dialogs open above it.
  */
 export function Layer(props: LayerProps) {
   let frame: HTMLDivElement | undefined;
@@ -50,7 +50,7 @@ export function Layer(props: LayerProps) {
       <Dialog.Portal>
         <Dialog.Overlay
           ref={backdrop}
-          class="fixed inset-0 z-(--layer-overlay) hidden h-(--visual-viewport-height) w-full cursor-pointer animate-[fade_var(--duration-sheet)_var(--ease-out)] items-center justify-center bg-backdrop md:flex"
+          class="fixed inset-0 z-(--layer-overlay) hidden h-(--visual-viewport-height) w-full cursor-pointer animate-[fade_var(--duration-sheet)_var(--ease-out)] items-center justify-center bg-backdrop motion-reduce:animate-none md:flex"
         />
         <div
           ref={frame}
@@ -63,7 +63,7 @@ export function Layer(props: LayerProps) {
             onCloseAutoFocus={closeFocus}
             onOpenAutoFocus={openFocus()}
             tabindex="-1"
-            class="layer-content pointer-events-auto flex h-full w-full animate-[rise_var(--duration-sheet)_var(--ease-out)] flex-col bg-background pt-[env(safe-area-inset-top)] outline-none md:h-[min(50rem,100%)] md:w-[min(64rem,100%)] md:rounded-xl md:bg-overlay md:pt-0 md:shadow-overlay"
+            class="layer-content pointer-events-auto flex h-full w-full animate-[rise_var(--duration-sheet)_var(--ease-out)] flex-col bg-background pt-[env(safe-area-inset-top)] outline-none motion-reduce:animate-none md:h-[min(50rem,100%)] md:w-[min(64rem,100%)] md:rounded-xl md:bg-(--overlay-translucent) md:pt-0 md:shadow-overlay md:backdrop-blur-(--blur-surface)"
           >
             <header
               class="layer-header flex h-14 shrink-0 items-center gap-1 border-b border-separator px-2 md:h-16 md:border-0 md:px-4"

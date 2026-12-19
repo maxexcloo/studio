@@ -1,5 +1,6 @@
 import { Tabs } from "@kobalte/core/tabs";
 import { useLocation, useNavigate } from "@solidjs/router";
+import { ChevronDown } from "lucide";
 import { Errored, For, Loading, onSettled, Show } from "solid-js";
 
 import { scrollsOnStatusTap } from "../../lib/status-tap";
@@ -38,7 +39,7 @@ export function TopBar() {
   return (
     <header
       class={[
-        "shell-top grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 px-3 max-[389px]:px-2 max-[359px]:gap-0.5 max-[359px]:px-1 md:px-4",
+        "shell-top grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 bg-(--surface-translucent) px-3 backdrop-blur-(--blur-surface) max-[389px]:px-2 max-[359px]:gap-0.5 max-[359px]:px-1 md:px-4",
         { "max-[499px]:grid-cols-[auto_1fr_auto] max-[499px]:gap-0.5": crowded() },
       ]}
       ref={tapToTop(() => scrollers.get(page()))}
@@ -54,7 +55,7 @@ export function TopBar() {
           <div class={`tabs__list-container ${PILL}`}>
             <Tabs.List class="tabs__list relative isolate" data-orientation="horizontal">
               <span
-                class={`tabs__indicator transition-transform duration-(--duration-sheet) ease-out top-(--nest-inset) start-(--nest-inset) ${size()}`}
+                class={`tabs__indicator transition-transform duration-(--duration-sheet) ease-out motion-reduce:transition-none top-(--nest-inset) start-(--nest-inset) ${size()}`}
                 style={{ transform: `translateX(${pages().indexOf(page()) * 100}%)` }}
               />
               <For each={pages()}>
@@ -133,6 +134,9 @@ export function Wordmark(props: { items?: MenuItem[]; crowded?: boolean }) {
       >
         Studio.
       </span>
+      <Show when={menu && !desktop()}>
+        <Icon of={ChevronDown} class="-ml-0.5 size-3.5 text-muted" />
+      </Show>
     </Button>
   );
   return (
