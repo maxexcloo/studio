@@ -22,7 +22,7 @@ export function FilterBody(props: { kind: Kind }) {
   const facets = useShownFacets(() => props.kind);
   const set = (patch: Partial<Choices>) => choose(props.kind, patch);
   // The filters mount once the panel has painted, then one facet a frame, so no frame is long.
-  const [step, setStep] = createSignal(0);
+  const [step, setStep] = createSignal(0, { ownedWrite: true });
   onSettled(() => {
     let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(next)));
     const next = () => {
@@ -91,6 +91,10 @@ export function FilterBody(props: { kind: Kind }) {
           </FilterSection>
         )}
       </For>
+      <div
+        aria-hidden="true"
+        class="pointer-events-none sticky -bottom-4 -mx-4 h-6 bg-linear-to-t from-overlay to-transparent"
+      />
     </Show>
   );
 }

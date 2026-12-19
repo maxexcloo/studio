@@ -34,17 +34,25 @@ test("Back before the viewer's code arrives returns to the gallery @shared", asy
   // Holds the viewer's code back, as a slow connection does before the idle warm-up fetches it.
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
+  let requested = () => {};
+  const seen = new Promise<void>((resolve) => (requested = resolve));
   await page.route(/\/assets\/viewer-[^/]+\.js$/, async (route) => {
+    requested();
     await held;
-    await route.continue();
+    await route.continue().catch(() => {});
   });
-  await open(page, "/images");
-  await searchFor(page, prompt, 1);
-  await tile(page, media!).click();
-  await expect(page).toHaveURL(new RegExp(`/images/${media}$`));
-  await page.goBack();
-  await expect(page).toHaveURL(/\/images$/);
-  release();
+  try {
+    await open(page, "/images");
+    await searchFor(page, prompt, 1);
+    await tile(page, media!).click();
+    await seen;
+    await expect(page).toHaveURL(new RegExp(`/images/${media}$`));
+    await page.goBack();
+    await expect(page).toHaveURL(/\/images$/);
+  } finally {
+    release();
+  }
+  await page.waitForResponse(/\/assets\/viewer-[^/]+\.js$/).catch(() => {});
   await expect(tile(page, media!)).toBeVisible();
   await expect(page.locator(".pswp")).toHaveCount(0);
 });

@@ -16,7 +16,7 @@ async function openQueue(page: Page) {
   return queue;
 }
 
-test("The queue lists a failure plainly and Radiance's reason once it opens", async ({ page }) => {
+test("The queue lists a failure plainly without leaking raw errors", async ({ page }) => {
   await open(page, "/images");
   await expect(page.getByRole("button", { name: "Queue", exact: true })).toHaveAttribute(
     "title",
@@ -31,7 +31,7 @@ test("The queue lists a failure plainly and Radiance's reason once it opens", as
   await expect(queue.getByText("Couldn't make this image.").last()).toBeVisible();
   await expect(queue.getByText(/fixture image generation failed/)).toHaveCount(0);
   await failure.click();
-  await expect(queue.getByText(/fixture image generation failed/)).toBeVisible();
+  await expect(queue.getByText(/fixture image generation failed/)).toHaveCount(0);
   await queue.getByRole("button", { name: "Queue Actions", exact: true }).click();
   await expect(page.getByText("Clear Failed", { exact: true })).toBeVisible();
 });
@@ -132,7 +132,7 @@ test.describe(() => {
     await expect(queue.getByRole("button", { name: /^Image 1.*#1 in Line/ })).toBeVisible();
     await queue.getByRole("button", { name: /^Image 1/ }).click();
     await expect(queue.getByText("Negative: blurry", { exact: true })).toBeVisible();
-    await expect(queue.getByText(/ink-wash:0\.8/)).toBeVisible();
+    await expect(queue.getByText(/Ink Wash \(0\.8\)/)).toBeVisible();
     await expect(queue.getByRole("img", { name: "Reference 1", exact: true })).toBeVisible();
   });
 

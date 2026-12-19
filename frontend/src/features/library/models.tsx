@@ -1,11 +1,11 @@
 import { useNavigate } from "@solidjs/router";
-import { createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
+import { useRevealed } from "../../lib/reveal";
 import { useFleet, useRemoveFleetModel } from "../../queries/fleet";
 import { useRadianceAction } from "../../queries/library";
-import { modelName } from "../../queries/models";
 import { Chip } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
@@ -49,7 +49,7 @@ export function Models() {
   const [card, setCard] = createSignal<Card>();
   const [filters, setFilters] = createSignal<Filters>({});
   const browse = useBrowseItems();
-  const { cards, options, named, keyOf, guideOf, usedOf, names, guides, records } = useModelList(
+  const { cards, options, named, nameOf, savedOf, keyOf, guideOf, usedOf, guides } = useModelList(
     q,
     filters,
     sorting,
@@ -60,17 +60,18 @@ export function Models() {
   const [edit, setEdit] = createSignal<FleetEdit>();
   const [removing, setRemoving] = createSignal<string>();
   const removeEntry = useRemoveFleetModel();
-  const entryOf = (id: string) => fleet()?.models?.find((e) => e.name === id);
+  const fleetMap = createMemo(() => new Map((fleet()?.models ?? []).map((e) => [e.name, e])));
+  const entryOf = (id: string) => fleetMap().get(id);
   const onFilter = (f: Facet, v?: string) => void setFilters((all) => ({ ...all, [f]: v }));
-  const savedOf = (id: string) => records.data?.find((r) => r.id === id);
   const recordMenu = useRecordMenu();
   const importRecord = useImportRecord("models");
+  const groups = createMemo(() => (cards().length ? [cards()] : []));
+  const revealed = useRevealed(groups, (rows) => rows, 12);
   // The model's own items, A–Z, and its Radiance group in lifecycle order.
   const extras = (m: Card): MenuItem[] => [
     {
       label: "Guide…",
-      onSelect: () =>
-        openGuide(guides.data, keyOf(m.id), named(m.id)?.familyName ?? modelName(names.data, m.id)),
+      onSelect: () => openGuide(guides.data, keyOf(m.id), named(m.id)?.familyName ?? nameOf(m.id)),
     },
     {
       label: "Open Source Page",
@@ -122,11 +123,37 @@ export function Models() {
             entry: {
               ...blank("models"),
               id: m.id,
-              name: modelName(names.data, m.id),
+              name: nameOf(m.id),
               data: { kind: output(m) ?? (m.capabilities?.chat ? "chat" : "image") },
             },
           },
     );
+  };
+  const menuFor = (m: Card): MenuItem[] => [
+    ...(output(m)
+      ? [
+          {
+            label: "Use in Composer",
+            onSelect: () => {
+              useModelInComposer(output(m)!, m.id);
+              navigate("/create");
+            },
+          },
+        ]
+      : []),
+    ...(savedOf(m.id)
+      ? recordMenu(savedOf(m.id)!, extras(m), radiance(m))
+      : [
+          { label: "Edit", onSelect: () => editModel(m) },
+          ...extras(m),
+          ...radiance(m).map((item, i) => (i ? item : { ...item, divider: true })),
+        ]),
+  ];
+  const metaFor = (m: Card) => {
+    const name = nameOf(m.id);
+    return [kindOf(m), named(m.id)?.familyName, guideOf(m.id), usedOf(m.id), filesShown() && m.id]
+      .filter((v, i, all) => v && v !== name && all.indexOf(v) === i)
+      .join(" · ");
   };
   return (
     <>
@@ -162,50 +189,23 @@ export function Models() {
         }
       >
         <Group title={count(cards().length, "Model")}>
-          <For each={cards()}>
+          <For each={revealed.rows(cards())} keyed={(m) => m.id}>
             {(m) => (
               <RecordRow
-                name={modelName(names.data, m.id)}
-                flags={[m.pinned && "Pinned"]}
-                meta={[
-                  kindOf(m),
-                  named(m.id)?.familyName,
-                  guideOf(m.id),
-                  usedOf(m.id),
-                  filesShown() && m.id,
-                ]
-                  .filter((v, i, all) => v && all.indexOf(v) === i)
-                  .join(" · ")}
-                onOpen={() => editModel(m)}
+                name={nameOf(m().id)}
+                flags={[m().pinned && "Pinned"]}
+                meta={metaFor(m())}
+                onOpen={() => editModel(m())}
                 trailing={
-                  <Show when={m.state ? STATE[m.state] : undefined}>
+                  <Show when={m().state ? STATE[m().state!] : undefined}>
                     {(s) => (
                       <Chip size="sm" tone={s()[1]}>
-                        {(m.state === "failed" && entryOf(m.id)?.problem) || s()[0]}
+                        {(m().state === "failed" && entryOf(m().id)?.problem) || s()[0]}
                       </Chip>
                     )}
                   </Show>
                 }
-                menu={[
-                  ...(output(m)
-                    ? [
-                        {
-                          label: "Use in Composer",
-                          onSelect: () => {
-                            useModelInComposer(output(m)!, m.id);
-                            navigate("/create");
-                          },
-                        },
-                      ]
-                    : []),
-                  ...(savedOf(m.id)
-                    ? recordMenu(savedOf(m.id)!, extras(m), radiance(m))
-                    : [
-                        { label: "Edit", onSelect: () => editModel(m) },
-                        ...extras(m),
-                        ...radiance(m).map((item, i) => (i ? item : { ...item, divider: true })),
-                      ]),
-                ]}
+                menu={menuFor(m())}
               />
             )}
           </For>
@@ -214,11 +214,7 @@ export function Models() {
       <CloudModels q={q()} filtered={FACETS.some((f) => filters()[f])} />
       <Show when={card()}>
         {(m) => (
-          <RadianceCard
-            card={m()}
-            title={modelName(names.data, m().id)}
-            onClose={() => setCard(undefined)}
-          />
+          <RadianceCard card={m()} title={nameOf(m().id)} onClose={() => setCard(undefined)} />
         )}
       </Show>
       <Show when={edit()} keyed>

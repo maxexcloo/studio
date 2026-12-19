@@ -127,15 +127,30 @@ const usage = (u: Service["usage"]) =>
       : `Agents ${u.used} of ${u.limit} Today`;
 
 /**
- * Each service's state and what waits on it in one short line, wrapping only when it must; an idle
- * service shows only its dot, and the cloud's daily usage shows near its limit.
+ * Each service's state for administrators, or a single plain status line for everyday accounts so
+ * fleet worker lanes stay out of everyday views.
  */
 export function Health(props: { close: () => void }) {
   const services = useServices(),
     me = useMe(),
     navigate = useNavigate();
+  const active = () => running(services.data ?? undefined);
+  const overall = () => {
+    const list = active();
+    if (!list.length) return { label: "Ready", dot: "bg-success", note: "" };
+    const bad = list.some((s) => s.state === "failed" || s.state === "offline");
+    const busy = list.some((s) => s.running > 0);
+    const loading = list.some((s) => s.loading > 0);
+    const paused = list.every((s) => s.paused);
+    const note = list.map((s) => usage(s.usage)).find(Boolean) ?? "";
+    if (bad) return { label: "Unavailable", dot: "bg-danger", note };
+    if (paused) return { label: "Paused", dot: "bg-warning", note };
+    if (busy) return { label: "Busy", dot: "bg-success", note };
+    if (loading) return { label: "Loading", dot: "bg-success", note };
+    return { label: "Ready", dot: "bg-success", note };
+  };
   const rows = () => (
-    <For each={running(services.data ?? undefined)}>
+    <For each={active()}>
       {(s) => (
         <span
           class="flex items-center gap-1.5 tabular-nums"
@@ -156,7 +171,18 @@ export function Health(props: { close: () => void }) {
   );
   const line = "flex w-full flex-wrap gap-x-3 gap-y-1 text-xs text-muted";
   return (
-    <Show when={isAdmin(me)} fallback={<div class={line}>{rows()}</div>}>
+    <Show
+      when={isAdmin(me)}
+      fallback={
+        <div class={line}>
+          <span class="flex items-center gap-1.5 tabular-nums">
+            <span class={["size-1.5 shrink-0 rounded-full", overall().dot]} />
+            <span class="text-foreground">{overall().label}</span>
+            <Show when={overall().note}>{` · ${overall().note}`}</Show>
+          </span>
+        </div>
+      }
+    >
       <button
         type="button"
         aria-label="Open Workers"

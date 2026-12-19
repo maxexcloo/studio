@@ -15,6 +15,7 @@ import { Icon } from "../../ui/icon";
 import { Row } from "../../ui/row";
 import { openRename } from "../gallery/dialogs";
 import { choose, GALLERIES, setTransient, type Kind } from "../gallery/state";
+import { useFilesShown } from "../library/parts";
 import { outputRows, referencesOf, settingRows, timingRows } from "./facts";
 import { Lineage } from "./lineage";
 import { useOpenViewer } from "./link";
@@ -28,15 +29,22 @@ export const EditDetails = (props: { item: StoreMedia }) => (
   </Button>
 );
 
+const QUANT_SUFFIX =
+  /\s+(?:\([^)]*\d[^)]*\)|(?:\d+STEP\s+)?(?:BF16|FP16|FP8|FP4|I8G?|IQ\d+[A-Z]*|Q\d+[A-Z0-9_]*))$/i;
+
 /** The item's details: title and notes, origin, lineage, prompt, model, settings, file and timing. */
 export function Details(props: { item: StoreMedia }) {
   const navigate = useNavigate();
   const openViewer = useOpenViewer();
   const models = useModels(),
     cloud = useCloudModels();
+  const filesShown = useFilesShown();
   const p = () => props.item.settings;
   // The item whose whole caption shows.
   const [more, setMore] = createSignal<number>();
+  // Deleted or missing reference thumbnails drop cleanly instead of showing broken-image icons.
+  const [brokenRefs, setBrokenRefs] = createSignal<number[]>([]);
+  const refs = () => referencesOf(props.item).filter((r) => !brokenRefs().includes(r.id));
   const expanded = () => more() === props.item.id;
   const versions = useVersions(() => props.item.id);
   const searchTag = (tag: string) => {
@@ -76,14 +84,18 @@ export function Details(props: { item: StoreMedia }) {
         ? ready(versions)?.find((v) => v.id === props.item.parentId)
         : undefined,
     );
+  const shownModelName = () => {
+    const raw = props.item.modelName;
+    return filesShown() ? raw : raw.replace(QUANT_SUFFIX, "");
+  };
   const generation = (): [string, string | undefined][] => [
     [
       "Model",
-      props.item.modelName + (cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : ""),
+      shownModelName() + (cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : ""),
     ],
     [
       "Ran On",
-      p().served && p().served !== props.item.model
+      filesShown() && p().served && p().served !== props.item.model
         ? modelName(ready(models), p().served!)
         : undefined,
     ],
@@ -171,20 +183,23 @@ export function Details(props: { item: StoreMedia }) {
           </Show>
         </Section>
       </Show>
-      <Show when={referencesOf(props.item).length}>
+      <Show when={refs().length}>
         <Section title="References">
           <div class="flex flex-wrap gap-2">
-            <For each={referencesOf(props.item)}>
+            <For each={refs()} keyed={(r) => `${r.id}:${r.role}`}>
               {(r) => (
                 <button
                   type="button"
-                  aria-label={`Open ${r.role}`}
-                  title={r.role}
-                  onClick={() => openViewer({ id: r.id, kind: "image" })}
+                  aria-label={`Open ${r().role}`}
+                  title={r().role}
+                  onClick={() => openViewer({ id: r().id, kind: "image" })}
                 >
                   <img
-                    src={thumbUrl(r)}
+                    src={thumbUrl(r())}
                     alt=""
+                    onError={() =>
+                      setBrokenRefs((ids) => (ids.includes(r().id) ? ids : [...ids, r().id]))
+                    }
                     class="size-12 rounded-sm bg-default object-cover"
                   />
                 </button>

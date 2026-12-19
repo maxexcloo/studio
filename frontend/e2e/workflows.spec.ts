@@ -121,7 +121,17 @@ test("A cold start loads the first screen's pictures before any animation frame"
     window.requestAnimationFrame = () => 0;
   });
   await open(page, "/images");
-  const first = page.locator('[role="button"][data-id]:not([inert] *) img').first();
-  await expect(first).toHaveJSProperty("loading", "eager");
-  await expect(first).toHaveJSProperty("complete", true);
+  // Other parallel specs may add or delete the newest tile while this runs, so check atomically.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const img = document.querySelector<HTMLImageElement>(
+          '[role="button"][data-id]:not([inert] *) img',
+        );
+        return img
+          ? { loading: img.loading, complete: img.complete, loaded: img.naturalWidth > 0 }
+          : null;
+      }),
+    )
+    .toEqual({ loading: "eager", complete: true, loaded: true });
 });
