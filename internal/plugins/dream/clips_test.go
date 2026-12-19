@@ -12,15 +12,15 @@ func TestClipPlansVaryFromRecentClips(t *testing.T) {
 	t.Parallel()
 	rng := seeded()
 	var plans []motion.Plan
-	events := map[string]int{}
-	for range 12 {
+	energies := map[string]int{}
+	for range 20 {
 		p := nextPlan(plans, 10, rng)
-		events[p.Event]++
+		energies[p.Energy]++
 		plans = append([]motion.Plan{p}, plans...)
 	}
-	for _, e := range clipEvents {
-		if events[e.value] != 2 {
-			t.Fatalf("events should take even turns: %v", events)
+	for _, e := range clipEnergies {
+		if got := energies[e.value]; got != int(e.share/5) {
+			t.Fatalf("energies should keep to their shares: %v", energies)
 		}
 	}
 	if p := nextPlan(nil, 5, rng); p.Shots != 1 {

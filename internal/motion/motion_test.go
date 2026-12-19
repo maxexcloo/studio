@@ -10,18 +10,18 @@ import (
 func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	item := store.Media{Kind: "image", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
 	brief := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 8, Theme: "Reveal.", Opening: &item,
-		Plan: &Plan{Energy: "high action", Shots: 3, Camera: "handheld", Event: "an exchange with someone", Tone: "tense"}}
+		Plan: &Plan{Energy: "calm: one small action", Shots: 2}}
 	h3 := brief.Instruction()
-	for _, want := range []string{"caption, tags and source prompt", "a small scene with intent", "plan it as 3 shots",
-		"where the opening image supports it", "choose the nearest event it does hold", "visibly different in the last frame", "never mid-motion",
+	for _, want := range []string{"caption, tags and source prompt", "Tell one simple story", "at most 2 shots",
+		"where the opening image supports it", "calm: one small action", "never mid-motion",
 		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "<d>[English] Tide's turning.</d>",
-		"about 16 spoken words", "non_diegetic_music:", "about 250 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>"} {
+		"about 16 spoken words", "non_diegetic_music:", "about 187 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>"} {
 		if !strings.Contains(h3, want) {
 			t.Errorf("H3 instruction lacks %q:\n%s", want, h3)
 		}
 	}
-	if strings.Contains(h3, "continuous shot") || strings.Contains(h3, "For the target video") {
-		t.Errorf("H3 instruction asks for one shot or its first-frame line:\n%s", h3)
+	if strings.Contains(h3, "For the target video") {
+		t.Errorf("H3 instruction writes its first-frame line:\n%s", h3)
 	}
 	brief.Plan = nil
 	if unplanned := brief.Instruction(); !strings.Contains(unplanned, "up to 3 shots") || !strings.Contains(unplanned, "at least two unless") {
@@ -29,7 +29,7 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	}
 	brief.Family, brief.Seconds = "ltx2", 4
 	ltx := brief.Instruction()
-	if !strings.Contains(ltx, "Write one paragraph") || !strings.Contains(ltx, "in double quotes") || !strings.Contains(ltx, "one shot carried by") ||
+	if !strings.Contains(ltx, "Write one paragraph") || !strings.Contains(ltx, "in double quotes") || !strings.Contains(ltx, "one continuous take") ||
 		strings.Contains(ltx, "integrated_multimodal_description") {
 		t.Errorf("LTX instruction:\n%s", ltx)
 	}
@@ -51,7 +51,7 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 
 	end := store.Media{Kind: "image", Caption: "The same keeper at night, the lamp lit."}
 	bridge := Brief{Model: "Keyframes", Seconds: 8, Opening: &item, Closing: &end}
-	if got := bridge.Instruction(); !strings.Contains(got, "closing image as its last frame") || !strings.Contains(got, "one shot carried by") {
+	if got := bridge.Instruction(); !strings.Contains(got, "closing image as its last frame") || !strings.Contains(got, "one continuous take") {
 		t.Errorf("bridge instruction:\n%s", got)
 	}
 	if got := bridge.Source(); !strings.Contains(got, `"closing":{"caption":"The same keeper at night, the lamp lit."`) {
