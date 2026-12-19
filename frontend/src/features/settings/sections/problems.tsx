@@ -83,12 +83,7 @@ export default function Problems() {
                     {[item().screen, item().route, item().target].filter(Boolean).join(" · ")}
                   </p>
                   <p class="truncate text-xs text-muted tabular-nums">
-                    {[
-                      item().build,
-                      item().device,
-                      item().accountName,
-                      dateTime(item().createdAt),
-                    ]
+                    {[item().build, item().device, item().accountName, dateTime(item().createdAt)]
                       .filter(Boolean)
                       .join(" · ")}
                   </p>

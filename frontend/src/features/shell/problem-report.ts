@@ -24,17 +24,22 @@ export type ViewportInfo = {
 };
 
 // Session-only signals: never persisted across reloads or accounts.
+const [problemUILoaded, setProblemUILoaded] = createSignal(false);
 const [reportOpen, setReportOpen] = createSignal(false);
 const [reviewMode, setReviewMode] = createSignal(false);
 const [markedProblems, setMarkedProblems] = createSignal<MarkedProblem[]>([]);
 let nextMark = 0;
 
-export { markedProblems, reportOpen, reviewMode, setReportOpen };
+export { markedProblems, problemUILoaded, reportOpen, reviewMode, setReportOpen };
 
-export const openReportProblem = () => setReportOpen(true);
+export const openReportProblem = () => {
+  setProblemUILoaded(true);
+  setReportOpen(true);
+};
 export const closeReportProblem = () => setReportOpen(false);
 
 export const startReviewMode = () => {
+  setProblemUILoaded(true);
   setReportOpen(false);
   setReviewMode(true);
 };

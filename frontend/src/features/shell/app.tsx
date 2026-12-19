@@ -16,7 +16,7 @@ import { ReportDialog } from "../viewer/report";
 import { trackFinishedAway } from "./finished-away";
 import { PageStack } from "./page-stack";
 import { isPage, page, setPage, TABS, usePages } from "./pages";
-import { reportOpen, reviewMode } from "./problem-report";
+import { problemUILoaded } from "./problem-report";
 import { openShortcuts } from "./sheets";
 import { TopBar } from "./top-bar";
 import { UpdateBanner } from "./update-banner";
@@ -160,7 +160,7 @@ function Shell(props: { children: JSX.Element }) {
         <Loading>{props.children}</Loading>
       </div>
       <ReportDialog />
-      <Show when={reportOpen() || reviewMode()}>
+      <Show when={problemUILoaded()}>
         <Loading fallback={null}>
           <ProblemReportUI />
         </Loading>

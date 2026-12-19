@@ -23,12 +23,12 @@ const (
 
 func (a API) submitProblems(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	var form struct {
-		Screen string                     `json:"screen,omitempty"`
-		Route  string                     `json:"route,omitempty"`
-		Build  string                     `json:"build,omitempty"`
-		Device string                     `json:"device,omitempty"`
-		Note   string                     `json:"note,omitempty"`
-		Target string                     `json:"target,omitempty"`
+		Screen string               `json:"screen,omitempty"`
+		Route  string               `json:"route,omitempty"`
+		Build  string               `json:"build,omitempty"`
+		Device string               `json:"device,omitempty"`
+		Note   string               `json:"note,omitempty"`
+		Target string               `json:"target,omitempty"`
 		Items  []store.ProblemEntry `json:"items,omitempty"`
 	}
 	if !plugin.Decode(w, r, &form) {
