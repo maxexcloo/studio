@@ -14,7 +14,7 @@ test("Chat lists each model once by its readable name @shared", async ({ page })
   await expect(picker.getByRole("button", { name: "Fixture Chat", exact: true })).toBeVisible();
 });
 
-test("Chat's model picker groups many models as Local and Cloud, searches them and puts recent ones first @shared", async ({
+test("Chat's model picker groups many models as Local, Cloud and Other Cloud, searches them and puts recent ones first @shared", async ({
   page,
 }) => {
   // The fake Radiance serves no cloud models, so the gateway's long list is added here.
@@ -23,7 +23,8 @@ test("Chat's model picker groups many models as Local and Cloud, searches them a
     id: `cloud-${i}`,
     name: `Cloud Model ${i}`,
     cloud: true,
-    provider: providers[i % 3],
+    // The gateway's own cloud/ models come without a provider.
+    provider: i < 3 ? "" : providers[i % 3],
     capabilities: {},
   }));
   await page.route("**/api/plugins/chat/models", async (route) => {
@@ -34,7 +35,7 @@ test("Chat's model picker groups many models as Local and Cloud, searches them a
   const picker = page.getByRole("dialog", { name: "Model", exact: true });
   await page.getByRole("button", { name: "Fixture Chat", exact: true }).click();
   // Fixture Chat, the one local model, is current, so it heads Recent.
-  for (const group of ["Recent", "Cloud"])
+  for (const group of ["Recent", "Cloud", "Other Cloud"])
     await expect(picker.getByText(group, { exact: true })).toBeVisible();
   await picker.getByRole("textbox", { name: "Search Models" }).fill("model 299");
   await expect(picker.locator("button[data-option]")).toHaveCount(1);
@@ -77,4 +78,20 @@ test("A reasoning model's picker sets how hard the chat thinks @shared", async (
   await thinking.getByRole("radio", { name: "High", exact: true }).click({ force: true });
   expect((await saved).postDataJSON().thinking).toBe("high");
   await expect(thinking.getByRole("radio", { name: "High", exact: true })).toBeChecked();
+});
+
+test("A long model name is cut short, so the message box's controls keep one row", async ({
+  page,
+}) => {
+  const name = "A Chat Model With Quite an Unreasonably Long Name Uncensored";
+  await page.route("**/api/plugins/chat/models", async (route) => {
+    const models = await (await route.fetch()).json();
+    for (const m of models.data) m.name = name;
+    await route.fulfill({ json: models });
+  });
+  await newChat(page);
+  const chip = (await page.getByRole("button", { name, exact: true }).boundingBox())!;
+  const send = (await page.getByRole("button", { name: "Send", exact: true }).boundingBox())!;
+  expect(Math.abs(chip.y + chip.height / 2 - send.y - send.height / 2)).toBeLessThan(2);
+  expect(send.x + send.width).toBeLessThanOrEqual(page.viewportSize()!.width);
 });

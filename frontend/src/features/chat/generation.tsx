@@ -71,6 +71,7 @@ export function GenerationChip(props: { chat: string }) {
       <CompactChips value={() => !desktop()}>
         <Chip
           label="Generation Models"
+          shrink
           icon={<Icon of={Image} />}
           text={off() ? "Off" : name(picked("image"), "image")}
         >
