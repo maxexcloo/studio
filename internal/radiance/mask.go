@@ -30,7 +30,7 @@ func (c *Client) Mask(ctx context.Context, model string, picture []byte, mime st
 			Base64 string `json:"b64_json"`
 		} `json:"data"`
 	}
-	if err := json.NewDecoder(io.LimitReader(response, 1<<30)).Decode(&out); err != nil {
+	if err := json.NewDecoder(io.LimitReader(response, maxImageResponse)).Decode(&out); err != nil {
 		return nil, err
 	}
 	if len(out.Data) == 0 || out.Data[0].Base64 == "" {

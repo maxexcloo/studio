@@ -134,9 +134,11 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 	if result.Base64 != "" {
 		content = io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(result.Base64)))
 	} else {
-		content, err = p.client.Download(ctx, result.URL, p.hosts)
+		dlCtx, dlCancel := context.WithTimeout(ctx, 10*time.Minute)
+		defer dlCancel()
+		content, err = p.downloadClient().Download(dlCtx, result.URL, p.hosts)
 		if err != nil {
-			return err
+			return userError(err)
 		}
 	}
 	reader := bufio.NewReader(content)
@@ -177,7 +179,7 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 			return p.rerun(ctx, j, r, err)
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	pollCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
@@ -186,14 +188,16 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 			Status    string
 			Progress  int
 			Video     struct{ URL string }
-			VideoURL  string `json:"video_url"`
-			OutputURL string `json:"output_url"`
+			VideoURL  string          `json:"video_url"`
+			OutputURL string          `json:"output_url"`
+			Error     json.RawMessage `json:"error"`
 		}
-		err := p.client.JSON(ctx, "GET", "/v1/videos/"+url.PathEscape(id), nil, &response)
+		err := p.client.JSON(pollCtx, "GET", "/v1/videos/"+url.PathEscape(id), nil, &response)
 		if err != nil {
 			var upstream *remote.Error
 			if errors.As(err, &upstream) && upstream.Status < 500 && upstream.Status != 429 {
-				return err
+				p.markTerminated(id)
+				return p.rerun(ctx, j, r, err)
 			}
 		} else {
 			switch response.Status {
@@ -205,14 +209,25 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 				if asset == "" {
 					asset = response.OutputURL
 				}
-				content, err := p.client.Download(ctx, asset, p.hosts)
+				dlCtx, dlCancel := context.WithTimeout(ctx, 10*time.Minute)
+				defer dlCancel()
+				content, err := p.downloadClient().Download(dlCtx, asset, p.hosts)
 				if err != nil {
-					return err
+					return userError(err)
 				}
 				m.MIME = "video/mp4"
-				return r.Save(ctx, media.Input{Record: m, Body: content})
+				return r.Save(dlCtx, media.Input{Record: m, Body: content})
 			case "failed", "error", "expired", "cancelled", "canceled":
-				return fmt.Errorf("cloud video ended with status %s", response.Status)
+				p.markTerminated(id)
+				detail := strings.ToLower(string(response.Error))
+				reason := "failed"
+				switch {
+				case radiance.IsBillingError(0, detail, ""):
+					reason = "quota"
+				case strings.Contains(detail, "moderat") || strings.Contains(detail, "policy") || strings.Contains(detail, "safety"):
+					reason = "moderation"
+				}
+				return p.rerunReason(ctx, j, r, reason, fmt.Errorf("cloud video ended with status %s", response.Status))
 			case "pending", "queued", "running", "in_progress", "processing":
 				if err := r.Progress(response.Progress); err != nil {
 					return err
@@ -222,18 +237,29 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 			}
 		}
 		select {
-		case <-ctx.Done():
-			return ctx.Err()
+		case <-pollCtx.Done():
+			return pollCtx.Err()
 		case <-ticker.C:
 		}
 	}
 }
 
 func (p provider) Cancel(ctx context.Context, j store.Job) error {
+	if p.kind != "video" || j.RadianceID == "" || p.consumeTerminated(j.RadianceID) {
+		return nil
+	}
 	err := p.client.JSON(ctx, "DELETE", "/v1/videos/"+url.PathEscape(j.RadianceID), nil, nil)
 	var upstream *remote.Error
-	if errors.As(err, &upstream) && (upstream.Status == 404 || upstream.Status == 409) {
-		return nil
+	if errors.As(err, &upstream) {
+		switch upstream.Status {
+		case 404, 405, 409, 410, 501:
+			return nil
+		case 502:
+			lower := strings.ToLower(upstream.Detail)
+			if strings.Contains(lower, "404") || strings.Contains(lower, "not found") {
+				return nil
+			}
+		}
 	}
 	return err
 }

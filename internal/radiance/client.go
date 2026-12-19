@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +23,8 @@ import (
 
 type Client struct {
 	url, key string
+	// upstream labels errors from this client ("Radiance" when empty, "Cloud gateway" for Bifrost).
+	upstream string
 	http     *http.Client
 	// patient waits for response headers as long as the request's context allows, for calls that
 	// Radiance answers only once it has loaded the model.
@@ -32,10 +36,16 @@ type Client struct {
 	// Fits keeps what Radiance said of adapters on a model across restarts (LoRAFits); nil keeps
 	// nothing.
 	Fits *store.Store
+	// ModelsTTL is how long GET /v1/models responses are cached before fetching again; when 0 and
+	// Fits is set, defaultModelsTTL applies. Fleet writes invalidate the cache immediately.
+	ModelsTTL time.Duration
 
 	mu sync.Mutex
 	// basis is LoRAFits' latest read of Radiance's build and cards.
 	basis fitBasis
+	// modelsCache keeps the latest GET /v1/models response for modelsTTL; invalidated on fleet writes.
+	modelsCache json.RawMessage
+	modelsAt    time.Time
 }
 
 // loadWait bounds a call that Radiance answers only after loading a cold model without streaming
@@ -57,12 +67,28 @@ func New(origin, key string) *Client {
 	}
 }
 
+// NewGateway creates a client for an OpenAI-compatible cloud chat gateway (such as Bifrost) so
+// HTTP and stream errors are attributed to the gateway rather than Radiance.
+func NewGateway(origin, key string) *Client {
+	c := New(origin, key)
+	c.upstream = "Cloud gateway"
+	return c
+}
+
+func (c *Client) label() string { return cmp.Or(c.upstream, "Radiance") }
+
 // At is a client for another Radiance address with the same key.
-func (c *Client) At(origin string) *Client { return New(origin, c.key) }
+func (c *Client) At(origin string) *Client {
+	other := New(origin, c.key)
+	other.upstream = c.upstream
+	return other
+}
 
 type HTTPError struct {
 	Status  int
 	Message string
+	// Upstream names the service that returned this error; empty means Radiance.
+	Upstream string
 	// Code is the error.code Radiance gave, such as insufficient_memory or weights_unavailable.
 	Code string
 	// RetryAfter is how long a refusal asked Studio to wait, from its Retry-After seconds.
@@ -70,17 +96,46 @@ type HTTPError struct {
 }
 
 func (e *HTTPError) Error() string {
-	if e.refused() {
-		return LoadRefusal
+	if e.Upstream == "" {
+		if e.refused() {
+			return LoadRefusal
+		}
+		if reason, ok := loadFailures[e.Code]; ok {
+			return reason
+		}
 	}
-	if reason, ok := loadFailures[e.Code]; ok {
-		return reason
-	}
+	upstream := cmp.Or(e.Upstream, "Radiance")
 	if e.Message == "" {
-		return fmt.Sprintf("Radiance returned HTTP %d", e.Status)
+		return fmt.Sprintf("%s returned HTTP %d", upstream, e.Status)
 	}
-	return fmt.Sprintf("Radiance returned HTTP %d: %s", e.Status, e.Message)
+	return fmt.Sprintf("%s returned HTTP %d: %s", upstream, e.Status, e.Message)
 }
+
+var (
+	billingPattern = regexp.MustCompile(`(?i)\b(billing|insufficient[ _-]?(?:credits?|funds?|quota|balance)|out of credits?|used all (?:available )?credits?|credit balance|spending limit|monthly limit|payment required|exceeded your current quota|account (?:balance|limit|suspended|disabled)|top up|plan limit)\b`)
+	urlPattern     = regexp.MustCompile(`(?i)https?://\S+`)
+)
+
+// IsBillingError reports whether an upstream status/message/code describes a billing, quota or
+// account-credit problem whose raw provider text (often containing billing URLs) should not be
+// shown to users.
+func IsBillingError(status int, message, code string) bool {
+	if status == http.StatusPaymentRequired {
+		return true
+	}
+	combined := code + " " + message
+	if billingPattern.MatchString(combined) {
+		return true
+	}
+	return (status == http.StatusBadGateway || status == http.StatusTooManyRequests || status == http.StatusForbidden) && urlPattern.MatchString(combined)
+}
+
+// BillingErrorMessage is the neutral message shown when a cloud provider rejects a request due to
+// an account, credit or billing limit.
+const BillingErrorMessage = "The cloud provider could not complete this request due to an account or billing limit"
+
+// GatewayErrorMessage is the neutral message shown when a cloud gateway returns a 502 error.
+const GatewayErrorMessage = "The cloud provider is temporarily unavailable"
 
 // loadFailures are what Radiance's load failure codes say to a person. The first three come with
 // a 503 and Retry-After, the last two with a 500.
@@ -194,7 +249,21 @@ func (c *Client) send(ctx context.Context, method, path, contentType string, pay
 		var body errorBody
 		_ = json.NewDecoder(io.LimitReader(res.Body, 16<<10)).Decode(&body)
 		seconds, _ := strconv.Atoi(res.Header.Get("Retry-After"))
-		return nil, &HTTPError{Status: res.StatusCode, Message: body.Error.Message, Code: body.Error.Code, RetryAfter: time.Duration(seconds) * time.Second}
+		msg := body.Error.Message
+		if c.upstream != "" {
+			switch {
+			case IsBillingError(res.StatusCode, msg, body.Error.Code):
+				slog.Warn("Cloud gateway billing or account error", "status", res.StatusCode, "code", body.Error.Code, "detail", Truncate(msg, 500))
+				msg = BillingErrorMessage
+			case res.StatusCode == http.StatusBadGateway && msg != "":
+				slog.Warn("Cloud gateway error", "status", res.StatusCode, "code", body.Error.Code, "detail", Truncate(msg, 500))
+				msg = GatewayErrorMessage
+			case urlPattern.MatchString(msg):
+				slog.Warn("Cloud gateway error contained a URL", "status", res.StatusCode, "code", body.Error.Code, "detail", Truncate(msg, 500))
+				msg = strings.TrimSpace(urlPattern.ReplaceAllString(msg, ""))
+			}
+		}
+		return nil, &HTTPError{Status: res.StatusCode, Message: msg, Upstream: c.upstream, Code: body.Error.Code, RetryAfter: time.Duration(seconds) * time.Second}
 	}
 	return res.Body, nil
 }
@@ -210,14 +279,6 @@ func decodeBody(body io.ReadCloser, err error, target any) error {
 	}
 	defer body.Close()
 	return json.NewDecoder(io.LimitReader(body, 8<<20)).Decode(target)
-}
-
-func (c *Client) Models(ctx context.Context) (json.RawMessage, error) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	var models json.RawMessage
-	err := c.json(ctx, http.MethodGet, "/v1/models", nil, &models)
-	return models, err
 }
 
 func Size(value string) (int, int) {
