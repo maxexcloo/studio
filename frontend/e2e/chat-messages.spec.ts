@@ -1,6 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
-import { expect, test, unique } from "./fixtures";
+import { expect, isPhone, test, unique } from "./fixtures";
+import { swipe, viewerReady } from "./helpers";
 import {
   answered,
   createChat,
@@ -297,4 +298,36 @@ test("A reply's reasoning shows under Thinking while the model thinks", async ({
 
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(send(page)).toBeVisible();
+});
+
+test("A viewer open on a chat's result pages on to results that finish later", async ({
+  browserName,
+  page,
+  request,
+}) => {
+  const { id, title } = await createChat(request, "Arriving");
+  await openChat(page, { id, title });
+  const prompts = [unique("A first kite"), `fixture:slow ${unique("A second kite")}`];
+  await say(page, `fixture:tool generate ${JSON.stringify({ prompts })}`);
+  await log(page).locator('[role="button"][data-id]:not([inert] *)').first().click();
+  const viewer = page.getByRole("dialog", { name: "Viewer", exact: true });
+  await expect(viewer).toBeVisible();
+  const first = new URL(page.url()).pathname;
+  // Before the second finishes, the first is the whole list.
+  await expect(page).toHaveURL(/ids=\d+$/);
+  await expect(page).toHaveURL(/ids=\d+,\d+$/, { timeout: 15_000 });
+  const second = new URL(page.url()).search.split(",")[1]!;
+  expect(new URL(page.url()).pathname).toBe(first);
+  await viewerReady(page);
+  // Chromium phones swipe through touch input; WebKit's can't here, so it uses the arrow key.
+  if (isPhone(page) && browserName === "chromium")
+    await swipe(page, true, page.viewportSize()!.height / 2);
+  else if (isPhone(page)) await page.keyboard.press("ArrowRight");
+  else await viewer.locator(".pswp__button--arrow--next").click();
+  await expect(page).toHaveURL(new RegExp(`/images/${second}\\?`));
+  // Escape closes desktop's details panel before the viewer.
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(new RegExp(`/chat/${id}$`), { timeout: 500 });
+  }).toPass();
 });

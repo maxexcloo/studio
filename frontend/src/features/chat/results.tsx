@@ -16,7 +16,7 @@ import { Icon } from "../../ui/icon";
 import { ratio } from "../composer/profile";
 import { useItemActions } from "../gallery/actions";
 import { openQueue } from "../queue/queue";
-import { useOpenViewer } from "../viewer/link";
+import { useExtendViewer, useOpenViewer } from "../viewer/link";
 import { CardActions } from "./card-actions";
 
 const height = (small?: boolean) => (small ? 64 : desktop() ? 160 : 120);
@@ -73,6 +73,7 @@ export function Results(props: {
         : [],
     ),
   ]);
+  useExtendViewer(() => made().map((m) => m.id));
   const [menuFor, setMenuFor] = createSignal<StoreMedia>();
   const [pointed, setPointed] = createSignal<number>();
   const target = () =>
