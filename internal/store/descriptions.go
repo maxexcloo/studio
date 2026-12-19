@@ -81,21 +81,29 @@ func (s *Store) Outline(ctx context.Context, id int64, d Description) (Media, er
 		d.Caption, string(tags), d.Title, id))
 }
 
-// SaveVector keeps a unit-length vector for an item.
+// SaveVector keeps a unit-length vector for an item, returning sql.ErrNoRows if the item was deleted.
 func (s *Store) SaveVector(ctx context.Context, item Media, model string, vector []float32) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO media_vectors VALUES (?, ?, ?, ?)",
-			item.ID, item.AccountID, model, EncodeVector(vector)); err != nil {
+		res, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO media_vectors(media_id, account_id, model, vector)
+			SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM media WHERE id = ? AND deleted_at IS NULL)`,
+			item.ID, item.AccountID, model, EncodeVector(vector), item.ID)
+		if err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "DELETE FROM gallery_retries WHERE media_id = ? AND task = 'embed'", item.ID)
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			return sql.ErrNoRows
+		}
+		_, err = tx.ExecContext(ctx, "DELETE FROM gallery_retries WHERE media_id = ? AND task = 'embed'", item.ID)
 		return err
 	})
 }
 
 // RetryLater backs off an item's task: a minute doubling with each attempt, given up after six.
 func (s *Store) RetryLater(ctx context.Context, id int64, task string) error {
-	_, err := s.write.ExecContext(ctx, `INSERT INTO gallery_retries VALUES (?1, ?2, 1, ?3 + 60000)
+	_, err := s.write.ExecContext(ctx, `INSERT INTO gallery_retries(media_id, task, attempts, due)
+		SELECT ?1, ?2, 1, ?3 + 60000 WHERE EXISTS (SELECT 1 FROM media WHERE id = ?1)
 		ON CONFLICT(media_id, task) DO UPDATE SET attempts = attempts + 1,
 		due = CASE WHEN attempts >= 5 THEN ?4 ELSE ?3 + (60000 << attempts) END`,
 		id, task, time.Now().UnixMilli(), int64(math.MaxInt64))

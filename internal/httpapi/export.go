@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"database/sql"
 	"net/http"
 	"strconv"
 	"strings"
@@ -88,16 +89,30 @@ func (a API) shown(r *http.Request, owner int64, upscaled bool, pages media.Page
 	}
 	return func(yield func([]store.Media) error) error {
 		return pages(func(items []store.Media) error {
-			out := make([]store.Media, len(items))
-			for i, item := range items {
-				out[i] = item
-				if item.UpscaleID == nil {
-					continue
+			var upscaleIDs []int64
+			for _, item := range items {
+				if item.UpscaleID != nil {
+					upscaleIDs = append(upscaleIDs, *item.UpscaleID)
 				}
+			}
+			var byID map[int64]store.Media
+			if len(upscaleIDs) > 0 {
 				var err error
-				if out[i], err = a.DB.Media(r.Context(), owner, *item.UpscaleID); err != nil {
+				if byID, err = a.DB.MediaByID(r.Context(), owner, upscaleIDs); err != nil {
 					return err
 				}
+			}
+			out := make([]store.Media, len(items))
+			for i, item := range items {
+				if item.UpscaleID != nil {
+					copy, ok := byID[*item.UpscaleID]
+					if !ok {
+						return sql.ErrNoRows
+					}
+					out[i] = copy
+					continue
+				}
+				out[i] = item
 			}
 			return yield(out)
 		})

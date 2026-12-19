@@ -66,7 +66,7 @@ func (a API) descriptions(w http.ResponseWriter, r *http.Request, session auth.S
 		plugin.Problem(w, 403, "Administrator access required")
 		return
 	}
-	if a.Gallery == nil {
+	if !a.Gallery.Configured() {
 		plugin.Problem(w, 409, "Gallery descriptions need a vision or embedding model")
 		return
 	}
