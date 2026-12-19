@@ -5,7 +5,7 @@ Cross-app interface conventions. Implementation details live in `src/ui/`, `src/
 ## Tokens, Surfaces & Motion
 
 - Consume semantic tokens from `src/theme/tokens.css` (never literal colours, sizes, radii, z-indexes or durations).
-- Surfaces are solid with no blur except Bleed's floating bars. Bars over media use `--color-chrome`; only scrims and modal backdrops are translucent. Two elevation tiers: `--raised-shadow` (bars, composer, banners) and `--overlay-shadow` (menus, popovers, dialogs).
+- Surfaces are solid with no backdrop blur. Bars over media use `--color-chrome`; only scrims and modal backdrops are translucent. Two elevation tiers: `--raised-shadow` (bars, composer, banners) and `--overlay-shadow` (menus, popovers, dialogs).
 - Concentric radii: controls inside a rounded container take the container's radius minus its inset (`.nest`). `rounded-full` is for standalone round elements only (Like/Dislike pills, avatars, badges, dots, switches), never chips.
 - Touch targets stay at least 44 px at every density; icons are 16 px with mouse and 20 px on touch. Reduced motion disables animations.
 - Motion goes through `src/theme/motion.ts` and animates only `transform` and `opacity`. Navigation between pages, tabs and sections is immediate.

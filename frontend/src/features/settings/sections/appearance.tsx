@@ -8,7 +8,6 @@ import {
   ACCENTS,
   CORNERS,
   DENSITIES,
-  LAYOUTS,
   MODES,
   PRESETS,
   theme,
@@ -80,7 +79,6 @@ export default function Appearance() {
         />
         {segmented("corners", "Corners", CORNERS)}
         <Show when={desktop()}>{segmented("density", "Density", DENSITIES)}</Show>
-        {segmented("layout", "Layout", LAYOUTS)}
         <Row label="Theme" stack>
           <Swatches
             label="Theme"

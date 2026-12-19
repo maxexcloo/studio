@@ -1,4 +1,4 @@
-/* Studio's own component classes, in place of HeroUI's, keeping only what Studio uses. */
+/* Studio's component classes for Kobalte primitives and form controls. */
 @layer components {
   .label {
     @apply text-sm font-medium text-foreground;
@@ -24,10 +24,10 @@
     .switch:is(:hover, :active) & {
       background-color: color-mix(in oklab, var(--switch-off), transparent 20%);
     }
-    .switch[data-selected="true"] & {
+    .switch[data-checked] & {
       background-color: var(--accent);
     }
-    .switch[data-selected="true"]:is(:hover, :active) & {
+    .switch[data-checked]:is(:hover, :active) & {
       background-color: var(--accent-hover);
     }
   }
@@ -36,7 +36,7 @@
     transition:
       translate var(--duration-base) var(--ease-spring),
       background-color var(--duration-fast) var(--ease-out);
-    .switch[data-selected="true"] & {
+    .switch[data-checked] & {
       @apply bg-accent-foreground text-accent;
       translate: --spacing(3.5);
       box-shadow:
@@ -107,11 +107,11 @@
     transition:
       color 150ms var(--ease-smooth),
       opacity 150ms var(--ease-smooth);
-    &[data-selected="true"] {
+    &:is([data-selected], [data-checked]) {
       @apply text-segment-foreground;
     }
     @media (hover: hover) {
-      &:not([data-selected="true"]):hover {
+      &:not([data-selected]):not([data-checked]):hover {
         @apply opacity-70;
       }
     }

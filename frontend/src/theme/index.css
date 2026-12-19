@@ -1,9 +1,5 @@
 @layer theme, base, components, utilities;
 @import "tailwindcss";
-@import "@heroui/styles/base" layer(base);
-@import "@heroui/styles/themes/default" layer(theme);
-@import "@heroui/styles/utilities";
-@import "@heroui/styles/variants";
 @import "photoswipe/style.css";
 @import "./tokens.css";
 @import "./presets.css";
@@ -13,3 +9,9 @@
 /* Phones, which lib/viewport.ts marks on the root, include short touch screens held sideways. */
 @custom-variant md (&:where(:root:not([data-phone]) *));
 @custom-variant max-md (&:where(:root[data-phone] *));
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+@custom-variant motion-reduce {
+  @media (prefers-reduced-motion: reduce) {
+    @slot;
+  }
+}

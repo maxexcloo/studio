@@ -13,7 +13,6 @@ import { Icon } from "../../ui/icon";
 import { Mark } from "../../ui/mark";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { NoticeSlot } from "../../ui/notice-slot";
-import { dataTrue } from "../../ui/state";
 import { useBrowseItems } from "../browse/entries";
 import { Queue } from "../queue/queue";
 import { AccountMenu } from "./account-menu";
@@ -56,7 +55,6 @@ export function TopBar() {
                     value={p}
                     aria-label={TABS[p].label}
                     title={TABS[p].label}
-                    data-selected={dataTrue(page() === p)}
                     onClick={() => page() === p && scrollToTop(p)}
                     onPointerEnter={() => preload(p)}
                     onFocus={() => preload(p)}

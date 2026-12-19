@@ -64,12 +64,12 @@ export function Modal(props: {
             ref={[(el: HTMLElement) => (overlay = el), backdrop]}
             class={[
               BACKDROP,
-              "cursor-pointer bg-backdrop data-exiting:animate-[heroui-overlay-fade-out_100ms_var(--ease-out)] motion-reduce:animate-none",
+              "cursor-pointer bg-backdrop data-exiting:animate-[fade-out_100ms_var(--ease-out)] motion-reduce:animate-none",
             ]}
           />
           <div ref={frame} class={[BACKDROP, "pointer-events-none"]}>
             <div
-              class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 data-entering:animate-[heroui-overlay-enter-105_250ms_var(--ease-out-quad)] data-exiting:animate-[heroui-overlay-exit_100ms_var(--ease-out-quad)] motion-reduce:animate-none sm:w-fit sm:p-10"
+              class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 data-entering:animate-[overlay-enter_200ms_var(--ease-out-quad)] data-exiting:animate-[overlay-exit_100ms_var(--ease-out-quad)] motion-reduce:animate-none sm:w-fit sm:p-10"
               data-entering="true"
             >
               <Dialog.Content

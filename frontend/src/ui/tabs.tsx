@@ -1,8 +1,6 @@
 import { Tabs as KTabs } from "@kobalte/core/tabs";
 import { For, Show } from "solid-js";
 
-import { dataTrue } from "./state";
-
 /** A tab list on Kobalte tabs; content is the caller's, switched by `value`. */
 export function TabList<T extends string>(props: {
   value: T;
@@ -21,11 +19,7 @@ export function TabList<T extends string>(props: {
         >
           <For each={props.options}>
             {(o) => (
-              <KTabs.Trigger
-                value={o.value}
-                data-selected={dataTrue(props.value === o.value)}
-                class="tabs__tab min-w-0 gap-1.5 whitespace-nowrap"
-              >
+              <KTabs.Trigger value={o.value} class="tabs__tab min-w-0 gap-1.5 whitespace-nowrap">
                 <Show when={props.value === o.value}>
                   <span class="tabs__indicator" />
                 </Show>

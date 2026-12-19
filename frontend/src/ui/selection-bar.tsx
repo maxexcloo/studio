@@ -27,7 +27,7 @@ export function SelectionBar(props: {
         "flex animate-rise flex-wrap items-center gap-1 nest-bar border-border",
         props.inline
           ? "shrink-0 bg-overlay shadow-none"
-          : "pointer-events-auto fixed inset-x-(--dock-inset) bottom-(--dock-bottom) bg-(--dock-surface) pb-[calc(var(--nest-inset)+var(--dock-pad-bottom))] md:right-auto md:left-1/2 md:w-max md:max-w-[calc(100vw-2*var(--dock-inset))] md:-translate-x-1/2",
+          : "pointer-events-auto fixed inset-x-(--dock-inset) bottom-(--dock-bottom) bg-overlay md:right-auto md:left-1/2 md:w-max md:max-w-[calc(100vw-2*var(--dock-inset))] md:-translate-x-1/2",
       ]}
     >
       <Show when={props.onExit}>

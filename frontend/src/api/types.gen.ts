@@ -2728,9 +2728,9 @@ export type StoreAdminAccount = { "disabled": boolean; "groupId": string | null;
 
 export type StoreAdminState = { "accounts": Array<StoreAdminAccount> | null; "defaultGroup": string; "features": Array<StoreFeature> | null; "groups": Array<StoreGroup> | null; "restrictedModels": Array<string> | null; };
 
-export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreColourScheme; "corners"?: StoreCorners; "density"?: StoreDensity; "layout"?: StoreLayout; "motion"?: StoreMotion; "preset"?: StorePreset; "trueBlack"?: boolean; "width"?: StoreWidth; };
+export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreColourScheme; "corners"?: StoreCorners; "density"?: StoreDensity; "motion"?: StoreMotion; "preset"?: StorePreset; "trueBlack"?: boolean; "width"?: StoreWidth; };
 
-export type StoreAppearanceInput = { "accent"?: StoreAccent | null; "colourScheme"?: StoreColourScheme | null; "corners"?: StoreCorners | null; "density"?: StoreDensity | null; "layout"?: StoreLayout | null; "motion"?: StoreMotion | null; "preset"?: StorePreset | null; "trueBlack"?: boolean | null; "width"?: StoreWidth | null; };
+export type StoreAppearanceInput = { "accent"?: StoreAccent | null; "colourScheme"?: StoreColourScheme | null; "corners"?: StoreCorners | null; "density"?: StoreDensity | null; "motion"?: StoreMotion | null; "preset"?: StorePreset | null; "trueBlack"?: boolean | null; "width"?: StoreWidth | null; };
 
 export type StoreChatRead = { "at": number; "message": number; };
 
@@ -2771,8 +2771,6 @@ export type StoreJobInputInput = { "aspect"?: string; "background"?: string; "co
 export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number; "loras"?: Array<string>; "negativePrompt"?: string; "references"?: Array<number>; "seconds"?: string; "seed"?: string; "size"?: string; "steps"?: number; };
 
 export type StoreJobResult = { "height": number; "id": number; "kind": string; "width": number; };
-
-export type StoreLayout = "auto" | "bleed" | "flush" | "inset";
 
 export type StoreLoRA = { "name": string; "strength": number; "triggers"?: Array<string>; };
 
