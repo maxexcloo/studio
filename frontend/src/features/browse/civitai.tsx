@@ -250,7 +250,8 @@ export default function Civitai() {
           }
         >
           <Show
-            when={mediaList().length}
+            // A search filters each page as it loads, so a later page may still match.
+            when={mediaList().length || images.hasNextPage}
             fallback={<Empty>No {kind()}s match these filters.</Empty>}
           >
             <div class="columns-2 gap-2 sm:columns-3 lg:columns-4 xl:columns-5">

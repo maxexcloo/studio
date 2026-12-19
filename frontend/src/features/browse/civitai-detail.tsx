@@ -53,11 +53,13 @@ export function CivitaiModel(props: {
       ["Creator", m.creator?.username],
       [
         "Licence",
-        [
-          m.allowCommercialUse ? "Commercial use" : "No commercial use",
-          m.allowDerivatives ? "derivatives allowed" : "no derivatives",
-          m.allowNoCredit ? "no credit needed" : "credit the creator",
-        ].join(" · "),
+        <span class="block text-right whitespace-normal">
+          {[
+            m.allowCommercialUse ? "Commercial use" : "No commercial use",
+            m.allowDerivatives ? "derivatives allowed" : "no derivatives",
+            m.allowNoCredit ? "no credit needed" : "credit the creator",
+          ].join(" · ")}
+        </span>,
       ],
       ["Downloads", stats?.downloadCount.toLocaleString("en-AU")],
       ["Likes", stats?.thumbsUpCount.toLocaleString("en-AU")],
