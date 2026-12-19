@@ -1,41 +1,35 @@
 import type { IconNode } from "lucide";
 import {
   Bell,
-  Box,
-  ChartColumn,
-  Cloud,
-  Images,
   Info,
   Keyboard,
-  ListTodo,
   MonitorSmartphone,
   Palette,
   Plug,
-  Rss,
-  Server,
   ShieldCheck,
-  SlidersHorizontal,
   User,
-  Users,
-  UsersRound,
   Wand,
 } from "lucide";
 import { type Component, lazy } from "solid-js";
 
-/** Studio's groups, for administrators, A–Z. */
-export const STUDIO = ["Generation", "Accounts", "Sources", "Upkeep"] as const;
-
 export type Section = {
   id: string;
   title: string;
-  group: "You" | (typeof STUDIO)[number] | "";
+  group: "You" | "";
   icon: IconNode;
   admin?: boolean;
-  /** Hidden when Studio has the one user. */
-  accounts?: boolean;
   plugin?: string;
   /** Hidden on touch screens, which have no keyboard to use it with. */
   keyboard?: boolean;
+  view?: Component;
+};
+
+export type AdminSection = {
+  id: string;
+  title: string;
+  /** Hidden when Studio has the one user. */
+  accounts?: boolean;
+  plugin?: string;
   view: Component;
 };
 
@@ -47,7 +41,7 @@ const usage = () => import("./sections/usage");
 const upkeep = () => import("./sections/upkeep");
 const configuration = () => import("./sections/configuration");
 
-/** Settings' sections, A–Z within each group: You, then Studio's groups for admins, then Keyboard Shortcuts and About apart. */
+/** Top-level Settings sections: You, one Admin entry for administrators, then Keyboard Shortcuts and About. */
 export const SECTIONS: Section[] = [
   {
     id: "account",
@@ -94,97 +88,11 @@ export const SECTIONS: Section[] = [
     view: lazy(() => import("./sections/sessions")),
   },
   {
-    id: "cloud-credits",
-    title: "Cloud Credits",
-    group: "Generation",
-    icon: Cloud,
-    admin: true,
-    plugin: "cloud",
-    view: of(usage, (m) => m.CloudCredits),
-  },
-  {
-    id: "model-policy",
-    title: "Model Policy",
-    group: "Generation",
+    id: "admin",
+    title: "Admin",
+    group: "",
     icon: ShieldCheck,
     admin: true,
-    view: of(defaults, (m) => m.ModelPolicy),
-  },
-  {
-    id: "workers",
-    title: "Workers",
-    group: "Generation",
-    icon: Server,
-    admin: true,
-    view: of(workers, (m) => m.default),
-  },
-  {
-    id: "groups",
-    title: "Groups",
-    group: "Accounts",
-    icon: UsersRound,
-    admin: true,
-    accounts: true,
-    view: lazy(() => import("./sections/groups")),
-  },
-  {
-    id: "users",
-    title: "Users",
-    group: "Accounts",
-    icon: Users,
-    admin: true,
-    accounts: true,
-    view: lazy(() => import("./sections/users")),
-  },
-  {
-    id: "civitai",
-    title: "Civitai",
-    group: "Sources",
-    icon: Box,
-    admin: true,
-    plugin: "civitai",
-    view: of(configuration, (m) => m.Civitai),
-  },
-  {
-    id: "reddit",
-    title: "Reddit",
-    group: "Sources",
-    icon: Rss,
-    admin: true,
-    plugin: "reddit",
-    view: of(configuration, (m) => m.Reddit),
-  },
-  {
-    id: "configuration",
-    title: "Configuration",
-    group: "Upkeep",
-    icon: SlidersHorizontal,
-    admin: true,
-    view: of(configuration, (m) => m.default),
-  },
-  {
-    id: "upkeep",
-    title: "Gallery Upkeep",
-    group: "Upkeep",
-    icon: Images,
-    admin: true,
-    view: of(upkeep, (m) => m.default),
-  },
-  {
-    id: "unfinished",
-    title: "Unfinished Items",
-    group: "Upkeep",
-    icon: ListTodo,
-    admin: true,
-    view: of(workers, (m) => m.Unfinished),
-  },
-  {
-    id: "usage",
-    title: "Usage",
-    group: "Upkeep",
-    icon: ChartColumn,
-    admin: true,
-    view: of(usage, (m) => m.default),
   },
   {
     id: "shortcuts",
@@ -200,5 +108,69 @@ export const SECTIONS: Section[] = [
     group: "",
     icon: Info,
     view: lazy(() => import("./sections/about")),
+  },
+];
+
+/** All administrator sections, folded inside the single Admin entry (each keeps its direct route). */
+export const ADMIN_SECTIONS: AdminSection[] = [
+  {
+    id: "workers",
+    title: "Workers",
+    view: of(workers, (m) => m.default),
+  },
+  {
+    id: "configuration",
+    title: "Configuration",
+    view: of(configuration, (m) => m.default),
+  },
+  {
+    id: "model-policy",
+    title: "Model Policy",
+    view: of(defaults, (m) => m.ModelPolicy),
+  },
+  {
+    id: "groups",
+    title: "Groups",
+    accounts: true,
+    view: lazy(() => import("./sections/groups")),
+  },
+  {
+    id: "users",
+    title: "Users",
+    accounts: true,
+    view: lazy(() => import("./sections/users")),
+  },
+  {
+    id: "upkeep",
+    title: "Gallery Upkeep",
+    view: of(upkeep, (m) => m.default),
+  },
+  {
+    id: "unfinished",
+    title: "Unfinished Items",
+    view: of(workers, (m) => m.Unfinished),
+  },
+  {
+    id: "usage",
+    title: "Usage",
+    view: of(usage, (m) => m.default),
+  },
+  {
+    id: "cloud-credits",
+    title: "Cloud Credits",
+    plugin: "cloud",
+    view: of(usage, (m) => m.CloudCredits),
+  },
+  {
+    id: "civitai",
+    title: "Civitai",
+    plugin: "civitai",
+    view: of(configuration, (m) => m.Civitai),
+  },
+  {
+    id: "reddit",
+    title: "Reddit",
+    plugin: "reddit",
+    view: of(configuration, (m) => m.Reddit),
   },
 ];
