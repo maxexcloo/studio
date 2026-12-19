@@ -54,6 +54,7 @@ test("A comparison is judged result by result and sent once all are judged @shar
   // The old Comparisons address shows the deck.
   await open(page, "/dream/comparisons");
   await expect(top).toContainText(`1 of 3 · ${labels[0]}`);
+  await expect(page.getByRole("img", { name: "Comparison", exact: true }).first()).toBeVisible();
   await button("Pass").click();
   await expect(top).toContainText(`2 of 3 · ${labels[1]}`);
   await button("Undo").click();
