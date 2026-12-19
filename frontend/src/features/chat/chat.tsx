@@ -165,8 +165,8 @@ function PhonePanes() {
     const along = (x: number) => (atList() ? Math.min(0, x) : Math.max(0, x));
     drag(list.parentElement!, {
       start: (e) => e.pointerType === "touch",
+      axis: "x",
       move: (d) => {
-        if (d.axis !== "x") return;
         setPeek(true);
         place(along(d.x));
       },
@@ -199,7 +199,7 @@ function PhonePanes() {
     });
   });
   // The pane sliding in is fixed beside the shown one, a chat showing its newest end.
-  const beside = "fixed inset-x-0 top-(--shell-top) bottom-0 overflow-hidden";
+  const beside = "fixed inset-x-0 top-(--shell-top) bottom-0 overflow-hidden [--shell-top:0px]";
   return (
     <div class="flex min-w-0 flex-1 touch-pan-y">
       <section
