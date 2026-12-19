@@ -26,19 +26,19 @@ export default function AloneVerdicts(props: {
               <Icon of={Undo2} />
             </ActionButton>
             <ActionButton
-              label={props.review ? "Dislike" : "Pass"}
-              disabled={props.disabled}
-              onClick={props.dislike}
-            >
-              <Icon of={DISLIKE} />
-            </ActionButton>
-            <ActionButton
               label="Like"
               disabled={props.disabled}
               on={props.liked}
               onClick={props.like}
             >
               <Icon of={LIKE} class={{ "fill-star text-star": props.liked }} />
+            </ActionButton>
+            <ActionButton
+              label={props.review ? "Dislike" : "Pass"}
+              disabled={props.disabled}
+              onClick={props.dislike}
+            >
+              <Icon of={DISLIKE} />
             </ActionButton>
             <NamedAction
               label={props.review ? "Skip" : "Accept"}
