@@ -9,7 +9,7 @@ const link = (m: Pick<StoreMedia, "id" | "kind">) =>
   `[${m.kind[0]!.toUpperCase()}${m.kind.slice(1)} ${m.id}](${location.origin}/${PAGES[m.kind] ?? "images"}/${m.id})`;
 
 /** The chat's shown branch as Markdown: each message under who wrote it, a reply under its model, Studio media as links. */
-export async function chatMarkdown(c: ChatConversation) {
+async function chatMarkdown(c: ChatConversation) {
   const [thread, models, results] = await Promise.all([
     queryClient.fetchQuery(chatQueries.conversation(c.id)),
     queryClient.fetchQuery(chatQueries.models()),

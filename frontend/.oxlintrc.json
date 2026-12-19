@@ -155,8 +155,6 @@
     // Inline text actions inside a sentence, a status line or a row's value.
     {
       "files": [
-        "src/features/browse/civitai-saved.tsx",
-        "src/features/browse/embedded.tsx",
         "src/features/browse/reddit-viewer.tsx",
         "src/features/composer/prompt-tools.tsx",
         "src/features/dream/details.tsx",

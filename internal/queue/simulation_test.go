@@ -78,8 +78,6 @@ type simRadiance struct {
 
 func (s *simRadiance) now() float64 { return float64(time.Since(s.start)) / float64(simSecond) }
 
-func (s *simRadiance) engine(name string) *simEngine { return s.engines[name] }
-
 func (s *simRadiance) busyEngine(e *simEngine) bool { return len(e.queue) > 0 }
 
 // freeCards lists the cards no busy model holds, unoccupied ones first.

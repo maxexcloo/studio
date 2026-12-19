@@ -6,7 +6,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/maxexcloo/studio/internal/tools"
 	"log/slog"
 	"maps"
 	"net"
@@ -44,6 +43,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // version is set at build time, as "YYYY.M.D.RUN (short SHA)", with -ldflags "-X main.version=...".

@@ -42,14 +42,15 @@ sha256sum studio-* > SHA256SUMS
 
 [tasks.check]
 depends = [
-  "check:actions",
+  "check:base",
+  "check:contract",
   "check:frontend",
   "check:go",
-  "check:mise",
-  "check:oxfmt",
-  "check:updates",
-  "check:whitespace",
+  "test:go",
 ]
+
+[tasks."check:contract"]
+run = "go run ./cmd/studiocontract -check"
 
 [tasks."check:frontend"]
 dir = "frontend"
@@ -57,20 +58,6 @@ run = '''
 set -eu
 npm run check
 npm test
-'''
-
-[tasks."check:go"]
-run = '''
-set -eu
-go run ./cmd/studiocontract -check
-unformatted="$(git ls-files -z -- '*.go' | xargs -0 gofmt -l)"
-if [ -n "$unformatted" ]; then
-  echo "Files require gofmt:"
-  echo "$unformatted"
-  exit 1
-fi
-go vet ./...
-go test -vet=off ./...
 '''
 
 # Setup
