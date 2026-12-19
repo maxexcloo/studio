@@ -1,6 +1,6 @@
 # Studio
 
-Studio is a clean, fast app for generating and refining images and videos with [Radiance](https://github.com/maxexcloo/radiance), built around what Radiance serves. It is a single Go binary with its installable web app embedded.
+Studio is a clean, fast app for generating and refining images and videos with [Radiance](https://codeberg.org/StillDeadcode/radiance), built around what Radiance serves. It is a single Go binary with its installable web app embedded.
 
 ## Run
 
@@ -24,7 +24,7 @@ With Docker, run the published image on the host's network, since single-user mo
 docker run -d --name studio --network host -v studio-data:/data ghcr.io/maxexcloo/studio:latest
 ```
 
-[`config/compose.yaml`](config/compose.yaml) runs Studio, Radiance, Redlib and studio-agent from their published images. Copy [`config/.env.example`](config/.env.example) to `config/.env`, fill it in, then run `docker compose -f config/compose.yaml up -d` and open <http://localhost:8787>, where the first visit sets up Studio's administrator.
+[`config/compose.yaml`](config/compose.yaml) runs Studio, Radiance and studio-agent from their published images. Copy [`config/.env.example`](config/.env.example) to `config/.env`, fill it in, then run `docker compose -f config/compose.yaml up -d` and open <http://localhost:8787>, where the first visit sets up Studio's administrator.
 
 For Kubernetes, Studio's own deployment in [kubelab](https://github.com/maxexcloo/kubelab/tree/main/apps/base/studio) is an example.
 
