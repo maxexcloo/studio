@@ -10,7 +10,7 @@ import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextArea } from "../../ui/text-field";
 import { useReviewFirst } from "../viewer/change";
-import { applyPatch, Ideas, labelOf, Suggested, Templates } from "./assistant-parts";
+import { applyPatch, Ideas, Suggested, Templates } from "./assistant-parts";
 import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
 import { LEVELS, useEnhance } from "./enhance";
@@ -118,8 +118,8 @@ function Tools() {
               fallback={
                 <Ideas
                   model={model()}
-                  pick={(idea) => {
-                    propose(idea, labelOf(idea));
+                  pick={(idea, label) => {
+                    propose(idea, label);
                     close();
                   }}
                 />

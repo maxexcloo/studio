@@ -26,7 +26,7 @@ type motionCase struct {
 }
 
 // singleTakeThemes may carry a clip of any length in one shot; every other theme cuts from 5 seconds.
-var singleTakeThemes = []string{"animate:cinematic", "animate:atmosphere", "animate:reveal"}
+var singleTakeThemes = []string{"animate:cinematic", "animate:atmosphere"}
 
 var (
 	h3Shot    = regexp.MustCompile(`\[Shot (\d+)\](?: At (\d\d):(\d\d\.\d{3}),)?`)
@@ -196,10 +196,10 @@ func TestCheckMotionScoresExamples(t *testing.T) {
 		t.Errorf("one-shot ideas fail %v", failed)
 	}
 	after := []motionIdea{
+		{Approach: "moment", Label: "Lantern Raised", Request: "The keeper raises the brass lantern higher against the dusk as his other hand steadies his coat collar, peering steadily toward the dark surf below."},
 		{Approach: "dialogue", Label: "Ship on the Horizon", Request: `The keeper spots a light at sea and shouts over the wind, "She's coming in!" Cut to a close-up as a distant horn answers and he grins, lantern raised high.`},
 		{Approach: "action", Label: "Rogue Wave", Request: "A wave bursts over the rocks; the keeper staggers, plants a boot and shields the lantern with his body as spray drenches him, tracked in a handheld medium shot."},
 		{Approach: "camera", Label: "Orbit to the Beam", Request: "The camera orbits the keeper at slow speed from the sea side, then cranes up past the lantern until the lighthouse beam sweeps through the frame overhead, wind roaring."},
-		{Approach: "sequence", Label: "Lantern Signal", Request: "Wide on the keeper at the rocks' edge; cut to an insert of his thumb flicking the lantern's shutter three times; cut to a far wide of the dark sea as one light blinks back."},
 	}
 	if failed := checkIdeas(keeper, after); failed != nil {
 		t.Errorf("varied ideas fail %v", failed)
@@ -212,7 +212,7 @@ func TestCheckMotionScoresExamples(t *testing.T) {
 func TestMotionIdeasInstructionAsksForKinds(t *testing.T) {
 	item := store.Media{Kind: "image", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
 	ideas := nextStepsInstruction(item, "", true)
-	for _, want := range []string{`"approach": "dialogue|action|camera|twist|sequence|mood"`, "four different kinds", "at most 50 words", "What it shows: An older man"} {
+	for _, want := range []string{`"approach": "moment|action|dialogue|camera|atmosphere"`, "up to four distinct, grounded ideas", "at most 45 words", "What it shows: An older man"} {
 		if !strings.Contains(ideas, want) {
 			t.Errorf("next steps lack %q:\n%s", want, ideas)
 		}
@@ -233,15 +233,14 @@ func TestMotionIdeasKeepFittingKindsInTurn(t *testing.T) {
 		idea("camera", "Orbit the Keeper", "The camera orbits the keeper as the beam sweeps overhead."),
 		idea("dialogue", "Quiet Night", "The keeper mutters to himself about the weather."),
 		idea("dialogue", "Ship Ahoy", `The keeper shouts, "She's coming in!" as a horn answers.`),
-		idea("sequence", "Signal", "Wide on the keeper, then an insert of the lantern shutter."),
-		idea("sequence", "Signal Back", "Wide on the keeper; cut to the lantern shutter flicking; cut to a light blinking at sea."),
-		idea("subtle", "Lantern Lift", "The keeper lifts the lantern."),
+		idea("moment", "Check the Wick", "The keeper lifts the lantern and trims the flame steady against the breeze."),
+		idea("twist", "Sudden Surprise", "A gull slams into the glass."),
 	})
 	var labels []string
 	for _, step := range kept {
 		labels = append(labels, step.Label)
 	}
-	if want := []string{"Ship Ahoy", "Rogue Wave", "Orbit the Keeper", "Signal Back"}; !slices.Equal(labels, want) {
+	if want := []string{"Check the Wick", "Rogue Wave", "Ship Ahoy", "Orbit the Keeper"}; !slices.Equal(labels, want) {
 		t.Errorf("motion ideas = %v, want %v", labels, want)
 	}
 }

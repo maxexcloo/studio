@@ -12,6 +12,8 @@ import { LIST_ITEM } from "./select";
 /** A menu row: an action, a checked option or a submenu. `section` starts a labelled group. */
 export type MenuItem = {
   label: string;
+  /** Optional single-line concrete detail shown below the label. */
+  description?: string;
   icon?: JSX.Element;
   onSelect?: () => void;
   danger?: boolean;
@@ -157,7 +159,12 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                   class={row}
                 >
                   {item().icon ?? (indent() && <span class="icon shrink-0" />)}
-                  <span class="min-w-0 flex-1 truncate">{item().label}</span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate">{item().label}</span>
+                    <Show when={item().description}>
+                      <span class="block truncate text-xs text-muted">{item().description}</span>
+                    </Show>
+                  </span>
                   <Show when={item().hint}>
                     <span class="text-xs text-muted">{item().hint}</span>
                   </Show>
@@ -198,7 +205,10 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                   <DropdownMenu.Portal>
                     <DropdownMenu.SubContent
                       ref={scrollList}
-                      class={[PANEL, "z-[calc(var(--layer-popover)+1)] max-h-[60vh] min-w-52"]}
+                      class={[
+                        PANEL,
+                        "z-[calc(var(--layer-popover)+1)] max-h-[60vh] min-w-52 max-w-80",
+                      ]}
                     >
                       <div class={LIST}>
                         <Items items={sub()} side={side()} />

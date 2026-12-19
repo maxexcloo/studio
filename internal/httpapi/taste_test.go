@@ -78,7 +78,7 @@ func TestTasteLearnsFromVerdictsAndResets(t *testing.T) {
 					http.Error(w, "proposal request missing taste examples", 400)
 					return
 				}
-				fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Fern in the forest\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+				fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"{\\\"ideas\\\":[{\\\"label\\\":\\\"Misty Fern\\\",\\\"brief\\\":\\\"Soft morning light\\\",\\\"prompt\\\":\\\"Fern in the forest\\\"}]}\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 			default:
 				http.NotFound(w, r)
 			}
@@ -136,8 +136,10 @@ func TestTasteLearnsFromVerdictsAndResets(t *testing.T) {
 	}
 	unblock.Do(func() { close(release) })
 	eventOf(t, events, "taste.vectors")
-	suggestion := readJSON[struct{ Text string }](t, request(t, f, "POST", base+"/prompts", `{"model":"fixture-chat"}`, nil, 200))
-	if !strings.Contains(suggestion.Text, "forest") {
+	suggestion := readJSON[struct {
+		Ideas []struct{ Label, Brief, Prompt string }
+	}](t, request(t, f, "POST", base+"/prompts", `{"model":"fixture-chat"}`, nil, 200))
+	if len(suggestion.Ideas) != 1 || suggestion.Ideas[0].Label != "Misty Fern" || !strings.Contains(suggestion.Ideas[0].Prompt, "forest") {
 		t.Fatalf("unrelated proposal: %+v", suggestion)
 	}
 

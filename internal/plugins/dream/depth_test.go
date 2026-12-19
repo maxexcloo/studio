@@ -445,14 +445,14 @@ func TestSuggestNow(t *testing.T) {
 	for range pendingLimit {
 		write(insert, a.ID, 0, "", "pending")
 	}
-	if code, body, _ := suggest(); code != 409 || !strings.Contains(body, "already holds 12 proposals") {
+	if code, body, _ := suggest(); code != 409 || !strings.Contains(body, "already holds "+strconv.Itoa(pendingLimit)+" proposals") {
 		t.Fatalf("a full Inbox should refuse Suggest Now: %d %s", code, body)
 	}
 	write(`DELETE FROM dream_proposals WHERE key=''`)
 	for i := range dailyLimit {
 		write(insert, a.ID, time.Now().UnixMilli(), "fixture:"+strconv.Itoa(i), "dismissed")
 	}
-	if code, body, _ := suggest(); code != 429 || !strings.Contains(body, "8 suggestions for today") {
+	if code, body, _ := suggest(); code != 429 || !strings.Contains(body, strconv.Itoa(dailyLimit)+" suggestions for today") {
 		t.Fatalf("the daily limit should refuse Suggest Now: %d %s", code, body)
 	}
 }

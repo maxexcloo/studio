@@ -54,10 +54,58 @@ func withWording(record, original Entry) Entry {
 }
 
 // seedTemplates keeps a Library record of each built-in template: it adds one the first time Studio
-// knows it, and moves one still worded as it was seeded to the current wording. A record someone
-// edited or deleted stays as it is.
+// knows it, moves one still worded as it was seeded to the current wording, and removes any retired
+// built-in that nobody edited. A record someone edited or deleted stays as it is.
 func seedTemplates(ctx context.Context, db *store.Store) error {
 	return db.Write(ctx, func(tx *sql.Tx) error {
+		// Retire built-ins removed from systemTemplates when their Library record is still unedited;
+		// user-edited records stay as custom templates.
+		rows, err := tx.QueryContext(ctx, "SELECT id, entry FROM library_style_seeds")
+		if err != nil {
+			return err
+		}
+		type seeded struct {
+			id  string
+			raw []byte
+		}
+		var retired []seeded
+		for rows.Next() {
+			var s seeded
+			if err := rows.Scan(&s.id, &s.raw); err != nil {
+				rows.Close()
+				return err
+			}
+			if _, ok := builtIn(s.id); !ok {
+				retired = append(retired, s)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return err
+		}
+		rows.Close()
+		for _, s := range retired {
+			var before Entry
+			if err := json.Unmarshal(s.raw, &before); err != nil {
+				return err
+			}
+			record, err := scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM library_items WHERE owner_id=0 AND kind='styles' AND id=?", s.id))
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if err == nil && sameWording(record, before) {
+				if _, err := tx.ExecContext(ctx, "DELETE FROM library_items WHERE owner_id=0 AND kind='styles' AND id=?", s.id); err != nil {
+					return err
+				}
+				if _, err := tx.ExecContext(ctx, "DELETE FROM library_item_versions WHERE owner_id=0 AND kind='styles' AND id=?", s.id); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.ExecContext(ctx, "DELETE FROM library_style_seeds WHERE id=?", s.id); err != nil {
+				return err
+			}
+		}
+
 		for _, style := range systemTemplates {
 			current, _ := builtIn(style.ID)
 			wording, _ := json.Marshal(current)

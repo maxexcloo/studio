@@ -86,6 +86,10 @@ func (b builder) theme(theme string) (library.Template, error) {
 			return style, nil
 		}
 	}
+	if strings.HasPrefix(theme, "animate:") {
+		// A retired or disabled built-in template ID shouldn't be sent verbatim as a motion instruction.
+		return library.Template{}, nil
+	}
 	return library.Template{Instruction: theme}, nil
 }
 
