@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -86,4 +87,57 @@ func kindOf(model string) string {
 		return "image"
 	}
 	return "video"
+}
+
+func TestAudioModelValidationProfilesRemovedAndLoraConflict(t *testing.T) {
+	ctx := t.Context()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	if err := Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	validAudio := Entry{Kind: "models", ID: "tts-1", Name: "TTS", Data: json.RawMessage(`{"kind":"audio","defaults":{"seconds":10,"voice":"nova","instructions":"calm","seed":42}}`)}
+	if err := validate(ctx, db, &validAudio); err != nil {
+		t.Fatalf("valid audio model rejected: %v", err)
+	}
+	for _, bad := range []string{
+		`{"kind":"audio","defaults":{"size":"1024x1024"}}`,
+		`{"kind":"audio","defaults":{"sampler":"euler"}}`,
+		`{"kind":"audio","defaults":{"output_format":"png"}}`,
+		`{"kind":"image","defaults":{"voice":"nova"}}`,
+		`{"kind":"chat","defaults":{"seed":1}}`,
+	} {
+		e := Entry{Kind: "models", ID: "m", Name: "M", Data: json.RawMessage(bad)}
+		if err := validate(ctx, db, &e); err == nil {
+			t.Errorf("invalid model defaults accepted: %s", bad)
+		}
+	}
+	admin := store.Account{Role: store.Administrator, Access: store.Access{AllModels: true, Features: map[string]bool{"loras": true}}}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(409)
+		w.Write([]byte(`{"error":{"message":"internal conflict detail: parked slot 3"}}`))
+	}))
+	defer upstream.Close()
+	l := library{Services: plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "")}}
+	if _, ok := l.scope("profiles", admin); ok {
+		t.Fatal("dead profiles collection should not be accessible")
+	}
+	for _, call := range []struct {
+		url     string
+		handler func(http.ResponseWriter, *http.Request, store.Account)
+	}{
+		{"/loras?model=m", l.loras},
+		{"/loras/info?model=m&id=a", l.adapterInfo},
+	} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", call.url, nil)
+		call.handler(w, r, admin)
+		if w.Code != 409 || strings.Contains(w.Body.String(), "parked slot 3") {
+			t.Fatalf("%s: got %d %s", call.url, w.Code, w.Body.String())
+		}
+	}
 }

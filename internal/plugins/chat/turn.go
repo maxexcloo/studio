@@ -830,7 +830,18 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				generated = generated || tool.Generates
 				result, err = tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn), a, args)
 				if err != nil {
-					result = map[string]string{"error": plugin.ToolRefusal(err)}
+					if errors.Is(err, context.Canceled) || errors.Is(err, errStopped) || errors.Is(context.Cause(ctx), errStopped) {
+						slog.Info("Chat tool call cancelled", "conversation", c.ID, "tool", name, "error", cmp.Or(context.Cause(ctx), err))
+						if ctx.Err() != nil {
+							if reply.Content != "" {
+								return &Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: reply.Content}, Stats: stats}, err
+							}
+							return nil, err
+						}
+						result = map[string]string{"error": "Tool call was cancelled"}
+					} else {
+						result = map[string]string{"error": plugin.ToolRefusal(err)}
+					}
 				}
 			}
 			if images, ok := result.(plugin.Images); ok {

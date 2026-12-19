@@ -740,13 +740,18 @@ func (b builder) comparison() (card, error) {
 // else with only its prompt and pictures on one its project allows that does and that starts, and
 // ends where the clip does, on a picture. Its model is "" without one.
 func (b builder) remade(clip base, p *project) base {
+	needsStart := len(clip.references) > 0
+	needsEnd := slices.Contains(clip.roles, "end")
 	if slices.Contains(b.models, clip.model) && len(b.catalogue[clip.model]) > 0 {
-		return clip
+		if card, ok := b.cards[clip.model]; !ok || (!needsStart || card.StartFrame) && (!needsEnd || card.EndFrame) {
+			return clip
+		}
 	}
 	models := slices.DeleteFunc(slices.Clone(b.models), func(m string) bool {
 		return len(b.catalogue[m]) == 0 || p != nil && len(p.Constraints.Models) > 0 && !slices.Contains(p.Constraints.Models, m) ||
+			(needsStart && !b.cards[m].StartFrame) || (needsEnd && !b.cards[m].EndFrame) ||
 			slices.ContainsFunc(clip.roles, func(role string) bool {
-				return !(role == "start" && b.cards[m].StartFrame || role == "end" && b.cards[m].EndFrame)
+				return role != "" && !(role == "start" && b.cards[m].StartFrame || role == "end" && b.cards[m].EndFrame)
 			})
 	})
 	clip.model, clip.params = "", nil
@@ -987,6 +992,7 @@ func (b builder) remaster() (card, error) {
 	}
 	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.width,m.height,
 		(SELECT json_group_array(r.media_id ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
+		(SELECT json_group_array(r.role ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL)
 		FROM media m
 		WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!=''
@@ -1003,13 +1009,15 @@ func (b builder) remaster() (card, error) {
 		prompt, model string
 		width, height int
 		refs          []int64
+		roles         []string
 		projectID     *int64
 	}
 	clips, err := store.Collect(rows, func(rows *sql.Rows) (clip, error) {
 		var c clip
-		var refs []byte
-		err := rows.Scan(&c.id, &c.prompt, &c.model, &c.width, &c.height, &refs, &c.projectID)
+		var refs, roles []byte
+		err := rows.Scan(&c.id, &c.prompt, &c.model, &c.width, &c.height, &refs, &roles, &c.projectID)
 		_ = json.Unmarshal(refs, &c.refs)
+		_ = json.Unmarshal(roles, &c.roles)
 		return c, err
 	})
 	if err != nil {
@@ -1024,9 +1032,13 @@ func (b builder) remaster() (card, error) {
 			return card{}, err
 		}
 		source, known := b.shapes[clip.model]
+		needsEnd := slices.Contains(clip.roles, "end")
 		var target string
 		for _, model := range b.models {
 			if model == clip.model || (p != nil && len(p.Constraints.Models) > 0 && !slices.Contains(p.Constraints.Models, model)) {
+				continue
+			}
+			if b.provider == store.ProviderRadiance && (!b.cards[model].StartFrame || (needsEnd && !b.cards[model].EndFrame)) {
 				continue
 			}
 			if b.shapes[model].remasters(source, known, clip.width, clip.height) {
@@ -1041,7 +1053,7 @@ func (b builder) remaster() (card, error) {
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
-		return withInputs(c, inputs{SourceID: clip.id, Model: target, References: clip.refs}), nil
+		return withInputs(c, inputs{SourceID: clip.id, Model: target, References: clip.refs, Roles: clip.roles}), nil
 	}
 	return card{}, nil
 }
@@ -1089,6 +1101,9 @@ func (b builder) extend(target int) (card, error) {
 	}
 	for _, clip := range clips {
 		if excluded(clip.prompt, b.steering.Phrases()) || !slices.Contains(b.models, clip.model) {
+			continue
+		}
+		if b.provider == store.ProviderRadiance && !b.cards[clip.model].StartFrame {
 			continue
 		}
 		if target > 0 {

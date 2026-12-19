@@ -76,6 +76,22 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			return nil, errLimits
 		}
 	}
+	// Video cards that start from a picture (animate, extend, remaster, bridge or clip comparison)
+	// must only run on models whose card accepts start-frame conditioning (VideoImageCond != false),
+	// and end-frame conditioning when an end frame is attached.
+	if c.Kind == "video" && (len(in.References) > 0 || c.Source == "extend") && len(cards) > 0 {
+		needsEnd := slices.Contains(in.Roles, "end")
+		models = slices.DeleteFunc(slices.Clone(models), func(m string) bool {
+			card, ok := cards[m]
+			if !ok {
+				return false
+			}
+			return !card.StartFrame || (needsEnd && !card.EndFrame)
+		})
+		if len(models) == 0 {
+			return nil, errLimits
+		}
+	}
 	// A remaster's model is its point; a side's model is what its comparison asks about; an extend
 	// continues its clip on the clip's own model; a change edits on an editing model or recreates
 	// on its source's.

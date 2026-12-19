@@ -9,9 +9,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
@@ -111,3 +113,82 @@ func TestMetadataReadsTheFileElseCivitaisListing(t *testing.T) {
 		t.Fatalf("listed metadata = %v", listed)
 	}
 }
+
+func TestModelsByIDsAndOversizedChunkedImport(t *testing.T) {
+	var seenQueries []string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/models":
+			seenQueries = append(seenQueries, r.URL.RawQuery)
+			io.WriteString(w, `{"items":[{"id":10,"name":"Safe Model","type":"LORA","nsfw":false,"modelVersions":[{"id":100,"name":"v1"}]},{"id":20,"name":"Adult Model","type":"LORA","nsfw":true,"modelVersions":[{"id":200,"name":"v1"}]}]}`)
+		case "/images":
+			io.WriteString(w, `{"items":[{"id":9,"url":"https://image.civitai.com/key/uuid/original=true/uuid.png","type":"image","nsfwLevel":1,"username":"painter"}]}`)
+		}
+	}))
+	defer upstream.Close()
+	dir := t.TempDir()
+	db, err := store.Open(t.Context(), filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := library.Migrate(t.Context(), db); err != nil {
+		t.Fatal(err)
+	}
+	files, err := media.New(filepath.Join(dir, "studio"), db, events.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := remote.New(upstream.URL, "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	account, err := db.Account(t.Context(), "local", "Studio")
+	if err != nil {
+		t.Fatal(err)
+	}
+	account.Access.Features = map[string]bool{}
+	picture, err := os.ReadFile("../../radiancefake/testdata/image.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &service{Store: db, Media: files, Context: context.Background(), client: client,
+		cache: &answers{entries: map[string]answer{}}, download: &http.Client{Transport: pictures{picture}}}
+
+	// ids forwards to Civitai /models?ids=... and applies NSFW filtering + annotate().
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", "/models?ids=10,20&ids=10", nil)
+	s.models(w, r, account)
+	if w.Code != 200 {
+		t.Fatalf("models by ids answered %d: %s", w.Code, w.Body)
+	}
+	if len(seenQueries) != 1 || !strings.HasPrefix(seenQueries[0], "ids=10,20&") {
+		t.Fatalf("unexpected Civitai query: %v", seenQueries)
+	}
+	var listed struct{ Items []model }
+	if err := json.Unmarshal(w.Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed.Items) != 1 || listed.Items[0].ID != 10 || listed.Items[0].Source != "https://civitai.com/models/10" {
+		t.Fatalf("expected only safe annotated model 10, got %+v", listed.Items)
+	}
+
+	// Chunked (ContentLength = -1) import larger than maxImportBytes fails instead of truncating.
+	prev := maxImportBytes
+	maxImportBytes = int64(len(picture) - 1)
+	t.Cleanup(func() { maxImportBytes = prev })
+	s.download = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, ContentLength: -1, Body: io.NopCloser(bytes.NewReader(picture)), Header: http.Header{}}, nil
+	})}
+	w = httptest.NewRecorder()
+	r = httptest.NewRequest("POST", "/media/9/import", nil)
+	r.SetPathValue("id", "9")
+	s.importMedia(w, r, account)
+	if w.Code != 502 || !strings.Contains(w.Body.String(), "upload limit") {
+		t.Fatalf("oversized chunked import should fail cleanly, got %d: %s", w.Code, w.Body)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

@@ -678,7 +678,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/civitai/models": {
     params: Record<string, never>;
-    query: { "baseModel"?: string | string[]; "cursor"?: string; "kind"?: string | string[]; "page"?: string; "q"?: string; "rating"?: string; };
+    query: { "baseModel"?: string | string[]; "cursor"?: string; "ids"?: string | string[]; "kind"?: string | string[]; "page"?: string; "q"?: string; "rating"?: string; };
     headers: Record<string, never>;
     request: void;
     response: { "hasNext": boolean; "items": Array<CivitaiModel> | null; "nextCursor": string; };

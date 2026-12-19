@@ -72,6 +72,7 @@ func (c *Client) ModelAction(ctx context.Context, name, action string) error {
 	body, err := c.request(ctx, http.MethodPost, path, []byte("{}"))
 	if err == nil {
 		body.Close()
+		c.InvalidateModels()
 	}
 	return err
 }
@@ -94,6 +95,7 @@ func (c *Client) Reload(ctx context.Context) error {
 	body, err := c.request(ctx, http.MethodPost, "/admin/reload", []byte("{}"))
 	if err == nil {
 		body.Close()
+		c.InvalidateModels()
 	}
 	return err
 }

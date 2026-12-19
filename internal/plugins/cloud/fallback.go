@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strconv"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -37,7 +39,7 @@ func refusal(err error) string {
 	}
 	detail := strings.ToLower(upstream.Detail)
 	switch {
-	case upstream.Status == 402 || upstream.Status == 429:
+	case upstream.Status == 402 || upstream.Status == 429 || radiance.IsBillingError(upstream.Status, upstream.Message, upstream.Detail):
 		return "quota"
 	case upstream.Status >= 400 && upstream.Status < 500 && upstream.Status != 401 &&
 		(strings.Contains(detail, "moderat") || strings.Contains(detail, "policy") || strings.Contains(detail, "safety")):
@@ -46,19 +48,44 @@ func refusal(err error) string {
 	return ""
 }
 
+// userError maps raw upstream billing, quota, account or 502 gateway errors to neutral user-facing
+// messages without leaking provider billing URLs, logging the raw detail server-side at WARN.
+func userError(err error) error {
+	var upstream *remote.Error
+	if !errors.As(err, &upstream) {
+		return err
+	}
+	switch {
+	case radiance.IsBillingError(upstream.Status, upstream.Message, upstream.Detail):
+		slog.Warn("Cloud provider billing or account error", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
+		return errors.New(radiance.BillingErrorMessage)
+	case upstream.Status == 502:
+		slog.Warn("Cloud provider gateway error", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
+		return errors.New(radiance.GatewayErrorMessage)
+	}
+	return err
+}
+
 // rerun refunds a job the cloud refused and moves it onto the kind's local model, keeping its ID
-// and links. Without a fallback the job fails with the cloud's error.
+// and links. Without a fallback the job fails with the sanitised cloud error.
 func (p provider) rerun(ctx context.Context, j store.Job, r *queue.Reporter, err error) error {
 	reason := refusal(err)
 	if reason == "" {
-		return err
+		return userError(err)
 	}
+	return p.rerunReason(ctx, j, r, reason, err)
+}
+
+// rerunReason refunds a failed cloud job and moves it onto the kind's local model when a fallback
+// is configured and allowed; without a fallback it fails with the sanitised error.
+func (p provider) rerunReason(ctx context.Context, j store.Job, r *queue.Reporter, reason string, err error) error {
+	clean := userError(err)
 	if refund := p.refund(ctx, j); refund != nil {
-		return errors.Join(err, refund)
+		return errors.Join(clean, refund)
 	}
 	moved, fallback := r.Fallback(ctx, j, reason)
 	if !moved {
-		return errors.Join(err, fallback)
+		return errors.Join(clean, fallback)
 	}
 	return fallback
 }
@@ -108,6 +135,8 @@ func fallbackMessage(reason string) string {
 		return "Grok refused, so it ran locally"
 	case "credits":
 		return "Grok's weekly credits are nearly used, so it ran locally"
+	case "failed":
+		return "Cloud video failed, so it ran locally"
 	}
 	return "Cloud limit reached, so it ran locally"
 }
