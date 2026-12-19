@@ -37,7 +37,8 @@ test("A first step shows at once and fills in with its results", async ({ page }
   await expect(step).toBeVisible();
   // The field clears for the next step, as Chat's does.
   await expect(prompt(page)).toHaveValue("");
-  await expect(step.locator("[data-id]:not([inert] *)").first()).toBeVisible();
+  // Another spec's slow job may hold the one image lane first.
+  await expect(step.locator("[data-id]:not([inert] *)").first()).toBeVisible({ timeout: 15_000 });
   await expect(step.getByLabel("Generating")).toHaveCount(0);
 });
 
