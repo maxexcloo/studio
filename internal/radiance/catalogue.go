@@ -80,7 +80,7 @@ type Model struct {
 		ImageRebalance    []json.RawMessage `json:"image_rebalance,omitempty"`
 		ImageFixedSteps   int               `json:"image_fixed_steps"`
 		ImageDefaultSteps int               `json:"image_default_steps"`
-		Video             bool     `json:"video_generation"`
+		Video             bool              `json:"video_generation"`
 		// VideoMaxRefs, VideoMaxRefVideos and VideoMaxRefAudios are how many pictures, clips and
 		// sounds a video model reads under ref2va.
 		VideoMaxRefs      int `json:"video_max_ref_images"`
