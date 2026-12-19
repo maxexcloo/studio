@@ -106,15 +106,6 @@ func TestCloudFallsBackToLocalModelOnlyForAgents(t *testing.T) {
 	}
 }
 
-func requestBody(t *testing.T, f fixture, id int64) json.RawMessage {
-	t.Helper()
-	job, err := f.db.JobRequest(t.Context(), 1, id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return job.Request
-}
-
 // Once every Grok account has used most of its week, Dream's cloud work runs on the local fallback.
 func TestDreamRunsLocallyWhileGrokCreditsAreHeld(t *testing.T) {
 	t.Parallel()

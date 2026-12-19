@@ -1,6 +1,6 @@
 // How the service worker answers a request. API calls, the event stream, media, share pages and
 // MCP always go straight to the network, so the worker never serves stale account data.
-export type Strategy = "asset" | "navigation" | undefined;
+type Strategy = "asset" | "navigation" | undefined;
 
 const NETWORK_ONLY = ["/api/", "/mcp", "/share/"];
 /** Where the build puts content-hashed files. */

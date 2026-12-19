@@ -19,7 +19,7 @@ import { busy, previewed } from "./proposal";
 import { request } from "./request";
 
 /** The video length a run asks for: the draft's, else the defaults' when the model allows it, else the model's own (0). */
-export function useLength(current: () => MediaModel | undefined) {
+function useLength(current: () => MediaModel | undefined) {
   const standard = useStandardLength(current);
   return () => draft().seconds || standard();
 }
