@@ -99,31 +99,38 @@ export function AttachChip(props: {
                 inputmode="search"
               />
             </div>
-            <Show when={tab() === "gallery"}>
+            {/* Uploads keeps the filters' room and the grid its height, so changing source moves nothing. */}
+            <div class={tab() === "uploads" ? "invisible" : undefined} inert={tab() === "uploads"}>
               <ReferenceFilters value={filters()} onChange={setFilters} />
-            </Show>
-            <Loading
-              fallback={
-                <p class="flex items-center gap-2 py-6 text-sm text-muted">
-                  <Spinner />
-                  Loading pictures…
-                </p>
-              }
-            >
-              <Grid
-                label="Pictures"
-                filter={
-                  tab() === "uploads"
-                    ? { origin: "upload", q: q() || undefined }
-                    : { ...filters(), verdict: filters().verdict || undefined, q: q() || undefined }
+            </div>
+            <div class="h-120">
+              <Loading
+                fallback={
+                  <p class="flex h-full items-center justify-center gap-2 py-6 text-sm text-muted">
+                    <Spinner />
+                    Loading pictures…
+                  </p>
                 }
-                picked={ids()}
-                onPick={(m) => void pick(m)}
-                onPreview={() => {}}
-                class="max-h-120 grid-cols-4 sm:grid-cols-6"
-                upload={upload()}
-              />
-            </Loading>
+              >
+                <Grid
+                  label="Pictures"
+                  filter={
+                    tab() === "uploads"
+                      ? { origin: "upload", q: q() || undefined }
+                      : {
+                          ...filters(),
+                          verdict: filters().verdict || undefined,
+                          q: q() || undefined,
+                        }
+                  }
+                  picked={ids()}
+                  onPick={(m) => void pick(m)}
+                  onPreview={() => {}}
+                  class="h-full grid-cols-4 sm:grid-cols-6"
+                  upload={upload()}
+                />
+              </Loading>
+            </div>
           </div>
         </Show>
       )}

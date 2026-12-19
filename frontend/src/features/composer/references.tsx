@@ -218,53 +218,58 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
             inputmode="search"
           />
         </div>
-        <Show when={tab() === "gallery" && !clip()}>
-          <ReferenceFilters value={filters()} onChange={setFilters} />
+        {/* Uploads keeps the filters' room and the grid its height, so changing source moves nothing. */}
+        <Show when={!clip()}>
+          <div class={tab() === "uploads" ? "invisible" : undefined} inert={tab() === "uploads"}>
+            <ReferenceFilters value={filters()} onChange={setFilters} />
+          </div>
         </Show>
-        <Loading
-          fallback={
-            <p class="flex items-center gap-2 py-6 text-sm text-muted">
-              <Spinner />
-              Loading {label().toLowerCase()}…
-            </p>
-          }
-        >
-          <Grid
-            label={label()}
-            filter={
-              tab() === "uploads"
-                ? { origin: "upload", kind: clip() ? want() : undefined, q: q() || undefined }
-                : {
-                    ...filters(),
-                    kind: clip() ? want() : filters().kind,
-                    verdict: filters().verdict || undefined,
-                    q: q() || undefined,
-                  }
+        {/* In a short window the sheet scrolls the grid with its slots and filters, so pictures always show. */}
+        <div class="h-155 [@media(max-height:32rem)]:h-auto">
+          <Loading
+            fallback={
+              <p class="flex h-full items-center justify-center gap-2 py-6 text-sm text-muted">
+                <Spinner />
+                Loading {label().toLowerCase()}…
+              </p>
             }
-            picked={refs()}
-            onPick={pick}
-            onPreview={setPreview}
-            // In a short window the sheet scrolls the grid with its slots and filters, so pictures always show.
-            class="max-h-155 grid-cols-3 sm:grid-cols-6 [@media(max-height:32rem)]:max-h-none"
-            upload={
-              <label class="grid aspect-square cursor-pointer place-items-center rounded-md border border-dashed border-border text-center text-xs text-muted hover:bg-default">
-                <span class="flex flex-col items-center gap-1 px-1">
-                  <Show when={upload.isPending} fallback={<Icon of={Upload} class="size-5" />}>
-                    <Spinner />
-                  </Show>
-                  Upload
-                </span>
-                <input
-                  type="file"
-                  accept={`${want()}/*`}
-                  multiple
-                  class="sr-only"
-                  onChange={(e) => files(e.currentTarget.files)}
-                />
-              </label>
-            }
-          />
-        </Loading>
+          >
+            <Grid
+              label={label()}
+              filter={
+                tab() === "uploads"
+                  ? { origin: "upload", kind: clip() ? want() : undefined, q: q() || undefined }
+                  : {
+                      ...filters(),
+                      kind: clip() ? want() : filters().kind,
+                      verdict: filters().verdict || undefined,
+                      q: q() || undefined,
+                    }
+              }
+              picked={refs()}
+              onPick={pick}
+              onPreview={setPreview}
+              class="h-full grid-cols-3 sm:grid-cols-6"
+              upload={
+                <label class="grid aspect-square cursor-pointer place-items-center rounded-md border border-dashed border-border text-center text-xs text-muted hover:bg-default">
+                  <span class="flex flex-col items-center gap-1 px-1">
+                    <Show when={upload.isPending} fallback={<Icon of={Upload} class="size-5" />}>
+                      <Spinner />
+                    </Show>
+                    Upload
+                  </span>
+                  <input
+                    type="file"
+                    accept={`${want()}/*`}
+                    multiple
+                    class="sr-only"
+                    onChange={(e) => files(e.currentTarget.files)}
+                  />
+                </label>
+              }
+            />
+          </Loading>
+        </div>
         <Show when={field() !== "references"}>
           <p class="text-xs text-muted">
             {
