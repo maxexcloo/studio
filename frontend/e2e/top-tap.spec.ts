@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { chatRuns, expect, generate, isPhone, open, test, unique } from "./fixtures";
+import { log } from "./helpers-chat";
 
 /** Scrolls the tallest scroller in view, the document included, down a little and returns a reader of its offset. */
 async function scrollDown(page: Page) {
@@ -49,6 +50,33 @@ test("A tap on the active tab scrolls the page to the top", async ({ page, reque
   await open(page, `/chat/${id}`);
   const offset = await scrollDown(page);
   await page.getByRole("tab", { name: "Chat", exact: true }).tap();
+  await expect.poll(offset).toBe(0);
+});
+
+test("Coming back to a page by its tab keeps its place", async ({ page, request }) => {
+  test.skip(isPhone(page), "A phone's Chat tab opens the list");
+  const id = await chatRuns(
+    request,
+    unique("Kept chat"),
+    ["One", "Two", "Three", "Four"].map(unique),
+  );
+  await open(page, `/chat/${id}`);
+  const pane = page.locator(".pane").filter({ has: log(page) });
+  const offset = () => pane.evaluate((e) => e.scrollTop);
+  await expect.poll(offset).toBeGreaterThan(100);
+  await pane.evaluate((e) => (e.scrollTop = 100));
+  // Earlier messages mount above, which moves the offset but not the view.
+  let before = NaN;
+  await expect.poll(async () => before === (before = await offset())).toBe(true);
+  const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+  await tab("Images").click();
+  await expect(page).toHaveURL(/\/images$/);
+  await tab("Chat").click();
+  await expect(page).toHaveURL(new RegExp(id));
+  // Any scroll to the top is a smooth one.
+  await page.waitForTimeout(500);
+  expect(await offset()).toBe(before);
+  await tab("Chat").click();
   await expect.poll(offset).toBe(0);
 });
 

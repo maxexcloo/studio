@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 import { createSignal } from "solid-js";
 
 import { api, StudioError } from "../api/client";
-import { displayUrl, fileUrl, posterUrl } from "../api/media";
+import { displayUrl, posterUrl } from "../api/media";
 import type {
   DreamAllocationInput,
   DreamCard,
@@ -24,44 +24,11 @@ export const useCards = (kind: () => DreamKind) =>
 
 /** The gallery items behind a card's takes, in take order. */
 export const mediaOf = (card: DreamCard) => (card.jobs ?? []).flatMap((j) => j.media ?? []);
-/** Videos kept loading ahead, by URL: the clips of the next two cards. */
-const ahead = new Map<string, HTMLVideoElement>();
-const AHEAD = 2;
-const saving = () => {
-  const c = (
-    navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
-  ).connection;
-  return !!c?.saveData || /2g/.test(c?.effectiveType ?? "");
-};
-/**
- * Loads the first frames of the cards behind this one, so the next card is instant, and the
- * metadata of the next two videos so they start at once; a slow or saving connection skips them.
- */
+/** Loads the stills of the cards behind this one, so the next card is instant; the next card loads its own clip. */
 export function prefetchCards(next: DreamCard[]) {
   for (const card of next)
     for (const m of mediaOf(card))
       new Image().src = m.kind === "video" ? posterUrl(m) : displayUrl(m);
-  const wanted = saving()
-    ? []
-    : next
-        .slice(0, AHEAD)
-        .flatMap(mediaOf)
-        .filter((m) => m.kind === "video")
-        .map(fileUrl);
-  for (const [url, video] of ahead)
-    if (!wanted.includes(url)) {
-      video.removeAttribute("src");
-      video.load();
-      ahead.delete(url);
-    }
-  for (const url of wanted)
-    if (!ahead.has(url)) {
-      const video = document.createElement("video");
-      video.preload = "metadata";
-      video.muted = true;
-      video.src = url;
-      ahead.set(url, video);
-    }
 }
 
 /** Already decided or gone elsewhere: the deck moves on quietly. */

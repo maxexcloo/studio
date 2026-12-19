@@ -80,9 +80,9 @@ type FaceProps = {
   /** Under the title; the row opens Details. */
   caption: string;
   media?: StoreMedia;
-  /** Its clip plays (the top card) or pauses; undefined leaves it as it is. */
+  /** Its clip plays, as the top card's does. */
   playing?: boolean;
-  /** Its clip loads: the top card, one flying off and the next once the last has gone. */
+  /** Its clip loads: the top card's and the next one's, once no card moves. */
   loaded?: boolean;
   bare?: boolean;
   /** What lies over the media shows. */
@@ -153,7 +153,7 @@ export function CardFace(props: FaceProps) {
               <Show when={m().kind !== "image" && props.loaded}>
                 <Clip
                   media={m()}
-                  active={props.playing}
+                  active={!!props.playing}
                   controls={!!props.controls}
                   fill={fills(m(), box())}
                 />

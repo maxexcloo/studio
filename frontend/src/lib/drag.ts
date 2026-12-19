@@ -76,6 +76,8 @@ export function drag(
       d.axis = Math.abs(d.x) > Math.abs(d.y) ? "x" : "y";
       state = "active";
       el.setPointerCapture(e.pointerId);
+      // The first move doesn't wait for a frame, which may be a slow one.
+      return h.move(d);
     }
     frame ||= requestAnimationFrame(() => {
       frame = 0;

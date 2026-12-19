@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, lazy, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, lazy, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { useBack } from "../../lib/back";
@@ -147,13 +147,15 @@ export function Deck(props: {
   };
 
   /** A card's face: the top one live, the rest as they arrived. */
-  const face = (c: () => DeckCard, role: () => Role, flying: () => boolean) => {
+  const face = (c: () => DeckCard, role: () => Role, moving: () => boolean) => {
     const top = () => role() === "top";
+    // Loading, starting or stopping a clip stalls WebKit's frames, so clips stay as they are while a card moves.
+    const playing = createMemo<boolean>((was) => props.active && (moving() ? !!was : top()));
+    const loaded = createMemo<boolean>((was) => !!was || (!moving() && role() !== "behind"));
     return (
       <CardFace
-        // Starting or stopping a clip stalls WebKit's frames, so clips stay as they are until a judged card has gone.
-        playing={!props.active ? false : flying() ? undefined : top()}
-        loaded={role() !== "behind"}
+        playing={playing()}
+        loaded={loaded()}
         title={c().title}
         caption={c().caption}
         media={c().media}
