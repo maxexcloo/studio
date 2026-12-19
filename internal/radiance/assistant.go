@@ -61,6 +61,7 @@ func (a *Assistant) ask(ctx context.Context, model string, messages []ChatMessag
 	if !CloudModel(model) || resting {
 		return "", false, nil
 	}
+	noteWriterModel(ctx, model)
 	asked, cancel := context.WithTimeout(ctx, CloudWait)
 	reply, err = a.CloudChat(asked, model, messages)
 	reply = WithoutThinking(reply)
@@ -134,7 +135,7 @@ func (a *Assistant) LocalVision(models []Model) (string, bool) {
 // cloudOut reports whether a cloud failure is an outage rather than a configuration error.
 func cloudOut(err error) bool {
 	if status, ok := errors.AsType[*remote.Error](err); ok {
-		return status.Status == 429 || status.Status >= 500
+		return status.Status == 402 || status.Status == 429 || status.Status >= 500
 	}
 	var network net.Error
 	return !errors.Is(err, context.Canceled) && errors.As(err, &network)

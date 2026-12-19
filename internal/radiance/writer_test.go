@@ -1,10 +1,18 @@
 package radiance
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestWriteTakesOnlyTheCheckedAnswer(t *testing.T) {
@@ -37,5 +45,116 @@ func TestWriteTakesOnlyTheCheckedAnswer(t *testing.T) {
 	}
 	if ctx := Fit(t.Context(), model); ReasoningEffort(ctx) != "" || ReplyFormat(ctx) != nil {
 		t.Fatal("only a writer's calls should be fitted")
+	}
+}
+
+func TestReplyJSONStripsThinkFencesAndProse(t *testing.T) {
+	cases := []struct {
+		name, reply, want string
+	}{
+		{"think with braces", `<think>Maybe {"prompt":"wrong"}</think>{"prompt":"right"}`, "right"},
+		{"markdown fence with prose", "Sure {friend}:\n```json\n{\"prompt\":\"fenced\"}\n```\nDone {now}.", "fenced"},
+		{"prose braces around json", `Note {style}: {"prompt":"clean {quoted}"} (adjust {later})`, "clean {quoted}"},
+	}
+	for _, tc := range cases {
+		var out struct{ Prompt string }
+		if err := ReplyJSON(tc.reply, &out); err != nil || out.Prompt != tc.want {
+			t.Errorf("%s: got %q, %v; want %q", tc.name, out.Prompt, err, tc.want)
+		}
+	}
+}
+
+func TestFitAppliesCloudHintsWithoutBreakingLocalModels(t *testing.T) {
+	cloudAlias := Model{ID: "cloud/deepseek-flash"}
+	localPlain := Model{ID: "local-plain"}
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	_, err := Write(t.Context(), nil, func(ctx context.Context, _ []ChatMessage) (string, error) {
+		c := FitTo(ctx, []Model{cloudAlias, localPlain}, cloudAlias.ID)
+		if ReasoningEffort(c) != "none" || ReplyFormat(c) == nil {
+			t.Errorf("cloud alias should get reasoning_effort=none and json_object format")
+		}
+		l := FitTo(ctx, []Model{cloudAlias, localPlain}, localPlain.ID)
+		if ReasoningEffort(l) != "" || ReplyFormat(l) != nil {
+			t.Errorf("local model without reasoning/grammar should not get forced hints")
+		}
+		_ = Fit(ctx, cloudAlias)
+		return `{"prompt":""}`, nil
+	}, func(w *struct{ Prompt string }) string {
+		if w.Prompt == "" {
+			return "Your reply had no prompt."
+		}
+		return ""
+	})
+	if !errors.Is(err, ErrUnusable) {
+		t.Fatalf("want ErrUnusable, got %v", err)
+	}
+	logged := logs.String()
+	if !strings.Contains(logged, "cloud/deepseek-flash") || !strings.Contains(logged, "Your reply had no prompt.") {
+		t.Fatalf("ErrUnusable log should include model and problem: %s", logged)
+	}
+}
+
+func TestGatewayErrorsAttributionAndBillingSanitisation(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(402)
+		fmt.Fprint(w, `{"error":{"message":"Your team has used all available credits. Top up at https://console.example.test/billing"}}`)
+	}))
+	defer server.Close()
+	gw := NewGateway(server.URL, "key")
+	_, err := gw.Chat(t.Context(), "cloud/deepseek-flash", []ChatMessage{{Role: "user", Content: "hi"}}, nil, nil)
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	msg := err.Error()
+	if strings.Contains(msg, "Radiance") || strings.Contains(msg, "console.example.test") {
+		t.Fatalf("gateway billing error misattributed or leaked URL: %q", msg)
+	}
+	if !strings.Contains(msg, "Cloud gateway returned HTTP 402") {
+		t.Fatalf("expected Cloud gateway attribution, got %q", msg)
+	}
+}
+
+func TestModelsCacheInvalidatesOnFleetWriteAndParsesCardFields(t *testing.T) {
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			n := hits.Add(1)
+			fmt.Fprintf(w, `{"object":"list","data":[{"id":"m-%d","state":"resident","capabilities":{"image_generation":true,"image_guidance_off":1.0,"image_rebalance":[false,true,"legacy","balanced"],"video_latent_upscale_max":2.0,"video_upscale_refine_steps":3}}]}`, n)
+			return
+		}
+		w.WriteHeader(200)
+		fmt.Fprint(w, `{}`)
+	}))
+	defer server.Close()
+	c := New(server.URL, "key")
+	c.ModelsTTL = time.Minute
+	first, err := c.Models(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := c.Models(t.Context())
+	if err != nil || string(first) != string(second) || hits.Load() != 1 {
+		t.Fatalf("expected cached /v1/models hit, hits=%d", hits.Load())
+	}
+	var parsed struct{ Data []Model }
+	if err := json.Unmarshal(first, &parsed); err != nil || len(parsed.Data) != 1 {
+		t.Fatalf("unmarshal models: %v", err)
+	}
+	caps := parsed.Data[0].Capabilities
+	if caps.ImageGuidanceOff == nil || *caps.ImageGuidanceOff != 1.0 || len(caps.ImageRebalance) != 4 ||
+		caps.VideoLatentUpscaleMax != 2.0 || caps.VideoUpscaleRefineSteps != 3 {
+		t.Fatalf("new card fields not parsed: %+v", caps)
+	}
+	if err := c.Reload(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	third, err := c.Models(t.Context())
+	if err != nil || string(third) == string(first) || hits.Load() != 2 {
+		t.Fatalf("expected /v1/models refresh after Reload, hits=%d", hits.Load())
 	}
 }

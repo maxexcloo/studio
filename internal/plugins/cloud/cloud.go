@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
@@ -28,11 +29,60 @@ type Plugin struct{}
 type cloud struct {
 	db       *store.Store
 	client   *remote.Client
+	download *remote.Client
 	limit    int
 	hosts    []string
 	fallback map[string]string
 	grok     *grokUsage
 	listed   *gatewayModels
+
+	terminatedMu sync.Mutex
+	terminated   map[string]time.Time
+}
+
+func (c *cloud) downloadClient() *remote.Client {
+	if c.download != nil {
+		return c.download
+	}
+	return c.client
+}
+
+// markTerminated records a remote video ID whose upstream job already ended (e.g. after a 400
+// rejection or failed status), so a follow-up Cancel skips a noisy 404 DELETE.
+func (c *cloud) markTerminated(id string) {
+	if id == "" {
+		return
+	}
+	now := time.Now()
+	c.terminatedMu.Lock()
+	defer c.terminatedMu.Unlock()
+	if c.terminated == nil {
+		c.terminated = map[string]time.Time{}
+	}
+	if len(c.terminated) >= 256 {
+		for k, at := range c.terminated {
+			if now.Sub(at) > 10*time.Minute {
+				delete(c.terminated, k)
+			}
+		}
+		if len(c.terminated) >= 256 {
+			clear(c.terminated)
+		}
+	}
+	c.terminated[id] = now
+}
+
+func (c *cloud) consumeTerminated(id string) bool {
+	if id == "" {
+		return false
+	}
+	c.terminatedMu.Lock()
+	defer c.terminatedMu.Unlock()
+	_, ok := c.terminated[id]
+	if ok {
+		delete(c.terminated, id)
+	}
+	return ok
 }
 type provider struct {
 	*cloud
@@ -72,6 +122,12 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
+	// Large cloud video downloads (up to 128 MiB) must not be cut off by the 90s API client timeout;
+	// each download is bounded by its own request context instead.
+	download, err := remote.New(cfg.URL, key, 0)
+	if err != nil {
+		return plugin.Contribution{}, err
+	}
 	grok, err := newGrokUsage(cfg.GrokUsage)
 	if err != nil {
 		return plugin.Contribution{}, err
@@ -96,7 +152,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			return plugin.Contribution{}, err
 		}
 	}
-	c := &cloud{deps.Store, client, cfg.Limit, cfg.Hosts, fallback, grok, &gatewayModels{client: client}}
+	c := &cloud{db: deps.Store, client: client, download: download, limit: cfg.Limit, hosts: cfg.Hosts,
+		fallback: fallback, grok: grok, listed: &gatewayModels{client: client}}
 	shared.Generation = func(id string) (queue.Capabilities, bool) {
 		for _, kind := range []string{"image", "video"} {
 			if matches(kind, id) {

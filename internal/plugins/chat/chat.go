@@ -368,16 +368,22 @@ func failed(err error) string {
 	var ended *radiance.StreamError
 	var held queue.HeldError
 	switch {
-	case errors.As(err, &ended) && radiance.LoadFailure(ended.Code) != "":
+	case errors.As(err, &ended) && ended.Upstream == "" && radiance.LoadFailure(ended.Code) != "":
 		return ended.Error()
+	case ended != nil && radiance.IsBillingError(0, ended.Message, ended.Code):
+		return radiance.BillingErrorMessage
 	case ended != nil:
-		return "Radiance stopped this reply\n" + ended.Error()
+		return cmp.Or(ended.Upstream, "Radiance") + " stopped this reply\n" + ended.Error()
 	case errors.As(err, &held):
 		return held.Error()
-	case refused != nil && radiance.LoadFailure(refused.Code) != "":
+	case refused != nil && refused.Upstream == "" && radiance.LoadFailure(refused.Code) != "":
 		return refused.Error()
 	case errors.Is(err, context.Canceled):
 		return "Studio stopped during this reply"
+	case refused != nil && radiance.IsBillingError(refused.Status, refused.Message, refused.Code):
+		return radiance.BillingErrorMessage
+	case refused != nil && refused.Status == http.StatusBadGateway && refused.Upstream != "":
+		return radiance.GatewayErrorMessage
 	case refused != nil && (refused.Status == http.StatusTooManyRequests || refused.Status == http.StatusServiceUnavailable):
 		return "The model is busy"
 	case refused != nil && refused.Status == http.StatusBadRequest && tooLong.MatchString(refused.Message):
@@ -385,6 +391,9 @@ func failed(err error) string {
 	case refused != nil && refused.Message != "":
 		return "The model could not reply\n" + radiance.Truncate(refused.Message, 300)
 	case errors.Is(err, radiance.ErrEnded):
+		if strings.Contains(err.Error(), "Cloud gateway") {
+			return "Cloud gateway stopped this reply"
+		}
 		return "Radiance stopped this reply"
 	}
 	return "Studio could not finish this reply"

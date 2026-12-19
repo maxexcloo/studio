@@ -71,12 +71,15 @@ type Model struct {
 		ImageTransparent bool `json:"image_transparent"`
 		// ImageNegative says whether an image model applies a negative prompt, nil while the card
 		// doesn't say. ImageGuidance is its default guidance, omitted for an unguided model;
-		// ImageFixedSteps is the only step count a distilled model takes, else ImageDefaultSteps
-		// its default.
-		ImageNegative     *bool    `json:"image_negative_prompt"`
-		ImageGuidance     *float64 `json:"image_default_guidance"`
-		ImageFixedSteps   int      `json:"image_fixed_steps"`
-		ImageDefaultSteps int      `json:"image_default_steps"`
+		// ImageGuidanceOff is the scale at which guidance turns off; ImageRebalance lists the
+		// rebalance values the model accepts (booleans and preset names); ImageFixedSteps is the
+		// only step count a distilled model takes, else ImageDefaultSteps its default.
+		ImageNegative     *bool             `json:"image_negative_prompt"`
+		ImageGuidance     *float64          `json:"image_default_guidance"`
+		ImageGuidanceOff  *float64          `json:"image_guidance_off,omitempty"`
+		ImageRebalance    []json.RawMessage `json:"image_rebalance,omitempty"`
+		ImageFixedSteps   int               `json:"image_fixed_steps"`
+		ImageDefaultSteps int               `json:"image_default_steps"`
 		Video             bool     `json:"video_generation"`
 		// VideoMaxRefs, VideoMaxRefVideos and VideoMaxRefAudios are how many pictures, clips and
 		// sounds a video model reads under ref2va.
@@ -134,6 +137,10 @@ type Model struct {
 		// MaxLoRARank is the rank its LoRA combination is sized for, past which Radiance truncates.
 		LoRAs       *bool `json:"loras"`
 		MaxLoRARank int   `json:"max_lora_rank"`
+		// VideoLatentUpscaleMax and VideoUpscaleRefineSteps are a video model's latent upscaler
+		// largest scale factor and default refine steps; 0 while the card doesn't say.
+		VideoLatentUpscaleMax   float64 `json:"video_latent_upscale_max,omitempty"`
+		VideoUpscaleRefineSteps int     `json:"video_upscale_refine_steps,omitempty"`
 		// The Recommended ranges are the [low, high] steps and guidance an image model works well
 		// in, and a video model's steps; nil while the card doesn't say, and guidance for an unguided model.
 		ImageRecommendedSteps    []float64 `json:"image_recommended_steps"`
@@ -145,6 +152,57 @@ type Model struct {
 	// num_inference_steps and guidance_scale; a field the request sends wins.
 	RequestDefaults map[string]json.RawMessage `json:"request_defaults"`
 	Card            json.RawMessage            `json:"-"`
+}
+
+// defaultModelsTTL bounds how long GET /v1/models is reused when Fits is set and ModelsTTL is 0;
+// fleet writes invalidate it immediately via InvalidateModels.
+const defaultModelsTTL = 5 * time.Second
+
+func (c *Client) modelsTTL() time.Duration {
+	if c.ModelsTTL > 0 {
+		return c.ModelsTTL
+	}
+	if c.Fits != nil {
+		return defaultModelsTTL
+	}
+	return 0
+}
+
+// InvalidateModels drops any cached GET /v1/models response and LoRA fit basis so the next read
+// sees fresh Radiance state immediately after a fleet write.
+func (c *Client) InvalidateModels() {
+	c.mu.Lock()
+	c.modelsCache = nil
+	c.modelsAt = time.Time{}
+	c.basis = fitBasis{}
+	c.mu.Unlock()
+}
+
+func (c *Client) Models(ctx context.Context) (json.RawMessage, error) {
+	ttl := c.modelsTTL()
+	if ttl > 0 {
+		c.mu.Lock()
+		if !c.modelsAt.IsZero() && time.Since(c.modelsAt) < ttl {
+			cached := slices.Clone(c.modelsCache)
+			c.mu.Unlock()
+			return cached, nil
+		}
+		c.mu.Unlock()
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	var models json.RawMessage
+	err := c.json(ctx, http.MethodGet, "/v1/models", nil, &models)
+	if err != nil {
+		return nil, err
+	}
+	if ttl > 0 {
+		c.mu.Lock()
+		c.modelsCache = slices.Clone(models)
+		c.modelsAt = time.Now()
+		c.mu.Unlock()
+	}
+	return models, nil
 }
 
 func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.Account) ([]Model, error) {
