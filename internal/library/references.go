@@ -19,7 +19,7 @@ func ImportedReferences(ctx context.Context, db *store.Store, ids []string, unce
 	}
 	err = db.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT id FROM library_items WHERE owner_id=0
-			AND kind IN ('profiles','loras') AND (? OR uncensored=0) AND id IN (SELECT value FROM json_each(?))`,
+			AND kind='loras' AND (? OR uncensored=0) AND id IN (SELECT value FROM json_each(?))`,
 			uncensored, string(keys))
 		if err != nil {
 			return err

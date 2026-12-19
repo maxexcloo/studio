@@ -28,5 +28,8 @@ func (c *Client) SetAdapter(ctx context.Context, name, path string, load bool) (
 	}
 	var result AdapterAction
 	err = c.json(ctx, http.MethodPost, endpoint, body, &result)
+	if err == nil {
+		c.InvalidateModels()
+	}
 	return result, err
 }

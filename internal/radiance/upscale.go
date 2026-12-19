@@ -14,6 +14,9 @@ import (
 	"time"
 )
 
+// maxImageResponse caps JSON image/mask payloads from Radiance (base64 PNG inside JSON).
+const maxImageResponse = 128 << 20
+
 // UpscaleImage restores a PNG at scale (one of the card's upscale_scales) and resizes it to
 // outscale times the source. Radiance answers once the image is done, waiting while it is busy.
 func (c *Client) UpscaleImage(ctx context.Context, model string, png []byte, scale int, outscale float64) ([]byte, error) {
@@ -36,7 +39,7 @@ func (c *Client) UpscaleImage(ctx context.Context, model string, png []byte, sca
 			Base64 string `json:"b64_json"`
 		} `json:"data"`
 	}
-	if err := json.NewDecoder(io.LimitReader(response, 1<<30)).Decode(&out); err != nil {
+	if err := json.NewDecoder(io.LimitReader(response, maxImageResponse)).Decode(&out); err != nil {
 		return nil, err
 	}
 	if len(out.Data) == 0 || out.Data[0].Base64 == "" {

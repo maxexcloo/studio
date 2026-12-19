@@ -55,8 +55,6 @@ func (l library) scope(kind string, account store.Account) (int64, bool) {
 		return 0, true
 	case "loras":
 		return 0, account.Access.Features["loras"]
-	case "profiles":
-		return 0, account.Role == store.Administrator
 	default:
 		return 0, false
 	}
@@ -155,13 +153,11 @@ func validate(ctx context.Context, db *store.Store, e *Entry) error {
 	switch e.Kind {
 	case modelKind:
 		var settings modelData
-		if json.Unmarshal(e.Data, &settings) != nil || (settings.Kind != "image" && settings.Kind != "video" && settings.Kind != "chat") {
+		if json.Unmarshal(e.Data, &settings) != nil || !validModelKind(settings.Kind) {
 			return errInvalid
 		}
 		for key := range settings.Defaults {
-			switch key {
-			case "size", "num_inference_steps", "negative_prompt", "seed", "seconds", "guidance_scale", "true_cfg_scale", "sampler", "scheduler", "output_format", "quality", "background", "rebalance":
-			default:
+			if !validModelDefault(settings.Kind, key) {
 				return errInvalid
 			}
 		}
@@ -174,4 +170,29 @@ func validate(ctx context.Context, db *store.Store, e *Entry) error {
 		}
 	}
 	return nil
+}
+
+func validModelKind(kind string) bool {
+	return kind == "image" || kind == "video" || kind == "audio" || kind == "chat"
+}
+
+func validModelDefault(kind, key string) bool {
+	switch kind {
+	case "image":
+		switch key {
+		case "size", "num_inference_steps", "negative_prompt", "seed", "guidance_scale", "true_cfg_scale", "sampler", "scheduler", "output_format", "quality", "background", "rebalance":
+			return true
+		}
+	case "video":
+		switch key {
+		case "size", "num_inference_steps", "negative_prompt", "seed", "seconds", "guidance_scale", "true_cfg_scale", "sampler", "scheduler", "quality", "rebalance":
+			return true
+		}
+	case "audio":
+		switch key {
+		case "seconds", "voice", "instructions", "seed":
+			return true
+		}
+	}
+	return false
 }

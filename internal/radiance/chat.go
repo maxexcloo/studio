@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
 	"regexp"
@@ -79,6 +80,7 @@ func Wire(messages []ChatMessage) []any {
 }
 
 func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
+	noteWriterModel(ctx, model)
 	limit := cmp.Or(MaxTokens(ctx), 4096)
 	if limit == Uncapped {
 		limit = 0
@@ -208,6 +210,7 @@ var (
 	thinkBlock = regexp.MustCompile(`(?is)<think>.*?</think>`)
 	// An orphan </think> closes a block the chat template opened; an unclosed <think> runs to the end.
 	thinkEdge = regexp.MustCompile(`(?is)^.*?</think>|<think>.*$`)
+	codeFence = regexp.MustCompile("(?is)```(?:json)?\\s*\\n?(.*?)```")
 )
 
 // WithoutThinking is a chat reply without the reasoning a model writes in <think> blocks.
@@ -215,14 +218,54 @@ func WithoutThinking(reply string) string {
 	return strings.TrimSpace(thinkEdge.ReplaceAllString(thinkBlock.ReplaceAllString(reply, ""), ""))
 }
 
-// ReplyJSON reads the JSON object in a chat reply, which models sometimes fence as Markdown or
-// set in prose.
+// ReplyJSON reads the JSON object in a chat reply, stripping <think> blocks, Markdown fences and
+// surrounding prose cleanly.
 func ReplyJSON(reply string, target any) error {
-	start, end := strings.Index(reply, "{"), strings.LastIndex(reply, "}")
-	if start < 0 || end < start {
-		return errors.New("the reply holds no JSON object")
+	text := WithoutThinking(reply)
+	var lastErr error
+	for _, match := range codeFence.FindAllStringSubmatch(text, -1) {
+		if err := extractJSONObject(match[1], target); err == nil {
+			return nil
+		} else if !errors.Is(err, errNoJSONObject) {
+			lastErr = err
+		}
 	}
-	return json.Unmarshal([]byte(reply[start:end+1]), target)
+	if err := extractJSONObject(text, target); err == nil {
+		return nil
+	} else if !errors.Is(err, errNoJSONObject) || lastErr == nil {
+		lastErr = err
+	}
+	return lastErr
+}
+
+var errNoJSONObject = errors.New("the reply holds no JSON object")
+
+// extractJSONObject decodes the first balanced JSON object in text into target, skipping stray
+// braces in surrounding prose.
+func extractJSONObject(text string, target any) error {
+	var lastErr error
+	for offset := 0; offset < len(text); {
+		rel := strings.IndexByte(text[offset:], '{')
+		if rel < 0 {
+			break
+		}
+		pos := offset + rel
+		var raw json.RawMessage
+		if err := json.NewDecoder(strings.NewReader(text[pos:])).Decode(&raw); err == nil && len(raw) > 0 && raw[0] == '{' {
+			if err := json.Unmarshal(raw, target); err == nil {
+				return nil
+			} else {
+				lastErr = err
+			}
+		} else if err != nil {
+			lastErr = err
+		}
+		offset = pos + 1
+	}
+	if lastErr != nil {
+		return lastErr
+	}
+	return errNoJSONObject
 }
 
 // Truncate is text cut to at most length runes.
@@ -242,9 +285,14 @@ var ErrEnded = errors.New("Radiance ended the reply early")
 
 // StreamError is the error event a streamed reply ended with, such as a model that took too long
 // to load.
-type StreamError struct{ Message, Code string }
+type StreamError struct{ Message, Code, Upstream string }
 
-func (e *StreamError) Error() string { return cmp.Or(loadFailures[e.Code], e.Message) }
+func (e *StreamError) Error() string {
+	if e.Upstream == "" {
+		return cmp.Or(loadFailures[e.Code], e.Message)
+	}
+	return e.Message
+}
 
 var errSilent = fmt.Errorf("%w: Radiance stopped answering", ErrEnded)
 
@@ -255,11 +303,15 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 	var reply ChatMessage
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	quiet := time.AfterFunc(c.Silence, func() { cancel(errSilent) })
+	silentErr := errSilent
+	if c.upstream != "" {
+		silentErr = fmt.Errorf("%w: %s stopped answering", ErrEnded, c.label())
+	}
+	quiet := time.AfterFunc(c.Silence, func() { cancel(silentErr) })
 	defer quiet.Stop()
 	silent := func(err error) error {
-		if errors.Is(context.Cause(ctx), errSilent) {
-			return errSilent
+		if errors.Is(context.Cause(ctx), silentErr) {
+			return silentErr
 		}
 		return err
 	}
@@ -293,7 +345,7 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 		}
 		total += len(line)
 		if total > 4<<20 {
-			return reply, errors.New("Radiance chat stream exceeded the response limit")
+			return reply, fmt.Errorf("%s chat stream exceeded the response limit", c.label())
 		}
 		var chunk struct {
 			errorBody
@@ -318,7 +370,12 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 			return reply, err
 		}
 		if chunk.Error.Message != "" {
-			return reply, &StreamError{Message: chunk.Error.Message, Code: chunk.Error.Code}
+			msg := chunk.Error.Message
+			if c.upstream != "" && IsBillingError(0, msg, chunk.Error.Code) {
+				slog.Warn("Cloud gateway stream billing or account error", "code", chunk.Error.Code, "detail", Truncate(msg, 500))
+				msg = BillingErrorMessage
+			}
+			return reply, &StreamError{Message: msg, Code: chunk.Error.Code, Upstream: c.upstream}
 		}
 		// The usage chunk, asked for in stream_options, comes last with no choices.
 		if chunk.Usage.CompletionTokens > 0 {
@@ -367,18 +424,21 @@ func (c *Client) stream(ctx context.Context, payload []byte, delta func(string))
 	switch finish {
 	case "stop", "length":
 		if len(reply.Calls) > 0 {
-			return reply, errors.New("Radiance ended with unfinished tool calls")
+			return reply, fmt.Errorf("%s ended with unfinished tool calls", c.label())
 		}
 	case "tool_calls":
 		if len(reply.Calls) == 0 {
-			return reply, errors.New("Radiance ended without tool calls")
+			return reply, fmt.Errorf("%s ended without tool calls", c.label())
 		}
 		for _, call := range reply.Calls {
 			if call.ID == "" || call.Function.Name == "" || !json.Valid([]byte(call.Function.Arguments)) {
-				return reply, errors.New("Radiance returned an incomplete tool call")
+				return reply, fmt.Errorf("%s returned an incomplete tool call", c.label())
 			}
 		}
 	default:
+		if c.upstream != "" {
+			return reply, fmt.Errorf("%w: %s ended without a completion: %q", ErrEnded, c.label(), finish)
+		}
 		return reply, fmt.Errorf("%w without a completion: %q", ErrEnded, finish)
 	}
 	return reply, nil

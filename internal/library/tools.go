@@ -37,11 +37,11 @@ func (l library) tools() map[string]plugin.Tool {
 "id":{"type":"string","description":"Read one record with its version history."}`, `"kind"`)
 	}
 	return map[string]plugin.Tool{
-		"library": {Title: "Library", Call: l.tool(nil, l.lookup), InputSchema: lookup(userKinds), AdminSchema: lookup(userKinds + `,"profiles"`),
+		"library": {Title: "Library", Call: l.tool(nil, l.lookup), InputSchema: lookup(userKinds),
 			Description: "Search Studio Library or read one record with its history: model definitions, Improve Prompt, Animate and change templates, guides and LoRAs."},
 		"edit_library": {Title: "Edit Library", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool(nil, l.edit),
 			InputSchema: plugin.Schema(readAction(`"save","delete","revert"`, "save or delete a record at the version you read, or restore an older version.")+`,
-"kind":{"enum":[`+userKinds+`,"profiles"],"description":"The collection."},
+"kind":{"enum":[`+userKinds+`],"description":"The collection."},
 `+recordFields+`,
 "uncensored":{"type":"boolean","description":"Only for accounts with Uncensored Models."},
 "from":{"type":"integer","description":"revert: the older version to restore."}`, `"action"`),

@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -173,7 +174,7 @@ func (l library) loras(w http.ResponseWriter, r *http.Request, a store.Account) 
 	}
 	result, err := l.Radiance.LoRAs(r.Context(), model)
 	if err != nil {
-		plugin.Upstream(w, err)
+		loraUpstream(w, err)
 		return
 	}
 	var list struct {
@@ -183,6 +184,15 @@ func (l library) loras(w http.ResponseWriter, r *http.Request, a store.Account) 
 	if plugin.Respond(w, json.Unmarshal(result, &list), notFound) {
 		plugin.JSON(w, 200, list)
 	}
+}
+
+func loraUpstream(w http.ResponseWriter, err error) {
+	var upstream *radiance.HTTPError
+	if errors.As(err, &upstream) && upstream.Status == http.StatusConflict {
+		plugin.Problem(w, http.StatusConflict, "LoRAs are not available for this model right now")
+		return
+	}
+	plugin.Upstream(w, err)
 }
 
 func (l library) canUseLoras(w http.ResponseWriter, ctx context.Context, a store.Account, model string) bool {

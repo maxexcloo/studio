@@ -41,7 +41,7 @@ func (l library) adapterInfo(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 	raw, err := l.Radiance.LoRAs(ctx, model)
 	if err != nil {
-		plugin.Upstream(w, err)
+		loraUpstream(w, err)
 		return
 	}
 	var list struct {
