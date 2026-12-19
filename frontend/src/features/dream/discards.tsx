@@ -97,8 +97,6 @@ function List() {
           <For each={results()} keyed={(r) => r.mediaId}>
             {(r) => (
               <div class="relative aspect-square overflow-hidden rounded-sm bg-default">
-                {/* A thumbnail that opens the viewer, as gallery tiles do. */}
-                {/* oxlint-disable-next-line studio/no-raw-control */}
                 <button
                   type="button"
                   aria-label={r().prompt}

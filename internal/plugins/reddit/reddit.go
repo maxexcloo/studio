@@ -46,8 +46,8 @@ var mediaPath = regexp.MustCompile(`^/(?:img|packaged|preview|redgifs|vid)/[^?#]
 // settings name the plain Redlib, RSS on, that Studio lists Reddit from and downloads post media
 // through.
 type settings struct {
-	Redlib     string `yaml:"redlib-url" doc:"The Redlib Studio lists Reddit from and downloads imported post media through, a plain Redlib with RSS on." example:"https://redlib.example.com" app:"true"`
-	RedlibLink string `yaml:"redlib-link-url" doc:"The Redlib browsers reach, where Open on Reddit opens a post or page in a new tab; empty opens reddit.com." example:"https://redlib.example.com" app:"true"`
+	Redlib     string `yaml:"redlib-url" doc:"Redlib instance URL with RSS enabled for listing and media import." example:"https://redlib.example.org" app:"true"`
+	RedlibLink string `yaml:"redlib-link-url" doc:"Optional browser-facing Redlib URL for outbound links (defaults to reddit.com)." example:"https://redlib.example.org" app:"true"`
 }
 
 func (Plugin) Settings() any { return &settings{} }

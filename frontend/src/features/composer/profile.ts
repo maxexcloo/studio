@@ -89,7 +89,7 @@ const TIERS = {
   ],
 };
 
-type Sizing = Pick<QueueCapabilities, "defaultSize" | "maxPixels" | "minPixels" | "sizeMultiple">;
+type Sizing = Pick<QueueCapabilities, "defaultSize" | "maxPixels" | "sizeMultiple">;
 
 /** The size a model makes when a request names none, from its card. */
 export function ownSize(caps?: Sizing) {
@@ -108,9 +108,7 @@ export const usualPixels = (kind: "image" | "video", caps?: Sizing) =>
  */
 export function tiers(kind: "image" | "video", caps?: Sizing) {
   const own = ownSize(caps);
-  const fits = (pixels: number) =>
-    (!caps?.maxPixels || pixels <= caps.maxPixels * 1.02) &&
-    (!caps?.minPixels || pixels >= caps.minPixels);
+  const fits = (pixels: number) => !caps?.maxPixels || pixels <= caps.maxPixels * 1.02;
   const list = TIERS[kind].filter((t) => fits(t.pixels));
   if (!own) return list;
   if (kind === "image") return list.filter((t) => t.pixels >= own.pixels * 0.95);
@@ -122,21 +120,19 @@ export function tiers(kind: "image" | "video", caps?: Sizing) {
 
 /**
  * Width and height for an aspect at about `pixels`, each side on the model's multiple, rounded
- * down where that would pass the card's most and up where it would fall short of its least.
+ * down where that would pass the card's maximum.
  */
 export function dimensions(aspect: string, pixels: number, caps?: Sizing) {
   const r = ratio(aspect),
     multiple = caps?.sizeMultiple || 16,
     max = caps?.maxPixels || Infinity,
-    min = caps?.minPixels ?? 0,
-    area = Math.max(Math.min(pixels, max), min);
+    area = Math.min(pixels, max);
   const at = (round: (v: number) => number) => {
     const side = (v: number) => Math.max(multiple, round(v / multiple) * multiple);
     return { w: side(Math.sqrt(area * r)), h: side(Math.sqrt(area / r)) };
   };
   let d = at(Math.round);
   if (d.w * d.h > max) d = at(Math.floor);
-  else if (d.w * d.h < min) d = at(Math.ceil);
   return { ...d, label: `${d.w} × ${d.h}` };
 }
 

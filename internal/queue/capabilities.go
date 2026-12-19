@@ -27,9 +27,8 @@ type Capabilities struct {
 	// card says.
 	Edit    bool `json:"edit,omitempty"`
 	Inpaint bool `json:"inpaint,omitempty"`
-	// MinPixels and MaxPixels bound an image's width × height and SizeMultiple divides each side,
-	// once the card says.
-	MinPixels    int `json:"minPixels,omitempty"`
+	// MaxPixels bounds an image's width × height and SizeMultiple divides each side, once the card
+	// says.
 	MaxPixels    int `json:"maxPixels,omitempty"`
 	SizeMultiple int `json:"sizeMultiple,omitempty"`
 	// DefaultSize is the "WxH" an image or video model makes when a request names none, once the
@@ -108,19 +107,12 @@ func (c Capabilities) Fit(ratio float64, area int) string {
 	if c.MaxPixels > 0 {
 		area = min(area, c.MaxPixels)
 	}
-	area = max(area, c.MinPixels)
 	multiple := cmp.Or(c.SizeMultiple, 16)
 	w, h := math.Sqrt(float64(area)*ratio), math.Sqrt(float64(area)/ratio)
-	side := func(v float64, round func(float64) float64) int {
-		return max(multiple, int(round(v/float64(multiple)))*multiple)
+	side := func(v float64) int {
+		return max(multiple, int(math.Floor(v/float64(multiple)))*multiple)
 	}
-	// Sides round down so the canvas never passes the most, and up where that falls short of the
-	// least.
-	width, height := side(w, math.Floor), side(h, math.Floor)
-	if width*height < c.MinPixels {
-		width, height = side(w, math.Ceil), side(h, math.Ceil)
-	}
-	return fmt.Sprintf("%dx%d", width, height)
+	return fmt.Sprintf("%dx%d", side(w), side(h))
 }
 
 func ModelCapabilities(m radiance.Model) Capabilities {
@@ -128,7 +120,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 	case m.Capabilities.Image:
 		c := m.Capabilities
 		out := Capabilities{Kind: "image", Edit: c.ImageEdit, Inpaint: inpaints(m),
-			MinPixels: c.ImageMinPixels, MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, DefaultSize: c.ImageDefaultSize, Batch: c.ImageMaxBatch, LoRAs: takesLoRAs(m),
+			MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, DefaultSize: c.ImageDefaultSize, Batch: c.ImageMaxBatch, LoRAs: takesLoRAs(m),
 			FixedSteps: c.ImageFixedSteps, DefaultSteps: cmp.Or(int(requestDefault(m, "num_inference_steps")), c.ImageDefaultSteps),
 			StepRange: c.ImageRecommendedSteps, GuidanceRange: c.ImageRecommendedGuidance, LoRARank: c.MaxLoRARank, Transparent: c.ImageTransparent}
 		out.Guidance = requestDefault(m, "guidance_scale")

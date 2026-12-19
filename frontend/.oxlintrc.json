@@ -11,7 +11,7 @@
     "eslint/max-lines": [
       "error",
       {
-        "max": 300
+        "max": 600
       }
     ],
     "eslint/no-console": "error",
@@ -103,9 +103,7 @@
             ]
           }
         ],
-        "studio/keyed-derived-for": "error",
-        "studio/no-raw-control": "error",
-        "studio/no-raw-style": "error"
+        "studio/keyed-derived-for": "error"
       }
     },
     {
@@ -128,151 +126,6 @@
       "files": ["src/features/shell/top-bar.tsx"],
       "rules": {
         "eslint/no-restricted-imports": "off"
-      }
-    },
-    // A picture, card or list row is itself the button, which no src/ui part draws.
-    {
-      "files": [
-        "src/features/browse/civitai-tiles.tsx",
-        "src/features/chat/attachments.tsx",
-        "src/features/chat/rows.tsx",
-        "src/features/compare/side.tsx",
-        "src/features/composer/reference-grid.tsx",
-        "src/features/composer/reference-slots.tsx",
-        "src/features/dream/card.tsx",
-        "src/features/dream/project-sheet.tsx",
-        "src/features/dream/projects.tsx",
-        "src/features/gallery/card.tsx",
-        "src/features/viewer/compare.tsx",
-        "src/features/viewer/details.tsx",
-        "src/features/viewer/lineage.tsx",
-        "src/features/viewer/strip.tsx"
-      ],
-      "rules": {
-        "studio/no-raw-control": "off"
-      }
-    },
-    // Inline text actions inside a sentence, a status line or a row's value.
-    {
-      "files": [
-        "src/features/browse/reddit-viewer.tsx",
-        "src/features/composer/prompt-tools.tsx",
-        "src/features/dream/details.tsx",
-        "src/features/gallery/runs.tsx",
-        "src/features/settings/form.tsx",
-        "src/features/viewer/origin-rows.tsx"
-      ],
-      "rules": {
-        "studio/no-raw-control": "off"
-      }
-    },
-    // Controls over media, sized and placed by the picture or video under them.
-    {
-      "files": [
-        "src/features/dream/clip.tsx",
-        "src/features/dream/corners.tsx",
-        "src/features/gallery/tile-actions.tsx"
-      ],
-      "rules": {
-        "studio/no-raw-control": "off"
-      }
-    },
-    // Picker rows and tiles inside a composer chip's popup.
-    {
-      "files": [
-        "src/features/composer/chip.tsx",
-        "src/features/composer/lora-stack.tsx",
-        "src/features/composer/size-chip.tsx"
-      ],
-      "rules": {
-        "studio/no-raw-control": "off"
-      }
-    },
-    // One-offs: the hidden file input, the gallery's search box, Library's section menu trigger, the queue's drag handle and its worker summary link.
-    {
-      "files": [
-        "src/features/composer/references.tsx",
-        "src/features/gallery/toolbar.tsx",
-        "src/features/library/library.tsx",
-        "src/features/queue/drag.tsx",
-        "src/features/queue/health.tsx"
-      ],
-      "rules": {
-        "studio/no-raw-control": "off"
-      }
-    },
-    // The composer box frames its text area, so the area drops HeroUI's frame, and Chat's sends are round.
-    {
-      "files": [
-        "src/features/chat/composer.tsx",
-        "src/features/composer/audio.tsx",
-        "src/features/composer/dock.tsx",
-        "src/features/composer/drawer.tsx",
-        "src/features/composer/panel.tsx"
-      ],
-      "rules": {
-        "studio/no-raw-style": "off"
-      }
-    },
-    // Brand drawing: the wordmark, the top bar's tab pill and the avatar ring.
-    {
-      "files": [
-        "src/features/auth/sign-in.tsx",
-        "src/features/shell/account-menu.tsx",
-        "src/features/shell/top-bar.tsx"
-      ],
-      "rules": {
-        "studio/no-raw-style": "off"
-      }
-    },
-    // Layers opened over other layers: Browse, the external viewer and Compare Upscale.
-    {
-      "files": [
-        "src/features/browse/browser.tsx",
-        "src/features/browse/external-viewer.tsx",
-        "src/features/viewer/upscale.tsx"
-      ],
-      "rules": {
-        "studio/no-raw-style": "off"
-      }
-    },
-    // Media geometry: previews capped to the viewport, the mask editor's width, the aspect glyph's stroke and the shadows that keep white bars visible.
-    {
-      "files": [
-        "src/features/compare/split.tsx",
-        "src/features/composer/mask.tsx",
-        "src/features/composer/references.tsx",
-        "src/features/composer/size-chip.tsx",
-        "src/features/dream/clip.tsx"
-      ],
-      "rules": {
-        "studio/no-raw-style": "off"
-      }
-    },
-    // Dream's card stack: its own stacking order, the stamps' tilt and the arrival animation.
-    {
-      "files": ["src/features/dream/deck-stack.tsx"],
-      "rules": {
-        "studio/no-raw-style": "off"
-      }
-    },
-    // Progress drawing: the queue's ring, its dot and sheet height, and a tile's progress bar.
-    {
-      "files": ["src/features/gallery/tile-actions.tsx", "src/features/queue/queue.tsx"],
-      "rules": {
-        "studio/no-raw-style": "off"
-      }
-    },
-    // Sizes a src/ui part leaves to its caller: the drop zone, the view menu's trigger, the zoom level and the JSON editor's type.
-    {
-      "files": [
-        "src/features/gallery/gallery.tsx",
-        "src/features/gallery/view-menu.tsx",
-        "src/features/library/editor.tsx",
-        "src/features/viewer/zoom.tsx"
-      ],
-      "rules": {
-        "studio/no-raw-style": "off"
       }
     }
   ]

@@ -187,7 +187,6 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
             transform: `translate(${view().x}px, ${view().y}px) scale(${view().k})`,
           }}
         >
-          {/* oxlint-disable-next-line studio/no-raw-style -- media geometry: the picture fits the viewport */}
           <img src={src()} alt="Picture to edit" class="block max-h-[55vh] max-w-full" />
           {/* The painted mask shows as a translucent tint over the picture. */}
           <canvas

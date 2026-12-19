@@ -131,7 +131,6 @@ export function AddFile(props: { onClose: () => void }) {
               <label class="flex min-h-row cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-border text-sm text-muted hover:bg-default">
                 <Icon of={Upload} class="size-4" />
                 Or Upload From This Device
-                {/* oxlint-disable-next-line studio/no-raw-control -- a file input has no src/ui control */}
                 <input
                   type="file"
                   accept=".safetensors,.gguf,.rad"

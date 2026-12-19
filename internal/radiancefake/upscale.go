@@ -15,15 +15,15 @@ import (
 const (
 	// RestorationModel upscales images, like Kandinsky ImageSR.
 	RestorationModel = "fixture-imagesr"
-	// VideoRestorationModel also upscales clips, like SeedVR2, and makes at most 2048×2048.
+	// VideoRestorationModel also upscales clips, like SeedVR2.
 	VideoRestorationModel = "fixture-seedvr2"
 )
 
 var restorationCards = []card{
 	{ID: RestorationModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_upscale": true, "video_upscale": false, "upscale_scales": []int{1, 2, 4},
-		"upscale_scale": 4, "upscale_levels": 0, "upscale_steps": 1, "upscale_max_frames": 1, "upscale_max_output_pixels": 16 << 20}},
+		"upscale_scale": 4, "upscale_levels": 0, "upscale_steps": 1, "upscale_max_frames": 1}},
 	{ID: VideoRestorationModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_upscale": true, "video_upscale": true, "upscale_scales": []int{1, 2, 4},
-		"upscale_scale": 4, "upscale_levels": 0, "upscale_steps": 1, "upscale_max_frames": 8, "upscale_max_output_pixels": 2048 * 2048,
+		"upscale_scale": 4, "upscale_levels": 0, "upscale_steps": 1, "upscale_max_frames": 8,
 		"upscale_max_clip_side": 64, "upscale_clip_size_multiple": 4}},
 }
 
@@ -84,10 +84,6 @@ func upscaleImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	width, height := int(math.Round(float64(source.Width)*outscale)), int(math.Round(float64(source.Height)*outscale))
-	if width*height > capabilities["upscale_max_output_pixels"].(int) {
-		problem(w, http.StatusBadRequest, "the upscale exceeds the model's pixel limit")
-		return
-	}
 	var result bytes.Buffer
 	if err := pngcodec.Encode(&result, image.NewGray(image.Rect(0, 0, width, height))); err != nil {
 		problem(w, http.StatusInternalServerError, err.Error())

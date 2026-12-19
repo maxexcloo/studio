@@ -77,8 +77,7 @@ func NewUpscale(db *store.Store, files *media.Files, client *radiance.Client, in
 	return &Upscale{db, files, client, interval}
 }
 
-// UpscaleOptions lists the upscalers on the account's catalogue, offering each target whose
-// square fits the model's output.
+// UpscaleOptions lists the upscalers on the account's catalogue with the standard upscale targets.
 func (q *Queue) UpscaleOptions(ctx context.Context, a store.Account) (UpscaleOptions, error) {
 	p := q.providers["upscale"].(*Upscale)
 	models, err := p.client.Catalogue(ctx, p.db, a)
@@ -92,13 +91,7 @@ func (q *Queue) UpscaleOptions(ctx context.Context, a store.Account) (UpscaleOpt
 	engines := []UpscaleEngine{}
 	for _, model := range models {
 		if model.Capabilities.ImageUpscale {
-			targets := []int{}
-			for _, target := range upscaleTargets {
-				if fits(model, target*target) {
-					targets = append(targets, target)
-				}
-			}
-			engines = append(engines, UpscaleEngine{model.ID, cmp.Or(model.Metadata.Name, radiance.ModelName(model.ID)), model.Capabilities.UpscaleScales, targets, upscalesVideo(model)})
+			engines = append(engines, UpscaleEngine{model.ID, cmp.Or(model.Metadata.Name, radiance.ModelName(model.ID)), model.Capabilities.UpscaleScales, slices.Clone(upscaleTargets), upscalesVideo(model)})
 		}
 	}
 	// The first engine is the default: the account's chosen one, then one made for stills before
@@ -215,15 +208,8 @@ func (p *Upscale) check(ctx context.Context, a store.Account, job store.Job, par
 		return FieldError{"request.target", fmt.Errorf("%w: the image is already %d px on its long side", ErrInvalidJob, max(source.Width, source.Height))}
 	case !slices.Contains(models[i].Capabilities.UpscaleScales, scale):
 		return FieldError{"request.target", fmt.Errorf("%w: %s can't enlarge this image to %dx%d", ErrInvalidJob, job.Model, width, height)}
-	case !fits(models[i], width*height):
-		return FieldError{"request.target", fmt.Errorf("%w: %dx%d is more than %s makes", ErrInvalidJob, width, height, job.Model)}
 	}
 	return nil
-}
-
-// fits says whether an upscaler makes pixels; a card without a limit states none.
-func fits(model radiance.Model, pixels int) bool {
-	return model.Capabilities.UpscaleMaxPixels == 0 || pixels <= model.Capabilities.UpscaleMaxPixels
 }
 
 // upscalesVideo says whether an upscaler also upscales clips: its card's video_upscale, else, on a

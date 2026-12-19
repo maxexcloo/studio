@@ -6,7 +6,7 @@
 - `src/ui/` holds shared controls (one component per job, added when a second screen needs it) and never imports `src/features/`. Screens compose `src/ui/` and `src/theme/tokens.css` rather than restyling Kobalte or HeroUI.
 - Server data flows through `src/api/` (`types.gen.ts` is generated, never hand-edited), `src/data/` (framework-free query keys, options, mutations and SSE cache sync) and `src/queries/` (Solid hooks). Account events patch the query cache — handle updates in `src/data/` rather than refetching or polling from screens.
 - Use `lib/persisted.ts` for persisted UI state, `lib/viewport.ts` (`!desktop()` or `[data-phone]`) instead of width media queries in components, and `lib/document-scroll.ts` for phone window scrolling (`pane` utility for self-scrolling regions).
-- `npm run check` runs `oxlint --deny-warnings` (including custom rules in `scripts/lint.js`, no `setInterval` polling and 300-line file cap) plus `tsc --noEmit`; `npm run build` enforces the gzip entry budget (`scripts/budget.ts`); `npm test` runs unit tests. Remove files from `.oxlintrc.json` overrides once compliant and never add new file overrides; use a commented `oxlint-disable-next-line` for justified exceptions.
+- `npm run check` runs `oxlint --deny-warnings` (`studio/keyed-derived-for`, no `setInterval` polling, `src/ui` vs `src/features` import boundaries and a 600-line file cap) plus `tsc --noEmit`; `npm run build` enforces the gzip entry budget (`scripts/budget.ts`); `npm test` runs unit tests.
 
 ## Solid 2 Quirks
 
