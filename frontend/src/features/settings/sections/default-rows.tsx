@@ -80,7 +80,9 @@ export function DefaultRows(props: {
           value={String(props.value.videoSeconds ?? 0)}
           options={withCurrent(SECONDS, props.value.videoSeconds).map((n) => ({
             value: String(n),
-            label: n ? seconds(n) : unsetNumber(studio.data?.videoSeconds, seconds, "Model Default"),
+            label: n
+              ? seconds(n)
+              : unsetNumber(studio.data?.videoSeconds, seconds, "Model Default"),
           }))}
           onChange={(v) => props.onChange({ videoSeconds: Number(v) })}
         />

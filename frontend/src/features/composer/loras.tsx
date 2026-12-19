@@ -88,9 +88,7 @@ function Picker(props: {
   const me = useMe();
   const model = useAssistantModel();
   const entries = useLibraryItems(() => "loras");
-  const titles = createMemo(
-    () => new Map((entries.data ?? []).map((e) => [e.id, e.name || e.id])),
-  );
+  const titles = createMemo(() => new Map((entries.data ?? []).map((e) => [e.id, e.name || e.id])));
   const titleOf = (name: string) => titles().get(name) ?? name;
   const [q, setQ] = createSignal("");
   const [finding, setFinding] = createSignal(false);
