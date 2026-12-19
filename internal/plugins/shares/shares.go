@@ -105,7 +105,7 @@ func (s *service) shares(w http.ResponseWriter, r *http.Request, a store.Account
 			links, err = store.Collect(rows, func(rows *sql.Rows) (listed, error) {
 				var link listed
 				err := rows.Scan(&link.ID, &link.CreatedAt, &link.salt)
-				if err == nil && link.salt != "" {
+				if err == nil && s.key != nil && link.salt != "" {
 					link.URL = s.url(s.token(link.share))
 				}
 				return link, err

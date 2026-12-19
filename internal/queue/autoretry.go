@@ -33,9 +33,13 @@ func (q *Queue) scheduleRetry(job store.Job) int64 {
 		return 0
 	}
 	q.retryMu.Lock()
-	defer q.retryMu.Unlock()
-	due := time.Now().Add(q.delay)
-	attempts, ok, err := q.db.ScheduleRetry(context.WithoutCancel(q.ctx), job.ID, due, q.maximum)
+	delay, maximum := q.delay, q.maximum
+	q.retryMu.Unlock()
+	if maximum <= 0 {
+		return 0
+	}
+	due := time.Now().Add(delay)
+	attempts, ok, err := q.db.ScheduleRetry(context.WithoutCancel(q.ctx), job.ID, due, maximum)
 	if err != nil {
 		slog.Warn("schedule a failed job to run again automatically", "job", job.ID, "error", err)
 	}
@@ -43,7 +47,7 @@ func (q *Queue) scheduleRetry(job store.Job) int64 {
 		return 0
 	}
 	job.RetryAttempts = attempts
-	q.wg.Go(func() { q.retryAfter(job, q.delay) })
+	q.wg.Go(func() { q.retryAfter(job, delay) })
 	return due.UnixMilli()
 }
 
@@ -52,19 +56,12 @@ func (q *Queue) retryAfter(job store.Job, delay time.Duration) {
 		return
 	}
 	ctx := context.WithoutCancel(q.ctx)
-	// Held until the new job is recorded, so a quick failure of it finds its attempt count.
-	q.retryMu.Lock()
-	defer q.retryMu.Unlock()
 	err := q.db.SetRetry(ctx, job.ID, 0, job.RetryAttempts)
 	if err == nil {
 		var account store.Account
 		if account, err = q.db.EnabledAccount(ctx, job.AccountID); err == nil {
-			var next store.Job
 			// A job a person already retried or cleared is archived, so its claim fails.
-			if next, err = q.Retry(ctx, account, job.ID); err == nil {
-				if err := q.db.SetRetry(ctx, next.ID, 0, job.RetryAttempts+1); err != nil {
-					slog.Warn("count an automatic retry", "job", next.ID, "error", err)
-				}
+			if _, err = q.retry(ctx, account, job.ID, job.RetryAttempts+1); err == nil {
 				return
 			}
 		}

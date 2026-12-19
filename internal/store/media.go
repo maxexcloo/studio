@@ -224,6 +224,16 @@ func (s *Store) VisibleMedia(ctx context.Context, account int64, ids []int64) ([
 	return items, nil
 }
 
+// MediaByID reads the account's media in one query, keyed by ID; missing items are absent.
+func (s *Store) MediaByID(ctx context.Context, account int64, ids []int64) (map[int64]Media, error) {
+	var byID map[int64]Media
+	err := s.Read(ctx, func(tx *sql.Tx) (err error) {
+		byID, err = MediaByID(ctx, tx, account, ids)
+		return err
+	})
+	return byID, err
+}
+
 // MediaByID reads the account's media in one query for embedding, keyed by ID; missing items are absent.
 func MediaByID(ctx context.Context, tx *sql.Tx, account int64, ids []int64) (map[int64]Media, error) {
 	byID := make(map[int64]Media, len(ids))

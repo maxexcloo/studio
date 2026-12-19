@@ -1137,7 +1137,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "agent": boolean; "connectRadiance": boolean; "plugins": Array<string> | null; "publicUrl": string; "radianceUrl": string; "signIn": string; "singleUser": boolean; };
+    response: { "agent": boolean; "connectRadiance": boolean; "ffmpeg": boolean; "plugins": Array<string> | null; "publicUrl": string; "radianceUrl": string; "signIn": string; "singleUser": boolean; };
     transport: "json";
   };
   "GET /api/settings/work": {

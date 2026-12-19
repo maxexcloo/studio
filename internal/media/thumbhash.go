@@ -16,6 +16,8 @@ import (
 
 // thumbHash is the base64 ThumbHash of a thumbnail, which ffmpeg shrinks to fit 32 pixels first.
 func thumbHash(ctx context.Context, thumb string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-threads", "1",
 		"-i", thumb, "-frames:v", "1", "-filter_threads", "1", "-vf",

@@ -242,7 +242,7 @@ func checkVideoCancellation(t *testing.T, response, attempts int, status string)
 	if result.Status != status || len(result.Results) != 0 {
 		t.Fatalf("unexpected cancellation result: %+v", result)
 	}
-	if status == "failed" && !strings.Contains(result.Error, "after 3 attempts: Radiance returned HTTP 503") {
+	if status == "failed" && result.Error != "Studio could not stop this run" {
 		t.Fatalf("unclear cancel failure: %q", result.Error)
 	}
 }

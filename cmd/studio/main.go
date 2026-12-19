@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sync"
 	"syscall"
@@ -76,38 +77,45 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	args := flags.Args()
-	file, err := config.Read(*path)
-	if err != nil {
-		return err
-	}
-	settings := &httpapi.Settings{File: file, List: config.Settings(plugin.SettingTypes(plugins))}
-	cfg, err := file.Resolve(settings.List, nil)
-	if err != nil {
-		return err
-	}
-	switch {
-	case *check && len(args) == 0:
-		if err := checkStored(ctx, settings, cfg.DataDir); err != nil {
+	for {
+		file, err := config.Read(*path)
+		if err != nil {
 			return err
 		}
-		fmt.Println("Studio configuration is valid")
-		return nil
-	case !*check && len(args) == 1 && args[0] == "healthcheck":
-		return healthcheck(cfg.Server.Address())
-	case *check || len(args) != 0:
-		return errors.New(usage)
+		settings := &httpapi.Settings{File: file, List: config.Settings(plugin.SettingTypes(plugins))}
+		cfg, err := file.Resolve(settings.List, nil)
+		if err != nil {
+			return err
+		}
+		switch {
+		case *check && len(args) == 0:
+			if err := checkStored(ctx, settings, cfg.DataDir); err != nil {
+				return err
+			}
+			fmt.Println("Studio configuration is valid")
+			return nil
+		case !*check && len(args) == 1 && args[0] == "healthcheck":
+			return healthcheck(cfg.Server.Address())
+		case *check || len(args) != 0:
+			return errors.New(usage)
+		}
+		runCtx, restart := context.WithCancelCause(ctx)
+		settings.Restart = func() { restart(errRestart) }
+		err = serve(runCtx, cfg, store.Open, settings)
+		restart(nil)
+		if err != nil || !errors.Is(context.Cause(runCtx), errRestart) {
+			return err
+		}
+		slog.Info("Studio restarting")
+		if runtime.GOOS == "windows" {
+			continue
+		}
+		exe, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		return syscall.Exec(exe, os.Args, os.Environ())
 	}
-	ctx, restart := context.WithCancelCause(ctx)
-	settings.Restart = func() { restart(errRestart) }
-	if err := serve(ctx, cfg, store.Open, settings); err != nil || !errors.Is(context.Cause(ctx), errRestart) {
-		return err
-	}
-	slog.Info("Studio restarting")
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	return syscall.Exec(exe, os.Args, os.Environ())
 }
 
 var errRestart = errors.New("restart")

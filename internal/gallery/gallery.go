@@ -41,6 +41,7 @@ type Service struct {
 	hub        *events.Hub
 	vision     string
 	embedding  string
+	hasModels  bool
 	// titles is whether finished results are outlined from their prompts.
 	titles bool
 	// assistant chooses the chat model that outlines finished results.
@@ -70,11 +71,13 @@ caption: one or two plain sentences on what it shows: subject, setting, composit
 tags: up to 15 short lowercase tags of one or two words each, for what it shows.
 Leave out weights, model names and generation settings. Use American English spelling.`
 
-// New returns nil when neither model is set: the gallery then has no captions, tags or Similar.
-// A pass switched off runs as if its model were unset.
+// New returns nil when no background gallery work can run: neither vision nor embedding model is
+// set, and prompt-based titles are off or have no assistant. A pass switched off runs as if its
+// model were unset.
 func New(db *store.Store, files *media.Files, client Radiance, background *radiance.Background, hub *events.Hub, models config.Models,
 	switches config.Background, assistant *radiance.Assistant) *Service {
-	if models.Vision == "" && models.Embedding == "" {
+	hasModels := models.Vision != "" || models.Embedding != ""
+	if !hasModels && (!switches.Titles || assistant == nil) {
 		return nil
 	}
 	vision, embedding := models.Vision, models.Embedding
@@ -85,23 +88,30 @@ func New(db *store.Store, files *media.Files, client Radiance, background *radia
 		embedding = ""
 	}
 	sum := sha256.Sum256([]byte(vision + "\x00" + instruction))
-	s := &Service{db: db, files: files, radiance: client, background: background, hub: hub, vision: vision, embedding: embedding, titles: switches.Titles, assistant: assistant,
+	s := &Service{db: db, files: files, radiance: client, background: background, hub: hub, vision: vision, embedding: embedding, hasModels: hasModels, titles: switches.Titles, assistant: assistant,
 		Version: hex.EncodeToString(sum[:6]), wakes: [2]chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)}, finished: make(chan store.Job, 64), vectors: newVectorCache(4)}
-	// New media wakes the passes, and so does a job ending, since captions wait for an idle queue.
-	for _, event := range []string{"media.created", "dream.card", "job.done", "job.failed", "job.cancelled"} {
-		hub.Observe(event, func(int64, any) { s.signal() })
-	}
-	// A full queue leaves the rest to the vision pass.
-	hub.Observe("job.done", func(_ int64, value any) {
-		if job, ok := value.(store.Job); ok {
-			select {
-			case s.finished <- job:
-			default:
-			}
+	if vision != "" || embedding != "" {
+		// New media wakes the passes, and so does a job ending, since captions wait for an idle queue.
+		for _, event := range []string{"media.created", "dream.card", "job.done", "job.failed", "job.cancelled"} {
+			hub.Observe(event, func(int64, any) { s.signal() })
 		}
-	})
+	}
+	if switches.Titles && assistant != nil {
+		// A full queue leaves the rest to the vision pass.
+		hub.Observe("job.done", func(_ int64, value any) {
+			if job, ok := value.(store.Job); ok {
+				select {
+				case s.finished <- job:
+				default:
+				}
+			}
+		})
+	}
 	return s
 }
+
+// Configured reports whether a vision or embedding model is configured for gallery descriptions.
+func (s *Service) Configured() bool { return s != nil && s.hasModels }
 
 func (s *Service) signal() {
 	for _, wake := range s.wakes {
@@ -115,23 +125,25 @@ func (s *Service) signal() {
 // Run describes and embeds new media until ctx ends.
 func (s *Service) Run(ctx context.Context) {
 	var passes sync.WaitGroup
-	passes.Go(func() {
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case job := <-s.finished:
-				if err := s.outline(ctx, job); err != nil && ctx.Err() == nil {
-					slog.Warn("Gallery outline", "error", err)
+	if s.titles && s.assistant != nil {
+		passes.Go(func() {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case job := <-s.finished:
+					if err := s.outline(ctx, job); err != nil && ctx.Err() == nil {
+						slog.Warn("Gallery outline", "error", err)
+					}
 				}
 			}
-		}
-	})
+		})
+	}
 	if s.vision != "" {
 		passes.Go(func() { s.pass(ctx, "captions", s.wakes[0], s.caption) })
 	}
 	if s.embedding != "" {
-		if err := s.db.KeepVectors(ctx, s.embedding); err != nil {
+		if err := s.db.KeepVectors(ctx, s.embedding); err != nil && ctx.Err() == nil {
 			slog.Warn("Gallery vectors", "error", err)
 		}
 		passes.Go(func() { s.pass(ctx, "vectors", s.wakes[1], s.embedNext) })
@@ -194,7 +206,9 @@ func (s *Service) report(ctx context.Context, worked bool) {
 	// No account and no group leave the administrators.
 	admins, recipientsErr := s.db.AccessRecipients(ctx, 0, "")
 	if err = errors.Join(err, recipientsErr); err != nil {
-		slog.Warn("Gallery description progress", "error", err)
+		if ctx.Err() == nil {
+			slog.Warn("Gallery description progress", "error", err)
+		}
 		return
 	}
 	for _, id := range admins {
@@ -253,6 +267,9 @@ func (s *Service) describe(ctx context.Context, item store.Media) error {
 		return s.db.RetryLater(ctx, item.ID, "describe")
 	}
 	saved, err := s.db.Describe(ctx, item.ID, s.Version, d)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
 	if err == nil {
 		s.hub.Publish(saved.AccountID, "media.updated", saved)
 	}
@@ -263,12 +280,15 @@ func (s *Service) describe(ctx context.Context, item store.Media) error {
 // the assistant model or a chat model already open on Radiance, never the vision model. Without
 // one they wait for the vision pass.
 func (s *Service) outline(ctx context.Context, job store.Job) error {
-	if !s.titles {
+	if !s.titles || s.assistant == nil {
 		return nil
 	}
 	var items []store.Media
 	for _, id := range job.ResultIDs {
 		item, err := s.db.Media(ctx, job.AccountID, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
 		if err != nil {
 			return err
 		}
@@ -403,7 +423,11 @@ func (s *Service) embed(ctx context.Context, items []store.Media) error {
 	embedded := map[int64][]int64{}
 	for i, item := range kept {
 		vector := unit(vectors[i])
-		if err := s.db.SaveVector(ctx, item, s.embedding, vector); err != nil {
+		err := s.db.SaveVector(ctx, item, s.embedding, vector)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
 			return err
 		}
 		s.vectors.add(item.AccountID, item.ID, vector)

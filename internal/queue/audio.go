@@ -40,13 +40,13 @@ func (p *Audio) check(ctx context.Context, job store.Job, params map[string]json
 	case text("prompt") == "":
 		return FieldError{"request.prompt", fmt.Errorf("%w: write the text to speak", ErrInvalidJob)}
 	case c.AudioInstructionsRequired && text("instructions") == "":
-		return FieldError{"request.instructions", fmt.Errorf("%w: %s needs instructions", ErrInvalidJob, job.Model)}
+		return FieldError{"request.instructions", fmt.Errorf("%w: this model needs instructions", ErrInvalidJob)}
 	case text("instructions") != "" && !c.AudioInstructions:
-		return FieldError{"request.instructions", fmt.Errorf("%w: %s takes no instructions", ErrInvalidJob, job.Model)}
+		return FieldError{"request.instructions", fmt.Errorf("%w: this model takes no instructions", ErrInvalidJob)}
 	case text("voice") != "" && !c.AudioVoice && !c.AudioVoiceLibrary:
-		return FieldError{"request.voice", fmt.Errorf("%w: %s takes no voice", ErrInvalidJob, job.Model)}
+		return FieldError{"request.voice", fmt.Errorf("%w: this model takes no voice", ErrInvalidJob)}
 	case duration != nil && (*duration <= 0 || c.AudioMaxSeconds > 0 && *duration > c.AudioMaxSeconds):
-		return FieldError{"request.seconds", fmt.Errorf("%w: %s makes up to %g seconds", ErrInvalidJob, job.Model, c.AudioMaxSeconds)}
+		return FieldError{"request.seconds", fmt.Errorf("%w: this model makes up to %g seconds", ErrInvalidJob, c.AudioMaxSeconds)}
 	}
 	return nil
 }

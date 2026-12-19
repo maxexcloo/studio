@@ -139,7 +139,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	mu.Lock()
 	sent = starts
 	mu.Unlock()
-	if !strings.Contains(failed, "Upscale failed: Radiance returned HTTP 400: the restoration exceeds the model's pixel limit") || sent != 1 {
+	if !strings.Contains(failed, `"error":"the restoration exceeds the model's pixel limit"`) || sent != 1 {
 		t.Fatalf("after %d starts: %s", sent, failed)
 	}
 

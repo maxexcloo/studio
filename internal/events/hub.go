@@ -171,3 +171,15 @@ func (h *Hub) DisconnectAccount(account int64) {
 		}
 	}
 }
+
+// DeleteAccount disconnects any open streams for account and drops its replay feed.
+func (h *Hub) DeleteAccount(account int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if f := h.feeds[account]; f != nil {
+		for id := range f.connections {
+			f.disconnect(id)
+		}
+		delete(h.feeds, account)
+	}
+}
