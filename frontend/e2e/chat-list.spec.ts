@@ -39,3 +39,11 @@ test("A chat's Instructions… reach the model with every reply @shared", async 
   await say(page, "fixture:system");
   await expect(log(page).getByText(/Answer like a pirate\./)).toBeVisible();
 });
+
+test("New Chat starts a chat from an open one", async ({ page, request }) => {
+  const chat = await chatWithReply(request, "Open Already", "Earlier answer.");
+  await openChat(page, chat);
+  await page.getByRole("button", { name: "New Chat", exact: true }).click();
+  await expect(page).toHaveURL(/\/chat\/new$/);
+  await expect(page.getByRole("heading", { name: "New Chat", exact: true })).toBeVisible();
+});
