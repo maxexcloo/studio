@@ -362,3 +362,33 @@ func TestKeptClipsAreComparedOnTheirLoRAs(t *testing.T) {
 		t.Fatalf("a clip on a model without LoRAs should be remade on one with them: %+v", in)
 	}
 }
+
+func TestMakeJobsFiltersTextOnlyVideoModelsForStartFrameCards(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	s := &service{Store: db}
+	var cardID int64
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source,inputs)
+			VALUES (?,'single','video','pending','a lantern sways','fixture',0,'animate','{"model":"t2v-only","referenceIds":[1]}') RETURNING id`, a.ID).Scan(&cardID)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c := card{ID: cardID, Kind: "video", Provider: store.ProviderRadiance, Members: 1, Source: "animate", Prompt: "a lantern sways",
+		Inputs: json.RawMessage(`{"model":"t2v-only","referenceIds":[1]}`)}
+	cards := map[string]queue.Capabilities{
+		"t2v-only": {Kind: "video", StartFrame: false},
+		"i2v":      {Kind: "video", StartFrame: true},
+	}
+	if _, err := s.makeJobs(ctx, a, c, []string{"t2v-only"}, nil, cards, 5, leaning{}); err != errLimits {
+		t.Fatalf("start-frame video with only t2v model should return errLimits, got %v", err)
+	}
+	jobs, err := s.makeJobs(ctx, a, c, []string{"t2v-only", "i2v"}, nil, cards, 5, leaning{})
+	if err != nil || len(jobs) != 1 || jobs[0].Model != "i2v" {
+		t.Fatalf("expected fallback to i2v model, got jobs=%+v err=%v", jobs, err)
+	}
+}
