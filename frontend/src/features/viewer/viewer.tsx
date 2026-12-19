@@ -45,9 +45,16 @@ export default function Viewer() {
     models = useModels(),
     marks = useMarks();
   const kind = (): Kind => kindAt(location.pathname.replace(/\/[^/]*$/, "")) ?? "image";
-  const scope = viewerScope(location.search);
-  const source = useMediaList(() => scopeFilter(scope) ?? listFilter(kind()));
-  const paged = createMemo(() => loaded(source));
+  // A chat card adds results to the address as they finish; closing keeps the scope it had.
+  const scoped = createMemo<ReturnType<typeof viewerScope>>(
+    (was) => viewerScope(location.search) ?? was,
+  );
+  const scope = () => untrack(scoped);
+  const source = useMediaList(() => scopeFilter(scoped()) ?? listFilter(kind()));
+  // A changed list keeps the last one until it loads.
+  const paged = createMemo<StoreMedia[]>((was) =>
+    source.isPending ? (was ?? []) : loaded(source),
+  );
   const [list, setList] = createSignal<StoreMedia[]>([], { ownedWrite: true });
   // The bars come in as the media starts zooming from its tile, not over the grid before it.
   const [ui, setUi] = createSignal(false);
@@ -63,7 +70,7 @@ export default function Viewer() {
   const [following, setFollowing] = createSignal<{ job: StoreJob; on: number }>();
   const followed = useQueueJobs((list) => list.find((j) => j.id === following()?.job.id));
   const id = () => Number(params.id);
-  const position = usePosition(kind, paged, id, () => source.hasNextPage, !!scope);
+  const position = usePosition(kind, paged, id, () => source.hasNextPage, !!scope());
   const item = useLiveItem(id, list);
   const together = () => !!item() && comparing(item()!);
   const offered = () => !!item()?.comparisonId;
@@ -113,7 +120,7 @@ export default function Viewer() {
     const open = (m: StoreMedia) => stale || (close = show(m, pages));
     // PhotoSwipe starts in the next frame, so the viewer's own setup paints first.
     if (start) requestAnimationFrame(() => open(start));
-    else fetchItem(untrack(id)).then(open, () => stale || closeViewer(navigate, kind(), scope));
+    else fetchItem(untrack(id)).then(open, () => stale || closeViewer(navigate, kind(), scope()));
     return () => ((stale = true), close?.());
   });
 
@@ -137,8 +144,8 @@ export default function Viewer() {
     swipeToPage(viewer);
     slideContent(viewer, () => items, setVideo);
     onSlide(viewer, (i) => {
-      navigate(viewerPath(items[i], scope), { replace: true, scroll: false });
-      if (!scope) followTile(items[i].id);
+      navigate(viewerPath(items[i], scope()), { replace: true, scroll: false });
+      if (!scope()) followTile(items[i].id);
       setLast(i === items.length - 1);
       loadNear(source, i, items.length);
     });
@@ -146,10 +153,10 @@ export default function Viewer() {
       if (!pswp) return;
       const m = items[viewer.potentialIndex];
       pswp = undefined;
-      closeViewer(navigate, m.kind, scope);
+      closeViewer(navigate, m.kind, scope());
       // Closing refreshes a Viewed filter, which what was just viewed now changes, and focuses the tile it came from.
-      if (!scope && choices(kind()).viewed) void source.refetch();
-      if (!scope) requestAnimationFrame(() => revealTile(m.id));
+      if (!scope() && choices(kind()).viewed) void source.refetch();
+      if (!scope()) requestAnimationFrame(() => revealTile(m.id));
     });
     // A phone's tap toggles Full Screen; a double tap undoes that and zooms at the point or out. On desktop a
     // click on the media does nothing and one well beside it and clear of the bars closes (32 px slop).
@@ -245,7 +252,7 @@ export default function Viewer() {
       run: () => {
         const it = item(),
           to = it?.upscaleId ?? (it?.action === "upscale" ? it.parentId : undefined);
-        if (to) navigate(viewerPath({ ...it!, id: to }, scope), { replace: true });
+        if (to) navigate(viewerPath({ ...it!, id: to }, scope()), { replace: true });
         else openMenu("upscale");
       },
     },

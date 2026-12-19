@@ -67,4 +67,6 @@ export function extend(viewer: PhotoSwipe, items: StoreMedia[], more: StoreMedia
   (viewer.options.dataSource as SlideData[]).push(...more.map(slide));
   // The neighbour past the old end was left empty, as PhotoSwipe fills no slide beyond its count.
   for (let k = end; k <= viewer.currIndex + 1; k++) viewer.refreshSlideContent(k);
+  // The Next arrow, disabled at the old end, updates only on a change.
+  viewer.dispatch("change");
 }

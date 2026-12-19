@@ -1,4 +1,5 @@
 import { useLocation, useNavigate } from "@solidjs/router";
+import { createEffect, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import type { MediaFilter } from "../../data/core";
@@ -53,6 +54,25 @@ export function useOpenViewer() {
     const gallery = /^\/(images|videos)$|^\/create(\/|$)/.test(at);
     navigate(viewerPath(m, gallery ? undefined : { from: at, ids }));
   };
+}
+
+/** Adds results that finish while a viewer is open over some of `ids` to the end of what it pages through. */
+export function useExtendViewer(ids: () => number[]) {
+  const navigate = useNavigate(),
+    location = useLocation();
+  // The address is followed too, so a result that finishes while the viewer is opening still joins.
+  createEffect(
+    () => [ids(), viewerScope(location.search)] as const,
+    ([all, scope]) => {
+      if (!scope?.ids.length || !scope.ids.every((id) => all.includes(id))) return;
+      const next = [...new Set([...scope.ids, ...all])];
+      if (next.length === scope.ids.length) return;
+      navigate(`${untrack(() => location.pathname)}?from=${scope.from}&ids=${next.join(",")}`, {
+        replace: true,
+        scroll: false,
+      });
+    },
+  );
 }
 
 /** Closes a viewer to where it opened from. */
