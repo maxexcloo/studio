@@ -16,7 +16,7 @@ import { NoticeSlot } from "../../ui/notice-slot";
 import { useBrowseItems } from "../browse/entries";
 import { Queue } from "../queue/queue";
 import { AccountMenu } from "./account-menu";
-import { page, scrollers, scrollToTop, TABS, usePages } from "./pages";
+import { page, type Page, scrollers, scrollToTop, TABS, usePages } from "./pages";
 import { preload } from "./preload";
 
 /** The owner's top bar: the wordmark, icon-only tabs centred in the window, then the queue and the avatar. */
@@ -33,6 +33,8 @@ export function TopBar() {
       ? "size-9.5 pointer-coarse:size-11 pointer-coarse:max-[499px]:size-10 pointer-coarse:max-[359px]:size-9"
       : "size-9.5 pointer-coarse:size-11 pointer-coarse:max-[359px]:size-9";
   onSettled(() => scrollsOnStatusTap(() => scrollers.get(page())));
+  // The page a press began on: a mouse changes page as it presses, before the click.
+  let pressed: Page | undefined;
   return (
     <header
       class={[
@@ -61,7 +63,8 @@ export function TopBar() {
                     value={p}
                     aria-label={TABS[p].label}
                     title={TABS[p].label}
-                    onClick={() => page() === p && scrollToTop(p)}
+                    onPointerDown={() => (pressed = page())}
+                    onClick={() => pressed === p && scrollToTop(p)}
                     onPointerEnter={() => preload(p)}
                     onFocus={() => preload(p)}
                     class={`tabs__tab relative shrink-0 px-0 ${size()}`}
