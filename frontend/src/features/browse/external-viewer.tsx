@@ -158,7 +158,7 @@ export function ExternalViewer(props: {
     viewer.element?.style.setProperty("pointer-events", "auto");
     viewer.element?.style.setProperty("z-index", "100002");
     viewer.element?.setAttribute("role", "dialog");
-    viewer.element?.setAttribute("aria-modal", "true");
+    // Leave aria-modal unset so the sibling chrome and Details portal stays in the accessibility tree.
     viewer.element?.setAttribute("aria-label", "Viewer");
     const zoom = zoomShortcuts(() => pswp);
     const keys = (e: KeyboardEvent) => {

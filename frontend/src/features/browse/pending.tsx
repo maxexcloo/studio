@@ -25,7 +25,7 @@ export function Pending(props: {
 
 /**
  * The end of a listing: the next page loads as it nears the view, with a spinner in reserved space
- * while it does, or Try Again once it failed.
+ * while it does, Search More once automatic empty-page fetches pause, or Try Again once it failed.
  */
 export function More(props: {
   query: {
@@ -34,6 +34,8 @@ export function More(props: {
     isFetchNextPageError: boolean;
     fetchNextPage: () => unknown;
   };
+  /** Stops automatic fetches after repeated empty pages so the user chooses whether to keep scanning. */
+  paused?: boolean;
 }) {
   // A signal, as a cached listing can have a next page before the end mounts.
   const [end, setEnd] = createSignal<HTMLDivElement | null>(null, { ownedWrite: true });
@@ -43,6 +45,7 @@ export function More(props: {
       [
         end(),
         props.query.hasNextPage &&
+          !props.paused &&
           !props.query.isFetchingNextPage &&
           !props.query.isFetchNextPageError,
       ] as const,
@@ -62,7 +65,16 @@ export function More(props: {
         <Show
           when={props.query.isFetchNextPageError}
           fallback={
-            <Show when={props.query.isFetchingNextPage}>
+            <Show
+              when={props.query.isFetchingNextPage}
+              fallback={
+                <Show when={props.paused}>
+                  <Button variant="secondary" onClick={() => void props.query.fetchNextPage()}>
+                    Search More
+                  </Button>
+                </Show>
+              }
+            >
               <Spinner />
             </Show>
           }

@@ -42,6 +42,7 @@ export const civitaiKeys = {
   model: (id: number) => ["plugin", "civitai", "model", id],
   models: (query: CivitaiModelQuery) => ["plugin", "civitai", "models", query],
   pages: ["plugin", "civitai", "pages"],
+  savedModels: (ids: number[]) => ["plugin", "civitai", "saved-models", ids],
 } as const;
 
 const fresh = 5 * 60_000;
@@ -104,5 +105,15 @@ export const civitaiQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/civitai/pages"),
       queryKey: civitaiKeys.pages,
+    }),
+  /** Bookmarked models fetched directly by ID rather than filtered from the current listing. */
+  savedModels: (ids: number[]) =>
+    queryOptions({
+      queryFn: () =>
+        api.request("GET /api/plugins/civitai/models", {
+          query: { ids: ids.map(String) } as CivitaiModelQuery,
+        }),
+      queryKey: civitaiKeys.savedModels(ids),
+      staleTime: fresh,
     }),
 };
