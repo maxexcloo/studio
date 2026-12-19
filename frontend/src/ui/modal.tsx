@@ -93,12 +93,12 @@ export function Modal(props: {
             data-exiting={exiting() ? "true" : undefined}
             class={[
               BACKDROP,
-              "cursor-pointer bg-backdrop data-entering:animate-[fade_150ms_var(--ease-out)] data-exiting:pointer-events-none data-exiting:animate-[fade-out_100ms_var(--ease-out)_forwards] motion-reduce:animate-none",
+              "cursor-pointer bg-backdrop data-exiting:pointer-events-none motion-safe:data-entering:animate-[fade_150ms_var(--ease-out)] motion-safe:data-exiting:animate-[fade-out_100ms_var(--ease-out)_forwards]",
             ]}
           />
           <div ref={frame} inert={exiting()} class={[BACKDROP, "pointer-events-none"]}>
             <div
-              class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 data-entering:animate-[overlay-enter_200ms_var(--ease-out-quad)] data-exiting:animate-[overlay-exit_100ms_var(--ease-out-quad)_forwards] motion-reduce:animate-none md:w-fit md:p-10"
+              class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 motion-safe:data-entering:animate-[overlay-enter_200ms_var(--ease-out-quad)] motion-safe:data-exiting:animate-[overlay-exit_100ms_var(--ease-out-quad)_forwards] md:w-fit md:p-10"
               data-entering={exiting() ? undefined : "true"}
               data-exiting={exiting() ? "true" : undefined}
             >

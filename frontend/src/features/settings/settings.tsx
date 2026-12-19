@@ -1,7 +1,7 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import { Dynamic } from "@solidjs/web";
 import { ChevronRight } from "lucide";
-import { createEffect, For, Loading, Show } from "solid-js";
+import { For, Loading, Show } from "solid-js";
 
 import { persisted } from "../../lib/persisted";
 import { desktop, touchOnly } from "../../lib/viewport";
@@ -11,6 +11,7 @@ import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Layer, NavItem } from "../../ui/layer";
 import { Page } from "../../ui/page";
+import { Select } from "../../ui/select";
 import { page } from "../shell/pages";
 import { ADMIN_SECTIONS, type Section, SECTIONS } from "./sections";
 
@@ -69,15 +70,6 @@ export default function Settings() {
     if (inAdmin()) return adminTab();
     return SECTIONS.find((s) => s.id === params.section);
   };
-  createEffect(
-    () => (current()?.id === "admin" ? adminTab()?.id : undefined),
-    (id) => {
-      if (!id || !tablist) return;
-      tablist
-        .querySelector<HTMLElement>(`[data-tab="${id}"]`)
-        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    },
-  );
   const onTabKey = (e: KeyboardEvent) => {
     const tabs = adminSections();
     if (tabs.length < 2) return;
@@ -147,37 +139,51 @@ export default function Settings() {
             >
               <Page width="reading" class="flex flex-1 flex-col space-y-6">
                 <Show when={current()?.id === "admin" && adminSections().length > 1}>
-                  <div
-                    ref={tablist}
-                    role="tablist"
-                    aria-label="Admin Sections"
-                    onKeyDown={onTabKey}
-                    class="flex flex-nowrap gap-1 overflow-x-auto px-4 pb-1 [scrollbar-width:none]"
+                  <Show
+                    when={desktop()}
+                    fallback={
+                      <div class="px-4">
+                        <Select
+                          label="Admin Section"
+                          value={active()!.id}
+                          options={adminSections().map((a) => ({ value: a.id, label: a.title }))}
+                          onChange={openAdminTab}
+                        />
+                      </div>
+                    }
                   >
-                    <For each={adminSections()} keyed={(a) => a.id}>
-                      {(a) => {
-                        const selected = () => active()?.id === a().id;
-                        return (
-                          <button
-                            type="button"
-                            role="tab"
-                            data-tab={a().id}
-                            tabindex={selected() ? 0 : -1}
-                            aria-selected={selected() ? "true" : "false"}
-                            onClick={() => openAdminTab(a().id)}
-                            class={[
-                              "inline-flex h-8 shrink-0 items-center rounded-field px-3 text-sm font-medium whitespace-nowrap transition-colors pointer-coarse:min-h-11 focus-visible:status-focused",
-                              selected()
-                                ? "bg-default text-foreground"
-                                : "text-muted hover:bg-default/60 hover:text-foreground",
-                            ]}
-                          >
-                            {a().title}
-                          </button>
-                        );
-                      }}
-                    </For>
-                  </div>
+                    <div
+                      ref={tablist}
+                      role="tablist"
+                      aria-label="Admin Sections"
+                      onKeyDown={onTabKey}
+                      class="flex flex-wrap gap-1 px-4"
+                    >
+                      <For each={adminSections()} keyed={(a) => a.id}>
+                        {(a) => {
+                          const selected = () => active()?.id === a().id;
+                          return (
+                            <button
+                              type="button"
+                              role="tab"
+                              data-tab={a().id}
+                              tabindex={selected() ? 0 : -1}
+                              aria-selected={selected() ? "true" : "false"}
+                              onClick={() => openAdminTab(a().id)}
+                              class={[
+                                "inline-flex h-8 shrink-0 items-center rounded-field px-3 text-sm font-medium whitespace-nowrap transition-colors pointer-coarse:min-h-11 focus-visible:status-focused",
+                                selected()
+                                  ? "bg-default text-foreground"
+                                  : "text-muted hover:bg-default/60 hover:text-foreground",
+                              ]}
+                            >
+                              {a().title}
+                            </button>
+                          );
+                        }}
+                      </For>
+                    </div>
+                  </Show>
                 </Show>
                 <Show when={active()} keyed>
                   {(s) => (

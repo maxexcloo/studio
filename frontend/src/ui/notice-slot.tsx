@@ -35,12 +35,12 @@ export function NoticeSlot(props: { children?: JSX.Element; class?: JSX.ClassVal
     <>
       <div class={shown() ? "hidden" : "contents"}>{props.children}</div>
       <div
-        role="status"
+        role={shown() ? "status" : undefined}
         aria-live={shown()?.kind === "error" ? "assertive" : "polite"}
         class={
           shown()
             ? [
-                "flex min-w-0 animate-[fade_var(--duration-fast)_var(--ease-out)] items-center gap-2 text-sm",
+                "flex min-w-0 items-center gap-2 text-sm motion-safe:animate-[fade_var(--duration-fast)_var(--ease-out)]",
                 props.class,
               ]
             : "sr-only"

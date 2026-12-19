@@ -68,7 +68,7 @@ export function Select(props: {
       <KSelect.Portal>
         <KSelect.Content
           onCloseAutoFocus={closeFocus}
-          class="popover z-(--layer-popover) flex min-w-(--kb-popper-anchor-width) flex-col overflow-y-auto overscroll-contain data-expanded:animate-[popover-enter_150ms_var(--ease-out)] data-closed:animate-[popover-exit_100ms_var(--ease-out)_forwards] motion-reduce:animate-none"
+          class="popover z-(--layer-popover) flex min-w-(--kb-popper-anchor-width) flex-col overflow-y-auto overscroll-contain data-closed:pointer-events-none motion-safe:data-expanded:animate-[popover-enter_150ms_var(--ease-out)] motion-safe:data-closed:animate-[popover-exit_100ms_var(--ease-out)_forwards]"
         >
           <KSelect.Listbox
             ref={scrollList}

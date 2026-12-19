@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { ChevronDown } from "lucide";
+import { ChevronDown, SlidersHorizontal } from "lucide";
 import {
   createEffect,
   createMemo,
@@ -202,9 +202,10 @@ export function Dock() {
             if (desktop() && !open() && !held() && !refocusing && e.target === prompt)
               navigate("/create");
           }}
-          // The collapsed prompt may already have focus, so a click reopens it too.
+          // The collapsed prompt may already have focus, so a click reopens it too; phone Iterate types in place.
           onClick={(e) => {
-            if (!open() && !held() && e.target === prompt) navigate("/create");
+            if (!open() && !held() && !(!desktop() && iterating()) && e.target === prompt)
+              navigate("/create");
           }}
           onFocusOut={(e) => {
             const to = e.relatedTarget as Element | null;
@@ -249,11 +250,11 @@ export function Dock() {
               ref={(el) => (prompt = el)}
               value={draft().prompt}
               onChange={changePrompt}
-              readOnly={!desktop() && !expanded()}
-              inputmode={!desktop() && !expanded() ? "none" : undefined}
+              readOnly={!desktop() && !expanded() && !iterating()}
+              inputmode={!desktop() && !expanded() && !iterating() ? "none" : undefined}
               rows={1}
               placeholder={text().placeholder}
-              class={`border-0! bg-transparent! text-base! shadow-none! focus:ring-0! ${expanded() ? "max-h-[min(30vh,12rem)] min-h-14" : "max-h-11 min-h-11 cursor-pointer overflow-hidden text-ellipsis whitespace-pre"}`}
+              class={`border-0! bg-transparent! text-base! shadow-none! focus:ring-0! ${expanded() ? "max-h-[min(30vh,12rem)] min-h-14" : "max-h-11 min-h-11 overflow-hidden text-ellipsis whitespace-pre"} ${!desktop() && !expanded() && !iterating() ? "cursor-pointer" : ""}`}
             />
             <Show when={expanded()}>
               <PromptTools />
@@ -269,6 +270,16 @@ export function Dock() {
               </Button>
             </Show>
             <Show when={!expanded()}>
+              <Show when={!desktop() && iterating()}>
+                <Button
+                  variant="ghost"
+                  label="Composer Options"
+                  onClick={() => navigate("/create")}
+                  class="shrink-0"
+                >
+                  <Icon of={SlidersHorizontal} />
+                </Button>
+              </Show>
               <Loading
                 fallback={
                   <span class="mr-0.5 grid size-10 shrink-0 place-items-center">
