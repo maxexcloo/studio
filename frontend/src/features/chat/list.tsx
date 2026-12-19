@@ -1,4 +1,4 @@
-import { Plus, Search, Trash2 } from "lucide";
+import { Search, Trash2 } from "lucide";
 import { createSignal, Loading, onCleanup, Show } from "solid-js";
 
 import { useBack } from "../../lib/back";
@@ -9,19 +9,9 @@ import { Icon } from "../../ui/icon";
 import { SelectionBar } from "../../ui/selection-bar";
 import { TextField } from "../../ui/text-field";
 import { setDeleting } from "./current";
-import { Rows, useOpenChat } from "./rows";
+import { NewChat } from "./new-chat";
+import { Rows } from "./rows";
 import { exitSelecting, selected, selecting, setSelected } from "./selection";
-
-/** New Chat, the list's one way to start a chat. */
-function NewChat() {
-  const openChat = useOpenChat();
-  return (
-    <Button variant="secondary" onClick={() => openChat("new")}>
-      <Icon of={Plus} />
-      New Chat
-    </Button>
-  );
-}
 
 let searchField: HTMLInputElement | undefined;
 export const focusChatSearch = () => searchField?.focus();
@@ -42,7 +32,8 @@ export function ChatList() {
   onCleanup(exitSelecting);
   return (
     <div class="flex min-h-0 flex-1 flex-col gap-2">
-      <div class="flex shrink-0 items-center gap-2">
+      <div class="flex shrink-0 items-center gap-1">
+        <NewChat class="-ml-2" />
         <TextField
           class="min-w-0 flex-1"
           label="Search Chats"
@@ -54,7 +45,6 @@ export function ChatList() {
           icon={<Icon of={Search} />}
           inputmode="search"
         />
-        <NewChat />
       </div>
       <nav aria-label="Chats" class="pane -mx-2 flex min-h-0 flex-1 flex-col px-2">
         <Loading fallback={<LoadingState label="Loading Chats" />}>

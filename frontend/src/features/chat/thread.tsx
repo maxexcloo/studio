@@ -17,6 +17,7 @@ import { Composer, type Failure } from "./composer";
 import { jump, setJump } from "./current";
 import { setHandover } from "./links";
 import { Messages, NEW_CHAT } from "./messages";
+import { NewChat } from "./new-chat";
 import { chatMenu } from "./rows";
 import { useUnread } from "./unread";
 
@@ -157,6 +158,7 @@ export function Thread(props: { id: string }) {
         >
           <Icon of={ArrowLeft} />
         </Button>
+        <NewChat class="md:hidden" />
         <h2 class="min-w-0 flex-1 truncate text-base font-medium">
           {props.id === "new" ? "New Chat" : (conversation()?.title ?? "")}
         </h2>

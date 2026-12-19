@@ -1,11 +1,10 @@
 import { useLocation } from "@solidjs/router";
 import { Pause, Play, Volume2, VolumeX } from "lucide";
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 
 import { fileUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { Icon } from "../../ui/icon";
-import { page } from "../shell/pages";
 import { prefs, savePrefs } from "./state";
 
 /** A quiet round control over a card's media, as its corners and a video's own controls use. */
@@ -41,39 +40,39 @@ export function Clip(props: {
   const visibility = () => setShown(!document.hidden);
   document.addEventListener("visibilitychange", visibility);
   onCleanup(() => document.removeEventListener("visibilitychange", visibility));
-  // Autoplay may be refused; falling back to muted keeps the clip moving.
+  // Autoplay may be refused; falling back to muted keeps the clip moving. A pause also rejects a play
+  // still starting, which stays paused.
   const play = () =>
-    video.play().catch(() => {
+    video.play().catch((error: unknown) => {
+      if (!(error instanceof DOMException) || error.name !== "NotAllowedError") return;
       video.muted = true;
       return video.play().catch(() => {});
     });
+  // The deck stays mounted beneath a viewer, Library and Settings.
+  const on = createMemo(() =>
+    props.active === undefined
+      ? undefined
+      : props.active &&
+        shown() &&
+        !/^\/((images|videos|audio)\/.|library|settings)/.test(location.pathname),
+  );
   createEffect(
     () => fileUrl(props.media),
     (src) => {
       const at = video.currentTime;
       video.src = src;
       video.currentTime = at;
-      if (props.active) void play();
+      if (untrack(on)) void play();
     },
   );
   onCleanup(() => video.pause());
-  // Dream stays mounted while another page shows, and beneath a viewer opened from it.
-  createEffect(
-    () =>
-      props.active === undefined
-        ? undefined
-        : props.active &&
-          shown() &&
-          page() === "dream" &&
-          !/^\/(images|videos)\//.test(location.pathname),
-    (on) => {
-      if (on) {
-        // From the start, also on returning to Dream, rather than partway through a word.
-        video.currentTime = 0;
-        void play();
-      } else if (on === false) video.pause();
-    },
-  );
+  createEffect(on, (now) => {
+    if (now) {
+      // From the start, also on returning to Dream, rather than partway through a word.
+      video.currentTime = 0;
+      void play();
+    } else if (now === false) video.pause();
+  });
   // The bar is measured once per press, not on every move.
   let bar = { left: 0, width: 1 };
   const seek = (e: PointerEvent) => {

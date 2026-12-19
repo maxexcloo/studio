@@ -60,7 +60,7 @@ const AloneVerdicts = lazy(() => import("./alone"));
 export function Deck(props: {
   cards: DeckCard[];
   empty: JSX.Element;
-  /** Whether the deck's page is showing, which its keys wait for. */
+  /** Whether the deck's page is showing, which its keys and clips wait for. */
   active: boolean;
   canUndo: boolean;
   onUndo: () => void;
@@ -152,7 +152,7 @@ export function Deck(props: {
     return (
       <CardFace
         // Starting or stopping a clip stalls WebKit's frames, so clips stay as they are until a judged card has gone.
-        playing={flying() ? undefined : top()}
+        playing={!props.active ? false : flying() ? undefined : top()}
         loaded={role() !== "behind"}
         title={c().title}
         caption={c().caption}
