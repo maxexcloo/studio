@@ -16,6 +16,7 @@ import { ReportDialog } from "../viewer/report";
 import { trackFinishedAway } from "./finished-away";
 import { PageStack } from "./page-stack";
 import { isPage, page, setPage, TABS, usePages } from "./pages";
+import { reportOpen, reviewMode } from "./problem-report";
 import { openShortcuts } from "./sheets";
 import { TopBar } from "./top-bar";
 import { UpdateBanner } from "./update-banner";
@@ -29,6 +30,9 @@ const ConnectRadiance = lazy(() =>
 const dock = import("../composer/dock");
 const Dock = lazy(() => dock.then((m) => ({ default: m.Dock })));
 const InstallSheet = lazy(() => import("./install").then((m) => ({ default: m.InstallSheet })));
+const ProblemReportUI = lazy(() =>
+  import("./problem-report-ui").then((m) => ({ default: m.ProblemReportUI })),
+);
 const ShortcutsSheet = lazy(() =>
   import("./shortcuts-sheet").then((m) => ({ default: m.ShortcutsSheet })),
 );
@@ -156,6 +160,11 @@ function Shell(props: { children: JSX.Element }) {
         <Loading>{props.children}</Loading>
       </div>
       <ReportDialog />
+      <Show when={reportOpen() || reviewMode()}>
+        <Loading fallback={null}>
+          <ProblemReportUI />
+        </Loading>
+      </Show>
       <Loading fallback={null}>
         <ShortcutsSheet />
         <ConnectRadiance />
