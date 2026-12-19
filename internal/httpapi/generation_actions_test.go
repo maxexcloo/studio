@@ -134,7 +134,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	}
 	request(t, f, "POST", animate+"/prompts", body(`,"theme":"animate:unknown"`), nil, 400).Body.Close()
 	request(t, f, "POST", animate+"/prompts", body(`,"theme":"custom"`), nil, 400).Body.Close()
-	request(t, f, "POST", animate+"/prompts", body(`,"theme":"animate:action","modifiers":["animate:reveal"]`), nil, 400).Body.Close()
+	request(t, f, "POST", animate+"/prompts", body(`,"theme":"animate:action","modifiers":["animate:cinematic"]`), nil, 400).Body.Close()
 	written := readJSON[struct{ Prompts []struct{ Prompt string } }](t,
 		request(t, f, "POST", animate+"/prompts", body(`,"theme":"animate:action"`), nil, 200))
 	if len(written.Prompts) != 1 || written.Prompts[0].Prompt == "" {
@@ -148,7 +148,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	}
 
 	themes := readJSON[struct{ Items []library.Template }](t, request(t, f, "GET", "/api/plugins/library/templates/change", "", nil, 200))
-	if len(themes.Items) < 10 {
+	if len(themes.Items) != 8 {
 		t.Fatalf("change templates were not seeded: %d", len(themes.Items))
 	}
 	const assistant = "/api/plugins/chat/assistant"
@@ -159,7 +159,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	}
 	// The stub chat model answers a template's instruction with prose, which ask-change refuses.
 	edit("change:relight", "edit", 502)
-	edit("change:wider", "edit", 400)
+	edit("change:reframe", "edit", 400)
 	edit("animate:action", "edit", 400)
 
 	jobs := func() int {
@@ -330,7 +330,7 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 
 	improve := readJSON[struct{ Items []library.Template }](t, request(t, f, "GET", "/api/plugins/library/templates/improve", "", nil, 200))
 	// Built-ins list in their seeded order, lightest first.
-	if len(improve.Items) != 8 || improve.Items[0].ID != "improve:tidy" || improve.Items[7].ID != "improve:illustration" {
+	if len(improve.Items) != 4 || improve.Items[0].ID != "improve:tidy" || improve.Items[3].ID != "improve:fix" {
 		t.Fatalf("Improve Prompt styles: %+v", improve.Items)
 	}
 	rewrite := func(extra string, status int) draft {
@@ -349,7 +349,7 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 	for _, style := range changes.Items {
 		groups[style.ID] = style.Group
 	}
-	if groups["change:wider"] != library.GroupReframe || groups["tilt"] != library.GroupReframe {
+	if groups["change:reframe"] != "" || groups["tilt"] != library.GroupReframe {
 		t.Fatalf("change template groups: %+v", groups)
 	}
 
@@ -465,10 +465,9 @@ func TestNextStepsRefreshAwayFromWhatTheyOffered(t *testing.T) {
 	request(t, f, "POST", "/api/plugins/chat/assistant", refresh, nil, 200).Body.Close()
 	mu.Lock()
 	defer mu.Unlock()
-	if len(instructions) != 2 || !strings.Contains(instructions[0], "This time lean toward: ") ||
-		strings.Contains(instructions[0], "Already offered") ||
-		!strings.Contains(instructions[1], "Already offered, so offer something else: Add Rain.") {
-		t.Fatalf("instructions %q, want each to lean and the second to avoid Add Rain", instructions)
+	if len(instructions) != 2 || strings.Contains(instructions[0], "Already offered") ||
+		!strings.Contains(instructions[1], "Already offered, so suggest genuinely different directions instead: Add Rain.") {
+		t.Fatalf("instructions %q, want the first grounded and the second to avoid Add Rain", instructions)
 	}
 }
 

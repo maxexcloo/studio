@@ -43,13 +43,17 @@ const Text = (props: {
 const FOR_MODEL = "Written for the text model, in American English.";
 const NEGATIVE = "Added to a job's negative prompt when used, in American English.";
 
+const round2 = (v: number) => Math.round(v * 100) / 100;
+
 /** The strengths a LoRA suits; held as typed until both are numbers. */
 function StrengthRange(props: {
   range?: number[];
   onChange: (range: number[] | undefined) => void;
 }) {
   const [text, setText] = createSignal(
-    untrack(() => [props.range?.[0] ?? "", props.range?.[1] ?? ""].map(String)),
+    untrack(() =>
+      [props.range?.[0], props.range?.[1]].map((v) => (v === undefined ? "" : String(round2(v)))),
+    ),
   );
   const put = (i: number, v: string) => {
     const next = text().with(i, v);
@@ -168,12 +172,12 @@ export function Fields(props: {
         />
         <Slider
           label="Default Strength"
-          value={d().strength ?? 0.8}
+          value={round2(d().strength ?? 0.8)}
           min={0}
           max={1.5}
           step={0.05}
           format={(v) => v.toFixed(2)}
-          onChange={(strength) => props.set({ strength })}
+          onChange={(strength) => props.set({ strength: round2(strength) })}
         />
         <StrengthRange
           range={d().strengthRange}

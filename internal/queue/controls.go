@@ -159,6 +159,10 @@ func (q *Queue) Hold(ctx context.Context, held bool) error {
 // Retry submits a fresh attempt of a failed or cancelled job and archives the original, which it
 // claims first so two retries never both run.
 func (q *Queue) Retry(ctx context.Context, a store.Account, id int64) (store.Job, error) {
+	return q.retry(ctx, a, id, 0)
+}
+
+func (q *Queue) retry(ctx context.Context, a store.Account, id int64, retryAttempts int) (store.Job, error) {
 	old, err := q.db.JobRequest(ctx, a.ID, id)
 	if err != nil {
 		return old, err
@@ -182,7 +186,8 @@ func (q *Queue) Retry(ctx context.Context, a store.Account, id int64) (store.Job
 	}
 	job, err := q.Admit(ctx, a, store.Job{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, References: old.References,
 		LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, Fallback: old.Fallback, ParentID: old.ParentID,
-		SetID: old.SetID, GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action})
+		SetID: old.SetID, GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action,
+		RetryAttempts: retryAttempts})
 	if err != nil {
 		if undo := q.db.Unarchive(context.WithoutCancel(ctx), a.ID, id); undo != nil {
 			slog.Error("return a job to the failed list after its retry was refused", "job", id, "error", undo)

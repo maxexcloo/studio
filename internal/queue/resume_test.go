@@ -39,7 +39,7 @@ func (*streamer) Cancel(context.Context, store.Job) error { return nil }
 func TestInterruptedRunStartsAgainOnce(t *testing.T) {
 	dir := t.TempDir()
 	// A stand-in ffmpeg writes the thumbnail.
-	if err := os.WriteFile(filepath.Join(dir, "ffmpeg"), []byte("#!/bin/sh\nfor path do :; done\n[ \"$path\" = - ] || printf thumb > \"$path\"\n"), 0o700); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "ffmpeg"), []byte("#!/bin/sh\nfor path do :; done\nif [ \"$path\" = \"-\" ]; then printf thumb; else printf thumb > \"$path\"; fi\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))

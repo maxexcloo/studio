@@ -129,7 +129,7 @@ func sitePath(raw string) string {
 	if link.RawQuery != "" {
 		path += "?" + link.RawQuery
 	}
-	if !mediaPath.MatchString(path) {
+	if !validPath(mediaPath, path) {
 		return ""
 	}
 	return path
@@ -244,7 +244,7 @@ func (s *service) fetchMedia(path string) func(context.Context) (io.ReadCloser, 
 
 func (s *service) thumb(w http.ResponseWriter, r *http.Request, _ store.Account) {
 	path := r.URL.Query().Get("path")
-	if len(path) > 4096 || !mediaPath.MatchString(path) {
+	if !validPath(mediaPath, path) {
 		plugin.Problem(w, 400, "Choose a Reddit image or video")
 		return
 	}
@@ -264,7 +264,7 @@ func (s *service) file(w http.ResponseWriter, r *http.Request, _ store.Account) 
 	if r.URL.RawQuery != "" {
 		path += "?" + r.URL.RawQuery
 	}
-	if len(path) > 4096 || !filePath.MatchString(path) {
+	if !validPath(filePath, path) {
 		plugin.Problem(w, 400, "Choose a Reddit image or video")
 		return
 	}
@@ -349,7 +349,7 @@ func (s *service) fetchPost(ctx context.Context, id, subreddit string) (*post, [
 // what it says, reading only the head of the file, where PNG writers put it.
 func (s *service) metadata(w http.ResponseWriter, r *http.Request, _ store.Account) {
 	path := r.URL.Query().Get("path")
-	if len(path) > 4096 || !mediaPath.MatchString(path) {
+	if !validPath(mediaPath, path) {
 		plugin.Problem(w, 400, "Choose a Reddit image")
 		return
 	}

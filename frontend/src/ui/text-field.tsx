@@ -66,6 +66,8 @@ export function TextArea(props: {
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
+  readOnly?: boolean;
+  inputmode?: "none" | "text" | "search";
   rows?: number;
   class?: string;
   onKeyDown?: (e: KeyboardEvent) => void;
@@ -77,6 +79,7 @@ export function TextArea(props: {
     <KTextField
       value={props.value}
       onChange={props.onChange}
+      readOnly={props.readOnly}
       class="flex w-full min-w-0 flex-1 flex-col gap-1"
     >
       <KTextField.Label class="sr-only">{props.label}</KTextField.Label>
@@ -86,6 +89,7 @@ export function TextArea(props: {
         rows={props.rows ?? 2}
         style={{ "--rows": props.rows ?? 2 }}
         placeholder={props.placeholder}
+        inputmode={props.inputmode}
         enterkeyhint={props.enterkeyhint}
         onKeyDown={(e: KeyboardEvent) => props.onKeyDown?.(e)}
         class={["field w-full resize-none leading-snug", props.class]}

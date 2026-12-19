@@ -5,8 +5,8 @@ import { persisted } from "../../lib/persisted";
 import type { DreamKind } from "../../queries/dream";
 import type { Member } from "./verdict";
 
-/** The deck's kind and the video mute choice, remembered across visits. */
-export const [prefs, savePrefs] = persisted("dream", { kind: "image" as DreamKind, muted: false });
+/** The deck's kind, remembered across visits. */
+export const [prefs, savePrefs] = persisted("dream", { kind: "image" as DreamKind });
 
 /** Whether the empty deck is offering Resume, so the toolbar doesn't offer it too. */
 export const [resumeInDeck, setResumeInDeck] = createSignal(false, { ownedWrite: true });

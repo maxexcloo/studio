@@ -68,7 +68,7 @@ export function ComposerDrawer(props: {
             class={`border-0! bg-transparent! px-0! text-base! shadow-none! focus:ring-0! ${typing() ? "flex-1" : "max-h-[40dvh]"}`}
           />
         </div>
-        <Loading fallback={<LoadingState compact label="Loading Models" />}>
+        <Loading fallback={<LoadingState compact label="Loading Models" class="min-h-44" />}>
           <Guard what="the composer">
             <Dynamic component={props.panel} flush shown={!typing()} onSent={props.onClose} />
           </Guard>

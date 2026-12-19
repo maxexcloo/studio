@@ -74,25 +74,25 @@ export default function Workers() {
           </Button>
         }
       >
-        <For each={running(services.data ?? undefined)}>
+        <For each={running(services.data ?? undefined)} keyed={(s) => s.id}>
           {(s) => (
             <>
               <Row
-                label={KINDS[s.id] ?? s.id}
-                hint={`${s.running} running · ${s.queued} queued${s.failed ? ` · ${s.failed} failed` : ""} · ${s.resident} of ${s.models} models loaded`}
+                label={KINDS[s().id] ?? s().id}
+                hint={`${s().running} running · ${s().queued} queued${s().failed ? ` · ${s().failed} failed` : ""}${s().models ? ` · ${s().resident} of ${s().models} models loaded` : ""}`}
               >
                 <span class="text-sm text-muted">
-                  <ServiceState service={s} />
+                  <ServiceState service={s()} />
                 </span>
-                <Show when={JOB_KINDS[s.id]}>
+                <Show when={JOB_KINDS[s().id]}>
                   {(kind) => (
                     <>
-                      <Show when={runningOn(kind())}>
+                      <Show when={runningOn(kind()) && s().resident > 0}>
                         <Button
                           size="sm"
                           variant="secondary"
-                          aria-label={`Stop ${KINDS[s.id]}`}
-                          onClick={() => act.mutate({ service: s.id, action: "stop" })}
+                          aria-label={`Stop ${KINDS[s().id]}`}
+                          onClick={() => act.mutate({ service: s().id, action: "stop" })}
                         >
                           Stop
                         </Button>
@@ -100,43 +100,47 @@ export default function Workers() {
                       <Button
                         size="sm"
                         variant="secondary"
-                        aria-label={`${s.paused ? "Resume" : "Pause"} ${KINDS[s.id]}`}
+                        aria-label={`${s().paused ? "Resume" : "Pause"} ${KINDS[s().id]}`}
                         onClick={() =>
                           act.mutate({
-                            service: s.id,
-                            action: s.paused ? "resume" : "pause",
+                            service: s().id,
+                            action: s().paused ? "resume" : "pause",
                           })
                         }
                       >
-                        {s.paused ? "Resume" : "Pause"}
+                        {s().paused ? "Resume" : "Pause"}
                       </Button>
                     </>
                   )}
                 </Show>
               </Row>
-              <For each={inUse(s.id)}>
+              <For each={inUse(s().id)} keyed={(m) => m.id}>
                 {(m) => (
                   <Row
                     class="pl-4"
-                    label={modelName(models.data, m.id)}
-                    hint={m.state === "loading" ? "Loading" : "Loaded"}
+                    label={modelName(models.data, m().id)}
+                    hint={m().state === "loading" ? "Loading" : "Loaded"}
                   >
                     <Show
-                      when={m.state === "resident"}
+                      when={m().state === "resident"}
                       fallback={
                         <Button
                           size="sm"
                           variant="secondary"
-                          onClick={() => unload(m.id, "unload")}
+                          onClick={() => unload(m().id, "unload")}
                         >
                           Cancel Load
                         </Button>
                       }
                     >
-                      <Button size="sm" variant="secondary" onClick={() => unload(m.id, "park")}>
+                      <Button size="sm" variant="secondary" onClick={() => unload(m().id, "park")}>
                         Park
                       </Button>
-                      <Button size="sm" variant="secondary" onClick={() => unload(m.id, "unload")}>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => unload(m().id, "unload")}
+                      >
                         Unload
                       </Button>
                     </Show>
@@ -190,13 +194,15 @@ export function Unfinished() {
         />
       }
     >
-      <For each={people()} fallback={<Empty>Nothing here.</Empty>}>
-        {([account, list]) => {
-          const ids = () => list.map((j) => j.id);
+      <For each={people()} keyed={([account]) => account} fallback={<Empty>Nothing here.</Empty>}>
+        {(entry) => {
+          const account = () => entry()[0];
+          const list = () => entry()[1];
+          const ids = () => list().map((j) => j.id);
           return (
             <>
-              <Row label={account} hint={count(list.length, "item")}>
-                <Show when={list.length > 1}>
+              <Row label={account()} hint={count(list().length, "item")}>
+                <Show when={list().length > 1}>
                   <div class="flex gap-2">
                     <Show when={status() === "failed"} fallback={button("Stop All", "stop", ids())}>
                       {button("Retry All", "retry", ids())}
@@ -205,7 +211,7 @@ export function Unfinished() {
                   </div>
                 </Show>
               </Row>
-              <Preview items={list} limit={6}>
+              <Preview items={list()} limit={6}>
                 {(j) => (
                   <div class="flex min-h-row items-center gap-3 py-2">
                     <div class="min-w-0 flex-1">

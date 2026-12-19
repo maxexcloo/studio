@@ -2,6 +2,7 @@ import { For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { SHORTCUTS } from "../../lib/shortcuts";
+import { sound } from "../../lib/sound";
 import { ready } from "../../queries/client";
 import { useComparison } from "../../queries/compare";
 import { modelName, useModels } from "../../queries/models";
@@ -87,7 +88,9 @@ export function CompareSides(props: { item: StoreMedia; onPick: (m: StoreMedia) 
                 </span>
                 <span class="grid min-h-0 flex-1 place-items-center">
                   <Show when={s.media} fallback={<Spinner />}>
-                    {(m) => <Fitted item={m()} play />}
+                    {(m) => (
+                      <Fitted item={m()} play sound={!sound.muted && m().id === props.item.id} />
+                    )}
                   </Show>
                 </span>
               </button>

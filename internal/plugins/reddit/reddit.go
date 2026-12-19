@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -43,6 +44,26 @@ var shareCode = regexp.MustCompile(`^[A-Za-z0-9]{1,32}$`)
 // mediaPath is a post's image or video as Redlib proxies it.
 var mediaPath = regexp.MustCompile(`^/(?:img|packaged|preview|redgifs|vid)/[^?#]+(?:\?[^#]*)?$`)
 
+// validPath reports whether raw matches pattern, fits within 4 KiB and contains no dot-segment
+// traversal (raw or percent-decoded) in its path component.
+func validPath(pattern *regexp.Regexp, raw string) bool {
+	if len(raw) > 4096 || !pattern.MatchString(raw) {
+		return false
+	}
+	p, _, _ := strings.Cut(raw, "?")
+	decoded, err := url.PathUnescape(p)
+	return err == nil && !hasTraversal(p) && !hasTraversal(decoded)
+}
+
+func hasTraversal(p string) bool {
+	for seg := range strings.SplitSeq(p, "/") {
+		if seg == ".." || seg == "." || strings.Contains(seg, `\`) {
+			return true
+		}
+	}
+	return false
+}
+
 // settings name the plain Redlib, RSS on, that Studio lists Reddit from and downloads post media
 // through.
 type settings struct {
@@ -67,8 +88,12 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			return plugin.Contribution{}, fmt.Errorf("redlib-link-url must be an http or https URL")
 		}
 	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.DialContext = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+	transport.TLSHandshakeTimeout = 10 * time.Second
+	transport.ResponseHeaderTimeout = 30 * time.Second
 	s := &service{Services: deps, client: client, link: strings.TrimRight(cfg.RedlibLink, "/"),
-		files: &http.Client{CheckRedirect: remote.FollowSameHost}}
+		files: &http.Client{Transport: transport, CheckRedirect: remote.FollowSameHost}}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed"},
 		Posts: &plugin.Posts{Import: s.importPost}, Routes: []plugin.Route{
@@ -110,7 +135,7 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 		return
 	}
 	if !postID.MatchString(id) || input.Index < 0 || (input.Kind != "image" && input.Kind != "video") ||
-		len(input.Path) > 4096 || !mediaPath.MatchString(input.Path) || len(input.Title) > 300 ||
+		!validPath(mediaPath, input.Path) || len(input.Title) > 300 ||
 		(input.Author != "" && !community.MatchString(input.Author)) || !community.MatchString(input.Subreddit) {
 		plugin.Problem(w, 400, "Choose a Reddit post's image or video")
 		return

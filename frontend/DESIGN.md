@@ -5,7 +5,7 @@ Cross-app interface conventions. Implementation details live in `src/ui/`, `src/
 ## Tokens, Surfaces & Motion
 
 - Consume semantic tokens from `src/theme/tokens.css` (never literal colours, sizes, radii, z-indexes or durations).
-- Surfaces are solid with no backdrop blur. Bars over media use `--color-chrome`; only scrims and modal backdrops are translucent. Two elevation tiers: `--raised-shadow` (bars, composer, banners) and `--overlay-shadow` (menus, popovers, dialogs).
+- Translucent surfaces (the top bar, composer dock, overlays, sheets, popovers and menus) use `--surface-translucent` / `--overlay-translucent` with subtle backdrop blur (`--blur-surface`). Bars over media use `--color-chrome`; scrims and modal backdrops are translucent. Two elevation tiers: `--raised-shadow` (bars, composer, banners) and `--overlay-shadow` (menus, popovers, dialogs).
 - Concentric radii: controls inside a rounded container take the container's radius minus its inset (`.nest`). `rounded-full` is for standalone round elements only (Like/Dislike pills, avatars, badges, dots, switches), never chips.
 - Touch targets stay at least 44 px at every density; icons are 16 px with mouse and 20 px on touch. Reduced motion disables animations.
 - Motion goes through `src/theme/motion.ts` and animates only `transform` and `opacity`. Navigation between pages, tabs and sections is immediate.
@@ -24,7 +24,7 @@ Cross-app interface conventions. Implementation details live in `src/ui/`, `src/
 ## Actions, Menus & Ratings
 
 - Menus order settings first, then choices, then after a divider the action that runs or leaves the menu (`Delete` and destructive actions last in their own group). Show a check after the active option; open dialog items end with `…` (except `Edit`, confirmations and toolbar buttons).
-- Peer ordering: `Images`, `Videos`, `Text` (with `Cloud` after `Videos`), sized options small-to-large, other peers A–Z unless semantically ordered (`Like` before `Dislike`; `Settings`: `You` before `Studio`, `About` last).
+- Peer ordering: `Images`, `Videos`, `Text` (with `Cloud` after `Videos`), sized options small-to-large, other peers A–Z unless semantically ordered (`Like` before `Dislike`; `Settings`: `You` before `Admin`, `About` last).
 - Item actions share one definition of availability, labels, icons, groups and order across tiles, context menus, the viewer and the selection bar (built from `ui/action-bar.tsx`). Desktop opens submenus to the side; phone/scrollable menus drill in with `Back`.
 - Ratings are `Like` (star) and `Dislike` (hide). `Dislike` hides immediately without a toast, offering `Undo Dislike` (or `Undo` for bulk selection). Shortcuts: `D` dislikes, `F` likes everywhere; decks add `A` (Accept) and `S` (Skip).
 - Unavailable actions grey out in menus; the gallery selection bar shows only applicable actions. Finishing a selection action clears selection except for failed items.

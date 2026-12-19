@@ -79,12 +79,12 @@ function Expanded(props: PanelProps) {
   const step = useChipFit(() => chips);
   const compact = () => desktop() && step() > 0;
   const more = () => compact() && step() > 1;
-  // The dock keeps the panel built while collapsed, and the phone's drawer while typing, hidden,
-  // and shows it again rising.
+  // The dock keeps the panel built while collapsed and shows it again rising; inside the phone
+  // drawer (`flush`), the sheet itself supplies the slide-up motion.
   createEffect(
     () => props.shown,
     (on) => {
-      if (!on) return;
+      if (!on || props.flush) return;
       animate(
         el,
         { opacity: [0, 1], transform: ["translateY(12px)", "translateY(0px)"] },

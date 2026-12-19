@@ -280,7 +280,7 @@ export function modal(viewer: PhotoSwipe) {
   viewer.on("close", free);
   viewer.on("destroy", free);
   viewer.element?.setAttribute("role", "dialog");
-  viewer.element?.setAttribute("aria-modal", "true");
+  // Leave aria-modal unset: [data-shell] is already inert, and the viewer HUD/Details sit in a sibling portal.
   viewer.element?.setAttribute("aria-label", "Viewer");
   shell()?.setAttribute("inert", "");
   viewer.element?.setAttribute("tabindex", "-1");

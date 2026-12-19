@@ -1,9 +1,10 @@
-import { For, Show } from "solid-js";
+import { For, Match, Show, Switch } from "solid-js";
 
+import { desktop } from "../../lib/viewport";
 import { useModels } from "../../queries/models";
 import { Select } from "../../ui/select";
 import { TextArea, TextField } from "../../ui/text-field";
-import type { RecordData } from "./parts";
+import { Labelled, type RecordData } from "./parts";
 
 type Defaults = Record<string, string | number | undefined>;
 const FORMATS = [
@@ -41,19 +42,68 @@ export function ModelFields(props: {
     });
   };
   const number = (key: string, v: string) => put(key, v.trim() === "" ? undefined : Number(v));
-  const chat = () => props.data.kind === "chat";
   const models = useModels();
   const model = () => models.data?.find((m) => m.id === props.id);
   const caps = () => model()?.capabilities;
+  const kind = () => {
+    const capKind = caps()?.kind;
+    if (props.data.kind === "chat" || capKind === "chat") return "chat";
+    if (props.data.kind === "audio" || capKind === "audio") return "audio";
+    if (props.data.kind === "video" || capKind === "video") return "video";
+    return "image";
+  };
+  const music = () => caps()?.audioKind === "music";
+  const grid = () => ["grid gap-3", desktop() && "grid-cols-2"];
   return (
-    <>
-      <Show
-        when={!chat()}
-        fallback={<p class="text-sm text-muted">Chat models take no generation defaults.</p>}
-      >
+    <Switch>
+      <Match when={kind() === "chat"}>
+        <p class="text-sm text-muted">Chat models take no generation defaults.</p>
+      </Match>
+      <Match when={kind() === "audio"}>
         <div class="space-y-3">
           <p class="label">Generation Defaults</p>
-          <div class="grid gap-3 sm:grid-cols-2">
+          <div class={grid()}>
+            <Show when={(caps()?.maxSeconds ?? 0) > 0}>
+              <TextField
+                label="Seconds"
+                inputmode="numeric"
+                placeholder="Auto"
+                value={String(defaults().seconds ?? "")}
+                onChange={(v) => number("seconds", v)}
+              />
+            </Show>
+            <Show when={caps()?.voice || caps()?.voiceLibrary}>
+              <TextField
+                label="Voice"
+                placeholder="Default"
+                value={String(defaults().voice ?? "")}
+                onChange={(v) => put("voice", v.trim())}
+              />
+            </Show>
+            <TextField
+              label="Seed"
+              inputmode="numeric"
+              value={String(defaults().seed ?? "")}
+              onChange={(v) => number("seed", v)}
+            />
+          </div>
+          <Show when={caps()?.instructions}>
+            <Labelled label={music() ? "Style" : "Instructions"}>
+              <TextArea
+                label={music() ? "Style" : "Instructions"}
+                rows={2}
+                placeholder={music() ? "Genre, mood, instruments…" : "How it's spoken…"}
+                value={String(defaults().instructions ?? "")}
+                onChange={(v) => put("instructions", v.trim())}
+              />
+            </Labelled>
+          </Show>
+        </div>
+      </Match>
+      <Match when={true}>
+        <div class="space-y-3">
+          <p class="label">Generation Defaults</p>
+          <div class={grid()}>
             <For each={TEXT}>
               {([key, label, placeholder]) => (
                 <TextField
@@ -83,7 +133,7 @@ export function ModelFields(props: {
               )}
             </For>
             <Show
-              when={props.data.kind !== "video"}
+              when={kind() !== "video"}
               fallback={
                 <TextField
                   label="Seconds"
@@ -93,22 +143,26 @@ export function ModelFields(props: {
                 />
               }
             >
-              <Select
-                label="Format"
-                value={String(defaults().output_format ?? "")}
-                options={FORMATS}
-                onChange={(v) => put("output_format", v)}
-              />
+              <Labelled label="Format">
+                <Select
+                  label="Format"
+                  value={String(defaults().output_format ?? "")}
+                  options={FORMATS}
+                  onChange={(v) => put("output_format", v)}
+                />
+              </Labelled>
             </Show>
           </div>
-          <TextArea
-            label="Negative Prompt"
-            rows={2}
-            value={String(defaults().negative_prompt ?? "")}
-            onChange={(v) => put("negative_prompt", v.trim())}
-          />
+          <Labelled label="Negative Prompt">
+            <TextArea
+              label="Negative Prompt"
+              rows={2}
+              value={String(defaults().negative_prompt ?? "")}
+              onChange={(v) => put("negative_prompt", v.trim())}
+            />
+          </Labelled>
         </div>
-      </Show>
-    </>
+      </Match>
+    </Switch>
   );
 }

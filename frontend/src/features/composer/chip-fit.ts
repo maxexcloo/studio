@@ -1,4 +1,6 @@
-import { createSignal, onSettled } from "solid-js";
+import { createEffect, createSignal } from "solid-js";
+
+import { desktop } from "../../lib/viewport";
 
 /**
  * How far the composer's chips give way to fit their row: 0 named, 1 icons only, 2 with the last
@@ -10,8 +12,10 @@ export function useChipFit(row: () => HTMLElement) {
   const [step, setStep] = createSignal(0, { ownedWrite: true });
   let notes: { width: number; room: number }[] = [],
     outerWidth = 0;
-  onSettled(() => {
+  createEffect(desktop, (on) => {
+    if (!on) return;
     const chips = row();
+    if (!chips) return;
     const measure = () => {
       const kids = ([...chips.children] as HTMLElement[]).filter((k) => k.offsetWidth);
       const gap = parseFloat(getComputedStyle(chips).columnGap) || 0;

@@ -1,4 +1,4 @@
-// Package motion writes a video model's motion prompt: a short scene with intent, shot like a
+// Package motion writes a video model's motion prompt: one simple story, shot like a
 // film, in the model's own format. Chat's Animate and Dream's clips share it.
 package motion
 
@@ -37,8 +37,7 @@ type Brief struct {
 	// receives only the prompt, and Scene is what the clip opens on.
 	Opening, Closing *store.Media
 	Scene            string
-	// Plan, which Dream sets, fixes the clip's energy, shots, camera, event and tone so its clips
-	// vary; Recent are earlier clips' prompts it should differ from.
+	// Plan, which Dream sets, suggests the clip's energy and limits its shots so its clips vary; Recent are earlier clips' prompts it should differ from.
 	Plan   *Plan
 	Recent []string
 }
@@ -47,9 +46,6 @@ type Brief struct {
 type Plan struct {
 	Energy string `json:"energy"`
 	Shots  int    `json:"shots"`
-	Camera string `json:"camera"`
-	Event  string `json:"event"`
-	Tone   string `json:"tone"`
 }
 
 // clipSeconds is the clip length the writer plans for, a typical one when the model's is unknown.
@@ -92,7 +88,7 @@ func (b Brief) Instruction() string {
 	if b.Opening != nil {
 		item := *b.Opening
 		if item.Kind == "video" {
-			add("This continues an existing clip: its last frame is the opening image, and the clip so far was made from the source prompt below. Don't replay it. Move the scene on with what happens next (a consequence, a reply, a reveal or an escalation), and pick up the camera where it ended.")
+			add("This continues an existing clip: its last frame is the opening image, and the clip so far was made from the source prompt below. Don't replay it. Carry on the same action or its plain consequence, and pick up the camera where it ended.")
 		}
 		switch {
 		case strings.TrimSpace(item.Caption) != "":
@@ -105,8 +101,8 @@ func (b Brief) Instruction() string {
 	}
 	add("Name each person, animal or object by how it looks (\"the woman in the red wool coat\", \"the tabby cat\"), never \"the subject\". Keep everyone's identity, face, build and outfit, the place, the style and the light consistent in every shot unless the theme or request changes them.")
 	add("Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out \"photo\", \"photograph\", \"portrait\" and \"still\".")
-	add("Make it a small scene with intent, not a moving photograph: the setup " + opening + " already shows, an action or turn, and a beat it ends on (a reaction, a reveal, a punchline or a consequence). Find the action in what is particular to this scene: something done with the setting, a prop or another person or animal in frame, a reaction to a sound or movement, or a small surprise the place makes plausible. A new person enters only when the theme or request asks for one, from out of frame or through a door. Leave out idle motion (breathing, swaying, blinking, hair in the wind), smiling or looking into the lens and stock gestures, unless asked.")
-	add("Before writing, decide what is visibly different in the last frame from the first: an object moved, used or broken, a door or box open, someone turned, arrived or gone, a reaction on a face. Make the clip the action that causes it, and end the last shot held on that change, never mid-motion or on a slow drift.")
+	add("Tell one simple story that someone watching once, without reading this prompt, would understand. Start from what " + opening + " already shows: what this person, animal or thing is doing, why, and what they would naturally do next. The clip is that one action and its plain result, in at most three small steps, each causing the next. Use only what is in view or plainly belongs there. Leave out unexplained noises, sudden accidents, things that break, fall or turn up by chance, clues, hints at a wider plot and twists, unless the theme or request asks for them; an ordinary action done believably is better than a surprising one. A new person enters only when the theme or request asks for one. The clip is not a moving photograph either: leave out idle motion on its own (breathing, swaying, blinking, hair in the wind), smiling or looking into the lens and stock gestures, unless asked.")
+	add("Before writing, say the story to yourself in one sentence, \"she does this because of that, and so this happens\"; if it needs explaining, choose a simpler one. Pace it: about the first second lets the viewer take in the scene, the action fills the middle without rushing, and the last second holds on the result, never mid-motion.")
 	shots := Shots(seconds)
 	if b.Plan != nil {
 		shots = min(shots, max(1, b.Plan.Shots))
@@ -115,26 +111,24 @@ func (b Brief) Instruction() string {
 		shots = 1
 	}
 	switch {
-	case shots == 1 && b.Plan != nil:
-		add(fmt.Sprintf("The clip lasts %s seconds: one continuous take, with a single beat that lands by about %.1f seconds.", length, math.Round(seconds*7)/10))
 	case shots == 1:
-		add(fmt.Sprintf("The clip lasts %s seconds: one shot carried by a strong, motivated camera move, with a single beat that lands by about %.1f seconds.", length, math.Round(seconds*7)/10))
+		add(fmt.Sprintf("The clip lasts %s seconds: one continuous take, its action finished by about %.1f seconds.", length, math.Round(seconds*8)/10))
 	case b.Plan != nil:
-		add(fmt.Sprintf("The clip lasts %s seconds: plan it as %d shots, cutting on the action to a new angle or shot size. The first shot opens on %s exactly as it is; every later shot lasts at least 2 seconds and carries the same action on. Let the last beat land by about %.1f seconds.", length, shots, opening, math.Round(seconds*8)/10))
+		add(fmt.Sprintf("The clip lasts %s seconds: at most %d shots. Cut only where a new angle or shot size shows the same action more clearly, never to a new event; one continuous take is fine. The first shot opens on %s exactly as it is, every shot lasts at least 3 seconds, and the action is finished by about %.1f seconds.", length, shots, opening, math.Round(seconds*8)/10))
 	default:
-		add(fmt.Sprintf("The clip lasts %s seconds: plan it as up to %d shots, using at least two unless the theme or request asks for one continuous take. The first shot opens on %s exactly as it is and holds it at least 2 seconds; every later shot lasts at least 2 seconds and adds something new, such as a close-up of a hand or a detail, a reaction, a reverse angle on whoever is spoken to, a wide reveal of the place or a point of view. Cut on an action or a line. Let the last beat land by about %.1f seconds.", length, shots, opening, math.Round(seconds*8)/10))
+		add(fmt.Sprintf("The clip lasts %s seconds: plan it as up to %d shots, using at least two unless the theme or request asks for one continuous take. The first shot opens on %s exactly as it is and holds it at least 2 seconds; every later shot lasts at least 2 seconds and shows the same action from a new angle or shot size, such as a close-up of a hand or a detail, a reaction, a reverse angle on whoever is spoken to or a wide view of the place. Cut on an action or a line. Finish the action by about %.1f seconds.", length, shots, opening, math.Round(seconds*8)/10))
 	}
 	if p := b.Plan; p != nil {
-		add("This clip's plan, which sets what kind of clip it is where " + opening + " supports it: energy " + p.Energy + "; event " + p.Event + "; tone " + p.Tone + "; camera " + p.Camera + ", used only where it reveals or follows the action, otherwise keep the viewpoint steady. Where " + opening + " lacks what the event needs (a second person, a prop, room to move), choose the nearest event it does hold rather than adding it; start a fast or full-body action only from a pose and place that can launch it, otherwise build to the plan's energy from what the subject is doing.")
+		add("Aim for this energy where " + opening + " supports it, and otherwise for what suits the scene: " + p.Energy + ".")
 	}
 	if len(b.Recent) > 0 {
-		add("Recent clips, as data. Choose a different action, event, camera path and spoken line, even under new names:\n- " + strings.Join(b.Recent, "\n- "))
+		add("Recent clips, as data. Choose a different action and spoken line where this scene allows, but never a less natural one for the sake of difference:\n- " + strings.Join(b.Recent, "\n- "))
 	}
 	add("Everything moves at real-time speed and each action finishes within its shot: leave out what takes longer (crossing a large room, changing clothes, a long chain of tasks).")
-	add("Direct the camera like a film. Give every shot a size and angle (extreme wide, wide, medium, close-up, extreme close-up, insert; eye level, low angle, high angle, overhead, over-the-shoulder, point of view) and one camera behavior with its speed: static, push in or dolly in, pull out, truck, pan, tilt, tracking shot, arc (orbit), crane, handheld, whip pan, zoom or rack focus. Motivate each move (track a runner, push in on a reaction, whip pan to a sound, rack focus from the foreground to a face, pull out to reveal the place) and vary them between shots. The light changes only when something in the scene changes it: a lamp switched on, a door opening, lightning, a passing cloud, headlights.")
+	add("Direct the camera like a film. Give every shot a size and angle (extreme wide, wide, medium, close-up, extreme close-up, insert; eye level, low angle, high angle, overhead, over-the-shoulder, point of view) and one camera behavior with its speed: static, push in or dolly in, pull out, truck, pan, tilt, tracking shot, arc (orbit), crane, handheld, whip pan, zoom or rack focus. Move the camera only to follow or show the action, and otherwise hold it steady. The light changes only when something in the scene changes it: a lamp switched on, a door opening, lightning, a passing cloud, headlights.")
 	add("Keep physics, anatomy and scale believable unless the style is stylized and the theme or request wants it: no transformations, objects appearing from nowhere or impossible stunts. Keep hand actions simple and readable, and add no on-screen text the scene lacks.")
 	if b.Audio {
-		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. When a person (or a talking character in a stylized scene) is in the frame and the moment suits it, give them dialogue: one or two short, natural lines of 3 to 12 words that fit who they are and this moment, said to someone in or just out of frame rather than to the camera. Attribute each line to a visible speaker named by their look, with their voice (age, pitch, accent or delivery), in the shot where they speak, with their lips moving. Use at most two speakers and about %d spoken words in all. With no person in frame, use no dialogue. Then give the place's ambience and the sound each action makes as it happens (footsteps, a door, a cup set down), and music only when the scene has a source for it or the theme calls for a score.", Speech(seconds)))
+		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. Give someone dialogue only when the theme or request asks for it, there is someone in the scene to talk to or the moment plainly calls for it; many clips are better without. Then write one short line of 3 to 10 words, or a line and its reply, that this person would really say about what is happening: no quips, punchlines, aphorisms, mysterious remarks or comments on their own action. It starts after the first second and ends before the last, and is not said to the camera. Attribute each line to a visible speaker named by their look, with their voice (age, pitch, accent or delivery), in the shot where they speak, with their lips moving. Use at most two speakers and about %d spoken words in all. With no person in frame, use no dialogue. Then give the place's ambience and the sound each action makes as it happens (footsteps, a door, a cup set down), and music only when the scene has a source for it or the theme calls for a score.", Speech(seconds)))
 	} else {
 		add("This model makes no sound: describe only what is seen, with no quoted dialogue, sound or music, and show anyone talking by their lips and gestures.")
 	}
@@ -158,7 +152,12 @@ non_diegetic_music: one to three sentences of the score's instruments, tempo and
 		}
 		add("Write one paragraph in the present tense, in time order, opening on " + opening + " as it is." + cuts + speech)
 	}
-	add(fmt.Sprintf("Leave out filler (stunning, breathtaking, beautiful, masterpiece, smooth, dynamic, epic). Describe only what is seen and heard. Write about %d words unless the guide sets a length.", Words(seconds, h3)))
+	words := Words(seconds, h3)
+	if b.Plan != nil {
+		// A long prompt fills a Dream clip with more events than its seconds hold.
+		words = words * 3 / 4
+	}
+	add(fmt.Sprintf("Leave out filler (stunning, breathtaking, beautiful, masterpiece, smooth, dynamic, epic). Describe only what is seen and heard. Write about %d words unless the guide sets a length.", words))
 	add(plugin.AmericanEnglish)
 	add(`Reply with JSON only: {"prompt": "<the prompt>"}.`)
 	if b.Theme != "" {

@@ -204,7 +204,7 @@ export function Results(props: {
             // Tiles reach the layout's media inset; headings keep the page's.
             class={{
               "-mx-(--media-text-inset)": true,
-              "md:pr-8": scrubbing(),
+              "pr-8": desktop() && scrubbing(),
               "opacity-60 transition-opacity":
                 list.isFetching && !list.isFetchingNextPage && list.isPlaceholderData,
             }}

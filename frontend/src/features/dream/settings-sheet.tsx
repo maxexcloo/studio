@@ -144,7 +144,7 @@ function Fields() {
     </Show>
   );
   return (
-    <div class="space-y-1">
+    <div class="space-y-1 px-2">
       <Show
         when={!state.data.locked?.includes("paused")}
         fallback={<LockedRow label="Dream" value={state.data.paused ? "Off" : "On"} />}

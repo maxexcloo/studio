@@ -368,7 +368,7 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 	s.writeClip(ctx, a, &c, cards, 8)
 	if !strings.HasPrefix(c.Prompt, "integrated_multimodal_description: [Shot 1]") || len(*sent) != 1 ||
 		!strings.Contains((*sent)[0], `openingScene`) || !strings.Contains((*sent)[0], "receives only your prompt") ||
-		!strings.Contains((*sent)[0], "This clip's plan") || !strings.Contains(string(c.Inputs), `"motion"`) {
+		!strings.Contains((*sent)[0], "Aim for this energy") || !strings.Contains(string(c.Inputs), `"motion"`) {
 		t.Fatalf("a new idea's clip opens on its scene, without a first-frame line:\n%s\n%v", c.Prompt, *sent)
 	}
 

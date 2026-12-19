@@ -124,6 +124,11 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     view: of(configuration, (m) => m.default),
   },
   {
+    id: "studio-defaults",
+    title: "Defaults",
+    view: of(defaults, (m) => m.StudioDefaults),
+  },
+  {
     id: "model-policy",
     title: "Model Policy",
     view: of(defaults, (m) => m.ModelPolicy),
@@ -149,6 +154,11 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     id: "unfinished",
     title: "Unfinished Items",
     view: of(workers, (m) => m.Unfinished),
+  },
+  {
+    id: "problems",
+    title: "Problems",
+    view: lazy(() => import("./sections/problems")),
   },
   {
     id: "usage",

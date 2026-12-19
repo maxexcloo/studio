@@ -44,6 +44,8 @@ export function Sheet(props: SheetProps) {
         size="xl"
         actions={props.actions}
         footer={props.footer}
+        routed={props.routed}
+        untitled={props.untitled}
         class={props.tall ? "h-[min(48rem,calc(100dvh-4rem))]" : undefined}
       >
         {props.children}
@@ -56,8 +58,11 @@ function Drawer(props: SheetProps) {
   const dismiss = () => props.onOpenChange(false);
   const tap = useOverlay(() => props.open && !props.routed, dismiss);
   const motion = createSheetMotion(dismiss);
-  const [present, setPresent] = createSignal(untrack(() => props.open));
-  const [exiting, setExiting] = createSignal(false);
+  const [present, setPresent] = createSignal(
+    untrack(() => props.open),
+    { ownedWrite: true },
+  );
+  const [exiting, setExiting] = createSignal(false, { ownedWrite: true });
   createEffect(
     () => props.open,
     (open) => {
@@ -81,7 +86,12 @@ function Drawer(props: SheetProps) {
     },
   );
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange} forceMount>
+    <Dialog
+      open={props.open}
+      preventScroll={desktop()}
+      onOpenChange={props.onOpenChange}
+      forceMount
+    >
       <Show when={present()}>
         <Dialog.Portal>
           <Dialog.Overlay
@@ -126,7 +136,7 @@ function Panel(
           desktop() ? panel.querySelector<HTMLElement>("textarea, input") : null,
         )}
         class={[
-          "boxed pointer-events-auto relative flex max-h-[calc(var(--visual-viewport-height)-2.5rem)] w-full flex-col rounded-t-[min(32px,var(--radius-2xl))] bg-overlay shadow-overlay outline-none will-change-transform md:mb-6 md:max-w-xl md:rounded-3xl",
+          "boxed pointer-events-auto relative flex max-h-[calc(var(--visual-viewport-height)-2.5rem)] w-full flex-col rounded-t-[min(32px,var(--radius-2xl))] bg-(--overlay-translucent) shadow-overlay backdrop-blur-(--blur-surface) outline-none will-change-transform md:mb-6 md:max-w-xl md:rounded-3xl",
           { "h-[calc(var(--visual-viewport-height)-2.5rem)]": props.tall },
           { "pointer-events-none": props.exiting },
         ]}

@@ -1,10 +1,11 @@
 import { createMemo, type Accessor } from "solid-js";
 
+import { modelName as readable } from "../../data/models";
 import { count } from "../../lib/format";
 import { byName } from "../../lib/sort";
 import { useUsage } from "../../queries/admin";
 import { useLibraryItems, useLibraryModels } from "../../queries/library";
-import { modelName, useModels } from "../../queries/models";
+import { useModels } from "../../queries/models";
 import { useMe } from "../../queries/settings";
 import {
   FACETS,
@@ -19,6 +20,10 @@ import {
 } from "./model-view";
 import { useFilesShown } from "./parts";
 
+const VARIANT_SUFFIX = /^(.+?)\s+\(([^)]*\d[^)]*)\)$/;
+const VARIANT_ID =
+  /^(.+?)-(?:bf16|fp16|fp8|fp4|i8g?|iq\d+[a-z]*|q\d+[a-z0-9_]*|fast|\d+step(?:-[a-z0-9]+)?)$/i;
+
 /** Radiance's models as Models lists them: searched, filtered and sorted, with their facets and runs. */
 export function useModelList(
   q: Accessor<string>,
@@ -29,9 +34,15 @@ export function useModelList(
   const names = useModels();
   const records = useLibraryItems(() => "models");
   const guides = useLibraryItems(() => "guides");
+  const namedMap = createMemo(() => new Map((names.data ?? []).map((m) => [m.id, m])));
+  const guideMap = createMemo(() => new Map((guides.data ?? []).map((g) => [g.id, g.name])));
+  const recordMap = createMemo(() => new Map((records.data ?? []).map((r) => [r.id, r])));
+  const named = (id: string) => namedMap().get(id);
+  const nameOf = (id: string) => named(id)?.name || readable(id);
+  const savedOf = (id: string) => recordMap().get(id);
   // A model's guide is filed under its family, or its own ID without one.
   const keyOf = (id: string) => named(id)?.family || id;
-  const guideOf = (id: string) => guides.data?.find((g) => g.id === keyOf(id))?.name;
+  const guideOf = (id: string) => guideMap().get(keyOf(id));
   const me = useMe();
   const usage = useUsage(
     () => 30,
@@ -46,7 +57,6 @@ export function useModelList(
     return all;
   });
   const useOf = (id: string) => (runs().get(id)?.runs ? runs().get(id) : undefined);
-  const named = (id: string) => names.data?.find((m) => m.id === id);
   const usedOf = (id: string) => {
     const u = useOf(id);
     if (!u) return undefined;
@@ -60,11 +70,30 @@ export function useModelList(
     Type: kindOf(m) ?? "Other",
   });
   const filesShown = useFilesShown();
-  // One row per model a person picks: a pool, not its members, and only models that make something.
-  const listed = () =>
-    (models.data ?? [])
-      .filter((row) => filesShown() || (!row.member && generates(row.model as unknown as Card)))
-      .map((row) => row.model as unknown as Card);
+  // One row per model a person picks: a pool, not its members or quant variants, and only models that make something.
+  const listed = createMemo(() => {
+    const raw = models.data ?? [];
+    if (filesShown()) return raw.map((row) => row.model as unknown as Card);
+    const hidden = new Set<string>();
+    for (const row of raw) {
+      const m = row.model as unknown as Card;
+      if (row.member) hidden.add(m.id);
+      for (const member of m.pool ?? []) hidden.add(member);
+      if (m.routes_to && m.routes_to !== m.id) hidden.add(m.routes_to);
+    }
+    const candidates = raw
+      .map((row) => row.model as unknown as Card)
+      .filter((m) => !hidden.has(m.id) && generates(m));
+    const baseNames = new Set(candidates.map((m) => nameOf(m.id).trim().toLowerCase()));
+    const baseIds = new Set(candidates.map((m) => m.id.toLowerCase()));
+    return candidates.filter((m) => {
+      const nameMatch = VARIANT_SUFFIX.exec(nameOf(m.id).trim());
+      if (nameMatch && baseNames.has(nameMatch[1]!.trim().toLowerCase())) return false;
+      const idMatch = VARIANT_ID.exec(m.id);
+      if (idMatch && baseIds.has(idMatch[1]!.toLowerCase())) return false;
+      return true;
+    });
+  });
   const options = createMemo(
     () =>
       Object.fromEntries(
@@ -78,15 +107,10 @@ export function useModelList(
       chosen = filters();
     // Each row's sort keys, worked out once rather than inside the comparator.
     const rows = listed()
-      .map((m) => ({ m, name: modelName(names.data, m.id), facets: facetsOf(m) }))
+      .map((m) => ({ m, name: nameOf(m.id), facets: facetsOf(m) }))
       .filter(
         (r) =>
-          [
-            r.m.id,
-            r.name,
-            records.data?.find((e) => e.id === r.m.id)?.description,
-            ...Object.values(r.facets),
-          ]
+          [r.m.id, r.name, savedOf(r.m.id)?.description, ...Object.values(r.facets)]
             .join(" ")
             .toLowerCase()
             .includes(search) && FACETS.every((f) => !chosen[f] || r.facets[f] === chosen[f]),
@@ -100,5 +124,5 @@ export function useModelList(
           : a.facets[by].localeCompare(b.facets[by]);
     return rows.sort((a, b) => sign * (byField(a, b) || byName(a, b))).map((r) => r.m);
   });
-  return { cards, options, named, keyOf, guideOf, usedOf, names, guides, records };
+  return { cards, options, named, nameOf, savedOf, keyOf, guideOf, usedOf, guides };
 }

@@ -1,8 +1,9 @@
 import { useNavigate } from "@solidjs/router";
-import { Ellipsis, RotateCcw } from "lucide";
+import { Ellipsis, RotateCcw, Volume2, VolumeX } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { saveSound, sound } from "../../lib/sound";
 import { useRating } from "../../queries/media";
 import { ActionBar, ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
@@ -111,7 +112,7 @@ export function Side(props: {
                   </>
                 }
               >
-                <span class="text-on-media">{v().error ?? "Failed"}</span>
+                <span class="text-on-media">Couldn't make this variant.</span>
                 <Show when={props.onRetry}>
                   <Button size="sm" variant="secondary" onClick={() => props.onRetry!()}>
                     <Icon of={RotateCcw} />
@@ -171,6 +172,15 @@ export function SideBar(props: {
               class={m().verdict === "hide" ? "pop fill-danger text-danger" : "opacity-60"}
             />
           </ActionButton>
+          <Show when={m().kind === "video"}>
+            <ActionButton
+              label={sound.muted ? "Unmute" : "Mute"}
+              on={!sound.muted}
+              onClick={() => saveSound({ muted: !sound.muted })}
+            >
+              <Icon of={sound.muted ? VolumeX : Volume2} />
+            </ActionButton>
+          </Show>
           <Menu
             label="Side"
             items={[

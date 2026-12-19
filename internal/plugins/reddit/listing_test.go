@@ -154,3 +154,20 @@ func TestShareLinksResolveToTheirPost(t *testing.T) {
 		}
 	}
 }
+
+func TestValidPathRejectsTraversal(t *testing.T) {
+	for _, bad := range []string{
+		"/img/../secret",
+		"/img/%2e%2e/secret",
+		"/vid/a/../../b",
+		"/hls/./a.m3u8",
+		`/img/a\b.jpg`,
+	} {
+		if validPath(mediaPath, bad) || validPath(filePath, bad) {
+			t.Errorf("validPath accepted traversal %q", bad)
+		}
+	}
+	if !validPath(mediaPath, "/img/a..b.jpg") || !validPath(filePath, "/hls/abc/HLSPlaylist.m3u8") {
+		t.Error("validPath rejected normal path")
+	}
+}

@@ -40,16 +40,24 @@ export function Thread(props: { id: string }) {
   const results = useChatResults(() => props.id);
   const [failure, setFailure] = createSignal<Failure>();
   // Scrolled up from the newest message, which then shows Scroll to Newest.
-  const [away, setAway] = createSignal(false);
+  const [away, setAway] = createSignal(false, { ownedWrite: true });
   let pane!: HTMLDivElement,
+    header!: HTMLDivElement,
     box!: HTMLDivElement,
     content!: HTMLDivElement,
     atEnd = true;
   // On a phone the window scrolls the thread (chat.tsx), and only while it shows this chat.
   const scroller = () => (desktop() ? pane : documentScroller());
   const live = () => desktop() || ownsWindow(`chat:${props.id}`);
+  // Only a scroll up leaves the end, as a scroll event can arrive after the thread has grown
+  // beneath it. Reaching the end rejoins it.
+  let lastTop = 0,
+    clamped = false;
   const toEnd = () => {
-    if (live()) scroller().scrollTop = scroller().scrollHeight;
+    if (!live()) return;
+    const s = scroller();
+    s.scrollTop = s.scrollHeight;
+    lastTop = s.scrollTop;
   };
   const firstUnread = () => pane.querySelector<HTMLElement>(`[data-message="${unread()?.first}"]`);
   // The pill goes once the first new message has scrolled into view.
@@ -57,18 +65,18 @@ export function Thread(props: { id: string }) {
     const el = live() && unread() && firstUnread();
     if (!el) return;
     const { top } = el.getBoundingClientRect(),
-      view = desktop() ? pane.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+      view = desktop()
+        ? pane.getBoundingClientRect()
+        : { top: header?.getBoundingClientRect().bottom ?? 0, bottom: innerHeight };
     if (top >= view.top && top < view.bottom) dismiss();
   };
   createEffect(unread, () => void requestAnimationFrame(seenUnread));
-  // Only a scroll up leaves the end, as a scroll event can arrive after the thread has grown
-  // beneath it. Reaching the end rejoins it.
-  let lastTop = 0,
-    clamped = false;
   const scrolled = () => {
     if (!live()) return;
     const s = scroller(),
       top = s.scrollTop;
+    // Ignore elastic overscroll past either end on iOS so bounce doesn't look like scrolling up.
+    if (top < 0 || top + s.clientHeight > s.scrollHeight) return;
     if (s.scrollHeight - top - s.clientHeight < 80) atEnd = true;
     else if (top < lastTop && !clamped) atEnd = false;
     lastTop = top;
@@ -143,38 +151,40 @@ export function Thread(props: { id: string }) {
   };
   return (
     <div class="flex min-w-0 flex-1 flex-col">
-      <Page
-        width="reading"
-        class="sticky top-(--shell-top) z-(--layer-raised) flex h-12 shrink-0 items-center gap-1 bg-background"
+      <div
+        ref={header}
+        class="sticky top-(--shell-top) z-(--layer-raised) shrink-0 bg-(--surface-translucent) backdrop-blur-(--blur-surface)"
       >
-        <Button
-          variant="ghost"
-          label="Chats"
-          class="-ml-2 md:hidden"
-          onClick={() => {
-            setHandover(undefined);
-            navigate("/chat");
-          }}
-        >
-          <Icon of={ArrowLeft} />
-        </Button>
-        <NewChat class="md:hidden" />
-        <h2 class="min-w-0 flex-1 truncate text-base font-medium">
-          {props.id === "new" ? "New Chat" : (conversation()?.title ?? "")}
-        </h2>
-        <Show when={conversation()}>
-          {(c) => (
-            <Menu
-              trigger={(t) => (
-                <Button {...t} variant="ghost" label="Chat Menu" class="-mr-2">
-                  <Icon of={Ellipsis} />
-                </Button>
-              )}
-              items={chatMenu(c(), navigate, false, results.data)}
-            />
-          )}
-        </Show>
-      </Page>
+        <Page width="reading" class="flex h-12 items-center gap-1">
+          <Button
+            variant="ghost"
+            label="Chats"
+            class="-ml-2 md:hidden"
+            onClick={() => {
+              setHandover(undefined);
+              navigate("/chat");
+            }}
+          >
+            <Icon of={ArrowLeft} />
+          </Button>
+          <NewChat class="md:hidden" />
+          <h2 class="min-w-0 flex-1 truncate text-base font-medium">
+            {props.id === "new" ? "New Chat" : (conversation()?.title ?? "")}
+          </h2>
+          <Show when={conversation()}>
+            {(c) => (
+              <Menu
+                trigger={(t) => (
+                  <Button {...t} variant="ghost" label="Chat Menu" class="-mr-2">
+                    <Icon of={Ellipsis} />
+                  </Button>
+                )}
+                items={chatMenu(c(), navigate, false, results.data)}
+              />
+            )}
+          </Show>
+        </Page>
+      </div>
       <div class="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={pane}
@@ -182,7 +192,7 @@ export function Thread(props: { id: string }) {
           class="pane flex min-h-0 flex-1 flex-col [overflow-anchor:none]"
         >
           <Page width="reading" class="flex flex-1 flex-col">
-            <div ref={content} class="flex flex-1 flex-col space-y-4 py-3">
+            <div ref={content} class="flex flex-1 flex-col space-y-4 pt-4 pb-3 md:py-3">
               <Show when={props.id !== "new"} fallback={<Empty>{NEW_CHAT}</Empty>}>
                 <Loading fallback={<LoadingState label="Loading Chat" />}>
                   <Messages
@@ -210,7 +220,7 @@ export function Thread(props: { id: string }) {
             <Button
               variant="secondary"
               size="sm"
-              class="over-pane top-2 left-1/2 -translate-x-1/2 shadow-md"
+              class="over-pane top-14 left-1/2 -translate-x-1/2 shadow-md md:top-2"
               onClick={() => {
                 firstUnread()?.scrollIntoView({
                   block: "start",
@@ -226,7 +236,10 @@ export function Thread(props: { id: string }) {
         </Show>
       </div>
       {/* Fixed above the keyboard while the thread scrolls with the window (theme/overrides.css). */}
-      <div ref={box} class="composer-dock inset-x-0 z-(--layer-raised) bg-background">
+      <div
+        ref={box}
+        class="composer-dock inset-x-0 z-(--layer-raised) bg-(--surface-translucent) backdrop-blur-(--blur-surface)"
+      >
         <Page width="reading" class="relative">
           <Show when={away()}>
             <Button

@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -41,6 +42,7 @@ var (
 
 // upload keeps a PDF or text file, its name in the query, for a message to attach.
 func (s *service) upload(w http.ResponseWriter, r *http.Request, a store.Account) {
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(media.UploadTime))
 	name := strings.TrimSpace(r.URL.Query().Get("name"))
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxFile+1))
 	if err != nil || len(data) > maxFile || len(data) == 0 || name == "" || len(name) > 255 {
@@ -88,6 +90,9 @@ func (s *service) file(w http.ResponseWriter, r *http.Request, a store.Account) 
 	}
 	w.Header().Set("Content-Type", f.MIME+map[string]string{text: "; charset=utf-8"}[f.MIME])
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": f.Name}))
+	if f.MIME == pdf {
+		w.Header().Set("Content-Security-Policy", "sandbox")
+	}
 	_, _ = w.Write(data)
 }
 

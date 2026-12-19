@@ -1,4 +1,4 @@
-import { Play } from "lucide";
+import { Clapperboard } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
@@ -83,7 +83,7 @@ export function StepView(props: { step: Step }) {
 
 /**
  * A result: its thumbnail over its ThumbHash, fading in once loaded; a clip shows its length and, like
- * the gallery's, plays on hover with a mouse, and a picture has a play button that animates it. The
+ * the gallery's, plays on hover with a mouse, and a picture has an Animate button beside it. The
  * page's handlers open it, its menu or Animate.
  */
 function Made(props: { item: StoreMedia; aspect: string }) {
@@ -94,32 +94,35 @@ function Made(props: { item: StoreMedia; aspect: string }) {
       onPointerEnter={(e) => setHover(props.item.kind === "video" && e.pointerType === "mouse")}
       onPointerLeave={() => setHover(false)}
       data-id={props.item.id}
-      role="button"
-      tabindex="0"
-      // A clip shares its picture's title, so its name says which is which.
-      aria-label={
-        props.item.kind === "video" && props.item.title
-          ? `${props.item.title} (Video)`
-          : mediaLabel(props.item)
-      }
-      class="relative cursor-pointer overflow-hidden rounded-tile outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      class="relative overflow-hidden rounded-tile"
       style={{ "aspect-ratio": props.aspect, background: warmedPlaceholderOf(props.item) }}
     >
-      <img
-        src={thumbUrl(props.item)}
-        alt=""
-        decoding="async"
-        draggable="false"
-        onLoad={() => setLoaded(true)}
-        class={[
-          "size-full object-cover transition-opacity duration-(--duration-fast) select-none",
-          loaded() ? (props.item.verdict === "hide" ? "opacity-40" : "") : "opacity-0",
-        ]}
-      />
-      <HoverClip item={props.item} playing={hover()} />
-      <Show when={props.item.kind === "video"}>
-        <span class={CORNER}>{duration(props.item.duration)}</span>
-      </Show>
+      <button
+        type="button"
+        // A clip shares its picture's title, so its name says which is which.
+        aria-label={
+          props.item.kind === "video" && props.item.title
+            ? `${props.item.title} (Video)`
+            : mediaLabel(props.item)
+        }
+        class="block size-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      >
+        <img
+          src={thumbUrl(props.item)}
+          alt=""
+          decoding="async"
+          draggable="false"
+          onLoad={() => setLoaded(true)}
+          class={[
+            "size-full object-cover transition-opacity duration-(--duration-fast) select-none",
+            loaded() ? (props.item.verdict === "hide" ? "opacity-40" : "") : "opacity-0",
+          ]}
+        />
+        <HoverClip item={props.item} playing={hover()} />
+        <Show when={props.item.kind === "video"}>
+          <span class={CORNER}>{duration(props.item.duration)}</span>
+        </Show>
+      </button>
       <Show when={props.item.kind === "image"}>
         <Button
           data-animate
@@ -128,7 +131,7 @@ function Made(props: { item: StoreMedia; aspect: string }) {
           label="Animate"
           class="absolute bottom-(--tile-inset) left-(--tile-inset) rounded-full bg-scrim text-on-media"
         >
-          <Icon of={Play} />
+          <Icon of={Clapperboard} />
         </Button>
       </Show>
     </div>

@@ -27,6 +27,7 @@ func (q *Queue) fallback(ctx context.Context, a store.Account, job store.Job, re
 	if !ok || q.providers[local.Route()] == nil {
 		return job, false
 	}
+	local.RetryAttempts = job.RetryAttempts
 	local, err := q.prepare(ctx, a, local)
 	return local, err == nil
 }

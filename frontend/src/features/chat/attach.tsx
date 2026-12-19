@@ -125,7 +125,7 @@ export function AttachChip(props: {
                   picked={ids()}
                   onPick={(m) => void pick(m)}
                   onPreview={() => {}}
-                  class="h-full grid-cols-4 sm:grid-cols-6"
+                  class="h-full grid-cols-4 md:grid-cols-6"
                   upload={upload()}
                 />
               </Loading>

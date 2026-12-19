@@ -129,7 +129,11 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 		return
 	}
 	a.notifyAccess(r, "account.changed", saved.ID, "")
-	a.Events.DisconnectAccount(saved.ID)
+	if r.Method == http.MethodDelete {
+		a.Events.DeleteAccount(saved.ID)
+	} else {
+		a.Events.DisconnectAccount(saved.ID)
+	}
 	switch r.Method {
 	case http.MethodDelete:
 		w.WriteHeader(http.StatusNoContent)

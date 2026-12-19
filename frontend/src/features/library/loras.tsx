@@ -4,6 +4,7 @@ import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { ago, count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
+import { useRevealed } from "../../lib/reveal";
 import { byName } from "../../lib/sort";
 import { useCheckUpdates, useLibraryItems } from "../../queries/library";
 import { useModels } from "../../queries/models";
@@ -57,9 +58,16 @@ export function Loras() {
   const browse = useBrowseItems();
   const models = useModels();
   const ratingItems = useLoraRatingItems();
+  const familyMap = createMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of models.data ?? []) {
+      if (m.family && !map.has(m.family)) map.set(m.family, m.familyName ?? m.family);
+    }
+    return map;
+  });
   const familyOf = (l: LibraryEntry) => {
     const family = dataOf(l).family;
-    return family && (models.data?.find((m) => m.family === family)?.familyName ?? family);
+    return family && (familyMap().get(family) ?? family);
   };
   const shown = createMemo(() =>
     (loras.data ?? [])
@@ -84,6 +92,33 @@ export function Loras() {
       )
       .sort((a, b) => (sorting.descending ? -1 : 1) * compare(sorting.by)(a, b)),
   );
+  const groups = createMemo(() => (shown().length ? [shown()] : []));
+  const revealed = useRevealed(groups, (rows) => rows, 12);
+  const menuFor = (l: LibraryEntry) =>
+    menu(
+      l,
+      [
+        ...(dataOf(l).triggers?.length
+          ? [
+              {
+                label: "Copy Trigger Words",
+                onSelect: () => void copy(dataOf(l).triggers!.join(", ")),
+              },
+            ]
+          : []),
+        { label: "Test…", disabled: !l.installed, onSelect: () => setTesting(l) },
+        ...(dataOf(l).source
+          ? [
+              {
+                label: "Open Source Page",
+                onSelect: () => open(dataOf(l).source, "_blank", "noreferrer"),
+              },
+            ]
+          : []),
+      ],
+      [],
+      l.installed ? ratingItems(l.id) : [],
+    );
   const checked = () => Math.max(0, ...(loras.data ?? []).map((l) => l.latest?.checkedAt ?? 0));
   const meta = (l: LibraryEntry) => {
     const d = dataOf(l);
@@ -176,38 +211,15 @@ export function Loras() {
         }
       >
         <Group title={count(shown().length, "LoRA")}>
-          <For each={shown()}>
+          <For each={revealed.rows(shown())} keyed={(l) => l.id}>
             {(l) => (
               <RecordRow
-                name={l.name}
-                flags={[l.uncensored && "Uncensored"]}
-                cover={dataOf(l).cover}
-                meta={meta(l)}
-                onOpen={() => openEditor({ entry: l })}
-                menu={menu(
-                  l,
-                  [
-                    ...(dataOf(l).triggers?.length
-                      ? [
-                          {
-                            label: "Copy Trigger Words",
-                            onSelect: () => void copy(dataOf(l).triggers!.join(", ")),
-                          },
-                        ]
-                      : []),
-                    { label: "Test…", disabled: !l.installed, onSelect: () => setTesting(l) },
-                    ...(dataOf(l).source
-                      ? [
-                          {
-                            label: "Open Source Page",
-                            onSelect: () => open(dataOf(l).source, "_blank", "noreferrer"),
-                          },
-                        ]
-                      : []),
-                  ],
-                  [],
-                  l.installed ? ratingItems(l.id) : [],
-                )}
+                name={l().name}
+                flags={[l().uncensored && "Uncensored"]}
+                cover={dataOf(l()).cover}
+                meta={meta(l())}
+                onOpen={() => openEditor({ entry: l() })}
+                menu={menuFor(l())}
               />
             )}
           </For>

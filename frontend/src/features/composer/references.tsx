@@ -1,5 +1,5 @@
 import { ImagePlus, Search, Upload } from "lucide";
-import { createSignal, For, Loading, Show } from "solid-js";
+import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
@@ -46,10 +46,10 @@ export function ReferencesChip() {
       icon={
         <Show when={refs().length} fallback={<Icon of={ImagePlus} />}>
           <span class="flex -space-x-2">
-            <For each={refs().slice(0, 3)}>
+            <For each={refs().slice(0, 3)} keyed={(id) => id}>
               {(id) => (
                 <img
-                  src={thumbUrl({ id })}
+                  src={thumbUrl({ id: id() })}
                   alt=""
                   class="size-5 rounded-xs object-cover ring-2 ring-default"
                 />
@@ -134,6 +134,16 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
     ...(props.media.sounds.length ? [{ value: "sounds" as const, label: "Sounds" }] : []),
     ...(props.media.song.length ? [{ value: "song" as const, label: "Song" }] : []),
   ];
+  const gridFilter = createMemo(() =>
+    tab() === "uploads"
+      ? { origin: "upload", kind: clip() ? want() : undefined, q: q() || undefined }
+      : {
+          ...filters(),
+          kind: clip() ? want() : filters().kind,
+          verdict: filters().verdict || undefined,
+          q: q() || undefined,
+        },
+  );
 
   return (
     <Show
@@ -173,14 +183,18 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
               {current()?.name} uses {roles().length}. Remove the rest to generate.
             </p>
             <div class="flex flex-wrap gap-2">
-              <For each={refs().slice(roles().length)}>
+              <For each={refs().slice(roles().length)} keyed={(id) => id}>
                 {(id) => (
                   <Button
                     size="sm"
                     variant="secondary"
-                    onClick={() => set(refs().filter((r) => r !== id))}
+                    onClick={() => set(refs().filter((r) => r !== id()))}
                   >
-                    <img src={thumbUrl({ id })} alt="" class="size-5 rounded-xs object-cover" />
+                    <img
+                      src={thumbUrl({ id: id() })}
+                      alt=""
+                      class="size-5 rounded-xs object-cover"
+                    />
                     Remove
                   </Button>
                 )}
@@ -236,20 +250,11 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
           >
             <Grid
               label={label()}
-              filter={
-                tab() === "uploads"
-                  ? { origin: "upload", kind: clip() ? want() : undefined, q: q() || undefined }
-                  : {
-                      ...filters(),
-                      kind: clip() ? want() : filters().kind,
-                      verdict: filters().verdict || undefined,
-                      q: q() || undefined,
-                    }
-              }
+              filter={gridFilter()}
               picked={refs()}
               onPick={pick}
               onPreview={setPreview}
-              class="h-full grid-cols-3 sm:grid-cols-6"
+              class="h-full grid-cols-3 md:grid-cols-6"
               upload={
                 <label class="grid aspect-square cursor-pointer place-items-center rounded-md border border-dashed border-border text-center text-xs text-muted hover:bg-default">
                   <span class="flex flex-col items-center gap-1 px-1">

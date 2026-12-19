@@ -38,7 +38,7 @@ export function Stepper(props: {
         >
           <Icon of={Minus} />
         </NumberField.DecrementTrigger>
-        <NumberField.Input class="min-w-0 rounded-none border-0 bg-transparent py-2 text-center text-base tabular-nums shadow-none outline-none sm:text-sm" />
+        <NumberField.Input class="min-w-0 rounded-none border-0 bg-transparent py-2 text-center text-base tabular-nums shadow-none outline-none md:text-sm" />
         <NumberField.IncrementTrigger
           slot="increment"
           aria-label="More"

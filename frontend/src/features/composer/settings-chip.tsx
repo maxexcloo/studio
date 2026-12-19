@@ -11,7 +11,7 @@ import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
 import { Chip, Choice } from "./chip";
 import { composer, draft, updateDraft } from "./draft";
-import { lengths } from "./profile";
+import { lengths, qualityLabel } from "./profile";
 import { Tile } from "./size-chip";
 import { useCount, useCurrent, useStandardLength } from "./submit";
 
@@ -169,7 +169,10 @@ export function SettingsChip() {
                   <Select
                     label="Quality"
                     value={draft().quality ?? current()!.qualities![0]}
-                    options={current()!.qualities!}
+                    options={current()!.qualities!.map((value) => ({
+                      value,
+                      label: qualityLabel(value),
+                    }))}
                     onChange={(quality) => updateDraft({ quality })}
                   />
                 </Show>

@@ -11,6 +11,7 @@ export const settingsKeys = {
   jobs: ["settings", "jobs"],
   maintenance: ["settings", "maintenance"],
   owners: ["settings", "owners"],
+  problems: ["settings", "problems"],
   sessions: ["settings", "sessions"],
   usage: ["settings", "usage"],
 } as const;
@@ -50,6 +51,13 @@ export const settingsQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/gallery/owners"),
       queryKey: settingsKeys.owners,
+    }),
+  /** Open problem reports submitted for administrator triage. */
+  problems: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/admin/problems"),
+      queryKey: settingsKeys.problems,
+      staleTime: 0,
     }),
   sessions: () =>
     queryOptions({

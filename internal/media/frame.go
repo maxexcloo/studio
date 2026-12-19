@@ -21,6 +21,8 @@ import (
 // Frame reads the frame a video shows `seconds` in as WebP. Negative seconds, or a time past the
 // last frame's start (the clip's last moments), read its last frame.
 func (f *Files) Frame(ctx context.Context, item store.Media, seconds float64) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
 	source := f.original(item)
 	frame := func(seek []string, output ...string) *exec.Cmd {
 		args := append([]string{"-nostdin", "-v", "error", "-protocol_whitelist", "file"}, seek...)
@@ -49,9 +51,22 @@ func (f *Files) Frame(ctx context.Context, item store.Media, seconds float64) ([
 	return os.ReadFile(target)
 }
 
+type tempFile struct {
+	*os.File
+	dir string
+}
+
+func (f *tempFile) Close() error {
+	err := f.File.Close()
+	if rm := os.RemoveAll(f.dir); err == nil {
+		err = rm
+	}
+	return err
+}
+
 // GIF makes a looping GIF of a video's first 15 seconds at 12 frames per second, at most 480 pixels wide.
-// The open file outlives its staging directory, which is gone when GIF returns.
-func (f *Files) GIF(ctx context.Context, item store.Media) (*os.File, error) {
+// Closing the returned file removes its staging directory.
+func (f *Files) GIF(ctx context.Context, item store.Media) (io.ReadSeekCloser, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	source := f.original(item)
@@ -59,15 +74,20 @@ func (f *Files) GIF(ctx context.Context, item store.Media) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(dir)
 	target := filepath.Join(dir, "video.gif")
 	if err := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-threads", "1",
 		"-t", "15", "-i", source, "-map", "0:v:0", "-an", "-filter_threads", "1", "-vf",
 		"fps=12,scale='min(480,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer",
 		"-loop", "0", "-f", "gif", target).Run(); err != nil {
+		_ = os.RemoveAll(dir)
 		return nil, fmt.Errorf("ffmpeg gif: %w", err)
 	}
-	return os.Open(target)
+	file, err := os.Open(target)
+	if err != nil {
+		_ = os.RemoveAll(dir)
+		return nil, err
+	}
+	return &tempFile{File: file, dir: dir}, nil
 }
 
 // SaveFrame adds one frame of a video to the gallery as an image that keeps the video's prompt.
@@ -172,6 +192,8 @@ func (f *Files) PNG(ctx context.Context, item store.Media, maxPixels int) ([]byt
 		defer file.Close()
 		return io.ReadAll(file)
 	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
 	source := f.original(item)
 	var data bytes.Buffer
 	// ffmpeg turns a photo upright from its EXIF orientation before the scale.

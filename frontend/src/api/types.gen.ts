@@ -28,6 +28,22 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/admin/problems": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
+  "DELETE /api/admin/problems/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "DELETE /api/gallery/collections/{collection}": {
     params: { "collection": string; };
     query: Record<string, never>;
@@ -330,6 +346,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: Array<StoreAccountJob> | null;
+    transport: "json";
+  };
+  "GET /api/admin/problems": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<StoreProblemReport> | null;
     transport: "json";
   };
   "GET /api/admin/settings": {
@@ -1137,7 +1161,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "agent": boolean; "connectRadiance": boolean; "plugins": Array<string> | null; "publicUrl": string; "radianceUrl": string; "signIn": string; "singleUser": boolean; };
+    response: { "agent": boolean; "connectRadiance": boolean; "ffmpeg": boolean; "plugins": Array<string> | null; "publicUrl": string; "radianceUrl": string; "signIn": string; "singleUser": boolean; };
     transport: "json";
   };
   "GET /api/settings/work": {
@@ -1888,8 +1912,8 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "model": string; "prompt"?: string; };
-    response: { "text": string; };
+    request: { "model": string; "offered"?: Array<string> | null; "prompt"?: string; };
+    response: { "ideas": Array<TastePromptIdea> | null; };
     transport: "json";
   };
   "POST /api/plugins/taste/refresh": {
@@ -1906,6 +1930,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: void;
+    transport: "json";
+  };
+  "POST /api/problems": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "build"?: string; "device"?: string; "items"?: Array<StoreProblemEntryInput> | null; "note"?: string; "route"?: string; "screen"?: string; "target"?: string; };
+    response: Array<StoreProblemReport> | null;
     transport: "json";
   };
   "POST /api/prompts": {
@@ -2790,6 +2822,10 @@ export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null
 
 export type StorePreset = "bloom" | "darkroom" | "deepsea" | "studio";
 
+export type StoreProblemEntryInput = { "build"?: string; "device"?: string; "note": string; "route"?: string; "screen"?: string; "target"?: string; };
+
+export type StoreProblemReport = { "accountId": number; "accountName": string; "batchId"?: string; "build": string; "createdAt": number; "device": string; "id": number; "note": string; "route": string; "screen": string; "target"?: string; };
+
 export type StorePromptRecord = { "field": string; "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; "uses": number; };
 
 export type StoreProvider = "cloud" | "radiance";
@@ -2845,6 +2881,8 @@ export type TastePreferenceEditInput = { "areas"?: Array<string> | null | null; 
 export type TastePreferences = { "areas": Array<string> | null; "dislikes": TasteSide; "likes": TasteSide; };
 
 export type TasteProfile = { "learnt": TasteLearnt; "notes": Array<TasteNote> | null; "preferences": TastePreferences; };
+
+export type TastePromptIdea = { "brief"?: string; "label": string; "prompt": string; };
 
 export type TasteRef = { "id": string; "kind": string; "never"?: boolean; };
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -166,16 +167,67 @@ func (a API) deploymentSettings(w http.ResponseWriter, r *http.Request, session 
 		Plugins         []string `json:"plugins"`
 		SingleUser      bool     `json:"singleUser"`
 		ConnectRadiance bool     `json:"connectRadiance"`
-		// SignIn is single-user, password or oidc.
+		// SignIn is single-user, local or oidc.
 		SignIn      string `json:"signIn"`
 		Agent       bool   `json:"agent"`
+		FFmpeg      bool   `json:"ffmpeg"`
 		RadianceURL string `json:"radianceUrl"`
 	}{
-		a.PublicURL, a.pluginNames, session.Account.Local, connect, a.Auth.Mode(), a.Agent, found})
+		a.PublicURL, a.pluginNames, session.Account.Local, connect, a.Auth.Mode(), a.Agent, hasFFmpeg(), found})
 }
 
-// findRadiance returns the first of the default address and compose's that answers, or "".
+func hasFFmpeg() bool {
+	_, err1 := exec.LookPath("ffmpeg")
+	_, err2 := exec.LookPath("ffprobe")
+	return err1 == nil && err2 == nil
+}
+
+type radianceProbe struct {
+	mu     sync.Mutex
+	found  string
+	at     time.Time
+	active chan struct{}
+}
+
+// findRadiance returns the first of the default address and compose's that answers, or "",
+// caching the result briefly and coalescing concurrent probes so settings requests do not block
+// for two seconds each.
 func (a API) findRadiance(ctx context.Context) string {
+	p := &a.Settings.probe
+	for {
+		p.mu.Lock()
+		if !p.at.IsZero() && time.Since(p.at) < 30*time.Second {
+			found := p.found
+			p.mu.Unlock()
+			return found
+		}
+		if p.active != nil {
+			wait := p.active
+			p.mu.Unlock()
+			select {
+			case <-wait:
+				continue
+			case <-ctx.Done():
+				return ""
+			}
+		}
+		done := make(chan struct{})
+		p.active = done
+		p.mu.Unlock()
+
+		found := a.probeRadiance(ctx)
+		p.mu.Lock()
+		if ctx.Err() == nil {
+			p.found, p.at = found, time.Now()
+		}
+		p.active = nil
+		close(done)
+		p.mu.Unlock()
+		return found
+	}
+}
+
+func (a API) probeRadiance(ctx context.Context) string {
 	candidates := []string{"http://radiance:8000"}
 	for _, s := range a.Settings.List {
 		if s.Key == "radiance.url" {

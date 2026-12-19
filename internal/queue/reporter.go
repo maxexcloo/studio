@@ -121,10 +121,13 @@ func (r *Reporter) Submitted() {
 func (r *Reporter) Yield(ctx context.Context) (bool, error) {
 	q := r.queue
 	q.mu.Lock()
-	dream, runs := r.run.dream, q.ownWorkRuns()
+	dream, runs := r.run.dream, q.ownWorkInFlight()
 	q.mu.Unlock()
 	if !dream {
 		return false, nil
+	}
+	if !runs {
+		runs = q.ownWorkWaitsDB()
 	}
 	if !runs {
 		waiting, err := q.db.ReleasableAll(ctx)
@@ -150,13 +153,14 @@ func (r *Reporter) Submit(start func(context.Context) (string, error)) (string, 
 	q := r.queue
 	r.run.mu.Lock()
 	cancelled := r.run.job.Status == "cancelling"
+	lapsed := r.run.lapsed
 	r.run.mu.Unlock()
 	if cancelled {
 		return "", context.Canceled
 	}
 	ctx := q.ctx
-	if r.run.lapsed != nil {
-		ctx = r.run.lapsed
+	if lapsed != nil {
+		ctx = lapsed
 	}
 	id, err := start(ctx)
 	if err != nil {

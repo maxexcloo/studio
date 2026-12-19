@@ -28,9 +28,7 @@ export function Slider(props: {
       <KSlider.ValueLabel class={props.hideLabel ? "sr-only" : "slider__output"} />
       <KSlider.Track class="slider__track">
         <KSlider.Fill class="slider__fill" />
-        <KSlider.Thumb class="slider__thumb">
-          <KSlider.Input />
-        </KSlider.Thumb>
+        <KSlider.Thumb class="slider__thumb" />
       </KSlider.Track>
     </KSlider>
   );

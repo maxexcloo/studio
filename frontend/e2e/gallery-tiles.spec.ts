@@ -93,18 +93,29 @@ test("A tapped menu row does not also tap the tile beneath it", async ({ page, r
   await open(page, "/images");
   await expect(page.locator('[role="button"][data-id]:not([inert] *)').first()).toBeVisible();
   await viewButton(page).tap();
-  const row = page.getByRole("menuitemradio", { name: /^All\b/ });
-  // A point on the current view's row that lies over a tile.
-  const point = await row.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    for (const tile of document.querySelectorAll('[role="button"][data-id]:not([inert] *)')) {
-      const t = tile.getBoundingClientRect();
-      const [left, right] = [Math.max(r.left, t.left), Math.min(r.right, t.right)];
-      const [top, bottom] = [Math.max(r.top, t.top), Math.min(r.bottom, t.bottom)];
-      if (left < right && top < bottom) return { x: (left + right) / 2, y: (top + bottom) / 2 };
-    }
-  });
-  expect(point).toBeTruthy();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  // Wait for Popper to position the menu, then pick a menu row (preferring All) that lies over a tile.
+  let point: { x: number; y: number } | undefined;
+  await expect(async () => {
+    point = await menu.evaluate((el) => {
+      const m = el.getBoundingClientRect();
+      if (m.top <= 0) return undefined;
+      const rows = [...el.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+      const tiles = [...document.querySelectorAll('[role="button"][data-id]:not([inert] *)')];
+      for (const row of rows) {
+        const r = row.getBoundingClientRect();
+        for (const tile of tiles) {
+          const t = tile.getBoundingClientRect();
+          const [left, right] = [Math.max(r.left, t.left), Math.min(r.right, t.right)];
+          const [top, bottom] = [Math.max(r.top, t.top), Math.min(r.bottom, t.bottom)];
+          if (left < right && top < bottom) return { x: (left + right) / 2, y: (top + bottom) / 2 };
+        }
+      }
+      return undefined;
+    });
+    expect(point).toBeTruthy();
+  }).toPass();
   // A phone's mouse events and click can arrive after the menu has gone: hold the tap's own back
   // and send them once it has.
   await page.evaluate(() => {

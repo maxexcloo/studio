@@ -1,6 +1,7 @@
 import { BookmarkPlus, Download, Search } from "lucide";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
+import { desktop } from "../../lib/viewport";
 import {
   useCivitaiBookmark,
   useCivitaiBookmarks,
@@ -9,6 +10,7 @@ import {
   useCivitaiMedia,
   useCivitaiModels,
   useCivitaiPages,
+  useCivitaiSavedModels,
 } from "../../queries/browse";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -71,7 +73,7 @@ export default function Civitai() {
       ...(KINDS[f().type] ? { kind: [KINDS[f().type]!] } : {}),
       ...(f().tag ? { tag: f().tag } : {}),
     }),
-    () => !isMedia(),
+    () => tab() === "models",
   );
   const kind = () => (tab() === "videos" ? "video" : "image");
   const images = useCivitaiMedia(
@@ -83,12 +85,45 @@ export default function Civitai() {
     }),
     isMedia,
   );
-  const modelList = () => models.data?.pages.flatMap((p) => p.items ?? []) ?? [];
-  const mediaList = () => images.data?.pages.flatMap((p) => p.items ?? []) ?? [];
+  const marked = createMemo(() => new Set((bookmarks.data ?? []).map((b) => b.id)));
+  const savedIds = createMemo(() =>
+    (bookmarks.data ?? []).filter((b) => b.kind === "model").map((b) => b.id),
+  );
+  const saved = useCivitaiSavedModels(savedIds, () => tab() === "saved");
+  const unique = <T extends { id: number }>(items: T[]) => [
+    ...new Map(items.map((item) => [item.id, item])).values(),
+  ];
+  const modelList = createMemo(() =>
+    models.isSuccess ? unique(models.data?.pages.flatMap((p) => p.items ?? []) ?? []) : [],
+  );
+  const mediaList = createMemo(() =>
+    images.isSuccess ? unique(images.data?.pages.flatMap((p) => p.items ?? []) ?? []) : [],
+  );
+  const savedList = createMemo(() =>
+    savedIds().length && saved.isSuccess
+      ? unique((saved.data ?? []).filter((m) => marked().has(m.id)))
+      : [],
+  );
   const source = () => (isMedia() ? images : models);
-  const marked = () => new Set((bookmarks.data ?? []).map((b) => b.id));
-  const shown = () =>
-    tab() === "saved" ? modelList().filter((m) => marked().has(m.id)) : modelList();
+  const shown = () => (tab() === "saved" ? savedList() : modelList());
+  // Cap consecutive empty auto-fetches so rare prompt searches don't burn through Civitai's rate limit.
+  const emptyTail = createMemo(() => {
+    const list = images.isSuccess ? (images.data?.pages ?? []) : [];
+    let n = 0;
+    for (let i = list.length - 1; i >= 0 && !list[i]?.items?.length; i--) n++;
+    return n;
+  });
+  const paused = () => isMedia() && emptyTail() >= 2;
+  const waiting = () =>
+    tab() === "saved"
+      ? bookmarks.isPending || (savedIds().length > 0 && saved.isPending)
+      : source().isPending;
+  const errored = () =>
+    tab() === "saved"
+      ? bookmarks.isError || (savedIds().length > 0 && saved.isError)
+      : source().isError;
+  const pendingQuery = () =>
+    tab() === "saved" ? (bookmarks.isError ? bookmarks : saved) : source();
   const switchTab = (next: Tab) => {
     setTab(next);
     setSelected(undefined);
@@ -222,8 +257,8 @@ export default function Civitai() {
         <SavedPages pages={pages.data ?? []} onOpen={openPage} />
       </Show>
       <Show
-        when={!source().isPending && !source().isError}
-        fallback={<Pending what="Civitai" query={source()} />}
+        when={!waiting() && !errored()}
+        fallback={<Pending what="Civitai" query={pendingQuery()} />}
       >
         <Show
           when={isMedia()}
@@ -234,14 +269,19 @@ export default function Civitai() {
                 tab() === "saved" ? <NoSaved /> : <Empty>No models match these filters.</Empty>
               }
             >
-              <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                <For each={shown()}>
+              <div
+                class={[
+                  "grid gap-2",
+                  desktop() ? "grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]" : "grid-cols-2",
+                ]}
+              >
+                <For each={shown()} keyed={(m) => m.id}>
                   {(m) => (
                     <ModelTile
-                      model={m}
+                      model={m()}
                       selecting={!!selected()}
-                      selected={selected()?.has(m.id)}
-                      onClick={pick(m.id, () => setModel(m.id))}
+                      selected={selected()?.has(m().id)}
+                      onClick={pick(m().id, () => setModel(m().id))}
                     />
                   )}
                 </For>
@@ -251,17 +291,23 @@ export default function Civitai() {
         >
           <Show
             // A search filters each page as it loads, so a later page may still match.
-            when={mediaList().length || images.hasNextPage}
-            fallback={<Empty>No {kind()}s match these filters.</Empty>}
+            when={mediaList().length || (images.hasNextPage && !paused())}
+            fallback={
+              <Empty>
+                {paused()
+                  ? `No ${kind()}s found in these pages.`
+                  : `No ${kind()}s match these filters.`}
+              </Empty>
+            }
           >
-            <div class="columns-2 gap-2 sm:columns-3 lg:columns-4 xl:columns-5">
-              <For each={mediaList()}>
+            <div class={["gap-2", desktop() ? "columns-[12rem]" : "columns-2"]}>
+              <For each={mediaList()} keyed={(m) => m.id}>
                 {(m, i) => (
                   <MediaTile
-                    item={m}
+                    item={m()}
                     selecting={!!selected()}
-                    selected={selected()?.has(m.id)}
-                    onClick={pick(m.id, () => setMedia(i()))}
+                    selected={selected()?.has(m().id)}
+                    onClick={pick(m().id, () => setMedia(i()))}
                   />
                 )}
               </For>
@@ -269,7 +315,7 @@ export default function Civitai() {
           </Show>
         </Show>
         <Show when={tab() !== "saved"}>
-          <More query={source()} />
+          <More query={source()} paused={paused()} />
         </Show>
       </Show>
       <CivitaiModel

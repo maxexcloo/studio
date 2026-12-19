@@ -190,11 +190,11 @@ func (p *Upscale) check(ctx context.Context, a store.Account, job store.Job, par
 		width, height := request.factor()*source.Width, request.factor()*source.Height
 		switch {
 		case int(math.Round(source.Duration*fps)) > c.UpscaleMaxFrames:
-			return FieldError{"parentId", fmt.Errorf("%w: %s upscales videos of up to %d frames, and this one has %.0f", ErrInvalidJob, job.Model, c.UpscaleMaxFrames, source.Duration*fps)}
+			return FieldError{"parentId", fmt.Errorf("%w: this upscaler takes videos of up to %d frames, and this one has %.0f", ErrInvalidJob, c.UpscaleMaxFrames, source.Duration*fps)}
 		case c.UpscaleMaxClipSide > 0 && (width > c.UpscaleMaxClipSide || height > c.UpscaleMaxClipSide):
-			return FieldError{"parentId", fmt.Errorf("%w: %s makes videos up to %d px a side, and this one would be %dx%d", ErrInvalidJob, job.Model, c.UpscaleMaxClipSide, width, height)}
+			return FieldError{"parentId", fmt.Errorf("%w: this upscaler makes videos up to %d px a side, and this one would be %dx%d", ErrInvalidJob, c.UpscaleMaxClipSide, width, height)}
 		case c.UpscaleClipMultiple > 0 && (width%c.UpscaleClipMultiple != 0 || height%c.UpscaleClipMultiple != 0):
-			return FieldError{"parentId", fmt.Errorf("%w: %s makes videos whose sides are multiples of %d, and this one would be %dx%d", ErrInvalidJob, job.Model, c.UpscaleClipMultiple, width, height)}
+			return FieldError{"parentId", fmt.Errorf("%w: this upscaler makes videos whose sides are multiples of %d, and this one would be %dx%d", ErrInvalidJob, c.UpscaleClipMultiple, width, height)}
 		}
 		return nil
 	}
@@ -207,7 +207,7 @@ func (p *Upscale) check(ctx context.Context, a store.Account, job store.Job, par
 	case request.Target != 0 && request.Target <= max(source.Width, source.Height):
 		return FieldError{"request.target", fmt.Errorf("%w: the image is already %d px on its long side", ErrInvalidJob, max(source.Width, source.Height))}
 	case !slices.Contains(models[i].Capabilities.UpscaleScales, scale):
-		return FieldError{"request.target", fmt.Errorf("%w: %s can't enlarge this image to %dx%d", ErrInvalidJob, job.Model, width, height)}
+		return FieldError{"request.target", fmt.Errorf("%w: this upscaler can't enlarge this image to %dx%d", ErrInvalidJob, width, height)}
 	}
 	return nil
 }
