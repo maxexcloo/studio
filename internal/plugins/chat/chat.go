@@ -419,6 +419,12 @@ func assistantArguments(name string, raw json.RawMessage, gen generation) json.R
 	switch name {
 	case "generate":
 		delete(args, "repeat")
+		// Some models write one model as "model", however often the tool refuses it.
+		var one string
+		if _, named := args["models"]; !named && json.Unmarshal(args["model"], &one) == nil && one != "" {
+			args["models"], _ = json.Marshal([]string{one})
+			delete(args, "model")
+		}
 		if _, named := args["models"]; named {
 			break
 		}
@@ -460,10 +466,10 @@ func (s *service) generationModels(ctx context.Context, account int64, gen gener
 			continue
 		}
 		if radiance.CloudModel(picked.id) {
-			out.WriteString("\n" + picked.kind + " run on " + radiance.CloudModelName(picked.id) + " unless the person names another model.")
+			out.WriteString("\n" + picked.kind + " run on " + radiance.CloudModelName(picked.id) + " (model ID " + picked.id + ") unless the person names another model.")
 			continue
 		}
-		out.WriteString("\n" + picked.kind + " run on " + radiance.ModelName(picked.id) + " unless the person names another model.")
+		out.WriteString("\n" + picked.kind + " run on " + radiance.ModelName(picked.id) + " (model ID " + picked.id + ") unless the person names another model.")
 		a, err := s.Store.EnabledAccount(ctx, account)
 		if err != nil {
 			return "", err
