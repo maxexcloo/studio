@@ -151,6 +151,11 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     view: of(workers, (m) => m.Unfinished),
   },
   {
+    id: "problems",
+    title: "Problems",
+    view: lazy(() => import("./sections/problems")),
+  },
+  {
     id: "usage",
     title: "Usage",
     view: of(usage, (m) => m.default),

@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Keyboard, Layers, LogOut, Settings, Smartphone } from "lucide";
+import { Flag, Keyboard, Layers, LogOut, Settings, Smartphone } from "lucide";
 import { Loading } from "solid-js";
 
 import { desktop, standalone, touchOnly } from "../../lib/viewport";
@@ -10,6 +10,7 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { preloadSettings } from "./preload";
+import { openReportProblem } from "./problem-report";
 import { openInstall, openShortcuts } from "./sheets";
 
 /** The avatar's menu: colour scheme, Library and Settings, shortcuts or install, then Sign Out alone. */
@@ -36,6 +37,11 @@ export function AccountMenu(props: { class: string }) {
       label: "Settings",
       icon: <Icon of={Settings} />,
       onSelect: () => navigate("/settings"),
+    },
+    {
+      label: "Report Problem…",
+      icon: <Icon of={Flag} />,
+      onSelect: openReportProblem,
     },
     ...[
       ...(desktop() && !touchOnly
