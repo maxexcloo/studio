@@ -468,9 +468,11 @@ func (s *service) discardWithdrawn(ctx context.Context, account int64) {
 		return err
 	})
 	for _, id := range ids {
-		err = errors.Join(err, s.Media.Delete(ctx, account, id))
+		if delErr := s.Media.Delete(ctx, account, id); delErr != nil && !errors.Is(delErr, sql.ErrNoRows) {
+			err = errors.Join(err, delErr)
+		}
 	}
-	if err != nil {
+	if err != nil && !errors.Is(err, context.Canceled) {
 		slog.Warn("Dream could not discard a withdrawn card's results", "error", err)
 	}
 }

@@ -8,9 +8,66 @@ import (
 	"log/slog"
 	"math"
 	"slices"
+	"sync"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
+
+const maxScreened = 1024
+
+// screenedCards remembers ready comparison card IDs already measured, pruned against each
+// account's current ready set and bounded per account so it cannot grow without limit.
+type screenedCards struct {
+	mu        sync.Mutex
+	byAccount map[int64]map[int64]struct{}
+}
+
+func (c *screenedCards) pruneAndFilter(account int64, ready []int64) []int64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(ready) == 0 {
+		delete(c.byAccount, account)
+		return nil
+	}
+	seen := c.byAccount[account]
+	if len(seen) == 0 {
+		return ready
+	}
+	present := make(map[int64]struct{}, len(ready))
+	var unscreened []int64
+	for _, id := range ready {
+		present[id] = struct{}{}
+		if _, done := seen[id]; !done {
+			unscreened = append(unscreened, id)
+		}
+	}
+	for id := range seen {
+		if _, ok := present[id]; !ok {
+			delete(seen, id)
+		}
+	}
+	if len(seen) == 0 {
+		delete(c.byAccount, account)
+	}
+	return unscreened
+}
+
+func (c *screenedCards) mark(account, id int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.byAccount == nil {
+		c.byAccount = map[int64]map[int64]struct{}{}
+	}
+	seen := c.byAccount[account]
+	if seen == nil {
+		seen = map[int64]struct{}{}
+		c.byAccount[account] = seen
+	}
+	if len(seen) >= maxScreened {
+		clear(seen)
+	}
+	seen[id] = struct{}{}
+}
 
 // A ready comparison whose sides all look more alike than screenPercentile of the account's latest
 // screenHistory comparisons that showed a preference is passed as Too Similar before it is shown.
@@ -32,21 +89,20 @@ func (s *service) screen(ctx context.Context, account int64) error {
 		if err != nil {
 			return err
 		}
-		var ids []int64
+		var ready []int64
 		for rows.Next() {
 			var id int64
 			if err := rows.Scan(&id); err != nil {
 				rows.Close()
 				return err
 			}
-			if _, done := s.screened.Load(id); !done {
-				ids = append(ids, id)
-			}
+			ready = append(ready, id)
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
 			return err
 		}
+		ids := s.screened.pruneAndFilter(account, ready)
 		for _, id := range ids {
 			if sides[id], err = resultIDs(ctx, tx, id, account); err != nil {
 				return err
@@ -75,7 +131,7 @@ func (s *service) screen(ctx context.Context, account int64) error {
 			measured = true
 		}
 		if alike <= threshold {
-			s.screened.Store(id, struct{}{})
+			s.screened.mark(account, id)
 			continue
 		}
 		var outcome decision
@@ -89,7 +145,7 @@ func (s *service) screen(ctx context.Context, account int64) error {
 		if err != nil && !errors.Is(err, errConflict) {
 			return err
 		}
-		s.screened.Store(id, struct{}{})
+		s.screened.mark(account, id)
 		if err != nil {
 			continue
 		}

@@ -50,7 +50,7 @@ type service struct {
 	// never run one at once.
 	batching sync.Map
 	// screened holds the ready comparisons screen has measured, so each is measured once.
-	screened sync.Map
+	screened screenedCards
 }
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
@@ -153,7 +153,9 @@ func replyError(w http.ResponseWriter, err error) bool {
 func (s *service) jobFinished(account int64, value any) {
 	if job, ok := value.(store.Job); ok {
 		if job.Staged && job.Status == "done" {
-			s.discardWithdrawn(s.Context, account)
+			if ctx := s.Context; ctx != nil && ctx.Err() == nil {
+				go s.discardWithdrawn(ctx, account)
+			}
 		}
 		s.signal(account)
 	}
