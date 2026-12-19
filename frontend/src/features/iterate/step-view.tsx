@@ -39,7 +39,6 @@ export function StepView(props: { step: Step }) {
         <div class="flex items-start gap-2">
           <h2 class="min-w-0 flex-1 text-sm font-medium">
             {/* A long prompt shows two lines; a tap shows the rest. */}
-            {/* oxlint-disable-next-line studio/no-raw-control -- the heading's own text is the control */}
             <button
               type="button"
               aria-expanded={open() ? "true" : "false"}

@@ -18,8 +18,6 @@ export function ComparisonCard(props: { c: CompareComparison; href: string; menu
   const navigate = useNavigate();
   return (
     <div class="group relative space-y-2">
-      {/* A whole card is the target, which no src/ui control shapes. */}
-      {/* oxlint-disable-next-line studio/no-raw-control */}
       <button
         type="button"
         onClick={() => navigate(props.href)}

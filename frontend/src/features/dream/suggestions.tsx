@@ -138,7 +138,6 @@ function Proposal(props: { proposal: DreamProposal; undo: (id: number) => void }
         <div class="flex gap-1">
           <For each={props.proposal.evidence ?? []}>
             {(id) => (
-              // oxlint-disable-next-line studio/no-raw-control
               <button
                 type="button"
                 aria-label="Open Result"

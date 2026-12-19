@@ -41,7 +41,6 @@ export function AttachChip(props: {
         <Icon of={Upload} class="size-5" />
         Upload
       </span>
-      {/* oxlint-disable-next-line studio/no-raw-control -- a file input has no src/ui control */}
       <input
         type="file"
         multiple
