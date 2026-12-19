@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -185,42 +186,102 @@ func listing(r *http.Request) url.Values {
 	return values
 }
 
+const (
+	maxModelIDs   = 200
+	modelIDsBatch = 50
+)
+
+// parseModelIDs parses comma-separated and/or repeated positive Civitai model IDs, deduplicated.
+func parseModelIDs(raw []string) ([]string, bool) {
+	seen := map[int64]bool{}
+	var ids []string
+	for _, entry := range raw {
+		for part := range strings.SplitSeq(entry, ",") {
+			part = strings.TrimSpace(part)
+			if part == "" {
+				continue
+			}
+			n, err := strconv.ParseInt(part, 10, 64)
+			if err != nil || n <= 0 {
+				return nil, false
+			}
+			if !seen[n] {
+				seen[n] = true
+				ids = append(ids, strconv.FormatInt(n, 10))
+				if len(ids) > maxModelIDs {
+					return nil, false
+				}
+			}
+		}
+	}
+	return ids, true
+}
+
 func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account) {
-	query := listing(r)
 	levels, ok := ratingLevels(r.URL.Query().Get("rating"), a)
 	if !ok {
 		plugin.Problem(w, 400, "Choose rating levels your account can see")
 		return
 	}
-	if q := r.URL.Query().Get("q"); q != "" {
-		// Civitai pages a search by cursor only.
-		query.Set("query", q)
-		query.Del("page")
-	}
-	for _, kind := range r.URL.Query()["kind"] {
-		if modelTypes[kind] == "" {
-			plugin.Problem(w, 400, "Choose models, LoRAs, LoCons or VAEs")
-			return
-		}
-		query.Add("types", modelTypes[kind])
-	}
 	// Civitai filters models by a mature switch only, where true includes mature models beside
 	// the rest; finer levels apply to their media and version images.
 	allow := levels&^safeLevels != 0
-	query.Set("nsfw", strconv.FormatBool(allow))
-	var list struct {
-		Items    []model
-		Metadata struct{ NextPage, NextCursor string }
-	}
-	if err := s.get(r.Context(), "/models?"+query.Encode(), &list); err != nil && !notFound(err) {
-		failed(w, err, "Could not search Civitai")
-		return
-	}
-	items := []model{}
-	for _, m := range list.Items {
-		if !m.NSFW || allow {
-			items = append(items, m)
+	var items []model
+	var hasNext bool
+	var nextCursor string
+	if rawIDs := r.URL.Query()["ids"]; len(rawIDs) > 0 {
+		ids, valid := parseModelIDs(rawIDs)
+		if !valid {
+			plugin.Problem(w, 400, "Choose valid Civitai model IDs")
+			return
 		}
+		items = []model{}
+		seen := map[int64]bool{}
+		for batch := range slices.Chunk(ids, modelIDsBatch) {
+			var list struct{ Items []model }
+			path := "/models?ids=" + strings.Join(batch, ",") + "&limit=" + strconv.Itoa(len(batch)) + "&nsfw=" + strconv.FormatBool(allow)
+			if err := s.get(r.Context(), path, &list); err != nil && !notFound(err) {
+				failed(w, err, "Could not search Civitai")
+				return
+			}
+			for _, m := range list.Items {
+				if (!m.NSFW || allow) && !seen[m.ID] {
+					seen[m.ID] = true
+					items = append(items, m)
+				}
+			}
+		}
+	} else {
+		query := listing(r)
+		if q := r.URL.Query().Get("q"); q != "" {
+			// Civitai pages a search by cursor only.
+			query.Set("query", q)
+			query.Del("page")
+		}
+		for _, kind := range r.URL.Query()["kind"] {
+			if modelTypes[kind] == "" {
+				plugin.Problem(w, 400, "Choose models, LoRAs, LoCons or VAEs")
+				return
+			}
+			query.Add("types", modelTypes[kind])
+		}
+		query.Set("nsfw", strconv.FormatBool(allow))
+		var list struct {
+			Items    []model
+			Metadata struct{ NextPage, NextCursor string }
+		}
+		if err := s.get(r.Context(), "/models?"+query.Encode(), &list); err != nil && !notFound(err) {
+			failed(w, err, "Could not search Civitai")
+			return
+		}
+		items = []model{}
+		for _, m := range list.Items {
+			if !m.NSFW || allow {
+				items = append(items, m)
+			}
+		}
+		hasNext = list.Metadata.NextPage != "" || list.Metadata.NextCursor != ""
+		nextCursor = list.Metadata.NextCursor
 	}
 	if err := s.annotate(r.Context(), a, items, levels); err != nil {
 		plugin.Internal(w, err)
@@ -238,8 +299,7 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 		}
 	}
 	s.Media.WarmRemoteThumbs(s.Context, covers, fetchRendition)
-	plugin.JSON(w, 200, map[string]any{"items": items, "hasNext": list.Metadata.NextPage != "" || list.Metadata.NextCursor != "",
-		"nextCursor": list.Metadata.NextCursor})
+	plugin.JSON(w, 200, map[string]any{"items": items, "hasNext": hasNext, "nextCursor": nextCursor})
 }
 
 // listed keeps what a listing tile shows: the latest version's base model and first image. The

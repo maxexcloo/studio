@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -198,6 +199,25 @@ func metaOf(raw json.RawMessage) json.RawMessage {
 	return raw
 }
 
+var (
+	maxImportBytes   int64 = media.MaxUpload
+	errMediaTooLarge       = errors.New("Civitai media exceeds the upload limit")
+)
+
+type uploadLimitReader struct {
+	r         io.Reader
+	remaining int64
+}
+
+func (u *uploadLimitReader) Read(p []byte) (int, error) {
+	n, err := u.r.Read(p)
+	u.remaining -= int64(n)
+	if u.remaining < 0 {
+		return 0, errMediaTooLarge
+	}
+	return n, err
+}
+
 // importMedia saves a Civitai image or video's original to the account's Uploads with what made
 // it, its prompt and negative prompt, and who posted it, so the gallery can recreate it and say
 // where it came from.
@@ -212,15 +232,21 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 		return
 	}
 	res, err := s.download.Do(req)
-	if err != nil || res.StatusCode != http.StatusOK || res.ContentLength > media.MaxUpload {
+	if err != nil || res.StatusCode != http.StatusOK || res.ContentLength > maxImportBytes {
 		if err == nil {
 			res.Body.Close()
 		}
 		plugin.Problem(w, 502, "Could not download Civitai media")
 		return
 	}
-	reader := bufio.NewReader(io.LimitReader(res.Body, media.MaxUpload))
-	header, _ := reader.Peek(512)
+	limited := &uploadLimitReader{r: io.LimitReader(res.Body, maxImportBytes+1), remaining: maxImportBytes}
+	reader := bufio.NewReader(limited)
+	header, peekErr := reader.Peek(512)
+	if errors.Is(peekErr, errMediaTooLarge) {
+		res.Body.Close()
+		plugin.Problem(w, 502, errMediaTooLarge.Error())
+		return
+	}
 	mime := http.DetectContentType(header)
 	if !strings.HasPrefix(mime, record.Kind+"/") {
 		res.Body.Close()
@@ -243,6 +269,10 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 		io.Closer
 	}{reader, res.Body}})
 	if err != nil {
+		if errors.Is(err, errMediaTooLarge) {
+			plugin.Problem(w, 502, errMediaTooLarge.Error())
+			return
+		}
 		plugin.Internal(w, err)
 		return
 	}
