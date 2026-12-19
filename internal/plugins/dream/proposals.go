@@ -23,26 +23,26 @@ import (
 // proposals waiting, perProject per project, and makes at most dailyLimit a day.
 const (
 	batchGap     = 6 * time.Hour
-	pendingLimit = 12
-	perProject   = 2
-	dailyLimit   = 8
+	pendingLimit = 6
+	perProject   = 1
+	dailyLimit   = 4
 	// A project with judgedLeast recent verdicts proposes a pause below keepLow or more turns from keepHigh.
 	judgedLeast = 12
 	keepLow     = .2
 	keepHigh    = .6
-	// issueLeast reports of one issue, or missLeast reviewed misses, in a project propose a brief edit.
+	// issueLeast reports of one issue, or missLeast misses among the latest 12 reviewed results, propose a brief edit.
 	issueLeast = 3
-	missLeast  = 3
+	missLeast  = 4
 	missScore  = 4
-	// likesLeast liked results let Dream propose projects from their recurring themes.
-	likesLeast = 6
+	// likesLeast liked results let Dream propose a project from a clear recurring theme.
+	likesLeast = 8
 	// A project's latest sameWindow results converge when their pairs look more alike than the
 	// sameWindow before them by sameRise of those pairs' spread (standard deviations), so the
 	// measure holds whatever embedding model made the vectors. Each window counts from sameRead
 	// results; sameShown are the evidence, the recent results most often closer than sameTop of
 	// the earlier pairs.
 	sameWindow = 40
-	sameRise   = 1.0
+	sameRise   = 1.5
 	sameRead   = 10
 	sameShown  = 4
 	sameTop    = .9
@@ -419,8 +419,10 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 				continue
 			}
 			m := miss{project: p}
-			notes, err := tx.QueryContext(ctx, `SELECT m.media_id,m.ai_note FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
-				WHERE c.account_id=? AND c.project_id=? AND m.ai_score<=? ORDER BY c.id DESC LIMIT 12`, a.ID, p.ID, missScore)
+			notes, err := tx.QueryContext(ctx, `SELECT media_id,ai_note FROM (
+				SELECT m.media_id,m.ai_note,m.ai_score FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
+				WHERE c.account_id=? AND c.project_id=? AND m.ai_score IS NOT NULL ORDER BY c.id DESC LIMIT 12
+			) WHERE ai_score<=?`, a.ID, p.ID, missScore)
 			if err != nil {
 				return err
 			}
@@ -463,16 +465,19 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 	}
 	var out []proposal
 	for _, m := range misses {
-		var reply struct{ Field, Text, Why string }
-		instruction := "A Dream project's results keep missing its brief. Rewrite one field of the brief so future results match it better. " +
-			"Reply with JSON only: {\"field\":\"description|styles|avoid\",\"text\":\"the whole new field\",\"why\":\"one short line\"}. Use American English." +
+		var reply struct {
+			Skip             bool
+			Field, Text, Why string
+		}
+		instruction := "Several recent results of a Dream project missed its brief. Only if the miss notes reveal a clear, recurring gap in the brief itself, make the smallest targeted edit to one field (preserving the person's intent and voice). If the misses are unrelated model hiccups rather than a brief issue, reply {\"skip\":true}. " +
+			"Otherwise reply with JSON only: {\"field\":\"description|styles|avoid\",\"text\":\"the updated field\",\"why\":\"one short line\"}. Use American English." +
 			"\nBrief: " + m.project.Brief.Description + "\nStyle: " + m.project.Brief.Styles + "\nAvoid: " + m.project.Brief.Avoid +
-			"\nWhy the results missed:\n- " + strings.Join(m.notes, "\n- ")
+			"\nWhy recent results missed:\n- " + strings.Join(m.notes, "\n- ")
 		text, err := s.chat(ctx, instruction)
 		if err != nil {
 			return out, err
 		}
-		if radiance.ReplyJSON(text, &reply) != nil || reply.Text == "" || len(reply.Text) > 2048 {
+		if radiance.ReplyJSON(text, &reply) != nil || reply.Skip || reply.Text == "" || len(reply.Text) > 2048 {
 			continue
 		}
 		draft := m.project.input()
@@ -505,8 +510,8 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 			Results                        []int
 		}
 	}
-	instruction := "These are prompts of images a person liked, numbered. Find at most two themes that recur in at least three of them and are not already projects (" +
-		strings.Join(names, ", ") + "). Reply with JSON only: {\"projects\":[{\"name\":\"two or three words\",\"description\":\"a brief for new images\"," +
+	instruction := "These are prompts of images a person liked, numbered. Only if there is a strong, genuinely recurring theme across at least four of them that is clearly distinct from existing projects (" +
+		strings.Join(names, ", ") + "), propose at most one new project; otherwise return {\"projects\":[]}. Reply with JSON only: {\"projects\":[{\"name\":\"two or three words\",\"description\":\"a clear brief for new images\"," +
 		"\"styles\":\"how they look\",\"why\":\"one short line\",\"results\":[numbers]}]}. Use American English.\n" + list.String()
 	text, err := s.chat(ctx, instruction)
 	if err != nil {
@@ -515,7 +520,7 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 	if radiance.ReplyJSON(text, &reply) != nil {
 		return out, nil
 	}
-	for _, idea := range reply.Projects {
+	for _, idea := range reply.Projects[:min(1, len(reply.Projects))] {
 		var evidence []int64
 		for _, n := range idea.Results {
 			if n >= 1 && n <= len(liked) && !slices.Contains(evidence, liked[n-1].id) {
@@ -523,7 +528,7 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 			}
 		}
 		draft := projectInput{Name: idea.Name, Brief: brief{Description: idea.Description, Styles: idea.Styles}, Enabled: true}
-		if len(evidence) < 3 || !draft.valid() || slices.Contains(names, strings.ToLower(draft.Name)) {
+		if len(evidence) < 4 || !draft.valid() || slices.Contains(names, strings.ToLower(draft.Name)) {
 			continue
 		}
 		out = append(out, proposal{by: "dream", Kind: "project", key: "project:" + strings.ToLower(draft.Name), Title: draft.Name,
