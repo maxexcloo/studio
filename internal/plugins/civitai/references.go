@@ -108,6 +108,9 @@ func (s *service) annotate(ctx context.Context, account store.Account, models []
 			})
 			for k := range v.Images {
 				v.Images[k].Thumbnail = thumbnail(v.Images[k].URL)
+				if v.Images[k].ID == 0 {
+					v.Images[k].ID = imageID(v.Images[k].URL)
+				}
 			}
 		}
 	}
@@ -120,11 +123,26 @@ func (s *service) annotate(ctx context.Context, account store.Account, models []
 		m.Imported = imported[refID(m.ID, 0)]
 		for j := range m.Versions {
 			v := &m.Versions[j]
-			v.Imported = imported[versionKey(m.Type, m.Name, m.ID, *v)]
+			key := versionKey(m.Type, m.Name, m.ID, *v)
+			v.Imported = imported[key]
+			if v.Imported && isLora(m.Type) {
+				v.LibraryID = key
+			}
 			m.Imported = m.Imported || isLora(m.Type) && v.Imported
 		}
 	}
 	return nil
+}
+
+// imageID reads an image's ID from its address, which names the file by it; a model's own page
+// lists its images without one.
+func imageID(raw string) int64 {
+	name := path.Base(raw)
+	id, err := strconv.ParseInt(strings.TrimSuffix(name, path.Ext(name)), 10, 64)
+	if err != nil || id < 0 {
+		return 0
+	}
+	return id
 }
 
 type versionDetail struct {

@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -47,9 +46,11 @@ type model struct {
 	AllowCommercialUse    json.RawMessage `json:"allowCommercialUse,omitempty"`
 	AllowDerivatives      *bool           `json:"allowDerivatives,omitempty"`
 	AllowDifferentLicense *bool           `json:"allowDifferentLicense,omitempty"`
-	Versions              []modelVersion  `json:"modelVersions"`
-	Source                string          `json:"source,omitempty"`
-	Imported              bool            `json:"imported"`
+	// Licence is the terms above that limit the model's use, in words; empty when none do.
+	Licence  string         `json:"licence,omitempty"`
+	Versions []modelVersion `json:"modelVersions"`
+	Source   string         `json:"source,omitempty"`
+	Imported bool           `json:"imported"`
 }
 
 type creator struct {
@@ -58,10 +59,8 @@ type creator struct {
 }
 
 type modelStats struct {
-	Downloads   int64   `json:"downloadCount"`
-	Likes       int64   `json:"thumbsUpCount"`
-	Rating      float64 `json:"rating"`
-	RatingCount int64   `json:"ratingCount"`
+	Downloads int64 `json:"downloadCount"`
+	Likes     int64 `json:"thumbsUpCount"`
 }
 
 type modelVersion struct {
@@ -73,15 +72,21 @@ type modelVersion struct {
 	Files        []modelFile    `json:"files,omitempty"`
 	Images       []versionImage `json:"images,omitempty"`
 	Imported     bool           `json:"imported"`
+	// LibraryID is the Library record of an imported LoRA version.
+	LibraryID string `json:"libraryId,omitempty"`
 }
 
 type versionImage struct {
+	// ID is the image's own page on Civitai, 0 when its address doesn't say.
+	ID        int64           `json:"id"`
 	URL       string          `json:"url"`
 	Thumbnail string          `json:"thumbnail"`
 	Type      string          `json:"type,omitempty"`
 	NSFWLevel json.RawMessage `json:"nsfwLevel,omitempty"`
 	Width     int             `json:"width"`
 	Height    int             `json:"height"`
+	// HasPrompt says the image lists the prompt that made it.
+	HasPrompt bool `json:"hasPositivePrompt"`
 }
 
 type modelFile struct {
@@ -91,7 +96,13 @@ type modelFile struct {
 	SizeKB      float64 `json:"sizeKB"`
 	Primary     bool    `json:"primary,omitempty"`
 	DownloadURL string  `json:"downloadUrl,omitempty"`
-	Hashes      struct {
+	// PickleScan and VirusScan are Civitai's scans, "Success" once each passed.
+	PickleScan string `json:"pickleScanResult,omitempty"`
+	VirusScan  string `json:"virusScanResult,omitempty"`
+	Metadata   struct {
+		Format string `json:"format,omitempty"`
+	} `json:"metadata"`
+	Hashes struct {
 		SHA256 string `json:"SHA256,omitempty"`
 	} `json:"hashes"`
 }
@@ -129,11 +140,14 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/media/{id}/metadata", Handler: s.metadata},
 			{Method: "GET", Path: "/thumb", Handler: s.thumb},
 			{Method: "GET", Path: "/enums", Handler: s.enums},
+			{Method: "GET", Path: "/resources", Handler: s.resources},
 			{Method: "POST", Path: "/model-versions/{id}/install", Handler: s.install},
 			{Method: "POST", Path: "/updates/check", Handler: s.checkNow},
 			{Method: "GET", Path: "/bookmarks", Handler: s.bookmarks},
-			{Method: "PUT", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
-			{Method: "DELETE", Path: "/bookmarks/{kind}/{id}", Handler: s.bookmarks},
+			{Method: "POST", Path: "/bookmarks", Handler: s.changeBookmarks},
+			{Method: "POST", Path: "/lists", Handler: s.saveList},
+			{Method: "PUT", Path: "/lists/{id}", Handler: s.saveList},
+			{Method: "DELETE", Path: "/lists/{id}", Handler: s.deleteList},
 			{Method: "GET", Path: "/pages", Handler: s.listPages},
 			{Method: "PUT", Path: "/pages/{id}", Handler: s.savePage},
 			{Method: "DELETE", Path: "/pages/{id}", Handler: s.deletePage},
@@ -142,7 +156,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 }
 
 // modelTypes are Civitai's names for the kinds of model Studio browses.
-var modelTypes = map[string]string{"model": "Checkpoint", "lora": "LORA", "locon": "LoCon", "vae": "VAE"}
+var modelTypes = map[string]string{"model": "Checkpoint", "lora": "LORA", "locon": "LoCon", "dora": "DoRA",
+	"embedding": "TextualInversion", "controlnet": "Controlnet", "upscaler": "Upscaler", "vae": "VAE", "workflow": "Workflows"}
 
 // Civitai's rating levels: PG 1, PG-13 2, R 4, X 8 and XXX 16. Accounts without uncensored
 // access see PG and PG-13 only.
@@ -164,13 +179,14 @@ func ratingLevels(raw string, a store.Account) (int, bool) {
 	return n & allowed, true
 }
 
-func listing(r *http.Request) url.Values {
+// listing reads the filters, sort and page models and media share, asking for limit items a page.
+func listing(r *http.Request, limit string) url.Values {
 	q := r.URL.Query()
 	page := 1
 	if v, err := strconv.Atoi(q.Get("page")); err == nil && v > 0 && v <= 1000 {
 		page = v
 	}
-	values := url.Values{"limit": {"30"}, "page": {strconv.Itoa(page)}}
+	values := url.Values{"limit": {limit}, "page": {strconv.Itoa(page)}}
 	if cursor := q.Get("cursor"); cursor != "" && len(cursor) <= 512 {
 		values.Set("cursor", cursor)
 		values.Del("page")
@@ -187,12 +203,12 @@ func listing(r *http.Request) url.Values {
 }
 
 const (
-	maxModelIDs   = 200
-	modelIDsBatch = 50
+	maxIDs   = 200
+	idsBatch = 50
 )
 
-// parseModelIDs parses comma-separated and/or repeated positive Civitai model IDs, deduplicated.
-func parseModelIDs(raw []string) ([]string, bool) {
+// parseIDs parses comma-separated and/or repeated positive Civitai IDs, deduplicated.
+func parseIDs(raw []string) ([]string, bool) {
 	seen := map[int64]bool{}
 	var ids []string
 	for _, entry := range raw {
@@ -208,7 +224,7 @@ func parseModelIDs(raw []string) ([]string, bool) {
 			if !seen[n] {
 				seen[n] = true
 				ids = append(ids, strconv.FormatInt(n, 10))
-				if len(ids) > maxModelIDs {
+				if len(ids) > maxIDs {
 					return nil, false
 				}
 			}
@@ -230,29 +246,25 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 	var hasNext bool
 	var nextCursor string
 	if rawIDs := r.URL.Query()["ids"]; len(rawIDs) > 0 {
-		ids, valid := parseModelIDs(rawIDs)
+		ids, valid := parseIDs(rawIDs)
 		if !valid {
 			plugin.Problem(w, 400, "Choose valid Civitai model IDs")
 			return
 		}
+		records, err := s.getByIDs(r.Context(), "/models", url.Values{"nsfw": {strconv.FormatBool(allow)}}, ids)
+		if err != nil {
+			failed(w, err, "Could not load the Civitai models")
+			return
+		}
 		items = []model{}
-		seen := map[int64]bool{}
-		for batch := range slices.Chunk(ids, modelIDsBatch) {
-			var list struct{ Items []model }
-			path := "/models?ids=" + strings.Join(batch, ",") + "&limit=" + strconv.Itoa(len(batch)) + "&nsfw=" + strconv.FormatBool(allow)
-			if err := s.get(r.Context(), path, &list); err != nil && !notFound(err) {
-				failed(w, err, "Could not search Civitai")
-				return
-			}
-			for _, m := range list.Items {
-				if (!m.NSFW || allow) && !seen[m.ID] {
-					seen[m.ID] = true
-					items = append(items, m)
-				}
+		for _, record := range records {
+			var m model
+			if json.Unmarshal(record, &m) == nil && (!m.NSFW || allow) {
+				items = append(items, m)
 			}
 		}
 	} else {
-		query := listing(r)
+		query := listing(r, "40")
 		if q := r.URL.Query().Get("q"); q != "" {
 			// Civitai pages a search by cursor only.
 			query.Set("query", q)
@@ -260,7 +272,7 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 		}
 		for _, kind := range r.URL.Query()["kind"] {
 			if modelTypes[kind] == "" {
-				plugin.Problem(w, 400, "Choose models, LoRAs, LoCons or VAEs")
+				plugin.Problem(w, 400, "Choose a kind of Civitai model")
 				return
 			}
 			query.Add("types", modelTypes[kind])
@@ -379,6 +391,7 @@ func (s *service) detail(w http.ResponseWriter, r *http.Request, a store.Account
 			plugin.Internal(w, err)
 			return
 		}
+		items[0].Licence = licence(m)
 		plugin.JSON(w, 200, items[0])
 	}
 }

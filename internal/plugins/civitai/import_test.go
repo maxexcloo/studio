@@ -28,7 +28,7 @@ func (p pictures) RoundTrip(*http.Request) (*http.Response, error) {
 func TestImportKeepsThePromptAndWhoPostedIt(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"items":[{"id":5,"url":"https://image.civitai.com/key/uuid/original=true/uuid.png","type":"image","nsfwLevel":1,"username":"painter",
-"meta":{"meta":{"prompt":"a heron in ink wash","negativePrompt":"blurry"}}}]}`)
+"meta":{"meta":{"prompt":"a heron in ink wash","negativePrompt":"blurry","steps":"20","cfgScale":7,"seed":18446744073709551615,"Model":"inkwell"}}}]}`)
 	}))
 	defer upstream.Close()
 	dir := t.TempDir()
@@ -66,11 +66,17 @@ func TestImportKeepsThePromptAndWhoPostedIt(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &saved); err != nil {
 		t.Fatal(err)
 	}
-	var params map[string]string
+	var params struct {
+		Source     string
+		ModelName  string `json:"model_name"`
+		Generation generation
+	}
 	_ = json.Unmarshal(saved.SourceMetadata, &params)
 	if saved.Prompt != "a heron in ink wash" || saved.Settings.Negative != "blurry" || saved.Origin != "civitai" ||
-		saved.OriginDetail != "painter" || params["source"] != "https://civitai.com/images/5" {
-		t.Fatalf("imported %+v with %v", saved, params)
+		saved.OriginDetail != "painter" || params.Source != "https://civitai.com/images/5" ||
+		params.ModelName != "inkwell" || params.Generation.Steps != "20" || params.Generation.Guidance != "7" ||
+		saved.Settings.Seed == nil || *saved.Settings.Seed != 18446744073709551615 {
+		t.Fatalf("imported %+v with %+v", saved, params)
 	}
 }
 
@@ -171,6 +177,11 @@ func TestModelsByIDsAndOversizedChunkedImport(t *testing.T) {
 	}
 	if len(listed.Items) != 1 || listed.Items[0].ID != 10 || listed.Items[0].Source != "https://civitai.com/models/10" {
 		t.Fatalf("expected only safe annotated model 10, got %+v", listed.Items)
+	}
+	// Saving one more asks Civitai for that one alone.
+	s.models(httptest.NewRecorder(), httptest.NewRequest("GET", "/models?ids=10,20,30", nil), account)
+	if len(seenQueries) != 2 || !strings.HasPrefix(seenQueries[1], "ids=30&") {
+		t.Fatalf("models already read were asked for again: %v", seenQueries)
 	}
 
 	// Chunked (ContentLength = -1) import larger than maxImportBytes fails instead of truncating.
