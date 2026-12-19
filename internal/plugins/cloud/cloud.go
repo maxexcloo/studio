@@ -84,6 +84,7 @@ func (c *cloud) consumeTerminated(id string) bool {
 	}
 	return ok
 }
+
 type provider struct {
 	*cloud
 	kind string
