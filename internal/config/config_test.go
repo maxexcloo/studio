@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
@@ -162,5 +163,15 @@ func TestResolveStaysStrict(t *testing.T) {
 	stored = map[string]json.RawMessage{"background.window": json.RawMessage(`"later"`)}
 	if _, err := f.Resolve(config.Settings(nil), stored); err == nil {
 		t.Error("an invalid stored window loaded")
+	}
+}
+
+func TestReadPreservesYAMLSyntaxLine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "broken.yaml")
+	if err := os.WriteFile(path, []byte("server:\n  port: [unclosed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := config.Read(path); err == nil || !strings.Contains(err.Error(), "line") {
+		t.Fatalf("broken YAML error = %v, want line detail", err)
 	}
 }

@@ -125,7 +125,7 @@ func Read(path string) (File, error) {
 		return f, fmt.Errorf("--config: %w", err)
 	}
 	if err := yaml.Unmarshal(raw, &f.tree); err != nil {
-		return f, fmt.Errorf("--config: expected YAML settings")
+		return f, fmt.Errorf("--config: %w", err)
 	}
 	if f.tree == nil {
 		f.tree = map[string]any{}
