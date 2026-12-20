@@ -240,12 +240,9 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	if err != nil {
 		return assistantDraft{}, err
 	}
-	writer, err := s.model(ctx, a, input.Model)
+	writer, err := s.assistantModel(ctx, a, input.Model)
 	if err != nil {
 		return assistantDraft{}, err
-	}
-	if writer.State == "failed" {
-		return assistantDraft{}, fmt.Errorf("%w: %s failed to load in Radiance; set another text model in Settings › Defaults", errModel, writer.ID)
 	}
 	switch input.Action {
 	case "loras", "ask-change", "song", "vary":
@@ -336,6 +333,15 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		return ""
 	})
 	return draft, err
+}
+
+// assistantModel is the chat model the assistant writes with, unless it failed to load.
+func (s *service) assistantModel(ctx context.Context, a store.Account, id string) (radiance.Model, error) {
+	writer, err := s.model(ctx, a, id)
+	if err == nil && writer.State == "failed" {
+		err = fmt.Errorf("%w: %s failed to load in Radiance; set another text model in Settings › Defaults", errModel, writer.ID)
+	}
+	return writer, err
 }
 
 // draftContext tells the writer what else shapes the generation: the draft's LoRAs and reference

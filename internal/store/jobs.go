@@ -20,7 +20,9 @@ type Job struct {
 	Staged bool `json:"-"`
 	// Run names the set the job joins within its origin, such as a chat turn; admission finds or
 	// makes it.
-	Run           string `json:"-"`
+	Run string `json:"-"`
+	// SetTitle names the set the job joins while it has no title of its own.
+	SetTitle      string `json:"-"`
 	QueuePosition int    `json:"queuePosition"`
 	// GroupID joins jobs admitted together; a lone job is its own group.
 	GroupID   int64 `json:"groupId"`
@@ -253,6 +255,11 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 			}
 		}
 	}
+	if j.SetID != nil && j.SetTitle != "" {
+		if _, err := tx.ExecContext(ctx, "UPDATE sets SET title = ? WHERE account_id = ? AND id = ? AND title = ''", j.SetTitle, j.AccountID, *j.SetID); err != nil {
+			return Job{}, err
+		}
+	}
 	l := listedOf(j.Request)
 	triggers := []byte("{}")
 	if len(j.LoRATriggers) > 0 {
@@ -425,9 +432,13 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 		}
 		var set int64
 		var staged bool
+		var title string
 		if j.Kind != "upscale" && len(results) > 0 {
 			var err error
 			if set, staged, err = jobSet(ctx, tx, j.AccountID, j.ID); err != nil {
+				return err
+			}
+			if err = tx.QueryRowContext(ctx, "SELECT title FROM sets WHERE id = ?", set).Scan(&title); err != nil {
 				return err
 			}
 		}
@@ -453,7 +464,7 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 			if j.Kind == "upscale" {
 				results[i].Hidden = true
 			} else {
-				results[i].SetID, results[i].Hidden = &set, staged
+				results[i].SetID, results[i].SetTitle, results[i].Hidden = &set, title, staged
 			}
 			if err := insertMedia(ctx, tx, &results[i]); err != nil {
 				return err

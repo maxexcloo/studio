@@ -106,12 +106,13 @@ func (Plugin) Configure(deps plugin.Services, _ map[string]any) (plugin.Contribu
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations, Tools: s.tools(), Prepare: s.prepareEnhance, Expand: s.enhance,
-		Events: []string{"conversation.changed", "conversation.deleted", "message", "messages.deleted", "messages.removed", "delta", "thinking", "turn", "next-steps", "recreation"},
+		Events: []string{"conversation.changed", "conversation.deleted", "message", "messages.deleted", "messages.removed", "delta", "thinking", "turn", "next-steps", "recreation", "trail-step"},
 		Tasks:  tasks,
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models},
 			{Method: "POST", Path: "/assistant", Handler: s.assistant},
 			{Method: "POST", Path: "/assistant/inspect", Handler: s.inspect},
+			{Method: "POST", Path: "/assistant/trail-step", Handler: s.trailStep},
 			{Method: "GET", Path: "/next-steps/{id}", Handler: s.savedNextSteps},
 			{Method: "GET", Path: "/recreate/{id}", Handler: s.recreate},
 			{Method: "POST", Path: "/animate", Handler: s.animate(true)},

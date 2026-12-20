@@ -1488,7 +1488,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": StoreJobInputInput; "run"?: string; "trail"?: string; };
+    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": StoreJobInputInput; "run"?: string; "title"?: string; "trail"?: string; };
     response: { "credits"?: number; "samples": number; "seconds"?: number; };
     transport: "json";
   };
@@ -1520,7 +1520,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": StoreJobInputInput; "run"?: string; "trail"?: string; };
+    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": StoreJobInputInput; "run"?: string; "title"?: string; "trail"?: string; };
     response: StoreJob;
     transport: "json";
   };
@@ -1528,7 +1528,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": StoreJobInputInput; "run"?: string; "trail"?: string; };
+    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": StoreJobInputInput; "run"?: string; "title"?: string; "trail"?: string; };
     response: { "problems": Array<HttpapiSubmitProblem> | null; };
     transport: "json";
   };
@@ -1626,6 +1626,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "mediaId": number; "model": string; };
     response: ChatInspection;
+    transport: "json";
+  };
+  "POST /api/plugins/chat/assistant/trail-step": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: ChatTrailStepInputInput;
+    response: { "key": string; "status": string; "trail": string; };
     transport: "json";
   };
   "POST /api/plugins/chat/conversations": {
@@ -2433,6 +2441,7 @@ export interface StudioEventMap {
   "chat.next-steps": ChatNextStepsWritten;
   "chat.recreation": ChatRecreation;
   "chat.thinking": { "conversationId": string; "text": string; "turn": string; };
+  "chat.trail-step": ChatTrailStepWritten;
   "chat.turn": { "conversationId": string; "error": string; "status": string; "title": string; "turn": string; };
   "civitai.bookmark.changed": Record<string, never>;
   "civitai.pages.changed": { "action": string; "id": string; };
@@ -2508,6 +2517,7 @@ export const STUDIO_EVENT_NAMES = [
   "chat.next-steps",
   "chat.recreation",
   "chat.thinking",
+  "chat.trail-step",
   "chat.turn",
   "civitai.bookmark.changed",
   "civitai.pages.changed",
@@ -2635,6 +2645,12 @@ export type ChatPromptIdea = { "brief"?: string; "label": string; "prompt": stri
 export type ChatRecreation = { "error"?: string; "loras"?: Array<ChatLoraPick>; "mediaId": number; "model": string; "negative"?: string; "prompt"?: string; "size"?: string; };
 
 export type ChatStats = { "durationMs": number; "firstTokenMs"?: number; "model": string; "outputTokens": number; "stopped"?: boolean; };
+
+export type ChatTrailJobInput = { "kind": string; "model": string; "provider"?: StoreProvider; "request": StoreJobInputInput; };
+
+export type ChatTrailStepInputInput = { "basePrompt": string; "change"?: string; "job": ChatTrailJobInput; "key"?: string; "model": string; "title"?: string; "trail": string; "variants"?: number; "vary"?: boolean; };
+
+export type ChatTrailStepWritten = { "change"?: string; "error"?: string; "jobIds"?: Array<number>; "key": string; "prompt"?: string; "trail": string; "varied": boolean; };
 
 export type ChatVersions = { "count": number; "ids": Array<number> | null; "index": number; };
 
