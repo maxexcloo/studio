@@ -24,7 +24,7 @@ func TestChangesEditOnAnEditingModelOrRecreateWithTheSeed(t *testing.T) {
 	}
 	var source int64
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
-		// Relight, which allows both edit and recreate, is the only change template left to deal.
+		// Dramatic Light, which allows both edit and recreate, is the only change template left to deal.
 		if _, err := tx.ExecContext(ctx, "DELETE FROM library_items WHERE kind='styles' AND id LIKE 'change:%' AND id<>'change:relight'"); err != nil {
 			return err
 		}
