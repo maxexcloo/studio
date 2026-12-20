@@ -26,7 +26,7 @@ import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
 import { selecting } from "../gallery/selection-state";
 import { choices, kindAt } from "../gallery/state";
-import { iterating } from "../iterate/trail";
+import { iterating, listing } from "../iterate/trail";
 import { page } from "../shell/pages";
 import { ahead } from "../shell/warm";
 import { viewerPath } from "../viewer/link";
@@ -46,9 +46,9 @@ const above = (el: Element | null) =>
   !!el?.closest(".popover, [role=dialog], [role=menu], [role=listbox], [role=status]");
 /**
  * The composer docked at the bottom of Images and Videos, and held open under Iterate's steps,
- * where phones type in place too. The same prompt field stays in place as it expands, so nothing
- * typed during the change is lost. `/create` expands it, and `/create/<id>` expands it prefilled
- * from an item (Recreate in Composer), closing back to it.
+ * where phones type in place too; a list of trails in their place goes without it. The same prompt
+ * field stays in place as it expands, so nothing typed during the change is lost. `/create` expands
+ * it, and `/create/<id>` expands it prefilled from an item (Recreate in Composer), closing back to it.
  */
 export function Dock() {
   const location = useLocation();
@@ -178,11 +178,18 @@ export function Dock() {
     <Show
       when={
         open() ||
-        iterating() ||
-        (gallery() && !selecting(gallery()!) && choices(gallery()!).view !== "review")
+        (iterating()
+          ? !listing()
+          : gallery() && !selecting(gallery()!) && choices(gallery()!).view !== "review")
       }
     >
-      <div class="composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-(--layer-dock) flex max-h-[75%] flex-col px-(--dock-inset) pb-(--dock-bottom)">
+      <div
+        class={[
+          "composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-(--layer-dock) flex max-h-[75%] flex-col px-(--dock-inset) pb-(--dock-bottom)",
+          // Clear of Iterate's list of trails (iterate.tsx).
+          { "lg:left-72": iterating() },
+        ]}
+      >
         <form
           aria-label="Composer"
           onPointerEnter={preloadPanel}

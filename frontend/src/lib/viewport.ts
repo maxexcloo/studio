@@ -20,6 +20,12 @@ const [narrow, setNarrow] = createSignal(narrowQuery.matches);
 narrowQuery.addEventListener("change", () => setNarrow(narrowQuery.matches));
 export { narrow };
 
+/** Room for a list beside a page with a composer of its own, as the `lg:` variant reads it: not phones or portrait tablets. */
+const wideQuery = matchMedia("(width >= 64rem)");
+const [wide, setWide] = createSignal(wideQuery.matches);
+wideQuery.addEventListener("change", () => setWide(wideQuery.matches));
+export { wide };
+
 /** A touch screen with no pointer that hovers, so most likely no keyboard either. */
 export const touchOnly = matchMedia("(pointer: coarse) and (hover: none)").matches;
 
