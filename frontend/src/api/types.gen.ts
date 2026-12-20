@@ -2432,7 +2432,7 @@ export interface StudioRoutes {
     params: { "set": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "title": string; };
+    request: { "pinned"?: boolean | null; "title"?: string | null; };
     response: StoreGallerySet;
     transport: "json";
   };
@@ -2952,7 +2952,7 @@ export type StoreGalleryFilterInput = { "aspects"?: Array<string> | null; "colle
 
 export type StoreGalleryPeriod = { "items": number; "period": string; };
 
-export type StoreGallerySet = { "cover"?: number; "hasVideo": boolean; "id": number; "latest": number; "members": number; "model": string; "name": string; "origin": string; "originDetail"?: string; "originRef"?: string; "run"?: string; "title"?: string; };
+export type StoreGallerySet = { "cover"?: number; "hasVideo": boolean; "id": number; "latest": number; "members": number; "model": string; "name": string; "origin": string; "originDetail"?: string; "originRef"?: string; "pinned"?: boolean; "run"?: string; "title"?: string; };
 
 export type StoreGroup = { "allModels": boolean; "features": Record<string, boolean> | null; "id": string; "models": Array<string> | null; "name": string; };
 

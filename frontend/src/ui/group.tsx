@@ -44,7 +44,8 @@ export function RecordRow(props: {
   meta?: JSX.Element;
   onOpen?: () => void;
   trailing?: JSX.Element;
-  menu: MenuItem[];
+  /** Left out while the row is being selected. */
+  menu?: MenuItem[];
   /** A media ID shown as the row's thumbnail. */
   cover?: number;
   /** Shown in place of a thumbnail, such as an avatar. */
@@ -90,15 +91,19 @@ export function RecordRow(props: {
         </span>
       </button>
       {props.trailing}
-      <Menu
-        label={`${props.name} Actions`}
-        trigger={(p) => (
-          <Button {...p} variant="ghost" label={`More for ${props.name}`}>
-            <Icon of={Ellipsis} />
-          </Button>
+      <Show when={props.menu}>
+        {(items) => (
+          <Menu
+            label={`${props.name} Actions`}
+            trigger={(p) => (
+              <Button {...p} variant="ghost" label={`More for ${props.name}`}>
+                <Icon of={Ellipsis} />
+              </Button>
+            )}
+            items={items()}
+          />
         )}
-        items={props.menu}
-      />
+      </Show>
     </div>
   );
 }

@@ -213,7 +213,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	if args.Title != "" {
 		set, err := s.Store.JobSet(ctx, a.ID, jobs[0].ID)
 		if err == nil {
-			err = s.Store.TitleSet(ctx, a.ID, set, args.Title)
+			err = s.Store.UpdateSet(ctx, a.ID, set, &args.Title, nil)
 		}
 		if err != nil {
 			return nil, err

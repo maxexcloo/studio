@@ -434,6 +434,7 @@ type GallerySet struct {
 	OriginRef    string `json:"originRef,omitempty"`
 	OriginDetail string `json:"originDetail,omitempty"`
 	Model        string `json:"model"`
+	Pinned       bool   `json:"pinned,omitempty"`
 }
 
 var setOrders = map[string]string{
@@ -454,7 +455,7 @@ func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, o
 	// Without statistics, SQLite may search each set's items by the filter's indexes instead of by set.
 	rows, err := s.read.QueryContext(ctx, `SELECT sets.id, sets.title, sets.origin_ref, coalesce(nullif(sets.title, ''), nullif(f.title, ''), f.prompt, '') AS name,
 		sets.members, EXISTS (SELECT 1 FROM media AS v WHERE v.set_id = sets.id AND v.kind = 'video' AND v.hidden = 0 AND v.deleted_at IS NULL),
-		sets.latest, coalesce(sets.cover_id, 0), coalesce(f.origin, sets.origin), coalesce(f.origin_ref, ''), coalesce(f.origin_detail, ''), coalesce(f.model, '')
+		sets.latest, coalesce(sets.cover_id, 0), coalesce(f.origin, sets.origin), coalesce(f.origin_ref, ''), coalesce(f.origin_detail, ''), coalesce(f.model, ''), sets.pinned != 0
 		FROM sets LEFT JOIN media AS f ON f.id = sets.first_id
 		WHERE sets.account_id = ? AND sets.members > 0 AND EXISTS (SELECT 1 FROM media INDEXED BY media_set WHERE media.set_id = sets.id AND `+strings.Join(where, " AND ")+`)
 		ORDER BY `+setOrders[filter.Sort]+`, sets.id LIMIT ? OFFSET ?`, append(append([]any{account}, args...), limit, offset)...)
@@ -463,14 +464,14 @@ func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, o
 	}
 	return Collect(rows, func(rows *sql.Rows) (GallerySet, error) {
 		var set GallerySet
-		err := rows.Scan(&set.ID, &set.Title, &set.Run, &set.Name, &set.Members, &set.HasVideo, &set.Latest, &set.Cover, &set.Origin, &set.OriginRef, &set.OriginDetail, &set.Model)
+		err := rows.Scan(&set.ID, &set.Title, &set.Run, &set.Name, &set.Members, &set.HasVideo, &set.Latest, &set.Cover, &set.Origin, &set.OriginRef, &set.OriginDetail, &set.Model, &set.Pinned)
 		return set, err
 	})
 }
 
-// TitleSet names one of the account's sets; an empty title clears it.
-func (s *Store) TitleSet(ctx context.Context, account, set int64, title string) error {
-	result, err := s.write.ExecContext(ctx, "UPDATE sets SET title = ? WHERE account_id = ? AND id = ?", title, account, set)
+// UpdateSet names or pins one of the account's sets, leaving nil fields as they are; an empty title clears it.
+func (s *Store) UpdateSet(ctx context.Context, account, set int64, title *string, pinned *bool) error {
+	result, err := s.write.ExecContext(ctx, "UPDATE sets SET title = coalesce(?, title), pinned = coalesce(?, pinned) WHERE account_id = ? AND id = ?", title, pinned, account, set)
 	if err != nil {
 		return err
 	}
