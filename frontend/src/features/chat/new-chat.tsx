@@ -4,7 +4,7 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { useOpenChat } from "./rows";
 
-/** New Chat, at the top left of the list and, on phones, of the open chat. */
+/** New Chat, beside the list's search and on the right of an open chat's header. */
 export function NewChat(props: { class?: string }) {
   const openChat = useOpenChat();
   return (
