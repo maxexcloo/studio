@@ -67,6 +67,16 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 	plugin.JSON(w, http.StatusOK, map[string]any{"object": "list", "data": entries})
 }
 
+// modelTimes is how long each media model usually takes here, from Studio's own finished jobs.
+func (a API) modelTimes(w http.ResponseWriter, r *http.Request, _ auth.Session) {
+	times, err := a.DB.TypicalTimes(r.Context())
+	if err != nil {
+		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read model times")
+		return
+	}
+	plugin.JSON(w, http.StatusOK, times)
+}
+
 // jobInput reads a job submission: a kind, a provider (Radiance when blank), a model, a request by
 // Studio's names, an optional parent, an optional Iterate trail and an optional run it shares with
 // its title.

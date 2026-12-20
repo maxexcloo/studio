@@ -41,3 +41,23 @@ func TestPerformanceAveragesSuccessfulSamples(t *testing.T) {
 		t.Fatalf("pruning left %d samples, %v", left, err)
 	}
 }
+
+func TestTypicalTimesAreMediaMediansOfFinishedJobs(t *testing.T) {
+	ctx, stop := context.WithCancel(t.Context())
+	db, err := Open(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for i := range 5 {
+		db.AddSample(ModelSample{Model: "painter", Kind: "image", Duration: time.Duration(i+1) * time.Second, Succeeded: true})
+		db.AddSample(ModelSample{Model: "talker", Kind: "chat", Duration: time.Second, Succeeded: true})
+	}
+	db.AddSample(ModelSample{Model: "painter", Kind: "image", Duration: time.Hour})
+	db.AddSample(ModelSample{Model: "rare", Kind: "video", Duration: time.Second, Succeeded: true})
+	stop()
+	db.KeepSamples(ctx)
+	if got, err := db.TypicalTimes(t.Context()); err != nil || len(got) != 1 || got["painter"] != 3000 {
+		t.Fatalf("typical times: %v %v", got, err)
+	}
+}

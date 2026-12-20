@@ -3,15 +3,7 @@ import type {
   StoreBenchmark,
   StoreModelPerformance,
 } from "../../../api/types.gen.ts";
-import { dateTime } from "../../../lib/format.ts";
-
-/** "850 ms", "12.4 s" or "3.5 min". */
-export const elapsed = (ms: number) =>
-  ms < 999.5
-    ? `${Math.round(ms)} ms`
-    : ms < 99_950
-      ? `${(ms / 1000).toFixed(1)} s`
-      : `${(ms / 60_000).toFixed(1)} min`;
+import { dateTime, elapsed } from "../../../lib/format.ts";
 
 const rate = (tps: number) => `${tps < 100 ? tps.toFixed(1) : Math.round(tps)} tok/s`;
 const percent = (share: number) => `${Number((share * 100).toFixed(1))}%`;

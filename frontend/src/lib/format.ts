@@ -44,6 +44,13 @@ export const resets = (iso: string) =>
   `Resets in ${Math.max(1, Math.round((Date.parse(iso) - Date.now()) / 3_600_000))} h`;
 export const duration = (s: number) =>
   `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+/** "850 ms", "12.4 s" or "3.5 min". */
+export const elapsed = (ms: number) =>
+  ms < 999.5
+    ? `${Math.round(ms)} ms`
+    : ms < 99_950
+      ? `${(ms / 1000).toFixed(1)} s`
+      : `${(ms / 60_000).toFixed(1)} min`;
 export const bytes = (n: number) =>
   n < 1e6
     ? `${Math.round(n / 1e3)} KB`
