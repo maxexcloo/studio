@@ -11,7 +11,7 @@ import { Icon } from "../../ui/icon";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { Sheet } from "../../ui/sheet";
 import { PANEL } from "../viewer/chrome";
-import { bars, setBars, togglePanel, wide } from "../viewer/layout";
+import { bars, togglePanel, trackBar, wide } from "../viewer/layout";
 import { besideMedia, pauseAll, viewerOptions, zoomShortcuts } from "../viewer/slides";
 import { sound } from "../viewer/video";
 import { setViewing } from "./open";
@@ -50,9 +50,6 @@ const slide = (m: ExternalItem): SlideData =>
         height: m.height ?? 0,
         alt: m.title,
       };
-
-const measure = (el: HTMLElement, edge: "top" | "bottom") =>
-  new ResizeObserver(() => setBars((b) => ({ ...b, [edge]: el.offsetHeight }))).observe(el);
 
 /**
  * The viewer for media from an outside source, as Studio's own: the media between two solid bars,
@@ -168,6 +165,8 @@ export function ExternalViewer(props: {
       },
       onVerticalDrag: () => false,
     });
+    // Bars measured or changed while it opened.
+    viewer.on("openingAnimationEnd", () => viewer.updateSize(true));
     viewer.init();
     viewer.element?.classList.add("pswp--ui-visible");
     // Level with dialogs and sheets, so each opened later lies over it: the viewer over the model it
@@ -247,7 +246,7 @@ export function ExternalViewer(props: {
         >
           <header
             data-chrome
-            ref={(el) => measure(el, "top")}
+            ref={trackBar("top")}
             class="pointer-events-auto absolute inset-x-0 top-0 flex min-h-12 items-center gap-0.5 border-b border-border bg-background px-1 pt-[env(safe-area-inset-top)]"
           >
             <NoticeSlot class="min-w-0 flex-1 px-3">
@@ -278,7 +277,7 @@ export function ExternalViewer(props: {
           </header>
           <div
             data-chrome
-            ref={(el) => measure(el, "bottom")}
+            ref={trackBar("bottom")}
             class="@container pointer-events-auto absolute bottom-0 left-0 border-t border-border bg-background pb-(--safe-bottom)"
             style={{ right: panel() ? `${PANEL}px` : 0 }}
           >

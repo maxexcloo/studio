@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, onCleanup, onSettled } from "solid-js";
 
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
@@ -15,6 +15,22 @@ export const stripShown = () => layout.strip;
 export const toggleStrip = () => saveLayout({ strip: !layout.strip });
 
 /** The solid bars' heights, which the media sits between: the header and the bottom bar without a video's controls. */
-export const [bars, setBars] = createSignal({ top: 0, bottom: 0 }, { ownedWrite: true });
-/** The height of a video's controls, which sit above the rest of the bottom bar. */
+const [bars, setBars] = createSignal({ top: 0, bottom: 0 }, { ownedWrite: true });
+export { bars };
+/**
+ * A bar's ref that keeps its height in `bars`, plus any `border` outside it: read as it mounts, so the
+ * media opens clear of it, and no longer once it goes, so the next opening starts from it.
+ */
+export const trackBar =
+  (edge: "top" | "bottom", border = 0) =>
+  (el: HTMLElement) => {
+    const measure = () => setBars((b) => ({ ...b, [edge]: el.offsetHeight + border }));
+    const watch = new ResizeObserver(measure);
+    onSettled(() => {
+      measure();
+      watch.observe(el);
+    });
+    onCleanup(() => watch.disconnect());
+  };
+/** The height of a video's controls, which sit above the rest of the bottom bar, at every size and density. */
 export const VIDEO_CONTROLS = 48;
