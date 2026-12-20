@@ -454,6 +454,9 @@ func (w writing) changeMessages(guide string) []radiance.ChatMessage {
 		plugin.AmericanEnglish, `Reply with JSON only: {"prompt": "<the prompt>"}.`, "Prompting guide: " + cmp.Or(guide, "(none)"),
 	}, "\n")
 	user := "Change: " + clip(w.change, 2000) + "\nPrompt: " + w.source
+	if len(w.excluded) > 0 {
+		user += "\nNever include these or anything equivalent: " + strings.Join(w.excluded, ", ")
+	}
 	return []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}
 }
 
@@ -544,7 +547,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 	if s.Assistant == nil || s.Radiance == nil || in.Model == "" {
 		return
 	}
-	brief := motion.Brief{Model: in.Model, Theme: w.theme, Scene: c.Prompt}
+	brief := motion.Brief{Model: in.Model, Theme: w.theme, Scene: c.Prompt, Never: w.excluded}
 	brief.Seconds, _ = number(in.Params["seconds"])
 	// A new clip takes a plan that varies it from Dream's latest; a theme decides a project's clips,
 	// and a continuation follows its clip.

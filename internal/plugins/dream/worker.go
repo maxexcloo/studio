@@ -541,6 +541,18 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return nil
 		}
 	}
+	// Taste may have learnt an avoidance since the card was written, or its writer may have failed and
+	// left its source's prompt.
+	if pending.unwanted(lean.steering.Phrases()) {
+		if err := s.withdraw(ctx, id, []int64{pending.ID}); err != nil {
+			return err
+		}
+		if i >= 0 {
+			s.signal(id)
+			return nil
+		}
+		return s.wait(ctx, id, state.Version, now.Add(writerRetry), "Dream waits for its idea writer")
+	}
 	models := selected
 	if pending.Provider != provider {
 		models = cloudModels

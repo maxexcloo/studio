@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
@@ -359,10 +360,18 @@ type builder struct {
 	draft *writing
 }
 
-// excluded reports whether a prompt names a word or tag the account's Taste never includes.
+// excluded reports whether a prompt names a word or tag the account's Taste never includes, leaving
+// out the labels of a model's format.
 func excluded(prompt string, never []string) bool {
-	lower := strings.ToLower(prompt)
-	return slices.ContainsFunc(never, func(e string) bool { return strings.Contains(lower, strings.ToLower(e)) })
+	text := h3.Descriptive(prompt)
+	return slices.ContainsFunc(never, func(e string) bool { return taste.Mentions(text, e) })
+}
+
+// unwanted reports whether any prompt a card would run names what the account's Taste never includes.
+func (c card) unwanted(never []string) bool {
+	var in inputs
+	_ = json.Unmarshal(c.Inputs, &in)
+	return slices.ContainsFunc(append(in.Prompts, c.Prompt), func(prompt string) bool { return excluded(prompt, never) })
 }
 
 // usable keeps the sources new work may build on: none naming a Taste exclusion and, while
@@ -462,7 +471,7 @@ func (b builder) idea() (card, error) {
 		if basis, err = b.basis(); err != nil {
 			return card{}, err
 		}
-		c = card{Source: "taste", Reason: "Learnt from your ratings",
+		c = card{Source: "taste", Reason: "Learnt from your taste",
 			Prompt: trimPrompt(basis) + "\nTry " + framing[b.count%len(framing)] + "."}
 		in.Likes = []string{basis}
 	} else {

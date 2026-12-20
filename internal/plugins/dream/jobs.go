@@ -174,7 +174,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			job.OriginRef = strconv.FormatInt(*c.ProjectID, 10)
 		}
 		if c.Kind == "image" && cards[memberModel].Negative {
-			s.steerFaces(ctx, a, &job)
+			s.steerNegative(ctx, a, &job, lean.steering.Phrases())
 		}
 		if p != nil {
 			if job, err = s.constrain(ctx, a, job, *p, i, cards[memberModel]); err != nil {
@@ -194,8 +194,9 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 // overdo expressions.
 const faceNegative = "exaggerated expression, grimace, distorted face, tongue out, gaping mouth"
 
-// steerFaces adds faceNegative to an image job's negative prompt, after the model's own default.
-func (s *service) steerFaces(ctx context.Context, a store.Account, job *store.Job) {
+// steerNegative adds faceNegative and what the account's Taste never includes to an image job's
+// negative prompt, after the model's own default.
+func (s *service) steerNegative(ctx context.Context, a store.Account, job *store.Job, never []string) {
 	var params map[string]any
 	if json.Unmarshal(job.Request, &params) != nil {
 		return
@@ -210,7 +211,7 @@ func (s *service) steerFaces(ctx context.Context, a store.Account, job *store.Jo
 			negative = defaults.Negative
 		}
 	}
-	params["negative_prompt"] = strings.TrimPrefix(strings.TrimSpace(negative)+", "+faceNegative, ", ")
+	params["negative_prompt"] = strings.TrimPrefix(strings.Join(append([]string{strings.TrimSpace(negative), faceNegative}, never...), ", "), ", ")
 	job.Request, _ = json.Marshal(params)
 }
 
