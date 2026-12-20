@@ -88,7 +88,7 @@ export function Choice(props: {
   hint?: JSX.Element;
   /** A shape or picture before the text. */
   lead?: JSX.Element;
-  /** The `lead` carries the check, and the row is shaded while on. */
+  /** The `lead` carries the check. */
   badged?: boolean;
 }) {
   return (
@@ -98,10 +98,7 @@ export function Choice(props: {
       onClick={() => props.onClick()}
       aria-pressed={props.on ? "true" : "false"}
       data-option
-      class={[
-        "flex min-h-9 w-full min-w-0 items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-default disabled:opacity-40 data-highlighted:bg-default pointer-coarse:min-h-11",
-        { "bg-default/60": !!props.on && !!props.badged },
-      ]}
+      class="flex min-h-9 w-full min-w-0 items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-default disabled:opacity-40 data-highlighted:bg-default pointer-coarse:min-h-11"
     >
       {props.lead}
       <span class="min-w-0 flex-1">{props.children}</span>

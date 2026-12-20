@@ -157,7 +157,7 @@ export function Slots(props: {
                 </div>
               )}
             </Show>
-            <p class="mt-1 truncate text-xs text-muted">{role}</p>
+            <p class="mt-1 line-clamp-2 text-xs text-muted">{role}</p>
           </li>
         )}
       </For>

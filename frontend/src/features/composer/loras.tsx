@@ -102,7 +102,9 @@ export function LorasChip() {
 /** The newest picture made with a LoRA, or its icon, checked while the LoRA is chosen. */
 const Thumb = (props: { lora: LibraryLora; on: boolean }) => (
   <span class="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-md bg-default text-muted">
-    <Icon of={Layers} />
+    <Show when={!props.on}>
+      <Icon of={Layers} />
+    </Show>
     <Show when={props.lora.latest}>
       {(id) => (
         <img
@@ -273,7 +275,12 @@ function Picker(props: {
                 }
               >
                 {(l) => (
-                  <li class="flex items-center gap-1">
+                  <li
+                    class={[
+                      "flex items-center gap-1 rounded-md",
+                      { "bg-default/60": chosen(l().name) },
+                    ]}
+                  >
                     <Choice
                       badged
                       on={chosen(l().name)}
