@@ -20,7 +20,10 @@ const ACTION =
 export function AssistStatus(props: { class: string }) {
   return (
     <Show when={proposal() || busy()}>
-      <p role="status" class={`flex shrink-0 items-center gap-2 text-xs text-muted ${props.class}`}>
+      <p
+        role="status"
+        class={`flex shrink-0 animate-rise items-center gap-2 text-xs text-muted ${props.class}`}
+      >
         <Show
           when={busy()}
           fallback={
@@ -47,7 +50,10 @@ export function AssistStatus(props: { class: string }) {
 export function EditStatus(props: { class: string }) {
   return (
     <Show when={iterating() && (editingPrompt() || varyingPrompt())}>
-      <p role="status" class={`flex shrink-0 items-center gap-2 text-xs text-muted ${props.class}`}>
+      <p
+        role="status"
+        class={`flex shrink-0 animate-rise items-center gap-2 text-xs text-muted ${props.class}`}
+      >
         <span class="min-w-0 flex-1 truncate">
           {varyingPrompt() ? "Varying prompt" : "Editing prompt"}
         </span>

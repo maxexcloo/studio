@@ -3,11 +3,12 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
 import { desktop } from "../../lib/viewport";
+import { viewEnter } from "../../theme/motion";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
 import type { Reddit } from "./reddit-actions";
 import { PostCard, PostTile, shapeOf } from "./reddit-cards";
-import { prefs } from "./reddit-state";
+import { path, prefs } from "./reddit-state";
 
 /** A tile's least width in px, by size; a phone names its columns instead. */
 const WIDTHS = { small: 150, medium: 210, large: 320 };
@@ -33,6 +34,10 @@ export function Posts(props: {
     watch.observe(el);
     return () => watch.disconnect();
   });
+  createEffect(
+    () => [path(), prefs.display].join(" "),
+    () => void viewEnter(frame()!),
+  );
   const columns = createMemo(() =>
     desktop()
       ? Math.max(2, Math.floor((width() + GAP) / (WIDTHS[prefs.size] + GAP)))

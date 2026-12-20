@@ -1,7 +1,8 @@
 import { holdFixed, keepPlace, placeOf, restoreNow } from "../../lib/document-scroll";
 import { pan } from "../../lib/drag";
 import { strip } from "../../lib/strip";
-import { desktop } from "../../lib/viewport";
+import { desktop, touchOnly } from "../../lib/viewport";
+import { fadeIn } from "../../theme/motion";
 import { shown as shownChat } from "../chat/current";
 import { indicator, leaving, page, setLeaving, type Page } from "./pages";
 
@@ -214,6 +215,7 @@ export function pageSwipe(
         clear();
         // Only once the page is back in the flow is there room to scroll to its place.
         if (slid) restoreNow();
+        else if (was && !touchOnly) fadeIn(el(page()));
       });
     },
   };

@@ -1,8 +1,19 @@
-import { createEffect, createMemo, createSignal, flush, For, Match, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  flush,
+  For,
+  Match,
+  Show,
+  Switch,
+  untrack,
+} from "solid-js";
 
 import type { ChatMessage } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import {
+  thoughts,
   thoughtSecs,
   useChat,
   useDeleteMessage,
@@ -157,6 +168,20 @@ export function Messages(props: {
     };
   });
 
+  // What a chat opened with is history, which mounts as it was; only what comes after settles in.
+  const history = createMemo<{ id: string; seen: Set<number> }>((was) => {
+    const { conversation, messages: all } = chat.data;
+    return was?.id === conversation.id
+      ? was
+      : { id: conversation.id, seen: new Set(all?.map((m) => m.id)) };
+  });
+  const arrives = (m: ChatMessage) => {
+    const { seen } = history();
+    if (seen.has(m.id)) return false;
+    seen.add(m.id);
+    // A reply that streamed in already shows.
+    return m.role === "user" || (!m.content && !thoughts[m.id]);
+  };
   const lastOfTurn = (m: ChatMessage) => messages().findLast((x) => x.turn === m.turn)?.id === m.id;
   // A chat with nothing said yet reads as a new one does, not as a blank page.
   const empty = () => !messages().length && !running();
@@ -184,7 +209,10 @@ export function Messages(props: {
                 Earlier messages are outside this model's context
               </div>
             </Show>
-            <div data-message={m().id} class="below-bars">
+            <div
+              data-message={m().id}
+              class={["below-bars", { "animate-step-in": untrack(() => arrives(m())) }]}
+            >
               <Switch>
                 <Match when={m().role === "user"}>
                   <Mine id={props.id} message={m()} model={model()} busy={running()} />
@@ -210,7 +238,7 @@ export function Messages(props: {
       </For>
       <Show when={draft()}>
         {(r) => (
-          <div class="space-y-2">
+          <div class="animate-step-in space-y-2">
             <Show when={r().thinking}>
               <Thinking text={r().thinking} secs={thoughtSecs(props.id)} />
             </Show>
@@ -221,13 +249,18 @@ export function Messages(props: {
         )}
       </Show>
       <Show when={running() && !draft()}>
-        <p class="animate-pulse text-sm text-muted">
-          {chat.data.conversation.waiting || "Replying…"}
-        </p>
+        <div class="animate-step-in">
+          <p class="animate-pulse text-sm text-muted">
+            {chat.data.conversation.waiting || "Replying…"}
+          </p>
+        </div>
       </Show>
       <For each={queued()}>
         {(m) => (
-          <div data-message={m.id} class="below-bars">
+          <div
+            data-message={m.id}
+            class={["below-bars", { "animate-step-in": untrack(() => arrives(m)) }]}
+          >
             <Queued id={props.id} message={m} />
           </div>
         )}

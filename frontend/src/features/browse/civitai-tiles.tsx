@@ -38,8 +38,8 @@ export function Thumb(props: { src?: string; class?: string }) {
       draggable={false}
       onLoad={() => setLoaded(true)}
       class={[
-        "size-full object-cover transition-opacity duration-(--duration-fast)",
-        { "opacity-0": !loaded() },
+        "size-full object-cover transition-[opacity,scale] duration-(--duration-base) ease-(--ease-out)",
+        { "scale-[0.985] opacity-0": !loaded() },
         props.class,
       ]}
     />

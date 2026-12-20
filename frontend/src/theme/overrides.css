@@ -294,7 +294,8 @@ body {
 @keyframes popover-enter {
   from {
     opacity: 0;
-    scale: 0.97;
+    scale: 0.96;
+    translate: 0 2px;
   }
 }
 @keyframes popover-exit {
@@ -323,6 +324,83 @@ body {
   from {
     opacity: 0;
     transform: translateY(0.5rem);
+  }
+}
+/* A new step, card or message settling into place. */
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+}
+/* A view taking another's place. */
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+/* A sheen crossing a placeholder that waits for its picture, on a positioned box that clips. It
+   rests out of view, so with motion off none shows. */
+@utility animate-shimmer {
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      110deg,
+      transparent 20%,
+      color-mix(in srgb, var(--foreground) 7%, transparent),
+      transparent 80%
+    );
+    transform: translateX(-100%);
+    animation: shimmer 2s var(--ease-smooth) infinite;
+  }
+}
+@keyframes glow {
+  to {
+    opacity: 1;
+  }
+}
+/* The light behind a picture not yet begun, which breathes. */
+.generating-glow {
+  opacity: 0.4;
+  background: radial-gradient(
+    circle at 30% 20%,
+    color-mix(in srgb, var(--foreground) 12%, transparent),
+    transparent 70%
+  );
+  animation: glow 2.4s var(--ease-smooth) infinite alternate;
+}
+@keyframes studio-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* The spinner shows progress rather than decorates, so with motion off it slows and never stops. */
+.spinner-spin {
+  animation: studio-spin 0.75s linear infinite;
+}
+:root[data-motion="off"] .spinner-spin {
+  animation-duration: 2s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner-spin {
+    animation-duration: 2s;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-motion="fast"] .spinner-spin {
+    animation-duration: 0.5s;
   }
 }
 /* The card behind the deck's top card coming forward to take its place. */
@@ -369,6 +447,23 @@ body {
 }
 .tick {
   animation: tick 220ms var(--ease-spring);
+}
+
+/* Motion off, by the device or Appearance, ends every animation and transition at once. The spinner
+   keeps its slow turn, and PhotoSwipe, which waits for its transitions to end, times its own. */
+@media (prefers-reduced-motion: reduce) {
+  :not(.spinner-spin, .pswp *),
+  ::before,
+  ::after {
+    animation-duration: 0s !important;
+    transition-duration: 0s !important;
+  }
+}
+:root[data-motion="off"] :not(.spinner-spin, .pswp *),
+:root[data-motion="off"] ::before,
+:root[data-motion="off"] ::after {
+  animation-duration: 0s !important;
+  transition-duration: 0s !important;
 }
 
 /* Thin theme-aware scroll bars. */

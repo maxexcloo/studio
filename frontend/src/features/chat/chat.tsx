@@ -13,6 +13,7 @@ import { pan } from "../../lib/drag";
 import { GAP, strip } from "../../lib/strip";
 import { desktop } from "../../lib/viewport";
 import { chatItems, useChats, useDeleteChats } from "../../queries/chat";
+import { fadeIn } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { LoadingState } from "../../ui/empty";
@@ -197,9 +198,13 @@ function PhonePanes() {
   // The other pane has taken over, or another page has: once every effect has run, in the same frame.
   createEffect(
     () => [atList(), page()] as const,
-    () =>
+    ([listed, at], was) =>
       queueMicrotask(() => {
-        if (!letGo) return;
+        if (!letGo) {
+          // A tap rather than a swipe changed the pane.
+          if (was && at === "chat" && was[1] === at && was[0] !== listed) fadeIn(panes()[0]);
+          return;
+        }
         reset();
         restoreNow();
       }),

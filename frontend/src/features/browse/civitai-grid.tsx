@@ -4,6 +4,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, untrack } from 
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
+import { viewEnter } from "../../theme/motion";
 import { view, type Size } from "./civitai-options";
 import { scrollerOf } from "./frame";
 
@@ -63,7 +64,9 @@ export function Masonry<T extends { key: string }>(props: {
     sizes: Array.from({ length: grid().count }, (_, i) => Math.min(BAND, grid().height - i * BAND)),
     scrollMargin: box().top,
   }));
+  let root!: HTMLElement;
   const mount = (el: HTMLElement) => {
+    root = el;
     const measure = () => {
       const at = scrollerOf(el);
       if (!at) return;
@@ -94,6 +97,10 @@ export function Masonry<T extends { key: string }>(props: {
       el.scrollTop = left;
       return onScrollFrame(el, (top) => places.set(place, top));
     },
+  );
+  createEffect(
+    () => view.display,
+    () => viewEnter(root),
   );
   return (
     <div

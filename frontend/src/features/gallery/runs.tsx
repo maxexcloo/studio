@@ -138,7 +138,7 @@ export function Runs(props: { kind: Kind; atTop: boolean }) {
                                 src={thumbUrl({ id: id() })}
                                 alt=""
                                 loading="lazy"
-                                class="size-full bg-cover object-cover"
+                                class="size-full bg-cover object-cover transition-[scale] duration-(--duration-base) ease-(--ease-out) [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.015]"
                               />
                             )}
                           </Show>
