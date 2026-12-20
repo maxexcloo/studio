@@ -28,3 +28,26 @@ func TestPoolBatchesFitTheSmallestMember(t *testing.T) {
 		}
 	}
 }
+
+// A 4-step variant's Lightning adapter stays when a request adds its own LoRA, without doubling one
+// the request already names.
+func TestRequestLoRAsKeepTheCardDefaults(t *testing.T) {
+	var card radiance.Model
+	if err := json.Unmarshal([]byte(`{"id":"fast","request_defaults":{"loras":[{"name":"lightning","weight":1}]}}`), &card); err != nil {
+		t.Fatal(err)
+	}
+	for sent, want := range map[string]string{
+		`[{"name":"style","weight":0.8}]`:     `[{"name":"lightning","weight":1},{"name":"style","weight":0.8}]`,
+		`[{"name":"lightning","weight":0.5}]`: `[{"name":"lightning","weight":0.5}]`,
+		``:                                    ``,
+	} {
+		request := map[string]json.RawMessage{}
+		if sent != "" {
+			request["loras"] = json.RawMessage(sent)
+		}
+		keepDefaultLoRAs(request, card)
+		if got := string(request["loras"]); got != want {
+			t.Errorf("sent %s, got %s, want %s", sent, got, want)
+		}
+	}
+}

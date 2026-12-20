@@ -149,6 +149,7 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 	}
 	var model string
 	_ = json.Unmarshal(request["model"], &model)
+	keepDefaultLoRAs(request, cards[model])
 	n := 1
 	previews := 3
 	_ = json.Unmarshal(request["n"], &n)
@@ -231,6 +232,22 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 		}
 	}
 	return nil
+}
+
+// keepDefaultLoRAs adds the LoRAs a model's card fills in by default, such as a 4-step variant's
+// Lightning adapter, to a request naming its own, since Radiance's default yields to a request's.
+func keepDefaultLoRAs(request map[string]json.RawMessage, card radiance.Model) {
+	var own, defaults []map[string]any
+	if json.Unmarshal(request["loras"], &own) != nil || len(own) == 0 || json.Unmarshal(card.RequestDefaults["loras"], &defaults) != nil {
+		return
+	}
+	var loras []map[string]any
+	for _, d := range defaults {
+		if !slices.ContainsFunc(own, func(l map[string]any) bool { return l["name"] == d["name"] }) {
+			loras = append(loras, d)
+		}
+	}
+	request["loras"], _ = json.Marshal(append(loras, own...))
 }
 
 // batchLimit is how many images one request to model makes, 0 while its card doesn't say. A pool
