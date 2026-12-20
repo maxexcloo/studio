@@ -124,7 +124,7 @@ export function Stack(props: {
     <div
       ref={stage}
       class={[
-        "absolute inset-0 isolate touch-none select-none [-webkit-touch-callout:none]",
+        "absolute inset-0 isolate touch-none select-none no-callout",
         { "pointer-events-none": !props.cards.length },
       ]}
     >
@@ -177,7 +177,7 @@ const Stamp = (props: { to: Fling; class: string; children: string }) => (
   <span
     data-stamp={props.to}
     class={[
-      "pointer-events-none absolute rounded-md px-4 pt-0.5 pb-2 text-5xl leading-none font-black tracking-tight whitespace-nowrap opacity-0 shadow-lg will-change-transform transition-[opacity,scale] duration-(--duration-fast) ease-out motion-reduce:transition-none md:text-6xl",
+      "pointer-events-none absolute rounded-md px-4 pt-0.5 pb-2 text-5xl leading-none font-black tracking-tight whitespace-nowrap opacity-0 shadow-overlay will-change-transform transition-[opacity,scale] duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none md:text-6xl",
       TONE[props.to],
       props.class,
     ]}

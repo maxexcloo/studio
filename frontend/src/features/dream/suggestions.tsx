@@ -13,7 +13,6 @@ import {
   useSuggest,
   useUndoDecision,
 } from "../../queries/dream-projects";
-import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
@@ -24,6 +23,7 @@ import { TextArea, TextField } from "../../ui/text-field";
 import { Toolbar } from "../../ui/toolbar";
 import { useOpenViewer } from "../viewer/link";
 import { wordDiff } from "./diff";
+import { useLimitNames } from "./project-limits";
 import { fieldChanges, textOf, withText } from "./proposal-diff";
 
 /** Dream Suggestions: brief changes Dream proposes from your ratings, each with its evidence. */
@@ -95,14 +95,9 @@ function Proposal(props: { proposal: DreamProposal; undo: (id: number) => void }
   const projects = useProjects();
   const decide = useDecide();
   const [editing, setEditing] = createSignal(false);
-  const models = useModels();
+  const names = useLimitNames();
   const openViewer = useOpenViewer();
-  const changes = () =>
-    fieldChanges(
-      project(),
-      props.proposal.draft,
-      (id) => models.data?.find((m) => m.id === id)?.name ?? id,
-    );
+  const changes = () => fieldChanges(project(), props.proposal.draft, names);
   // Edit rewrites the first text the suggestion changes.
   const field = () => changes().find((c) => c.text)?.text;
   const [text, setText] = createSignal(() => {
@@ -126,7 +121,7 @@ function Proposal(props: { proposal: DreamProposal; undo: (id: number) => void }
     undoable(`${action === "accept" ? "Accepted" : "Declined"} “${p.title}”`, () => undo(p.id));
   };
   return (
-    <article class="max-w-3xl space-y-3 rounded-lg border border-border bg-surface p-4">
+    <article class="max-w-3xl space-y-3 rounded-lg bg-(--card-surface) p-4">
       <div>
         <h3 class="text-base font-medium">{props.proposal.title}</h3>
         <p class="text-xs text-muted">
@@ -201,27 +196,30 @@ function Proposal(props: { proposal: DreamProposal; undo: (id: number) => void }
               Decline
             </Button>
           )}
+          footer={(close) => (
+            <DialogFooter>
+              <Button variant="tertiary" size="sm" onClick={close}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  close();
+                  done("dismiss", { reason: reason() || undefined });
+                }}
+              >
+                Decline
+              </Button>
+            </DialogFooter>
+          )}
         >
-          {(close) => (
-            <div class="space-y-3">
-              <TextField
-                label="Reason"
-                value={reason()}
-                onChange={setReason}
-                placeholder="Optional, helps Dream learn"
-              />
-              <DialogFooter>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    close();
-                    done("dismiss", { reason: reason() || undefined });
-                  }}
-                >
-                  Decline
-                </Button>
-              </DialogFooter>
-            </div>
+          {() => (
+            <TextField
+              label="Reason"
+              value={reason()}
+              onChange={setReason}
+              placeholder="Optional, helps Dream learn"
+            />
           )}
         </Popup>
         <Button size="sm" onClick={() => done("accept")}>

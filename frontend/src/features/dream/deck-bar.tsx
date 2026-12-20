@@ -1,13 +1,4 @@
-import {
-  Check,
-  Clapperboard,
-  Flag,
-  Maximize2,
-  Pencil,
-  RefreshCw,
-  SkipForward,
-  Undo2,
-} from "lucide";
+import { Check, Clapperboard, Maximize2, Pencil, RefreshCw, SkipForward, Undo2 } from "lucide";
 import { createEffect, For, Show } from "solid-js";
 
 import { ActionBar, ActionButton, NamedAction } from "../../ui/action-bar";
@@ -151,7 +142,6 @@ export function DeckBar(props: {
                   }))),
               {
                 label: "Report…",
-                icon: <Icon of={Flag} />,
                 divider: !props.review,
                 onSelect: props.report,
               },

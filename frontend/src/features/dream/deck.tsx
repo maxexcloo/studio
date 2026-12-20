@@ -146,11 +146,18 @@ export function Deck(props: {
     bar = el;
     drag(el, {
       start: () => !!card() && !!props.details,
-      move: () => {},
+      // The bar follows an upward pull a little, then settles back as it lets go.
+      move: (d) => {
+        el.style.transition = "none";
+        el.style.translate = d.axis === "y" && d.y < 0 ? `0 ${d.y / 4}px` : "";
+      },
       end: (d) => {
+        el.style.transition = el.style.translate = "";
         if (d.axis === "y" && d.y < 0 && flung(d.y, d.vy, 40)) setDetails(true);
       },
-      cancel: () => {},
+      cancel: () => {
+        el.style.transition = el.style.translate = "";
+      },
     });
   };
   const report = () => {
@@ -239,7 +246,7 @@ export function Deck(props: {
         />
         <Show when={bare() && card()}>
           {/* Full Screen covers the top bar, so a notification shows over the card's top edge. */}
-          <NoticeSlot class="pointer-events-auto absolute inset-x-3 top-(--safe-top) z-(--layer-raised) nest-bar rounded-full bg-chrome px-3 text-on-media" />
+          <NoticeSlot class="pointer-events-auto absolute inset-x-3 top-(--safe-top) z-(--layer-raised) nest-bar bg-chrome [--nest-radius:9999px] px-3 text-on-media" />
         </Show>
         <Show when={card() && props.details}>
           {(render) =>
@@ -262,7 +269,7 @@ export function Deck(props: {
       <div
         ref={pullDetails}
         class={[
-          "@container relative flex shrink-0 touch-pan-x justify-center pt-2 dock-area",
+          "@container relative flex shrink-0 touch-pan-x justify-center pt-2 transition-[translate] duration-(--duration-base) ease-(--ease-out) dock-area",
           { hidden: bare() || (!card() && !(props.review && props.canUndo)) },
         ]}
       >
@@ -291,14 +298,18 @@ export function Deck(props: {
           like={() => judge("like")}
           dislike={() => judge("dislike")}
           undo={props.onUndo}
-          upscale={() => {
-            const m = media();
-            if (m) props.menus?.(m)?.upscaleNow();
-          }}
+          upscale={
+            props.review && !props.menus
+              ? undefined
+              : () => {
+                  const m = media();
+                  if (m) props.menus?.(m)?.upscaleNow();
+                }
+          }
           review={props.review}
           back={() => setBare(false)}
           chrome={() => setBare((b) => !b)}
-          details={() => props.details && setDetails(true)}
+          details={props.details ? () => setDetails(true) : undefined}
         />
       </Show>
     </div>

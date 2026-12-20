@@ -22,6 +22,7 @@ function DreamMenu() {
   const navigate = useNavigate();
   return (
     <Menu
+      label="Dream"
       trigger={(p) => (
         <Button {...p} variant="ghost" label="Dream Menu">
           <Icon of={Ellipsis} />

@@ -10,21 +10,12 @@ import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { DetailSection as Section } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
-import { Row } from "../../ui/row";
+import { Facts } from "../../ui/row";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
 import { useOpenViewer } from "../viewer/link";
 import { modelOf, sourceLabel } from "./card";
 import { useCardAsks } from "./menus";
-
-/** A detail's row, shown only with a value. */
-const Detail = (props: { label: string; children: string | undefined }) => (
-  <Show when={props.children}>
-    <Row dense label={props.label}>
-      {props.children}
-    </Row>
-  </Show>
-);
 
 /** Why Dream made this card, its notes (Dream reads them) and the shown take's details. */
 export function Details(props: {
@@ -79,18 +70,22 @@ export function Details(props: {
       </Show>
       <Section>
         <div class="divide-y divide-separator">
-          <Detail label="Source">{sourceLabel(props.card)}</Detail>
-          <Detail label="Project">{props.project?.name}</Detail>
-          <Detail label="Styles">{styles()}</Detail>
-          <Detail label="Model">{modelOf(props.card, models.data, props.media?.id)}</Detail>
-          <Detail label="Dream's Review">{review()}</Detail>
-          <Detail label="Failed">{props.card.error && "Couldn't make every result."}</Detail>
+          <Facts
+            rows={[
+              ["Source", sourceLabel(props.card)],
+              ["Project", props.project?.name],
+              ["Styles", styles()],
+              ["Model", modelOf(props.card, models.data, props.media?.id)],
+              ["Dream's Review", review()],
+              ["Failed", props.card.error && "Couldn't make every result."],
+            ]}
+          />
         </div>
         <Show when={props.card.sourceId}>
           {(id) => (
             <button
               type="button"
-              class="mt-2 flex items-center gap-2 rounded-md text-sm text-muted hover:text-foreground focus-visible:status-focused"
+              class="mt-2 flex items-center gap-2 rounded-md text-sm pointer-coarse:min-h-11 text-muted hover:text-foreground focus-visible:status-focused"
               onClick={() =>
                 go({
                   id: id(),
@@ -117,8 +112,12 @@ export function Details(props: {
         {(m) => (
           <Section title={m().title}>
             <div class="divide-y divide-separator">
-              <Detail label="Size">{`${m().width} × ${m().height}`}</Detail>
-              <Detail label="Made">{dateTime(m().createdAt)}</Detail>
+              <Facts
+                rows={[
+                  ["Size", <span class="tabular-nums">{`${m().width} × ${m().height}`}</span>],
+                  ["Made", <span class="tabular-nums">{dateTime(m().createdAt)}</span>],
+                ]}
+              />
             </div>
             <div class="flex flex-wrap gap-2 pt-3">
               <For
