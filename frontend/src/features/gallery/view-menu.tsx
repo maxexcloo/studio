@@ -80,8 +80,9 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
   const viewItems = (): MenuItem[] => [
     ...VIEWS.filter(
       ([v]) =>
-        (v !== "comparisons" || hasPlugin(me, "compare")) &&
-        (v !== "dream" || hasPlugin(me, "dream")),
+        // Neither comparisons nor Dream make audio.
+        (v !== "comparisons" || (props.kind !== "audio" && hasPlugin(me, "compare"))) &&
+        (v !== "dream" || (props.kind !== "audio" && hasPlugin(me, "dream"))),
     ).map(([v, l, page], i) => ({
       divider: i === 0,
       label: l,

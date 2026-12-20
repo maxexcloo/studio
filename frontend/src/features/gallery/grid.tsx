@@ -65,7 +65,7 @@ const EMPTY = layout([], 0, 1, 0);
  * on the tile it was opened on.
  */
 export function Grid(props: GridProps) {
-  const actions = useItemActions();
+  const actions = useItemActions({ keys: "gallery" });
   const [width, setWidth] = createSignal(0);
   const [margin, setMargin] = createSignal(0);
   // Tiles within the first screen load first; read once, as reading it can force a layout.

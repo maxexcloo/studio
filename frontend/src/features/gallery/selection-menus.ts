@@ -127,6 +127,7 @@ export function useCollectionItems(ids: () => number[], kind: () => Kind) {
           {
             divider: true,
             label: "Remove from Collection",
+            danger: true,
             onSelect: () =>
               void removeFrom
                 .mutate({ collection: view().slice(11), ids: ids() })

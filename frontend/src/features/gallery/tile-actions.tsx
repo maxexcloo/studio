@@ -85,7 +85,7 @@ export function TileThumbs(props: {
 }) {
   // One string, set at once, rather than a list the renderer adds token by token.
   const thumb = (on: boolean, color: string) =>
-    `${props.quiet ? (on ? "pointer-events-none" : "hidden") : "pointer-events-auto"} grid h-9 w-8 pointer-coarse:h-11 pointer-coarse:w-9 place-items-center rounded-full transition-opacity duration-(--duration-fast) starting:opacity-0 focus-visible:ring-2 focus-visible:ring-focus ${
+    `${props.quiet ? (on ? "pointer-events-none" : "hidden") : "pointer-events-auto"} grid h-9 w-8 pointer-coarse:size-11 place-items-center rounded-full transition-opacity duration-(--duration-fast) starting:opacity-0 focus-visible:ring-2 focus-visible:ring-focus ${
       on
         ? `${color} [&_svg]:fill-current`
         : "text-on-media [&>span]:bg-scrim [@media(hover:hover)]:hidden [@media(hover:hover)]:group-focus-visible:grid [@media(hover:hover)]:group-hover:grid"
@@ -148,7 +148,7 @@ export function TileUpscale(props: { job: StoreJob }) {
         </span>
       </div>
       <span
-        class="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-brand transition-transform duration-300"
+        class="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-brand transition-transform duration-(--duration-base)"
         style={{ transform: `scaleX(${props.job.progress / 100})` }}
       />
     </>

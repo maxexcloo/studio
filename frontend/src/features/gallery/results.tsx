@@ -19,12 +19,11 @@ import { useModels } from "../../queries/models";
 import { useMe, usePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
-import { page, TABS } from "../shell/pages";
+import { TABS } from "../shell/pages";
 import { warmPages } from "../shell/warm";
 import { differences, lineOf } from "./differences";
 import { filterOf, activeCount, narrowed } from "./filters";
 import { Grid } from "./grid";
-import { GalleryKeys } from "./keys";
 import type { Cell } from "./layout";
 import { NothingYet } from "./nothing-yet";
 import { Scrubber } from "./scrubber";
@@ -49,7 +48,6 @@ export function Results(props: {
   kind: Kind;
   scroller: () => HTMLElement;
   pane: HTMLElement;
-  search: () => HTMLInputElement | undefined;
   /** Undefined until the timeline first arrives. */
   days: { period: string; items: number }[] | undefined;
 }) {
@@ -257,9 +255,6 @@ export function Results(props: {
         <Loading fallback={null}>
           <SelectionBar kind={props.kind} items={items()} />
         </Loading>
-      </Show>
-      <Show when={page() === galleryPage(props.kind)}>
-        <GalleryKeys kind={props.kind} search={props.search} />
       </Show>
     </Show>
   );

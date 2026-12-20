@@ -7,6 +7,7 @@ import { useFacets } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { ToggleChip } from "../../ui/chips";
+import { Empty } from "../../ui/empty";
 import { SearchField } from "../../ui/text-field";
 import { listFilter } from "./filters";
 import { originName } from "./origins";
@@ -90,8 +91,9 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
   const shown = createMemo(() => {
     const needle = q().trim().toLowerCase(),
       l = labels();
-    if (needle) return props.values.filter((v) => l.get(v.value)!.toLowerCase().includes(needle));
     const used = (a: StoreFacetValue, b: StoreFacetValue) => b.count - a.count || az(l, a, b);
+    if (needle)
+      return props.values.filter((v) => l.get(v.value)!.toLowerCase().includes(needle)).sort(used);
     if (all() || props.values.length <= TOP) return props.values.toSorted(used);
     // The chosen, then the most used, picked in one pass rather than sorting every value.
     const chosen = c()[props.facet];
@@ -128,8 +130,10 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
       const family = familyOf(v.value) || "Other";
       by.set(family, [...(by.get(family) ?? []), v]);
     }
+    // Families A–Z, then Other and Cloud, as every model picker lists them.
+    const rank = (f: string) => (f === "Cloud" ? 2 : f === "Other" ? 1 : 0);
     return [...by]
-      .sort(([a], [b]) => a.localeCompare(b))
+      .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
       .map(([family, values]) => ({ family, values }));
   });
   const label = (v: string) =>
@@ -137,7 +141,10 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
   return (
     <div class="space-y-2">
       <Show when={long()}>
-        <SearchField label={`Search ${TITLES[props.facet]}`} value={q()} onChange={setQ} />
+        <SearchField label={`Search ${TITLES[props.facet]}s`} value={q()} onChange={setQ} />
+      </Show>
+      <Show when={q().trim() && !shown().length}>
+        <Empty compact>No {TITLES[props.facet].toLowerCase()}s match.</Empty>
       </Show>
       <For each={groups()} keyed={(g) => g.family}>
         {(g) => (

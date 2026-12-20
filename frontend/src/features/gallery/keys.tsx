@@ -1,3 +1,5 @@
+import { untrack } from "solid-js";
+
 import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { cachedMedia, useRating } from "../../queries/media";
 import { useBulkRun } from "./bulk-run";
@@ -6,8 +8,8 @@ import { selectAll } from "./select-all";
 import { selecting, setSelecting } from "./selection-state";
 import { type Kind } from "./state";
 
-/** Gallery keys, answered only by the gallery on screen. */
-export function GalleryKeys(props: { kind: Kind; search: () => HTMLInputElement | undefined }) {
+/** Gallery keys, answered only by the gallery on screen; without `grid` (runs, comparisons and Review's own deck) only Search. */
+export function GalleryKeys(props: { kind: Kind; search: () => void; grid?: boolean }) {
   const rating = useRating(),
     { media, remove } = useBulkRun(() => props.kind);
   const focused = () => {
@@ -15,8 +17,13 @@ export function GalleryKeys(props: { kind: Kind; search: () => HTMLInputElement 
     return id ? cachedMedia(id) : undefined;
   };
   const k = SHORTCUTS.Gallery;
+  const search = { ...k.search, run: () => props.search() };
+  if (!untrack(() => props.grid)) {
+    useShortcuts("Gallery", [search]);
+    return null;
+  }
   useShortcuts("Gallery", [
-    { ...k.search, run: () => props.search()?.focus() },
+    search,
     { ...k.selectAll, run: () => void selectAll(props.kind) },
     {
       ...k.like,

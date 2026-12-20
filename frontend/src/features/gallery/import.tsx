@@ -1,8 +1,10 @@
 import type { JSX } from "@solidjs/web";
+import { ClipboardPaste, Download, FileUp, FolderUp, Link } from "lucide";
 
 import { api } from "../../api/client";
 import { useImportUrl, useUpload } from "../../queries/media";
 import { askText, confirmAction } from "../../ui/dialogs";
+import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { useBrowseItems } from "../browse/entries";
@@ -105,9 +107,15 @@ export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Elem
       trigger={props.trigger}
       items={[
         ...browse(),
-        { section: "Import", label: "From Clipboard", onSelect: () => void clipboard() },
+        {
+          section: "Import",
+          label: "From Clipboard",
+          icon: <Icon of={ClipboardPaste} />,
+          onSelect: () => void clipboard(),
+        },
         {
           label: "From URL…",
+          icon: <Icon of={Link} />,
           onSelect: () =>
             askText({
               title: "Import From URL",
@@ -117,9 +125,19 @@ export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Elem
               run: imports.url,
             }),
         },
-        { divider: true, label: "Upload Files…", onSelect: () => pick(false) },
-        { label: "Upload Folder…", onSelect: () => pick(true) },
-        { section: "Export", label: "Export Gallery…", onSelect: exportAll },
+        {
+          divider: true,
+          label: "Upload Files…",
+          icon: <Icon of={FileUp} />,
+          onSelect: () => pick(false),
+        },
+        { label: "Upload Folder…", icon: <Icon of={FolderUp} />, onSelect: () => pick(true) },
+        {
+          section: "Export",
+          label: "Export Gallery",
+          icon: <Icon of={Download} />,
+          onSelect: exportAll,
+        },
       ]}
     />
   );

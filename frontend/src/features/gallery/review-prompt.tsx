@@ -1,7 +1,7 @@
 // Review Prompt: the assistant writes an item's prompt (a motion to animate, a change to recreate)
 // in the open dialog, and Run queues exactly the prompt shown.
 import { useMutation } from "@tanstack/solid-query";
-import { createSignal, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
@@ -17,13 +17,20 @@ type Review = {
   run: (prompt: string) => Promise<unknown>;
 };
 
-const [open, setOpen] = createSignal<Review>();
+// Kept mounted with the last review, so the sheet plays its exit.
+const [review, setReview] = createSignal<Review>();
+const [open, setOpen] = createSignal(false);
 /** Opens Review Prompt, which writes the prompt at once and queues it on Run. */
-export const reviewPrompt = (review: Review) => setOpen(review);
+export const reviewPrompt = (r: Review) => {
+  setReview(() => r);
+  setOpen(true);
+};
 
 export function ReviewPrompt() {
   return (
-    <Show when={open()}>{(r) => <ReviewDialog review={r()} onClose={() => setOpen()} />}</Show>
+    <Show when={review()}>
+      {(r) => <ReviewDialog review={r()} open={open()} onClose={() => setOpen(false)} />}
+    </Show>
   );
 }
 
@@ -40,7 +47,7 @@ function Failure(props: { title: string; error: Error | null }) {
   );
 }
 
-function ReviewDialog(props: { review: Review; onClose: () => void }) {
+function ReviewDialog(props: { review: Review; open: boolean; onClose: () => void }) {
   const [prompt, setPrompt] = createSignal("");
   const writer = useMutation(() => ({
     mutationFn: () => props.review.write(),
@@ -56,14 +63,22 @@ function ReviewDialog(props: { review: Review; onClose: () => void }) {
     queue.reset();
     writer.mutate();
   };
-  onSettled(write);
+  // Each opening writes afresh.
+  createEffect(
+    () => props.open,
+    (o) => {
+      if (!o) return;
+      setPrompt("");
+      write();
+    },
+  );
   const run = (e: Event) => {
     e.preventDefault();
     if (prompt().trim() && !writer.isPending && !queue.isPending) queue.mutate(prompt().trim());
   };
   return (
     <Sheet
-      open
+      open={props.open}
       onOpenChange={(o) => !o && props.onClose()}
       title="Review Prompt"
       placement="right"

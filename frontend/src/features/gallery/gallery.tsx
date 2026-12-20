@@ -12,6 +12,7 @@ import {
 import { useBack } from "../../lib/back";
 import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
 import { onScrollFrame } from "../../lib/scroll-frame";
+import { scrollTop } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { useTimeline } from "../../queries/media";
 import { LoadingState } from "../../ui/empty";
@@ -22,6 +23,7 @@ import { page, scrollers } from "../shell/pages";
 import { FilterChips } from "./filter-chips";
 import { filterOf } from "./filters";
 import { droppedFiles, useImport } from "./import";
+import { GalleryKeys } from "./keys";
 import { useNarrowHistory, useScrollMemory } from "./memory";
 import { Results } from "./results";
 import { selecting, setSelecting } from "./selection-state";
@@ -35,7 +37,7 @@ const Comparisons = lazy(() => import("../compare/list").then((m) => ({ default:
 /** Images or Videos: toolbar, active filters, and the grid, runs or comparisons the view asks for. */
 export function Gallery(props: { kind: Kind }) {
   const pageName = () => galleryPage(props.kind);
-  let search: HTMLInputElement | undefined;
+  let openSearch = () => {};
   // A signal, so what reads the scroller follows it from the start, before the pane mounts.
   const [pane, setPane] = createSignal<HTMLDivElement | undefined>(undefined, { ownedWrite: true });
   // What scrolls the gallery: the window while the page owns it, else its own pane.
@@ -113,9 +115,9 @@ export function Gallery(props: { kind: Kind }) {
         <Page class="flex min-h-full flex-col">
           <div
             // The toolbar stays in reach while the gallery scrolls, under the top bar on a phone.
-            class="sticky top-(--shell-top) z-(--layer-raised) -mx-(--page-inset) bg-(--surface-translucent) px-(--page-inset) backdrop-blur-(--blur-surface) backdrop-saturate-150"
+            class="sticky top-(--shell-top) z-(--layer-raised) -mx-(--page-inset) frosted px-(--page-inset)"
           >
-            <Toolbar kind={props.kind} count={total()} search={(el) => (search = el)} />
+            <Toolbar kind={props.kind} count={total()} search={(open) => (openSearch = open)} />
             <Show when={!desktop()}>
               <FilterChips kind={props.kind} />
             </Show>
@@ -130,7 +132,6 @@ export function Gallery(props: { kind: Kind }) {
                         kind={props.kind}
                         scroller={() => view()!}
                         pane={el()}
-                        search={() => search}
                         days={days()}
                       />
                     )}
@@ -157,13 +158,22 @@ export function Gallery(props: { kind: Kind }) {
         <NewPill
           count={unseen()}
           onClick={() => {
-            view()?.scrollTo({ top: 0, behavior: "smooth" });
+            scrollTop(view());
             dismiss();
           }}
         />
       </Show>
+      <Show when={page() === pageName()}>
+        {/* Remade as the view changes, as only the grid takes the keys beyond Search. */}
+        <Show
+          when={["runs", "comparisons", "review"].includes(c().view)}
+          fallback={<GalleryKeys kind={props.kind} search={() => openSearch()} grid />}
+        >
+          <GalleryKeys kind={props.kind} search={() => openSearch()} />
+        </Show>
+      </Show>
       <Show when={dragging()}>
-        <div class="pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-xl border-2 border-dashed border-foreground/40 bg-background/70 text-sm font-medium">
+        <div class="pointer-events-none absolute inset-2 z-(--layer-raised) grid place-items-center rounded-xl border-2 border-dashed border-foreground/40 bg-background/70 text-sm font-medium">
           Drop to Import
         </div>
       </Show>

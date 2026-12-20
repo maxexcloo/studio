@@ -1,5 +1,5 @@
 import { Minus, Plus, Search, SquareCheck, Upload } from "lucide";
-import { createSignal, lazy, Loading, Show } from "solid-js";
+import { createSignal, lazy, Loading, Show, untrack } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
@@ -7,6 +7,7 @@ import { LoadingState } from "../../ui/empty";
 import { FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
+import { TextField } from "../../ui/text-field";
 import { TABS } from "../shell/pages";
 import { FilterChips } from "./filter-chips";
 import { activeCount } from "./filters";
@@ -51,12 +52,15 @@ const RUN_GROUPS: (keyof typeof RUN_SORTS)[][] = [
 export function Toolbar(props: {
   kind: Kind;
   count?: number;
-  search: (el: HTMLInputElement) => void;
+  /** Takes what opens Search: the field on a wide screen, else the phone's search row. */
+  search: (open: () => void) => void;
 }) {
   const c = () => choices(props.kind);
   const noun = () => TABS[galleryPage(props.kind)].label;
   const [searching, setSearching] = createSignal(false);
   const [text, setText] = createSignal(() => c().q);
+  let input: HTMLInputElement | undefined;
+  untrack(() => props.search)(() => (desktop() ? input?.focus() : setSearching(true)));
   let timer = 0;
   // Typing stays local; the list follows a moment later.
   const type = (v: string) => {
@@ -79,30 +83,31 @@ export function Toolbar(props: {
       })),
     );
   const field = (autofocus: boolean) => (
-    <label class="relative flex min-w-0 flex-1 items-center md:max-w-72">
-      <Icon of={Search} class="pointer-events-none absolute left-3 text-muted" />
-      <input
-        ref={props.search}
-        type="search"
-        enterkeyhint="search"
-        autofocus={autofocus}
-        disabled={empty()}
-        placeholder={`Search ${noun()}`}
-        aria-label={`Search ${noun()}`}
-        value={text()}
-        onInput={(e) => type(e.currentTarget.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            type("");
-            setSearching(false);
-            e.currentTarget.blur();
-          }
-          // A phone's Search key keeps the query and gives the toolbar back.
-          if (e.key === "Enter") setSearching(false);
-        }}
-        class="field w-full pl-9"
-      />
-    </label>
+    <TextField
+      ref={(el) => (input = el)}
+      label={`Search ${noun()}`}
+      hideLabel
+      placeholder={`Search ${noun()}`}
+      type="search"
+      inputmode="search"
+      enterkeyhint="search"
+      icon={<Icon of={Search} />}
+      clearable
+      autofocus={autofocus}
+      disabled={empty()}
+      value={text()}
+      onChange={type}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          type("");
+          setSearching(false);
+          (e.currentTarget as HTMLInputElement).blur();
+        }
+        // A phone's Search key keeps the query and gives the toolbar back.
+        if (e.key === "Enter") setSearching(false);
+      }}
+      class="min-w-0 flex-1 md:max-w-72"
+    />
   );
 
   return (
@@ -141,8 +146,8 @@ export function Toolbar(props: {
           >
             <Icon of={Search} />
           </Button>
-          {/* Review shows one card, so there are no tiles to size. */}
-          <Show when={desktop() && c().view !== "review"}>
+          {/* Review shows one card, and runs and comparisons size their own rows, so there are no tiles to size. */}
+          <Show when={desktop() && c().view !== "review" && !grouped()}>
             <div class="mr-2 flex shrink-0 items-center gap-1">
               <Button
                 variant="ghost"

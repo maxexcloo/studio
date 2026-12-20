@@ -137,6 +137,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
           updateDraft({ compare: { axis: "seed", values: ["", "", ""] } });
         }),
       recreateInComposer: (m) => compose(() => recreate(m)),
+      keys: options.keys === "viewer",
     }),
     discover: (m: StoreMedia): MenuItem[] => [
       {

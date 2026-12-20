@@ -40,6 +40,8 @@ export function useRecreateMenu(ctx: {
   change: (m: StoreMedia, ask: ChangeAsk) => void;
   compare: (m: StoreMedia) => void;
   recreateInComposer: (m: StoreMedia) => void;
+  /** Whether R and P are bound where the menu shows, as in the viewer. */
+  keys?: boolean;
 }) {
   const { again } = ctx.jobs;
   const me = useMe(),
@@ -116,7 +118,7 @@ export function useRecreateMenu(ctx: {
         label: "Run Again",
         icon: icon(Shuffle),
         disabled: !m.prompt,
-        hint: keyHint("r"),
+        hint: ctx.keys ? keyHint("r") : undefined,
         onSelect: () => again(m),
       },
       {
@@ -140,7 +142,7 @@ export function useRecreateMenu(ctx: {
       {
         label: "Recreate in Composer",
         icon: icon(Repeat2),
-        hint: keyHint("p"),
+        hint: ctx.keys ? keyHint("p") : undefined,
         onSelect: () => ctx.recreateInComposer(m),
       },
       ...(m.kind === "image" && !m.prompt.trim() && hasPlugin(me, "chat") && ai.available()
