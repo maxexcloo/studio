@@ -110,11 +110,12 @@ export default {
         ...thread,
         messages: thread.messages?.filter((message) => !ids?.includes(message.id)) ?? null,
       })),
-    // Regenerating or editing replaces a conversation's messages after a point.
+    // Regenerating or editing replaces a conversation's messages after a point; queued ones still wait.
     "chat.messages.removed": ({ after, conversationId }, client) =>
       patchThread(client, conversationId, (thread) => ({
         ...thread,
-        messages: thread.messages?.filter((message) => message.id <= after) ?? null,
+        messages:
+          thread.messages?.filter((message) => message.id <= after || message.queue) ?? null,
       })),
     "chat.thinking": ({ conversationId, text, turn }, client) =>
       stream(client, conversationId, turn, "thinking", text),
