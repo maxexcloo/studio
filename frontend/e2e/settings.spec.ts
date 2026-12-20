@@ -154,7 +154,7 @@ test("Configuration holds Dream's policy, which applies once Studio restarts @sh
   await expect(ceiling).toBeChecked();
 });
 
-test("Groups creates, edits and deletes an access group @shared", async ({ page }) => {
+test("Groups creates, edits and deletes an access group @shared", async ({ page, request }) => {
   const name = unique("Friends");
   // Groups are for several accounts, which single-user mode hides; the group routes still answer.
   await page.route("**/api/settings/deployment", async (route) => {
@@ -175,7 +175,15 @@ test("Groups creates, edits and deletes an access group @shared", async ({ page 
   await more.click();
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   const edit = page.getByRole("dialog", { name: "Edit Group", exact: true });
-  await edit.getByRole("switch", { name: "Prompt Assistant", exact: true }).click({ force: true });
+  // By its label, as a forced click on the hidden input could land before the menu has gone.
+  await edit.getByText("Prompt Assistant", { exact: true }).click();
+  await expect(edit.getByRole("switch", { name: "Prompt Assistant" })).not.toBeChecked();
+  // Another change refreshes the groups, which leaves the open form's changes be.
+  const refreshed = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/admin");
+  const other = await request.post("/api/admin/groups", {
+    data: { id: "", name: unique("Other"), allModels: true, features: {}, models: [] },
+  });
+  await refreshed;
   await edit.getByRole("button", { name: "Save", exact: true }).click();
   await expect(edit).toBeHidden();
   // Its own row: a group left by an earlier attempt can show the same count.
@@ -189,6 +197,7 @@ test("Groups creates, edits and deletes an access group @shared", async ({ page 
     .getByRole("button", { name: "Delete", exact: true })
     .click();
   await expect(more).toHaveCount(0);
+  await request.delete(`/api/admin/groups/${(await other.json()).id}`);
 });
 
 test("Users creates an account and deletes it @shared", async ({ page }) => {

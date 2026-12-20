@@ -1,4 +1,4 @@
-import { createSignal, createStore, For, Show, snapshot } from "solid-js";
+import { createSignal, createStore, For, Show, snapshot, untrack } from "solid-js";
 
 import type { StoreFeature, StoreGroup } from "../../../api/types.gen";
 import { count } from "../../../lib/format";
@@ -98,9 +98,10 @@ function GroupEditor(props: { group?: StoreGroup; onDone: () => void }) {
   const admin = useAdmin();
   const change = useAdminChange();
   const models = useModels();
-  const [group, setGroup] = createStore<StoreGroup>((draft) => {
-    Object.assign(draft, structuredClone(snapshot(props.group)) ?? blank(admin.data?.features));
-  }, blank(admin.data?.features));
+  // A copy taken once: a refresh while the form is open leaves its changes be.
+  const [group, setGroup] = createStore<StoreGroup>(
+    untrack(() => structuredClone(snapshot(props.group)) ?? blank(admin.data?.features)),
+  );
   const names = () => (models.data ?? []).map((m) => modelName(models.data, m.id));
   const save = (e: SubmitEvent) => {
     e.preventDefault();
