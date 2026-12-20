@@ -90,8 +90,17 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if size := string(requestOf(t, f, plain.Jobs[0].ID)["size"]); size != `"1024x1024"` {
 		t.Fatalf("a generate without a size should run at the standard canvas: size=%s", size)
 	}
-	var detailed struct{ Jobs []struct{ ID int64 } }
-	ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","models":[%q],"detail":"high"}`, radiancefake.ImageModel), &detailed)
+	var detailed struct {
+		Jobs []struct {
+			ID    int64
+			Model string
+		}
+	}
+	// A named model, here by the name people see, wins over a tier.
+	ok("generate", `{"prompt":"a gum tree","models":["Fixture Image"],"tier":"fast","detail":"high"}`, &detailed)
+	if detailed.Jobs[0].Model != radiancefake.ImageModel {
+		t.Fatalf("a named model with a tier ran on %s", detailed.Jobs[0].Model)
+	}
 	if size, sized := requestOf(t, f, detailed.Jobs[0].ID)["size"]; sized {
 		t.Fatalf("high detail should keep the model's default size: size=%s", size)
 	}
@@ -121,8 +130,8 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if reply := call("generate", fmt.Sprintf(`{"prompts":["a lighthouse"],"models":[%q],"loras":[{"name":"no-such-lora"}]}`, radiancefake.ImageModel)); !reply.IsError || !strings.Contains(reply.Content[0].Text, "no-such-lora") {
 		t.Fatalf("generate queued a LoRA the model doesn't have: %+v", reply)
 	}
-	if reply := call("generate", `{"prompt":"x","models":["a"],"tier":"fast"}`); !reply.IsError {
-		t.Fatal("models and a tier together were accepted")
+	if reply := call("generate", `{"prompt":"x","tier":"rapid"}`); !reply.IsError {
+		t.Fatal("an unknown tier was accepted")
 	}
 	if len(queued.Jobs) != 4 || queued.Jobs[3].GroupID != queued.Jobs[0].GroupID {
 		t.Fatalf("two prompts on two models should queue four jobs as one run: %+v", queued)
@@ -259,7 +268,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 	ok("edit_taste", fmt.Sprintf(`{"note":{"action":"delete","id":%d}}`, note.ID), &map[string]any{})
 	for arguments, refusal := range map[string]string{
-		`{"prompt":"waves","loras":[{"name":"soft","strength":0}]}`: "non-zero strength",
+		`{"prompt":"waves","loras":[{"name":"soft","strength":3}]}`: "strength from -2 to 2",
 	} {
 		if reply := call("generate", arguments); !reply.IsError || !strings.Contains(reply.Content[0].Text, refusal) {
 			t.Fatalf("generate %s: %+v", arguments, reply)
