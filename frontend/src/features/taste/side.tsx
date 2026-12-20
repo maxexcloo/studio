@@ -77,6 +77,7 @@ export function Side(props: {
             items={[
               {
                 label: "LoRA",
+                disabled: !loras.data?.length,
                 items: (loras.data ?? [])
                   .map((l) => ({
                     label: l.name,
@@ -86,6 +87,7 @@ export function Side(props: {
               },
               {
                 label: "Model",
+                disabled: !models.data?.length,
                 items: (models.data ?? [])
                   .map((m) => ({
                     label: refName("models", m.id, models.data),
