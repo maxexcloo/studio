@@ -15,6 +15,15 @@ export async function searchGallery(page: Page, text: string) {
   return field;
 }
 
+/**
+ * Opens Images searched to a spec's own `count` results, so another spec's arriving can't move the
+ * tiles under a tap. Enter gives a phone its toolbar back.
+ */
+export async function openResults(page: Page, prompt: string, count = 1) {
+  await open(page, "/images");
+  await (await searchFor(page, prompt, count)).press("Enter");
+}
+
 /** Searches the gallery and waits for the filter to apply, which leaves only the `count` matches. */
 export async function searchFor(page: Page, text: string, count: number) {
   const field = await searchGallery(page, text);

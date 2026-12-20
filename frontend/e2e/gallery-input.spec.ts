@@ -4,6 +4,7 @@ import {
   closeFilters,
   closeViewer,
   openFilters,
+  openResults,
   pick,
   searchFor,
   searchGallery,
@@ -13,8 +14,9 @@ import {
 } from "./helpers";
 
 test("Delete on a selection deletes it after asking @shared", async ({ page, request }) => {
-  const [media] = (await generate(request, { prompt: unique("A deleted dune") })).results;
-  await open(page, "/images");
+  const prompt = unique("A deleted dune");
+  const [media] = (await generate(request, { prompt })).results;
+  await openResults(page, prompt);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await tile(page, media!).click();
   await page.keyboard.press("Delete");
@@ -43,9 +45,11 @@ test("Back after closing the viewer leaves the page it opened over @shared", asy
   page,
   request,
 }) => {
-  const [media] = (await generate(request, { prompt: unique("A closed cove") })).results;
+  const prompt = unique("A closed cove");
+  const [media] = (await generate(request, { prompt })).results;
   await open(page, "/videos");
   await page.getByRole("tab", { name: "Images", exact: true }).click();
+  await searchFor(page, prompt, 1);
   await tile(page, media!).click();
   await viewerReady(page);
   await closeViewer(page);
@@ -132,7 +136,7 @@ test("A selection becomes a new collection the View menu opens", async ({ page, 
   const [kept] = (await generate(request, { prompt: `${leaf}, collected` })).results;
   const [left] = (await generate(request, { prompt: `${leaf}, loose` })).results;
   const name = unique("Leaves");
-  await open(page, "/images");
+  await openResults(page, leaf, 2);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await tile(page, kept!).click();
   const bar = selectionBar(page);

@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { action, selectionBar, tile, viewerAction, viewerReady } from "./helpers";
+import { action, openResults, selectionBar, tile, viewerAction, viewerReady } from "./helpers";
 import { createChat, log, openChat, say } from "./helpers-chat";
 
 /** Escape closes the details panel first when it is shown, then the viewer. */
@@ -19,8 +19,9 @@ test("A result opens in the viewer and Escape returns to the gallery", async ({
   page,
   request,
 }) => {
-  const [media] = (await generate(request, { prompt: unique("An amber bird") })).results;
-  await open(page, "/images");
+  const prompt = unique("An amber bird");
+  const [media] = (await generate(request, { prompt })).results;
+  await openResults(page, prompt);
   await tile(page, media!).click();
   await expect(page).toHaveURL(new RegExp(`/images/${media}$`));
   await viewerReady(page);
@@ -63,8 +64,9 @@ test("The header's tabs switch between Images and Videos", async ({ page }) => {
 });
 
 test("A deleted result is gone for good", async ({ page, request }) => {
-  const [media] = (await generate(request, { prompt: unique("A tin lantern") })).results;
-  await open(page, "/images");
+  const prompt = unique("A tin lantern");
+  const [media] = (await generate(request, { prompt, count: 2 })).results;
+  await openResults(page, prompt, 2);
   await tile(page, media!).click();
   await viewerReady(page);
   await viewerAction(page, "Delete");
@@ -93,9 +95,9 @@ test("Compare on a selection compares the selected images as they are", async ({
   page,
   request,
 }) => {
-  const [first] = (await generate(request, { prompt: unique("A compared shell") })).results;
-  const [second] = (await generate(request, { prompt: unique("A compared stone") })).results;
-  await open(page, "/images");
+  const prompt = unique("A compared shell");
+  const [first, second] = (await generate(request, { prompt, count: 2 })).results;
+  await openResults(page, prompt, 2);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await tile(page, first!).click();
   await tile(page, second!).click();
