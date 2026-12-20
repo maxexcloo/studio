@@ -30,7 +30,7 @@ type Config struct {
 	Models     Models            `yaml:"models" doc:"The Radiance models Studio's own AI work uses; each is optional."`
 	Generation Generation        `yaml:"generation" doc:"How Studio treats generations that fail."`
 	Background Background        `yaml:"background" doc:"Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors, and Dream reviews and proposals), which yields to people and runs only while its model is resident or a card has room for it."`
-	Benchmarks Benchmarks        `yaml:"benchmarks" doc:"The benchmark tools administrators may run on Radiance's chat models from Settings › Admin › Performance, where they are installed beside Studio."`
+	Benchmarks Benchmarks        `yaml:"benchmarks" doc:"The benchmark tools administrators run on Radiance's chat models from Settings › Admin › Performance; optional. Studio offers each one it finds installed where it runs, and its image holds neither."`
 	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, styles and guides."`
 	Plugins    map[string]Plugin `yaml:"plugins" doc:"The compiled-in plugins; Chat, Compare, Push and Shares run unless turned off, the rest once enabled."`
 }

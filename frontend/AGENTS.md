@@ -13,6 +13,7 @@
 - Writes apply on flush: call `flush()` before reading immediately after a write.
 - Signals written from virtualiser or other foreign callbacks need `{ ownedWrite: true }`.
 - Kobalte's tab list swallows Escape.
+- Solid Query's hooks hold updates to shared data until a fetch under way lands. Listings that page as they scroll read through `queries/observed.ts` instead.
 - An uncaught throw in a computation without an `Errored` boundary halts reactivity (`[REACTIVITY_HALTED]`).
 - Never destructure props; read through `props`.
 - Key `<For>` over derived arrays (`keyed={(x) => x.id}` or `keyed={false}`) to avoid remounting every row.

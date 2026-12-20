@@ -1,6 +1,17 @@
 # Studio
 
-Studio is a clean, fast app for generating and refining images and videos with [Radiance](https://codeberg.org/StillDeadcode/radiance), built around what Radiance serves. It is a single Go binary with its installable web app embedded.
+Studio is a clean, fast app for generating and refining images, videos and audio with [Radiance](https://codeberg.org/StillDeadcode/radiance), built around what Radiance serves. It is a single Go binary with its installable web app embedded.
+
+## Features
+
+- **Images, Videos & Audio:** generate, edit, compare and organise media, with a Library of models, LoRAs, styles and guides.
+- **Iterate:** refine a result step by step, each step building on the last.
+- **Chat:** talk to local or cloud models that can generate and edit media.
+- **Dream:** new images and videos made while Radiance is idle, guided by what you like.
+- **Civitai & Reddit:** browse, search and save posts, then import media, reuse prompts or install LoRAs.
+- **Performance:** each model's speed and reliability, BetterBench and QualityBench runs, and optional cloud metrics from a [Bifrost](https://github.com/maximhq/bifrost) gateway.
+
+Dream, Civitai, Reddit, cloud models and MCP are plugins that start turned off; Dream also needs Taste.
 
 ## Run
 
@@ -36,11 +47,15 @@ studio-agent (`cmd/studio-agent`) is optional and lets administrators manage Rad
 
 ## Configure
 
-Administrators change settings in Settings › Configuration. A `studio.yaml` passed with `--config` sets how Studio runs (listening, data, single sign-on and secrets, named by environment variable) and fixes any setting it names. [`config/studio.example.yaml`](config/studio.example.yaml) lists every key, and `studio --config studio.yaml --check` checks a file.
+Administrators change settings and turn plugins on in Settings › Admin › Configuration. A `studio.yaml` passed with `--config` sets how Studio runs (listening, data, single sign-on and secrets, named by environment variable) and fixes any setting it names. [`config/studio.example.yaml`](config/studio.example.yaml) lists every key, and `studio --config studio.yaml --check` checks a file.
+
+- **Reddit** needs a [Redlib](https://github.com/redlib-org/redlib) instance with RSS enabled (`plugins.reddit.redlib-url`).
+- **Benchmarks** run from Settings › Admin › Performance where `betterbench` or `qualitybench` is installed beside Studio (`benchmarks`).
+- **Bifrost metrics** come from the Cloud plugin's chat gateway (`plugins.cloud.chat.metrics-url`).
 
 ## Use From Other Apps
 
-Turn on the MCP plugin (`plugins.mcp` with `signing-key-env` in `studio.yaml`), then make a token in Settings › Account › MCP. Studio's endpoint is `<its address>/mcp`, and each client sends the token as a bearer token.
+Turn on the MCP plugin (`plugins.mcp` with `signing-key-env` in `studio.yaml`), then make a token in Settings › MCP. Studio's endpoint is `<its address>/mcp`, and each client sends the token as a bearer token.
 
 LibreChat, in `librechat.yaml`:
 
@@ -57,7 +72,19 @@ Open WebUI: in Admin Settings › External Tools, add a server of type MCP (Stre
 
 ## Develop
 
-Use [Mise](https://mise.jdx.dev/): `mise run setup`, then `mise run check` for the Go and web checks and `mise run build` for a binary with the web app. `go run ./cmd/fake-radiance` serves images, videos, chat and embeddings on <http://127.0.0.1:8090> without a model or GPU. With a Studio running, `STUDIO_ORIGIN=http://127.0.0.1:8787 npm run dev --prefix frontend` serves the web app with hot reload. `mise run browser` runs the browser specs in the Playwright container (Podman or Docker).
+Use [Mise](https://mise.jdx.dev/) for the tools and tasks. Studio runs in single-user mode, with no sign-in, unless `studio.yaml` says otherwise:
+
+```sh
+mise run setup
+mise run build
+go run ./cmd/fake-radiance
+./studio
+STUDIO_ORIGIN=http://127.0.0.1:8787 npm run dev --prefix frontend
+```
+
+Run the last three in their own terminals. `fake-radiance` serves images, videos, chat and embeddings without a model or GPU; give Studio its address, <http://127.0.0.1:8090>, on first run. The last serves the web app with hot reload.
+
+`mise run check` runs the Go and web checks, and `mise run browser` the browser specs in the Playwright container (Podman or Docker).
 
 ## Credits & Licence
 
