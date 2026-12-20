@@ -250,7 +250,7 @@ export default function Iterate() {
       <Show when={wide() || listing()}>
         <aside
           aria-label="Trails"
-          class="flex min-w-0 flex-1 flex-col px-3 pt-2 max-lg:animate-view-enter pb-(--safe-bottom) lg:w-72 lg:flex-none lg:border-r lg:border-separator lg:py-3"
+          class="flex min-w-0 flex-1 flex-col px-3 pt-2 max-lg:animate-view-enter pb-(--safe-bottom) lg:w-80 lg:flex-none lg:border-r lg:border-separator lg:py-3"
         >
           <TrailList trails={trails()} loading={loading()} />
         </aside>
