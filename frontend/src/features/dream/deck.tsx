@@ -1,10 +1,10 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, lazy, Loading, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { useBack } from "../../lib/back";
 import { drag, flung } from "../../lib/drag";
-import { burst, doubleTapper } from "../../lib/taps";
+import { burst } from "../../lib/taps";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { openReport } from "../viewer/report";
 import { CardFace, Still } from "./card";
@@ -51,7 +51,8 @@ export type Judged = {
   reason?: Reason;
 };
 
-const AloneVerdicts = lazy(() => import("./alone"));
+/** How long (ms) a tap waits for a second one, which likes, before it turns Full Screen on or off. */
+const DOUBLE_TAP = 250;
 
 /**
  * The deck shared by Dream and gallery Review: judge the top card with Dislike, Like or Accept. The
@@ -90,13 +91,23 @@ export function Deck(props: {
     () => bare() && !!card(),
     () => setBare(false),
   );
-  const isDoubleImage = doubleTapper();
-  // What lies over the media: shown at first, and hidden at first in Full Screen; a tap on the media
-  // shows or hides it, which lasts from card to card.
-  const [controls, setControls] = createSignal(() => !bare());
+  // What lies over the media shows, except in Full Screen.
+  const controls = () => !bare();
+  let tap: number | undefined;
+  const dropTap = () => {
+    clearTimeout(tap);
+    tap = undefined;
+  };
+  onCleanup(dropTap);
   const tapImage = (e: MouseEvent) => {
-    setControls(!controls());
-    if (!isDoubleImage()) return;
+    if (tap === undefined) {
+      tap = window.setTimeout(() => {
+        tap = undefined;
+        setBare((b) => !b);
+      }, DOUBLE_TAP);
+      return;
+    }
+    dropTap();
     const on = !liked();
     setLiked(on);
     burst(e.clientX, e.clientY, on);
@@ -104,6 +115,7 @@ export function Deck(props: {
 
   let stack: StackControl | undefined, bar: HTMLDivElement | undefined;
   const reset = () => {
+    dropTap();
     setLiked(false);
     setOriginal(false);
   };
@@ -228,18 +240,6 @@ export function Deck(props: {
         <Show when={bare() && card()}>
           {/* Full Screen covers the top bar, so a notification shows over the card's top edge. */}
           <NoticeSlot class="pointer-events-auto absolute inset-x-3 top-(--safe-top) z-(--layer-raised) nest-bar rounded-full bg-chrome px-3 text-on-media" />
-          <Loading fallback={null}>
-            <AloneVerdicts
-              shown={controls()}
-              review={props.review}
-              undo={{ can: props.canUndo, run: props.onUndo }}
-              disabled={!!props.hold}
-              liked={liked()}
-              dislike={() => judge("dislike")}
-              like={() => judge("like")}
-              accept={() => judge("accept")}
-            />
-          </Loading>
         </Show>
         <Show when={card() && props.details}>
           {(render) =>
