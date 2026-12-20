@@ -39,7 +39,7 @@ export type Trail = {
 const COVERS = 3;
 const underWay = (job: StoreJob) => ["queued", "running"].includes(job.status);
 
-/** The trail's steps, newest first: what Studio lists, joined with what this page sent and is still making. */
+/** The trail's steps, newest last: what Studio lists, joined with what this page sent and is still making. */
 export function useSteps() {
   // Every trail's steps, newest first; the last one seen of a trail is its first step.
   const sets = useQuery(() => queries.allSets(trails));
@@ -147,7 +147,8 @@ export function useSteps() {
             },
           ]
         : [];
-    return [...sent, ...running, ...groups.values(), ...start];
+    // Each part is newest first, as Studio lists it; the trail reads down to its newest.
+    return [...sent, ...running, ...groups.values(), ...start].reverse();
   });
   // The trails with the steps under way: those mark their trail, and list one with no results yet.
   const all = createMemo(() => {

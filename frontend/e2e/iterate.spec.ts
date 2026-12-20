@@ -36,6 +36,15 @@ async function send(page: Page, text: string) {
   await page.getByRole("button", { name: /^Generate/ }).click();
 }
 
+/** Animates a step's first picture with a motion of the person's own, from its Animate menu. */
+async function animate(page: Page, step: Locator) {
+  await step.getByRole("button", { name: "Animate", exact: true }).first().click();
+  await pick(page, "Custom…");
+  const dialog = page.getByRole("dialog", { name: "Custom Motion" });
+  await dialog.getByRole("textbox", { name: "Motion" }).fill("it turns in the wind");
+  await dialog.getByRole("button", { name: "Animate", exact: true }).click();
+}
+
 test("A first step shows at once and fills in with its results", async ({ page }) => {
   await freshTrail(page);
   const first = unique("A blue apple");
@@ -78,10 +87,107 @@ test("A short change makes a second step headed by the rewritten prompt", async 
   await expect(second).toBeVisible();
   await expect(second.getByText(change, { exact: true })).toBeVisible();
   await expect(second.locator("[data-id]:not([inert] *)").first()).toBeVisible();
-  // The first step stays below the second.
+  // The trail reads down to its newest step.
   const regions = page.getByRole("region", { name: "Iterate", exact: true }).getByRole("region");
-  await expect(regions.nth(0)).toHaveAccessibleName(rewritten);
-  await expect(regions.nth(1)).toHaveAccessibleName(first);
+  await expect(regions.nth(0)).toHaveAccessibleName(first);
+  await expect(regions.nth(1)).toHaveAccessibleName(rewritten);
+});
+
+test("An edited prompt runs as written as the newest step", async ({ page }) => {
+  await freshTrail(page);
+  const first = unique("A blue apple");
+  await send(page, first);
+  const step = page.getByRole("region", { name: first, exact: true });
+  await expect(step.locator("[data-id]:not([inert] *)").first()).toBeVisible();
+  let rewrites = 0;
+  await page.route(/\/api\/plugins\/chat\/assist/, (route) => {
+    rewrites++;
+    return route.continue();
+  });
+  const edit = step.getByRole("button", { name: "Edit Prompt", exact: true });
+  const field = page.getByRole("textbox", { name: "Prompt", exact: true }).last();
+  // Cancel goes back to typing a change.
+  await edit.click();
+  await expect(field).toHaveValue(first);
+  await page.getByRole("button", { name: "Cancel", exact: true }).last().click();
+  await expect(page.getByText("Editing prompt", { exact: true })).toHaveCount(0);
+  await expect(field).toHaveValue("");
+  if (isPhone(page)) {
+    await page.goBack();
+    await expect(page.getByRole("dialog", { name: "Composer" })).toBeHidden();
+  }
+  await edit.click();
+  await expect(field).toHaveValue(first);
+  const edited = `${first} on a plate`;
+  await field.fill(edited);
+  if (isPhone(page)) await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page
+    .getByRole("button", { name: /^Generate/ })
+    .last()
+    .click();
+  const second = page.getByRole("region", { name: edited, exact: true });
+  await expect(second.locator("[data-id]:not([inert] *)").first()).toBeVisible();
+  await expect(page.getByText("Editing prompt", { exact: true })).toHaveCount(0);
+  const regions = page.getByRole("region", { name: "Iterate", exact: true }).getByRole("region");
+  await expect(regions).toHaveCount(2);
+  await expect(regions.last()).toHaveAccessibleName(edited);
+  expect(rewrites).toBe(0);
+});
+
+test("A trail's changes are written by the chat model picked in its header", async ({ page }) => {
+  // The fake Radiance serves one chat model, so a second is added here, and answers as that one.
+  await page.route("**/api/plugins/chat/models", async (route) => {
+    const models = await (await route.fetch()).json();
+    const other = { id: "cloud-writer", name: "Cloud Writer", cloud: true, capabilities: {} };
+    await route.fulfill({ json: { ...models, data: [...models.data, other] } });
+  });
+  const used: string[] = [];
+  await page.route("**/api/plugins/chat/assistant", (route) => {
+    const body = route.request().postDataJSON() as { model: string };
+    used.push(body.model);
+    return route.continue({ postData: { ...body, model: "fixture-chat" } });
+  });
+  await freshTrail(page);
+  const first = unique("A long name for a trail about a wooden boat");
+  await send(page, first);
+  const picture = (name: string) =>
+    page.getByRole("region", { name, exact: true }).locator("[data-id]:not([inert] *)").first();
+  await expect(picture(first)).toBeVisible();
+  const chip = page.getByRole("button", { name: "Writing Model", exact: true });
+  const picker = page.getByRole("dialog", { name: "Writing Model", exact: true });
+  await chip.click();
+  await picker.getByRole("button", { name: "Cloud Writer", exact: true }).click();
+  await expect(picker).toBeHidden();
+  if (isPhone(page)) {
+    // The trail's name keeps some room, and nothing runs off the narrowest phone.
+    await page.setViewportSize({ width: 320, height: 800 });
+    const title = page.getByRole("heading", { name: first, exact: true }).first();
+    expect((await title.boundingBox())!.width).toBeGreaterThan(40);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  }
+  await send(page, `fixture:reply {"prompt":"${first} in fog"}`);
+  await expect(picture(`${first} in fog`)).toBeVisible();
+  // The pick lasts, until Use Default goes back to Studio's.
+  await page.reload();
+  await newTrail(page);
+  const next = unique("A paper lantern");
+  await send(page, next);
+  await expect(picture(next)).toBeVisible();
+  await chip.click();
+  await expect(picker.getByRole("button", { name: "Cloud Writer", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await picker.getByRole("button", { name: "Use Default", exact: true }).click();
+  await expect(picker.getByRole("button", { name: "Fixture Chat", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeHidden();
+  await send(page, `fixture:reply {"prompt":"${next} at noon"}`);
+  await expect(picture(`${next} at noon`)).toBeVisible();
+  expect(used).toEqual(["cloud-writer", "fixture-chat"]);
 });
 
 test("A failed step says so in its heading @shared", async ({ page }) => {
@@ -259,7 +365,7 @@ test("Another browser follows the trail a step was just added to @shared", async
   await other.close();
 });
 
-test("A picture's play button says why Animate couldn't run @shared", async ({ page }) => {
+test("A picture's Animate menu says why Animate couldn't run @shared", async ({ page }) => {
   // The reply names a failure per item only when Radiance's writer fails, which the fake doesn't.
   // Both paths fail alike: Review Prompt, a shared preference other specs may change, picks one.
   await page.route(/\/api\/plugins\/chat\/animate(\/prompts)?$/, (route) =>
@@ -269,7 +375,7 @@ test("A picture's play button says why Animate couldn't run @shared", async ({ p
   const first = unique("A paper boat");
   await send(page, first);
   const step = page.getByRole("region", { name: first, exact: true });
-  await step.getByRole("button", { name: "Animate", exact: true }).first().click();
+  await animate(page, step);
   await expect(page.getByText("The motion writer failed")).toBeVisible();
 });
 
@@ -282,13 +388,13 @@ test("Iterate's composer makes pictures whatever another page made last", async 
   await expect(prompt(page)).toHaveAttribute("placeholder", "Describe a video…");
 });
 
-test("A clip animated from a step's picture shows in that step @shared", async ({ page }) => {
+test("A clip animated from a step's Animate menu shows in that step", async ({ page }) => {
   await freshTrail(page);
   const first = unique("A windmill");
   await send(page, first);
   const step = page.getByRole("region", { name: first, exact: true });
   await expect(step.getByRole("button", { name: "Image" })).toHaveCount(1);
-  await step.getByRole("button", { name: "Animate", exact: true }).first().click();
+  await animate(page, step);
   // Review Prompt, a shared preference, may hold the motion prompt for Run.
   const review = page.getByRole("dialog", { name: "Review Prompt" });
   const clip = step.getByRole("button", { name: "Video" });
@@ -327,35 +433,100 @@ test("A Chat result continues in Iterate on a trail that builds on it", async ({
   await expect(page.getByRole("region", { name: rewritten, exact: true })).toBeVisible();
 });
 
-test("A long trail scrolls its oldest step clear of the composer, after Chat has shown", async ({
+test("A long trail opens at its newest step clear of the composer, and loads older ones in place", async ({
   page,
 }) => {
+  test.slow();
   // Chat's own composer shares the dock's look; Iterate must make room for its own.
   await open(page, "/chat");
   await page.getByRole("tab", { name: "Iterate", exact: true }).click();
   await newTrail(page);
   const first = unique("A tin robot");
-  await send(page, first);
-  const oldest = page.getByRole("region", { name: first, exact: true });
-  await expect(oldest.locator("[data-id]:not([inert] *)").first()).toBeVisible();
-  for (const change of ["in snow", "at night", "under rain"]) {
-    const text = `${first} ${change}`;
-    await send(page, `fixture:reply {"prompt":"${text}"}`);
-    await expect(
-      page
-        .getByRole("region", { name: text, exact: true })
-        .locator("[data-id]:not([inert] *)")
-        .first(),
-    ).toBeVisible();
-  }
+  const region = (name: string) => page.getByRole("region", { name, exact: true });
+  const picture = (name: string) => region(name).locator("[data-id]:not([inert] *)").last();
   const composer = page.getByRole("form", { name: "Composer" });
+  /** The step's last picture ends just above the composer, in view. */
+  const atEnd = (name: string) =>
+    expect(async () => {
+      const tile = (await picture(name).boundingBox())!;
+      const dock = (await composer.boundingBox())!;
+      const gap = dock.y - tile.y - tile.height;
+      expect(gap).toBeGreaterThanOrEqual(0);
+      expect(gap).toBeLessThan(80);
+    }).toPass();
+  const scrollTo = (y: number) =>
+    page.evaluate((top) => {
+      const pane = document.querySelector(
+        '.page-view[aria-label="Iterate"] .pane.flex-1:not(nav)',
+      )!;
+      const own = getComputedStyle(pane).overflowY === "auto";
+      (own ? pane : document.scrollingElement!).scrollTo(0, top);
+    }, y);
+  // A page of two, so the first steps load only as the reader nears them.
+  await page.route(/\/api\/media\?.*origin-ref=trail/, (route) => {
+    const url = new URL(route.request().url());
+    url.searchParams.set("limit", "2");
+    return route.continue({ url: url.toString() });
+  });
+  await send(page, first);
+  await expect(picture(first)).toBeVisible();
+  await atEnd(first);
+  const names = ["in snow", "at night", "under rain", "by a lake", "at dawn"].map(
+    (change) => `${first} ${change}`,
+  );
+  for (const name of names) {
+    // A step sent from further up comes into view.
+    await scrollTo(0);
+    await send(page, `fixture:reply {"prompt":"${name}"}`);
+    await expect(picture(name)).toBeVisible();
+    await atEnd(name);
+  }
+  await newTrail(page);
+  if (isPhone(page)) await backToTrails(page);
+  await row(page, first).getByRole("button").first().click();
+  await atEnd(names.at(-1)!);
+  // Scrolling up loads the rest above what is in view, and the first step is reached.
   await expect(async () => {
-    await page.evaluate(() => {
-      document.scrollingElement!.scrollTo(0, 1e6);
-      for (const pane of document.querySelectorAll(".pane")) pane.scrollTop = 1e6;
-    });
-    const tile = (await oldest.locator("[data-id]:not([inert] *)").last().boundingBox())!;
-    const dock = (await composer.boundingBox())!;
-    expect(tile.y + tile.height).toBeLessThanOrEqual(dock.y);
+    await scrollTo(0);
+    await expect(picture(first)).toBeInViewport({ timeout: 500 });
   }).toPass();
+  const regions = page.getByRole("region", { name: "Iterate", exact: true }).getByRole("region");
+  await expect(regions).toHaveCount(names.length + 1);
+  await expect(regions.first()).toHaveAccessibleName(first);
+  await expect(regions.last()).toHaveAccessibleName(names.at(-1)!);
+});
+
+test("Older steps load above without moving the step being read", async ({ page }) => {
+  test.slow();
+  await freshTrail(page);
+  const first = unique("A clay whale");
+  const region = (name: string) => page.getByRole("region", { name, exact: true });
+  const names = [first, ...["one", "two", "three", "four"].map((n) => `${first} ${n}`)];
+  for (const [i, name] of names.entries()) {
+    await send(page, i ? `fixture:reply {"prompt":"${name}"}` : name);
+    await expect(region(name).locator("[data-id]:not([inert] *)").first()).toBeVisible();
+  }
+  // The trail opens on its three newest steps, and the rest wait until let through.
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route(/\/api\/media\?.*origin-ref=trail/, async (route) => {
+    const url = new URL(route.request().url());
+    url.searchParams.set("limit", "3");
+    if (url.searchParams.has("cursor")) await held;
+    await route.continue({ url: url.toString() });
+  });
+  await page.reload();
+  if (isPhone(page)) await backToTrails(page);
+  await row(page, first).getByRole("button").first().click();
+  const read = region(names[2]!);
+  await expect(read).toBeAttached();
+  await expect(region(names[1]!)).toHaveCount(0);
+  await expect(region(names[4]!)).toBeInViewport();
+  await read.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(200);
+  const before = (await read.boundingBox())!.y;
+  release();
+  await expect(region(first)).toBeAttached();
+  await page.waitForTimeout(200);
+  expect(Math.abs((await read.boundingBox())!.y - before)).toBeLessThan(2);
 });

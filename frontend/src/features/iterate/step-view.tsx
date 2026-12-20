@@ -1,4 +1,4 @@
-import { Clapperboard } from "lucide";
+import { Clapperboard, Pencil } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
@@ -8,7 +8,9 @@ import { usePreviews } from "../../queries/jobs";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
+import type { useItemActions } from "../gallery/actions";
 import { CORNER, HoverClip } from "../gallery/clip";
 import type { Step } from "./steps";
 
@@ -19,11 +21,17 @@ const status = (step: Step) => {
   return step.waiting ? `${made} of ${made + step.waiting}` : "";
 };
 
+type Actions = ReturnType<typeof useItemActions>;
+
 /**
  * One step: the change that wrote it, then the prompt it ran as its heading with its progress, then
  * its results and a tile for each still to come.
  */
-export function StepView(props: { step: Step }) {
+export function StepView(props: {
+  step: Step;
+  actions: Actions;
+  onEdit: (prompt: string) => void;
+}) {
   const [open, setOpen] = createSignal(false);
   return (
     <section
@@ -61,11 +69,23 @@ export function StepView(props: { step: Step }) {
               {status(props.step)}
             </span>
           </Show>
+          {/* A step still being written has only the change typed, not yet a prompt. */}
+          <Show when={props.step.prompt && (props.step.job || !props.step.waiting)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              label="Edit Prompt"
+              class="-my-2 -mr-2 shrink-0 md:-my-1.5"
+              onClick={() => props.onEdit(props.step.prompt)}
+            >
+              <Icon of={Pencil} />
+            </Button>
+          </Show>
         </div>
       </Page>
       <div class="grid grid-cols-2 gap-1 px-(--media-inset) md:grid-cols-4 md:gap-1.5">
         <For each={props.step.items} keyed={(m) => m.id}>
-          {(m) => <Made item={m()} aspect={props.step.aspect} />}
+          {(m) => <Made item={m()} aspect={props.step.aspect} actions={props.actions} />}
         </For>
         <For each={Array.from({ length: props.step.waiting }, (_, i) => i)} keyed={false}>
           {(i) => (
@@ -83,10 +103,10 @@ export function StepView(props: { step: Step }) {
 
 /**
  * A result: its thumbnail over its ThumbHash, fading in once loaded; a clip shows its length and, like
- * the gallery's, plays on hover with a mouse, and a picture has an Animate button beside it. The
- * page's handlers open it, its menu or Animate.
+ * the gallery's, plays on hover with a mouse, and a picture has an Animate menu over it. The
+ * page's handlers open it or its own menu.
  */
-function Made(props: { item: StoreMedia; aspect: string }) {
+function Made(props: { item: StoreMedia; aspect: string; actions: Actions }) {
   const [loaded, setLoaded] = createSignal(false);
   const [hover, setHover] = createSignal(false);
   return (
@@ -124,15 +144,29 @@ function Made(props: { item: StoreMedia; aspect: string }) {
         </Show>
       </button>
       <Show when={props.item.kind === "image"}>
-        <Button
+        {/* Its suggestions are asked for only as it opens, as a trail shows many pictures at once. */}
+        <span
           data-animate
-          variant="tertiary"
-          size="sm"
-          label="Animate"
-          class="absolute bottom-(--tile-inset) left-(--tile-inset) rounded-full bg-scrim text-on-media"
+          class="contents"
+          onClick={() => props.actions.want("motion", props.item)}
         >
-          <Icon of={Clapperboard} />
-        </Button>
+          <Menu
+            label="Animate"
+            placement="top-start"
+            items={props.actions.menus.animate(props.item)}
+            trigger={(p) => (
+              <Button
+                {...p}
+                variant="tertiary"
+                size="sm"
+                label="Animate"
+                class="absolute bottom-(--tile-inset) left-(--tile-inset) rounded-full bg-scrim text-on-media"
+              >
+                <Icon of={Clapperboard} />
+              </Button>
+            )}
+          />
+        </span>
       </Show>
     </div>
   );
