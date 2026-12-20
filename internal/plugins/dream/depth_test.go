@@ -463,25 +463,22 @@ func TestSuggestNow(t *testing.T) {
 	}
 }
 
-func dreamStore(t *testing.T) (*store.Store, store.Account) {
-	t.Helper()
-	ctx := t.Context()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
-	migrations, _ := fs.Sub(schema, "migrations")
+// newDreamStore is a store with Dream's tables and the Taste table they point to.
+var newDreamStore = templateStore(func(ctx context.Context, db *store.Store) error {
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "CREATE TABLE taste_ratings(id INTEGER PRIMARY KEY)")
 		return err
 	}); err != nil {
-		t.Fatal(err)
+		return err
 	}
-	if err := db.MigratePlugin(ctx, "dream", migrations); err != nil {
-		t.Fatal(err)
-	}
-	a, err := db.SignIn(ctx, "fixture-owner", "Owner", true)
+	migrations, _ := fs.Sub(schema, "migrations")
+	return db.MigratePlugin(ctx, "dream", migrations)
+})
+
+func dreamStore(t *testing.T) (*store.Store, store.Account) {
+	t.Helper()
+	db := newDreamStore(t)
+	a, err := db.SignIn(t.Context(), "fixture-owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}
