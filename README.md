@@ -50,7 +50,7 @@ studio-agent (`cmd/studio-agent`) is optional and lets administrators manage Rad
 Administrators change settings and turn plugins on in Settings › Admin › Configuration. A `studio.yaml` passed with `--config` sets how Studio runs (listening, data, single sign-on and secrets, named by environment variable) and fixes any setting it names. [`config/studio.example.yaml`](config/studio.example.yaml) lists every key, and `studio --config studio.yaml --check` checks a file.
 
 - **Reddit** needs a [Redlib](https://github.com/redlib-org/redlib) instance with RSS enabled (`plugins.reddit.redlib-url`).
-- **Benchmarks** run from Settings › Admin › Performance where `betterbench` or `qualitybench` is installed beside Studio (`benchmarks`).
+- **Benchmarks** run from Settings › Admin › Performance where `betterbench` or `qualitybench` is installed beside Studio or runs as an HTTP sidecar (`benchmarks`).
 - **Bifrost metrics** come from the Cloud plugin's chat gateway (`plugins.cloud.chat.metrics-url`).
 
 ## Use From Other Apps

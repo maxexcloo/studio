@@ -33,6 +33,8 @@ type Model struct {
 	// member a request would reach now.
 	Virtual bool     `json:"virtual"`
 	Pool    []string `json:"pool"`
+	// RoutesTo is the member a request to a pool would reach now.
+	RoutesTo string `json:"routes_to"`
 	// Parent is the model an alias, virtual name or adapter runs on; Catalogue lists only models
 	// without one.
 	Parent string `json:"parent"`

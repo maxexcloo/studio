@@ -123,12 +123,14 @@
 #   dream-proposals: true
 
 # # The benchmark tools administrators run on Radiance's chat models from Settings › Admin ›
-# # Performance; optional. Studio offers each one it finds installed where it runs, and its image
-# # holds neither.
+# # Performance; optional. Studio offers each one it finds installed where it runs or answering as a
+# # sidecar, and its image holds neither.
 # benchmarks:
-#   # BetterBench's command, on the PATH or in full.
+#   # BetterBench's command, on the PATH or in full, or the http:// or https:// URL of a sidecar
+#   # that runs it.
 #   betterbench: betterbench
-#   # QualityBench's command, on the PATH or in full.
+#   # QualityBench's command, on the PATH or in full, or the http:// or https:// URL of a sidecar
+#   # that runs it.
 #   qualitybench: qualitybench
 
 # # Library, Studio's records of models, LoRAs, styles and guides.

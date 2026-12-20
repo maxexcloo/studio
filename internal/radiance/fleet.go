@@ -22,6 +22,9 @@ type FleetModel struct {
 	InFlight   int    `json:"in_flight"`
 	Waiting    int    `json:"waiting"`
 	WaitingFor string `json:"waiting_for"`
+	Pinned     bool   `json:"pinned"`
+	// MaxNumSeqs is how many requests the model runs at once, 0 until Radiance knows.
+	MaxNumSeqs int `json:"max_num_seqs"`
 	// TP is how many cards the model spans while resident.
 	TP int `json:"tp"`
 	// Charge is what the model holds on each of its cards, known once it has loaded.

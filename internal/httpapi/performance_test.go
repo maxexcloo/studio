@@ -75,7 +75,7 @@ func TestBenchmarkRunnerRecordsTheToolsResults(t *testing.T) {
 	if err := os.WriteFile(tool, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	runner := benchmark.NewRunner(t.Context(), f.db, "http://radiance", "key", map[store.Suite]string{store.SuiteBetterBench: tool})
+	runner := benchmark.NewRunner(t.Context(), f.db, nil, "http://radiance", "key", map[store.Suite]string{store.SuiteBetterBench: tool})
 	if err := runner.Start(benchmark.Run{Suite: store.SuiteQualityBench, Model: "chat"}); err != benchmark.ErrNotInstalled {
 		t.Fatalf("a missing tool: %v", err)
 	}
