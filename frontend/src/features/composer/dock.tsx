@@ -187,7 +187,7 @@ export function Dock() {
         class={[
           "composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-(--layer-dock) flex max-h-[75%] flex-col px-(--dock-inset) pb-(--dock-bottom)",
           // Clear of Iterate's list of trails (iterate.tsx).
-          { "lg:left-72": iterating() },
+          { "lg:left-80": iterating() },
         ]}
       >
         <form
