@@ -47,7 +47,7 @@ export const place = (box: Box) => ({
 });
 
 /**
- * A result: thumbnail on its ThumbHash, its time then its origin top right, and a caption (pinned,
+ * A result: thumbnail on its ThumbHash, its time then its origin top left, and a caption (pinned,
  * or on hover with a mouse) in its verdict's row. A phone tile keeps only a given verdict and its
  * badge; its menu's Details holds the rest.
  */
@@ -218,18 +218,18 @@ export function Tile(props: {
           </span>
         )}
       </Show>
-      <Show when={desktop()}>
+      <Show when={desktop() && !props.selecting}>
         <time
           datetime={new Date(props.item.createdAt).toISOString()}
-          class={`${CORNER} transition-opacity duration-(--duration-fast) ${
-            // With a mouse, ⋯ takes its place on hover.
-            props.selecting || props.upscale
-              ? ""
-              : "[@media(hover:hover)]:group-focus-visible:opacity-0 [@media(hover:hover)]:group-hover:opacity-0"
+          class={`${CORNER} ${
+            // It leaves room for ⋯ top right, and sits beside an audio tile's Play.
+            audio()
+              ? "ml-10 max-w-[calc(100%-5.75rem)] pointer-coarse:ml-12"
+              : "max-w-[calc(100%-2.75rem)]"
           }`}
         >
           <span class="truncate">
-            {props.item.kind !== "image" ? `${duration(props.item.duration)} · ` : ""}
+            {props.item.kind === "video" ? `${duration(props.item.duration)} · ` : ""}
             {timeLabel(props.item.createdAt)}
             {props.byDay || props.box.width < DAY_MIN_WIDTH
               ? ""

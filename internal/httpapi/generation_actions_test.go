@@ -148,7 +148,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	}
 
 	themes := readJSON[struct{ Items []library.Template }](t, request(t, f, "GET", "/api/plugins/library/templates/change", "", nil, 200))
-	if len(themes.Items) != 8 {
+	if len(themes.Items) != 10 {
 		t.Fatalf("change templates were not seeded: %d", len(themes.Items))
 	}
 	const assistant = "/api/plugins/chat/assistant"
@@ -330,7 +330,7 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 
 	improve := readJSON[struct{ Items []library.Template }](t, request(t, f, "GET", "/api/plugins/library/templates/improve", "", nil, 200))
 	// Built-ins list in their seeded order, lightest first.
-	if len(improve.Items) != 4 || improve.Items[0].ID != "improve:tidy" || improve.Items[3].ID != "improve:fix" {
+	if len(improve.Items) != 6 || improve.Items[0].ID != "improve:tidy" || improve.Items[5].ID != "improve:fix" {
 		t.Fatalf("Improve Prompt styles: %+v", improve.Items)
 	}
 	rewrite := func(extra string, status int) draft {
@@ -349,7 +349,7 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 	for _, style := range changes.Items {
 		groups[style.ID] = style.Group
 	}
-	if groups["change:reframe"] != "" || groups["tilt"] != library.GroupReframe {
+	if groups["change:reframe"] != library.GroupReframe || groups["tilt"] != library.GroupReframe {
 		t.Fatalf("change template groups: %+v", groups)
 	}
 

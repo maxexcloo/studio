@@ -6,22 +6,23 @@ import (
 	"unicode"
 )
 
-// motionApproaches are the grounded motion directions next-steps offers, in the order the menu
+// motionApproaches are the bold motion directions next-steps offers, in the order the menu
 // interleaves them so every suggestion feels distinct while staying true to the opening image.
-var motionApproaches = []string{"moment", "action", "dialogue", "camera", "atmosphere"}
+var motionApproaches = []string{"action", "twist", "camera", "dialogue", "atmosphere"}
 
-// motionIdeasInstruction asks for next-steps' motion ideas: concise, grounded clip directions
-// aligned with internal/motion's single-story principles.
-const motionIdeasInstruction = `Under "motion", suggest up to four distinct, grounded ideas for a 5 to 10 second video clip with natural sound, opening on this exact image as its first frame. Start from what the image actually shows: who or what is here, what they are in the middle of, what props are within reach, and the light and place. Make each idea a different kind, choosing from:
-- "moment": continue what the subject is already doing and show its plain, immediate result.
-- "action": one committed, physically believable movement using what is already within reach, with clear weight and follow-through.
-- "dialogue": one brief, natural spoken line in double quotes to someone in or just out of frame, with a reply or quiet reaction. Only when a person is in frame; never address the camera.
-- "camera": one slow, motivated camera move (push in, pull back, arc, crane, track) that reveals or isolates something meaningful in the scene while life continues naturally.
-- "atmosphere": a natural shift in light, weather, or surroundings already supplied by the place, and how the subject calmly responds.
-Each request is one clear direction of at most 45 words in the present tense: who moves and how, the camera behavior, any single helpful cut, any quoted line, and the natural sound. Keep everyone's identity, outfit, and setting consistent; add no new characters, unexplained noises, whip-pans, contrived twists, idle breathing/swaying, or smiling at the camera.`
+// motionIdeasInstruction asks for next-steps' motion ideas: concise, vivid clip directions that
+// each tell one story from the opening image, as internal/motion does.
+const motionIdeasInstruction = `Under "motion", suggest four vivid, expressive, high-impact ideas for a 5 to 10 second video clip with natural sound, opening on this exact image as its first frame. Start from what the image actually shows: who or what is here, what they are in the middle of, what props are within reach, and the light and place. Then push it somewhere exciting. Make each idea a different kind, choosing from:
+- "action": a bold, unmistakable physical action, confident movement, or expressive gesture with real momentum, energy, and follow-through.
+- "twist": an intriguing, playful, or dramatic beat right in the scene, such as a sudden reaction, a lively turn, a surprising prop interaction, or a shift in energy, that turns the still frame into a real story moment.
+- "camera": a sweeping, cinematic camera move that reframes the subject and reveals something compelling in the space. Name the move: the camera orbits, pushes in from a low angle, cranes up, tracks, or pulls back.
+- "dialogue": a punchy, characterful spoken line in double quotes with real attitude, wit, or emotion, paired with expressive body language and natural sound. Only when a person is in frame, and then always include one; never address the camera.
+- "atmosphere": a striking, unmistakable shift in light, weather, or environment that transforms the mood, such as sudden wind whipping hair and fabric, rain breaking, a dramatic spotlight or neon glow, or sparks, petals, or smoke sweeping through.
+Never suggest timid micro-motions like blinking, breathing, subtle head turns, gently swaying, smiling softly, or "steam rising gently". Every option must feel noticeably exciting and make the user want to click it.
+Each request is one clear direction of at most 45 words in the present tense: who moves and how, the camera behavior, any single helpful cut, any quoted line, and the natural sound. Keep it physically believable and finishable in one clip. Keep everyone's identity, outfit, and setting consistent with the opening frame; add no new characters and never jump to another scene.`
 
 // cameraMoves are the camera moves a camera idea must name.
-var cameraMoves = []string{"push in", "push-in", "pushes in", "dolly", "dollies", "pull back", "pulls back", "pull out",
+var cameraMoves = []string{"push in", "push-in", "pushes in", "dolly", "dollies", "pull back", "pull-back", "pulls back", "pull out",
 	"pulls out", "pan", "pans", "tilt", "tilts", "tracking", "tracks", "truck", "trucks",
 	"arc", "arcs", "orbit", "orbits", "crane", "cranes", "handheld", "rack focus", "racks focus", "zoom", "zooms"}
 
