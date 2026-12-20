@@ -555,7 +555,8 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 }
 
 // claimsResults reports whether a reply says it made or queued media, as "Here are 20 new ones".
-var claimsResults = regexp.MustCompile(`(?i)\b(here are|here's|i(?:'ve| have) (?:made|queued|generated|created)|(?:queued|generating|generated) (?:\d+|them|your|the))\b`).MatchString
+// "Here are" alone opens plenty of plain answers, so it counts only before media.
+var claimsResults = regexp.MustCompile(`(?i)\b(here(?:['’]s| are| is) (?:\d+|your|the|some)(?: [\w-]+)? (?:images?|pictures?|photos?|videos?|clips?|songs?|tracks?|ones|versions|variations)|i(?:['’]ve| have) (?:made|queued|generated|created)|(?:queued|generating|generated) (?:\d+|them|your|the))\b`).MatchString
 
 // unmadeNudge asks a model that claimed results without a tool call to make them.
 const unmadeNudge = "Your reply said you made or queued media, but no tool ran in it. Call the generation tool now to make what you described."
