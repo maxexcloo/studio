@@ -303,8 +303,8 @@ test.describe("On iOS", () => {
       await page.waitForTimeout(200);
       expect(await scrollY(page)).toBe(300);
     }).toPass();
-    await left(page);
-    await expect(page).toHaveURL(/\/iterate$/);
+    await right(page);
+    await expect(page).toHaveURL(/\/videos$/);
     await expect.poll(() => scrollY(page)).toBe(0);
     await page.evaluate(() => {
       const places = new Set<number>();
@@ -316,7 +316,7 @@ test.describe("On iOS", () => {
       };
       look();
     });
-    await right(page, 84);
+    await left(page);
     await expect(page).toHaveURL(/\/audio$/);
     await expect.poll(() => scrollY(page)).toBe(300);
     // It takes the window and its place in one frame, so it never flashes at another.

@@ -235,15 +235,13 @@ test("A trail's changes are written by the chat model picked in its header", asy
   await send(page, next);
   await expect(picture(next)).toBeVisible();
   await chip.click();
-  await expect(picker.getByRole("button", { name: "Cloud Writer", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(
+    picker.getByRole("button", { name: "Cloud Writer", exact: true }).first(),
+  ).toHaveAttribute("aria-pressed", "true");
   await picker.getByRole("button", { name: "Use Default", exact: true }).click();
-  await expect(picker.getByRole("button", { name: "Fixture Chat", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(
+    picker.getByRole("button", { name: "Fixture Chat", exact: true }).first(),
+  ).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
   await expect(picker).toBeHidden();
   await send(page, `fixture:reply {"prompt":"${next} at noon"}`);
