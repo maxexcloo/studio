@@ -15,10 +15,15 @@ test("A double tap zooms in at the point and a second one back out to fit", asyn
   const width = async () => (await media.boundingBox())!.width;
   const fit = await width();
   const { x, y } = (await media.boundingBox())!;
-  const doubleTap = async () => {
-    await page.touchscreen.tap(x + 40, y + 40);
-    await page.touchscreen.tap(x + 40, y + 40);
-  };
+  // Sent together: awaited one by one, a loaded machine's taps land too far apart to pair.
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchEnd") =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchStart" ? [{ x: x + 40, y: y + 40 }] : [],
+    });
+  const doubleTap = () =>
+    Promise.all([touch("touchStart"), touch("touchEnd"), touch("touchStart"), touch("touchEnd")]);
   await doubleTap();
   await expect.poll(width).toBeGreaterThan(fit * 1.5);
   await doubleTap();

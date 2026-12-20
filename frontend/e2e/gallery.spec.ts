@@ -114,9 +114,11 @@ test("Review opens while its timeline is still loading @shared", async ({ page, 
 });
 
 test("Select deletes a selection after asking", async ({ page, request }) => {
-  const [first] = (await generate(request, { prompt: unique("A selected shell") })).results;
-  const [second] = (await generate(request, { prompt: unique("A selected stone") })).results;
+  const prompt = unique("A selected shell");
+  const [first, second] = (await generate(request, { prompt, count: 2 })).results;
   await open(page, "/images");
+  // Its own results, searched: another spec's arriving would move the tiles under a tap.
+  await (await searchFor(page, prompt, 2)).press("Enter");
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await tile(page, first!).click();
   await tile(page, second!).click();
