@@ -12,6 +12,7 @@ import { usePreviews, useQueueJobs } from "../../queries/jobs";
 import { cachedMedia, useItem } from "../../queries/media";
 import { ContextMenu } from "../../ui/context-menu";
 import { Spinner } from "../../ui/empty";
+import { GeneratingPreview } from "../../ui/generating-preview";
 import { Icon } from "../../ui/icon";
 import { ratio } from "../composer/profile";
 import { useItemActions } from "../gallery/actions";
@@ -256,10 +257,9 @@ function Pending(props: { job: StoreJob; index: number }) {
         title="Show in Queue"
         class="absolute inset-0 cursor-pointer overflow-hidden rounded-tile bg-default text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
-        <Show when={preview()}>
-          {(src) => (
-            <img src={src()} alt="" class="size-full scale-110 object-cover opacity-80 blur-md" />
-          )}
+        <Show when={active()}>
+          {/* The status holds the spinner. */}
+          <GeneratingPreview src={preview()} progress={props.job.progress} showSpinner={false} />
         </Show>
         <div class="absolute inset-x-1.5 top-1.5 flex">
           <span class="flex min-w-0 items-center gap-1.5 rounded-full bg-background/70 px-2 py-0.5 font-medium tabular-nums">
@@ -277,12 +277,6 @@ function Pending(props: { job: StoreJob; index: number }) {
         >
           {failed() ? (props.job.error ?? "The run failed.") : props.job.title}
         </p>
-        <Show when={active()}>
-          <span
-            class="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-brand transition-transform duration-(--duration-base)"
-            style={{ transform: `scaleX(${props.job.progress / 100})` }}
-          />
-        </Show>
       </div>
     </Slot>
   );

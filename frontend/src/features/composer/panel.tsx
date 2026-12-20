@@ -6,7 +6,7 @@ import { useFirstFrame } from "../../lib/reveal";
 import { desktop } from "../../lib/viewport";
 import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { animate, SPRING } from "../../theme/motion";
+import { animate, reducedMotion, SPRING } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
@@ -93,7 +93,7 @@ function Expanded(props: PanelProps) {
   createEffect(
     () => props.shown,
     (on) => {
-      if (!on || props.flush) return;
+      if (!on || props.flush || reducedMotion.matches) return;
       animate(
         el,
         { opacity: [0, 1], transform: ["translateY(12px)", "translateY(0px)"] },
@@ -126,7 +126,7 @@ function Expanded(props: PanelProps) {
           </>
         }
       >
-        <Icon of={Check} />
+        <Icon of={Check} class="pop" />
         Sent
       </Show>
     </Button>
@@ -293,7 +293,7 @@ function Expanded(props: PanelProps) {
           <p
             role="status"
             class={[
-              "pb-1 text-xs",
+              "animate-rise pb-1 text-xs",
               { "px-1": !props.flush },
               error() ? "text-danger" : "text-muted",
             ]}

@@ -5,7 +5,7 @@ import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 import { documentScroller, ownsWindow } from "../../lib/document-scroll";
 import { desktop } from "../../lib/viewport";
 import { useChat, useChatModels, useChatResults } from "../../queries/chat";
-import { reducedMotion } from "../../theme/motion";
+import { reducedMotion, viewEnter } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -93,6 +93,13 @@ export function Thread(props: { id: string }) {
       atEnd = true;
       setAway(false);
       setFailure(undefined);
+    },
+  );
+  // Another chat settles in; one just started carries on from New Chat.
+  createEffect(
+    () => (props.id === "new" || chat.isSuccess ? props.id : undefined),
+    (id) => {
+      if (id === "new" || (id && chat.data?.messages?.length)) viewEnter(content);
     },
   );
   // A search result opens at the message it matched, which flashes once in view.
@@ -224,7 +231,7 @@ export function Thread(props: { id: string }) {
             <Button
               variant="secondary"
               size="sm"
-              class="over-pane top-14 left-1/2 -translate-x-1/2 shadow-md md:top-2"
+              class="over-pane animate-rise top-14 left-1/2 -translate-x-1/2 shadow-md md:top-2"
               onClick={() => {
                 firstUnread()?.scrollIntoView({
                   block: "start",
@@ -250,7 +257,7 @@ export function Thread(props: { id: string }) {
               variant="secondary"
               size="sm"
               label="Scroll to Newest"
-              class="absolute bottom-full left-1/2 mb-2 -translate-x-1/2 shadow-md"
+              class="absolute bottom-full left-1/2 mb-2 animate-rise -translate-x-1/2 shadow-md"
               onClick={() =>
                 scroller().scrollTo({
                   top: scroller().scrollHeight,

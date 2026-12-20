@@ -72,7 +72,7 @@ export default function Settings() {
             <nav
               ref={list}
               aria-label="Settings Sections"
-              class="flex min-h-0 flex-1 flex-col pane px-3 pt-3 pb-(--safe-bottom) md:w-60 md:flex-none md:pt-0 md:pb-3"
+              class="flex min-h-0 flex-1 flex-col pane max-md:animate-view-enter px-3 pt-3 pb-(--safe-bottom) md:w-60 md:flex-none md:pt-0 md:pb-3"
             >
               <For each={["You", "Admin"] as const}>
                 {(name) => (
@@ -94,17 +94,17 @@ export default function Settings() {
               ref={body}
               class="flex min-h-0 flex-1 flex-col pane pt-4 pb-(--safe-bottom) md:pt-0"
             >
-              <Page width="reading" class="flex flex-1 flex-col space-y-6">
+              <Page width="reading" class="flex flex-1 flex-col">
                 <Show when={current()} keyed>
                   {(s) => (
-                    <>
+                    <div class="flex flex-1 animate-view-enter flex-col space-y-6">
                       <h2 class="hidden px-4 text-lg font-medium md:block">{s.title}</h2>
                       <Loading fallback={<LoadingState label={`Loading ${s.title}`} />}>
                         <Guard what={s.title}>
                           <Dynamic component={s.view} />
                         </Guard>
                       </Loading>
-                    </>
+                    </div>
                   )}
                 </Show>
               </Page>

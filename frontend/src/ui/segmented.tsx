@@ -1,10 +1,12 @@
 import { SegmentedControl } from "@kobalte/core/segmented-control";
 import type { JSX } from "@solidjs/web";
-import { For, Show } from "solid-js";
+import { For } from "solid-js";
+
+import { TabIndicator } from "./tab-indicator";
 
 /**
- * A segmented control: Kobalte's radio semantics drawn as a tab list. The indicator sits in the
- * selected item, as in a tab list; Kobalte's own misplaces itself in a modal that is scaling in.
+ * A segmented control: Kobalte's radio semantics drawn as a tab list. Kobalte's
+ * own indicator misplaces itself in a modal that is scaling in.
  */
 export function Segmented<T extends string>(props: {
   value: T;
@@ -21,6 +23,7 @@ export function Segmented<T extends string>(props: {
       class={["tabs__list-container inline-flex", props.class]}
     >
       <div class="tabs__list w-full! min-w-0!" data-orientation="horizontal">
+        <TabIndicator value={props.value} values={props.options.map((o) => o.value)} />
         <For each={props.options} keyed={(o) => o.value}>
           {(o) => (
             <SegmentedControl.Item
@@ -28,9 +31,6 @@ export function Segmented<T extends string>(props: {
               class="tabs__tab w-auto min-w-0 flex-auto gap-1.5 px-3 max-md:px-1.5 has-focus-visible:status-focused [&_svg]:size-4"
             >
               <SegmentedControl.ItemInput />
-              <Show when={props.value === o().value}>
-                <span class="tabs__indicator" />
-              </Show>
               <SegmentedControl.ItemLabel class="block cursor-[inherit] whitespace-nowrap">
                 {o().label}
               </SegmentedControl.ItemLabel>

@@ -168,7 +168,7 @@ export function Tile(props: {
           draggable="false"
           onLoad={() => setLoaded(true)}
           onError={failed}
-          class={`size-full object-cover select-none transition-opacity duration-(--duration-fast) ${loaded() ? (props.item.verdict === "hide" ? "opacity-40" : "") : "opacity-0"}`}
+          class={`size-full object-cover select-none transition-[opacity,scale] duration-(--duration-base) ease-(--ease-out) ${loaded() ? `[@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.015] ${props.item.verdict === "hide" ? "opacity-40" : ""}` : "scale-[0.985] opacity-0"}`}
         />
       </Show>
       <HoverClip item={props.item} playing={hover()} />

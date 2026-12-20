@@ -74,9 +74,13 @@ function Picture(props: {
           if (el.naturalHeight) props.onShape?.(el.naturalWidth / el.naturalHeight);
         }}
         class={[
-          "size-full transition-opacity duration-(--duration-fast)",
+          "size-full transition-[opacity,scale] duration-(--duration-base) ease-(--ease-out)",
           props.contain ? "object-contain" : "object-cover",
-          { "opacity-0": !loaded(), "scale-110 blur-2xl": !!props.blurred },
+          {
+            "opacity-0": !loaded(),
+            "scale-[0.985]": !loaded() && !props.blurred,
+            "scale-110 blur-2xl": !!props.blurred,
+          },
         ]}
       />
       <Show when={loaded() && !props.blurred && props.full}>

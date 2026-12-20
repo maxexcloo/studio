@@ -7,6 +7,7 @@ import { duration } from "../../lib/format";
 import { useCancel, usePauseGroup, usePreviews, useRetry } from "../../queries/jobs";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
+import { GeneratingPreview } from "../../ui/generating-preview";
 import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { type MenuItem } from "../../ui/menu";
@@ -46,9 +47,11 @@ function Lead(props: { job: StoreJob; place?: number }) {
         </span>
       }
     >
-      <span class={[LEAD, "bg-default text-sm text-muted tabular-nums"]}>
+      <span class={[LEAD, "relative bg-default text-sm text-muted tabular-nums"]}>
         <Show
-          when={props.job.status === "queued" ? undefined : previews()[0]}
+          when={
+            props.job.status === "running" || (props.job.status === "cancelling" && previews()[0])
+          }
           fallback={
             <Show
               when={props.place}
@@ -58,7 +61,7 @@ function Lead(props: { job: StoreJob; place?: number }) {
             </Show>
           }
         >
-          {(url) => <img src={url()} alt="Output 1 So Far" class="size-full object-cover" />}
+          <GeneratingPreview src={previews()[0]} />
         </Show>
       </span>
     </Show>

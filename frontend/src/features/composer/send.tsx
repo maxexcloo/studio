@@ -20,7 +20,7 @@ export function Send(props: { expand: () => void }) {
       }}
       class={["mr-0.5 shrink-0", { "text-muted": !!gen.reasons().length }]}
     >
-      <Icon of={sent() ? Check : ArrowUp} />
+      <Icon of={sent() ? Check : ArrowUp} class={{ pop: sent() }} />
     </Button>
   );
 }

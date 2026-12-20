@@ -70,10 +70,10 @@ export function TopBar() {
           }}
         >
           <div class={`tabs__list-container ${PILL}`}>
-            <Tabs.List class="tabs__list relative isolate" data-orientation="horizontal">
+            <Tabs.List class="tabs__list" data-orientation="horizontal">
               <span
                 ref={(el) => (indicator.el = el)}
-                class={`tabs__indicator transition-transform duration-(--duration-sheet) ease-out motion-reduce:transition-none top-(--nest-inset) start-(--nest-inset) ${size()}`}
+                class={`tabs__indicator transition-transform duration-(--duration-settle) ease-(--ease-spring) top-(--nest-inset) start-(--nest-inset) ${size()}`}
                 style={{ transform: `translateX(${pages().indexOf(page()) * 100}%)` }}
               />
               <For each={pages()}>

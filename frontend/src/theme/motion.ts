@@ -46,3 +46,19 @@ export function animate(
   const duration = fastMotion() ? options.duration / 2 : options.duration;
   return el.animate(keyframes, { duration, easing });
 }
+
+/** Settles in an element that stays mounted as the view it shows changes, as `animate-view-enter` does a new one. */
+export function viewEnter(el: Element) {
+  if (reducedMotion.matches) return;
+  animate(
+    el,
+    { opacity: [0, 1], transform: ["translateY(4px)", "none"] },
+    { duration: 160, easing: "var(--ease-out)" },
+  );
+}
+
+/** Fades in a view that holds fixed parts, which moving it would shift. */
+export function fadeIn(el: Element) {
+  if (reducedMotion.matches) return;
+  animate(el, { opacity: [0, 1] }, { duration: 110, easing: "var(--ease-out)" });
+}

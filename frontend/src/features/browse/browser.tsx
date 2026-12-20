@@ -35,7 +35,8 @@ export function Browser() {
           address={`?${s()}`}
           onClose={() => setBrowsing(undefined)}
           // Above Library's and Settings' layer (60), below dialogs and popovers.
-          class="browse z-[calc(var(--layer-overlay)+1)]! max-md:relative! max-md:min-h-dvh max-md:pt-0!"
+          // A phone's bars are fixed within it, which moving it would shift, so there it only fades.
+          class="browse max-md:animate-[fade_var(--duration-base)_var(--ease-out)]! z-[calc(var(--layer-overlay)+1)]! max-md:relative! max-md:min-h-dvh max-md:pt-0!"
         >
           <Loading
             fallback={

@@ -1,5 +1,7 @@
 import { Tabs as KTabs } from "@kobalte/core/tabs";
-import { For, Show } from "solid-js";
+import { For } from "solid-js";
+
+import { TabIndicator } from "./tab-indicator";
 
 /** A tab list on Kobalte tabs; content is the caller's, switched by `value`. */
 export function TabList<T extends string>(props: {
@@ -12,17 +14,11 @@ export function TabList<T extends string>(props: {
   return (
     <KTabs value={props.value} onChange={(v) => props.onChange(v as T)} class={props.class}>
       <div class="tabs__list-container">
-        <KTabs.List
-          aria-label={props.label}
-          class="tabs__list isolate"
-          data-orientation="horizontal"
-        >
+        <KTabs.List aria-label={props.label} class="tabs__list" data-orientation="horizontal">
+          <TabIndicator value={props.value} values={props.options.map((o) => o.value)} />
           <For each={props.options}>
             {(o) => (
               <KTabs.Trigger value={o.value} class="tabs__tab min-w-0 gap-1.5 whitespace-nowrap">
-                <Show when={props.value === o.value}>
-                  <span class="tabs__indicator" />
-                </Show>
                 {o.label}
                 {o.count !== undefined ? (
                   <span class="text-xs text-muted tabular-nums">{o.count}</span>

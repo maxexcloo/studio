@@ -223,7 +223,8 @@ export default function Library() {
                     current().id === s.id ? "flex" : "hidden",
                   ]}
                 >
-                  <Page class="flex flex-1 flex-col">
+                  {/* Plays again each time its section shows. */}
+                  <Page class="flex flex-1 animate-view-enter flex-col">
                     <Guard what={s.title}>
                       <Loading fallback={<LoadingState label={`Loading ${s.title}`} />}>
                         <Dynamic component={s.view} />

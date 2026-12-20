@@ -96,8 +96,10 @@
   --duration-fast: 110ms;
   --duration-base: 160ms;
   --duration-sheet: 180ms;
+  --duration-settle: 250ms;
+  --animate-step-in: step-in var(--duration-settle) var(--ease-spring);
+  --animate-view-enter: view-enter var(--duration-base) var(--ease-out);
   --animate-rise: rise var(--duration-base) var(--ease-spring);
-  --animate-spin-fast: spin 0.75s linear infinite;
 }
 
 @theme inline {
@@ -366,6 +368,7 @@
   --duration-fast: 55ms;
   --duration-base: 80ms;
   --duration-sheet: 90ms;
+  --duration-settle: 125ms;
 }
 
 /* Fixed Width holds the workspace to a readable width, centred. */
