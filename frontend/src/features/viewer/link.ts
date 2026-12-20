@@ -46,12 +46,12 @@ export function useOpenViewer() {
     location = useLocation();
   return (m: Item, ids = [m.id]) => {
     const at = location.pathname;
-    if (/^\/(images|videos)\/\d/.test(at))
+    if (/^\/(images|videos|audio)\/\d/.test(at))
       return navigate(viewerPath(m, viewerScope(location.search)), {
         replace: true,
         scroll: false,
       });
-    const gallery = /^\/(images|videos)$|^\/create(\/|$)/.test(at);
+    const gallery = /^\/(images|videos|audio)$|^\/create(\/|$)/.test(at);
     navigate(viewerPath(m, gallery ? undefined : { from: at, ids }));
   };
 }
