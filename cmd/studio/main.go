@@ -239,7 +239,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	if err := jobs.Resume(); err != nil {
 		return err
 	}
-	benchmarks := benchmark.NewRunner(ctx, db, cfg.Radiance.URL, cfg.Radiance.APIKey,
+	benchmarks := benchmark.NewRunner(ctx, db, client, cfg.Radiance.URL, cfg.Radiance.APIKey,
 		map[store.Suite]string{store.SuiteBetterBench: cfg.Benchmarks.BetterBench, store.SuiteQualityBench: cfg.Benchmarks.QualityBench})
 	server = newServer(ctx, cfg.Server.Address(), httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described, Background: background,
