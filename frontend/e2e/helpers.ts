@@ -203,8 +203,9 @@ export async function touchDrag(
     // A made-up pointer can't be captured; the drag hears the window either way.
     Element.prototype.setPointerCapture = () => {};
     const target = document.elementFromPoint(points[0]!.x, points[0]!.y)!;
+    // A tile that loads mid-drag may take the pressed element's place; the window hears the rest.
     const fire = (type: string, { x, y }: { x: number; y: number }) =>
-      target.dispatchEvent(
+      (target.isConnected ? target : document.body).dispatchEvent(
         new PointerEvent(type, {
           bubbles: true,
           clientX: x,
