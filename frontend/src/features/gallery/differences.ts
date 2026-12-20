@@ -163,7 +163,7 @@ const BADGE = 22;
  * A phone tile's one badge: its differences that the fewest other tiles share, in their short form,
  * as many as fit (the first alone truncating), written in the line's order.
  */
-export function badgeOf(parts: Part[], shared: number[]) {
+function badgeOf(parts: Part[], shared: number[]) {
   const rarest = parts.map((_, i) => i).sort((a, b) => shared[a] - shared[b]);
   const kept: number[] = [];
   for (const i of rarest) {

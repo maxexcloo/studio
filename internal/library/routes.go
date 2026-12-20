@@ -83,7 +83,7 @@ func (l library) item(w http.ResponseWriter, r *http.Request, a store.Account) {
 			plugin.Respond(w, store.FeatureError("uncensoredModels"), notFound)
 			return
 		}
-		if !plugin.Respond(w, validate(ctx, l.Store, &form), notFound) {
+		if !plugin.Respond(w, validate(&form), notFound) {
 			return
 		}
 		var saved Entry

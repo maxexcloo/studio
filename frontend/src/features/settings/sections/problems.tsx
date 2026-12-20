@@ -13,7 +13,7 @@ import { Group } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 
 /** Formats problem reports as a Markdown bullet list for issues or triage notes. */
-export function formatProblemsMarkdown(items: StoreProblemReport[]): string {
+function formatProblemsMarkdown(items: StoreProblemReport[]): string {
   return items
     .map((item) => {
       const note = item.note.replace(/\s+/g, " ").trim();

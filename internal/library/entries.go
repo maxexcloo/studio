@@ -143,7 +143,7 @@ func describeModel(ctx context.Context, tx *sql.Tx, e Entry) error {
 	return err
 }
 
-func validate(ctx context.Context, db *store.Store, e *Entry) error {
+func validate(e *Entry) error {
 	e.Name = strings.TrimSpace(e.Name)
 	var object map[string]json.RawMessage
 	if e.ID == "" || len(e.ID) > 256 || e.Version < 0 || e.Name == "" || len(e.Name) > 160 ||

@@ -59,7 +59,7 @@ type simRequest struct {
 }
 
 // simRadiance serves /v1/models and streamed image generations, placing members on cards and
-// routing pools as docs/MULTIMODEL.md describes.
+// routing pools as Radiance does.
 type simRadiance struct {
 	mu      sync.Mutex
 	start   time.Time

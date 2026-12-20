@@ -26,19 +26,19 @@ func TestFeedPathsFollowRedlibsRoutes(t *testing.T) {
 		"/search?q=lake+view&sort=top&t=week": "/search.rss?q=lake+view&sort=top&t=week",
 		"/r/pics/search?q=fox&restrict_sr=on": "/r/pics/search.rss?q=fox&restrict_sr=on",
 	} {
-		if got, ok := feedPath(path, ""); !ok || got != want {
-			t.Errorf("feedPath(%q) = %q, %v; want %q", path, got, ok, want)
+		if route, query, ok := listingPath(path, ""); !ok || route+".rss"+query != want {
+			t.Errorf("listingPath(%q) = %q, %q, %v; want %q", path, route, query, ok, want)
 		}
 	}
-	if got, _ := feedPath("/r/pics/new", "t3_abc123"); got != "/r/pics/new.rss?after=t3_abc123" {
-		t.Errorf("after = %q", got)
+	if _, query, _ := listingPath("/r/pics/new", "t3_abc123"); query != "?after=t3_abc123" {
+		t.Errorf("after = %q", query)
 	}
 	for _, path := range []string{"/r/pics/comments/abc", "/settings", "/search", "https://reddit.com/r/pics", "/r/pics/about"} {
-		if _, ok := feedPath(path, ""); ok {
-			t.Errorf("feedPath(%q) was accepted", path)
+		if _, _, ok := listingPath(path, ""); ok {
+			t.Errorf("listingPath(%q) was accepted", path)
 		}
 	}
-	if _, ok := feedPath("/r/pics", "abc"); ok {
+	if _, _, ok := listingPath("/r/pics", "abc"); ok {
 		t.Error("a malformed after was accepted")
 	}
 }

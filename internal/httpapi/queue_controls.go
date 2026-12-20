@@ -3,7 +3,6 @@ package httpapi
 import (
 	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -253,46 +252,5 @@ func (a API) moveJob(w http.ResponseWriter, r *http.Request, session auth.Sessio
 	job, err := a.Queue.Move(r.Context(), session.Account.ID, n, form.Position)
 	if lookup(w, err) {
 		plugin.JSON(w, 200, job)
-	}
-}
-
-func (a API) moreResults(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var form struct {
-		Count  int     `json:"count"`
-		Prompt *string `json:"prompt,omitempty"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	if form.Count < 1 || form.Count > 4 || form.Prompt != nil && (strings.TrimSpace(*form.Prompt) == "" || len(*form.Prompt) > 16384) {
-		plugin.Problem(w, 400, "Choose between one and four results and a valid prompt")
-		return
-	}
-	ctx, account := r.Context(), session.Account.ID
-	set, ok := plugin.PathID(w, r, "set", "set")
-	if !ok {
-		return
-	}
-	items, err := a.DB.Gallery(ctx, account, store.GalleryFilter{Set: set}, nil, 1)
-	if !lookup(w, err) {
-		return
-	}
-	if len(items) == 0 {
-		plugin.Problem(w, 404, "Set not found")
-		return
-	}
-	job, err := queue.ReuseJob(items[0], queue.Reuse{Prompt: form.Prompt, Count: form.Count})
-	if !lookup(w, err) {
-		return
-	}
-	job.SetID = &set
-	jobs := []store.Job{job}
-	if job.Route() != "image" {
-		for len(jobs) < form.Count {
-			jobs = append(jobs, job)
-		}
-	}
-	if lookup(w, a.Queue.AdmitBatch(ctx, session.Account, jobs, nil)) {
-		plugin.JSON(w, 202, jobs)
 	}
 }

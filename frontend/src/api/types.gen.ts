@@ -1180,14 +1180,6 @@ export interface StudioRoutes {
     response: { "items": Array<StoreMedia> | null; "nextCursor"?: string; };
     transport: "json";
   };
-  "GET /api/reference-assets/{id}": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: StoreMedia;
-    transport: "json";
-  };
   "GET /api/reference-assets/{id}/file": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2130,14 +2122,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: FormData;
     response: Array<StoreMedia> | null;
-    transport: "json";
-  };
-  "POST /api/sets/{set}/more": {
-    params: { "set": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "count": number; "prompt"?: string | null; };
-    response: Array<StoreJob> | null;
     transport: "json";
   };
   "POST /api/sign-in": {

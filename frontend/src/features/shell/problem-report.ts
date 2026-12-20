@@ -36,7 +36,6 @@ export const openReportProblem = () => {
   setProblemUILoaded(true);
   setReportOpen(true);
 };
-export const closeReportProblem = () => setReportOpen(false);
 
 export const startReviewMode = () => {
   setProblemUILoaded(true);
@@ -59,8 +58,6 @@ export const addMarkedProblem = (context: ProblemContext, note: string) => {
 export const removeMarkedProblem = (id: number) => {
   setMarkedProblems((list) => list.filter((item) => item.id !== id));
 };
-
-export const clearMarkedProblems = () => setMarkedProblems([]);
 
 const SCREEN_NAMES: Record<string, string> = {
   audio: "Audio",
