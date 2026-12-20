@@ -51,7 +51,7 @@ export default function About() {
       <Group title="Credits">
         <Row label="Radiance" hint="Runs the image, video and text models." />
         <Row
-          label="Solid, Kobalte, TanStack Query, PhotoSwipe and Lucide"
+          label="Solid, Kobalte, TanStack Query, PhotoSwipe & Lucide"
           hint="The interface's open-source parts."
         />
       </Group>
@@ -64,7 +64,7 @@ export default function About() {
             <Row label="Sign-In">
               <span class="text-sm text-muted">
                 {d().singleUser
-                  ? "Single user"
+                  ? "Single User"
                   : d().signIn === "oidc"
                     ? "Single sign-on"
                     : "Studio passwords"}
@@ -76,7 +76,7 @@ export default function About() {
               </span>
             </Row>
             <Row label="studio-agent" hint="Manages Radiance's files.">
-              <span class="text-sm text-muted">{d().agent ? "Connected" : "Not set up"}</span>
+              <span class="text-sm text-muted">{d().agent ? "Connected" : "Not Set Up"}</span>
             </Row>
           </Group>
         )}

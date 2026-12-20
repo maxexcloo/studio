@@ -68,7 +68,7 @@ export default function Settings() {
   const named = () => {
     if (desktop()) return undefined;
     if (inAdmin()) return adminTab();
-    return SECTIONS.find((s) => s.id === params.section);
+    return visible().find((s) => s.id === params.section);
   };
   const onTabKey = (e: KeyboardEvent) => {
     const tabs = adminSections();

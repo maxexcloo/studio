@@ -48,13 +48,16 @@ export function Slots(props: {
   const replacing = () => props.replacing;
   const remove = (i: number) => set(withoutAt(refs(), props.roles, i));
   return (
-    // Many slots scroll sideways rather than shrink.
-    <ol data-reorder class="flex gap-2 overflow-x-auto">
+    // Many slots scroll sideways on desktop and wrap on phones.
+    <ol
+      data-reorder
+      class="grid grid-cols-4 gap-2 max-[359px]:grid-cols-3 md:flex md:overflow-x-auto"
+    >
       <For each={props.roles}>
         {(role, i) => (
           <li
             data-order={i()}
-            class="w-26 shrink-0 text-center"
+            class="min-w-0 text-center md:w-26 md:shrink-0"
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               const id = droppedId(e.dataTransfer!);
@@ -117,11 +120,12 @@ export function Slots(props: {
                   <span class="absolute top-1 left-1 grid size-5 place-items-center rounded-full bg-scrim text-xs text-on-media tabular-nums">
                     {i() + 1}
                   </span>
+                  {/* A phone's slot has room for one control at touch size, whose menu also removes. */}
                   <button
                     type="button"
                     aria-label={`Remove ${role}`}
                     onClick={() => remove(i())}
-                    class="absolute top-0.5 right-0.5 grid size-7 place-items-center rounded-full bg-scrim text-on-media"
+                    class="absolute top-0.5 right-0.5 grid size-7 place-items-center rounded-full bg-scrim text-on-media pointer-coarse:hidden"
                   >
                     <Icon of={X} />
                   </button>
@@ -133,9 +137,11 @@ export function Slots(props: {
                         {...p}
                         type="button"
                         aria-label={`${role} Actions`}
-                        class="absolute right-0.5 bottom-0.5 grid size-7 place-items-center rounded-full bg-scrim text-on-media"
+                        class="absolute right-0 bottom-0 grid place-items-end p-0.5 text-on-media pointer-coarse:size-11"
                       >
-                        <Icon of={Ellipsis} />
+                        <span class="grid size-7 place-items-center rounded-full bg-scrim">
+                          <Icon of={Ellipsis} />
+                        </span>
                       </button>
                     )}
                     items={[

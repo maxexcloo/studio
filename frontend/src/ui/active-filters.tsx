@@ -8,13 +8,13 @@ import { Icon } from "./icon";
 /** One active filter, which its ✕ removes. */
 export function FilterChip(props: { label: string; onRemove: () => void }) {
   return (
-    <span class="flex h-9 items-center rounded-md bg-default text-sm md:h-8">
+    <span class="flex h-9 items-center rounded-md bg-default text-sm md:h-8 pointer-coarse:h-11">
       <span class="pl-3">{props.label}</span>
       <button
         type="button"
         aria-label={`Remove ${props.label}`}
         onClick={() => props.onRemove()}
-        class="grid h-full w-9 place-items-center rounded-md text-muted hover:text-foreground md:w-8"
+        class="grid h-full w-9 place-items-center rounded-md text-muted hover:text-foreground md:w-8 pointer-coarse:w-11"
       >
         <Icon of={X} class="size-3.5" />
       </button>

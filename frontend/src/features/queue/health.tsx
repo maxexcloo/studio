@@ -187,7 +187,10 @@ export function Health(props: { close: () => void }) {
         type="button"
         aria-label="Open Workers"
         onClick={() => (props.close(), navigate("/settings/workers"))}
-        class={[line, "rounded-sm text-left hover:text-foreground"]}
+        class={[
+          line,
+          "items-center rounded-sm text-left hover:text-foreground pointer-coarse:min-h-11",
+        ]}
       >
         {rows()}
       </button>

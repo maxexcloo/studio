@@ -134,7 +134,7 @@ export function Details(props: { item: StoreMedia }) {
             <Show when={props.item.caption.length > 240 && !expanded()}>
               <button
                 type="button"
-                class="text-sm underline"
+                class="text-sm underline pointer-coarse:min-h-11 pointer-coarse:pe-4"
                 onClick={() => setMore(props.item.id)}
               >
                 More

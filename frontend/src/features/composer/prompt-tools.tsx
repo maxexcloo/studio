@@ -12,6 +12,9 @@ export const changePrompt = (text: string) => {
   updateDraft({ prompt: text });
 };
 
+const ACTION =
+  "font-medium text-foreground pointer-coarse:-mr-2 pointer-coarse:min-h-11 pointer-coarse:px-2";
+
 /** The assistant at work, with Stop, or the change it proposed, with Undo. */
 export function AssistStatus(props: { class: string }) {
   return (
@@ -22,7 +25,7 @@ export function AssistStatus(props: { class: string }) {
           fallback={
             <>
               <span class="min-w-0 flex-1 truncate">{proposal()!.summary}</span>
-              <button type="button" onClick={undoProposal} class="font-medium text-foreground">
+              <button type="button" onClick={undoProposal} class={ACTION}>
                 Undo
               </button>
             </>
@@ -30,7 +33,7 @@ export function AssistStatus(props: { class: string }) {
         >
           <Spinner />
           <span class="min-w-0 flex-1 truncate">{busy()}</span>
-          <button type="button" onClick={stopAssistance} class="font-medium text-foreground">
+          <button type="button" onClick={stopAssistance} class={ACTION}>
             Stop
           </button>
         </Show>

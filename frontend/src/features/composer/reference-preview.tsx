@@ -23,7 +23,7 @@ export function ReferencePreview(props: {
               <Match when={props.kind === "image"}>
                 <img
                   src={fileUrl({ id: id() })}
-                  alt="Reference preview"
+                  alt="Reference Preview"
                   class="max-h-160 w-full rounded-md object-contain"
                 />
               </Match>
@@ -31,7 +31,7 @@ export function ReferencePreview(props: {
                 <video
                   src={fileUrl({ id: id() })}
                   controls
-                  aria-label="Reference preview"
+                  aria-label="Reference Preview"
                   class="max-h-160 w-full rounded-md object-contain"
                 />
               </Match>
@@ -39,7 +39,7 @@ export function ReferencePreview(props: {
                 <audio
                   src={fileUrl({ id: id() })}
                   controls
-                  aria-label="Reference preview"
+                  aria-label="Reference Preview"
                   class="w-full"
                 />
               </Match>

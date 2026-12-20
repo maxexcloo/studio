@@ -224,7 +224,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
         >
           <span class="truncate">{label()}</span>
           <Show when={total() !== undefined}>
-            <span class="shrink-0 font-normal text-muted tabular-nums">
+            <span class="shrink-0 font-normal text-muted tabular-nums max-[359px]:hidden">
               {c().view === "review" ? `${total()} Left` : total()}
             </span>
           </Show>

@@ -135,10 +135,14 @@ function Benchmarks() {
   const [deleting, setDeleting] = createSignal<StoreBenchmark>();
   const of = (suite: StoreSuite) =>
     (benchmarks.data?.results ?? []).filter((b) => b.suite === suite);
+  const shown = () =>
+    (["betterbench", "qualitybench"] as const).filter(
+      (suite) => of(suite).length || benchmarks.data?.runner.installed?.includes(suite),
+    );
   return (
     <>
       <RunBenchmark />
-      <For each={["betterbench", "qualitybench"] as const}>
+      <For each={shown()}>
         {(suite) => (
           <Group title={SUITES[suite]}>
             <For
