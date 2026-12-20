@@ -141,7 +141,7 @@ func (a API) getBenchmark(w http.ResponseWriter, r *http.Request, session auth.S
 const maxBenchmark = 8 << 20
 
 // addBenchmark takes a results file exactly as BetterBench or QualityBench wrote it, or a result
-// in Studio's own form. ?model= and ?provider= name what a file's own endpoint called otherwise.
+// in Studio's own form, as MediaBench's are. ?model= and ?provider= name what a file's own endpoint called otherwise.
 func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	if !administrator(w, session) {
 		return
@@ -199,10 +199,12 @@ func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, session auth.S
 
 func invalidBenchmark(b store.Benchmark) string {
 	switch {
-	case b.Suite != store.SuiteBetterBench && b.Suite != store.SuiteQualityBench:
-		return "Name the suite: betterbench or qualitybench"
+	case b.Suite != store.SuiteBetterBench && b.Suite != store.SuiteQualityBench && b.Suite != store.SuiteMediaBench:
+		return "Name the suite: betterbench, qualitybench or mediabench"
 	case b.Model == "" || len(b.Model) > 200:
 		return "Name the model in up to 200 characters"
+	case len(b.Setup) > 200:
+		return "Describe the setup in up to 200 characters"
 	case b.Provider != store.ProviderRadiance && b.Provider != store.ProviderCloud:
 		return "Name the provider: radiance or cloud"
 	case b.Score == nil && len(b.Tasks) == 0 && b.Metrics == (store.BenchmarkMetrics{}):

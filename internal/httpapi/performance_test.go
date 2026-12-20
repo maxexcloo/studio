@@ -36,6 +36,12 @@ func TestBenchmarksTakeToolFilesAndStudioResults(t *testing.T) {
 		t.Fatalf("QualityBench results: %+v", quality)
 	}
 	request(t, f, "POST", "/api/admin/benchmarks", `{"suite":"qualitybench","model":"other","score":71.5,"tasks":{"IFEval":71.5},"details":{"note":"by hand"}}`, nil, 201).Body.Close()
+	media := readJSON[[]store.Benchmark](t, request(t, f, "POST", "/api/admin/benchmarks", `{"suite":"mediabench","model":"painter","setup":"2 cards",
+		"score":7.5,"tasks":{"Realism":7},"metrics":{"seconds":3.9,"loadSeconds":6.3,"vramGib":15.05,"hostGib":3}}`, nil, 201))
+	if listed := readJSON[httpapi.Benchmarks](t, request(t, f, "GET", "/api/admin/benchmarks?suite=mediabench", "", nil, 200)).Results; len(listed) != 1 ||
+		listed[0].Setup != "2 cards" || *listed[0].Metrics.Seconds != 3.9 || *listed[0].Metrics.VRAMGiB != 15.05 || listed[0].ID != media[0].ID {
+		t.Fatalf("MediaBench results: %+v", listed)
+	}
 	for _, bad := range []string{`{"suite":"other","model":"a","score":1}`, `{"suite":"betterbench","model":"a"}`, `{"suite":"betterbench","score":1}`,
 		`{"betterbench_version":"0.9","env":{"model":"a"}}`, `{"unknown":1}`, `[`} {
 		request(t, f, "POST", "/api/admin/benchmarks", bad, nil, 400).Body.Close()

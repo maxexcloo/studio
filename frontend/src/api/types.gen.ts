@@ -2910,15 +2910,15 @@ export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreCo
 
 export type StoreAppearanceInput = { "accent"?: StoreAccent | null; "colourScheme"?: StoreColourScheme | null; "corners"?: StoreCorners | null; "density"?: StoreDensity | null; "motion"?: StoreMotion | null; "preset"?: StorePreset | null; "size"?: StoreSize | null; "trueBlack"?: boolean | null; "width"?: StoreWidth | null; };
 
-export type StoreBenchmark = { "id": number; "metrics": StoreBenchmarkMetrics; "model": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number; "suite": StoreSuite; "tasks"?: Record<string, number>; "version"?: string; };
+export type StoreBenchmark = { "id": number; "metrics": StoreBenchmarkMetrics; "model": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number; "setup"?: string; "suite": StoreSuite; "tasks"?: Record<string, number>; "version"?: string; };
 
-export type StoreBenchmarkDetails = { "details"?: JSONValue; "id": number; "metrics": StoreBenchmarkMetrics; "model": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number; "suite": StoreSuite; "tasks"?: Record<string, number>; "version"?: string; };
+export type StoreBenchmarkDetails = { "details"?: JSONValue; "id": number; "metrics": StoreBenchmarkMetrics; "model": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number; "setup"?: string; "suite": StoreSuite; "tasks"?: Record<string, number>; "version"?: string; };
 
-export type StoreBenchmarkDetailsInput = { "details"?: JSONValue; "id": number; "metrics": StoreBenchmarkMetricsInput; "model": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number | null; "suite": StoreSuite; "tasks"?: Record<string, number> | null; "version"?: string; };
+export type StoreBenchmarkDetailsInput = { "details"?: JSONValue; "id": number; "metrics": StoreBenchmarkMetricsInput; "model": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number | null; "setup"?: string; "suite": StoreSuite; "tasks"?: Record<string, number> | null; "version"?: string; };
 
-export type StoreBenchmarkMetrics = { "decodeAverage"?: number; "decodeMedian"?: number; "decodeP01"?: number; "decodeP99"?: number; "prefill"?: number; "ttftMs"?: number; };
+export type StoreBenchmarkMetrics = { "decodeAverage"?: number; "decodeMedian"?: number; "decodeP01"?: number; "decodeP99"?: number; "hostGib"?: number; "loadSeconds"?: number; "perSecond"?: number; "prefill"?: number; "seconds"?: number; "ttftMs"?: number; "vramGib"?: number; };
 
-export type StoreBenchmarkMetricsInput = { "decodeAverage"?: number | null; "decodeMedian"?: number | null; "decodeP01"?: number | null; "decodeP99"?: number | null; "prefill"?: number | null; "ttftMs"?: number | null; };
+export type StoreBenchmarkMetricsInput = { "decodeAverage"?: number | null; "decodeMedian"?: number | null; "decodeP01"?: number | null; "decodeP99"?: number | null; "hostGib"?: number | null; "loadSeconds"?: number | null; "perSecond"?: number | null; "prefill"?: number | null; "seconds"?: number | null; "ttftMs"?: number | null; "vramGib"?: number | null; };
 
 export type StoreChatRead = { "at": number; "message": number; };
 
@@ -3012,7 +3012,7 @@ export type StoreSettings = { "aspect"?: string; "background"?: string; "count"?
 
 export type StoreSize = "large" | "small" | "standard";
 
-export type StoreSuite = "betterbench" | "qualitybench";
+export type StoreSuite = "betterbench" | "mediabench" | "qualitybench";
 
 export type StoreTiming = { "finishedAt": number; "queuedAt": number; "startedAt"?: number; };
 

@@ -22,7 +22,7 @@ import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { Select } from "../../../ui/select";
 import { SwitchRow } from "../../../ui/switch";
-import { averages, benchmarkResult, fleetTimes, traffic } from "./measures";
+import { averages, benchmarkResult, benchmarkScore, fleetTimes, traffic } from "./measures";
 
 const KINDS: Record<string, string> = {
   audio: "Audio",
@@ -35,6 +35,7 @@ const KINDS: Record<string, string> = {
 };
 const SUITES: Record<StoreSuite, string> = {
   betterbench: "BetterBench",
+  mediabench: "MediaBench",
   qualitybench: "QualityBench",
 };
 
@@ -70,8 +71,14 @@ export default function Performance() {
             value={days()}
             onChange={setDays}
             options={[
-              { value: "7", label: <span class="whitespace-nowrap">7 Days</span> },
-              { value: "30", label: <span class="whitespace-nowrap">30 Days</span> },
+              {
+                value: "7",
+                label: <span class="whitespace-nowrap">7 Days</span>,
+              },
+              {
+                value: "30",
+                label: <span class="whitespace-nowrap">30 Days</span>,
+              },
             ]}
           />
         }
@@ -134,7 +141,7 @@ function Benchmarks() {
   const of = (suite: StoreSuite) =>
     (benchmarks.data?.results ?? []).filter((b) => b.suite === suite);
   const shown = () =>
-    (["betterbench", "qualitybench"] as const).filter(
+    (["betterbench", "qualitybench", "mediabench"] as const).filter(
       (suite) => of(suite).length || benchmarks.data?.runner.installed?.includes(suite),
     );
   return (
@@ -154,9 +161,11 @@ function Benchmarks() {
                     <Measured
                       name={modelName(models.data, b().model)}
                       flag={
-                        b().reasoning ? `Reasoning ${b().reasoning === "on" ? "On" : "Off"}` : ""
+                        b().reasoning
+                          ? `Reasoning ${b().reasoning === "on" ? "On" : "Off"}`
+                          : b().setup
                       }
-                      total={b().score === undefined ? "" : `${b().score!.toFixed(1)}%`}
+                      total={benchmarkScore(b())}
                       figures={benchmarkResult(b())}
                     />
                   </div>

@@ -15,7 +15,10 @@ export const elapsed = (ms: number) =>
 
 const rate = (tps: number) => `${tps < 100 ? tps.toFixed(1) : Math.round(tps)} tok/s`;
 const percent = (share: number) => `${Number((share * 100).toFixed(1))}%`;
-const compact = new Intl.NumberFormat("en-AU", { maximumFractionDigits: 1, notation: "compact" });
+const compact = new Intl.NumberFormat("en-AU", {
+  maximumFractionDigits: 1,
+  notation: "compact",
+});
 
 /** A label and its value, or nothing where it wasn't measured. */
 const shown = (label: string, value: number | undefined, format: (value: number) => string) =>
@@ -67,9 +70,24 @@ export const fleetTimes = (f: {
     shown("Prefill", f.prefillTps, rate),
   ]);
 
-/** A benchmark's own figures: BetterBench's speeds, then QualityBench's tasks, best first, and the run. */
+/** MediaBench scores out of 10, the rest in percent. */
+const scored = (b: StoreBenchmark, score: number) =>
+  `${score.toFixed(1)}${b.suite === "mediabench" ? "" : "%"}`;
+
+export const benchmarkScore = (b: StoreBenchmark) =>
+  b.score === undefined ? "" : `${scored(b, b.score)}${b.suite === "mediabench" ? "/10" : ""}`;
+
+const seconds = (s: number) => elapsed(s * 1000);
+const gib = (n: number) => `${n.toFixed(1)} GiB`;
+
+/** A benchmark's own figures: speeds, memory, then tasks or criteria, best first, and the run. */
 export const benchmarkResult = (b: StoreBenchmark) =>
   line([
+    shown("Warm", b.metrics.seconds, seconds),
+    shown("Per second", b.metrics.perSecond, seconds),
+    shown("Load", b.metrics.loadSeconds, seconds),
+    shown("VRAM", b.metrics.vramGib, gib),
+    shown("Host", b.metrics.hostGib, gib),
     shown("Median", b.metrics.decodeMedian, rate),
     shown("Average", b.metrics.decodeAverage, rate),
     shown("p01", b.metrics.decodeP01, rate),
@@ -78,7 +96,7 @@ export const benchmarkResult = (b: StoreBenchmark) =>
     shown("First token", b.metrics.ttftMs, elapsed),
     ...Object.entries(b.tasks ?? {})
       .sort(([, a], [, z]) => z - a)
-      .map(([task, score]) => `${task} ${score.toFixed(1)}%`),
+      .map(([task, score]) => `${task} ${scored(b, score)}`),
     b.version && `Version ${b.version}`,
     dateTime(b.ranAt),
   ]);
