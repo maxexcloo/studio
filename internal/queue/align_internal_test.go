@@ -24,6 +24,7 @@ func TestH3FramesLeadThePrompt(t *testing.T) {
 		{true, false, h3.FirstFrame + "\n\na wave breaks", h3.FirstFrame + "\n\na wave breaks"},
 		// 5 s at 24 fps is 120 frames, which runs as 121.
 		{false, true, "a wave breaks", "<Picture 1> (from [Shot 1]) aligns with the 5.04-second mark of the target video.\n\na wave breaks"},
+		{true, true, h3.FirstFrame + "\n\na wave breaks", "Picture 2 (from Shot 1) aligns with the 5.04-second mark of the target video.\n\na wave breaks"},
 		{true, true, "a wave breaks", "Picture 2 (from Shot 1) aligns with the 5.04-second mark of the target video.\n\na wave breaks"},
 	} {
 		request := map[string]json.RawMessage{"prompt": json.RawMessage(`"` + strings.ReplaceAll(c.prompt, "\n", `\n`) + `"`), "seconds": json.RawMessage(`"5"`)}

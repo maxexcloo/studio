@@ -360,6 +360,16 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 		t.Fatalf("the card should keep the length the writer paced: %+v", in.Params)
 	}
 
+	// Without a theme the clip is one take: a reply that cuts is asked again, and a second one leaves
+	// the source's prompt, led by the picture.
+	c = card{Kind: "video", Source: "extend", Prompt: motion.H3FirstFrame + "\n\n" + h3Prompt, Inputs: json.RawMessage(`{"model":"h3"}`), clip: clipWriting{opening: image}}
+	s.writeClip(ctx, a, &c, cards, 8)
+	if len(*sent) != 3 || !strings.Contains((*sent)[2], "one continuous take; write it all as [Shot 1]") ||
+		!strings.HasPrefix(c.Prompt, motion.H3FirstFrame+"\n\nintegrated_multimodal_description: [Shot 1] Continuing directly from <Picture 1>") ||
+		strings.Count(c.Prompt, motion.H3FirstFrame) != 1 || strings.Contains(c.Prompt, "cuts to") {
+		t.Fatalf("an unwritten H3 clip should continue from its picture in one take:\n%s\n%d chats", c.Prompt, len(*sent))
+	}
+
 	s, a, sent = fakeChat(t, "resident", h3Reply)
 	if err := library.Migrate(ctx, s.Store); err != nil {
 		t.Fatal(err)

@@ -33,8 +33,9 @@ const (
 )
 
 // nextPlan is a clip's plan: in each part, the choice furthest below its target share among the
-// recent plans, ties drawn at random, cutting only where the clip's seconds allow.
-func nextPlan(recent []motion.Plan, seconds float64, rng *rand.Rand) motion.Plan {
+// recent plans, ties drawn at random, cutting only where the clip's seconds allow. A clip that
+// opens on a picture is always one take, its Shots left 0 so it doesn't count towards the shares.
+func nextPlan(recent []motion.Plan, seconds float64, opens bool, rng *rand.Rand) motion.Plan {
 	recent = recent[:min(len(recent), planHistory)]
 	shots := clipShots[:1]
 	if seconds >= twoShotSeconds {
@@ -47,14 +48,18 @@ func nextPlan(recent []motion.Plan, seconds float64, rng *rand.Rand) motion.Plan
 		}
 		return out
 	}
-	shotsHad := make([]int, len(recent))
-	for i, p := range recent {
-		shotsHad[i] = p.Shots
+	plan := motion.Plan{Energy: balanced(clipEnergies, parts(func(p motion.Plan) string { return p.Energy }), nil, rng)}
+	if opens {
+		return plan
 	}
-	return motion.Plan{
-		Energy: balanced(clipEnergies, parts(func(p motion.Plan) string { return p.Energy }), nil, rng),
-		Shots:  balanced(shots, shotsHad, nil, rng),
+	var shotsHad []int
+	for _, p := range recent {
+		if p.Shots > 0 {
+			shotsHad = append(shotsHad, p.Shots)
+		}
 	}
+	plan.Shots = balanced(shots, shotsHad, nil, rng)
+	return plan
 }
 
 // balanced is the option furthest below its target share among the recent values, ties drawn at

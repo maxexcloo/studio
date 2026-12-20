@@ -533,7 +533,7 @@ type clipWriting struct {
 
 // writeClip fixes a video card's length and replaces its prompt with a motion prompt a chat model
 // writes for its model, as Chat's Animate does. Without a chat model, or with an unusable reply,
-// the prompt stays.
+// the prompt stays, led by its opening picture where the model is H3.
 func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards map[string]queue.Capabilities, seconds int) {
 	w := c.clip
 	var in inputs
@@ -556,7 +556,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		if err != nil {
 			slog.Warn("Dream's motion writer could not read its recent clips", "error", err)
 		}
-		plan := nextPlan(plans, cmp.Or(brief.Seconds, 5), rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
+		plan := nextPlan(plans, cmp.Or(brief.Seconds, 5), w.opening != 0, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
 		brief.Plan, brief.Recent = &plan, prompts
 	}
 	ctx, cancel := context.WithTimeout(ctx, writerWait)
@@ -570,6 +570,9 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		if m.ID == in.Model {
 			brief.Family = m.Metadata.FamilyName
 		}
+	}
+	if brief.Family == motion.H3Family && w.opening != 0 {
+		c.Prompt = trimPrompt(motion.Unwritten(c.Prompt))
 	}
 	capabilities, err := library.Capabilities(ctx, s.Store, models)
 	if err != nil {
