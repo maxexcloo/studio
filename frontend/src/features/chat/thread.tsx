@@ -178,10 +178,12 @@ export function Thread(props: { id: string }) {
           >
             <Icon of={ArrowLeft} />
           </Button>
-          <NewChat class="md:hidden" />
           <h2 class="min-w-0 flex-1 truncate text-base font-medium">
             {props.id === "new" ? "New Chat" : (conversation()?.title ?? "")}
           </h2>
+          <Show when={props.id !== "new"}>
+            <NewChat class={conversation() ? undefined : "-mr-2"} />
+          </Show>
           <Show when={conversation()}>
             {(c) => (
               <Menu

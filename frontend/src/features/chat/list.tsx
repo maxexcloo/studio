@@ -33,8 +33,6 @@ export function ChatList() {
   return (
     <div class="flex min-h-0 flex-1 flex-col gap-2">
       <div class="flex shrink-0 items-center gap-1">
-        {/* Its icon lines up with the rows' pictures. */}
-        <NewChat class="-ml-0.5 pointer-coarse:-ml-1" />
         <TextField
           class="min-w-0 flex-1"
           label="Search Chats"
@@ -46,6 +44,7 @@ export function ChatList() {
           icon={<Icon of={Search} />}
           inputmode="search"
         />
+        <NewChat />
       </div>
       <nav aria-label="Chats" class="pane -mx-2 flex min-h-0 flex-1 flex-col px-2">
         <Loading fallback={<LoadingState label="Loading Chats" />}>
