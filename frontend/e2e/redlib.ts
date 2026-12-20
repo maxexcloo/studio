@@ -1,7 +1,8 @@
 // Stands in for Studio's Redlib: its listings' and posts' RSS, the pages that add their scores,
 // comments and subreddits, and post media under /img/: `gone` media is missing, `slow` media takes a moment and the flock's
 // first picture carries Automatic1111's settings. The share link /r/birds/s/Heron1x leads to the
-// first post. Each post's own feed holds one comment. Specs never reach Reddit or Redlib.
+// first post. Each post's own feed holds one comment. A subreddit named own_<suffix> lists the same
+// posts under IDs ending in that suffix, for a spec that saves or imports one. Specs never reach Reddit or Redlib.
 import { once } from "node:events";
 import { type ServerResponse, createServer } from "node:http";
 import { crc32 } from "node:zlib";
@@ -18,13 +19,23 @@ const posts = [
 const site = "https://redlib.example";
 const date = "Mon, 7 Dec 2026 01:20:15 +0000";
 
+/** The posts of a path's subreddit. */
+const postsAt = (path: string) => {
+  const own = /^\/r\/own_(\w+?)(?:\.rss|\/|$)/.exec(path)?.[1] ?? "";
+  return posts.map((post) => ({
+    ...post,
+    id: post.id + own,
+    subreddit: own ? `own_${own}` : "birds",
+  }));
+};
+
 /** A post as Redlib's RSS writes it: its link, author, date and media. */
-function postItem({ id, title, images }: (typeof posts)[number]) {
+function postItem({ id, images, subreddit, title }: ReturnType<typeof postsAt>[number]) {
   const media = Array.from({ length: images }, (_, index) => `${site}/img/${id}-${index}.png`)
     .map((src) => `<a href="${src}"><img src="${src}" width="100%" /></a><br/>`)
     .join("");
   return (
-    `<item><title>${title}</title><link>${site}/r/birds/comments/${id}/post/</link>` +
+    `<item><title>${title}</title><link>${site}/r/${subreddit}/comments/${id}/post/</link>` +
     `<author>heronwatcher</author><pubDate>${date}</pubDate>` +
     `<content:encoded><![CDATA[${media}]]></content:encoded></item>`
   );
@@ -37,12 +48,12 @@ const commentItem = (title: string) =>
   `patient bird.</p></div>]]></content:encoded></item>`;
 
 /** A listing's page: what its feed leaves out, and the subreddit's own details. */
-const listingPage = () =>
-  `<div id="posts">${posts
+const listingPage = (path: string) =>
+  `<div id="posts">${postsAt(path)
     .map(
-      ({ id, title }) =>
+      ({ id, subreddit, title }) =>
         `<div class="post" id="${id}"><h2 class="post_title"><a class="post_flair"><span>Photo` +
-        `</span></a><a href="/r/birds/comments/${id}/post/">${title}</a></h2>` +
+        `</span></a><a href="/r/${subreddit}/comments/${id}/post/">${title}</a></h2>` +
         `<div class="post_score" title="2035">2k</div>` +
         `<a class="post_comments" title="1 comments">1 comments</a></div>`,
     )
@@ -84,12 +95,12 @@ function serve({ pathname: path, searchParams }: URL, response: ServerResponse) 
   // A share link redirects to its post, as Redlib does after following Reddit's own redirect.
   if (path === "/r/birds/s/Heron1x")
     return void response.writeHead(302, { location: "/r/birds/comments/heron1/post/" }).end();
-  const thread = /^\/(?:r\/birds\/)?comments\/(\w+)\.rss$/.exec(path);
-  const post = thread && posts.find(({ id }) => id === thread[1]);
+  const thread = /^\/(?:r\/\w+\/)?comments\/(\w+)\.rss$/.exec(path);
+  const post = thread && postsAt(path).find(({ id }) => id === thread[1]);
   if (post) return feed(response, [commentItem(post.title), postItem(post)]);
-  if (path.endsWith(".rss")) return feed(response, posts.map(postItem));
+  if (path.endsWith(".rss")) return feed(response, postsAt(path).map(postItem));
   if (searchParams.get("type") === "communities") return page(response, communitiesPage);
-  if (/^\/(?:r\/[\w+]+\/?)?(?:\w+)?$/.test(path)) return page(response, listingPage());
+  if (/^\/(?:r\/[\w+]+\/?)?(?:\w+)?$/.test(path)) return page(response, listingPage(path));
   if (path.startsWith("/img/gone")) return response.writeHead(404).end();
   if (path.startsWith("/img/")) {
     response.writeHead(200, { "content-type": "image/png" });
