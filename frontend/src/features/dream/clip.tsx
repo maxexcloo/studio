@@ -63,7 +63,12 @@ export function Clip(props: {
       if (was && untrack(on)) void play();
     },
   );
-  onCleanup(() => video.pause());
+  // Emptied, not only paused: WebKit keeps a removed video's decoder until it is collected.
+  onCleanup(() => {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+  });
   createEffect(on, (now) => {
     if (now) {
       // From the start, also on returning to Dream, rather than partway through a word.

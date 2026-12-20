@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Ellipsis, Gauge, Settings2, Sparkles, ArchiveRestore } from "lucide";
+import { Ellipsis, Gauge, Settings2, Sparkles, ArchiveRestore, Undo2 } from "lucide";
 import { createEffect, Loading } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
@@ -12,11 +12,11 @@ import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
 import { page, scrollers } from "../shell/pages";
 import { DreamStatus } from "./allocation";
-import { KindSwitch, PauseToggle } from "./deck-head";
+import { KindSwitch, PauseToggle, undoLast } from "./deck-head";
 import { Discards } from "./discards";
 import { DreamDeck } from "./dream-deck";
 import { DreamSettings } from "./settings-sheet";
-import { setDiscardsOpen, setSettingsOpen, setStatusOpen } from "./state";
+import { lastJudged, prefs, setDiscardsOpen, setSettingsOpen, setStatusOpen } from "./state";
 
 function DreamMenu() {
   const navigate = useNavigate();
@@ -47,6 +47,14 @@ function DreamMenu() {
           label: "Taste",
           icon: <Icon of={Sparkles} />,
           onSelect: () => navigate("/library/taste"),
+        },
+        // The deck's bar, with its own Undo, hides once every card is reviewed.
+        {
+          label: "Undo",
+          icon: <Icon of={Undo2} />,
+          disabled: !lastJudged(prefs.kind),
+          divider: true,
+          onSelect: undoLast,
         },
       ]}
     />

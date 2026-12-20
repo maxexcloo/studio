@@ -147,11 +147,18 @@ export function Deck(props: {
   };
 
   /** A card's face: the top one live, the rest as they arrived. */
-  const face = (c: () => DeckCard, role: () => Role, moving: () => boolean) => {
+  const face = (
+    c: () => DeckCard,
+    role: () => Role,
+    moving: () => boolean,
+    rested: () => boolean,
+  ) => {
     const top = () => role() === "top";
     // Loading, starting or stopping a clip stalls WebKit's frames, so clips stay as they are while a card moves.
     const playing = createMemo<boolean>((was) => props.active && (moving() ? !!was : top()));
-    const loaded = createMemo<boolean>((was) => !!was || (!moving() && role() !== "behind"));
+    const loaded = createMemo<boolean>(
+      (was) => !!was || (!moving() && (top() || (role() === "next" && rested()))),
+    );
     return (
       <CardFace
         playing={playing()}
@@ -256,7 +263,7 @@ export function Deck(props: {
         ref={pullDetails}
         class={[
           "@container relative flex shrink-0 touch-pan-x justify-center pt-2 dock-area",
-          { hidden: bare() || (!card() && !props.canUndo) },
+          { hidden: bare() || (!card() && !(props.review && props.canUndo)) },
         ]}
       >
         {/* Swiping up on the bar pulls Details up. */}

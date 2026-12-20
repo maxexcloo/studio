@@ -260,7 +260,10 @@ test("Each Undo brings back one more judged card @shared", async ({ page, reques
   await expect(top).toContainText("A swiped card 2");
   await accept.click();
   await expect(page.getByText(/A swiped card/)).toHaveCount(0);
-  await undo.click();
+  // With every card reviewed the bar goes, leaving Undo in Dream's menu.
+  await expect(accept).toBeHidden();
+  await page.getByRole("button", { name: "Dream Menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
   await expect(top).toContainText("A swiped card 2");
   await undo.click();
   await expect(top).toContainText("A swiped card 1");
