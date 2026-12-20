@@ -65,10 +65,12 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
         />
       </Show>
       <Show when={t().thread}>
-        <FilterChip
-          label="From Chat"
-          onRemove={() => setTransient(props.kind, { ...t(), thread: undefined })}
-        />
+        {(thread) => (
+          <FilterChip
+            label={thread().ref.startsWith("trail:") ? "From Trail" : "From Chat"}
+            onRemove={() => setTransient(props.kind, { ...t(), thread: undefined })}
+          />
+        )}
       </Show>
       <Show when={t().similar}>
         {(s) => (

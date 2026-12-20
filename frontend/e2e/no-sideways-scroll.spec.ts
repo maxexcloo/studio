@@ -7,6 +7,7 @@ const routes = [
   "/images?reddit",
   "/create",
   "/dream",
+  "/iterate",
   "/queue",
   "/library/loras",
   "/library/models",

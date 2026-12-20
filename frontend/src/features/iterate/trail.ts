@@ -2,6 +2,7 @@
 import { createSignal } from "solid-js";
 
 import type { StoreJob, StoreMedia, StudioRequest } from "../../api/types.gen";
+import { wide } from "../../lib/viewport";
 import { askAssistant } from "../../queries/composer";
 import { page } from "../shell/pages";
 
@@ -44,10 +45,17 @@ export const [writer, setWriter] = createSignal("");
 /** Whether the composer sends to Iterate: while its page shows. */
 export const iterating = () => page() === "iterate";
 
+/** Whether the list of trails takes the open one's place, where there is no room to show it beside. */
+const [browsing, setBrowsing] = createSignal(false);
+export { setBrowsing };
+export const listing = () => browsing() && !wide();
+
 /** Shows an earlier trail, whose next step builds on its newest. */
 export function openTrail(ref: string) {
+  // Picking the trail already open keeps the steps it's still making.
+  if (ref !== trail()) setPending([]);
   setChosen(ref);
-  setPending([]);
+  setBrowsing(false);
 }
 
 /** Starts a fresh trail, from a picture when given, so the next change builds on that picture's prompt. */

@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { chatRuns, expect, open, test, unique } from "./fixtures";
+import { chatRuns, expect, isPhone, open, test, unique } from "./fixtures";
 import { pick } from "./helpers";
 import { log, openChat, withActions } from "./helpers-chat";
 
@@ -15,11 +15,18 @@ async function freshTrail(page: Page) {
   await newTrail(page);
 }
 
-/** Starts a new trail; New Trail shows once a trail has a step, so an empty trail is already new. */
+/** The list of trails: a sidebar on desktop, opened from the trail's header on phones. */
+const trailList = (page: Page) => page.getByRole("complementary", { name: "Trails", exact: true });
+const row = (page: Page, name: string) =>
+  trailList(page).locator("[data-trail]").filter({ hasText: name });
+const backToTrails = (page: Page) =>
+  page.getByRole("button", { name: "Trails", exact: true }).click();
+
+/** Starts a new trail; on a phone New Trail shows once the open one has a step, so an empty one is already new. */
 async function newTrail(page: Page) {
   const button = page.getByRole("button", { name: "New Trail", exact: true });
   const empty = page.getByText("Start a Trail");
-  await expect(button.or(empty)).toBeVisible();
+  await expect(button.or(empty).first()).toBeVisible();
   if (await button.isVisible()) await button.click();
   await expect(empty).toBeVisible();
 }
@@ -93,16 +100,114 @@ test("A failed step says so in its heading @shared", async ({ page }) => {
   await page.request.delete(`/api/jobs/${id}`);
 });
 
-test("An earlier trail opens again from the trail picker @shared", async ({ page }) => {
+test("An earlier trail opens again from the list, which a phone shows in the trail's place", async ({
+  page,
+}) => {
   await freshTrail(page);
   const first = unique("A copper bell");
   await send(page, first);
   const step = page.getByRole("region", { name: first, exact: true });
   await expect(step.locator("[data-id]:not([inert] *)").first()).toBeVisible();
   await newTrail(page);
-  await page.getByRole("button", { name: "Trails", exact: true }).click();
-  await pick(page, first);
+  await expect(step).toBeHidden();
+  const composer = page.getByRole("form", { name: "Composer" });
+  if (isPhone(page)) {
+    await expect(trailList(page)).toBeHidden();
+    await backToTrails(page);
+    await expect(composer).toBeHidden();
+    // Back returns to the trail the list took the place of.
+    await page.goBack();
+    await expect(page.getByText("Start a Trail")).toBeVisible();
+    await expect(composer).toBeVisible();
+    await backToTrails(page);
+  }
+  const listed = row(page, first);
+  await expect(listed).toContainText("1 Step");
+  await expect(listed.locator("img")).toHaveCount(1);
+  await listed.getByRole("button").first().click();
   await expect(step.locator("[data-id]:not([inert] *)").first()).toBeVisible();
+  await expect(composer).toBeVisible();
+  if (isPhone(page)) await expect(trailList(page)).toBeHidden();
+  else await expect(listed).toHaveAttribute("aria-current", "page");
+});
+
+test("The list searches, renames and shows a trail in the gallery", async ({ page }) => {
+  await freshTrail(page);
+  const first = unique("A glass heron");
+  await send(page, first);
+  const step = page.getByRole("region", { name: first, exact: true });
+  await expect(step.locator("[data-id]:not([inert] *)").first()).toBeVisible();
+  if (isPhone(page)) await backToTrails(page);
+  const search = page.getByRole("textbox", { name: "Search Trails", exact: true });
+  await search.fill("no such trail");
+  await expect(trailList(page).getByText("No trails match.")).toBeVisible();
+  await search.fill(first.toUpperCase());
+  await expect(trailList(page).locator("[data-trail]")).toHaveCount(1);
+  const menu = row(page, first).getByRole("button", { name: `More for ${first}`, exact: true });
+  await menu.click();
+  await pick(page, "Rename…");
+  const name = unique("Heron Study");
+  const dialog = page.getByRole("dialog", { name: "Rename Trail" });
+  await dialog.getByRole("textbox", { name: "Title" }).fill(name);
+  await dialog.getByRole("button", { name: "Rename", exact: true }).click();
+  await search.fill(name);
+  await expect(row(page, name)).toBeVisible();
+  // A right-click, or a hold on a phone, opens the same menu.
+  await row(page, name).dispatchEvent("contextmenu", { clientX: 60, clientY: 200 });
+  await pick(page, "Show in Gallery");
+  await expect(page).toHaveURL(/\/images$/);
+  await expect(page.getByText("From Trail", { exact: true })).toBeVisible();
+  await expect(page.locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(1);
+});
+
+test("On a phone the list and the open trail scroll with the window, each to its own place", async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), "Pages scroll with the window on phones");
+  await freshTrail(page);
+  const first = unique("A long fence");
+  await send(page, first);
+  await expect(
+    page
+      .getByRole("region", { name: first, exact: true })
+      .locator("[data-id]:not([inert] *)")
+      .first(),
+  ).toBeVisible();
+  // Taller than the screen whatever either holds.
+  await page.addStyleTag({ content: ".page-stack { min-height: 3000px !important }" });
+  const scrollY = () => page.evaluate(() => window.scrollY);
+  const down = async (to: number) => {
+    await page.evaluate((y) => scrollTo(0, y), to);
+    await expect.poll(scrollY).toBe(to);
+    // Its place is kept as the scroll is heard.
+    await page.evaluate(() => new Promise((frame) => requestAnimationFrame(frame)));
+  };
+  const tab = page.getByRole("tab", { name: "Iterate", exact: true });
+  await down(300);
+  // The trail's header stays in view beneath the top bar.
+  await backToTrails(page);
+  await expect(trailList(page)).toBeVisible();
+  await expect.poll(scrollY).toBe(0);
+  await down(200);
+  await page.evaluate(() => history.back());
+  await expect(trailList(page)).toBeHidden();
+  await expect.poll(scrollY).toBe(300);
+  await tab.tap();
+  await expect.poll(scrollY).toBe(0);
+  await backToTrails(page);
+  await expect.poll(scrollY).toBe(200);
+  await tab.tap();
+  await expect.poll(scrollY).toBe(0);
+  await down(200);
+  // Another page and back keeps the list where it was.
+  await page.getByRole("tab", { name: "Images", exact: true }).tap();
+  await expect(page).toHaveURL(/\/images$/);
+  await tab.tap();
+  await expect(trailList(page)).toBeVisible();
+  await expect.poll(scrollY).toBe(200);
+  // The status-bar tap.
+  await expect(page.locator("html")).toHaveAttribute("data-scroll", "page");
+  await down(0);
 });
 
 test("A change the writer can't use stays in the field @shared", async ({ page }) => {

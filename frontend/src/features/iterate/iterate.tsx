@@ -1,9 +1,10 @@
-import { Plus } from "lucide";
+import { ArrowLeft, Ellipsis } from "lucide";
 import { createEffect, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
-import { desktop } from "../../lib/viewport";
+import { useBack } from "../../lib/back";
+import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
+import { desktop, wide } from "../../lib/viewport";
 import { useAssistantModel } from "../../queries/composer";
 import { cachedMedia } from "../../queries/media";
 import { useRenameRun } from "../../queries/runs";
@@ -20,14 +21,15 @@ import { useItemJobs } from "../gallery/item-jobs";
 import { page, scrollers } from "../shell/pages";
 import { useOpenViewer } from "../viewer/link";
 import { StepView } from "./step-view";
-import { type Trail, useSteps } from "./steps";
-import { newTrail, openTrail, setLatest, setWriter, trail } from "./trail";
+import { useSteps } from "./steps";
+import { listing, setBrowsing, setLatest, setWriter, trail } from "./trail";
+import { NewTrail, TrailList, useTrailMenu } from "./trail-list";
 
 /** The composer's height over the page while Iterate shows, so the last step scrolls clear of it. */
 function useDockRoom() {
   const [room, setRoom] = createSignal(0, { ownedWrite: true });
   createEffect(
-    () => page() === "iterate",
+    () => page() === "iterate" && !listing(),
     (shown) => {
       // The dock is remade as pages change, and Chat's composer shares its class: find it around its form.
       const dock =
@@ -49,39 +51,15 @@ function Writer() {
   return null;
 }
 
-/** The toolbar's trail picker: the trail shown, named by its first step, and the account's others. */
-function TrailMenu(props: { trails: Trail[] }) {
-  const shown = () => props.trails.find((t) => t.ref === trail());
-  return (
-    <Menu
-      label="Trails"
-      placement="bottom-start"
-      items={props.trails.map((t) => ({
-        label: t.name,
-        hint: String(t.steps),
-        checked: t.ref === trail(),
-        onSelect: () => openTrail(t.ref),
-      }))}
-      trigger={(p) => (
-        <Button
-          {...p}
-          variant="ghost"
-          menu
-          disabled={!props.trails.length}
-          class="-ml-3 min-w-0 gap-1.5 text-base font-medium md:text-sm"
-        >
-          <span class="truncate">{shown()?.name ?? "Trails"}</span>
-          <span class="shrink-0 font-normal text-muted tabular-nums">{shown()?.steps}</span>
-        </Button>
-      )}
-    />
-  );
-}
-
-/** Iterate: the trail's steps, newest at the top, over the composer held open beneath them. */
+/**
+ * Iterate: the open trail's steps, newest at the top, over the composer held open beneath them. The
+ * list of trails is a sidebar beside them, and takes their place on phones and portrait tablets.
+ */
 export default function Iterate() {
   let scroller!: HTMLDivElement, end!: HTMLDivElement;
-  const { steps, list, trails } = useSteps();
+  const { steps, list, trails, loading } = useSteps();
+  const shown = () => trails().find((t) => t.ref === trail());
+  const trailMenu = useTrailMenu();
   const openViewer = useOpenViewer();
   const actions = useItemActions();
   const animating = useAnimateRun(useItemJobs({ trail }));
@@ -114,6 +92,29 @@ export default function Iterate() {
       return own ? scrollWithWindow("page", "iterate") : undefined;
     },
   );
+  useBack(
+    () => listing() && page() === "iterate",
+    () => setBrowsing(false),
+  );
+  // The list and the open trail share the window on a phone, each keeping its own place; another
+  // trail opens at its newest step.
+  const places = { list: 0, trail: 0 };
+  let opened: string | undefined;
+  onSettled(() => {
+    const keep = () => {
+      if (ownsWindow("iterate")) places[listing() ? "list" : "trail"] = scrollY;
+    };
+    addEventListener("scroll", keep, { passive: true });
+    return () => removeEventListener("scroll", keep);
+  });
+  createEffect(
+    () => [listing(), trail()] as const,
+    ([atList, ref]) => {
+      if (ref !== opened) places.trail = scroller.scrollTop = 0;
+      opened = ref;
+      if (ownsWindow("iterate")) scrollTo(0, places[atList ? "list" : "trail"]);
+    },
+  );
   // Older steps load as the end of the trail comes near.
   onSettled(() => {
     const near = new IntersectionObserver(
@@ -131,65 +132,97 @@ export default function Iterate() {
     cachedMedia(Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id));
   const ids = () => steps().flatMap((s) => s.items.map((m) => m.id));
   return (
-    <div
-      ref={scroller}
-      class="pane flex h-full flex-col"
-      style={{ "padding-bottom": `${room()}px`, "scroll-padding-bottom": `${room()}px` }}
-    >
-      <Page class="flex h-12 shrink-0 items-center gap-2 md:h-14">
-        <TrailMenu trails={trails()} />
-        <Show when={steps().length}>
-          <Button variant="secondary" class="ml-auto" onClick={() => newTrail()}>
-            <Icon of={Plus} />
-            New Trail
-          </Button>
-        </Show>
-      </Page>
-      <Show
-        when={steps().length}
-        fallback={
-          list.isPending ? (
-            <LoadingState label="Loading Trail" />
-          ) : (
-            <Empty title="Start a Trail">
-              Describe a picture, then type a change such as "Add wings" to make the next step.
-            </Empty>
-          )
-        }
+    <div class="flex h-full">
+      <Show when={wide() || listing()}>
+        <aside
+          aria-label="Trails"
+          class="flex min-w-0 flex-1 flex-col px-3 pt-2 pb-(--safe-bottom) lg:w-72 lg:flex-none lg:border-r lg:border-separator lg:py-3"
+        >
+          <TrailList trails={trails()} loading={loading()} />
+        </aside>
+      </Show>
+      <div
+        ref={scroller}
+        hidden={listing()}
+        class="pane flex min-w-0 flex-1 flex-col"
+        style={{ "padding-bottom": `${room()}px`, "scroll-padding-bottom": `${room()}px` }}
       >
-        <ContextMenu items={() => (menuFor() ? actions.context(menuFor()!) : [])}>
-          <div
-            class="[-webkit-touch-callout:none]"
-            onClick={(e) => {
-              const m = at(e);
-              if (!m) return;
-              // A picture's play button animates it as the item menu's Animate does; the rest of the tile opens it.
-              if ((e.target as HTMLElement).closest("[data-animate]")) animating.run(m, {});
-              else openViewer(m, ids());
-            }}
-            onKeyDown={(e) => {
-              const el = e.target as HTMLElement;
-              if ((e.key === "Enter" || e.key === " ") && el.dataset.id) {
-                e.preventDefault();
-                el.click();
-              }
-            }}
-            onContextMenu={(e) => {
-              const m = at(e);
-              if (!m) return e.preventDefault();
-              setMenuFor(m);
-            }}
-          >
-            <For each={steps()} keyed={(s) => s.key}>
-              {(s) => <StepView step={s()} />}
-            </For>
-          </div>
-        </ContextMenu>
-      </Show>
-      <div ref={end} />
-      <Show when={hasPlugin(me, "chat")}>
-        <Writer />
-      </Show>
+        <div class="sticky top-(--shell-top) z-(--layer-raised) shrink-0 bg-(--surface-translucent) backdrop-blur-(--blur-surface)">
+          <Page class="flex h-12 items-center gap-1">
+            <Button
+              variant="ghost"
+              class="-ml-3 shrink-0 lg:hidden"
+              onClick={() => setBrowsing(true)}
+            >
+              <Icon of={ArrowLeft} />
+              Trails
+            </Button>
+            <h2 class="min-w-0 flex-1 truncate text-base font-medium">
+              {shown()?.name ?? "New Trail"}
+            </h2>
+            <Show when={steps().length}>
+              <NewTrail class="lg:hidden" />
+            </Show>
+            <Show when={shown()}>
+              {(t) => (
+                <Menu
+                  trigger={(p) => (
+                    <Button {...p} variant="ghost" label="Trail Menu" class="-mr-2">
+                      <Icon of={Ellipsis} />
+                    </Button>
+                  )}
+                  items={trailMenu(t())}
+                />
+              )}
+            </Show>
+          </Page>
+        </div>
+        <Show
+          when={steps().length}
+          fallback={
+            list.isPending ? (
+              <LoadingState label="Loading Trail" />
+            ) : (
+              <Empty title="Start a Trail">
+                Describe a picture, then type a change such as "Add wings" to make the next step.
+              </Empty>
+            )
+          }
+        >
+          <ContextMenu items={() => (menuFor() ? actions.context(menuFor()!) : [])}>
+            <div
+              class="[-webkit-touch-callout:none]"
+              onClick={(e) => {
+                const m = at(e);
+                if (!m) return;
+                // A picture's play button animates it as the item menu's Animate does; the rest of the tile opens it.
+                if ((e.target as HTMLElement).closest("[data-animate]")) animating.run(m, {});
+                else openViewer(m, ids());
+              }}
+              onKeyDown={(e) => {
+                const el = e.target as HTMLElement;
+                if ((e.key === "Enter" || e.key === " ") && el.dataset.id) {
+                  e.preventDefault();
+                  el.click();
+                }
+              }}
+              onContextMenu={(e) => {
+                const m = at(e);
+                if (!m) return e.preventDefault();
+                setMenuFor(m);
+              }}
+            >
+              <For each={steps()} keyed={(s) => s.key}>
+                {(s) => <StepView step={s()} />}
+              </For>
+            </div>
+          </ContextMenu>
+        </Show>
+        <div ref={end} />
+        <Show when={hasPlugin(me, "chat")}>
+          <Writer />
+        </Show>
+      </div>
     </div>
   );
 }

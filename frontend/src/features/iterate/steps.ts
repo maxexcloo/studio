@@ -19,8 +19,25 @@ export type Step = {
 
 const aspectOf = (m: StoreMedia) => `${m.width || 1}/${m.height || 1}`;
 
-/** A trail as the picker lists it: named by its first step, with how many steps it has. */
-export type Trail = { ref: string; name: string; steps: number };
+/** A trail as its list shows it, named by its first step. */
+export type Trail = {
+  ref: string;
+  name: string;
+  steps: number;
+  /** When its newest result or step arrived. */
+  latest: number;
+  /** Its newest steps' pictures, newest first. */
+  covers: number[];
+  /** Its first step's set, whose title names it; none until that step has a result. */
+  first?: number;
+  /** Every step's name, which a search matches. */
+  text: string;
+  /** Whether a step is being made. */
+  making: boolean;
+};
+
+const COVERS = 3;
+const underWay = (job: StoreJob) => ["queued", "running"].includes(job.status);
 
 /** The trail's steps, newest first: what Studio lists, joined with what this page sent and is still making. */
 export function useSteps() {
@@ -28,8 +45,20 @@ export function useSteps() {
   const sets = useQuery(() => queries.allSets(trails));
   const known = createMemo(() => {
     const found = new Map<string, Trail>();
-    for (const { originRef: ref = "", name } of sets.data ?? [])
-      found.set(ref, { ref, name, steps: (found.get(ref)?.steps ?? 0) + 1 });
+    for (const { id, originRef: ref = "", name, latest, cover } of sets.data ?? []) {
+      const t = found.get(ref);
+      const covers = t?.covers ?? [];
+      found.set(ref, {
+        ref,
+        name,
+        steps: (t?.steps ?? 0) + 1,
+        latest: t?.latest ?? latest,
+        covers: cover && covers.length < COVERS ? [...covers, cover] : covers,
+        first: id,
+        text: `${t?.text ?? ""}\n${name.toLowerCase()}`,
+        making: false,
+      });
+    }
     return [...found.values()];
   });
   const latest = () => known()[0]?.ref;
@@ -75,7 +104,7 @@ export function useSteps() {
       const listed = job?.setId ? groups.get(`set:${job.setId}`) : undefined;
       if (listed) groups.delete(listed.key);
       const items = listed?.items ?? [];
-      const making = !job || ["queued", "running"].includes(job.status);
+      const making = !job || underWay(job);
       return {
         key: `sent:${p.key}`,
         prompt: listed?.prompt ?? p.prompt,
@@ -89,7 +118,7 @@ export function useSteps() {
     const mine = new Set(pending().flatMap((p) => (p.job ? [p.job] : [])));
     const running = (queued.data ?? []).flatMap((job): Step[] => {
       if (job.originRef !== trailAfter(latest()) || job.action || mine.has(job.id)) return [];
-      if (!["queued", "running"].includes(job.status)) return [];
+      if (!underWay(job)) return [];
       const listed = job.setId ? groups.get(`set:${job.setId}`) : undefined;
       if (listed) groups.delete(listed.key);
       const items = listed?.items ?? [];
@@ -120,5 +149,38 @@ export function useSteps() {
         : [];
     return [...sent, ...running, ...groups.values(), ...start];
   });
-  return { steps, list, trails: known };
+  // The trails with the steps under way: those mark their trail, and list one with no results yet.
+  const all = createMemo(() => {
+    const open = trailAfter(latest());
+    const jobOf = new Map(jobs.flatMap((q) => (q.data ? [[q.data.id, q.data] as const] : [])));
+    const mine = new Set(pending().map((p) => p.job));
+    const making = [
+      ...pending().flatMap((p) => {
+        const job = p.job ? jobOf.get(p.job) : undefined;
+        return !job || underWay(job) ? [{ ref: open, name: p.prompt, at: p.key }] : [];
+      }),
+      ...(queued.data ?? []).flatMap((job) =>
+        job.originRef?.startsWith("trail:") && !job.action && underWay(job) && !mine.has(job.id)
+          ? [{ ref: job.originRef, name: job.prompt ?? "", at: job.createdAt }]
+          : [],
+      ),
+    ].sort((a, b) => a.at - b.at);
+    const found = new Map(known().map((t) => [t.ref, t]));
+    const listed = new Set(found.keys());
+    for (const { ref, name, at } of making) {
+      const t = found.get(ref);
+      found.set(ref, {
+        ref,
+        name: t?.name ?? name,
+        steps: (t?.steps ?? 0) + (listed.has(ref) ? 0 : 1),
+        latest: Math.max(t?.latest ?? 0, at),
+        covers: t?.covers ?? [],
+        first: t?.first,
+        text: `${t?.text ?? ""}\n${name.toLowerCase()}`,
+        making: true,
+      });
+    }
+    return [...found.values()].sort((a, b) => b.latest - a.latest);
+  });
+  return { steps, list, trails: all, loading: () => sets.isPending };
 }
