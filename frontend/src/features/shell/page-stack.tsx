@@ -104,7 +104,10 @@ export function PageStack() {
             aria-label={TABS[s].label}
             class={[
               "page-view absolute inset-0",
-              { "invisible [content-visibility:hidden]": s !== page() },
+              // Hidden pages stretch with the shown one, so the browser mustn't hold its scroll to theirs.
+              {
+                "invisible [content-visibility:hidden] [overflow-anchor:none]": s !== page(),
+              },
             ]}
             inert={s !== page()}
           >
