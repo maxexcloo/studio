@@ -5,8 +5,10 @@ import { Errored, For, Loading, onSettled, Show } from "solid-js";
 
 import { scrollsOnStatusTap } from "../../lib/status-tap";
 import { tapToTop } from "../../lib/taps";
+import { touchOnly } from "../../lib/viewport";
 import { useDreamCount } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
+import { reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { CountBadge } from "../../ui/count-badge";
 import { Icon } from "../../ui/icon";
@@ -17,11 +19,21 @@ import { useBrowseItems } from "../browse/entries";
 import { browsing, setBrowsing } from "../browse/open";
 import { Queue } from "../queue/queue";
 import { AccountMenu } from "./account-menu";
-import { indicator, page, type Page, scrollers, scrollToTop, TABS, usePages } from "./pages";
+import {
+  indicator,
+  page,
+  type Page,
+  scrollers,
+  scrollToTop,
+  setLeaving,
+  TABS,
+  usePages,
+} from "./pages";
 import { preload } from "./preload";
 
 /** The owner's top bar: Studio's mark, icon-only tabs centred in the window, then the queue and the avatar. */
 export function TopBar() {
+  const location = useLocation();
   const navigate = useNavigate();
   const pages = usePages();
   const me = useMe();
@@ -50,7 +62,12 @@ export function TopBar() {
         <Tabs
           class="justify-self-center"
           value={page()}
-          onChange={(p) => navigate(`/${p}`, { scroll: false })}
+          onChange={(p) => {
+            // On touch screens the page slides away as a swipe would take it.
+            if (touchOnly && !reducedMotion.matches)
+              setLeaving({ page: page(), path: location.pathname, top: scrollY });
+            navigate(`/${p}`, { scroll: false });
+          }}
         >
           <div class={`tabs__list-container ${PILL}`}>
             <Tabs.List class="tabs__list relative isolate" data-orientation="horizontal">

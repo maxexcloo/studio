@@ -172,7 +172,7 @@ export async function drag(page: Page, [x, y]: [number, number], dx: number, dy:
 
 /**
  * Drags one finger from a point to another, and lifts it unless `hold`: through Chromium's touch
- * input, or as pointer events in WebKit, whose touch input can't be driven here.
+ * input, or as pointer and touch events in WebKit, whose touch input can't be driven here.
  */
 export async function touchDrag(
   page: Page,
@@ -204,6 +204,13 @@ export async function touchDrag(
     Element.prototype.setPointerCapture = () => {};
     const target = document.elementFromPoint(points[0]!.x, points[0]!.y)!;
     // A tile that loads mid-drag may take the pressed element's place; the window hears the rest.
+    const touch = (type: string, point?: { x: number; y: number }) =>
+      // The touched element hears its touch even off the page. WebKit can't construct a TouchEvent.
+      target.dispatchEvent(
+        Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+          touches: point ? [{ clientX: point.x, clientY: point.y, identifier: 77, target }] : [],
+        }),
+      );
     const fire = (type: string, { x, y }: { x: number; y: number }) =>
       (target.isConnected ? target : document.body).dispatchEvent(
         new PointerEvent(type, {
@@ -216,11 +223,18 @@ export async function touchDrag(
         }),
       );
     fire("pointerdown", points[0]!);
+    touch("touchstart", points[0]);
     for (const point of points.slice(1)) {
       fire("pointermove", point);
+      touch("touchmove", point);
       await new Promise((frame) => requestAnimationFrame(frame));
     }
-    Object.assign(window, { lift: () => fire("pointerup", points.at(-1)!) });
+    Object.assign(window, {
+      lift: () => {
+        fire("pointerup", points.at(-1)!);
+        touch("touchend");
+      },
+    });
   }, points);
   const lift = () => page.evaluate(() => void (window as never as { lift: () => void }).lift());
   if (!hold) await lift();

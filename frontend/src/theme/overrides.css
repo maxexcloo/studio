@@ -137,6 +137,13 @@ html[data-scroll="page"] .page-view:is(:not([inert]), [data-peek]) {
     flex-direction: column;
   }
 }
+/* A page while it slides: its edges show either side of the gap between two. */
+[data-slide] {
+  will-change: transform;
+  box-shadow:
+    -1px 0 var(--separator),
+    1px 0 var(--separator);
+}
 /*
  * The page a swipe brings in beside the shown one (features/shell/page-swipe.ts). Where pages scroll
  * with the window it fills the screen beneath the top bar, scrolled to where it was left.

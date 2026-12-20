@@ -49,6 +49,9 @@ addEventListener(
 /** Where the view `key` was left, if it has scrolled with the window. */
 export const placeOf = (key: string) => places.get(key);
 
+/** Sets where the view `key` opens, as when a swipe has already shown it there. */
+export const keepPlace = (key: string, top: number) => void places.set(key, top);
+
 /**
  * A moved element holds its fixed parts (a page's dock and what sits over its pane) itself, so for a
  * drag they shift down by `top` and up by `bottom` to stay where they were. Returns the undo.
@@ -64,6 +67,22 @@ export function holdFixed(el: HTMLElement, top: number, bottom: number) {
   };
 }
 
+/** Puts the window where its owner was left. */
+function restore() {
+  restoring = 0;
+  const top = owners.at(-1);
+  // With no owner, back where iOS's status-bar tap parks it (lib/status-tap-ios.ts), else the top.
+  const parked = "statusTap" in document.documentElement.dataset ? 1 : 0;
+  scrollTo(0, top ? (places.get(top.key) ?? 0) : parked);
+}
+
+/** Restores a new owner's place at once rather than next frame, so a swipe hands over unseen. */
+export function restoreNow() {
+  if (!restoring) return;
+  cancelAnimationFrame(restoring);
+  restore();
+}
+
 function settle() {
   const root = document.documentElement;
   const top = owners.at(-1);
@@ -72,11 +91,7 @@ function settle() {
   else delete root.dataset.scroll;
   // The layout change clamps the scroll first, which mustn't count as the new owner's place.
   cancelAnimationFrame(restoring);
-  restoring = requestAnimationFrame(() => {
-    restoring = 0;
-    // With no owner, back where iOS's status-bar tap parks it (lib/status-tap-ios.ts), else the top.
-    scrollTo(0, top ? (places.get(top.key) ?? 0) : "statusTap" in root.dataset ? 1 : 0);
-  });
+  restoring = requestAnimationFrame(restore);
 }
 
 /** Makes the document the scroller of the view `key`; returns the cleanup that hands it back. */

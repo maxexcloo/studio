@@ -10,6 +10,7 @@ import { type Model } from "../../queries/models";
 import { scaled, tileGap } from "../../theme/presets";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
+import { page } from "../shell/pages";
 import { useItemActions } from "./actions";
 import type { Differs } from "./differences";
 import { useGridInput } from "./grid-input";
@@ -20,7 +21,7 @@ import { group } from "./menu-parts";
 import { registerReveal } from "./reveal";
 import { selecting, selection, selectionMenu } from "./selection-state";
 import { createSettled } from "./settled";
-import { type Kind } from "./state";
+import { galleryPage, type Kind } from "./state";
 import { Tile, tileDetail } from "./tile";
 import { useTileDetails } from "./tile-details";
 import { Lines } from "./tile-lines";
@@ -78,13 +79,14 @@ export function Grid(props: GridProps) {
     models = createSettled(() => props.models && new Map(props.models.map((m) => [m.id, m])));
   // A phone's shown page scrolls with the window. A grid whose page gives it up (to another tab or
   // a layer over it) is hidden, and keeps its layout: measuring it would force a layout of what opens.
+  // One mounted ahead of its first visit is laid out once, so a swipe finds its first screen drawn.
   const shown = () => desktop() || props.scroller() === documentScroller();
   // Items' sizes and dates are read untracked: they never change, and subscribing to each would
   // make every page's arrival settle them all.
   let font = 0;
   const built = createMemo((prev?: Layout) => {
     if (!width()) return EMPTY;
-    if (prev && !shown()) return prev;
+    if (prev?.rows.length && !shown()) return prev;
     // Lines measured in the fallback font are measured afresh.
     const kept = font === (font = fonts()) ? prev : undefined;
     const args = [
@@ -123,13 +125,20 @@ export function Grid(props: GridProps) {
       scrollMargin: margin(),
     }),
   );
+  // The rows drawn: those in view, or the first screen of a page not visited yet.
+  const drawn = createMemo(() => {
+    const seen = virtual.items().map((v) => v.index);
+    return seen.length || shown()
+      ? seen
+      : rows().flatMap((r, i) => (r.top < innerHeight ? [i] : []));
+  });
   // Tiles render flat by item id, so a row shifting never remounts (and fades in) the tiles it
   // holds; a tile whose item and place are unchanged keeps its object, so its props don't rerun.
   let placed = new Map<number, Placed>();
   const tiles = createMemo(() => {
     const next = new Map<number, Placed>();
-    for (const v of virtual.items()) {
-      const row = rows()[v.index];
+    for (const i of drawn()) {
+      const row = rows()[i];
       for (const t of row?.tiles ?? []) {
         const item = t.cell.item,
           box = { ...t.box, top: row!.top + t.box.top },
@@ -161,6 +170,7 @@ export function Grid(props: GridProps) {
     (s) => void (s && measure(s)),
   );
   onSettled(() => {
+    if (!shown()) setWidth(grid.clientWidth);
     const resize = new ResizeObserver(() => measure(props.scroller()));
     resize.observe(grid);
     resize.observe(props.pane.firstElementChild!);
@@ -217,7 +227,10 @@ export function Grid(props: GridProps) {
       ),
     );
   };
-  onSettled(() => registerReveal(reveal, follow));
+  createEffect(
+    () => page() === galleryPage(props.kind),
+    (open) => (open ? registerReveal(reveal, follow) : undefined),
+  );
   const input = useGridInput(() => props.kind, item, order, reveal, pin);
   const { target } = input;
   return (
@@ -244,9 +257,9 @@ export function Grid(props: GridProps) {
         class="relative w-full touch-pan-x touch-pan-y [-webkit-touch-callout:none] pointer-coarse:select-none"
         style={{ height: `${virtual.total()}px` }}
       >
-        <For each={virtual.items()} keyed={(v) => v.index}>
-          {(v) => (
-            <Show when={rows()[v().index]}>
+        <For each={drawn()} keyed={(i) => i}>
+          {(i) => (
+            <Show when={rows()[i()]}>
               {(row) => (
                 <div
                   class="absolute inset-x-0 top-0 h-0"

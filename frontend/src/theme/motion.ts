@@ -20,6 +20,9 @@ export const reducedMotion = {
   },
 };
 
+/** Whether Appearance's Animations is Fast, which halves them. */
+export const fastMotion = () => setting() === "fast";
+
 // The theme's easings, each read once: reading one recalculates the whole document's style.
 const easings = new Map<string, string>();
 
@@ -40,6 +43,6 @@ export function animate(
       easings.set(name, getComputedStyle(document.documentElement).getPropertyValue(name).trim());
     return easings.get(name)!;
   });
-  const duration = setting() === "fast" ? options.duration / 2 : options.duration;
+  const duration = fastMotion() ? options.duration / 2 : options.duration;
   return el.animate(keyframes, { duration, easing });
 }
