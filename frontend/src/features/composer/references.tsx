@@ -9,8 +9,8 @@ import { useUploadReferences } from "../../queries/composer";
 import { Button } from "../../ui/button";
 import { LoadingState, Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
-import { Chip } from "./chip";
 import {
   addItemReference,
   composer,
@@ -60,7 +60,7 @@ export function ReferencesChip() {
     ].filter(Boolean);
   return (
     <Show when={takes() || refs().length}>
-      <Chip
+      <PickerChip
         label="References"
         panel
         active={!!refs().length}
@@ -122,7 +122,7 @@ export function ReferencesChip() {
             </Show>
           );
         }}
-      </Chip>
+      </PickerChip>
     </Show>
   );
 }

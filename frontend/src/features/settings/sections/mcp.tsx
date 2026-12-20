@@ -8,11 +8,10 @@ import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { CopyButton } from "../../../ui/copy-button";
 import { Empty } from "../../../ui/empty";
-import { Group } from "../../../ui/group";
+import { Group, Preview } from "../../../ui/group";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { Row } from "../../../ui/row";
 import { TextField } from "../../../ui/text-field";
-import { Preview } from "../form";
 
 /** MCP: the endpoint AI tools connect to, and the tokens they sign in with. */
 export default function Mcp() {

@@ -1,5 +1,4 @@
-import { Search } from "lucide";
-import { createMemo, createSignal, For } from "solid-js";
+import { For } from "solid-js";
 
 import { elapsed } from "../../lib/format";
 import {
@@ -10,11 +9,8 @@ import {
   useModelTimes,
   useModels,
 } from "../../queries/models";
-import { Empty } from "../../ui/empty";
-import { Icon } from "../../ui/icon";
-import { pickerKeys } from "../../ui/picker-keys";
-import { TextField } from "../../ui/text-field";
-import { Chip, Choice } from "./chip";
+import { GroupedPicker } from "../../ui/grouped-picker";
+import { Choice, PickerChip } from "../../ui/picker-chip";
 import { draft, updateDraft } from "./draft";
 import { abilities, modelLabel, stateOf } from "./profile";
 import { useCurrent } from "./submit";
@@ -53,14 +49,13 @@ export function ModelList(props: {
     times = useModelTimes(),
     usage = useCloudUsage(),
     fallbacks = useCloudFallbacks();
-  const [q, setQ] = createSignal("");
   const name = (p: MediaModel, all: MediaModel[]) =>
     modelLabel({ ...p, name: p.name || modelName(models.data, p.id) }, all);
-  const groups = createMemo(() => {
+  const groups = (q: string) => {
     const all = props.list;
     const out = new Map<string, MediaModel[]>();
     for (const p of all)
-      if (`${p.name} ${p.family}`.toLowerCase().includes(q().toLowerCase()))
+      if (`${p.name} ${p.family}`.toLowerCase().includes(q.toLowerCase()))
         out.set(p.family, [...(out.get(p.family) ?? []), p]);
     const rank = (f: string) => (f === "Cloud" ? 2 : f === "Other" ? 1 : 0);
     return [...out]
@@ -69,7 +64,7 @@ export function ModelList(props: {
         ([f, items]) =>
           [f, items.sort((a, b) => name(a, all).localeCompare(name(b, all)))] as const,
       );
-  });
+  };
   /** How long it usually takes here, then what it can do. */
   const details = (p: MediaModel) => {
     const ms = times.data?.[p.id];
@@ -94,42 +89,19 @@ export function ModelList(props: {
     return stateOf(p.state).blocked ? stateOf(p.state).label : "";
   };
   return (
-    <div {...pickerKeys}>
-      <TextField
-        label="Search Models"
-        hideLabel
-        value={q()}
-        onChange={setQ}
-        placeholder="Search Models"
-        icon={<Icon of={Search} />}
-        inputmode="search"
-      />
-      {/* Keyed, so typing a search keeps the rows that still match. */}
-      <For
-        each={groups()}
-        keyed={([family]) => family}
-        fallback={<Empty compact>No models match.</Empty>}
-      >
-        {(group) => (
-          <div class="-mx-3">
-            <p class="px-3 pt-2 pb-1 text-xs text-muted">{group()[0]}</p>
-            <For each={group()[1]} keyed={(p) => p.id}>
-              {(p) => (
-                <Choice on={props.current === p().id} onClick={() => props.onPick(p())}>
-                  <span class="flex items-center gap-2">
-                    <Dot state={p().state} />
-                    <span class="truncate">{name(p(), props.list)}</span>
-                  </span>
-                  <For each={[details(p()), status(p())].filter(Boolean)}>
-                    {(line) => <span class="block truncate pl-4 text-xs text-muted">{line}</span>}
-                  </For>
-                </Choice>
-              )}
-            </For>
-          </div>
-        )}
-      </For>
-    </div>
+    <GroupedPicker label="Search Models" groups={groups} id={(p) => p.id} empty="No models match.">
+      {(p) => (
+        <Choice on={props.current === p().id} onClick={() => props.onPick(p())}>
+          <span class="flex items-center gap-2">
+            <Dot state={p().state} />
+            <span class="truncate">{name(p(), props.list)}</span>
+          </span>
+          <For each={[details(p()), status(p())].filter(Boolean)}>
+            {(line) => <span class="block truncate pl-4 text-xs text-muted">{line}</span>}
+          </For>
+        </Choice>
+      )}
+    </GroupedPicker>
   );
 }
 
@@ -140,7 +112,7 @@ export function ModelChip() {
   const name = (p: MediaModel) =>
     modelLabel({ ...p, name: p.name || modelName(models.data, p.id) }, list());
   return (
-    <Chip
+    <PickerChip
       label="Model"
       tall
       text={
@@ -160,6 +132,6 @@ export function ModelChip() {
           }}
         />
       )}
-    </Chip>
+    </PickerChip>
   );
 }

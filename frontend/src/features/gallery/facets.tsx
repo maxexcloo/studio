@@ -1,4 +1,3 @@
-import { Search } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { StoreFacetValue } from "../../api/types.gen";
@@ -8,8 +7,7 @@ import { useFacets } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { ToggleChip } from "../../ui/chips";
-import { Icon } from "../../ui/icon";
-import { TextField } from "../../ui/text-field";
+import { SearchField } from "../../ui/text-field";
 import { listFilter } from "./filters";
 import { originName } from "./origins";
 import { choices, choose, type Facet, type Kind } from "./state";
@@ -139,15 +137,7 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
   return (
     <div class="space-y-2">
       <Show when={long()}>
-        <TextField
-          label={`Search ${TITLES[props.facet]}`}
-          hideLabel
-          value={q()}
-          onChange={setQ}
-          placeholder={`Search ${TITLES[props.facet]}`}
-          icon={<Icon of={Search} />}
-          inputmode="search"
-        />
+        <SearchField label={`Search ${TITLES[props.facet]}`} value={q()} onChange={setQ} />
       </Show>
       <For each={groups()} keyed={(g) => g.family}>
         {(g) => (

@@ -4,12 +4,12 @@ import { For, Show } from "solid-js";
 import { MAX_IMAGE_COUNT } from "../../api/types.gen";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
+import { Choice, PickerChip, UseDefault } from "../../ui/picker-chip";
 import { Select } from "../../ui/select";
 import { Slider } from "../../ui/slider";
 import { Stepper } from "../../ui/stepper";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
-import { Chip, Choice, UseDefault } from "./chip";
 import { composer, draft, updateDraft } from "./draft";
 import { lengths, qualityLabel } from "./profile";
 import { useCount, useCurrent, useStandardLength } from "./submit";
@@ -29,7 +29,7 @@ export function CountChip() {
     Array.from({ length: Math.min(8, current()?.caps.batch || 8) }, (_, i) => i + 1);
   const name = (n: number) => `${n} Image${n > 1 ? "s" : ""}`;
   return (
-    <Chip label="Count" text={name(count())} narrow>
+    <PickerChip label="Count" text={name(count())} narrow>
       {(close) => (
         <>
           <div class="-mx-3">
@@ -58,7 +58,7 @@ export function CountChip() {
           </div>
         </>
       )}
-    </Chip>
+    </PickerChip>
   );
 }
 
@@ -89,7 +89,7 @@ export function LengthChip() {
   const seconds = () => draft().seconds || standard();
   return (
     <Show when={choices().length}>
-      <Chip label="Length" text={`${seconds()} s`} narrow>
+      <PickerChip label="Length" text={`${seconds()} s`} narrow>
         {(close) => (
           <div class="-mx-3">
             <For each={choices()} keyed={false}>
@@ -108,7 +108,7 @@ export function LengthChip() {
             </For>
           </div>
         )}
-      </Chip>
+      </PickerChip>
     </Show>
   );
 }
@@ -142,7 +142,7 @@ export function SettingsChip() {
   const tuned = () =>
     draft().steps !== undefined || draft().guidance !== undefined || !!draft().sampler;
   return (
-    <Chip
+    <PickerChip
       label="Settings"
       panel
       icon={<Icon of={SlidersHorizontal} />}
@@ -270,6 +270,6 @@ export function SettingsChip() {
           </Show>
         </div>
       )}
-    </Chip>
+    </PickerChip>
   );
 }

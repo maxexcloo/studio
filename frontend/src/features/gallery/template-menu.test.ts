@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { LibraryTemplate } from "../../api/types.gen";
-import { templateGroups } from "./menu-parts";
+import { templateGroups } from "./template-menu";
 
 // Safari before 17.4 has no Map.groupBy; grouped themes must still list there.
 test("grouped themes list in a submenu per group without Map.groupBy", () => {

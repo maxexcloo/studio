@@ -1,13 +1,13 @@
-import { History, Pin, Search, X } from "lucide";
+import { History, Pin, X } from "lucide";
 import { createSignal, For, Loading, Show } from "solid-js";
 
 import { clearRecent, likePrompt, useForget, usePin, useRecent } from "../../queries/composer";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { Choice, PickerChip } from "../../ui/picker-chip";
 import { pickerKeys } from "../../ui/picker-keys";
-import { TextField } from "../../ui/text-field";
-import { Chip, Choice } from "./chip";
+import { SearchField } from "../../ui/text-field";
 import { draft, updateDraft } from "./draft";
 import { propose } from "./proposal";
 
@@ -27,7 +27,7 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
       ? updateDraft({ negative: text })
       : text !== draft().prompt && propose(text, "From Recent");
   return (
-    <Chip
+    <PickerChip
       label={field() === "negative" ? "Recent Negative Prompts" : "Recent"}
       icon={<Icon of={History} />}
       size="md"
@@ -57,15 +57,7 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
     >
       {(close) => (
         <div class="space-y-2" {...pickerKeys}>
-          <TextField
-            label="Search Recent"
-            hideLabel
-            value={q()}
-            onChange={setQ}
-            placeholder="Search Recent Prompts"
-            icon={<Icon of={Search} />}
-            inputmode="search"
-          />
+          <SearchField label="Search Recent Prompts" value={q()} onChange={setQ} />
           <Loading fallback={<LoadingState label="Loading Recent Prompts" compact />}>
             <ul class="-mx-3">
               <For
@@ -116,6 +108,6 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
           </Loading>
         </div>
       )}
-    </Chip>
+    </PickerChip>
   );
 }

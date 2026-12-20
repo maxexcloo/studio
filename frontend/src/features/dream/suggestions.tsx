@@ -21,7 +21,7 @@ import { Icon } from "../../ui/icon";
 import { DialogFooter } from "../../ui/modal";
 import { Popup } from "../../ui/popup";
 import { TextArea, TextField } from "../../ui/text-field";
-import { Toolbar } from "../library/parts";
+import { Toolbar } from "../../ui/toolbar";
 import { useOpenViewer } from "../viewer/link";
 import { wordDiff } from "./diff";
 import { fieldChanges, textOf, withText } from "./proposal-diff";

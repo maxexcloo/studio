@@ -9,10 +9,10 @@ import {
   useRenameComparison,
 } from "../../queries/compare";
 import { modelName, useModels } from "../../queries/models";
+import { askText } from "../../ui/dialogs";
 import type { MenuItem } from "../../ui/menu";
 import { recreate } from "../composer/draft";
 import { noop } from "../gallery/actions";
-import { askText } from "../gallery/dialogs";
 import { GALLERIES, narrow } from "../gallery/state";
 import { comparisonDraft } from "./draft";
 

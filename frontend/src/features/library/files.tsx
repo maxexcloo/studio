@@ -12,11 +12,12 @@ import { Empty } from "../../ui/empty";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
+import { Meter } from "../../ui/progress";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
+import { Toolbar } from "../../ui/toolbar";
 import { AddFile, DownloadRow, FOLDERS } from "./downloads";
 import { FleetDialog, type FleetEdit } from "./fleet";
-import { Toolbar } from "./parts";
 
 const DIRS = Object.keys(FOLDERS);
 
@@ -71,12 +72,7 @@ export function Files() {
                   {bytes(d.free)} free of {bytes(d.total)}
                 </span>
               </div>
-              <div class="h-1.5 overflow-hidden rounded-full bg-default">
-                <div
-                  class="h-full origin-left rounded-full bg-foreground/70"
-                  style={{ transform: `scaleX(${1 - d.free / d.total})` }}
-                />
-              </div>
+              <Meter label="Disk Used" value={d.total - d.free} max={d.total} />
             </div>
           )}
         </For>

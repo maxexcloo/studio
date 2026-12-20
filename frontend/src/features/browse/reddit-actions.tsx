@@ -30,9 +30,9 @@ import {
 } from "../../queries/browse";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { group } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
 import { draft, switchKind, updateDraft } from "../composer/draft";
-import { group } from "../gallery/menu-parts";
 import { setBrowsing } from "./open";
 import { imported, noteImported, open } from "./reddit-state";
 import { memberPath, postPath, redditUrl, type Member } from "./redlib";

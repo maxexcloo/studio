@@ -9,11 +9,11 @@ import { ago, count } from "../../lib/format";
 import { modelName, useModels } from "../../queries/models";
 import { useRenameRun, useRuns } from "../../queries/runs";
 import { Button } from "../../ui/button";
+import { askText } from "../../ui/dialogs";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { TABS } from "../shell/pages";
 import { Card } from "./card";
-import { askText } from "./dialogs";
 import { originName } from "./origins";
 import { choices, choose, setTransient, galleryPage, type Kind } from "./state";
 

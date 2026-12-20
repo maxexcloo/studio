@@ -2,11 +2,11 @@ import type { JSX } from "@solidjs/web";
 
 import { api } from "../../api/client";
 import { useImportUrl, useUpload } from "../../queries/media";
+import { askText, confirmAction } from "../../ui/dialogs";
 import { Menu } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { useBrowseItems } from "../browse/entries";
 import { noop } from "./actions";
-import { askText, confirmAction } from "./dialogs";
 import { listFilter } from "./filters";
 import { save } from "./share";
 import { choose, setTransient, type Kind } from "./state";

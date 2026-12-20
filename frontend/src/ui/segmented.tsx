@@ -28,10 +28,10 @@ export function Segmented<T extends string>(props: {
           {(o) => (
             <SegmentedControl.Item
               value={o().value}
-              class="tabs__tab w-auto min-w-0 flex-auto gap-1.5 px-3 max-md:px-1.5 has-focus-visible:status-focused [&_svg]:size-4"
+              class="tabs__tab w-auto min-w-0 flex-auto gap-1.5 px-3 max-md:px-1.5 has-focus-visible:status-focused"
             >
               <SegmentedControl.ItemInput />
-              <SegmentedControl.ItemLabel class="block cursor-[inherit] whitespace-nowrap">
+              <SegmentedControl.ItemLabel class="inline-flex cursor-[inherit] items-center gap-1.5 whitespace-nowrap">
                 {o().label}
               </SegmentedControl.ItemLabel>
             </SegmentedControl.Item>

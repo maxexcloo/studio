@@ -10,6 +10,7 @@ import { type Model } from "../../queries/models";
 import { scaled, tileGap } from "../../theme/presets";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
+import { group } from "../../ui/menu-items";
 import { page } from "../shell/pages";
 import { useItemActions } from "./actions";
 import type { Differs } from "./differences";
@@ -17,7 +18,6 @@ import { useGridInput } from "./grid-input";
 import { createHeldPlace } from "./hold-place";
 import { BAND, HEADING, layout, LINE, type Box, type Cell, type Layout } from "./layout";
 import { fonts, lineRows } from "./line-rows";
-import { group } from "./menu-parts";
 import { registerReveal } from "./reveal";
 import { selecting, selection, selectionMenu } from "./selection-state";
 import { createSettled } from "./settled";
@@ -254,7 +254,7 @@ export function Grid(props: GridProps) {
       <div
         ref={grid}
         {...input.handlers}
-        class="relative w-full touch-pan-x touch-pan-y [-webkit-touch-callout:none] pointer-coarse:select-none"
+        class="relative w-full touch-pan-x touch-pan-y no-callout pointer-coarse:select-none"
         style={{ height: `${virtual.total()}px` }}
       >
         <For each={drawn()} keyed={(i) => i}>

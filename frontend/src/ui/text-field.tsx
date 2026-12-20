@@ -1,30 +1,49 @@
 import { TextField as KTextField } from "@kobalte/core/text-field";
 import type { JSX } from "@solidjs/web";
+import { Search, X } from "lucide";
 import { Show } from "solid-js";
 
-export function TextField(props: {
+import { Icon } from "./icon";
+
+type TextFieldProps = {
   label: string;
   value: string;
   onChange?: (v: string) => void;
   placeholder?: string;
   readOnly?: boolean;
+  disabled?: boolean;
   hideLabel?: boolean;
   icon?: JSX.Element;
   inputmode?: "numeric" | "search" | "text";
   /** `password` and `autocomplete` let the browser fill sign-in forms. */
-  type?: "text" | "password";
+  type?: "text" | "password" | "search";
   autocomplete?: string;
   autofocus?: boolean;
+  enterkeyhint?: "enter" | "done" | "go" | "next" | "search" | "send";
   onBlur?: () => void;
+  onKeyDown?: (e: KeyboardEvent) => void;
+  /** A clear button at the end while there is text; `onClear` replaces emptying it. */
+  clearable?: boolean;
+  onClear?: () => void;
   error?: string;
   class?: string;
   ref?: (el: HTMLInputElement) => void;
-}) {
+};
+
+export function TextField(props: TextFieldProps) {
+  let input: HTMLInputElement | undefined;
+  const clears = () => (!!props.clearable || !!props.onClear) && !!props.value && !props.disabled;
+  const clear = () => {
+    if (props.onClear) props.onClear();
+    else props.onChange?.("");
+    input?.focus();
+  };
   return (
     <KTextField
       value={props.value}
       onChange={props.onChange}
       readOnly={props.readOnly}
+      disabled={props.disabled}
       validationState={props.error ? "invalid" : "valid"}
       class={["flex w-full flex-col gap-1", props.class]}
     >
@@ -33,20 +52,40 @@ export function TextField(props: {
       </KTextField.Label>
       <div class="relative flex items-center">
         <Show when={props.icon}>
-          <span class="pointer-events-none absolute left-3 text-muted [&_svg]:size-4">
-            {props.icon}
-          </span>
+          <span class="pointer-events-none absolute left-3 flex text-muted">{props.icon}</span>
         </Show>
         <KTextField.Input
-          ref={props.ref}
+          ref={(el: HTMLInputElement) => {
+            input = el;
+            props.ref?.(el);
+          }}
           type={props.type ?? "text"}
           autocomplete={props.autocomplete}
           autofocus={props.autofocus}
+          enterkeyhint={props.enterkeyhint}
           onBlur={props.onBlur}
+          onKeyDown={(e: KeyboardEvent) => props.onKeyDown?.(e)}
           inputmode={props.inputmode}
           placeholder={props.placeholder}
-          class={["field w-full read-only:opacity-70", { "pl-9": !!props.icon }]}
+          class={[
+            "field w-full read-only:opacity-70 [&::-webkit-search-cancel-button]:appearance-none",
+            { "pl-9 pointer-coarse:pl-10": !!props.icon },
+            { "pr-9 pointer-coarse:pr-11": clears() },
+          ]}
         />
+        <Show when={clears()}>
+          <button
+            type="button"
+            aria-label="Clear"
+            title="Clear"
+            // Kept from taking focus, so the field's blur doesn't close what it searches.
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={clear}
+            class="absolute right-0 grid h-full w-9 place-items-center rounded-field text-muted outline-none hover:text-foreground focus-visible:status-focused pointer-coarse:w-11"
+          >
+            <Icon of={X} />
+          </button>
+        </Show>
       </div>
       <Show when={props.error}>
         <KTextField.ErrorMessage class="field-error text-xs text-danger">
@@ -54,6 +93,26 @@ export function TextField(props: {
         </KTextField.ErrorMessage>
       </Show>
     </KTextField>
+  );
+}
+
+/** A list's search: a search field with its icon and a clear button, named by its placeholder. */
+export function SearchField(
+  props: Pick<
+    TextFieldProps,
+    "value" | "onChange" | "autofocus" | "onBlur" | "onKeyDown" | "onClear" | "class" | "ref"
+  > & { label: string },
+) {
+  return (
+    <TextField
+      {...props}
+      inputmode="search"
+      enterkeyhint="search"
+      hideLabel
+      clearable
+      placeholder={props.label}
+      icon={<Icon of={Search} />}
+    />
   );
 }
 

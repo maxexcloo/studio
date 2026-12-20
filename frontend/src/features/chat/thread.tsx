@@ -11,6 +11,7 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
+import { DetailHeader } from "../../ui/sidebar";
 import { scrollers } from "../shell/pages";
 import { Failed } from "./bubbles";
 import { Composer, type Failure } from "./composer";
@@ -162,11 +163,11 @@ export function Thread(props: { id: string }) {
   };
   return (
     <div class="flex min-w-0 flex-1 flex-col">
-      <div
-        ref={header}
-        class="sticky top-(--shell-top) z-(--layer-raised) shrink-0 bg-(--surface-translucent) backdrop-blur-(--blur-surface) backdrop-saturate-150"
-      >
-        <Page width="reading" class="flex h-12 items-center gap-1">
+      <DetailHeader
+        ref={(el) => (header = el)}
+        width="reading"
+        title={props.id === "new" ? "New Chat" : (conversation()?.title ?? "")}
+        back={
           <Button
             variant="ghost"
             label="Chats"
@@ -178,26 +179,24 @@ export function Thread(props: { id: string }) {
           >
             <Icon of={ArrowLeft} />
           </Button>
-          <h2 class="min-w-0 flex-1 truncate text-base font-medium">
-            {props.id === "new" ? "New Chat" : (conversation()?.title ?? "")}
-          </h2>
-          <Show when={props.id !== "new"}>
-            <NewChat class={conversation() ? undefined : "-mr-2"} />
-          </Show>
-          <Show when={conversation()}>
-            {(c) => (
-              <Menu
-                trigger={(t) => (
-                  <Button {...t} variant="ghost" label="Chat Menu" class="-mr-2">
-                    <Icon of={Ellipsis} />
-                  </Button>
-                )}
-                items={chatMenu(c(), navigate, false, results.data)}
-              />
-            )}
-          </Show>
-        </Page>
-      </div>
+        }
+      >
+        <Show when={props.id !== "new"}>
+          <NewChat class={conversation() ? undefined : "-mr-2"} />
+        </Show>
+        <Show when={conversation()}>
+          {(c) => (
+            <Menu
+              trigger={(t) => (
+                <Button {...t} variant="ghost" label="Chat Menu" class="-mr-2">
+                  <Icon of={Ellipsis} />
+                </Button>
+              )}
+              items={chatMenu(c(), navigate, false, results.data)}
+            />
+          )}
+        </Show>
+      </DetailHeader>
       <div class="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={pane}
@@ -249,10 +248,7 @@ export function Thread(props: { id: string }) {
         </Show>
       </div>
       {/* Fixed above the keyboard while the thread scrolls with the window (theme/overrides.css). */}
-      <div
-        ref={box}
-        class="composer-dock inset-x-0 z-(--layer-raised) bg-(--surface-translucent) backdrop-blur-(--blur-surface) backdrop-saturate-150"
-      >
+      <div ref={box} class="composer-dock inset-x-0 z-(--layer-raised) frosted">
         <Page width="reading" class="relative">
           <Show when={away()}>
             <Button

@@ -1,23 +1,18 @@
-import { Search } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { Show } from "solid-js";
 
 import { type ChatModel, useChatModels } from "../../queries/chat";
-import { Empty } from "../../ui/empty";
-import { Icon } from "../../ui/icon";
-import { pickerKeys } from "../../ui/picker-keys";
+import { GroupedPicker } from "../../ui/grouped-picker";
+import { Choice, PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
-import { TextField } from "../../ui/text-field";
-import { Chip, Choice } from "../composer/chip";
 import { chatPrefs } from "./current";
 
 /** Chat models to pick from: a search, the current and recent ones, then Local and
  * Cloud, each by name. */
 export function ChatModelList(props: { model: string; onPick: (id: string) => void }) {
   const models = useChatModels();
-  const [q, setQ] = createSignal("");
-  const groups = createMemo(() => {
+  const groups = (q: string) => {
     const all = models.data ?? [];
-    const find = q().trim().toLowerCase();
+    const find = q.trim().toLowerCase();
     const out = { Recent: [], Local: [], Cloud: [] } as Record<string, ChatModel[]>;
     const byId = new Map(all.map((m) => [m.id, m]));
     const recent = new Set(find ? [] : [props.model, ...chatPrefs.recent]);
@@ -26,37 +21,15 @@ export function ChatModelList(props: { model: string; onPick: (id: string) => vo
       if (!m.member && m.name.toLowerCase().includes(find))
         out[m.cloud ? "Cloud" : "Local"]!.push(m);
     return Object.entries(out).filter(([, list]) => list.length);
-  });
+  };
   return (
-    <div {...pickerKeys}>
-      <TextField
-        label="Search Models"
-        hideLabel
-        value={q()}
-        onChange={setQ}
-        placeholder="Search Models"
-        icon={<Icon of={Search} />}
-        inputmode="search"
-      />
-      <For
-        each={groups()}
-        keyed={([group]) => group}
-        fallback={<Empty compact>No models match.</Empty>}
-      >
-        {(group) => (
-          <div>
-            <p class="px-3 pt-2 pb-1 text-xs text-muted">{group()[0]}</p>
-            <For each={group()[1]} keyed={(m) => m.id}>
-              {(m) => (
-                <Choice on={props.model === m().id} onClick={() => props.onPick(m().id)}>
-                  <span class="block truncate">{m().name}</span>
-                </Choice>
-              )}
-            </For>
-          </div>
-        )}
-      </For>
-    </div>
+    <GroupedPicker label="Search Models" groups={groups} id={(m) => m.id} empty="No models match.">
+      {(m) => (
+        <Choice on={props.model === m().id} onClick={() => props.onPick(m().id)}>
+          <span class="block truncate">{m().name}</span>
+        </Choice>
+      )}
+    </GroupedPicker>
   );
 }
 
@@ -79,7 +52,7 @@ export function ChatModelChip(props: {
   const models = useChatModels();
   const current = () => models.data?.find((m) => m.id === props.model);
   return (
-    <Chip
+    <PickerChip
       label="Model"
       shrink
       disabled={props.disabled}
@@ -107,6 +80,6 @@ export function ChatModelChip(props: {
           }}
         />
       )}
-    </Chip>
+    </PickerChip>
   );
 }

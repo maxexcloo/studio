@@ -13,7 +13,7 @@ import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { SwitchRow } from "../../ui/switch";
-import { Toolbar } from "../library/parts";
+import { Toolbar } from "../../ui/toolbar";
 import { limitBadges } from "./limits";
 import { ProjectForm } from "./project-form";
 import { ProjectSheet } from "./project-sheet";

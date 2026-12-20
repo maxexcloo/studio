@@ -14,7 +14,7 @@ import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
-import { Page } from "../../ui/page";
+import { DetailHeader } from "../../ui/sidebar";
 import { useItemActions } from "../gallery/actions";
 import { page, scrollers } from "../shell/pages";
 import { useOpenViewer } from "../viewer/link";
@@ -262,8 +262,9 @@ export default function Iterate() {
         class="pane flex min-w-0 flex-1 flex-col [overflow-anchor:none]"
         style={{ "padding-bottom": `${room()}px`, "scroll-padding-bottom": `${room()}px` }}
       >
-        <div class="sticky top-(--shell-top) z-(--layer-raised) shrink-0 bg-(--surface-translucent) backdrop-blur-(--blur-surface) backdrop-saturate-150">
-          <Page class="flex h-12 items-center gap-1">
+        <DetailHeader
+          title={shown()?.name ?? "New Trail"}
+          back={
             <Button
               variant="ghost"
               class="-ml-3 shrink-0 lg:hidden"
@@ -272,29 +273,27 @@ export default function Iterate() {
               <Icon of={ArrowLeft} />
               Trails
             </Button>
-            <h2 class="min-w-0 flex-1 truncate text-base font-medium">
-              {shown()?.name ?? "New Trail"}
-            </h2>
-            <Show when={hasPlugin(me, "chat")}>
-              <WriterChip />
-            </Show>
-            <Show when={steps().length}>
-              <NewTrail class="lg:hidden" />
-            </Show>
-            <Show when={shown()}>
-              {(t) => (
-                <Menu
-                  trigger={(p) => (
-                    <Button {...p} variant="ghost" label="Trail Menu" class="-mr-2">
-                      <Icon of={Ellipsis} />
-                    </Button>
-                  )}
-                  items={trailMenu(t())}
-                />
-              )}
-            </Show>
-          </Page>
-        </div>
+          }
+        >
+          <Show when={hasPlugin(me, "chat")}>
+            <WriterChip />
+          </Show>
+          <Show when={steps().length}>
+            <NewTrail class="lg:hidden" />
+          </Show>
+          <Show when={shown()}>
+            {(t) => (
+              <Menu
+                trigger={(p) => (
+                  <Button {...p} variant="ghost" label="Trail Menu" class="-mr-2">
+                    <Icon of={Ellipsis} />
+                  </Button>
+                )}
+                items={trailMenu(t())}
+              />
+            )}
+          </Show>
+        </DetailHeader>
         <div ref={content} class="flex flex-1 flex-col">
           <div ref={top} />
           <Show
@@ -311,7 +310,7 @@ export default function Iterate() {
           >
             <ContextMenu class="mt-auto" items={() => (menuFor() ? tileMenu(menuFor()!) : [])}>
               <div
-                class="[-webkit-touch-callout:none]"
+                class="no-callout"
                 onClick={(e) => {
                   // A picture's Animate button opens its menu; the rest of the tile opens the picture.
                   if ((e.target as HTMLElement).closest("[data-animate]")) return;

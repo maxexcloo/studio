@@ -1,6 +1,5 @@
 import { useNavigate } from "@solidjs/router";
 import {
-  Check,
   Ellipsis,
   FileDown,
   Images,
@@ -22,10 +21,11 @@ import { dayLabel, timeLabel } from "../../lib/format";
 import { chatItems, updateChat, useChats } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
+import { askText } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
-import { askText } from "../gallery/dialogs";
+import { Tick } from "../../ui/selection-bar";
 import { current, setDeleting, setJump } from "./current";
 import { exportChat } from "./export";
 import { setHandover } from "./links";
@@ -249,18 +249,7 @@ function Row(props: { chat: ChatConversation; unread: boolean; onOpen: () => voi
         class="flex min-h-row min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-2.5 text-left"
       >
         <Show when={selecting()}>
-          <span
-            class={[
-              "grid size-5 shrink-0 place-items-center rounded-full border-2",
-              selected().has(c().id)
-                ? "tick border-accent bg-accent text-accent-foreground"
-                : "border-muted",
-            ]}
-          >
-            <Show when={selected().has(c().id)}>
-              <Icon of={Check} class="size-3" />
-            </Show>
-          </span>
+          <Tick inline on={selected().has(c().id)} />
         </Show>
         <span class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-md bg-default text-muted">
           <Show when={c().cover} fallback={<Icon of={MessageSquare} class="opacity-60" />}>

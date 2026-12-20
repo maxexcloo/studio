@@ -14,15 +14,16 @@ import { MAX_IMAGE_COUNT, type LibraryTemplate, type StoreMedia } from "../../ap
 import { keyHint } from "../../lib/shortcuts";
 import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
+import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { byLabel, choice, group } from "../../ui/menu-items";
 import { useRecreateWithAI } from "../composer/write-recreation";
 import { useReviewFirst, type ChangeAsk } from "../viewer/change";
-import { askText } from "./dialogs";
 import { ideaSections } from "./idea-sections";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
-import { allows, byLabel, choice, group, templateGroups } from "./menu-parts";
 import type { useSuggestions } from "./suggestions";
+import { allows, templateGroups } from "./template-menu";
 
 const COUNTS = [1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 

@@ -13,10 +13,10 @@ import {
   useViews,
 } from "../../queries/views";
 import { Button } from "../../ui/button";
+import { askText, confirmAction } from "../../ui/dialogs";
 import { RATINGS } from "../../ui/filter-popup";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { TABS } from "../shell/pages";
-import { askText, confirmAction } from "./dialogs";
 import { activeCount, RANGES, narrowed, openView, viewFilters } from "./filters";
 import { choices, choose, clearFilters, setTransient, type Kind, galleryPage } from "./state";
 

@@ -5,12 +5,12 @@ import type { AgentDownload } from "../../api/types.gen";
 import { bytes } from "../../lib/format";
 import { useDownload, useStopDownload, useUploadFile } from "../../queries/library";
 import { Button } from "../../ui/button";
+import { Labelled } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Progress } from "../../ui/progress";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
-import { Labelled } from "./parts";
 
 export const FOLDERS: Record<string, string> = { loras: "LoRAs", models: "Models" };
 

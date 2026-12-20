@@ -4,7 +4,7 @@ import { createEffect, createSignal, Show, useContext } from "solid-js";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
-import { CompactChips } from "./chip";
+import { CompactChips } from "../../ui/picker-chip";
 import { draft, updateDraft } from "./draft";
 import { maskAsked, setMaskAsked } from "./mask-ask";
 import { Editor, type MaskEditor } from "./mask-editor";

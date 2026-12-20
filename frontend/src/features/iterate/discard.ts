@@ -5,7 +5,7 @@ import { count } from "../../lib/format";
 import { queryClient, reportError } from "../../queries/client";
 import { useCancel } from "../../queries/jobs";
 import { useBulk, useDelete } from "../../queries/media";
-import { confirmAction } from "../gallery/dialogs";
+import { confirmAction } from "../../ui/dialogs";
 import { noop } from "../gallery/item-jobs";
 import type { Step, Trail } from "./steps";
 import { dropStep, keepTrail, leaveTrail, setStartedFrom } from "./trail";

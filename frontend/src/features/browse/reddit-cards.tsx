@@ -23,10 +23,10 @@ import { Chip } from "../../ui/chips";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
+import { Ring, Tick } from "../../ui/selection-bar";
 import type { Reddit } from "./reddit-actions";
 import { allImported, listing, open, prefs, spot, veil } from "./reddit-state";
 import { memberOf, memberPath } from "./redlib";
-import { Ring, Tick } from "./tick";
 
 export const compact = new Intl.NumberFormat("en-AU", { notation: "compact" }).format;
 /** A picture's shape once seen, so a masonry keeps its places when tiles come back. */
@@ -370,7 +370,7 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
         >
           <div
             data-paging
-            class="flex size-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
+            class="flex size-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain no-scrollbar"
             onScroll={(e: Event) => {
               const el = e.currentTarget as HTMLElement;
               setAt(Math.round(el.scrollLeft / el.clientWidth));

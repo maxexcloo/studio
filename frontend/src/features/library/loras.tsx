@@ -15,12 +15,13 @@ import { Empty } from "../../ui/empty";
 import { FilterFacets, FilterPopup, RATING_OPTIONS, RATINGS } from "../../ui/filter-popup";
 import { Group, RecordRow } from "../../ui/group";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
+import { Toolbar } from "../../ui/toolbar";
 import { useBrowseItems } from "../browse/entries";
 import { openEditor } from "./editor";
 import { useLoraRatingItems } from "./lora-rating";
 import { LoraTest } from "./lora-test";
 import { useImportRecord, useRecordMenu } from "./menu";
-import { dataOf, ImportExport, Toolbar } from "./parts";
+import { dataOf, ImportExport } from "./parts";
 
 const STATUSES = { installed: "Installed", available: "Available", outdated: "Outdated" } as const;
 type Status = keyof typeof STATUSES;

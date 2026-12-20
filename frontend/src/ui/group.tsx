@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { Ellipsis } from "lucide";
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../api/media";
 import { Button } from "./button";
@@ -100,5 +100,44 @@ export function RecordRow(props: {
         items={props.menu}
       />
     </div>
+  );
+}
+
+/** A field's visible label above a control that names itself only to assistive tech. */
+export const Labelled = (props: { label: string; children: JSX.Element }) => (
+  <div class="space-y-1.5">
+    <p class="label">{props.label}</p>
+    {props.children}
+  </div>
+);
+
+/** The first three, then Show More (N), so short lists stay scannable; Show Less folds them again. */
+export function Preview<T>(props: {
+  items: T[];
+  children: (item: T) => JSX.Element;
+  fallback?: JSX.Element;
+  limit?: number;
+}) {
+  const [all, setAll] = createSignal(false);
+  const limit = () => props.limit ?? 3;
+  return (
+    <>
+      <For each={all() ? props.items : props.items.slice(0, limit())} fallback={props.fallback}>
+        {(item) => props.children(item)}
+      </For>
+      <Show when={props.items.length > limit()}>
+        <div class="py-1.5">
+          <Button
+            variant="ghost"
+            size="sm"
+            class="-ml-3 text-muted"
+            aria-expanded={all() ? "true" : "false"}
+            onClick={() => setAll(!all())}
+          >
+            {all() ? "Show Less" : `Show More (${props.items.length - limit()})`}
+          </Button>
+        </div>
+      </Show>
+    </>
   );
 }

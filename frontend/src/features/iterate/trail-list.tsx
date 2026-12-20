@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Images, Pencil, Plus, Search, Trash2 } from "lucide";
+import { Images, Pencil, Plus, Trash2 } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -7,12 +7,13 @@ import { ago, count } from "../../lib/format";
 import { useRenameRun } from "../../queries/runs";
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
+import { askText } from "../../ui/dialogs";
 import { Empty, LoadingState } from "../../ui/empty";
 import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { TextField } from "../../ui/text-field";
-import { askText } from "../gallery/dialogs";
+import { SidebarList } from "../../ui/sidebar";
+import { SearchField } from "../../ui/text-field";
 import { TABS } from "../shell/pages";
 import { useDiscard } from "./discard";
 import type { Trail } from "./steps";
@@ -82,70 +83,66 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
   });
   const held = () => props.trails.find((t) => t.ref === menuFor());
   return (
-    <div class="flex min-h-0 flex-1 flex-col gap-2">
-      <div class="flex shrink-0 items-center gap-1">
-        <TextField
+    <SidebarList
+      label="Trails"
+      search={
+        <SearchField
           class="min-w-0 flex-1"
           label="Search Trails"
-          hideLabel
           value={q()}
           onChange={(v) => {
             setQ(v);
             setLimit(SCREENFUL);
           }}
-          placeholder="Search Trails"
-          icon={<Icon of={Search} />}
-          inputmode="search"
         />
-        <NewTrail />
-      </div>
-      <nav aria-label="Trails" class="pane -mx-2 flex min-h-0 flex-1 flex-col px-2">
-        <Show
-          when={matches().length}
-          fallback={
-            props.loading ? (
-              <LoadingState label="Loading Trails" />
-            ) : (
-              <Empty>{q().trim() ? "No trails match." : "No trails."}</Empty>
-            )
-          }
-        >
-          <ContextMenu items={() => (held() ? menu(held()!) : [])}>
-            <div
-              class="[-webkit-touch-callout:none]"
-              onContextMenu={(e) => {
-                const row = (e.target as HTMLElement).closest<HTMLElement>("[data-trail]");
-                if (!row) return e.preventDefault();
-                setMenuFor(row.dataset.trail);
-              }}
-            >
-              <For each={matches().slice(0, limit())} keyed={(t) => t.ref}>
-                {(t) => (
-                  <div
-                    data-trail={t().ref}
-                    aria-current={t().ref === trail() ? "page" : undefined}
-                    class="-mx-1.5 rounded-md px-1.5 tabular-nums hover:bg-default aria-[current]:bg-default"
-                  >
-                    <RecordRow
-                      name={t().name}
-                      lead={<Cover ids={t().covers} />}
-                      meta={`${t().making ? "Generating…" : count(t().steps, "Step")} · ${ago(t().latest)}`}
-                      onOpen={() => openTrail(t().ref)}
-                      menu={menu(t())}
-                    />
-                  </div>
-                )}
-              </For>
-            </div>
-          </ContextMenu>
-          <Show when={matches().length > limit()}>
-            <Button variant="ghost" class="w-full" onClick={() => setLimit(limit() + SCREENFUL)}>
-              Load More
-            </Button>
-          </Show>
+      }
+      action={<NewTrail />}
+    >
+      <Show
+        when={matches().length}
+        fallback={
+          props.loading ? (
+            <LoadingState label="Loading Trails" />
+          ) : (
+            <Empty>{q().trim() ? "No trails match." : "No trails."}</Empty>
+          )
+        }
+      >
+        <ContextMenu items={() => (held() ? menu(held()!) : [])}>
+          <div
+            class="no-callout"
+            onContextMenu={(e) => {
+              const row = (e.target as HTMLElement).closest<HTMLElement>("[data-trail]");
+              if (!row) return e.preventDefault();
+              setMenuFor(row.dataset.trail);
+            }}
+          >
+            <For each={matches().slice(0, limit())} keyed={(t) => t.ref}>
+              {(t) => (
+                <div
+                  data-trail={t().ref}
+                  aria-current={t().ref === trail() ? "page" : undefined}
+                  class="-mx-1.5 rounded-md px-1.5 tabular-nums hover:bg-default aria-[current]:bg-default"
+                >
+                  <RecordRow
+                    name={t().name}
+                    lead={<Cover ids={t().covers} />}
+                    meta={`${t().making ? "Generating…" : count(t().steps, "Step")} · ${ago(t().latest)}`}
+                    onOpen={() => openTrail(t().ref)}
+                    menu={menu(t())}
+                  />
+                </div>
+              )}
+            </For>
+          </div>
+        </ContextMenu>
+        <Show when={matches().length > limit()}>
+          <Button variant="ghost" class="w-full" onClick={() => setLimit(limit() + SCREENFUL)}>
+            Load More
+          </Button>
         </Show>
-      </nav>
-    </div>
+      </Show>
+    </SidebarList>
   );
 }
 

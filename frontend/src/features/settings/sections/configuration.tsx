@@ -1,4 +1,3 @@
-import { Search } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { HttpapiAppSetting } from "../../../api/types.gen";
@@ -9,12 +8,11 @@ import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Empty } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
-import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
 import { Select, type Choice } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
-import { TextField } from "../../../ui/text-field";
+import { SearchField } from "../../../ui/text-field";
 import { keyTitle as title, Locked } from "../form";
 import { useSettingChoices } from "./config-choices";
 import { EditSetting } from "./config-edit";
@@ -40,15 +38,7 @@ export default function Configuration() {
   const [q, setQ] = createSignal("");
   return (
     <>
-      <TextField
-        label="Search Settings"
-        hideLabel
-        placeholder="Search Settings"
-        icon={<Icon of={Search} />}
-        inputmode="search"
-        value={q()}
-        onChange={setQ}
-      />
+      <SearchField label="Search Settings" value={q()} onChange={setQ} />
       <Settings
         match={(s) =>
           `${names(s.key).group} ${names(s.key).label} ${s.description}`

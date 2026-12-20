@@ -5,7 +5,7 @@ import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Chip } from "../composer/chip";
+import { PickerChip } from "../../ui/picker-chip";
 import { referenceOf } from "../composer/draft";
 import { fresh, type PickerFilter, type PickerTab, PickerBar } from "../composer/reference-filters";
 import { Grid } from "../composer/reference-grid";
@@ -55,7 +55,7 @@ export function AttachChip(props: {
     </label>
   );
   return (
-    <Chip
+    <PickerChip
       label="Attach Files"
       icon={<Icon of={Paperclip} />}
       active={!!props.items.length}
@@ -105,6 +105,6 @@ export function AttachChip(props: {
           </div>
         </Show>
       )}
-    </Chip>
+    </PickerChip>
   );
 }

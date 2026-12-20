@@ -9,9 +9,9 @@ import { Icon } from "./icon";
 /** An on/off chip: grey, a step darker with a check when on, 44 px tall on touch screens. */
 const TOGGLE = [
   "relative isolate inline-flex h-10 w-fit max-w-full origin-center transform-gpu items-center justify-center gap-1.5 rounded-field px-4 text-sm font-medium whitespace-nowrap outline-none select-none no-highlight cursor-(--cursor-interactive) pointer-coarse:min-h-11 md:h-9",
-  "bg-default text-current [transition:transform_var(--duration-base)_var(--ease-smooth),background-color_100ms_var(--ease-out),box-shadow_100ms_var(--ease-out)] motion-reduce:transition-none focus-visible:status-focused disabled:status-disabled",
+  "bg-default text-current [transition:transform_var(--duration-base)_var(--ease-smooth),background-color_var(--duration-fast)_var(--ease-out),box-shadow_var(--duration-fast)_var(--ease-out)] motion-reduce:transition-none focus-visible:status-focused disabled:status-disabled",
   "hover:bg-default-hover active:bg-default-hover data-pressed:bg-(--selected) aria-[pressed=true]:bg-(--selected) aria-[checked=true]:bg-(--selected)",
-  "[&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:my-0.5 [&_svg]:size-5 [&_svg]:shrink-0 [&_svg]:self-center md:[&_svg]:my-1 md:[&_svg]:size-4",
+  "[&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:my-1 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:self-center pointer-coarse:[&_svg]:my-0.5 pointer-coarse:[&_svg]:size-5",
 ];
 
 const TONES = {
@@ -38,7 +38,7 @@ export function Chip(props: {
   disabled?: boolean;
 }) {
   const cls = () => [
-    "inline-flex w-fit shrink-0 items-center gap-1 rounded-2xl bg-default text-xs leading-5 font-medium",
+    "inline-flex w-fit shrink-0 items-center gap-1 rounded-field bg-default text-xs leading-5 font-medium",
     TONES[props.tone ?? "default"],
     props.size === "sm" ? "px-1" : "px-2 py-0.5",
     { "pointer-coarse:min-h-11": !!props.onClick || !!props.onRemove },
@@ -68,7 +68,7 @@ export function Chip(props: {
           {action("flex min-h-6 items-center gap-1")}
         </Show>
         <KButton
-          class="-mr-1 grid size-6 place-items-center rounded-full hover:bg-default"
+          class="-mr-1 grid size-6 place-items-center rounded-full hover:bg-default pointer-coarse:-mr-2 pointer-coarse:size-11"
           aria-label={props.removeLabel}
           onClick={() => props.onRemove?.()}
         >

@@ -12,6 +12,7 @@ import { Empty } from "../../ui/empty";
 import { Group, RecordRow } from "../../ui/group";
 import type { MenuItem } from "../../ui/menu";
 import { SortMenu } from "../../ui/sort-menu";
+import { Toolbar } from "../../ui/toolbar";
 import { useBrowseItems } from "../browse/entries";
 import { CloudModels } from "./cloud-models";
 import { useModelInComposer } from "./compose";
@@ -35,7 +36,7 @@ import {
   type Filters,
   type ModelSort,
 } from "./model-view";
-import { ImportExport, Toolbar, useFilesShown } from "./parts";
+import { ImportExport, useFilesShown } from "./parts";
 
 const [sorting, setSorting] = persisted("library-models-sort", {
   by: "Type" as ModelSort,

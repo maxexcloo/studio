@@ -3,11 +3,11 @@ import { For, Show } from "solid-js";
 
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
+import { Choice, PickerChip } from "../../ui/picker-chip";
 import { Select } from "../../ui/select";
 import { Stepper } from "../../ui/stepper";
 import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
-import { Chip, Choice } from "./chip";
 import { variantCount } from "./compare";
 import { draft, updateDraft, type Compare } from "./draft";
 import { dimensions, tiers } from "./profile";
@@ -51,7 +51,7 @@ export function CompareChip() {
   };
   const axisName = () => Object.keys(AXES).find((k) => AXES[k] === (c()?.axis ?? "")) ?? "Off";
   return (
-    <Chip
+    <PickerChip
       label="Compare"
       panel
       icon={<Icon of={Columns2} />}
@@ -190,6 +190,6 @@ export function CompareChip() {
           </Show>
         </div>
       )}
-    </Chip>
+    </PickerChip>
   );
 }

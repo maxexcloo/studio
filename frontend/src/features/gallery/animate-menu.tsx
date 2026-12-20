@@ -4,16 +4,17 @@ import type { ChatAnimateInputInput, StoreMedia } from "../../api/types.gen";
 import { ready } from "../../queries/client";
 import { useTemplates } from "../../queries/composer";
 import { useMediaModels } from "../../queries/models";
+import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { byLabel, choice } from "../../ui/menu-items";
 import { lengths } from "../composer/profile";
 import { useReviewFirst } from "../viewer/change";
-import { askText } from "./dialogs";
 import { ideaSections } from "./idea-sections";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
-import { byLabel, choice, templateGroups } from "./menu-parts";
 import { reviewPrompt } from "./review-prompt";
 import type { useSuggestions } from "./suggestions";
+import { templateGroups } from "./template-menu";
 
 const MAX_MODIFIERS = 3;
 

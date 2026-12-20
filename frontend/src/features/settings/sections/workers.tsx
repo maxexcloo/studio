@@ -15,13 +15,12 @@ import { useQueueState } from "../../../queries/jobs";
 import { modelName, useModels, useServices } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { Empty } from "../../../ui/empty";
-import { Group } from "../../../ui/group";
+import { Group, Preview } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
 import { KINDS, running, ServiceState } from "../../queue/health";
-import { Preview } from "../form";
 
 /** The kind of job each Radiance service that Studio pauses and stops runs, and of model each serves. */
 const JOB_KINDS: Record<string, string> = { images: "image", videos: "video" };

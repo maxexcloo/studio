@@ -14,3 +14,23 @@ export function Progress(props: { value: number; label: string; class?: string }
     </KProgress>
   );
 }
+
+/** How full something is, such as a disk: a neutral bar whose fill scales by transform. */
+export function Meter(props: { value: number; max: number; label: string; class?: string }) {
+  const ratio = () => (props.max > 0 ? Math.min(1, Math.max(0, props.value / props.max)) : 0);
+  return (
+    <div
+      role="meter"
+      aria-label={props.label}
+      aria-valuemin={0}
+      aria-valuemax={props.max}
+      aria-valuenow={props.value}
+      class={["h-1.5 overflow-hidden rounded-full bg-default", props.class]}
+    >
+      <div
+        class="h-full origin-left rounded-full bg-foreground/70"
+        style={{ transform: `scaleX(${ratio()})` }}
+      />
+    </div>
+  );
+}

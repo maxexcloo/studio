@@ -1,4 +1,4 @@
-import { Check, Layers, Search, Sparkles } from "lucide";
+import { Check, Layers, Sparkles } from "lucide";
 import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -12,13 +12,13 @@ import { Button } from "../../ui/button";
 import { Empty, Spinner } from "../../ui/empty";
 import { FacetChoices, FilterPopup, FilterSection } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
+import { Choice, PickerChip } from "../../ui/picker-chip";
 import { pickerKeys } from "../../ui/picker-keys";
 import { Segmented } from "../../ui/segmented";
 import { type SortChoice, SortMenu } from "../../ui/sort-menu";
-import { TextField } from "../../ui/text-field";
+import { SearchField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { LoraRating } from "../library/lora-rating";
-import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
 import { LoraStack, MAX } from "./lora-stack";
 import { PickerColumns, PickerSwitch, SCROLLS } from "./picker";
@@ -68,7 +68,7 @@ export function LorasChip() {
       : undefined;
   };
   return (
-    <Chip
+    <PickerChip
       label="LoRAs"
       icon={<Icon of={Layers} />}
       active={!!on()}
@@ -95,7 +95,7 @@ export function LorasChip() {
           <Picker all={all.data ?? []} usable={usable} warning={trimmed()} adding={adding()} />
         );
       }}
-    </Chip>
+    </PickerChip>
   );
 }
 
@@ -214,16 +214,7 @@ function Picker(props: {
       choices={
         <div class="contents" {...pickerKeys}>
           <div class="flex items-center gap-1">
-            <TextField
-              label="Search LoRAs"
-              hideLabel
-              value={q()}
-              onChange={setQ}
-              placeholder="Search LoRAs"
-              icon={<Icon of={Search} />}
-              inputmode="search"
-              class="min-w-0 flex-1"
-            />
+            <SearchField label="Search LoRAs" value={q()} onChange={setQ} class="min-w-0 flex-1" />
             <FilterPopup active={Number(browse.scope === "all") + Number(!!family())}>
               <FilterSection title="Show">
                 <Segmented

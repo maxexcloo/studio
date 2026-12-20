@@ -8,6 +8,6 @@ test("Recent pins the current prompt from its footer @shared", async ({ page }) 
   const recent = page.getByRole("dialog", { name: "Recent", exact: true });
   await expect(recent.getByRole("button", { name: "Clear All", exact: true })).toBeVisible();
   await recent.getByRole("button", { name: "Pin Current", exact: true }).click();
-  await recent.getByRole("textbox", { name: "Search Recent", exact: true }).fill(prompt);
+  await recent.getByRole("textbox", { name: "Search Recent Prompts", exact: true }).fill(prompt);
   await expect(recent.getByText(prompt, { exact: true })).toBeVisible();
 });

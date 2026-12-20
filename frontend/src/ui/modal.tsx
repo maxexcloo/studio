@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 
+import { desktop } from "../lib/viewport";
 import { reducedMotion } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
@@ -21,7 +22,7 @@ const widths = {
 
 /** Spread over the screen, centring the dialog. */
 const BACKDROP =
-  "fixed inset-0 z-(--z-index-overlay) flex h-(--visual-viewport-height) w-full items-center justify-center";
+  "fixed inset-x-0 top-(--vvtop) z-(--z-index-overlay) flex h-(--visual-viewport-height) w-full items-center justify-center";
 
 /**
  * A centred dialog on Kobalte's, scrolling inside. Keeps mounted while playing its CSS exit
@@ -45,7 +46,9 @@ export function Modal(props: {
   footer?: JSX.Element;
   children: JSX.Element;
 }) {
-  let overlay: HTMLElement | undefined, frame: HTMLDivElement | undefined;
+  let overlay: HTMLElement | undefined,
+    frame: HTMLDivElement | undefined,
+    body: HTMLDivElement | undefined;
   const [present, setPresent] = createSignal(
     untrack(() => props.open),
     { ownedWrite: true },
@@ -93,12 +96,12 @@ export function Modal(props: {
             data-exiting={exiting() ? "true" : undefined}
             class={[
               BACKDROP,
-              "cursor-pointer bg-backdrop data-exiting:pointer-events-none motion-safe:data-entering:animate-[fade_var(--duration-fast)_var(--ease-out)] motion-safe:data-exiting:animate-[fade-out_100ms_var(--ease-out)_forwards]",
+              "cursor-pointer bg-backdrop data-exiting:pointer-events-none motion-safe:data-entering:animate-[fade_var(--duration-fast)_var(--ease-out)] motion-safe:data-exiting:animate-[fade-out_var(--duration-fast)_var(--ease-out)_forwards]",
             ]}
           />
           <div ref={frame} inert={exiting()} class={[BACKDROP, "pointer-events-none"]}>
             <div
-              class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 motion-safe:data-entering:animate-[overlay-enter_var(--duration-base)_var(--ease-out-quad)] motion-safe:data-exiting:animate-[overlay-exit_100ms_var(--ease-out-quad)_forwards] md:w-fit md:p-10"
+              class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 motion-safe:data-entering:animate-[overlay-enter_var(--duration-base)_var(--ease-out-quad)] motion-safe:data-exiting:animate-[overlay-exit_var(--duration-fast)_var(--ease-out-quad)_forwards] md:w-fit md:p-10"
               data-entering={exiting() ? undefined : "true"}
               data-exiting={exiting() ? "true" : undefined}
             >
@@ -111,10 +114,14 @@ export function Modal(props: {
                 {...backdropped}
                 onInteractOutside={topOnly(() => frame)}
                 onCloseAutoFocus={closeFocus}
-                onOpenAutoFocus={openFocus(
-                  (el) =>
-                    el.querySelector<HTMLElement>("[autofocus]") ??
-                    el.querySelector<HTMLElement>(CONTROL),
+                // On desktop the body's first control before Close, so typing and Enter go to the form;
+                // on phones the dialog itself, so the keyboard stays down.
+                onOpenAutoFocus={openFocus((el) =>
+                  desktop()
+                    ? (el.querySelector<HTMLElement>("[autofocus]") ??
+                      body?.querySelector<HTMLElement>(CONTROL) ??
+                      el.querySelector<HTMLElement>(CONTROL))
+                    : null,
                 )}
               >
                 <Show
@@ -140,7 +147,10 @@ export function Modal(props: {
                     </Show>
                   </div>
                 </Show>
-                <div class="mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pt-[3px] pb-5 text-sm leading-[1.43] text-foreground">
+                <div
+                  ref={body}
+                  class="mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pt-[3px] pb-5 text-sm leading-[1.43] text-foreground"
+                >
                   {props.children}
                 </div>
                 <Show when={props.footer}>

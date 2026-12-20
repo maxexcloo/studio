@@ -1,46 +1,17 @@
 // Item dialogs opened from menus: they live here, mounted once, so they outlive the menu that
-// opened them. Each asks for one thing and hands it to the action that asked.
+// opened them.
 import { createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { useRename } from "../../queries/media";
 import { Button } from "../../ui/button";
-import { Confirm } from "../../ui/confirm";
+import { confirmAction } from "../../ui/dialogs";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextArea, TextField } from "../../ui/text-field";
 import { ReviewPrompt } from "./review-prompt";
 
-type Ask = {
-  title: string;
-  label: string;
-  action: string;
-  placeholder?: string;
-  initial?: string;
-  long?: boolean;
-  hint?: string;
-  /** The text may be left empty, as clearing it is the answer. */
-  optional?: boolean;
-  run: (text: string) => void;
-};
-type Open =
-  | { type: "ask"; ask: Ask }
-  | { type: "rename"; item: StoreMedia }
-  | {
-      type: "confirm";
-      title: string;
-      action: string;
-      body: string;
-      danger?: boolean;
-      run: () => void;
-    };
-
-const [open, setOpen] = createSignal<Open>();
-/** Asks for a line or a paragraph of text, then runs the action with it. */
-export const askText = (ask: Ask) => setOpen({ type: "ask", ask });
-export const openRename = (item: StoreMedia) => setOpen({ type: "rename", item });
-/** A consequential action's confirmation. */
-export const confirmAction = (c: Omit<Extract<Open, { type: "confirm" }>, "type">) =>
-  setOpen({ type: "confirm", ...c });
+const [rename, setRename] = createSignal<StoreMedia>();
+export const openRename = (item: StoreMedia) => setRename(item);
 /** Delete, confirmed with the count: it removes the items and their files for good. */
 export const confirmDelete = (count: number, run: () => void) =>
   confirmAction({
@@ -51,86 +22,14 @@ export const confirmDelete = (count: number, run: () => void) =>
     run,
   });
 
-/** The open dialog of one type, if that is the one open. */
-const of =
-  <T extends Open["type"]>(type: T) =>
-  () => {
-    const o = open();
-    return o?.type === type ? (o as Extract<Open, { type: T }>) : undefined;
-  };
-const ask = of("ask"),
-  rename = of("rename"),
-  confirm = of("confirm");
-
 export function ItemDialogs() {
   return (
     <>
       <ReviewPrompt />
-      <Show when={ask()}>{(o) => <AskDialog ask={o().ask} onClose={() => setOpen()} />}</Show>
       <Show when={rename()}>
-        {(o) => <RenameDialog item={o().item} onClose={() => setOpen()} />}
-      </Show>
-      <Show when={confirm()}>
-        {(c) => (
-          <Confirm
-            open
-            onOpenChange={(o) => !o && setOpen()}
-            danger={c().danger}
-            title={c().title}
-            action={c().action}
-            onConfirm={() => c().run()}
-          >
-            <p>{c().body}</p>
-          </Confirm>
-        )}
+        {(item) => <RenameDialog item={item()} onClose={() => setRename()} />}
       </Show>
     </>
-  );
-}
-
-function AskDialog(props: { ask: Ask; onClose: () => void }) {
-  const [text, setText] = createSignal(() => props.ask.initial ?? "");
-  const submit = (e: Event) => {
-    e.preventDefault();
-    if (!text().trim() && !props.ask.optional) return;
-    props.ask.run(text().trim());
-    props.onClose();
-  };
-  return (
-    <Modal open onOpenChange={(o) => !o && props.onClose()} title={props.ask.title} size="lg">
-      <form onSubmit={submit} class="space-y-4">
-        <Show
-          when={props.ask.long}
-          fallback={
-            <TextField
-              label={props.ask.label}
-              value={text()}
-              onChange={setText}
-              placeholder={props.ask.placeholder}
-            />
-          }
-        >
-          <TextArea
-            label={props.ask.label}
-            value={text()}
-            onChange={setText}
-            placeholder={props.ask.placeholder}
-            rows={3}
-          />
-        </Show>
-        <Show when={props.ask.hint}>
-          <p class="text-xs text-muted">{props.ask.hint}</p>
-        </Show>
-        <DialogFooter>
-          <Button variant="tertiary" onClick={() => props.onClose()}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={!text().trim() && !props.ask.optional}>
-            {props.ask.action}
-          </Button>
-        </DialogFooter>
-      </form>
-    </Modal>
   );
 }
 
