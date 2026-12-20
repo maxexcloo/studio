@@ -2,7 +2,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { expect, test, unique, upload } from "./fixtures";
-import { createChat, log, messageBox, newChat, openChat, send } from "./helpers-chat";
+import { createChat, log, messageBox, newChat, openChat, send, withActions } from "./helpers-chat";
 
 /** Opens Attach Files, the reference picker over the gallery and uploads. */
 async function attachFiles(page: Page) {
@@ -64,6 +64,16 @@ test("A text file attached to a chat message goes with it and opens from its chi
   await expect(chip).toBeVisible();
   const file = await page.request.get((await chip.getAttribute("href"))!);
   expect(await file.text()).toBe("# Shots\n");
+  // An edited message keeps its file.
+  await (
+    await withActions(page, "Summarise this.")
+  )
+    .getByRole("button", { name: "Edit", exact: true })
+    .click();
+  await page.getByRole("textbox", { name: "Edit Message", exact: true }).fill("Shorten this.");
+  await page.getByRole("button", { name: "Send", exact: true }).first().click();
+  await expect(log(page).getByText("Shorten this.", { exact: true })).toBeVisible();
+  await expect(chip).toBeVisible();
 });
 
 test("A file that is neither text nor an image is refused", async ({ page }) => {
