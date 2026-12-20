@@ -9,6 +9,11 @@ func TestAssistantArgumentsKeepNamedModelsAndMakeOne(t *testing.T) {
 	for _, c := range []struct{ name, in, want string }{
 		{"generate", `{"prompt":"a","models":["named"]}`, `{"count":1,"models":["named"],"prompt":"a"}`},
 		{"generate", `{"prompt":"a","model":"named"}`, `{"count":1,"models":["named"],"prompt":"a"}`},
+		{"generate", `{"prompt":"a","model":["one","two"]}`, `{"count":1,"models":["one","two"],"prompt":"a"}`},
+		{"generate", `{"prompt":"a","model":[]}`, `{"count":1,"prompt":"a"}`},
+		{"generate", `{"prompt":"a","loras":""}`, `{"count":1,"prompt":"a"}`},
+		{"generate", `{"prompt":"a","loras":"None"}`, `{"count":1,"prompt":"a"}`},
+		{"generate", `{"prompt":"a","loras":[{"name":"soft"}]}`, `{"count":1,"loras":[{"name":"soft"}],"prompt":"a"}`},
 		{"generate", `{"prompt":"a"}`, `{"count":1,"prompt":"a"}`},
 		{"generate", `{"prompt":"a","kind":"video","count":2}`, `{"count":2,"kind":"video","prompt":"a"}`},
 	} {

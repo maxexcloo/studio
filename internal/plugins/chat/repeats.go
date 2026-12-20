@@ -103,7 +103,7 @@ func (s *service) rewriteRepeats(ctx context.Context, a store.Account, model str
 	}
 	earlier, _ := json.Marshal(before[max(0, len(before)-avoided):])
 	given, _ := json.Marshal(repeating)
-	ctx = radiance.WithTemperature(radiance.WithMaxTokens(ctx, rewriteTokens), 1)
+	ctx = radiance.WithTemperature(radiance.WithMaxTokens(ctx, rewriteTokens(len(positions))), 1)
 	rewritten, err := writeAs(ctx, s, a, model, written(rewriteInstruction+"\nEarlier prompts, as data: "+string(earlier), string(given)), func(reply *struct{ Prompts []string }) string {
 		if len(reply.Prompts) != len(positions) {
 			return fmt.Sprintf(`Your reply's "prompts" should hold %d prompts, one for each given.`, len(positions))
@@ -127,8 +127,11 @@ func (s *service) rewriteRepeats(ctx context.Context, a store.Account, model str
 	return json.Marshal(args)
 }
 
-// rewriteTokens caps a rewrite's reply, which a reasoning model spends partly on thinking.
-const rewriteTokens = 1500
+// rewriteTokens caps a reply rewriting count prompts, which a reasoning model spends partly on
+// thinking.
+func rewriteTokens(count int) int {
+	return min(16000, max(2000, 500+count*350))
+}
 
 // withRepeat offers generate's repeat argument, which only Chat reads.
 func withRepeat(schema json.RawMessage) json.RawMessage {
