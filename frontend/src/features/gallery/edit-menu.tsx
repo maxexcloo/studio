@@ -20,8 +20,9 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import type { ChangeAsk } from "../viewer/change";
 import { askText } from "./dialogs";
+import { ideaSections } from "./idea-sections";
 import { noop, useItemChoices, type Options } from "./item-jobs";
-import { allows, byLabel, choice, ideaSections, templateGroups } from "./menu-parts";
+import { allows, byLabel, choice, templateGroups } from "./menu-parts";
 import type { useSuggestions } from "./suggestions";
 
 const VIDEO_EDITS = [
@@ -32,8 +33,8 @@ const VIDEO_EDITS = [
 ] as const;
 
 /**
- * An item's Edit menu. An image: Model; the change templates and the assistant's suggestions A–Z,
- * then Refresh and Custom…; then the composer. A video: new versions of
+ * An item's Edit menu. An image: Model; the change templates A–Z and Custom…; the assistant's
+ * suggestions and Refresh; then the composer. A video: new versions of
  * it, then its frame.
  */
 export function useEditMenu(ctx: {
