@@ -186,12 +186,12 @@ function Expanded(props: PanelProps) {
               <SeedChip />
             </Show>
             <Show when={composer.kind !== "audio"}>
-              <ReferencesChip />
-              <MaskChip />
-              <Show when={caps()?.loras}>
-                <LorasChip />
-              </Show>
               <NextFrame when={props.flush}>
+                <ReferencesChip />
+                <MaskChip />
+                <Show when={caps()?.loras}>
+                  <LorasChip />
+                </Show>
                 <SizeChip />
                 <Show when={composer.kind === "image"} fallback={<LengthChip />}>
                   <Show when={!gen.current()?.cloud}>
@@ -221,58 +221,60 @@ function Expanded(props: PanelProps) {
         <div
           role="group"
           aria-label="Generation Actions"
-          class={["flex items-center gap-1", desktop() ? "shrink-0" : "flex-wrap"]}
+          class={["flex items-center gap-1", desktop() ? "shrink-0" : "min-h-11 flex-wrap"]}
         >
-          <Segmented<Kind>
-            label="Output"
-            value={composer.kind}
-            onChange={switchKind}
-            options={outputs().map((o) => ({
-              value: o.value,
-              label:
-                desktop() && !compact() ? (
-                  o.name
-                ) : (
-                  <>
-                    <Icon of={o.icon} class="size-5" />
-                    <span class="sr-only">{o.name}</span>
-                  </>
-                ),
-            }))}
-          />
-          <Show
-            when={undoable()}
-            fallback={
-              <Button
-                variant="secondary"
-                label="Clear"
-                onClick={() => {
-                  const run = clearDraft();
-                  flush();
-                  setUndo({ run, at: revision() });
-                }}
-              >
-                <Icon of={X} />
-              </Button>
-            }
-          >
-            {(u) => (
-              <Button
-                variant="secondary"
-                label="Undo Clear"
-                onClick={() => {
-                  u().run();
-                  setUndo(null);
-                }}
-              >
-                <Icon of={Undo2} />
-              </Button>
-            )}
-          </Show>
-          <RecentChip />
-          <Show when={gen.current()} fallback={send(() => "")}>
-            <Estimate job={gen.job()}>{send}</Estimate>
-          </Show>
+          <NextFrame when={props.flush}>
+            <Segmented<Kind>
+              label="Output"
+              value={composer.kind}
+              onChange={switchKind}
+              options={outputs().map((o) => ({
+                value: o.value,
+                label:
+                  desktop() && !compact() ? (
+                    o.name
+                  ) : (
+                    <>
+                      <Icon of={o.icon} class="size-5" />
+                      <span class="sr-only">{o.name}</span>
+                    </>
+                  ),
+              }))}
+            />
+            <Show
+              when={undoable()}
+              fallback={
+                <Button
+                  variant="secondary"
+                  label="Clear"
+                  onClick={() => {
+                    const run = clearDraft();
+                    flush();
+                    setUndo({ run, at: revision() });
+                  }}
+                >
+                  <Icon of={X} />
+                </Button>
+              }
+            >
+              {(u) => (
+                <Button
+                  variant="secondary"
+                  label="Undo Clear"
+                  onClick={() => {
+                    u().run();
+                    setUndo(null);
+                  }}
+                >
+                  <Icon of={Undo2} />
+                </Button>
+              )}
+            </Show>
+            <RecentChip />
+            <Show when={gen.current()} fallback={send(() => "")}>
+              <Estimate job={gen.job()}>{send}</Estimate>
+            </Show>
+          </NextFrame>
         </div>
       </div>
       <Show
