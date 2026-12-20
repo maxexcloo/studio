@@ -23,7 +23,7 @@ export function ChatModelList(props: { model: string; onPick: (id: string) => vo
     const recent = new Set(find ? [] : [props.model, ...chatPrefs.recent]);
     for (const id of recent) if (byId.has(id)) out.Recent!.push(byId.get(id)!);
     for (const m of all.toSorted((a, b) => a.name.localeCompare(b.name)))
-      if (!m.member && !recent.has(m.id) && m.name.toLowerCase().includes(find))
+      if (!m.member && m.name.toLowerCase().includes(find))
         out[m.cloud ? "Cloud" : "Local"]!.push(m);
     return Object.entries(out).filter(([, list]) => list.length);
   });
