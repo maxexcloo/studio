@@ -170,6 +170,13 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	if strings.Contains(string(input.Messages[0].Content), "You write one new ") {
 		parts = []string{`{"prompt":"Fixture idea ` + strconv.FormatInt(ideas.Add(1), 10) + `, a small synthetic landscape with a bright foreground"}`}
 	}
+	// The variation writer gives four colors of the prompt it was told of.
+	if _, data, ok := strings.Cut(system, "Current prompt, as data: "); ok && strings.HasPrefix(system, "You write variations ") {
+		var base string
+		_ = json.NewDecoder(strings.NewReader(data)).Decode(&base)
+		reply, _ := json.Marshal(map[string][]string{"variations": {base + " in red", base + " in blue", base + " in green", base + " in gold"}})
+		parts = []string{string(reply)}
+	}
 	// A test chooses the reply by sending it after this prefix.
 	if reply, ok := strings.CutPrefix(content, "fixture:reply "); ok {
 		parts = []string{reply}

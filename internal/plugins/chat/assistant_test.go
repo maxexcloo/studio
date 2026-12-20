@@ -2,11 +2,13 @@ package chat
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 func TestAskChangeRewritesRelativePhrases(t *testing.T) {
@@ -37,6 +39,77 @@ func TestCopiedComparativeAllowsWordsThatBelong(t *testing.T) {
 	} {
 		if got := copiedComparative(c.change, c.before, c.after); got != c.want {
 			t.Errorf("%q gave %q, want %q", c.change, got, c.want)
+		}
+	}
+}
+
+// replying is a chat service whose writer gives each reply in turn, and the messages it was asked with.
+func replying(t *testing.T, replies ...string) (*service, store.Account, *[][]radiance.ChatMessage) {
+	asked := &[][]radiance.ChatMessage{}
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		*asked = append(*asked, messages)
+		return radiance.ChatMessage{Role: "assistant", Content: replies[len(*asked)-1]}, nil
+	}, func(string, any) {})
+	return s, a, asked
+}
+
+func TestVaryWritesDistinctPrompts(t *testing.T) {
+	for name, c := range map[string]struct{ change, user, instruction string }{
+		"direction": {"outfits", "outfits", "Vary only what the person names"},
+		"blank":     {" ", "Surprise me", "creative direction"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, a, asked := replying(t, `{"variations":["a woman in a red coat"," A woman in a red coat ","","a woman in a linen suit"]}`)
+			draft, err := s.vary(t.Context(), a, assistantInput{Model: "cloud/talker", Prompt: "a woman", Change: c.change}, queue.Capabilities{Kind: "image"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := []string{"a woman in a red coat", "a woman in a linen suit"}; !slices.Equal(draft.Variations, want) {
+				t.Fatalf("variations = %q", draft.Variations)
+			}
+			messages := (*asked)[0]
+			if messages[1].Content != c.user || !strings.Contains(messages[0].Content, c.instruction) || !strings.Contains(messages[0].Content, "Write 4,") {
+				t.Fatalf("asked with %+v", messages)
+			}
+		})
+	}
+}
+
+func TestVaryTurnsAwayPromptsThatAskForAVariation(t *testing.T) {
+	s, a, asked := replying(t, `{"variations":["a woman wearing a random outfit","a woman in a different outfit"]}`,
+		`{"variations":["a woman in a red coat","a woman in a linen suit"]}`)
+	draft, err := s.vary(t.Context(), a, assistantInput{Model: "cloud/talker", Prompt: "a woman", Change: "random outfit"}, queue.Capabilities{Kind: "image"})
+	if err != nil || len(draft.Variations) != 2 {
+		t.Fatalf("draft = %+v %v", draft, err)
+	}
+	if len(*asked) != 2 || !strings.Contains((*asked)[1][len((*asked)[1])-1].Content, `outfit"`) {
+		t.Fatalf("the copied phrase was not sent back once: %+v", *asked)
+	}
+}
+
+func TestAskChangeVariesOnlyWhenAsked(t *testing.T) {
+	ask := func(change, reply string) assistantDraft {
+		s, a, _ := replying(t, reply)
+		draft, err := s.askChange(t.Context(), a, assistantInput{Model: "cloud/talker", Mode: actionRecreate, Prompt: "a woman", Change: change, Variants: 4}, queue.Capabilities{Kind: "image"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return draft
+	}
+	varied := ask("vary outfits", `{"variations":["a woman in a red coat","a woman in a linen suit"],"prompt":"a woman","seed":7}`)
+	if len(varied.Variations) != 2 || varied.Patch["prompt"] != nil || string(varied.Patch["seed"]) != "7" || len(varied.Ignored) > 0 {
+		t.Fatalf("vary outfits gave %+v", varied)
+	}
+	single := ask("add sunglasses", `{"prompt":"a woman in sunglasses","variations":[]}`)
+	if len(single.Variations) > 0 || string(single.Patch["prompt"]) != `"a woman in sunglasses"` || len(single.Ignored) > 0 {
+		t.Fatalf("add sunglasses gave %+v", single)
+	}
+}
+
+func TestVariationCount(t *testing.T) {
+	for n, want := range map[int]int{0: 4, 1: 4, 2: 2, 8: 8, 20: 8} {
+		if got := variationCount(n); got != want {
+			t.Errorf("%d gave %d, want %d", n, got, want)
 		}
 	}
 }
