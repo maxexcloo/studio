@@ -267,8 +267,7 @@ export default function Viewer() {
     { ...k.alone, run: () => setUi(!ui()) },
     { ...k.strip, run: toggleStrip },
     { ...k.details, run: showDetails },
-    // Backspace too, as in the gallery, for keyboards without Delete.
-    { ...k.remove, keys: "Delete or Backspace", run: () => item() && actions.remove(item()!) },
+    { ...k.remove, run: () => item() && actions.remove(item()!) },
     // A phone's header has no shortcuts popup, so Studio's sheet lists them.
     { ...k.help, run: () => (desktop() ? openMenu("shortcuts") : openShortcuts()) },
     ...zoom,
