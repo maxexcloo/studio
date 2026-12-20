@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import type { QueueCapabilities } from "../../api/types.gen";
 import type { MediaModel } from "../../queries/models";
 import type { Draft } from "./draft";
+import { lengths, takesBoth } from "./profile";
 import { request } from "./request";
 
 const draft: Draft = {
@@ -26,6 +27,7 @@ const draft: Draft = {
     { name: "off", strength: 1, enabled: false },
   ],
   references: [11, 12, 13],
+  pictures: [],
   clips: [],
   sounds: [],
   song: [],
@@ -128,6 +130,48 @@ test("an End Frame with no Start Frame is sent alone", () => {
   expect(request({ ...draft, references: [0, 12] }, video, 1, 5).references).toEqual([
     { id: 12, role: "end" },
   ]);
+});
+
+test("a video model with keyframesWithRefs sends frames and reference media together and offers long lengths", () => {
+  const h3 = model({
+    kind: "video",
+    startFrame: true,
+    endFrame: true,
+    keyframesWithRefs: true,
+    videoReferences: 2,
+    videoClips: 1,
+    videoSounds: 1,
+    song: true,
+    length: { minFrames: 124, maxFrames: 345, maxLongFrames: 1450, frameStep: 17, fps: 24 },
+  });
+  expect(takesBoth(h3.caps)).toBe(false);
+  expect(lengths(h3.caps).choices).toEqual([6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20, 30, 45, 60]);
+  expect(
+    request(
+      {
+        ...draft,
+        references: [11, 12],
+        pictures: [21, 22, 23],
+        clips: [31],
+        sounds: [41],
+        song: [51],
+      },
+      h3,
+      1,
+      45,
+    ),
+  ).toMatchObject({
+    seconds: 45,
+    references: [
+      { id: 11, role: "start" },
+      { id: 12, role: "end" },
+      { id: 21, role: "reference" },
+      { id: 22, role: "reference" },
+      { id: 31, role: "video" },
+      { id: 41, role: "audio" },
+      { id: 51, role: "song" },
+    ],
+  });
 });
 
 test("a cloud request keeps only the prompt, size, its own choices and references", () => {

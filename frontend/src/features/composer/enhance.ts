@@ -52,7 +52,7 @@ export function useEnhanceReview(generationModel: () => string | undefined) {
             loras: draft()
               .loras.filter((l) => l.enabled)
               .map((l) => l.name),
-            referenceIds: draft().references,
+            referenceIds: [...draft().references, ...draft().pictures].filter(Boolean),
           },
           signal,
         ),

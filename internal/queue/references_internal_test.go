@@ -41,6 +41,10 @@ func TestVideoReferencesFollowTheCard(t *testing.T) {
 		// A song goes with keyframes or reference media alike, once the card says the model takes one.
 		{`{"video_keyframes":true,"video_guide_audio":true}`, "first_frame guide_audio", []string{"start", "song"}},
 		{`{"video_max_ref_images":1,"video_guide_audio":true}`, "ref_image_1 guide_audio", []string{"reference", "song"}},
+		// Models advertising video_keyframes_with_refs combine keyframes with reference media.
+		{`{"video_keyframes":true,"video_keyframes_with_refs":true,"video_max_ref_images":2,"video_max_ref_videos":1,"video_max_ref_audios":1,"video_guide_audio":true}`,
+			"first_frame last_frame ref_image_1 ref_video_1 ref_audio_1 guide_audio",
+			[]string{"start", "end", "reference", "video", "audio", "song"}},
 	} {
 		fields, err := referenceFields("video", c.roles, video(t, c.card))
 		if got := strings.Join(fields, " "); err != nil || got != c.want {

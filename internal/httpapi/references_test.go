@@ -313,3 +313,90 @@ func (r *sentRadiance) sent(path string) (map[string]json.RawMessage, map[string
 	defer r.mu.Unlock()
 	return r.fields[path], r.files[path]
 }
+
+func TestLongVideoAndKeyframesWithReferencesReachRadiance(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var gotFields map[string]string
+	var gotParts map[string][]byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/models":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"object":"list","data":[{"id":"h3-long","object":"model","state":"resident","metadata":{"family_name":"minimax_h3"},"capabilities":{"video_generation":true,"video_image_cond":false,"video_keyframes":true,"video_keyframes_with_refs":true,"video_max_ref_images":2,"video_guide_audio":true,"video_min_frames":124,"video_max_frames":345,"video_max_long_frames":1450,"video_frame_step":17,"video_fps_num":24,"video_fps_den":1}}]}`)
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/videos":
+			if err := r.ParseMultipartForm(32 << 20); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			fields, parts := map[string]string{}, map[string][]byte{}
+			for k, v := range r.MultipartForm.Value {
+				fields[k] = v[0]
+			}
+			for k, files := range r.MultipartForm.File {
+				f, err := files[0].Open()
+				if err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
+				parts[k], _ = io.ReadAll(f)
+				_ = f.Close()
+			}
+			mu.Lock()
+			gotFields, gotParts = fields, parts
+			mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"id":"v-long","status":"completed","progress":100,"seconds":"45.00","size":"1344x768"}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/videos/v-long":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"id":"v-long","status":"completed","progress":100,"seconds":"45.00","size":"1344x768"}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/videos/v-long/content":
+			w.Header().Set("Content-Type", "video/mp4")
+			_, _ = io.WriteString(w, "mp4")
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	f := studio(t, t.TempDir(), srv.URL)
+	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+
+	pixel, _ := base64.StdEncoding.DecodeString(png)
+	picture := func(marker string) (store.Media, []byte) {
+		t.Helper()
+		data := append(append([]byte{}, pixel...), marker...)
+		item, err := f.files.Ingest(t.Context(), marker, media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
+			Model: radiancefake.ImageModel, Prompt: marker}, Body: io.NopCloser(bytes.NewReader(data))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return item, data
+	}
+	face, faceData := picture("face-long")
+	ref, refData := picture("ref-long")
+
+	tooLong := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs",
+		`{"kind":"video","model":"h3-long","request":{"prompt":"x","seconds":61}}`, nil, 400))
+	if tooLong["field"] != "request.seconds" {
+		t.Fatalf("expected request.seconds refusal past maxLongFrames, got %v", tooLong)
+	}
+
+	events := stream(t, f, "")
+	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+		`{"kind":"video","model":"h3-long","request":{"prompt":"walk through town","seconds":45,"references":[{"id":%d,"role":"start"},{"id":%d,"role":"reference"}]}}`,
+		face.ID, ref.ID), nil, 202))
+	until(t, events, func(ev event) bool {
+		if ev.kind == "job.failed" {
+			t.Fatalf("job failed: %s", ev.data)
+		}
+		return ev.kind == "job.done" && strings.Contains(string(ev.data), fmt.Sprintf(`"id":%d,`, job.ID))
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	if gotFields["task"] != "ref2va" || gotFields["seconds"] != "45" {
+		t.Fatalf("unexpected fields sent to Radiance: %v", gotFields)
+	}
+	if !bytes.Equal(gotParts["first_frame"], faceData) || !bytes.Equal(gotParts["ref_image_1"], refData) {
+		t.Fatalf("unexpected file parts sent to Radiance: %d parts", len(gotParts))
+	}
+}

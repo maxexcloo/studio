@@ -250,7 +250,7 @@ export function Dock() {
           <div
             class={["flex shrink-0 flex-wrap gap-1", expanded() ? "items-start" : "items-center"]}
           >
-            <Show when={!expanded() && draft().references[0]}>
+            <Show when={!expanded() && (draft().references[0] || draft().pictures[0])}>
               {(id) => (
                 <img
                   src={thumbUrl({ id: id() })}

@@ -99,19 +99,23 @@ type Model struct {
 		// nil while Radiance's card does not say.
 		VideoImageCond *bool `json:"video_image_cond"`
 		// VideoKeyframes says whether a video model reads first_frame and last_frame file parts;
-		// nil while Radiance's card does not say.
-		VideoKeyframes *bool `json:"video_keyframes"`
-		// A video model makes VideoMinFrames to VideoMaxFrames frames in steps of VideoFrameStep, at
+		// nil while Radiance's card does not say. VideoKeyframesWithRefs says whether those
+		// keyframes can be combined with ref_* reference media in the same request.
+		VideoKeyframes         *bool `json:"video_keyframes"`
+		VideoKeyframesWithRefs bool  `json:"video_keyframes_with_refs"`
+		// A video model makes VideoMinFrames to VideoMaxFrames frames in one window, and up to
+		// VideoMaxLongFrames frames via rolling-window continuation, in steps of VideoFrameStep at
 		// VideoFPSNum/VideoFPSDen frames a second; all 0 while Radiance's card does not say.
-		VideoMinFrames  int      `json:"video_min_frames"`
-		VideoMaxFrames  int      `json:"video_max_frames"`
-		VideoFrameStep  int      `json:"video_frame_step"`
-		VideoFPSNum     int      `json:"video_fps_num"`
-		VideoFPSDen     int      `json:"video_fps_den"`
-		VideoMaxText    int      `json:"video_max_text"`
-		VideoSamplers   []string `json:"video_samplers"`
-		VideoAudioShift *float64 `json:"video_audio_shift"`
-		Chat            bool     `json:"chat"`
+		VideoMinFrames     int      `json:"video_min_frames"`
+		VideoMaxFrames     int      `json:"video_max_frames"`
+		VideoMaxLongFrames int      `json:"video_max_long_frames"`
+		VideoFrameStep     int      `json:"video_frame_step"`
+		VideoFPSNum        int      `json:"video_fps_num"`
+		VideoFPSDen        int      `json:"video_fps_den"`
+		VideoMaxText       int      `json:"video_max_text"`
+		VideoSamplers      []string `json:"video_samplers"`
+		VideoAudioShift    *float64 `json:"video_audio_shift"`
+		Chat               bool     `json:"chat"`
 		// ImageInput is a chat model that reads images.
 		ImageInput bool `json:"image"`
 		Tools      bool `json:"tools"`
