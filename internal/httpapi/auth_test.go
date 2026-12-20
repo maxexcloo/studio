@@ -14,6 +14,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -87,15 +89,23 @@ func TestReadyNeedsAWritableDataFolder(t *testing.T) {
 	request(t, f, "GET", "/api/ready", "", nil, 503).Body.Close()
 }
 
+type oidcUser struct {
+	sub    string
+	name   string
+	groups []string
+}
+
 // oidcStudio serves Studio with sign-in through a fake OpenID Connect issuer. The
 // issuer checks the PKCE proof against the authorisation URL stored in redirect.
-func oidcStudio(t *testing.T) (fixture, *atomic.Pointer[url.URL]) {
+func oidcStudio(t *testing.T, authCfg config.Auth) (fixture, *atomic.Pointer[url.URL], *atomic.Pointer[oidcUser]) {
 	key, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var issuer string
 	var redirect atomic.Pointer[url.URL]
+	var user atomic.Pointer[oidcUser]
+	user.Store(&oidcUser{sub: "stable-subject", name: "Studio Member"})
 	provider := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -111,10 +121,26 @@ func oidcStudio(t *testing.T) (fixture, *atomic.Pointer[url.URL]) {
 				http.Error(w, "wrong proof", http.StatusBadRequest)
 				return
 			}
-			claims := fmt.Sprintf(`{"iss":%q,"sub":"stable-subject","aud":"studio","exp":%d,"iat":%d,"nonce":%q,"name":"Studio Member"}`,
-				issuer, time.Now().Add(time.Hour).Unix(), time.Now().Unix(), start.Get("nonce"))
+			u := user.Load()
+			payload := map[string]any{
+				"iss":   issuer,
+				"sub":   u.sub,
+				"aud":   "studio",
+				"exp":   time.Now().Add(time.Hour).Unix(),
+				"iat":   time.Now().Unix(),
+				"nonce": start.Get("nonce"),
+				"name":  u.name,
+			}
+			if u.groups != nil {
+				payload["groups"] = u.groups
+			}
+			claims, err := json.Marshal(payload)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
 			encode := base64.RawURLEncoding.EncodeToString
-			unsigned := encode([]byte(`{"alg":"EdDSA","kid":"fixture"}`)) + "." + encode([]byte(claims))
+			unsigned := encode([]byte(`{"alg":"EdDSA","kid":"fixture"}`)) + "." + encode(claims)
 			token := unsigned + "." + encode(ed25519.Sign(private, []byte(unsigned)))
 			json.NewEncoder(w).Encode(map[string]string{"access_token": "fixture-access", "token_type": "Bearer", "id_token": token})
 		default:
@@ -130,7 +156,11 @@ func oidcStudio(t *testing.T) (fixture, *atomic.Pointer[url.URL]) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	service, err := auth.New(t.Context(), db, config.Auth{Mode: "oidc", Issuer: issuer, ClientID: "studio", ClientSecret: "fixture"}, "https://studio.example")
+	authCfg.Mode = "oidc"
+	authCfg.Issuer = issuer
+	authCfg.ClientID = "studio"
+	authCfg.ClientSecret = "fixture"
+	service, err := auth.New(t.Context(), db, authCfg, "https://studio.example")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,12 +172,12 @@ func oidcStudio(t *testing.T) (fixture, *atomic.Pointer[url.URL]) {
 		t.Fatal(err)
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return fixture{url: server.URL, client: client, db: db}, &redirect
+	return fixture{url: server.URL, client: client, db: db}, &redirect, &user
 }
 
 func TestOIDCCookieSession(t *testing.T) {
 	t.Parallel()
-	f, redirect := oidcStudio(t)
+	f, redirect, _ := oidcStudio(t, config.Auth{})
 	db := f.db
 	request(t, f, "GET", "/api/me", "", nil, 401).Body.Close()
 	// A share into the signed-out installed app lands on the gallery's sign-in.
@@ -172,6 +202,9 @@ func TestOIDCCookieSession(t *testing.T) {
 	start, err := login.Location()
 	if err != nil || start.Query().Get("redirect_uri") != "https://studio.example/api/auth/callback" {
 		t.Fatalf("unexpected OIDC redirect: %v", err)
+	}
+	if slices.Contains(strings.Fields(start.Query().Get("scope")), "groups") {
+		t.Fatalf("unexpected groups scope without admin-group: %q", start.Query().Get("scope"))
 	}
 	redirect.Store(start)
 	state := url.QueryEscape(start.Query().Get("state"))
@@ -222,6 +255,53 @@ func TestOIDCCookieSession(t *testing.T) {
 	start, _ = login.Location()
 	redirect.Store(start)
 	signInResult(start.Query().Get("state"), "refused")
+}
+
+func TestOIDCAdminGroup(t *testing.T) {
+	t.Parallel()
+	f, redirect, user := oidcStudio(t, config.Auth{AdminGroup: "administrators"})
+	signIn := func(u oidcUser) store.Account {
+		t.Helper()
+		f.client.Jar, _ = cookiejar.New(nil)
+		user.Store(&u)
+		login := request(t, f, "GET", "/api/auth/login", "", nil, 303)
+		login.Body.Close()
+		start, err := login.Location()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(strings.Fields(start.Query().Get("scope")), "groups") {
+			t.Fatalf("missing groups scope in %q", start.Query().Get("scope"))
+		}
+		redirect.Store(start)
+		cb := request(t, f, "GET", "/api/auth/callback?code=fixture-code&state="+url.QueryEscape(start.Query().Get("state")), "", nil, 303)
+		cb.Body.Close()
+		if got := cb.Header.Get("Location"); got != "/" {
+			t.Fatalf("sign-in went to %q, want /", got)
+		}
+		return readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", nil, 200))
+	}
+
+	// A member outside the admin group stays an ordinary user.
+	member := signIn(oidcUser{sub: "member", name: "Member", groups: []string{"users"}})
+	if member.Role != store.User {
+		t.Fatalf("non-admin group member role = %q, want %q", member.Role, store.User)
+	}
+	request(t, f, "GET", "/api/admin", "", nil, 403).Body.Close()
+
+	// A member of the admin group becomes administrator while there is none.
+	admin := signIn(oidcUser{sub: "admin", name: "Admin", groups: []string{"users", "administrators"}})
+	if admin.Role != store.Administrator {
+		t.Fatalf("admin group member role = %q, want %q", admin.Role, store.Administrator)
+	}
+	request(t, f, "GET", "/api/admin", "", nil, 200).Body.Close()
+
+	// Once an administrator exists, another member of the group signs in as a regular user.
+	second := signIn(oidcUser{sub: "second-admin", name: "Second Admin", groups: []string{"administrators"}})
+	if second.Role != store.User {
+		t.Fatalf("second admin group member role = %q, want %q", second.Role, store.User)
+	}
+	request(t, f, "GET", "/api/admin", "", nil, 403).Body.Close()
 }
 
 func TestUnknownPathsNotFound(t *testing.T) {

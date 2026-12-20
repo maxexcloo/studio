@@ -44,7 +44,7 @@ func TestSettingsListAppSettingsOnly(t *testing.T) {
 		}
 	}
 	// Listening, sign-in, data and secrets stay file-only.
-	for _, key := range []string{"server.port", "data-dir", "auth.mode", "radiance.api-key-env", "plugins.fixture.api-key-env"} {
+	for _, key := range []string{"server.port", "data-dir", "auth.mode", "auth.admin-group", "radiance.api-key-env", "plugins.fixture.api-key-env"} {
 		if s, ok := keys[key]; !ok || s.App {
 			t.Errorf("%s: listed %v, app %v", key, ok, s.App)
 		}
@@ -140,6 +140,10 @@ func TestSignInModes(t *testing.T) {
 	}
 	if _, err := file(t, "auth: { mode: oidc }\n").Resolve(config.Settings(nil), nil); err == nil || err.Error() != "auth.issuer is required" {
 		t.Errorf("oidc without its issuer: %v", err)
+	}
+	t.Setenv("STUDIO_OIDC_CLIENT_SECRET", "fixture")
+	if c, err := file(t, "auth: { mode: oidc, admin-group: administrators, issuer: https://login.example.org, client-id: studio, client-secret-env: STUDIO_OIDC_CLIENT_SECRET }\n").Resolve(config.Settings(nil), nil); err != nil || c.Auth.AdminGroup != "administrators" {
+		t.Errorf("oidc with admin-group: %q, %v", c.Auth.AdminGroup, err)
 	}
 	if _, err := file(t, "auth: { mode: password }\n").Resolve(config.Settings(nil), nil); err == nil {
 		t.Error("an unknown mode loaded")

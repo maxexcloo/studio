@@ -29,6 +29,9 @@
 #   # single-user, for one person on this computer with no sign-in; local, for accounts with a
 #   # username and password, the first set up in the browser; or oidc, for single sign-on.
 #   mode: single-user
+#   # The trusted single sign-on group whose members become administrator on sign-in while there is
+#   # none.
+#   admin-group: administrators
 #   # The trusted single sign-on subject who becomes administrator on sign-in while there is none.
 #   admin-subject: subject-id
 #   # The single sign-on issuer, for oidc.
