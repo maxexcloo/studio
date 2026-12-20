@@ -128,8 +128,9 @@ test("A search with nothing to show offers Clear Search @shared", async ({ page,
 });
 
 test("A selection becomes a new collection the View menu opens", async ({ page, request }) => {
-  const [kept] = (await generate(request, { prompt: unique("A collected leaf") })).results;
-  const [left] = (await generate(request, { prompt: unique("A loose leaf") })).results;
+  const leaf = unique("A leaf");
+  const [kept] = (await generate(request, { prompt: `${leaf}, collected` })).results;
+  const [left] = (await generate(request, { prompt: `${leaf}, loose` })).results;
   const name = unique("Leaves");
   await open(page, "/images");
   await page.getByRole("button", { name: "Select", exact: true }).click();
@@ -157,11 +158,11 @@ test("A selection becomes a new collection the View menu opens", async ({ page, 
   await expect(tile(page, kept!)).toBeVisible();
   await expect(tile(page, left!)).toBeHidden();
   await chooseView(page, "All");
+  // Found by name, as other specs' newer results can push it past the rows in view.
+  await searchFor(page, leaf, 2);
   await expect(tile(page, left!)).toBeVisible();
 });
 
-// Fails in parallel runs: the list's answers hold the uploads, but the grid commits none of them
-// while other specs' events keep a gallery refetch always under way.
 test("Uploads arriving while the list refreshes both show @shared", async ({ page, request }) => {
   const first = await upload(request, `${unique("A first kite")}.png`, [40, 160, 90]);
   await open(page, "/images");

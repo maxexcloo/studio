@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"image"
 	_ "image/png"
+	"io"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -85,6 +87,16 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 	if strings.HasPrefix(input.Prompt, "fixture:slow ") {
 		select {
 		case <-time.After(4 * time.Second):
+		case <-r.Context().Done():
+			return
+		}
+	}
+	// "fixture:wait <text>" answers once a test posts the prompt to /fixture/release.
+	if strings.HasPrefix(input.Prompt, "fixture:wait ") {
+		released, _ := waiting.LoadOrStore(input.Prompt, make(chan struct{}, 1))
+		select {
+		case <-released.(chan struct{}):
+		case <-time.After(30 * time.Second):
 		case <-r.Context().Done():
 			return
 		}
@@ -313,4 +325,21 @@ func (v *videoJobs) cancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respond(w, http.StatusOK, map[string]any{"id": id, "object": "video.deleted", "deleted": true})
+}
+
+// waiting holds a channel for each prompt waiting on its release, or released before it arrived.
+var waiting sync.Map
+
+func release(w http.ResponseWriter, r *http.Request) {
+	prompt, err := io.ReadAll(r.Body)
+	if err != nil {
+		problem(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	released, _ := waiting.LoadOrStore(string(prompt), make(chan struct{}, 1))
+	select {
+	case released.(chan struct{}) <- struct{}{}:
+	default:
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

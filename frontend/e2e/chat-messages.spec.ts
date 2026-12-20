@@ -307,7 +307,8 @@ test("A viewer open on a chat's result pages on to results that finish later", a
 }) => {
   const { id, title } = await createChat(request, "Arriving");
   await openChat(page, { id, title });
-  const prompts = [unique("A first kite"), `fixture:slow ${unique("A second kite")}`];
+  const waits = `fixture:wait ${unique("A second kite")}`;
+  const prompts = [unique("A first kite"), waits];
   await say(page, `fixture:tool generate ${JSON.stringify({ prompts })}`);
   await log(page).locator('[role="button"][data-id]:not([inert] *)').first().click();
   const viewer = page.getByRole("dialog", { name: "Viewer", exact: true });
@@ -315,7 +316,8 @@ test("A viewer open on a chat's result pages on to results that finish later", a
   const first = new URL(page.url()).pathname;
   // Before the second finishes, the first is the whole list.
   await expect(page).toHaveURL(/ids=\d+$/);
-  await expect(page).toHaveURL(/ids=\d+,\d+$/, { timeout: 15_000 });
+  await request.post(`${process.env.RADIANCE_URL}/fixture/release`, { data: waits });
+  await expect(page).toHaveURL(/ids=\d+,\d+$/);
   const second = new URL(page.url()).search.split(",")[1]!;
   expect(new URL(page.url()).pathname).toBe(first);
   await viewerReady(page);
