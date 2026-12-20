@@ -7,6 +7,7 @@ import { duration } from "../../lib/format";
 import { usePreviews } from "../../queries/jobs";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
+import { GeneratingPreview } from "../../ui/generating-preview";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
@@ -33,6 +34,8 @@ type Actions = ReturnType<typeof useItemActions>;
  */
 export function StepView(props: {
   step: Step;
+  /** Whether it has just been sent, so it settles in. */
+  arrives: boolean;
   actions: Actions;
   onEdit: (prompt: string) => void;
   onVary: (prompt: string) => void;
@@ -41,7 +44,7 @@ export function StepView(props: {
   return (
     <section
       aria-label={heading(props.step)}
-      class="pt-2 pb-4"
+      class={["pt-2 pb-4", { "animate-step-in": props.arrives }]}
       // Steps out of view skip layout and paint, so a long trail scrolls as lightly as a short one.
       style={{ "content-visibility": "auto", "contain-intrinsic-size": "auto 32rem" }}
     >
@@ -131,7 +134,7 @@ function Made(props: { item: StoreMedia; aspect: string; actions: Actions }) {
       onPointerEnter={(e) => setHover(props.item.kind === "video" && e.pointerType === "mouse")}
       onPointerLeave={() => setHover(false)}
       data-id={props.item.id}
-      class="relative overflow-hidden rounded-tile"
+      class="group relative overflow-hidden rounded-tile"
       style={{ "aspect-ratio": props.aspect, background: warmedPlaceholderOf(props.item) }}
     >
       <button
@@ -151,8 +154,11 @@ function Made(props: { item: StoreMedia; aspect: string; actions: Actions }) {
           draggable="false"
           onLoad={() => setLoaded(true)}
           class={[
-            "size-full object-cover transition-opacity duration-(--duration-fast) select-none",
-            loaded() ? (props.item.verdict === "hide" ? "opacity-40" : "") : "opacity-0",
+            "size-full object-cover transition-[opacity,scale] duration-(--duration-base) ease-(--ease-out) select-none",
+            loaded()
+              ? "[@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.015]"
+              : "scale-[0.985] opacity-0",
+            { "opacity-40": loaded() && props.item.verdict === "hide" },
           ]}
         />
         <HoverClip item={props.item} playing={hover()} />
@@ -189,7 +195,7 @@ function Made(props: { item: StoreMedia; aspect: string; actions: Actions }) {
   );
 }
 
-/** A result still to come: Radiance's live preview, soft, until the result replaces it. */
+/** A result still to come: a glow, then Radiance's live preview, soft, until the result replaces it. */
 function Waiting(props: { job?: StoreJob; index: number; aspect: string }) {
   const previews = usePreviews(() => props.job?.id ?? 0);
   return (
@@ -198,9 +204,10 @@ function Waiting(props: { job?: StoreJob; index: number; aspect: string }) {
       class="relative overflow-hidden rounded-tile bg-surface"
       style={{ "aspect-ratio": props.aspect }}
     >
-      <Show when={previews()[props.index]}>
-        {(src) => <img src={src()} alt="" class="size-full scale-110 object-cover blur-md" />}
-      </Show>
+      <GeneratingPreview
+        src={previews()[props.index]}
+        progress={props.job?.status === "running" ? props.job.progress : undefined}
+      />
     </div>
   );
 }

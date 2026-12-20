@@ -12,6 +12,7 @@ import {
   prompt,
   row,
   send,
+  TRAIL_STEP,
   trailList,
 } from "./helpers-iterate";
 
@@ -115,21 +116,14 @@ test("A change that asks to vary makes one step of pictures with their own promp
   const first = unique("A wooden chair");
   await send(page, first);
   await expect(pictures(page, first)).toHaveCount(1);
-  // The second job is held back, so the step can be seen half made without holding the image lane.
-  let release = () => {};
-  const held = new Promise<void>((done) => (release = done));
-  const variations = [`${first} in red`, `${first} in blue`];
-  await page.route("**/api/jobs", async (route) => {
-    if (route.request().postData()?.includes(variations[1]!)) await held;
-    await route.continue();
-  });
+  // The second is slow, so the step can be seen half made.
+  const variations = [`${first} in red`, `fixture:slow ${first} in blue`];
   const change = `fixture:reply ${JSON.stringify({ variations })}`;
   await send(page, change);
   const step = page.getByRole("region", { name: change, exact: true });
   await expect(pictures(page, change)).toHaveCount(1, { timeout: 15_000 });
   await expect(step.getByLabel("Generating")).toHaveCount(1);
   await expect(step.getByText("1 of 2", { exact: true })).toBeVisible();
-  release();
   await expect(pictures(page, change)).toHaveCount(2, { timeout: 15_000 });
   await expect(step.getByLabel("Generating")).toHaveCount(0);
   // It is one step on another visit too.
@@ -142,10 +136,10 @@ test("A change that asks to vary makes one step of pictures with their own promp
   // No one prompt is the step's, so each picture's menu edits its own.
   await expect(step.getByRole("button", { name: "Edit Prompt", exact: true })).toHaveCount(0);
   // The next change builds on the prompt that was varied, not on a variation.
-  const asked = page.waitForRequest("**/api/plugins/chat/assistant");
+  const asked = page.waitForRequest(TRAIL_STEP);
   await send(page, `fixture:reply {"prompt":"${first} in fog"}`);
-  expect((await asked).postDataJSON().prompt).toBe(first);
-  await expect(pictures(page, `${first} in fog`)).toHaveCount(1);
+  expect((await asked).postDataJSON().basePrompt).toBe(first);
+  await expect(pictures(page, `${first} in fog`)).toHaveCount(1, { timeout: 15_000 });
   const varied = await pictures(page, change).evaluateAll((tiles) =>
     tiles.map((tile) => Number((tile as HTMLElement).dataset.id)),
   );
@@ -164,7 +158,7 @@ test("Vary makes variations of a step's prompt, or of one picture's", async ({ p
   const field = page.getByRole("textbox", { name: "Prompt", exact: true }).last();
   const varying = page.getByText("Varying prompt", { exact: true }).last();
   const run = async () => {
-    const asked = page.waitForRequest("**/api/plugins/chat/assistant");
+    const asked = page.waitForRequest(TRAIL_STEP);
     const generate = page.getByRole("button", { name: /^Generate/ });
     await generate.last().click();
     return (await asked).postDataJSON();
@@ -184,7 +178,7 @@ test("Vary makes variations of a step's prompt, or of one picture's", async ({ p
   // With nothing typed, the writer chooses what to vary.
   await vary.click();
   await expect(varying).toBeVisible();
-  expect(await run()).toMatchObject({ action: "vary", prompt: first, variants: 4 });
+  expect(await run()).toMatchObject({ vary: true, basePrompt: first, variants: 4 });
   await expect(pictures(page, "Vary")).toHaveCount(4, { timeout: 15_000 });
   await expect(page.getByText("Varying prompt", { exact: true })).toHaveCount(0);
   await closed();
@@ -196,8 +190,8 @@ test("Vary makes variations of a step's prompt, or of one picture's", async ({ p
   await field.fill("outfits");
   if (isPhone(page)) await page.getByRole("button", { name: "Done", exact: true }).click();
   const asked = await run();
-  expect(asked).toMatchObject({ action: "vary", change: "outfits" });
-  expect(asked.prompt).toMatch(new RegExp(`^${first} in (red|blue|green|gold)$`));
+  expect(asked).toMatchObject({ vary: true, change: "outfits" });
+  expect(asked.basePrompt).toMatch(new RegExp(`^${first} in (red|blue|green|gold)$`));
   await expect(pictures(page, "Vary outfits")).toHaveCount(4, { timeout: 15_000 });
 });
 
@@ -209,7 +203,7 @@ test("A trail's changes are written by the chat model picked in its header", asy
     await route.fulfill({ json: { ...models, data: [...models.data, other] } });
   });
   const used: string[] = [];
-  await page.route("**/api/plugins/chat/assistant", (route) => {
+  await page.route(TRAIL_STEP, (route) => {
     const body = route.request().postDataJSON() as { model: string };
     used.push(body.model);
     return route.continue({ postData: { ...body, model: "fixture-chat" } });

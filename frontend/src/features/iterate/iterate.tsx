@@ -1,15 +1,14 @@
 import { useNavigate } from "@solidjs/router";
 import { ArrowLeft, Ellipsis, Pencil, Shuffle } from "lucide";
-import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { useBack } from "../../lib/back";
 import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
 import { desktop, wide } from "../../lib/viewport";
 import { cachedMedia } from "../../queries/media";
-import { useRenameRun } from "../../queries/runs";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { reducedMotion } from "../../theme/motion";
+import { reducedMotion, viewEnter } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -20,7 +19,7 @@ import { useItemActions } from "../gallery/actions";
 import { page, scrollers } from "../shell/pages";
 import { useOpenViewer } from "../viewer/link";
 import { StepView } from "./step-view";
-import { useSteps } from "./steps";
+import { type Step, useSteps } from "./steps";
 import {
   editPrompt,
   listing,
@@ -66,30 +65,22 @@ export default function Iterate() {
   const room = useDockRoom();
   const [menuFor, setMenuFor] = createSignal<StoreMedia>();
   const me = useMe();
-  const rename = useRenameRun();
   // A change rewrites the newest step's prompt, or that of the one before steps that were varied,
   // so varying again starts from the same prompt rather than from one of its variations.
+  createEffect(() => {
+    const written = steps().filter((s) => !s.writing);
+    return (written.findLast((s) => !s.varied) ?? written.at(-1))?.prompt ?? "";
+  }, setLatest);
+  // A step sent since its trail opened settles in; what the trail opened with, or loads as it
+  // scrolls, has its results already or comes before this is set.
+  let settled: string | undefined;
   createEffect(
-    () => (steps().findLast((s) => !s.varied) ?? steps().at(-1))?.prompt ?? "",
-    setLatest,
-  );
-  // The change that wrote a step is its set's title, so the trail keeps it once the set exists.
-  const titled = new Set<number>();
-  createEffect(
-    () =>
-      steps().flatMap((s) =>
-        s.change && s.jobs[0]?.setId && !s.items.some((m) => m.setTitle)
-          ? [[s.jobs[0].setId, s.change] as const]
-          : [],
-      ),
-    (named) => {
-      for (const [id, title] of named)
-        if (!titled.has(id)) {
-          titled.add(id);
-          rename.mutate({ id, title });
-        }
+    () => (list.isPending ? undefined : trail()),
+    (ref) => {
+      settled = ref;
     },
   );
+  const arrives = (step: Step) => settled === trail() && !step.items.length;
   // On a phone the page scrolls with the window while it shows, as lib/document-scroll.ts sets out.
   createEffect(
     () => !desktop() && page() === "iterate",
@@ -182,6 +173,14 @@ export default function Iterate() {
       return () => cancelAnimationFrame(frame);
     },
   );
+  // A trail settles in as it takes another's place, or the list's on a phone.
+  createEffect(
+    () => [trail(), listing()] as const,
+    ([ref, atList], was) => {
+      if (!was || atList || page() !== "iterate") return;
+      if (ref !== was[0] || was[1]) viewEnter(content);
+    },
+  );
   // The composer growing or shrinking changes the room beneath the steps.
   createEffect(room, settle);
   createEffect(
@@ -249,7 +248,7 @@ export default function Iterate() {
       <Show when={wide() || listing()}>
         <aside
           aria-label="Trails"
-          class="flex min-w-0 flex-1 flex-col px-3 pt-2 pb-(--safe-bottom) lg:w-72 lg:flex-none lg:border-r lg:border-separator lg:py-3"
+          class="flex min-w-0 flex-1 flex-col px-3 pt-2 max-lg:animate-view-enter pb-(--safe-bottom) lg:w-72 lg:flex-none lg:border-r lg:border-separator lg:py-3"
         >
           <TrailList trails={trails()} loading={loading()} />
         </aside>
@@ -331,7 +330,15 @@ export default function Iterate() {
                 }}
               >
                 <For each={steps()} keyed={(s) => s.key}>
-                  {(s) => <StepView step={s()} onEdit={edit} onVary={vary} actions={actions} />}
+                  {(s) => (
+                    <StepView
+                      step={s()}
+                      arrives={untrack(() => arrives(s()))}
+                      onEdit={edit}
+                      onVary={vary}
+                      actions={actions}
+                    />
+                  )}
                 </For>
               </div>
             </ContextMenu>

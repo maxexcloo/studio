@@ -17,6 +17,8 @@ export type Step = {
   jobs: StoreJob[];
   /** Whether its pictures each have a prompt of their own, varied from one. */
   varied: boolean;
+  /** Whether its prompt is still being written, so its heading is the change typed. */
+  writing?: boolean;
   /** Results still to come, and their shape. */
   waiting: Slot[];
   aspect: string;
@@ -125,7 +127,9 @@ export function useSteps() {
     for (const step of groups.values()) step.varied = isVaried(step.items);
     const byId = new Map(jobs.flatMap((q) => (q.data ? [[q.data.id, q.data] as const] : [])));
     const mySets = new Set<number>();
-    const sent = pending().map((p): Step => {
+    const open = trailAfter(latest());
+    const own = pending().filter((p) => p.trail === open);
+    const sent = own.map((p): Step => {
       const jobs = p.jobs.flatMap((id) => byId.get(id) ?? []);
       const set = jobs.find((job) => job.setId)?.setId;
       if (set) mySets.add(set);
@@ -141,17 +145,18 @@ export function useSteps() {
         items,
         jobs,
         varied: !!p.varied,
+        writing: p.writing,
         waiting: Array.from({ length: p.count / each }, (_, i) =>
           slotsOf(byId.get(p.jobs[i] ?? 0), each, items),
         ).flat(),
         aspect: p.aspect,
       };
     });
-    const mine = new Set(pending().flatMap((p) => p.jobs));
+    const mine = new Set(own.flatMap((p) => p.jobs));
     // The jobs of one run, such as a varied step's, share a set and so a step.
     const runs = new Map<string, StoreJob[]>();
     for (const job of queued.data ?? []) {
-      if (job.originRef !== trailAfter(latest()) || job.action || !underWay(job)) continue;
+      if (job.originRef !== open || job.action || !underWay(job)) continue;
       if (mine.has(job.id) || (job.setId && mySets.has(job.setId))) continue;
       const key = job.setId ? `set:${job.setId}` : `job:${job.id}`;
       runs.set(key, [job, ...(runs.get(key) ?? [])]);
@@ -173,7 +178,7 @@ export function useSteps() {
     });
     const from = startedFrom();
     const start: Step[] =
-      from?.trail === trailAfter(latest())
+      from?.trail === open
         ? [
             {
               key: `from:${from.item.id}`,
@@ -191,14 +196,13 @@ export function useSteps() {
   });
   // The trails with the steps under way: those mark their trail, and list one with no results yet.
   const all = createMemo(() => {
-    const open = trailAfter(latest());
     const jobOf = new Map(jobs.flatMap((q) => (q.data ? [[q.data.id, q.data] as const] : [])));
     const mine = new Set(pending().flatMap((p) => p.jobs));
     const making = [
       ...pending().flatMap((p) => {
         const jobs = p.jobs.map((id) => jobOf.get(id));
         return !jobs.length || jobs.some((job) => !job || underWay(job))
-          ? [{ ref: open, name: p.prompt, at: p.key }]
+          ? [{ ref: p.trail, name: p.prompt, at: p.key }]
           : [];
       }),
       ...(queued.data ?? []).flatMap((job) =>

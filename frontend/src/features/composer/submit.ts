@@ -9,7 +9,14 @@ import { useLoraNames } from "../../queries/library";
 import { type MediaModel, rereadModels, useMediaModels } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/settings";
 import { toast } from "../../ui/toast";
-import { editingPrompt, iterating, leaveModes, sendStep, varyingPrompt } from "../iterate/trail";
+import {
+  editingPrompt,
+  iterating,
+  leaveModes,
+  sendStep,
+  varyingPrompt,
+  writingStep,
+} from "../iterate/trail";
 import { useReviewFirst } from "../viewer/change";
 import { compareProblem, loraMixes, variantCount } from "./compare";
 import { composer, draft, updateDraft, type Draft } from "./draft";
@@ -118,6 +125,11 @@ function blockers(d: Draft, p: MediaModel | undefined, all: MediaModel[], loras?
     stateOf(p.state).blocked && `${p.name} ${stateOf(p.state).blocked}`,
     uploading() && "Wait for the reference upload to finish.",
     busy() && "Wait for the assistant to finish.",
+    iterating() &&
+      !editingPrompt() &&
+      !varyingPrompt() &&
+      writingStep() &&
+      "Wait for the last change to be written.",
     d.compare && compareProblem(d.compare, d, p, all),
   ].filter((r): r is string => !!r);
 }
@@ -218,15 +230,23 @@ export function useGenerate() {
           mode = { verbatim: editingPrompt(), varying: varyingPrompt() },
           restoreMode = leaveModes();
         updateDraft({ prompt: "" });
-        await sendStep({ ...body, parentId: null }, (job) => submit.mutate(job), mode).catch(
-          (e) => {
-            if (!draft().prompt && !editingPrompt() && !varyingPrompt()) {
-              updateDraft({ prompt: typed });
-              restoreMode();
-            }
-            throw e;
+        const putBack = () => {
+          if (draft().prompt || editingPrompt() || varyingPrompt()) return;
+          updateDraft({ prompt: typed });
+          restoreMode();
+        };
+        await sendStep(
+          { ...body, parentId: null },
+          (job) => submit.mutate(job),
+          mode,
+          (why) => {
+            putBack();
+            setError(why);
           },
-        );
+        ).catch((e) => {
+          putBack();
+          throw e;
+        });
       } else {
         // Studio checks the request as it admits it, so a refusal comes back as this call's error.
         await submit.mutate({

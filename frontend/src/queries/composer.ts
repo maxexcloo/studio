@@ -6,6 +6,7 @@ import { createSignal } from "solid-js";
 import { api } from "../api/client";
 import type {
   ChatAssistantInputInput,
+  ChatTrailStepInputInput,
   CompareRunInputInput,
   StorePromptRecord,
   StudioRequest,
@@ -89,6 +90,9 @@ export const useTemplates = (kind: "animate" | "change" | "improve") =>
   }));
 export const askAssistant = (input: ChatAssistantInputInput, signal?: AbortSignal) =>
   api.request("POST /api/plugins/chat/assistant", { body: input, signal });
+/** Has Studio write an Iterate step and queue it; its `chat.trail-step` event brings the outcome. */
+export const askTrailStep = (input: ChatTrailStepInputInput) =>
+  api.request("POST /api/plugins/chat/assistant/trail-step", { body: input });
 /** Suggested changes, or Taste's ideas for an empty prompt; none when the writer fails, so the menu shows its empty note. */
 export const useChoices = (
   key: () => readonly unknown[],
