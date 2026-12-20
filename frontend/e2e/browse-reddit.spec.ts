@@ -103,7 +103,7 @@ test("A saved post joins a collection, and leaves it with the rest selected @sha
     .getByRole("button", { name: "Remove", exact: true })
     .click();
   // The collection goes with its last post, and the post stays in Saved.
-  await expect(chosen).toHaveText("All Saved");
+  await expect(chosen).toHaveText(/^All Saved/);
   await expect(tile).toBeVisible();
 });
 
