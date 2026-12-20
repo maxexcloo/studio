@@ -7,9 +7,10 @@ import { paintTheme, type Theme } from "./presets";
 export function useThemeSync() {
   const preferences = usePreferences();
   createEffect(
-    () => preferences.data?.appearance,
-    (a) =>
-      paintTheme({
+    // Each setting is read here, as a refresh changes them within the same object.
+    (): Theme => {
+      const a = preferences.data?.appearance;
+      return {
         accent: a?.accent ?? "studio",
         corners: a?.corners ?? "theme",
         density: a?.density ?? "theme",
@@ -19,7 +20,9 @@ export function useThemeSync() {
         size: a?.size ?? "standard",
         trueBlack: a?.trueBlack ?? false,
         width: a?.width ?? "full",
-      }),
+      };
+    },
+    (theme) => paintTheme(theme),
   );
 }
 
