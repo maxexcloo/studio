@@ -3,7 +3,7 @@ import { Show } from "solid-js";
 import { likePrompt } from "../../queries/composer";
 import { CopyButton } from "../../ui/copy-button";
 import { Spinner } from "../../ui/empty";
-import { cancelEdit, editingPrompt, iterating } from "../iterate/trail";
+import { cancelEdit, cancelVary, editingPrompt, iterating, varyingPrompt } from "../iterate/trail";
 import { draft, updateDraft } from "./draft";
 import { busy, proposal, settleProposal, stopAssistance, undoProposal } from "./proposal";
 
@@ -43,13 +43,19 @@ export function AssistStatus(props: { class: string }) {
   );
 }
 
-/** Says the composer holds a trail step's own prompt, with Cancel to go back to typing a change. */
+/** Says the composer holds a trail step's own prompt, or takes what to vary in one, with Cancel to go back to typing a change. */
 export function EditStatus(props: { class: string }) {
   return (
-    <Show when={iterating() && editingPrompt()}>
+    <Show when={iterating() && (editingPrompt() || varyingPrompt())}>
       <p role="status" class={`flex shrink-0 items-center gap-2 text-xs text-muted ${props.class}`}>
-        <span class="min-w-0 flex-1 truncate">Editing prompt</span>
-        <button type="button" onClick={cancelEdit} class={ACTION}>
+        <span class="min-w-0 flex-1 truncate">
+          {varyingPrompt() ? "Varying prompt" : "Editing prompt"}
+        </span>
+        <button
+          type="button"
+          onClick={() => (varyingPrompt() ? cancelVary() : cancelEdit())}
+          class={ACTION}
+        >
           Cancel
         </button>
       </p>

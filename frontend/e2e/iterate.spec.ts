@@ -1,49 +1,22 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator } from "@playwright/test";
 
 import { chatRuns, expect, isPhone, open, test, unique } from "./fixtures";
 import { pick } from "./helpers";
 import { log, openChat, withActions } from "./helpers-chat";
+import {
+  animate,
+  backToTrails,
+  freshTrail,
+  newTrail,
+  pictures,
+  prompt,
+  row,
+  send,
+  trailList,
+} from "./helpers-iterate";
 
 // Iterate opens on the account's latest trail, which every spec here moves, so they run one at a time.
 test.describe.configure({ mode: "serial" });
-
-const prompt = (page: Page) => page.getByRole("textbox", { name: "Prompt", exact: true });
-
-/** Opens Iterate on a trail of its own, so no other spec's steps show. */
-async function freshTrail(page: Page) {
-  await open(page, "/iterate");
-  await newTrail(page);
-}
-
-/** The list of trails: a sidebar on desktop, opened from the trail's header on phones. */
-const trailList = (page: Page) => page.getByRole("complementary", { name: "Trails", exact: true });
-const row = (page: Page, name: string) =>
-  trailList(page).locator("[data-trail]").filter({ hasText: name });
-const backToTrails = (page: Page) =>
-  page.getByRole("button", { name: "Trails", exact: true }).click();
-
-/** Starts a new trail; on a phone New Trail shows once the open one has a step, so an empty one is already new. */
-async function newTrail(page: Page) {
-  const button = page.getByRole("button", { name: "New Trail", exact: true });
-  const empty = page.getByText("Start a Trail");
-  await expect(button.or(empty).first()).toBeVisible();
-  if (await button.isVisible()) await button.click();
-  await expect(empty).toBeVisible();
-}
-
-async function send(page: Page, text: string) {
-  await prompt(page).fill(text);
-  await page.getByRole("button", { name: /^Generate/ }).click();
-}
-
-/** Animates a step's first picture with a motion of the person's own, from its Animate menu. */
-async function animate(page: Page, step: Locator) {
-  await step.getByRole("button", { name: "Animate", exact: true }).first().click();
-  await pick(page, "Custom…");
-  const dialog = page.getByRole("dialog", { name: "Custom Motion" });
-  await dialog.getByRole("textbox", { name: "Motion" }).fill("it turns in the wind");
-  await dialog.getByRole("button", { name: "Animate", exact: true }).click();
-}
 
 test("A first step shows at once and fills in with its results", async ({ page }) => {
   await freshTrail(page);
@@ -132,6 +105,100 @@ test("An edited prompt runs as written as the newest step", async ({ page }) => 
   await expect(regions).toHaveCount(2);
   await expect(regions.last()).toHaveAccessibleName(edited);
   expect(rewrites).toBe(0);
+});
+
+test("A change that asks to vary makes one step of pictures with their own prompts", async ({
+  page,
+  request,
+}) => {
+  await freshTrail(page);
+  const first = unique("A wooden chair");
+  await send(page, first);
+  await expect(pictures(page, first)).toHaveCount(1);
+  // The second job is held back, so the step can be seen half made without holding the image lane.
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  const variations = [`${first} in red`, `${first} in blue`];
+  await page.route("**/api/jobs", async (route) => {
+    if (route.request().postData()?.includes(variations[1]!)) await held;
+    await route.continue();
+  });
+  const change = `fixture:reply ${JSON.stringify({ variations })}`;
+  await send(page, change);
+  const step = page.getByRole("region", { name: change, exact: true });
+  await expect(pictures(page, change)).toHaveCount(1, { timeout: 15_000 });
+  await expect(step.getByLabel("Generating")).toHaveCount(1);
+  await expect(step.getByText("1 of 2", { exact: true })).toBeVisible();
+  release();
+  await expect(pictures(page, change)).toHaveCount(2, { timeout: 15_000 });
+  await expect(step.getByLabel("Generating")).toHaveCount(0);
+  // It is one step on another visit too.
+  await page.reload();
+  if (isPhone(page)) await backToTrails(page);
+  await row(page, first).getByRole("button").first().click();
+  const regions = page.getByRole("region", { name: "Iterate", exact: true }).getByRole("region");
+  await expect(pictures(page, change)).toHaveCount(2);
+  await expect(regions).toHaveCount(2);
+  // No one prompt is the step's, so each picture's menu edits its own.
+  await expect(step.getByRole("button", { name: "Edit Prompt", exact: true })).toHaveCount(0);
+  // The next change builds on the prompt that was varied, not on a variation.
+  const asked = page.waitForRequest("**/api/plugins/chat/assistant");
+  await send(page, `fixture:reply {"prompt":"${first} in fog"}`);
+  expect((await asked).postDataJSON().prompt).toBe(first);
+  await expect(pictures(page, `${first} in fog`)).toHaveCount(1);
+  const varied = await pictures(page, change).evaluateAll((tiles) =>
+    tiles.map((tile) => Number((tile as HTMLElement).dataset.id)),
+  );
+  const prompts = await Promise.all(
+    varied.map(async (id) => (await (await request.get(`/api/media/${id}`)).json()).prompt),
+  );
+  expect(prompts.sort()).toEqual(variations.sort());
+});
+
+test("Vary makes variations of a step's prompt, or of one picture's", async ({ page }) => {
+  await freshTrail(page);
+  const first = unique("A wool scarf");
+  await send(page, first);
+  const step = page.getByRole("region", { name: first, exact: true });
+  await expect(pictures(page, first)).toHaveCount(1);
+  const field = page.getByRole("textbox", { name: "Prompt", exact: true }).last();
+  const varying = page.getByText("Varying prompt", { exact: true }).last();
+  const run = async () => {
+    const asked = page.waitForRequest("**/api/plugins/chat/assistant");
+    const generate = page.getByRole("button", { name: /^Generate/ });
+    await generate.last().click();
+    return (await asked).postDataJSON();
+  };
+  const closed = () => expect(page.getByRole("dialog", { name: "Composer" })).toBeHidden();
+  // Cancel goes back to typing a change.
+  const vary = step.getByRole("button", { name: "Vary", exact: true });
+  await vary.click();
+  await expect(varying).toBeVisible();
+  await expect(field).toHaveAttribute("placeholder", "What to vary? (e.g. outfits, lighting)…");
+  await page.getByRole("button", { name: "Cancel", exact: true }).last().click();
+  await expect(page.getByText("Varying prompt", { exact: true })).toHaveCount(0);
+  if (isPhone(page)) {
+    await page.goBack();
+    await closed();
+  }
+  // With nothing typed, the writer chooses what to vary.
+  await vary.click();
+  await expect(varying).toBeVisible();
+  expect(await run()).toMatchObject({ action: "vary", prompt: first, variants: 4 });
+  await expect(pictures(page, "Vary")).toHaveCount(4, { timeout: 15_000 });
+  await expect(page.getByText("Varying prompt", { exact: true })).toHaveCount(0);
+  await closed();
+  // A picture's own prompt varies from its menu.
+  await pictures(page, "Vary").first().dispatchEvent("contextmenu", { clientX: 60, clientY: 200 });
+  await pick(page, "Vary");
+  await expect(varying).toBeVisible();
+  if (!isPhone(page)) await expect(field).toBeFocused();
+  await field.fill("outfits");
+  if (isPhone(page)) await page.getByRole("button", { name: "Done", exact: true }).click();
+  const asked = await run();
+  expect(asked).toMatchObject({ action: "vary", change: "outfits" });
+  expect(asked.prompt).toMatch(new RegExp(`^${first} in (red|blue|green|gold)$`));
+  await expect(pictures(page, "Vary outfits")).toHaveCount(4, { timeout: 15_000 });
 });
 
 test("A trail's changes are written by the chat model picked in its header", async ({ page }) => {

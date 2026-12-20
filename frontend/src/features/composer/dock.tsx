@@ -26,7 +26,7 @@ import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
 import { selecting } from "../gallery/selection-state";
 import { choices, kindAt } from "../gallery/state";
-import { editingPrompt, iterating, listing } from "../iterate/trail";
+import { editingPrompt, iterating, listing, varyingPrompt } from "../iterate/trail";
 import { page } from "../shell/pages";
 import { ahead } from "../shell/warm";
 import { viewerPath } from "../viewer/link";
@@ -236,7 +236,7 @@ export function Dock() {
           onDrop={onDrop}
           class={[
             "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col border border-border bg-(--overlay-translucent) shadow-(--raised-shadow) backdrop-blur-(--blur-surface) backdrop-saturate-150 nest [--nest-inset:--spacing(1.5)] p-(--nest-inset)",
-            expanded() || (iterating() && editingPrompt())
+            expanded() || (iterating() && (editingPrompt() || varyingPrompt()))
               ? "[--nest-radius:var(--radius-xl)]"
               : "[--nest-radius:9999px]",
             { "outline-2 outline-foreground": dragging() },

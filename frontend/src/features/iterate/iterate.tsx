@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { ArrowLeft, Ellipsis } from "lucide";
+import { ArrowLeft, Ellipsis, Pencil, Shuffle } from "lucide";
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -14,14 +14,23 @@ import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
+import { Menu, type MenuItem } from "../../ui/menu";
 import { Page } from "../../ui/page";
 import { useItemActions } from "../gallery/actions";
 import { page, scrollers } from "../shell/pages";
 import { useOpenViewer } from "../viewer/link";
 import { StepView } from "./step-view";
 import { useSteps } from "./steps";
-import { editPrompt, listing, pending, setBrowsing, setLatest, trail } from "./trail";
+import {
+  editPrompt,
+  listing,
+  pending,
+  setBrowsing,
+  setLatest,
+  trail,
+  varyPrompt,
+  writer,
+} from "./trail";
 import { NewTrail, TrailList, useTrailMenu } from "./trail-list";
 import { WriterChip } from "./writer";
 
@@ -58,14 +67,20 @@ export default function Iterate() {
   const [menuFor, setMenuFor] = createSignal<StoreMedia>();
   const me = useMe();
   const rename = useRenameRun();
-  // A change rewrites the newest step's prompt.
-  createEffect(() => steps().at(-1)?.prompt ?? "", setLatest);
+  // A change rewrites the newest step's prompt, or that of the one before steps that were varied,
+  // so varying again starts from the same prompt rather than from one of its variations.
+  createEffect(
+    () => (steps().findLast((s) => !s.varied) ?? steps().at(-1))?.prompt ?? "",
+    setLatest,
+  );
   // The change that wrote a step is its set's title, so the trail keeps it once the set exists.
   const titled = new Set<number>();
   createEffect(
     () =>
       steps().flatMap((s) =>
-        s.change && s.job?.setId && !s.items[0]?.setTitle ? [[s.job.setId, s.change] as const] : [],
+        s.change && s.jobs[0]?.setId && !s.items.some((m) => m.setTitle)
+          ? [[s.jobs[0].setId, s.change] as const]
+          : [],
       ),
     (named) => {
       for (const [id, title] of named)
@@ -196,8 +211,7 @@ export default function Iterate() {
   );
   // Desktops type in the dock held open here; phones get the composer's drawer, with room for a whole prompt.
   const navigate = useNavigate();
-  const edit = (prompt: string) => {
-    editPrompt(prompt);
+  const compose = () => {
     if (!desktop()) return navigate("/create");
     requestAnimationFrame(() => {
       const field = document.querySelector<HTMLTextAreaElement>(
@@ -206,6 +220,26 @@ export default function Iterate() {
       field?.focus({ preventScroll: true });
       field?.setSelectionRange(field.value.length, field.value.length);
     });
+  };
+  const edit = (prompt: string) => {
+    editPrompt(prompt);
+    compose();
+  };
+  const vary = (prompt: string) => {
+    varyPrompt(prompt);
+    compose();
+  };
+  /** A tile's menu: its own prompt's actions, then those it has everywhere. */
+  const tileMenu = (m: StoreMedia): MenuItem[] => {
+    const shared = actions.context(m);
+    if (m.kind !== "image" || !m.prompt) return shared;
+    return [
+      { label: "Edit Prompt", icon: <Icon of={Pencil} />, onSelect: () => edit(m.prompt) },
+      ...(writer()
+        ? [{ label: "Vary", icon: <Icon of={Shuffle} />, onSelect: () => vary(m.prompt) }]
+        : []),
+      ...shared.map((item, i) => (i ? item : { ...item, divider: true })),
+    ];
   };
   const at = (e: Event) =>
     cachedMedia(Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id));
@@ -274,10 +308,7 @@ export default function Iterate() {
               )
             }
           >
-            <ContextMenu
-              class="mt-auto"
-              items={() => (menuFor() ? actions.context(menuFor()!) : [])}
-            >
+            <ContextMenu class="mt-auto" items={() => (menuFor() ? tileMenu(menuFor()!) : [])}>
               <div
                 class="[-webkit-touch-callout:none]"
                 onClick={(e) => {
@@ -300,7 +331,7 @@ export default function Iterate() {
                 }}
               >
                 <For each={steps()} keyed={(s) => s.key}>
-                  {(s) => <StepView step={s()} onEdit={edit} actions={actions} />}
+                  {(s) => <StepView step={s()} onEdit={edit} onVary={vary} actions={actions} />}
                 </For>
               </div>
             </ContextMenu>
