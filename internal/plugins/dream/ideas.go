@@ -138,10 +138,10 @@ func turn(n int, share float64) bool {
 }
 
 // exploreShare is how often new ideas explore, following how well explored ideas keep against
-// learnt ones: most ideas are new concepts, and fewer build on liked work. Familiar and
+// learnt ones: most ideas build on liked work, and fewer are new concepts. Familiar and
 // adventurous exploration meet the adaptive share halfway from its low and high bounds.
 func exploreShare(ctx context.Context, tx *sql.Tx, account int64, exploration string) (float64, error) {
-	const start, low, high = .95, .45, .98
+	const start, low, high = .45, .20, .70
 	rates := map[bool][2]float64{}
 	rows, err := tx.QueryContext(ctx, `SELECT c.source='explore',
 		count(CASE WHEN EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.choice IN ('keep','like')) THEN 1 END),count(*)
@@ -239,7 +239,8 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				return errNothing
 			}
 			counts := map[string]int{}
-			rows, err := tx.QueryContext(ctx, `SELECT source FROM dream_cards WHERE account_id=? AND status!='withdrawn' ORDER BY id DESC LIMIT 50`, a.ID)
+			rows, err := tx.QueryContext(ctx, `SELECT source FROM dream_cards WHERE account_id=? AND kind=? AND source!='love' AND status!='withdrawn'
+				ORDER BY id DESC LIMIT 50`, a.ID, kind)
 			if err != nil {
 				return err
 			}
@@ -527,8 +528,8 @@ func (b builder) idea() (card, error) {
 	return withInputs(c, in), nil
 }
 
-// basis is the liked prompt a taste idea builds on: the most liked one no taste idea has built on
-// lately, else the one built on longest ago, so ideas go round everything they like.
+// basis is the liked prompt a taste idea builds on: one drawn from the likedPool most liked no taste
+// idea has built on lately, else the one built on longest ago, so ideas go round everything they like.
 func (b builder) basis() (string, error) {
 	used, err := column(b.ctx, b.tx, `SELECT inputs->>'$.likes[0]' FROM dream_cards WHERE account_id=? AND source='taste'
 		AND inputs->>'$.likes[0]' IS NOT NULL ORDER BY id DESC LIMIT ?`, b.account.ID, len(b.prompts))
@@ -536,14 +537,18 @@ func (b builder) basis() (string, error) {
 		return "", err
 	}
 	oldest, at := b.prompts[0].Prompt, -1
+	var unused []string
 	for _, l := range b.prompts {
 		i := slices.Index(used, l.Prompt)
-		if i < 0 {
-			return l.Prompt, nil
+		if i < 0 && len(unused) < likedPool {
+			unused = append(unused, l.Prompt)
 		}
 		if i > at {
 			oldest, at = l.Prompt, i
 		}
+	}
+	if len(unused) > 0 {
+		return unused[b.rng.IntN(len(unused))], nil
 	}
 	return oldest, nil
 }
@@ -692,7 +697,7 @@ var (
 )
 
 // likedPool is how many of the best liked prompts new ideas draw from.
-const likedPool = 24
+const likedPool = 200
 
 // comparison is a kept or liked image or clip made two or three ways with one seed, varying one
 // thing; its project's limits bound every side. Clips take long to make, so theirs compare only two
@@ -1157,7 +1162,17 @@ const untriedShare = .5
 // video model its project allows; an image whose project allows none is left. Without a writer the
 // clip keeps the image's prompt and the theme's video line.
 func (b builder) animate() (card, error) {
-	bases, err := kept(b.ctx, b.tx, b.account.ID, "image", "animate", 20, true)
+	c, err := b.animated(20)
+	if err == nil && c.Prompt == "" {
+		// The latest may all be images Taste or their project rules out, while older ones aren't.
+		c, err = b.animated(-1)
+	}
+	return c, err
+}
+
+// animated is animate's clip from the latest limit images it may animate, or all of them for -1.
+func (b builder) animated(limit int) (card, error) {
+	bases, err := kept(b.ctx, b.tx, b.account.ID, "image", "animate", limit, true)
 	if bases = b.usable(bases); err != nil {
 		return card{}, err
 	}

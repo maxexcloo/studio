@@ -382,8 +382,8 @@ func TestModelsRestAfterThreeFailuresInARow(t *testing.T) {
 	now := time.Now()
 	hour := time.Hour.Milliseconds()
 	// Oldest first: broken fails thrice within six hours; flaky fails twice since it last worked;
-	// stale's first failure is older than six hours; busy fails once besides Radiance refusing to
-	// load it while other models held the memory.
+	// stale's first failure is older than six hours; busy fails once, then three times in a row to
+	// load beside other models; loaded ran again since it failed to load.
 	refusal := radiance.LoadRefusal
 	jobs := []struct {
 		model, status string
@@ -391,7 +391,8 @@ func TestModelsRestAfterThreeFailuresInARow(t *testing.T) {
 		error         string
 	}{{"broken", "failed", 5, ""}, {"flaky", "done", 5, ""}, {"stale", "failed", 7, ""}, {"broken", "failed", 4, ""}, {"flaky", "failed", 3, ""},
 		{"stale", "failed", 2, ""}, {"broken", "cancelled", 2, ""}, {"broken", "failed", 1, ""}, {"flaky", "failed", 1, ""}, {"stale", "failed", 1, ""},
-		{"busy", "failed", 4, ""}, {"busy", "failed", 3, refusal}, {"busy", "failed", 2, refusal}, {"busy", "failed", 1, refusal}}
+		{"busy", "failed", 4, ""}, {"busy", "failed", 3, refusal}, {"busy", "failed", 2, refusal}, {"busy", "failed", 1, "The model took too long to load"},
+		{"loaded", "failed", 2, refusal}, {"loaded", "done", 1, ""}}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(id,account_id,format,kind,status,prompt,reason,created_at)
 			VALUES (1,?,'single','image','failed','fixture','fixture',0)`, a.ID); err != nil {
@@ -418,8 +419,11 @@ func TestModelsRestAfterThreeFailuresInARow(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := time.UnixMilli(now.UnixMilli() - 5*hour).Add(restFor)
-	if len(resting) != 1 || !resting["broken"].Equal(want) {
-		t.Fatalf("only the model that failed thrice in a row should rest, until its first failure is six hours old: %v", resting)
+	if len(resting) != 2 || !resting["broken"].Equal(want) {
+		t.Fatalf("a model that failed thrice in a row should rest until its first failure is six hours old: %v", resting)
+	}
+	if want := time.UnixMilli(now.UnixMilli() - hour).Add(4 * crowdedRest); !resting["busy"].Equal(want) {
+		t.Fatalf("a model that couldn't load thrice in a row should rest for four times the first rest: %v", resting)
 	}
 }
 
@@ -494,5 +498,84 @@ func TestSeveralCardsGenerateAtOnceBesideOwnWork(t *testing.T) {
 	// The queue, not the worker, holds Dream's job behind the account's own.
 	if n := generating(); n != 1 {
 		t.Fatalf("%d cards generate; Dream should keep admitting on a resident model beside queued own work", n)
+	}
+}
+
+// Pending love cards neither hide the other kinds' cards nor run back to back, and a clip of a
+// picture they like goes before one written without a picture.
+func TestPendingLoveCardsLeaveRoomForTheMix(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	add := func(kind, source, status string) (id int64) {
+		t.Helper()
+		if err := db.Write(ctx, func(tx *sql.Tx) error {
+			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,provider,source)
+				VALUES (?,'single',?,?,'p','r',0,'radiance',?) RETURNING id`, a.ID, kind, status, source).Scan(&id); err != nil || status == "pending" {
+				return err
+			}
+			var job int64
+			if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
+				VALUES (?,?,'m','{}','done',0,0) RETURNING id`, a.ID, kind).Scan(&job); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, "INSERT INTO dream_jobs(card_id,job_id) VALUES (?,?)", id, job)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	for range 25 {
+		add("image", "love", "pending")
+	}
+	revisit, explore := add("image", "revisit", "pending"), add("video", "explore", "pending")
+	animate := add("video", "animate", "pending")
+	s := service{Store: db, Enabled: func(string) bool { return false }}
+	read := func() snapshot {
+		t.Helper()
+		v, err := s.read(ctx, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	v := read()
+	var others []int64
+	for _, c := range v.pending {
+		if c.Source != "love" {
+			others = append(others, c.ID)
+		}
+	}
+	if !slices.Equal(others, []int64{revisit, animate, explore}) || v.loved["image"] {
+		t.Fatalf("read %v beside the love cards, want %v; loved %v", others, []int64{revisit, animate, explore}, v.loved)
+	}
+	add("image", "love", "ready")
+	for range loveEvery - 1 {
+		if !read().loved["image"] {
+			t.Fatal("a love card should let the next cards of the mix go ahead")
+		}
+		add("image", "taste", "ready")
+	}
+	if v := read(); v.loved["image"] || v.loved["video"] {
+		t.Fatalf("a love card's turn should come again: %v", v.loved)
+	}
+}
+
+func TestCardsWaitWhileTheirOwnModelRests(t *testing.T) {
+	t.Parallel()
+	resting := map[string]time.Time{"h3": time.Now()}
+	for _, c := range []struct {
+		source, inputs string
+		want           bool
+	}{
+		{"extend", `{"model":"h3"}`, true},
+		{"comparison", `{"sides":[{"model":"ltx"},{"model":"h3"}]}`, true},
+		{"extend", `{"model":"ltx"}`, false},
+		{"animate", `{"model":"h3"}`, false},
+	} {
+		if got := (card{Source: c.source, Inputs: []byte(c.inputs)}).rests(resting); got != c.want {
+			t.Errorf("%s %s rests %v, want %v", c.source, c.inputs, got, c.want)
+		}
 	}
 }

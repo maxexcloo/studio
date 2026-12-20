@@ -36,7 +36,7 @@ func respond(w http.ResponseWriter, err error) bool {
 
 // training is what the account's ratings teach, steered by its preferences, for embedding scores.
 func (s *service) training(ctx context.Context, account int64) ([]sample, error) {
-	samples, p, err := s.samples(ctx, account)
+	samples, p, err := s.rated(ctx, account, inspirationRatings)
 	steer(samples, p)
 	return samples, err
 }
@@ -56,9 +56,19 @@ func scanSample(rows *sql.Rows) (sample, error) {
 	return item, json.Unmarshal([]byte(loras), &item.loras)
 }
 
-// samples reads the account's rated media as rated and what it made as creations weigh it, with
-// its effective preferences.
+// How many of the latest ratings the learnt profile reads, and how many Inspiration draws prompts from.
+const (
+	profileRatings     = 160
+	inspirationRatings = 2000
+)
+
 func (s *service) samples(ctx context.Context, account int64) ([]sample, Preferences, error) {
+	return s.rated(ctx, account, profileRatings)
+}
+
+// rated reads the account's latest rated media as rated and what it made as creations weigh it, with
+// its effective preferences.
+func (s *service) rated(ctx context.Context, account int64, limit int) ([]sample, Preferences, error) {
 	var samples []sample
 	var p Preferences
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -76,7 +86,7 @@ func (s *service) samples(ctx context.Context, account int64) ([]sample, Prefere
 			SELECT m.id,m.prompt,m.title,m.model,r.created_at,c.weight,m.kind,m.path,m.width,m.height,m.loras,m.caption,m.tags
 			  FROM taste_choices c JOIN taste_ratings r ON r.id=c.rating_id
 			  JOIN owned m ON m.id=c.media_id WHERE r.account_id=?1
-			ORDER BY 5 DESC, 1 DESC LIMIT 160`, account)
+			ORDER BY 5 DESC, 1 DESC LIMIT ?2`, account, limit)
 		if err != nil {
 			return err
 		}

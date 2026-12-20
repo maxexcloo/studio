@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -45,6 +47,21 @@ type card struct {
 	Parent *store.Media `json:"parent,omitempty"`
 	// clip is what a video card's motion writer is given while it is proposed.
 	clip clipWriting
+}
+
+// rests reports whether the card must run on a model that is resting (makeJobs): its results' own,
+// not one drawn for a new idea.
+func (c card) rests(resting map[string]time.Time) bool {
+	var in inputs
+	_ = json.Unmarshal(c.Inputs, &in)
+	models := []string{}
+	if slices.Contains([]string{"remaster", "comparison", "extend", "change"}, c.Source) {
+		models = append(models, in.Model)
+	}
+	for _, side := range in.Sides {
+		models = append(models, side.Model)
+	}
+	return slices.ContainsFunc(models, func(m string) bool { return !resting[m].IsZero() })
 }
 
 // memberState is one result's verdict and Dream's own review of it against a project brief.
