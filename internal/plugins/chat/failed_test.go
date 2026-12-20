@@ -16,6 +16,9 @@ func TestFailedReplyShowsTheReason(t *testing.T) {
 	if got := failed(&radiance.HTTPError{Status: 502}); got != "Studio could not finish this reply" {
 		t.Fatalf("a refusal without a reason showed as %q", got)
 	}
+	if got := failed(errModel); got != errModel.Error() {
+		t.Fatalf("a model no longer offered showed as %q", got)
+	}
 	billing := &radiance.HTTPError{Status: 402, Upstream: "Cloud gateway", Message: "Insufficient credits at https://billing.example.test"}
 	if got := failed(billing); got != radiance.BillingErrorMessage || strings.Contains(got, "billing.example.test") {
 		t.Fatalf("billing error leaked or misformatted: %q", got)

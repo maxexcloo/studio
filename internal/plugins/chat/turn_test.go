@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"path/filepath"
 	"slices"
@@ -139,5 +140,42 @@ func TestChatSaysGenerationIsQueued(t *testing.T) {
 	r := <-requests
 	if !strings.Contains(r.system, "A generation tool only queues the work") || r.last.Role != "tool" || !strings.Contains(r.last.Content, "Queued, not made yet") {
 		t.Fatalf("the assistant was not told its pictures are queued: %+v", r)
+	}
+}
+
+// A chat whose saved model is no longer offered asks for another, and moves to the one the next
+// message names.
+func TestChatLeavesAModelNoLongerOffered(t *testing.T) {
+	turns := make(chan map[string]string, 8)
+	s, a := testChat(t, func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
+		return radiance.ChatMessage{Role: "assistant", Content: "Hello."}, nil
+	}, func(kind string, value any) {
+		if kind == "turn" {
+			turns <- value.(map[string]string)
+		}
+	})
+	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), "UPDATE chat_conversations SET model='cloud/gone/talker'")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
+		return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Hi"}}}, nil
+	}
+	if _, err := s.begin(t.Context(), a, "c", "", nil, ask); !errors.Is(err, errModel) {
+		t.Fatalf("a model no longer offered: %v", err)
+	}
+	c, err := s.begin(t.Context(), a, "c", "cloud/talker", nil, ask)
+	if err != nil || c.Model != "cloud/talker" {
+		t.Fatalf("the chat did not move to the named model: %+v %v", c, err)
+	}
+	for turn := range turns {
+		if turn["status"] != "running" {
+			if turn["status"] != "idle" {
+				t.Fatalf("the reply failed: %v", turn)
+			}
+			break
+		}
 	}
 }

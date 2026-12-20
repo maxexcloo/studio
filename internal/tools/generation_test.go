@@ -3,6 +3,7 @@ package tools
 import (
 	"fmt"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -28,6 +29,11 @@ func TestSizeForKeepsWithinTheCard(t *testing.T) {
 		{generateArgs{Kind: "image"}, queue.Capabilities{DefaultSize: "1728x1152"}, "1248x832"},
 		{generateArgs{Kind: "image", Detail: "high"}, queue.Capabilities{DefaultSize: "1728x1152"}, "1728x1152"},
 		{generateArgs{Kind: "image", Aspect: "16:9"}, queue.Capabilities{DefaultSize: "1408x1408"}, "1360x768"},
+		// Assistants also write an aspect as a word or a fraction.
+		{generateArgs{Kind: "image", Aspect: "16/9"}, queue.Capabilities{}, "1360x768"},
+		{generateArgs{Kind: "image", Aspect: "Portrait"}, queue.Capabilities{}, "832x1248"},
+		{generateArgs{Kind: "image", Aspect: "wide"}, queue.Capabilities{}, "1248x832"},
+		{generateArgs{Kind: "image", Aspect: "square"}, queue.Capabilities{DefaultSize: "1728x1152"}, "1024x1024"},
 	} {
 		got, err := sizeFor(c.args, c.card)
 		if err != nil || got != c.want {
@@ -36,6 +42,28 @@ func TestSizeForKeepsWithinTheCard(t *testing.T) {
 	}
 	if _, err := sizeFor(generateArgs{Kind: "image", Resolution: "4K"}, queue.Capabilities{}); err == nil {
 		t.Error("an image resolution beyond the card's canvas was accepted")
+	}
+}
+
+func TestALoRAAtZeroStrengthIsLeftOut(t *testing.T) {
+	zero, half, over := 0.0, 0.5, 3.0
+	args := generateArgs{Kind: "video", LoRAs: []loraArgument{{"off", &zero}, {"soft", &half}, {"full", nil}}}
+	settings, err := services{}.requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{})
+	if want := []store.LoRA{{Name: "soft", Strength: 0.5}, {Name: "full", Strength: 1}}; err != nil || !reflect.DeepEqual(settings.LoRAs, want) {
+		t.Fatalf("LoRAs %+v, %v; want %+v", settings.LoRAs, err, want)
+	}
+	args.LoRAs = []loraArgument{{"soft", &over}}
+	if _, err := (services{}).requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{}); err == nil {
+		t.Fatal("a strength past 2 was accepted")
+	}
+}
+
+func TestModelIDReadsAnUnambiguousName(t *testing.T) {
+	entries := []modelEntry{{ID: "flux-3", name: "Flux 3"}, {ID: "twin-a", name: "Twin"}, {ID: "twin-b", name: "Twin"}}
+	for model, want := range map[string]string{"flux-3": "flux-3", "flux 3": "flux-3", "Twin": "Twin", "unknown": "unknown"} {
+		if got := modelID(entries, model); got != want {
+			t.Errorf("%q resolved to %q, want %q", model, got, want)
+		}
 	}
 }
 

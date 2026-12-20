@@ -62,13 +62,13 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several finished prompts, queued together as one run. Each is new, unlike the others and any earlier prompt, unless the user asks for the same again."},
 "kind":{"enum":["image","video"],"description":"What to make; defaults to image."},
 "models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"An array of model IDs from models, even for one model, such as [\"id\"]; there is no singular model argument. Each runs every prompt. Omit for the account's default model, which models marks in defaultFor, or to pick by tier; name a model only when the user asks for it."},
-"tier":{"enum":["turbo","fast","standard","quality"],"description":"Pick a model by speed when no model is named."},
+"tier":{"enum":["turbo","fast","standard","quality"],"description":"Pick a model by speed; ignored when models names one."},
 "count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model; one call makes at most 500. Always pass the number the user asks for, such as 1 for one image; omit it only when they give none, for the account's default count."},
 "title":{"type":"string","description":"A short Title Case name for the run, such as its subject; keep names the user gave."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs to edit from or follow."},
 "song":{"type":"integer","description":"A gallery audio ID to use as a video's soundtrack, only on a video model whose models entry has song."},
-"loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when the user asks.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"The LoRA's name as loras lists it."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Non-zero strength; omit for the LoRA's default."}},"required":["name"]}},
+"loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when the user asks.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"The LoRA's name as loras lists it."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Strength; 0 leaves the LoRA out. Omit for the LoRA's default."}},"required":["name"]}},
 "aspect":{"type":"string","description":"Width to height, such as 16:9."},
 "resolution":{"enum":["480p","720p","1080p"],"description":"A video's scale."},
 "detail":{"enum":["standard","high"],"description":"An image's canvas: standard, the default, makes about one megapixel in the model's default shape; high makes the model's full default size. Use high only when the user asks for quality, high resolution or detail."},
@@ -123,8 +123,8 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	if len(args.Title) > store.MaxTitle {
 		return nil, invalid(fmt.Sprintf("keep the title to %d bytes", store.MaxTitle))
 	}
-	if args.Tier != "" && len(args.Models) > 0 || args.Tier != "" && !slices.Contains(queue.Tiers, args.Tier) {
-		return nil, invalid("give models or a tier, not both")
+	if len(args.Models) == 0 && args.Tier != "" && !slices.Contains(queue.Tiers, args.Tier) {
+		return nil, invalid("choose a tier of " + strings.Join(queue.Tiers, ", "))
 	}
 	models := args.Models
 	if len(models) == 0 {
@@ -142,13 +142,17 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		return nil, invalid("choose standard or high detail")
 	}
 	cards := map[string]queue.Capabilities{}
-	if args.Aspect != "" || args.Resolution != "" || args.Kind == "image" {
+	named := slices.ContainsFunc(args.Models, func(m string) bool { return queue.ReusedProvider(args.Kind, m) != store.ProviderCloud })
+	if args.Aspect != "" || args.Resolution != "" || args.Kind == "image" || named {
 		entries, err := s.catalogue(ctx, a, args.Kind)
 		if err != nil {
 			return nil, err
 		}
 		for _, entry := range entries {
 			cards[entry.ID] = entry.Capabilities
+		}
+		for i, model := range models {
+			models[i] = modelID(entries, model)
 		}
 	}
 	count := max(1, args.Count)
@@ -329,8 +333,11 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 		if lora.Strength != nil {
 			strength = *lora.Strength
 		}
-		if strength == 0 || strength < -2 || strength > 2 {
-			return settings, invalid("give each LoRA a non-zero strength from -2 to 2, or leave it out")
+		if strength < -2 || strength > 2 {
+			return settings, invalid("give each LoRA a strength from -2 to 2, or leave it out")
+		}
+		if strength == 0 {
+			continue
 		}
 		settings.LoRAs = append(settings.LoRAs, store.LoRA{Name: lora.Name, Strength: strength})
 	}
@@ -379,6 +386,10 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 	return settings, nil
 }
 
+// aspectWords are the shapes assistants name in words.
+var aspectWords = map[string]string{"portrait": "2:3", "vertical": "2:3", "tall": "2:3",
+	"landscape": "3:2", "horizontal": "3:2", "wide": "3:2", "square": "1:1"}
+
 // sizeFor is the requested aspect, else the shape of the model's default size, at a video's named
 // resolution, or an image's standard or, for high detail, the default size's canvas, within its
 // card.
@@ -388,7 +399,8 @@ func sizeFor(args generateArgs, card queue.Capabilities) (string, error) {
 	ratio := 1.0
 	switch {
 	case args.Aspect != "":
-		w, h, ok := strings.Cut(args.Aspect, ":")
+		aspect := strings.ToLower(strings.TrimSpace(args.Aspect))
+		w, h, ok := strings.Cut(strings.ReplaceAll(cmp.Or(aspectWords[aspect], aspect), "/", ":"), ":")
 		x, errX := strconv.ParseFloat(w, 64)
 		y, errY := strconv.ParseFloat(h, 64)
 		if !ok || errX != nil || errY != nil || x <= 0 || y <= 0 || x/y > 4 || y/x > 4 {
@@ -430,6 +442,25 @@ type modelEntry struct {
 	kin []string
 	// state is the model's place in Radiance's router, such as resident or failed.
 	state string
+	// name is the model as Studio's pickers show it.
+	name string
+}
+
+// modelID is the ID of the one entry people know as model, else model as given.
+func modelID(entries []modelEntry, model string) string {
+	id := ""
+	for _, entry := range entries {
+		if entry.ID == model {
+			return model
+		}
+		if strings.EqualFold(entry.name, model) {
+			if id != "" {
+				return model
+			}
+			id = entry.ID
+		}
+	}
+	return cmp.Or(id, model)
 }
 
 func (s services) catalogue(ctx context.Context, a store.Account, kind string) ([]modelEntry, error) {
@@ -445,6 +476,10 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 	if err != nil {
 		return nil, err
 	}
+	names, err := library.ModelNames(ctx, s.Store)
+	if err != nil {
+		return nil, err
+	}
 	chosen, err := s.defaults(ctx, a)
 	if err != nil {
 		return nil, err
@@ -454,7 +489,8 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 		if m.Member {
 			continue
 		}
-		entry := modelEntry{ID: m.ID, Capabilities: cards[m.ID], Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat, kin: radiance.Kin(models, m.ID), state: m.State}
+		entry := modelEntry{ID: m.ID, Capabilities: cards[m.ID], Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat, kin: radiance.Kin(models, m.ID), state: m.State,
+			name: cmp.Or(m.Metadata.Name, names[m.ID], radiance.ModelName(m.ID))}
 		for _, k := range []string{"image", "edit", "video", "chat"} {
 			if chosen[k] == m.ID {
 				entry.DefaultFor = append(entry.DefaultFor, k)

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"testing"
@@ -75,5 +76,30 @@ func TestRepeatsTellsRewordingsFromNewScenes(t *testing.T) {
 	}
 	if got := repeats(earlierPrompts(earlier), generate("A night ferry crosses a calm bay under a full moon."+style).Function.Arguments); len(got) > 0 {
 		t.Errorf("a new scene should pass: %v", got)
+	}
+}
+
+// A rewrite of many prompts has room for them all, where a fixed cap cut its JSON off.
+func TestRewriteRepeatsHasRoomForEveryPrompt(t *testing.T) {
+	const count = 20
+	positions, prompts, fresh := make([]int, count), make([]string, count), make([]string, count)
+	for i := range count {
+		positions[i], prompts[i], fresh[i] = i, "An old scene", "A new scene"
+	}
+	room := 0
+	s, a := testChat(t, func(ctx context.Context, _ string, _ []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		room = radiance.MaxTokens(ctx)
+		reply, _ := json.Marshal(map[string][]string{"prompts": fresh})
+		return radiance.ChatMessage{Role: "assistant", Content: string(reply)}, nil
+	}, func(string, any) {})
+	args, err := s.rewriteRepeats(t.Context(), a, "cloud/talker", json.RawMessage(generate(prompts...).Function.Arguments), positions, nil)
+	if err != nil || !slices.Equal(generatePrompts(string(args)), fresh) {
+		t.Fatalf("the prompts were not rewritten: %s %v", args, err)
+	}
+	if room != 7500 {
+		t.Errorf("a rewrite of %d prompts may write %d tokens, want 7500", count, room)
+	}
+	if few, many := rewriteTokens(1), rewriteTokens(100); few != 2000 || many != 16000 {
+		t.Errorf("rewrites may write %d to %d tokens, want 2000 to 16000", few, many)
 	}
 }

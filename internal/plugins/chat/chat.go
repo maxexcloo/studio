@@ -347,6 +347,8 @@ func failed(err error) string {
 		return cmp.Or(ended.Upstream, "Radiance") + " stopped this reply\n" + ended.Error()
 	case errors.As(err, &held):
 		return held.Error()
+	case errors.Is(err, errModel):
+		return err.Error()
 	case refused != nil && refused.Upstream == "" && radiance.LoadFailure(refused.Code) != "":
 		return refused.Error()
 	case errors.Is(err, context.Canceled):
@@ -384,7 +386,7 @@ func allowedTool(name string, tool plugin.Tool, a store.Account) bool {
 	return true
 }
 
-// assistantArguments tidies a call: a lone model becomes the models generate takes, and where the
+// assistantArguments tidies a call: "model" becomes the models generate takes, and where the
 // assistant gave no count it makes one result rather than the account's Image Count or the item's own.
 func assistantArguments(name string, raw json.RawMessage) json.RawMessage {
 	var args map[string]json.RawMessage
@@ -393,11 +395,25 @@ func assistantArguments(name string, raw json.RawMessage) json.RawMessage {
 	}
 	if name == "generate" {
 		delete(args, "repeat")
-		// Some models write one model as "model", however often the tool refuses it.
-		var one string
-		if _, named := args["models"]; !named && json.Unmarshal(args["model"], &one) == nil && one != "" {
-			args["models"], _ = json.Marshal([]string{one})
-			delete(args, "model")
+		// Some models write "model", as one ID or a list, however often the tool refuses it.
+		if _, named := args["models"]; !named {
+			var one string
+			var many []string
+			switch {
+			case json.Unmarshal(args["model"], &one) == nil && one != "":
+				args["models"], _ = json.Marshal([]string{one})
+				delete(args, "model")
+			case json.Unmarshal(args["model"], &many) == nil:
+				if len(many) > 0 {
+					args["models"] = args["model"]
+				}
+				delete(args, "model")
+			}
+		}
+		// Some write no LoRAs as a word rather than leaving them out.
+		var loras string
+		if json.Unmarshal(args["loras"], &loras) == nil && (loras == "" || strings.EqualFold(loras, "none")) {
+			delete(args, "loras")
 		}
 	}
 	if _, ok := args["count"]; !ok && slices.Contains([]string{"edit_image", "generate", "reuse"}, name) {
