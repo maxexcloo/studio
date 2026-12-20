@@ -87,7 +87,10 @@ test("A saved post joins a collection, and leaves it with the rest selected @sha
   await post(page, "A slow egret").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Save to Collection", exact: true }).click();
   await page.getByRole("menuitem", { name: "New Collection…", exact: true }).click();
-  await page.getByRole("textbox", { name: "New Collection", exact: true }).fill(collection);
+  await page
+    .getByRole("dialog", { name: "New Collection", exact: true })
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill(collection);
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await (await places(page)).getByRole("button", { name: /^Saved/ }).click();
   const chosen = browser(page).getByRole("button", { name: "Collection", exact: true });

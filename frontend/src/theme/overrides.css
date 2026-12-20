@@ -83,6 +83,7 @@ html[data-scroll="layer"] .layer-content {
 }
 html[data-scroll="layer"] {
   --layer-header: calc(3.5rem + env(safe-area-inset-top));
+  scroll-padding-top: var(--layer-header);
 }
 html[data-scroll="layer"] .layer-header {
   position: sticky;

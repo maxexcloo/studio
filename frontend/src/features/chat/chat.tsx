@@ -33,7 +33,7 @@ export default function Chat() {
         >
           <ChatList />
         </aside>
-        <div hidden={atList()} class="flex min-w-0 flex-1 flex-col">
+        <div hidden={atList()} class="flex min-h-0 min-w-0 flex-1 flex-col">
           <Loading fallback={<LoadingState label="Loading Chat" />}>
             <Open />
           </Loading>

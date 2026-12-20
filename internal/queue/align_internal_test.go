@@ -20,21 +20,25 @@ func TestH3FramesLeadThePrompt(t *testing.T) {
 	}
 	for _, c := range []struct {
 		start, end bool
+		refImages  int
 		prompt     string
 		want       string
 	}{
-		{true, false, "a wave breaks", h3.FirstFrame + "\n\na wave breaks"},
-		{true, false, h3.FirstFrame + "\n\na wave breaks", h3.FirstFrame + "\n\na wave breaks"},
+		{true, false, 0, "a wave breaks", h3.FirstFrame + "\n\na wave breaks"},
+		{true, false, 0, h3.FirstFrame + "\n\na wave breaks", h3.FirstFrame + "\n\na wave breaks"},
 		// 5 s at 24 fps is 120 frames, which runs as 121.
-		{false, true, "a wave breaks", "<Picture 1> (from [Shot 1]) aligns with the 5.04-second mark of the target video.\n\na wave breaks"},
-		{true, true, h3.FirstFrame + "\n\na wave breaks", "Picture 2 (from Shot 1) aligns with the 5.04-second mark of the target video.\n\na wave breaks"},
-		{true, true, "a wave breaks", "Picture 2 (from Shot 1) aligns with the 5.04-second mark of the target video.\n\na wave breaks"},
+		{false, true, 0, "a wave breaks", "<Picture 1> (from [Shot 1]) aligns with the 5.04-second mark of the target video.\n\na wave breaks"},
+		{true, true, 0, h3.FirstFrame + "\n\na wave breaks", "Picture 2 (from Shot 1) aligns with the 5.04-second mark of the target video.\n\na wave breaks"},
+		{true, true, 0, "a wave breaks", "Picture 2 (from Shot 1) aligns with the 5.04-second mark of the target video.\n\na wave breaks"},
+		// With M reference pictures, Radiance numbers ref_image_1..M as Picture 1..M, then first/last as M+1 / M+2.
+		{true, false, 2, "a wave breaks", "<Picture 3> (from [Shot 1]) is fully referenced.\n\na wave breaks"},
+		{true, true, 2, "a wave breaks", "Picture 3 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 4 (from Shot 1) aligns with the 5.04-second mark of the target video.\n\na wave breaks"},
 	} {
 		request := map[string]json.RawMessage{"prompt": json.RawMessage(`"` + strings.ReplaceAll(c.prompt, "\n", `\n`) + `"`), "seconds": json.RawMessage(`"5"`)}
 		var got string
-		_ = json.Unmarshal(frameLine(card, c.start, c.end, request)["prompt"], &got)
+		_ = json.Unmarshal(frameLine(card, c.start, c.end, c.refImages, request)["prompt"], &got)
 		if !strings.HasSuffix(got, c.want) || strings.Count(got, "\n\n") != 1 {
-			t.Errorf("start %v, end %v, %q sent %q, want it to end %q", c.start, c.end, c.prompt, got, c.want)
+			t.Errorf("start %v, end %v, refs %d, %q sent %q, want it to end %q", c.start, c.end, c.refImages, c.prompt, got, c.want)
 		}
 	}
 }
