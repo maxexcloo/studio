@@ -165,13 +165,14 @@ export const useSaveAllocation = () =>
     mutationFn: (body: DreamAllocationInput) =>
       api.request("PUT /api/plugins/dream/allocation", { body }),
   }));
-/** Notes a visit; projects count what arrived since the visit before. */
+/** Notes a visit, quietly if it fails; projects count what arrived since the visit before. */
 export const recordVisit = () =>
   api
     .request("POST /api/plugins/dream/visit")
     .then(() =>
       queryClient.invalidateQueries({ queryKey: dreamKeys.projects, refetchType: "none" }),
-    );
+    )
+    .catch(() => {});
 
 export const useKeepRates = (enabled: () => boolean) =>
   useQuery(() => ({ ...dreamQueries.keepRates(), enabled: enabled() }));
