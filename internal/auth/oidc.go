@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -72,6 +73,17 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 		signInResult(w, r, "failed")
 		return
 	}
+	admin := s.adminSubject != "" && id.Subject == s.adminSubject
+	if !admin && s.adminGroup != "" {
+		var groups struct {
+			Groups []string `json:"groups"`
+		}
+		if err := id.Claims(&groups); err != nil {
+			signInResult(w, r, "failed")
+			return
+		}
+		admin = slices.Contains(groups.Groups, s.adminGroup)
+	}
 	name := claims.Name
 	if name == "" {
 		name = claims.Username
@@ -79,7 +91,7 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = id.Subject
 	}
-	account, err := s.db.SignIn(ctx, s.Identity(id.Subject), name, id.Subject == s.adminSubject)
+	account, err := s.db.SignIn(ctx, s.Identity(id.Subject), name, admin)
 	if errors.Is(err, sql.ErrNoRows) {
 		signInResult(w, r, "refused")
 		return

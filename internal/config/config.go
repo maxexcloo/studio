@@ -45,6 +45,7 @@ func (s Server) Address() string { return net.JoinHostPort(s.Host, strconv.Itoa(
 
 type Auth struct {
 	Mode            string `yaml:"mode" doc:"single-user, for one person on this computer with no sign-in; local, for accounts with a username and password, the first set up in the browser; or oidc, for single sign-on." default:"single-user"`
+	AdminGroup      string `yaml:"admin-group" doc:"The trusted single sign-on group whose members become administrator on sign-in while there is none." example:"administrators"`
 	AdminSubject    string `yaml:"admin-subject" doc:"The trusted single sign-on subject who becomes administrator on sign-in while there is none." example:"subject-id"`
 	Issuer          string `yaml:"issuer" doc:"The single sign-on issuer, for oidc." example:"https://login.example.org"`
 	ClientID        string `yaml:"client-id" doc:"Studio's single sign-on client ID, for oidc." example:"studio"`

@@ -25,6 +25,7 @@ const (
 type Service struct {
 	db           *store.Store
 	adminSubject string
+	adminGroup   string
 	issuer       string
 	// mode is single-user, local or oidc; local means the single-user account.
 	mode     string
@@ -41,7 +42,7 @@ type Session struct {
 }
 
 func New(ctx context.Context, db *store.Store, cfg config.Auth, publicURL string) (*Service, error) {
-	s := &Service{db: db, issuer: cfg.Issuer, adminSubject: cfg.AdminSubject,
+	s := &Service{db: db, issuer: cfg.Issuer, adminSubject: cfg.AdminSubject, adminGroup: cfg.AdminGroup,
 		secure: strings.HasPrefix(publicURL, "https://")}
 	s.mode = cfg.Mode
 	switch cfg.Mode {
@@ -58,10 +59,14 @@ func New(ctx context.Context, db *store.Store, cfg config.Auth, publicURL string
 		return nil, err
 	}
 	s.verifier = provider.Verifier(&oidc.Config{ClientID: cfg.ClientID})
+	scopes := []string{oidc.ScopeOpenID, "profile"}
+	if cfg.AdminGroup != "" {
+		scopes = append(scopes, "groups")
+	}
 	s.oauth = oauth2.Config{
 		ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, Endpoint: provider.Endpoint(),
 		RedirectURL: strings.TrimRight(publicURL, "/") + "/api/auth/callback",
-		Scopes:      []string{oidc.ScopeOpenID, "profile"},
+		Scopes:      scopes,
 	}
 	return s, nil
 }
