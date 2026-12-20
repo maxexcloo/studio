@@ -330,7 +330,7 @@ type listedTool struct {
 func (s *service) listTools(w http.ResponseWriter, r *http.Request, a store.Account) {
 	out := map[string]listedTool{}
 	for name, tool := range s.Tools {
-		if !allowedTool(name, tool, a, true) {
+		if !allowedTool(name, tool, a) {
 			continue
 		}
 		schema := tool.Schema(a.Role == store.Administrator)

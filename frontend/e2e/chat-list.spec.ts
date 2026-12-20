@@ -23,6 +23,13 @@ test("A pinned chat heads the list under Pinned until it's unpinned @shared", as
   await pick(page, "Unpin");
   await expect(pinned).toHaveCount(0);
   await expect(row).toBeVisible();
+  // The row's own ⋯ opens the same menu without opening the chat.
+  const address = page.url();
+  await row.hover();
+  await chats.getByRole("button", { name: `More for ${older.title}`, exact: true }).click();
+  await pick(page, "Pin");
+  await expect(pinned).toBeVisible();
+  expect(page.url()).toBe(address);
 });
 
 test("A chat's Instructions… reach the model with every reply @shared", async ({

@@ -74,9 +74,3 @@ func CloudID(id string) string {
 	}
 	return "cloud/" + id
 }
-
-// CloudProvider is the gateway provider serving a cloud chat model, "cloud" for its aliases.
-func CloudProvider(id string) string {
-	provider, _, _ := strings.Cut(GatewayModel(id), "/")
-	return provider
-}

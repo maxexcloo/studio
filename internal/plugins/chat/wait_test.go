@@ -67,7 +67,7 @@ func localChat(t *testing.T, limit time.Duration, card string, count func(http.R
 	}); err != nil {
 		t.Fatal(err)
 	}
-	end = say(t, s, a, turns, "Write three hundred words about herons", generation{})
+	end = say(t, s, a, turns, "Write three hundred words about herons")
 	// Every change to the conversation carries what it waits for; waited keeps each new reason.
 	last := ""
 	for len(waits) > 0 {

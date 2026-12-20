@@ -1,17 +1,14 @@
-import { ImagePlus, Search, Upload } from "lucide";
+import { ImagePlus, Upload } from "lucide";
 import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
-import { useFirstFrame } from "../../lib/reveal";
 import { undoable } from "../../lib/undo";
 import { useUploadReferences } from "../../queries/composer";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
-import { TabList } from "../../ui/tabs";
-import { TextField } from "../../ui/text-field";
 import { Chip } from "./chip";
 import {
   addItemReference,
@@ -21,75 +18,83 @@ import {
   updateDraft,
   type ReferenceField,
 } from "./draft";
-import { ModelTakers } from "./model-chip";
 import { clipSlots, slots, takesBoth, type VideoMode } from "./profile";
-import { fresh, ReferenceFilters, type PickerFilter } from "./reference-filters";
+import { fresh, PickerBar, type PickerFilter, type PickerTab } from "./reference-filters";
 import { Grid } from "./reference-grid";
 import { ReferencePreview } from "./reference-preview";
 import { Slots, withoutAt } from "./reference-slots";
 import { useCurrent } from "./submit";
 
 type Media = { clips: string[]; sounds: string[]; song: string[] };
-const takesReferences = (p: { caps: Parameters<typeof slots>[0] }) => !!slots(p.caps).length;
 
-/** The References chip: numbered slots by role, unused references, and a picker of the gallery and uploads. */
+/** The References chip: numbered slots by role, unused references, and a picker of the gallery and uploads. Shown where the model takes references, or the draft still holds some. */
 export function ReferencesChip() {
   const { current } = useCurrent();
   const caps = () => current()?.caps ?? { kind: composer.kind };
   const roles = () => slots(caps(), draft().videoMode);
+  const media = () => clipSlots(caps(), draft().videoMode);
+  const takes = () => !!roles().length || Object.values(media()).some((m) => m.length);
   const refs = () =>
     [...draft().references, ...draft().clips, ...draft().sounds, ...draft().song].filter(Boolean);
   return (
-    <Chip
-      label="References"
-      panel
-      active={!!refs().length}
-      icon={
-        <Show when={refs().length} fallback={<Icon of={ImagePlus} />}>
-          <span class="flex -space-x-2">
-            <For each={refs().slice(0, 3)} keyed={(id) => id}>
-              {(id) => (
-                <img
-                  src={thumbUrl({ id: id() })}
-                  alt=""
-                  class="size-5 rounded-xs object-cover ring-2 ring-default"
-                />
-              )}
-            </For>
-          </span>
-        </Show>
-      }
-      text={refs().length ? `References · ${refs().length}` : "References"}
-      wide
-      footer={
-        <Button
-          variant="ghost"
-          class="ml-auto"
-          disabled={!refs().length}
-          onClick={() => {
-            const { references, clips, sounds, song, mask } = draft();
-            updateDraft({ references: [], clips: [], sounds: [], song: [] });
-            undoable("References cleared", () =>
-              updateDraft({ references, clips, sounds, song, mask }),
-            );
-          }}
-        >
-          Clear
-        </Button>
-      }
-    >
-      {(close) => (
-        <Picker roles={roles()} media={clipSlots(caps(), draft().videoMode)} close={close} />
-      )}
-    </Chip>
+    <Show when={takes() || refs().length}>
+      <Chip
+        label="References"
+        panel
+        active={!!refs().length}
+        icon={
+          <Show when={refs().length} fallback={<Icon of={ImagePlus} />}>
+            <span class="flex -space-x-2">
+              <For each={refs().slice(0, 3)} keyed={(id) => id}>
+                {(id) => (
+                  <img
+                    src={thumbUrl({ id: id() })}
+                    alt=""
+                    class="size-5 rounded-xs object-cover ring-2 ring-default"
+                  />
+                )}
+              </For>
+            </span>
+          </Show>
+        }
+        text={refs().length ? `References · ${refs().length}` : "References"}
+        wide
+        footer={
+          <Button
+            variant="ghost"
+            class="ml-auto"
+            disabled={!refs().length}
+            onClick={() => {
+              const { references, clips, sounds, song, mask } = draft();
+              updateDraft({ references: [], clips: [], sounds: [], song: [] });
+              undoable("References cleared", () =>
+                updateDraft({ references, clips, sounds, song, mask }),
+              );
+            }}
+          >
+            Clear
+          </Button>
+        }
+      >
+        {(close) => (
+          <Show
+            when={takes()}
+            fallback={
+              <p class="text-sm text-muted">Clear these to generate with {current()?.name}.</p>
+            }
+          >
+            <Picker roles={roles()} media={media()} close={close} />
+          </Show>
+        )}
+      </Chip>
+    </Show>
   );
 }
 
 function Picker(props: { roles: string[]; media: Media; close: () => void }) {
   const { current } = useCurrent();
   const upload = useUploadReferences();
-  const framed = useFirstFrame();
-  const [tab, setTab] = createSignal<"gallery" | "uploads">("gallery");
+  const [tab, setTab] = createSignal<PickerTab>("gallery");
   const [q, setQ] = createSignal("");
   const [filters, setFilters] = createSignal<PickerFilter>(fresh);
   const [replacing, setReplacing] = createSignal<number | null>(null);
@@ -130,6 +135,23 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
     const items = (await upload.mutate(wanted)) ?? [];
     set([...refs(), ...items.map((m) => m.id)].slice(0, Math.max(roles().length, refs().length)));
   };
+  const uploadTile = () => (
+    <label class="grid aspect-square cursor-pointer place-items-center rounded-md border border-dashed border-border text-center text-xs text-muted hover:bg-default">
+      <span class="flex flex-col items-center gap-1 px-1">
+        <Show when={upload.isPending} fallback={<Icon of={Upload} class="size-5" />}>
+          <Spinner />
+        </Show>
+        Upload
+      </span>
+      <input
+        type="file"
+        accept={`${want()}/*`}
+        multiple
+        class="sr-only"
+        onChange={(e) => files(e.currentTarget.files)}
+      />
+    </label>
+  );
   const kinds = () => [
     { value: "references" as const, label: "Pictures" },
     ...(props.media.clips.length ? [{ value: "clips" as const, label: "Clips" }] : []),
@@ -148,10 +170,7 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
   );
 
   return (
-    <Show
-      when={props.roles.length || kinds().length > 1}
-      fallback={<ModelTakers what="references" takes={takesReferences} close={props.close} />}
-    >
+    <>
       <div class="space-y-3">
         <Show when={takesBoth(current()?.caps ?? { kind: "video" })}>
           <Segmented<VideoMode>
@@ -214,34 +233,14 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
             Pick the {want() === "image" ? "picture" : want()} for slot {replacing()! + 1}.
           </p>
         </Show>
-        <div class="flex items-center gap-2">
-          <TabList
-            label="Source"
-            value={tab()}
-            onChange={setTab}
-            options={[
-              { value: "gallery", label: "Gallery" },
-              { value: "uploads", label: "Uploads" },
-            ]}
-          />
-          <TextField
-            label="Search"
-            hideLabel
-            value={q()}
-            onChange={setQ}
-            placeholder="Search"
-            icon={<Icon of={Search} />}
-            inputmode="search"
-          />
-        </div>
-        {/* Uploads keeps the filters' room and the grid its height, so changing source moves nothing. */}
-        <Show when={!clip()}>
-          <div class={tab() === "uploads" ? "invisible" : undefined} inert={tab() === "uploads"}>
-            <Show when={framed()}>
-              <ReferenceFilters value={filters()} onChange={setFilters} />
-            </Show>
-          </div>
-        </Show>
+        <PickerBar
+          tab={tab()}
+          onTab={setTab}
+          q={q()}
+          onSearch={setQ}
+          filters={clip() ? undefined : filters()}
+          onFilters={setFilters}
+        />
         {/* In a short window the sheet scrolls the grid with its slots and filters, so pictures always show. */}
         <div class="h-155 [@media(max-height:32rem)]:h-auto">
           <Loading
@@ -259,23 +258,7 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
               onPick={pick}
               onPreview={setPreview}
               class="h-full grid-cols-3 md:grid-cols-6"
-              upload={
-                <label class="grid aspect-square cursor-pointer place-items-center rounded-md border border-dashed border-border text-center text-xs text-muted hover:bg-default">
-                  <span class="flex flex-col items-center gap-1 px-1">
-                    <Show when={upload.isPending} fallback={<Icon of={Upload} class="size-5" />}>
-                      <Spinner />
-                    </Show>
-                    Upload
-                  </span>
-                  <input
-                    type="file"
-                    accept={`${want()}/*`}
-                    multiple
-                    class="sr-only"
-                    onChange={(e) => files(e.currentTarget.files)}
-                  />
-                </label>
-              }
+              upload={tab() === "uploads" ? uploadTile() : undefined}
             />
           </Loading>
         </div>
@@ -292,6 +275,6 @@ function Picker(props: { roles: string[]; media: Media; close: () => void }) {
         </Show>
       </div>
       <ReferencePreview id={preview()} kind={want()} onClose={() => setPreview(null)} />
-    </Show>
+    </>
   );
 }

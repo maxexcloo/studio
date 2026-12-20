@@ -29,14 +29,14 @@ function DreamMenu() {
       )}
       items={[
         {
-          label: "Settings…",
-          icon: <Icon of={Settings2} />,
-          onSelect: () => setSettingsOpen(true),
-        },
-        {
           label: "Discards…",
           icon: <Icon of={ArchiveRestore} />,
           onSelect: () => setDiscardsOpen(true),
+        },
+        {
+          label: "Settings…",
+          icon: <Icon of={Settings2} />,
+          onSelect: () => setSettingsOpen(true),
         },
         {
           label: "Status…",

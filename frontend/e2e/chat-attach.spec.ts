@@ -1,5 +1,5 @@
 // Attach Files in Chat: the reference picker over the gallery and uploads.
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { expect, test, unique, upload } from "./fixtures";
 import { createChat, log, messageBox, newChat, openChat, send } from "./helpers-chat";
@@ -8,6 +8,16 @@ import { createChat, log, messageBox, newChat, openChat, send } from "./helpers-
 async function attachFiles(page: Page) {
   await page.getByRole("button", { name: "Attach Files", exact: true }).click();
   return page.getByRole("dialog", { name: "Attach Files", exact: true });
+}
+
+/** Uploads' file input, which the gallery tab doesn't offer. */
+async function uploadInput(picker: Locator) {
+  const input = picker.getByLabel("Upload Files", { exact: true });
+  await expect(input).toHaveCount(0);
+  await picker.getByRole("tab", { name: "Uploads", exact: true }).click();
+  // The tab list keeps Escape to itself.
+  await input.focus();
+  return input;
 }
 
 test("Attach Files attaches gallery images from the reference picker @shared", async ({
@@ -37,7 +47,9 @@ test("A text file attached to a chat message goes with it and opens from its chi
   await newChat(page);
   await messageBox(page).fill("Summarise this.");
   const picker = await attachFiles(page);
-  await picker.getByLabel("Upload Files", { exact: true }).setInputFiles({
+  await (
+    await uploadInput(picker)
+  ).setInputFiles({
     name: "shots.md",
     mimeType: "text/markdown",
     buffer: Buffer.from("# Shots\n"),
@@ -57,7 +69,9 @@ test("A text file attached to a chat message goes with it and opens from its chi
 test("A file that is neither text nor an image is refused", async ({ page }) => {
   await newChat(page);
   const picker = await attachFiles(page);
-  await picker.getByLabel("Upload Files", { exact: true }).setInputFiles({
+  await (
+    await uploadInput(picker)
+  ).setInputFiles({
     name: "notes.txt",
     mimeType: "text/plain",
     buffer: Buffer.from([0xff, 0xfe, 0]),
@@ -86,7 +100,7 @@ test("A PDF is offered only to a model that reads PDFs, and a refusal shows on i
   await newChat(page);
   await messageBox(page).fill("Read this.");
   const picker = await attachFiles(page);
-  const upload = picker.getByLabel("Upload Files", { exact: true });
+  const upload = await uploadInput(picker);
   await expect(upload).toHaveAttribute("accept", /application\/pdf/);
   await upload.setInputFiles({
     name: "brief.pdf",

@@ -10,24 +10,21 @@ import { TextField } from "../../ui/text-field";
 import { Chip, Choice } from "../composer/chip";
 import { chatPrefs } from "./current";
 
-/** Chat models to pick from: a search, the current and recent ones, then Local, Cloud (the gateway's
- * own cloud/ models) and Other Cloud, each by name. */
+/** Chat models to pick from: a search, the current and recent ones, then Local and
+ * Cloud, each by name. */
 export function ChatModelList(props: { model: string; onPick: (id: string) => void }) {
   const models = useChatModels();
   const [q, setQ] = createSignal("");
   const groups = createMemo(() => {
     const all = models.data ?? [];
     const find = q().trim().toLowerCase();
-    const out = { Recent: [], Local: [], Cloud: [], "Other Cloud": [] } as Record<
-      string,
-      ChatModel[]
-    >;
+    const out = { Recent: [], Local: [], Cloud: [] } as Record<string, ChatModel[]>;
     const byId = new Map(all.map((m) => [m.id, m]));
     const recent = new Set(find ? [] : [props.model, ...chatPrefs.recent]);
     for (const id of recent) if (byId.has(id)) out.Recent!.push(byId.get(id)!);
     for (const m of all.toSorted((a, b) => a.name.localeCompare(b.name)))
-      if (!m.member && !recent.has(m.id) && `${m.name} ${m.provider}`.toLowerCase().includes(find))
-        out[!m.cloud || m.provider === "Cloud" ? m.provider : "Other Cloud"]!.push(m);
+      if (!m.member && !recent.has(m.id) && m.name.toLowerCase().includes(find))
+        out[m.cloud ? "Cloud" : "Local"]!.push(m);
     return Object.entries(out).filter(([, list]) => list.length);
   });
   return (

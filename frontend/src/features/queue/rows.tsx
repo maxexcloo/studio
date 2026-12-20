@@ -115,8 +115,10 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
   const menu = (): MenuItem[] =>
     queued()
       ? [
+          ...editItem(),
           {
             label: "Move Earlier",
+            divider: editItem().length > 0,
             disabled: place() === 1,
             onSelect: () => props.ctx.shift(job().id, -1),
           },
@@ -125,7 +127,6 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
             label: held() ? "Resume Run" : "Pause Run",
             onSelect: () => pause.mutate({ group: job().groupId, paused: !held() }),
           },
-          ...editItem(),
           { label: "Cancel", danger: true, divider: true, onSelect: () => cancel.mutate(job().id) },
         ]
       : failed()

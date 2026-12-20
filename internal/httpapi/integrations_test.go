@@ -269,9 +269,9 @@ func TestChatOnCloudModels(t *testing.T) {
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/models":
-			io.WriteString(w, `{"data":[{"id":"cloud/glm-flash","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}},{"id":"cloud/kimi-uncensored","architecture":{"output_modalities":["text"]}},
-				{"id":"deepseek/deepseek-chat","name":"DeepSeek Chat","owned_by":"deepseek","context_length":131072,"supported_parameters":["tools","reasoning"],"architecture":{"output_modalities":["text"]}},
-				{"id":"abliteration/qwen","architecture":{"output_modalities":["text"]}},{"id":"local/fixture","architecture":{"output_modalities":["text"]}},
+			io.WriteString(w, `{"data":[{"id":"cloud/glm-flash","context_length":131072,"supported_parameters":["tools","reasoning"],"architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}},{"id":"cloud/kimi-uncensored","architecture":{"output_modalities":["text"]}},
+				{"id":"deepseek/deepseek-chat","architecture":{"output_modalities":["text"]}},
+				{"id":"local/fixture","architecture":{"output_modalities":["text"]}},
 				{"id":"openai/text-embedding-3-small"},{"id":"openrouter/maker/painter","architecture":{"output_modalities":["image","text"]}}]}`)
 		case "POST /v1/chat/completions":
 			var body struct {
@@ -309,22 +309,20 @@ func TestChatOnCloudModels(t *testing.T) {
 		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 1,
 			"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
 	})
-	// Chat lists every chat model the gateway serves but its local ones, the aliases first and the
-	// rest by provider, with the gateway's names, else their IDs read as words, and contexts.
+	// Chat lists only the gateway's cloud/ aliases, not the provider models behind them.
 	type modelList struct {
 		Data []struct {
-			ID, Name, Provider string
-			Context            int `json:"max_model_len"`
+			ID, Name string
+			Context  int `json:"max_model_len"`
 		}
 	}
 	models := readJSON[modelList](t, request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
-	if fmt.Sprint(models.Data) != "[{chat-fixture Chat Fixture  0} {cloud/glm-flash GLM Flash  0} {cloud/kimi-uncensored Kimi Uncensored  0} "+
-		"{cloud/abliteration/qwen Qwen Abliteration 0} {cloud/deepseek/deepseek-chat DeepSeek Chat DeepSeek 131072}]" {
+	if fmt.Sprint(models.Data) != "[{chat-fixture Chat Fixture 0} {cloud/glm-flash GLM Flash 131072} {cloud/kimi-uncensored Kimi Uncensored 0}]" {
 		t.Fatalf("wrong chat models: %+v", models.Data)
 	}
 	request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()
 	models = readJSON[modelList](t, request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
-	if len(models.Data) != 3 {
+	if len(models.Data) != 2 {
 		t.Fatalf("uncensored cloud model listed without access: %+v", models.Data)
 	}
 	request(t, f, "POST", "/api/plugins/chat/conversations", `{"title":"Fixture","model":"cloud/kimi-uncensored"}`, nil, 400).Body.Close()
@@ -342,7 +340,7 @@ func TestChatOnCloudModels(t *testing.T) {
 			Capabilities struct{ Image bool }
 		}
 	}](t, request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
-	if len(vision.Data) != 3 || !vision.Data[1].Capabilities.Image {
+	if len(vision.Data) != 2 || !vision.Data[1].Capabilities.Image {
 		t.Fatalf("vision model not marked as reading images: %+v", vision.Data)
 	}
 	item := addItems(t, f, []fixtureItem{{"image", "A fox", "", "{}", 64, 64, time.Now().UnixMilli()}})[0]
@@ -351,15 +349,9 @@ func TestChatOnCloudModels(t *testing.T) {
 		t.Fatalf("image did not reach the cloud vision model: %s", turn.data)
 	}
 
-	// A provider's model reaches the gateway by the gateway's ID.
-	conversation = readJSON[struct{ ID string }](t, request(t, f, "POST", "/api/plugins/chat/conversations", `{"title":"Fixture","model":"cloud/deepseek/deepseek-chat"}`, nil, 201))
-	request(t, f, "POST", "/api/plugins/chat/conversations/"+conversation.ID+"/messages", `{"content":"hello"}`, nil, 202).Body.Close()
-	if turn := eventOf(t, ev, "chat.turn"); !strings.Contains(string(turn.data), `"status":"idle"`) || asked.Load() != "deepseek/deepseek-chat" {
-		t.Fatalf("provider turn did not reach the gateway as %v: %s", asked.Load(), turn.data)
-	}
 	// A reasoning model thinks as hard as the chat says; Off asks it not to.
-	request(t, f, "PUT", "/api/plugins/chat/conversations/"+conversation.ID, `{"title":"Fixture","model":"cloud/deepseek/deepseek-chat","thinking":"off"}`, nil, 200).Body.Close()
-	request(t, f, "PUT", "/api/plugins/chat/conversations/"+conversation.ID, `{"title":"Fixture","model":"cloud/deepseek/deepseek-chat","thinking":"most"}`, nil, 400).Body.Close()
+	request(t, f, "PUT", "/api/plugins/chat/conversations/"+conversation.ID, `{"title":"Fixture","model":"cloud/glm-flash","thinking":"off"}`, nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/plugins/chat/conversations/"+conversation.ID, `{"title":"Fixture","model":"cloud/glm-flash","thinking":"most"}`, nil, 400).Body.Close()
 	request(t, f, "POST", "/api/plugins/chat/conversations/"+conversation.ID+"/messages", `{"content":"briefly"}`, nil, 202).Body.Close()
 	if turn := eventOf(t, ev, "chat.turn"); !strings.Contains(string(turn.data), `"status":"idle"`) || effort.Load() != "none" {
 		t.Fatalf("thinking off reached the gateway as %q: %s", effort.Load(), turn.data)

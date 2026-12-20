@@ -85,7 +85,7 @@ func TestTurnPublishesDeltasAsTheyArrive(t *testing.T) {
 	ask := func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
 		return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Why is the sky blue?"}}}, nil
 	}
-	if _, err := s.begin(ctx, a, "c", "cloud/talker", generation{}, nil, ask); err != nil {
+	if _, err := s.begin(ctx, a, "c", "cloud/talker", nil, ask); err != nil {
 		t.Fatal(err)
 	}
 	for {

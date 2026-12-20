@@ -69,7 +69,7 @@ export function Models() {
   const revealed = useRevealed(groups, (rows) => rows);
   // The toolbar mounts with the page, and the lists in tasks of their own.
   const framed = useFirstFrame();
-  // The model's own items, A–Z, and its Radiance group in lifecycle order.
+  // The model's own items, A–Z, and its Radiance group's.
   const extras = (m: Card): MenuItem[] => [
     {
       label: "Guide…",
@@ -87,6 +87,14 @@ export function Models() {
     !filesShown()
       ? []
       : [
+          ...(entryOf(m.id)
+            ? [
+                {
+                  label: "Edit Radiance…",
+                  onSelect: () => setEdit({ version: fleet()!.version, entry: entryOf(m.id)! }),
+                },
+              ]
+            : []),
           {
             label: "Load",
             disabled: m.state === "resident",
@@ -98,21 +106,22 @@ export function Models() {
             onSelect: () => act.mutate({ name: m.id, action: "park" }),
           },
           {
+            label: m.pinned ? "Unpin" : "Pin",
+            onSelect: () => act.mutate({ name: m.id, action: m.pinned ? "unpin" : "pin" }),
+          },
+          {
             label: "Unload",
             disabled: m.state !== "resident" && m.state !== "parked",
             onSelect: () => act.mutate({ name: m.id, action: "unload" }),
           },
-          {
-            label: m.pinned ? "Unpin" : "Pin",
-            onSelect: () => act.mutate({ name: m.id, action: m.pinned ? "unpin" : "pin" }),
-          },
           ...(entryOf(m.id)
             ? [
                 {
-                  label: "Edit Radiance…",
-                  onSelect: () => setEdit({ version: fleet()!.version, entry: entryOf(m.id)! }),
+                  label: "Remove from Radiance",
+                  danger: true,
+                  divider: true,
+                  onSelect: () => setRemoving(m.id),
                 },
-                { label: "Remove from Radiance", danger: true, onSelect: () => setRemoving(m.id) },
               ]
             : []),
         ];
@@ -131,26 +140,24 @@ export function Models() {
           },
     );
   };
-  const menuFor = (m: Card): MenuItem[] => [
-    ...(output(m)
-      ? [
-          {
-            label: "Use in Composer",
-            onSelect: () => {
-              useModelInComposer(output(m)!, m.id);
-              navigate("/create");
-            },
-          },
-        ]
-      : []),
-    ...(savedOf(m.id)
-      ? recordMenu(savedOf(m.id)!, extras(m), radiance(m))
-      : [
-          { label: "Edit", onSelect: () => editModel(m) },
-          ...extras(m),
-          ...radiance(m).map((item, i) => (i ? item : { ...item, divider: true })),
-        ]),
-  ];
+  const menuFor = (m: Card): MenuItem[] => {
+    const kind = output(m);
+    const use = kind
+      ? () => {
+          useModelInComposer(kind, m.id);
+          navigate("/create");
+        }
+      : undefined;
+    const saved = savedOf(m.id);
+    if (saved) return recordMenu(saved, extras(m), radiance(m), [], use);
+    return [
+      { label: "Edit", onSelect: () => editModel(m) },
+      ...(use ? [{ label: "Use in Composer", onSelect: use }] : []),
+      ...[extras(m), radiance(m)].flatMap((items) =>
+        items.map((item, i) => (i ? item : { ...item, divider: true })),
+      ),
+    ];
+  };
   const metaFor = (m: Card) => {
     const name = nameOf(m.id);
     return [kindOf(m), named(m.id)?.familyName, guideOf(m.id), usedOf(m.id), filesShown() && m.id]

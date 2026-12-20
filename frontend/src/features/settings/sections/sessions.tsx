@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
 import { dayLabel } from "../../../lib/format";
 import { signOut as signOutHere, useSessions, useSignOutSession } from "../../../queries/settings";
@@ -6,8 +6,7 @@ import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
-
-const SHOWN = 3;
+import { Preview } from "../form";
 
 /** Where this account was signed in most recently, this device first; Sign Out Others ends the rest. */
 export default function Sessions() {
@@ -19,13 +18,11 @@ export default function Sessions() {
       // A session's end moves out as it is used, so the latest end is the latest use.
       (a, b) => Number(b.current) - Number(a.current) || b.expiresAt - a.expiresAt,
     );
-  const hidden = () => sorted().length - SHOWN;
   const others = () => sorted().filter((s) => !s.current).length;
   return (
     <>
       <Group
         title="Signed In"
-        hint={hidden() > 0 ? `And ${hidden()} more.` : undefined}
         action={
           <Show when={others()}>
             <Button size="sm" variant="secondary" onClick={() => setConfirming(true)}>
@@ -34,22 +31,22 @@ export default function Sessions() {
           </Show>
         }
       >
-        <For each={sorted().slice(0, SHOWN)} keyed={(s) => s.id}>
+        <Preview items={sorted()}>
           {(s) => (
             <Row
-              label={s().current ? "This Device" : `Signed in ${dayLabel(s().createdAt)}`}
-              hint={`${s().current ? `Signed in ${dayLabel(s().createdAt)} · ` : ""}Ends ${dayLabel(s().expiresAt * 1000)}`}
+              label={s.current ? "This Device" : `Signed in ${dayLabel(s.createdAt)}`}
+              hint={`${s.current ? `Signed in ${dayLabel(s.createdAt)} · ` : ""}Ends ${dayLabel(s.expiresAt * 1000)}`}
             >
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() => (s().current ? void signOutHere() : signOut.mutate(s().id))}
+                onClick={() => (s.current ? void signOutHere() : signOut.mutate(s.id))}
               >
                 Sign Out
               </Button>
             </Row>
           )}
-        </For>
+        </Preview>
       </Group>
       <Confirm
         open={confirming()}

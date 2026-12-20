@@ -542,10 +542,13 @@ func (s services) pickModel(ctx context.Context, a store.Account, kind, tier str
 		order = []string{tier}
 	}
 	for _, want := range order {
-		for _, m := range models {
-			if m.Tier == want {
-				return m.ID, nil
-			}
+		fits := slices.DeleteFunc(slices.Clone(models), func(m modelEntry) bool { return m.Tier != want })
+		// One already loaded answers sooner.
+		if i := slices.IndexFunc(fits, func(m modelEntry) bool { return m.state == "resident" }); i >= 0 {
+			return fits[i].ID, nil
+		}
+		if len(fits) > 0 {
+			return fits[0].ID, nil
 		}
 	}
 	return "", plugin.ToolError{Message: fmt.Sprintf("No %s model fits; name one from models", kind)}

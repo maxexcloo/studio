@@ -14,7 +14,7 @@ import (
 )
 
 // What the person keeps asking a generating chat to leave out becomes a rule its next reply is
-// given; a chat that makes nothing teaches nothing.
+// given; a chat that never made anything teaches nothing.
 func TestChatLearnsRepeatedCorrections(t *testing.T) {
 	ctx := t.Context()
 	systems := make(chan string, 16)
@@ -40,18 +40,17 @@ func TestChatLearnsRepeatedCorrections(t *testing.T) {
 	s.Enabled = func(id string) bool { return id == "taste" }
 	changes := make(chan string, 8)
 	s.PublishCore = func(_ int64, kind string, _ any) error { changes <- kind; return nil }
-	ask := func(words string, gen generation) string {
+	ask := func(words string) string {
 		t.Helper()
-		say(t, s, a, turns, words, gen)
+		say(t, s, a, turns, words)
 		s.wg.Wait()
 		return <-systems
 	}
 
-	making := generation{Allowed: true}
 	for range 4 {
-		ask("Don't use semicolons", making)
+		ask("Don't use semicolons")
 	}
-	if got := ask("Hello", making); strings.Contains(got, "semicolons") {
+	if got := ask("Hello"); strings.Contains(got, "semicolons") {
 		t.Fatalf("a chat that never made anything taught Taste: %s", got)
 	}
 	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -60,14 +59,13 @@ func TestChatLearnsRepeatedCorrections(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	ask("A sailor, but no hats", generation{})
 	for _, words := range []string{"A sailor, but no hats", "Stop adding hats!"} {
-		if got := ask(words, making); strings.Contains(got, "Never include") {
+		if got := ask(words); strings.Contains(got, "Never include") {
 			t.Fatalf("learnt too soon: %s", got)
 		}
 	}
-	ask("Remove the hat", making)
-	if got := ask("Another sailor", making); !strings.Contains(got, "Never include these or anything equivalent: hat") ||
+	ask("Remove the hat")
+	if got := ask("Another sailor"); !strings.Contains(got, "Never include these or anything equivalent: hat") ||
 		!strings.Contains(got, "What the person asks for in this chat wins over their taste.") {
 		t.Fatalf("the chat wasn't given what it learnt: %s", got)
 	}

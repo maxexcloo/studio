@@ -149,8 +149,8 @@ export function useRecreateMenu(ctx: {
               label: "Recreate with AI",
               icon: icon(WandSparkles),
               items: [
-                { label: "Prompt Only", onSelect: () => ai.run(m, false) },
                 { label: "Prompt & Image", onSelect: () => ai.run(m, true) },
+                { label: "Prompt Only", onSelect: () => ai.run(m, false) },
               ],
             },
           ]

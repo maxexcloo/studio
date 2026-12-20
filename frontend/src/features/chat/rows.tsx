@@ -1,9 +1,11 @@
 import { useNavigate } from "@solidjs/router";
 import {
   Check,
+  Ellipsis,
   FileDown,
   Images,
   Link,
+  MessageSquare,
   Pencil,
   Pin,
   PinOff,
@@ -22,7 +24,7 @@ import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import type { MenuItem } from "../../ui/menu";
+import { Menu, type MenuItem } from "../../ui/menu";
 import { askText } from "../gallery/dialogs";
 import { current, setDeleting, setJump } from "./current";
 import { exportChat } from "./export";
@@ -41,40 +43,15 @@ export function chatMenu(
   results?: number,
 ): MenuItem[] {
   return [
-    ...(row
-      ? [
-          {
-            label: "Select",
-            icon: <Icon of={SquareCheck} />,
-            onSelect: () => {
-              setSelected(new Set([c.id]));
-              setSelecting(true);
-            },
-          },
-        ]
-      : []),
     {
       label: "Show in Gallery",
       hint: results ? String(results) : undefined,
-      divider: row,
       icon: <Icon of={Images} />,
       onSelect: () => navigate(`/images?origin=chat&origin-ref=${c.id}`),
     },
     {
-      label: "Rename…",
-      icon: <Icon of={Pencil} />,
-      disabled: c.status === "running",
-      onSelect: () =>
-        askText({
-          title: "Rename Chat",
-          label: "Title",
-          action: "Rename",
-          initial: c.title,
-          run: (title) => void updateChat(c.id, { title }),
-        }),
-    },
-    {
       label: "Instructions…",
+      divider: true,
       icon: <Icon of={ScrollText} />,
       onSelect: () =>
         askText({
@@ -89,19 +66,45 @@ export function chatMenu(
         }),
     },
     {
-      label: "Export as Markdown",
-      icon: <Icon of={FileDown} />,
-      onSelect: () => void exportChat(c),
+      label: c.pinned ? "Unpin" : "Pin",
+      icon: <Icon of={c.pinned ? PinOff : Pin} />,
+      onSelect: () => void updateChat(c.id, { pinned: !c.pinned }),
     },
     {
+      label: "Rename…",
+      icon: <Icon of={Pencil} />,
+      disabled: c.status === "running",
+      onSelect: () =>
+        askText({
+          title: "Rename Chat",
+          label: "Title",
+          action: "Rename",
+          initial: c.title,
+          run: (title) => void updateChat(c.id, { title }),
+        }),
+    },
+    ...(row
+      ? [
+          {
+            label: "Select",
+            icon: <Icon of={SquareCheck} />,
+            onSelect: () => {
+              setSelected(new Set([c.id]));
+              setSelecting(true);
+            },
+          },
+        ]
+      : []),
+    {
       label: "Copy Chat Link",
+      divider: true,
       icon: <Icon of={Link} />,
       onSelect: () => void copy(`${location.origin}/chat/${c.id}`),
     },
     {
-      label: c.pinned ? "Unpin" : "Pin",
-      icon: <Icon of={c.pinned ? PinOff : Pin} />,
-      onSelect: () => void updateChat(c.id, { pinned: !c.pinned }),
+      label: "Export as Markdown",
+      icon: <Icon of={FileDown} />,
+      onSelect: () => void exportChat(c),
     },
     {
       label: "Delete",
@@ -138,7 +141,7 @@ const firstLine = (text = "") =>
     )
     .find(Boolean) ?? "";
 
-/** The rows, under Pinned, Today and Earlier; a row's menu opens on a right-click or a hold. */
+/** The rows, under Pinned, Today and Earlier; a row's menu opens from its ⋯, a right-click or a hold. */
 export function Rows(props: { q: string }) {
   const navigate = useNavigate();
   const openChat = useOpenChat();
@@ -183,7 +186,7 @@ export function Rows(props: { q: string }) {
           >
             {(g) => (
               <section aria-label={g().label}>
-                <h3 class="px-1 pt-3 pb-1 text-xs font-medium text-muted">{g().label}</h3>
+                <h3 class="px-2 pt-4 pb-1 text-xs font-medium text-muted">{g().label}</h3>
                 <For each={g().items} keyed={(c) => c.id}>
                   {(c) => (
                     <Row
@@ -217,69 +220,106 @@ export function Rows(props: { q: string }) {
   );
 }
 
-/** A chat's row: its newest picture, title, last line (or the line a search matched) and time. */
+/**
+ * A chat's row: its newest picture (or a chat mark, so every title starts on one line), title, last
+ * line (or the line a search matched) and time, then its menu, which a mouse finds in the time's
+ * place on hover.
+ */
 function Row(props: { chat: ChatConversation; unread: boolean; onOpen: () => void }) {
+  const navigate = useNavigate();
   const c = () => props.chat;
   return (
-    <button
-      type="button"
+    <div
       data-chat={c().id}
-      onClick={() => props.onOpen()}
-      aria-pressed={selecting() ? (selected().has(c().id) ? "true" : "false") : undefined}
-      aria-current={!selecting() && c().id === current() ? "page" : undefined}
-      class="flex min-h-row w-full items-center gap-3 rounded-md p-1.5 text-left hover:bg-default aria-[current]:bg-default aria-pressed:bg-default"
+      class={[
+        "group relative flex items-center rounded-md hover:bg-default",
+        { "bg-default": selecting() ? selected().has(c().id) : c().id === current() },
+      ]}
     >
-      <Show when={selecting()}>
-        <span
-          class={[
-            "grid size-5 shrink-0 place-items-center rounded-full border-2",
-            selected().has(c().id)
-              ? "tick border-accent bg-accent text-accent-foreground"
-              : "border-muted",
-          ]}
-        >
-          <Show when={selected().has(c().id)}>
-            <Icon of={Check} class="size-3" />
-          </Show>
-        </span>
-      </Show>
-      <Show when={c().cover}>
-        {(id) => (
-          <img
-            src={thumbUrl({ id: id() })}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            draggable="false"
-            class="size-11 shrink-0 rounded-md bg-default object-cover"
-          />
-        )}
-      </Show>
-      <span class="flex min-w-0 flex-1 flex-col">
-        <span class="flex w-full items-baseline gap-2">
+      <button
+        type="button"
+        onClick={() => props.onOpen()}
+        aria-pressed={selecting() ? (selected().has(c().id) ? "true" : "false") : undefined}
+        aria-current={!selecting() && c().id === current() ? "page" : undefined}
+        class="flex min-h-row min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-2.5 text-left"
+      >
+        <Show when={selecting()}>
           <span
             class={[
-              "min-w-0 flex-1 truncate text-base md:text-sm",
-              { "font-semibold": props.unread },
+              "grid size-5 shrink-0 place-items-center rounded-full border-2",
+              selected().has(c().id)
+                ? "tick border-accent bg-accent text-accent-foreground"
+                : "border-muted",
             ]}
           >
-            {c().title}
+            <Show when={selected().has(c().id)}>
+              <Icon of={Check} class="size-3" />
+            </Show>
           </span>
-          <Show when={props.unread}>
-            <span class="size-2 shrink-0 self-center rounded-full bg-brand" />
-            <span class="sr-only">Unread</span>
+        </Show>
+        <span class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-md bg-default text-muted">
+          <Show when={c().cover} fallback={<Icon of={MessageSquare} class="opacity-60" />}>
+            {(id) => (
+              <img
+                src={thumbUrl({ id: id() })}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                draggable="false"
+                class="size-full object-cover"
+              />
+            )}
           </Show>
-          <span class="shrink-0 text-xs text-muted">{when(c().updatedAt)}</span>
         </span>
-        <span class="truncate text-sm text-muted md:text-xs">
-          <Show
-            when={c().status === "running"}
-            fallback={firstLine(c().match?.line ?? c().preview)}
-          >
-            <span class="animate-pulse text-foreground">{c().waiting || "Replying…"}</span>
-          </Show>
+        <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span class="flex w-full items-center gap-2">
+            <span
+              class={[
+                "min-w-0 flex-1 truncate text-base md:text-sm",
+                props.unread ? "font-semibold" : "font-medium",
+              ]}
+            >
+              {c().title}
+            </span>
+            <Show when={props.unread}>
+              <span class="size-2 shrink-0 rounded-full bg-brand" />
+              <span class="sr-only">Unread</span>
+            </Show>
+            <span
+              class={[
+                "shrink-0 text-xs text-muted tabular-nums",
+                {
+                  "pointer-fine:group-focus-within:opacity-0 pointer-fine:group-hover:opacity-0 pointer-fine:group-has-aria-expanded:opacity-0":
+                    !selecting(),
+                },
+              ]}
+            >
+              {when(c().updatedAt)}
+            </span>
+          </span>
+          <span class="truncate text-sm text-muted md:text-xs">
+            <Show
+              when={c().status === "running"}
+              fallback={firstLine(c().match?.line ?? c().preview)}
+            >
+              <span class="animate-pulse text-foreground">{c().waiting || "Replying…"}</span>
+            </Show>
+          </span>
         </span>
-      </span>
-    </button>
+      </button>
+      <Show when={!selecting()}>
+        <span class="text-muted pointer-fine:absolute pointer-fine:top-1 pointer-fine:right-1 pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100 pointer-fine:has-aria-expanded:opacity-100">
+          <Menu
+            label="Chat Menu"
+            items={chatMenu(c(), navigate, true)}
+            trigger={(t) => (
+              <Button {...t} variant="ghost" size="sm" label={`More for ${c().title}`}>
+                <Icon of={Ellipsis} />
+              </Button>
+            )}
+          />
+        </span>
+      </Show>
+    </div>
   );
 }

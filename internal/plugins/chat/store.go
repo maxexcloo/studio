@@ -58,7 +58,6 @@ type Message struct {
 	// for its next step; it is empty once the message is sent.
 	Queue string `json:"queue,omitempty"`
 	// Generation is what a queued message's turn may generate, and on which models.
-	Generation generation `json:"-"`
 	// Versions place a sent message among its siblings, the other edits of a message or other
 	// replies to it, when it has any.
 	Versions *Versions `json:"versions,omitempty"`
@@ -70,13 +69,6 @@ type Versions struct {
 	Index int     `json:"index"`
 	Count int     `json:"count"`
 	IDs   []int64 `json:"ids"`
-}
-
-// generation is whether a turn may generate and the image and video models the person picked for
-// it, which Studio applies to its tool calls; empty, a kind runs on the account's default.
-type generation struct {
-	Allowed      bool
-	Image, Video string
 }
 
 // Stats is how an assistant message was written: its model, its length in tokens (as the server
@@ -257,9 +249,9 @@ func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Me
 		}
 		m.Turn = c.Turn
 		// A sent message follows the conversation's head and becomes it; a queued one waits outside the tree.
-		err = tx.QueryRowContext(ctx, `INSERT INTO chat_messages(conversation_id,turn,role,content,value,queue,allow_generation,image_model,video_model,parent)
-			VALUES (?1,?2,?3,?4,json_remove(?5,'$.role'),?6,?7,?8,?9,iif(?6='',(SELECT head FROM chat_conversations WHERE id=?1),0)) RETURNING id`,
-			c.ID, c.Turn, m.Role, m.Content, string(data), m.Queue, m.Generation.Allowed, m.Generation.Image, m.Generation.Video).Scan(&m.ID)
+		err = tx.QueryRowContext(ctx, `INSERT INTO chat_messages(conversation_id,turn,role,content,value,queue,parent)
+			VALUES (?1,?2,?3,?4,json_remove(?5,'$.role'),?6,iif(?6='',(SELECT head FROM chat_conversations WHERE id=?1),0)) RETURNING id`,
+			c.ID, c.Turn, m.Role, m.Content, string(data), m.Queue).Scan(&m.ID)
 		if err == nil && m.Queue == "" {
 			err = setHead(ctx, tx, c.ID, m.ID)
 		}
@@ -277,8 +269,7 @@ func setHead(ctx context.Context, tx *sql.Tx, conversation string, id int64) err
 	return err
 }
 
-// resume restarts the turns a shutdown cut, from their saved messages with the generation settings
-// of their last user message. One that can't restart fails with Retry.
+// resume restarts the turns a shutdown cut, from their saved messages. One that can't restart fails with Retry.
 // Starting, it also clears files never attached.
 func (s *service) resume(ctx context.Context) {
 	type cut struct {
@@ -305,15 +296,8 @@ func (s *service) resume(ctx context.Context) {
 	}
 	for _, c := range cuts {
 		a, err := s.Store.EnabledAccount(ctx, c.account)
-		var gen generation
 		if err == nil {
-			err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-				return tx.QueryRowContext(ctx, branch+`SELECT allow_generation,image_model,video_model FROM chat_messages
-					WHERE id IN branch AND role='user' ORDER BY id DESC LIMIT 1`, c.id).Scan(&gen.Allowed, &gen.Image, &gen.Video)
-			})
-		}
-		if err == nil {
-			_, err = s.begin(ctx, a, c.id, "", gen, nil, func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
+			_, err = s.begin(ctx, a, c.id, "", nil, func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
 				return nil, nil, nil
 			})
 		}

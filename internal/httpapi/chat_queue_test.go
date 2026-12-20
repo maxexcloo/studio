@@ -88,7 +88,7 @@ func TestChatQueuesAndSteersMessages(t *testing.T) {
 		return out
 	}
 
-	send(`{"content":"hold","allowGeneration":true}`)
+	send(`{"content":"hold"}`)
 	// Until the turn reaches the model, a steered message would still join its first request.
 	<-held
 	send(`{"content":"first"}`)

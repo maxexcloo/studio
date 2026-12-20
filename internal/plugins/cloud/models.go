@@ -1,7 +1,6 @@
 package cloud
 
 import (
-	"cmp"
 	"context"
 	"log/slog"
 	"regexp"
@@ -14,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/remote"
 )
 
-// gatewayModels keeps a gateway's models with the display name, maker and context length it lists,
+// gatewayModels keeps a gateway's models with the context length it lists,
 // each reading images or files when the gateway lists them among its input modalities, chatting
 // when it lists text as its only output (or lists none and its ID names no other kind), reasoning
 // when it takes a reasoning parameter and answering in a JSON object when it takes response_format.
@@ -56,13 +55,10 @@ var notChat = regexp.MustCompile(`(?i)tts|transcri|realtime|embed|image|imagine|
 func (m *gatewayModels) fetch(ctx context.Context) ([]radiance.Model, error) {
 	var result struct {
 		Data []struct {
-			ID   string
-			Name string
-			// Bifrost's name from its datasheet's base model.
-			NormalizedName string   `json:"normalized_name"`
-			ContextLength  int      `json:"context_length"`
-			Parameters     []string `json:"supported_parameters"`
-			Architecture   struct {
+			ID            string
+			ContextLength int      `json:"context_length"`
+			Parameters    []string `json:"supported_parameters"`
+			Architecture  struct {
 				InputModalities  []string `json:"input_modalities"`
 				OutputModalities []string `json:"output_modalities"`
 			}
@@ -79,7 +75,6 @@ func (m *gatewayModels) fetch(ctx context.Context) ([]radiance.Model, error) {
 	models := make([]radiance.Model, len(result.Data))
 	for i, listed := range result.Data {
 		models[i].ID, models[i].MaxModelLen = listed.ID, listed.ContextLength
-		models[i].Metadata.Name = cmp.Or(listed.NormalizedName, listed.Name)
 		models[i].Capabilities.ImageInput = slices.Contains(listed.Architecture.InputModalities, "image")
 		models[i].Capabilities.Documents = slices.Contains(listed.Architecture.InputModalities, "file")
 		models[i].Capabilities.Reasoning = slices.ContainsFunc(listed.Parameters, func(p string) bool {

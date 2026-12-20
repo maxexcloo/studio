@@ -222,10 +222,6 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 			default:
 				reads := false
 				for _, tool := range body.Tools {
-					if tool.Function.Name == "generate" || tool.Function.Name == "reuse" || tool.Function.Name == "gallery" {
-						http.Error(w, "generation offered without consent", 400)
-						return
-					}
 					reads = reads || tool.Function.Name == "queue"
 				}
 				if !reads {
@@ -271,7 +267,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	until(t, ev, func(e event) bool {
 		return e.kind == "chat.conversation.changed" && strings.Contains(string(e.data), `"title":"Friendly Greeting"`)
 	})
-	request(t, f, "POST", path+"/messages", `{"content":"make an image","allowGeneration":true}`, nil, 202).Body.Close()
+	request(t, f, "POST", path+"/messages", `{"content":"make an image"}`, nil, 202).Body.Close()
 	delta := eventOf(t, ev, "chat.delta")
 	if !strings.Contains(string(delta.data), "Queued the image.") {
 		t.Fatalf("unexpected chat delta: %s", delta.data)

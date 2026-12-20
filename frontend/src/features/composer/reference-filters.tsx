@@ -1,46 +1,94 @@
-import { RATING_OPTIONS } from "../../ui/filter-popup";
-import { Select } from "../../ui/select";
+import { Search } from "lucide";
+import { Show } from "solid-js";
 
+import { FacetChoices, FilterPopup, FilterSection, RATING_OPTIONS } from "../../ui/filter-popup";
+import { Icon } from "../../ui/icon";
+import { Segmented } from "../../ui/segmented";
+import { TabList } from "../../ui/tabs";
+import { TextField } from "../../ui/text-field";
+
+export type PickerTab = "gallery" | "uploads";
 export type PickerFilter = { kind: string; sort: string; verdict: string };
 export const fresh: PickerFilter = { kind: "image", sort: "newest", verdict: "" };
 
-/** What the picker lists: pictures or videos (a frame is taken), starred or not, in an order. */
-export function ReferenceFilters(props: {
-  value: PickerFilter;
-  onChange: (value: PickerFilter) => void;
+/**
+ * A picker's one line: Gallery or Uploads, the search and, over the gallery, Filters: pictures or
+ * videos (a frame is taken), their rating and their order. `filters` is left out where only one
+ * kind of item fits.
+ */
+export function PickerBar(props: {
+  tab: PickerTab;
+  onTab: (tab: PickerTab) => void;
+  q: string;
+  onSearch: (q: string) => void;
+  filters?: PickerFilter;
+  onFilters: (filters: PickerFilter) => void;
 }) {
-  const set = (patch: Partial<PickerFilter>) => props.onChange({ ...props.value, ...patch });
-  // Each select takes its label's width and wraps to a second row rather than cutting a label short.
   return (
-    <div class="flex flex-wrap gap-2">
-      <Select
-        class="grow"
-        label="Type"
-        value={props.value.kind}
-        onChange={(kind) => set({ kind })}
+    <div class="flex items-center gap-1 md:gap-2">
+      <TabList
+        class="shrink-0"
+        label="Source"
+        value={props.tab}
+        onChange={props.onTab}
         options={[
-          { value: "image", label: "Images" },
-          { value: "video", label: "Videos" },
+          { value: "gallery", label: "Gallery" },
+          { value: "uploads", label: "Uploads" },
         ]}
       />
-      <Select
-        class="grow"
-        label="Rating"
-        value={props.value.verdict}
-        onChange={(verdict) => set({ verdict })}
-        options={[{ value: "", label: "Any Rating" }, ...RATING_OPTIONS]}
+      <TextField
+        class="min-w-0 flex-1"
+        label="Search"
+        hideLabel
+        value={props.q}
+        onChange={props.onSearch}
+        placeholder="Search"
+        icon={<Icon of={Search} />}
+        inputmode="search"
       />
-      <Select
-        class="grow"
-        label="Sort"
-        value={props.value.sort}
-        onChange={(sort) => set({ sort })}
-        options={[
-          { value: "newest", label: "Newest" },
-          { value: "oldest", label: "Oldest" },
-          { value: "starred", label: "Liked First" },
-        ]}
-      />
+      <Show when={props.tab === "gallery" && props.filters}>
+        {(filters) => {
+          const set = (patch: Partial<PickerFilter>) => props.onFilters({ ...filters(), ...patch });
+          const active = () =>
+            (Object.keys(fresh) as (keyof PickerFilter)[]).filter((k) => filters()[k] !== fresh[k])
+              .length;
+          return (
+            <FilterPopup active={active()}>
+              <FilterSection title="Type">
+                <Segmented
+                  label="Type"
+                  value={filters().kind}
+                  onChange={(kind) => set({ kind })}
+                  options={[
+                    { value: "image", label: "Images" },
+                    { value: "video", label: "Videos" },
+                  ]}
+                />
+              </FilterSection>
+              <FilterSection title="Rating">
+                <FacetChoices
+                  title="Rating"
+                  value={filters().verdict}
+                  onChange={(verdict) => set({ verdict })}
+                  options={RATING_OPTIONS}
+                />
+              </FilterSection>
+              <FilterSection title="Sort">
+                <Segmented
+                  label="Sort"
+                  value={filters().sort}
+                  onChange={(sort) => set({ sort })}
+                  options={[
+                    { value: "newest", label: "Newest" },
+                    { value: "oldest", label: "Oldest" },
+                    { value: "starred", label: "Liked First" },
+                  ]}
+                />
+              </FilterSection>
+            </FilterPopup>
+          );
+        }}
+      </Show>
     </div>
   );
 }

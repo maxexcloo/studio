@@ -38,7 +38,7 @@ const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
 /** An item action with a stable id; its group sets where menus draw dividers. */
 type ItemAction = MenuItem & {
   id: string;
-  group: "create" | "rate" | "share" | "record" | "end";
+  group: "create" | "rate" | "discover" | "share" | "record" | "delete";
 };
 /** The actions with a divider where their group changes. */
 // Copies keep each action's `items` getter, so a menu's rows are built only when it opens.
@@ -125,14 +125,13 @@ export function useItemActions(options: Options = {}) {
       },
       {
         id: "discover",
-        group: "share",
+        group: "discover",
         label: "Discover",
         icon: icon(Compass),
         get items() {
           return menus.discover(m);
         },
       },
-      // Copy, Download and Share A–Z after Discover, whose rows a context menu shows inline.
       {
         id: "copy",
         group: "share",
@@ -151,8 +150,8 @@ export function useItemActions(options: Options = {}) {
         ...(m.kind === "video"
           ? {
               items: [
-                { label: "Video", onSelect: () => void download(m) },
                 { label: "GIF", disabled: !!makingGif(), onSelect: () => void downloadGif(m) },
+                { label: "Video", onSelect: () => void download(m) },
               ],
             }
           : { onSelect: () => void download(m) }),
@@ -179,23 +178,22 @@ export function useItemActions(options: Options = {}) {
         },
       },
       {
+        id: "report",
+        group: "record",
+        label: "Report…",
+        icon: icon(Flag),
+        onSelect: () => openReport(m),
+      },
+      {
         id: "rename",
         group: "record",
         label: "Title & Notes…",
         icon: icon(PenLine),
         onSelect: () => openRename(m),
       },
-      // Report and Delete end every list, apart from the rest.
-      {
-        id: "report",
-        group: "end",
-        label: "Report…",
-        icon: icon(Flag),
-        onSelect: () => openReport(m),
-      },
       {
         id: "delete",
-        group: "end",
+        group: "delete",
         label: "Delete",
         icon: icon(Trash2),
         danger: true,
