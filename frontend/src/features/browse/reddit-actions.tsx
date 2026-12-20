@@ -6,7 +6,6 @@ import {
   ExternalLink,
   Image as ImageIcon,
   ListPlus,
-  Plus,
   Rss,
   User,
   WandSparkles,
@@ -28,6 +27,7 @@ import {
   useRedditUnsave,
   useSaveFeeds,
 } from "../../queries/browse";
+import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
@@ -42,11 +42,9 @@ const icon = (of: IconNode) => <Icon of={of} />;
 export const SAVED_LIST = "Saved";
 
 /** A dialog the menus open: a feed made or edited, or a collection named. */
-export type Asking =
-  | { feed: { id?: string; name?: string; subreddits: string[] } }
-  | { collect: RedditPost[] }
-  | { rename: string };
-export const [asking, setAsking] = createSignal<Asking>();
+/** The feed New Feed or Edit Feed asks about while open. */
+export type FeedAsked = { id?: string; name?: string; subreddits: string[] };
+export const [asking, setAsking] = createSignal<{ feed: FeedAsked }>();
 
 /** Puts a shared prompt in the composer's image draft, with Undo for one it replaces. */
 function writePrompt(m: MediaAIMetadata) {
@@ -200,6 +198,7 @@ export function useReddit() {
     return [
       ...feeds()
         .filter((f) => !f.user)
+        .toSorted((a, b) => a.name.localeCompare(b.name))
         .map((f) => {
           const on = !!f.subreddits?.includes(sub);
           return {
@@ -225,12 +224,21 @@ export function useReddit() {
         }),
       {
         label: "New Feed…",
-        icon: icon(Plus),
         divider: true,
         onSelect: () => setAsking({ feed: { subreddits: [sub] } }),
       },
     ];
   };
+  /** Asks a new collection's name, then saves the posts in it. */
+  const newCollection = (posts: RedditPost[]) =>
+    askText({
+      title: "New Collection",
+      label: "Name",
+      action: "Create",
+      run: (list) => {
+        for (const post of posts) void add({ kind: "post", id: post.id, list, post });
+      },
+    });
   const collectionItems = (p: RedditPost): MenuItem[] => [
     ...collections().map((list) => ({
       label: list,
@@ -240,9 +248,8 @@ export function useReddit() {
     })),
     {
       label: "New Collection…",
-      icon: icon(Plus),
       divider: true,
-      onSelect: () => setAsking({ collect: [p] }),
+      onSelect: () => newCollection([p]),
     },
   ];
   const link = (p: RedditPost) => redditUrl(site.data?.redlibUrl, postPath(p));
@@ -350,6 +357,7 @@ export function useReddit() {
     link,
     members,
     menu,
+    newCollection,
     redlib: () => site.data?.redlibUrl,
     remove,
     saved,

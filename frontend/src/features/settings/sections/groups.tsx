@@ -1,7 +1,17 @@
-import { createSignal, createStore, For, Show, snapshot, untrack } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  createStore,
+  createUniqueId,
+  For,
+  Show,
+  snapshot,
+  untrack,
+} from "solid-js";
 
 import type { StoreFeature, StoreGroup } from "../../../api/types.gen";
 import { count } from "../../../lib/format";
+import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange } from "../../../queries/admin";
 import { modelName, useModels } from "../../../queries/models";
 import { Button } from "../../../ui/button";
@@ -18,6 +28,8 @@ export default function Groups() {
   const change = useAdminChange();
   const [editing, setEditing] = createSignal<StoreGroup | "new">();
   const [deleting, setDeleting] = createSignal<StoreGroup>();
+  // Kept while its dialog closes.
+  const edited = createMemo((prev?: StoreGroup | "new") => editing() ?? prev);
   const people = (id: string) => admin.data?.accounts?.filter((a) => a.groupId === id).length ?? 0;
   return (
     <>
@@ -30,7 +42,7 @@ export default function Groups() {
           </Button>
         }
       >
-        <For each={admin.data?.groups}>
+        <For each={sortedBy(admin.data?.groups, (g) => g.name)}>
           {(g) => (
             <RecordRow
               name={g.name}
@@ -67,19 +79,13 @@ export default function Groups() {
       >
         {deleting()?.name} is deleted. This can't be undone.
       </Confirm>
-      <Show when={editing()}>
+      <Show when={edited()} keyed>
         {(g) => (
-          <Modal
-            open
-            onOpenChange={() => setEditing(undefined)}
-            title={g() === "new" ? "New Group" : "Edit Group"}
-            size="lg"
-          >
-            <GroupEditor
-              group={g() === "new" ? undefined : (g() as StoreGroup)}
-              onDone={() => setEditing(undefined)}
-            />
-          </Modal>
+          <GroupEditor
+            open={!!editing()}
+            group={g === "new" ? undefined : g}
+            onDone={() => setEditing(undefined)}
+          />
         )}
       </Show>
     </>
@@ -94,7 +100,7 @@ const blank = (features?: StoreFeature[] | null): StoreGroup => ({
   models: [],
 });
 
-function GroupEditor(props: { group?: StoreGroup; onDone: () => void }) {
+function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => void }) {
   const admin = useAdmin();
   const change = useAdminChange();
   const models = useModels();
@@ -102,7 +108,11 @@ function GroupEditor(props: { group?: StoreGroup; onDone: () => void }) {
   const [group, setGroup] = createStore<StoreGroup>(
     untrack(() => structuredClone(snapshot(props.group)) ?? blank(admin.data?.features)),
   );
-  const names = () => (models.data ?? []).map((m) => modelName(models.data, m.id));
+  const form = createUniqueId();
+  const names = () =>
+    (models.data ?? [])
+      .map((m) => modelName(models.data, m.id))
+      .toSorted((a, b) => a.localeCompare(b));
   const save = (e: SubmitEvent) => {
     e.preventDefault();
     const id = group.id || group.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
@@ -114,64 +124,73 @@ function GroupEditor(props: { group?: StoreGroup; onDone: () => void }) {
     props.onDone();
   };
   return (
-    <form class="space-y-4" onSubmit={save}>
-      <TextField
-        label="Name"
-        value={group.name}
-        onChange={(name) =>
-          setGroup((g) => {
-            g.name = name;
-          })
-        }
-      />
-      <div class="divide-y divide-separator rounded-lg bg-surface px-4">
-        <For each={admin.data?.features}>
-          {(f) => (
-            <SwitchRow
-              label={f.label}
-              checked={!!group.features?.[f.key]}
-              onChange={(on) =>
-                setGroup((g) => {
-                  g.features = { ...g.features, [f.key]: on };
-                })
-              }
-            />
-          )}
-        </For>
-      </div>
-      <div class="space-y-3 rounded-lg bg-surface px-4">
-        <SwitchRow
-          label="All Local Models"
-          checked={group.allModels}
-          onChange={(on) =>
+    <Modal
+      open={props.open}
+      onOpenChange={() => props.onDone()}
+      title={props.group ? "Edit Group" : "New Group"}
+      size="lg"
+      footer={
+        <DialogFooter>
+          <Button variant="tertiary" onClick={() => props.onDone()}>
+            Cancel
+          </Button>
+          <Button type="submit" form={form} disabled={!group.name.trim()}>
+            {props.group ? "Save" : "Create Group"}
+          </Button>
+        </DialogFooter>
+      }
+    >
+      <form id={form} class="space-y-4" onSubmit={save}>
+        <TextField
+          label="Name"
+          value={group.name}
+          onChange={(name) =>
             setGroup((g) => {
-              g.allModels = on;
+              g.name = name;
             })
           }
         />
-        <Show when={!group.allModels}>
-          <Chips
-            label="Local Models"
-            options={names()}
-            value={(group.models ?? []).map((id) => modelName(models.data, id))}
-            onChange={(picked) =>
+        <div class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
+          <For each={sortedBy(admin.data?.features, (f) => f.label)}>
+            {(f) => (
+              <SwitchRow
+                label={f.label}
+                checked={!!group.features?.[f.key]}
+                onChange={(on) =>
+                  setGroup((g) => {
+                    g.features = { ...g.features, [f.key]: on };
+                  })
+                }
+              />
+            )}
+          </For>
+        </div>
+        <div class="space-y-3 rounded-lg bg-(--card-surface) px-4">
+          <SwitchRow
+            label="All Local Models"
+            checked={group.allModels}
+            onChange={(on) =>
               setGroup((g) => {
-                g.models = (models.data ?? [])
-                  .filter((m) => picked.includes(modelName(models.data, m.id)))
-                  .map((m) => m.id);
+                g.allModels = on;
               })
             }
           />
-        </Show>
-      </div>
-      <DialogFooter>
-        <Button variant="tertiary" onClick={() => props.onDone()}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={!group.name.trim()}>
-          {props.group ? "Save" : "Create Group"}
-        </Button>
-      </DialogFooter>
-    </form>
+          <Show when={!group.allModels}>
+            <Chips
+              label="Local Models"
+              options={names()}
+              value={(group.models ?? []).map((id) => modelName(models.data, id))}
+              onChange={(picked) =>
+                setGroup((g) => {
+                  g.models = (models.data ?? [])
+                    .filter((m) => picked.includes(modelName(models.data, m.id)))
+                    .map((m) => m.id);
+                })
+              }
+            />
+          </Show>
+        </div>
+      </form>
+    </Modal>
   );
 }

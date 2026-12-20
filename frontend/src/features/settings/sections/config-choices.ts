@@ -46,16 +46,19 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
   }));
   // One map for every row, rebuilt only when a setting or a model list changes.
   return createMemo(() => {
+    const byLabel = (a: Choice, b: Choice) => a.label.localeCompare(b.label);
     const local = (kind: string): Choice[] =>
-      (models.data ?? []).flatMap(({ capabilities, id, name }) => {
-        const fits =
-          kind === "vision"
-            ? capabilities.kind === "chat" && capabilities.vision
-            : capabilities.kind === kind;
-        return fits ? [{ value: id, label: name }] : [];
-      });
+      (models.data ?? [])
+        .flatMap(({ capabilities, id, name }) => {
+          const fits =
+            kind === "vision"
+              ? capabilities.kind === "chat" && capabilities.vision
+              : capabilities.kind === kind;
+          return fits ? [{ value: id, label: name }] : [];
+        })
+        .toSorted(byLabel);
     const remote = (kind: string): Choice[] =>
-      kind === "image" || kind === "video"
+      (kind === "image" || kind === "video"
         ? (cloudModels.isSuccess ? cloudModels.data : []).flatMap((m) => {
             const model = m as { id?: string; kind?: string };
             return model.id && model.kind === kind
@@ -66,7 +69,8 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
             m.cloud && (kind === "chat" || m.capabilities?.image)
               ? [{ value: m.id, label: m.name ?? modelName(m.id) }]
               : [],
-          );
+          )
+      ).toSorted(byLabel);
     const choices = new Map<string, Choice[]>();
     const unavailable = new Set<string>();
     for (const s of list()) {

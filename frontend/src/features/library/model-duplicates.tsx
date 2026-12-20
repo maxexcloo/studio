@@ -5,6 +5,7 @@ import type { LibraryEntry } from "../../api/types.gen";
 import { useDuplicates, useMerge } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
+import { Empty } from "../../ui/empty";
 import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
@@ -18,22 +19,20 @@ export function Duplicates() {
       <Button variant="ghost" label="Duplicates" onClick={() => setOpen(true)}>
         <Icon of={Copy} />
       </Button>
-      <Show when={open()}>
-        <Dialog onClose={() => setOpen(false)} />
-      </Show>
+      <Dialog open={open()} onClose={() => setOpen(false)} />
     </Show>
   );
 }
 
 /** Models that share a name, merged one group at a time into its first record. */
-function Dialog(props: { onClose: () => void }) {
+function Dialog(props: { open: boolean; onClose: () => void }) {
   const dupes = useDuplicates(() => "models");
   const merge = useMerge();
   const [merging, setMerging] = createSignal<LibraryEntry[]>();
   const groups = () => Object.entries(dupes.data ?? {});
   return (
     <Modal
-      open
+      open={props.open}
       onOpenChange={() => props.onClose()}
       title="Duplicates"
       size="lg"
@@ -47,7 +46,7 @@ function Dialog(props: { onClose: () => void }) {
         <p class="text-sm text-muted">
           Merging keeps the first record, fills in any settings it lacks and deletes the others.
         </p>
-        <For each={groups()} fallback={<p class="text-sm text-muted">No duplicates.</p>}>
+        <For each={groups()} fallback={<Empty compact>No duplicates.</Empty>}>
           {([name, list]) => (
             <Group>
               <div class="flex min-h-row items-center gap-3 py-2">

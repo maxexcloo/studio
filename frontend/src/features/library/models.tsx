@@ -1,4 +1,5 @@
 import { useNavigate } from "@solidjs/router";
+import { Download } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { count } from "../../lib/format";
@@ -10,7 +11,9 @@ import { Chip } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { Group, RecordRow } from "../../ui/group";
+import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { byLabel } from "../../ui/menu-items";
 import { SortMenu } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
 import { useBrowseItems } from "../browse/entries";
@@ -60,6 +63,9 @@ export function Models() {
   const fleet = useFleet();
   const [edit, setEdit] = createSignal<FleetEdit>();
   const [removing, setRemoving] = createSignal<string>();
+  // Each dialog keeps what it showed while it closes.
+  const shownCard = createMemo((prev?: Card) => card() ?? prev);
+  const edited = createMemo((prev?: FleetEdit) => edit() ?? prev);
   const removeEntry = useRemoveFleetModel();
   const fleetMap = createMemo(() => new Map((fleet()?.models ?? []).map((e) => [e.name, e])));
   const entryOf = (id: string) => fleetMap().get(id);
@@ -88,33 +94,35 @@ export function Models() {
     !filesShown()
       ? []
       : [
-          ...(entryOf(m.id)
-            ? [
-                {
-                  label: "Edit Radiance…",
-                  onSelect: () => setEdit({ version: fleet()!.version, entry: entryOf(m.id)! }),
-                },
-              ]
-            : []),
-          {
-            label: "Load",
-            disabled: m.state === "resident",
-            onSelect: () => act.mutate({ name: m.id, action: "load" }),
-          },
-          {
-            label: "Park",
-            disabled: m.state !== "resident",
-            onSelect: () => act.mutate({ name: m.id, action: "park" }),
-          },
-          {
-            label: m.pinned ? "Unpin" : "Pin",
-            onSelect: () => act.mutate({ name: m.id, action: m.pinned ? "unpin" : "pin" }),
-          },
-          {
-            label: "Unload",
-            disabled: m.state !== "resident" && m.state !== "parked",
-            onSelect: () => act.mutate({ name: m.id, action: "unload" }),
-          },
+          ...byLabel([
+            ...(entryOf(m.id)
+              ? [
+                  {
+                    label: "Edit Radiance…",
+                    onSelect: () => setEdit({ version: fleet()!.version, entry: entryOf(m.id)! }),
+                  },
+                ]
+              : []),
+            {
+              label: "Load",
+              disabled: m.state === "resident",
+              onSelect: () => act.mutate({ name: m.id, action: "load" }),
+            },
+            {
+              label: "Park",
+              disabled: m.state !== "resident",
+              onSelect: () => act.mutate({ name: m.id, action: "park" }),
+            },
+            {
+              label: m.pinned ? "Unpin" : "Pin",
+              onSelect: () => act.mutate({ name: m.id, action: m.pinned ? "unpin" : "pin" }),
+            },
+            {
+              label: "Unload",
+              disabled: m.state !== "resident" && m.state !== "parked",
+              onSelect: () => act.mutate({ name: m.id, action: "unload" }),
+            },
+          ]),
           ...(entryOf(m.id)
             ? [
                 {
@@ -184,6 +192,7 @@ export function Models() {
             {
               section: "Export",
               label: "Export Models",
+              icon: <Icon of={Download} />,
               onSelect: () => location.assign("/api/plugins/library/export/models"),
             },
           ]}
@@ -224,13 +233,18 @@ export function Models() {
       <Show when={framed()}>
         <CloudModels q={q()} filtered={FACETS.some((f) => filters()[f])} />
       </Show>
-      <Show when={card()}>
+      <Show when={shownCard()}>
         {(m) => (
-          <RadianceCard card={m()} title={nameOf(m().id)} onClose={() => setCard(undefined)} />
+          <RadianceCard
+            open={!!card()}
+            card={m()}
+            title={nameOf(m().id)}
+            onClose={() => setCard(undefined)}
+          />
         )}
       </Show>
-      <Show when={edit()} keyed>
-        {(e) => <FleetDialog edit={e} onClose={() => setEdit(undefined)} />}
+      <Show when={edited()} keyed>
+        {(e) => <FleetDialog open={!!edit()} edit={e} onClose={() => setEdit(undefined)} />}
       </Show>
       <Confirm
         open={!!removing()}

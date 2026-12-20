@@ -16,12 +16,11 @@ import { ready } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
+import { askText } from "../../ui/dialogs";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
-import { DialogFooter, Modal } from "../../ui/modal";
-import { TextField } from "../../ui/text-field";
 import { Choice, rows, ViewOptions } from "./civitai-bar";
 import type { Saved } from "./civitai-lists";
 import { openPath, setView, view } from "./civitai-options";
@@ -29,75 +28,24 @@ import { mediaName } from "./civitai-tiles";
 import { SortButton } from "./frame";
 import { Pending } from "./pending";
 
-/** One line of text in a dialog, such as a list's name. */
-function NameDialog(props: {
-  title: string;
-  initial?: string;
-  busy: boolean;
-  onSave: (name: string) => Promise<unknown>;
-  onClose: () => void;
-}) {
-  const [name, setName] = createSignal(() => props.initial ?? "");
-  const submit = () =>
-    void props.onSave(name().trim()).then(
-      () => props.onClose(),
-      () => {},
-    );
-  return (
-    <Modal
-      open
-      onOpenChange={(open) => !open && props.onClose()}
-      title={props.title}
-      size="sm"
-      footer={
-        <DialogFooter>
-          <Button variant="tertiary" onClick={() => props.onClose()}>
-            Cancel
-          </Button>
-          <Button disabled={props.busy || !name().trim()} onClick={submit}>
-            Save
-          </Button>
-        </DialogFooter>
-      }
-    >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (name().trim()) submit();
-        }}
-      >
-        <TextField label="Name" hideLabel value={name()} onChange={setName} autofocus />
-      </form>
-    </Modal>
-  );
-}
-
-const [saving, setSaving] = createSignal(false);
-/** Opens Save Search for the listing on screen. */
-export const openSaveSearch = () => setSaving(true);
-
-/** Saves the listing on screen under a name, to open again from Saved. */
-export function SaveSearch(props: { path: () => string | undefined }) {
+/** Save Search: names the listing on screen, to open again from Saved. */
+export function useSaveSearch(path: () => string | undefined) {
   const save = useSaveCivitaiPage();
-  const keep = async (name: string) => {
-    const id = name
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]+/g, "-")
-      .replace(/^-|-$/g, "")
-      .slice(0, 64);
-    await save.mutate({ id: id || String(Date.now()), name, path: props.path()! });
-  };
-  return (
-    <Show when={saving()}>
-      <NameDialog
-        title="Save Search"
-        initial={view.q}
-        busy={save.isPending}
-        onSave={keep}
-        onClose={() => setSaving(false)}
-      />
-    </Show>
-  );
+  return () =>
+    askText({
+      title: "Save Search",
+      label: "Name",
+      action: "Save",
+      initial: view.q,
+      run: (name) => {
+        const id = name
+          .toLowerCase()
+          .replace(/[^a-z0-9_-]+/g, "-")
+          .replace(/^-|-$/g, "")
+          .slice(0, 64);
+        void save.mutate({ id: id || String(Date.now()), name, path: path()! }).catch(() => {});
+      },
+    });
 }
 
 /** The account's saved searches, each opening the listing it names. */
@@ -112,7 +60,7 @@ function SavedSearches() {
         aria-label="Saved Searches"
       >
         <Icon of={Search} class="size-4 text-muted" />
-        <For each={ready(pages)} keyed={(p) => p.id}>
+        <For each={byLabel(ready(pages) ?? [])} keyed={(p) => p.id}>
           {(p) => (
             <Chip
               onClick={() => openPath(p().path)}
@@ -132,12 +80,23 @@ function SavedSearches() {
 function ListMenu(props: { saved: Saved }) {
   const save = useSaveCivitaiList(),
     remove = useDeleteCivitaiList();
-  const [naming, setNaming] = createSignal<{ id?: number; name: string }>();
   const [deleting, setDeleting] = createSignal(false);
   const all = () => [...(props.saved.all()?.models ?? []), ...(props.saved.all()?.media ?? [])];
   const current = () => props.saved.lists().find((l) => l.id === view.list);
   const count = (id?: number) =>
     id === undefined ? all().length : all().filter((b) => b.lists?.includes(id)).length;
+  const name = (list?: { id: number; name: string }) =>
+    askText({
+      title: list ? "Rename List" : "New List",
+      label: "Name",
+      action: list ? "Save" : "Create",
+      initial: list?.name,
+      run: (name) =>
+        void save
+          .mutate({ id: list?.id, name })
+          .then((l) => setView({ list: l.id }))
+          .catch(() => {}),
+    });
   const items = (): MenuItem[] => [
     {
       label: "All Saved",
@@ -152,10 +111,10 @@ function ListMenu(props: { saved: Saved }) {
       checked: l.id === view.list,
       onSelect: () => setView({ list: l.id }),
     })),
-    { divider: true, label: "New List…", onSelect: () => setNaming({ name: "" }) },
+    { divider: true, label: "New List…", onSelect: () => name() },
     ...(current()
       ? [
-          { label: "Rename List…", onSelect: () => setNaming({ ...current()! }) },
+          { label: "Rename List…", onSelect: () => name(current()) },
           {
             divider: true,
             label: "Delete List",
@@ -186,19 +145,6 @@ function ListMenu(props: { saved: Saved }) {
           </Button>
         )}
       />
-      <Show when={naming()}>
-        {(n) => (
-          <NameDialog
-            title={n().id === undefined ? "New List" : "Rename List"}
-            initial={n().name}
-            busy={save.isPending}
-            onSave={(name) =>
-              save.mutate({ id: n().id, name }).then((l) => setView({ list: l.id }))
-            }
-            onClose={() => setNaming()}
-          />
-        )}
-      </Show>
       <Confirm
         open={deleting()}
         onOpenChange={setDeleting}
@@ -296,14 +242,15 @@ export function useSavedEntries(saved: Saved, on: () => boolean) {
               .toLowerCase()
               .includes(term)),
       )
-      .sort((a, b) =>
-        view.savedSort === "name"
-          ? name(a).localeCompare(name(b))
-          : view.savedSort === "popular"
+      .sort(
+        (a, b) =>
+          (view.savedSort === "popular"
             ? likes(b) - likes(a)
             : view.savedSort === "oldest"
               ? a.savedAt - b.savedAt
-              : b.savedAt - a.savedAt,
+              : view.savedSort === "newest"
+                ? b.savedAt - a.savedAt
+                : 0) || name(a).localeCompare(name(b)),
       );
   });
   return {

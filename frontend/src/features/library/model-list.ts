@@ -97,7 +97,10 @@ export function useModelList(
   const options = createMemo(
     () =>
       Object.fromEntries(
-        FACETS.map((f) => [f, [...new Set(listed().map((m) => facetsOf(m)[f]))].sort()]),
+        FACETS.map((f) => [
+          f,
+          [...new Set(listed().map((m) => facetsOf(m)[f]))].sort((a, b) => a.localeCompare(b)),
+        ]),
       ) as Record<Facet, string[]>,
   );
   const cards = createMemo(() => {
@@ -116,13 +119,14 @@ export function useModelList(
             .includes(search) && FACETS.every((f) => !chosen[f] || r.facets[f] === chosen[f]),
       )
       .map((r) => ({ ...r, runs: useOf(r.m.id)?.runs ?? 0 }));
+    // Runs list the most first, as their menu offers that direction first; names break ties A–Z either way.
     const byField = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
       by === "Runs"
-        ? a.runs - b.runs
+        ? b.runs - a.runs
         : by === "Name"
-          ? 0
+          ? byName(a, b)
           : a.facets[by].localeCompare(b.facets[by]);
-    return rows.sort((a, b) => sign * (byField(a, b) || byName(a, b))).map((r) => r.m);
+    return rows.sort((a, b) => sign * byField(a, b) || byName(a, b)).map((r) => r.m);
   });
   return { cards, options, named, nameOf, savedOf, keyOf, guideOf, usedOf, guides };
 }

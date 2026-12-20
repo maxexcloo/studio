@@ -7,6 +7,7 @@ import { modelName, useCloudUsage, useModels } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { Empty } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
+import { Meter } from "../../../ui/progress";
 import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { Select } from "../../../ui/select";
@@ -32,7 +33,10 @@ export default function Usage() {
         failed: t.failed + u.failed,
       });
     }
-    return [...by].map(([model, t]) => ({ model, ...t })).sort((a, b) => b.outputs - a.outputs);
+    const name = (id: string) => modelName(models.data, id);
+    return [...by]
+      .map(([model, t]) => ({ model, ...t }))
+      .sort((a, b) => b.outputs - a.outputs || name(a.model).localeCompare(name(b.model)));
   });
   const most = () => Math.max(1, ...rows().map((r) => r.outputs));
   return (
@@ -80,12 +84,11 @@ export default function Usage() {
                   {r().failed ? ` · ${r().failed} failed` : ""}
                 </span>
               </div>
-              <div class="h-1.5 overflow-hidden rounded-full bg-default">
-                <div
-                  class="h-full origin-left rounded-full bg-foreground/70"
-                  style={{ transform: `scaleX(${r().outputs / most()})` }}
-                />
-              </div>
+              <Meter
+                label={`${modelName(models.data, r().model)} Results`}
+                value={r().outputs}
+                max={most()}
+              />
             </div>
           )}
         </For>
@@ -98,28 +101,51 @@ export default function Usage() {
 export function CloudCredits() {
   const quota = useCloudUsage();
   const credits = useTextCredits();
+  const accounts = () =>
+    sortedBy(
+      [
+        ...(credits.data?.providers ?? []).map((p) => ({
+          label: p.label,
+          reason: p.reason,
+          amounts: p.amounts,
+          reported: true,
+          url: p.dashboardUrl,
+        })),
+        ...(credits.data?.dashboards ?? []).map((d) => ({
+          label: d.label,
+          reason: undefined,
+          amounts: undefined,
+          reported: false,
+          url: d.url,
+        })),
+      ],
+      (p) => p.label,
+    );
   return (
     <>
       <Group title="Cloud Generations">
         <Row label="Today" hint={resets(quota.data?.resetsAt ?? "")}>
-          <span class="text-sm">
+          <span class="text-sm tabular-nums">
             {quota.data?.used} of {quota.data?.limit}
           </span>
         </Row>
       </Group>
       <Group title="Providers">
-        <For each={sortedBy(credits.data?.providers, (p) => p.label)} keyed={(p) => p.label}>
+        {/* Providers that report credit and those that only link their dashboard, A–Z together. */}
+        <For each={accounts()} keyed={(p) => p.label}>
           {(p) => (
-            <Row label={p().label} hint={p().reason}>
-              <span class="text-sm">
-                {p()
-                  .amounts?.map(
-                    (a) =>
-                      `${a.available.toLocaleString("en-AU", { style: "currency", currency: a.currency })} left`,
-                  )
-                  .join(", ")}
-              </span>
-              <Show when={p().dashboardUrl}>
+            <Row label={p().label} hint={p().reported ? p().reason : "Credit isn't reported here."}>
+              <Show when={p().reported}>
+                <span class="text-sm tabular-nums">
+                  {p()
+                    .amounts?.map(
+                      (a) =>
+                        `${a.available.toLocaleString("en-AU", { style: "currency", currency: a.currency })} left`,
+                    )
+                    .join(", ")}
+                </span>
+              </Show>
+              <Show when={p().url}>
                 {(url) => (
                   <Button
                     as="a"
@@ -133,22 +159,6 @@ export function CloudCredits() {
                   </Button>
                 )}
               </Show>
-            </Row>
-          )}
-        </For>
-        <For each={sortedBy(credits.data?.dashboards, (d) => d.label)} keyed={(d) => d.label}>
-          {(d) => (
-            <Row label={d().label} hint="Credit isn't reported here.">
-              <Button
-                as="a"
-                size="sm"
-                variant="secondary"
-                href={d().url}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Open
-              </Button>
             </Row>
           )}
         </For>

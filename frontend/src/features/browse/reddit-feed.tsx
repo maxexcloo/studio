@@ -1,36 +1,37 @@
-import { createSignal, Match, Show, Switch, untrack } from "solid-js";
+import { createMemo, createSignal, Show, untrack } from "solid-js";
 
 import { copy } from "../../lib/clipboard";
 import { count } from "../../lib/format";
-import { useRenameCollection } from "../../queries/browse";
+import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
+import { Labelled } from "../../ui/group";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextArea, TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
-import { asking, setAsking, type Reddit } from "./reddit-actions";
+import { asking, setAsking, type FeedAsked, type Reddit } from "./reddit-actions";
 import { open, spot } from "./reddit-state";
 import { exportFeeds, feedId, importFeeds, names } from "./redlib";
 
 const close = () => setAsking(undefined);
 
-/** A dialog with one thing to fill in, and Cancel beside its action. */
+/** A dialog of fields, with Cancel beside its action; kept mounted, so it plays its exit. */
 function Ask(props: {
+  open: boolean;
   title: string;
   action: string;
   ready: boolean;
   onAct: () => void;
-  onClose?: () => void;
+  onClose: () => void;
   children: unknown;
 }) {
-  const dismiss = () => (props.onClose ?? close)();
   return (
     <Modal
-      open
-      onOpenChange={(o) => !o && dismiss()}
+      open={props.open}
+      onOpenChange={(o) => !o && props.onClose()}
       title={props.title}
       footer={
         <DialogFooter>
-          <Button variant="tertiary" onClick={dismiss}>
+          <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
           <Button disabled={!props.ready} onClick={() => props.onAct()}>
@@ -55,12 +56,10 @@ function Ask(props: {
 }
 
 /** New Feed or Edit Feed: its name and subreddits. */
-function FeedDialog(props: {
-  reddit: Reddit;
-  feed: { id?: string; name?: string; subreddits: string[] };
-}) {
-  const [name, setName] = createSignal(untrack(() => props.feed.name ?? ""));
-  const [text, setText] = createSignal(untrack(() => props.feed.subreddits.join(", ")));
+function FeedDialog(props: { reddit: Reddit; open: boolean; feed: FeedAsked }) {
+  // Each opening starts from the feed asked about.
+  const [name, setName] = createSignal(() => props.feed.name ?? "");
+  const [text, setText] = createSignal(() => props.feed.subreddits.join(", "));
   const store = () => {
     const feeds = props.reddit.feeds();
     const subreddits = names(text());
@@ -88,14 +87,16 @@ function FeedDialog(props: {
   };
   return (
     <Ask
+      open={props.open}
       title={props.feed.id ? "Edit Feed" : "New Feed"}
       action={props.feed.id ? "Save" : "Create"}
       ready={!!name().trim() && names(text()).length > 0}
       onAct={store}
+      onClose={close}
     >
-      <TextField label="Name" value={name()} onChange={setName} autofocus />
-      <div>
-        <p class="label pb-1">Subreddits</p>
+      {/* A phone keeps its keyboard down until a field is tapped. */}
+      <TextField label="Name" value={name()} onChange={setName} autofocus={desktop()} />
+      <Labelled label="Subreddits">
         <TextArea
           label="Subreddits"
           value={text()}
@@ -103,40 +104,20 @@ function FeedDialog(props: {
           rows={3}
           placeholder="pics, earthporn"
         />
-        <p class="pt-1 text-xs text-muted">
+        <p class="text-xs text-muted">
           {count(names(text()).length, "subreddit")}, split by commas, spaces or +
         </p>
-      </div>
-    </Ask>
-  );
-}
-
-/** Names a new collection for posts, or renames one. */
-function CollectionDialog(props: {
-  title: string;
-  action: string;
-  name?: string;
-  onSave: (name: string) => void;
-}) {
-  const [name, setName] = createSignal(untrack(() => props.name ?? ""));
-  return (
-    <Ask
-      title={props.title}
-      action={props.action}
-      ready={!!name().trim()}
-      onAct={() => {
-        props.onSave(name().trim());
-        close();
-      }}
-    >
-      <TextField label={props.title} hideLabel value={name()} onChange={setName} autofocus />
+      </Labelled>
     </Ask>
   );
 }
 
 /** Feeds as text to copy, or to paste from elsewhere. */
-export function ImportExport(props: { reddit: Reddit; onClose: () => void }) {
-  const [text, setText] = createSignal(untrack(() => exportFeeds(props.reddit.feeds())));
+export function ImportExport(props: { reddit: Reddit; open: boolean; onClose: () => void }) {
+  // Each opening starts from the feeds as they are then.
+  const [text, setText] = createSignal(
+    () => (props.open, untrack(() => exportFeeds(props.reddit.feeds()))),
+  );
   const read = () => importFeeds(text(), props.reddit.feeds());
   const store = () => {
     const { feeds, read: lines } = read();
@@ -146,6 +127,7 @@ export function ImportExport(props: { reddit: Reddit; onClose: () => void }) {
   };
   return (
     <Ask
+      open={props.open}
       title="Import & Export"
       action="Import"
       ready={read().read > 0}
@@ -174,42 +156,12 @@ export function ImportExport(props: { reddit: Reddit; onClose: () => void }) {
   );
 }
 
-/** Whichever dialog Reddit's menus asked for. */
+/** New Feed or Edit Feed, as Reddit's menus asked; it keeps the last feed while closing. */
 export function Dialogs(props: { reddit: Reddit }) {
-  const rename = useRenameCollection();
-  const ask = <K extends string>(key: K) => {
-    const a = asking();
-    return a && key in a ? (a as unknown as Record<K, unknown>)[key] : undefined;
-  };
+  const feed = createMemo((prev?: FeedAsked) => asking()?.feed ?? prev);
   return (
-    <Show when={asking()}>
-      <Switch>
-        <Match when={ask("feed") as { subreddits: string[] } | undefined}>
-          {(feed) => <FeedDialog reddit={props.reddit} feed={feed()} />}
-        </Match>
-        <Match when={ask("collect") as Parameters<Reddit["toggleSaved"]>[0][] | undefined}>
-          {(posts) => (
-            <CollectionDialog
-              title="New Collection"
-              action="Create"
-              onSave={(list) => {
-                for (const post of posts())
-                  void props.reddit.add({ kind: "post", id: post.id, list, post });
-              }}
-            />
-          )}
-        </Match>
-        <Match when={ask("rename") as string | undefined}>
-          {(from) => (
-            <CollectionDialog
-              title="Rename Collection"
-              action="Save"
-              name={from()}
-              onSave={(name) => void rename.mutate({ from: from(), name })}
-            />
-          )}
-        </Match>
-      </Switch>
+    <Show when={feed()}>
+      {(f) => <FeedDialog reddit={props.reddit} open={!!asking()} feed={f()} />}
     </Show>
   );
 }

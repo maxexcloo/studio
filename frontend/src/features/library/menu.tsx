@@ -1,11 +1,13 @@
 import { useNavigate } from "@solidjs/router";
 import { useMutation } from "@tanstack/solid-query";
+import { FileUp } from "lucide";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { undoable } from "../../lib/undo";
 import { useDeleteItem, useSaveItem } from "../../queries/library";
 import { isAdmin, useMe } from "../../queries/settings";
+import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { save as saveFile } from "../gallery/share";
 import { usable, useInComposer } from "./compose";
@@ -44,6 +46,7 @@ export function useImportRecord(kind: string): () => MenuItem[] {
   const item: MenuItem = {
     section: "Import",
     label: "Import Record…",
+    icon: <Icon of={FileUp} />,
     onSelect: () => {
       const input = Object.assign(document.createElement("input"), {
         type: "file",
@@ -102,23 +105,28 @@ export function useRecordMenu() {
       ...own
         .sort((a, b) => a.label.localeCompare(b.label))
         .map((item, i) => (i ? item : { ...item, divider: true })),
-      ...group.map((item, i) => (i ? item : { ...item, divider: true })),
-      ...(edit
-        ? [
-            {
-              label: "Delete",
-              danger: true,
-              divider: true,
-              onSelect: () => {
-                void remove
-                  .mutate(e)
-                  .then(() =>
-                    undoable(`Deleted ${e.name}`, () => save.mutate({ ...e, version: 0 })),
-                  );
+      ...group
+        .filter((item) => !item.danger)
+        .map((item, i) => (i ? item : { ...item, divider: true })),
+      // The kind's destructive actions join Delete in one last group.
+      ...[
+        ...group.filter((item) => item.danger),
+        ...(edit
+          ? [
+              {
+                label: "Delete",
+                danger: true,
+                onSelect: () => {
+                  void remove
+                    .mutate(e)
+                    .then(() =>
+                      undoable(`Deleted ${e.name}`, () => save.mutate({ ...e, version: 0 })),
+                    );
+                },
               },
-            },
-          ]
-        : []),
+            ]
+          : []),
+      ].map((item, i) => ({ ...item, divider: i === 0 })),
     ];
   };
 }

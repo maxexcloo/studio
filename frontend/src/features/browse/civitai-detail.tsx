@@ -116,7 +116,7 @@ export function CivitaiModel(props: {
         <Show when={data()}>
           <Button
             variant="ghost"
-            label={saved.of(ref()) ? "Remove Bookmark" : "Bookmark"}
+            label={saved.of(ref()) ? "Remove from Saved" : "Save"}
             onClick={() => saved.toggle(ref())}
           >
             <Icon of={saved.of(ref()) ? BookmarkCheck : Bookmark} />

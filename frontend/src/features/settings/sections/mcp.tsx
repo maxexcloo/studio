@@ -1,4 +1,4 @@
-import { createSignal, Show } from "solid-js";
+import { createSignal, createUniqueId, Show } from "solid-js";
 
 import { dayLabel } from "../../../lib/format";
 import { sortedBy } from "../../../lib/sort";
@@ -19,6 +19,7 @@ export default function Mcp() {
   const tokens = useMcpTokens();
   const revoke = useRevokeToken();
   const [creating, setCreating] = createSignal(false);
+  const [opened, setOpened] = createSignal(0);
   const [revoking, setRevoking] = createSignal<{ id: string; label: string }>();
   const endpoint = () => `${deployment.data?.publicUrl ?? location.origin}/mcp`;
   return (
@@ -34,7 +35,14 @@ export default function Mcp() {
       <Group
         title="Tokens"
         action={
-          <Button size="sm" variant="secondary" onClick={() => setCreating(true)}>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setOpened((n) => n + 1);
+              setCreating(true);
+            }}
+          >
             New Token
           </Button>
         }
@@ -52,9 +60,10 @@ export default function Mcp() {
           )}
         </Preview>
       </Group>
-      <Modal open={creating()} onOpenChange={setCreating} title="New Token" size="md">
-        <NewToken onDone={() => setCreating(false)} />
-      </Modal>
+      {/* Each opening starts afresh, so a token shows once; it stays mounted while closing. */}
+      <Show when={opened()} keyed>
+        {(_run) => <NewToken open={creating()} onDone={() => setCreating(false)} />}
+      </Show>
       <Confirm
         open={!!revoking()}
         onOpenChange={(open) => !open && setRevoking(undefined)}
@@ -69,51 +78,62 @@ export default function Mcp() {
   );
 }
 
-function NewToken(props: { onDone: () => void }) {
+function NewToken(props: { open: boolean; onDone: () => void }) {
   const create = useNewToken();
   const [label, setLabel] = createSignal("");
+  const form = createUniqueId();
   return (
-    <div class="space-y-4">
-      <Show
-        when={create.data}
-        fallback={
-          <form
-            class="space-y-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              create.mutate(label());
-            }}
-          >
-            <TextField
-              label="Name"
-              placeholder="Claude Desktop"
-              value={label()}
-              onChange={setLabel}
-            />
-            <DialogFooter>
-              <Button variant="tertiary" onClick={() => props.onDone()}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={!label().trim() || create.isPending}>
-                Create Token
-              </Button>
-            </DialogFooter>
-          </form>
-        }
-      >
-        {(t) => (
-          <>
-            <p class="text-sm text-muted">Copy it now. It won't be shown again.</p>
-            <div class="flex items-center gap-2 rounded-md bg-default px-3 py-2">
-              <code class="min-w-0 flex-1 truncate text-sm">{t().token}</code>
-              <CopyButton text={t().token} />
-            </div>
-            <DialogFooter>
-              <Button onClick={() => props.onDone()}>Done</Button>
-            </DialogFooter>
-          </>
-        )}
-      </Show>
-    </div>
+    <Modal
+      open={props.open}
+      onOpenChange={() => props.onDone()}
+      title="New Token"
+      size="md"
+      footer={
+        <DialogFooter>
+          <Show when={!create.data} fallback={<Button onClick={() => props.onDone()}>Done</Button>}>
+            <Button variant="tertiary" onClick={() => props.onDone()}>
+              Cancel
+            </Button>
+            <Button type="submit" form={form} disabled={!label().trim() || create.isPending}>
+              Create Token
+            </Button>
+          </Show>
+        </DialogFooter>
+      }
+    >
+      <div class="space-y-4">
+        <Show
+          when={create.data}
+          fallback={
+            <form
+              id={form}
+              class="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                create.mutate(label());
+              }}
+            >
+              <TextField
+                label="Name"
+                hideLabel
+                placeholder="Claude Desktop"
+                value={label()}
+                onChange={setLabel}
+              />
+            </form>
+          }
+        >
+          {(t) => (
+            <>
+              <p class="text-sm text-muted">Copy it now. It won't be shown again.</p>
+              <div class="flex items-center gap-2 rounded-md bg-default px-3 py-2">
+                <code class="min-w-0 flex-1 truncate text-sm">{t().token}</code>
+                <CopyButton text={t().token} />
+              </div>
+            </>
+          )}
+        </Show>
+      </div>
+    </Modal>
   );
 }

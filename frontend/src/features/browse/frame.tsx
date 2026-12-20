@@ -25,7 +25,7 @@ export const scrollerOf = (el: Element | undefined) =>
 const Floating = (props: { children: JSX.Element }) => (
   <div
     data-browse-bar
-    class="pointer-events-none @container absolute inset-x-0 bottom-(--dock-bottom) z-(--layer-raised) flex justify-center px-(--dock-inset) max-md:fixed [&>[role=toolbar]]:pointer-events-auto [&>[role=toolbar]]:bg-(--surface-translucent)! [&>[role=toolbar]]:shadow-overlay! [&>[role=toolbar]]:backdrop-blur-(--blur-surface)"
+    class="pointer-events-none @container absolute inset-x-0 bottom-(--dock-bottom) z-(--layer-raised) flex justify-center px-(--dock-inset) max-md:fixed [&>[role=toolbar]]:pointer-events-auto [&>[role=toolbar]]:frosted! [&>[role=toolbar]]:shadow-overlay!"
   >
     {props.children}
   </div>
@@ -85,9 +85,10 @@ export function Frame(props: {
       {/* The blur sits behind the header rather than on it, so a list the search opens blurs the page too. */}
       <header
         ref={tapToTop(scroller)}
-        class="sticky top-0 z-(--layer-dock) shrink-0 px-(--page-inset) before:absolute before:inset-0 before:-z-1 before:frosted max-md:pt-[env(safe-area-inset-top)]"
+        class="sticky top-0 z-(--layer-dock) shrink-0 before:absolute before:inset-0 before:-z-1 before:frosted max-md:pt-[env(safe-area-inset-top)]"
       >
-        <div data-line class="flex min-h-14 items-center gap-2">
+        {/* As tall and inset as Studio's top bar, so the mark keeps its place switching between them. */}
+        <div data-line class="flex h-[3.75rem] items-center gap-2 px-3 md:px-4">
           <Wordmark />
           <div ref={field} class="flex min-w-0 flex-1 items-center">
             <NoticeSlot class="flex-1">{props.search}</NoticeSlot>
@@ -101,7 +102,7 @@ export function Frame(props: {
             <Icon of={X} />
           </Button>
         </div>
-        <div data-line class="@container flex min-h-12 items-center gap-2 pb-1">
+        <div data-line class="@container flex min-h-12 items-center gap-2 px-(--page-inset) pb-1">
           <div class="flex min-w-0 flex-1 items-center gap-2 md:overflow-x-auto md:py-0.5 md:no-scrollbar">
             {props.strip}
           </div>

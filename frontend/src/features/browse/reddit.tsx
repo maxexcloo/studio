@@ -16,7 +16,7 @@ import { Menu } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { Frame, scrollerOf, SelectingBar } from "./frame";
 import { More, Pending } from "./pending";
-import { setAsking, useReddit } from "./reddit-actions";
+import { useReddit } from "./reddit-actions";
 import { Strip, Tools, type SavedSort } from "./reddit-bar";
 import { Dialogs } from "./reddit-feed";
 import { Places } from "./reddit-places";
@@ -63,6 +63,10 @@ export default function Reddit() {
   const [selected, setSelected] = createSignal<ReadonlySet<string>>();
   const [importing, setImporting] = createSignal(false);
   const post = useRedditPost(linked);
+  // A post without pictures reads in a sheet, which keeps the last one while it slides away.
+  const readPost = () =>
+    reading() ?? (linked() && !post.data?.post?.media?.length ? post.data?.post : undefined);
+  const shownPost = createMemo((prev?: RedditPost) => readPost() ?? prev);
   const share = useResolveShare();
   setTrail([]);
 
@@ -81,11 +85,13 @@ export default function Reddit() {
             .includes(w),
         ),
     );
+    const byTitle = (a: (typeof found)[0], b: (typeof found)[0]) =>
+      a.post.title.localeCompare(b.post.title);
     const order: Record<SavedSort, (a: (typeof found)[0], b: (typeof found)[0]) => number> = {
-      saved: (a, b) => b.savedAt - a.savedAt,
-      new: (a, b) => b.post.created - a.post.created,
-      top: (a, b) => (b.post.score ?? 0) - (a.post.score ?? 0),
-      title: (a, b) => a.post.title.localeCompare(b.post.title),
+      saved: (a, b) => b.savedAt - a.savedAt || byTitle(a, b),
+      new: (a, b) => b.post.created - a.post.created || byTitle(a, b),
+      top: (a, b) => (b.post.score ?? 0) - (a.post.score ?? 0) || byTitle(a, b),
+      title: byTitle,
     };
     return found.toSorted(order[savedSort()]).map((s) => s.post);
   });
@@ -235,7 +241,7 @@ export default function Reddit() {
               {
                 label: "New Collection…",
                 divider: true,
-                onSelect: () => setAsking({ collect: chosen() }),
+                onSelect: () => reddit.newCollection(chosen()),
               },
             ]}
             trigger={(p) => <NamedAction {...p} menu label="Save" icon={<Icon of={Bookmark} />} />}
@@ -306,23 +312,25 @@ export default function Reddit() {
           />
         )}
       </Show>
-      <Show when={linked() && post.data?.post} keyed>
+      <Show when={linked() && post.data?.post?.media?.length ? post.data.post : undefined} keyed>
         {(p) => (
-          <Show
-            when={p.media?.length}
-            fallback={<PostSheet post={p} reddit={reddit} onClose={() => setLinked(undefined)} />}
-          >
-            <PostsViewer
-              posts={[p]}
-              reddit={reddit}
-              start={p.id}
-              onClose={() => setLinked(undefined)}
-            />
-          </Show>
+          <PostsViewer
+            posts={[p]}
+            reddit={reddit}
+            start={p.id}
+            onClose={() => setLinked(undefined)}
+          />
         )}
       </Show>
-      <Show when={reading()} keyed>
-        {(p) => <PostSheet post={p} reddit={reddit} onClose={() => setReading(undefined)} />}
+      <Show when={shownPost()}>
+        {(p) => (
+          <PostSheet
+            open={!!readPost()}
+            post={p()}
+            reddit={reddit}
+            onClose={() => (reading() ? setReading(undefined) : setLinked(undefined))}
+          />
+        )}
       </Show>
       <Dialogs reddit={reddit} />
     </Frame>

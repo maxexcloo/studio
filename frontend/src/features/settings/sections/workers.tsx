@@ -38,11 +38,13 @@ export default function Workers() {
   const runningOn = (kind: string) =>
     jobs.data?.some((j) => j.status === "running" && j.provider === "radiance" && j.kind === kind);
   const inUse = (service: string) =>
-    (models.data ?? []).filter(
-      (m) =>
-        m.capabilities.kind === MODEL_KINDS[service] &&
-        (m.state === "resident" || m.state === "loading"),
-    );
+    (models.data ?? [])
+      .filter(
+        (m) =>
+          m.capabilities.kind === MODEL_KINDS[service] &&
+          (m.state === "resident" || m.state === "loading"),
+      )
+      .toSorted((a, b) => modelName(models.data, a.id).localeCompare(modelName(models.data, b.id)));
   // On Radiance mx.61 and later, Unload also cancels a load in progress.
   const unload = (name: string, action: "park" | "unload") => model.mutate({ name, action });
   return (

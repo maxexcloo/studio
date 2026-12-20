@@ -116,12 +116,9 @@ const Several = (props: {
 function Bases(props: { mine: Mine }) {
   const [all, setAll] = createSignal(false);
   const own = () => props.mine.bases();
-  const shown = () => {
-    const first = [...new Set([...own(), ...view.bases])];
-    return all() || !first.length
-      ? [...first, ...props.mine.all().filter((b) => !first.includes(b))]
-      : first;
-  };
+  const first = () => [...new Set([...own(), ...view.bases])];
+  const rest = () => props.mine.all().filter((b) => !first().includes(b));
+  const shown = () => (all() || !first().length ? [...first(), ...rest()] : first());
   return (
     <div class="space-y-2">
       <Show when={own().length}>
@@ -138,9 +135,9 @@ function Bases(props: { mine: Mine }) {
         value={view.bases}
         onChange={(bases) => setView({ bases: [...bases] })}
       />
-      <Show when={own().length}>
+      <Show when={own().length && rest().length}>
         <Button variant="ghost" size="sm" onClick={() => setAll(!all())}>
-          {all() ? "Show Less" : `Show More (${props.mine.all().length - own().length})`}
+          {all() ? "Show Less" : `Show More (${rest().length})`}
         </Button>
       </Show>
     </div>
@@ -333,7 +330,7 @@ export function ListingStrip(props: { mine: Mine }) {
   );
 }
 
-/** A listing's controls: Save Search on desktop, Filters, a phone's Sort, and View. */
+/** A listing's controls: Save Search on desktop, a phone's Sort, Filters and View. */
 export function ListingTools(props: { mine: Mine; onSave: () => void }) {
   return (
     <>
@@ -342,7 +339,6 @@ export function ListingTools(props: { mine: Mine; onSave: () => void }) {
           <Icon of={BookmarkPlus} />
         </Button>
       </Show>
-      <Filters mine={props.mine} />
       <Show when={!desktop()}>
         <SortButton
           items={sorting().flatMap((c) =>
@@ -350,6 +346,7 @@ export function ListingTools(props: { mine: Mine; onSave: () => void }) {
           )}
         />
       </Show>
+      <Filters mine={props.mine} />
       <ViewOptions onSave={props.onSave} />
     </>
   );

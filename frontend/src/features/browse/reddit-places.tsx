@@ -22,6 +22,7 @@ import { Confirm } from "../../ui/confirm";
 import { Icon } from "../../ui/icon";
 import { NavItem } from "../../ui/layer";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { group } from "../../ui/menu-items";
 import { setAsking, type Reddit } from "./reddit-actions";
 import { ImportExport } from "./reddit-feed";
 import { open, prefs, savePrefs, spot } from "./reddit-state";
@@ -129,31 +130,33 @@ export function Places(props: { reddit: Reddit; onPick?: () => void }) {
     ...(f.user
       ? []
       : [
-          {
-            label: "Subreddits",
-            items: (f.subreddits ?? []).toSorted().map((s) => ({
-              label: `r/${s}`,
-              onSelect: () => pick(`/r/${s}`),
-            })),
-          },
-          {
-            label: "Copy as Multireddit",
-            divider: true,
-            onSelect: () => void copy((f.subreddits ?? []).join("+")),
-          },
-          {
-            label: "Edit Feed…",
-            onSelect: () =>
-              setAsking({ feed: { id: f.id, name: f.name, subreddits: f.subreddits ?? [] } }),
-          },
+          ...group([
+            {
+              label: "Edit Feed…",
+              onSelect: () =>
+                setAsking({ feed: { id: f.id, name: f.name, subreddits: f.subreddits ?? [] } }),
+            },
+            {
+              label: "Subreddits",
+              items: (f.subreddits ?? [])
+                .toSorted((a, b) => a.localeCompare(b))
+                .map((s) => ({ label: `r/${s}`, onSelect: () => pick(`/r/${s}`) })),
+            },
+          ]),
+          ...group([
+            {
+              label: "Copy as Multireddit",
+              onSelect: () => void copy((f.subreddits ?? []).join("+")),
+            },
+          ]),
         ]),
     { label: "Delete Feed", danger: true, divider: true, onSelect: () => setDeleting(f) },
   ];
   const memberMenu = (m: Member): MenuItem[] => [
-    ...(m.kind === "subreddit"
-      ? [{ label: "Add to Feed", items: props.reddit.feedItems(m.name) }]
-      : []),
     first(memberPath(m)),
+    ...(m.kind === "subreddit"
+      ? group([{ label: "Add to Feed", items: props.reddit.feedItems(m.name) }])
+      : []),
     {
       label: "Remove",
       danger: true,
@@ -224,14 +227,14 @@ export function Places(props: { reddit: Reddit; onPick?: () => void }) {
         }
         keyed={([title]) => title}
       >
-        {(group) => (
-          <Show when={props.reddit.members(group()[1]).length}>
-            <Section title={group()[0]}>
-              <For each={props.reddit.members(group()[1])} keyed={(m) => m.name}>
+        {(kind) => (
+          <Show when={props.reddit.members(kind()[1]).length}>
+            <Section title={kind()[0]}>
+              <For each={props.reddit.members(kind()[1])} keyed={(m) => m.name}>
                 {(m) => (
                   <PlaceRow
                     label={memberLabel(m())}
-                    icon={group()[1] === "user" ? User : Rss}
+                    icon={kind()[1] === "user" ? User : Rss}
                     place={memberPath(m())}
                     onPick={pick}
                     menu={memberMenu(m())}
@@ -262,9 +265,7 @@ export function Places(props: { reddit: Reddit; onPick?: () => void }) {
           Import & Export
         </Button>
       </div>
-      <Show when={sharing()}>
-        <ImportExport reddit={props.reddit} onClose={() => setSharing(false)} />
-      </Show>
+      <ImportExport reddit={props.reddit} open={sharing()} onClose={() => setSharing(false)} />
       <Confirm
         open={!!deleting()}
         onOpenChange={(o) => !o && setDeleting(undefined)}

@@ -118,6 +118,8 @@ function Settings(props: { match: (s: HttpapiAppSetting) => boolean }) {
 function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[]; unavailable?: boolean }) {
   const save = useSaveSetting();
   const [editing, setEditing] = createSignal(false);
+  // Each opening starts from the stored value; the dialog stays mounted while closing.
+  const [opened, setOpened] = createSignal(0);
   const s = () => props.setting;
   const label = () => names(s().key).label;
   const locked = () => s().source === "file";
@@ -157,7 +159,10 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[]; unavai
                         size="sm"
                         variant="secondary"
                         disabled={locked()}
-                        onClick={() => setEditing(true)}
+                        onClick={() => {
+                          setOpened((n) => n + 1);
+                          setEditing(true);
+                        }}
                       >
                         Edit
                       </Button>
@@ -194,13 +199,16 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[]; unavai
           onChange={set}
         />
       </Show>
-      <Show when={editing()}>
-        <EditSetting
-          setting={s()}
-          label={label()}
-          choices={props.choices}
-          onClose={() => setEditing(false)}
-        />
+      <Show when={opened()} keyed>
+        {(_run) => (
+          <EditSetting
+            open={editing()}
+            setting={s()}
+            label={label()}
+            choices={props.choices}
+            onClose={() => setEditing(false)}
+          />
+        )}
       </Show>
     </>
   );

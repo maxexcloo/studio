@@ -5,7 +5,7 @@ import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
 import { useBack } from "../../lib/back";
 import { viewerGestures } from "../../lib/gestures";
-import { desktop } from "../../lib/viewport";
+import { desktop, wide as roomy } from "../../lib/viewport";
 import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
 import { NoticeSlot } from "../../ui/notice-slot";
@@ -14,6 +14,7 @@ import { PANEL } from "../viewer/chrome";
 import { bars, togglePanel, trackBar, wide } from "../viewer/layout";
 import { besideMedia, pauseAll, viewerOptions, zoomShortcuts } from "../viewer/slides";
 import { sound } from "../viewer/video";
+import { swipeToPage } from "../viewer/zoom";
 import { setViewing } from "./open";
 
 /** One image or video of an outside source, shown in the viewer without being in the Library. */
@@ -39,6 +40,17 @@ type ExternalAction = {
   /** Shows as a toggle, filled while on. */
   on?: boolean;
 };
+
+const typing = (t: EventTarget | null) =>
+  t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+
+/** An open dialog, menu or list other than the viewer itself, ignoring those playing their exit. */
+const layerAbove = (viewer: HTMLElement | undefined) =>
+  [
+    ...document.querySelectorAll(
+      '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]',
+    ),
+  ].some((el) => el !== viewer && !el.closest("[inert]"));
 
 const slide = (m: ExternalItem): SlideData =>
   m.kind === "video"
@@ -69,8 +81,9 @@ export function ExternalViewer(props: {
   const [ui, setUi] = createSignal(true);
   const [sheet, setSheet] = createSignal(false);
   const [started, setStarted] = createSignal(false, { ownedWrite: true });
-  const panel = () => !!props.details && wide();
-  const showDetails = () => (desktop() ? togglePanel() : setSheet(true));
+  // Beside the media only with room for it, so portrait tablets keep the whole width for the media.
+  const panel = () => !!props.details && roomy() && wide();
+  const showDetails = () => (roomy() ? togglePanel() : setSheet(true));
   let pswp: PhotoSwipe | undefined;
   const item = () => props.items[index()];
   const itemAt = (i: number) => props.items[i];
@@ -89,6 +102,7 @@ export function ExternalViewer(props: {
       ),
     });
     pswp = viewer;
+    swipeToPage(viewer);
     // Sizes come from the loaded picture; a video plays as a plain element.
     // oxlint-disable-next-line solid/reactivity
     viewer.on("contentLoad", (e) => {
@@ -148,14 +162,20 @@ export function ExternalViewer(props: {
       closed();
     });
     // As Studio's viewer: a phone's tap hides the bars and a swipe up shows Details; a desktop click
-    // well beside the media closes.
+    // well beside the media closes. A double tap undoes its first tap's toggle and zooms.
+    let uiBefore = true;
     const beside = besideMedia(viewer);
     viewerGestures(viewer, {
       onTap: (onMedia) => {
-        if (!desktop()) setUi(!ui());
-        else if (!onMedia && beside()) viewer.close();
+        if (desktop()) {
+          if (!onMedia && beside()) viewer.close();
+          return;
+        }
+        uiBefore = untrack(ui);
+        setUi(!uiBefore);
       },
       onDoubleTap: (x, y) => {
+        if (!desktop()) setUi(uiBefore);
         if (viewer.currSlide?.isZoomable()) viewer.currSlide.toggleZoom({ x, y });
       },
       onSwipe: (up) => {
@@ -179,6 +199,9 @@ export function ExternalViewer(props: {
     viewer.element?.setAttribute("aria-label", "Viewer");
     const zoom = zoomShortcuts(() => pswp);
     const keys = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || typing(e.target)) return;
+      // A dialog or menu opened over the viewer answers its own Escape.
+      if (e.key === "Escape" && !untrack(sheet) && layerAbove(viewer.element)) return;
       const hit = zoom.find((z) => z.keys.split(" or ").includes(e.key));
       if (e.key === "ArrowLeft") pswp?.prev();
       else if (e.key === "ArrowRight") pswp?.next();
@@ -239,6 +262,7 @@ export function ExternalViewer(props: {
         {/* Dark, as the viewer is in either scheme. */}
         <div
           data-theme="dark"
+          data-preset={document.documentElement.dataset.preset}
           class={[
             "pointer-events-none fixed inset-0 z-(--z-index-overlay) text-on-media transition-opacity duration-(--duration-fast)",
             { "opacity-0 [&_*]:pointer-events-none!": !ui() },
@@ -267,7 +291,7 @@ export function ExternalViewer(props: {
             <Show when={props.details}>
               <ActionButton
                 label="Details"
-                on={desktop() ? panel() : undefined}
+                on={roomy() ? panel() : undefined}
                 class="aria-pressed:bg-on-media/15"
                 onClick={showDetails}
               >
@@ -308,7 +332,7 @@ export function ExternalViewer(props: {
         </div>
       </Portal>
       {/* Beside the chrome's portal, as a portal within it gets no delegated clicks. */}
-      <Show when={!desktop() && props.details}>
+      <Show when={!roomy() && props.details}>
         {(details) => (
           <Sheet open={sheet()} onOpenChange={setSheet} title="Details">
             {details()(index())}

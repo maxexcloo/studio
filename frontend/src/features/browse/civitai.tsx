@@ -9,7 +9,6 @@ import {
   Search,
   SquareCheck,
   WandSparkles,
-  X,
 } from "lucide";
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 
@@ -17,7 +16,6 @@ import type { CivitaiItem, CivitaiModel as Model } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { desktop } from "../../lib/viewport";
 import { useCivitaiMedia, useCivitaiModels } from "../../queries/browse";
-import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -33,14 +31,7 @@ import { Masonry } from "./civitai-grid";
 import { ListsDialog, openLists, useSaved, type Ref } from "./civitai-lists";
 import { useMine } from "./civitai-mine";
 import { isMedia, listingPath, period, setView, TABS, TYPES, view } from "./civitai-options";
-import {
-  openSaveSearch,
-  SavedStrip,
-  SavedTab,
-  SavedTools,
-  SaveSearch,
-  useSavedEntries,
-} from "./civitai-saved";
+import { SavedStrip, SavedTab, SavedTools, useSavedEntries, useSaveSearch } from "./civitai-saved";
 import { SelectedBar } from "./civitai-selection";
 import { FeedCard, feedHeight, mediaName, MediaTile, modelFoot, ModelTile } from "./civitai-tiles";
 import { CivitaiViewer } from "./civitai-viewer";
@@ -82,7 +73,8 @@ export default function Civitai() {
   });
   const mine = useMine(),
     saved = useSaved(),
-    handoff = useHandoff(mine);
+    handoff = useHandoff(mine),
+    saveSearch = useSaveSearch(() => listingPath(mine.asked()));
   const [model, setModel] = createSignal<Opened>();
   const [viewer, setViewer] = createSignal<{
     items: () => CivitaiItem[];
@@ -360,7 +352,7 @@ export default function Civitai() {
       tools={
         <Show
           when={view.tab === "saved"}
-          fallback={<ListingTools mine={mine} onSave={openSaveSearch} />}
+          fallback={<ListingTools mine={mine} onSave={saveSearch} />}
         >
           <SavedTools />
         </Show>
@@ -410,7 +402,6 @@ export default function Civitai() {
         onClose={() => setModel(undefined)}
         onSamples={(items, start) => setViewer({ items, start })}
       />
-      <SaveSearch path={() => listingPath(mine.asked())} />
       <ListsDialog />
       <Show when={viewer()} keyed>
         {(v) => (
@@ -465,21 +456,12 @@ function SearchField() {
         }}
         icon={<Icon of={Search} />}
         inputmode="search"
+        enterkeyhint="search"
+        onClear={() => {
+          setText("");
+          apply("");
+        }}
       />
-      <Show when={text()}>
-        <Button
-          variant="ghost"
-          size="sm"
-          label="Clear Search"
-          class="absolute top-1/2 right-0.5 -translate-y-1/2"
-          onClick={() => {
-            setText("");
-            apply("");
-          }}
-        >
-          <Icon of={X} />
-        </Button>
-      </Show>
     </form>
   );
 }

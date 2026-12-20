@@ -3,6 +3,7 @@ import { Dynamic } from "@solidjs/web";
 import { ChevronRight } from "lucide";
 import { For, Loading, Show } from "solid-js";
 
+import { leave } from "../../lib/back";
 import { persisted } from "../../lib/persisted";
 import { desktop, touchOnly } from "../../lib/viewport";
 import { hasPlugin, useDeployment, useMe } from "../../queries/settings";
@@ -55,15 +56,19 @@ export default function Settings() {
     <Layer
       label="Settings"
       title={(!desktop() && named()?.title) || "Settings"}
-      onClose={() => navigate(`/${page()}`)}
-      onBack={!desktop() && named() ? () => navigate("/settings") : undefined}
+      onClose={() => leave(() => navigate(`/${page()}`, { replace: true }))}
+      onBack={
+        !desktop() && named()
+          ? () => leave(() => navigate("/settings", { replace: true }))
+          : undefined
+      }
       scroller={() => [list, body].find((el) => el?.isConnected)}
       place={() => current()?.id ?? ""}
     >
       <Guard what="Settings">
         <Loading
           fallback={
-            <div class="flex-1">
+            <div class="flex flex-1">
               <LoadingState label="Loading Settings" />
             </div>
           }
@@ -78,7 +83,7 @@ export default function Settings() {
                 {(name) => (
                   <Show when={group(name).length}>
                     <div class="mb-4 space-y-0.5">
-                      <h3 class="px-3 pb-1 text-xs font-medium">{name}</h3>
+                      <h3 class="px-3 pb-1 text-xs font-medium text-muted">{name}</h3>
                       <For each={group(name)}>{item}</For>
                     </div>
                   </Show>
