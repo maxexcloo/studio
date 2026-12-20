@@ -26,13 +26,13 @@ import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
 import { selecting } from "../gallery/selection-state";
 import { choices, kindAt } from "../gallery/state";
-import { iterating, listing } from "../iterate/trail";
+import { editingPrompt, iterating, listing } from "../iterate/trail";
 import { page } from "../shell/pages";
 import { ahead } from "../shell/warm";
 import { viewerPath } from "../viewer/link";
 import { addReference, draft, droppedId, droppedReference, recreate, switchKind } from "./draft";
 import { ComposerDrawer } from "./drawer";
-import { AssistStatus, changePrompt, PromptTools, sendKey } from "./prompt-tools";
+import { AssistStatus, changePrompt, EditStatus, PromptTools, sendKey } from "./prompt-tools";
 import { undoProposal } from "./proposal";
 import { Send } from "./send";
 import { useSharedImage } from "./share";
@@ -236,10 +236,13 @@ export function Dock() {
           onDrop={onDrop}
           class={[
             "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col border border-border bg-(--overlay-translucent) shadow-(--raised-shadow) backdrop-blur-(--blur-surface) backdrop-saturate-150 nest [--nest-inset:--spacing(1.5)] p-(--nest-inset)",
-            expanded() ? "[--nest-radius:var(--radius-xl)]" : "[--nest-radius:9999px]",
+            expanded() || (iterating() && editingPrompt())
+              ? "[--nest-radius:var(--radius-xl)]"
+              : "[--nest-radius:9999px]",
             { "outline-2 outline-foreground": dragging() },
           ]}
         >
+          <EditStatus class="px-3 pt-1.5" />
           <Show when={expanded()}>
             <AssistStatus class="px-3 pt-1.5" />
           </Show>

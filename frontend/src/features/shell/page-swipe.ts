@@ -67,7 +67,8 @@ export function pageSwipe(
     e.dataset.peek = e.dataset.slide = "";
     let undo = () => {};
     if (!desktop()) {
-      e.scrollTop = top ?? placeOf(key(p)) ?? (p === "chat" ? e.scrollHeight : 0);
+      e.scrollTop =
+        top ?? placeOf(key(p)) ?? (p === "chat" || p === "iterate" ? e.scrollHeight : 0);
       undo = holdFixed(e, e.scrollTop, -e.scrollTop);
     }
     beside.set(i, { el: e, undo });

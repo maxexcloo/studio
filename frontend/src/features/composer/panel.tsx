@@ -11,6 +11,7 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { TextArea } from "../../ui/text-field";
+import { editingPrompt, setEditingPrompt } from "../iterate/trail";
 import { AssistantChip } from "./assistant";
 import { DurationChip, Instructions, VoiceChip } from "./audio";
 import { Chip, CompactChips } from "./chip";
@@ -248,8 +249,14 @@ function Expanded(props: PanelProps) {
                   variant="secondary"
                   label="Clear"
                   onClick={() => {
-                    const run = clearDraft();
+                    const was = editingPrompt(),
+                      restore = clearDraft();
+                    setEditingPrompt(false);
                     flush();
+                    const run = () => {
+                      restore();
+                      setEditingPrompt(was);
+                    };
                     setUndo({ run, at: revision() });
                   }}
                 >

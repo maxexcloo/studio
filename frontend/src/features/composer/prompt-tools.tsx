@@ -3,6 +3,7 @@ import { Show } from "solid-js";
 import { likePrompt } from "../../queries/composer";
 import { CopyButton } from "../../ui/copy-button";
 import { Spinner } from "../../ui/empty";
+import { cancelEdit, editingPrompt, iterating } from "../iterate/trail";
 import { draft, updateDraft } from "./draft";
 import { busy, proposal, settleProposal, stopAssistance, undoProposal } from "./proposal";
 
@@ -37,6 +38,20 @@ export function AssistStatus(props: { class: string }) {
             Stop
           </button>
         </Show>
+      </p>
+    </Show>
+  );
+}
+
+/** Says the composer holds a trail step's own prompt, with Cancel to go back to typing a change. */
+export function EditStatus(props: { class: string }) {
+  return (
+    <Show when={iterating() && editingPrompt()}>
+      <p role="status" class={`flex shrink-0 items-center gap-2 text-xs text-muted ${props.class}`}>
+        <span class="min-w-0 flex-1 truncate">Editing prompt</span>
+        <button type="button" onClick={cancelEdit} class={ACTION}>
+          Cancel
+        </button>
       </p>
     </Show>
   );

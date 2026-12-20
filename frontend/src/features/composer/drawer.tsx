@@ -9,7 +9,7 @@ import { TextArea } from "../../ui/text-field";
 import { AssistantChip } from "./assistant";
 import { draft } from "./draft";
 import { FieldClear } from "./field-clear";
-import { AssistStatus, changePrompt, PromptTools, sendKey } from "./prompt-tools";
+import { AssistStatus, changePrompt, EditStatus, PromptTools, sendKey } from "./prompt-tools";
 import { usePromptText } from "./submit";
 
 type PanelComponent = Component<{ flush?: boolean; shown: boolean; onSent: () => void }>;
@@ -48,6 +48,7 @@ export function ComposerDrawer(props: {
         onKeyDown={(e) => sendKey(e, e.currentTarget)}
         class={["flex flex-col gap-1", { "h-full": typing() }]}
       >
+        <EditStatus class="pb-1" />
         <AssistStatus class="pb-1" />
         {/* Typing ends when focus leaves the prompt within the sheet, or the keyboard closes; a popup over it keeps it. */}
         <div

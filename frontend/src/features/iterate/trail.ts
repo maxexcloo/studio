@@ -2,8 +2,11 @@
 import { createSignal } from "solid-js";
 
 import type { StoreJob, StoreMedia, StudioRequest } from "../../api/types.gen";
+import { undoable } from "../../lib/undo";
 import { wide } from "../../lib/viewport";
 import { askAssistant } from "../../queries/composer";
+import { draft, updateDraft } from "../composer/draft";
+import { settleProposal } from "../composer/proposal";
 import { page } from "../shell/pages";
 
 type Body = StudioRequest<"POST /api/jobs">;
@@ -42,6 +45,31 @@ export const [latest, setLatest] = createSignal("");
 /** The chat model that rewrites a change, while Chat runs; without one a change is sent as typed. */
 export const [writer, setWriter] = createSignal("");
 
+/** Whether the composer holds a step's own prompt, which then runs as written rather than as a change. */
+export const [editingPrompt, setEditingPrompt] = createSignal(false);
+
+/** Puts a step's prompt in the composer to edit, with Undo when it replaces something typed. */
+export function editPrompt(prompt: string) {
+  const before = draft().prompt,
+    was = editingPrompt();
+  if (before.trim() && before !== prompt)
+    undoable("Draft replaced", () => {
+      updateDraft({ prompt: before });
+      setEditingPrompt(was);
+    });
+  settleProposal();
+  updateDraft({ prompt });
+  setEditingPrompt(true);
+}
+
+/** Drops the prompt being edited, so the composer takes a change again. */
+export function cancelEdit() {
+  if (!editingPrompt()) return;
+  settleProposal();
+  updateDraft({ prompt: "" });
+  setEditingPrompt(false);
+}
+
 /** Whether the composer sends to Iterate: while its page shows. */
 export const iterating = () => page() === "iterate";
 
@@ -53,7 +81,10 @@ export const listing = () => browsing() && !wide();
 /** Shows an earlier trail, whose next step builds on its newest. */
 export function openTrail(ref: string) {
   // Picking the trail already open keeps the steps it's still making.
-  if (ref !== trail()) setPending([]);
+  if (ref !== trail()) {
+    setPending([]);
+    cancelEdit();
+  }
   setChosen(ref);
   setBrowsing(false);
 }
@@ -68,13 +99,18 @@ export function newTrail(from?: StoreMedia) {
 /**
  * Sends one step on the trail; its tiles show at once and fill in as its results arrive. After the
  * first step, what was typed is a change: the step shows it at once, the writer rewrites the last
- * step's prompt with it, and the step runs on the rewritten prompt, which then heads it.
+ * step's prompt with it, and the step runs on the rewritten prompt, which then heads it. A prompt
+ * sent `verbatim` runs as written.
  */
-export async function sendStep(body: Body, submit: (body: Body) => Promise<StoreJob>) {
+export async function sendStep(
+  body: Body,
+  submit: (body: Body) => Promise<StoreJob>,
+  verbatim: boolean,
+) {
   const key = Date.now();
   const typed = body.request.prompt ?? "";
   const last = latest();
-  const changing = !!(last && writer() && typed.trim());
+  const changing = !!(!verbatim && last && writer() && typed.trim());
   const size = body.request.size?.split("x");
   const step: Pending = {
     key,

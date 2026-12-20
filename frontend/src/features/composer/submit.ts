@@ -9,7 +9,7 @@ import { useLoraNames } from "../../queries/library";
 import { type MediaModel, rereadModels, useMediaModels } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/settings";
 import { toast } from "../../ui/toast";
-import { iterating, sendStep } from "../iterate/trail";
+import { editingPrompt, iterating, sendStep, setEditingPrompt } from "../iterate/trail";
 import { useReviewFirst } from "../viewer/change";
 import { compareProblem, loraMixes, variantCount } from "./compare";
 import { composer, draft, updateDraft, type Draft } from "./draft";
@@ -152,12 +152,14 @@ export function useGenerate() {
   const reasons = () => blockers(draft(), current(), list(), fits.data);
   const review = useReviewFirst(),
     enhanceFirst = useEnhanceReview(() => (current()?.cloud ? undefined : current()?.id));
+  // An Enhance preview, or a step's prompt edited in Iterate, is sent as written.
+  const asWritten = () => previewed() || (iterating() && editingPrompt());
   const job = () => ({
     kind: composer.kind,
     provider: current()!.cloud ? ("cloud" as const) : ("radiance" as const),
     model: current()!.id,
     request: request(
-      previewed() ? { ...draft(), enhance: "off" } : draft(),
+      asWritten() ? { ...draft(), enhance: "off" } : draft(),
       current()!,
       count(),
       length(),
@@ -204,12 +206,19 @@ export function useGenerate() {
         navigate(`/compare/${id}`);
       } else if (iterating()) {
         // Iterate adds the run to its trail as a step and clears the field for the next, as Chat does.
-        const typed = d.prompt;
+        const typed = d.prompt,
+          edited = editingPrompt();
         updateDraft({ prompt: "" });
-        await sendStep({ ...body, parentId: null }, (job) => submit.mutate(job)).catch((e) => {
-          if (!draft().prompt) updateDraft({ prompt: typed });
-          throw e;
-        });
+        setEditingPrompt(false);
+        await sendStep({ ...body, parentId: null }, (job) => submit.mutate(job), edited).catch(
+          (e) => {
+            if (!draft().prompt) {
+              updateDraft({ prompt: typed });
+              setEditingPrompt(edited);
+            }
+            throw e;
+          },
+        );
       } else {
         // Studio checks the request as it admits it, so a refusal comes back as this call's error.
         await submit.mutate({
@@ -235,7 +244,8 @@ export function useGenerate() {
     inFlight = true;
     setSending(true);
     try {
-      if (review.first() && !draft().compare && (await enhanceFirst())) return false;
+      if (review.first() && !asWritten() && !draft().compare && (await enhanceFirst()))
+        return false;
       if (!(await submitDraft())) return false;
     } finally {
       inFlight = false;
