@@ -87,14 +87,17 @@ export const chatQueries = {
   nextSteps: (id: number, mode: string) =>
     queryOptions({
       queryFn: async ({ client }): Promise<NextSteps> => {
+        const writes = () => client.getQueryState(chatKeys.nextSteps(id, mode))?.dataUpdateCount;
+        const before = writes();
         const answer = await api.request("GET /api/plugins/chat/next-steps/{id}", {
           params: { id: String(id) },
           query: { mode: mode || undefined },
         });
         const filled = client.getQueryData<NextSteps>(chatKeys.nextSteps(id, mode));
-        return "status" in answer && filled && !("status" in filled) && !("error" in filled)
-          ? filled
-          : answer;
+        // A failure held from before is being written again; one that came meanwhile is the outcome.
+        const done =
+          filled && !("status" in filled) && (!("error" in filled) || writes() !== before);
+        return "status" in answer && done ? filled : answer;
       },
       queryKey: chatKeys.nextSteps(id, mode),
     }),
