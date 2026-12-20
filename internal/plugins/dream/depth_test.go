@@ -102,6 +102,12 @@ func TestDeckMixAndTurns(t *testing.T) {
 	if params["size"] != "1248x832" {
 		t.Fatalf("landscape size on a 32 grid: %v", params["size"])
 	}
+	// A request naming no size keeps the model's own canvas, not a megapixel.
+	params = map[string]any{}
+	applyLimits(params, project{Constraints: constraints{Aspects: []string{"square"}}}, "image", true, 0, queue.Capabilities{DefaultSize: "1536x1536"})
+	if params["size"] != "1536x1536" {
+		t.Fatalf("square size at the model's own canvas: %v", params["size"])
+	}
 }
 
 func TestRuleProposals(t *testing.T) {

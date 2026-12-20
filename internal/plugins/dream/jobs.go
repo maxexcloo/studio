@@ -377,7 +377,7 @@ func applyLimits(params map[string]any, p project, kind string, loraAccess bool,
 		params["size"] = resolutions[index%len(resolutions)]
 	} else if len(c.Aspects) > 0 {
 		size, _ := params["size"].(string)
-		width, height := radiance.Size(size)
+		width, height := radiance.Size(cmp.Or(size, card.DefaultSize))
 		if width == 0 || height == 0 {
 			width, height = 1024, 1024
 		}
