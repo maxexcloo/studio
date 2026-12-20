@@ -379,39 +379,9 @@ func (q *Queue) expandAhead(job store.Job) {
 			delete(q.expandTail, group)
 		}
 		q.mu.Unlock()
-		q.startExpanded(job)
+		// In queue order, as the model may have come free for an earlier job.
+		q.releaseNext()
 	})
-}
-
-// startExpanded starts a job whose request was just rewritten, as dispatch would, unless a pause,
-// hold or busy model keeps it waiting.
-func (q *Queue) startExpanded(job store.Job) {
-	q.creating.Lock()
-	defer q.creating.Unlock()
-	// Checked before reading the job, as releaseJobs does.
-	if q.activeRun(job.ID) != nil {
-		return
-	}
-	current, err := q.db.JobRequest(q.ctx, job.AccountID, job.ID)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && current.Status != "queued" {
-		q.mu.Lock()
-		delete(q.expansions, job.ID)
-		q.mu.Unlock()
-		return
-	}
-	var held bool
-	if err == nil {
-		held, err = q.db.JobHeld(q.ctx, current)
-	}
-	if err != nil {
-		if q.ctx.Err() == nil {
-			slog.Error("start a rewritten job; it stays queued", "job", job.ID, "error", err)
-		}
-		return
-	}
-	if !held {
-		q.launch(current)
-	}
 }
 
 // ownWork reports whether a job is someone's own work on Radiance, which shares its GPUs with Dream's.

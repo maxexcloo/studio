@@ -1,6 +1,7 @@
 package queue_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -330,6 +331,58 @@ func TestAccountsTakeTurnsOnAModel(t *testing.T) {
 		provider.finish["shared"] <- struct{}{}
 		if got := next(); got.ID != want {
 			t.Fatalf("job %d started, want %d", got.ID, want)
+		}
+	}
+}
+
+// Each rewrite races the end of the run before it, which frees the model for an earlier job.
+func TestRewrittenJobsStartInQueueOrder(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := events.New()
+	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finish := make(chan struct{})
+	provider := held{started: make(chan store.Job, 64), finish: map[string]chan struct{}{"shared": finish}}
+	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider})
+	t.Cleanup(func() {
+		cancel()
+		q.Wait()
+		db.Close()
+	})
+	q.SetExpand(func(context.Context, store.Account, *store.Job, map[string]json.RawMessage) error {
+		time.Sleep(time.Millisecond)
+		return nil
+	})
+	account, err := db.Account(ctx, "fixture", "Fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	close(finish)
+	var group int64
+	for range 12 {
+		job, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "shared", GroupID: group, Request: []byte(`{"prompt":"a gum tree"}`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		group = cmp.Or(group, job.ID)
+	}
+	var last int64
+	for range 12 {
+		select {
+		case job := <-provider.started:
+			if job.ID < last {
+				t.Fatalf("job %d started after job %d", job.ID, last)
+			}
+			last = job.ID
+		case <-time.After(10 * time.Second):
+			t.Fatal("no job started")
 		}
 	}
 }
