@@ -64,7 +64,7 @@ export function LorasChip() {
   const trimmed = () => {
     const most = current()?.caps.loraRank;
     return most && rank() > most
-      ? "Together these LoRAs are more than this model can apply in full, so each may look weaker."
+      ? "Too many LoRAs for this model at full strength. Each may look weaker."
       : undefined;
   };
   return (

@@ -64,7 +64,7 @@ export default function Mcp() {
         danger
         onConfirm={() => revoke.mutate(revoking()!.id)}
       >
-        MCP clients using {revoking()?.label} lose access at once.
+        MCP clients using {revoking()?.label} lose access immediately.
       </Confirm>
     </>
   );
@@ -104,7 +104,7 @@ function NewToken(props: { onDone: () => void }) {
       >
         {(t) => (
           <>
-            <p class="text-sm text-muted">Copy it now: Studio shows a token only once.</p>
+            <p class="text-sm text-muted">Copy it now. It won't be shown again.</p>
             <div class="flex items-center gap-2 rounded-md bg-default px-3 py-2">
               <code class="min-w-0 flex-1 truncate text-sm">{t().token}</code>
               <CopyButton text={t().token} />

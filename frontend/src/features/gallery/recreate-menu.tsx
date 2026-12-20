@@ -19,15 +19,16 @@ import type { MenuItem } from "../../ui/menu";
 import { useRecreateWithAI } from "../composer/write-recreation";
 import { useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { askText } from "./dialogs";
+import { ideaSections } from "./idea-sections";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
-import { allows, byLabel, choice, group, ideaSections, templateGroups } from "./menu-parts";
+import { allows, byLabel, choice, group, templateGroups } from "./menu-parts";
 import type { useSuggestions } from "./suggestions";
 
 const COUNTS = [1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 
 /**
- * An item's Recreate menu: Count and Review Prompt; the change templates and the assistant's
- * suggestions A–Z, then Refresh and Custom…; then the runs (Recreate On, Run Again and Same
+ * An item's Recreate menu: Count and Review Prompt; the change templates A–Z and Custom…;
+ * the assistant's suggestions and Refresh; then the runs (Recreate On, Run Again and Same
  * Seed) and the composer's (Compare, Recreate in Composer, Recreate with AI).
  */
 export function useRecreateMenu(ctx: {

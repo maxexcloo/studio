@@ -123,7 +123,7 @@ function Form(props: { request: Request; onClose: () => void }) {
         <Show when={restored()}>
           {(v) => (
             <p class="rounded-md bg-default px-3 py-2 text-sm">
-              Restored version {v()}. Save to keep it; Cancel leaves the record as it was.
+              Restored version {v()}. Save to keep it or Cancel to discard it.
             </p>
           )}
         </Show>
@@ -164,7 +164,9 @@ function Form(props: { request: Request; onClose: () => void }) {
                 }
               />
               <Show when={props.request.isNew && !taken()}>
-                <p class="text-xs text-muted">Follows the name until edited; fixed once created.</p>
+                <p class="text-xs text-muted">
+                  Matches the name until edited. Can't be changed later.
+                </p>
               </Show>
             </div>
           </Show>
@@ -230,7 +232,7 @@ function Json(props: { value: JSONValue; onChange: (v: JSONValue) => void }) {
         class="font-mono text-xs!"
       />
       <Show when={bad()}>
-        <p class="text-xs text-danger">Not valid JSON yet; the form keeps the last valid value.</p>
+        <p class="text-xs text-danger">Invalid JSON. The form keeps the last valid value.</p>
       </Show>
     </div>
   );

@@ -66,7 +66,7 @@ export function ModelFields(props: {
   return (
     <Switch>
       <Match when={kind() === "chat"}>
-        <p class="text-sm text-muted">Chat models take no generation defaults.</p>
+        <p class="text-sm text-muted">Chat models have no generation defaults.</p>
       </Match>
       <Match when={kind() === "audio"}>
         <div class="space-y-3">

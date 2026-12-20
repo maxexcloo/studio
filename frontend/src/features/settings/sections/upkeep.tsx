@@ -21,7 +21,7 @@ export default function Upkeep() {
       {(u) => (
         <Group
           title="Background Work"
-          hint={`Catch Up describes what is left now, retrying what failed.${
+          hint={`Catch Up processes what's left now and retries failures.${
             u().nextRun ? ` Next run at ${timeLabel(Date.parse(u().nextRun!))}.` : ""
           }`}
           action={

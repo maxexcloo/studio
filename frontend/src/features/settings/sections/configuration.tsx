@@ -105,7 +105,7 @@ function Settings(props: { match: (s: HttpapiAppSetting) => boolean }) {
       </For>
       <Show when={groups().some((g) => g.list.some((s) => s.restart))}>
         <Group>
-          <Row label="Restart Studio" hint="Starts Studio again so changed settings apply.">
+          <Row label="Restart Studio" hint="Applies changed settings.">
             <Button size="sm" variant="secondary" onClick={() => setRestarting(true)}>
               Restart
             </Button>
@@ -119,8 +119,7 @@ function Settings(props: { match: (s: HttpapiAppSetting) => boolean }) {
         action="Restart"
         onConfirm={() => restart.mutate()}
       >
-        Studio stops for a few seconds and starts again with the changed settings. Unfinished work
-        carries on once it is back.
+        Studio is back in a few seconds with the changed settings. Unfinished work then resumes.
       </Confirm>
     </>
   );

@@ -5,10 +5,10 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { MEDIA_CONTROL, revealed } from "./clip";
 
-/** The media's bottom corners, the same on every kind: above its bottom edge, or in Full Screen above its verdicts. */
+/** The media's bottom corners, the same on every kind: above its bottom edge, clear of the home indicator in Full Screen. */
 const corner = (alone: boolean) =>
   alone
-    ? "absolute bottom-20 z-(--layer-raised) mb-(--safe-bottom)"
+    ? "absolute bottom-6 z-(--layer-raised) mb-(--safe-bottom)"
     : "absolute bottom-6 z-(--layer-raised)";
 
 /** A comparison's sides: what it asks, the setting they vary, each side by its value, and the one shown. */

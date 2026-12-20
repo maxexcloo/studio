@@ -9,8 +9,9 @@ import type { MenuItem } from "../../ui/menu";
 import { lengths } from "../composer/profile";
 import { useReviewFirst } from "../viewer/change";
 import { askText } from "./dialogs";
+import { ideaSections } from "./idea-sections";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
-import { byLabel, choice, ideaSections, templateGroups } from "./menu-parts";
+import { byLabel, choice, templateGroups } from "./menu-parts";
 import { reviewPrompt } from "./review-prompt";
 import type { useSuggestions } from "./suggestions";
 
@@ -40,8 +41,8 @@ export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
 }
 
 /**
- * An item's Animate menu: Length, Model, Modifiers and Review Prompt; the Library's templates and the
- * assistant's motion ideas, then Custom…; then Animate in Composer.
+ * An item's Animate menu: Length, Model, Modifiers and Review Prompt; the Library's templates and
+ * Custom…; the assistant's motion ideas; then Animate in Composer.
  * Without the assistant a template animates with its own video direction.
  */
 export function useAnimateMenu(

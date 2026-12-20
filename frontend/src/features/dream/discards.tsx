@@ -69,7 +69,7 @@ function DeleteAll() {
         danger
         onConfirm={() => purge.mutate()}
       >
-        Results you discarded are deleted for good. Kept ones stay.
+        Discarded results are permanently deleted. Kept ones stay.
       </Confirm>
     </>
   );
@@ -91,7 +91,7 @@ function List() {
     <div class="space-y-3 pb-4">
       <Show
         when={results().length}
-        fallback={<Empty title="No Discards">Cards you discard this week show here.</Empty>}
+        fallback={<Empty title="No Discards">This week's discards show here.</Empty>}
       >
         <div class="grid grid-cols-3 gap-1">
           <For each={results()} keyed={(r) => r.mediaId}>

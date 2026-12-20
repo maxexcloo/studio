@@ -393,7 +393,7 @@ export function SavedTab(props: {
             fallback={
               <Empty title={props.entries.empty() ? "Nothing Saved" : undefined}>
                 {props.entries.empty()
-                  ? "Models, images and videos you bookmark show here."
+                  ? "Saved models, images and videos show here."
                   : "Nothing saved matches."}
               </Empty>
             }

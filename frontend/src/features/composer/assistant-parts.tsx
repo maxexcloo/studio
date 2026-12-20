@@ -1,4 +1,4 @@
-import { Lightbulb, RefreshCw } from "lucide";
+import { ChevronDown, Layers, Palette, RefreshCw, Sparkles } from "lucide";
 import { createSignal, For, Loading, Show } from "solid-js";
 
 import type { JSONValue, LibraryTemplate } from "../../api/types.gen";
@@ -40,16 +40,25 @@ export function Templates(props: { mode?: "edit" | "recreate"; pick: (id: string
     for (const s of fit()) if (s.group) out.set(s.group, [...(out.get(s.group) ?? []), s]);
     return [...out].sort(([a], [b]) => a.localeCompare(b));
   };
-  const row = (s: LibraryTemplate) => <Choice onClick={() => props.pick(s.id)}>{s.name}</Choice>;
+  const row = (s: LibraryTemplate) => (
+    <Choice lead={<Icon of={Palette} />} onClick={() => props.pick(s.id)}>
+      {s.name}
+    </Choice>
+  );
   return (
     <Show when={fit().length}>
       <Section label="Templates" />
       <For each={fit().filter((s) => !s.group)}>{row}</For>
       <For each={groups()}>
         {([label, list]) => (
-          <details>
-            <summary class="flex min-h-9 cursor-pointer items-center rounded-md px-3 py-2 text-sm hover:bg-default pointer-coarse:min-h-11">
-              {label}
+          <details class="group">
+            <summary class="flex min-h-9 cursor-pointer list-none items-center gap-3 rounded-md px-3 py-2 text-sm hover:bg-default pointer-coarse:min-h-11">
+              <Icon of={Layers} />
+              <span class="min-w-0 flex-1 truncate">{label}</span>
+              <Icon
+                of={ChevronDown}
+                class="shrink-0 text-muted transition-transform group-open:rotate-180"
+              />
             </summary>
             <div class="pl-3">
               <For each={list}>{row}</For>
@@ -98,7 +107,7 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
           fallback={<p class="px-3 py-2 text-xs text-muted">No suggestions right now.</p>}
         >
           {(s) => (
-            <Choice onClick={() => props.pick(s.text)}>
+            <Choice lead={<Icon of={Sparkles} />} onClick={() => props.pick(s.text)}>
               <span class="block truncate">{s.label}</span>
               <Show when={s.brief}>
                 <span class="block truncate text-xs text-muted">{s.brief}</span>
@@ -108,15 +117,13 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
         </For>
       </Loading>
       <Choice
+        lead={<Icon of={RefreshCw} />}
         onClick={() => {
           setOffered(suggestions.data?.map((s) => s.label) ?? []);
           setRound((r) => r + 1);
         }}
       >
-        <span class="flex items-center gap-2">
-          <Icon of={RefreshCw} />
-          Refresh
-        </span>
+        Refresh
       </Choice>
     </>
   );
@@ -142,10 +149,7 @@ export function Ideas(props: { model: string; pick: (prompt: string, label: stri
   return (
     <Show when={on() && (ideas.isPending || ideas.data?.length)}>
       <div>
-        <p class="flex items-center gap-2 px-3 pt-2 pb-1 text-xs text-muted">
-          <Icon of={Lightbulb} class="size-3.5" />
-          Prompt Ideas
-        </p>
+        <Section label="Prompt Ideas" />
         <Loading
           fallback={
             <p class="flex items-center gap-2 px-3 py-2 text-xs text-muted">
@@ -156,7 +160,7 @@ export function Ideas(props: { model: string; pick: (prompt: string, label: stri
         >
           <For each={ideas.data}>
             {(i) => (
-              <Choice onClick={() => props.pick(i.text, i.label)}>
+              <Choice lead={<Icon of={Sparkles} />} onClick={() => props.pick(i.text, i.label)}>
                 <span class="block truncate">{i.label}</span>
                 <Show when={i.brief}>
                   <span class="block truncate text-xs text-muted">{i.brief}</span>
@@ -166,15 +170,13 @@ export function Ideas(props: { model: string; pick: (prompt: string, label: stri
           </For>
         </Loading>
         <Choice
+          lead={<Icon of={RefreshCw} />}
           onClick={() => {
             setOffered(ideas.data?.map((i) => i.label) ?? []);
             setRound((r) => r + 1);
           }}
         >
-          <span class="flex items-center gap-2">
-            <Icon of={RefreshCw} />
-            Refresh
-          </span>
+          Refresh
         </Choice>
       </div>
     </Show>

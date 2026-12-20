@@ -37,12 +37,12 @@ export default function Taste() {
         <TastePreferences prefs={prefs()} onSave={(patch) => save.mutate(patch)} />
         <Asks
           title="Learnt Avoidances"
-          hint="What you keep asking Studio to leave out. Chat and Dream avoid it until you remove it."
+          hint="Things you often ask to leave out. Chat and Dream avoid them until you remove them."
           asks={asks("avoid")}
         />
         <Asks
           title="Often Asked For"
-          hint="What you keep asking for, which Studio leans towards."
+          hint="Things you often ask for. Studio leans towards them."
           asks={asks("want")}
         />
         <Learnt
@@ -85,8 +85,8 @@ export default function Taste() {
         >
           <p>
             {confirm() === "clear"
-              ? "Your likes, dislikes, chat notes and everything learnt go. Your ratings stay."
-              : "Studio forgets what it learnt and starts again from what you next rate, make and ask for."}
+              ? "Clears your likes, dislikes, chat notes and everything learnt. Your ratings stay."
+              : "Studio forgets what it learnt and starts fresh from your next ratings, results and requests."}
           </p>
         </Confirm>
       </div>

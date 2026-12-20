@@ -203,7 +203,7 @@ test.describe(() => {
     await queue.getByRole("button", { name: "Queue Actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Stop All" }).click();
     const confirm = page.getByRole("dialog", { name: "Stop All Generations" });
-    await expect(confirm.getByText(/Dream's included/)).toBeVisible();
+    await expect(confirm.getByText(/including Dream's/)).toBeVisible();
     await confirm.getByRole("button", { name: "Stop All", exact: true }).click();
     await expect.poll(() => stopped).toBe(true);
   });
@@ -225,7 +225,7 @@ test.describe(() => {
         : route.fallback(),
     );
     const queue = await openQueue(page);
-    await expect(queue.getByText("An administrator has paused the queue.")).toBeVisible();
+    await expect(queue.getByText("Paused by an admin.")).toBeVisible();
   });
 });
 

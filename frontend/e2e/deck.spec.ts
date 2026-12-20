@@ -187,7 +187,7 @@ test("Upscale queues an upscale, and a refusal's notification can be dismissed @
 });
 
 for (const kind of ["image", "video"]) {
-  test(`Full Screen shows a ${kind} result alone with its verdicts, from card to card`, async ({
+  test(`A tap shows a ${kind} result alone, from card to card, and another brings the rest back`, async ({
     page,
     request,
   }) => {
@@ -195,29 +195,33 @@ for (const kind of ["image", "video"]) {
     await page.route("**/api/plugins/dream/cards/*/verdict", (route) =>
       route.fulfill({ json: {} }),
     );
-    // The controls over the media show from the start; a tap hides them and another brings them back.
     const media = front.locator("img, video").last(),
-      badge = front.getByRole("img", { name: "New Ideas", exact: true });
+      badge = front.getByRole("img", { name: "New Ideas", exact: true }),
+      animate = page.getByRole("button", { name: "Animate", exact: true });
     await expect(badge).toBeVisible();
     await media.click();
+    await expect(animate).toBeHidden();
     await expect(badge).toBeHidden();
-    await media.click();
-    await page.getByRole("button", { name: "Full Screen", exact: true }).click();
-    const leave = page.getByRole("button", { name: "Leave Full Screen", exact: true });
-    await expect(leave).toBeAttached();
-    await expect(page.getByRole("button", { name: "Animate", exact: true })).toBeHidden();
-    // Full Screen starts with the media alone, and what a tap brings back stays from card to card.
-    const pass = page.getByRole("button", { name: "Pass", exact: true });
-    await expect(badge).toBeHidden();
-    await expect(pass.locator("xpath=ancestor::*[@inert]")).toHaveCount(1);
-    await media.click();
-    await pass.click();
+    await page.keyboard.press("d");
     await expect(front).toContainText("A swiped card 2");
-    await leave.click();
+    await expect(animate).toBeHidden();
+    await media.click();
+    await expect(animate).toBeVisible();
     await expect(badge).toBeVisible();
-    await expect(page.getByRole("button", { name: "Animate", exact: true })).toBeVisible();
   });
 }
+
+test("A double tap likes a card without showing it alone", async ({ page, request }) => {
+  const front = await showCard(page, request, "image");
+  await front.locator("img").last().dblclick();
+  await expect(page.getByRole("button", { name: "Like", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // Longer than a single tap waits.
+  await page.waitForTimeout(400);
+  await expect(page.getByRole("button", { name: "Animate", exact: true })).toBeVisible();
+});
 
 test("A swipe up on the bar opens Details without judging", async ({ page, request }) => {
   await showCard(page, request, "image");
@@ -260,7 +264,10 @@ test("Each Undo brings back one more judged card @shared", async ({ page, reques
   await expect(top).toContainText("A swiped card 2");
   await accept.click();
   await expect(page.getByText(/A swiped card/)).toHaveCount(0);
-  await undo.click();
+  // With every card reviewed the bar goes, leaving Undo in Dream's menu.
+  await expect(accept).toBeHidden();
+  await page.getByRole("button", { name: "Dream Menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
   await expect(top).toContainText("A swiped card 2");
   await undo.click();
   await expect(top).toContainText("A swiped card 1");

@@ -143,7 +143,7 @@ export function Results(props: {
                 list.hasNextPage ? (
                   <LoadingState label="Loading Review" />
                 ) : (
-                  <Empty>All caught up: nothing left to review.</Empty>
+                  <Empty>All caught up.</Empty>
                 )
               }
               onLow={more}
@@ -187,7 +187,7 @@ export function Results(props: {
               <Empty>No uploads yet. Drop files here or use Import.</Empty>
             </Match>
             <Match when={c().view === "dream"}>
-              <Empty>No Dream results yet. Results you keep in Dream show here.</Empty>
+              <Empty>No Dream results yet. Kept ones show here.</Empty>
             </Match>
             <Match when={c().view.startsWith("collection:")}>
               <Empty>No {noun()} in this collection.</Empty>

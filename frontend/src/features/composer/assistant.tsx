@@ -1,4 +1,4 @@
-import { Music, WandSparkles } from "lucide";
+import { CircleMinus, Music, PenLine, WandSparkles } from "lucide";
 import { createSignal, flush, For, Show } from "solid-js";
 
 import type { ChatAssistantInputInput } from "../../api/types.gen";
@@ -17,7 +17,7 @@ import { LEVELS, useEnhance } from "./enhance";
 import { busy, propose, setBusy, stoppable } from "./proposal";
 import { useGenerate } from "./submit";
 
-/** The AI tools: Review Prompt and Enhance, then ideas for an empty prompt, otherwise templates, suggested and custom changes, a soundtrack and a negative prompt. */
+/** The AI tools: Review Prompt and Enhance, then ideas for an empty prompt, otherwise templates, custom and suggested changes, a soundtrack and a negative prompt. */
 export function AssistantChip() {
   const me = useMe();
   return (
@@ -127,8 +127,8 @@ function Tools() {
             >
               <div>
                 <Templates mode={mode()} pick={(templateId) => askChange({ templateId }, close)} />
-                <Suggested model={model()} pick={(change) => askChange({ change }, close)} />
                 <Choice
+                  lead={<Icon of={PenLine} />}
                   onClick={() => {
                     close();
                     setCustom(true);
@@ -136,11 +136,13 @@ function Tools() {
                 >
                   Custom…
                 </Choice>
+                <Suggested model={model()} pick={(change) => askChange({ change }, close)} />
                 <Show when={current()?.caps.audio || current()?.caps.negative}>
                   <hr class="my-1 border-separator" />
                 </Show>
                 <Show when={current()?.caps.audio}>
                   <Choice
+                    lead={<Icon of={Music} />}
                     onClick={() =>
                       run(
                         "Writing Soundtrack…",
@@ -152,14 +154,12 @@ function Tools() {
                       )
                     }
                   >
-                    <span class="flex items-center gap-2">
-                      <Icon of={Music} />
-                      Write Soundtrack
-                    </span>
+                    Write Soundtrack
                   </Choice>
                 </Show>
                 <Show when={current()?.caps.negative}>
                   <Choice
+                    lead={<Icon of={CircleMinus} />}
                     onClick={() =>
                       run(
                         "Writing Negative…",

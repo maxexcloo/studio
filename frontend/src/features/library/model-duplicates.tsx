@@ -45,8 +45,7 @@ function Dialog(props: { onClose: () => void }) {
     >
       <div class="space-y-3">
         <p class="text-sm text-muted">
-          Merging keeps the first record, adds the settings only the others have and deletes the
-          others.
+          Merging keeps the first record, fills in any settings it lacks and deletes the others.
         </p>
         <For each={groups()} fallback={<p class="text-sm text-muted">No duplicates.</p>}>
           {([name, list]) => (

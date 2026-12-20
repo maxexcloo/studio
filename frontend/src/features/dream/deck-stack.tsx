@@ -1,5 +1,14 @@
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onCleanup,
+  onSettled,
+  Show,
+  untrack,
+} from "solid-js";
 
 import type { DeckCard } from "./deck";
 import type { Fling } from "./release";
@@ -7,6 +16,9 @@ import { swipe } from "./swipe";
 
 /** How many cards stay rendered: the top one and two behind it, their media decoded ahead. */
 export const DEPTH = 3;
+
+/** How long (ms) the cards rest before the next one's clip loads, clear of the top one's start. */
+const REST = 200;
 
 /**
  * A card's place: flying off, on top, next (right behind it, once nothing is flying off), or
@@ -38,7 +50,13 @@ const PLACE: Record<Role | "hidden", string> = {
 export function Stack(props: {
   cards: DeckCard[];
   /** A card's face, made once while it shows; the card may be rebuilt with the same id. */
-  face: (card: () => DeckCard, role: () => Role, moving: () => boolean) => JSX.Element;
+  face: (
+    card: () => DeckCard,
+    role: () => Role,
+    moving: () => boolean,
+    /** No card has moved for a moment. */
+    rested: () => boolean,
+  ) => JSX.Element;
   stamps: Record<Fling, string>;
   /** The deck's bar, whose `data-fling` lights show as their stamp lands. */
   bar?: () => HTMLElement | undefined;
@@ -50,8 +68,18 @@ export function Stack(props: {
   const [leaving, setLeaving] = createSignal<DeckCard[]>([], { ownedWrite: true });
   const els = new Map<number, HTMLElement>();
   const [dragging, setDragging] = createSignal(false, { ownedWrite: true });
-  /** A card is under the finger or flying off. */
-  const moving = () => dragging() || leaving().length > 0;
+  // A card that has flown off is removed a frame before the next clip starts, as WebKit drops frames
+  // doing both at once.
+  const [clearing, setClearing] = createSignal(false, { ownedWrite: true });
+  /** A card is under the finger, flying off or being removed. */
+  const moving = createMemo(() => dragging() || leaving().length > 0 || clearing());
+  const [rested, setRested] = createSignal(false, { ownedWrite: true });
+  createEffect(moving, (on) => {
+    setRested(false);
+    if (on) return;
+    const t = setTimeout(() => setRested(true), REST);
+    return () => clearTimeout(t);
+  });
   const gone = (id: number) => leaving().some((c) => c.id === id);
   const near = createMemo(() => props.cards.slice(0, DEPTH));
   const shown = createMemo(() => [...leaving(), ...near().filter((c) => !gone(c.id))]);
@@ -85,7 +113,9 @@ export function Stack(props: {
           // Brought back by Undo mid-flight, the card keeps its element, which drops the flight's end.
           if (near().some((c) => c.id === top.id))
             for (const a of els.get(top.id)?.getAnimations() ?? []) a.cancel();
+          setClearing(true);
           setLeaving((l) => l.filter((c) => c !== top));
+          requestAnimationFrame(() => requestAnimationFrame(() => setClearing(false)));
         });
       },
     });
@@ -115,7 +145,7 @@ export function Stack(props: {
                 { "motion-safe:animate-[arrive_var(--duration-fast)_var(--ease-out)]": arrives },
               ]}
             >
-              {untrack(() => props.face(card, r, moving))}
+              {untrack(() => props.face(card, r, moving, rested))}
               <Show when={r() === "top" || r() === "leaving"}>
                 <Stamp to="right" class="top-16 left-6 origin-bottom-left -rotate-[9deg]">
                   {props.stamps.right}

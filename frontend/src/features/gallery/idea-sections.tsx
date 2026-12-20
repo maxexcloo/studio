@@ -1,0 +1,32 @@
+import { Layers, Palette, Sparkles } from "lucide";
+
+import { Icon } from "../../ui/icon";
+import type { MenuItem } from "../../ui/menu";
+import { byLabel, group } from "./menu-parts";
+
+/**
+ * A create menu's body, the same in every one: the Library's templates ending with the menu's own
+ * Custom…, then the assistant's suggestions with Refresh, each a labelled section when it has rows.
+ */
+export const ideaSections = (
+  templates: MenuItem[],
+  ideas: { options: MenuItem[]; refresh: MenuItem[] },
+  custom: MenuItem,
+): MenuItem[] => [
+  ...(templates.length
+    ? section("Templates", [
+        ...byLabel(templates).map((t) => ({
+          ...t,
+          icon: <Icon of={t.items ? Layers : Palette} />,
+        })),
+        custom,
+      ])
+    : group([custom])),
+  ...section("Suggestions", [
+    // A greyed status line, such as Loading…, has no icon.
+    ...byLabel(ideas.options).map((s) => (s.onSelect ? { ...s, icon: <Icon of={Sparkles} /> } : s)),
+    ...ideas.refresh,
+  ]),
+];
+const section = (label: string, items: MenuItem[]): MenuItem[] =>
+  items.map((x, i) => (i ? x : { ...x, section: label }));

@@ -29,7 +29,7 @@ export function NothingYet(props: { noun: string }) {
           label: "Open Configuration",
         }
       : models.isSuccess && !models.data?.length
-        ? { message: "Radiance serves no models.", to: "/library/files", label: "Open Files" }
+        ? { message: "Radiance has no models.", to: "/library/files", label: "Open Files" }
         : undefined;
   return (
     <Empty

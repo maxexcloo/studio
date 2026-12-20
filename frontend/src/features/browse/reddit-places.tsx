@@ -195,7 +195,7 @@ export function Places(props: { reddit: Reddit; onPick?: () => void }) {
       >
         <Show
           when={feeds().length}
-          fallback={<p class="px-3 pb-1 text-xs text-muted">Several subreddits, browsed as one.</p>}
+          fallback={<p class="px-3 pb-1 text-xs text-muted">Browse several subreddits as one.</p>}
         >
           <div data-reorder>
             <For each={feeds()} keyed={(f) => f.id}>
@@ -275,7 +275,7 @@ export function Places(props: { reddit: Reddit; onPick?: () => void }) {
           void props.reddit.saveFeeds(props.reddit.feeds().filter((f) => f.id !== deleting()?.id))
         }
       >
-        {`“${deleting()?.name}” leaves your feeds.`}
+        {`“${deleting()?.name}” is removed from your feeds.`}
       </Confirm>
     </nav>
   );

@@ -37,23 +37,6 @@ export const choice = <T>(
   })),
 });
 
-/**
- * A create menu's body, the same in every one: the Library's templates, then the assistant's
- * suggestions with Refresh, each a labelled section when it has rows, ending with the menu's own
- * Custom… after a divider.
- */
-export const ideaSections = (
-  templates: MenuItem[],
-  ideas: { options: MenuItem[]; refresh: MenuItem[] },
-  custom: MenuItem,
-): MenuItem[] => [
-  ...section("Templates", byLabel(templates)),
-  ...section("Suggestions", [...byLabel(ideas.options), ...ideas.refresh]),
-  { ...custom, divider: true },
-];
-const section = (label: string, items: MenuItem[]): MenuItem[] =>
-  items.map((x, i) => (i ? x : { ...x, section: label }));
-
 /** Rows that start a group of their own, after a divider. */
 export const group = (items: MenuItem[]): MenuItem[] =>
   items.map((x, i) => (i ? x : { ...x, divider: true }));

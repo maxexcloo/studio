@@ -60,7 +60,7 @@ export function DefaultRows(props: {
   );
   return (
     <>
-      {model("editModel", "Edit Model", "image", "Edit, Recreate and masks use it.", true)}
+      {model("editModel", "Edit Model", "image", "Used for Edit, Recreate and masks.", true)}
       <Row label="Image Count" hint={props.account ? undefined : "Images a run makes."} stack>
         <Select
           label="Image Count"
