@@ -54,15 +54,18 @@ export function open(page: Page, path: string) {
 }
 
 /**
- * Waits for the page's fonts and images, which load after the landmarks that show it rendered.
- * Pages mounted ahead stay hidden, where their lazy images never load.
+ * Waits for the page's fonts and the images in view, which load after the landmarks that show it
+ * rendered. Lazy images hidden on pages mounted ahead, or out of view, may never load.
  */
 export async function settled(page: Page) {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForFunction(() =>
-    [...document.images].every(
-      (image) => image.complete || !image.checkVisibility({ visibilityProperty: true }),
-    ),
+    [...document.images].every((image) => {
+      const box = image.getBoundingClientRect();
+      const inView =
+        box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth;
+      return image.complete || !inView || !image.checkVisibility({ visibilityProperty: true });
+    }),
   );
 }
 

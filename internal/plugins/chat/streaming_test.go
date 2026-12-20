@@ -4,10 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -20,17 +18,9 @@ import (
 // model is still writing the rest.
 func TestTurnPublishesDeltasAsTheyArrive(t *testing.T) {
 	ctx := t.Context()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
-	migrations, _ := fs.Sub(embedded, "migrations")
-	if err := db.MigratePlugin(ctx, "chat", migrations); err != nil {
-		t.Fatal(err)
-	}
+	db := newChatStore(t)
 	a := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true}}}
-	err = db.Write(ctx, func(tx *sql.Tx) error {
+	err := db.Write(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('owner','Owner','administrator') RETURNING id").Scan(&a.ID); err != nil {
 			return err
 		}

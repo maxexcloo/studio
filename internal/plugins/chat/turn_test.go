@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"io/fs"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -23,17 +21,9 @@ func testChat(t *testing.T, converse func(context.Context, string, []radiance.Ch
 	publish func(kind string, value any)) (*service, store.Account) {
 	t.Helper()
 	ctx := t.Context()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
-	migrations, _ := fs.Sub(embedded, "migrations")
-	if err := db.MigratePlugin(ctx, "chat", migrations); err != nil {
-		t.Fatal(err)
-	}
+	db := newChatStore(t)
 	a := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true}}}
-	err = db.Write(ctx, func(tx *sql.Tx) error {
+	err := db.Write(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('owner','Owner','administrator') RETURNING id").Scan(&a.ID); err != nil {
 			return err
 		}
@@ -176,6 +166,22 @@ func TestChatLeavesAModelNoLongerOffered(t *testing.T) {
 				t.Fatalf("the reply failed: %v", turn)
 			}
 			break
+		}
+	}
+}
+
+// Only a reply claiming media no tool made goes back to make it; a plain answer opening "Here are" stands.
+func TestClaimsResultsOnlyForMedia(t *testing.T) {
+	for reply, claims := range map[string]bool{
+		"Here are 20 all-new ones.":                                     true,
+		"Here’s your image of the harbour.":                             true,
+		"I've queued four more.":                                        true,
+		"Here's a breakdown of the differences between the two styles.": false,
+		"Here are a few ideas for your next prompt:":                    false,
+		"Here are 3 tips for sharper hands.":                            false,
+	} {
+		if claimsResults(reply) != claims {
+			t.Errorf("%q claims results: want %v", reply, claims)
 		}
 	}
 }

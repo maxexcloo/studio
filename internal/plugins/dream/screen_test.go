@@ -2,11 +2,11 @@ package dream
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"io/fs"
 	"log/slog"
 	"math"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -109,27 +109,23 @@ func angled(angle float64) []float32 {
 	return []float32{float32(math.Cos(angle)), float32(math.Sin(angle))}
 }
 
-// screenStore is a Dream store with Taste's tables, which a verdict reads.
-func screenStore(t *testing.T) (*store.Store, store.Account) {
-	t.Helper()
-	ctx := t.Context()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
+// newScreenStore is a Dream store with Taste's tables, which a verdict reads.
+var newScreenStore = templateStore(func(ctx context.Context, db *store.Store) error {
 	tastes, err := taste.Plugin{}.Configure(plugin.Services{Radiance: &radiance.Client{}, Models: config.Models{Embedding: "e"}}, nil)
 	if err != nil {
-		t.Fatal(err)
+		return err
+	}
+	if err := db.MigratePlugin(ctx, "taste", tastes.Migrations); err != nil {
+		return err
 	}
 	dreams, _ := fs.Sub(schema, "migrations")
-	if err := db.MigratePlugin(ctx, "taste", tastes.Migrations); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.MigratePlugin(ctx, "dream", dreams); err != nil {
-		t.Fatal(err)
-	}
-	a, err := db.SignIn(ctx, "fixture-owner", "Owner", true)
+	return db.MigratePlugin(ctx, "dream", dreams)
+})
+
+func screenStore(t *testing.T) (*store.Store, store.Account) {
+	t.Helper()
+	db := newScreenStore(t)
+	a, err := db.SignIn(t.Context(), "fixture-owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}

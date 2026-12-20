@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"time"
 
@@ -115,6 +116,14 @@ func (s *service) checkTrailStep(ctx context.Context, a store.Account, input tra
 	if err != nil {
 		return err
 	}
+	// Queuing swaps a starting clip for its last frame, which the check doesn't save.
+	clip, _, err := s.Media.StartClip(ctx, a.ID, job)
+	if err != nil {
+		return err
+	}
+	if clip >= 0 {
+		job.References = slices.Delete(job.References, clip, clip+1)
+	}
 	return s.Queue.Check(ctx, a, job)
 }
 
@@ -131,12 +140,7 @@ func (s *service) trailJob(ctx context.Context, a store.Account, input trailStep
 		request[key] = value
 	}
 	var err error
-	if job.Request, err = json.Marshal(request); err != nil {
-		return job, err
-	}
-	if err = s.Media.Extend(ctx, a.ID, &job); errors.Is(err, media.ErrFrame) {
-		err = plugin.InputError(err.Error())
-	}
+	job.Request, err = json.Marshal(request)
 	return job, err
 }
 
@@ -202,6 +206,11 @@ func (s *service) writeTrailStep(ctx context.Context, a store.Account, input tra
 	for _, prompt := range prompts {
 		written["prompt"] = asText(prompt)
 		job, err := s.trailJob(ctx, a, input, written)
+		if err == nil {
+			if err = s.Media.Extend(ctx, a.ID, &job); errors.Is(err, media.ErrFrame) {
+				err = plugin.InputError(err.Error())
+			}
+		}
 		if err == nil {
 			// The run gives the step its titled set as it is queued, and variations share it.
 			job.Run = run

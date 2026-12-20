@@ -62,8 +62,9 @@ test("Code a newer release removed reloads once, then offers the update @shared"
   page,
 }) => {
   await page.route(/\/assets\/settings-[^/]*\.js$/, (route) => route.abort());
+  // Counted as requests, since the first load can reload before its load event.
   const loads: string[] = [];
-  page.on("load", () => loads.push(page.url()));
+  page.on("request", (r) => r.isNavigationRequest() && loads.push(r.url()));
   await open(page, "/settings");
   await expect(page.getByText("A new version of Studio is ready.").first()).toBeVisible();
   await expect(page.getByText(/module/i)).toHaveCount(0);

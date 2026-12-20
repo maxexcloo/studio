@@ -104,6 +104,8 @@ test.describe(() => {
       negativePrompt: "blurry",
       references: [1],
     };
+    // Held back, the event stream can't list other specs' jobs among these.
+    await page.route("**/api/events", () => {});
     await page.route("**/api/jobs?*", (route) =>
       route.fulfill({
         json: {
@@ -157,6 +159,8 @@ test.describe(() => {
       status: "queued",
       updatedAt: id,
     });
+    // Held back, the event stream can't list other specs' jobs among these.
+    await page.route("**/api/events", () => {});
     await page.route("**/api/jobs?*", (route) =>
       route.fulfill({
         json: {
