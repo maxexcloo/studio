@@ -188,11 +188,11 @@ test("A pull past the first page gives way, then bounces back", async ({ page })
 });
 
 test("A gallery not visited yet is drawn as it is dragged in", async ({ page }) => {
-  await open(page, "/videos");
+  await open(page, "/iterate");
   const tiles = page.locator('.page-view[aria-label="Images"] [data-id]');
   await expect(tiles.first()).toBeAttached({ timeout: 15_000 });
-  const lift = await touchDrag(page, [60, 400], [330, 400], true);
-  await expect(page).toHaveURL(/\/videos$/);
+  const lift = await touchDrag(page, [330, 400], [60, 400], true);
+  await expect(page).toHaveURL(/\/iterate$/);
   await expect(tiles.first()).toBeInViewport();
   await lift();
   await expect(page).toHaveURL(/\/images$/);

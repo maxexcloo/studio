@@ -112,7 +112,7 @@ export function PageStack() {
               <Loading fallback={<LoadingState label={`Loading ${TABS[s].label}`} />}>
                 <Guard what={TABS[s].label} class="h-full justify-center">
                   <Dynamic component={VIEWS[s]} />
-                  <Show when={s === "chat" || s === "dream"}>
+                  <Show when={s === "chat" || s === "dream" || s === "iterate"}>
                     <Warm />
                   </Show>
                 </Guard>
