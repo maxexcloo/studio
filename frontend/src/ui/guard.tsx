@@ -13,12 +13,22 @@ import { Empty } from "./empty";
 export function newBuild(error: unknown, props: { class?: string; compact?: boolean } = {}) {
   if (!chunkFailed(error) || reloadForChunk()) return chunkFailed(error) ? null : undefined;
   const button = (
-    <Button size={props.compact ? "sm" : undefined} onClick={() => void update()}>
+    <Button
+      size={props.compact ? "sm" : undefined}
+      class="shrink-0 whitespace-nowrap"
+      onClick={() => void update()}
+    >
       Update
     </Button>
   );
   return props.compact ? (
-    <p class="flex items-center gap-2 text-xs text-muted">
+    <p
+      data-failed
+      class={[
+        "flex min-w-0 flex-wrap items-center justify-between gap-2 text-xs text-muted",
+        props.class,
+      ]}
+    >
       A new version of Studio is ready.
       {button}
     </p>
@@ -48,6 +58,7 @@ export function Guard(props: {
           <Button
             size={props.compact ? "sm" : undefined}
             variant="secondary"
+            class="shrink-0 whitespace-nowrap"
             onClick={() => {
               refetchFailed();
               reset();
@@ -57,7 +68,13 @@ export function Guard(props: {
           </Button>
         );
         return props.compact ? (
-          <p class="flex items-center gap-2 text-xs text-muted">
+          <p
+            data-failed
+            class={[
+              "flex min-w-0 flex-wrap items-center justify-between gap-2 text-xs text-muted",
+              props.class,
+            ]}
+          >
             {`Couldn't load ${props.what}.`}
             {retry}
           </p>

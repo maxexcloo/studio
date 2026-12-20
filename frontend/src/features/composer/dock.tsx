@@ -235,10 +235,11 @@ export function Dock() {
           }}
           onDrop={onDrop}
           class={[
-            "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col border border-border bg-(--overlay-translucent) shadow-(--raised-shadow) backdrop-blur-(--blur-surface) backdrop-saturate-150 nest [--nest-inset:--spacing(1.5)] p-(--nest-inset)",
+            "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col border border-border bg-(--overlay-translucent) shadow-(--raised-shadow) backdrop-blur-(--blur-surface) backdrop-saturate-150 nest [--nest-inset:--spacing(1.5)] p-(--nest-inset) transition-[border-radius,box-shadow] duration-(--duration-base) ease-(--ease-out)",
             expanded() || (iterating() && (editingPrompt() || varyingPrompt()))
               ? "[--nest-radius:var(--radius-xl)]"
-              : "[--nest-radius:9999px]",
+              : // A pill at one line's height, near enough the open radius to ease between them.
+                "[--nest-radius:2rem] has-data-failed:[--nest-radius:var(--radius-xl)]",
             { "outline-2 outline-foreground": dragging() },
           ]}
         >
@@ -246,7 +247,9 @@ export function Dock() {
           <Show when={expanded()}>
             <AssistStatus class="px-3 pt-1.5" />
           </Show>
-          <div class={["flex shrink-0 gap-1", expanded() ? "items-start" : "items-center"]}>
+          <div
+            class={["flex shrink-0 flex-wrap gap-1", expanded() ? "items-start" : "items-center"]}
+          >
             <Show when={!expanded() && draft().references[0]}>
               {(id) => (
                 <img
@@ -298,30 +301,33 @@ export function Dock() {
                   </span>
                 }
               >
-                <Guard compact what="models">
+                {/* A failure takes a line of its own above the prompt. */}
+                <Guard compact what="models" class="order-first basis-full py-0.5 pr-1 pl-3">
                   <Send expand={() => navigate("/create")} />
                 </Guard>
               </Loading>
             </Show>
           </div>
           <Show when={kept()}>
-            <Loading
-              fallback={
-                <Show when={expanded()}>
-                  <LoadingState compact label="Loading Models" />
-                </Show>
-              }
-            >
-              <Guard what="the composer">
-                <Panel
-                  shown={expanded()}
-                  flush={held() && !desktop()}
-                  onSent={() => {
-                    if (!desktop() && !held()) close();
-                  }}
-                />
-              </Guard>
-            </Loading>
+            <div class={expanded() ? "contents" : "hidden"}>
+              <Loading
+                fallback={
+                  <Show when={expanded()}>
+                    <LoadingState compact label="Loading Models" />
+                  </Show>
+                }
+              >
+                <Guard what="the composer">
+                  <Panel
+                    shown={expanded()}
+                    flush={held() && !desktop()}
+                    onSent={() => {
+                      if (!desktop() && !held()) close();
+                    }}
+                  />
+                </Guard>
+              </Loading>
+            </div>
           </Show>
         </form>
       </div>
