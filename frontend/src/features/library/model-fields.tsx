@@ -14,7 +14,7 @@ const FORMATS = [
   { value: "webp", label: "WebP" },
 ];
 const TEXT = [
-  ["size", "Size", "1024x1024"],
+  ["size", "Size", "Default"],
   ["sampler", "Sampler", "Default"],
   ["scheduler", "Scheduler", "Default"],
   ["quality", "Quality", "Default"],
@@ -117,7 +117,7 @@ export function ModelFields(props: {
               {([key, label, placeholder]) => (
                 <TextField
                   label={label}
-                  placeholder={placeholder}
+                  placeholder={(key === "size" && caps()?.defaultSize) || placeholder}
                   value={String(defaults()[key] ?? "")}
                   onChange={(v) => put(key, v.trim())}
                 />
