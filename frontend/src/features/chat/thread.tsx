@@ -157,7 +157,7 @@ export function Thread(props: { id: string }) {
     <div class="flex min-w-0 flex-1 flex-col">
       <div
         ref={header}
-        class="sticky top-(--shell-top) z-(--layer-raised) shrink-0 bg-(--surface-translucent) backdrop-blur-(--blur-surface)"
+        class="sticky top-(--shell-top) z-(--layer-raised) shrink-0 bg-(--surface-translucent) backdrop-blur-(--blur-surface) backdrop-saturate-150"
       >
         <Page width="reading" class="flex h-12 items-center gap-1">
           <Button
@@ -242,7 +242,7 @@ export function Thread(props: { id: string }) {
       {/* Fixed above the keyboard while the thread scrolls with the window (theme/overrides.css). */}
       <div
         ref={box}
-        class="composer-dock inset-x-0 z-(--layer-raised) bg-(--surface-translucent) backdrop-blur-(--blur-surface)"
+        class="composer-dock inset-x-0 z-(--layer-raised) bg-(--surface-translucent) backdrop-blur-(--blur-surface) backdrop-saturate-150"
       >
         <Page width="reading" class="relative">
           <Show when={away()}>

@@ -235,7 +235,7 @@ export function Dock() {
           }}
           onDrop={onDrop}
           class={[
-            "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col border border-border bg-(--overlay-translucent) shadow-(--raised-shadow) backdrop-blur-(--blur-surface) nest [--nest-inset:--spacing(1.5)] p-(--nest-inset)",
+            "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col border border-border bg-(--overlay-translucent) shadow-(--raised-shadow) backdrop-blur-(--blur-surface) backdrop-saturate-150 nest [--nest-inset:--spacing(1.5)] p-(--nest-inset)",
             expanded() ? "[--nest-radius:var(--radius-xl)]" : "[--nest-radius:9999px]",
             { "outline-2 outline-foreground": dragging() },
           ]}

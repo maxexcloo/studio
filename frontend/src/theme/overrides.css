@@ -84,7 +84,7 @@ html[data-scroll="layer"] .layer-header {
   height: calc(3.5rem + env(safe-area-inset-top));
   padding-top: env(safe-area-inset-top);
   background: var(--surface-translucent);
-  backdrop-filter: blur(var(--blur-surface));
+  backdrop-filter: blur(var(--blur-surface)) saturate(1.5);
 }
 html[data-scroll="page"] #root {
   height: auto;
@@ -117,7 +117,7 @@ html[data-scroll="page"] .shell-top {
   height: var(--shell-top);
   padding-top: env(safe-area-inset-top);
   background: var(--surface-translucent);
-  backdrop-filter: blur(var(--blur-surface));
+  backdrop-filter: blur(var(--blur-surface)) saturate(1.5);
 }
 html[data-scroll="page"] .page-stack {
   display: flex;
@@ -196,6 +196,30 @@ html[data-scroll="page"] .composer-dock {
     flex-direction: column;
     & > .min-h-full {
       flex: 1 0 auto;
+    }
+  }
+}
+/* Every control answers a press at once, then eases back in its own transition. Zero specificity lets
+   one with its own transform, or a container whose own control is pressed, be. */
+@layer base {
+  @media (prefers-reduced-motion: no-preference) {
+    :where(:root:not([data-motion="off"]))
+      :where(
+        button,
+        a[href],
+        [role="button"],
+        [role="menuitem"],
+        [role="menuitemcheckbox"],
+        [role="menuitemradio"],
+        [role="option"],
+        [role="radio"],
+        [role="switch"],
+        [role="tab"]
+      ):where(
+        :active:not(:disabled, [data-disabled], [aria-disabled="true"], :has(button:active))
+      ) {
+      transform: scale(0.97);
+      transition-duration: 0s;
     }
   }
 }

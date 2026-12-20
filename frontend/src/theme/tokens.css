@@ -93,9 +93,9 @@
     1.0015,
     1
   );
-  --duration-fast: 150ms;
-  --duration-base: 250ms;
-  --duration-sheet: 200ms;
+  --duration-fast: 110ms;
+  --duration-base: 160ms;
+  --duration-sheet: 180ms;
   --animate-rise: rise var(--duration-base) var(--ease-spring);
   --animate-spin-fast: spin 0.75s linear infinite;
 }
@@ -225,7 +225,7 @@
   --tooltip-delay: 600ms;
 
   --backdrop: rgb(0 0 0 / 0.5);
-  --blur-surface: 16px;
+  --blur-surface: 12px;
   --danger-foreground: #ffffff;
   --success-foreground: #0b0c0f;
   --warning-foreground: #0b0c0f;
@@ -363,9 +363,9 @@
   }
 }
 :root[data-motion="fast"] {
-  --duration-fast: 75ms;
-  --duration-base: 125ms;
-  --duration-sheet: 100ms;
+  --duration-fast: 55ms;
+  --duration-base: 80ms;
+  --duration-sheet: 90ms;
 }
 
 /* Fixed Width holds the workspace to a readable width, centred. */

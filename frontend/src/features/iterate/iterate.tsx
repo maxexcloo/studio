@@ -147,7 +147,7 @@ export default function Iterate() {
         class="pane flex min-w-0 flex-1 flex-col"
         style={{ "padding-bottom": `${room()}px`, "scroll-padding-bottom": `${room()}px` }}
       >
-        <div class="sticky top-(--shell-top) z-(--layer-raised) shrink-0 bg-(--surface-translucent) backdrop-blur-(--blur-surface)">
+        <div class="sticky top-(--shell-top) z-(--layer-raised) shrink-0 bg-(--surface-translucent) backdrop-blur-(--blur-surface) backdrop-saturate-150">
           <Page class="flex h-12 items-center gap-1">
             <Button
               variant="ghost"

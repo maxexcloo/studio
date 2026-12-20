@@ -93,18 +93,18 @@ export function Modal(props: {
             data-exiting={exiting() ? "true" : undefined}
             class={[
               BACKDROP,
-              "cursor-pointer bg-backdrop data-exiting:pointer-events-none motion-safe:data-entering:animate-[fade_150ms_var(--ease-out)] motion-safe:data-exiting:animate-[fade-out_100ms_var(--ease-out)_forwards]",
+              "cursor-pointer bg-backdrop data-exiting:pointer-events-none motion-safe:data-entering:animate-[fade_var(--duration-fast)_var(--ease-out)] motion-safe:data-exiting:animate-[fade-out_100ms_var(--ease-out)_forwards]",
             ]}
           />
           <div ref={frame} inert={exiting()} class={[BACKDROP, "pointer-events-none"]}>
             <div
-              class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 motion-safe:data-entering:animate-[overlay-enter_200ms_var(--ease-out-quad)] motion-safe:data-exiting:animate-[overlay-exit_100ms_var(--ease-out-quad)_forwards] md:w-fit md:p-10"
+              class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 motion-safe:data-entering:animate-[overlay-enter_var(--duration-base)_var(--ease-out-quad)] motion-safe:data-exiting:animate-[overlay-exit_100ms_var(--ease-out-quad)_forwards] md:w-fit md:p-10"
               data-entering={exiting() ? undefined : "true"}
               data-exiting={exiting() ? "true" : undefined}
             >
               <Dialog.Content
                 class={[
-                  "boxed pointer-events-auto relative my-auto flex max-h-full min-h-0 flex-col overflow-clip rounded-[min(32px,var(--radius-3xl))] bg-(--overlay-translucent) shadow-overlay backdrop-blur-(--blur-surface) outline-none",
+                  "boxed pointer-events-auto relative my-auto flex max-h-full min-h-0 flex-col overflow-clip rounded-[min(32px,var(--radius-3xl))] bg-overlay shadow-overlay outline-none",
                   widths[props.size ?? "md"],
                   props.class,
                 ]}

@@ -136,7 +136,7 @@ function Panel(
           desktop() ? panel.querySelector<HTMLElement>("textarea, input") : null,
         )}
         class={[
-          "boxed pointer-events-auto relative flex max-h-[calc(var(--visual-viewport-height)-2.5rem)] w-full flex-col rounded-t-[min(32px,var(--radius-2xl))] bg-(--overlay-translucent) shadow-overlay backdrop-blur-(--blur-surface) outline-none will-change-transform md:mb-6 md:max-w-xl md:rounded-3xl",
+          "boxed pointer-events-auto relative flex max-h-[calc(var(--visual-viewport-height)-2.5rem)] w-full flex-col rounded-t-[min(32px,var(--radius-2xl))] bg-overlay shadow-overlay outline-none will-change-transform md:mb-6 md:max-w-xl md:rounded-3xl",
           { "h-[calc(var(--visual-viewport-height)-2.5rem)]": props.tall },
           { "pointer-events-none": props.exiting },
         ]}

@@ -74,7 +74,7 @@ export function Popup(props: PopupProps) {
             onCloseAutoFocus={closeFocus}
             onEscapeKeyDown={() => focus(trigger)}
             class={[
-              "popover z-(--layer-popover) max-w-[calc(100vw-1rem)] data-closed:pointer-events-none motion-safe:data-expanded:animate-[popover-enter_150ms_var(--ease-out)] motion-safe:data-closed:animate-[popover-exit_100ms_var(--ease-out)_forwards]",
+              "popover z-(--layer-popover) max-w-[calc(100vw-1rem)] data-closed:pointer-events-none motion-safe:data-expanded:animate-[popover-enter_var(--duration-fast)_var(--ease-out)] motion-safe:data-closed:animate-[popover-exit_100ms_var(--ease-out)_forwards]",
               props.class ?? "w-80",
             ]}
           >

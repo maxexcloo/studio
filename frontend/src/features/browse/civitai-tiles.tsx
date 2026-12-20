@@ -113,7 +113,7 @@ export function Tile(props: {
       aria-pressed={props.selecting ? (props.selected ? "true" : "false") : undefined}
       onClick={() => props.onClick()}
       class={[
-        "group relative block w-full cursor-pointer overflow-hidden rounded-tile bg-surface text-left outline-none transition duration-(--duration-fast) active:scale-98 focus-visible:ring-2 focus-visible:ring-focus [@media(hover:hover)]:hover:bg-default",
+        "group relative block w-full cursor-pointer overflow-hidden rounded-tile bg-surface text-left outline-none transition duration-(--duration-fast) focus-visible:ring-2 focus-visible:ring-focus [@media(hover:hover)]:hover:bg-default",
         props.class,
       ]}
     >

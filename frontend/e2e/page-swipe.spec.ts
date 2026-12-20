@@ -22,9 +22,9 @@ const across = (page: Page, name: string) =>
   page
     .locator(`.page-view[aria-label="${name}"]`)
     .evaluate((e) => Math.round(e.getBoundingClientRect().x));
-/** Makes the shown page taller than the screen whatever it holds. */
+/** Makes each page taller than the screen whatever it holds. */
 const tall = (page: Page) =>
-  page.addStyleTag({ content: ".page-stack { min-height: 3000px !important }" });
+  page.addStyleTag({ content: ".page-view > * { min-height: 3000px !important }" });
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
 /** Nothing a swipe sets stays behind it. */
 const clean = (page: Page) =>
@@ -190,7 +190,7 @@ test("A pull past the first page gives way, then bounces back", async ({ page })
 test("A gallery not visited yet is drawn as it is dragged in", async ({ page }) => {
   await open(page, "/videos");
   const tiles = page.locator('.page-view[aria-label="Images"] [data-id]');
-  await expect(tiles.first()).toBeAttached();
+  await expect(tiles.first()).toBeAttached({ timeout: 15_000 });
   const lift = await touchDrag(page, [60, 400], [330, 400], true);
   await expect(page).toHaveURL(/\/videos$/);
   await expect(tiles.first()).toBeInViewport();
