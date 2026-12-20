@@ -5,18 +5,27 @@ import { count } from "../../lib/format";
 import { useSaveTaste, useTaste, useTasteAction } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
+import { Asks } from "./asks";
 import { KeepRates, Learnt } from "./learnt";
 import { sameRef } from "./names";
 import { ChatNotes } from "./notes";
 import { TastePreferences } from "./preferences";
 
-/** Taste: what you like and dislike in your words, where Studio uses it, and what it learnt from your ratings. */
+/** Taste: what you like and dislike in your words, where Studio uses it, and what it learnt from what you ask for, make and rate. */
 export default function Taste() {
   const taste = useTaste();
   const save = useSaveTaste();
   const action = useTasteAction();
   const [confirm, setConfirm] = createSignal<"reset" | "clear">();
   const prefs = () => taste.data!.preferences;
+  const asks = (kind: string) => (taste.data!.asks ?? []).filter((a) => a.kind === kind);
+  // Such as "12 Ratings & 40 Creations".
+  const learntFrom = () => {
+    const { samples, creations } = taste.data!.learnt;
+    return [samples && count(samples, "Rating"), creations && count(creations, "Creation")]
+      .filter(Boolean)
+      .join(" & ");
+  };
   const addRef = (side: "likes" | "dislikes", ref: TasteRef) => {
     const s = prefs()[side];
     if (!s.refs?.some((r) => sameRef(r, ref)))
@@ -26,12 +35,20 @@ export default function Taste() {
     <Show when={taste.data}>
       <div class="space-y-6 pb-8">
         <TastePreferences prefs={prefs()} onSave={(patch) => save.mutate(patch)} />
+        <Asks
+          title="Learnt Avoidances"
+          hint="What you keep asking Studio to leave out. Chat and Dream avoid it until you remove it."
+          asks={asks("avoid")}
+        />
+        <Asks
+          title="Often Asked For"
+          hint="What you keep asking for, which Studio leans towards."
+          asks={asks("want")}
+        />
         <Learnt
           traits={taste.data!.learnt.liked ?? []}
-          title={`Learnt From ${taste.data!.learnt.samples ? count(taste.data!.learnt.samples, "Rating") : "Your Ratings"}`}
-          hint={
-            taste.data!.learnt.samples ? undefined : "Like and dislike a few results, then Refresh."
-          }
+          title={`Learnt From ${learntFrom() || "Your Ratings & Creations"}`}
+          hint={learntFrom() ? undefined : "Make, like and dislike a few results, then Refresh."}
           action="Add to Likes"
           onAdd={(ref) => addRef("likes", ref)}
         />
@@ -69,7 +86,7 @@ export default function Taste() {
           <p>
             {confirm() === "clear"
               ? "Your likes, dislikes, chat notes and everything learnt go. Your ratings stay."
-              : "Studio forgets what it learnt and starts again from your next ratings."}
+              : "Studio forgets what it learnt and starts again from what you next rate, make and ask for."}
           </p>
         </Confirm>
       </div>

@@ -77,6 +77,13 @@ export const useTasteAction = () =>
     onSuccess: () => queryClient.invalidateQueries({ queryKey: tasteKeys.all }),
   }));
 
+/** Removes something Taste learnt you keep asking for, for good; taste.changed rereads the profile. */
+export const useDismissAsk = () =>
+  useMutation(() => ({
+    mutationFn: (id: number) =>
+      api.request("DELETE /api/plugins/taste/asks/{id}", { params: { id: String(id) } }),
+  }));
+
 /** Removes a chat note; taste.changed rereads the profile. */
 export const useRemoveNote = () =>
   useMutation(() => ({
