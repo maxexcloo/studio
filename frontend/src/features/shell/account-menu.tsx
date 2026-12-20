@@ -14,7 +14,7 @@ import { preloadSettings } from "./preload";
 import { openReportProblem } from "./problem-report";
 import { openInstall, openShortcuts } from "./sheets";
 
-/** The avatar's menu: colour scheme, on phones the outside browsers (the narrowest have no room for the mark's menu), Library and Settings, shortcuts or install, then Sign Out alone. */
+/** The avatar's menu: colour scheme, on phones the outside browsers (the narrowest have no room for the mark's menu), Library and Settings, shortcuts or install and Report Problem, then Sign Out alone. */
 export function AccountMenu(props: { class: string }) {
   const navigate = useNavigate();
   const me = useMe();
@@ -37,11 +37,6 @@ export function AccountMenu(props: { class: string }) {
       onSelect: () => navigate("/library"),
     },
     {
-      label: "Report Problem…",
-      icon: <Icon of={Flag} />,
-      onSelect: openReportProblem,
-    },
-    {
       label: "Settings",
       icon: <Icon of={Settings} />,
       onSelect: () => navigate("/settings"),
@@ -59,11 +54,23 @@ export function AccountMenu(props: { class: string }) {
         : standalone
           ? []
           : [{ label: "Install Studio", icon: <Icon of={Smartphone} />, onSelect: openInstall }]),
-      // Read without waiting, so the header never holds up the first screen.
-      ...(!deployment.isSuccess || deployment.data.singleUser
-        ? []
-        : [{ label: "Sign Out", icon: <Icon of={LogOut} />, onSelect: () => void signOut() }]),
-    ].map((item) => ({ ...item, divider: true })),
+      {
+        label: "Report Problem…",
+        icon: <Icon of={Flag} />,
+        onSelect: openReportProblem,
+      },
+    ].map((item, i) => ({ ...item, divider: i === 0 })),
+    // Read without waiting, so the header never holds up the first screen.
+    ...(!deployment.isSuccess || deployment.data.singleUser
+      ? []
+      : [
+          {
+            label: "Sign Out",
+            icon: <Icon of={LogOut} />,
+            divider: true,
+            onSelect: () => void signOut(),
+          },
+        ]),
   ];
   return (
     <Menu

@@ -150,6 +150,9 @@ export function customSize(w: number, h: number, caps: QueueCapabilities) {
   return `${side(w)}x${side(h)}`;
 }
 
+/** Long-video milestones shown above a model's single-window max when it supports rolling windows. */
+const LONG_LENGTHS = [15, 20, 30, 45, 60, 90, 120];
+
 /** The video lengths a model's card allows, in whole seconds, and its default. */
 export function lengths(caps: QueueCapabilities) {
   const l = caps.length;
@@ -157,6 +160,12 @@ export function lengths(caps: QueueCapabilities) {
   const choices: number[] = [];
   for (let s = Math.ceil((l.minFrames - 1) / l.fps); s * l.fps + 1 <= l.maxFrames; s++)
     choices.push(s);
+  const singleMax = choices.at(-1) ?? Math.floor((l.maxFrames - 1) / l.fps);
+  if (l.maxLongFrames && l.maxLongFrames > l.maxFrames) {
+    const maxLong = Math.floor((l.maxLongFrames - 1) / l.fps);
+    const extra = LONG_LENGTHS.filter((s) => s > singleMax && s <= maxLong);
+    choices.push(...(extra.length ? extra : maxLong > singleMax ? [maxLong] : []));
+  }
   return {
     choices,
     fallback: Math.round((l.minFrames + (l.maxFrames - l.minFrames) / 3) / l.fps),
@@ -165,9 +174,10 @@ export function lengths(caps: QueueCapabilities) {
 
 export type VideoMode = "frames" | "references";
 
-/** A video model that takes start frames and reference media offers one or the other. */
+/** A video model that takes start frames and reference media, but not together, offers one or the other. */
 export const takesBoth = (caps: QueueCapabilities) =>
   caps.kind === "video" &&
+  !caps.keyframesWithRefs &&
   !!caps.startFrame &&
   !!(caps.videoReferences || caps.videoClips || caps.videoSounds);
 
@@ -178,35 +188,43 @@ const referenceMode = (caps: QueueCapabilities, mode: VideoMode) =>
 const numbered = (n = 0, label: string) =>
   Array.from({ length: n }, (_, i) => (n > 1 ? `${label} ${i + 1}` : label));
 
-/** Reference slots by role: an edit's source image, numbered references, or a video's frames or reference pictures. */
+/** Primary reference slots: an edit's source image, numbered image references, or a video's start/end frames. */
 export function slots(caps: QueueCapabilities, mode: VideoMode = "frames"): string[] {
   if (caps.kind !== "video")
     return Array.from({ length: caps.references ?? 0 }, (_, i) =>
       i === 0 && caps.edit ? "Image to Edit" : `Reference ${i + 1}`,
     );
-  const frames = [caps.startFrame && "Start Frame", caps.endFrame && "End Frame"].filter(
+  if (!caps.keyframesWithRefs && referenceMode(caps, mode)) return [];
+  return [caps.startFrame && "Start Frame", caps.endFrame && "End Frame"].filter(
     (s): s is string => !!s,
   );
-  return referenceMode(caps, mode) ? numbered(caps.videoReferences, "Video Reference") : frames;
 }
 
-/** A video model's slots for reference clips and sounds, taken from gallery videos, and for a song, from audio. */
+/** A video model's slots for reference pictures, clips and sounds, and for a song from audio. */
 export function clipSlots(caps: QueueCapabilities, mode: VideoMode = "frames") {
-  const on = caps.kind === "video" && referenceMode(caps, mode);
+  const on = caps.kind === "video" && (!!caps.keyframesWithRefs || referenceMode(caps, mode));
   return {
+    pictures: on ? numbered(caps.videoReferences, "Reference") : [],
     clips: on ? numbered(caps.videoClips, "Clip") : [],
     sounds: on ? numbered(caps.videoSounds, "Sound") : [],
     song: caps.kind === "video" && caps.song ? ["Song"] : [],
   };
 }
 
-/** The draft's clips, sounds and song as Studio's request names them, in slot order. */
+/** The draft's video reference pictures, clips, sounds and song as Studio's request names them, in slot order. */
 export const clipReferences = (
-  d: { clips: number[]; sounds: number[]; song: number[]; videoMode: VideoMode },
+  d: {
+    pictures: number[];
+    clips: number[];
+    sounds: number[];
+    song: number[];
+    videoMode: VideoMode;
+  },
   caps: QueueCapabilities,
 ) => {
-  const { clips, sounds, song } = clipSlots(caps, d.videoMode);
+  const { pictures, clips, sounds, song } = clipSlots(caps, d.videoMode);
   return [
+    ...d.pictures.slice(0, pictures.length).map((id) => ({ id, role: "reference" })),
     ...d.clips.slice(0, clips.length).map((id) => ({ id, role: "video" })),
     ...d.sounds.slice(0, sounds.length).map((id) => ({ id, role: "audio" })),
     ...d.song.slice(0, song.length).map((id) => ({ id, role: "song" })),

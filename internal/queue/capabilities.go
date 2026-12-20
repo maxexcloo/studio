@@ -65,14 +65,16 @@ type Capabilities struct {
 	// Length is the clip lengths a video model makes, once its card says.
 	Length *VideoLength `json:"length,omitempty"`
 	// StartFrame and EndFrame say whether a video model starts from a picture and ends on one;
+	// KeyframesWithRefs says whether those frames can be sent alongside reference media;
 	// VideoReferences, VideoClips and VideoSounds are how many reference pictures, clips and
 	// sounds it takes; Song says whether it takes a song as its soundtrack.
-	StartFrame      bool `json:"startFrame,omitempty"`
-	EndFrame        bool `json:"endFrame,omitempty"`
-	VideoReferences int  `json:"videoReferences,omitempty"`
-	VideoClips      int  `json:"videoClips,omitempty"`
-	VideoSounds     int  `json:"videoSounds,omitempty"`
-	Song            bool `json:"song,omitempty"`
+	StartFrame        bool `json:"startFrame,omitempty"`
+	EndFrame          bool `json:"endFrame,omitempty"`
+	KeyframesWithRefs bool `json:"keyframesWithRefs,omitempty"`
+	VideoReferences   int  `json:"videoReferences,omitempty"`
+	VideoClips        int  `json:"videoClips,omitempty"`
+	VideoSounds       int  `json:"videoSounds,omitempty"`
+	Song              bool `json:"song,omitempty"`
 	// Vision is a chat model that reads images.
 	Vision bool `json:"vision,omitempty"`
 	// AudioKind is an audio model's speech or music; MaxSeconds its longest clip, 0 where it ends
@@ -86,13 +88,15 @@ type Capabilities struct {
 	VoiceLibrary         bool    `json:"voiceLibrary,omitempty"`
 }
 
-// VideoLength is a video model's clips: MinFrames to MaxFrames frames in steps of FrameStep,
-// played at FPS. Radiance rounds a requested length up to the next clip it makes.
+// VideoLength is a video model's clips: MinFrames to MaxFrames frames in one window (and up to
+// MaxLongFrames via rolling-window continuation) in steps of FrameStep, played at FPS. Radiance
+// rounds a requested length up to the next clip it makes.
 type VideoLength struct {
-	MinFrames int     `json:"minFrames"`
-	MaxFrames int     `json:"maxFrames"`
-	FrameStep int     `json:"frameStep"`
-	FPS       float64 `json:"fps"`
+	MinFrames     int     `json:"minFrames"`
+	MaxFrames     int     `json:"maxFrames"`
+	MaxLongFrames int     `json:"maxLongFrames,omitempty"`
+	FrameStep     int     `json:"frameStep"`
+	FPS           float64 `json:"fps"`
 }
 
 func videoLength(m radiance.Model) *VideoLength {
@@ -100,7 +104,11 @@ func videoLength(m radiance.Model) *VideoLength {
 	if c.VideoMaxFrames <= 0 || c.VideoFrameStep <= 0 || c.VideoFPSNum <= 0 || c.VideoFPSDen <= 0 {
 		return nil
 	}
-	return &VideoLength{MinFrames: c.VideoMinFrames, MaxFrames: c.VideoMaxFrames, FrameStep: c.VideoFrameStep,
+	longFrames := 0
+	if c.VideoMaxLongFrames > c.VideoMaxFrames {
+		longFrames = c.VideoMaxLongFrames
+	}
+	return &VideoLength{MinFrames: c.VideoMinFrames, MaxFrames: c.VideoMaxFrames, MaxLongFrames: longFrames, FrameStep: c.VideoFrameStep,
 		FPS: float64(c.VideoFPSNum) / float64(c.VideoFPSDen)}
 }
 
@@ -155,7 +163,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 			StepRange:    m.Capabilities.VideoRecommendedSteps, LoRARank: m.Capabilities.MaxLoRARank,
 			LatentUpscale: m.Capabilities.VideoLatentUpscaleMax, RefineSteps: m.Capabilities.VideoUpscaleRefineSteps,
 			Length: videoLength(m), DefaultSize: m.Capabilities.VideoDefaultSize, StartFrame: inputs.keyframes || !inputs.noPicture, EndFrame: inputs.keyframes,
-			VideoReferences: inputs.images, VideoClips: inputs.videos, VideoSounds: inputs.audios, Song: inputs.song}
+			KeyframesWithRefs: inputs.keyframesWithRefs, VideoReferences: inputs.images, VideoClips: inputs.videos, VideoSounds: inputs.audios, Song: inputs.song}
 	// A card from before Radiance stated audio_kind isn't offered for audio.
 	case m.Capabilities.Audio && m.Capabilities.AudioKind != "":
 		a := m.Capabilities.AudioCapabilities

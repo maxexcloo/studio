@@ -81,8 +81,11 @@ func (q *Queue) checkSeconds(ctx context.Context, job store.Job, params map[stri
 		return err
 	}
 	length := videoLength(card)
-	if length != nil && math.Ceil(seconds*length.FPS-1e-9) > float64(length.MaxFrames) {
-		return fmt.Errorf("%w: this model makes clips up to %.2f seconds", ErrInvalidJob, float64(length.MaxFrames)/length.FPS)
+	if length != nil {
+		limit := max(length.MaxFrames, length.MaxLongFrames)
+		if math.Ceil(seconds*length.FPS-1e-9) > float64(limit) {
+			return fmt.Errorf("%w: this model makes clips up to %.2f seconds", ErrInvalidJob, float64(limit)/length.FPS)
+		}
 	}
 	return nil
 }

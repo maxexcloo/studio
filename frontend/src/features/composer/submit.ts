@@ -105,7 +105,7 @@ function blockers(d: Draft, p: MediaModel | undefined, all: MediaModel[], loras?
   const unusable =
     p.caps.loras && loras ? d.loras.filter((l) => l.enabled && !loras.includes(l.name)).length : 0;
   const unused = d.references.length - slots(p.caps, d.videoMode).length;
-  const clips = d.clips.length + d.sounds.length + d.song.length;
+  const clips = d.pictures.length + d.clips.length + d.sounds.length + d.song.length;
   const unusedClips = clips - clipReferences(d, p.caps).length;
   // A prompt being varied needs nothing typed: Studio then chooses what to vary.
   const varying = iterating() && varyingPrompt() && !d.compare;
@@ -120,7 +120,7 @@ function blockers(d: Draft, p: MediaModel | undefined, all: MediaModel[], loras?
         ? `Remove ${unused} reference${unused > 1 ? "s" : ""} ${p.name} can't use.`
         : `${p.name} doesn't take references.`),
     unusedClips > 0 &&
-      `Remove ${unusedClips} clip, sound or song${unusedClips > 1 ? "s" : ""} ${p.name} can't use here.`,
+      `Remove ${unusedClips} reference, clip, sound or song${unusedClips > 1 ? "s" : ""} ${p.name} can't use here.`,
     unusable > 0 && `Turn off ${unusable} LoRA${unusable > 1 ? "s" : ""} ${p.name} can't use.`,
     stateOf(p.state).blocked && `${p.name} ${stateOf(p.state).blocked}`,
     uploading() && "Wait for the reference upload to finish.",

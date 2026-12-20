@@ -46,14 +46,16 @@ func roleReferences(job *store.Job) error {
 type videoInputs struct {
 	images, videos, audios int
 	keyframes              bool
+	keyframesWithRefs      bool
 	noPicture              bool
 	song                   bool
 }
 
 func videoInputsOf(m radiance.Model) videoInputs {
 	c := m.Capabilities
+	keyframes := c.VideoKeyframes != nil && *c.VideoKeyframes
 	return videoInputs{images: c.VideoMaxRefs, videos: c.VideoMaxRefVideos, audios: c.VideoMaxRefAudios,
-		keyframes: c.VideoKeyframes != nil && *c.VideoKeyframes, noPicture: c.VideoImageCond != nil && !*c.VideoImageCond, song: c.VideoGuideAudio}
+		keyframes: keyframes, keyframesWithRefs: keyframes && c.VideoKeyframesWithRefs, noPicture: c.VideoImageCond != nil && !*c.VideoImageCond, song: c.VideoGuideAudio}
 }
 
 // clipRole says whether a video reference role takes a video rather than a picture: a clip
@@ -95,7 +97,7 @@ func referenceFields(kind string, roles []string, video videoInputs) ([]string, 
 			return nil, fmt.Errorf("%w: this model takes %s", ErrInvalidJob, video.describe())
 		}
 	}
-	if count["reference"]+count["video"]+count["audio"] > 0 && count["start"]+count["end"] > 0 {
+	if !video.keyframesWithRefs && count["reference"]+count["video"]+count["audio"] > 0 && count["start"]+count["end"] > 0 {
 		return nil, fmt.Errorf("%w: Radiance takes a video's \"start\" and \"end\" references or its \"reference\", \"video\" and \"audio\" ones, not both", ErrInvalidJob)
 	}
 	return fields, nil

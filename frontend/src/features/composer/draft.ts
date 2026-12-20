@@ -39,6 +39,8 @@ export type Draft = {
   transparent: boolean;
   loras: Lora[];
   references: number[];
+  /** Reference pictures for a video draft (separate from Start/End frames). */
+  pictures: number[];
   /** Gallery videos a video draft takes as reference clips and as sounds, and audio as its song. */
   clips: number[];
   sounds: number[];
@@ -67,6 +69,7 @@ const fresh = (kind: Kind): Draft => ({
   transparent: false,
   loras: [],
   references: [],
+  pictures: [],
   clips: [],
   sounds: [],
   song: [],
@@ -168,9 +171,9 @@ export function recreate(m: StoreMedia) {
       sound: p.sound,
       instructions: p.instructions,
       voice: p.voice,
-      seconds: kind === "audio" ? (p.seconds ?? 0) : 0,
+      seconds: kind === "audio" || kind === "video" ? (p.seconds ?? 0) : 0,
       loras: (p.loras ?? []).map(({ name, strength }) => ({ name, strength, enabled: true })),
-      ...byRole(p.references ?? []),
+      ...byRole(kind, p.references ?? []),
       parentId: m.id,
     };
   });
@@ -189,18 +192,36 @@ export function usePrompt(kind: Kind, prompt: string, negative: string) {
   touch();
 }
 
-/** The draft's lists of references: pictures, clips, sounds and its song. */
-export type ReferenceField = "references" | "clips" | "sounds" | "song";
+/** The draft's lists of references: frames/image refs, video reference pictures, clips, sounds and its song. */
+export type ReferenceField = "references" | "pictures" | "clips" | "sounds" | "song";
 
-/** A request's references as the draft holds them: pictures, clips and sounds, in reference mode when any is not a frame. */
-function byRole(refs: { id: number; role?: string }[]) {
+/** A request's references as the draft holds them: frames, reference pictures, clips, sounds and song. */
+function byRole(kind: Kind, refs: { id: number; role?: string }[]) {
   const of = (role: string) => refs.filter((r) => r.role === role).map((r) => r.id);
+  if (kind !== "video")
+    return {
+      references: refs
+        .filter((r) => !["video", "audio", "song"].includes(r.role!))
+        .map((r) => r.id),
+      pictures: [],
+      clips: [],
+      sounds: [],
+      song: [],
+      videoMode: "frames" as VideoMode,
+    };
+  const start = refs.find((r) => !r.role || r.role === "start")?.id ?? 0;
+  const end = refs.find((r) => r.role === "end")?.id ?? 0;
+  const frames = end ? [start, end] : start ? [start] : [];
+  const pictures = of("reference");
+  const clips = of("video");
+  const sounds = of("audio");
   return {
-    references: refs.filter((r) => !["video", "audio", "song"].includes(r.role!)).map((r) => r.id),
-    clips: of("video"),
-    sounds: of("audio"),
+    references: frames,
+    pictures,
+    clips,
+    sounds,
     song: of("song"),
-    videoMode: (refs.some((r) => ["reference", "video", "audio"].includes(r.role ?? ""))
+    videoMode: (!frames.length && (pictures.length || clips.length || sounds.length)
       ? "references"
       : "frames") as VideoMode,
   };

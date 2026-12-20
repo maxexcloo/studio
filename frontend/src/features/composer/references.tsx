@@ -29,12 +29,14 @@ import { useCurrent } from "./submit";
 
 /** Empties every slot, with Undo. */
 function clearReferences() {
-  const { references, clips, sounds, song, mask } = draft();
-  updateDraft({ references: [], clips: [], sounds: [], song: [] });
-  undoable("References cleared", () => updateDraft({ references, clips, sounds, song, mask }));
+  const { references, pictures, clips, sounds, song, mask } = draft();
+  updateDraft({ references: [], pictures: [], clips: [], sounds: [], song: [] });
+  undoable("References cleared", () =>
+    updateDraft({ references, pictures, clips, sounds, song, mask }),
+  );
 }
 
-type Media = { clips: string[]; sounds: string[]; song: string[] };
+type Media = { pictures: string[]; clips: string[]; sounds: string[]; song: string[] };
 
 /**
  * The References chip: the gallery and uploads to choose from beside the model's numbered slots by
@@ -49,7 +51,13 @@ export function ReferencesChip() {
   const media = () => clipSlots(caps(), draft().videoMode);
   const takes = () => !!roles().length || Object.values(media()).some((m) => m.length);
   const refs = () =>
-    [...draft().references, ...draft().clips, ...draft().sounds, ...draft().song].filter(Boolean);
+    [
+      ...draft().references,
+      ...draft().pictures,
+      ...draft().clips,
+      ...draft().sounds,
+      ...draft().song,
+    ].filter(Boolean);
   return (
     <Show when={takes() || refs().length}>
       <Chip
@@ -135,12 +143,14 @@ function Picker(props: {
   const [replacing, setReplacing] = createSignal<number | null>(null);
   const [preview, setPreview] = createSignal<{ id: number; kind: "image" | "video" | "audio" }>();
   const [target, setTarget] = createSignal<ReferenceField>("references");
-  // Pictures, the clips or sounds the model takes, which are gallery videos as they are, or its song.
+  // Frames/image references, video reference pictures, clips, sounds, or song.
   const rolesOf = (f: ReferenceField) => (f === "references" ? props.roles : props.media[f]);
+  const video = () => (current()?.caps.kind ?? composer.kind) === "video";
   const kinds = () =>
     (
       [
-        { value: "references", label: "Pictures" },
+        { value: "references", label: video() ? "Frames" : "Pictures" },
+        { value: "pictures", label: "References" },
         { value: "clips", label: "Clips" },
         { value: "sounds", label: "Sounds" },
         { value: "song", label: "Song" },
@@ -148,11 +158,17 @@ function Picker(props: {
     ).filter((k) => rolesOf(k.value).length);
   const field = (): ReferenceField =>
     kinds().some((k) => k.value === target()) ? target() : (kinds()[0]?.value ?? "references");
-  const clip = () => field() !== "references";
+  const clip = () => field() !== "references" && field() !== "pictures";
   const label = () =>
-    ({ references: "Pictures", clips: "Clips", sounds: "Sounds", song: "Songs" })[field()];
+    ({
+      references: video() ? "Frames" : "Pictures",
+      pictures: "References",
+      clips: "Clips",
+      sounds: "Sounds",
+      song: "Songs",
+    })[field()];
   const wants = (f: ReferenceField) =>
-    f === "song" ? "audio" : f === "references" ? "image" : "video";
+    f === "song" ? "audio" : f === "references" || f === "pictures" ? "image" : "video";
   const want = () => wants(field());
   const roles = () => rolesOf(field());
   const refs = () => draft()[field()];
@@ -177,6 +193,7 @@ function Picker(props: {
     if (refs().includes(m.id)) return set(withoutAt(refs(), roles(), refs().indexOf(m.id)));
     if (full()) return;
     if (clip()) set([...refs(), m.id]);
+    else if (field() === "pictures") set([...refs(), await referenceOf(m)]);
     else await addItemReference(m);
     flush();
     settle();
@@ -306,14 +323,14 @@ function Picker(props: {
                       onPreview={(id) => setPreview({ id, kind: wants(k().value) })}
                     />
                     <Extra field={k().value} most={rolesOf(k().value).length} />
-                    <Show when={k().value !== "references"}>
+                    <Show when={k().value !== "references" && k().value !== "pictures"}>
                       <p class="text-xs text-muted">
                         {
                           {
                             clips: "A clip sends its sound too, when it has any.",
                             sounds: "A sound is a video's soundtrack.",
                             song: "The song plays as the video's soundtrack, from its start.",
-                          }[k().value as keyof Media]
+                          }[k().value as Exclude<keyof Media, "pictures">]
                         }
                       </p>
                     </Show>

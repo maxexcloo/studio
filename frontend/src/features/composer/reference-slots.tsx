@@ -63,7 +63,7 @@ export function Slots(props: {
               e.preventDefault();
               e.stopPropagation();
               void (
-                props.field === "references"
+                props.field === "references" || props.field === "pictures"
                   ? droppedReference(id)
                   : droppedMedia(id, props.field === "song" ? "audio" : "video")
               ).then(
