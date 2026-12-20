@@ -1648,7 +1648,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "allowGeneration": boolean; "content": string; "files"?: Array<number> | null; "imageModel"?: string; "images"?: Array<number> | null; "model"?: string; "steer"?: boolean; "videoModel"?: string; };
+    request: { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; "steer"?: boolean; };
     response: ChatConversation;
     transport: "json";
   };
@@ -1672,7 +1672,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "allowGeneration"?: boolean; "imageModel"?: string; "messageId"?: number; "model"?: string; "videoModel"?: string; };
+    request: { "messageId"?: number; "model"?: string; };
     response: ChatConversation;
     transport: "json";
   };
@@ -2280,7 +2280,7 @@ export interface StudioRoutes {
     params: { "id": string; "messageId": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "allowGeneration"?: boolean; "content": string; "files"?: Array<number> | null; "imageModel"?: string; "images"?: Array<number> | null; "model"?: string; "videoModel"?: string; };
+    request: { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; };
     response: ChatConversation;
     transport: "json";
   };

@@ -1,21 +1,19 @@
-import { Paperclip, Search, Upload } from "lucide";
+import { Paperclip, Upload } from "lucide";
 import { createSignal, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { TabList } from "../../ui/tabs";
-import { TextField } from "../../ui/text-field";
 import { Chip } from "../composer/chip";
 import { referenceOf } from "../composer/draft";
-import { fresh, ReferenceFilters, type PickerFilter } from "../composer/reference-filters";
+import { fresh, PickerBar, type PickerFilter, type PickerTab } from "../composer/reference-filters";
 import { Grid } from "../composer/reference-grid";
 import { type Attachment, textTypes } from "./attachments";
 
 /**
  * Attach Files: the composer's reference picker over the gallery and uploads, where a tap attaches
- * an image (a video's last frame) or takes it off again, with an upload tile for images, PDFs and
+ * an image (a video's last frame) or takes it off again, with Uploads taking images, PDFs and
  * text files. A model gets only the kinds it reads; every model takes text files.
  */
 export function AttachChip(props: {
@@ -26,7 +24,7 @@ export function AttachChip(props: {
   images: boolean;
   documents: boolean;
 }) {
-  const [tab, setTab] = createSignal<"gallery" | "uploads">("gallery");
+  const [tab, setTab] = createSignal<PickerTab>("gallery");
   const [q, setQ] = createSignal("");
   const [filters, setFilters] = createSignal<PickerFilter>(fresh);
   const ids = () => props.items.flatMap((a) => (a.id ? [a.id] : []));
@@ -78,30 +76,14 @@ export function AttachChip(props: {
           }
         >
           <div class="space-y-3">
-            <div class="flex items-center gap-2">
-              <TabList
-                label="Source"
-                value={tab()}
-                onChange={setTab}
-                options={[
-                  { value: "gallery", label: "Gallery" },
-                  { value: "uploads", label: "Uploads" },
-                ]}
-              />
-              <TextField
-                label="Search"
-                hideLabel
-                value={q()}
-                onChange={setQ}
-                placeholder="Search"
-                icon={<Icon of={Search} />}
-                inputmode="search"
-              />
-            </div>
-            {/* Uploads keeps the filters' room and the grid its height, so changing source moves nothing. */}
-            <div class={tab() === "uploads" ? "invisible" : undefined} inert={tab() === "uploads"}>
-              <ReferenceFilters value={filters()} onChange={setFilters} />
-            </div>
+            <PickerBar
+              tab={tab()}
+              onTab={setTab}
+              q={q()}
+              onSearch={setQ}
+              filters={filters()}
+              onFilters={setFilters}
+            />
             <div class="h-120">
               <Loading
                 fallback={
@@ -126,7 +108,7 @@ export function AttachChip(props: {
                   onPick={(m) => void pick(m)}
                   onPreview={() => {}}
                   class="h-full grid-cols-4 md:grid-cols-6"
-                  upload={upload()}
+                  upload={tab() === "uploads" ? upload() : undefined}
                 />
               </Loading>
             </div>

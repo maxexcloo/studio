@@ -37,14 +37,14 @@ export function AccountMenu(props: { class: string }) {
       onSelect: () => navigate("/library"),
     },
     {
-      label: "Settings",
-      icon: <Icon of={Settings} />,
-      onSelect: () => navigate("/settings"),
-    },
-    {
       label: "Report Problem…",
       icon: <Icon of={Flag} />,
       onSelect: openReportProblem,
+    },
+    {
+      label: "Settings",
+      icon: <Icon of={Settings} />,
+      onSelect: () => navigate("/settings"),
     },
     ...[
       ...(desktop() && !touchOnly

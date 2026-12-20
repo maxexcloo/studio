@@ -25,8 +25,8 @@ Cross-app interface conventions. Implementation details live in `src/ui/`, `src/
 
 ## Actions, Menus & Ratings
 
-- Menus order settings first, then choices, then after a divider the action that runs or leaves the menu (`Delete` and destructive actions last in their own group). Show a check after the active option; open dialog items end with `…` (except `Edit`, confirmations and toolbar buttons).
-- Peer ordering: `Images`, `Videos`, `Text` (with `Cloud` after `Videos`), sized options small-to-large, other peers A–Z unless semantically ordered (`Like` before `Dislike`; `Settings`: `You`, `Admin`, `Keyboard Shortcuts`, `About`).
+- Menus group rows logically, each group after a divider and A–Z within it: settings and choices, then what the item makes or opens, then organising it, then copying, exporting and help, with `Delete` and destructive actions last in their own group. Scales keep their natural order. Show a check after the active option; open dialog items end with `…` (except `Edit`, confirmations and toolbar buttons).
+- Peer ordering: `Images`, `Videos`, `Text` (with `Cloud` after `Videos`), sized options small-to-large, other peers A–Z unless semantically ordered (`Like` before `Dislike`; `Settings`: `You`, `Admin`, then `About` and `Keyboard Shortcuts`).
 - Item actions share one definition of availability, labels, icons, groups and order across tiles, context menus, the viewer and the selection bar (built from `ui/action-bar.tsx`). Desktop opens submenus to the side; phone/scrollable menus drill in with `Back`.
 - Ratings are `Like` (star) and `Dislike` (hide). `Dislike` hides immediately without a toast, offering `Undo Dislike` (or `Undo` for bulk selection). Shortcuts: `D` dislikes, `F` likes everywhere; decks add `A` (Accept) and `S` (Skip).
 - Unavailable actions grey out in menus; the gallery selection bar shows only applicable actions. Finishing a selection action clears selection except for failed items.

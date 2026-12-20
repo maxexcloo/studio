@@ -53,7 +53,7 @@ func TestChatRewritesRepeatedPrompts(t *testing.T) {
 	turn := func(repeat bool) {
 		args, _ := json.Marshal(map[string]any{"models": []string{radiancefake.ImageModel}, "repeat": repeat,
 			"prompts": []string{"A red bicycle by a lighthouse at dawn.", "A red bicycle beside a lighthouse at dawn."}})
-		body, _ := json.Marshal(map[string]any{"content": "fixture:tool generate " + string(args), "allowGeneration": true})
+		body, _ := json.Marshal(map[string]any{"content": "fixture:tool generate " + string(args)})
 		request(t, f, "POST", path+"/messages", string(body), nil, 202).Body.Close()
 		// The jobs can finish before the turn's last reply, so the events are counted in any order.
 		idle, done := false, 0

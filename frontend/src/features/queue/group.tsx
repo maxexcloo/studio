@@ -75,14 +75,15 @@ export function RunGroup(props: {
                     onSelect: () => pause.mutate({ group: id(), paused: !held() }),
                   },
                   {
+                    label: "Clear Failed",
+                    divider: true,
+                    disabled: !has("failed"),
+                    onSelect: () => clear.mutate(id()),
+                  },
+                  {
                     label: "Retry Failed",
                     disabled: !props.entry.jobs.some((j) => j.status === "failed" && j.retryable),
                     onSelect: () => retry.mutate(id()),
-                  },
-                  {
-                    label: "Clear Failed",
-                    disabled: !has("failed"),
-                    onSelect: () => clear.mutate(id()),
                   },
                   {
                     label: "Cancel Waiting",

@@ -56,12 +56,12 @@ func testChat(t *testing.T, converse func(context.Context, string, []radiance.Ch
 }
 
 // say starts a turn on "c" with the person's words and waits for it to end, returning its last event.
-func say(t *testing.T, s *service, a store.Account, turns <-chan map[string]string, words string, gen generation) map[string]string {
+func say(t *testing.T, s *service, a store.Account, turns <-chan map[string]string, words string) map[string]string {
 	t.Helper()
 	ask := func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
 		return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: words}}}, nil
 	}
-	if _, err := s.begin(t.Context(), a, "c", "", gen, nil, ask); err != nil {
+	if _, err := s.begin(t.Context(), a, "c", "", nil, ask); err != nil {
 		t.Fatal(err)
 	}
 	for {
@@ -76,8 +76,8 @@ func say(t *testing.T, s *service, a store.Account, turns <-chan map[string]stri
 	}
 }
 
-// Taste is for what the person wants generated: a generating chat is told other facts stay in the
-// conversation, and a chat without generation isn't offered Edit Taste at all.
+// Taste is for what the person wants generated: Chat is told other facts stay in the
+// conversation.
 func TestChatKeepsOtherFactsOutOfTaste(t *testing.T) {
 	type asked struct {
 		system string
@@ -100,14 +100,10 @@ func TestChatKeepsOtherFactsOutOfTaste(t *testing.T) {
 	s.Tools = map[string]plugin.Tool{"edit_taste": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`)}}
 
 	const words = "Remember this for later: my favourite colour is teal"
-	say(t, s, a, turns, words, generation{Allowed: true})
+	say(t, s, a, turns, words)
 	r := <-requests
 	if !strings.Contains(r.system, "Anything else they ask you to remember stays in this conversation") || !slices.Contains(r.tools, "edit_taste") {
 		t.Fatalf("a generating chat was not told taste is only for generation: %+v", r)
-	}
-	say(t, s, a, turns, words, generation{})
-	if r = <-requests; slices.Contains(r.tools, "edit_taste") {
-		t.Fatalf("a chat without generation was offered Edit Taste: %v", r.tools)
 	}
 }
 
@@ -138,7 +134,7 @@ func TestChatSaysGenerationIsQueued(t *testing.T) {
 			return map[string]any{"jobs": []map[string]any{{"id": 1, "status": "queued"}}, "note": "Queued, not made yet"}, nil
 		}}}
 
-	say(t, s, a, turns, "Make a picture of a heron", generation{Allowed: true})
+	say(t, s, a, turns, "Make a picture of a heron")
 	<-requests
 	r := <-requests
 	if !strings.Contains(r.system, "A generation tool only queues the work") || r.last.Role != "tool" || !strings.Contains(r.last.Content, "Queued, not made yet") {

@@ -43,7 +43,7 @@ func TestCloudModelsReadImagesAsTheGatewaySays(t *testing.T) {
 	for i := range listed {
 		listed[i].Capabilities.Chat = true
 	}
-	s := &service{Services: plugin.Services{Store: db, Context: ctx, Publish: func(int64, string, any) error { return nil },
+	s := &service{Services: plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Publish: func(int64, string, any) error { return nil },
 		Cloud: &plugin.Cloud{
 			Models: func(context.Context) ([]radiance.Model, error) { return listed, nil }}},
 		running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}}
@@ -58,10 +58,10 @@ func TestCloudModelsReadImagesAsTheGatewaySays(t *testing.T) {
 	picture := func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
 		return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "What is this?"}, Images: []int64{1}}}, nil
 	}
-	if _, err := s.begin(ctx, a, "c", "cloud/blind", generation{}, nil, picture); !errors.Is(err, errBlind) {
+	if _, err := s.begin(ctx, a, "c", "cloud/blind", nil, picture); !errors.Is(err, errBlind) {
 		t.Fatalf("a model that can't read images took a picture: %v", err)
 	}
-	if _, err := s.begin(ctx, a, "c", "cloud/sighted", generation{}, nil, picture); err != nil {
+	if _, err := s.begin(ctx, a, "c", "cloud/sighted", nil, picture); err != nil {
 		t.Fatal(err)
 	}
 }

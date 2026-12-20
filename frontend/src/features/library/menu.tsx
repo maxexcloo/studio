@@ -57,8 +57,8 @@ export function useImportRecord(kind: string): () => MenuItem[] {
 }
 
 /**
- * Every record's menu: any settings, Use in Composer and Edit, the rest and the kind's own A–Z,
- * the kind's own group in its order, then Delete. Records the account may not change offer Show.
+ * Every record's menu, each group A–Z: any settings; Edit and Use in Composer (`use` for a model);
+ * the rest with the kind's own; the kind's own group; then Delete. Records the account may not change offer Show.
  */
 export function useRecordMenu() {
   const navigate = useNavigate();
@@ -70,6 +70,7 @@ export function useRecordMenu() {
     extra: MenuItem[] = [],
     group: MenuItem[] = [],
     settings: MenuItem[] = [],
+    use?: () => void,
   ): MenuItem[] => {
     const edit = isAdmin(me);
     const own: MenuItem[] = [...extra];
@@ -84,26 +85,23 @@ export function useRecordMenu() {
       });
     if (edit && e.version > 1)
       own.push({ label: "Versions…", onSelect: () => openEditor({ entry: e, versions: true }) });
+    const compose = usable(e)
+      ? () => {
+          useInComposer(e);
+          navigate("/create");
+        }
+      : use;
     return [
       ...settings,
-      ...(usable(e)
-        ? [
-            {
-              label: "Use in Composer",
-              divider: !!settings.length,
-              onSelect: () => {
-                useInComposer(e);
-                navigate("/create");
-              },
-            },
-          ]
-        : []),
       {
         label: edit ? "Edit" : "Show",
-        divider: !!settings.length && !usable(e),
+        divider: !!settings.length,
         onSelect: () => openEditor({ entry: e }),
       },
-      ...own.sort((a, b) => a.label.localeCompare(b.label)),
+      ...(compose ? [{ label: "Use in Composer", onSelect: compose }] : []),
+      ...own
+        .sort((a, b) => a.label.localeCompare(b.label))
+        .map((item, i) => (i ? item : { ...item, divider: true })),
       ...group.map((item, i) => (i ? item : { ...item, divider: true })),
       ...(edit
         ? [

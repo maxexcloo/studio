@@ -179,7 +179,7 @@ export async function chatRuns(api: APIRequestContext, title: string, prompts: s
     const call = JSON.stringify({ prompt, models: ["fixture-image"] });
     await json(
       api.post(`/api/plugins/chat/conversations/${id}/messages`, {
-        data: { allowGeneration: true, content: `fixture:tool generate ${call}` },
+        data: { content: `fixture:tool generate ${call}` },
       }),
     );
     await until(

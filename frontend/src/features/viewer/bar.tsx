@@ -22,6 +22,8 @@ const NAMED = [
 // Phones keep these beside the create menus; desktop shows every action but Title & Notes, which the
 // header offers beside Details.
 const PHONE_BAR = ["dislike", "like"];
+/** Set apart at the end of the desktop bar. */
+const END = ["report", "delete"];
 
 /**
  * The viewer's one bar: the create menus (Animate, Edit, Recreate, Upscale), named where the bar has
@@ -67,7 +69,7 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
     all()
       .filter((a) =>
         desktop()
-          ? a.group !== "create" && a.id !== "rename" && (a.group === "end") === end
+          ? a.group !== "create" && a.id !== "rename" && END.includes(a.id) === end
           : !end && PHONE_BAR.includes(a.id),
       )
       .map((a) => a.id);

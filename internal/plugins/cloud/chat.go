@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -17,8 +16,7 @@ import (
 )
 
 // chatGateway is the OpenAI-compatible gateway serving the cloud chat models assistant-model,
-// assistant-vision-model and Chat conversations may name: its cloud/ aliases, and every other chat
-// model it lists, which Studio names "cloud/<provider>/<model>".
+// assistant-vision-model and Chat conversations may name: its cloud/ aliases.
 type chatGateway struct {
 	URL string `yaml:"url" doc:"The gateway's address." example:"https://text-gateway.example.org"`
 	Key string `yaml:"api-key-env" doc:"The environment variable holding its API key." example:"STUDIO_CLOUD_CHAT_API_KEY"`
@@ -46,25 +44,14 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, error) {
 		}
 		chat := []radiance.Model{}
 		for _, m := range all {
-			// Studio lists Radiance's own models itself, so the gateway's local providers are left out.
-			provider, _, _ := strings.Cut(m.ID, "/")
-			if !m.Capabilities.Chat || provider == "local" || provider == "local-images" {
-				continue
+			// The gateway also lists the providers behind its cloud/ aliases, and Radiance's own models.
+			if m.Capabilities.Chat && radiance.CloudModel(m.ID) {
+				m.Capabilities.Tools = true
+				chat = append(chat, m)
 			}
-			m.ID = radiance.CloudID(m.ID)
-			m.Capabilities.Tools = true
-			chat = append(chat, m)
 		}
 		slices.SortFunc(chat, func(a, b radiance.Model) int { return strings.Compare(a.ID, b.ID) })
-		// A dated snapshot is left out when its provider lists the model undated too.
-		ids := map[string]bool{}
-		for _, m := range chat {
-			ids[m.ID] = true
-		}
-		return slices.DeleteFunc(chat, func(m radiance.Model) bool {
-			undated := snapshot.ReplaceAllString(m.ID, "")
-			return undated != m.ID && ids[undated]
-		}), nil
+		return chat, nil
 	}
 	// The gateway streams chat completions as Radiance does.
 	gateway := radiance.NewGateway(g.URL, key)
@@ -82,9 +69,6 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, error) {
 	}
 	return shared, nil
 }
-
-// snapshot matches the date ending a model ID: 2025-04-14, 20250414 or 0414.
-var snapshot = regexp.MustCompile(`-(\d{4}-\d{2}-\d{2}|\d{8}|\d{4})$`)
 
 func ask(client *remote.Client, listed *gatewayModels, db *store.Store) func(context.Context, string, []radiance.ChatMessage) (string, error) {
 	return func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {

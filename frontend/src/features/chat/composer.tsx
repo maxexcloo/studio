@@ -21,7 +21,6 @@ import { TextArea } from "../../ui/text-field";
 import { AttachChip } from "./attach";
 import { Attachments, useAttachments } from "./attachments";
 import { askEdit, chatPrefs, saveChatPrefs, saveDraft } from "./current";
-import { GenerationChip, useGenerationModels } from "./generation";
 import { messagesOf } from "./keys";
 import { handover, setHandover } from "./links";
 import { useChatModel } from "./model";
@@ -41,7 +40,6 @@ export function Composer(props: {
   onSend: () => void;
 }) {
   const { model, readsImages, readsDocuments } = useChatModel(() => props.conversation);
-  const { routing } = useGenerationModels(() => props.id);
   const stop = useStop();
   const navigate = useNavigate();
   const update = useUpdateChat();
@@ -122,8 +120,6 @@ export function Composer(props: {
       if (fresh()) {
         const made = await createChat(model(), titleFrom(content));
         id = made.id;
-        if (chatPrefs.plain.includes("new"))
-          saveChatPrefs({ plain: [...chatPrefs.plain.filter((c) => c !== "new"), made.id] });
         if (freshThinking()) await updateChat(made.id, { thinking: freshThinking() });
         navigate(`/chat/${id}`, { replace: true, scroll: false });
       }
@@ -133,7 +129,6 @@ export function Composer(props: {
         files: items.flatMap((a) => (a.fileId ? [a.fileId] : [])),
         model: model(),
         steer: steer || undefined,
-        ...routing(),
       });
     } catch (e) {
       // A failed send puts the text and attachments back, a refused kind marked with the reason.
@@ -237,9 +232,6 @@ export function Composer(props: {
                   : setFreshThinking(thinking)
               }
             />
-          </Loading>
-          <Loading fallback={null}>
-            <GenerationChip chat={props.id} />
           </Loading>
           <span class="ml-auto" />
           <Show when={replying()}>

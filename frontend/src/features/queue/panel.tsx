@@ -215,15 +215,15 @@ export function Actions() {
             onSelect: () => pause.mutate(!state.data?.paused),
           },
           {
-            label: "Retry Failed",
-            divider: true,
-            disabled: !failed().some((j) => j.retryable),
-            onSelect: () => retry.mutate(undefined),
-          },
-          {
             label: "Clear Failed",
+            divider: true,
             disabled: !failed().length,
             onSelect: () => clear.mutate(undefined),
+          },
+          {
+            label: "Retry Failed",
+            disabled: !failed().some((j) => j.retryable),
+            onSelect: () => retry.mutate(undefined),
           },
           {
             label: "Stop All",

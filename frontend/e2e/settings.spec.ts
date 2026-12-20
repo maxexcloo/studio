@@ -34,20 +34,19 @@ test("Every settings section opens at its own address, administrators included @
   }
 });
 
-test("Settings shows You and one Admin entry and switches between sections @shared", async ({
-  page,
-}) => {
+test("Settings lists You and Admin and switches between sections @shared", async ({ page }) => {
   await open(page, "/settings/account");
   const nav = page.getByRole("navigation", {
     name: "Settings Sections",
     exact: true,
   });
-  await expect(nav.getByRole("heading", { level: 3 })).toHaveText(["You"]);
+  await expect(nav.getByRole("heading", { level: 3 })).toHaveText(["You", "Admin"]);
   await nav.getByRole("button", { name: "Appearance", exact: true }).click();
   await expect(title(page, "Appearance")).toBeVisible();
-  await nav.getByRole("button", { name: "Admin", exact: true }).click();
-  await page.getByRole("tab", { name: "Workers", exact: true }).click();
+  await nav.getByRole("button", { name: "Workers", exact: true }).click();
   await expect(title(page, "Workers")).toBeVisible();
+  await open(page, "/settings/admin");
+  await expect(nav.locator("[aria-current]")).toHaveText("Civitai");
 });
 
 test("Appearance saves the theme to the account at once", async ({ page }) => {
@@ -252,7 +251,7 @@ test("Notifications offers its events", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Events", level: 3 })).toBeVisible();
 });
 
-test("Sessions shows the three latest, this device first, and Sign Out Others for the rest @shared", async ({
+test("Sessions shows the three latest, this device first, until Show More @shared", async ({
   page,
 }) => {
   const day = 24 * 3600;
@@ -278,7 +277,9 @@ test("Sessions shows the three latest, this device first, and Sign Out Others fo
   const rows = page.getByRole("button", { name: "Sign Out", exact: true });
   await expect(rows).toHaveCount(3);
   await expect(page.getByText("This Device", { exact: true })).toBeVisible();
-  await expect(page.getByText("And 2 more.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Show More (2)" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Sign Out Others", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Show More (2)", exact: true }).click();
+  await expect(rows).toHaveCount(5);
+  await page.getByRole("button", { name: "Show Less", exact: true }).click();
+  await expect(rows).toHaveCount(3);
 });

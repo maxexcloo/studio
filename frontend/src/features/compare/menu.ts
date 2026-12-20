@@ -69,7 +69,8 @@ export function useComparisonMenu() {
               label: modelName(models.data, m.id),
               onSelect: () => void addVariant(c, m.id),
             }))
-            .sort((a, b) => a.label.localeCompare(b.label)),
+            .sort((a, b) => a.label.localeCompare(b.label))
+            .map((item, i) => (i ? item : { ...item, divider: true })),
         ],
       },
       {

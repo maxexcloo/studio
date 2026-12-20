@@ -13,7 +13,6 @@ import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { Failed, Mine, Reply, Thinking } from "./bubbles";
 import { deletingMessage, setDeletingMessage } from "./current";
-import { useGenerationModels } from "./generation";
 import { Markdown } from "./markdown";
 import { useChatModel } from "./model";
 import { Queued } from "./queued";
@@ -37,7 +36,6 @@ export function Messages(props: {
   const chat = useChat(() => props.id);
   const { model } = useChatModel(() => chat.data.conversation);
   const regenerate = useRegenerate();
-  const { routing } = useGenerationModels(() => props.id);
   const remove = useDeleteMessage();
   const drafts = useDrafts();
   const draft = () => (drafts.isSuccess ? drafts.data[props.id] : undefined);
@@ -189,13 +187,7 @@ export function Messages(props: {
             <div data-message={m().id} class="below-bars">
               <Switch>
                 <Match when={m().role === "user"}>
-                  <Mine
-                    id={props.id}
-                    message={m()}
-                    model={model()}
-                    routing={routing}
-                    busy={running()}
-                  />
+                  <Mine id={props.id} message={m()} model={model()} busy={running()} />
                 </Match>
                 <Match when={m().role === "assistant"}>
                   <Reply
@@ -204,7 +196,6 @@ export function Messages(props: {
                     results={results()}
                     text={replyText(m().turn)}
                     model={model()}
-                    routing={routing}
                     ends={lastOfTurn(m()) && !(running() && m().turn === lastTurn())}
                     last={m().turn === lastTurn()}
                     busy={running()}
@@ -249,7 +240,6 @@ export function Messages(props: {
               regenerate.mutate({
                 id: props.id,
                 model: model(),
-                routing: routing(),
               })
             }
           />

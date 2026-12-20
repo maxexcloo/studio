@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -164,9 +163,6 @@ func (s *service) model(ctx context.Context, a store.Account, id string) (radian
 	return chatModel(models, id)
 }
 
-// uncensoredProviders are the gateway providers that serve only uncensored models.
-var uncensoredProviders = map[string]bool{"abliteration": true, "refuseless": true}
-
 // cloudModels lists the Cloud plugin's chat models the account may use: none without cloud model
 // access, and uncensored ones only with uncensored model access.
 func (s *service) cloudModels(ctx context.Context, a store.Account) ([]radiance.Model, error) {
@@ -178,8 +174,7 @@ func (s *service) cloudModels(ctx context.Context, a store.Account) ([]radiance.
 		return nil, err
 	}
 	return slices.DeleteFunc(slices.Clone(models), func(m radiance.Model) bool {
-		uncensored := strings.HasSuffix(m.ID, "-uncensored") || uncensoredProviders[radiance.CloudProvider(m.ID)]
-		return uncensored && !a.Access.Features["uncensoredModels"]
+		return strings.HasSuffix(m.ID, "-uncensored") && !a.Access.Features["uncensoredModels"]
 	}), nil
 }
 
@@ -273,38 +268,14 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 		// Radiance's models still chat while the gateway is out.
 		slog.Warn("Studio could not list the cloud chat models", "error", err)
 	}
-	list = append(list, cloudRows(clouds)...)
-	// Default is the text model a writer or a new chat uses when nobody chose one; empty when none fits.
-	fallback, _ := s.writer(r.Context(), a, "")
-	plugin.JSON(w, 200, map[string]any{"data": list, "default": fallback})
-}
-
-// cloudRows are the picker's rows for the cloud chat models: the cloud aliases first, then each
-// gateway provider's under its name.
-func cloudRows(clouds []radiance.Model) []any {
-	group := func(m radiance.Model) string {
-		if provider := radiance.CloudProvider(m.ID); provider != "cloud" {
-			return radiance.ModelName(provider)
-		}
-		return ""
-	}
-	slices.SortStableFunc(clouds, func(a, b radiance.Model) int { return strings.Compare(group(a), group(b)) })
-	rows := []any{}
 	for _, m := range clouds {
-		rows = append(rows, map[string]any{"id": m.ID, "name": cloudName(m), "cloud": true, "provider": group(m),
+		list = append(list, map[string]any{"id": m.ID, "name": radiance.CloudModelName(m.ID), "cloud": true,
 			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"documents": m.Capabilities.Documents, "image": m.Capabilities.ImageInput,
 				"reasoning": m.Capabilities.Reasoning}})
 	}
-	return rows
-}
-
-// cloudName is a cloud chat model as the picker names it: the gateway's display name, else its ID
-// after the provider read as words.
-func cloudName(m radiance.Model) string {
-	if radiance.CloudProvider(m.ID) == "cloud" {
-		return radiance.CloudModelName(m.ID)
-	}
-	return cmp.Or(m.Metadata.Name, radiance.ModelName(path.Base(radiance.GatewayModel(m.ID))))
+	// Default is the text model a writer or a new chat uses when nobody chose one; empty when none fits.
+	fallback, _ := s.writer(r.Context(), a, "")
+	plugin.JSON(w, 200, map[string]any{"data": list, "default": fallback})
 }
 
 func (s *service) finish(ctx context.Context, a store.Account, c Conversation, last *Message, failure error) {
@@ -402,13 +373,10 @@ func failed(err error) string {
 // tooLong matches a refusal of a prompt beyond the model's context, as Radiance and cloud gateways word it.
 var tooLong = regexp.MustCompile(`(?i)context|too long|shorter prompt`)
 
-func allowedTool(name string, tool plugin.Tool, a store.Account, allowGeneration bool) bool {
+func allowedTool(name string, tool plugin.Tool, a store.Account) bool {
 	// Chat offers no destructive tool: only an MCP client asks the user before deleting work.
 	if tool.MCPOnly || tool.Destructive || !tool.Allowed(a) {
 		return false
-	}
-	if tool.Mutates {
-		return allowGeneration
 	}
 	if name == "rewrite_prompt" || name == "suggest_prompt" || name == "suggest_negative" || name == "suggest_loras" {
 		return a.Access.Features["promptAssistant"]
@@ -416,43 +384,20 @@ func allowedTool(name string, tool plugin.Tool, a store.Account, allowGeneration
 	return true
 }
 
-// assistantArguments runs a call on the models the assistant named, as the person asked for, else
-// on the person's picks: new images (not edits of references) on their image model and new videos
-// and animations on their video model. Where the assistant gave no count it makes one result rather
-// than the account's Image Count or the item's own.
-func assistantArguments(name string, raw json.RawMessage, gen generation) json.RawMessage {
+// assistantArguments tidies a call: a lone model becomes the models generate takes, and where the
+// assistant gave no count it makes one result rather than the account's Image Count or the item's own.
+func assistantArguments(name string, raw json.RawMessage) json.RawMessage {
 	var args map[string]json.RawMessage
 	if json.Unmarshal(raw, &args) != nil || args == nil {
 		return raw
 	}
-	switch name {
-	case "generate":
+	if name == "generate" {
 		delete(args, "repeat")
 		// Some models write one model as "model", however often the tool refuses it.
 		var one string
 		if _, named := args["models"]; !named && json.Unmarshal(args["model"], &one) == nil && one != "" {
 			args["models"], _ = json.Marshal([]string{one})
 			delete(args, "model")
-		}
-		if _, named := args["models"]; named {
-			break
-		}
-		var kind string
-		var references []int64
-		_ = json.Unmarshal(args["kind"], &kind)
-		_ = json.Unmarshal(args["references"], &references)
-		model := gen.Image
-		if kind == "video" {
-			model = gen.Video
-		} else if len(references) > 0 {
-			model = ""
-		}
-		if model != "" {
-			args["models"], _ = json.Marshal([]string{model})
-		}
-	case "animate":
-		if _, named := args["generation_model"]; !named && gen.Video != "" {
-			args["generation_model"], _ = json.Marshal(gen.Video)
 		}
 	}
 	if _, ok := args["count"]; !ok && slices.Contains([]string{"edit_image", "generate", "reuse"}, name) {
@@ -465,20 +410,29 @@ func assistantArguments(name string, raw json.RawMessage, gen generation) json.R
 	return out
 }
 
-// generationModels names the image and video models the person picked for the system prompt, with
+// generationModels names the account's default image and video models for the system prompt, with
 // the prompting guides of the Radiance ones; a guide Radiance can't look up now is left out.
-func (s *service) generationModels(ctx context.Context, account int64, gen generation) (string, error) {
+func (s *service) generationModels(ctx context.Context, account int64) (string, error) {
+	work, _, err := s.Store.Work(ctx)
+	if err != nil {
+		return "", err
+	}
+	prefs, err := s.Store.Preferences(ctx, account)
+	if err != nil {
+		return "", err
+	}
+	work = work.For(prefs)
 	var out strings.Builder
 	var models []radiance.Model
-	for _, picked := range []struct{ kind, id string }{{"Images", gen.Image}, {"Videos", gen.Video}} {
+	for _, picked := range []struct{ kind, id string }{{"Images", work.ImageModel}, {"Videos", work.VideoModel}} {
 		if picked.id == "" {
 			continue
 		}
 		if radiance.CloudModel(picked.id) {
-			out.WriteString("\n" + picked.kind + " run on " + radiance.CloudModelName(picked.id) + " (model ID " + picked.id + ") unless the person names another model.")
+			out.WriteString("\n" + picked.kind + " run on " + radiance.CloudModelName(picked.id) + " (model ID " + picked.id + ") unless you name another model.")
 			continue
 		}
-		out.WriteString("\n" + picked.kind + " run on " + radiance.ModelName(picked.id) + " (model ID " + picked.id + ") unless the person names another model.")
+		out.WriteString("\n" + picked.kind + " run on " + radiance.ModelName(picked.id) + " (model ID " + picked.id + ") unless you name another model.")
 		a, err := s.Store.EnabledAccount(ctx, account)
 		if err != nil {
 			return "", err

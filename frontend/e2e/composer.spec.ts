@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { expect, isPhone, open, test, unique } from "./fixtures";
 import { onePage } from "./helpers";
@@ -15,9 +15,31 @@ test("The reference picker numbers a pick @shared", async ({ page }) => {
   await open(page, "/create");
   await page.getByRole("button", { name: "References", exact: true }).click();
   const pictures = page.getByRole("group", { name: "Pictures", exact: true });
-  // Skip the Upload tile, whose hidden file input also has the button role.
   await pictures.locator("button[aria-pressed=false]").first().click();
   await expect(pictures.getByRole("button", { pressed: true })).toHaveCount(1);
+});
+
+test("The reference picker keeps its search and filters on one line @shared", async ({ page }) => {
+  await open(page, "/create");
+  await page.getByRole("button", { name: "References", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "References", exact: true });
+  const search = picker.getByRole("textbox", { name: "Search", exact: true });
+  const filters = picker.getByRole("button", { name: "Filters", exact: true });
+  const middle = async (l: Locator) => {
+    const box = (await l.boundingBox())!;
+    return box.y + box.height / 2;
+  };
+  const tab = picker.getByRole("tab", { name: "Gallery", exact: true });
+  expect(Math.abs((await middle(search)) - (await middle(filters)))).toBeLessThan(2);
+  expect(Math.abs((await middle(search)) - (await middle(tab)))).toBeLessThan(2);
+  await filters.click();
+  const panel = page.getByRole("dialog", { name: "Filters", exact: true });
+  await panel.getByRole("radio", { name: "Videos", exact: true }).check({ force: true });
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(filters).toContainText("1");
+  await page.getByRole("tab", { name: "Uploads", exact: true }).click();
+  await expect(filters).toBeHidden();
 });
 
 test("The reference picker opens over a gallery with more pages to load @shared", async ({
@@ -30,6 +52,20 @@ test("The reference picker opens over a gallery with more pages to load @shared"
   await pictures.locator("button[aria-pressed=false]").first().click();
   await expect(pictures.getByRole("button", { pressed: true })).toHaveCount(1);
   await expect(page.getByText("Couldn't load the composer.")).toBeHidden();
+});
+
+test("References shows only for a model that takes them @shared", async ({ page }) => {
+  await open(page, "/create");
+  const inputs = page.getByRole("group", { name: "Generation Inputs", exact: true });
+  const references = inputs.getByRole("button", { name: "References", exact: true });
+  await expect(references).toBeVisible();
+  await inputs.getByRole("button", { name: /Fixture Image/ }).click();
+  const picker = page.getByRole("dialog", { name: "Model", exact: true });
+  await picker.getByRole("textbox", { name: "Search Models", exact: true }).fill("Fixture Cold");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(inputs.getByRole("button", { name: /Fixture Cold/ })).toBeVisible();
+  await expect(references).toBeHidden();
 });
 
 const jobPosts = (page: Page) => {
@@ -73,6 +109,7 @@ test("Generate waits for a reference upload to finish @shared", async ({ page })
   await open(page, "/create");
   await page.getByRole("textbox", { name: "Prompt", exact: true }).fill(unique("A paper boat"));
   await page.getByRole("button", { name: "References", exact: true }).click();
+  await page.getByRole("tab", { name: "Uploads", exact: true }).click();
   await page.locator("input[type=file]").setInputFiles({
     name: "dot.png",
     mimeType: "image/png",

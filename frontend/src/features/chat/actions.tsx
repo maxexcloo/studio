@@ -3,7 +3,7 @@ import { Ellipsis, GitFork, ImagePlus, Trash2 } from "lucide";
 
 import type { ChatMessage, ChatStats } from "../../api/types.gen";
 import { count } from "../../lib/format";
-import { type Routing, sendMessage, useForkChat } from "../../queries/chat";
+import { sendMessage, useForkChat } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { CopyButton } from "../../ui/copy-button";
 import { Icon } from "../../ui/icon";
@@ -27,7 +27,7 @@ export function statsLine(stats: ChatStats) {
 }
 
 /** Make Images: the reply, quoted, as a new message asking the assistant for pictures of it. */
-export const makeImages = (id: string, text: string, routing: Routing): MenuItem => ({
+export const makeImages = (id: string, text: string): MenuItem => ({
   label: "Make Images",
   icon: <Icon of={ImagePlus} />,
   onSelect: () =>
@@ -37,9 +37,6 @@ export const makeImages = (id: string, text: string, routing: Routing): MenuItem
         .split("\n")
         .map((line) => `> ${line}`)
         .join("\n")}`,
-      ...routing,
-      // Asked for, so it makes them in a chat set to make none.
-      allowGeneration: true,
     }),
 });
 

@@ -15,7 +15,7 @@ import {
 import { optimistic, queryClient } from "./client";
 import { onEvent } from "./events";
 
-/** A chat model; `images` says its card reads images, `documents` that it reads PDFs, `reasoning` that it thinks before replying, `provider` is the group a picker shows it under, and `member` marks a pool's member, which a picker leaves out. */
+/** A chat model; `images` says its card reads images, `documents` that it reads PDFs, `reasoning` that it thinks before replying, and `member` marks a pool's member, which a picker leaves out. */
 export type ChatModel = {
   id: string;
   name: string;
@@ -23,7 +23,6 @@ export type ChatModel = {
   images: boolean;
   documents: boolean;
   reasoning: boolean;
-  provider: string;
   member: boolean;
 };
 export type { Thread };
@@ -38,7 +37,7 @@ export const useChat = (id: () => string) =>
     const options = chatQueries.conversation(id());
     return { ...options, enabled: id() !== "new" };
   });
-/** Radiance's chat models by name, then the Cloud plugin's: its aliases, then each provider's together. */
+/** Radiance's chat models by name, then the Cloud plugin's. */
 export const useChatModels = () =>
   useQuery(() => ({
     ...chatQueries.models(),
@@ -49,7 +48,6 @@ export const useChatModels = () =>
           name?: string;
           cloud?: boolean;
           member?: boolean;
-          provider?: string;
           capabilities?: { image?: boolean; documents?: boolean; reasoning?: boolean };
         } | null;
         return c?.id
@@ -61,7 +59,6 @@ export const useChatModels = () =>
                 images: c.capabilities?.image === true,
                 documents: c.capabilities?.documents === true,
                 reasoning: c.capabilities?.reasoning === true,
-                provider: c.cloud ? c.provider || "Cloud" : "Local",
                 member: c.member === true,
               },
             ]
@@ -139,12 +136,6 @@ export const createChat = async (model: string, title: string) => {
   );
   return c;
 };
-/** The image and video models a reply generates on, as the person picked them, and whether it may generate (yes unless false). */
-export type Routing = { allowGeneration?: boolean; imageModel?: string; videoModel?: string };
-const generating = <T extends Routing>(r: T) => ({
-  ...r,
-  allowGeneration: r.allowGeneration ?? true,
-});
 /** Sends without the shared failure toast: the thread shows a failed send in place, with the text put back. */
 export const sendMessage = (
   id: string,
@@ -154,11 +145,11 @@ export const sendMessage = (
     files?: number[];
     model?: string;
     steer?: boolean;
-  } & Routing,
+  },
 ) =>
   api.request("POST /api/plugins/chat/conversations/{id}/messages", {
     params: { id },
-    body: generating(body),
+    body,
   });
 
 export const useStop = () =>
@@ -168,10 +159,10 @@ export const useStop = () =>
   }));
 export const useRegenerate = () =>
   useMutation(() => ({
-    mutationFn: (v: { id: string; model?: string; messageId?: number; routing: Routing }) =>
+    mutationFn: (v: { id: string; model?: string; messageId?: number }) =>
       api.request("POST /api/plugins/chat/conversations/{id}/regenerate", {
         params: { id: v.id },
-        body: { model: v.model, messageId: v.messageId, ...generating(v.routing) },
+        body: { model: v.model, messageId: v.messageId },
       }),
   }));
 /** Shows another version of a message; the thread follows it. */
@@ -201,20 +192,13 @@ export const useDeleteMessage = () =>
 export const useEditMessage = (onSuccess?: () => void) =>
   useMutation(() => ({
     onSuccess,
-    mutationFn: (v: {
-      id: string;
-      message: ChatMessage;
-      content: string;
-      model?: string;
-      routing: Routing;
-    }) =>
+    mutationFn: (v: { id: string; message: ChatMessage; content: string; model?: string }) =>
       api.request("PUT /api/plugins/chat/conversations/{id}/messages/{messageId}", {
         params: { id: v.id, messageId: String(v.message.id) },
         body: {
           content: v.content,
           images: v.message.images,
           model: v.model,
-          ...generating(v.routing),
         },
       }),
   }));

@@ -2,13 +2,7 @@ import { ChevronDown, Pencil, RefreshCw } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
 import type { ChatMessage, ChatVersions } from "../../api/types.gen";
-import {
-  thoughts,
-  type Routing,
-  useChatModels,
-  useEditMessage,
-  useRegenerate,
-} from "../../queries/chat";
+import { thoughts, useChatModels, useEditMessage, useRegenerate } from "../../queries/chat";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -68,7 +62,6 @@ export function Reply(props: {
   results: Map<string, string>;
   text: string;
   model?: string;
-  routing: () => Routing;
   ends: boolean;
   last: boolean;
   busy: boolean;
@@ -124,14 +117,14 @@ export function Reply(props: {
             text={props.text}
             busy={props.busy}
             extra={[
+              makeImages(props.id, props.text),
+              readAloud(props.id, props.message.id),
               {
                 label: "Regenerate With…",
                 icon: <Icon of={RefreshCw} />,
                 disabled: props.busy,
                 onSelect: () => setChoosing(true),
               },
-              makeImages(props.id, props.text, props.routing()),
-              readAloud(props.id, props.message.id),
             ]}
           >
             <VersionSteps id={props.id} versions={props.versions} busy={props.busy} />
@@ -144,7 +137,6 @@ export function Reply(props: {
                   regenerate.mutate({
                     id: props.id,
                     model: props.model,
-                    routing: props.routing(),
                   })
                 }
               >
@@ -164,7 +156,6 @@ export function Reply(props: {
                 id: props.id,
                 model,
                 messageId: props.message.id,
-                routing: props.routing(),
               });
             }}
           />
@@ -184,13 +175,7 @@ export const Said = (props: { message: ChatMessage }) => (
 );
 
 /** Your message; Edit answers it again as a new version, keeping this one. */
-export function Mine(props: {
-  id: string;
-  message: ChatMessage;
-  model?: string;
-  routing: () => Routing;
-  busy: boolean;
-}) {
+export function Mine(props: { id: string; message: ChatMessage; model?: string; busy: boolean }) {
   const tap = useTapToShow();
   const [editing, setEditing] = createSignal(false);
   createEffect(
@@ -215,7 +200,6 @@ export function Mine(props: {
       message: props.message,
       content: text().trim(),
       model: props.model,
-      routing: props.routing(),
     });
   return (
     <div class="group relative flex flex-col items-end gap-1" onClick={tap.toggle}>

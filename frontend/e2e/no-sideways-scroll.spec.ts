@@ -63,3 +63,19 @@ for (const [width, look] of [
     }
   });
 }
+
+test("The pickers fit a 360px phone without scrolling sideways", async ({ page }) => {
+  test.skip(!isPhone(page), "Phones only");
+  await page.setViewportSize({ width: 360, height: 800 });
+  for (const [route, button] of [
+    ["/create", "References"],
+    ["/chat/new", "Attach Files"],
+  ] as const) {
+    await open(page, route);
+    await page.getByRole("button", { name: button, exact: true }).click();
+    const picker = page.getByRole("dialog", { name: button, exact: true });
+    await expect(picker.getByRole("button", { name: "Filters", exact: true })).toBeVisible();
+    await settled(page);
+    expect(await sideways(page), button).toEqual([]);
+  }
+});

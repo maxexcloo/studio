@@ -73,7 +73,7 @@ const samplerName = (id: string) =>
     )
     .join(" ");
 
-/** Video Length: the seconds the model's card allows, its default marked, or the model's own. */
+/** Video Length: the seconds the model's card allows, its default marked. */
 export function LengthChip() {
   const { current } = useCurrent();
   const own = useStandardLength(current);
@@ -86,28 +86,26 @@ export function LengthChip() {
       : [];
   const seconds = () => draft().seconds || standard();
   return (
-    <Chip label="Length" text={seconds() ? `${seconds()} s` : "Default Length"}>
-      {(close) => (
-        <For
-          each={choices()}
-          keyed={false}
-          fallback={<p class="px-3 py-2 text-xs text-muted">This model sets its own length.</p>}
-        >
-          {(s) => (
-            <Choice
-              on={s() === seconds()}
-              onClick={() => {
-                updateDraft({ seconds: s() === standard() ? 0 : s() });
-                close();
-              }}
-              hint={s() === standard() ? "Default" : undefined}
-            >
-              {s()} Second{s() === 1 ? "" : "s"}
-            </Choice>
-          )}
-        </For>
-      )}
-    </Chip>
+    <Show when={choices().length}>
+      <Chip label="Length" text={`${seconds()} s`}>
+        {(close) => (
+          <For each={choices()} keyed={false}>
+            {(s) => (
+              <Choice
+                on={s() === seconds()}
+                onClick={() => {
+                  updateDraft({ seconds: s() === standard() ? 0 : s() });
+                  close();
+                }}
+                hint={s() === standard() ? "Default" : undefined}
+              >
+                {s()} Second{s() === 1 ? "" : "s"}
+              </Choice>
+            )}
+          </For>
+        )}
+      </Chip>
+    </Show>
   );
 }
 

@@ -1,5 +1,5 @@
 import { Search } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For } from "solid-js";
 
 import {
   type MediaModel,
@@ -35,34 +35,6 @@ function chooseModel(p: MediaModel) {
     sound: undefined,
     mask: p.caps.inpaint ? draft().mask : "",
   });
-}
-
-/** The models that take something (references, a mask), to switch to in one tap from one that doesn't. */
-export function ModelTakers(props: {
-  what: string;
-  takes: (p: MediaModel) => boolean;
-  close?: () => void;
-}) {
-  const { current, list } = useCurrent();
-  const takers = () => list().filter(props.takes);
-  return (
-    <div>
-      <p class="px-3 pb-2 text-sm text-muted">
-        {current()?.name} doesn't take {props.what}.
-        {takers().length ? " Switch to a model that does:" : " No other model here does."}
-      </p>
-      <For each={takers()}>
-        {(p) => (
-          <Choice onClick={() => (chooseModel(p), props.close?.())}>
-            <span class="block truncate">{p.name}</span>
-            <Show when={abilities(p)}>
-              <span class="block truncate text-xs text-muted">{abilities(p)}</span>
-            </Show>
-          </Choice>
-        )}
-      </For>
-    </div>
-  );
 }
 
 /**
