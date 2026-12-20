@@ -15,7 +15,8 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	for _, want := range []string{"caption, tags and source prompt", "Tell one simple story", "at most 2 shots",
 		"where the opening image supports it", "calm: one small action", "never mid-motion",
 		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "<d>[English] Tide's turning.</d>",
-		"about 16 spoken words", "non_diegetic_music:", "about 187 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>"} {
+		"about 16 spoken words", "non_diegetic_music:", "about 187 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>",
+		"Write no speech unless the theme or request asks", "never invent a line for anyone alone", "non_diegetic_music: N/A, unless"} {
 		if !strings.Contains(h3, want) {
 			t.Errorf("H3 instruction lacks %q:\n%s", want, h3)
 		}
