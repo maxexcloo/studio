@@ -111,7 +111,6 @@ export function useAnimateMenu(
               byLabel(video).map((x) => ({
                 label: x.name,
                 value: x.id,
-                disabled: x.state === "parked",
               })),
               choices.videoModel(),
               (id) => id && choices.setVideoModel(id),
