@@ -48,9 +48,7 @@ export function useRecreateMenu(ctx: {
     ai = useRecreateWithAI();
   const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
   const sameKind = (m: StoreMedia) =>
-    models
-      .loaded(m.kind === "video" ? "video" : "image")
-      .filter((x) => x.id !== m.model && x.state !== "parked");
+    models.loaded(m.kind === "video" ? "video" : "image").filter((x) => x.id !== m.model);
   return (m: StoreMedia, suggest = true): MenuItem[] => {
     const ideas =
       suggest && ctx.writing()

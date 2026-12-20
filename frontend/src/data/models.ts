@@ -7,8 +7,8 @@ const states: Record<string, [status: string, group: string, color: string]> = {
   cold: ["Loads on Use", "Loads on Use", "gray"],
   failed: ["Failed", "Unavailable", "red"],
   loading: ["Loading", "Loading", "yellow"],
-  // An administrator parked it on purpose, so it reads Stopped rather than failing.
-  parked: ["Stopped", "Unavailable", "gray"],
+  // Radiance parks evicted models in host memory so they load back on use.
+  parked: ["Loads on Use", "Loads on Use", "gray"],
   resident: ["Ready", "Ready", "green"],
 };
 /** A Radiance state's name, picker group and colour; an unknown one reads Offline. */

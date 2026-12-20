@@ -48,16 +48,14 @@ const DOTS: Record<string, string> = {
   red: "bg-danger",
   yellow: "bg-warning",
 };
-/** Why a model that failed, is parked or went offline can't run. */
+/** Why a model that failed or went offline can't run. */
 const BLOCKED: Record<string, string> = {
   Failed: "failed to load. Check Library › Models.",
   Offline: "is offline.",
-  Parked: "is parked. Load it in Library › Models.",
 };
-/** A Radiance state's name and dot, aligned with Library › Models (`Parked` for parked models), and why it blocks a run if it does. */
+/** A Radiance state's name and dot, and why it blocks a run if it does. */
 export const stateOf = (state: string) => {
-  const [raw, , color] = modelState(state);
-  const label = state === "parked" ? "Parked" : raw;
+  const [label, , color] = modelState(state);
   return { label, dot: DOTS[color] ?? "bg-muted", blocked: BLOCKED[label] };
 };
 
