@@ -116,7 +116,20 @@ func (e *HTTPError) Error() string {
 var (
 	billingPattern = regexp.MustCompile(`(?i)\b(billing|insufficient[ _-]?(?:credits?|funds?|quota|balance)|out of credits?|used all (?:available )?credits?|credit balance|spending limit|monthly limit|payment required|exceeded your current quota|account (?:balance|limit|suspended|disabled)|top up|plan limit)\b`)
 	urlPattern     = regexp.MustCompile(`(?i)https?://\S+`)
+	// internalPattern matches a URL, an absolute or nested path, a model file, a network address or
+	// a credential.
+	internalPattern = regexp.MustCompile(`(?i)://|(?:^|[\s"'(=:\[])(?:~?/|[a-z]:\\)[\w.-]+|\w/[\w.-]+/|\.(?:safetensors|gguf)\b|` +
+		`\b\d{1,3}(?:\.\d{1,3}){3}\b|\blocalhost\b|\b[a-z][\w.-]*:\d{4,5}\b|\bbearer\s+\S|\bsk-\w|[a-z0-9]{32,}`)
 )
+
+// SafeMessage is a server's error message when it can go on an everyday screen, or empty when it
+// holds a URL, path, network address or credential.
+func SafeMessage(message string) string {
+	if internalPattern.MatchString(message) {
+		return ""
+	}
+	return strings.TrimSpace(message)
+}
 
 // IsBillingError reports whether an upstream status/message/code describes a billing, quota or
 // account-credit problem whose raw provider text (often containing billing URLs) should not be
@@ -192,11 +205,11 @@ func Temporary(err error) bool {
 	if errors.As(err, &response) {
 		return LoadFailure(response.Code) == "" && (response.Status == 429 || response.Status > 501)
 	}
-	return lost(err)
+	return Lost(err)
 }
 
-// lost reports a connection that failed or dropped, as while Radiance restarts.
-func lost(err error) bool {
+// Lost reports a connection that failed or dropped, as while Radiance restarts.
+func Lost(err error) bool {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false
 	}
@@ -217,7 +230,7 @@ func Again(err error) (time.Duration, bool) {
 			return 0, false
 		}
 		return min(cmp.Or(response.RetryAfter, 5*time.Second), maxRetryAfter), true
-	case lost(err):
+	case Lost(err):
 		return 5 * time.Second, true
 	}
 	return 0, false
