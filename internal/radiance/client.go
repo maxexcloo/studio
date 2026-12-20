@@ -166,6 +166,20 @@ func Refused(err error) bool {
 	return ok && response.refused()
 }
 
+// Crowded are the reasons a person sees for a load that failed on what else the machine holds or
+// runs, which say nothing of the model itself.
+func Crowded() []string {
+	return []string{LoadRefusal, loadFailures["insufficient_memory"], loadFailures["load_timeout"]}
+}
+
+// FixedSteps reports Radiance refusing a step count on a video model that runs only the schedule it
+// was trained on, which the model's card says only once the model has opened.
+func FixedSteps(err error) bool {
+	response, ok := errors.AsType[*HTTPError](err)
+	return ok && response.Status == http.StatusBadRequest &&
+		strings.Contains(response.Message, "num_inference_steps: this model runs the schedule it was trained on")
+}
+
 // LoadFailure is the short reason for a Radiance load failure code, empty for any other.
 func LoadFailure(code string) string { return loadFailures[code] }
 
