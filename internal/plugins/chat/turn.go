@@ -838,7 +838,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			records = append(records, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "The images the tools returned, in order.", Images: seen}})
 		}
 	}
-	return nil, errors.New("Chat reached its tool-round limit")
+	return nil, errToolRounds
 }
 
 // markContext records the oldest message a turn sent its model, so the thread can show where

@@ -15,7 +15,9 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -719,6 +721,12 @@ func (q *Queue) sample(active *run, err error) {
 		Duration: time.Since(active.sent), Succeeded: err == nil})
 }
 
+// outOfMemory and restarting match how Radiance and its engines word the two commonest failures.
+var (
+	outOfMemory = regexp.MustCompile(`(?i)out[ _-]?of[ _-]?memory`)
+	restarting  = regexp.MustCompile(`(?i)\b(?:stopping|restarting|shutting down)\b`)
+)
+
 // userJobError turns a failed run's error into a plain message safe for everyday screens,
 // stripping raw HTTP status lines, network addresses and filesystem paths while keeping
 // refusal reasons and Radiance load failures intact.
@@ -743,25 +751,37 @@ func userJobError(err error) string {
 		if response.Status == http.StatusTooManyRequests {
 			return "The generator is busy right now"
 		}
-		if response.Status >= 400 && response.Status < 500 && response.Message != "" {
-			return response.Message
+		message := radiance.SafeMessage(response.Message)
+		if response.Status < 500 {
+			return cmp.Or(message, "The generator refused this run — check its settings")
 		}
-		return "The generator could not complete this run"
+		switch {
+		case outOfMemory.MatchString(response.Message):
+			return "Out of memory — try a smaller size or fewer images"
+		case restarting.MatchString(response.Message):
+			return "The model is restarting — try again"
+		case response.Status >= http.StatusBadGateway && response.Status <= http.StatusGatewayTimeout:
+			return "The generator is temporarily unavailable — try again"
+		case message != "" && len(message) <= 160 && !strings.Contains(message, "\n"):
+			return "The generator could not complete this run: " + message
+		}
+		return "The generator returned an error — try again or switch models"
 	case errors.As(err, &held):
 		return held.Error()
 	case Refusal(err):
 		return err.Error()
-	case errors.As(err, &urlErr), errors.As(err, &netErr), errors.Is(err, io.ErrUnexpectedEOF),
-		errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.ECONNREFUSED):
-		return "Studio could not reach the generator"
-	case errors.As(err, &pathErr), errors.As(err, &linkErr), errors.As(err, &sysErr), errors.As(err, &fsPathErr):
-		return "Studio could not access the media file"
-	case errors.As(err, &execErr), errors.As(err, &exitErr):
-		return "Studio could not process the media file"
+	// Both satisfy net.Error, or come wrapped in one, so they go before lost connections.
 	case errors.Is(err, context.DeadlineExceeded):
 		return "The run timed out"
 	case errors.Is(err, context.Canceled):
 		return "The run was cancelled"
+	case errors.As(err, &urlErr), errors.As(err, &netErr), errors.Is(err, io.ErrUnexpectedEOF),
+		errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.ECONNREFUSED):
+		return "Studio could not reach the generator — try again in a moment"
+	case errors.As(err, &pathErr), errors.As(err, &linkErr), errors.As(err, &sysErr), errors.As(err, &fsPathErr):
+		return "Studio could not access the media file"
+	case errors.As(err, &execErr), errors.As(err, &exitErr):
+		return "Studio could not process the media file"
 	default:
 		return err.Error()
 	}

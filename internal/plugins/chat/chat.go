@@ -89,6 +89,9 @@ func (s *service) draftOf(id string) *draft {
 
 var errInput = errors.New("Invalid Chat input")
 var errModel = errors.New("Choose an available chat model")
+
+// errToolRounds ends a turn whose model kept calling tools instead of replying.
+var errToolRounds = errors.New("Chat reached its tool-round limit")
 var errImages = errors.New("Choose up to 8 of your own images")
 var errBlind = errors.New("This chat model cannot read images")
 var errIdle = errors.New("No reply is running in this conversation")
@@ -344,11 +347,15 @@ func failed(err error) string {
 	case ended != nil && radiance.IsBillingError(0, ended.Message, ended.Code):
 		return radiance.BillingErrorMessage
 	case ended != nil:
-		return cmp.Or(ended.Upstream, "Radiance") + " stopped this reply\n" + ended.Error()
+		return because(cmp.Or(ended.Upstream, "Radiance")+" stopped this reply", ended.Error())
 	case errors.As(err, &held):
 		return held.Error()
 	case errors.Is(err, errModel):
 		return err.Error()
+	case errors.Is(err, errToolRounds):
+		return "Reached the tool-round limit — send a follow-up to continue"
+	case errors.Is(err, radiance.ErrUnusable):
+		return "The model returned an unreadable reply — try again or switch models"
 	case refused != nil && refused.Upstream == "" && radiance.LoadFailure(refused.Code) != "":
 		return refused.Error()
 	case errors.Is(err, context.Canceled):
@@ -357,19 +364,37 @@ func failed(err error) string {
 		return radiance.BillingErrorMessage
 	case refused != nil && refused.Status == http.StatusBadGateway && refused.Upstream != "":
 		return radiance.GatewayErrorMessage
-	case refused != nil && (refused.Status == http.StatusTooManyRequests || refused.Status == http.StatusServiceUnavailable):
+	case refused != nil && (refused.Status == http.StatusTooManyRequests || refused.Status == http.StatusServiceUnavailable && refused.Message != ""):
 		return "The model is busy"
 	case refused != nil && refused.Status == http.StatusBadRequest && tooLong.MatchString(refused.Message):
 		return "Too long for this model"
-	case refused != nil && refused.Message != "":
-		return "The model could not reply\n" + radiance.Truncate(refused.Message, 300)
+	case refused != nil && radiance.SafeMessage(refused.Message) != "":
+		return because("The model could not reply", refused.Message)
+	case refused != nil && refused.Status >= http.StatusBadGateway && refused.Status <= http.StatusGatewayTimeout:
+		return "The model server returned a temporary error — try again"
+	case refused != nil && refused.Status >= http.StatusInternalServerError:
+		return "The model server returned an error"
+	case refused != nil:
+		return "The model refused this message — edit it or switch models"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "The model took too long to reply"
 	case errors.Is(err, radiance.ErrEnded):
 		if strings.Contains(err.Error(), "Cloud gateway") {
 			return "Cloud gateway stopped this reply"
 		}
 		return "Radiance stopped this reply"
+	case radiance.Lost(err):
+		return "Could not reach the model — try again in a moment"
 	}
 	return "Studio could not finish this reply"
+}
+
+// because puts a server's reason on the line after what, or leaves it out when it isn't safe to show.
+func because(what, reason string) string {
+	if reason = radiance.SafeMessage(reason); reason == "" {
+		return what
+	}
+	return what + "\n" + radiance.Truncate(reason, 300)
 }
 
 // tooLong matches a refusal of a prompt beyond the model's context, as Radiance and cloud gateways word it.
