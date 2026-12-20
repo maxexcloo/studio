@@ -188,9 +188,9 @@ export default function Reddit() {
   };
   const empty = () => {
     if (onSaved())
-      return spot().q || collected() ? "No saved posts match." : "Save a post and it keeps here.";
+      return spot().q || collected() ? "No saved posts match." : "Saved posts show here.";
     if (spot().q) return `No posts match “${spot().q}”.`;
-    return all().length ? "Your view leaves out every post here." : "No posts here.";
+    return all().length ? "Your view hides every post here." : "No posts here.";
   };
   return (
     <Frame

@@ -14,7 +14,7 @@ export function useSharedImage() {
     ([shared, failed]) => {
       if (!shared && !failed) return;
       navigate("/create", { replace: true });
-      const fail = (why: string) => toast.error(`The shared picture could not be added: ${why}`);
+      const fail = (why: string) => toast.error(`Couldn't add the shared picture: ${why}`);
       if (failed) return void fail(String(failed));
       void fetchItem(Number(shared))
         .then(addItemReference)

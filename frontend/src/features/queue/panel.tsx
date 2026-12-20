@@ -244,8 +244,8 @@ export function Actions() {
       >
         <p>
           {isAdmin(me)
-            ? "Studio stops every account's waiting and running generations, Dream's included."
-            : "Studio stops your waiting and running generations, Dream's included."}{" "}
+            ? "Stops waiting and running generations for every account, including Dream's."
+            : "Stops your waiting and running generations, including Dream's."}{" "}
           Results already saving are kept.
         </p>
       </Confirm>

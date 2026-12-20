@@ -319,7 +319,7 @@ test("An empty gallery names Radiance's gap and the page that fixes it @shared",
   await page.route("**/api/jobs?**", (route) => route.fulfill({ json: { items: [] } }));
   await page.route("**/api/models", (route) => route.fulfill({ json: { data: [] } }));
   await open(page, "/images");
-  await expect(page.getByText(/Radiance serves no models/)).toBeVisible();
+  await expect(page.getByText(/Radiance has no models/)).toBeVisible();
   await page.getByRole("button", { name: "Open Files", exact: true }).click();
   await expect(page).toHaveURL(/\/library\/files$/);
 });

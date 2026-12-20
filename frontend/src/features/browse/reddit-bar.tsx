@@ -206,7 +206,7 @@ function CollectionMenu(props: {
           props.onCollection("");
         }}
       >
-        {`Posts only in “${deleting()}” leave your saved posts.`}
+        {`Posts saved only in “${deleting()}” are removed from Saved.`}
       </Confirm>
     </>
   );

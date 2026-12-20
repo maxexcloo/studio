@@ -73,7 +73,7 @@ export function DreamStatus() {
                 />
               </Show>
               <Show when={k.hard}>
-                <p class="text-xs text-muted">Administrator's daily ceiling reached.</p>
+                <p class="text-xs text-muted">Admin's daily limit reached.</p>
               </Show>
               <Show when={k.capped && !k.hard}>
                 <div class="flex justify-end">

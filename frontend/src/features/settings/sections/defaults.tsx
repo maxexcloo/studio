@@ -85,7 +85,7 @@ export function StudioDefaults() {
     <Show when={work.data}>
       {(w) => (
         <>
-          <Group title="Studio" hint="What everyone starts with until they choose their own.">
+          <Group title="Studio" hint="Used by everyone until they choose their own.">
             <DefaultRows value={w()} onChange={set} />
           </Group>
           <Show when={hasPlugin(me, "dream") && hasPlugin(me, "cloud")}>

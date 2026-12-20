@@ -155,7 +155,7 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
         danger
         onConfirm={() => remove.mutate(p().id)}
       >
-        Its cards stay in your gallery; Dream stops working on it.
+        Dream stops making cards for it. Existing ones stay in your gallery.
       </Confirm>
     </article>
   );

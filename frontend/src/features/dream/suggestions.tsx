@@ -72,7 +72,7 @@ export function Suggestions() {
         danger
         onConfirm={() => clear.mutate()}
       >
-        Dream declines all {proposals.data.length} waiting suggestions.
+        Decline all {proposals.data.length} waiting suggestions?
       </Confirm>
       <For
         each={shown()}
@@ -208,7 +208,7 @@ function Proposal(props: { proposal: DreamProposal; undo: (id: number) => void }
                 label="Reason"
                 value={reason()}
                 onChange={setReason}
-                placeholder="Optional, so Dream learns"
+                placeholder="Optional, helps Dream learn"
               />
               <DialogFooter>
                 <Button

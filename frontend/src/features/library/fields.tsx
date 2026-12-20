@@ -158,7 +158,7 @@ export function Fields(props: {
         </Labelled>
         <SwitchRow
           label="Compare As On/Off"
-          hint="Dream compares it only with and without it, as enhancers are by default."
+          hint="Dream only compares results with and without it. On by default for enhancers."
           checked={d().compareOnOff ?? d().role === "enhancer"}
           onChange={(on) =>
             props.set({ compareOnOff: on === (d().role === "enhancer") ? undefined : on })

@@ -11,8 +11,8 @@ import { TextField } from "../../ui/text-field";
 
 // What Studio's single sign-on callback reports in `sign-in`; any outcome stops the automatic redirect.
 const BANNERS: Record<string, string> = {
-  failed: "Single sign-on did not complete. Try again.",
-  refused: "This account is disabled or was deleted. Ask an administrator.",
+  failed: "Single sign-on didn't finish. Try again.",
+  refused: "Account disabled or deleted. Ask an admin.",
   "signed-out": "Signed out.",
   unavailable: "Single sign-on is unavailable right now.",
 };
@@ -129,7 +129,7 @@ function Form() {
         <h1 class="text-lg font-medium">{local() && setUp() ? "Set Up Studio" : "Welcome Back"}</h1>
         <p class="text-sm text-muted">
           {local() && setUp()
-            ? "Create the first account. It becomes Studio's administrator."
+            ? "Create the first account. It will be the admin."
             : "Your creative workspace."}
         </p>
       </div>
@@ -151,7 +151,7 @@ function Form() {
           />
           <Show when={setUp()}>
             <p class="text-xs text-muted">
-              Letters, digits, dots, dashes or underscores; the password needs at least 8
+              Use letters, digits, dots, dashes or underscores. Passwords need at least 8
               characters.
             </p>
           </Show>

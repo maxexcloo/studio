@@ -162,7 +162,9 @@ export function ImportExport(props: { reddit: Reddit; onClose: () => void }) {
           class="font-mono text-xs"
         />
         <div class="flex items-center justify-between gap-2 pt-1">
-          <p class="text-xs text-muted">One feed a line. A feed you have gains what is new.</p>
+          <p class="text-xs text-muted">
+            One feed per line. Existing feeds gain any new subreddits.
+          </p>
           <Button variant="ghost" size="sm" onClick={() => void copy(text())}>
             Copy
           </Button>

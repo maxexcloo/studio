@@ -119,7 +119,7 @@ export function VoiceChip() {
                   label="Voice Name"
                   value={draft().voice ?? ""}
                   onChange={(voice) => updateDraft({ voice })}
-                  placeholder="One of the model's own voices"
+                  placeholder="A voice the model supports"
                 />
               </div>
             </Show>

@@ -31,17 +31,17 @@ const usage = (o?: StoreOwnerStats) =>
 const confirmations = (a: StoreAdminAccount, change: ReturnType<typeof useAdminChange>) => ({
   gallery: {
     title: "Delete Gallery",
-    body: `Every image and video ${a.name} made goes, and can't come back. The account stays.`,
+    body: `Every image and video ${a.name} made is permanently deleted. The account stays.`,
     run: () => change.mutate({ op: "gallery", id: a.id }),
   },
   delete: {
     title: "Delete User",
-    body: `${a.name} can no longer sign in, and their gallery goes with the account.`,
+    body: `${a.name}'s account and gallery are permanently deleted.`,
     run: () => change.mutate({ op: "delete", id: a.id }),
   },
   disable: {
     title: "Disable User",
-    body: `${a.name} can no longer sign in until you enable the account again. Their gallery stays.`,
+    body: `${a.name} can't sign in until you enable the account again. Their gallery stays.`,
     run: () => change.mutate({ op: "update", id: a.id, account: { disabled: true } }),
   },
 });

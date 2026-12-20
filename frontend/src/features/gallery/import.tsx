@@ -90,7 +90,7 @@ export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Elem
     confirmAction({
       title: "Export Gallery",
       action: "Export",
-      body: "Studio streams a ZIP of every item that matches the current view and filters.",
+      body: "Download a ZIP of every item matching the current view and filters.",
       run: () =>
         save(
           api.url("GET /api/gallery/export", {

@@ -104,7 +104,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
         />
         <SwitchRow
           label="Contribute to Taste"
-          hint="Let future verdicts teach your account-wide Taste. The project keeps its ratings either way."
+          hint="Future ratings shape your account's Taste. The project keeps them either way."
           checked={!p().localTaste}
           onChange={(on) => set({ localTaste: !on })}
         />

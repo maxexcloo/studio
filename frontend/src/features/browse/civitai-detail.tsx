@@ -179,7 +179,7 @@ export function CivitaiModel(props: {
                   <p class={["text-xs tabular-nums", d().error ? "text-danger" : "text-muted"]}>
                     {d().error ??
                       (d().state === "done"
-                        ? "Downloaded; it joins Library in a moment."
+                        ? "Downloaded. Adding to Library…"
                         : `${bytes(d().received)} of ${bytes(d().total ?? 0)}`)}
                   </p>
                 </div>

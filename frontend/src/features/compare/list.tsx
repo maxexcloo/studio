@@ -60,7 +60,7 @@ export function Comparisons(props: { kind: Kind }) {
         fallback={
           <Empty>
             {unfiltered()
-              ? "No comparisons yet. Compare from the composer's Compare chip or an item's Recreate menu."
+              ? "No comparisons yet. Start one from the composer or an item's Recreate menu."
               : "No comparisons match."}
           </Empty>
         }

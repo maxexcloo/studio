@@ -84,7 +84,7 @@ export function Notices() {
             fallback={
               <>
                 <Icon of={WifiOff} />
-                Offline. The queue updates once you're back online.
+                Offline. The queue updates when you reconnect.
               </>
             }
           >
@@ -102,13 +102,13 @@ export function Notices() {
           }
         >
           <Icon of={Pause} />
-          Paused. Waiting work starts once the queue resumes.
+          Paused. Resume to start waiting work.
         </Notice>
       </Show>
       <Show when={state.data?.held}>
         <Notice>
           <Icon of={Pause} />
-          An administrator has paused the queue.
+          Paused by an admin.
         </Notice>
       </Show>
     </>

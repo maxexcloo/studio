@@ -10,8 +10,7 @@ export function InstallSheet() {
   return (
     <Sheet open={installOpen()} onOpenChange={setInstallOpen} title="Install Studio">
       <p class="pb-2 text-sm text-muted">
-        Installed, Studio opens full screen, keeps you signed in and can notify you when results
-        finish.
+        Opens full screen, keeps you signed in and can notify you when results finish.
       </p>
       <ol>
         <li class={step}>

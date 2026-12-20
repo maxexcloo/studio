@@ -239,7 +239,7 @@ export function Models() {
         danger
         onConfirm={() => removeEntry.mutate({ name: removing()!, version: fleet()!.version })}
       >
-        <p>Radiance stops serving {removing()}; its file stays in Library › Files.</p>
+        <p>Radiance stops serving {removing()}. Its file stays in Library › Files.</p>
       </Confirm>
     </>
   );

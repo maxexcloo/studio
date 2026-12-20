@@ -152,8 +152,8 @@ export function Files() {
       >
         <p>
           {deleting()?.orphaned
-            ? `No Radiance model loads ${deleting()?.name}; it goes from the disk.`
-            : `${deleting()?.name} goes from the disk. Radiance can't use it until it's downloaded again.`}
+            ? `${deleting()?.name} is deleted from disk. No Radiance model uses it.`
+            : `${deleting()?.name} is deleted from disk. Radiance can't use it until it's downloaded again.`}
         </p>
       </Confirm>
       <Show when={adding()}>
@@ -189,7 +189,7 @@ function Rename(props: { file: AgentFile; onClose: () => void }) {
         <p class={["text-xs", error() ? "text-danger" : "text-muted"]}>
           {error() ||
             (props.file.directory === "loras"
-              ? "A LoRA may sit in one folder, as folder/name."
+              ? "LoRAs can go one folder deep, as folder/name."
               : "")}
         </p>
         <DialogFooter>

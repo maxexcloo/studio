@@ -21,7 +21,6 @@ export function DeckEmpty() {
     navigate = useNavigate();
   const quota = () => state.data[prefs.kind];
   const label = () => KINDS.find((k) => k.value === prefs.kind)!.label;
-  const own = () => label().toLowerCase();
   return (
     <Switch>
       <Match when={state.data.paused && state.data.locked?.includes("paused")}>
@@ -35,12 +34,12 @@ export function DeckEmpty() {
             </Show>
           }
         >
-          An administrator has turned Dream off.
+          Turned off by an admin.
         </Empty>
       </Match>
       <Match when={state.data.paused}>
         <Empty title="Dream Is Paused" action={<Resume onClick={() => pause.mutate(false)} />}>
-          Resume it to make new cards.
+          Resume to make more.
         </Empty>
       </Match>
       <Match when={count.data[prefs.kind].ready}>
@@ -55,7 +54,7 @@ export function DeckEmpty() {
             </Show>
           }
         >
-          Today's {quota().limit} {own()} are made; more come tomorrow.
+          Daily limit reached ({quota().limit}). More tomorrow.
         </Empty>
       </Match>
       <Match when>

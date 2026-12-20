@@ -168,7 +168,7 @@ function Fields() {
       />
       <SwitchRow
         label="Never Pause"
-        hint="Keep making cards however many wait unseen."
+        hint="Keep making cards, even with many unseen."
         checked={value("neverPause")}
         onChange={(neverPause) => save.mutate({ neverPause })}
       />
@@ -208,7 +208,7 @@ function Fields() {
             />
           )}
         </For>
-        <p class="text-xs text-muted">Up to your administrator's daily limits.</p>
+        <p class="text-xs text-muted">Up to the admin's daily limits.</p>
       </Show>
       <h3 class="pt-4 text-xs text-muted">Kept Results</h3>
       <Choice name="targetLength" label="Extend Videos To" options={lengths} />
@@ -222,7 +222,7 @@ function Fields() {
         name="exploration"
         label="Exploration"
         options={explorations}
-        hint="How far new ideas stray from what you liked; Adaptive follows what you keep."
+        hint="How far ideas stray from your likes. Adaptive follows what you keep."
       />
     </div>
   );

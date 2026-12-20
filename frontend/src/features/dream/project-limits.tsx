@@ -144,7 +144,7 @@ export function ProjectLimits(props: {
       />
       <SwitchRow
         label="Use LoRAs"
-        hint="Off runs none."
+        hint="Turn off to use none."
         checked={!c().noLoras}
         onChange={(on) => set({ noLoras: !on, loras: [] })}
       />

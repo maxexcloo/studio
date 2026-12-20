@@ -79,7 +79,7 @@ export default function Performance() {
         <For
           each={sortedBy(performance.data?.models, (m) => name(m.model))}
           keyed={(m) => `${m.provider} ${m.kind} ${m.model}`}
-          fallback={<Empty>Nothing has run in this period.</Empty>}
+          fallback={<Empty>No runs in this period.</Empty>}
         >
           {(m) => (
             <Measured
@@ -106,9 +106,7 @@ export default function Performance() {
               keyed={(t) => t.model}
               fallback={
                 <Empty>
-                  {gateway().available
-                    ? "The gateway has served no requests yet."
-                    : "The gateway's metrics aren't answering."}
+                  {gateway().available ? "No requests yet." : "Gateway metrics are unavailable."}
                 </Empty>
               }
             >
