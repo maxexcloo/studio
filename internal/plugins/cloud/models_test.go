@@ -62,7 +62,7 @@ func TestGatewayModelsServeTheKeptListWhileRefreshing(t *testing.T) {
 
 // Chat lists the gateway's cloud/ aliases that write only text, with the images they read and their
 // context, and none of the providers' models behind them. An alias stating no output modalities is
-// listed unless its ID names another kind.
+// listed, since the gateway lists Studio only chat models.
 func TestChatModelsAreTheGatewaysTextAliases(t *testing.T) {
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"data":[
@@ -86,7 +86,7 @@ func TestChatModelsAreTheGatewaysTextAliases(t *testing.T) {
 	for _, m := range models {
 		got = append(got, fmt.Sprint(m.ID, " ", m.Capabilities.ImageInput, " ", m.MaxModelLen))
 	}
-	want := "[cloud/plain false 0 cloud/sighted true 131072]"
+	want := "[cloud/image false 0 cloud/plain false 0 cloud/sighted true 131072]"
 	if fmt.Sprint(got) != want {
 		t.Fatalf("models: %v", got)
 	}

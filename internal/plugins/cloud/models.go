@@ -2,10 +2,7 @@ package cloud
 
 import (
 	"context"
-	"log/slog"
-	"regexp"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -15,7 +12,7 @@ import (
 
 // gatewayModels keeps a gateway's models with the context length it lists,
 // each reading images or files when the gateway lists them among its input modalities, chatting
-// when it lists text as its only output (or lists none and its ID names no other kind), reasoning
+// when it lists text as its only output or lists none (the gateway lists Studio only chat models), reasoning
 // when it takes a reasoning parameter and answering in a JSON object when it takes response_format.
 // The first request waits for the list; later ones get the kept list at once, which refreshes in
 // the background once it is a minute old.
@@ -47,11 +44,6 @@ func (m *gatewayModels) list(ctx context.Context) ([]radiance.Model, error) {
 	return models, nil
 }
 
-// notChat matches the IDs of speech, transcription, realtime, embedding, image and video generation,
-// moderation and search models. It is the only signal for an entry stating no output modalities,
-// since the gateway's listing carries no mode; it goes once the listing does.
-var notChat = regexp.MustCompile(`(?i)tts|transcri|realtime|embed|image|imagine|video|veo|sora|seedance|seedream|nano-banana|moderation|whisper|speech|audio|rerank|search-api`)
-
 func (m *gatewayModels) fetch(ctx context.Context) ([]radiance.Model, error) {
 	var result struct {
 		Data []struct {
@@ -71,7 +63,6 @@ func (m *gatewayModels) fetch(ctx context.Context) ([]radiance.Model, error) {
 	if err != nil {
 		return nil, err
 	}
-	first, unstated, guessed := m.at.IsZero(), 0, []string{}
 	models := make([]radiance.Model, len(result.Data))
 	for i, listed := range result.Data {
 		models[i].ID, models[i].MaxModelLen = listed.ID, listed.ContextLength
@@ -82,18 +73,7 @@ func (m *gatewayModels) fetch(ctx context.Context) ([]radiance.Model, error) {
 		})
 		models[i].Capabilities.Grammar = slices.Contains(listed.Parameters, "response_format")
 		out := listed.Architecture.OutputModalities
-		models[i].Capabilities.Chat = slices.Equal(out, []string{"text"})
-		if len(out) == 0 {
-			unstated++
-			models[i].Capabilities.Chat = !notChat.MatchString(listed.ID)
-			if !models[i].Capabilities.Chat {
-				guessed = append(guessed, listed.ID)
-			}
-		}
-	}
-	if first {
-		slog.Info("Cloud gateway listed its models", "listed", len(models), "without_output_modalities", unstated,
-			"left_out_by_id", len(guessed), "ids", strings.Join(guessed, " "))
+		models[i].Capabilities.Chat = len(out) == 0 || slices.Equal(out, []string{"text"})
 	}
 	m.models, m.at = models, time.Now()
 	return models, nil
