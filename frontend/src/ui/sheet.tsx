@@ -145,7 +145,8 @@ function Panel(
           ref={props.motion.handle}
           class="shrink-0 touch-none px-4 pt-2 select-none md:px-5 md:pt-3"
         >
-          <div class="flex items-center justify-center pb-2">
+          {/* Without a title row the bar alone is the handle, so it is taller. */}
+          <div class={["flex items-center justify-center pb-2", { "pt-1 pb-3": props.untitled }]}>
             <div class="h-1 w-9 rounded-xs bg-separator" />
           </div>
           <Show
@@ -165,10 +166,8 @@ function Panel(
             </div>
           </Show>
         </div>
-        <div
-          ref={props.motion.body}
-          class="mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-[3px] pb-4 text-sm leading-[1.43] text-foreground md:px-5"
-        >
+        {/* The pixel past its end keeps a phone's short body a scroller too: it bounces as a long one does, and iOS doesn't hand the touch to the page beneath. */}
+        <div class="relative mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 max-md:after:absolute max-md:after:top-full max-md:after:left-0 max-md:after:size-px pt-[3px] pb-4 text-sm leading-[1.43] text-foreground md:px-5">
           {props.children}
         </div>
         <Show when={props.footer}>

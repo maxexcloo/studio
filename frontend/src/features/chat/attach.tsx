@@ -3,11 +3,11 @@ import { createSignal, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
-import { Spinner } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Chip } from "../composer/chip";
 import { referenceOf } from "../composer/draft";
-import { fresh, PickerBar, type PickerFilter, type PickerTab } from "../composer/reference-filters";
+import { fresh, type PickerFilter, type PickerTab, PickerBar } from "../composer/reference-filters";
 import { Grid } from "../composer/reference-grid";
 import { type Attachment, textTypes } from "./attachments";
 
@@ -60,7 +60,7 @@ export function AttachChip(props: {
       icon={<Icon of={Paperclip} />}
       active={!!props.items.length}
       size="md"
-      wide
+      wide={props.images}
     >
       {() => (
         <Show
@@ -75,7 +75,7 @@ export function AttachChip(props: {
             </div>
           }
         >
-          <div class="space-y-3">
+          <div class="flex flex-col gap-3 md:min-h-0 md:flex-1">
             <PickerBar
               tab={tab()}
               onTab={setTab}
@@ -84,34 +84,24 @@ export function AttachChip(props: {
               filters={filters()}
               onFilters={setFilters}
             />
-            <div class="h-120">
-              <Loading
-                fallback={
-                  <p class="flex h-full items-center justify-center gap-2 py-6 text-sm text-muted">
-                    <Spinner />
-                    Loading pictures…
-                  </p>
+            <Loading fallback={<LoadingState label="Loading Pictures" />}>
+              <Grid
+                label="Pictures"
+                filter={
+                  tab() === "uploads"
+                    ? { origin: "upload", q: q() || undefined }
+                    : {
+                        ...filters(),
+                        verdict: filters().verdict || undefined,
+                        q: q() || undefined,
+                      }
                 }
-              >
-                <Grid
-                  label="Pictures"
-                  filter={
-                    tab() === "uploads"
-                      ? { origin: "upload", q: q() || undefined }
-                      : {
-                          ...filters(),
-                          verdict: filters().verdict || undefined,
-                          q: q() || undefined,
-                        }
-                  }
-                  picked={ids()}
-                  onPick={(m) => void pick(m)}
-                  onPreview={() => {}}
-                  class="h-full grid-cols-4 md:grid-cols-6"
-                  upload={tab() === "uploads" ? upload() : undefined}
-                />
-              </Loading>
-            </div>
+                picked={ids()}
+                onPick={(m) => void pick(m)}
+                onPreview={() => {}}
+                upload={tab() === "uploads" ? upload() : undefined}
+              />
+            </Loading>
           </div>
         </Show>
       )}

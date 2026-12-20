@@ -74,12 +74,12 @@ export function ComposerDrawer(props: {
           </Guard>
         </Loading>
         <Show when={typing()}>
-          {/* The bar's controls leave focus, and so the keyboard, in the prompt. */}
+          {/* The bar's controls leave focus, and so the keyboard, in the prompt. Presses in a popup opened from it bubble here too, and keep their own. */}
           <div
             role="group"
             aria-label="Prompt Tools"
             class="flex shrink-0 items-center gap-1 border-t border-separator pt-2"
-            onMouseDown={(e) => e.preventDefault()}
+            onMouseDown={(e) => e.currentTarget.contains(e.target as Node) && e.preventDefault()}
           >
             <AssistantChip />
             <PromptTools />

@@ -103,7 +103,7 @@ export function ModelList(props: {
         fallback={<Empty compact>No models match.</Empty>}
       >
         {(group) => (
-          <div>
+          <div class="-mx-3">
             <p class="px-3 pt-2 pb-1 text-xs text-muted">{group()[0]}</p>
             <For each={group()[1]} keyed={(p) => p.id}>
               {(p) => (
@@ -134,6 +134,7 @@ export function ModelChip() {
   return (
     <Chip
       label="Model"
+      tall
       text={
         <span class="flex items-center gap-1.5">
           <Dot state={current()?.state ?? ""} />
@@ -142,16 +143,14 @@ export function ModelChip() {
       }
     >
       {(close) => (
-        <div class="space-y-2">
-          <ModelList
-            list={list()}
-            current={current()?.id}
-            onPick={(p) => {
-              chooseModel(p);
-              close();
-            }}
-          />
-        </div>
+        <ModelList
+          list={list()}
+          current={current()?.id}
+          onPick={(p) => {
+            chooseModel(p);
+            close();
+          }}
+        />
       )}
     </Chip>
   );

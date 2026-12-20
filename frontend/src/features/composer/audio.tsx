@@ -42,9 +42,13 @@ export function DurationChip() {
   const choices = () => [...STEPS.filter((s) => s < most()), Math.floor(most())];
   return (
     <Show when={most() > 0}>
-      <Chip label="Duration" text={draft().seconds ? `${draft().seconds} s` : "Auto Duration"}>
+      <Chip
+        label="Duration"
+        text={draft().seconds ? `${draft().seconds} s` : "Auto Duration"}
+        narrow
+      >
         {(close) => (
-          <div>
+          <div class="-mx-3">
             <Choice
               on={!draft().seconds}
               onClick={() => {
@@ -86,7 +90,7 @@ export function VoiceChip() {
     <Show when={caps()?.voice || caps()?.voiceLibrary}>
       <Chip label="Voice" text={draft().voice ? `Voice · ${draft().voice}` : "Default Voice"}>
         {(close) => (
-          <div>
+          <div class="-mx-3">
             <Choice
               on={!draft().voice}
               onClick={() => {

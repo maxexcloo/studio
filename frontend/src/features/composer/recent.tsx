@@ -1,5 +1,5 @@
 import { History, Pin, Search, X } from "lucide";
-import { createSignal, For, Loading } from "solid-js";
+import { createSignal, For, Loading, Show } from "solid-js";
 
 import { clearRecent, likePrompt, useForget, usePin, useRecent } from "../../queries/composer";
 import { Button } from "../../ui/button";
@@ -13,7 +13,7 @@ import { propose } from "./proposal";
 
 /**
  * Recent prompts, or negative prompts for their own field: search, pinned first, use counts, Pin,
- * Forget, Pin Current Prompt, and Clear All with Undo. Loading a prompt replaces it with Undo.
+ * Forget, Pin Current, and Clear All with Undo. Loading a prompt replaces it with Undo.
  */
 export function RecentChip(props: { field?: "negative" | "prompt" }) {
   const field = () => props.field ?? "prompt";
@@ -31,26 +31,26 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
       label={field() === "negative" ? "Recent Negative Prompts" : "Recent"}
       icon={<Icon of={History} />}
       size="md"
-      actions={
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={!(recent.data ?? []).some((p) => !p.pinned)}
-          onClick={() => clearRecent(field())}
-        >
-          Clear All
-        </Button>
-      }
+      tall
       footer={
-        <div class="flex w-full justify-end">
+        <div class="flex w-full items-center justify-between gap-2">
           <Button
             variant="secondary"
+            size="sm"
             disabled={!current().trim()}
             title="Cmd or Ctrl+S"
             onClick={() => void likePrompt(current().trim(), field())}
           >
             <Icon of={Pin} />
-            Pin Current Prompt
+            Pin Current
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!(recent.data ?? []).some((p) => !p.pinned)}
+            onClick={() => clearRecent(field())}
+          >
+            Clear All
           </Button>
         </div>
       }
@@ -67,7 +67,7 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
             inputmode="search"
           />
           <Loading fallback={<LoadingState label="Loading Recent Prompts" compact />}>
-            <ul>
+            <ul class="-mx-3">
               <For
                 each={recent.data ?? []}
                 fallback={
@@ -83,9 +83,15 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
                         use(p.prompt);
                         close();
                       }}
-                      hint={p.uses > 1 && `×${p.uses}`}
                     >
-                      <span class="block truncate">{p.prompt}</span>
+                      <span class="line-clamp-3 break-words">{p.prompt}</span>
+                      <Show when={p.pinned || p.uses > 1}>
+                        <span class="block text-xs text-muted tabular-nums">
+                          {[p.pinned && "Pinned", p.uses > 1 && `×${p.uses}`]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      </Show>
                     </Choice>
                     <Button
                       size="sm"

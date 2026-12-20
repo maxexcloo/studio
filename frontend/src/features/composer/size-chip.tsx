@@ -1,9 +1,9 @@
-import type { JSX } from "@solidjs/web";
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, Show, untrack } from "solid-js";
 
-import { Button } from "../../ui/button";
+import type { QueueCapabilities } from "../../api/types.gen";
+import { Segmented } from "../../ui/segmented";
 import { TextField } from "../../ui/text-field";
-import { Chip } from "./chip";
+import { Chip, Choice, UseDefault } from "./chip";
 import { composer, draft, updateDraft } from "./draft";
 import {
   ASPECTS,
@@ -33,77 +33,54 @@ export function Shape(props: { aspect: string; size?: number }) {
   );
 }
 
-/** One choice in a compact grid of choices, such as an aspect, a size or a count. */
-export function Tile(props: {
-  on: boolean;
-  disabled?: boolean;
-  title?: string;
-  onClick: () => void;
-  children: JSX.Element;
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={props.on ? "true" : "false"}
-      disabled={props.disabled}
-      title={props.title}
-      onClick={() => props.onClick()}
-      class="flex min-h-8 flex-col items-center justify-center gap-0.5 rounded-md bg-default px-1 py-1 text-xs text-muted tabular-nums pointer-coarse:min-h-11 disabled:opacity-40 aria-checked:bg-accent aria-checked:text-accent-foreground"
-    >
-      {props.children}
-    </button>
-  );
-}
+const parse = (size: string) => {
+  const [w = 0, h = 0] = size.split("x").map(Number);
+  return { w, h };
+};
 
-/** Size & Aspect: aspects with their sizes, the tiers the card allows and a custom size; unset, the model draws its own. */
-export function SizeChip() {
+/** The sizes a model offers: each aspect at each tier, its own size standing for its own aspect at its usual tier. */
+function useSizes() {
   const { current } = useCurrent();
   // Size & Aspect shows for pictures, never audio.
   const kind = () => (composer.kind === "video" ? "video" : "image");
   const caps = () => current()?.caps ?? { kind: kind() };
-  const size = (pixels: number) => dimensions(draft().aspect, pixels, caps());
-  // An unset size is the model's own, else the usual tier's; typing one side of a custom size starts from it.
   const own = () => ownSize(caps());
-  const usual = () => own() ?? size(usualPixels(kind(), caps()));
-  const shown = () => draft().size || `${usual().w}x${usual().h}`;
-  // Each aspect at the chosen size's area, else the model's own.
-  const area = () => {
-    const [cw, ch] = draft().size.split("x").map(Number);
-    return cw && ch ? cw * ch : usualPixels(kind(), caps());
+  const offered = () => (current()?.cloud ? [] : tiers(kind(), caps()));
+  const usual = () => usualPixels(kind(), caps());
+  const usualTier = () =>
+    offered().find((t) => t.pixels >= usual() * 0.95)?.name ?? offered().at(-1)?.name;
+  const at = (aspect: string, tier?: string) => {
+    const o = own();
+    if (o && tier === usualTier() && aspect === aspectOf(o.w, o.h)) return `${o.w}x${o.h}`;
+    const pixels = offered().find((t) => t.name === tier)?.pixels ?? usual();
+    const d = dimensions(aspect, pixels, caps());
+    return `${d.w}x${d.h}`;
   };
-  const chosen = () => draft().size.replace("x", " × ");
-  const [w, setW] = createSignal(""),
-    [h, setH] = createSignal("");
-  // A custom size applies as it is typed, once both sides make a size the model takes.
-  const typed = (next: { w?: string; h?: string }) => {
-    if (next.w !== undefined) setW(next.w);
-    if (next.h !== undefined) setH(next.h);
-    const [cw, ch] = shown().split("x");
-    const custom = customSize(Number(next.w ?? (w() || cw)), Number(next.h ?? (h() || ch)), caps());
-    if (custom) updateDraft({ size: custom });
+  const standard = () => (own() ? `${own()!.w}x${own()!.h}` : "");
+  return {
+    aspects: () => ASPECTS[kind()],
+    at,
+    caps,
+    current,
+    /** The size a run makes: the draft's, else the model's own where its card names one. */
+    size: () => draft().size || standard(),
+    standard,
+    tiers: offered,
+    usualTier,
   };
-  // A typed size over the model's maximum was scaled down to fit.
-  const scaled = () => {
-    if (!w() && !h()) return false;
-    const [cw, ch] = draft().size.split("x").map(Number);
-    return !!caps().maxPixels && Number(w() || cw) * Number(h() || ch) > caps().maxPixels!;
-  };
-  const pick = (next: { aspect?: string; size: string; resolution?: string }) => {
-    setW("");
-    setH("");
-    updateDraft(next);
-  };
+}
+
+/** Size & Aspect: a resolution tier, then its aspects with their sizes, or a custom size; unset, the model draws its own. */
+export function SizeChip() {
+  const sizes = useSizes();
   // A cloud model with its own resolutions takes one instead of a size; unset, it picks its own.
-  const choices = () => (current()?.cloud ? resolutions(current()!, draft()) : []);
+  const choices = () => (sizes.current()?.cloud ? resolutions(sizes.current()!, draft()) : []);
   const resolution = () =>
     draft().resolution && choices().includes(draft().resolution!) ? draft().resolution : undefined;
   // The chip reads the size's aspect, then its tier where the model offers one, else its long side;
   // unset, the model's own size's.
   const summary = () => {
-    const [w = 0, h = 0] = (draft().size || (own() ? `${own()!.w}x${own()!.h}` : ""))
-      .split("x")
-      .map(Number);
+    const { w, h } = parse(sizes.size());
     const tier =
       resolution() ??
       [`${Math.round(Math.max(w, h) / 1024)}k`, `${Math.min(w, h)}p`].find((t) =>
@@ -112,122 +89,155 @@ export function SizeChip() {
     if (!w && !tier) return "Default Size";
     return `${w ? aspectOf(w, h) : draft().aspect} · ${tier ? resolutionLabel(tier) : Math.max(w, h)}`;
   };
-  const pickAspect = (a: string) => {
-    const d = dimensions(a, area(), caps());
-    pick({ aspect: a, size: `${d.w}x${d.h}` });
-  };
   return (
     <Chip
       label="Size & Aspect"
-      icon={
-        <Shape
-          aspect={draft().size ? draft().aspect : own() ? `${own()!.w}:${own()!.h}` : "1:1"}
-          size={14}
-        />
-      }
+      icon={<Shape aspect={sizes.size().replace("x", ":") || "1:1"} size={14} />}
       text={summary()}
-      footer={(close) => (
-        <Button
-          variant="tertiary"
-          class="mr-auto"
-          onClick={() => {
-            pick({ size: "", resolution: undefined });
-            close();
-          }}
-        >
-          Use Default
-        </Button>
-      )}
+      titled
+      actions={
+        <Show when={sizes.size() !== sizes.standard() || resolution()}>
+          <UseDefault onClick={() => updateDraft({ size: "", resolution: undefined })} />
+        </Show>
+      }
     >
       {(close) => (
-        <div class="space-y-3">
-          <div role="radiogroup" aria-label="Aspect" class="grid grid-cols-4 gap-1.5">
-            <For each={ASPECTS[kind()]}>
-              {(a) => (
-                <Tile on={!!draft().size && draft().aspect === a} onClick={() => pickAspect(a)}>
-                  <span class="flex items-center gap-1.5 font-medium">
-                    <Shape aspect={a} size={14} />
-                    {a}
-                  </span>
-                  <Show when={!current()?.cloud}>
-                    <span class="whitespace-nowrap">
-                      {dimensions(a, area(), caps()).label.replace(" × ", "×")}
-                    </span>
-                  </Show>
-                </Tile>
-              )}
-            </For>
-          </div>
-          <Show when={choices().length}>
-            <div
-              role="radiogroup"
-              aria-label="Resolution"
-              class="grid auto-cols-fr grid-flow-col gap-1.5"
-            >
-              <Tile on={!resolution()} onClick={() => updateDraft({ resolution: undefined })}>
-                Auto
-              </Tile>
-              <For each={choices()}>
-                {(r) => (
-                  <Tile on={resolution() === r} onClick={() => updateDraft({ resolution: r })}>
-                    {resolutionLabel(r)}
-                  </Tile>
-                )}
-              </For>
-            </div>
-          </Show>
-          <Show when={!current()?.cloud}>
-            <div
-              role="radiogroup"
-              aria-label="Size"
-              class="grid auto-cols-fr grid-flow-col gap-1.5"
-            >
-              <For each={tiers(kind(), caps())}>
-                {(t) => {
-                  const d = () => size(t.pixels);
-                  return (
-                    <Tile
-                      on={draft().size === `${d().w}x${d().h}`}
-                      onClick={() => {
-                        pick({ size: `${d().w}x${d().h}` });
-                        close();
-                      }}
-                    >
-                      <span class="font-medium">{t.name}</span>
-                      <span class="whitespace-nowrap">{`${d().w}×${d().h}`}</span>
-                    </Tile>
-                  );
-                }}
-              </For>
-            </div>
-            <div class="flex items-center gap-2">
-              <TextField
-                label="Width"
-                hideLabel
-                icon="W"
-                value={w()}
-                onChange={(v) => typed({ w: v })}
-                inputmode="numeric"
-                placeholder={draft().size || own() ? shown().split("x")[0] : "Default"}
-              />
-              <TextField
-                label="Height"
-                hideLabel
-                icon="H"
-                value={h()}
-                onChange={(v) => typed({ h: v })}
-                inputmode="numeric"
-                placeholder={draft().size || own() ? shown().split("x")[1] : "Default"}
-              />
-            </div>
-            <p class="text-xs text-muted">
-              Multiples of {caps().sizeMultiple ?? 16}
-              <Show when={caps().maxPixels}>, up to {(caps().maxPixels! / 1e6).toFixed(1)} MP</Show>
-              .<Show when={scaled()}> Scaled to {chosen()}.</Show>
-            </p>
-          </Show>
-        </div>
+        <SizePicker sizes={sizes} resolutions={choices()} resolution={resolution()} close={close} />
       )}
     </Chip>
+  );
+}
+
+const CUSTOM = "Custom",
+  AUTO = "Auto";
+
+function SizePicker(props: {
+  sizes: ReturnType<typeof useSizes>;
+  resolutions: string[];
+  resolution?: string;
+  close: () => void;
+}) {
+  // The same functions for the chip's life, so reading them once loses nothing.
+  const { aspects, at, caps, current, size, standard, tiers, usualTier } = untrack(
+    () => props.sizes,
+  );
+  const [custom, setCustom] = createSignal(false);
+  // The tier whose aspects include the size; one no tier makes is custom, and none set is the usual.
+  const tier = () => {
+    if (custom() || !tiers().length) return CUSTOM;
+    if (!size()) return usualTier()!;
+    return tiers().find((t) => aspects().some((a) => at(a, t.name) === size()))?.name ?? CUSTOM;
+  };
+  const aspect = () => {
+    const { w, h } = parse(size());
+    const near = w ? aspectOf(w, h) : "";
+    return aspects().find((a) => a === near) ?? draft().aspect;
+  };
+  // The model's own size is what an unset one gives.
+  const pick = (aspect: string, tier?: string) => {
+    const next = at(aspect, tier);
+    updateDraft({ aspect, size: next === standard() ? "" : next });
+  };
+  return (
+    <div class="space-y-3">
+      <Show when={!current()?.cloud}>
+        <Segmented
+          label="Resolution"
+          class="w-full"
+          value={tier()}
+          onChange={(t) => {
+            setCustom(t === CUSTOM);
+            if (t !== CUSTOM) pick(aspect(), t);
+          }}
+          options={[...tiers().map((t) => t.name), CUSTOM].map((value) => ({
+            value,
+            label: value,
+          }))}
+        />
+      </Show>
+      <Show when={props.resolutions.length}>
+        <Segmented
+          label="Resolution"
+          class="w-full"
+          value={props.resolution ?? AUTO}
+          onChange={(r) => updateDraft({ resolution: r === AUTO ? undefined : r })}
+          options={[
+            { value: AUTO, label: AUTO },
+            ...props.resolutions.map((value) => ({ value, label: resolutionLabel(value) })),
+          ]}
+        />
+      </Show>
+      <Show
+        when={current()?.cloud || tier() !== CUSTOM}
+        fallback={<CustomSize caps={caps()} size={size()} />}
+      >
+        <div role="group" aria-label="Aspect" class="-mx-3">
+          <For each={aspects()}>
+            {(a) => {
+              const own = () => at(a, current()?.cloud ? undefined : tier());
+              return (
+                <Choice
+                  // A cloud model draws an aspect at its own resolution, so only the shape is matched.
+                  on={current()?.cloud ? !!size() && aspect() === a : size() === own()}
+                  lead={
+                    <span class="grid size-5 shrink-0 place-items-center text-muted">
+                      <Shape aspect={a} />
+                    </span>
+                  }
+                  hint={current()?.cloud ? undefined : own().replace("x", " × ")}
+                  onClick={() => {
+                    pick(a, current()?.cloud ? undefined : tier());
+                    props.close();
+                  }}
+                >
+                  {a}
+                </Choice>
+              );
+            }}
+          </For>
+        </div>
+      </Show>
+    </div>
+  );
+}
+
+/** A width and height of one's own, applied as typed once both make a size the model takes. */
+function CustomSize(props: { caps: QueueCapabilities; size: string }) {
+  // What is being typed; the size it was rounded to shows once the field is left.
+  const [typed, setTyped] = createSignal<{ w?: string; h?: string }>({});
+  const now = () => {
+    const { w, h } = parse(props.size);
+    return { w: typed().w ?? (w ? String(w) : ""), h: typed().h ?? (h ? String(h) : "") };
+  };
+  const type = (next: { w?: string; h?: string }) => {
+    const both = { ...now(), ...next };
+    setTyped({ ...typed(), ...next });
+    const size = customSize(Number(both.w), Number(both.h), props.caps);
+    if (size) updateDraft({ size });
+  };
+  return (
+    <div class="space-y-2">
+      <div class="grid grid-cols-2 gap-2">
+        <For each={["w", "h"] as const}>
+          {(side) => (
+            <TextField
+              label={side === "w" ? "Width" : "Height"}
+              value={now()[side]}
+              onChange={(v) => type({ [side]: v.replace(/\D/g, "") })}
+              onBlur={() => setTyped({})}
+              inputmode="numeric"
+              placeholder="1024"
+            />
+          )}
+        </For>
+      </div>
+      <p class="text-xs text-muted">
+        Multiples of {props.caps.sizeMultiple ?? 16}
+        <Show when={props.caps.maxPixels}>
+          , up to {(props.caps.maxPixels! / 1e6).toFixed(1)} MP
+        </Show>
+        .
+      </p>
+    </div>
   );
 }

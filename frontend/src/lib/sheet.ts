@@ -1,12 +1,12 @@
 import { animate, SLIDE, SNAP } from "../theme/motion";
-import { drag, flung, pull, type Drag } from "./drag";
+import { drag, flung, type Drag } from "./drag";
 
 const FRAME_MS = 16;
 
 /**
- * Motion for a bottom sheet: slides the panel in, drags it from its handle and dismisses it on a
+ * Motion for a bottom sheet: slides the panel in, drags it from its header and dismisses it on a
  * downward flick or past half its height, else settles it back open, and slides it out from
- * wherever it is once it has closed.
+ * wherever it is once it has closed. Its body takes no drags, so touches there only ever scroll.
  */
 export function createSheetMotion(onDismiss: () => void) {
   let panel!: HTMLElement,
@@ -82,8 +82,6 @@ export function createSheetMotion(onDismiss: () => void) {
         return true;
       },
     });
-  // A bottom sheet's body closes it too when pulled down from its top; any other touch scrolls the body.
-  const body = (el: HTMLElement) => pull(el, { ...follow, start: grab });
   return {
     panel: (el: HTMLElement) => {
       panel = el;
@@ -91,7 +89,6 @@ export function createSheetMotion(onDismiss: () => void) {
     backdrop: (el: HTMLElement) => {
       backdrop = el;
     },
-    body,
     handle,
     open,
     exit,

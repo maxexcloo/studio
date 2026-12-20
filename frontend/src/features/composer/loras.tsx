@@ -1,6 +1,7 @@
-import { Layers, Search, Sparkles } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { Check, Layers, Search, Sparkles } from "lucide";
+import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
+import { thumbUrl } from "../../api/media";
 import { persisted } from "../../lib/persisted";
 import { byName } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
@@ -8,20 +9,23 @@ import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { useLibraryItems, useLoras, type Lora as LibraryLora } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { Empty } from "../../ui/empty";
+import { Empty, Spinner } from "../../ui/empty";
+import { FacetChoices, FilterPopup, FilterSection } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { pickerKeys } from "../../ui/picker-keys";
 import { Segmented } from "../../ui/segmented";
-import { Select } from "../../ui/select";
+import { type SortChoice, SortMenu } from "../../ui/sort-menu";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { LoraRating } from "../library/lora-rating";
 import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
 import { LoraStack, MAX } from "./lora-stack";
+import { PickerColumns, PickerSwitch, SCROLLS } from "./picker";
 import { editing, useCurrent } from "./submit";
 
-const SORTS = ["Liked First", "Most Used", "Least Used", "Name"];
+const sort = (value: string): SortChoice<string> => ({ value, label: value });
+const SORTS = [[sort("Most Used"), sort("Least Used")], [sort("Liked First")], [sort("Name")]];
 const sorters = (
   titleOf: (name: string) => string,
 ): Record<string, (a: LibraryLora, b: LibraryLora) => number> => {
@@ -38,15 +42,17 @@ const sorters = (
 /** The picker's choices, kept between openings. */
 const [browse, setBrowse] = persisted("lora-picker", {
   scope: "fits" as "fits" | "all",
-  sort: SORTS[0],
+  sort: "Liked First",
   family: "",
 });
 
-/** The LoRAs chip, shown when the model takes LoRAs: a stack of chosen ones and a picker . */
+/** The LoRAs chip, shown when the model takes LoRAs: those it offers beside the stack of chosen ones. */
 export function LorasChip() {
   const { current } = useCurrent();
   const all = useLoras(),
     fits = useLoras(() => current()?.id);
+  // A phone's sheet shows the stack or the choices.
+  const [adding, setAdding] = createSignal(false, { ownedWrite: true });
   const usable = (name: string) => !!fits.data?.some((l) => l.name === name);
   const unavailable = () => draft().loras.filter((l) => fits.data && !usable(l.name)).length;
   const on = () => draft().loras.filter((l) => l.enabled).length;
@@ -73,16 +79,55 @@ export function LorasChip() {
         .filter(Boolean)
         .join(" · ")}
       wide
+      actions={
+        <PickerSwitch
+          adding={adding()}
+          onChange={setAdding}
+          noun="LoRAs"
+          title="Stack"
+          count={draft().loras.length}
+        />
+      }
     >
-      {() => <Picker all={all.data ?? []} usable={usable} warning={trimmed()} />}
+      {() => {
+        setAdding(untrack(() => !draft().loras.length));
+        return (
+          <Picker all={all.data ?? []} usable={usable} warning={trimmed()} adding={adding()} />
+        );
+      }}
     </Chip>
   );
 }
+
+/** The newest picture made with a LoRA, or its icon, checked while the LoRA is chosen. */
+const Thumb = (props: { lora: LibraryLora; on: boolean }) => (
+  <span class="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-md bg-default text-muted">
+    <Icon of={Layers} />
+    <Show when={props.lora.latest}>
+      {(id) => (
+        <img
+          src={thumbUrl({ id: id() })}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={(e) => (e.currentTarget.hidden = true)}
+          class="absolute inset-0 size-full object-cover"
+        />
+      )}
+    </Show>
+    <Show when={props.on}>
+      <span class="absolute inset-0 grid place-items-center bg-scrim text-on-media">
+        <Icon of={Check} class="size-5" />
+      </span>
+    </Show>
+  </span>
+);
 
 function Picker(props: {
   all: LibraryLora[];
   usable: (name: string) => boolean;
   warning?: string;
+  adding: boolean;
 }) {
   const { current } = useCurrent();
   const me = useMe();
@@ -92,32 +137,45 @@ function Picker(props: {
   const titleOf = (name: string) => titles().get(name) ?? name;
   const [q, setQ] = createSignal("");
   const [finding, setFinding] = createSignal(false);
-  const families = createMemo(() =>
-    [...new Set(props.all.map((l) => l.family).filter(Boolean))].sort(),
-  );
   const stack = () => draft().loras;
+  const chosen = (name: string) => stack().some((s) => s.name === name);
   const enabled = () => stack().filter((l) => l.enabled).length;
+  // A LoRA the Library hides, or a speed one, isn't offered, nor one for edits outside an edit.
+  const offered = createMemo(() =>
+    props.all.filter(
+      (l) =>
+        !l.hidden &&
+        l.role !== "speed" &&
+        (browse.scope === "all" || props.usable(l.name)) &&
+        (l.role !== "edit" || chosen(l.name) || editing(draft(), current())),
+    ),
+  );
+  const families = createMemo(() =>
+    [...new Set(offered().map((l) => l.family))].filter(Boolean).sort(),
+  );
+  // A family kept from another model's LoRAs filters nothing here.
+  const family = () => (families().includes(browse.family) ? browse.family : "");
   const list = createMemo(() => {
     const needle = q().trim().toLowerCase();
-    return props.all
+    return offered()
       .filter(
         (l) =>
-          (browse.scope === "all" || props.usable(l.name)) &&
-          (l.role !== "edit" || editing(draft(), current())) &&
-          (browse.scope !== "all" || !browse.family || l.family === browse.family) &&
-          (!needle ||
-            titleOf(l.name).toLowerCase().includes(needle) ||
-            l.name.toLowerCase().includes(needle)) &&
-          !stack().some((s) => s.name === l.name),
+          (!family() || l.family === family()) &&
+          [titleOf(l.name), l.name, l.description, ...l.triggers]
+            .join(" ")
+            .toLowerCase()
+            .includes(needle),
       )
       .sort(sorters(titleOf)[browse.sort]);
   });
-  const add = (l: LibraryLora) =>
+  const toggle = (l: LibraryLora) =>
     updateDraft({
-      loras: [
-        ...stack(),
-        { name: l.name, strength: l.strength, enabled: enabled() < MAX, triggers: l.triggers },
-      ],
+      loras: chosen(l.name)
+        ? stack().filter((s) => s.name !== l.name)
+        : [
+            ...stack(),
+            { name: l.name, strength: l.strength, enabled: enabled() < MAX, triggers: l.triggers },
+          ],
     });
   const suggest = async () => {
     const prompt = draft().prompt.trim();
@@ -149,91 +207,111 @@ function Picker(props: {
     }
   };
   return (
-    <div class="space-y-3">
-      <LoraStack all={props.all} usable={props.usable} titleOf={titleOf} />
-      <Show when={props.warning}>
-        <p class="text-xs text-warning">{props.warning}</p>
-      </Show>
-      <div class="flex flex-wrap items-center gap-2">
-        <Segmented
-          label="Show"
-          value={browse.scope}
-          onChange={(scope) => setBrowse({ scope })}
-          options={[
-            { value: "fits", label: "This Model" },
-            { value: "all", label: "All" },
-          ]}
+    <PickerColumns
+      adding={props.adding}
+      choices={
+        <div class="contents" {...pickerKeys}>
+          <div class="flex items-center gap-1">
+            <TextField
+              label="Search LoRAs"
+              hideLabel
+              value={q()}
+              onChange={setQ}
+              placeholder="Search LoRAs"
+              icon={<Icon of={Search} />}
+              inputmode="search"
+              class="min-w-0 flex-1"
+            />
+            <FilterPopup active={Number(browse.scope === "all") + Number(!!family())}>
+              <FilterSection title="Show">
+                <Segmented
+                  label="Show"
+                  value={browse.scope}
+                  onChange={(scope) => setBrowse({ scope })}
+                  options={[
+                    { value: "fits", label: "This Model" },
+                    { value: "all", label: "All" },
+                  ]}
+                />
+              </FilterSection>
+              <Show when={families().length > 1}>
+                <FilterSection title="Family">
+                  <FacetChoices
+                    title="Family"
+                    value={family()}
+                    options={families().map((value) => ({ value, label: value }))}
+                    onChange={(family) => setBrowse({ family })}
+                  />
+                </FilterSection>
+              </Show>
+            </FilterPopup>
+            <SortMenu groups={SORTS} value={browse.sort} onChange={(sort) => setBrowse({ sort })} />
+            <Show when={hasPlugin(me, "chat") && model() && draft().prompt.trim()}>
+              <Button
+                variant="ghost"
+                label="Suggest LoRAs"
+                disabled={finding()}
+                onClick={() => void suggest()}
+              >
+                <Show when={finding()} fallback={<Icon of={Sparkles} />}>
+                  <Spinner />
+                </Show>
+              </Button>
+            </Show>
+          </div>
+          <div class={SCROLLS}>
+            <ul aria-label="LoRA Choices" class="space-y-0.5 max-md:-mx-2">
+              <For
+                each={list()}
+                keyed={(l) => l.name}
+                fallback={
+                  <li>
+                    <Empty compact>
+                      {q().trim() || family() ? "No LoRAs match." : "No LoRAs yet."}
+                    </Empty>
+                  </li>
+                }
+              >
+                {(l) => (
+                  <li class="flex items-center gap-1">
+                    <Choice
+                      badged
+                      on={chosen(l().name)}
+                      disabled={!props.usable(l().name) && !chosen(l().name)}
+                      onClick={() => toggle(l())}
+                      lead={<Thumb lora={l()} on={chosen(l().name)} />}
+                    >
+                      <span class="block truncate">{titleOf(l().name)}</span>
+                      <Show
+                        when={[
+                          l().family,
+                          l().triggers.join(", "),
+                          l().kept !== null && `Kept ${l().kept}%`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      >
+                        {(detail) => (
+                          <span class="block truncate text-xs text-muted">{detail()}</span>
+                        )}
+                      </Show>
+                    </Choice>
+                    <LoraRating name={l().name} />
+                  </li>
+                )}
+              </For>
+            </ul>
+          </div>
+        </div>
+      }
+      chosen={
+        <LoraStack
+          all={props.all}
+          usable={props.usable}
+          titleOf={titleOf}
+          warning={props.warning}
         />
-        <Select
-          label="Sort"
-          value={browse.sort}
-          options={SORTS}
-          onChange={(sort) => setBrowse({ sort })}
-          class="w-36"
-        />
-        <Show when={browse.scope === "all" && families().length > 1}>
-          <Select
-            label="Family"
-            value={browse.family}
-            options={[{ value: "", label: "Any Family" }, ...families()]}
-            onChange={(family) => setBrowse({ family })}
-            class="w-36"
-          />
-        </Show>
-        <Show when={hasPlugin(me, "chat") && model() && draft().prompt.trim()}>
-          <Button
-            variant="secondary"
-            size="sm"
-            title="Suggest LoRAs"
-            disabled={finding()}
-            onClick={() => void suggest()}
-          >
-            <Icon of={Sparkles} />
-            {finding() ? "Finding…" : "Suggest"}
-          </Button>
-        </Show>
-      </div>
-      <div class="contents" {...pickerKeys}>
-        <TextField
-          label="Search LoRAs"
-          hideLabel
-          value={q()}
-          onChange={setQ}
-          placeholder="Search LoRAs"
-          icon={<Icon of={Search} />}
-          inputmode="search"
-        />
-        <ul>
-          <For
-            each={list()}
-            keyed={(l) => l.name}
-            fallback={
-              <li>
-                <Empty compact>
-                  {!props.all.length
-                    ? "No LoRAs yet."
-                    : q().trim()
-                      ? "No LoRAs match."
-                      : "No more LoRAs here."}
-                </Empty>
-              </li>
-            }
-          >
-            {(l) => (
-              <li class="flex items-center gap-1">
-                <Choice
-                  disabled={!props.usable(l().name)}
-                  onClick={() => add(l())}
-                  hint={l().kept !== null && `Kept ${l().kept}%`}
-                >
-                  <span class="block truncate">{titleOf(l().name)}</span>
-                </Choice>
-                <LoraRating name={l().name} />
-              </li>
-            )}
-          </For>
-        </ul>
-      </div>
-    </div>
+      }
+    />
   );
 }

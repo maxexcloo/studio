@@ -36,6 +36,8 @@ export function Slots(props: {
   roles: string[];
   replacing: number | null;
   onReplace: (at: number) => void;
+  /** Goes to the choices from an empty slot, where they aren't beside it. */
+  onAdd?: () => void;
   onPreview: (id: number) => void;
 }) {
   const refs = () => draft()[props.field];
@@ -48,16 +50,12 @@ export function Slots(props: {
   const replacing = () => props.replacing;
   const remove = (i: number) => set(withoutAt(refs(), props.roles, i));
   return (
-    // Many slots scroll sideways on desktop and wrap on phones.
-    <ol
-      data-reorder
-      class="grid grid-cols-4 gap-2 max-[359px]:grid-cols-3 md:flex md:overflow-x-auto"
-    >
+    <ol data-reorder class="grid grid-cols-4 gap-2 max-[359px]:grid-cols-3 md:grid-cols-3">
       <For each={props.roles}>
         {(role, i) => (
           <li
             data-order={i()}
-            class="min-w-0 text-center md:w-26 md:shrink-0"
+            class="min-w-0 text-center"
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               const id = droppedId(e.dataTransfer!);
@@ -86,14 +84,15 @@ export function Slots(props: {
             <Show
               when={refs()[i()]}
               fallback={
-                <div
-                  class={[
-                    "grid aspect-square place-items-center rounded-md border border-dashed border-border text-xs text-muted",
-                    { "border-foreground text-foreground": replacing() === i() },
-                  ]}
+                <button
+                  type="button"
+                  aria-label={`Add ${role}`}
+                  disabled={!props.onAdd}
+                  onClick={() => props.onAdd?.()}
+                  class="grid aspect-square w-full place-items-center rounded-md border border-dashed border-border text-xs text-muted tabular-nums"
                 >
                   {i() + 1}
-                </div>
+                </button>
               }
             >
               {(id) => (
