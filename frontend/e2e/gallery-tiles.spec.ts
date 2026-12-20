@@ -24,6 +24,29 @@ test("Related tiles show what sets them apart, in full in a phone's Details", as
   await expect(details.getByText("8", { exact: true })).toBeVisible();
 });
 
+test("A tile's menu keeps Chat About This with More Like This, and a desktop shows it all", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A listed cove");
+  const [made] = (await generate(request, { prompt })).results;
+  await open(page, "/images");
+  await searchFor(page, prompt, 1);
+  await tile(page, made!).click({ button: "right" });
+  const menu = page.getByRole("menu");
+  // Dividers and rows in order, so the three sit in one group.
+  await expect
+    .poll(() =>
+      menu
+        .locator("[role=menuitem], [role=separator], hr")
+        .evaluateAll((rows) => rows.map((r) => r.textContent?.trim() || "—").join(" ")),
+    )
+    .toContain("— Chat About This More Like This Similar —");
+  if (isPhone(page)) return;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  expect(await menu.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+});
+
 test("A result arriving above leaves the tiles in view where they are", async ({
   page,
   request,

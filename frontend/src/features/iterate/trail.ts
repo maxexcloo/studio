@@ -156,6 +156,22 @@ export function newTrail(from?: StoreMedia) {
   setStartedFrom(from && { trail: id, item: from });
 }
 
+/** Keeps the open trail open, as deleting its newest step can make another the account's latest. */
+export const keepTrail = () => setChosen(trail());
+
+/** Forgets a step sent from this page, by its key in the trail. */
+export const dropStep = (key: string) =>
+  setPending((list) => list.filter((p) => `sent:${p.key}` !== key));
+
+/** Forgets a trail being deleted, with a fresh one in its place if it's open. */
+export function leaveTrail(ref: string) {
+  setPending((list) => list.filter((p) => p.trail !== ref));
+  if (ref !== trail()) return;
+  cancelEdit();
+  cancelVary();
+  setChosen(fresh());
+}
+
 const MAX_VARIATIONS = 8;
 /** A varied step's name: what was typed, as an instruction. */
 const varyTitle = (typed: string) =>
