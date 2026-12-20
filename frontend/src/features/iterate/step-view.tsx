@@ -188,7 +188,7 @@ function Made(props: { item: StoreMedia; aspect: string; actions: Actions }) {
                 variant="tertiary"
                 size="sm"
                 label="Animate"
-                class="absolute bottom-(--tile-inset) left-(--tile-inset) rounded-full bg-scrim text-on-media"
+                class="absolute bottom-(--tile-inset) left-(--tile-inset) rounded-full text-on-media [--button-bg-hover:var(--color-scrim)] [--button-bg:var(--color-scrim)]"
               >
                 <Icon of={Clapperboard} />
               </Button>

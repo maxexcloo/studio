@@ -16,14 +16,25 @@ export function ChatModelList(props: { model: string; onPick: (id: string) => vo
     const out = { Recent: [], Local: [], Cloud: [] } as Record<string, ChatModel[]>;
     const byId = new Map(all.map((m) => [m.id, m]));
     const recent = new Set(find ? [] : [props.model, ...chatPrefs.recent]);
-    for (const id of recent) if (byId.has(id)) out.Recent!.push(byId.get(id)!);
+    // Recent repeats its models in Local or Cloud, so each list stays whole.
+    for (const id of recent) {
+      const m = byId.get(id);
+      if (m && !m.member) out.Recent!.push(m);
+    }
     for (const m of all.toSorted((a, b) => a.name.localeCompare(b.name)))
       if (!m.member && m.name.toLowerCase().includes(find))
         out[m.cloud ? "Cloud" : "Local"]!.push(m);
     return Object.entries(out).filter(([, list]) => list.length);
   };
   return (
-    <GroupedPicker label="Search Models" groups={groups} id={(m) => m.id} empty="No models match.">
+    <GroupedPicker
+      label="Search Models"
+      groups={groups}
+      id={(m) => m.id}
+      loading={models.isPending}
+      loadingLabel="Loading Models"
+      empty={models.data?.length ? "No models match." : "No models yet."}
+    >
       {(m) => (
         <Choice on={props.model === m().id} onClick={() => props.onPick(m().id)}>
           <span class="block truncate">{m().name}</span>

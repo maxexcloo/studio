@@ -46,8 +46,8 @@ export function ChatList() {
       action={<NewChat />}
       footer={
         <Show when={selecting()}>
-          {/* Held above the keyboard at the bottom while the list scrolls with the window. */}
-          <div class="sticky bottom-(--kb) bg-background">
+          {/* Held above the keyboard, or clear of the home indicator, while the list scrolls with the window. */}
+          <div class="sticky bottom-(--kb) bg-background pb-[max(0px,calc(env(safe-area-inset-bottom)-var(--kb)))]">
             <SelectionBar
               inline
               count={selected().size}

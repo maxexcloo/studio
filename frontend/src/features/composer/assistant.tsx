@@ -177,9 +177,24 @@ function Tools() {
           </div>
         )}
       </PickerChip>
-      <Modal open={custom()} onOpenChange={setCustom} title="Custom" size="md">
+      <Modal
+        open={custom()}
+        onOpenChange={setCustom}
+        title="Custom"
+        size="md"
+        footer={
+          <DialogFooter>
+            <Button variant="tertiary" onClick={() => setCustom(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="custom-change-form" disabled={!change().trim()}>
+              Change Prompt
+            </Button>
+          </DialogFooter>
+        }
+      >
         <form
-          class="space-y-3"
+          id="custom-change-form"
           onSubmit={(e) => {
             e.preventDefault();
             setCustom(false);
@@ -194,14 +209,6 @@ function Tools() {
             placeholder="Make it a winter scene at dusk"
             rows={3}
           />
-          <DialogFooter>
-            <Button variant="tertiary" onClick={() => setCustom(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={!change().trim()}>
-              Change Prompt
-            </Button>
-          </DialogFooter>
         </form>
       </Modal>
     </>

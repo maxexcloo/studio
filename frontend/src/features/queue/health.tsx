@@ -27,8 +27,13 @@ const STATE: Record<string, { label: string; dot: string }> = {
   unavailable: { label: "Stopped", dot: "bg-muted" },
 };
 type Service = NonNullable<ReturnType<typeof useServices>["data"]>[number];
+// Services Studio doesn't know go last.
+const rank = (id: string) => {
+  const i = Object.keys(KINDS).indexOf(id);
+  return i < 0 ? Infinity : i;
+};
 const ordered = (services: Service[] = []) =>
-  [...services].sort((a, b) => Object.keys(KINDS).indexOf(a.id) - Object.keys(KINDS).indexOf(b.id));
+  [...services].sort((a, b) => rank(a.id) - rank(b.id) || 0);
 /** The services Studio runs, in order. */
 export const running = (services: Service[] = []) =>
   ordered(services).filter((s) => s.state !== "disabled");

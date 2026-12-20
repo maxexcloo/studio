@@ -25,6 +25,7 @@ import { askText } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { group } from "../../ui/menu-items";
 import { Tick } from "../../ui/selection-bar";
 import { current, setDeleting, setJump } from "./current";
 import { exportChat } from "./export";
@@ -34,7 +35,8 @@ import { useIsUnread } from "./unread";
 
 /**
  * A conversation's menu, shared by its list row (which adds Pin and Select) and the thread header
- * (which counts the chat's results). Rename and Delete wait while it replies.
+ * (which counts the chat's results): settings, what it made, organising, copying, then Delete.
+ * Rename and Delete wait while it replies.
  */
 export function chatMenu(
   c: ChatConversation,
@@ -43,36 +45,8 @@ export function chatMenu(
   results?: number,
 ): MenuItem[] {
   return [
-    ...(row
-      ? [
-          {
-            label: c.pinned ? "Unpin" : "Pin",
-            icon: <Icon of={c.pinned ? PinOff : Pin} />,
-            onSelect: () => void updateChat(c.id, { pinned: !c.pinned }),
-          },
-        ]
-      : []),
-    {
-      label: "Show in Gallery",
-      divider: true,
-      hint: results ? String(results) : undefined,
-      icon: <Icon of={Images} />,
-      onSelect: () => navigate(`/images?origin=chat&origin-ref=${c.id}`),
-    },
-    {
-      label: "Copy Chat Link",
-      divider: true,
-      icon: <Icon of={Link} />,
-      onSelect: () => void copy(`${location.origin}/chat/${c.id}`),
-    },
-    {
-      label: "Export as Markdown",
-      icon: <Icon of={FileDown} />,
-      onSelect: () => void exportChat(c),
-    },
     {
       label: "Instructions…",
-      divider: true,
       icon: <Icon of={ScrollText} />,
       onSelect: () =>
         askText({
@@ -87,30 +61,59 @@ export function chatMenu(
         }),
     },
     {
-      label: "Rename…",
-      icon: <Icon of={Pencil} />,
-      disabled: c.status === "running",
-      onSelect: () =>
-        askText({
-          title: "Rename Chat",
-          label: "Title",
-          action: "Rename",
-          initial: c.title,
-          run: (title) => void updateChat(c.id, { title }),
-        }),
+      label: "Show in Gallery",
+      divider: true,
+      hint: results ? String(results) : undefined,
+      icon: <Icon of={Images} />,
+      onSelect: () => navigate(`/images?origin=chat&origin-ref=${c.id}`),
     },
-    ...(row
-      ? [
-          {
-            label: "Select",
-            icon: <Icon of={SquareCheck} />,
-            onSelect: () => {
-              setSelected(new Set([c.id]));
-              setSelecting(true);
+    ...group([
+      ...(row
+        ? [
+            {
+              label: c.pinned ? "Unpin" : "Pin",
+              icon: <Icon of={c.pinned ? PinOff : Pin} />,
+              onSelect: () => void updateChat(c.id, { pinned: !c.pinned }),
             },
-          },
-        ]
-      : []),
+          ]
+        : []),
+      {
+        label: "Rename…",
+        icon: <Icon of={Pencil} />,
+        disabled: c.status === "running",
+        onSelect: () =>
+          askText({
+            title: "Rename Chat",
+            label: "Title",
+            action: "Rename",
+            initial: c.title,
+            run: (title) => void updateChat(c.id, { title }),
+          }),
+      },
+      ...(row
+        ? [
+            {
+              label: "Select",
+              icon: <Icon of={SquareCheck} />,
+              onSelect: () => {
+                setSelected(new Set([c.id]));
+                setSelecting(true);
+              },
+            },
+          ]
+        : []),
+    ]),
+    {
+      label: "Copy Chat Link",
+      divider: true,
+      icon: <Icon of={Link} />,
+      onSelect: () => void copy(`${location.origin}/chat/${c.id}`),
+    },
+    {
+      label: "Export as Markdown",
+      icon: <Icon of={FileDown} />,
+      onSelect: () => void exportChat(c),
+    },
     {
       label: "Delete",
       icon: <Icon of={Trash2} />,
@@ -163,20 +166,22 @@ export function Rows(props: { q: string }) {
     };
   });
   const rows = () => (all() ? chatItems(chats.data) : chatItems(chats.data).slice(0, 15));
-  const group = (c: ChatConversation) =>
+  const section = (c: ChatConversation) =>
     c.pinned ? "Pinned" : dayLabel(c.updatedAt) === "Today" ? "Today" : "Earlier";
   const groups = createMemo(() =>
     ["Pinned", "Today", "Earlier"]
-      .map((label) => ({ label, items: rows().filter((c) => group(c) === label) }))
+      .map((label) => ({ label, items: rows().filter((c) => section(c) === label) }))
       .filter((g) => g.items.length),
   );
   const [menuFor, setMenuFor] = createSignal<ChatConversation>();
   return (
     <>
       <ContextMenu
+        class="flex flex-1 flex-col"
         items={() => (menuFor() && !selecting() ? chatMenu(menuFor()!, navigate, true) : [])}
       >
         <div
+          class="flex flex-1 flex-col no-callout"
           onContextMenu={(e) => {
             const id = (e.target as HTMLElement).closest<HTMLElement>("[data-chat]")?.dataset.chat;
             const c = rows().find((x) => x.id === id);

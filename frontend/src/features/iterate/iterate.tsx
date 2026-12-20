@@ -4,7 +4,12 @@ import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid
 
 import type { StoreMedia } from "../../api/types.gen";
 import { useBack } from "../../lib/back";
-import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
+import {
+  documentScroller,
+  keepPlace,
+  ownsWindow,
+  scrollWithWindow,
+} from "../../lib/document-scroll";
 import { desktop, wide } from "../../lib/viewport";
 import { cachedMedia } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -17,6 +22,7 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { DetailHeader } from "../../ui/sidebar";
 import { useItemActions } from "../gallery/actions";
 import { page, scrollers } from "../shell/pages";
+import { BESIDE, usePaneSwipe } from "../shell/pane-swipe";
 import { useOpenViewer } from "../viewer/link";
 import { useDiscard } from "./discard";
 import { StepView } from "./step-view";
@@ -40,13 +46,27 @@ function useDockRoom() {
   createEffect(
     () => page() === "iterate" && !listing(),
     (shown) => {
-      // The dock is remade as pages change, and Chat's composer shares its class: find it around its form.
-      const dock =
-        shown && document.querySelector("form[aria-label=Composer]")?.closest(".composer-dock");
-      if (!dock) return;
-      const fit = new ResizeObserver(() => setRoom((dock as HTMLElement).offsetHeight));
-      fit.observe(dock);
-      return () => fit.disconnect();
+      if (!shown) return;
+      let fit: ResizeObserver | undefined;
+      // The dock is remade as pages change and loads after the page, and Chat's composer shares its
+      // class: find it around its form, watching for it until it arrives.
+      const attach = () => {
+        const dock = document
+          .querySelector("form[aria-label=Composer]")
+          ?.closest<HTMLElement>(".composer-dock");
+        if (!dock) return false;
+        fit = new ResizeObserver(() => setRoom(dock.offsetHeight));
+        fit.observe(dock);
+        return true;
+      };
+      const wait = attach()
+        ? undefined
+        : new MutationObserver(() => attach() && wait!.disconnect());
+      wait?.observe(document.body, { childList: true, subtree: true });
+      return () => {
+        wait?.disconnect();
+        fit?.disconnect();
+      };
     },
   );
   return room;
@@ -57,7 +77,12 @@ function useDockRoom() {
  * list of trails is a sidebar beside them, and takes their place on phones and portrait tablets.
  */
 export default function Iterate() {
-  let scroller!: HTMLDivElement, content!: HTMLDivElement, top!: HTMLDivElement;
+  let root!: HTMLDivElement,
+    aside!: HTMLElement,
+    detail!: HTMLDivElement,
+    scroller!: HTMLDivElement,
+    content!: HTMLDivElement,
+    top!: HTMLDivElement;
   const { steps, list, trails, loading } = useSteps();
   const shown = () => trails().find((t) => t.ref === trail());
   const trailMenu = useTrailMenu();
@@ -180,7 +205,8 @@ export default function Iterate() {
     () => [trail(), listing()] as const,
     ([ref, atList], was) => {
       if (!was || atList || page() !== "iterate") return;
-      if (ref !== was[0] || was[1]) viewEnter(content);
+      // On a phone the pane swipe settles in the list's place itself.
+      if (ref !== was[0] || (was[1] && desktop())) viewEnter(content);
     },
   );
   // The composer growing or shrinking changes the room beneath the steps.
@@ -245,22 +271,41 @@ export default function Iterate() {
   const at = (e: Event) =>
     cachedMedia(Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id));
   const ids = () => steps().flatMap((s) => s.items.map((m) => m.id));
+  // A phone's list and open trail share the window, the other drawn beside for a swipe to bring in.
+  usePaneSwipe({
+    page: "iterate",
+    root: () => root,
+    list: () => aside,
+    item: () => detail,
+    atList: listing,
+    placeOf: (listed) => (listed ? listTop : atEnd ? undefined : lastTop),
+    keepPlace: (listed, at) => {
+      if (listed) listTop = at;
+      else lastTop = at;
+      keepPlace("iterate", at);
+    },
+    show: setBrowsing,
+  });
   return (
-    <div class="flex h-full">
-      <Show when={wide() || listing()}>
+    <div ref={root} class="flex h-full touch-pan-y">
+      <Show when={wide() || listing() || !desktop()}>
         <aside
+          ref={aside}
           aria-label="Trails"
-          class="flex min-w-0 flex-1 flex-col px-3 pt-2 max-lg:animate-view-enter pb-(--safe-bottom) lg:w-80 lg:flex-none lg:border-r lg:border-separator lg:py-3"
+          inert={!wide() && !listing()}
+          class={[
+            "flex min-w-0 flex-1 flex-col px-3 pt-2 max-lg:animate-view-enter pb-(--safe-bottom) lg:w-80 lg:flex-none lg:border-r lg:border-separator lg:py-3",
+            !desktop() && !listing() && BESIDE,
+          ]}
         >
           <TrailList trails={trails()} loading={loading()} />
         </aside>
       </Show>
       <div
-        ref={scroller}
-        hidden={listing()}
-        onScroll={scrolled}
-        class="pane flex min-w-0 flex-1 flex-col [overflow-anchor:none]"
-        style={{ "padding-bottom": `${room()}px`, "scroll-padding-bottom": `${room()}px` }}
+        ref={detail}
+        hidden={desktop() && listing()}
+        inert={listing()}
+        class={["flex min-h-0 min-w-0 flex-1 flex-col", !desktop() && listing() && BESIDE]}
       >
         <DetailHeader
           title={shown()?.name ?? "New Trail"}
@@ -284,6 +329,7 @@ export default function Iterate() {
           <Show when={shown()}>
             {(t) => (
               <Menu
+                label="Trail Actions"
                 trigger={(p) => (
                   <Button {...p} variant="ghost" label="Trail Menu" class="-mr-2">
                     <Icon of={Ellipsis} />
@@ -294,57 +340,65 @@ export default function Iterate() {
             )}
           </Show>
         </DetailHeader>
-        <div ref={content} class="flex flex-1 flex-col">
-          <div ref={top} />
-          <Show
-            when={steps().length}
-            fallback={
-              list.isPending ? (
-                <LoadingState label="Loading Trail" />
-              ) : (
-                <Empty title="Start a Trail">
-                  Describe a picture, then type a change such as "Add wings" to make the next step.
-                </Empty>
-              )
-            }
-          >
-            <ContextMenu class="mt-auto" items={() => (menuFor() ? tileMenu(menuFor()!) : [])}>
-              <div
-                class="no-callout"
-                onClick={(e) => {
-                  // A picture's Animate button opens its menu; the rest of the tile opens the picture.
-                  if ((e.target as HTMLElement).closest("[data-animate]")) return;
-                  const m = at(e);
-                  if (m) openViewer(m, ids());
-                }}
-                onKeyDown={(e) => {
-                  const el = e.target as HTMLElement;
-                  if ((e.key === "Enter" || e.key === " ") && el.dataset.id) {
-                    e.preventDefault();
-                    el.click();
-                  }
-                }}
-                onContextMenu={(e) => {
-                  const m = at(e);
-                  if (!m) return e.preventDefault();
-                  setMenuFor(m);
-                }}
-              >
-                <For each={steps()} keyed={(s) => s.key}>
-                  {(s) => (
-                    <StepView
-                      step={s()}
-                      arrives={untrack(() => arrives(s()))}
-                      onEdit={edit}
-                      onVary={vary}
-                      onDelete={() => discard.step(s())}
-                      actions={actions}
-                    />
-                  )}
-                </For>
-              </div>
-            </ContextMenu>
-          </Show>
+        <div
+          ref={scroller}
+          onScroll={scrolled}
+          class="pane flex min-h-0 flex-1 flex-col [overflow-anchor:none]"
+          style={{ "padding-bottom": `${room()}px`, "scroll-padding-bottom": `${room()}px` }}
+        >
+          <div ref={content} class="flex flex-1 flex-col">
+            <div ref={top} />
+            <Show
+              when={steps().length}
+              fallback={
+                list.isPending ? (
+                  <LoadingState label="Loading Trail" />
+                ) : (
+                  <Empty title="Start a Trail">
+                    Describe a picture, then type a change such as "Add wings" to make the next
+                    step.
+                  </Empty>
+                )
+              }
+            >
+              <ContextMenu class="mt-auto" items={() => (menuFor() ? tileMenu(menuFor()!) : [])}>
+                <div
+                  class="no-callout"
+                  onClick={(e) => {
+                    // A picture's Animate button opens its menu; the rest of the tile opens the picture.
+                    if ((e.target as HTMLElement).closest("[data-animate]")) return;
+                    const m = at(e);
+                    if (m) openViewer(m, ids());
+                  }}
+                  onKeyDown={(e) => {
+                    const el = e.target as HTMLElement;
+                    if ((e.key === "Enter" || e.key === " ") && el.dataset.id) {
+                      e.preventDefault();
+                      el.click();
+                    }
+                  }}
+                  onContextMenu={(e) => {
+                    const m = at(e);
+                    if (!m) return e.preventDefault();
+                    setMenuFor(m);
+                  }}
+                >
+                  <For each={steps()} keyed={(s) => s.key}>
+                    {(s) => (
+                      <StepView
+                        step={s()}
+                        arrives={untrack(() => arrives(s()))}
+                        onEdit={edit}
+                        onVary={vary}
+                        onDelete={() => discard.step(s())}
+                        actions={actions}
+                      />
+                    )}
+                  </For>
+                </div>
+              </ContextMenu>
+            </Show>
+          </div>
         </div>
       </div>
     </div>

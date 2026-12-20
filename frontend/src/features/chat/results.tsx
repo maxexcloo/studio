@@ -18,7 +18,7 @@ import { ratio } from "../composer/profile";
 import { useItemActions } from "../gallery/actions";
 import { openQueue } from "../queue/queue";
 import { useExtendViewer, useOpenViewer } from "../viewer/link";
-import { CardActions } from "./card-actions";
+import { CardActions, without } from "./card-actions";
 
 const height = (small?: boolean) => (small ? 64 : desktop() ? 160 : 120);
 const ratioOf = (w = 1, h = 1) => w / h || 1;
@@ -91,11 +91,13 @@ export function Results(props: {
     <div class="space-y-1.5">
       <ContextMenu
         items={() =>
-          menuFor() ? actions.context(menuFor()!).filter((i) => i.label !== "Chat About This") : []
+          menuFor()
+            ? without(actions.context(menuFor()!), (i) => i.label === "Chat About This")
+            : []
         }
       >
         <div
-          class="flex flex-wrap gap-1 [-webkit-touch-callout:none]"
+          class="flex flex-wrap gap-1 no-callout"
           onPointerOver={point}
           onFocusIn={point}
           onClick={(e) => {

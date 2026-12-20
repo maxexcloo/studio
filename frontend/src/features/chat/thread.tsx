@@ -2,14 +2,16 @@ import { useNavigate } from "@solidjs/router";
 import { ArrowDown, ArrowLeft, Ellipsis } from "lucide";
 import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
+import { leave } from "../../lib/back";
 import { documentScroller, ownsWindow } from "../../lib/document-scroll";
 import { desktop } from "../../lib/viewport";
 import { useChat, useChatModels, useChatResults } from "../../queries/chat";
-import { reducedMotion, viewEnter } from "../../theme/motion";
+import { fastMotion, reducedMotion, viewEnter } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
+import { NewPill } from "../../ui/new-pill";
 import { Page } from "../../ui/page";
 import { DetailHeader } from "../../ui/sidebar";
 import { scrollers } from "../shell/pages";
@@ -115,10 +117,11 @@ export function Thread(props: { id: string }) {
         requestAnimationFrame(() => {
           const el = pane.querySelector<HTMLElement>(`[data-message="${id}"]`);
           el?.scrollIntoView({ block: "center" });
-          el?.animate(
-            [{ backgroundColor: "var(--accent-soft)" }, { backgroundColor: "transparent" }],
-            { duration: 2000, easing: "ease-out" },
-          );
+          if (!reducedMotion.matches)
+            el?.animate(
+              [{ backgroundColor: "var(--accent-soft)" }, { backgroundColor: "transparent" }],
+              { duration: fastMotion() ? 1000 : 2000, easing: "ease-out" },
+            );
           setJump(undefined);
         }),
       );
@@ -170,23 +173,25 @@ export function Thread(props: { id: string }) {
         back={
           <Button
             variant="ghost"
-            label="Chats"
-            class="-ml-2 md:hidden"
+            class="-ml-3 shrink-0 lg:hidden"
             onClick={() => {
               setHandover(undefined);
-              navigate("/chat");
+              leave(() => navigate("/chat", { replace: true, scroll: false }));
             }}
           >
             <Icon of={ArrowLeft} />
+            Chats
           </Button>
         }
       >
+        {/* The sidebar holds New Chat where it shows. */}
         <Show when={props.id !== "new"}>
-          <NewChat class={conversation() ? undefined : "-mr-2"} />
+          <NewChat class={conversation() ? "lg:hidden" : "-mr-2 lg:hidden"} />
         </Show>
         <Show when={conversation()}>
           {(c) => (
             <Menu
+              label="Chat Actions"
               trigger={(t) => (
                 <Button {...t} variant="ghost" label="Chat Menu" class="-mr-2">
                   <Icon of={Ellipsis} />
@@ -227,35 +232,34 @@ export function Thread(props: { id: string }) {
             </div>
           </Page>
         </div>
-        <Show when={unread()}>
-          {(u) => (
-            <Button
-              variant="secondary"
-              size="sm"
-              class="over-pane animate-rise top-14 left-1/2 -translate-x-1/2 shadow-md md:top-2"
-              onClick={() => {
-                firstUnread()?.scrollIntoView({
-                  block: "start",
-                  behavior: reducedMotion.matches ? "auto" : "smooth",
-                });
-                dismiss();
-              }}
-            >
-              {u().count} New
-              <Icon of={ArrowDown} />
-            </Button>
-          )}
-        </Show>
       </div>
       {/* Fixed above the keyboard while the thread scrolls with the window (theme/overrides.css). */}
       <div ref={box} class="composer-dock inset-x-0 z-(--layer-raised) frosted">
         <Page width="reading" class="relative">
-          <Show when={away()}>
+          {/* Over the thread's foot; its transform holds the pill there even as the window scrolls the thread. */}
+          <Show when={unread()}>
+            {(u) => (
+              <div class="pointer-events-none absolute inset-x-0 bottom-full h-16 transform-gpu *:pointer-events-auto">
+                <NewPill
+                  direction="down"
+                  count={u().count}
+                  onClick={() => {
+                    firstUnread()?.scrollIntoView({
+                      block: "start",
+                      behavior: reducedMotion.matches ? "auto" : "smooth",
+                    });
+                    dismiss();
+                  }}
+                />
+              </div>
+            )}
+          </Show>
+          <Show when={away() && !unread()}>
             <Button
               variant="secondary"
               size="sm"
               label="Scroll to Newest"
-              class="absolute bottom-full left-1/2 mb-2 animate-rise -translate-x-1/2 shadow-md"
+              class="absolute bottom-full left-1/2 mb-2 animate-rise -translate-x-1/2 shadow-overlay"
               onClick={() =>
                 scroller().scrollTo({
                   top: scroller().scrollHeight,

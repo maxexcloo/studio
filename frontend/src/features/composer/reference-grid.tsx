@@ -60,7 +60,7 @@ export function Grid(props: {
         keyed={(m) => m.id}
         fallback={
           <Empty compact class="col-span-full py-8">
-            {`No ${props.label.toLowerCase()} match.`}
+            {`No ${props.label.toLowerCase()} ${props.filter.q || props.filter.verdict ? "match." : "yet."}`}
           </Empty>
         }
       >
@@ -79,7 +79,7 @@ export function Grid(props: {
               }}
               onKeyUp={(e) => e.key === " " && e.preventDefault()}
               style={{ background: placeholderOf(m()) }}
-              class="relative aspect-square overflow-hidden rounded-md bg-media outline-offset-2 aria-pressed:outline-2 aria-pressed:outline-foreground"
+              class="relative aspect-square overflow-hidden rounded-md bg-media no-callout outline-offset-2 aria-pressed:outline-2 aria-pressed:outline-foreground"
             >
               <img src={thumbUrl(m())} alt="" decoding="async" class="size-full object-cover" />
               <Show when={at() >= 0}>

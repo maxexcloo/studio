@@ -53,9 +53,10 @@ export function ModelList(props: {
     modelLabel({ ...p, name: p.name || modelName(models.data, p.id) }, all);
   const groups = (q: string) => {
     const all = props.list;
+    const find = q.trim().toLowerCase();
     const out = new Map<string, MediaModel[]>();
     for (const p of all)
-      if (`${p.name} ${p.family}`.toLowerCase().includes(q.toLowerCase()))
+      if (`${p.name} ${p.family}`.toLowerCase().includes(find))
         out.set(p.family, [...(out.get(p.family) ?? []), p]);
     const rank = (f: string) => (f === "Cloud" ? 2 : f === "Other" ? 1 : 0);
     return [...out]
@@ -89,7 +90,12 @@ export function ModelList(props: {
     return stateOf(p.state).blocked ? stateOf(p.state).label : "";
   };
   return (
-    <GroupedPicker label="Search Models" groups={groups} id={(p) => p.id} empty="No models match.">
+    <GroupedPicker
+      label="Search Models"
+      groups={groups}
+      id={(p) => p.id}
+      empty={props.list.length ? "No models match." : "No models yet."}
+    >
       {(p) => (
         <Choice on={props.current === p().id} onClick={() => props.onPick(p())}>
           <span class="flex items-center gap-2">

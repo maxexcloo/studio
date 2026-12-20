@@ -28,6 +28,31 @@ type Actions = ReturnType<typeof useItemActions>;
 /** The actions the row shows; the rest, but Chat About This, are under More Actions. */
 const SHOWN = new Set(["animate", "edit", "upscale", "chat"]);
 
+/**
+ * `items` but those `drop` matches, each dropped row's divider passing to the row after it so its
+ * group still starts after one. Copies keep a row's `items` getter, so submenus build as they open.
+ */
+export function without<T extends MenuItem>(items: T[], drop: (item: T) => boolean): T[] {
+  const out: T[] = [];
+  let carry = false;
+  for (const item of items) {
+    if (drop(item)) {
+      carry ||= !!item.divider;
+      continue;
+    }
+    out.push(
+      carry
+        ? Object.defineProperties({} as T, {
+            ...Object.getOwnPropertyDescriptors(item),
+            divider: { value: true, enumerable: true },
+          })
+        : item,
+    );
+    carry = false;
+  }
+  return out;
+}
+
 /** A compact action: its icon and name on desktop, its icon on phones. */
 function Act(props: {
   label: string;
@@ -151,10 +176,14 @@ function Row(props: { m: StoreMedia; actions: Actions }) {
         placement="bottom-start"
         items={[
           ...iterate(),
-          ...props.actions
-            .all(props.m)
-            .filter((a) => !SHOWN.has(a.id))
-            .map((a, i) => (i || iterate().length ? a : { ...a, divider: false })),
+          ...without(props.actions.all(props.m), (a) => SHOWN.has(a.id)).map((a, i) =>
+            i || iterate().length
+              ? a
+              : Object.defineProperties({} as typeof a, {
+                  ...Object.getOwnPropertyDescriptors(a),
+                  divider: { value: false, enumerable: true },
+                }),
+          ),
         ]}
         trigger={(t) => (
           <Button {...t} variant="ghost" size="sm" label="More Actions" class="text-muted">

@@ -73,8 +73,8 @@ export function PickerBar(props: {
                   value={filters().sort}
                   onChange={(sort) => set({ sort })}
                   options={[
-                    { value: "newest", label: "Newest" },
-                    { value: "oldest", label: "Oldest" },
+                    { value: "newest", label: "Newest First" },
+                    { value: "oldest", label: "Oldest First" },
                     { value: "starred", label: "Liked First" },
                   ]}
                 />

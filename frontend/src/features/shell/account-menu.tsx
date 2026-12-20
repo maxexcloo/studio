@@ -68,6 +68,7 @@ export function AccountMenu(props: { class: string }) {
             label: "Sign Out",
             icon: <Icon of={LogOut} />,
             divider: true,
+            danger: true,
             onSelect: () => void signOut(),
           },
         ]),

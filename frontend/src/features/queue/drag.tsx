@@ -1,56 +1,57 @@
 import { GripVertical } from "lucide";
 import { createSignal } from "solid-js";
 
+import { reorder } from "../../lib/drag";
 import { Icon } from "../../ui/icon";
 
-/** What a draggable row spreads onto its `<li>` and the handle that starts the drag. */
+/** A movable row's place among the movable rows, for its `data-order`, and its handle. */
 export type Drag = {
-  li: {
-    draggable: "true" | "false";
-    onDragEnd: () => void;
-    onDragOver: (e: DragEvent) => void;
-  };
-  /** One place earlier (-1) or later (1), from the keyboard. */
-  move: (by: -1 | 1) => void;
-  start: () => void;
-  stop: () => void;
+  at: () => number;
+  grip: (el: HTMLElement) => void;
 };
 
 /**
- * Drag-to-reorder over row ids. `order` holds the dragged order, kept after the drop until `reset`
- * so rows don't snap back before the server answers; `drop` receives the final order.
+ * Reordering over row ids by a grip, by touch, mouse or ↑ and ↓ (`lib/drag.ts`), within the
+ * `data-reorder` list. `order` holds the dragged order, kept after the drop until `reset` so rows
+ * don't snap back before the server answers; `drop` receives the final order.
  */
 export function createReorder(ids: () => string[], drop: (order: string[]) => void) {
-  const [dragging, setDragging] = createSignal<string>();
   const [order, setOrder] = createSignal<string[]>();
-  const end = () => {
-    setDragging(undefined);
-    const done = order();
-    if (done) drop(done);
-  };
-  const drag = (id: string): Drag => ({
-    li: {
-      draggable: dragging() === id ? "true" : "false",
-      onDragEnd: end,
-      onDragOver: (e) => {
-        const from = dragging();
-        if (!from || from === id) return;
-        e.preventDefault();
-        const next = [...(order() ?? ids())];
-        next.splice(next.indexOf(id), 0, ...next.splice(next.indexOf(from), 1));
-        setOrder(next);
+  const current = () => order() ?? ids();
+  // A drag in hand moves the rows as it goes and drops once let go; a key drops at once.
+  let pressed = false,
+    moved = false;
+  const drag = (id: string): Drag => {
+    const at = () => current().indexOf(id);
+    return {
+      at,
+      grip: (el) => {
+        reorder(el, {
+          at,
+          move: (from, to) => {
+            const next = [...current()];
+            if (to >= next.length) return;
+            next.splice(to, 0, ...next.splice(from, 1));
+            if (!pressed) return drop(next);
+            moved = true;
+            setOrder(next);
+          },
+        });
+        el.addEventListener("pointerdown", () => {
+          pressed = true;
+          moved = false;
+          const done = new AbortController();
+          const end = () => {
+            done.abort();
+            pressed = false;
+            if (moved && order()) drop(order()!);
+          };
+          addEventListener("pointerup", end, { signal: done.signal });
+          addEventListener("pointercancel", end, { signal: done.signal });
+        });
       },
-    },
-    move: (by) => {
-      const next = [...ids()],
-        i = next.indexOf(id);
-      if (!next[i + by]) return;
-      [next[i], next[i + by]] = [next[i + by], next[i]];
-      drop(next);
-    },
-    start: () => setDragging(id),
-    stop: () => dragging() === id && !order() && setDragging(undefined),
-  });
+    };
+  };
   return { drag, order, reset: () => setOrder(undefined) };
 }
 
@@ -60,13 +61,7 @@ export const Grip = (props: { drag: Drag }) => (
     type="button"
     aria-label="Reorder"
     title="Drag, or press ↑ or ↓, to reorder"
-    onPointerDown={() => props.drag.start()}
-    onPointerUp={() => props.drag.stop()}
-    onKeyDown={(e) => {
-      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-      e.preventDefault();
-      props.drag.move(e.key === "ArrowUp" ? -1 : 1);
-    }}
+    ref={(el) => props.drag.grip(el)}
     class="grid size-8 pointer-coarse:size-11 cursor-grab touch-none place-items-center rounded-sm text-muted focus-visible:status-focused"
   >
     <Icon of={GripVertical} class="size-4" />

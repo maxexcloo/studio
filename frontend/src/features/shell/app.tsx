@@ -135,7 +135,7 @@ function Shell(props: { children: JSX.Element }) {
       if (kind && narrowFromLink(kind, search)) navigate(path, { replace: true, scroll: false });
     },
   );
-  useShortcuts("Studio", [
+  useShortcuts("Studio", () => [
     { ...SHORTCUTS.Studio.help, run: openShortcuts },
     ...pages().map((p, i) => ({
       keys: String(i + 1),

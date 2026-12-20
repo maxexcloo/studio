@@ -157,7 +157,7 @@ export default function QueuePanel(props: { close: () => void }) {
         when={(jobs.data?.length ?? 0) > 0}
         fallback={<Empty compact>The queue is empty.</Empty>}
       >
-        <div aria-label="Jobs" role="list" class="space-y-3">
+        <div aria-label="Jobs" role="list" data-reorder class="space-y-3">
           {/* Keyed, so a progress update keeps each row, and its open menu, in place. */}
           <For each={blocks()} keyed={(b) => b.id}>
             {(b) => (

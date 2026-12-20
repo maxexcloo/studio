@@ -9,7 +9,7 @@ import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { useLibraryItems, useLoras, type Lora as LibraryLora } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { Empty, Spinner } from "../../ui/empty";
+import { Empty, LoadingState, Spinner } from "../../ui/empty";
 import { FacetChoices, FilterPopup, FilterSection } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Choice, PickerChip } from "../../ui/picker-chip";
@@ -92,7 +92,13 @@ export function LorasChip() {
       {() => {
         setAdding(untrack(() => !draft().loras.length));
         return (
-          <Picker all={all.data ?? []} usable={usable} warning={trimmed()} adding={adding()} />
+          <Picker
+            all={all.data ?? []}
+            loading={all.isPending}
+            usable={usable}
+            warning={trimmed()}
+            adding={adding()}
+          />
         );
       }}
     </PickerChip>
@@ -127,6 +133,7 @@ const Thumb = (props: { lora: LibraryLora; on: boolean }) => (
 
 function Picker(props: {
   all: LibraryLora[];
+  loading: boolean;
   usable: (name: string) => boolean;
   warning?: string;
   adding: boolean;
@@ -153,7 +160,7 @@ function Picker(props: {
     ),
   );
   const families = createMemo(() =>
-    [...new Set(offered().map((l) => l.family))].filter(Boolean).sort(),
+    [...new Set(offered().map((l) => l.family))].filter(Boolean).sort((a, b) => a.localeCompare(b)),
   );
   // A family kept from another model's LoRAs filters nothing here.
   const family = () => (families().includes(browse.family) ? browse.family : "");
@@ -215,6 +222,7 @@ function Picker(props: {
         <div class="contents" {...pickerKeys}>
           <div class="flex items-center gap-1">
             <SearchField label="Search LoRAs" value={q()} onChange={setQ} class="min-w-0 flex-1" />
+            <SortMenu groups={SORTS} value={browse.sort} onChange={(sort) => setBrowse({ sort })} />
             <FilterPopup active={Number(browse.scope === "all") + Number(!!family())}>
               <FilterSection title="Show">
                 <Segmented
@@ -238,7 +246,6 @@ function Picker(props: {
                 </FilterSection>
               </Show>
             </FilterPopup>
-            <SortMenu groups={SORTS} value={browse.sort} onChange={(sort) => setBrowse({ sort })} />
             <Show when={hasPlugin(me, "chat") && model() && draft().prompt.trim()}>
               <Button
                 variant="ghost"
@@ -259,9 +266,18 @@ function Picker(props: {
                 keyed={(l) => l.name}
                 fallback={
                   <li>
-                    <Empty compact>
-                      {q().trim() || family() ? "No LoRAs match." : "No LoRAs yet."}
-                    </Empty>
+                    <Show
+                      when={!props.loading}
+                      fallback={<LoadingState label="Loading LoRAs" compact />}
+                    >
+                      <Empty compact>
+                        {q().trim() || family()
+                          ? "No LoRAs match."
+                          : props.all.length && browse.scope === "fits"
+                            ? "No LoRAs fit this model."
+                            : "No LoRAs yet."}
+                      </Empty>
+                    </Show>
                   </li>
                 }
               >

@@ -3,6 +3,7 @@ import { For, Show } from "solid-js";
 
 import { MAX_IMAGE_COUNT } from "../../api/types.gen";
 import { Button } from "../../ui/button";
+import { Labelled } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Choice, PickerChip, UseDefault } from "../../ui/picker-chip";
 import { Select } from "../../ui/select";
@@ -141,6 +142,13 @@ export function SettingsChip() {
   const steps = () => caps().defaultSteps ?? 20;
   const tuned = () =>
     draft().steps !== undefined || draft().guidance !== undefined || !!draft().sampler;
+  const quality = () => current()?.qualities?.[0];
+  const differs = () =>
+    !!draft().seed ||
+    draft().upscale ||
+    (current()?.cloud
+      ? (!!draft().quality && draft().quality !== quality()) || draft().sound === false
+      : tuned() || draft().transparent);
   return (
     <PickerChip
       label="Settings"
@@ -150,7 +158,7 @@ export function SettingsChip() {
       active={tuned()}
       titled
       actions={
-        <Show when={!current()?.cloud && (tuned() || draft().transparent)}>
+        <Show when={differs()}>
           <UseDefault
             onClick={() =>
               updateDraft({
@@ -158,6 +166,10 @@ export function SettingsChip() {
                 guidance: undefined,
                 sampler: undefined,
                 transparent: false,
+                seed: "",
+                upscale: false,
+                quality: quality(),
+                sound: undefined,
               })
             }
           />
@@ -171,15 +183,17 @@ export function SettingsChip() {
             fallback={
               <div class="space-y-2">
                 <Show when={current()!.qualities?.length}>
-                  <Select
-                    label="Quality"
-                    value={draft().quality ?? current()!.qualities![0]}
-                    options={current()!.qualities!.map((value) => ({
-                      value,
-                      label: qualityLabel(value),
-                    }))}
-                    onChange={(quality) => updateDraft({ quality })}
-                  />
+                  <Labelled label="Quality">
+                    <Select
+                      label="Quality"
+                      value={draft().quality ?? current()!.qualities![0]}
+                      options={current()!.qualities!.map((value) => ({
+                        value,
+                        label: qualityLabel(value),
+                      }))}
+                      onChange={(quality) => updateDraft({ quality })}
+                    />
+                  </Labelled>
                 </Show>
                 <Show when={caps().kind === "video" && caps().audio}>
                   <SwitchRow
@@ -219,8 +233,7 @@ export function SettingsChip() {
                 />
               </Show>
               <Show when={(caps().samplers?.length ?? 0) > 1}>
-                <div class="space-y-1">
-                  <p class="text-sm">Sampler</p>
+                <Labelled label="Sampler">
                   <Select
                     label="Sampler"
                     value={draft().sampler ?? caps().samplers![0]}
@@ -232,7 +245,7 @@ export function SettingsChip() {
                       updateDraft({ sampler: unlessDefault(v, caps().samplers![0]) })
                     }
                   />
-                </div>
+                </Labelled>
               </Show>
               <div class="flex items-end gap-2">
                 <TextField

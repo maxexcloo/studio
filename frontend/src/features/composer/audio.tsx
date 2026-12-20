@@ -84,7 +84,8 @@ export function VoiceChip() {
   const caps = () => current()?.caps;
   const voices = useQuery(() => ({
     ...gated(queries.voices(current()?.id ?? ""), !!caps()?.voiceLibrary, { voices: [] }),
-    select: (r: { voices: string[] | null }) => r.voices ?? [],
+    select: (r: { voices: string[] | null }) =>
+      (r.voices ?? []).toSorted((a, b) => a.localeCompare(b)),
   }));
   return (
     <Show when={caps()?.voice || caps()?.voiceLibrary}>

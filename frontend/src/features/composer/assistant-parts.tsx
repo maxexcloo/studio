@@ -159,7 +159,7 @@ export function Ideas(props: { model: string; pick: (prompt: string, label: stri
             </p>
           }
         >
-          <For each={ideas.data}>
+          <For each={byLabel(ideas.data ?? [])}>
             {(i) => (
               <Choice lead={<Icon of={Sparkles} />} onClick={() => props.pick(i.text, i.label)}>
                 <span class="block truncate">{i.label}</span>

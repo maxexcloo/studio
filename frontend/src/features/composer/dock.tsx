@@ -235,7 +235,7 @@ export function Dock() {
           }}
           onDrop={onDrop}
           class={[
-            "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col border border-border bg-(--overlay-translucent) shadow-(--raised-shadow) backdrop-blur-(--blur-surface) backdrop-saturate-150 nest [--nest-inset:--spacing(1.5)] p-(--nest-inset) transition-[border-radius,box-shadow] duration-(--duration-base) ease-(--ease-out)",
+            "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col border border-border bg-(--overlay-translucent) shadow-raised backdrop-blur-(--blur-surface) backdrop-saturate-150 nest [--nest-inset:--spacing(1.5)] p-(--nest-inset) transition-[border-radius,box-shadow] duration-(--duration-base) ease-(--ease-out)",
             expanded() || (iterating() && (editingPrompt() || varyingPrompt()))
               ? "[--nest-radius:var(--radius-xl)]"
               : // A pill at one line's height, near enough the open radius to ease between them.
@@ -268,7 +268,14 @@ export function Dock() {
               inputmode={!desktop() && !expanded() && !iterating() ? "none" : undefined}
               rows={1}
               placeholder={text().placeholder}
-              class={`border-0! bg-transparent! text-base! shadow-none! focus:ring-0! ${expanded() ? "max-h-[min(30vh,12rem)] min-h-14" : "max-h-11 min-h-11 overflow-hidden text-ellipsis whitespace-pre"} ${!desktop() && !expanded() && !iterating() ? "cursor-pointer" : ""}`}
+              class={`border-0! bg-transparent! text-base! shadow-none! focus:ring-0! ${
+                expanded()
+                  ? "max-h-[min(30vh,12rem)] min-h-14"
+                  : // A phone types Iterate's next change here, so it wraps and grows as Chat's box does.
+                    !desktop() && iterating()
+                    ? "max-h-48 min-h-11"
+                    : "max-h-11 min-h-11 overflow-hidden text-ellipsis whitespace-pre"
+              } ${!desktop() && !expanded() && !iterating() ? "cursor-pointer" : ""}`}
             />
             <Show when={expanded()}>
               <PromptTools />
