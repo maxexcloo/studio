@@ -9,10 +9,9 @@ import { Slider } from "../../ui/slider";
 import { Stepper } from "../../ui/stepper";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
-import { Chip, Choice } from "./chip";
+import { Chip, Choice, UseDefault } from "./chip";
 import { composer, draft, updateDraft } from "./draft";
 import { lengths, qualityLabel } from "./profile";
-import { Tile } from "./size-chip";
 import { useCount, useCurrent, useStandardLength } from "./submit";
 
 const randomSeed = () => String(Math.floor(Math.random() * 4e9));
@@ -28,33 +27,36 @@ export function CountChip() {
   const { current } = useCurrent();
   const taps = () =>
     Array.from({ length: Math.min(8, current()?.caps.batch || 8) }, (_, i) => i + 1);
+  const name = (n: number) => `${n} Image${n > 1 ? "s" : ""}`;
   return (
-    <Chip label="Count" text={`${count()} Image${count() > 1 ? "s" : ""}`}>
+    <Chip label="Count" text={name(count())} narrow>
       {(close) => (
-        <div class="space-y-3">
-          <div role="radiogroup" aria-label="Images" class="grid grid-cols-4 gap-1.5">
+        <>
+          <div class="-mx-3">
             <For each={taps()}>
               {(n) => (
-                <Tile
+                <Choice
                   on={count() === n}
                   onClick={() => {
                     updateDraft({ count: n });
                     close();
                   }}
                 >
-                  {n}
-                </Tile>
+                  {name(n)}
+                </Choice>
               )}
             </For>
           </div>
-          <Stepper
-            label="Custom"
-            value={count()}
-            min={1}
-            max={MAX_IMAGE_COUNT}
-            onChange={(count) => updateDraft({ count })}
-          />
-        </div>
+          <div class="mt-2 border-t border-separator pt-3 *:justify-between">
+            <Stepper
+              label="Custom"
+              value={count()}
+              min={1}
+              max={MAX_IMAGE_COUNT}
+              onChange={(count) => updateDraft({ count })}
+            />
+          </div>
+        </>
       )}
     </Chip>
   );
@@ -87,22 +89,24 @@ export function LengthChip() {
   const seconds = () => draft().seconds || standard();
   return (
     <Show when={choices().length}>
-      <Chip label="Length" text={`${seconds()} s`}>
+      <Chip label="Length" text={`${seconds()} s`} narrow>
         {(close) => (
-          <For each={choices()} keyed={false}>
-            {(s) => (
-              <Choice
-                on={s() === seconds()}
-                onClick={() => {
-                  updateDraft({ seconds: s() === standard() ? 0 : s() });
-                  close();
-                }}
-                hint={s() === standard() ? "Default" : undefined}
-              >
-                {s()} Second{s() === 1 ? "" : "s"}
-              </Choice>
-            )}
-          </For>
+          <div class="-mx-3">
+            <For each={choices()} keyed={false}>
+              {(s) => (
+                <Choice
+                  on={s() === seconds()}
+                  onClick={() => {
+                    updateDraft({ seconds: s() === standard() ? 0 : s() });
+                    close();
+                  }}
+                  hint={s() === standard() ? "Default" : undefined}
+                >
+                  {s()} Second{s() === 1 ? "" : "s"}
+                </Choice>
+              )}
+            </For>
+          </div>
         )}
       </Chip>
     </Show>
@@ -131,18 +135,23 @@ export function SeedChip() {
 export function SettingsChip() {
   const { current } = useCurrent();
   const caps = () => current()?.caps ?? { kind: "image" };
+  // Setting a default by hand is the default, so nothing is left to undo.
+  const unlessDefault = <T,>(value: T, standard: T | undefined) =>
+    value === standard ? undefined : value;
+  const steps = () => caps().defaultSteps ?? 20;
+  const tuned = () =>
+    draft().steps !== undefined || draft().guidance !== undefined || !!draft().sampler;
   return (
     <Chip
       label="Settings"
       panel
       icon={<Icon of={SlidersHorizontal} />}
       text="Settings"
-      active={draft().steps !== undefined || draft().guidance !== undefined || !!draft().sampler}
-      footer={() =>
-        !current()?.cloud && (
-          <Button
-            variant="tertiary"
-            class="mr-auto"
+      active={tuned()}
+      titled
+      actions={
+        <Show when={!current()?.cloud && (tuned() || draft().transparent)}>
+          <UseDefault
             onClick={() =>
               updateDraft({
                 steps: undefined,
@@ -151,10 +160,8 @@ export function SettingsChip() {
                 transparent: false,
               })
             }
-          >
-            Use Default
-          </Button>
-        )
+          />
+        </Show>
       }
     >
       {() => (
@@ -190,7 +197,7 @@ export function SettingsChip() {
                 <Slider
                   label="Guidance"
                   value={draft().guidance ?? caps().guidance!}
-                  onChange={(guidance) => updateDraft({ guidance })}
+                  onChange={(v) => updateDraft({ guidance: unlessDefault(v, caps().guidance) })}
                   min={caps().guidanceRange?.[0] ?? 1}
                   max={caps().guidanceRange?.[1] ?? 10}
                   step={0.5}
@@ -200,8 +207,8 @@ export function SettingsChip() {
               <Show when={!caps().fixedSteps && open(caps().stepRange)}>
                 <Slider
                   label="Steps"
-                  value={draft().steps ?? caps().defaultSteps ?? 20}
-                  onChange={(steps) => updateDraft({ steps })}
+                  value={draft().steps ?? steps()}
+                  onChange={(v) => updateDraft({ steps: unlessDefault(v, steps()) })}
                   // A Library record's default may sit outside the card's recommended range.
                   min={Math.min(caps().stepRange?.[0] ?? 1, caps().defaultSteps ?? Infinity)}
                   max={Math.max(
@@ -221,7 +228,9 @@ export function SettingsChip() {
                       value,
                       label: samplerName(value),
                     }))}
-                    onChange={(sampler) => updateDraft({ sampler })}
+                    onChange={(v) =>
+                      updateDraft({ sampler: unlessDefault(v, caps().samplers![0]) })
+                    }
                   />
                 </div>
               </Show>

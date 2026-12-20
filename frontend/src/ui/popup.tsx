@@ -20,6 +20,8 @@ type PopupProps = {
   actions?: JSX.Element;
   /** As a phone's sheet, full height from the start, so content arriving doesn't resize it. */
   tall?: boolean;
+  /** As a popover, a fixed height for content that fills it and scrolls in parts of its own. */
+  fill?: boolean;
   /** The trigger already names it, so the anchored popover shows no title (phones' sheets keep theirs). */
   untitled?: boolean;
 };
@@ -78,23 +80,37 @@ export function Popup(props: PopupProps) {
               props.class ?? "w-80",
             ]}
           >
-            <div class="max-h-[min(60vh,36rem)] overflow-y-auto overscroll-contain p-4 outline-none">
+            {/* This frame clips rather than the popover, which holds the popups opened from inside it. */}
+            <div
+              class={[
+                "flex flex-col overflow-clip rounded-[inherit]",
+                props.fill
+                  ? "h-[min(70vh,42rem,var(--kb-popper-content-available-height,100vh))]"
+                  : "max-h-[min(70vh,42rem,var(--kb-popper-content-available-height,100vh))]",
+              ]}
+            >
               <Show
-                when={!props.untitled || props.actions}
+                when={!props.untitled}
                 fallback={<Popover.Title class="sr-only">{props.title}</Popover.Title>}
               >
-                <div class="flex min-h-8 items-center justify-between gap-2">
-                  <Popover.Title
-                    class={props.untitled ? "sr-only" : "truncate text-lg font-semibold"}
-                  >
+                <div class="flex min-h-8 shrink-0 items-center justify-between gap-2 px-4 pt-3">
+                  <Popover.Title class="truncate text-lg font-semibold">
                     {props.title}
                   </Popover.Title>
                   {props.actions}
                 </div>
               </Show>
-              {props.children(close)}
+              <div
+                class={[
+                  "min-h-0 flex-1 px-4 pb-4",
+                  props.untitled ? "pt-4" : "pt-2",
+                  props.fill ? "flex flex-col" : "overflow-y-auto overscroll-contain",
+                ]}
+              >
+                {props.children(close)}
+              </div>
               <Show when={footer()}>
-                <div class="mt-3 flex justify-end gap-2 border-t border-separator pt-3">
+                <div class="flex shrink-0 items-center justify-end gap-2 border-t border-separator px-4 py-2">
                   {footer()}
                 </div>
               </Show>

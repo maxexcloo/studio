@@ -16,14 +16,20 @@ type ChipProps = {
   disabled?: boolean;
   /** Chips beside full-height controls, such as the actions row, match them. */
   size?: "md" | "sm";
-  /** The wide popup, for pickers that browse a library; the rest share the standard width. */
+  /** The wide popup, for pickers that browse a library: its height is fixed and its parts scroll (`picker.tsx`). */
   wide?: boolean;
+  /** The narrow popup, for a short list of values. */
+  narrow?: boolean;
+  /** Full height as a phone's sheet, for a long list or one still loading. */
+  tall?: boolean;
+  /** Shows the title on desktop too, with `actions` beside it. */
+  titled?: boolean;
   /** Narrows with its row, cutting its text short, rather than keeping its width. */
   shrink?: boolean;
   /** Opens a panel of controls rather than a list of choices, so it shows no ▾. */
   panel?: boolean;
   footer?: JSX.Element | ((close: () => void) => JSX.Element);
-  /** Whole-list actions, in the header beside Close. */
+  /** Controls on the title's row. */
   actions?: JSX.Element;
   children: (close: () => void) => JSX.Element;
 };
@@ -38,8 +44,10 @@ export function Chip(props: ChipProps) {
   return (
     <Popup
       title={props.label}
-      untitled
-      class={props.wide ? "w-224" : "w-100"}
+      untitled={!props.titled}
+      class={props.wide ? "w-224" : props.narrow ? "w-64" : "w-100"}
+      fill={props.wide}
+      tall={props.tall || props.wide}
       footer={props.footer}
       actions={props.actions}
       trigger={(p) => (
@@ -78,6 +86,10 @@ export function Choice(props: {
   onClick: () => void;
   children: JSX.Element;
   hint?: JSX.Element;
+  /** A shape or picture before the text. */
+  lead?: JSX.Element;
+  /** The `lead` carries the check. */
+  badged?: boolean;
 }) {
   return (
     <button
@@ -88,8 +100,9 @@ export function Choice(props: {
       data-option
       class="flex min-h-9 w-full min-w-0 items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-default disabled:opacity-40 data-highlighted:bg-default pointer-coarse:min-h-11"
     >
+      {props.lead}
       <span class="min-w-0 flex-1">{props.children}</span>
-      <Show when={props.on}>
+      <Show when={props.on && !props.badged}>
         <Icon of={Check} class="shrink-0" />
       </Show>
       <Show when={props.hint}>
@@ -98,3 +111,10 @@ export function Choice(props: {
     </button>
   );
 }
+
+/** Puts a popup's settings back to the model's own, from its title row; shown only once one differs. */
+export const UseDefault = (props: { onClick: () => void }) => (
+  <Button size="sm" variant="ghost" class="-mr-2 text-muted" onClick={() => props.onClick()}>
+    Use Default
+  </Button>
+);

@@ -20,14 +20,26 @@ export type Lora = {
   triggers: string[];
   /** The share of recent Dream verdicts that kept results made with it, once enough back it. */
   kept: number | null;
+  description: string;
   source?: string;
-  /** Runs the account has made with it. */
+  /** The strengths its record suggests, lowest and highest. */
+  range?: [number, number];
+  /** Runs the account has made with it, and the newest item they made, which pictures it. */
   uses: number;
+  latest?: number;
   rating: string | null;
   /** Its rank, as Radiance lists it for a model. */
   rank?: number;
-  /** Its record's role; an edit LoRA suits only edits and outpainting. */
+  /** Its record's role; an edit LoRA suits only edits and outpainting, and a speed one comes with its model. */
   role?: string;
+  /** Kept out of pickers by its record. */
+  hidden: boolean;
+};
+/** What a LoRA's record keeps in its data. */
+type LoraRecord = Partial<Pick<Lora, "family" | "hidden" | "role" | "source" | "strength">> & {
+  base?: string;
+  strengthRange?: number[];
+  triggers?: string[];
 };
 
 const refresh = () => void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
@@ -54,7 +66,7 @@ export const useLoras = (model: () => string | undefined = () => undefined) => {
   const me = useMe();
   const usage = useQuery(() => ({
     ...libraryQueries.loraUsage(),
-    select: (r) => new Map((r.items ?? []).map((i) => [i.name, i.uses])),
+    select: (r) => new Map((r.items ?? []).map((i) => [i.name, i])),
   }));
   const rates = useKeepRates(() => hasPlugin(me, "dream"));
   const keptOf = (name: string) => {
@@ -80,18 +92,24 @@ export const useLoras = (model: () => string | undefined = () => undefined) => {
         return (
           chosen ? [...ranks.keys()] : records.filter((e) => e.installed).map((e) => e.id)
         ).map((name) => {
-          const data = (records.find((e) => e.id === name)?.data ?? {}) as Partial<Lora>;
+          const record = records.find((e) => e.id === name),
+            data = (record?.data ?? {}) as LoraRecord;
+          const [min, max] = data.strengthRange ?? [];
           return {
             name,
-            family: data.family ?? "",
+            family: data.family || data.base || "",
             strength: data.strength ?? 0.8,
             triggers: data.triggers ?? [],
             kept: keptOf(name),
+            description: record?.description ?? "",
             source: data.source,
-            uses: uses?.get(name) ?? 0,
+            range: min !== undefined && max !== undefined && min < max ? [min, max] : undefined,
+            uses: uses?.get(name)?.uses ?? 0,
+            latest: uses?.get(name)?.latest,
             rating: rated?.get(name) ?? null,
             rank: ranks.get(name),
             role: data.role,
+            hidden: data.hidden === true,
           };
         });
       },

@@ -6,6 +6,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { useFirstFrame } from "../../lib/reveal";
 import { useMediaList } from "../../queries/media";
 import { Empty } from "../../ui/empty";
+import { SCROLLS } from "./picker";
 
 /** Items mounted with the picker, about a screenful; the rest follow its first frame. */
 const OPENING = 24;
@@ -19,8 +20,6 @@ export function Grid(props: {
   /** Space previews a tile. */
   onPreview: (id: number) => void;
   upload?: JSX.Element;
-  /** Its height and columns, for a larger picker. */
-  class?: string;
 }) {
   const list = useMediaList(() => props.filter);
   const framed = useFirstFrame();
@@ -37,7 +36,7 @@ export function Grid(props: {
       if (!el || !has) return;
       const watch = new IntersectionObserver(
         ([e]) => e.isIntersecting && !list.isFetchingNextPage && void list.fetchNextPage(),
-        // A short window scrolls the grid with its sheet rather than on its own.
+        // A phone scrolls the grid with its sheet rather than on its own.
         { root: grid.scrollHeight > grid.clientHeight ? grid : null, rootMargin: "800px 0px" },
       );
       watch.observe(el);
@@ -51,8 +50,8 @@ export function Grid(props: {
       aria-label={props.label}
       // Rows as tall as their tiles: WebKit would squeeze auto rows of clipped tiles into the max height.
       class={[
-        "grid auto-rows-max gap-1.5 overflow-y-auto",
-        props.class ?? "max-h-72 grid-cols-4 md:grid-cols-5",
+        "grid auto-rows-max grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-1.5",
+        SCROLLS,
       ]}
     >
       {props.upload}
@@ -60,8 +59,8 @@ export function Grid(props: {
         each={items()}
         keyed={(m) => m.id}
         fallback={
-          <Empty compact class="col-span-full">
-            No pictures match.
+          <Empty compact class="col-span-full py-8">
+            {`No ${props.label.toLowerCase()} match.`}
           </Empty>
         }
       >

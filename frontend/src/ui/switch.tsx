@@ -35,11 +35,17 @@ export function SwitchRow(props: {
 }
 
 /** Just the switch, for a row that carries its own label; `label` is its accessible name. */
-export function Switch(props: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+export function Switch(props: {
+  label: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+}) {
   return (
     <KSwitch
       checked={props.checked}
       onChange={props.onChange}
+      disabled={props.disabled}
       class="switch min-h-11 shrink-0 justify-center"
     >
       <KSwitch.Input aria-label={props.label} />

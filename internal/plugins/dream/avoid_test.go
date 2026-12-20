@@ -45,7 +45,7 @@ func TestDreamWithdrawsAWaitingCardTheyNowAvoid(t *testing.T) {
 			VALUES (?,0,'learning','','{"mixNew":0,"mixExisting":0,"mixComparisons":1}')`, a.ID); err != nil {
 			return err
 		}
-		for prompt := range cards {
+		for _, prompt := range []string{"A sailor in a wide hat", "A sailor on that chat show"} {
 			var id int64
 			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,kind,status,prompt,reason,created_at,provider)
 				VALUES (?,'single',1,'explore','image','pending',?,'x',0,'radiance') RETURNING id`, a.ID, prompt).Scan(&id); err != nil {

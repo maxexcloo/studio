@@ -85,6 +85,7 @@ function Tools() {
       <Chip
         label="AI Tools"
         panel
+        tall
         text="AI Tools"
         icon={
           <Show when={busy()} fallback={<Icon of={WandSparkles} />}>
@@ -93,8 +94,7 @@ function Tools() {
         }
       >
         {(close) => (
-          // In a phone's sheet the rows' text lines up with the sheet's title, as other sheets' content does.
-          <div class="max-md:-mx-3">
+          <div class="-mx-3">
             <Choice on={review.first()} onClick={review.toggle}>
               Review Prompt
             </Choice>
