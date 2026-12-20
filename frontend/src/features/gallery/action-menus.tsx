@@ -26,12 +26,16 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   const start = () => {
     if (started) return;
     started = true;
-    void import("./item-menus").then((mod) => {
-      if (owner && isDisposed(owner)) return;
-      const menus = runWithOwner(owner, () => mod.useItemMenus(options, jobs));
-      setLoaded(() => menus);
-      if (shown) menus.prepare(shown);
-    });
+    import("./item-menus").then(
+      (mod) => {
+        if (owner && isDisposed(owner)) return;
+        const menus = runWithOwner(owner, () => mod.useItemMenus(options, jobs));
+        setLoaded(() => menus);
+        if (shown) menus.prepare(shown);
+      },
+      // The next menu to open tries again.
+      () => (started = false),
+    );
   };
   if ("requestIdleCallback" in window) requestIdleCallback(start);
   else setTimeout(start);

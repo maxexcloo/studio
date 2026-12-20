@@ -49,18 +49,20 @@ const data: Record<Page, () => void> = {
   dream: () => {
     void queryClient.prefetchQuery(dreamQueries.cards(prefs.kind));
     void queryClient.prefetchQuery(dreamQueries.state());
-    void import("../../data/plugins/dream/views").then((m) =>
-      queryClient.prefetchQuery(m.dreamViews.projects()),
-    );
+    import("../../data/plugins/dream/views")
+      .then((m) => queryClient.prefetchQuery(m.dreamViews.projects()))
+      .catch(() => {});
   },
   // The account's latest trail, then its steps, which Iterate opens on.
   iterate: () =>
-    void import("../iterate/trail").then(async (m) => {
-      const trails = queries.allSets(m.trails);
-      await queryClient.prefetchQuery(trails);
-      const ref = queryClient.getQueryData(trails.queryKey)?.[0]?.originRef;
-      if (ref) await queryClient.prefetchInfiniteQuery(queries.media(m.trailSteps(ref)));
-    }),
+    void import("../iterate/trail")
+      .then(async (m) => {
+        const trails = queries.allSets(m.trails);
+        await queryClient.prefetchQuery(trails);
+        const ref = queryClient.getQueryData(trails.queryKey)?.[0]?.originRef;
+        if (ref) await queryClient.prefetchInfiniteQuery(queries.media(m.trailSteps(ref)));
+      })
+      .catch(() => {}),
   images: () => preloadGallery("image"),
   videos: () => preloadGallery("video"),
   audio: () => preloadGallery("audio"),

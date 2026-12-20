@@ -66,7 +66,8 @@ export function warmPages() {
     ).connection;
     const light = !!connection?.saveData || /2g/.test(connection?.effectiveType ?? "");
     const me = { data: queryClient.getQueryData(meQuery.queryKey) };
-    void import("../composer/panel");
+    // A warm-up a reload cuts short fails quietly; the screen that needs the code loads it again.
+    import("../composer/panel").catch(() => {});
     preloadQueue();
     const shown = PAGES.filter((p) => !TABS[p].plugin || hasPlugin(me, TABS[p].plugin));
     for (const p of shown) preload(p, light);
