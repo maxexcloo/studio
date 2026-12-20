@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, lazy, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, lazy, Loading, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { useBack } from "../../lib/back";
@@ -221,16 +221,18 @@ export function Deck(props: {
         <Show when={bare() && card()}>
           {/* Full Screen covers the top bar, so a notification shows over the card's top edge. */}
           <NoticeSlot class="pointer-events-auto absolute inset-x-3 top-(--safe-top) z-(--layer-raised) nest-bar rounded-full bg-chrome px-3 text-on-media" />
-          <AloneVerdicts
-            shown={controls()}
-            review={props.review}
-            undo={{ can: props.canUndo, run: props.onUndo }}
-            disabled={!!props.hold}
-            liked={liked()}
-            dislike={() => judge("dislike")}
-            like={() => judge("like")}
-            accept={() => judge("accept")}
-          />
+          <Loading fallback={null}>
+            <AloneVerdicts
+              shown={controls()}
+              review={props.review}
+              undo={{ can: props.canUndo, run: props.onUndo }}
+              disabled={!!props.hold}
+              liked={liked()}
+              dislike={() => judge("dislike")}
+              like={() => judge("like")}
+              accept={() => judge("accept")}
+            />
+          </Loading>
         </Show>
         <Show when={card() && props.details}>
           {(render) =>

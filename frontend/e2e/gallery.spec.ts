@@ -135,6 +135,22 @@ test("Select deletes a selection after asking", async ({ page, request }) => {
   await expect(tile(page, second!)).toBeHidden();
 });
 
+test("Select takes effect before its bar's code arrives @shared", async ({ page, request }) => {
+  const [id] = (await generate(request, { prompt: unique("An early pick") })).results;
+  let arrive = () => {};
+  const held = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route("**/assets/selection-*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await open(page, "/images");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await tile(page, id!).click();
+  await expect(tile(page, id!)).toHaveAttribute("aria-pressed", "true");
+  arrive();
+  await expect(selectionBar(page)).toContainText("1 Selected");
+});
+
 test("Select All covers matches not loaded yet @shared", async ({ page, request }) => {
   const prompt = unique("A selected cairn");
   const { results } = await generate(request, { prompt, count: 3 });

@@ -100,9 +100,11 @@ export function Queue(props: { class: string }) {
         </Button>
       )}
       footer={(close) => (
-        <Guard compact what="the services">
-          <Health close={close} />
-        </Guard>
+        <Loading fallback={null}>
+          <Guard compact what="the services">
+            <Health close={close} />
+          </Guard>
+        </Loading>
       )}
     >
       {(close) => (
