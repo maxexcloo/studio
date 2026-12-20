@@ -1,0 +1,361 @@
+package taste
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func tasteStore(t *testing.T) (*service, store.Account) {
+	t.Helper()
+	ctx := t.Context()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	sub, _ := fs.Sub(schema, "migrations")
+	if err := db.MigratePlugin(ctx, "taste", sub); err != nil {
+		t.Fatal(err)
+	}
+	a, err := db.Account(ctx, "person", "Person")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &service{Services: plugin.Services{Store: db, Publish: func(int64, string, any) error { return nil }}, learnt: map[int64]learnt{}}, a
+}
+
+func write(t *testing.T, s *service, do func(*sql.Tx) error) {
+	t.Helper()
+	if err := s.Store.Write(t.Context(), do); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func hear(t *testing.T, s *service, account int64, source, text string) {
+	t.Helper()
+	if _, err := Heard(t.Context(), s.Store, account, source, text); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// learntAsks are what the account keeps asking for, as kind:phrase.
+func learntAsks(t *testing.T, s *service, account int64) []string {
+	t.Helper()
+	p, err := s.profile(t.Context(), account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := []string{}
+	for _, a := range p.Asks {
+		out = append(out, a.Kind+":"+a.Phrase)
+	}
+	return out
+}
+
+func TestRequestsNameWhatToLeaveOutAndAdd(t *testing.T) {
+	for _, c := range []struct {
+		text        string
+		avoid, want []string
+	}{
+		{"Please don't add any hats", []string{"hats"}, nil},
+		{"Stop putting text in there", []string{"text"}, nil},
+		{"never draw clowns again, they’re scary", []string{"clowns"}, nil},
+		{"Make a street at night with no people", []string{"people"}, nil},
+		{"no text, logos or watermarks", []string{"text", "logos", "watermarks"}, nil},
+		{"Remove the hat and scarf", []string{"hat", "scarf"}, nil},
+		{"a quiet harbour without boats, soft light", []string{"boats"}, nil},
+		{"avoid lens flare", []string{"lens flare"}, nil},
+		{"I don't like neon signs", []string{"neon signs"}, nil},
+		{"I love film grain. Always use soft light", nil, []string{"film grain", "soft light"}},
+		{"make five pictures of lighthouses in fog", nil, []string{"lighthouses"}},
+		{"don't add hats, add scarves", []string{"hats"}, []string{"scarves"}},
+		// Ordinary talk names nothing to make or leave out.
+		{"No worries, never mind. Don't worry about it, no thanks", nil, nil},
+		{"No, the red one. No need to change the background", nil, nil},
+		{"don't change it, remove that thing and remove the background", nil, nil},
+		{"I want you to try again", nil, nil},
+	} {
+		avoid, want := requested(c.text)
+		if !slices.Equal(avoid, c.avoid) || !slices.Equal(want, c.want) {
+			t.Errorf("%q: avoid %q want %q, expected %q and %q", c.text, avoid, want, c.avoid, c.want)
+		}
+	}
+	avoid, want := described("A fox sitting on a wall with no people, soft window light, film grain, best quality")
+	if !slices.Equal(avoid, []string{"people"}) || !slices.Equal(want, []string{"soft window light", "film grain"}) {
+		t.Errorf("a prompt's own descriptions: avoid %q want %q", avoid, want)
+	}
+	if got := unwanted("(text:1.3), lens flare, worst quality, harsh shadows", "harsh shadows"); !slices.Equal(got, []string{"text", "lens flare"}) {
+		t.Errorf("a negative prompt should drop quality tags and the model's default: %q", got)
+	}
+}
+
+func TestRepeatedAvoidanceIsLearntUntilRemoved(t *testing.T) {
+	s, a := tasteStore(t)
+	ctx := t.Context()
+	hear(t, s, a.ID, "chat:c:1", "don't add hats")
+	hear(t, s, a.ID, "chat:c:1", "don't add hats")
+	hear(t, s, a.ID, "chat:c:3", "no hat please")
+	if got := learntAsks(t, s, a.ID); len(got) != 0 {
+		t.Fatalf("two requests, one read twice, were learnt: %q", got)
+	}
+	changed, err := Heard(ctx, s.Store, a.ID, "chat:d:1", "remove the hat")
+	if err != nil || !changed {
+		t.Fatalf("the third request should be reported as learnt: %v %v", changed, err)
+	}
+	if got := learntAsks(t, s, a.ID); !slices.Equal(got, []string{"avoid:hat"}) {
+		t.Fatalf("three requests were not learnt as one avoidance: %q", got)
+	}
+	// It is a rule in every area, even one whose taste is off.
+	for _, area := range []string{"chats", "dream", "writing"} {
+		steering, err := SteeringFor(ctx, s.Store, a.ID, area)
+		if err != nil || !slices.Equal(steering.Phrases(), []string{"hat"}) || !strings.Contains(strings.Join(steering.Lines(), "\n"), "Never include these or anything equivalent: hat") {
+			t.Fatalf("%s was not told of the avoidance: %+v %v", area, steering, err)
+		}
+	}
+	// The person's own preferences stay theirs.
+	if p, err := s.profile(ctx, a.ID); err != nil || len(p.Preferences.Dislikes.Refs) != 0 {
+		t.Fatalf("a learnt avoidance was written into their dislikes: %+v %v", p, err)
+	}
+
+	p, _ := s.profile(ctx, a.ID)
+	dismiss := func(account int64, id int64) int {
+		r := httptest.NewRequest(http.MethodDelete, "/", nil)
+		r.SetPathValue("id", fmt.Sprint(id))
+		w := httptest.NewRecorder()
+		s.dismissAsk(w, r, store.Account{ID: account})
+		return w.Code
+	}
+	if code := dismiss(a.ID+1, p.Asks[0].ID); code != 404 {
+		t.Fatalf("another account removed it: %d", code)
+	}
+	if code := dismiss(a.ID, p.Asks[0].ID); code != 204 {
+		t.Fatalf("remove failed: %d", code)
+	}
+	again := func() {
+		t.Helper()
+		for i := range 5 {
+			hear(t, s, a.ID, fmt.Sprintf("chat:e:%d:%d", i, time.Now().UnixNano()), "never add hats")
+		}
+		if got := learntAsks(t, s, a.ID); len(got) != 0 {
+			t.Fatalf("a removed avoidance was learnt again: %q", got)
+		}
+	}
+	again()
+	// Nor does a reset bring it back.
+	if err := s.forget(ctx, a.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	again()
+}
+
+func TestAskingForSomethingEndsItsAvoidance(t *testing.T) {
+	s, a := tasteStore(t)
+	for i := range 3 {
+		hear(t, s, a.ID, fmt.Sprintf("chat:c:%d", i), "no lanterns")
+	}
+	hear(t, s, a.ID, "chat:c:9", "add a lantern")
+	if got := learntAsks(t, s, a.ID); len(got) != 0 {
+		t.Fatalf("still avoiding what they asked for: %q", got)
+	}
+	// What they ask for often enough is learnt too, where the area's taste is on.
+	hear(t, s, a.ID, "chat:d:1", "I love lanterns")
+	hear(t, s, a.ID, "chat:d:2", "more lanterns")
+	for area, on := range map[string]bool{"dream": true, "chats": false} {
+		steering, err := SteeringFor(t.Context(), s.Store, a.ID, area)
+		if err != nil || strings.Contains(steering.Learnt, "Often asks for lanterns") != on {
+			t.Errorf("%s: %q %v", area, steering.Learnt, err)
+		}
+	}
+	// Their own dislike of it decides, marked never or not.
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO taste_profiles VALUES (?,'{"dislikes":{"text":"","refs":[{"kind":"words","id":"lantern"}]},"areas":["dream"]}')`, a.ID)
+		return err
+	})
+	if got := learntAsks(t, s, a.ID); len(got) != 0 {
+		t.Errorf("a pattern overrode the person's own preference: %q", got)
+	}
+}
+
+func TestJobsTeachAcrossDaysAndOnlyThePersonsWords(t *testing.T) {
+	s, a := tasteStore(t)
+	ctx := t.Context()
+	job := func(origin, prompt, negative string, daysAgo int) {
+		t.Helper()
+		request, _ := json.Marshal(map[string]string{"prompt": prompt, "negative_prompt": negative})
+		write(t, s, func(tx *sql.Tx) error {
+			_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,origin,prompt,negative_prompt)
+				VALUES (?,'image','m',?,'done',?,0,?,?,?)`, a.ID, string(request), time.Now().AddDate(0, 0, -daysAgo).UnixMilli(), origin, prompt, negative)
+			return err
+		})
+	}
+	read := func() {
+		t.Helper()
+		if _, err := s.hear(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version)
+			VALUES (0,'models','m','M','','{"kind":"image","defaults":{"negative_prompt":"harsh shadows"}}',0,1)`)
+		return err
+	})
+	for range 5 {
+		job("composer", "a harbour, soft window light", "lens flare, harsh shadows", 0)
+	}
+	read()
+	if got := learntAsks(t, s, a.ID); len(got) != 0 {
+		t.Fatalf("one day's tries were learnt as a pattern: %q", got)
+	}
+	for day := 1; day < 3; day++ {
+		job("composer", "a forest, soft window light", "lens flare, harsh shadows", day)
+		job("chat", "a castle, deep blue fog", "signs", day)
+		job("dream", "a tower, pale gold haze", "birds", day)
+	}
+	read()
+	got := learntAsks(t, s, a.ID)
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"avoid:lens flare", "want:soft window light"}) {
+		t.Fatalf("three days of Composer prompts: %q", got)
+	}
+	// Chat's own negative prompts count for half.
+	for day := 3; day < 7; day++ {
+		job("chat", "a castle", "signs", day)
+	}
+	read()
+	if got := learntAsks(t, s, a.ID); !slices.Contains(got, "avoid:signs") {
+		t.Errorf("six days of Chat's negative prompts: %q", got)
+	}
+}
+
+func TestDreamPassesTeachOnlyWhatNothingKeptShows(t *testing.T) {
+	s, a := tasteStore(t)
+	ctx := t.Context()
+	var media int64
+	add := func(tx *sql.Tx, tags, verdict string) (id int64, err error) {
+		return id, tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin,tags,verdict)
+			VALUES (?,'image','x',1,1,0,'image/png','p','m',0,'dream',?,?) RETURNING id`, a.ID, tags, verdict).Scan(&id)
+	}
+	write(t, s, func(tx *sql.Tx) (err error) {
+		if media, err = add(tx, `["clown","street"]`, "hide"); err != nil {
+			return err
+		}
+		if _, err = add(tx, `["street"]`, "star"); err != nil {
+			return err
+		}
+		for card := range int64(6) {
+			if err := RecordPass(ctx, tx, a.ID, card, []int64{media}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if got := learntAsks(t, s, a.ID); !slices.Equal(got, []string{"avoid:clown"}) {
+		t.Fatalf("six passes should teach the tag nothing they kept has: %q", got)
+	}
+	write(t, s, func(tx *sql.Tx) error { return ForgetPass(ctx, tx, a.ID, 5) })
+	if got := learntAsks(t, s, a.ID); len(got) != 0 {
+		t.Errorf("Undo kept what the pass taught: %q", got)
+	}
+}
+
+func TestCreationsTeachWithoutOutweighingRatings(t *testing.T) {
+	s, a := tasteStore(t)
+	ctx := t.Context()
+	day := 24 * time.Hour.Milliseconds()
+	now := time.Now().UnixMilli()
+	add := func(prompt, model, origin, verdict string, at int64, parent *int64) (id int64) {
+		t.Helper()
+		write(t, s, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin,verdict,parent_id)
+				VALUES (?,'image','x',2,3,0,'image/png',?,?,?,?,?,?) RETURNING id`, a.ID, prompt, model, at, origin, verdict, parent).Scan(&id)
+		})
+		return id
+	}
+	weights := func() map[string]float64 {
+		t.Helper()
+		samples, _, err := s.samples(ctx, a.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]float64{}
+		for _, item := range samples {
+			out[item.prompt] += item.weight
+		}
+		return out
+	}
+	reused := add("reused lagoon", "made", "composer", "neutral", now, nil)
+	add("lagoon edit", "made", "composer", "neutral", now, &reused)
+	add("kept meadow", "made", "chat", "neutral", now-2*day, nil)
+	add("kept meadow", "made", "chat", "neutral", now-3*day, nil)
+	add("uploaded glade", "made", "upload", "neutral", now-2*day, nil)
+	add("dreamt glade", "made", "dream", "neutral", now-2*day, nil)
+	quick := add("deleted swamp", "made", "composer", "neutral", now, nil)
+	old := add("old swamp", "made", "composer", "neutral", now-2*day, nil)
+	for _, id := range []int64{quick, old} {
+		if _, err := s.Store.DeleteMedia(ctx, a.ID, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := weights()
+	if want := map[string]float64{"reused lagoon": reusedWeight, "kept meadow": keptWeight, "deleted swamp": discardedWeight}; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("creations weighed %v, want %v", got, want)
+	}
+
+	// Any number of creations stays within half the ratings' weight.
+	add("starred cliff", "rated", "composer", "star", now, nil)
+	for i := range 60 {
+		add(fmt.Sprintf("another meadow %d", i), "made", "composer", "neutral", now-2*day, nil)
+	}
+	samples, p, err := s.samples(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	liked, _ := traits(samples, p)
+	score := map[string]float64{}
+	for _, l := range liked {
+		score[l.Name] = l.Score
+	}
+	if score["made"] <= 0 || score["made"] > score["rated"]/2 {
+		t.Errorf("creations should teach less than half of what a star does: %v", score)
+	}
+	learnt, err := s.explanation(ctx, a.ID)
+	if err != nil || learnt.Samples != 1 || learnt.Creations < 60 {
+		t.Errorf("ratings and creations should count apart: %+v %v", learnt, err)
+	}
+	inspired, err := Inspiration(ctx, s.Store, a.ID, "dream")
+	if err != nil || len(inspired) < 2 || inspired[0].Prompt != "starred cliff" || inspired[1].Prompt != "reused lagoon" {
+		t.Errorf("Dream should build on ratings first, then creations: %+v %v", inspired[:min(2, len(inspired))], err)
+	}
+
+	if err := s.forget(ctx, a.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := weights(); len(got) != 0 {
+		t.Errorf("a reset kept learning: %v", got)
+	}
+	// Deleting the account deletes its fresh results without recording them.
+	add("last one", "made", "composer", "neutral", time.Now().UnixMilli(), nil)
+	write(t, s, func(tx *sql.Tx) error { return deleteAccount(ctx, tx, a.ID) })
+}
+
+func deleteAccount(ctx context.Context, tx *sql.Tx, account int64) error {
+	_, err := tx.ExecContext(ctx, "DELETE FROM accounts WHERE id=?", account)
+	return err
+}

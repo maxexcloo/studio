@@ -15,8 +15,8 @@ func TestMentionsMatchesWholeWords(t *testing.T) {
 		want         bool
 	}{{"A black cat sleeps", "cat", true}, {"category art", "cat", false}, {"a clownfish", "clown", false},
 		{"Misty Forest, dawn", "misty forest", true}, {"neon-lit street", "neon", true}, {"x", "", false}} {
-		if got := mentions(c.text, c.phrase); got != c.want {
-			t.Errorf("mentions(%q, %q) = %v", c.text, c.phrase, got)
+		if got := Mentions(c.text, c.phrase); got != c.want {
+			t.Errorf("Mentions(%q, %q) = %v", c.text, c.phrase, got)
 		}
 	}
 }

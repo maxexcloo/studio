@@ -180,6 +180,8 @@ type profile struct {
 	Preferences Preferences `json:"preferences"`
 	Learnt      learnt      `json:"learnt"`
 	Notes       []Note      `json:"notes"`
+	// Asks are what they keep asking for or asking to leave out.
+	Asks []Ask `json:"asks"`
 }
 
 func (s *service) profile(ctx context.Context, account int64) (profile, error) {
@@ -188,7 +190,10 @@ func (s *service) profile(ctx context.Context, account int64) (profile, error) {
 		if out.Preferences, err = readPreferences(ctx, tx, account); err != nil {
 			return err
 		}
-		out.Notes, err = Notes(ctx, tx, account, maxNotes)
+		if out.Notes, err = Notes(ctx, tx, account, maxNotes); err != nil {
+			return err
+		}
+		_, out.Asks, err = effective(ctx, tx, account)
 		return err
 	})
 	if err != nil {
@@ -278,16 +283,19 @@ func (s *service) editProfileOf(w http.ResponseWriter, r *http.Request, account 
 	s.readProfileOf(w, r, account)
 }
 
-// forget resets what Studio learnt for account, keeping the person's preferences unless clear is set.
+// forget resets what Studio learnt for account, keeping the person's preferences unless clear is
+// set, and always the patterns they removed, so none of those is learnt again.
 func (s *service) forget(ctx context.Context, account int64, clear bool) error {
 	return s.Store.Write(ctx, func(tx *sql.Tx) error {
 		statements := []string{
+			"DELETE FROM taste_asks WHERE account_id=?1",
+			"DELETE FROM taste_discards WHERE account_id=?1",
 			"DELETE FROM taste_ratings WHERE account_id=?1",
 			"DELETE FROM taste_work WHERE account_id=?1",
 			"DELETE FROM taste_vectors WHERE account_id=?1",
-			`INSERT INTO taste_resets VALUES (?1, coalesce(
-				(SELECT seq FROM sqlite_sequence WHERE name='media_verdicts'), 0))
-				ON CONFLICT(account_id) DO UPDATE SET verdict_cursor=excluded.verdict_cursor`,
+			`INSERT INTO taste_resets(account_id,verdict_cursor,reset_at) VALUES (?1, coalesce(
+				(SELECT seq FROM sqlite_sequence WHERE name='media_verdicts'), 0), CAST(unixepoch('subsec')*1000 AS INTEGER))
+				ON CONFLICT(account_id) DO UPDATE SET verdict_cursor=excluded.verdict_cursor,reset_at=excluded.reset_at`,
 		}
 		if clear {
 			statements = append(statements, "DELETE FROM taste_profiles WHERE account_id=?1", "DELETE FROM taste_notes WHERE account_id=?1")
@@ -325,7 +333,7 @@ func (s *service) resetOwner(w http.ResponseWriter, r *http.Request, a store.Acc
 }
 
 // Steering is what an area's prompt writer receives of an account's taste: the dislikes marked
-// never always; likes, the other dislikes and what Studio learnt while the area is on.
+// never and the learnt avoidances always; likes, the other dislikes and what Studio learnt while the area is on.
 type Steering struct {
 	On       bool   `json:"on"`
 	Likes    Side   `json:"likes"`
@@ -399,8 +407,9 @@ func (s *service) steering(ctx context.Context, account int64, area string) (Ste
 		return Steering{}, errArea
 	}
 	var p Preferences
+	var asks []Ask
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
-		p, err = readPreferences(ctx, tx, account)
+		p, asks, err = effective(ctx, tx, account)
 		return err
 	}); err != nil {
 		return Steering{}, err
@@ -435,7 +444,7 @@ func (s *service) steering(ctx context.Context, account int64, area string) (Ste
 	for _, part := range []struct {
 		label string
 		list  []string
-	}{{"Likes ", learnt["words"]}, {"Leans away from ", learnt["away"]},
+	}{{"Likes ", learnt["words"]}, {"Often asks for ", phrasesOf(asks, want)}, {"Leans away from ", learnt["away"]},
 		{"Liked models: ", learnt["models"][:min(3, len(learnt["models"]))]}, {"Liked LoRAs: ", learnt["loras"][:min(3, len(learnt["loras"]))]}} {
 		if len(part.list) > 0 {
 			parts = append(parts, part.label+strings.Join(part.list, ", ")+".")

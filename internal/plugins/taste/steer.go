@@ -45,35 +45,6 @@ func shapeName(shape string) string {
 	return orientation + " " + near
 }
 
-// mentions reports whether text names phrase as whole words, ignoring case: "cat" matches
-// "a black cat" but not "category".
-func mentions(text, phrase string) bool {
-	text, phrase = strings.ToLower(text), strings.ToLower(strings.TrimSpace(phrase))
-	if phrase == "" {
-		return false
-	}
-	word := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }
-	for from := 0; ; {
-		i := strings.Index(text[from:], phrase)
-		if i < 0 {
-			return false
-		}
-		start, end := from+i, from+i+len(phrase)
-		before, after := ' ', ' '
-		for _, r := range text[:start] {
-			before = r
-		}
-		for _, r := range text[end:] {
-			after = r
-			break
-		}
-		if !word(before) && !word(after) {
-			return true
-		}
-		from = start + 1
-	}
-}
-
 func (s sample) text() string {
 	if s.prompt != "" {
 		return s.prompt
@@ -94,7 +65,7 @@ func (s sample) excluded(p Preferences) bool {
 	text := s.prompt + " " + s.title + " " + s.tags + " " + s.caption
 	values := s.values()
 	return slices.ContainsFunc(p.Dislikes.Refs, func(r Ref) bool {
-		return r.Never && (r.Kind == "words" && mentions(text, r.ID) || hasFold(values[r.Kind], r.ID))
+		return r.Never && (r.Kind == "words" && Mentions(text, r.ID) || hasFold(values[r.Kind], r.ID))
 	})
 }
 
@@ -115,7 +86,7 @@ const lessWeight = 0.25
 
 // steer applies the person's preferences to training samples: a subject they never want teaches
 // no liking; a liked result with a liked model, LoRA, shape or tag counts at least as much as the
-// best liked result plus one more; with a disliked one it keeps a quarter. Words and text steer
+// best liked result plus one more, and one only made doubles; with a disliked one it keeps a quarter. Words and text steer
 // only the text writers.
 func steer(samples []sample, p Preferences) {
 	top := 1.0
@@ -135,7 +106,11 @@ func steer(samples []sample, p Preferences) {
 		case item.excluded(p):
 			item.weight = 0
 		case marked(*item, p.Likes):
-			item.weight += top
+			if item.made {
+				item.weight *= 2
+			} else {
+				item.weight += top
+			}
 		case marked(*item, p.Dislikes):
 			item.weight *= lessWeight
 		}
@@ -226,5 +201,5 @@ func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 // then shows as theirs rather than as learnt.
 func owned(p Preferences, t trait) bool {
 	return hasFold(p.Likes.ids(t.Kind), t.Name) || hasFold(p.Dislikes.ids(t.Kind), t.Name) ||
-		slices.ContainsFunc(p.Dislikes.phrases(), func(e string) bool { return mentions(t.Name, e) })
+		slices.ContainsFunc(p.Dislikes.phrases(), func(e string) bool { return Mentions(t.Name, e) })
 }

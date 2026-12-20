@@ -1,0 +1,286 @@
+package taste
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// An Ask is something the person keeps asking for ("want") or keeps asking Studio to leave out
+// ("avoid"), learnt from Count requests. A learnt avoidance is a rule everywhere, as a dislike
+// marked never is, until the person removes it; one they removed is never learnt again.
+type Ask struct {
+	ID     int64  `json:"id"`
+	Kind   string `json:"kind"`
+	Phrase string `json:"phrase"`
+	Count  int    `json:"count"`
+	key    string
+}
+
+const (
+	want  = "want"
+	avoid = "avoid"
+)
+
+const (
+	// learntAfter is the weight of requests that makes a pattern; a request a person made
+	// themselves weighs 1.
+	learntAfter = 3
+	// inferredWeight is how much one that Chat's own negative prompts or a Dream pass suggest weighs.
+	inferredWeight = .5
+	// maxAsks is how many patterns of each kind Taste uses and shows, strongest first.
+	maxAsks = 20
+	// askedWithin is how long an unfinished pattern waits for its next request.
+	askedWithin = 90 * 24 * time.Hour
+	// readJobs is how many jobs one pass reads requests from.
+	readJobs = 200
+)
+
+// Asks lists what account keeps asking for or against. What only Dream's passes suggest to avoid is
+// left out while anything in the gallery they haven't disliked is tagged with it.
+func Asks(ctx context.Context, tx *sql.Tx, account int64) ([]Ask, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id,kind,key,phrase,count FROM (
+			SELECT max(a.id) AS id,a.kind,a.key,a.phrase,count(*) AS count,sum(a.weight) AS weight,sum(a.source NOT LIKE 'dream:%') AS asked
+			FROM taste_asks a WHERE a.account_id=?1 GROUP BY a.kind,a.key HAVING sum(a.weight)>=?2
+		) l WHERE NOT EXISTS (SELECT 1 FROM taste_dismissed d WHERE d.account_id=?1 AND d.kind=l.kind AND d.key=l.key)
+		AND (asked>0 OR NOT EXISTS (SELECT 1 FROM media_tags t JOIN media m ON m.id=t.media_id
+			WHERE t.account_id=?1 AND t.tag=l.phrase AND m.hidden=0 AND m.verdict<>'hide'))
+		ORDER BY weight DESC,id DESC`, account, learntAfter)
+	if err != nil {
+		return nil, err
+	}
+	all, err := store.Collect(rows, func(rows *sql.Rows) (a Ask, err error) {
+		return a, rows.Scan(&a.ID, &a.Kind, &a.key, &a.Phrase, &a.Count)
+	})
+	counts := map[string]int{}
+	return slices.DeleteFunc(all, func(a Ask) bool {
+		counts[a.Kind]++
+		return counts[a.Kind] > maxAsks
+	}), err
+}
+
+func phrasesOf(asks []Ask, kind string) []string {
+	var out []string
+	for _, a := range asks {
+		if a.Kind == kind {
+			out = append(out, a.Phrase)
+		}
+	}
+	return out
+}
+
+// effective is the account's preferences with each learnt avoidance as a dislike marked never,
+// unless the person already likes or dislikes it themselves.
+func effective(ctx context.Context, tx *sql.Tx, account int64) (Preferences, []Ask, error) {
+	p, err := readPreferences(ctx, tx, account)
+	if err != nil {
+		return p, nil, err
+	}
+	asks, err := Asks(ctx, tx, account)
+	if err != nil {
+		return p, nil, err
+	}
+	asks = slices.DeleteFunc(asks, func(a Ask) bool {
+		return slices.ContainsFunc(slices.Concat(p.Likes.Refs, p.Dislikes.Refs), func(r Ref) bool {
+			return (r.Kind == "words" || r.Kind == "tags") && keyOf(r.ID) == a.key
+		})
+	})
+	for _, phrase := range phrasesOf(asks, avoid) {
+		p.Dislikes.Refs = append(p.Dislikes.Refs, Ref{Kind: "words", ID: phrase, Never: true})
+	}
+	return p, asks, nil
+}
+
+// record counts a request once for each phrase it names, however often its source is read. The
+// person asking for what they avoided before, or the other way round, starts that pattern over.
+func record(ctx context.Context, tx *sql.Tx, account int64, source string, at int64, weight float64, kind string, phrases []string) error {
+	for _, phrase := range phrases {
+		key := keyOf(phrase)
+		if key == "" {
+			continue
+		}
+		if weight == 1 {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM taste_asks WHERE account_id=? AND kind<>? AND key=? AND source<>?", account, kind, key, source); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO taste_asks(account_id,kind,key,phrase,source,weight,created_at) VALUES (?,?,?,?,?,?,?)
+			ON CONFLICT DO NOTHING`, account, kind, key, phrase, source, weight, at); err != nil {
+			return err
+		}
+	}
+	if len(phrases) == 0 {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `DELETE FROM taste_asks WHERE account_id=?1 AND (kind,key) IN (SELECT kind,key FROM taste_asks
+		WHERE account_id=?1 GROUP BY kind,key HAVING sum(weight)<?2 AND max(created_at)<?3)`, account, learntAfter, time.Now().Add(-askedWithin).UnixMilli())
+	return err
+}
+
+// learning runs write and reports whether it changed what account keeps asking for.
+func learning(ctx context.Context, tx *sql.Tx, account int64, write func() error) (bool, error) {
+	before, err := Asks(ctx, tx, account)
+	if err != nil {
+		return false, err
+	}
+	if err := write(); err != nil {
+		return false, err
+	}
+	after, err := Asks(ctx, tx, account)
+	same := func(a, b Ask) bool { return a.Kind == b.Kind && a.key == b.key && a.Count == b.Count }
+	return !slices.EqualFunc(before, after, same), err
+}
+
+// Heard learns from a request in the person's own words, such as a chat message or a change to a
+// picture. Source names the request, so reading it again counts nothing. It reports whether what
+// they keep asking for changed.
+func Heard(ctx context.Context, db *store.Store, account int64, source, text string) (changed bool, err error) {
+	avoided, wanted := requested(text)
+	if len(avoided)+len(wanted) == 0 {
+		return false, nil
+	}
+	now := time.Now().UnixMilli()
+	err = db.Write(ctx, func(tx *sql.Tx) (err error) {
+		changed, err = learning(ctx, tx, account, func() error {
+			if err := record(ctx, tx, account, source, now, 1, avoid, avoided); err != nil {
+				return err
+			}
+			return record(ctx, tx, account, source, now, 1, want, wanted)
+		})
+		return err
+	})
+	return changed, err
+}
+
+func passSource(card int64) string { return fmt.Sprintf("dream:%d", card) }
+
+// RecordPass learns from results a Dream card passed as not their taste: what their tags show.
+func RecordPass(ctx context.Context, tx *sql.Tx, account, card int64, media []int64) error {
+	var tags []string
+	for _, id := range media {
+		rows, err := tx.QueryContext(ctx, "SELECT tag FROM media_tags WHERE media_id=? AND account_id=?", id, account)
+		if err != nil {
+			return err
+		}
+		list, err := store.Collect(rows, func(rows *sql.Rows) (tag string, err error) { return tag, rows.Scan(&tag) })
+		if err != nil {
+			return err
+		}
+		tags = append(tags, list...)
+	}
+	return record(ctx, tx, account, passSource(card), time.Now().UnixMilli(), inferredWeight, avoid, tags)
+}
+
+// ForgetPass takes back what a Dream card's pass taught, for Undo.
+func ForgetPass(ctx context.Context, tx *sql.Tx, account, card int64) error {
+	_, err := tx.ExecContext(ctx, "DELETE FROM taste_asks WHERE account_id=? AND source=?", account, passSource(card))
+	return err
+}
+
+// hear reads the requests in jobs people queued since it last read them: what their own prompts
+// describe and leave out, and what negative prompts add to their model's default. Chat writes its
+// jobs' prompts itself, so only its negative prompts count, for half. A day's jobs count once for each
+// phrase, so trying one prompt over and over isn't a lasting preference.
+func (s *service) hear(ctx context.Context) (bool, error) {
+	type request struct {
+		id, account, at                          int64
+		origin, action, prompt, negative, preset string
+	}
+	var jobs []request
+	changed := map[int64]bool{}
+	read := func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT j.id,j.account_id,j.created_at,j.origin,j.action,j.prompt,j.negative_prompt,
+			coalesce((SELECT i.data->>'$.defaults.negative_prompt' FROM library_items i WHERE i.owner_id=0 AND i.kind='models' AND i.id=j.model),'')
+			FROM jobs j WHERE j.id>(SELECT job_id FROM taste_jobs_read) AND j.origin IN ('composer','chat') AND j.kind IN ('image','video')
+			ORDER BY j.id LIMIT ?`, readJobs)
+		if err != nil {
+			return err
+		}
+		jobs, err = store.Collect(rows, func(rows *sql.Rows) (r request, err error) {
+			return r, rows.Scan(&r.id, &r.account, &r.at, &r.origin, &r.action, &r.prompt, &r.negative, &r.preset)
+		})
+		return err
+	}
+	// Most wakes find no new job, which needs no write.
+	if err := s.Store.Read(ctx, read); err != nil || len(jobs) == 0 {
+		return false, err
+	}
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		if err := read(tx); err != nil || len(jobs) == 0 {
+			return err
+		}
+		byAccount := map[int64][]request{}
+		for _, r := range jobs {
+			byAccount[r.account] = append(byAccount[r.account], r)
+		}
+		for account, own := range byAccount {
+			differs, err := learning(ctx, tx, account, func() error {
+				for _, r := range own {
+					source := r.origin + ":" + time.UnixMilli(r.at).UTC().Format(time.DateOnly)
+					avoided, wanted := unwanted(r.negative, r.preset), []string(nil)
+					weight := inferredWeight
+					if r.origin == store.OriginComposer {
+						weight = 1
+						left, shown := described(r.prompt)
+						if r.action != "" {
+							left, shown = requested(r.prompt)
+						}
+						avoided, wanted = append(avoided, left...), shown
+					}
+					if err := record(ctx, tx, account, source, r.at, weight, want, wanted); err != nil {
+						return err
+					}
+					if err := record(ctx, tx, account, source, r.at, weight, avoid, avoided); err != nil {
+						return err
+					}
+				}
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+			changed[account] = differs
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE taste_jobs_read SET job_id=?", jobs[len(jobs)-1].id)
+		return err
+	})
+	if err != nil {
+		return false, err
+	}
+	for account, differs := range changed {
+		if differs {
+			s.Publish(account, "changed", map[string]string{"action": "asks"})
+		}
+	}
+	return len(jobs) > 0, nil
+}
+
+// dismissAsk removes a learnt pattern for good.
+func (s *service) dismissAsk(w http.ResponseWriter, r *http.Request, a store.Account) {
+	id, ok := plugin.PathID(w, r, "id", "pattern")
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		var kind, key string
+		if err := tx.QueryRowContext(ctx, "SELECT kind,key FROM taste_asks WHERE id=? AND account_id=?", id, a.ID).Scan(&kind, &key); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO taste_dismissed VALUES (?,?,?) ON CONFLICT DO NOTHING", a.ID, kind, key); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "DELETE FROM taste_asks WHERE account_id=? AND kind=? AND key=?", a.ID, kind, key)
+		return err
+	})
+	if respond(w, err) {
+		s.Publish(a.ID, "changed", map[string]string{"action": "asks"})
+		w.WriteHeader(204)
+	}
+}

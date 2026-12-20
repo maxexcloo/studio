@@ -133,10 +133,15 @@ func (s *service) worker(ctx context.Context) {
 }
 
 func (s *service) cycle(ctx context.Context) (bool, time.Time, error) {
+	heard, err := s.hear(ctx)
+	if err != nil {
+		return false, time.Time{}, err
+	}
 	staged, err := s.stage(ctx)
 	if err != nil {
 		return false, time.Time{}, err
 	}
+	staged = staged || heard
 	account, batch, err := s.next(ctx)
 	if err != nil {
 		return staged, time.Time{}, err

@@ -14,11 +14,14 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// learnt is what Studio learnt from an account's ratings, less what its preferences already say.
+// learnt is what Studio learnt from an account's ratings and creations, less what its preferences
+// already say.
 type learnt struct {
 	Liked    []trait `json:"liked"`
 	Disliked []trait `json:"disliked"`
 	Samples  int     `json:"samples"`
+	// Creations counts the unrated results the person made that teach too.
+	Creations int `json:"creations"`
 }
 
 // explanation is cached per account until Taste's observed events say its inputs changed.
@@ -37,11 +40,15 @@ func (s *service) explanation(ctx context.Context, account int64) (learnt, error
 	liked, disliked := traits(samples, p)
 	open := func(t trait) bool { return owned(p, t) }
 	// A result can be both starred and rated in Dream; it counts once.
-	rated := map[int64]bool{}
+	rated, made := map[int64]bool{}, 0
 	for _, item := range samples {
-		rated[item.id] = true
+		if item.made {
+			made++
+		} else {
+			rated[item.id] = true
+		}
 	}
-	out = learnt{slices.DeleteFunc(liked, open), slices.DeleteFunc(disliked, open), len(rated)}
+	out = learnt{slices.DeleteFunc(liked, open), slices.DeleteFunc(disliked, open), len(rated), made}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// A change while this ran may have made it stale.
