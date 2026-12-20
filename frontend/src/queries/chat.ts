@@ -198,6 +198,7 @@ export const useEditMessage = (onSuccess?: () => void) =>
         body: {
           content: v.content,
           images: v.message.images,
+          files: v.message.files?.map((f) => f.id),
           model: v.model,
         },
       }),

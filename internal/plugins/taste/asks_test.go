@@ -242,6 +242,30 @@ func TestJobsTeachAcrossDaysAndOnlyThePersonsWords(t *testing.T) {
 	if got := learntAsks(t, s, a.ID); !slices.Contains(got, "avoid:signs") {
 		t.Errorf("six days of Chat's negative prompts: %q", got)
 	}
+	// Iterate's steps Chat wrote are its words too, while one the person sent as typed is theirs.
+	for day := 7; day < 10; day++ {
+		write(t, s, func(tx *sql.Tx) error {
+			var set int64
+			if err := tx.QueryRow(`INSERT INTO sets(account_id,origin,origin_ref,created_at) VALUES (?,'composer',?,0) RETURNING id`,
+				a.ID, fmt.Sprintf("step:%d", day)).Scan(&set); err != nil {
+				return err
+			}
+			for _, step := range []struct {
+				prompt string
+				set    *int64
+			}{{"a lighthouse, copper glow", &set}, {"a lighthouse, sea spray", nil}} {
+				if _, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,origin,origin_ref,set_id,prompt)
+					VALUES (?,'image','m','{}','done',?,0,'composer','trail:t',?,?)`, a.ID, time.Now().AddDate(0, 0, -day).UnixMilli(), step.set, step.prompt); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	}
+	read()
+	if got := learntAsks(t, s, a.ID); slices.Contains(got, "want:copper glow") || !slices.Contains(got, "want:sea spray") {
+		t.Errorf("Iterate steps Chat wrote and one sent as typed: %q", got)
+	}
 }
 
 func TestDreamPassesTeachOnlyWhatNothingKeptShows(t *testing.T) {

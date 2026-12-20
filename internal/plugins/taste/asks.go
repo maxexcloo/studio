@@ -185,25 +185,28 @@ func ForgetPass(ctx context.Context, tx *sql.Tx, account, card int64) error {
 
 // hear reads the requests in jobs people queued since it last read them: what their own prompts
 // describe and leave out, and what negative prompts add to their model's default. Chat writes its
-// jobs' prompts itself, so only its negative prompts count, for half. A day's jobs count once for each
+// jobs' prompts itself, as it does Iterate's steps (their sets run "step:" or "vary:"), so only
+// their negative prompts count, for half. A day's jobs count once for each
 // phrase, so trying one prompt over and over isn't a lasting preference.
 func (s *service) hear(ctx context.Context) (bool, error) {
 	type request struct {
 		id, account, at                          int64
 		origin, action, prompt, negative, preset string
+		written                                  bool
 	}
 	var jobs []request
 	changed := map[int64]bool{}
 	read := func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT j.id,j.account_id,j.created_at,j.origin,j.action,j.prompt,j.negative_prompt,
-			coalesce((SELECT i.data->>'$.defaults.negative_prompt' FROM library_items i WHERE i.owner_id=0 AND i.kind='models' AND i.id=j.model),'')
+			coalesce((SELECT i.data->>'$.defaults.negative_prompt' FROM library_items i WHERE i.owner_id=0 AND i.kind='models' AND i.id=j.model),''),
+			j.origin_ref LIKE 'trail:%' AND EXISTS (SELECT 1 FROM sets s WHERE s.id=j.set_id AND (s.origin_ref LIKE 'step:%' OR s.origin_ref LIKE 'vary:%'))
 			FROM jobs j WHERE j.id>(SELECT job_id FROM taste_jobs_read) AND j.origin IN ('composer','chat') AND j.kind IN ('image','video')
 			ORDER BY j.id LIMIT ?`, readJobs)
 		if err != nil {
 			return err
 		}
 		jobs, err = store.Collect(rows, func(rows *sql.Rows) (r request, err error) {
-			return r, rows.Scan(&r.id, &r.account, &r.at, &r.origin, &r.action, &r.prompt, &r.negative, &r.preset)
+			return r, rows.Scan(&r.id, &r.account, &r.at, &r.origin, &r.action, &r.prompt, &r.negative, &r.preset, &r.written)
 		})
 		return err
 	}
@@ -225,7 +228,7 @@ func (s *service) hear(ctx context.Context) (bool, error) {
 					source := r.origin + ":" + time.UnixMilli(r.at).UTC().Format(time.DateOnly)
 					avoided, wanted := unwanted(r.negative, r.preset), []string(nil)
 					weight := inferredWeight
-					if r.origin == store.OriginComposer {
+					if r.origin == store.OriginComposer && !r.written {
 						weight = 1
 						left, shown := described(r.prompt)
 						if r.action != "" {
