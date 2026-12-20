@@ -2,30 +2,19 @@ package chat
 
 import (
 	"database/sql"
-	"io/fs"
-	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 )
 
 // Searching chats matches a title or the text of a message or reply, ignoring case, but not tool
 // output, and reads a LIKE wildcard as itself.
 func TestListSearchesTitlesAndMessages(t *testing.T) {
 	ctx := t.Context()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
-	migrations, _ := fs.Sub(embedded, "migrations")
-	if err := db.MigratePlugin(ctx, "chat", migrations); err != nil {
-		t.Fatal(err)
-	}
+	db := newChatStore(t)
 	var account int64
-	err = db.Write(ctx, func(tx *sql.Tx) error {
+	err := db.Write(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('owner','Owner','administrator') RETURNING id").Scan(&account); err != nil {
 			return err
 		}

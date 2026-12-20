@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import { CircleAlert, Film, Image, RotateCw, X } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
 
 import type { StoreJob } from "../../api/types.gen";
 import { duration } from "../../lib/format";
@@ -32,6 +32,9 @@ export type RowContext = {
   line: Map<number, number>;
   shift: (id: number, by: -1 | 1) => void;
   close: () => void;
+  /** Which rows are open, kept by the panel so a row its group remounts stays open. */
+  open: (id: number) => boolean;
+  toggle: (id: number) => void;
 };
 
 const LEAD = "grid size-10 shrink-0 place-items-center overflow-hidden rounded-sm";
@@ -75,7 +78,6 @@ function Lead(props: { job: StoreJob; place?: number }) {
  * tells it from the run's other jobs.
  */
 export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; drag?: Drag }) {
-  const [open, setOpen] = createSignal(false);
   const now = useNow();
   const models = useModels();
   const previews = usePreviews(() => props.job.id);
@@ -88,6 +90,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
   const queued = () => job().status === "queued";
   const live = () => job().status === "running" || job().status === "cancelling";
   const failed = () => job().status === "failed";
+  const open = () => props.ctx.open(job().id);
   const place = () => (queued() ? props.ctx.line.get(job().id) : undefined);
   const model = () => models.data?.find((m) => m.id === job().model);
   const name = () => modelName(models.data, job().model);
@@ -202,7 +205,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
         }
         expanded={open()}
         wrapMeta
-        onOpen={() => setOpen((o) => !o)}
+        onOpen={() => props.ctx.toggle(job().id)}
         trailing={trailing()}
         menu={menu()}
       />

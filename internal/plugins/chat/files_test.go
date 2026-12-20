@@ -2,8 +2,6 @@ package chat
 
 import (
 	"database/sql"
-	"io/fs"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -14,15 +12,7 @@ import (
 // A file goes with the last message or chat that attaches it, and one never attached goes after a day.
 func TestUnusedFilesAreCleared(t *testing.T) {
 	ctx := t.Context()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
-	migrations, _ := fs.Sub(embedded, "migrations")
-	if err := db.MigratePlugin(ctx, "chat", migrations); err != nil {
-		t.Fatal(err)
-	}
+	db := newChatStore(t)
 	now, old := time.Now().UnixMilli(), time.Now().Add(-25*time.Hour).UnixMilli()
 	exec := func(query string, args ...any) {
 		t.Helper()

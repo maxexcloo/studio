@@ -53,6 +53,7 @@ export default function QueuePanel(props: { close: () => void }) {
   const line = createMemo(() =>
     ready() ? linePositions(jobs.data ?? []) : new Map<number, number>(),
   );
+  const [opened, setOpened] = createSignal(new Set<number>());
   const ctx: RowContext = {
     get held() {
       return state.data?.heldGroups ?? [];
@@ -62,6 +63,13 @@ export default function QueuePanel(props: { close: () => void }) {
     },
     shift: (id, by) => move.mutate(shifted(jobs.data ?? [], id, by)),
     close: () => props.close(),
+    open: (id) => opened().has(id),
+    toggle: (id) =>
+      setOpened((ids) => {
+        const next = new Set(ids);
+        if (!next.delete(id)) next.add(id);
+        return next;
+      }),
   };
   const move = useMove();
   const base = createMemo(() => (ready() ? entries(jobs.data ?? []) : []));
