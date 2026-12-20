@@ -19,11 +19,16 @@ export function mayReload(now: number, last: number | undefined) {
   return last === undefined || now - last >= RELOAD_SPACING_MS;
 }
 
+/** When the page last began to leave, which fails the chunks it was still loading. */
+let leftAt = -Infinity;
+
 /**
  * Call when a route chunk fails to load, as one a newer deploy removed does; reloading picks up
- * the new build. Returns whether the page reloads.
+ * the new build. Returns whether the page reloads, or is already leaving: a reload then would take
+ * it back from where it was going.
  */
 export function reloadForChunk() {
+  if (performance.now() - leftAt < 5000) return true;
   const last = Number(sessionStorage.getItem(RELOADED_AT)) || undefined;
   if (!mayReload(Date.now(), last)) return false;
   sessionStorage.setItem(RELOADED_AT, String(Date.now()));
@@ -114,6 +119,7 @@ async function runsNewestBundle() {
 }
 
 export async function registerServiceWorker() {
+  addEventListener("beforeunload", () => (leftAt = performance.now()));
   if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
   if (await landUpdate()) return;
   // The first worker to take control is this build's own; any later one is a newer build.
