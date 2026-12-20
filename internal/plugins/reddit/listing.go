@@ -156,12 +156,6 @@ func searchSlice(raw string, n int) (string, bool) {
 	return "", false
 }
 
-// feedPath is the RSS feed of a Redlib listing path.
-func feedPath(raw, after string) (string, bool) {
-	route, query, ok := listingPath(raw, after)
-	return route + ".rss" + query, ok
-}
-
 type rssFeed struct {
 	Items []struct {
 		Title   string `xml:"title"`

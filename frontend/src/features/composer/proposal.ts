@@ -36,7 +36,7 @@ const join = (list: string[]) =>
     .replace(/^[,.;:\s]+|[,.;:\s]+$/g, "");
 
 /** "midday → golden hour", "+ soft grain" or "− watermark": the gist of a change. */
-export function summarise(before: string, after: string) {
+function summarise(before: string, after: string) {
   const a = words(before),
     b = words(after);
   let start = 0;

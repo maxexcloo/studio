@@ -24,17 +24,6 @@ func (a API) listReferences(w http.ResponseWriter, r *http.Request, session auth
 	}
 }
 
-func (a API) getReference(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := plugin.PathID(w, r, "id", "reference")
-	if !ok {
-		return
-	}
-	item, err := a.DB.Reference(r.Context(), session.Account.ID, n)
-	if lookup(w, err) {
-		plugin.JSON(w, 200, item)
-	}
-}
-
 func (a API) referenceRoutes(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	ctx, account := r.Context(), session.Account.ID
 	switch r.Method {

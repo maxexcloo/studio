@@ -24,7 +24,7 @@ type PopupProps = {
   untitled?: boolean;
 };
 
-/** A chip popup: anchored on desktop, a bottom sheet on phones (studio's ChipPopup). */
+/** A chip popup: anchored on desktop, a bottom sheet on phones. */
 export function Popup(props: PopupProps) {
   const [open, setOpen] = createSignal(false);
   let trigger: HTMLElement | undefined;

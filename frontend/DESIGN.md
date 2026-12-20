@@ -17,6 +17,7 @@ Cross-app interface conventions. Implementation details live in `src/ui/`, `src/
 - One filled primary action per view, named by its bare verb (`Save`, `Create`, `Compare`); add a noun only when ambiguous. Consequential actions sit in a Danger Zone or row menu and confirm via `ui/confirm.tsx` (no question mark in the title).
 - Optional features (plugins, `studio-agent`, cloud, multi-user) hide completely when inactive rather than showing disabled or empty states.
 - Pages and Library sections share one toolbar structure: context/view on the left, ghost icon controls (`Search`, `Sort`, `Filters`, view/select, tools, `Import & Export`) and `New X` on the right. Settings has no toolbar.
+- Civitai and Reddit open over the current page in one shared frame (`features/browse/frame.tsx`): search, filters, actions and `Back to Studio` in the header, with filters above the content on phones. Leaving returns to the same page and place.
 - Group subsections with headings, never accordions. Short inline lists show 3 rows with `Show More (N)` / `Show Less` (sessions show the 3 most recent + `Sign Out Others`). Flags (`AI`, `Failing`, `Default`, `Disabled`, `Uncensored`) follow record names inline rather than taking their own column.
 - Setting controls: switches apply immediately and optimistically (rolling back on failure); number fields commit on blur/Enter; free text, passwords and record edits use a dialog with `Save` (except Taste's Likes/Dislikes).
 - Dialogs and sheets with actions end with one right-aligned footer row: secondary actions (folding into `⋯` on phones when 2+), `Cancel`, then one filled primary (or `Close` alone). Choice-only popups have no footer. Single-field dialogs use the title as the field label.
@@ -25,7 +26,7 @@ Cross-app interface conventions. Implementation details live in `src/ui/`, `src/
 ## Actions, Menus & Ratings
 
 - Menus order settings first, then choices, then after a divider the action that runs or leaves the menu (`Delete` and destructive actions last in their own group). Show a check after the active option; open dialog items end with `…` (except `Edit`, confirmations and toolbar buttons).
-- Peer ordering: `Images`, `Videos`, `Text` (with `Cloud` after `Videos`), sized options small-to-large, other peers A–Z unless semantically ordered (`Like` before `Dislike`; `Settings`: `You` before `Admin`, `About` last).
+- Peer ordering: `Images`, `Videos`, `Text` (with `Cloud` after `Videos`), sized options small-to-large, other peers A–Z unless semantically ordered (`Like` before `Dislike`; `Settings`: `You`, `Admin`, `Keyboard Shortcuts`, `About`).
 - Item actions share one definition of availability, labels, icons, groups and order across tiles, context menus, the viewer and the selection bar (built from `ui/action-bar.tsx`). Desktop opens submenus to the side; phone/scrollable menus drill in with `Back`.
 - Ratings are `Like` (star) and `Dislike` (hide). `Dislike` hides immediately without a toast, offering `Undo Dislike` (or `Undo` for bulk selection). Shortcuts: `D` dislikes, `F` likes everywhere; decks add `A` (Accept) and `S` (Skip).
 - Unavailable actions grey out in menus; the gallery selection bar shows only applicable actions. Finishing a selection action clears selection except for failed items.

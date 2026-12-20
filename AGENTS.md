@@ -4,7 +4,7 @@
 
 - Studio is a single Go binary (`cmd/`, `internal/`) embedding a Solid 2 web app (`frontend/`, one npm package) for generating and managing media with [Radiance](https://codeberg.org/StillDeadcode/radiance) and optional compiled-in plugins enabled in `studio.yaml` (including the Cloud plugin). Read [`frontend/AGENTS.md`](frontend/AGENTS.md) before UI work.
 - Follow Radiance's cards and APIs directly rather than duplicating or inferring them.
-- Keep everyday screens free of admin and fleet internals (file variants, model IDs, provider slugs, worker lanes, raw provider errors, paths); those belong in admin views only.
+- Keep everyday screens free of admin and fleet internals (file variants, model IDs, provider slugs, worker lanes, fleet and gateway metrics, raw provider errors, paths); those belong in admin views only.
 - Archived previous apps (`archive/pre-rewrite`, `archive/react`) are read-only references.
 - Define each setting once on its struct field in `internal/config` or a plugin's settings type; regenerate `config/studio.example.yaml` with `go test ./cmd/studio -run Example -update`. Studio starts with defaults when no `studio.yaml` is given (overriding the global default rule), while a provided file still fails on missing required keys. File values override and lock SQLite settings; secrets are named by environment variable only, never written to YAML.
 - Chat and MCP do not cap generations per reply or session. The daily cloud limit and local fallbacks apply only to Chat, MCP and Dream; direct composer and item runs use the chosen cloud model uncounted or report the provider's error.

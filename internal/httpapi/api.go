@@ -106,7 +106,6 @@ func (a API) Handler() http.Handler {
 	}
 	mux.HandleFunc("PUT /api/me/features", a.authenticated(a.personalFeatures))
 	mux.HandleFunc("GET /api/events", a.authenticated(a.stream))
-	mux.HandleFunc("POST /api/sets/{set}/more", a.authenticated(a.moreResults))
 	mux.HandleFunc("GET /api/maintenance", a.authenticated(a.maintenance))
 	mux.HandleFunc("GET /api/ready", a.ready)
 	mux.HandleFunc("GET /api/diagnostics", a.authenticated(a.diagnostics))
@@ -150,7 +149,6 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/media/{id}/frames", a.authenticated(a.keepFrame))
 	mux.HandleFunc("POST /api/media/{id}/video-edit", a.authenticated(a.videoEdit))
 	mux.HandleFunc("GET /api/reference-assets", a.authenticated(a.listReferences))
-	mux.HandleFunc("GET /api/reference-assets/{id}", a.authenticated(a.getReference))
 	mux.HandleFunc("DELETE /api/reference-assets/{id}", a.authenticated(a.referenceRoutes))
 	mux.HandleFunc("POST /api/reference-assets/from-gallery", a.authenticated(a.referenceRoutes))
 	mux.HandleFunc("POST /api/reference-assets/upload", a.authenticated(a.uploadReference))
