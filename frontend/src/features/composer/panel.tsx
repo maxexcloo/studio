@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { ArrowUp, AudioLines, Check, Ellipsis, Film, Image, Undo2, X } from "lucide";
 import { createEffect, createMemo, createSignal, flush, onCleanup, Show } from "solid-js";
 
@@ -44,6 +45,12 @@ export default function Panel(props: PanelProps) {
   );
 }
 
+/** While `when`, as in a phone's drawer that builds the panel as it opens, mounts a frame later in a task of its own. */
+function NextFrame(props: { when?: boolean; children: JSX.Element }) {
+  const framed = useFirstFrame();
+  return <Show when={!props.when || framed()}>{props.children}</Show>;
+}
+
 function Expanded(props: PanelProps) {
   const me = useMe(),
     gen = useGenerate(),
@@ -76,9 +83,6 @@ function Expanded(props: PanelProps) {
       props.onSent();
     }, SENT_SEEN);
   };
-  // A phone's drawer builds the panel as it opens, so the later chips mount apart from the first.
-  const framed = useFirstFrame();
-  const rest = () => !props.flush || framed();
   let el!: HTMLDivElement, chips!: HTMLDivElement;
   const step = useChipFit(() => chips);
   const compact = () => desktop() && step() > 0;
@@ -187,28 +191,30 @@ function Expanded(props: PanelProps) {
               <Show when={caps()?.loras}>
                 <LorasChip />
               </Show>
-              <Show when={rest()}>
+              <NextFrame when={props.flush}>
                 <SizeChip />
                 <Show when={composer.kind === "image"} fallback={<LengthChip />}>
                   <Show when={!gen.current()?.cloud}>
                     <CountChip />
                   </Show>
                 </Show>
-                <Show
-                  when={
-                    !gen.current()?.cloud ||
-                    gen.current()?.qualities?.length ||
-                    (composer.kind === "video" && gen.current()?.caps.audio)
-                  }
-                >
-                  <SettingsChip />
-                </Show>
-                <Show when={more()} fallback={lesser()}>
-                  <Chip label="More" icon={<Icon of={Ellipsis} />}>
-                    {() => <div class="flex flex-wrap gap-1.5">{lesser()}</div>}
-                  </Chip>
-                </Show>
-              </Show>
+                <NextFrame when={props.flush}>
+                  <Show
+                    when={
+                      !gen.current()?.cloud ||
+                      gen.current()?.qualities?.length ||
+                      (composer.kind === "video" && gen.current()?.caps.audio)
+                    }
+                  >
+                    <SettingsChip />
+                  </Show>
+                  <Show when={more()} fallback={lesser()}>
+                    <Chip label="More" icon={<Icon of={Ellipsis} />}>
+                      {() => <div class="flex flex-wrap gap-1.5">{lesser()}</div>}
+                    </Chip>
+                  </Show>
+                </NextFrame>
+              </NextFrame>
             </Show>
           </CompactChips>
         </div>
