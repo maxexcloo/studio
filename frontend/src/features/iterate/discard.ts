@@ -1,4 +1,4 @@
-import { api } from "../../api/client";
+import { api, StudioError } from "../../api/client";
 import type { StoreJob } from "../../api/types.gen";
 import { keys, queries } from "../../data/core";
 import { count } from "../../lib/format";
@@ -13,29 +13,66 @@ import { dropStep, keepTrail, leaveTrail, setStartedFrom } from "./trail";
 /** The most items one bulk request takes. */
 const BULK = 100;
 
+/** The results of a job saving them, once it has: a job can't be stopped then. */
+async function resultsOf(id: number) {
+  for (let tries = 0; tries < 60; tries++) {
+    const job = await api.request("GET /api/jobs/{id}", { params: { id: String(id) } });
+    if (!["queued", "running", "cancelling"].includes(job.status))
+      return (job.results ?? []).map((r) => r.id);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  return [];
+}
+
 /** Delete for a step or a whole trail, each confirmed: it stops their jobs, then deletes their results. */
 export function useDiscard(steps: () => Step[] = () => []) {
   const cancel = useCancel(),
     del = useDelete(),
     bulk = useBulk();
-  const stop = (jobs: StoreJob[]) =>
-    Promise.all(
+  /**
+   * Stops jobs still making results, and clears failed ones so they don't run again by themselves.
+   * Returns the results of jobs already saving theirs, once saved, as those can't be stopped.
+   */
+  const stop = async (jobs: StoreJob[]) => {
+    const saved = await Promise.all(
       jobs
-        .filter((job) => ["queued", "running"].includes(job.status))
-        .map((job) => cancel.mutate(job.id).catch(noop)),
+        .filter((job) => ["queued", "running", "failed"].includes(job.status))
+        .map((job) =>
+          cancel.mutate(job.id).then(
+            () => [],
+            (error) =>
+              error instanceof StudioError && error.status === 409 ? resultsOf(job.id) : [],
+          ),
+        ),
     );
+    return saved.flat();
+  };
 
   const removeStep = async (step: Step) => {
     keepTrail();
-    await stop(step.jobs);
+    // Clips animated from the step's pictures go with it.
+    const pictures = new Set(step.items.map((m) => m.id));
+    const queued = await queryClient.fetchQuery(queries.queueJobs()).catch(() => []);
+    const jobs = new Map(
+      [
+        ...step.jobs,
+        ...queued.filter(
+          (job) => `set:${job.setId}` === step.key || pictures.has(job.parentId ?? 0),
+        ),
+      ].map((job) => [job.id, job]),
+    );
+    const saved = await stop([...jobs.values()]);
     // Read again, as a result may have arrived meanwhile.
     const { items } = steps().find((s) => s.key === step.key) ?? step;
-    await Promise.all(items.map((m) => del.mutate(m.id).catch(noop)));
+    await Promise.all(
+      [...items.map((m) => m.id), ...saved].map((id) => del.mutate(id).catch(noop)),
+    );
     dropStep(step.key);
   };
   const removeTrail = async (ref: string) => {
     leaveTrail(ref);
     const jobs = await queryClient.fetchQuery(queries.queueJobs());
+    // The listing below finds the results of jobs that were saving them.
     await stop(jobs.filter((job) => job.originRef === ref));
     // Listings leave out disliked items unless asked for them.
     const found = await Promise.all(
