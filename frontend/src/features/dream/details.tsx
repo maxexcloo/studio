@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
-import { Flag, Maximize2 } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { Ellipsis, Flag, Maximize2 } from "lucide";
+import { createSignal, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { DreamCard, DreamProject, StoreMedia } from "../../api/types.gen";
@@ -10,6 +10,7 @@ import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { DetailSection as Section } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
+import { Menu, type MenuItem } from "../../ui/menu";
 import { Facts } from "../../ui/row";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
@@ -56,8 +57,49 @@ export function Details(props: {
     if (typeof to === "string") navigate(to);
     else openViewer(to);
   };
+  const cardActions = (m: StoreMedia): MenuItem[] => [
+    { label: "Open", icon: <Icon of={Maximize2} />, onSelect: () => go(m) },
+    ...asks(props.card, m).map((a, i) => ({
+      label: a.label,
+      icon: <Icon of={a.icon} />,
+      divider: i === 0,
+      onSelect: () => {
+        props.onOpenChange(false);
+        a.run();
+      },
+    })),
+    {
+      label: "Report…",
+      icon: <Icon of={Flag} />,
+      divider: true,
+      onSelect: () => {
+        props.onOpenChange(false);
+        props.onReport();
+      },
+    },
+  ];
   return (
-    <Sheet open={props.open} onOpenChange={props.onOpenChange} title="Details" placement="right">
+    <Sheet
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      title="Details"
+      placement="right"
+      actions={
+        <Show when={props.media}>
+          {(m) => (
+            <Menu
+              label="Card Actions"
+              trigger={(p) => (
+                <Button {...p} variant="ghost" size="sm" label="Card Actions">
+                  <Icon of={Ellipsis} />
+                </Button>
+              )}
+              items={cardActions(m())}
+            />
+          )}
+        </Show>
+      }
+    >
       <Section title="Why Dream Made This">
         <p class="text-sm">{props.card.reason}</p>
       </Section>
@@ -118,36 +160,6 @@ export function Details(props: {
                   ["Made", <span class="tabular-nums">{dateTime(m().createdAt)}</span>],
                 ]}
               />
-            </div>
-            <div class="flex flex-wrap gap-2 pt-3">
-              <For
-                each={[
-                  { label: "Open", icon: Maximize2, run: () => go(m()) },
-                  ...asks(props.card, m()).map((a) => ({
-                    ...a,
-                    run: () => {
-                      props.onOpenChange(false);
-                      a.run();
-                    },
-                  })),
-                  {
-                    label: "Report…",
-                    icon: Flag,
-                    run: () => {
-                      props.onOpenChange(false);
-                      props.onReport();
-                    },
-                  },
-                ]}
-                keyed={(a) => a.label}
-              >
-                {(a) => (
-                  <Button variant="secondary" size="sm" onClick={a().run}>
-                    <Icon of={a().icon} />
-                    {a().label}
-                  </Button>
-                )}
-              </For>
             </div>
           </Section>
         )}
