@@ -1,4 +1,3 @@
-import { Portal } from "@solidjs/web";
 import {
   Bookmark,
   Clapperboard,
@@ -11,7 +10,6 @@ import {
 } from "lucide";
 
 import type { CivitaiItem } from "../../api/types.gen";
-import { NoticeSlot } from "../../ui/notice-slot";
 import type { Handoff } from "./civitai-actions";
 import { useSaved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
@@ -75,34 +73,23 @@ export function CivitaiViewer(props: {
     ];
   };
   return (
-    <>
-      <ExternalViewer
-        items={items()}
-        start={props.start}
-        onClose={props.onClose}
-        onChange={(i) => i > props.items.length - 4 && props.onMore?.()}
-        actions={actions}
-        details={(i) =>
-          props.items[i] && (
-            <Recipe
-              item={props.items[i]!}
-              mine={props.mine}
-              handoff={props.handoff}
-              onModel={props.onModel}
-              onLeave={props.onClose}
-            />
-          )
-        }
-      />
-      {/* Notifications show over the viewer's own header, which covers the page's. */}
-      <Portal>
-        <div
-          data-theme="dark"
-          class="pointer-events-none fixed inset-x-0 top-0 z-[100004] flex justify-center px-2 pt-[calc(env(safe-area-inset-top)+3.5rem)] text-foreground"
-        >
-          <NoticeSlot class="pointer-events-auto rounded-md bg-overlay px-3 py-2 shadow-overlay" />
-        </div>
-      </Portal>
-    </>
+    <ExternalViewer
+      items={items()}
+      start={props.start}
+      onClose={props.onClose}
+      onChange={(i) => i > props.items.length - 4 && props.onMore?.()}
+      actions={actions}
+      details={(i) =>
+        props.items[i] && (
+          <Recipe
+            item={props.items[i]!}
+            mine={props.mine}
+            handoff={props.handoff}
+            onModel={props.onModel}
+            onLeave={props.onClose}
+          />
+        )
+      }
+    />
   );
 }

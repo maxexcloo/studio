@@ -26,6 +26,7 @@ import { Menu } from "../../ui/menu";
 import type { Reddit } from "./reddit-actions";
 import { allImported, listing, open, prefs, spot, veil } from "./reddit-state";
 import { memberOf, memberPath } from "./redlib";
+import { Ring, Tick } from "./tick";
 
 export const compact = new Intl.NumberFormat("en-AU", { notation: "compact" }).format;
 /** A picture's shape once seen, so a masonry keeps its places when tiles come back. */
@@ -134,26 +135,6 @@ function Badges(props: { post: RedditPost; prompt: boolean }) {
   );
 }
 
-const Tick = (props: { on: boolean }) => (
-  <>
-    <span
-      class={[
-        "pointer-events-none absolute top-(--tile-inset) left-(--tile-inset) grid size-6 place-items-center rounded-full border-2",
-        props.on
-          ? "tick border-on-media bg-accent text-accent-foreground"
-          : "border-on-media/80 bg-veil",
-      ]}
-    >
-      <Show when={props.on}>
-        <Icon of={Check} class="size-3.5" />
-      </Show>
-    </span>
-    <Show when={props.on}>
-      <span class="pointer-events-none absolute inset-0 rounded-tile ring-3 ring-accent ring-inset" />
-    </Show>
-  </>
-);
-
 /** What stands in for a picture: a link's small preview, or the start of a text post. */
 function Words(props: { post: RedditPost }) {
   return (
@@ -191,7 +172,7 @@ export function PostTile(props: CardProps & { square: boolean }) {
   return (
     <article
       data-post={props.post.id}
-      class="group relative overflow-hidden rounded-tile bg-surface [contain-intrinsic-size:auto_18rem] [content-visibility:auto]"
+      class="group relative overflow-hidden rounded-tile bg-surface"
     >
       <button
         type="button"
@@ -263,6 +244,9 @@ export function PostTile(props: CardProps & { square: boolean }) {
             <Icon of={Bookmark} class={["size-4", { "fill-current": saved() }]} />
           </span>
         </button>
+      </Show>
+      <Show when={props.selected}>
+        <Ring />
       </Show>
     </article>
   );
@@ -351,13 +335,23 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
   return (
     <article
       data-post={props.post.id}
-      class="relative overflow-hidden rounded-lg bg-surface [contain-intrinsic-size:auto_40rem] [content-visibility:auto]"
+      class={["relative overflow-hidden rounded-lg", props.selected ? "bg-default" : "bg-surface"]}
     >
       <div class="space-y-1.5 px-4 pt-3 pb-3">
-        <Byline post={props.post} />
+        <div class="flex items-center gap-3" inert={props.selecting}>
+          <Show when={props.selecting}>
+            <Tick on={props.selected} inline />
+          </Show>
+          <Byline post={props.post} />
+        </div>
+        {/* While selecting it covers the card, so a press anywhere on it chooses it. */}
         <button
           type="button"
-          class="block w-full cursor-pointer text-left text-base font-medium wrap-break-word outline-none focus-visible:status-focused"
+          aria-pressed={props.selecting ? (props.selected ? "true" : "false") : undefined}
+          class={[
+            "block w-full cursor-pointer text-left text-base font-medium wrap-break-word outline-none focus-visible:status-focused",
+            { "after:absolute after:inset-0 after:z-1": props.selecting },
+          ]}
           onClick={() => props.onOpen()}
         >
           {props.post.title}
@@ -365,8 +359,13 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
         <Flags post={props.post} />
       </div>
       <Show when={media().length}>
-        <div class="relative bg-default" style={{ "aspect-ratio": String(ratio()) }}>
+        <div
+          class="relative bg-default"
+          style={{ "aspect-ratio": String(ratio()) }}
+          inert={props.selecting}
+        >
           <div
+            data-paging
             class="flex size-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
             onScroll={(e: Event) => {
               const el = e.currentTarget as HTMLElement;
@@ -383,7 +382,7 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
                       : `Open ${m().kind === "video" ? "Video" : "Image"}`
                   }
                   class="relative size-full shrink-0 cursor-pointer snap-center overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
-                  onClick={() => (props.selecting ? props.onOpen() : props.onOpenAt(i()))}
+                  onClick={() => props.onOpenAt(i())}
                 >
                   <Picture
                     src={m().thumbnail}
@@ -441,55 +440,49 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
       <div class="flex min-h-12 items-center gap-1 pr-1 pl-4">
         <Counts post={props.post} />
         <span class="ml-auto" />
-        <Show when={props.post.metadata?.prompt}>
-          <Button
-            variant="ghost"
-            label="Use Prompt"
-            onClick={() => props.reddit.usePrompt(props.post.metadata!)}
-          >
-            <Icon of={Sparkles} />
-          </Button>
-        </Show>
-        <Show when={media().length}>
-          <Button
-            variant="ghost"
-            label={allImported(props.post) ? "Imported" : "Import"}
-            disabled={busy() || allImported(props.post)}
-            onClick={() => void take()}
-          >
-            <Show when={!busy()} fallback={<Spinner />}>
-              <Icon of={allImported(props.post) ? Check : Download} />
-            </Show>
-          </Button>
-        </Show>
-        <Button
-          variant="ghost"
-          label={saved() ? "Saved" : "Save"}
-          aria-pressed={saved() ? "true" : "false"}
-          onClick={() => props.reddit.toggleSaved(props.post)}
-        >
-          <Icon of={Bookmark} class={{ "fill-current": saved() }} />
-        </Button>
-        <Menu
-          label="Post"
-          items={props.reddit.menu(props.post, at())}
-          trigger={(p) => (
-            <Button {...p} variant="ghost" label="More">
-              <Icon of={Ellipsis} />
+        <Show when={!props.selecting}>
+          <Show when={props.post.metadata?.prompt}>
+            <Button
+              variant="ghost"
+              label="Use Prompt"
+              onClick={() => props.reddit.usePrompt(props.post.metadata!)}
+            >
+              <Icon of={Sparkles} />
             </Button>
-          )}
-        />
+          </Show>
+          <Show when={media().length}>
+            <Button
+              variant="ghost"
+              label={allImported(props.post) ? "Imported" : "Import"}
+              disabled={busy() || allImported(props.post)}
+              onClick={() => void take()}
+            >
+              <Show when={!busy()} fallback={<Spinner />}>
+                <Icon of={allImported(props.post) ? Check : Download} />
+              </Show>
+            </Button>
+          </Show>
+          <Button
+            variant="ghost"
+            label={saved() ? "Saved" : "Save"}
+            aria-pressed={saved() ? "true" : "false"}
+            onClick={() => props.reddit.toggleSaved(props.post)}
+          >
+            <Icon of={Bookmark} class={{ "fill-current": saved() }} />
+          </Button>
+          <Menu
+            label="Post"
+            items={props.reddit.menu(props.post, at())}
+            trigger={(p) => (
+              <Button {...p} variant="ghost" label="More">
+                <Icon of={Ellipsis} />
+              </Button>
+            )}
+          />
+        </Show>
       </div>
-      <Show when={props.selecting}>
-        <button
-          type="button"
-          aria-label={`Select ${props.post.title}`}
-          aria-pressed={props.selected ? "true" : "false"}
-          class="absolute inset-0 cursor-pointer"
-          onClick={() => props.onOpen()}
-        >
-          <Tick on={props.selected} />
-        </button>
+      <Show when={props.selected}>
+        <Ring />
       </Show>
     </article>
   );

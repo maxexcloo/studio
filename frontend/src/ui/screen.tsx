@@ -7,6 +7,8 @@ import { closeFocus, openFocus, useOverlay } from "./overlay";
 export function Screen(props: {
   label: string;
   modal?: boolean;
+  /** Off where the screen scrolls with the window, which the dialog would otherwise hold still. */
+  preventScroll?: boolean;
   onClose: () => void;
   class?: string;
   /** Its route opens and closes it, so Back already does. */
@@ -21,7 +23,12 @@ export function Screen(props: {
     () => props.address,
   );
   return (
-    <Dialog open modal={props.modal} onOpenChange={(open) => !open && props.onClose()}>
+    <Dialog
+      open
+      modal={props.modal}
+      preventScroll={props.preventScroll}
+      onOpenChange={(open) => !open && props.onClose()}
+    >
       <Dialog.Portal>
         <Dialog.Content
           aria-label={props.label}

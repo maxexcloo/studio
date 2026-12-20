@@ -1,30 +1,50 @@
-import { Search, WandSparkles, X } from "lucide";
+import {
+  Bookmark,
+  BookmarkX,
+  Copy,
+  Download,
+  ExternalLink,
+  Image as ImageIcon,
+  ListPlus,
+  Search,
+  SquareCheck,
+  WandSparkles,
+  X,
+} from "lucide";
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel as Model } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
+import { desktop } from "../../lib/viewport";
 import { useCivitaiMedia, useCivitaiModels } from "../../queries/browse";
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { NoticeSlot } from "../../ui/notice-slot";
 import { Segmented } from "../../ui/segmented";
 import { TextField } from "../../ui/text-field";
+import { group } from "../gallery/menu-parts";
 import { useHandoff } from "./civitai-actions";
-import { ListingBar } from "./civitai-bar";
+import { ListingStrip, ListingTools } from "./civitai-bar";
 import { CivitaiModel, type Opened } from "./civitai-detail";
 import { matches, MediaSearch } from "./civitai-find";
 import { Masonry } from "./civitai-grid";
 import { ListsDialog, openLists, useSaved, type Ref } from "./civitai-lists";
 import { useMine } from "./civitai-mine";
 import { isMedia, listingPath, period, setView, TABS, TYPES, view } from "./civitai-options";
-import { openSaveSearch, SavedTab, SaveSearch, useSavedEntries } from "./civitai-saved";
+import {
+  openSaveSearch,
+  SavedStrip,
+  SavedTab,
+  SavedTools,
+  SaveSearch,
+  useSavedEntries,
+} from "./civitai-saved";
 import { SelectedBar } from "./civitai-selection";
-import { mediaName, MediaTile, modelFoot, ModelTile } from "./civitai-tiles";
+import { FeedCard, feedHeight, mediaName, MediaTile, modelFoot, ModelTile } from "./civitai-tiles";
 import { CivitaiViewer } from "./civitai-viewer";
-import { Frame, SelectButton } from "./frame";
+import { Frame } from "./frame";
 import { civitaiKind, setCivitaiKind } from "./open";
 import { More, Pending } from "./pending";
 import { USES } from "./use";
@@ -36,6 +56,16 @@ const mediaEntry = (item: CivitaiItem): Entry => ({ key: `media:${item.id}`, ite
 const unique = <T extends { id: number }>(items: T[]) => [
   ...new Map(items.map((i) => [i.id, i])).values(),
 ];
+const modelOf = (e: Entry) => ("model" in e ? e.model : undefined);
+const mediaOf = (e: Entry) => ("item" in e ? e.item : undefined);
+/** A tile's height for its lane: a feed's card, a grid's even tiles or a masonry's own shapes. */
+const height = (e: Entry, lane: number) => {
+  if (view.display === "feed") return feedHeight(e, lane);
+  const of = mediaOf(e) ?? modelOf(e)!.modelVersions?.[0]?.images?.[0];
+  const shape = Math.min(2.2, Math.max(0.5, (of && of.width / of.height) || 1));
+  const even = modelOf(e) ? 0.8 : 1;
+  return lane / (view.display === "grid" ? even : shape) + (modelOf(e) ? modelFoot() : 0);
+};
 /** A listing page this full of matches is worth following with another unasked. */
 const ENOUGH = 4;
 const refOf = (e: Entry): Ref =>
@@ -186,38 +216,73 @@ export default function Civitai() {
     const e = held();
     if (!e) return [];
     const ref = refOf(e);
-    const keep: MenuItem[] = [
-      { label: saved.of(ref) ? "Remove from Saved" : "Save", onSelect: () => saved.toggle(ref) },
-      { label: "Save to List…", onSelect: () => openLists([ref]) },
-    ];
-    const last = (url: string): MenuItem[] => [
-      { divider: true, label: "Select", onSelect: () => toggle(e.key) },
-      { label: "Open on Civitai", onSelect: () => open(url, "_blank", "noreferrer") },
-    ];
-    if ("model" in e) return [...keep, ...last(e.model.source ?? "")];
-    const { item } = e;
+    const url = "model" in e ? e.model.source : e.item.source;
+    const item = "item" in e ? e.item : undefined;
+    const prompt = item?.generation?.prompt;
     return [
-      ...(item.generation?.prompt
+      ...(item
+        ? USES.filter((u) => u.use !== "import").map((u) => ({
+            label: u.label,
+            icon: <Icon of={u.icon} />,
+            onSelect: () => void handoff.use(item, u.use),
+          }))
+        : []),
+      ...(prompt
         ? [
             {
               label: "Use Prompt",
               icon: <Icon of={WandSparkles} />,
-              onSelect: () => handoff.usePrompt(item),
+              onSelect: () => handoff.usePrompt(item!),
             },
-            { label: "Copy Prompt", onSelect: () => void copy(item.generation!.prompt!) },
           ]
         : []),
-      ...USES.filter((u) => u.use !== "import" || !item.mediaId).map((u, i) => ({
-        divider: !i && !!item.generation?.prompt,
-        label: u.label,
-        icon: <Icon of={u.icon} />,
-        onSelect: () => void handoff.use(item, u.use),
-      })),
-      ...(item.mediaId
-        ? [{ label: "View in Gallery", onSelect: () => handoff.inGallery(item) }]
+      ...group([
+        {
+          label: "Open on Civitai",
+          icon: <Icon of={ExternalLink} />,
+          onSelect: () => open(url, "_blank", "noreferrer"),
+        },
+        ...(item?.mediaId
+          ? [
+              {
+                label: "View in Gallery",
+                icon: <Icon of={ImageIcon} />,
+                onSelect: () => handoff.inGallery(item),
+              },
+            ]
+          : []),
+      ]),
+      ...group([
+        ...(item && !item.mediaId
+          ? [
+              {
+                label: "Import",
+                icon: <Icon of={Download} />,
+                onSelect: () => void handoff.use(item, "import"),
+              },
+            ]
+          : []),
+        {
+          label: saved.of(ref) ? "Remove from Saved" : "Save",
+          icon: <Icon of={saved.of(ref) ? BookmarkX : Bookmark} />,
+          onSelect: () => saved.toggle(ref),
+        },
+        {
+          label: "Save to List…",
+          icon: <Icon of={ListPlus} />,
+          onSelect: () => openLists([ref]),
+        },
+        { label: "Select", icon: <Icon of={SquareCheck} />, onSelect: () => toggle(e.key) },
+      ]),
+      ...(prompt
+        ? group([
+            {
+              label: "Copy Prompt",
+              icon: <Icon of={Copy} />,
+              onSelect: () => void copy(prompt),
+            },
+          ])
         : []),
-      ...keep.map((k, i) => ({ ...k, divider: !i })),
-      ...last(item.source),
     ];
   };
   const hold = (el: HTMLElement) =>
@@ -234,29 +299,31 @@ export default function Civitai() {
     );
 
   const grid = () => (
-    <div ref={hold} class="pt-1">
+    <div ref={hold}>
       <ContextMenu items={menu}>
         {/* Each listing has its own grid, which opens at the place it was left. */}
         <Show when={place()} keyed>
           {(at) => (
-            <Masonry
-              items={entries()}
-              place={at}
-              height={(e, lane) =>
-                "model" in e
-                  ? lane * 1.25 + modelFoot()
-                  : lane / Math.min(2.2, Math.max(0.5, e.item.width / e.item.height || 1))
-              }
-            >
+            <Masonry items={entries()} place={at} height={height}>
               {(e) => (
                 <Show
-                  when={"model" in e()}
-                  fallback={<MediaTile {...tile(e)} item={(e() as { item: CivitaiItem }).item} />}
+                  when={view.display === "feed"}
+                  fallback={
+                    <Show
+                      when={modelOf(e())}
+                      fallback={<MediaTile {...tile(e)} item={mediaOf(e())!} />}
+                    >
+                      {(m) => <ModelTile {...tile(e)} model={m()} installed={mine.has(m().id)} />}
+                    </Show>
+                  }
                 >
-                  <ModelTile
+                  <FeedCard
                     {...tile(e)}
-                    model={(e() as { model: Model }).model}
-                    installed={mine.has((e() as { model: Model }).model.id)}
+                    of={e()}
+                    installed={!!modelOf(e()) && mine.has(modelOf(e())!.id)}
+                    busy={handoff.busy()}
+                    onImport={() => void handoff.use(mediaOf(e())!, "import")}
+                    onPrompt={() => handoff.usePrompt(mediaOf(e())!)}
                   />
                 </Show>
               )}
@@ -272,52 +339,50 @@ export default function Civitai() {
   };
   return (
     <Frame
-      search={
-        <NoticeSlot class="flex-1">
-          <SearchField />
-        </NoticeSlot>
+      search={<SearchField />}
+      strip={
+        <>
+          <Segmented
+            label="Show"
+            value={view.tab}
+            onChange={(tab) => {
+              setSelected(undefined);
+              setView({ tab });
+            }}
+            options={TABS}
+            class="shrink-0 max-md:grow"
+          />
+          <Show when={view.tab === "saved"} fallback={<ListingStrip mine={mine} />}>
+            <SavedStrip saved={saved} />
+          </Show>
+        </>
       }
-      filters={
-        <Segmented
-          label="Show"
-          value={view.tab}
-          onChange={(tab) => {
-            setSelected(undefined);
-            setView({ tab });
-          }}
-          options={TABS}
-          class="shrink-0 max-md:w-full"
-        />
-      }
-      actions={
-        <SelectButton
-          on={!!selected()}
-          onClick={() => setSelected(selected() ? undefined : new Set<string>())}
-        />
-      }
-      foot={
-        <Show when={selected()}>
-          {(s) => (
-            <SelectedBar
-              entries={entries().filter((e) => s().has(e.key))}
-              saved={saved}
-              refOf={refOf}
-              onAll={() => setSelected(new Set(entries().map((e) => e.key)))}
-              onSelect={(keys) => setSelected(keys)}
-            />
-          )}
+      tools={
+        <Show
+          when={view.tab === "saved"}
+          fallback={<ListingTools mine={mine} onSave={openSaveSearch} />}
+        >
+          <SavedTools />
         </Show>
+      }
+      selecting={!!selected()}
+      onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}
+      onRefresh={() => (view.tab === "saved" ? savedEntries.refresh() : void source().refetch())}
+      selection={
+        <SelectedBar
+          entries={entries().filter((e) => selected()?.has(e.key))}
+          total={entries().length}
+          saved={saved}
+          refOf={refOf}
+          onAll={() => setSelected(new Set(entries().map((e) => e.key)))}
+          onSelect={(keys) => setSelected(keys)}
+        />
       }
     >
       <Show
         when={view.tab !== "saved"}
-        fallback={
-          <SavedTab saved={saved} entries={savedEntries}>
-            {grid}
-          </SavedTab>
-        }
+        fallback={<SavedTab entries={savedEntries}>{grid}</SavedTab>}
       >
-        <ListingBar mine={mine} onRefresh={() => void source().refetch()} onSave={openSaveSearch} />
         <Show when={isMedia() && view.q}>
           <MediaSearch read={read()} found={shownMedia().length} />
         </Show>
@@ -383,8 +448,10 @@ function SearchField() {
       onSubmit={(e) => {
         e.preventDefault();
         apply(text());
+        // Enter on a phone's keyboard puts it away.
+        if (!desktop()) (document.activeElement as HTMLElement | null)?.blur();
       }}
-      class="relative min-w-0 flex-1 md:w-64 md:min-w-40 md:flex-initial"
+      class="relative min-w-0 flex-1 md:max-w-xl"
     >
       <TextField
         label="Search Civitai"

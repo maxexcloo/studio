@@ -9,12 +9,16 @@ import {
   Play,
   Text,
   ThumbsUp,
+  WandSparkles,
 } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
+import { scaled } from "../../theme/presets";
+import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { typeName, view } from "./civitai-options";
+import { Ring, Tick } from "./tick";
 
 const compact = new Intl.NumberFormat("en-AU", { notation: "compact" }).format;
 export const PILL =
@@ -115,20 +119,10 @@ export function Tile(props: {
     >
       {props.children}
       <Show when={props.selecting}>
-        <span
-          class={`absolute top-(--tile-inset) left-(--tile-inset) grid size-6 place-items-center rounded-full border-2 ${
-            props.selected
-              ? "tick border-on-media bg-accent text-accent-foreground"
-              : "border-on-media/80 bg-veil"
-          }`}
-        >
-          <Show when={props.selected}>
-            <Icon of={Check} class="size-3.5" />
-          </Show>
-        </span>
+        <Tick on={props.selected} />
       </Show>
       <Show when={props.selected}>
-        <span class="pointer-events-none absolute inset-0 rounded-tile ring-3 ring-accent ring-inset" />
+        <Ring />
       </Show>
     </button>
   );
@@ -266,5 +260,162 @@ export function MediaTile(props: TileProps & { item: CivitaiItem }) {
         </span>
       </span>
     </Savable>
+  );
+}
+
+const ratio = (of: { width: number; height: number } | undefined) =>
+  Math.min(2, Math.max(0.75, (of && of.width / of.height) || 1));
+const FEED = { head: 60, prompt: 56, foot: 48 };
+/** A feed card's height for its width: its picture between its heading, prompt and actions. */
+export const feedHeight = (e: { model: CivitaiModel } | { item: CivitaiItem }, width: number) =>
+  "model" in e
+    ? scaled(FEED.head + FEED.foot) + width / ratio(e.model.modelVersions?.[0]?.images?.[0])
+    : scaled(FEED.head + FEED.foot + (e.item.generation?.prompt ? FEED.prompt : 0)) +
+      width / ratio(e.item);
+/** A picture near a feed's width, where Civitai's address says which size it gives. */
+const wider = (url: string) => url.replace("/original=true/", "/width=1200/");
+
+/** A model, image or video as a card in one column, its actions in reach under its picture. */
+export function FeedCard(
+  props: TileProps & {
+    of: { model: CivitaiModel } | { item: CivitaiItem };
+    installed?: boolean;
+    busy: boolean;
+    onImport: () => void;
+    onPrompt: () => void;
+  },
+) {
+  const model = () => ("model" in props.of ? props.of.model : undefined);
+  const item = () => ("item" in props.of ? props.of.item : undefined);
+  const cover = () => model()?.modelVersions?.[0]?.images?.[0];
+  const label = () => model()?.name ?? mediaName(item()!);
+  const about = () =>
+    (model()
+      ? [
+          typeName(model()!.type),
+          model()!.modelVersions?.[0]?.baseModel,
+          model()!.creator?.username && `by ${model()!.creator!.username}`,
+        ]
+      : [item()!.baseModel]
+    )
+      .filter(Boolean)
+      .join(" · ");
+  const prompt = () => item()?.generation?.prompt;
+  const still = () => (model() ? cover()?.type !== "video" : item()!.kind === "image");
+  return (
+    <article
+      data-tile={model() ? `model:${model()!.id}` : `media:${item()!.id}`}
+      class="relative flex size-full flex-col overflow-hidden rounded-lg bg-surface"
+    >
+      <div
+        class="flex shrink-0 items-center gap-3 px-4"
+        style={{ height: `${scaled(FEED.head)}px` }}
+      >
+        <Show when={props.selecting}>
+          <Tick on={props.selected} inline />
+        </Show>
+        <div class="min-w-0 flex-1">
+          <h3 class="truncate text-base leading-5 font-medium">{label()}</h3>
+          <p class="truncate text-xs text-muted">{about()}</p>
+        </div>
+        <Show when={props.installed || model()?.imported}>
+          <span class="flex shrink-0 items-center gap-1 text-xs text-muted">
+            <Icon of={Check} class="size-3.5" />
+            {props.installed ? "Installed" : "In Library"}
+          </span>
+        </Show>
+      </div>
+      {/* While selecting it covers the card, so a press anywhere on it chooses it. */}
+      <button
+        type="button"
+        aria-label={label()}
+        aria-pressed={props.selecting ? (props.selected ? "true" : "false") : undefined}
+        onClick={() => props.onClick()}
+        class={[
+          "block min-h-0 w-full flex-1 cursor-pointer bg-default outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset",
+          props.selecting ? "after:absolute after:inset-0 after:z-1" : "relative",
+        ]}
+      >
+        <span class="relative block size-full overflow-hidden">
+          <Thumb src={cover()?.thumbnail ?? item()?.thumbnail} class="object-contain!" />
+          <Show when={still()}>
+            <img
+              src={wider(cover()?.url ?? item()?.url ?? "")}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              draggable={false}
+              class="absolute inset-0 size-full object-contain"
+            />
+          </Show>
+          <Show when={item()?.kind === "video"}>
+            <span class="absolute inset-0 m-auto grid size-14 place-items-center rounded-full bg-scrim text-on-media">
+              <Icon of={Play} class="size-6 fill-current" />
+            </span>
+          </Show>
+        </span>
+      </button>
+      <Show when={prompt()}>
+        <p
+          class="shrink-0 overflow-hidden px-4 pt-2 text-sm text-muted"
+          style={{ height: `${scaled(FEED.prompt)}px` }}
+        >
+          <span class="line-clamp-2">{prompt()}</span>
+        </p>
+      </Show>
+      <div
+        class="flex shrink-0 items-center gap-1 pr-1 pl-4"
+        style={{ height: `${scaled(FEED.foot)}px` }}
+      >
+        <span class="flex items-center gap-3 text-sm text-muted tabular-nums">
+          <Show when={model()}>
+            <span class="flex items-center gap-1" title="Downloads">
+              <Icon of={Download} />
+              {compact(model()!.stats?.downloadCount ?? 0)}
+            </span>
+          </Show>
+          <span class="flex items-center gap-1" title="Likes">
+            <Icon of={model() ? ThumbsUp : Heart} />
+            {compact(
+              model()
+                ? (model()!.stats?.thumbsUpCount ?? 0)
+                : (item()!.stats?.likeCount ?? 0) + (item()!.stats?.heartCount ?? 0),
+            )}
+          </span>
+        </span>
+        <span class="ml-auto" />
+        <Show when={!props.selecting}>
+          <Show when={prompt()}>
+            <Button variant="ghost" label="Use Prompt" onClick={() => props.onPrompt()}>
+              <Icon of={WandSparkles} />
+            </Button>
+          </Show>
+          <Show when={item()}>
+            <Button
+              variant="ghost"
+              label={item()!.mediaId ? "Imported" : "Import"}
+              disabled={props.busy || !!item()!.mediaId}
+              onClick={() => props.onImport()}
+            >
+              <Icon of={item()!.mediaId ? Check : Download} />
+            </Button>
+          </Show>
+          <Button variant="ghost" label="Save to List" onClick={() => props.onLists()}>
+            <Icon of={ListPlus} />
+          </Button>
+          <Button
+            variant="ghost"
+            label={props.saved ? "Saved" : "Save"}
+            aria-pressed={props.saved ? "true" : "false"}
+            onClick={() => props.onSave()}
+          >
+            <Icon of={Bookmark} class={{ "fill-current": props.saved }} />
+          </Button>
+        </Show>
+      </div>
+      <Show when={props.selected}>
+        <Ring />
+      </Show>
+    </article>
   );
 }

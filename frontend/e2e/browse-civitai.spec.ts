@@ -1,8 +1,15 @@
 import type { Page } from "@playwright/test";
 
 import { expect, isPhone, test, unique, upload } from "./fixtures";
-import { openFilters, pickFilter } from "./helpers";
-import { browser, importSelected, openSource, pickFromMark, sheet } from "./helpers-browse";
+import { openFilters, pickFilter, touchDrag } from "./helpers";
+import {
+  browser,
+  expectCompact,
+  importSelected,
+  openSource,
+  pickFromMark,
+  sheet,
+} from "./helpers-browse";
 import { civitaiMedia } from "./upstream";
 
 /** Civitai's media host, which the stand-in API names, answers in the browser. */
@@ -109,7 +116,7 @@ test("A Civitai image's prompt goes to Composer, and the browser returns where i
   );
   await page.goBack();
   await page.getByRole("button", { name: "Studio", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Civitai", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Civitai", exact: true }).click();
   await expect(browser(page).getByRole("radio", { name: "Images", exact: true })).toBeChecked();
 });
 
@@ -218,13 +225,7 @@ test("Browse has its own address: a reload keeps it and Back closes it in one st
 test("One press moves between Civitai, Reddit and Studio, each kept as it was", async ({
   page,
 }) => {
-  const go = (source: "Civitai" | "Reddit") =>
-    isPhone(page)
-      ? pickFromMark(page, source)
-      : browser(page)
-          .getByRole("navigation", { name: "Browse", exact: true })
-          .getByRole("button", { name: source, exact: true })
-          .click();
+  const go = (source: "Civitai" | "Reddit") => pickFromMark(page, source);
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   await browser(page).getByText("Videos", { exact: true }).click();
@@ -237,4 +238,63 @@ test("One press moves between Civitai, Reddit and Studio, each kept as it was", 
   await browser(page).getByRole("button", { name: "Back to Studio", exact: true }).click();
   await expect(browser(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/images$/);
+});
+
+test("Civitai opens as a feed under a header of two lines, on every tab", async ({ page }) => {
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  for (const tab of ["Models", "Images", "Videos"]) {
+    await browser(page).getByText(tab, { exact: true }).click();
+    const card = browser(page).locator("[data-tile]").first();
+    await expect(
+      card
+        .getByRole("button", { name: "Save", exact: true })
+        .or(card.getByRole("button", { name: "Saved", exact: true })),
+    ).toBeVisible();
+    await expectCompact(page);
+  }
+});
+
+test("A creator's listing keeps the header to two lines, and one press leaves it", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  await browser(page).getByText("Images", { exact: true }).click();
+  const panel = await openFilters(page);
+  await panel.getByRole("textbox", { name: "Creator", exact: true }).fill("painter");
+  await panel.getByRole("textbox", { name: "Creator", exact: true }).press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expectCompact(page);
+  const creator = browser(page).getByRole("button", { name: "Remove By painter", exact: true });
+  await creator.click();
+  await expect(creator).toHaveCount(0);
+});
+
+test("A swipe up on a Civitai image shows its details, and a drag down closes them, then it", async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), "Desktop shows Details as a panel");
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  await browser(page).getByText("Images", { exact: true }).click();
+  await browser(page)
+    .getByRole("button", { name: "Image by painter", exact: true })
+    .first()
+    .click();
+  const viewer = page.getByRole("dialog", { name: "Viewer", exact: true });
+  const details = page.getByRole("dialog", { name: "Details", exact: true });
+  await expect(viewer).toBeAttached();
+  await expect(async () => {
+    await touchDrag(page, [195, 500], [195, 250]);
+    await expect(details).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await expect(details.getByText("a heron in ink wash")).toBeVisible();
+  const title = (await details.getByRole("heading", { name: "Details" }).boundingBox())!;
+  await touchDrag(page, [195, title.y + 5], [195, 830]);
+  await expect(details).toBeHidden();
+  await expect(viewer).toBeAttached();
+  await touchDrag(page, [195, 350], [195, 700]);
+  await expect(viewer).toHaveCount(0);
 });

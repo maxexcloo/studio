@@ -1,10 +1,13 @@
 import { lazy, Loading, Match, Show, Switch } from "solid-js";
 
+import { desktop } from "../../lib/viewport";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
 import { Screen } from "../../ui/screen";
 import { Frame } from "./frame";
 import { browsing, setBrowsing, viewing } from "./open";
+
+import "./browse.css";
 
 const Reddit = lazy(() => import("./reddit"));
 const Civitai = lazy(() => import("./civitai"));
@@ -12,7 +15,8 @@ const TITLES = { reddit: "Reddit", civitai: "Civitai" };
 
 /**
  * Reddit or Civitai as a full page over all of Studio, Library and Settings included, keeping only
- * Studio's mark as the menu back to its pages. Closing returns to where it was opened from.
+ * Studio's mark as the menu back to it. Closing returns to where it was opened from. A phone scrolls
+ * it with the window.
  */
 export function Browser() {
   const me = useMe();
@@ -27,10 +31,11 @@ export function Browser() {
         <Screen
           label="Browse"
           modal={!viewing()}
+          preventScroll={desktop()}
           address={`?${s()}`}
           onClose={() => setBrowsing(undefined)}
           // Above Library's and Settings' layer (60), below dialogs and popovers.
-          class="z-[calc(var(--layer-overlay)+1)]!"
+          class="browse z-[calc(var(--layer-overlay)+1)]! max-md:relative! max-md:min-h-dvh max-md:pt-0!"
         >
           <Loading
             fallback={

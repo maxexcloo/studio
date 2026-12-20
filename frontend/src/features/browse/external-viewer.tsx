@@ -1,5 +1,5 @@
 import { Portal, type JSX } from "@solidjs/web";
-import { Info, X, type IconNode } from "lucide";
+import { Info, type IconNode } from "lucide";
 import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
@@ -8,6 +8,8 @@ import { viewerGestures } from "../../lib/gestures";
 import { desktop } from "../../lib/viewport";
 import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
+import { NoticeSlot } from "../../ui/notice-slot";
+import { Sheet } from "../../ui/sheet";
 import { PANEL } from "../viewer/chrome";
 import { bars, setBars, togglePanel, wide } from "../viewer/layout";
 import { besideMedia, pauseAll, viewerOptions, zoomShortcuts } from "../viewer/slides";
@@ -69,6 +71,7 @@ export function ExternalViewer(props: {
   const [index, setIndex] = createSignal(untrack(() => props.start));
   const [ui, setUi] = createSignal(true);
   const [sheet, setSheet] = createSignal(false);
+  const [started, setStarted] = createSignal(false, { ownedWrite: true });
   const panel = () => !!props.details && wide();
   const showDetails = () => (desktop() ? togglePanel() : setSheet(true));
   let pswp: PhotoSwipe | undefined;
@@ -159,15 +162,19 @@ export function ExternalViewer(props: {
         if (viewer.currSlide?.isZoomable()) viewer.currSlide.toggleZoom({ x, y });
       },
       onSwipe: (up) => {
-        if (up && props.details) showDetails();
+        if (!up || !props.details) return;
+        setUi(true);
+        showDetails();
       },
       onVerticalDrag: () => false,
     });
     viewer.init();
     viewer.element?.classList.add("pswp--ui-visible");
-    // Above a modal dialog (z 100000), which also stops pointer events outside itself.
+    // Level with dialogs and sheets, so each opened later lies over it: the viewer over the model it
+    // came from, then its bars, then a phone's Details.
     viewer.element?.style.setProperty("pointer-events", "auto");
-    viewer.element?.style.setProperty("z-index", "100002");
+    viewer.element?.style.setProperty("z-index", "var(--z-index-overlay)");
+    setStarted(true);
     viewer.element?.setAttribute("role", "dialog");
     // Leave aria-modal unset so the sibling chrome and Details portal stays in the accessibility tree.
     viewer.element?.setAttribute("aria-label", "Viewer");
@@ -176,6 +183,7 @@ export function ExternalViewer(props: {
       const hit = zoom.find((z) => z.keys.split(" or ").includes(e.key));
       if (e.key === "ArrowLeft") pswp?.prev();
       else if (e.key === "ArrowRight") pswp?.next();
+      else if (e.key === "Escape" && untrack(sheet)) setSheet(false);
       else if (e.key === "Escape") pswp?.close();
       else if (hit) hit.run();
       else return;
@@ -227,87 +235,87 @@ export function ExternalViewer(props: {
   );
 
   return (
-    <Portal>
-      {/* Dark, as the viewer is in either scheme. */}
-      <div
-        data-theme="dark"
-        class={[
-          "pointer-events-none fixed inset-0 z-[100003] text-on-media transition-opacity duration-(--duration-fast)",
-          { "opacity-0 [&_*]:pointer-events-none!": !ui() },
-        ]}
-      >
-        <header
-          data-chrome
-          ref={(el) => measure(el, "top")}
-          class="pointer-events-auto absolute inset-x-0 top-0 flex min-h-12 items-center gap-0.5 border-b border-border bg-background px-1 pt-[env(safe-area-inset-top)]"
-        >
-          <p class="min-w-0 flex-1 truncate px-3 text-sm">
-            <span class="font-medium">{item()?.title}</span>
-            <Show when={item()?.subtitle}>
-              <span class="opacity-60"> · {item()!.subtitle}</span>
-            </Show>
-          </p>
-          <span
-            role="status"
-            aria-label="Current Result"
-            class="shrink-0 px-1 text-xs opacity-60 tabular-nums"
-          >
-            {index() + 1} / {props.items.length}
-          </span>
-          <Show when={props.details}>
-            <ActionButton
-              label="Details"
-              on={desktop() ? panel() : undefined}
-              class="aria-pressed:bg-on-media/15"
-              onClick={showDetails}
-            >
-              <Icon of={Info} />
-            </ActionButton>
-          </Show>
-        </header>
+    <Show when={started()}>
+      <Portal>
+        {/* Dark, as the viewer is in either scheme. */}
         <div
-          data-chrome
-          ref={(el) => measure(el, "bottom")}
-          class="@container pointer-events-auto absolute bottom-0 left-0 border-t border-border bg-background pb-(--safe-bottom)"
-          style={{ right: panel() ? `${PANEL}px` : 0 }}
+          data-theme="dark"
+          class={[
+            "pointer-events-none fixed inset-0 z-(--z-index-overlay) text-on-media transition-opacity duration-(--duration-fast)",
+            { "opacity-0 [&_*]:pointer-events-none!": !ui() },
+          ]}
         >
-          <div role="toolbar" class="flex flex-wrap items-center justify-center gap-0.5 px-1">
-            <For each={props.actions(index())} keyed={false}>
-              {(a) => (
-                <NamedAction
-                  label={a().label}
-                  icon={<Icon of={a().icon} class={{ "fill-current": !!a().on }} />}
-                  on={a().on}
-                  class="aria-pressed:bg-on-media/15"
-                  disabled={a().busy}
-                  onClick={() => a().run()}
-                />
-              )}
-            </For>
-          </div>
-        </div>
-        {/* Desktop's panel under the header, or a phone's sheet, within the viewer's layer. */}
-        <Show when={desktop() ? panel() : props.details && sheet()}>
-          <aside
-            aria-label="Details"
-            class={[
-              "pointer-events-auto absolute right-0 bottom-0 overflow-y-auto bg-background px-4 pb-6 text-foreground",
-              desktop() ? "border-l border-border pt-4" : "left-0 max-h-7/10 rounded-t-3xl",
-            ]}
-            style={desktop() ? { width: `${PANEL}px`, top: `${bars().top}px` } : undefined}
+          <header
+            data-chrome
+            ref={(el) => measure(el, "top")}
+            class="pointer-events-auto absolute inset-x-0 top-0 flex min-h-12 items-center gap-0.5 border-b border-border bg-background px-1 pt-[env(safe-area-inset-top)]"
           >
-            <Show when={!desktop()}>
-              <div class="flex h-12 items-center justify-between text-sm font-medium">
-                Details
-                <ActionButton label="Hide Details" onClick={() => setSheet(false)}>
-                  <Icon of={X} />
-                </ActionButton>
-              </div>
+            <NoticeSlot class="min-w-0 flex-1 px-3">
+              <p class="min-w-0 flex-1 truncate px-3 text-sm">
+                <span class="font-medium">{item()?.title}</span>
+                <Show when={item()?.subtitle}>
+                  <span class="opacity-60"> · {item()!.subtitle}</span>
+                </Show>
+              </p>
+            </NoticeSlot>
+            <span
+              role="status"
+              aria-label="Current Result"
+              class="shrink-0 px-1 text-xs opacity-60 tabular-nums"
+            >
+              {index() + 1} / {props.items.length}
+            </span>
+            <Show when={props.details}>
+              <ActionButton
+                label="Details"
+                on={desktop() ? panel() : undefined}
+                class="aria-pressed:bg-on-media/15"
+                onClick={showDetails}
+              >
+                <Icon of={Info} />
+              </ActionButton>
             </Show>
-            {props.details!(index())}
-          </aside>
-        </Show>
-      </div>
-    </Portal>
+          </header>
+          <div
+            data-chrome
+            ref={(el) => measure(el, "bottom")}
+            class="@container pointer-events-auto absolute bottom-0 left-0 border-t border-border bg-background pb-(--safe-bottom)"
+            style={{ right: panel() ? `${PANEL}px` : 0 }}
+          >
+            <div role="toolbar" class="flex flex-wrap items-center justify-center gap-0.5 px-1">
+              <For each={props.actions(index())} keyed={false}>
+                {(a) => (
+                  <NamedAction
+                    label={a().label}
+                    icon={<Icon of={a().icon} class={{ "fill-current": !!a().on }} />}
+                    on={a().on}
+                    class="aria-pressed:bg-on-media/15"
+                    disabled={a().busy}
+                    onClick={() => a().run()}
+                  />
+                )}
+              </For>
+            </div>
+          </div>
+          <Show when={panel()}>
+            <aside
+              aria-label="Details"
+              class="pointer-events-auto absolute right-0 bottom-0 overflow-y-auto border-l border-border bg-background px-4 pt-4 pb-6 text-foreground"
+              style={{ width: `${PANEL}px`, top: `${bars().top}px` }}
+            >
+              {props.details!(index())}
+            </aside>
+          </Show>
+        </div>
+      </Portal>
+      {/* Beside the chrome's portal, as a portal within it gets no delegated clicks. */}
+      <Show when={!desktop() && props.details}>
+        {(details) => (
+          <Sheet open={sheet()} onOpenChange={setSheet} title="Details">
+            {details()(index())}
+          </Sheet>
+        )}
+      </Show>
+    </Show>
   );
 }

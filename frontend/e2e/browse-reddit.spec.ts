@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, isPhone, test, unique } from "./fixtures";
-import { browser, importSelected, openSource, pickFromMark } from "./helpers-browse";
+import { browser, expectCompact, importSelected, openSource, pickFromMark } from "./helpers-browse";
 import { createChat, openChat } from "./helpers-chat";
 
 // Reddit lists the Redlib stand-in's RSS (redlib.ts), comments included.
@@ -9,14 +9,15 @@ const post = (page: Page, title: string) =>
   browser(page).getByRole("button", { name: new RegExp(`^(?:\\d+ )?${title}`) });
 const search = (page: Page) =>
   browser(page).getByRole("textbox", { name: "Search Reddit or Paste a Link", exact: true });
+/** An action in the viewer's bar; the posts beneath name theirs alike. */
+const action = (page: Page, name: string) =>
+  page.locator("[data-chrome]").getByRole("toolbar").getByRole("button", { name, exact: true });
 const viewer = (page: Page) => page.getByRole("dialog", { name: "Viewer", exact: true });
 
 /** Reddit's places: beside the posts on desktop, in a sheet on phones. */
 async function places(page: Page) {
   if (!isPhone(page)) return browser(page).getByRole("navigation", { name: "Places" });
-  await browser(page)
-    .getByRole("button", { name: /^Places: / })
-    .click();
+  await browser(page).getByRole("button", { name: "Places", exact: true }).click();
   return page.getByRole("dialog", { name: "Places", exact: true });
 }
 
@@ -51,7 +52,14 @@ test("A pasted subreddit link opens it, and a new feed keeps it among the places
   await search(page).fill(`https://www.reddit.com/r/${birds}/`);
   await search(page).press("Enter");
   await expect(post(page, "A heron at dawn")).toBeVisible();
-  await browser(page).getByRole("button", { name: "Add to Feed", exact: true }).click();
+  // A phone keeps it under More.
+  if (isPhone(page)) {
+    await browser(page)
+      .locator("header")
+      .getByRole("button", { name: "More", exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: "Add to Feed", exact: true }).click();
+  } else await browser(page).getByRole("button", { name: "Add to Feed", exact: true }).click();
   await page.getByRole("menuitem", { name: "New Feed…", exact: true }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(feed);
   await page.getByRole("button", { name: "Create", exact: true }).click();
@@ -82,7 +90,9 @@ test("A saved post joins a collection, and leaves it with the rest selected @sha
   await page.getByRole("textbox", { name: "New Collection", exact: true }).fill(collection);
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await (await places(page)).getByRole("button", { name: /^Saved/ }).click();
-  await browser(page).getByRole("radio", { name: collection, exact: true }).click();
+  const chosen = browser(page).getByRole("button", { name: "Collection", exact: true });
+  await chosen.click();
+  await page.getByRole("menuitemradio", { name: collection, exact: true }).click();
   await browser(page).getByRole("button", { name: "Select", exact: true }).click();
   await post(page, "A slow egret").click();
   await browser(page)
@@ -90,13 +100,16 @@ test("A saved post joins a collection, and leaves it with the rest selected @sha
     .getByRole("button", { name: "Remove", exact: true })
     .click();
   // The collection goes with its last post, and the post stays in Saved.
-  await expect(browser(page).getByRole("radio", { name: collection, exact: true })).toHaveCount(0);
+  await expect(chosen).toHaveText("All Saved");
   await expect(tile).toBeVisible();
 });
 
 test("A picture's own prompt goes to the composer @shared", async ({ page }) => {
   await openPost(page, "A flock over the bay");
-  await page.getByRole("button", { name: "Use Prompt", exact: true }).click();
+  await page
+    .getByRole("complementary", { name: "Details" })
+    .getByRole("button", { name: "Use Prompt", exact: true })
+    .click();
   await expect(browser(page)).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     "a flock over the bay, dusk",
@@ -106,10 +119,10 @@ test("A picture's own prompt goes to the composer @shared", async ({ page }) => 
 test("Reddit keeps its place while Studio's pages are open @shared", async ({ page }) => {
   await openSource(page, "Reddit");
   await (await places(page)).getByRole("button", { name: "Popular", exact: true }).click();
-  await pickFromMark(page, "Videos");
+  await pickFromMark(page, "Studio");
   await expect(browser(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Studio", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Reddit", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Reddit", exact: true }).click();
   await expect(
     (await places(page)).getByRole("button", { name: "Popular", exact: true }),
   ).toHaveAttribute("aria-current", /./);
@@ -159,9 +172,9 @@ test("A gallery post imports all its pictures, then opens in the gallery @shared
 
 test("A failed import says why", async ({ page }) => {
   await openPost(page, "A heron long gone");
-  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await action(page, "Import").click();
   await expect(page.getByText(/Could not download Reddit media/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Import", exact: true })).toBeEnabled();
+  await expect(action(page, "Import")).toBeEnabled();
 });
 
 test("Selected posts import together", async ({ page }) => {
@@ -175,20 +188,18 @@ test("Selected posts import together", async ({ page }) => {
 
 test("Recreate imports the picture shown and opens the composer", async ({ page }) => {
   await openPost(page, "A heron at dawn");
-  await page.getByRole("button", { name: "Recreate", exact: true }).click();
+  await action(page, "Recreate").click();
   await expect(browser(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/create$/);
 });
 
-test("Studio's mark switches to Civitai and leaves the browser for a page @shared", async ({
-  page,
-}) => {
+test("Studio's mark switches to Civitai, then back to Studio @shared", async ({ page }) => {
   await openSource(page, "Reddit");
   await pickFromMark(page, "Civitai");
   await expect(browser(page).getByRole("textbox", { name: "Search Civitai" })).toBeVisible();
-  await pickFromMark(page, "Videos");
+  await pickFromMark(page, "Studio");
   await expect(browser(page)).toHaveCount(0);
-  await expect(page).toHaveURL(/\/videos$/);
+  await expect(page).toHaveURL(/\/images$/);
 });
 
 test("The narrowest phones open Browse from Account and return to the same place", async ({
@@ -210,15 +221,15 @@ test("The narrowest phones open Browse from Account and return to the same place
   await account.click();
   await page.getByRole("menuitem", { name: "Reddit", exact: true }).click();
   await expect(browser(page)).toBeVisible();
-  await pickFromMark(page, "Chat");
+  await pickFromMark(page, "Studio");
   await expect(browser(page)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
   expect(await down()).toBe(300);
   await account.click();
   await page.getByRole("menuitem", { name: "Civitai", exact: true }).click();
-  await pickFromMark(page, "Library");
+  await pickFromMark(page, "Studio");
   await expect(browser(page)).toHaveCount(0);
-  await expect(page).toHaveURL(/\/library/);
+  await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
 });
 
 test("Reddit's address follows the source shown and goes with Back @shared", async ({ page }) => {
@@ -228,5 +239,48 @@ test("Reddit's address follows the source shown and goes with Back @shared", asy
   await expect(page).toHaveURL(/\/images\?civitai$/);
   await page.goBack();
   await expect(browser(page)).toBeHidden();
+  await expect(page).toHaveURL(/\/images$/);
+});
+
+test("Reddit opens as a feed under a header of two lines, searches and subreddits included", async ({
+  page,
+}) => {
+  await openSource(page, "Reddit");
+  await expect(browser(page).locator("article[data-post]").first()).toBeVisible();
+  await expectCompact(page);
+  await search(page).fill("r/herons");
+  await search(page).press("Enter");
+  await expect(browser(page).getByRole("heading", { name: "r/herons", exact: true })).toBeVisible();
+  await expect(post(page, "A heron at dawn")).toBeVisible();
+  await expectCompact(page);
+  await search(page).fill("heron");
+  await search(page).press("Enter");
+  await expect(browser(page).getByRole("radiogroup", { name: "Search In" })).toBeVisible();
+  await expect(post(page, "A heron at dawn")).toBeVisible();
+  await expectCompact(page);
+});
+
+test("Selecting swaps the bar of controls for the selection's", async ({ page }) => {
+  await openSource(page, "Reddit");
+  await browser(page).getByRole("button", { name: "Select", exact: true }).click();
+  await expect(browser(page).locator("[data-browse-bar]")).toHaveCount(1);
+  const bar = browser(page).getByRole("toolbar", { name: "Selection", exact: true });
+  await post(page, "A heron at dawn").click();
+  await expect(post(page, "A heron at dawn")).toHaveAttribute("aria-pressed", "true");
+  await expect(bar.getByText("1 Selected")).toBeVisible();
+  await bar.getByRole("button", { name: "Exit Selection", exact: true }).click();
+  await expect(bar).toHaveCount(0);
+});
+
+test("A phone scrolls Reddit with the window and keeps its header in view", async ({ page }) => {
+  test.skip(!isPhone(page), "Desktop scrolls its own pane");
+  await openSource(page, "Reddit");
+  await expect(post(page, "A heron at dawn")).toBeVisible();
+  await expect(async () => {
+    await page.evaluate(() => scrollTo(0, 300));
+    expect(await page.evaluate(() => scrollY)).toBe(300);
+  }).toPass();
+  expect((await browser(page).locator("header").first().boundingBox())!.y).toBe(0);
+  await browser(page).getByRole("button", { name: "Back to Studio", exact: true }).click();
   await expect(page).toHaveURL(/\/images$/);
 });

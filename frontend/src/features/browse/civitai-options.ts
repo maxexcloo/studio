@@ -1,7 +1,7 @@
 import { persisted } from "../../lib/persisted";
 
 export const MODEL_SORTS = ["Highest Rated", "Most Downloaded", "Most Liked", "Newest"];
-export const MEDIA_SORTS = ["Most Reactions", "Most Comments", "Most Collected", "Newest"];
+export const MEDIA_SORTS = ["Most Collected", "Most Comments", "Most Reactions", "Newest"];
 /** Civitai's periods by the name each is shown with. */
 export const PERIODS: Record<string, string> = {
   Day: "Today",
@@ -13,11 +13,11 @@ export const PERIODS: Record<string, string> = {
 /** The kinds of model to filter by, as Studio's server names them. */
 export const TYPES: Record<string, string> = {
   model: "Checkpoints",
-  lora: "LoRAs",
-  locon: "LyCORIS",
+  controlnet: "ControlNets",
   dora: "DoRAs",
   embedding: "Embeddings",
-  controlnet: "ControlNets",
+  lora: "LoRAs",
+  locon: "LyCORIS",
   upscaler: "Upscalers",
   vae: "VAEs",
   workflow: "Workflows",
@@ -55,6 +55,12 @@ export const SIZES = [
   { value: "medium", label: "Medium" },
   { value: "large", label: "Large" },
 ] as const;
+export const LAYOUTS = [
+  { value: "feed", label: "Feed" },
+  { value: "grid", label: "Grid" },
+  { value: "masonry", label: "Masonry" },
+] as const;
+export type Layout = (typeof LAYOUTS)[number]["value"];
 export type Size = (typeof SIZES)[number]["value"];
 
 /** A filter by something of Civitai's own, shown by its name. */
@@ -77,6 +83,7 @@ export type View = {
   hideOwned: boolean;
   badges: boolean;
   facts: boolean;
+  display: Layout;
   size: Size;
   savedKind: "" | "models" | "images" | "videos";
   savedSort: "newest" | "oldest" | "name" | "popular";
@@ -117,6 +124,7 @@ export const [view, setView] = persisted<View>(
     hideOwned: false,
     badges: true,
     facts: true,
+    display: "feed",
     size: "medium",
     savedKind: "",
     savedSort: "newest",
@@ -194,14 +202,14 @@ export function openPath(path: string) {
     creator: p.get("username") ?? "",
     ...(media
       ? {
-          mediaSort: p.get("sort") ?? MEDIA_SORTS[0]!,
+          mediaSort: p.get("sort") ?? "Most Reactions",
           mediaPeriod: p.get("period") ?? "AllTime",
           mediaTag: tagId ? { id: tagId, name: p.get("tag") ?? "Tag" } : undefined,
           model: named("modelId", "Model"),
           version: named("modelVersionId", "Version"),
         }
       : {
-          modelSort: p.get("sort") ?? MODEL_SORTS[0]!,
+          modelSort: p.get("sort") ?? "Highest Rated",
           modelPeriod: p.get("period") ?? "AllTime",
           tag: p.get("tag") ?? "",
         }),

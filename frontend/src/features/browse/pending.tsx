@@ -1,5 +1,6 @@
 import { createEffect, createSignal, Show } from "solid-js";
 
+import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState, Spinner } from "../../ui/empty";
 
@@ -53,7 +54,11 @@ export function More(props: {
       if (!el || !ready) return;
       const watch = new IntersectionObserver(
         ([e]) => e?.isIntersecting && void props.query.fetchNextPage(),
-        { root: el.closest("[data-browse-scroller]"), rootMargin: "800px" },
+        {
+          // A phone scrolls it with the window.
+          root: desktop() ? el.closest("[data-browse-scroller]") : null,
+          rootMargin: "900px",
+        },
       );
       watch.observe(el);
       return () => watch.disconnect();

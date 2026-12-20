@@ -45,7 +45,7 @@ export function MediaSearch(props: { read: CivitaiItem[]; found: number }) {
     return [...seen.values()].sort((a, b) => b.uses - a.uses).slice(0, 4);
   });
   return (
-    <div class="flex flex-wrap items-center gap-2 pb-2 text-sm">
+    <div class="flex flex-wrap items-center gap-2 px-(--media-text-inset) pb-2 text-sm">
       <p role="status" class="mr-1 text-muted tabular-nums">
         {props.found.toLocaleString("en-AU")} of the {props.read.length.toLocaleString("en-AU")}{" "}
         {view.tab} read so far

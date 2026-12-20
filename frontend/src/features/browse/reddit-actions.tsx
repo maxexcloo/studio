@@ -1,15 +1,12 @@
 import { useNavigate } from "@solidjs/router";
 import {
   Bookmark,
-  Clapperboard,
   Copy,
   Download,
   ExternalLink,
   Image as ImageIcon,
   ListPlus,
-  Paperclip,
   Plus,
-  RefreshCw,
   Rss,
   User,
   WandSparkles,
@@ -35,10 +32,11 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { draft, switchKind, updateDraft } from "../composer/draft";
+import { group } from "../gallery/menu-parts";
 import { setBrowsing } from "./open";
 import { imported, noteImported, open } from "./reddit-state";
 import { memberPath, postPath, redditUrl, type Member } from "./redlib";
-import { useImported, type Use } from "./use";
+import { USES, useImported, type Use } from "./use";
 
 const icon = (of: IconNode) => <Icon of={of} />;
 export const SAVED_LIST = "Saved";
@@ -249,36 +247,21 @@ export function useReddit() {
   ];
   const link = (p: RedditPost) => redditUrl(site.data?.redlibUrl, postPath(p));
 
-  /** A post's menu, its media actions on the image or video at `index`. */
-  const menu = (p: RedditPost, index = 0): MenuItem[] => {
+  /** A post's menu, its media actions on the image or video at `index`; `select` joins a listing's. */
+  const menu = (p: RedditPost, index = 0, select?: MenuItem): MenuItem[] => {
     const media = p.media ?? [];
     const item = imported(p, index);
     const image = media[index]?.kind === "image";
     const community = !!p.subreddit && !p.subreddit.startsWith("u_");
+    const uses = media.length
+      ? USES.filter((u) => u.use !== "import" && (image || u.use === "reference"))
+      : [];
     return [
-      {
-        label: "Save to Collection",
-        icon: icon(Bookmark),
-        items: collectionItems(p),
-      },
-      ...(item
-        ? [
-            {
-              label: "View in Gallery",
-              icon: icon(ImageIcon),
-              onSelect: () => view(item, media[index]?.kind),
-            },
-          ]
-        : []),
-      ...(media.length && !item
-        ? [
-            {
-              label: media.length > 1 ? `Import All ${media.length}` : "Import",
-              icon: icon(Download),
-              onSelect: () => void importAll(p),
-            },
-          ]
-        : []),
+      ...uses.map((u) => ({
+        label: u.label,
+        icon: icon(u.icon),
+        onSelect: () => void use(p, index, u.use),
+      })),
       ...(p.metadata?.prompt
         ? [
             {
@@ -288,68 +271,69 @@ export function useReddit() {
             },
           ]
         : []),
-      ...(media.length
-        ? [
-            ...(image
-              ? [
-                  {
-                    label: "Animate",
-                    icon: icon(Clapperboard),
-                    onSelect: () => void use(p, index, "animate"),
-                  },
-                  {
-                    label: "Recreate",
-                    icon: icon(RefreshCw),
-                    onSelect: () => void use(p, index, "recreate"),
-                  },
-                ]
-              : []),
-            {
-              label: "Reference",
-              icon: icon(Paperclip),
-              onSelect: () => void use(p, index, "reference"),
-            },
-          ]
-        : []),
-      ...(p.subreddit
-        ? [
-            {
-              label: community ? `r/${p.subreddit}` : "Profile",
-              icon: icon(Rss),
-              divider: true,
-              onSelect: () => open(`/r/${p.subreddit}`),
-            },
-          ]
-        : []),
-      ...(p.author && p.author !== "[deleted]"
-        ? [
-            {
-              label: `u/${p.author}`,
-              icon: icon(User),
-              onSelect: () => open(memberPath({ kind: "user", name: p.author })),
-            },
-          ]
-        : []),
-      ...(community
-        ? [
-            {
-              label: "Add Subreddit to Feed",
-              icon: icon(ListPlus),
-              items: feedItems(p.subreddit),
-            },
-          ]
-        : []),
-      {
-        label: "Copy Link",
-        icon: icon(Copy),
-        divider: true,
-        onSelect: () => void copy(`https://www.reddit.com${postPath(p)}`),
-      },
-      {
-        label: "Open on Reddit",
-        icon: icon(ExternalLink),
-        onSelect: () => void window.open(link(p), "_blank", "noopener,noreferrer"),
-      },
+      ...group([
+        {
+          label: "Open on Reddit",
+          icon: icon(ExternalLink),
+          onSelect: () => void window.open(link(p), "_blank", "noopener,noreferrer"),
+        },
+        ...(p.subreddit
+          ? [
+              {
+                label: community ? `r/${p.subreddit}` : "Profile",
+                icon: icon(Rss),
+                onSelect: () => open(`/r/${p.subreddit}`),
+              },
+            ]
+          : []),
+        ...(p.author && p.author !== "[deleted]"
+          ? [
+              {
+                label: `u/${p.author}`,
+                icon: icon(User),
+                onSelect: () => open(memberPath({ kind: "user", name: p.author })),
+              },
+            ]
+          : []),
+        ...(item
+          ? [
+              {
+                label: "View in Gallery",
+                icon: icon(ImageIcon),
+                onSelect: () => view(item, media[index]?.kind),
+              },
+            ]
+          : []),
+      ]),
+      ...group([
+        ...(community
+          ? [
+              {
+                label: "Add Subreddit to Feed",
+                icon: icon(ListPlus),
+                items: feedItems(p.subreddit),
+              },
+            ]
+          : []),
+        ...(media.length && !item
+          ? [
+              {
+                label: media.length > 1 ? `Import All ${media.length}` : "Import",
+                icon: icon(Download),
+                onSelect: () => void importAll(p),
+              },
+            ]
+          : []),
+        { label: "Save to Collection", icon: icon(Bookmark), items: collectionItems(p) },
+        ...(select ? [select] : []),
+      ]),
+      ...group([
+        {
+          label: "Copy Link",
+          icon: icon(Copy),
+          onSelect: () => void copy(`https://www.reddit.com${postPath(p)}`),
+        },
+      ]),
     ];
   };
 

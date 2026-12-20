@@ -96,10 +96,12 @@ export function Posts(props: {
     },
     onOpen: () => press(p()),
   });
-  const menu = (p: RedditPost) => [
-    { label: "Select", icon: <Icon of={SquareCheck} />, onSelect: () => select(p) },
-    ...props.reddit.menu(p),
-  ];
+  const menu = (p: RedditPost) =>
+    props.reddit.menu(p, 0, {
+      label: "Select",
+      icon: <Icon of={SquareCheck} />,
+      onSelect: () => select(p),
+    });
   return (
     <ContextMenu items={() => (target() ? menu(target()!) : [])}>
       <div
@@ -120,10 +122,10 @@ export function Posts(props: {
         }}
       >
         <Show
-          when={prefs.layout === "feed"}
+          when={prefs.display === "feed"}
           fallback={
             <Show
-              when={prefs.layout === "masonry"}
+              when={prefs.display === "masonry"}
               fallback={
                 <div
                   class="grid gap-2"

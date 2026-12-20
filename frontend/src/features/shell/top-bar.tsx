@@ -5,7 +5,6 @@ import { Errored, For, Loading, onSettled, Show } from "solid-js";
 
 import { scrollsOnStatusTap } from "../../lib/status-tap";
 import { tapToTop } from "../../lib/taps";
-import { desktop } from "../../lib/viewport";
 import { useDreamCount } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -15,12 +14,13 @@ import { Mark } from "../../ui/mark";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { useBrowseItems } from "../browse/entries";
+import { browsing, setBrowsing } from "../browse/open";
 import { Queue } from "../queue/queue";
 import { AccountMenu } from "./account-menu";
 import { indicator, page, type Page, scrollers, scrollToTop, TABS, usePages } from "./pages";
 import { preload } from "./preload";
 
-/** The owner's top bar: the wordmark, icon-only tabs centred in the window, then the queue and the avatar. */
+/** The owner's top bar: Studio's mark, icon-only tabs centred in the window, then the queue and the avatar. */
 export function TopBar() {
   const navigate = useNavigate();
   const pages = usePages();
@@ -100,10 +100,10 @@ const CELL =
   "relative size-10 px-0 [--field-radius:9999px] pointer-coarse:size-11 text-muted hover:text-foreground aria-expanded:text-foreground";
 
 /**
- * "Studio." opens the outside browsers, or goes to Images (scrolling it to the top there) while none
- * runs. The full-page browser gives it `items`, its way back to Studio's pages.
+ * Studio's mark, the same on Studio, Civitai and Reddit, opens the switch between them; while no
+ * outside browser runs it goes to Images (scrolling it to the top there).
  */
-export function Wordmark(props: { items?: MenuItem[]; crowded?: boolean }) {
+export function Wordmark(props: { crowded?: boolean }) {
   const location = useLocation();
   const navigate = useNavigate();
   const browse = useBrowseItems();
@@ -111,39 +111,40 @@ export function Wordmark(props: { items?: MenuItem[]; crowded?: boolean }) {
     page() === "images" && location.pathname === "/images"
       ? scrollToTop("images")
       : navigate("/images", { scroll: false });
-  // The wordmark's own menu needs no heading.
-  const items = () => props.items ?? browse().map((item) => ({ ...item, section: undefined }));
+  const items = (): MenuItem[] => [
+    {
+      label: "Studio",
+      icon: <Mark class="icon shrink-0" />,
+      checked: !browsing(),
+      onSelect: () => (browsing() ? setBrowsing(undefined) : home()),
+    },
+    ...browse().map((item) => ({
+      ...item,
+      section: undefined,
+      checked: item.label.toLowerCase() === browsing(),
+    })),
+  ];
   const button = (trigger: object, menu = false) => (
     <Button
       {...trigger}
       variant="ghost"
       aria-label="Studio"
-      // A phone has no room beside the tabs for the caret.
-      menu={menu && desktop()}
       class={[
         "-ml-2 shrink-0 gap-1 justify-self-start px-2 text-foreground pointer-coarse:min-w-11 md:h-10",
+        // Six tabs at their least width leave the narrowest phones no room; Account's menu has Browse.
         { "max-[389px]:hidden": props.crowded },
       ]}
     >
-      {/* Below 430 px (500 px beside six tabs) the tabs leave no room for the wordmark, so the S from the icon stands in. */}
-      <Mark class={`h-5 ${props.crowded ? "min-[500px]:hidden" : "min-[430px]:hidden"}`} />
-      <span
-        class={[
-          "hidden text-[1.4375rem] font-[750] tracking-[-0.03em] font-stretch-[112%]",
-          props.crowded ? "min-[500px]:inline" : "min-[430px]:inline",
-        ]}
-      >
-        Studio.
-      </span>
-      <Show when={menu && !desktop()}>
+      <Mark class="h-5" />
+      <Show when={menu}>
         <Icon of={ChevronDown} class="-ml-0.5 size-3.5 text-muted" />
       </Show>
     </Button>
   );
   return (
-    <Show when={items().length} fallback={button({ onClick: home })}>
+    <Show when={browse().length} fallback={button({ onClick: home })}>
       <Menu
-        label={props.items ? "Studio" : "Browse"}
+        label="Switch To"
         placement="bottom-start"
         trigger={(p) => button(p, true)}
         items={items()}

@@ -34,18 +34,18 @@ export const placeLabel = (place: string, feeds: RedditFeed[] = []) => {
 };
 
 export const SORTS = {
+  controversial: "Controversial",
   hot: "Hot",
   new: "New",
-  top: "Top",
   rising: "Rising",
-  controversial: "Controversial",
+  top: "Top",
 } as const;
 export const SEARCH_SORTS = {
-  relevance: "Relevance",
-  hot: "Hot",
-  top: "Top",
-  new: "New",
   comments: "Comments",
+  hot: "Hot",
+  new: "New",
+  relevance: "Relevance",
+  top: "Top",
 } as const;
 export const PERIODS = {
   hour: "Hour",
