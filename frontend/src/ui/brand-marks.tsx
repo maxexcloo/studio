@@ -1,6 +1,6 @@
 /** Simplified marks for the outside sites Studio browses, sized like an icon. */
 export const CivitaiMark = () => (
-  <svg viewBox="0 0 24 24" class="size-4 shrink-0" aria-hidden="true">
+  <svg viewBox="0 0 24 24" class="icon shrink-0" aria-hidden="true">
     <path fill="#1971c2" d="M12 1.5 21.5 7v10L12 22.5 2.5 17V7z" />
     <path
       fill="none"
@@ -13,7 +13,7 @@ export const CivitaiMark = () => (
 );
 
 export const RedditMark = () => (
-  <svg viewBox="0 0 24 24" class="size-4 shrink-0" aria-hidden="true">
+  <svg viewBox="0 0 24 24" class="icon shrink-0" aria-hidden="true">
     <circle cx="12" cy="12" r="11" fill="#ff4500" />
     <g fill="#fff">
       <circle cx="6" cy="11.5" r="1.6" />

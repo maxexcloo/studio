@@ -39,7 +39,10 @@ export async function routeCards(
 }
 
 export async function showCard(page: Page, api: APIRequestContext, kind: string, count = 1) {
-  const id = await upload(api, `${unique("Swipe")}.png`, [120, 90, 200]);
+  // Its own pixels: Studio keeps one item for the same file, and an earlier spec's events for it
+  // could reach this page.
+  const colour = [0, 1, 2].map(() => Math.floor(Math.random() * 256));
+  const id = await upload(api, `${unique("Swipe")}.png`, colour);
   await routeCards(page, api, id, kind, "A swiped card", count);
   await open(page, "/dream");
   const face = page.getByRole("button", { name: "Details" }).first();

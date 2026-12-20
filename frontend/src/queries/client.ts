@@ -1,7 +1,7 @@
-import { type MutationObserverOptions, useMutation } from "@tanstack/solid-query";
+import { type MutationObserverOptions, Query, useMutation } from "@tanstack/solid-query";
 import { flush } from "solid-js";
 
-import { createQueryClient } from "../data/core";
+import { createQueryClient, underWay } from "../data/core";
 import { toast } from "../ui/toast";
 
 /**
@@ -46,6 +46,17 @@ queryClient.defaultQueryOptions = ((options) => {
   wrapped.add(select);
   return { ...o, select };
 }) as typeof queryClient.defaultQueryOptions;
+
+/**
+ * Solid Query waits on the promise of any fetch under way, so refreshing data already shown held
+ * every change made beneath it, such as a switch flipped in a form, until the answer came. Only a
+ * first load, which has nothing to show, waits.
+ */
+Object.defineProperty(Query.prototype, "promise", {
+  get(this: Query) {
+    return this.state.data === undefined ? underWay(this) : undefined;
+  },
+});
 
 /** Refetches every query that failed, so a retry after an error boundary finds fresh data. */
 export const refetchFailed = () =>

@@ -6,7 +6,7 @@ import type { AgentFile, LibraryEntry } from "../api/types.gen";
 import { settingsQueries } from "../data/core";
 import { keepRateMinimum } from "../data/plugins/dream/queries";
 import { libraryKeys, libraryQueries } from "../data/plugins/library/queries";
-import { queryClient } from "./client";
+import { queryClient, ready } from "./client";
 import { useKeepRates } from "./dream";
 import { gated } from "./gate";
 import { hasPlugin, isAdmin, meQuery, useDeployment, useMe } from "./settings";
@@ -58,11 +58,15 @@ export const useLoras = (model: () => string | undefined = () => undefined) => {
   }));
   const rates = useKeepRates(() => hasPlugin(me, "dream"));
   const keptOf = (name: string) => {
-    const r = rates.data?.loras?.find((l) => l.name === name);
+    const r = ready(rates)?.loras?.find((l) => l.name === name);
     return r && r.decided >= keepRateMinimum ? Math.round((100 * r.kept) / r.decided) : null;
   };
   return useQuery(() => {
     const chosen = model();
+    // Read once they arrive: reading one still loading in `select` would hold every other change.
+    const records = ready(entries) ?? [],
+      uses = ready(usage),
+      rated = ready(ratings);
     return {
       // Radiance lists LoRAs per model; without one, the installed catalogue stands in.
       ...gated(libraryQueries.loras(chosen ?? ""), !!chosen, { data: [] }),
@@ -74,11 +78,9 @@ export const useLoras = (model: () => string | undefined = () => undefined) => {
           }),
         );
         return (
-          chosen
-            ? [...ranks.keys()]
-            : (entries.data ?? []).filter((e) => e.installed).map((e) => e.id)
+          chosen ? [...ranks.keys()] : records.filter((e) => e.installed).map((e) => e.id)
         ).map((name) => {
-          const data = (entries.data?.find((e) => e.id === name)?.data ?? {}) as Partial<Lora>;
+          const data = (records.find((e) => e.id === name)?.data ?? {}) as Partial<Lora>;
           return {
             name,
             family: data.family ?? "",
@@ -86,8 +88,8 @@ export const useLoras = (model: () => string | undefined = () => undefined) => {
             triggers: data.triggers ?? [],
             kept: keptOf(name),
             source: data.source,
-            uses: usage.data?.get(name) ?? 0,
-            rating: ratings.data?.get(name) ?? null,
+            uses: uses?.get(name) ?? 0,
+            rating: rated?.get(name) ?? null,
             rank: ranks.get(name),
             role: data.role,
           };

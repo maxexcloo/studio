@@ -115,10 +115,16 @@ export function useBack(on: () => boolean, close: () => void, at?: () => string 
     if (!shown || installedIos) return;
     const id = (layer = ++ids);
     open.set(id, close);
-    entries.push(id);
-    const own = at?.();
-    history.pushState({ ...history.state, layer: id }, "", own);
-    if (own) addresses.set(id, address());
+    const push = () => {
+      if (!open.has(id)) return;
+      entries.push(id);
+      const own = at?.();
+      history.pushState({ ...history.state, layer: id }, "", own);
+      if (own) addresses.set(id, address());
+    };
+    // A step back still under way, as from the menu that opened this, would take the entry with it.
+    if (popping) deferred.push(push);
+    else push();
     return () => {
       layer = undefined;
       addresses.delete(id);

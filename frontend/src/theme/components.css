@@ -222,7 +222,7 @@
     }
   }
   .button--icon-only {
-    @apply w-10 shrink-0 p-0 pointer-coarse:min-w-11 md:w-9;
+    @apply w-10 shrink-0 p-0 pointer-coarse:min-w-11 pointer-coarse:max-[429px]:w-[44px] pointer-coarse:max-[429px]:min-w-[44px] md:w-9;
     &.button--sm {
       @apply w-9 md:w-8;
     }

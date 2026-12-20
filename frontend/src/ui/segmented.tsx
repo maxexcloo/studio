@@ -21,18 +21,18 @@ export function Segmented<T extends string>(props: {
       class={["tabs__list-container inline-flex", props.class]}
     >
       <div class="tabs__list w-full! min-w-0!" data-orientation="horizontal">
-        <For each={props.options}>
+        <For each={props.options} keyed={(o) => o.value}>
           {(o) => (
             <SegmentedControl.Item
-              value={o.value}
+              value={o().value}
               class="tabs__tab w-auto min-w-0 flex-auto gap-1.5 px-3 max-md:px-1.5 has-focus-visible:status-focused [&_svg]:size-4"
             >
               <SegmentedControl.ItemInput />
-              <Show when={props.value === o.value}>
+              <Show when={props.value === o().value}>
                 <span class="tabs__indicator" />
               </Show>
               <SegmentedControl.ItemLabel class="block cursor-[inherit] whitespace-nowrap">
-                {o.label}
+                {o().label}
               </SegmentedControl.ItemLabel>
             </SegmentedControl.Item>
           )}

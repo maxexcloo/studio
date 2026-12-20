@@ -45,7 +45,7 @@ var (
 // modelBrands are names in model and gateway provider IDs that capitalising can't spell.
 var modelBrands = map[string]string{"dat": "DAT", "deepseek": "DeepSeek", "esrgan": "ESRGAN", "fasth3": "FastH3", "flashvsr": "FlashVSR",
 	"glm": "GLM", "gpt": "GPT", "hq": "HQ", "imagesr": "ImageSR", "kromafine": "KromaFine", "mimo": "MiMo", "minimax": "MiniMax",
-	"openai": "OpenAI", "opencode": "OpenCode", "openrouter": "OpenRouter", "realplksr": "RealPLKSR", "seedvr2": "SeedVR2",
+	"openai": "OpenAI", "opencode": "OpenCode", "openrouter": "OpenRouter", "realplksr": "RealPLKSR", "sdxl": "SDXL", "seedvr2": "SeedVR2",
 	"ultrasharp": "UltraSharp", "vsr": "VSR"}
 
 func isNumber(word string) bool {

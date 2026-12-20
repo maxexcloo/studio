@@ -6,6 +6,7 @@ import { applyComposerEvent } from "./cache/composer.ts";
 import { applyEvent } from "./cache/events.ts";
 import { refreshSoon } from "./cache/lists.ts";
 import { keys } from "./cache/queries.ts";
+import { share } from "./cache/share.ts";
 import { openStream, pageLifecycle } from "./events/stream.ts";
 import { createRegistry, type Registry } from "./plugins/registry.ts";
 
@@ -39,6 +40,7 @@ export function createQueryClient(onMutationError: (error: Error) => void) {
           error.status >= 500 &&
           !restarting.has(error.status),
         staleTime: Infinity,
+        structuralSharing: (last, next) => (last === undefined ? next : share(last, next)),
       },
     },
   });

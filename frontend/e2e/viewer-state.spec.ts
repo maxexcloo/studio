@@ -41,10 +41,13 @@ async function viewPair(page: Page, request: APIRequestContext, browserName: str
   await viewerReady(page);
   // Chromium phones swipe through touch input; elsewhere the arrow keys move.
   const touch = isPhone(page) && browserName === "chromium";
-  const move = async (onwards: boolean) =>
-    touch
-      ? swipe(page, onwards, page.viewportSize()!.height / 2)
-      : page.keyboard.press(onwards ? "ArrowRight" : "ArrowLeft");
+  const shown = page.locator(".pswp__item:not([aria-hidden='true'])");
+  const move = async (onwards: boolean) => {
+    if (!touch) return page.keyboard.press(onwards ? "ArrowRight" : "ArrowLeft");
+    // A swipe caught while the last one still slides may not carry.
+    await expect.poll(async () => Math.abs((await shown.boundingBox())!.x)).toBeLessThan(1);
+    await swipe(page, onwards, page.viewportSize()!.height / 2);
+  };
   return { first, second, move, prompt };
 }
 

@@ -125,7 +125,8 @@ test("A tap after a swipe away and back opens a tile", async ({ page, request })
   await open(page, "/images");
   await expect(tile(page, media!)).toBeVisible();
   await left(page);
-  await expect(page).toHaveURL(/\/videos$/);
+  await expect(page.locator('.page-view[aria-label="Videos"]:not([inert])')).toHaveCount(1);
+  await clean(page);
   await carried(page, 60, 330, 400);
   await expect(page).toHaveURL(/\/images$/);
   await tile(page, media!).tap();

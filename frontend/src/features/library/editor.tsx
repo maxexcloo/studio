@@ -56,9 +56,10 @@ function Form(props: { request: Request; onClose: () => void }) {
   const save = useSaveItem(true);
   const me = useMe();
   const filesShown = useFilesShown();
-  const [entry, setEntry] = createStore<LibraryEntry>((d) => {
-    Object.assign(d, structuredClone(snapshot(props.request.entry)));
-  }, blank(""));
+  // A copy taken once: a refresh while the form is open leaves its changes be.
+  const [entry, setEntry] = createStore<LibraryEntry>(
+    untrack(() => structuredClone(snapshot(props.request.entry))),
+  );
   const [restored, setRestored] = createSignal<number>();
   const [showVersions, setShowVersions] = createSignal(untrack(() => !!props.request.versions));
   const data = () => entry.data as RecordData;

@@ -253,7 +253,10 @@ export function Results(props: {
         />
       </Show>
       <Show when={selecting(props.kind)}>
-        <SelectionBar kind={props.kind} items={items()} />
+        {/* Its own boundary, so Select takes effect at once rather than once the bar's code arrives. */}
+        <Loading fallback={null}>
+          <SelectionBar kind={props.kind} items={items()} />
+        </Loading>
       </Show>
       <Show when={page() === galleryPage(props.kind)}>
         <GalleryKeys kind={props.kind} search={props.search} />

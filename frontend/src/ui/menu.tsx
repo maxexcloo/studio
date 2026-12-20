@@ -97,16 +97,24 @@ export const scrollList = (el: HTMLElement) => {
   );
 };
 
+// Where the pointer last was. A real move reports what it leaves before this hears of it.
+let pointer = { x: 0, y: 0 };
+const track = (e: PointerEvent) => (pointer = { x: e.clientX, y: e.clientY });
+addEventListener("pointerdown", track, { capture: true, passive: true });
+addEventListener("pointermove", track, { capture: true, passive: true });
+
 /**
- * A submenu that opens over its trigger (a phone's overlap) makes WebKit report the still pointer
- * as leaving the trigger, which Kobalte reads as moving away and closes the submenu, so that leave
- * stops here, before Kobalte's own listener.
+ * A still pointer is reported as leaving a submenu's trigger when the submenu opens over it (a
+ * phone's overlap, in WebKit) or rows filling in move it within its menu. Kobalte reads that as
+ * moving away and closes the submenu, so that leave stops here, before Kobalte's own listener.
  */
-const keepCoveredOpen = (e: PointerEvent) => {
-  const sub = document.getElementById(
-    (e.currentTarget as HTMLElement).getAttribute("aria-controls") ?? "",
-  );
-  if (sub?.contains(document.elementFromPoint(e.clientX, e.clientY))) e.stopImmediatePropagation();
+const keepStillOpen = (e: PointerEvent) => {
+  const trigger = e.currentTarget as HTMLElement;
+  const under = document.elementFromPoint(e.clientX, e.clientY);
+  const covered = document.getElementById(trigger.getAttribute("aria-controls") ?? "");
+  const moved =
+    e.clientX === pointer.x && e.clientY === pointer.y && trigger.closest("[role=menu]");
+  if (covered?.contains(under) || (moved && moved.contains(under))) e.stopImmediatePropagation();
 };
 
 type Side = "left" | "right";
@@ -192,7 +200,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                   <DropdownMenu.SubTrigger
                     ref={(el: HTMLElement) => {
                       trigger = el;
-                      el.addEventListener("pointerleave", keepCoveredOpen, { capture: true });
+                      el.addEventListener("pointerleave", keepStillOpen, { capture: true });
                     }}
                     disabled={item().disabled}
                     class={[row, { "text-danger": item().danger }]}

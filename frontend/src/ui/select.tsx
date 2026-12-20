@@ -25,6 +25,8 @@ export function Select(props: {
   const [open, setOpen] = createSignal(false);
   const close = () => setOpen(false);
   useOverlay(open, close);
+  // Picking the current option changes nothing, so it only closes the list.
+  const repick = (value: string) => value === props.value && (closing(close), close());
   return (
     <KSelect<Choice>
       open={open()}
@@ -40,12 +42,22 @@ export function Select(props: {
       optionValue={(o) => `=${o.value}`}
       optionTextValue="label"
       disallowEmptySelection
+      // Kobalte sets the current option again as the data behind the options refreshes, which would
+      // report a change and close the open list.
+      allowDuplicateSelectionEvents={false}
       disabled={props.disabled}
       gutter={4}
       data-slot="select"
       class={["flex flex-col gap-1", props.class]}
       itemComponent={(item) => (
-        <KSelect.Item item={item.item} class={[LIST_ITEM, "has-data-[slot=indicator]:pe-7"]}>
+        <KSelect.Item
+          item={item.item}
+          onClick={() => repick(item.item.rawValue.value)}
+          onKeyDown={(e: KeyboardEvent) =>
+            (e.key === "Enter" || e.key === " ") && repick(item.item.rawValue.value)
+          }
+          class={[LIST_ITEM, "has-data-[slot=indicator]:pe-7"]}
+        >
           <KSelect.ItemLabel class="flex-1">{item.item.rawValue.label}</KSelect.ItemLabel>
           <KSelect.ItemIndicator
             data-slot="indicator"

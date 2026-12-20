@@ -50,11 +50,11 @@ export default async function globalSetup() {
   const redlib = await startRedlib();
   const dir = await mkdtemp(join(tmpdir(), "studio-e2e-"));
   // Thumbnails come from ffmpeg; a stand-in that keeps each image as its own thumbnail keeps the
-  // run independent of it. A piped `-` output, as the ThumbHash frame, writes nothing rather than a
-  // file named `-`. Browsers detect the image format, whatever the thumbnail's type.
+  // run independent of it. A piped output, as the ThumbHash frame, writes nothing rather than a file
+  // named for the pipe. Browsers detect the image format, whatever the thumbnail's type.
   await writeFile(
     join(dir, "ffmpeg"),
-    '#!/bin/sh\nfor arg do [ "$previous" = -i ] && input=$arg; previous=$arg; done\n[ "$arg" = - ] || cp "$input" "$arg"\n',
+    '#!/bin/sh\nfor arg do [ "$previous" = -i ] && input=$arg; previous=$arg; done\ncase "$arg" in -|pipe:1) ;; *) cp "$input" "$arg" ;; esac\n',
   );
   await chmod(join(dir, "ffmpeg"), 0o700);
   // ffprobe reads every video as the fake Radiance's clip: 8 frames of 32x18 in a second.
@@ -111,6 +111,7 @@ plugins:
     await teardown();
     throw error;
   }
+  process.env.RADIANCE_URL = radiance.url;
   process.env.STUDIO_URL = origin;
   return teardown;
 }

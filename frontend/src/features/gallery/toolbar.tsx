@@ -131,7 +131,7 @@ export function Toolbar(props: {
             <FilterChips kind={props.kind} inline />
           </Show>
         </div>
-        <div class="ml-auto flex items-center gap-0.5 md:gap-1">
+        <div class="ml-auto flex items-center gap-0.5 max-[359px]:gap-0 md:gap-1">
           <Button
             class="md:hidden"
             disabled={empty()}

@@ -26,3 +26,63 @@ test("a query going back to a cached key shows that key's data", async () => {
   expect(after("all")).toBe(643);
   dispose();
 });
+
+test("a change to one record shows on it alone after the list gains a row", async () => {
+  Object.assign(globalThis, { window: globalThis });
+  const { createRoot, flush } = await import("solid-js");
+  const { useQuery } = await import("@tanstack/solid-query");
+  const { queryClient } = await import("./client");
+  type Row = { id: string; features: { chat: boolean } };
+  const row = (id: string, chat = true): Row => ({ id, features: { chat } });
+  const set = (...rows: Row[]) => (queryClient.setQueryData(["rows"], { rows }), flush());
+  set(row("b"), row("c"));
+  const { dispose, chats } = createRoot((dispose) => {
+    const q = useQuery(
+      () => ({ queryKey: ["rows"], queryFn: () => ({ rows: [] as Row[] }) }),
+      () => queryClient,
+    );
+    return { dispose, chats: () => q.data?.rows.map((r) => r.features.chat) };
+  });
+  flush();
+  expect(chats()).toEqual([true, true]);
+  set(row("a"), row("b"), row("c"));
+  set(row("a", false), row("b"), row("c"));
+  expect(chats()).toEqual([false, true, true]);
+  set(row("a", false), row("b", false), row("c"));
+  expect(chats()).toEqual([false, false, true]);
+  dispose();
+});
+
+test("a refresh under way holds neither the data shown nor a change made beside it", async () => {
+  Object.assign(globalThis, { window: globalThis });
+  const { createEffect, createRoot, createSignal, flush } = await import("solid-js");
+  const { useQuery } = await import("@tanstack/solid-query");
+  const { queryClient } = await import("./client");
+  queryClient.setQueryData(["list"], ["a"]);
+  let answer!: (list: string[]) => void;
+  let shown = "";
+  const { dispose, setOn } = createRoot((dispose) => {
+    const [on, setOn] = createSignal(false);
+    const q = useQuery(
+      () => ({ queryKey: ["list"], queryFn: () => new Promise<string[]>((r) => (answer = r)) }),
+      () => queryClient,
+    );
+    createEffect(
+      () => `${q.data?.join()} ${on()}`,
+      (text) => void (shown = text),
+    );
+    return { dispose, setOn };
+  });
+  flush();
+  expect(shown).toBe("a false");
+  const refreshed = queryClient.invalidateQueries({ queryKey: ["list"] });
+  await new Promise((later) => setTimeout(later));
+  setOn(true);
+  flush();
+  expect(shown).toBe("a true");
+  answer(["b"]);
+  await refreshed;
+  await new Promise((later) => setTimeout(later));
+  expect(shown).toBe("b true");
+  dispose();
+});

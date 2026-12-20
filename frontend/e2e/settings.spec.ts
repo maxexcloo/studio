@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, isPhone, open, test, unique } from "./fixtures";
+import { expect, isPhone, open, ownAppearance, test, unique } from "./fixtures";
 
 /** Settings' sections by their address, with the title each shows as its heading. */
 const SECTIONS = [
@@ -51,6 +51,7 @@ test("Settings shows You and one Admin entry and switches between sections @shar
 });
 
 test("Appearance saves the theme to the account at once", async ({ page }) => {
+  await ownAppearance(page);
   await open(page, "/settings/appearance");
   await page.getByRole("radio", { name: "Light", exact: true }).click({ force: true });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
@@ -61,7 +62,6 @@ test("Appearance saves the theme to the account at once", async ({ page }) => {
   await page.evaluate(() => localStorage.removeItem("studio:theme"));
   await page.reload();
   await expect(page.getByRole("radio", { name: "Light", exact: true })).toBeChecked();
-  // The account keeps its theme for the other specs.
   await page.getByRole("radio", { name: "Dark", exact: true }).click({ force: true });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   // True Black turns the dark page black and back.
@@ -75,16 +75,7 @@ test("Appearance saves the theme to the account at once", async ({ page }) => {
 test("Density, Size and Animations change the app at once and follow the account", async ({
   page,
 }) => {
-  // Answered here, so the account keeps its look for the other specs.
-  let appearance: Record<string, unknown> = {};
-  await page.route("**/api/preferences", async (route) => {
-    if (route.request().method() === "PATCH") {
-      const patch = route.request().postDataJSON() as { appearance?: object };
-      appearance = { ...appearance, ...patch.appearance };
-      return route.fulfill({ json: { appearance } });
-    }
-    return route.fulfill({ json: { appearance } });
-  });
+  await ownAppearance(page);
   const pick = (group: string, name: string) =>
     page
       .getByRole("radiogroup", { name: group, exact: true })
@@ -127,6 +118,22 @@ test("Density, Size and Animations change the app at once and follow the account
   await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
 });
 
+test("A theme changed on another device shows here at once @shared", async ({ page }) => {
+  await ownAppearance(page, { size: "standard" });
+  const change = Promise.withResolvers<void>();
+  await page.route(/\/api\/events/, async (route) => {
+    await change.promise;
+    await route.fulfill({
+      contentType: "text/event-stream",
+      body: `event: preferences.changed\ndata: {"appearance":{"size":"large"}}\n\n`,
+    });
+  });
+  await open(page, "/settings/appearance");
+  await expect(page.getByRole("radio", { name: "Standard", exact: true }).first()).toBeAttached();
+  change.resolve();
+  await expect(page.locator("html")).toHaveAttribute("data-size", "large");
+});
+
 test("Configuration holds Dream's policy, which applies once Studio restarts @shared", async ({
   page,
 }) => {
@@ -154,7 +161,7 @@ test("Configuration holds Dream's policy, which applies once Studio restarts @sh
   await expect(ceiling).toBeChecked();
 });
 
-test("Groups creates, edits and deletes an access group @shared", async ({ page }) => {
+test("Groups creates, edits and deletes an access group @shared", async ({ page, request }) => {
   const name = unique("Friends");
   // Groups are for several accounts, which single-user mode hides; the group routes still answer.
   await page.route("**/api/settings/deployment", async (route) => {
@@ -175,7 +182,15 @@ test("Groups creates, edits and deletes an access group @shared", async ({ page 
   await more.click();
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   const edit = page.getByRole("dialog", { name: "Edit Group", exact: true });
-  await edit.getByRole("switch", { name: "Prompt Assistant", exact: true }).click({ force: true });
+  // By its label, as a forced click on the hidden input could land before the menu has gone.
+  await edit.getByText("Prompt Assistant", { exact: true }).click();
+  await expect(edit.getByRole("switch", { name: "Prompt Assistant" })).not.toBeChecked();
+  // Another change refreshes the groups, which leaves the open form's changes be.
+  const refreshed = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/admin");
+  const other = await request.post("/api/admin/groups", {
+    data: { id: "", name: unique("Other"), allModels: true, features: {}, models: [] },
+  });
+  await refreshed;
   await edit.getByRole("button", { name: "Save", exact: true }).click();
   await expect(edit).toBeHidden();
   // Its own row: a group left by an earlier attempt can show the same count.
@@ -189,6 +204,7 @@ test("Groups creates, edits and deletes an access group @shared", async ({ page 
     .getByRole("button", { name: "Delete", exact: true })
     .click();
   await expect(more).toHaveCount(0);
+  await request.delete(`/api/admin/groups/${(await other.json()).id}`);
 });
 
 test("Users creates an account and deletes it @shared", async ({ page }) => {

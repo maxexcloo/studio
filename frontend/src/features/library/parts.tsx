@@ -95,7 +95,7 @@ export function Toolbar(props: {
         )}
       </Show>
       <Show when={desktop() || !field() || !props.onQ}>
-        <div class="ml-auto flex shrink-0 items-center gap-1 md:gap-2">
+        <div class="ml-auto flex shrink-0 items-center gap-1 max-[359px]:gap-0 md:gap-2">
           {props.children}
           {props.action}
         </div>

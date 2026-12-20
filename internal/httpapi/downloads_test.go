@@ -202,7 +202,7 @@ func TestLibraryListsInstalledLoras(t *testing.T) {
 	for _, file := range files.Files {
 		got = append(got, fmt.Sprintf("%s/%s %s %s", file.Directory, file.Name, file.Type, file.Family))
 	}
-	want = []string{"loras/canon_krea2.safetensors lora ", "loras/styled.safetensors lora flux", "models/fixture-image.rad image Sdxl",
+	want = []string{"loras/canon_krea2.safetensors lora ", "loras/styled.safetensors lora flux", "models/fixture-image.rad image SDXL",
 		"models/fixture-video-frames.rad video LTX-2", "models/fixture-video-weights-v4.rad video "}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("files %q, want %q", got, want)

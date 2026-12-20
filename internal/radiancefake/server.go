@@ -78,6 +78,7 @@ func serve(chatLoad *loader, fleet *Fleet) http.Handler {
 		respond(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	catalogue := func(w http.ResponseWriter, r *http.Request) { modelCatalogue(w, r, chatLoad) }
+	mux.HandleFunc("POST /fixture/release", release)
 	mux.HandleFunc("GET /v1/models", catalogue)
 	mux.HandleFunc("GET /v1/models/{id}", catalogue)
 	mux.HandleFunc("POST /v1/images/generations", func(w http.ResponseWriter, r *http.Request) {

@@ -42,12 +42,14 @@ export function useScrollMemory(scroller: () => HTMLElement | undefined, key: ()
     if (!el) return;
     // Back on the window after a tab or a layer, two frames on, so it outlasts the window's own
     // restore; its own pane, hidden then, isn't scrolled, as that would lay out the page now showing.
-    if (was && el === documentScroller())
+    if (was && top && el === documentScroller())
       requestAnimationFrame(() => requestAnimationFrame(() => el.scrollTo({ top })));
     return onScrollFrame(el, (t) => (top = t));
   });
   createEffect(key, (next, prev) => {
-    if (prev !== undefined) places.set(prev, top);
+    // The first list opens at its top already; scrolling there late would undo a scroll made meanwhile.
+    if (prev === undefined) return;
+    places.set(prev, top);
     // Two frames: the new list's rows have to lay out before the place can hold.
     requestAnimationFrame(() =>
       requestAnimationFrame(() => scroller()?.scrollTo({ top: places.get(next) ?? 0 })),

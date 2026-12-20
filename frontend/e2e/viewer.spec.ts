@@ -4,6 +4,7 @@ import {
   drag,
   closeViewer,
   pick,
+  searchFor,
   searchGallery,
   matching,
   swipe,
@@ -92,7 +93,7 @@ test("Edit's Model is remembered across items", async ({ page, request, browserN
   await generate(request, { prompt, count: 2 });
   const [first, second] = await matching(request, prompt);
   await open(page, "/images");
-  await searchGallery(page, prompt);
+  await searchFor(page, prompt, 2);
   await tile(page, first!).click();
   await viewerReady(page);
   await edit.click();

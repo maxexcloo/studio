@@ -1,6 +1,6 @@
 // Edits to cursor-paged lists held as infinite query data. Cursors are positions, not offsets,
 // so inserting or removing loaded items never shifts a later page.
-import type { InfiniteData, Query, QueryClient, QueryKey } from "@tanstack/query-core";
+import { type InfiniteData, Query, type QueryClient, type QueryKey } from "@tanstack/query-core";
 
 import type { Page } from "./queries.ts";
 
@@ -58,6 +58,11 @@ export function insert<T>(data: Pages<T>, next: T, before: (a: T, b: T) => boole
   return { ...data, pages: data.pages.with(-1, { ...last, items: [...(last.items ?? []), next] }) };
 }
 
+/** A query's fetch under way, which `queries/client.ts` hides from Solid Query once there is data. */
+const promise = Object.getOwnPropertyDescriptor(Query.prototype, "promise")!.get!;
+export const underWay = (query: Query<any, any, any, any>): Promise<unknown> | undefined =>
+  promise.call(query);
+
 /** In-flight fetches already followed by a refresh. */
 const refreshing = new WeakSet<Promise<unknown>>();
 
@@ -73,7 +78,7 @@ export function patch<T>(client: QueryClient, key: QueryKey, change: (data: T) =
   if (query.state.data !== undefined) apply();
   const fetching =
     beside.get(query.queryHash) ??
-    (query.state.fetchStatus === "fetching" ? query.promise : undefined);
+    (query.state.fetchStatus === "fetching" ? underWay(query) : undefined);
   if (!fetching) return;
   if (query.state.fetchMeta?.fetchMore) {
     fetching.then(apply, apply);
@@ -152,7 +157,7 @@ export function refreshSoon(client: QueryClient, queryKey: QueryKey, exact?: boo
         for (const query of client.getQueryCache().findAll(filters)) {
           const fetching =
             beside.get(query.queryHash) ??
-            (query.state.fetchStatus === "fetching" ? query.promise : undefined);
+            (query.state.fetchStatus === "fetching" ? underWay(query) : undefined);
           if (fetching) refreshAfter(client, query.queryKey, fetching);
           if (beside.has(query.queryHash) || (!fetching && refetchBeside(client, query)))
             quiet.add(query);

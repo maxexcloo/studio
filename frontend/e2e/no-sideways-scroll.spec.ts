@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, isPhone, open, settled, test } from "./fixtures";
+import { expect, isPhone, open, ownAppearance, settled, test } from "./fixtures";
 
 const routes = [
   "/images",
@@ -18,7 +18,7 @@ const routes = [
   "/settings/defaults",
 ];
 
-/** What sticks out sideways: scrollers other than the viewer's thumbnail strip, and anything past the screen's edge that no clipping ancestor holds. */
+/** What shows and sticks out sideways: scrollers other than the viewer's thumbnail strip, and anything past the screen's edge that no clipping ancestor holds. */
 const sideways = (page: Page) =>
   page.evaluate(() => {
     const root = (e: Element | null) =>
@@ -26,7 +26,9 @@ const sideways = (page: Page) =>
     const out: string[] = [];
     for (const e of document.querySelectorAll("*")) {
       const box = e.getBoundingClientRect();
-      if (!box.width || e.closest("[data-strip]")) continue;
+      // Pages left stay mounted, hidden.
+      if (!box.width || !e.checkVisibility({ visibilityProperty: true })) continue;
+      if (e.closest("[data-strip]")) continue;
       const name = `${e.tagName.toLowerCase()}.${String(e.getAttribute("class")).slice(0, 50)}`;
       if (/auto|scroll/.test(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth)
         out.push(`${name} scrolls`);
@@ -48,10 +50,7 @@ for (const [width, look] of [
   const name = "size" in look ? " at its largest" : "";
   test(`Nothing scrolls sideways on a ${width}px phone${name}`, async ({ page, seeded }) => {
     test.skip(!isPhone(page), "Phones only");
-    if (name)
-      await page.route("**/api/preferences", (route) =>
-        route.fulfill({ json: { appearance: look } }),
-      );
+    if (name) await ownAppearance(page, look);
     await page.setViewportSize({ width, height: 800 });
     for (const route of [...routes, `/images/${seeded.media[0]}`]) {
       await open(page, route);

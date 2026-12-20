@@ -114,7 +114,7 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
       return ready(cloud)?.some((m) => m.id === v)
         ? "Cloud"
         : ready(models)?.find((m) => m.id === v)?.familyName;
-    const family = (loras.data?.find((e) => e.id === v)?.data as { family?: string } | undefined)
+    const family = (ready(loras)?.find((e) => e.id === v)?.data as { family?: string } | undefined)
       ?.family;
     return family && (ready(models)?.find((m) => m.family === family)?.familyName ?? family);
   };

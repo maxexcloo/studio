@@ -21,6 +21,7 @@
   --spacing-row: calc(var(--spacing) * 14);
   /* Touch targets, 44px: touch screens keep them at least that at every density and size. */
   --spacing-11: calc(var(--spacing) * 11);
+  --spacing-12: calc(var(--spacing) * 12);
 
   /* Five sizes, 13/15/17/21/34: captions, controls and desktop body, phone body and inputs (over 16px keeps iOS from zooming) with dialog titles, page titles, display. */
   --text-xs: 0.8125rem;
@@ -358,6 +359,7 @@
 @media (pointer: coarse) {
   :root {
     --spacing-11: max(44px, calc(var(--spacing) * 11));
+    --spacing-12: max(44px, calc(var(--spacing) * 12));
   }
 }
 :root[data-motion="fast"] {

@@ -65,13 +65,18 @@ test.describe("With motion", () => {
     const close = sheet.getByRole("button", { name: "Close", exact: true });
     await close.scrollIntoViewIfNeeded();
     // Where the sheet sits in each frame until it has gone, with the first frame after the close
-    // drawn late, as WebKit draws a session's first close.
+    // drawn late, as WebKit draws a session's first close. The slide is slowed to outlast a loaded
+    // machine's own late frames, and the late frame outlasts the slide.
     const tops = sheet.evaluate(
       (panel) =>
         new Promise<number[]>((done) => {
           const tops = [panel.getBoundingClientRect().top];
+          const play = Element.prototype.animate;
+          Element.prototype.animate = function (keyframes, options) {
+            return play.call(this, keyframes, { ...(options as object), duration: 1000 });
+          };
           const stall = () => {
-            const end = performance.now() + 300;
+            const end = performance.now() + 1300;
             while (performance.now() < end);
           };
           addEventListener("click", () => requestAnimationFrame(stall), {

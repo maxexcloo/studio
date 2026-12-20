@@ -40,7 +40,7 @@ export function Switch(props: { label: string; checked: boolean; onChange: (v: b
     <KSwitch
       checked={props.checked}
       onChange={props.onChange}
-      class="switch min-h-11 shrink-0 items-center"
+      class="switch min-h-11 shrink-0 justify-center"
     >
       <KSwitch.Input aria-label={props.label} />
       <KSwitch.Control class="switch__control">

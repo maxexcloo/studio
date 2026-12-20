@@ -6,6 +6,7 @@ import {
   onePage,
   closeFilters,
   openFilters,
+  openResults,
   pickFilter,
   pick,
   searchFor,
@@ -61,8 +62,9 @@ test("Dislike takes an item out of the gallery and Undo Dislike brings it back",
   page,
   request,
 }) => {
-  const [hidden] = (await generate(request, { prompt: unique("A hidden pier") })).results;
-  await open(page, "/images");
+  const prompt = unique("A hidden pier");
+  const [hidden] = (await generate(request, { prompt })).results;
+  await openResults(page, prompt);
   await tile(page, hidden!).click();
   await action(page, "Dislike").click();
   await action(page, "Undo Dislike").click();
@@ -114,9 +116,9 @@ test("Review opens while its timeline is still loading @shared", async ({ page, 
 });
 
 test("Select deletes a selection after asking", async ({ page, request }) => {
-  const [first] = (await generate(request, { prompt: unique("A selected shell") })).results;
-  const [second] = (await generate(request, { prompt: unique("A selected stone") })).results;
-  await open(page, "/images");
+  const prompt = unique("A selected shell");
+  const [first, second] = (await generate(request, { prompt, count: 2 })).results;
+  await openResults(page, prompt, 2);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await tile(page, first!).click();
   await tile(page, second!).click();
@@ -133,6 +135,23 @@ test("Select deletes a selection after asking", async ({ page, request }) => {
   await confirm.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(tile(page, first!)).toBeHidden();
   await expect(tile(page, second!)).toBeHidden();
+});
+
+test("Select takes effect before its bar's code arrives @shared", async ({ page, request }) => {
+  const prompt = unique("An early pick");
+  const [id] = (await generate(request, { prompt })).results;
+  let arrive = () => {};
+  const held = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route("**/assets/selection-*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await openResults(page, prompt);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await tile(page, id!).click();
+  await expect(tile(page, id!)).toHaveAttribute("aria-pressed", "true");
+  arrive();
+  await expect(selectionBar(page)).toContainText("1 Selected");
 });
 
 test("Select All covers matches not loaded yet @shared", async ({ page, request }) => {
@@ -293,6 +312,8 @@ test("Failed and waiting work stay out of the gallery @shared", async ({ page, r
 test("An empty gallery names Radiance's gap and the page that fixes it @shared", async ({
   page,
 }) => {
+  // Held back, the event stream can't bring other specs' results.
+  await page.route(/\/api\/events/, () => {});
   await page.route("**/api/media?**", (route) => route.fulfill({ json: { items: [] } }));
   await page.route("**/api/gallery/timeline?**", (route) => route.fulfill({ json: [] }));
   await page.route("**/api/jobs?**", (route) => route.fulfill({ json: { items: [] } }));

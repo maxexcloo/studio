@@ -53,10 +53,30 @@ export function open(page: Page, path: string) {
   return page.goto(path);
 }
 
-/** Waits for the page's fonts and images, which load after the landmarks that show it rendered. */
+/**
+ * Waits for the page's fonts and images, which load after the landmarks that show it rendered.
+ * Pages mounted ahead stay hidden, where their lazy images never load.
+ */
 export async function settled(page: Page) {
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForFunction(() => [...document.images].every((image) => image.complete));
+  await page.waitForFunction(() =>
+    [...document.images].every(
+      (image) => image.complete || !image.checkVisibility({ visibilityProperty: true }),
+    ),
+  );
+}
+
+/**
+ * Gives a page an appearance of its own, so the account keeps its look for the other specs. Held
+ * back, the event stream can't bring what they save.
+ */
+export async function ownAppearance(page: Page, appearance: object = {}) {
+  await page.route(/\/api\/events/, () => {});
+  await page.route("**/api/preferences", (route) => {
+    if (route.request().method() === "PATCH")
+      appearance = { ...appearance, ...route.request().postDataJSON().appearance };
+    return route.fulfill({ json: { appearance } });
+  });
 }
 
 /** Waits for Studio to finish work it started; seeding is the only place that waits on it. */

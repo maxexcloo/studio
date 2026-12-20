@@ -72,11 +72,12 @@ export function Dock() {
       if (warm) preloadPanel();
     },
   );
-  // The composer opening reads the models' states again, which may have changed since.
+  // The composer opening reads the models' states again, which may have changed since, in a task
+  // apart from the press that opens it.
   createEffect(
     () => open() || held(),
     (shown) => {
-      if (shown) void rereadModels();
+      if (shown) setTimeout(rereadModels);
     },
   );
   const source = () => Number(location.pathname.match(/^\/create\/(\d+)/)?.[1]) || 0;

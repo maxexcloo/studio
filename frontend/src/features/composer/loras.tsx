@@ -58,7 +58,7 @@ export function LorasChip() {
   const trimmed = () => {
     const most = current()?.caps.loraRank;
     return most && rank() > most
-      ? `Together these LoRAs are rank ${rank()}, past the ${most} this model keeps, so Radiance trims them and they may apply weaker.`
+      ? "Together these LoRAs are more than this model can apply in full, so each may look weaker."
       : undefined;
   };
   return (
@@ -209,7 +209,13 @@ function Picker(props: {
             keyed={(l) => l.name}
             fallback={
               <li>
-                <Empty compact>No more LoRAs here.</Empty>
+                <Empty compact>
+                  {!props.all.length
+                    ? "No LoRAs yet."
+                    : q().trim()
+                      ? "No LoRAs match."
+                      : "No more LoRAs here."}
+                </Empty>
               </li>
             }
           >

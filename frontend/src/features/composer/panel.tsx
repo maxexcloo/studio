@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { ArrowUp, AudioLines, Check, Ellipsis, Film, Image, Undo2, X } from "lucide";
 import { createEffect, createMemo, createSignal, flush, onCleanup, Show } from "solid-js";
 
@@ -44,6 +45,12 @@ export default function Panel(props: PanelProps) {
   );
 }
 
+/** While `when`, as in a phone's drawer that builds the panel as it opens, mounts a frame later in a task of its own. */
+function NextFrame(props: { when?: boolean; children: JSX.Element }) {
+  const framed = useFirstFrame();
+  return <Show when={!props.when || framed()}>{props.children}</Show>;
+}
+
 function Expanded(props: PanelProps) {
   const me = useMe(),
     gen = useGenerate(),
@@ -76,9 +83,6 @@ function Expanded(props: PanelProps) {
       props.onSent();
     }, SENT_SEEN);
   };
-  // A phone's drawer builds the panel as it opens, so the later chips mount apart from the first.
-  const framed = useFirstFrame();
-  const rest = () => !props.flush || framed();
   let el!: HTMLDivElement, chips!: HTMLDivElement;
   const step = useChipFit(() => chips);
   const compact = () => desktop() && step() > 0;
@@ -182,91 +186,95 @@ function Expanded(props: PanelProps) {
               <SeedChip />
             </Show>
             <Show when={composer.kind !== "audio"}>
-              <ReferencesChip />
-              <MaskChip />
-              <Show when={caps()?.loras}>
-                <LorasChip />
-              </Show>
-              <Show when={rest()}>
+              <NextFrame when={props.flush}>
+                <ReferencesChip />
+                <MaskChip />
+                <Show when={caps()?.loras}>
+                  <LorasChip />
+                </Show>
                 <SizeChip />
                 <Show when={composer.kind === "image"} fallback={<LengthChip />}>
                   <Show when={!gen.current()?.cloud}>
                     <CountChip />
                   </Show>
                 </Show>
-                <Show
-                  when={
-                    !gen.current()?.cloud ||
-                    gen.current()?.qualities?.length ||
-                    (composer.kind === "video" && gen.current()?.caps.audio)
-                  }
-                >
-                  <SettingsChip />
-                </Show>
-                <Show when={more()} fallback={lesser()}>
-                  <Chip label="More" icon={<Icon of={Ellipsis} />}>
-                    {() => <div class="flex flex-wrap gap-1.5">{lesser()}</div>}
-                  </Chip>
-                </Show>
-              </Show>
+                <NextFrame when={props.flush}>
+                  <Show
+                    when={
+                      !gen.current()?.cloud ||
+                      gen.current()?.qualities?.length ||
+                      (composer.kind === "video" && gen.current()?.caps.audio)
+                    }
+                  >
+                    <SettingsChip />
+                  </Show>
+                  <Show when={more()} fallback={lesser()}>
+                    <Chip label="More" icon={<Icon of={Ellipsis} />}>
+                      {() => <div class="flex flex-wrap gap-1.5">{lesser()}</div>}
+                    </Chip>
+                  </Show>
+                </NextFrame>
+              </NextFrame>
             </Show>
           </CompactChips>
         </div>
         <div
           role="group"
           aria-label="Generation Actions"
-          class={["flex items-center gap-1", desktop() ? "shrink-0" : "flex-wrap"]}
+          class={["flex items-center gap-1", desktop() ? "shrink-0" : "min-h-11 flex-wrap"]}
         >
-          <Segmented<Kind>
-            label="Output"
-            value={composer.kind}
-            onChange={switchKind}
-            options={outputs().map((o) => ({
-              value: o.value,
-              label:
-                desktop() && !compact() ? (
-                  o.name
-                ) : (
-                  <>
-                    <Icon of={o.icon} class="size-5" />
-                    <span class="sr-only">{o.name}</span>
-                  </>
-                ),
-            }))}
-          />
-          <Show
-            when={undoable()}
-            fallback={
-              <Button
-                variant="secondary"
-                label="Clear"
-                onClick={() => {
-                  const run = clearDraft();
-                  flush();
-                  setUndo({ run, at: revision() });
-                }}
-              >
-                <Icon of={X} />
-              </Button>
-            }
-          >
-            {(u) => (
-              <Button
-                variant="secondary"
-                label="Undo Clear"
-                onClick={() => {
-                  u().run();
-                  setUndo(null);
-                }}
-              >
-                <Icon of={Undo2} />
-              </Button>
-            )}
-          </Show>
-          <RecentChip />
-          <Show when={gen.current()} fallback={send(() => "")}>
-            <Estimate job={gen.job()}>{send}</Estimate>
-          </Show>
+          <NextFrame when={props.flush}>
+            <Segmented<Kind>
+              label="Output"
+              value={composer.kind}
+              onChange={switchKind}
+              options={outputs().map((o) => ({
+                value: o.value,
+                label:
+                  desktop() && !compact() ? (
+                    o.name
+                  ) : (
+                    <>
+                      <Icon of={o.icon} class="size-5" />
+                      <span class="sr-only">{o.name}</span>
+                    </>
+                  ),
+              }))}
+            />
+            <Show
+              when={undoable()}
+              fallback={
+                <Button
+                  variant="secondary"
+                  label="Clear"
+                  onClick={() => {
+                    const run = clearDraft();
+                    flush();
+                    setUndo({ run, at: revision() });
+                  }}
+                >
+                  <Icon of={X} />
+                </Button>
+              }
+            >
+              {(u) => (
+                <Button
+                  variant="secondary"
+                  label="Undo Clear"
+                  onClick={() => {
+                    u().run();
+                    setUndo(null);
+                  }}
+                >
+                  <Icon of={Undo2} />
+                </Button>
+              )}
+            </Show>
+            <RecentChip />
+            <Show when={gen.current()} fallback={send(() => "")}>
+              <Estimate job={gen.job()}>{send}</Estimate>
+            </Show>
+          </NextFrame>
         </div>
       </div>
       <Show

@@ -20,6 +20,16 @@ async function places(page: Page) {
   return page.getByRole("dialog", { name: "Places", exact: true });
 }
 
+/** Opens a subreddit whose posts are this run's alone, so what it saves or imports is new. */
+async function openOwn(page: Page) {
+  const suffix = unique("").trim();
+  await openSource(page, "Reddit");
+  await search(page).fill(`r/own_${suffix}`);
+  await search(page).press("Enter");
+  await expect(browser(page).locator(`[data-post=slow4${suffix}]`)).toBeVisible();
+  return suffix;
+}
+
 async function openPost(page: Page, title: string) {
   await openSource(page, "Reddit");
   await post(page, title).click();
@@ -62,8 +72,8 @@ test("A saved post joins a collection, and leaves it with the rest selected @sha
   page,
 }) => {
   const collection = unique("Waders");
-  await openSource(page, "Reddit");
-  const tile = browser(page).locator("[data-post=slow4]");
+  const own = await openOwn(page);
+  const tile = browser(page).locator(`[data-post=slow4${own}]`);
   await tile.getByRole("button", { name: "Save", exact: true }).click();
   await expect(tile.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
   await post(page, "A slow egret").click({ button: "right" });
@@ -81,7 +91,7 @@ test("A saved post joins a collection, and leaves it with the rest selected @sha
     .click();
   // The collection goes with its last post, and the post stays in Saved.
   await expect(browser(page).getByRole("radio", { name: collection, exact: true })).toHaveCount(0);
-  await expect(post(page, "A slow egret")).toBeVisible();
+  await expect(tile).toBeVisible();
 });
 
 test("A picture's own prompt goes to the composer @shared", async ({ page }) => {
@@ -137,7 +147,8 @@ test("A post opens in the viewer, and its details show the comments @shared", as
 test("A gallery post imports all its pictures, then opens in the gallery @shared", async ({
   page,
 }) => {
-  await openPost(page, "A flock over the bay");
+  await openOwn(page);
+  await post(page, "A flock over the bay").click();
   await page.getByRole("button", { name: "Import All 2", exact: true }).click();
   await expect(page.getByText("Imported 2 to Images")).toBeVisible();
   await expect(page.getByRole("button", { name: "All Imported", exact: true })).toBeDisabled();

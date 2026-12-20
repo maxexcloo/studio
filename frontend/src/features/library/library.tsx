@@ -14,6 +14,7 @@ import {
 import { createMemo, createSignal, For, lazy, Loading, Show, type Component } from "solid-js";
 
 import { persisted } from "../../lib/persisted";
+import { useFirstFrame } from "../../lib/reveal";
 import { desktop } from "../../lib/viewport";
 import { hasPlugin, isAdmin, useDeployment, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
@@ -124,6 +125,8 @@ export default function Library() {
   const current = createMemo(
     () => visible().find((s) => s.id === (params.section ?? last.section)) ?? visible()[0],
   );
+  // The section mounts a frame after the layer, in a task of its own.
+  const framed = useFirstFrame();
   const [visited, setVisited] = createSignal<string[]>([]);
   const seen = (id: string) => visited().includes(id) || current().id === id;
   const open = (id: string) => {
@@ -212,7 +215,7 @@ export default function Library() {
           </Show>
           <For each={visible()}>
             {(s) => (
-              <Show when={seen(s.id)}>
+              <Show when={framed() && seen(s.id)}>
                 <div
                   ref={(el) => bodies.set(s.id, el)}
                   class={[

@@ -1,9 +1,9 @@
 import { QueryClient } from "@tanstack/query-core";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { createRegistry } from "../registry.ts";
 import chat from "./index.ts";
-import { chatKeys, type Drafts, type Thread } from "./queries.ts";
+import { chatKeys, chatQueries, type Drafts, type Thread } from "./queries.ts";
 
 const conversation = {
   id: "c1",
@@ -104,6 +104,28 @@ test("next steps written in the background fill the item's menu for their mode",
     typeof registry.handle
   >[1]);
   expect(client.getQueryData(chatKeys.nextSteps(4, ""))).toEqual(written);
+});
+
+test("a failure to write next steps counts when it comes before the answer that they are being written", async () => {
+  const client = new QueryClient();
+  const registry = createRegistry([chat]);
+  const failed = { mediaId: 4, mode: "", error: "No reply" };
+  const writing = { status: "writing" };
+  const fail = () =>
+    registry.handle(client, { payload: failed, type: "chat.next-steps" } as Parameters<
+      typeof registry.handle
+    >[1]);
+  const fetched = vi.fn(async () => Response.json(writing, { status: 202 }));
+  vi.stubGlobal("fetch", fetched);
+  fetched.mockImplementationOnce(async () => {
+    fail();
+    return Response.json(writing, { status: 202 });
+  });
+  const ask = () => client.fetchQuery({ ...chatQueries.nextSteps(4, ""), staleTime: 0 });
+  expect(await ask()).toEqual(failed);
+  // Asked again, the old failure gives way to the new writing.
+  expect(await ask()).toEqual(writing);
+  vi.unstubAllGlobals();
 });
 
 test("a recreation written in the background fills its item and model", () => {

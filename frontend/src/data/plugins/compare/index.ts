@@ -6,6 +6,7 @@ const all = ["plugin", "compare"];
 import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 
 import type { StoreJob, StoreMedia } from "../../../api/types.gen.ts";
+import { patch } from "../../cache/lists.ts";
 import type { StudioPlugin } from "../define.ts";
 import type { Comparison, ComparisonPage } from "./queries.ts";
 
@@ -31,7 +32,7 @@ const media = ({ id }: { id: number }, client: QueryClient) =>
   refresh(client, (variant) => Boolean(variant.media?.some((m) => m.id === id)));
 
 const changed = (item: StoreMedia, client: QueryClient) => {
-  const patch = (c: Comparison): Comparison =>
+  const apply = (c: Comparison): Comparison =>
     c.variants?.some((v) => v.media?.some((m) => m.id === item.id))
       ? {
           ...c,
@@ -41,7 +42,9 @@ const changed = (item: StoreMedia, client: QueryClient) => {
           })),
         }
       : c;
-  client.setQueriesData<Comparison>({ queryKey: [...all, "comparison"] }, (c) => c && patch(c));
+  // A read already under way may predate the change, so `patch` reads again after it.
+  for (const { queryKey } of client.getQueryCache().findAll({ queryKey: [...all, "comparison"] }))
+    patch<Comparison>(client, queryKey, apply);
 };
 
 export default {

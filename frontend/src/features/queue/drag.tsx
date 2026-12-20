@@ -67,7 +67,7 @@ export const Grip = (props: { drag: Drag }) => (
       e.preventDefault();
       props.drag.move(e.key === "ArrowUp" ? -1 : 1);
     }}
-    class="grid size-8 cursor-grab touch-none place-items-center rounded-sm text-muted focus-visible:status-focused"
+    class="grid size-8 pointer-coarse:size-11 cursor-grab touch-none place-items-center rounded-sm text-muted focus-visible:status-focused"
   >
     <Icon of={GripVertical} class="size-4" />
   </button>

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, isPhone, open, test, unique } from "./fixtures";
+import { expect, generate, isPhone, open, test, unique } from "./fixtures";
 import { openFilters, pickFilter } from "./helpers";
 
 const library = (page: Page) => page.getByRole("dialog", { name: "Library", exact: true });
@@ -104,6 +104,7 @@ test("Templates lists a new template and filters it by where it is used @shared"
 
 test("A model's editor offers the Rebalance its card lists and saves On as a switch @shared", async ({
   page,
+  request,
 }) => {
   await page.route("**/api/models", async (route) => {
     const response = await route.fetch();
@@ -123,6 +124,10 @@ test("A model's editor offers the Rebalance its card lists and saves On as a swi
   const editor = page.getByRole("dialog").last();
   await editor.getByRole("button", { name: /Rebalance/ }).click();
   await expect(page.getByRole("option")).toHaveText(["Default", "Off", "On", "Legacy", "Balanced"]);
+  // A run refreshes the models, which leaves the open list be.
+  const refreshed = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/models");
+  await generate(request, { prompt: unique("A refresh") });
+  await refreshed;
   await page.getByRole("option", { name: "On", exact: true }).click();
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(() => saved.data?.defaults).toMatchObject({ rebalance: true });
