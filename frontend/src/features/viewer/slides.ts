@@ -6,7 +6,7 @@ import { displayUrl, fileUrl, placeholderUrl, posterUrl, thumbUrl } from "../../
 import type { StoreMedia } from "../../api/types.gen";
 import { SHORTCUTS } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
-import { reducedMotion } from "../../theme/motion";
+import { fastMotion, reducedMotion } from "../../theme/motion";
 import { toast } from "../../ui/toast";
 import { VIDEO_CONTROLS } from "./layout";
 import { sound } from "./video";
@@ -228,7 +228,7 @@ export const viewerOptions = (
   preload: [2, 2],
   // Opening zooms from the tile; closing is immediate, as the grid then scrolls to the item.
   showHideAnimationType: "zoom",
-  showAnimationDuration: reducedMotion.matches ? 0 : 200,
+  showAnimationDuration: reducedMotion.matches ? 0 : fastMotion() ? 100 : 200,
   hideAnimationDuration: 0,
   tapAction: false,
   doubleTapAction: false,

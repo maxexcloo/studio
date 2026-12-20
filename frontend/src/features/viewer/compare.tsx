@@ -6,7 +6,7 @@ import { sound } from "../../lib/sound";
 import { ready } from "../../queries/client";
 import { useComparison } from "../../queries/compare";
 import { modelName, useModels } from "../../queries/models";
-import { Spinner } from "../../ui/empty";
+import { LoadingState, Spinner } from "../../ui/empty";
 import { sidesOf } from "../compare/sides";
 import { Fitted } from "../compare/split";
 import { bars } from "./layout";
@@ -66,8 +66,8 @@ export function CompareSides(props: { item: StoreMedia; onPick: (m: StoreMedia) 
         height: `calc(100% - ${bars().top + bars().bottom}px)`,
       }}
     >
-      <Show when={sides().length} fallback={<Spinner class="mx-auto mt-24" />}>
-        <div class="flex size-full snap-x snap-mandatory gap-2 overflow-x-auto px-2 [scrollbar-width:none] md:snap-none md:overflow-hidden md:px-4">
+      <Show when={sides().length} fallback={<LoadingState label="Loading Comparison" />}>
+        <div class="flex size-full snap-x snap-mandatory gap-2 no-scrollbar overflow-x-auto px-2 md:snap-none md:overflow-hidden md:px-4">
           <For each={sides()}>
             {(s, i) => (
               <button

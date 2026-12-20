@@ -6,18 +6,23 @@ import { UpscaleCompare } from "./upscale";
 
 const Report = lazy(() => import("./report-dialog"));
 
-const [reporting, setReporting] = createSignal<StoreMedia>();
+// Kept mounted with the last item, so the dialog plays its exit.
+const [reported, setReported] = createSignal<StoreMedia>();
+const [reporting, setReporting] = createSignal(false);
 /** Opens Report for an item: reasons that fix and rerun, and Inspect Image. */
-export const openReport = (m: StoreMedia) => setReporting(m);
+export const openReport = (m: StoreMedia) => {
+  setReported(m);
+  setReporting(true);
+};
 
 /** Mounted once by the shell: Report and the other item dialogs, so they outlive the menus that open them. */
 export function ReportDialog() {
   return (
     <>
-      <Show when={reporting()}>
+      <Show when={reported()}>
         {(m) => (
           <Loading>
-            <Report item={m()} onClose={() => setReporting()} />
+            <Report item={m()} open={reporting()} onClose={() => setReporting(false)} />
           </Loading>
         )}
       </Show>

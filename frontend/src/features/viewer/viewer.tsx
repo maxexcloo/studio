@@ -16,6 +16,7 @@ import { useItemActions } from "../gallery/actions";
 import { listFilter } from "../gallery/filters";
 import { followTile, revealTile } from "../gallery/reveal";
 import { choices, kindAt, type Kind } from "../gallery/state";
+import { openShortcuts } from "../shell/sheets";
 import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
 import { sideShortcuts } from "./compare";
 import { useFullScreen } from "./full-screen";
@@ -81,6 +82,7 @@ export default function Viewer() {
   const actions = useItemActions({
     onJob: (j) => follow(j, j.parentId),
     frameAt: () => video()?.currentTime ?? 0,
+    keys: "viewer",
   });
   let pswp: PhotoSwipe | undefined,
     items: StoreMedia[] = [];
@@ -265,8 +267,10 @@ export default function Viewer() {
     { ...k.alone, run: () => setUi(!ui()) },
     { ...k.strip, run: toggleStrip },
     { ...k.details, run: showDetails },
-    { ...k.remove, run: () => item() && actions.remove(item()!) },
-    { ...k.help, run: () => openMenu("shortcuts") },
+    // Backspace too, as in the gallery, for keyboards without Delete.
+    { ...k.remove, keys: "Delete or Backspace", run: () => item() && actions.remove(item()!) },
+    // A phone's header has no shortcuts popup, so Studio's sheet lists them.
+    { ...k.help, run: () => (desktop() ? openMenu("shortcuts") : openShortcuts()) },
     ...zoom,
     {
       ...k.close,

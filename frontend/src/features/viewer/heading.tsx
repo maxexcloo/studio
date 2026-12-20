@@ -33,7 +33,7 @@ export function Heading(props: { item: StoreMedia; models: Parameters<typeof mod
             ? mediaLabel(it())
             : `${timeLabel(it().createdAt)}, ${dayLabel(it().createdAt)}`)}
       </span>
-      <span class="block truncate text-xs opacity-60">{facts()}</span>
+      <span class="block truncate text-xs opacity-60 tabular-nums">{facts()}</span>
     </p>
   );
 }

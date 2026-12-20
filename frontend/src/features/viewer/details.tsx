@@ -71,7 +71,7 @@ export function Details(props: { item: StoreMedia }) {
   const rows = (list: [string, string | undefined][], keep = false) => (
     <For each={shown(list, keep)} keyed={([label, v]) => `${label} ${v}`}>
       {(row) => (
-        <Row dense label={row()[0]}>
+        <Row dense label={row()[0]} class="tabular-nums">
           {row()[1]}
         </Row>
       )}

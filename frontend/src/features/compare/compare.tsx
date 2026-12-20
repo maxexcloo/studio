@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { ArrowLeft, Ellipsis } from "lucide";
 import { createMemo, Errored, Loading, Show } from "solid-js";
 
+import { leave } from "../../lib/back";
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
@@ -16,6 +17,8 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { Screen } from "../../ui/screen";
 import { Segmented } from "../../ui/segmented";
 import { contrast } from "../gallery/differences";
+import { page } from "../shell/pages";
+import { openShortcuts } from "../shell/sheets";
 import { useComparisonMenu } from "./menu";
 import { firstResults, sidesOf } from "./sides";
 import { Stage } from "./stage";
@@ -48,7 +51,8 @@ export default function Compare() {
   const params = useParams();
   const navigate = useNavigate();
   const comparison = useComparison(() => Number(params.id));
-  const back = () => navigate("/images");
+  // Back to where it opened from, else the page beneath it.
+  const back = () => leave(() => navigate(`/${page()}`, { replace: true }));
   const gone = (
     <Empty
       action={
@@ -102,7 +106,11 @@ function Workspace(props: { id: number; back: () => void }) {
   const first = () => sides().find((s) => s.media)?.media;
 
   const k = SHORTCUTS.Compare;
-  useShortcuts("Compare", [{ ...k.back, run: () => props.back() }]);
+  // A screen takes every key, so it answers ? itself.
+  useShortcuts("Compare", [
+    { ...k.back, run: () => props.back() },
+    { ...SHORTCUTS.Studio.help, run: openShortcuts },
+  ]);
 
   return (
     <>

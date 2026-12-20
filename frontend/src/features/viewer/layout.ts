@@ -1,14 +1,17 @@
 import { createSignal, onCleanup, onSettled } from "solid-js";
 
 import { persisted } from "../../lib/persisted";
-import { desktop } from "../../lib/viewport";
+import { desktop, wide as roomy } from "../../lib/viewport";
 
-// Desktop opens with Details beside the media; the strip waits for its handle.
+// A wide screen opens with Details beside the media; the strip waits for its handle.
 const [layout, saveLayout] = persisted("viewer", { panel: true, strip: false });
+// A portrait tablet's media would be crushed beside the panel, so there it opens only when asked.
+const [tabletPanel, setTabletPanel] = createSignal(false);
 
-/** Details shows as the desktop's side panel. */
-export const wide = () => desktop() && layout.panel;
-export const togglePanel = () => saveLayout({ panel: !layout.panel });
+/** Details shows as the side panel, on a tablet or wider. */
+export const wide = () => desktop() && (roomy() ? layout.panel : tabletPanel());
+export const togglePanel = () =>
+  roomy() ? saveLayout({ panel: !layout.panel }) : setTabletPanel(!tabletPanel());
 
 /** The thumbnail strip shows. */
 export const stripShown = () => layout.strip;
