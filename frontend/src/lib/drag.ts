@@ -274,8 +274,9 @@ export function reorder(
       down = h.hold && e.pointerType === "touch" ? performance.now() : -Infinity;
       return true;
     },
+    // A touch that moves before it is held is a scroll, which a later hold leaves be.
+    take: () => held() || ((down = Infinity), false),
     move: (d) => {
-      if (!held()) return;
       const over = document
         .elementFromPoint(x + d.x, y + d.y)
         ?.closest<HTMLElement>("[data-order]");

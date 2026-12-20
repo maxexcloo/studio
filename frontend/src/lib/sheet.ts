@@ -1,4 +1,4 @@
-import { animate, SLIDE, SNAP } from "../theme/motion";
+import { animate, reducedMotion, SLIDE, SNAP } from "../theme/motion";
 import { drag, flung, type Drag } from "./drag";
 
 const FRAME_MS = 16;
@@ -17,6 +17,7 @@ export function createSheetMotion(onDismiss: () => void) {
   const move = (target: number, transition: typeof SNAP | typeof SLIDE = SNAP) => {
     const from = y;
     y = target;
+    if (reducedMotion.matches) return void (panel.style.transform = `translateY(${target}px)`);
     slide = animate(
       panel,
       { transform: [`translateY(${from}px)`, `translateY(${target}px)`] },
@@ -64,8 +65,10 @@ export function createSheetMotion(onDismiss: () => void) {
     panel.getAnimations().forEach((a) => a.cancel());
     panel.style.transform = `translateY(${y}px)`;
   };
+  let dragged = false;
   const follow = {
     move: (d: Drag) => {
+      dragged = true;
       y = Math.max(0, from + d.y);
       panel.style.transform = `translateY(${y}px)`;
     },
@@ -79,6 +82,16 @@ export function createSheetMotion(onDismiss: () => void) {
         // The header's buttons aren't handles: WebKit would send a captured pointer's click to the handle, not Close.
         if ((e.target as Element).closest("button")) return false;
         grab();
+        // A press lifted before it drags settles the caught panel back open.
+        dragged = false;
+        const lift = new AbortController();
+        const release = (u: PointerEvent) => {
+          if (u.pointerId !== e.pointerId) return;
+          lift.abort();
+          if (!dragged && y) move(0);
+        };
+        window.addEventListener("pointerup", release, { signal: lift.signal });
+        window.addEventListener("pointercancel", release, { signal: lift.signal });
         return true;
       },
     });

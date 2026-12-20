@@ -108,7 +108,7 @@
     padding: var(--nest-inset);
   }
   .tabs__tab {
-    @apply relative z-1 flex h-7 w-full items-center justify-center px-4 text-center text-sm font-medium text-muted outline-none no-highlight pointer-coarse:h-9 motion-reduce:transition-none;
+    @apply relative z-1 flex h-7 w-full items-center justify-center px-4 text-center text-sm font-medium text-muted outline-none no-highlight pointer-coarse:min-h-11 motion-reduce:transition-none;
     border-radius: var(--field-radius);
     cursor: var(--cursor-interactive);
     transition:
@@ -187,8 +187,8 @@
     cursor: var(--cursor-interactive);
     transition:
       transform var(--duration-base) var(--ease-smooth),
-      background-color 100ms var(--ease-out),
-      box-shadow 100ms var(--ease-out);
+      background-color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out);
     &:focus-visible {
       @apply status-focused;
     }
@@ -197,9 +197,7 @@
       @apply status-disabled;
     }
     &:active {
-      @apply will-change-transform;
       background-color: var(--button-bg-pressed);
-      transform: scale(0.97);
     }
     @media (hover: hover) {
       &:hover {
@@ -207,23 +205,14 @@
       }
     }
     & svg {
-      @apply pointer-events-none -mx-0.5 my-0.5 size-5 shrink-0 self-center md:my-1 md:size-4;
+      @apply pointer-events-none -mx-0.5 my-1 size-4 shrink-0 self-center pointer-coarse:my-0.5 pointer-coarse:size-5;
     }
   }
   .button--sm {
     @apply h-9 px-3 md:h-8;
-    & svg {
-      @apply size-4;
-    }
-    &:active {
-      transform: scale(0.98);
-    }
   }
   .button--lg {
     @apply h-11 text-base md:h-10;
-    &:active {
-      transform: scale(0.96);
-    }
   }
   .button--icon-only {
     @apply w-10 shrink-0 p-0 pointer-coarse:min-w-11 pointer-coarse:max-[429px]:w-[44px] pointer-coarse:max-[429px]:min-w-[44px] md:w-9;

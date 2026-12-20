@@ -161,6 +161,7 @@
   --border-width-field: var(--field-border-width);
 
   --shadow-surface: var(--surface-shadow);
+  --shadow-raised: var(--raised-shadow);
   --shadow-overlay: var(--overlay-shadow);
   --shadow-field: var(--field-shadow);
 }
@@ -192,6 +193,17 @@
 @utility no-highlight {
   -webkit-tap-highlight-color: transparent;
 }
+/* A translucent bar's frosted surface. */
+@utility frosted {
+  @apply bg-(--surface-translucent) backdrop-blur-(--blur-surface) backdrop-saturate-150;
+}
+@utility no-scrollbar {
+  scrollbar-width: none;
+}
+/* No iOS callout on a long press, for what holds open its own menu. */
+@utility no-callout {
+  -webkit-touch-callout: none;
+}
 
 :root {
   color-scheme: light;
@@ -201,14 +213,16 @@
   --radius: 0.625rem;
   --field-radius: var(--radius-md);
 
-  /* Stacking layers: raised bars -> dock -> full-screen views -> Settings/Library -> menus -> modals/sheets -> popovers -> tap bursts. */
+  /* Stacking layers: raised bars -> dock -> full-screen views -> Settings/Library -> Civitai and Reddit -> menus -> modals/sheets -> popovers -> submenus -> tap bursts. */
   --layer-raised: 10;
   --layer-dock: 30;
   --layer-screen: 45;
   --layer-overlay: 60;
+  --layer-browse: 61;
   --layer-menu: 70;
   --z-index-overlay: 80;
   --layer-popover: 90;
+  --layer-submenu: 91;
   --layer-burst: 100;
 
   /* Gutters and safe areas: one clean geometry (inset on desktop, compact edge-to-edge media on phones). */

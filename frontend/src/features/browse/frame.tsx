@@ -4,7 +4,7 @@ import { createEffect, onCleanup, onSettled, Show, untrack } from "solid-js";
 
 import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
 import { scrollsOnStatusTap } from "../../lib/status-tap";
-import { scrollTop } from "../../lib/taps";
+import { tapToTop } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { ActionBar } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
@@ -65,12 +65,6 @@ export function Frame(props: {
     },
   );
   onCleanup(() => release?.());
-  // Native, as iOS sends no delegated click to a non-interactive element.
-  const tapToTop = (el: HTMLElement) =>
-    el.addEventListener("click", (e) => {
-      if (!(e.target as Element).closest("button, a, input, form, [role=radiogroup]"))
-        scrollTop(scroller());
-    });
   const select = () => (
     <Button
       variant={props.selecting ? "secondary" : "ghost"}
@@ -90,8 +84,8 @@ export function Frame(props: {
     <>
       {/* The blur sits behind the header rather than on it, so a list the search opens blurs the page too. */}
       <header
-        ref={tapToTop}
-        class="sticky top-0 z-(--layer-dock) shrink-0 px-(--page-inset) before:absolute before:inset-0 before:-z-1 before:bg-(--surface-translucent) before:backdrop-blur-(--blur-surface) before:backdrop-saturate-150 max-md:pt-[env(safe-area-inset-top)]"
+        ref={tapToTop(scroller)}
+        class="sticky top-0 z-(--layer-dock) shrink-0 px-(--page-inset) before:absolute before:inset-0 before:-z-1 before:frosted max-md:pt-[env(safe-area-inset-top)]"
       >
         <div data-line class="flex min-h-14 items-center gap-2">
           <Wordmark />
@@ -108,7 +102,7 @@ export function Frame(props: {
           </Button>
         </div>
         <div data-line class="@container flex min-h-12 items-center gap-2 pb-1">
-          <div class="flex min-w-0 flex-1 items-center gap-2 md:overflow-x-auto md:py-0.5 md:[scrollbar-width:none]">
+          <div class="flex min-w-0 flex-1 items-center gap-2 md:overflow-x-auto md:py-0.5 md:no-scrollbar">
             {props.strip}
           </div>
           <Show when={desktop() && props.onRefresh}>

@@ -77,11 +77,18 @@ html[data-scroll="layer"] .layer-content {
   min-height: 100dvh;
   padding-top: 0;
 }
+/* Where a Layer's sticky bars start: under its header while it scrolls with the window. */
+:root {
+  --layer-header: 0px;
+}
+html[data-scroll="layer"] {
+  --layer-header: calc(3.5rem + env(safe-area-inset-top));
+}
 html[data-scroll="layer"] .layer-header {
   position: sticky;
   top: 0;
   z-index: var(--layer-raised);
-  height: calc(3.5rem + env(safe-area-inset-top));
+  height: var(--layer-header);
   padding-top: env(safe-area-inset-top);
   background: var(--surface-translucent);
   backdrop-filter: blur(var(--blur-surface)) saturate(1.5);
@@ -200,7 +207,8 @@ html[data-scroll="page"] .composer-dock {
   }
 }
 /* Every control answers a press at once, then eases back in its own transition. Zero specificity lets
-   one with its own transform, or a container whose own control is pressed, be. */
+   one with its own transform, or a container whose own control is pressed, be; the important
+   duration, in this first layer, beats every component's and utility's transition. */
 @layer base {
   @media (prefers-reduced-motion: no-preference) {
     :where(:root:not([data-motion="off"]))
@@ -219,7 +227,7 @@ html[data-scroll="page"] .composer-dock {
         :active:not(:disabled, [data-disabled], [aria-disabled="true"], :has(button:active))
       ) {
       transform: scale(0.97);
-      transition-duration: 0s;
+      transition-duration: 0s !important;
     }
   }
 }
@@ -443,10 +451,10 @@ body {
 }
 /* Star pop and selection tick: small touch feedback on transform only. */
 .pop {
-  animation: pop 320ms var(--ease-spring);
+  animation: pop calc(var(--duration-base) * 2) var(--ease-spring);
 }
 .tick {
-  animation: tick 220ms var(--ease-spring);
+  animation: tick calc(var(--duration-fast) * 2) var(--ease-spring);
 }
 
 /* Motion off, by the device or Appearance, ends every animation and transition at once. The spinner
