@@ -98,6 +98,9 @@ func (s *service) edit(w http.ResponseWriter, r *http.Request, a store.Account) 
 		return
 	}
 	result, err := s.Edit(r.Context(), a, input)
+	if err == nil {
+		s.heard(r.Context(), a.ID, "", input.Change)
+	}
 	if respond(w, err) {
 		plugin.JSON(w, http.StatusAccepted, result)
 	}

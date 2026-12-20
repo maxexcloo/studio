@@ -564,6 +564,9 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 		delete(s.running, c.ID)
 		s.mu.Unlock()
 		s.finish(work, a, c, last, err)
+		if gen.Allowed {
+			s.learn(a.ID, c)
+		}
 		if err == nil || errors.Is(context.Cause(work), errStopped) {
 			s.next(a.ID, c.ID, loading)
 		}
@@ -614,6 +617,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	steering, err := s.taste(ctx, account, "chats")
 	if err != nil {
 		return nil, err
+	}
+	if steering != "" {
+		steering += "\nWhat the person asks for in this chat wins over their taste."
 	}
 	models := ""
 	if gen.Allowed {
