@@ -113,11 +113,12 @@ export default function Viewer() {
   const listed = createMemo<boolean>((was) => !!was || !source.isPending);
   createEffect(listed, (ready) => {
     if (!ready) return;
-    const pages = untrack(paged);
-    const start = pages.find((m) => m.id === untrack(id)) ?? cachedMedia(untrack(id));
+    const start =
+      untrack(paged).find((m) => m.id === untrack(id)) ?? cachedMedia(untrack(id));
     let close: (() => void) | undefined,
       stale = false;
-    const open = (m: StoreMedia) => stale || (close = show(m, pages));
+    // With what has loaded by then: pages arriving before it opens have no viewer to extend.
+    const open = (m: StoreMedia) => stale || (close = show(m, untrack(paged)));
     // PhotoSwipe starts in the next frame, so the viewer's own setup paints first.
     if (start) requestAnimationFrame(() => open(start));
     else fetchItem(untrack(id)).then(open, () => stale || closeViewer(navigate, kind(), scope()));
