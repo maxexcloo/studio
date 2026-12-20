@@ -217,8 +217,11 @@ const yieldPoll = 30 * time.Second
 
 // snapshot is what one scheduling step reads before it decides.
 type snapshot struct {
-	state      accountState
+	state accountState
+	// pending are the cards waiting to run, and loved the kinds that made a love card lately, whose
+	// love cards let the rest of the mix go ahead.
 	pending    []card
+	loved      map[string]bool
 	deck       deckCounts
 	comparing  int
 	generating int
@@ -252,7 +255,7 @@ func yields(ctx context.Context, tx *sql.Tx, provider store.Provider, jobs []sto
 
 func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 	account := a.ID
-	v := snapshot{allowance: map[string]quota{}}
+	v := snapshot{allowance: map[string]quota{}, loved: map[string]bool{}}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
 		if v.state, err = s.readState(ctx, tx, a); err != nil {
@@ -272,8 +275,12 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		if v.deck, err = s.deck(ctx, tx, account); err != nil {
 			return err
 		}
+		// Each kind, provider and love cards have their own room, so many of one never hide the others.
+		// A clip written without a picture goes after those that animate one they like.
 		rows, err := tx.QueryContext(ctx, `SELECT id,format,members,source,kind,prompt,reason,source_id,parent_card,project_id,provider,inputs
-		    FROM dream_cards WHERE account_id=? AND status='pending' ORDER BY (parent_card IS NOT NULL) DESC,id LIMIT 20`, account)
+		    FROM (SELECT *,row_number() OVER (PARTITION BY kind,provider,source='love' ORDER BY plain,id) AS place
+		        FROM (SELECT *,kind='video' AND source IN ('explore','taste') AS plain FROM dream_cards WHERE account_id=? AND status='pending'))
+		    WHERE place<=20 ORDER BY source='love' DESC,plain,id`, account)
 		if err != nil {
 			return err
 		}
@@ -290,11 +297,20 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 			if v.allowance[kind], err = s.allowance(ctx, tx, account, kind, time.Now()); err != nil {
 				return err
 			}
+			var loved bool
+			if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(source='love'),0) FROM (SELECT c.source FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id
+			    WHERE c.account_id=? AND c.kind=? GROUP BY c.id ORDER BY max(d.job_id) DESC LIMIT ?)`, account, kind, loveEvery-1).Scan(&loved); err != nil {
+				return err
+			}
+			v.loved[kind] = loved
 		}
 		return nil
 	})
 	return v, err
 }
+
+// loveEvery is how many cards of a kind Dream makes for each love card, while it has others to make.
+const loveEvery = 4
 
 // kinds lists the media kinds Dream may make next: the kind of an unfinished Radiance run, then
 // the one furthest behind its daily limit.
@@ -382,6 +398,14 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if err := s.withdraw(ctx, id, stale); err != nil {
 		return err
 	}
+	var loves []card
+	v.pending = slices.DeleteFunc(v.pending, func(c card) bool {
+		held := c.Source == "love" && v.loved[c.Kind]
+		if held {
+			loves = append(loves, c)
+		}
+		return held
+	})
 	// Each kind's feed cards and the comparisons stop at their own unseen limits; a full kind
 	// leaves the other going, and only comparisons can still use a full kind.
 	kinds := v.kinds(s)
@@ -415,7 +439,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		kinds = open
 	}
-	if len(v.pending) == 0 && state.Effective.MixNew+state.Effective.MixComparisons+state.Effective.MixExisting == 0 {
+	if len(v.pending)+len(loves) == 0 && state.Effective.MixNew+state.Effective.MixComparisons+state.Effective.MixExisting == 0 {
 		return s.transition(ctx, id, state.Version, waiting, "All Dream Mix sources are off")
 	}
 	// Kinds with a card already waiting go first, or last while Dream writes ahead; an unfinished
@@ -499,10 +523,12 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	// A pending card too large for what today allows waits for tomorrow while smaller cards go ahead,
 	// as does one on a provider not making the kind now.
-	i := slices.IndexFunc(v.pending, func(c card) bool {
-		return c.Kind == kind && c.Members <= allowance.available() && !full(c.Source) &&
+	fits := func(c card) bool {
+		return c.Kind == kind && !c.rests(r.resting) && c.Members <= allowance.available() && !full(c.Source) &&
 			(c.Provider == provider || c.Provider == store.ProviderCloud && len(cloudModels) > 0)
-	})
+	}
+	i := slices.IndexFunc(v.pending, fits)
+	written := i >= 0
 	propose := func(firstOnly bool) (card, error) {
 		return s.propose(ctx, a, state, kind, provider, selected, extra, cards, allowance.available(), catalogue, families,
 			s.shapes(ctx, a, kind, provider, selected, cards), *lean, full, firstOnly)
@@ -522,6 +548,12 @@ func (s *service) step(ctx context.Context, id int64) error {
 		pending, err = propose(false)
 		if ahead && (errors.Is(err, errNothing) || errors.Is(err, errUnwritten)) {
 			return nil
+		}
+		if errors.Is(err, errNothing) || errors.Is(err, errUnwritten) {
+			// With nothing else to make, a love card needn't let the mix go ahead.
+			if i := slices.IndexFunc(loves, fits); i >= 0 {
+				pending, written, err = loves[i], true, nil
+			}
 		}
 		if errors.Is(err, errUnwritten) {
 			return s.wait(ctx, id, state.Version, now.Add(writerRetry), "Dream waits for its idea writer")
@@ -547,7 +579,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		if err := s.withdraw(ctx, id, []int64{pending.ID}); err != nil {
 			return err
 		}
-		if i >= 0 {
+		if written {
 			s.signal(id)
 			return nil
 		}
@@ -667,6 +699,8 @@ type radianceModels struct {
 	listed     []radiance.Model
 	cards      map[string]queue.Capabilities
 	named      map[string]string
+	// resting are the chosen kind's models Dream sets aside, until when.
+	resting map[string]time.Time
 }
 
 // selectable is a kind's configured models that Radiance offers now, or with none configured every
@@ -756,7 +790,7 @@ func (s *service) chooseKind(ctx context.Context, v snapshot, kinds []string, wh
 			}
 			continue
 		}
-		kind = candidate
+		kind, r.resting = candidate, resting
 		break
 	}
 	// While Dream writes ahead it waits for nothing.
@@ -765,7 +799,7 @@ func (s *service) chooseKind(ctx context.Context, v snapshot, kinds []string, wh
 			return "", nil, nil, s.wait(ctx, id, state.Version, until, "Dream waits after your most recent generation request")
 		}
 		if !rested.IsZero() {
-			return "", nil, nil, s.wait(ctx, id, state.Version, rested, "Dream rests models whose last three generations failed")
+			return "", nil, nil, s.wait(ctx, id, state.Version, rested, "Dream rests models that kept failing or could not load")
 		}
 		if capped {
 			return "", nil, nil, s.limited(ctx, id, state.Version, "Dream has made today’s share")
@@ -850,31 +884,45 @@ const (
 	restFor   = 6 * time.Hour
 )
 
-// resting is when each of the kind's models that Dream sets aside may run again. Radiance refusing
-// to load a model while other models hold the memory says nothing of the model, so isn't counted.
+// crowdedRest is how long Dream sets a model aside once it couldn't load beside what else the machine
+// holds (radiance.Crowded), doubling with each such failure in a row, so its jobs don't keep failing.
+const crowdedRest = 30 * time.Minute
+
+// resting is when each of the kind's models that Dream sets aside may run again. A load the machine
+// had no room or time for says nothing of the model, so isn't counted towards restAfter.
 func (s *service) resting(ctx context.Context, account int64, kind string, now time.Time) (map[string]time.Time, error) {
 	type outcome struct {
-		Model  string
-		Failed bool
-		At     int64
+		Model   string
+		Failed  bool
+		Error   string
+		At, End int64
 	}
 	var outcomes []outcome
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT j.model,j.status='failed',j.created_at FROM jobs j JOIN dream_jobs d ON d.job_id=j.id
-			WHERE j.account_id=? AND j.kind=? AND j.created_at>=? AND j.status IN ('done','failed') AND j.error<>? ORDER BY j.id DESC`,
-			account, kind, now.Add(-restFor).UnixMilli(), radiance.LoadRefusal)
+		rows, err := tx.QueryContext(ctx, `SELECT j.model,j.status='failed',j.error,j.created_at,j.updated_at FROM jobs j JOIN dream_jobs d ON d.job_id=j.id
+			WHERE j.account_id=? AND j.kind=? AND j.created_at>=? AND j.status IN ('done','failed') ORDER BY j.id DESC`,
+			account, kind, now.Add(-restFor).UnixMilli())
 		if err != nil {
 			return err
 		}
 		outcomes, err = store.Collect(rows, func(rows *sql.Rows) (outcome, error) {
 			var o outcome
-			err := rows.Scan(&o.Model, &o.Failed, &o.At)
+			err := rows.Scan(&o.Model, &o.Failed, &o.Error, &o.At, &o.End)
 			return o, err
 		})
 		return err
 	})
 	recent := map[string][]outcome{}
+	// crowded are each model's latest failures in a row to load.
+	crowded, ended := map[string][]outcome{}, map[string]bool{}
 	for _, o := range outcomes {
+		if o.Failed && slices.Contains(radiance.Crowded(), o.Error) {
+			if !ended[o.Model] {
+				crowded[o.Model] = append(crowded[o.Model], o)
+			}
+			continue
+		}
+		ended[o.Model] = true
 		if len(recent[o.Model]) < restAfter {
 			recent[o.Model] = append(recent[o.Model], o)
 		}
@@ -883,6 +931,12 @@ func (s *service) resting(ctx context.Context, account int64, kind string, now t
 	for model, last := range recent {
 		if len(last) == restAfter && !slices.ContainsFunc(last, func(o outcome) bool { return !o.Failed }) {
 			out[model] = time.UnixMilli(last[restAfter-1].At).Add(restFor)
+		}
+	}
+	for model, last := range crowded {
+		due := time.UnixMilli(last[0].End).Add(min(restFor, crowdedRest<<min(len(last)-1, 4)))
+		if due.After(now) && due.After(out[model]) {
+			out[model] = due
 		}
 	}
 	return out, err

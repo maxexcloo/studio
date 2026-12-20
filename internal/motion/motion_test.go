@@ -15,7 +15,8 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	for _, want := range []string{"caption, tags and source prompt", "Tell one simple story", "at most 2 shots",
 		"where the opening image supports it", "calm: one small action", "never mid-motion",
 		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "<d>[English] Tide's turning.</d>",
-		"about 16 spoken words", "non_diegetic_music:", "about 187 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>"} {
+		"about 16 spoken words", "non_diegetic_music:", "about 187 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>",
+		"Write no speech unless the theme or request asks", "never invent a line for anyone alone", "non_diegetic_music: N/A, unless"} {
 		if !strings.Contains(h3, want) {
 			t.Errorf("H3 instruction lacks %q:\n%s", want, h3)
 		}
@@ -24,8 +25,12 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 		t.Errorf("H3 instruction writes its first-frame line:\n%s", h3)
 	}
 	brief.Plan = nil
-	if unplanned := brief.Instruction(); !strings.Contains(unplanned, "up to 3 shots") || !strings.Contains(unplanned, "at least two unless") {
-		t.Errorf("a clip without a plan should choose its shots:\n%s", unplanned)
+	if themed := brief.Instruction(); !strings.Contains(themed, "one continuous take, unless the theme") || !strings.Contains(themed, "up to 3 shots") || strings.Contains(themed, "at least two") {
+		t.Errorf("a themed clip should cut only where its theme asks:\n%s", themed)
+	}
+	brief.Theme = ""
+	if plain := brief.Instruction(); !strings.Contains(plain, "one continuous take, its action") || strings.Contains(plain, "[Shot 2]") {
+		t.Errorf("a clip that opens on a picture should be one take:\n%s", plain)
 	}
 	brief.Family, brief.Seconds = "ltx2", 4
 	ltx := brief.Instruction()
@@ -39,7 +44,7 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	}
 
 	text := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 8, Scene: "A woman in a red coat runs for a train."}
-	if got := text.Instruction(); !strings.Contains(got, "receives only your prompt") || strings.Contains(got, "<Picture 1>") || strings.Contains(got, "first-frame line") {
+	if got := text.Instruction(); !strings.Contains(got, "receives only your prompt") || strings.Contains(got, "<Picture 1>") || strings.Contains(got, "first-frame line") || !strings.Contains(got, "at least two unless") {
 		t.Errorf("text-to-video instruction:\n%s", got)
 	}
 	if got := text.Source(); !strings.Contains(got, `"openingScene":"A woman in a red coat runs for a train."`) {
@@ -64,5 +69,39 @@ func TestFinishLeadsH3WithOneFirstFrameLine(t *testing.T) {
 	written := b.Finish(`"integrated_multimodal_description: [Shot 1] ..."`)
 	if !strings.HasPrefix(written, H3FirstFrame+"\n\nintegrated_multimodal_description") || b.Finish(written) != written {
 		t.Errorf("H3 prompt lacks one first-frame line:\n%s", written)
+	}
+}
+
+func TestCheckKeepsAnH3ClipOnItsPicture(t *testing.T) {
+	image := &store.Media{Kind: "image"}
+	sections := func(description string) string {
+		return "integrated_multimodal_description: " + description + "\n\noverall_soundscape: Waves.\n\nnon_diegetic_music: N/A"
+	}
+	anchored := sections("[Shot 1] The keeper shown in <Picture 1> lifts his lantern.")
+	cut := sections("[Shot 1] The keeper shown in <Picture 1> lifts his lantern. [Shot 2] At 00:03.000, the camera cuts to his face.")
+	loose := sections("[Shot 1] A keeper lifts his lantern.")
+	for _, c := range []struct {
+		name   string
+		brief  Brief
+		prompt string
+		want   string
+	}{
+		{"anchored", Brief{Opening: image}, anchored, ""},
+		{"not anchored", Brief{Opening: image}, loose, "never names <Picture 1>"},
+		{"cut", Brief{Opening: image}, cut, "one continuous take"},
+		{"planned cut", Brief{Opening: image, Theme: "Cut once.", Plan: &Plan{}}, cut, "one continuous take"},
+		{"themed cut", Brief{Opening: image, Theme: "Cut once to his face."}, cut, ""},
+		{"cut to a closing picture", Brief{Opening: image, Closing: image, Theme: "Cut once."}, cut, "one continuous take"},
+		{"without a picture", Brief{}, loose, ""},
+	} {
+		c.brief.Family, c.brief.Seconds = H3Family, 8
+		got := c.brief.Check(&Written{Prompt: c.prompt})
+		if (got == "") != (c.want == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+	bridge := Brief{Family: H3Family, Seconds: 8, Opening: image, Closing: image}
+	if got := bridge.Instruction(); !strings.Contains(got, "end it on the composition <Picture 2> shows") {
+		t.Errorf("an H3 bridge should name its closing picture:\n%s", got)
 	}
 }

@@ -273,11 +273,7 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	}
 	reason := HoldReason(p.client, job.Model)
 	submit := submitVideo(ctx, reporter, reason, func(ctx context.Context) (radiance.Video, error) {
-		sent, err := p.alignFrames(ctx, job, request)
-		if err != nil {
-			return radiance.Video{}, err
-		}
-		return p.client.StartVideo(ctx, sent)
+		return p.start(ctx, job, request)
 	})
 	id := job.RadianceID
 	if id == "" {
@@ -289,6 +285,23 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 		duration, _ := strconv.ParseFloat(video.Seconds, 64)
 		return result(job, request, "video", "video/mp4", video.Size, duration, video.Seed, "")
 	})
+}
+
+// start sends a video request. A model's card states its fixed schedule only once the model has
+// opened, so a job admitted before then may name a step count, which it goes again without.
+func (p videoProvider) start(ctx context.Context, job store.Job, request map[string]json.RawMessage) (radiance.Video, error) {
+	sent, err := p.alignFrames(ctx, job, request)
+	if err != nil {
+		return radiance.Video{}, err
+	}
+	video, err := p.client.StartVideo(ctx, sent)
+	if !radiance.FixedSteps(err) {
+		return video, err
+	}
+	// The result's settings come from request, so it drops them too.
+	delete(request, "num_inference_steps")
+	delete(sent, "num_inference_steps")
+	return p.client.StartVideo(ctx, sent)
 }
 
 // alignFrames is the request sent for an H3 clip with a start or end picture: its prompt led by

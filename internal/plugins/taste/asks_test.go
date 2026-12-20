@@ -344,6 +344,14 @@ func TestCreationsTeachWithoutOutweighingRatings(t *testing.T) {
 		t.Errorf("Dream should build on ratings first, then creations: %+v %v", inspired[:min(2, len(inspired))], err)
 	}
 
+	// Dream draws on far more of their likes than the learnt profile reads.
+	for i := range profileRatings {
+		add(fmt.Sprintf("starred reef %d", i), "rated", "composer", "star", now+1, nil)
+	}
+	if inspired, err := Inspiration(ctx, s.Store, a.ID, "dream"); err != nil || !slices.ContainsFunc(inspired, func(l Liked) bool { return l.Prompt == "starred cliff" }) {
+		t.Errorf("Dream should still reach an older like among %d: %v", len(inspired), err)
+	}
+
 	if err := s.forget(ctx, a.ID, false); err != nil {
 		t.Fatal(err)
 	}

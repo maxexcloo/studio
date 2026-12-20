@@ -392,3 +392,39 @@ func TestMakeJobsFiltersTextOnlyVideoModelsForStartFrameCards(t *testing.T) {
 		t.Fatalf("expected fallback to i2v model, got jobs=%+v err=%v", jobs, err)
 	}
 }
+
+// A clip animates an older liked image when Taste rules out all the latest ones.
+func TestAnimateReachesPastImagesTasteRulesOut(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		for i := range 30 {
+			prompt := "a clown in fog"
+			if i == 0 {
+				prompt = "a lantern in fog"
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict)
+				VALUES (?,'image','x',1,1,0,'image/png',?,'m',0,'star')`, a.ID, prompt); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c card
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		var err error
+		c, err = builder{s: &service{Store: db}, tx: tx, ctx: ctx, account: a, kind: "video", provider: store.ProviderRadiance, models: []string{"h3"},
+			cards: map[string]queue.Capabilities{"h3": {StartFrame: true}}, rng: seeded(),
+			steering: taste.Steering{On: true, Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "clown", Never: true}}}}}.idea()
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if c.Source != "animate" || c.Prompt != "a lantern in fog" {
+		t.Fatalf("a new clip should animate the liked image Taste allows: %+v", c)
+	}
+}

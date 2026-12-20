@@ -25,9 +25,6 @@ type motionCase struct {
 	Subject []string `json:"subject"`
 }
 
-// singleTakeThemes may carry a clip of any length in one shot; every other theme cuts from 5 seconds.
-var singleTakeThemes = []string{"animate:cinematic", "animate:atmosphere"}
-
 var (
 	h3Shot    = regexp.MustCompile(`\[Shot (\d+)\](?: At (\d\d):(\d\d\.\d{3}),)?`)
 	h3Speech  = regexp.MustCompile(`\(S\d(?:,S\d)*\)[^<]{0,80}says[^<]{0,40}:\s*<d>\[[A-Za-z]+\] ([^<]+)</d>`)
@@ -107,7 +104,6 @@ func checkMotion(c motionCase, prompt string) []string {
 		shots += len(proseCut.FindAllString(text, -1))
 	}
 	fail("too many shots", shots > motion.Shots(c.Seconds))
-	fail("one shot", shots < 2 && c.Seconds >= 5 && !slices.Contains(singleTakeThemes, c.Theme))
 	lines := spoken(c.Family, prompt)
 	fail("no dialogue", len(lines) == 0 && c.People && c.Theme == "animate:dialogue")
 	fail("dialogue without a speaker", len(lines) > 0 && !c.People)
