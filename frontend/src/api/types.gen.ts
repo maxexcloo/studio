@@ -628,6 +628,14 @@ export interface StudioRoutes {
     response: { "data": Array<{ "capabilities": QueueCapabilities; "civitai"?: string; "family"?: string; "familyName"?: string; "id": string; "loraBases"?: Array<string>; "name": string; "state": string; }> | null; "object": string; };
     transport: "json";
   };
+  "GET /api/models/times": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Record<string, number> | null;
+    transport: "json";
+  };
   "GET /api/ping": {
     params: Record<string, never>;
     query: Record<string, never>;

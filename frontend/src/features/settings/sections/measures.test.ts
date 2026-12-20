@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
-import { averages, benchmarkResult, benchmarkScore, elapsed } from "./measures.ts";
+import { elapsed } from "../../../lib/format.ts";
+import { averages, benchmarkResult, benchmarkScore } from "./measures.ts";
 
 test("times read in the unit that suits them", () => {
   expect([4, 999.7, 12_400, 99_960, 210_000].map(elapsed)).toEqual([

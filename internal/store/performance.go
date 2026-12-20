@@ -188,6 +188,33 @@ func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, 
 	return out, nil
 }
 
+// TypicalTimes is each media model's median time for a finished job over the last 30 days, in
+// milliseconds, for models with at least five.
+func (s *Store) TypicalTimes(ctx context.Context) (map[string]float64, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT model,duration_ms FROM model_samples WHERE succeeded
+		AND kind IN ('image','video','audio','upscale') AND created_at>=?`, time.Now().AddDate(0, 0, -sampleDays).UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	durations := map[string][]float64{}
+	for rows.Next() {
+		var model string
+		var duration float64
+		if err := rows.Scan(&model, &duration); err != nil {
+			return nil, err
+		}
+		durations[model] = append(durations[model], duration)
+	}
+	times := map[string]float64{}
+	for model, d := range durations {
+		if len(d) >= 5 {
+			times[model] = *Percentile(d, 50)
+		}
+	}
+	return times, rows.Err()
+}
+
 // Mean is the average of values, nil without any.
 func Mean(values []float64) *float64 {
 	if len(values) == 0 {

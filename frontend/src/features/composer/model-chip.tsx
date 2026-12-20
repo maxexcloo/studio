@@ -1,11 +1,13 @@
 import { Search } from "lucide";
 import { createMemo, createSignal, For } from "solid-js";
 
+import { elapsed } from "../../lib/format";
 import {
   type MediaModel,
   modelName,
   useCloudFallbacks,
   useCloudUsage,
+  useModelTimes,
   useModels,
 } from "../../queries/models";
 import { Empty } from "../../ui/empty";
@@ -48,6 +50,7 @@ export function ModelList(props: {
   limited?: boolean;
 }) {
   const models = useModels(),
+    times = useModelTimes(),
     usage = useCloudUsage(),
     fallbacks = useCloudFallbacks();
   const [q, setQ] = createSignal("");
@@ -67,6 +70,11 @@ export function ModelList(props: {
           [f, items.sort((a, b) => name(a, all).localeCompare(name(b, all)))] as const,
       );
   });
+  /** How long it usually takes here, then what it can do. */
+  const details = (p: MediaModel) => {
+    const ms = times.data?.[p.id];
+    return [ms && `Usually ${elapsed(ms)}`, abilities(p)].filter(Boolean).join(" · ");
+  };
   const status = (p: MediaModel) => {
     if (p.cloud && props.limited) {
       const u = usage.data,
@@ -112,7 +120,7 @@ export function ModelList(props: {
                     <Dot state={p().state} />
                     <span class="truncate">{name(p(), props.list)}</span>
                   </span>
-                  <For each={[abilities(p()), status(p())].filter(Boolean)}>
+                  <For each={[details(p()), status(p())].filter(Boolean)}>
                     {(line) => <span class="block truncate pl-4 text-xs text-muted">{line}</span>}
                   </For>
                 </Choice>

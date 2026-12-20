@@ -16,6 +16,7 @@ export const rereadModels = () =>
   queryClient.refetchQueries({ exact: true, queryKey: keys.models });
 export const useModels = () =>
   useQuery(() => ({ ...queries.models(), select: (models) => models.data ?? [] }));
+export const useModelTimes = () => useQuery(() => queries.modelTimes());
 /** The first chat model that reads images, which Inspect Image uses. */
 export const useVisionModel = () => {
   const models = useQuery(() => queries.models());

@@ -30,6 +30,7 @@ export const keys = {
   media: (filter: MediaFilter) => ["media", filter],
   mediaLists: ["media"],
   models: ["models"],
+  modelTimes: ["model-times"],
   notifications: ["notifications"],
   /** A running job's latest partial image of each output, in output order. */
   previews: (job: number) => ["previews", job],
@@ -162,6 +163,13 @@ export const queries = {
     queryOptions({
       queryFn: () => api.request("GET /api/models"),
       queryKey: keys.models,
+    }),
+  /** How long each media model usually takes here; it changes slowly, so it is kept for 10 minutes. */
+  modelTimes: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/models/times"),
+      queryKey: keys.modelTimes,
+      staleTime: 10 * 60_000,
     }),
   /** The library voices Radiance offers an audio model. */
   voices: (model: string) =>
