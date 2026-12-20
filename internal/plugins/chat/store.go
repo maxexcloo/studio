@@ -57,7 +57,6 @@ type Message struct {
 	// Queue is "next" for a message waiting for the running turn to end and "steer" for one waiting
 	// for its next step; it is empty once the message is sent.
 	Queue string `json:"queue,omitempty"`
-	// Generation is what a queued message's turn may generate, and on which models.
 	// Versions place a sent message among its siblings, the other edits of a message or other
 	// replies to it, when it has any.
 	Versions *Versions `json:"versions,omitempty"`
