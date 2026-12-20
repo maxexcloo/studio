@@ -7,12 +7,14 @@ import (
 	"time"
 )
 
-// Suite is a benchmark Studio keeps results of: BetterBench measures speed, QualityBench answers.
+// Suite is a benchmark Studio keeps results of: BetterBench measures speed, QualityBench answers
+// and MediaBench media models' speed, memory and judged quality.
 type Suite string
 
 const (
 	SuiteBetterBench  Suite = "betterbench"
 	SuiteQualityBench Suite = "qualitybench"
+	SuiteMediaBench   Suite = "mediabench"
 )
 
 // Benchmark is one benchmark run's result for a model.
@@ -25,14 +27,18 @@ type Benchmark struct {
 	Version string `json:"version,omitempty"`
 	// Reasoning is on or off where the run set it.
 	Reasoning string `json:"reasoning,omitempty"`
-	// Score is QualityBench's overall accuracy in percent, and Tasks each task's by its label.
+	// Setup is what a MediaBench result was measured on, such as "2 cards" or "Text to video".
+	Setup string `json:"setup,omitempty"`
+	// Score is QualityBench's overall accuracy in percent or MediaBench's judged quality out of
+	// 10, and Tasks each task's or criterion's by its label.
 	Score   *float64           `json:"score,omitempty"`
 	Tasks   map[string]float64 `json:"tasks,omitempty"`
 	Metrics BenchmarkMetrics   `json:"metrics"`
 	RanAt   int64              `json:"ranAt"`
 }
 
-// BenchmarkMetrics are BetterBench's speeds, rates in tokens a second.
+// BenchmarkMetrics are BetterBench's speeds, rates in tokens a second, and MediaBench's times and
+// memory.
 type BenchmarkMetrics struct {
 	DecodeMedian  *float64 `json:"decodeMedian,omitempty"`
 	DecodeAverage *float64 `json:"decodeAverage,omitempty"`
@@ -40,6 +46,14 @@ type BenchmarkMetrics struct {
 	DecodeP99     *float64 `json:"decodeP99,omitempty"`
 	Prefill       *float64 `json:"prefill,omitempty"`
 	TTFTMs        *float64 `json:"ttftMs,omitempty"`
+	// Seconds is a warm run's time for one output, and PerSecond that over the output's length
+	// for video and audio.
+	Seconds     *float64 `json:"seconds,omitempty"`
+	PerSecond   *float64 `json:"perSecond,omitempty"`
+	LoadSeconds *float64 `json:"loadSeconds,omitempty"`
+	// VRAMGiB is per card; HostGiB is pinned host memory.
+	VRAMGiB *float64 `json:"vramGib,omitempty"`
+	HostGiB *float64 `json:"hostGib,omitempty"`
 }
 
 // BenchmarkDetails is a result with the tool's own results file.
@@ -48,7 +62,7 @@ type BenchmarkDetails struct {
 	Details json.RawMessage `json:"details,omitempty"`
 }
 
-const benchmarkColumns = "id,suite,model,provider,version,reasoning,score,metrics,tasks,ran_at"
+const benchmarkColumns = "id,suite,model,provider,version,reasoning,setup,score,metrics,tasks,ran_at"
 
 // AddBenchmark records a result, run now unless RanAt says when.
 func (s *Store) AddBenchmark(ctx context.Context, b BenchmarkDetails) (Benchmark, error) {
@@ -64,8 +78,8 @@ func (s *Store) AddBenchmark(ctx context.Context, b BenchmarkDetails) (Benchmark
 		return b.Benchmark, err
 	}
 	err = s.Write(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `INSERT INTO benchmarks(suite,model,provider,version,reasoning,score,metrics,tasks,details,ran_at)
-			VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING id`, b.Suite, b.Model, b.Provider, b.Version, b.Reasoning, b.Score,
+		return tx.QueryRowContext(ctx, `INSERT INTO benchmarks(suite,model,provider,version,reasoning,setup,score,metrics,tasks,details,ran_at)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id`, b.Suite, b.Model, b.Provider, b.Version, b.Reasoning, b.Setup, b.Score,
 			string(metrics), string(tasks), string(b.Details), b.RanAt).Scan(&b.ID)
 	})
 	return b.Benchmark, err
@@ -91,7 +105,7 @@ func (s *Store) Benchmark(ctx context.Context, id int64) (BenchmarkDetails, erro
 func scanBenchmark(row interface{ Scan(...any) error }, more ...any) (Benchmark, error) {
 	var b Benchmark
 	var metrics, tasks string
-	if err := row.Scan(append([]any{&b.ID, &b.Suite, &b.Model, &b.Provider, &b.Version, &b.Reasoning, &b.Score, &metrics, &tasks, &b.RanAt}, more...)...); err != nil {
+	if err := row.Scan(append([]any{&b.ID, &b.Suite, &b.Model, &b.Provider, &b.Version, &b.Reasoning, &b.Setup, &b.Score, &metrics, &tasks, &b.RanAt}, more...)...); err != nil {
 		return b, err
 	}
 	if err := json.Unmarshal([]byte(metrics), &b.Metrics); err != nil {
