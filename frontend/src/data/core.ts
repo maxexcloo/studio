@@ -27,4 +27,5 @@ export { feedEntry, jobPhase, type FeedEntry, type JobPhase } from "./jobs/lifec
 export { modelName, modelState, preferred, visionModel } from "./models.ts";
 export { catalogue } from "./plugins/catalogue.ts";
 export { loadRegistry } from "./plugins/registry.ts";
+export { underWay } from "./cache/lists.ts";
 export { createQueryClient, startSync, type Sync } from "./sync.ts";
