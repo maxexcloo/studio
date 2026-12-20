@@ -1,6 +1,6 @@
 import { useLocation, useNavigate, useParams } from "@solidjs/router";
 import PhotoSwipe, { type SlideData } from "photoswipe";
-import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, Show, untrack } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { viewerGestures } from "../../lib/gestures";
@@ -58,7 +58,6 @@ export default function Viewer() {
   const [list, setList] = createSignal<StoreMedia[]>([], { ownedWrite: true });
   // The bars come in as the media starts zooming from its tile, not over the grid before it.
   const [ui, setUi] = createSignal(false);
-  // The chrome mounts as the opening zoom starts, so PhotoSwipe's start doesn't wait on it.
   const [started, setStarted] = createSignal(false);
   useFullScreen(ui, setUi, started);
   // Details and the strip fill in once the opening zoom ends, so they never hold up the media.
@@ -128,6 +127,8 @@ export default function Viewer() {
     // The list is taken once, so starring or hiding never reshuffles an open viewer.
     items = pages.some((m) => m.id === start.id) ? pages : [start];
     setList(items);
+    // Mounts the chrome, hidden, so its bars are measured before PhotoSwipe lays the media out between them.
+    flush();
     const viewer = new PhotoSwipe(
       viewerOptions(
         items.map(slide),
@@ -183,6 +184,8 @@ export default function Viewer() {
       onVerticalDrag: () => false,
     });
     viewer.on("openingAnimationStart", () => (setUi(true), setStarted(true)));
+    // Bars, Details or Full Screen changed while it opened, when PhotoSwipe resizes nothing.
+    viewer.on("openingAnimationEnd", () => viewer.updateSize(true));
     onShown(viewer, () => setOpened(true));
     viewer.init();
     modal(viewer);
@@ -273,7 +276,7 @@ export default function Viewer() {
   ]);
 
   return (
-    <Show when={started() && item()}>
+    <Show when={list().length > 0 && item()}>
       {(it) => (
         <>
           <ViewerChrome

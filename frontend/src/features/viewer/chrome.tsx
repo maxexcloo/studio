@@ -22,16 +22,13 @@ import { ViewerBar } from "./bar";
 import { CompareSides } from "./compare";
 import { Details, EditDetails } from "./details";
 import { Heading, Position } from "./heading";
-import { bars, setBars, VIDEO_CONTROLS } from "./layout";
+import { bars, trackBar, VIDEO_CONTROLS } from "./layout";
 import { zoomed, type zoomShortcuts } from "./slides";
 import { comparing, showResults, Strip } from "./strip";
 import { sound, saveSound } from "./video";
 import { ZoomControls } from "./zoom";
 
 export const PANEL = 384;
-const measure = (el: HTMLElement, edge: "top" | "bottom") =>
-  // The bottom bar's border sits outside the part measured.
-  setBars((b) => ({ ...b, [edge]: el.offsetHeight + (edge === "bottom" ? 1 : 0) }));
 /**
  * The viewer's solid bars, which the media sits between: the header on top and, at the bottom, a
  * video's controls, run progress, the strip and the actions. Details sits beside them on desktop.
@@ -104,7 +101,7 @@ export function ViewerChrome(props: {
         </Show>
         <header
           data-chrome
-          ref={(el) => new ResizeObserver(() => measure(el, "top")).observe(el)}
+          ref={trackBar("top")}
           class="pointer-events-auto absolute inset-x-0 top-0 flex items-center gap-0.5 border-b border-border bg-background px-1 pt-[env(safe-area-inset-top)]"
         >
           <NoticeSlot class="min-w-0 flex-1 px-3">
@@ -176,12 +173,13 @@ export function ViewerChrome(props: {
                       }
                 }
                 seek
-                class="mx-auto h-12 w-full max-w-xl px-1"
+                class="mx-auto h-[48px] w-full max-w-xl px-1"
               />
             )}
           </Show>
           <div
-            ref={(el) => new ResizeObserver(() => measure(el, "bottom")).observe(el)}
+            // Its border sits outside it.
+            ref={trackBar("bottom", 1)}
             class="flex flex-col items-center gap-2 pb-(--safe-bottom)"
           >
             <Show when={props.job}>
