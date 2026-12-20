@@ -28,7 +28,6 @@ import { openReport } from "../viewer/report";
 import { useItemMenus } from "./action-menus";
 import { confirmDelete, openRename } from "./dialogs";
 import { noop, useItemJobs, type Options } from "./item-jobs";
-import { group } from "./menu-parts";
 import { download, downloadGif, makingGif, shareOne } from "./share";
 
 export { noop };
@@ -124,6 +123,16 @@ export function useItemActions(options: Options = {}) {
         onSelect: () => hide(m),
       },
       {
+        id: "chat",
+        group: "discover",
+        label: "Chat About This",
+        icon: icon(MessageSquare),
+        onSelect: () => {
+          chatAbout(m);
+          navigate("/chat");
+        },
+      },
+      {
         id: "discover",
         group: "discover",
         label: "Discover",
@@ -168,16 +177,6 @@ export function useItemActions(options: Options = {}) {
           ]
         : []),
       {
-        id: "chat",
-        group: "record",
-        label: "Chat About This",
-        icon: icon(MessageSquare),
-        onSelect: () => {
-          chatAbout(m);
-          navigate("/chat");
-        },
-      },
-      {
         id: "report",
         group: "record",
         label: "Report…",
@@ -206,9 +205,9 @@ export function useItemActions(options: Options = {}) {
   const all = (m: StoreMedia) =>
     m.kind === "audio" ? divide(every(m).filter((a) => !PICTURE_ONLY.includes(a.id))) : every(m);
 
-  /** The context menu's rows: every action, with Discover's options as an unlabelled section. */
+  /** The context menu's rows: every action, with Discover's options in its place. */
   const context = (m: StoreMedia): MenuItem[] =>
-    all(m).flatMap((a): MenuItem[] => (a.id === "discover" ? group(menus.discover(m)) : [a]));
+    all(m).flatMap((a): MenuItem[] => (a.id === "discover" ? menus.discover(m) : [a]));
 
   return {
     menus,

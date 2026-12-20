@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Images, Pencil, Plus, Search } from "lucide";
+import { Images, Pencil, Plus, Search, Trash2 } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -14,19 +14,31 @@ import type { MenuItem } from "../../ui/menu";
 import { TextField } from "../../ui/text-field";
 import { askText } from "../gallery/dialogs";
 import { TABS } from "../shell/pages";
+import { useDiscard } from "./discard";
 import type { Trail } from "./steps";
-import { newTrail, openTrail, trail } from "./trail";
+import { newTrail, openTrail, pending, trail } from "./trail";
 
 /** How many trails show at first, and how many more each Load More adds. */
 const SCREENFUL = 50;
 
-/** A trail's menu, shared by its row and the open trail's header; it waits for the trail's first result. */
+/**
+ * A trail's menu, shared by its row and the open trail's header. All but Delete wait for the trail's
+ * first result; Delete waits for a step being written, which can't be stopped before it has a job.
+ */
 export function useTrailMenu() {
   const navigate = useNavigate();
   const rename = useRenameRun();
+  const discard = useDiscard();
   return (t: Trail): MenuItem[] => [
     {
+      label: "Show in Gallery",
+      icon: <Icon of={Images} />,
+      disabled: !t.first,
+      onSelect: () => navigate(`/images?origin-ref=${t.ref}`),
+    },
+    {
       label: "Rename…",
+      divider: true,
       icon: <Icon of={Pencil} />,
       disabled: !t.first,
       onSelect: () =>
@@ -39,10 +51,12 @@ export function useTrailMenu() {
         }),
     },
     {
-      label: "Show in Gallery",
-      icon: <Icon of={Images} />,
-      disabled: !t.first,
-      onSelect: () => navigate(`/images?origin-ref=${t.ref}`),
+      label: "Delete",
+      icon: <Icon of={Trash2} />,
+      danger: true,
+      divider: true,
+      disabled: pending().some((p) => p.trail === t.ref && !p.jobs.length),
+      onSelect: () => discard.trail(t),
     },
   ];
 }

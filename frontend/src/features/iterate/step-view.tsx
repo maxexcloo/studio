@@ -1,4 +1,4 @@
-import { Clapperboard, Pencil, Shuffle } from "lucide";
+import { Clapperboard, Pencil, Shuffle, Trash2 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
@@ -39,6 +39,7 @@ export function StepView(props: {
   actions: Actions;
   onEdit: (prompt: string) => void;
   onVary: (prompt: string) => void;
+  onDelete: () => void;
 }) {
   const [open, setOpen] = createSignal(false);
   return (
@@ -77,34 +78,38 @@ export function StepView(props: {
               {status(props.step)}
             </span>
           </Show>
-          {/* A step still being written has only the change typed, not yet a prompt; a varied one's
-              pictures each have their own, which their menus edit and vary. */}
-          <Show
-            when={
-              props.step.prompt &&
-              !props.step.varied &&
-              (props.step.jobs.length || !props.step.waiting.length)
-            }
-          >
+          {/* A step still being written has only the change typed, not yet a prompt or a job to stop. */}
+          <Show when={props.step.items.length || props.step.jobs.length}>
             <div class="-my-2 -mr-2 flex shrink-0 md:-my-1.5">
-              <Button
-                variant="ghost"
-                size="sm"
-                label="Edit Prompt"
-                onClick={() => props.onEdit(props.step.prompt)}
-              >
-                <Icon of={Pencil} />
-              </Button>
-              <Show when={writer()}>
+              {/* A varied step's pictures each have their own prompt, which their menus edit and vary. */}
+              <Show when={props.step.prompt && !props.step.varied}>
                 <Button
                   variant="ghost"
                   size="sm"
-                  label="Vary"
-                  onClick={() => props.onVary(props.step.prompt)}
+                  label="Edit Prompt"
+                  onClick={() => props.onEdit(props.step.prompt)}
                 >
-                  <Icon of={Shuffle} />
+                  <Icon of={Pencil} />
                 </Button>
+                <Show when={writer()}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    label="Vary"
+                    onClick={() => props.onVary(props.step.prompt)}
+                  >
+                    <Icon of={Shuffle} />
+                  </Button>
+                </Show>
               </Show>
+              <Button
+                variant="ghost"
+                size="sm"
+                label="Delete Step"
+                onClick={() => props.onDelete()}
+              >
+                <Icon of={Trash2} />
+              </Button>
             </div>
           </Show>
         </div>

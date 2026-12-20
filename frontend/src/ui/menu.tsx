@@ -217,7 +217,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                       ref={scrollList}
                       class={[
                         PANEL,
-                        "z-[calc(var(--layer-popover)+1)] max-h-[60vh] min-w-52 max-w-80",
+                        "z-[calc(var(--layer-popover)+1)] max-h-[60vh] min-w-52 max-w-80 md:max-h-[calc(100svh-2rem)]",
                       ]}
                     >
                       <div class={LIST}>

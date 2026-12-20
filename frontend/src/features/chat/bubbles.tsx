@@ -118,13 +118,13 @@ export function Reply(props: {
             busy={props.busy}
             extra={[
               makeImages(props.id, props.text),
-              readAloud(props.id, props.message.id),
               {
                 label: "Regenerate With…",
                 icon: <Icon of={RefreshCw} />,
                 disabled: props.busy,
                 onSelect: () => setChoosing(true),
               },
+              { ...readAloud(props.id, props.message.id), divider: true },
             ]}
           >
             <VersionSteps id={props.id} versions={props.versions} busy={props.busy} />

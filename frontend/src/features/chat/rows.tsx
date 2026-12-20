@@ -33,8 +33,8 @@ import { selected, selecting, setSelected, setSelecting, toggleSelected } from "
 import { useIsUnread } from "./unread";
 
 /**
- * A conversation's menu, shared by its list row (which adds Select) and the thread header (which
- * counts the chat's results). Rename and Delete wait while it replies.
+ * A conversation's menu, shared by its list row (which adds Pin and Select) and the thread header
+ * (which counts the chat's results). Rename and Delete wait while it replies.
  */
 export function chatMenu(
   c: ChatConversation,
@@ -43,11 +43,32 @@ export function chatMenu(
   results?: number,
 ): MenuItem[] {
   return [
+    ...(row
+      ? [
+          {
+            label: c.pinned ? "Unpin" : "Pin",
+            icon: <Icon of={c.pinned ? PinOff : Pin} />,
+            onSelect: () => void updateChat(c.id, { pinned: !c.pinned }),
+          },
+        ]
+      : []),
     {
       label: "Show in Gallery",
+      divider: true,
       hint: results ? String(results) : undefined,
       icon: <Icon of={Images} />,
       onSelect: () => navigate(`/images?origin=chat&origin-ref=${c.id}`),
+    },
+    {
+      label: "Copy Chat Link",
+      divider: true,
+      icon: <Icon of={Link} />,
+      onSelect: () => void copy(`${location.origin}/chat/${c.id}`),
+    },
+    {
+      label: "Export as Markdown",
+      icon: <Icon of={FileDown} />,
+      onSelect: () => void exportChat(c),
     },
     {
       label: "Instructions…",
@@ -64,11 +85,6 @@ export function chatMenu(
           hint: "Every reply in this chat follows them.",
           run: (instructions) => void updateChat(c.id, { instructions }),
         }),
-    },
-    {
-      label: c.pinned ? "Unpin" : "Pin",
-      icon: <Icon of={c.pinned ? PinOff : Pin} />,
-      onSelect: () => void updateChat(c.id, { pinned: !c.pinned }),
     },
     {
       label: "Rename…",
@@ -95,17 +111,6 @@ export function chatMenu(
           },
         ]
       : []),
-    {
-      label: "Copy Chat Link",
-      divider: true,
-      icon: <Icon of={Link} />,
-      onSelect: () => void copy(`${location.origin}/chat/${c.id}`),
-    },
-    {
-      label: "Export as Markdown",
-      icon: <Icon of={FileDown} />,
-      onSelect: () => void exportChat(c),
-    },
     {
       label: "Delete",
       icon: <Icon of={Trash2} />,

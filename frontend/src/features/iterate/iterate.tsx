@@ -18,6 +18,7 @@ import { Page } from "../../ui/page";
 import { useItemActions } from "../gallery/actions";
 import { page, scrollers } from "../shell/pages";
 import { useOpenViewer } from "../viewer/link";
+import { useDiscard } from "./discard";
 import { StepView } from "./step-view";
 import { type Step, useSteps } from "./steps";
 import {
@@ -60,6 +61,7 @@ export default function Iterate() {
   const { steps, list, trails, loading } = useSteps();
   const shown = () => trails().find((t) => t.ref === trail());
   const trailMenu = useTrailMenu();
+  const discard = useDiscard(steps);
   const openViewer = useOpenViewer();
   const actions = useItemActions({ trail });
   const room = useDockRoom();
@@ -336,6 +338,7 @@ export default function Iterate() {
                       arrives={untrack(() => arrives(s()))}
                       onEdit={edit}
                       onVary={vary}
+                      onDelete={() => discard.step(s())}
                       actions={actions}
                     />
                   )}
