@@ -5,6 +5,7 @@ import { onScrollFrame } from "../../lib/scroll-frame";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
 import { view, type Size } from "./civitai-options";
+import { scrollerOf } from "./frame";
 
 const GAP = 8;
 /** The height of a band, the unit the grid virtualises. */
@@ -16,8 +17,8 @@ const PHONE: Record<Size, number> = { small: 3, medium: 2, large: 1 };
 const places = new Map<string, number>();
 
 /**
- * A virtual masonry: each tile joins the shortest lane, so a page joining the end moves nothing
- * already on screen. It keeps its place in the listing `place` names.
+ * A virtual masonry, one column wide as a feed: each tile joins the shortest lane, so a page joining
+ * the end moves nothing already on screen. It keeps its place in the listing `place` names.
  */
 export function Masonry<T extends { key: string }>(props: {
   items: T[];
@@ -29,16 +30,19 @@ export function Masonry<T extends { key: string }>(props: {
   const left = places.get(place) ?? 0;
   const [box, setBox] = createSignal<{ width: number; top: number }>(
     { width: 0, top: 0 },
-    { ownedWrite: true },
+    { equals: (a, b) => a.width === b.width && a.top === b.top, ownedWrite: true },
   );
   const [scroller, setScroller] = createSignal<HTMLElement | undefined>(undefined, {
     ownedWrite: true,
   });
   const grid = createMemo(() => {
     const { width } = box();
-    const columns = desktop()
-      ? Math.max(2, Math.floor((width + GAP) / (WIDTHS[view.size] + GAP)))
-      : PHONE[view.size];
+    const columns =
+      view.display === "feed"
+        ? 1
+        : desktop()
+          ? Math.max(2, Math.floor((width + GAP) / (WIDTHS[view.size] + GAP)))
+          : PHONE[view.size];
     const lane = (width - GAP * (columns - 1)) / columns;
     const lanes = Array<number>(columns).fill(0);
     const bands: { item: T; left: number; top: number; height: number }[][] = [];
@@ -61,16 +65,25 @@ export function Masonry<T extends { key: string }>(props: {
   }));
   const mount = (el: HTMLElement) => {
     const measure = () => {
-      const at = el.closest<HTMLElement>("[data-browse-scroller]");
+      const at = scrollerOf(el);
       if (!at) return;
       setScroller(at);
       setBox({
         width: el.clientWidth,
-        top: el.getBoundingClientRect().top - at.getBoundingClientRect().top + at.scrollTop,
+        // The document's own box moves as it scrolls; a pane's stays.
+        top:
+          el.getBoundingClientRect().top +
+          at.scrollTop -
+          (at === document.scrollingElement ? 0 : at.getBoundingClientRect().top),
       });
     };
     const watch = new ResizeObserver(measure);
     watch.observe(el);
+    // What loads above the grid, such as Saved's searches, moves it down.
+    requestAnimationFrame(() => {
+      const around = el.closest("[data-browse-scroller]");
+      if (around) watch.observe(around);
+    });
     onCleanup(() => watch.disconnect());
   };
   // Back to where the listing was left once it is laid out, and only then noting where it goes.
@@ -83,7 +96,11 @@ export function Masonry<T extends { key: string }>(props: {
     },
   );
   return (
-    <div ref={mount} class="relative shrink-0" style={{ height: `${grid().height}px` }}>
+    <div
+      ref={mount}
+      class={["relative shrink-0", { "mx-auto w-full max-w-2xl": view.display === "feed" }]}
+      style={{ height: `${grid().height}px` }}
+    >
       <For each={rows.items()} keyed={(r) => r.index}>
         {(row) => (
           <div

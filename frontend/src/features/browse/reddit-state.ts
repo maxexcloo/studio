@@ -17,7 +17,7 @@ export type Veil = "show" | "blur" | "hide";
 
 /** How the account likes Reddit shown, and where it opens. */
 export const [prefs, savePrefs] = persisted("reddit", {
-  layout: "masonry" as Layout,
+  display: "feed" as Layout,
   size: "medium" as "small" | "medium" | "large",
   titles: true,
   mediaOnly: true,

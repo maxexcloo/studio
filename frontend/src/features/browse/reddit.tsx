@@ -8,16 +8,16 @@ import { onScrollFrame } from "../../lib/scroll-frame";
 import { undoable } from "../../lib/undo";
 import { useRedditListing, useRedditPost, useResolveShare } from "../../queries/browse";
 import { queryClient } from "../../queries/client";
+import { NamedAction } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { Empty, Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
-import { SelectionBar } from "../../ui/selection-bar";
 import { toast } from "../../ui/toast";
-import { Frame } from "./frame";
+import { Frame, scrollerOf, SelectingBar } from "./frame";
 import { More, Pending } from "./pending";
 import { setAsking, useReddit } from "./reddit-actions";
-import { Bar, type SavedSort } from "./reddit-bar";
+import { Strip, Tools, type SavedSort } from "./reddit-bar";
 import { Dialogs } from "./reddit-feed";
 import { Places } from "./reddit-places";
 import { PostSheet } from "./reddit-post";
@@ -165,7 +165,7 @@ export default function Reddit() {
 
   // Each listing keeps its scroll, across places and while Studio's own pages are open.
   let top: HTMLDivElement | undefined;
-  const scroller = () => top?.closest<HTMLElement>("[data-browse-scroller]") ?? undefined;
+  const scroller = () => scrollerOf(top);
   onSettled(() => {
     const el = scroller();
     return el && onScrollFrame(el, (y) => void scrolled.set(untrack(path), y));
@@ -196,91 +196,57 @@ export default function Reddit() {
     <Frame
       search={<SearchField reddit={reddit} onOpen={onText} />}
       rail={<Places reddit={reddit} />}
-      foot={
-        <Show when={selected()}>
-          {(s) => (
-            <div class="pointer-events-none absolute inset-x-0 bottom-(--dock-bottom) flex justify-center px-(--dock-inset)">
-              <div class="pointer-events-auto">
-                <SelectionBar
-                  inline
-                  count={s().size}
-                  onExit={() => setSelected(undefined)}
-                  select={[
-                    {
-                      label: "All",
-                      onSelect: () => setSelected(new Set(posts().map((p) => p.id))),
-                    },
-                    { label: "None", onSelect: () => setSelected(new Set<string>()) },
-                  ]}
-                >
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    class="shrink-0"
-                    disabled={importing() || !chosen().some((p) => p.media?.length)}
-                    onClick={() => void importSelected()}
-                  >
-                    {importing() ? <Spinner /> : <Icon of={Download} />}
-                    Import
-                  </Button>
-                  <Menu
-                    label="Save"
-                    placement="top-end"
-                    items={[
-                      ...reddit.collections().map((list) => ({
-                        label: list,
-                        onSelect: () => saveSelected(list),
-                      })),
-                      {
-                        label: "New Collection…",
-                        divider: true,
-                        onSelect: () => setAsking({ collect: chosen() }),
-                      },
-                    ]}
-                    trigger={(p) => (
-                      <Button
-                        {...p}
-                        variant="ghost"
-                        size="sm"
-                        class="shrink-0"
-                        disabled={!s().size}
-                      >
-                        <Icon of={Bookmark} />
-                        Save
-                      </Button>
-                    )}
-                  />
-                  <Show when={onSaved()}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      class="shrink-0"
-                      disabled={!s().size}
-                      onClick={removeSelected}
-                    >
-                      <Icon of={BookmarkX} />
-                      Remove
-                    </Button>
-                  </Show>
-                </SelectionBar>
-              </div>
-            </div>
-          )}
-        </Show>
+      strip={
+        <Strip
+          reddit={reddit}
+          about={pages()[0]?.about}
+          collection={collected()}
+          onCollection={setCollection}
+        />
+      }
+      tools={<Tools reddit={reddit} savedSort={savedSort()} onSavedSort={setSavedSort} />}
+      selecting={!!selected()}
+      onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}
+      onRefresh={refresh}
+      selection={
+        <SelectingBar
+          count={selected()?.size ?? 0}
+          total={posts().length}
+          onAll={() => setSelected(new Set(posts().map((p) => p.id)))}
+          onNone={() => setSelected(new Set<string>())}
+          onDone={() => setSelected(undefined)}
+        >
+          <Show when={chosen().some((p) => p.media?.length)}>
+            <NamedAction
+              label="Import"
+              icon={importing() ? <Spinner /> : <Icon of={Download} />}
+              disabled={importing()}
+              onClick={() => void importSelected()}
+            />
+          </Show>
+          <Menu
+            label="Save"
+            placement="top-end"
+            items={[
+              ...reddit.collections().map((list) => ({
+                label: list,
+                onSelect: () => saveSelected(list),
+              })),
+              {
+                label: "New Collection…",
+                divider: true,
+                onSelect: () => setAsking({ collect: chosen() }),
+              },
+            ]}
+            trigger={(p) => <NamedAction {...p} menu label="Save" icon={<Icon of={Bookmark} />} />}
+          />
+          <Show when={onSaved() || chosen().every((p) => reddit.saved().has(p.id))}>
+            <NamedAction label="Remove" icon={<Icon of={BookmarkX} />} onClick={removeSelected} />
+          </Show>
+        </SelectingBar>
       }
     >
       <div ref={top} />
-      <Bar
-        reddit={reddit}
-        about={pages()[0]?.about}
-        selecting={!!selected()}
-        onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}
-        onRefresh={refresh}
-        collection={collected()}
-        onCollection={setCollection}
-        savedSort={savedSort()}
-        onSavedSort={setSavedSort}
-      />
       <Show
         when={onSaved() || (!listing.isPending && !listing.isError) || all().length > 0}
         fallback={<Pending what={placeLabel(spot().place, reddit.feeds())} query={listing} />}

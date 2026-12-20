@@ -1,5 +1,4 @@
-import type { JSX } from "@solidjs/web";
-import { BookmarkPlus, LayoutGrid, RefreshCw } from "lucide";
+import { BookmarkPlus, LayoutGrid, X } from "lucide";
 import { createSignal, For, Show, untrack } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
@@ -9,7 +8,7 @@ import { Button } from "../../ui/button";
 import { Chips, ToggleChip } from "../../ui/chips";
 import { FacetChoices, FilterPopup, FilterSection } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
+import { Menu, type MenuItem } from "../../ui/menu";
 import { Popup } from "../../ui/popup";
 import { Segmented } from "../../ui/segmented";
 import { SwitchRow } from "../../ui/switch";
@@ -18,6 +17,7 @@ import type { Mine } from "./civitai-mine";
 import {
   clearFilters,
   isMedia,
+  LAYOUTS,
   MEDIA_SORTS,
   MODEL_SORTS,
   period,
@@ -29,32 +29,38 @@ import {
   TYPES,
   view,
 } from "./civitai-options";
+import { SortButton } from "./frame";
 
-/** A choice named by what it is set to, opening its options. */
-export function Choice(props: {
+type Choices = {
   label: string;
   value: string;
   options: { value: string; label: string }[];
   onChange: (value: string) => void;
-}) {
+};
+/** A choice's options as a menu's rows. */
+export const rows = (of: Choices): MenuItem[] =>
+  of.options.map((o) => ({
+    label: o.label,
+    checked: o.value === of.value,
+    onSelect: () => of.onChange(o.value),
+  }));
+
+/** A choice named by what it is set to, opening its options. */
+export function Choice(props: Choices) {
   return (
     <Menu
       label={props.label}
       placement="bottom-start"
-      items={props.options.map((o) => ({
-        label: o.label,
-        checked: o.value === props.value,
-        onSelect: () => props.onChange(o.value),
-      }))}
+      items={rows(props)}
       trigger={(p) => (
         <Button
           {...p}
           variant="ghost"
           menu
           aria-label={props.label}
-          class="min-w-0 shrink px-2! text-sm font-medium"
+          class="shrink-0 px-2! text-sm font-medium"
         >
-          <span class="truncate">{props.options.find((o) => o.value === props.value)?.label}</span>
+          {props.options.find((o) => o.value === props.value)?.label}
         </Button>
       )}
     />
@@ -155,6 +161,9 @@ function Filters(props: { mine: Mine }) {
       : +!!view.types.length + +!!view.tag);
   return (
     <FilterPopup active={active()}>
+      <Show when={!desktop()}>
+        <ActiveChips mine={props.mine} />
+      </Show>
       <Show when={isMedia()}>
         <SwitchRow
           label="Has Prompt"
@@ -194,8 +203,8 @@ function Filters(props: { mine: Mine }) {
   );
 }
 
-/** How tiles show, kept per account, and Refresh. */
-export function ViewOptions(props: { onRefresh: () => void; onSave?: () => void }) {
+/** How the listing shows, kept per account. */
+export function ViewOptions(props: { onSave?: () => void }) {
   return (
     <Popup
       title="View"
@@ -210,12 +219,21 @@ export function ViewOptions(props: { onRefresh: () => void; onSave?: () => void 
       {(close) => (
         <div class="space-y-2">
           <Segmented
-            label="Tile Size"
+            label="Layout"
             class="w-full"
-            value={view.size}
-            onChange={(size) => setView({ size })}
-            options={[...SIZES]}
+            value={view.display}
+            onChange={(display) => setView({ display })}
+            options={[...LAYOUTS]}
           />
+          <Show when={view.display !== "feed"}>
+            <Segmented
+              label="Tile Size"
+              class="w-full"
+              value={view.size}
+              onChange={(size) => setView({ size })}
+              options={[...SIZES]}
+            />
+          </Show>
           <SwitchRow
             label="Badges"
             hint="Type, prompt and what you have"
@@ -248,99 +266,130 @@ export function ViewOptions(props: { onRefresh: () => void; onSave?: () => void 
               Save Search
             </Button>
           </Show>
-          <Button
-            variant="secondary"
-            class="w-full"
-            onClick={() => {
-              close();
-              props.onRefresh();
-            }}
-          >
-            <Icon of={RefreshCw} />
-            Refresh
-          </Button>
         </div>
       )}
     </Popup>
   );
 }
 
-/** A listing's bar, in reach at any scroll: its sort and period, quick filters, then Filters and View. */
-export function ListingBar(props: { mine: Mine; onRefresh: () => void; onSave: () => void }) {
+/** What the listing is sorted by and, unless it is one creator's or model's, how far back it goes. */
+const sorting = (): Choices[] => [
+  {
+    label: "Sort",
+    value: isMedia() ? view.mediaSort : view.modelSort,
+    options: same(isMedia() ? MEDIA_SORTS : MODEL_SORTS),
+    onChange: (sort) => setView(isMedia() ? { mediaSort: sort } : { modelSort: sort }),
+  },
+  ...(scoped()
+    ? []
+    : [
+        {
+          label: "Period",
+          value: period(),
+          options: entries(PERIODS),
+          onChange: (p: string) => setView(isMedia() ? { mediaPeriod: p } : { modelPeriod: p }),
+        },
+      ]),
+];
+
+/** A listing's line beside its tabs: sort, period, quick filters and what else narrows it; phones show only whose it is. */
+export function ListingStrip(props: { mine: Mine }) {
+  return (
+    <Show when={desktop()} fallback={<Scope />}>
+      <For each={sorting()} keyed={(c) => c.label}>
+        {(c) => <Choice {...c()} />}
+      </For>
+      <Show when={props.mine.bases().length && !scoped()}>
+        <ToggleChip
+          pressed={view.mine && !view.bases.length}
+          onChange={(mine) => setView({ mine, bases: [] })}
+        >
+          My Models
+        </ToggleChip>
+      </Show>
+      <Show
+        when={isMedia()}
+        fallback={
+          <For each={["model", "lora"]}>
+            {(t) => (
+              <ToggleChip
+                pressed={view.types.includes(t)}
+                onChange={(on) =>
+                  setView({ types: on ? [...view.types, t] : view.types.filter((x) => x !== t) })
+                }
+              >
+                {TYPES[t]}
+              </ToggleChip>
+            )}
+          </For>
+        }
+      >
+        <ToggleChip pressed={view.prompted} onChange={(prompted) => setView({ prompted })}>
+          Has Prompt
+        </ToggleChip>
+      </Show>
+      <ActiveChips mine={props.mine} inline />
+    </Show>
+  );
+}
+
+/** A listing's controls: Save Search on desktop, Filters, a phone's Sort, and View. */
+export function ListingTools(props: { mine: Mine; onSave: () => void }) {
   return (
     <>
-      <Sticky>
-        <Choice
-          label="Sort"
-          value={isMedia() ? view.mediaSort : view.modelSort}
-          options={same(isMedia() ? MEDIA_SORTS : MODEL_SORTS)}
-          onChange={(sort) => setView(isMedia() ? { mediaSort: sort } : { modelSort: sort })}
+      <Show when={desktop()}>
+        <Button variant="ghost" label="Save Search" onClick={() => props.onSave()}>
+          <Icon of={BookmarkPlus} />
+        </Button>
+      </Show>
+      <Filters mine={props.mine} />
+      <Show when={!desktop()}>
+        <SortButton
+          items={sorting().flatMap((c) =>
+            rows(c).map((r, i) => (i ? r : { ...r, section: c.label })),
+          )}
         />
-        <Show when={!scoped()}>
-          <Choice
-            label="Period"
-            value={period()}
-            options={entries(PERIODS)}
-            onChange={(p) => setView(isMedia() ? { mediaPeriod: p } : { modelPeriod: p })}
-          />
-        </Show>
-        <Show when={desktop()}>
-          <Show when={props.mine.bases().length && !scoped()}>
-            <ToggleChip
-              pressed={view.mine && !view.bases.length}
-              onChange={(mine) => setView({ mine, bases: [] })}
-            >
-              My Models
-            </ToggleChip>
-          </Show>
-          <Show
-            when={isMedia()}
-            fallback={
-              <For each={["model", "lora"]}>
-                {(t) => (
-                  <ToggleChip
-                    pressed={view.types.includes(t)}
-                    onChange={(on) =>
-                      setView({
-                        types: on ? [...view.types, t] : view.types.filter((x) => x !== t),
-                      })
-                    }
-                  >
-                    {TYPES[t]}
-                  </ToggleChip>
-                )}
-              </For>
-            }
-          >
-            <ToggleChip pressed={view.prompted} onChange={(prompted) => setView({ prompted })}>
-              Has Prompt
-            </ToggleChip>
-          </Show>
-        </Show>
-        <div class="ml-auto flex shrink-0 items-center">
-          <Show when={desktop()}>
-            <Button variant="ghost" label="Save Search" onClick={() => props.onSave()}>
-              <Icon of={BookmarkPlus} />
-            </Button>
-          </Show>
-          <Filters mine={props.mine} />
-          <ViewOptions onRefresh={props.onRefresh} onSave={props.onSave} />
-        </div>
-      </Sticky>
-      <ActiveChips mine={props.mine} />
+      </Show>
+      <ViewOptions onSave={props.onSave} />
     </>
   );
 }
 
-/** A row that stays at the top of the content as it scrolls. */
-export const Sticky = (props: { children: JSX.Element }) => (
-  <div class="sticky top-0 z-(--layer-raised) -mx-(--media-inset) flex min-h-12 shrink-0 items-center gap-1 bg-background px-[calc(var(--media-inset)+var(--media-text-inset))] py-1 md:gap-2">
-    {props.children}
-  </div>
-);
+/** Whose or what a phone's listing is of, such as one creator's, and the way back to all of it. */
+function Scope() {
+  const of = () =>
+    [
+      view.creator && `By ${view.creator}`,
+      ...(isMedia() ? [view.model?.name, view.version?.name, view.mediaTag?.name] : [view.tag]),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  return (
+    <Show when={of()}>
+      <Button
+        variant="secondary"
+        size="sm"
+        class="min-w-11 shrink px-2"
+        aria-label={`Remove ${of()}`}
+        onClick={() =>
+          setView({
+            creator: "",
+            tag: "",
+            mediaTag: undefined,
+            model: undefined,
+            version: undefined,
+          })
+        }
+      >
+        <span class="min-w-0 truncate">{of()}</span>
+        <Icon of={X} class="shrink-0" />
+      </Button>
+    </Show>
+  );
+}
 
 /** What narrows the listing, each removed at a tap; desktop's quick filters already show theirs. */
-function ActiveChips(props: { mine: Mine }) {
+function ActiveChips(props: { mine: Mine; inline?: boolean }) {
   const quick = (type: string) => desktop() && (type === "model" || type === "lora");
   const chips = (): { label: string; off: () => void }[] => [
     ...(view.mine && !view.bases.length && !scoped() && !desktop() && props.mine.bases().length
@@ -378,8 +427,8 @@ function ActiveChips(props: { mine: Mine }) {
     ...(view.creator ? [{ label: `By ${view.creator}`, off: () => setView({ creator: "" }) }] : []),
   ];
   return (
-    <div class="px-(--media-text-inset) empty:hidden">
-      <ActiveFilters active={chips().length} onClear={clearFilters}>
+    <div class="shrink-0 empty:hidden">
+      <ActiveFilters active={chips().length} onClear={clearFilters} inline={props.inline}>
         <For each={chips()} keyed={(c) => c.label}>
           {(c) => <FilterChip label={c().label} onRemove={() => c().off()} />}
         </For>

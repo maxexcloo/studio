@@ -1,21 +1,23 @@
-import { BookmarkX, Download, FolderInput, ListPlus } from "lucide";
+import { Bookmark, BookmarkX, Download, FolderInput, ListPlus } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
-import { desktop } from "../../lib/viewport";
 import { importCivitaiMedia } from "../../queries/browse";
-import { Button } from "../../ui/button";
+import { NamedAction } from "../../ui/action-bar";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
-import { SelectionBar } from "../../ui/selection-bar";
 import { toast } from "../../ui/toast";
+import { byLabel } from "../gallery/menu-parts";
 import { openLists, type Ref, type Saved } from "./civitai-lists";
 import { view } from "./civitai-options";
+import { SelectingBar } from "./frame";
 
 /** The selection bar: imports the images and videos chosen, saves them to lists, or in Saved moves or removes them. */
 export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } | object)>(props: {
   entries: T[];
+  /** How many there are to choose from. */
+  total: number;
   saved: Saved;
   refOf: (entry: T) => Ref;
   onAll: () => void;
@@ -52,86 +54,65 @@ export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } |
     done();
   };
   return (
-    <div class="pointer-events-none absolute inset-x-0 bottom-(--dock-bottom) flex justify-center px-(--dock-inset)">
-      <div class="pointer-events-auto">
-        <SelectionBar
-          inline
-          count={props.entries.length}
-          onExit={done}
-          select={
-            desktop()
-              ? [
-                  { label: "All", onSelect: () => props.onAll() },
-                  { label: "None", onSelect: () => props.onSelect(new Set()) },
-                ]
-              : undefined
-          }
-        >
-          <Show when={fresh().length}>
-            <Button variant="ghost" size="sm" disabled={busy()} onClick={() => void run()}>
-              {busy() ? <Spinner /> : <Icon of={Download} />}
-              Import
-            </Button>
-          </Show>
-          <Show when={props.entries.length}>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                openLists(refs());
+    <SelectingBar
+      count={props.entries.length}
+      total={props.total}
+      onAll={() => props.onAll()}
+      onNone={() => props.onSelect(new Set())}
+      onDone={done}
+    >
+      <Show when={fresh().length}>
+        <NamedAction
+          label="Import"
+          icon={busy() ? <Spinner /> : <Icon of={Download} />}
+          disabled={busy()}
+          onClick={() => void run()}
+        />
+      </Show>
+      <Show when={!inSaved()}>
+        <NamedAction
+          label="Save"
+          icon={<Icon of={Bookmark} />}
+          onClick={() => {
+            void props.saved.list(refs(), {}).catch(() => {});
+            done();
+          }}
+        />
+      </Show>
+      <NamedAction
+        label="Save to List"
+        icon={<Icon of={ListPlus} />}
+        onClick={() => {
+          openLists(refs());
+          done();
+        }}
+      />
+      <Show when={inSaved()}>
+        <Show when={list() && others().length}>
+          <Menu
+            label="Move"
+            placement="top-start"
+            items={byLabel(others()).map((l) => ({
+              label: l.name,
+              onSelect: () => {
+                void props.saved.list(refs(), { add: l.id, from: view.list }).catch(() => {});
                 done();
-              }}
-            >
-              <Icon of={ListPlus} />
-              Save to List
-            </Button>
-          </Show>
-          <Show when={inSaved() && list() && others().length && props.entries.length}>
-            <Menu
-              label="Move"
-              placement="top-start"
-              items={others().map((l) => ({
-                label: l.name,
-                onSelect: () => {
-                  void props.saved.list(refs(), { add: l.id, from: view.list }).catch(() => {});
-                  done();
-                },
-              }))}
-              trigger={(p) => (
-                <Button {...p} variant="ghost" size="sm" menu>
-                  <Icon of={FolderInput} />
-                  Move
-                </Button>
-              )}
-            />
-          </Show>
-          <Show when={inSaved() && props.entries.length}>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                void props.saved.remove(refs()).catch(() => {});
-                done();
-              }}
-            >
-              <Icon of={BookmarkX} />
-              Remove
-            </Button>
-          </Show>
-          <Show when={!inSaved() && props.entries.length}>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                void props.saved.list(refs(), {}).catch(() => {});
-                done();
-              }}
-            >
-              Save
-            </Button>
-          </Show>
-        </SelectionBar>
-      </div>
-    </div>
+              },
+            }))}
+            trigger={(p) => (
+              <NamedAction {...p} menu label="Move" icon={<Icon of={FolderInput} />} />
+            )}
+          />
+        </Show>
+        <NamedAction
+          label="Remove"
+          icon={<Icon of={BookmarkX} />}
+          onClick={() => {
+            void props.saved.remove(refs()).catch(() => {});
+            done();
+          }}
+        />
+      </Show>
+    </SelectingBar>
   );
 }

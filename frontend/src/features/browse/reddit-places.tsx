@@ -131,7 +131,7 @@ export function Places(props: { reddit: Reddit; onPick?: () => void }) {
       : [
           {
             label: "Subreddits",
-            items: (f.subreddits ?? []).map((s) => ({
+            items: (f.subreddits ?? []).toSorted().map((s) => ({
               label: `r/${s}`,
               onSelect: () => pick(`/r/${s}`),
             })),
@@ -150,10 +150,10 @@ export function Places(props: { reddit: Reddit; onPick?: () => void }) {
     { label: "Delete Feed", danger: true, divider: true, onSelect: () => setDeleting(f) },
   ];
   const memberMenu = (m: Member): MenuItem[] => [
-    first(memberPath(m)),
     ...(m.kind === "subreddit"
       ? [{ label: "Add to Feed", items: props.reddit.feedItems(m.name) }]
       : []),
+    first(memberPath(m)),
     {
       label: "Remove",
       danger: true,

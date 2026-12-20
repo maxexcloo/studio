@@ -1,15 +1,15 @@
 // Locators for the Reddit and Civitai browser, a full-page dialog named Browse over all of Studio.
 import type { Page } from "@playwright/test";
 
-import { expect, open } from "./fixtures";
+import { expect, isPhone, open } from "./fixtures";
 
 export const browser = (page: Page) => page.getByRole("dialog", { name: "Browse", exact: true });
 
-/** Opens Browse on a source from the wordmark's Browse menu. */
+/** Opens Browse on a source from the mark's switch. */
 export async function openSource(page: Page, source: "Civitai" | "Reddit") {
   await open(page, "/images");
   await page.getByRole("button", { name: "Studio", exact: true }).click();
-  await page.getByRole("menuitem", { name: source, exact: true }).click();
+  await page.getByRole("menuitemradio", { name: source, exact: true }).click();
   await expect(browser(page)).toBeVisible();
   return browser(page);
 }
@@ -25,9 +25,38 @@ export const importSelected = (page: Page) =>
     .getByRole("button", { name: "Import", exact: true })
     .click();
 
-/** Picks an item from Studio's mark, the browser's way to Studio's pages and its other source. */
-export async function pickFromMark(page: Page, item: string) {
+/** Switches between Studio, Civitai and Reddit from the mark. */
+export async function pickFromMark(page: Page, item: "Studio" | "Civitai" | "Reddit") {
   await browser(page).getByRole("button", { name: "Studio", exact: true }).click();
-  // The browsers are radio rows (the one shown is checked); Studio's pages are plain rows.
-  await page.getByRole("menu").getByText(item, { exact: true }).click();
+  await page.getByRole("menuitemradio", { name: item, exact: true }).click();
+}
+
+/**
+ * Holds the browser to its layout: a header of two lines at most, nothing scrolling sideways in it,
+ * and a phone's bar of controls at the foot, which the end of the content scrolls clear of.
+ */
+export async function expectCompact(page: Page) {
+  const header = browser(page).locator("header").first();
+  const lines = await header
+    .locator("[data-line]")
+    .evaluateAll((all) => all.map((line) => line.getBoundingClientRect().height));
+  expect(lines.length).toBe(2);
+  // A line holds one row of 44 px controls.
+  expect(Math.max(...lines)).toBeLessThan(64);
+  expect((await header.boundingBox())!.height).toBeLessThanOrEqual(132);
+  const bar = browser(page).locator("[data-browse-bar]");
+  if (!isPhone(page)) return expect(bar).toHaveCount(0);
+  const box = (await bar.getByRole("toolbar").boundingBox())!;
+  expect(box.height).toBeLessThan(64);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  // Scrolled to the end, the last tile or post stands clear above it.
+  await expect(async () => {
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    const last = await browser(page)
+      .locator("[data-post], [data-tile]")
+      .evaluateAll((all) => Math.max(...all.map((e) => e.getBoundingClientRect().bottom)));
+    expect(last).toBeLessThanOrEqual(box.y);
+  }).toPass();
+  await page.evaluate(() => scrollTo(0, 0));
 }

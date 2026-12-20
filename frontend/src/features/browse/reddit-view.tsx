@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { SlidersHorizontal } from "lucide";
+import { LayoutGrid } from "lucide";
 import { For, Show } from "solid-js";
 
 import { Button } from "../../ui/button";
@@ -31,7 +31,7 @@ export function ViewPopup() {
       placement="bottom-end"
       trigger={(p) => (
         <Button {...p} variant={hiding() ? "secondary" : "ghost"} label="View" class="relative">
-          <Icon of={SlidersHorizontal} />
+          <Icon of={LayoutGrid} />
           <Show when={hiding()}>
             <CountBadge count={hiding()} />
           </Show>
@@ -44,16 +44,16 @@ export function ViewPopup() {
             <Segmented<Layout>
               label="Layout"
               class="w-full"
-              value={prefs.layout}
-              onChange={(layout) => savePrefs({ layout })}
+              value={prefs.display}
+              onChange={(display) => savePrefs({ display })}
               options={[
-                { value: "masonry", label: "Masonry" },
-                { value: "grid", label: "Grid" },
                 { value: "feed", label: "Feed" },
+                { value: "grid", label: "Grid" },
+                { value: "masonry", label: "Masonry" },
               ]}
             />
           </Choice>
-          <Show when={prefs.layout !== "feed"}>
+          <Show when={prefs.display !== "feed"}>
             <Choice label="Size">
               <Segmented
                 label="Size"
@@ -90,7 +90,7 @@ export function ViewPopup() {
             )}
           </For>
           <div class="pt-1">
-            <Show when={prefs.layout !== "feed"}>
+            <Show when={prefs.display !== "feed"}>
               <SwitchRow
                 label="Titles"
                 checked={prefs.titles}

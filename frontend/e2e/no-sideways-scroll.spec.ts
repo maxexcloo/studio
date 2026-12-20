@@ -4,7 +4,6 @@ import { expect, isPhone, open, ownAppearance, settled, test } from "./fixtures"
 
 const routes = [
   "/images",
-  "/images?reddit",
   "/create",
   "/dream",
   "/queue",
@@ -18,7 +17,10 @@ const routes = [
   "/settings/defaults",
 ];
 
-/** What shows and sticks out sideways: scrollers other than the viewer's thumbnail strip, and anything past the screen's edge that no clipping ancestor holds. */
+/**
+ * What shows and sticks out sideways: scrollers other than the viewer's thumbnail strip and a post's
+ * paged media, and anything past the screen's edge that no clipping ancestor holds.
+ */
 const sideways = (page: Page) =>
   page.evaluate(() => {
     const root = (e: Element | null) =>
@@ -28,7 +30,7 @@ const sideways = (page: Page) =>
       const box = e.getBoundingClientRect();
       // Pages left stay mounted, hidden.
       if (!box.width || !e.checkVisibility({ visibilityProperty: true })) continue;
-      if (e.closest("[data-strip]")) continue;
+      if (e.closest("[data-strip], [data-paging]")) continue;
       const name = `${e.tagName.toLowerCase()}.${String(e.getAttribute("class")).slice(0, 50)}`;
       if (/auto|scroll/.test(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth)
         out.push(`${name} scrolls`);
@@ -55,11 +57,22 @@ for (const [width, look] of [
     for (const route of [...routes, `/images/${seeded.media[0]}`]) {
       await open(page, route);
       await expect(page.locator("button:visible").first()).toBeVisible();
-      // Reddit opens over the page once its own code loads.
-      if (route.endsWith("?reddit"))
-        await expect(page.locator("[data-post]").first()).toBeVisible();
       await settled(page);
       expect(await sideways(page), route).toEqual([]);
+    }
+  });
+
+  test(`Nothing scrolls sideways in Browse on a ${width}px phone${name}`, async ({ page }) => {
+    test.skip(!isPhone(page), "Phones only");
+    if (name) await ownAppearance(page, look);
+    await page.setViewportSize({ width, height: 800 });
+    for (const [source, item] of [
+      ["civitai", "[data-tile]"],
+      ["reddit", "[data-post]"],
+    ] as const) {
+      await open(page, `/images?${source}`);
+      await expect(page.locator(item).first()).toBeVisible();
+      expect(await sideways(page), source).toEqual([]);
     }
   });
 }

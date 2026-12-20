@@ -1,7 +1,8 @@
-import { Search } from "lucide";
+import { Search, SlidersHorizontal } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
+import { desktop } from "../../lib/viewport";
 import {
   useCivitaiPages,
   useCivitaiSavedMedia,
@@ -20,10 +21,12 @@ import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextField } from "../../ui/text-field";
-import { Choice, Sticky, ViewOptions } from "./civitai-bar";
+import { byLabel } from "../gallery/menu-parts";
+import { Choice, rows, ViewOptions } from "./civitai-bar";
 import type { Saved } from "./civitai-lists";
 import { openPath, setView, view } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
+import { SortButton } from "./frame";
 import { Pending } from "./pending";
 
 /** One line of text in a dialog, such as a list's name. */
@@ -103,7 +106,11 @@ function SavedSearches() {
   const remove = useDeleteCivitaiPage();
   return (
     <Show when={ready(pages)?.length}>
-      <div class="flex flex-wrap items-center gap-2 pb-3" role="group" aria-label="Saved Searches">
+      <div
+        class="flex flex-wrap items-center gap-2 px-(--media-text-inset) pb-3"
+        role="group"
+        aria-label="Saved Searches"
+      >
         <Icon of={Search} class="size-4 text-muted" />
         <For each={ready(pages)} keyed={(p) => p.id}>
           {(p) => (
@@ -138,7 +145,7 @@ function ListMenu(props: { saved: Saved }) {
       checked: !current(),
       onSelect: () => setView({ list: undefined }),
     },
-    ...props.saved.lists().map((l, i) => ({
+    ...byLabel(props.saved.lists()).map((l, i) => ({
       section: i ? undefined : "Lists",
       label: l.name,
       hint: String(count(l.id)),
@@ -170,10 +177,12 @@ function ListMenu(props: { saved: Saved }) {
             variant="ghost"
             menu
             aria-label="List"
-            class="min-w-0 shrink gap-1.5 px-2!"
+            class="min-w-11 shrink gap-1.5 px-2! md:shrink-0"
           >
-            <span class="truncate">{current()?.name ?? "All Saved"}</span>
-            <span class="font-normal text-muted tabular-nums">{count(current()?.id)}</span>
+            <span class="min-w-0 truncate md:max-w-56">{current()?.name ?? "All Saved"}</span>
+            <span class="font-normal text-muted tabular-nums max-md:hidden">
+              {count(current()?.id)}
+            </span>
           </Button>
         )}
       />
@@ -219,10 +228,10 @@ const likes = (e: SavedEntry) =>
     ? (e.model.stats?.thumbsUpCount ?? 0)
     : (e.item.stats?.likeCount ?? 0) + (e.item.stats?.heartCount ?? 0);
 const SORTS = [
+  { value: "popular", label: "Most Liked" },
+  { value: "name", label: "Name A–Z" },
   { value: "newest", label: "Newest Saved" },
   { value: "oldest", label: "Oldest Saved" },
-  { value: "name", label: "Name A–Z" },
-  { value: "popular", label: "Most Liked" },
 ];
 const KINDS = [
   { value: "", label: "Everything" },
@@ -322,32 +331,57 @@ export function useSavedEntries(saved: Saved, on: () => boolean) {
 }
 export type SavedEntries = ReturnType<typeof useSavedEntries>;
 
-/** Saved's bar and saved searches over its tiles, which `children` draws. */
+const kind = () => ({
+  label: "Kind",
+  value: view.savedKind,
+  options: KINDS,
+  onChange: (v: string) => setView({ savedKind: v as typeof view.savedKind }),
+});
+const sort = () => ({
+  label: "Sort",
+  value: view.savedSort,
+  options: SORTS,
+  onChange: (v: string) => setView({ savedSort: v as typeof view.savedSort }),
+});
+
+/** Saved's line beside the tabs: the list shown and, on desktop, its kind and sort. */
+export const SavedStrip = (props: { saved: Saved }) => (
+  <>
+    <ListMenu saved={props.saved} />
+    <Show when={desktop()}>
+      <Choice {...kind()} />
+      <Choice {...sort()} />
+    </Show>
+  </>
+);
+
+/** Saved's controls: a phone's kind and sort, then View. */
+export const SavedTools = () => (
+  <>
+    <Show when={!desktop()}>
+      <Menu
+        label="Kind"
+        placement="top-start"
+        items={rows(kind())}
+        trigger={(p) => (
+          <Button {...p} variant={view.savedKind ? "secondary" : "ghost"} label="Kind">
+            <Icon of={SlidersHorizontal} />
+          </Button>
+        )}
+      />
+      <SortButton items={rows(sort())} />
+    </Show>
+    <ViewOptions />
+  </>
+);
+
+/** Saved searches over the saved tiles, which `children` draws. */
 export function SavedTab(props: {
-  saved: Saved;
   entries: SavedEntries;
   children: () => import("@solidjs/web").JSX.Element;
 }) {
   return (
     <>
-      <Sticky>
-        <ListMenu saved={props.saved} />
-        <Choice
-          label="Kind"
-          value={view.savedKind}
-          options={KINDS}
-          onChange={(v) => setView({ savedKind: v as typeof view.savedKind })}
-        />
-        <Choice
-          label="Sort"
-          value={view.savedSort}
-          options={SORTS}
-          onChange={(v) => setView({ savedSort: v as typeof view.savedSort })}
-        />
-        <div class="ml-auto flex shrink-0 items-center">
-          <ViewOptions onRefresh={props.entries.refresh} />
-        </div>
-      </Sticky>
       <SavedSearches />
       <Show
         when={!props.entries.failed()}

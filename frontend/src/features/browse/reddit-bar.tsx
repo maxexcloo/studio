@@ -1,28 +1,25 @@
 import {
   ArrowLeft,
-  ChevronDown,
   Ellipsis,
   ExternalLink,
+  House,
   ListPlus,
+  PanelLeft,
   Pencil,
-  RefreshCw,
   Star,
-  SquareCheck,
-  Trash2,
-  X,
 } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
 import type { RedditSubredditInfo } from "../../data/plugins/reddit/queries";
 import { desktop } from "../../lib/viewport";
 import { useDeleteCollection } from "../../queries/browse";
 import { Button } from "../../ui/button";
-import { ToggleChip } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { Segmented } from "../../ui/segmented";
 import { Sheet } from "../../ui/sheet";
+import { SortButton } from "./frame";
 import { SAVED_LIST, setAsking, type Reddit } from "./reddit-actions";
 import { compact } from "./reddit-cards";
 import { Places } from "./reddit-places";
@@ -50,13 +47,14 @@ const choices = <T extends string>(of: Record<T, string>) =>
 export const SAVED_SORTS = {
   saved: "Last Saved",
   new: "Newest",
-  top: "Top",
   title: "Title",
+  top: "Top",
 } as const;
 export type SavedSort = keyof typeof SAVED_SORTS;
 
+type Sorting = { savedSort: SavedSort; onSavedSort: (sort: SavedSort) => void };
 /** Sort and, where it ranks one, the time range: sorts in view where there is room, else one menu. */
-function SortControls(props: { savedSort: SavedSort; onSavedSort: (sort: SavedSort) => void }) {
+function SortControls(props: Sorting) {
   const searching = () => !!spot().q && spot().place !== SAVED;
   const user = () => memberOf(spot().place)?.kind === "user";
   const sorts = () =>
@@ -86,6 +84,13 @@ function SortControls(props: { savedSort: SavedSort; onSavedSort: (sort: SavedSo
     })),
     ...(ranged() ? periods().map((p, i) => ({ ...p, section: i === 0 ? "Time" : undefined })) : []),
   ];
+  const saves = (): MenuItem[] =>
+    choices(SAVED_SORTS).map((s) => ({
+      label: s.label,
+      checked: s.value === props.savedSort,
+      onSelect: () => props.onSavedSort(s.value),
+    }));
+  const onSaved = () => spot().place === SAVED;
   const button = (label: string, name: string, items: MenuItem[]) => (
     <Menu
       label={name}
@@ -98,33 +103,13 @@ function SortControls(props: { savedSort: SavedSort; onSavedSort: (sort: SavedSo
     />
   );
   return (
-    <Show
-      when={spot().place !== SAVED}
-      fallback={button(
-        SAVED_SORTS[props.savedSort],
-        "Sort",
-        choices(SAVED_SORTS).map((s) => ({
-          label: s.label,
-          checked: s.value === props.savedSort,
-          onSelect: () => props.onSavedSort(s.value),
-        })),
-      )}
-    >
-      <Show
-        when={desktop()}
-        fallback={button(
-          ranged()
-            ? `${sorts().find((s) => s.value === sort())?.label} · ${PERIODS[period()]}`
-            : (sorts().find((s) => s.value === sort())?.label ?? SORTS.hot),
-          "Sort",
-          menu(),
-        )}
-      >
-        {/* A narrow content column keeps the same choices in a menu. */}
-        <div class="hidden @4xl:block">
+    <Show when={desktop()} fallback={<SortButton items={onSaved() ? saves() : menu()} />}>
+      <Show when={!onSaved()} fallback={button(SAVED_SORTS[props.savedSort], "Sort", saves())}>
+        {/* A narrow window keeps the same choices in a menu. */}
+        <div class="hidden @5xl:block">
           <Segmented label="Sort" value={sort()} onChange={setSort} options={sorts()} />
         </div>
-        <div class="@4xl:hidden">
+        <div class="@5xl:hidden">
           {button(sorts().find((s) => s.value === sort())?.label ?? SORTS.hot, "Sort", menu())}
         </div>
         <Show when={ranged()}>{button(PERIODS[period()], "Time", periods())}</Show>
@@ -166,214 +151,50 @@ function PlaceActions(props: { reddit: Reddit }) {
   );
 }
 
-/** Where Reddit is, what it can do there, and how it is sorted and shown; it stays in view over the posts. */
-export function Bar(props: {
+/** The saved posts shown, by collection, and renaming or deleting the one chosen. */
+function CollectionMenu(props: {
   reddit: Reddit;
-  about?: RedditSubredditInfo;
-  selecting: boolean;
-  onSelecting: () => void;
-  onRefresh: () => void;
   collection: string;
   onCollection: (name: string) => void;
-  savedSort: SavedSort;
-  onSavedSort: (sort: SavedSort) => void;
 }) {
-  const [picking, setPicking] = createSignal(false);
   const [deleting, setDeleting] = createSignal<string>();
   const remove = useDeleteCollection();
-  const feed = () => props.reddit.feeds().find((f) => feedPlace(f) === spot().place);
-  const title = () =>
-    spot().q && (spot().everywhere || !spot().place)
-      ? "All of Reddit"
-      : placeLabel(spot().place, props.reddit.feeds());
-  const here = () => spot().place;
-  const more = (): MenuItem[] => [
-    { label: "Refresh", icon: <Icon of={RefreshCw} />, onSelect: () => props.onRefresh() },
-    ...(feed() && !feed()!.user
+  const items = (): MenuItem[] => [
+    ...["", ...props.reddit.collections()].map((c) => ({
+      label: c || "All Saved",
+      checked: c === props.collection,
+      onSelect: () => props.onCollection(c),
+    })),
+    ...(props.collection && props.collection !== SAVED_LIST
       ? [
           {
-            label: "Edit Feed…",
-            icon: <Icon of={Pencil} />,
-            onSelect: () =>
-              setAsking({
-                feed: {
-                  id: feed()!.id,
-                  name: feed()!.name,
-                  subreddits: feed()!.subreddits ?? [],
-                },
-              }),
-          },
-        ]
-      : []),
-    ...(!feed() && here().includes("+")
-      ? [
-          {
-            label: "Save as Feed…",
-            icon: <Icon of={ListPlus} />,
-            onSelect: () => setAsking({ feed: { subreddits: here().slice(3).split("+") } }),
-          },
-        ]
-      : []),
-    ...(here() === SAVED
-      ? []
-      : [
-          {
-            label: "Open First",
-            checked: prefs.home === here(),
-            onSelect: () => savePrefs({ home: prefs.home === here() ? "" : here() }),
-          },
-          {
-            label: "Open on Reddit",
-            icon: <Icon of={ExternalLink} />,
+            label: "Rename Collection…",
             divider: true,
-            onSelect: () =>
-              void window.open(
-                redditUrl(props.reddit.redlib(), path()),
-                "_blank",
-                "noopener,noreferrer",
-              ),
+            onSelect: () => setAsking({ rename: props.collection }),
           },
-        ]),
+          {
+            label: "Delete Collection",
+            danger: true,
+            divider: true,
+            onSelect: () => setDeleting(props.collection),
+          },
+        ]
+      : []),
   ];
   return (
-    <div class="@container sticky top-0 z-(--layer-raised) -mx-(--media-inset) shrink-0 bg-(--surface-translucent) px-(--page-inset) pb-2 backdrop-blur-(--blur-surface)">
-      <div class="flex min-h-11 items-center gap-1">
-        <Show when={trail().length}>
-          <Button variant="ghost" label="Back" class="-ml-1 shrink-0" onClick={back}>
-            <Icon of={ArrowLeft} />
+    <>
+      <Menu
+        label="Collection"
+        placement="bottom-start"
+        items={items()}
+        trigger={(p) => (
+          <Button {...p} variant="ghost" menu aria-label="Collection" class="min-w-0 shrink px-2">
+            <span class="min-w-0 truncate text-base font-semibold">
+              {props.collection || "All Saved"}
+            </span>
           </Button>
-        </Show>
-        <Show
-          when={!desktop()}
-          fallback={
-            <div class="flex min-w-0 items-center gap-2 px-1">
-              <Show when={!spot().q && props.about?.icon}>
-                <img src={props.about!.icon} alt="" class="size-8 shrink-0 rounded-full" />
-              </Show>
-              <div class="min-w-0">
-                <h2 class="truncate text-base leading-5 font-semibold">{title()}</h2>
-                <Show when={!spot().q && props.about?.members}>
-                  <p class="truncate text-xs text-muted tabular-nums">
-                    {compact(props.about!.members)} members
-                  </p>
-                </Show>
-              </div>
-            </div>
-          }
-        >
-          <Button
-            variant="ghost"
-            aria-label={`Places: ${title()}`}
-            class="min-w-0 shrink px-2"
-            onClick={() => setPicking(true)}
-          >
-            <span class="truncate text-base font-semibold">{title()}</span>
-            <Icon of={ChevronDown} class="shrink-0 opacity-60" />
-          </Button>
-        </Show>
-        <Show when={desktop()}>
-          <PlaceActions reddit={props.reddit} />
-        </Show>
-        <div class="ml-auto flex shrink-0 items-center gap-1">
-          <Show when={desktop()}>
-            <SortControls savedSort={props.savedSort} onSavedSort={props.onSavedSort} />
-          </Show>
-          <ViewPopup />
-          <Button
-            variant={props.selecting ? "secondary" : "ghost"}
-            label="Select"
-            aria-pressed={props.selecting ? "true" : "false"}
-            onClick={() => props.onSelecting()}
-          >
-            <Icon of={SquareCheck} />
-          </Button>
-          <Menu
-            label="More"
-            items={more()}
-            trigger={(p) => (
-              <Button {...p} variant="ghost" label="More">
-                <Icon of={Ellipsis} />
-              </Button>
-            )}
-          />
-        </div>
-      </div>
-      <Show when={!desktop() || spot().q || here() === SAVED}>
-        <div class="flex flex-wrap items-center gap-2">
-          <Show when={!desktop()}>
-            <SortControls savedSort={props.savedSort} onSavedSort={props.onSavedSort} />
-            <div class="order-1 ml-auto flex items-center gap-1 empty:hidden">
-              <PlaceActions reddit={props.reddit} />
-            </div>
-          </Show>
-          <Show when={spot().q}>
-            <Button
-              variant="secondary"
-              size="sm"
-              class="min-w-0 max-w-full"
-              aria-label={`Clear Search ${spot().q}`}
-              onClick={() => go({ q: "" })}
-            >
-              <span class="truncate">“{spot().q}”</span>
-              <Icon of={X} />
-            </Button>
-            <Show when={searchable(here())}>
-              <Segmented
-                label="Search In"
-                value={listing().everywhere ? "all" : "here"}
-                onChange={(v) => go({ q: spot().q, everywhere: v === "all" })}
-                options={[
-                  {
-                    value: "here",
-                    label: (
-                      <span class="block max-w-32 truncate">
-                        {placeLabel(here(), props.reddit.feeds())}
-                      </span>
-                    ),
-                  },
-                  { value: "all", label: "All Reddit" },
-                ]}
-              />
-            </Show>
-          </Show>
-          <Show when={here() === SAVED}>
-            <Show when={props.reddit.collections().length > 1}>
-              <div role="radiogroup" aria-label="Collection" class="flex flex-wrap gap-2">
-                <For each={["", ...props.reddit.collections()]} keyed={(c) => c}>
-                  {(c) => (
-                    <ToggleChip
-                      radio
-                      pressed={props.collection === c()}
-                      onChange={() => props.onCollection(c())}
-                    >
-                      {c() || "All"}
-                    </ToggleChip>
-                  )}
-                </For>
-              </div>
-            </Show>
-            <Show when={props.collection && props.collection !== SAVED_LIST}>
-              <Button
-                variant="ghost"
-                label="Rename Collection"
-                onClick={() => setAsking({ rename: props.collection })}
-              >
-                <Icon of={Pencil} />
-              </Button>
-              <Button
-                variant="ghost"
-                label="Delete Collection"
-                onClick={() => setDeleting(props.collection)}
-              >
-                <Icon of={Trash2} />
-              </Button>
-            </Show>
-          </Show>
-        </div>
-      </Show>
-      <Sheet open={picking()} onOpenChange={setPicking} title="Places" tall>
-        <Places reddit={props.reddit} onPick={() => setPicking(false)} />
-      </Sheet>
+        )}
+      />
       <Confirm
         open={!!deleting()}
         onOpenChange={(o) => !o && setDeleting(undefined)}
@@ -387,6 +208,170 @@ export function Bar(props: {
       >
         {`Posts only in “${deleting()}” leave your saved posts.`}
       </Confirm>
-    </div>
+    </>
+  );
+}
+
+/** Where Reddit is and what can be done with that place; a search there chooses how widely it looks. */
+export function Strip(props: {
+  reddit: Reddit;
+  about?: RedditSubredditInfo;
+  collection: string;
+  onCollection: (name: string) => void;
+}) {
+  const feed = () => props.reddit.feeds().find((f) => feedPlace(f) === spot().place);
+  const here = () => spot().place;
+  const named = () => placeLabel(here(), props.reddit.feeds());
+  const title = () => (spot().q && (spot().everywhere || !here()) ? "All of Reddit" : named());
+  const more = (): MenuItem[] => {
+    const m = memberOf(here());
+    return [
+      // Desktop has room for these beside the title.
+      ...(!desktop() && m?.kind === "subreddit"
+        ? [
+            {
+              label: "Add to Feed",
+              icon: <Icon of={ListPlus} />,
+              items: props.reddit.feedItems(m.name),
+            },
+          ]
+        : []),
+      ...(feed() && !feed()!.user
+        ? [
+            {
+              label: "Edit Feed…",
+              icon: <Icon of={Pencil} />,
+              onSelect: () =>
+                setAsking({
+                  feed: {
+                    id: feed()!.id,
+                    name: feed()!.name,
+                    subreddits: feed()!.subreddits ?? [],
+                  },
+                }),
+            },
+          ]
+        : []),
+      ...(!desktop() && m
+        ? [
+            {
+              label: "In Your Places",
+              icon: <Icon of={Star} />,
+              checked: props.reddit.follows(m),
+              onSelect: () => props.reddit.follow(m),
+            },
+          ]
+        : []),
+      {
+        label: "Open First",
+        icon: <Icon of={House} />,
+        checked: prefs.home === here(),
+        onSelect: () => savePrefs({ home: prefs.home === here() ? "" : here() }),
+      },
+      ...(!feed() && here().includes("+")
+        ? [
+            {
+              label: "Save as Feed…",
+              icon: <Icon of={ListPlus} />,
+              onSelect: () => setAsking({ feed: { subreddits: here().slice(3).split("+") } }),
+            },
+          ]
+        : []),
+      {
+        label: "Open on Reddit",
+        icon: <Icon of={ExternalLink} />,
+        divider: true,
+        onSelect: () =>
+          void window.open(
+            redditUrl(props.reddit.redlib(), path()),
+            "_blank",
+            "noopener,noreferrer",
+          ),
+      },
+    ];
+  };
+  return (
+    <>
+      <Show when={trail().length}>
+        <Button variant="ghost" label="Back" class="-ml-2 shrink-0" onClick={back}>
+          <Icon of={ArrowLeft} />
+        </Button>
+      </Show>
+      <Show
+        when={here() !== SAVED}
+        fallback={
+          <CollectionMenu
+            reddit={props.reddit}
+            collection={props.collection}
+            onCollection={props.onCollection}
+          />
+        }
+      >
+        <Show
+          when={spot().q && searchable(here())}
+          fallback={
+            <>
+              <Show when={!spot().q && props.about?.icon}>
+                <img src={props.about!.icon} alt="" class="size-8 shrink-0 rounded-full" />
+              </Show>
+              <div class="min-w-0">
+                <h2 class="truncate text-base leading-5 font-semibold">{title()}</h2>
+                <Show when={!spot().q && props.about?.members}>
+                  <p class="truncate text-xs leading-4 text-muted tabular-nums">
+                    {compact(props.about!.members)} members
+                  </p>
+                </Show>
+              </div>
+            </>
+          }
+        >
+          <Segmented
+            label="Search In"
+            value={listing().everywhere ? "all" : "here"}
+            onChange={(v) => go({ q: spot().q, everywhere: v === "all" })}
+            options={[
+              {
+                value: "here",
+                label: <span class="block max-w-24 truncate md:max-w-48">{named()}</span>,
+              },
+              { value: "all", label: "All Reddit" },
+            ]}
+          />
+        </Show>
+        <div class="flex shrink-0 items-center gap-1 max-md:ml-auto">
+          <Show when={desktop()}>
+            <PlaceActions reddit={props.reddit} />
+          </Show>
+          <Menu
+            label="More"
+            items={more()}
+            trigger={(p) => (
+              <Button {...p} variant="ghost" label="More">
+                <Icon of={Ellipsis} />
+              </Button>
+            )}
+          />
+        </div>
+      </Show>
+    </>
+  );
+}
+
+/** Reddit's controls: a phone's Places, which desktop keeps beside the posts, then Sort and View. */
+export function Tools(props: Sorting & { reddit: Reddit }) {
+  const [picking, setPicking] = createSignal(false);
+  return (
+    <>
+      <Show when={!desktop()}>
+        <Button variant="ghost" label="Places" onClick={() => setPicking(true)}>
+          <Icon of={PanelLeft} />
+        </Button>
+        <Sheet open={picking()} onOpenChange={setPicking} title="Places" tall>
+          <Places reddit={props.reddit} onPick={() => setPicking(false)} />
+        </Sheet>
+      </Show>
+      <SortControls savedSort={props.savedSort} onSavedSort={props.onSavedSort} />
+      <ViewPopup />
+    </>
   );
 }
