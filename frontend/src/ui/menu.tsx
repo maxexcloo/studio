@@ -112,7 +112,8 @@ const keepStillOpen = (e: PointerEvent) => {
   const trigger = e.currentTarget as HTMLElement;
   const under = document.elementFromPoint(e.clientX, e.clientY);
   const covered = document.getElementById(trigger.getAttribute("aria-controls") ?? "");
-  const moved = e.clientX === pointer.x && e.clientY === pointer.y && trigger.closest("[role=menu]");
+  const moved =
+    e.clientX === pointer.x && e.clientY === pointer.y && trigger.closest("[role=menu]");
   if (covered?.contains(under) || (moved && moved.contains(under))) e.stopImmediatePropagation();
 };
 

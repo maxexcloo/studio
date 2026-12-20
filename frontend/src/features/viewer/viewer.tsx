@@ -113,8 +113,7 @@ export default function Viewer() {
   const listed = createMemo<boolean>((was) => !!was || !source.isPending);
   createEffect(listed, (ready) => {
     if (!ready) return;
-    const start =
-      untrack(paged).find((m) => m.id === untrack(id)) ?? cachedMedia(untrack(id));
+    const start = untrack(paged).find((m) => m.id === untrack(id)) ?? cachedMedia(untrack(id));
     let close: (() => void) | undefined,
       stale = false;
     // With what has loaded by then: pages arriving before it opens have no viewer to extend.
