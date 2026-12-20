@@ -41,7 +41,23 @@ func (s *service) training(ctx context.Context, account int64) ([]sample, error)
 	return samples, err
 }
 
-// samples reads the account's rated media as rated, with its preferences.
+// scanSample reads a sample's columns in the order both its queries list them.
+func scanSample(rows *sql.Rows) (sample, error) {
+	var item sample
+	var at int64
+	var width, height float64
+	var loras, tags string
+	if err := rows.Scan(&item.id, &item.prompt, &item.title, &item.model, &at, &item.weight, &item.kind, &item.path,
+		&width, &height, &loras, &item.caption, &tags); err != nil {
+		return item, err
+	}
+	item.setTags(tags)
+	item.shape = shapeOf(width, height)
+	return item, json.Unmarshal([]byte(loras), &item.loras)
+}
+
+// samples reads the account's rated media as rated and what it made as creations weigh it, with
+// its effective preferences.
 func (s *service) samples(ctx context.Context, account int64) ([]sample, Preferences, error) {
 	var samples []sample
 	var p Preferences
@@ -64,23 +80,16 @@ func (s *service) samples(ctx context.Context, account int64) ([]sample, Prefere
 		if err != nil {
 			return err
 		}
-		samples, err = store.Collect(rows, func(rows *sql.Rows) (sample, error) {
-			var item sample
-			var at int64
-			var width, height float64
-			var loras, tags string
-			if err := rows.Scan(&item.id, &item.prompt, &item.title, &item.model, &at, &item.weight, &item.kind, &item.path,
-				&width, &height, &loras, &item.caption, &tags); err != nil {
-				return item, err
-			}
-			item.setTags(tags)
-			item.shape = shapeOf(width, height)
-			return item, json.Unmarshal([]byte(loras), &item.loras)
-		})
+		if samples, err = store.Collect(rows, scanSample); err != nil {
+			return err
+		}
+		made, err := creations(ctx, tx, account)
 		if err != nil {
 			return err
 		}
-		p, err = readPreferences(ctx, tx, account)
+		bound(made, samples)
+		samples = append(samples, made...)
+		p, _, err = effective(ctx, tx, account)
 		return err
 	})
 	return samples, p, err

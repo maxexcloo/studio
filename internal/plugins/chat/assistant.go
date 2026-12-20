@@ -732,6 +732,9 @@ func (s *service) assistant(w http.ResponseWriter, r *http.Request, a store.Acco
 		return
 	}
 	draft, err := s.assist(r.Context(), a, form)
+	if err == nil && form.Action == "ask-change" {
+		s.heard(r.Context(), a.ID, "", form.Change)
+	}
 	if respond(w, err) {
 		plugin.JSON(w, 200, draft)
 	}

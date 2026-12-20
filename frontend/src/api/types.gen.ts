@@ -268,6 +268,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/plugins/taste/asks/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "DELETE /api/plugins/taste/notes/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -3010,7 +3018,9 @@ export type StudioRPCRequest = { "id"?: string | number | null; "jsonrpc": "2.0"
 
 export type StudioRPCResponse = { "id"?: string | number | null; "jsonrpc": "2.0"; "result": JSONValue; } | { "error": { "code": number; "data"?: JSONValue; "message": string; }; "id"?: string | number | null; "jsonrpc": "2.0"; };
 
-export type TasteLearnt = { "disliked": Array<TasteTrait> | null; "liked": Array<TasteTrait> | null; "samples": number; };
+export type TasteAsk = { "count": number; "id": number; "kind": string; "phrase": string; };
+
+export type TasteLearnt = { "creations": number; "disliked": Array<TasteTrait> | null; "liked": Array<TasteTrait> | null; "samples": number; };
 
 export type TasteNote = { "createdAt": number; "id": number; "text": string; };
 
@@ -3018,7 +3028,7 @@ export type TastePreferenceEditInput = { "areas"?: Array<string> | null | null; 
 
 export type TastePreferences = { "areas": Array<string> | null; "dislikes": TasteSide; "likes": TasteSide; };
 
-export type TasteProfile = { "learnt": TasteLearnt; "notes": Array<TasteNote> | null; "preferences": TastePreferences; };
+export type TasteProfile = { "asks": Array<TasteAsk> | null; "learnt": TasteLearnt; "notes": Array<TasteNote> | null; "preferences": TastePreferences; };
 
 export type TastePromptIdea = { "brief"?: string; "label": string; "prompt": string; };
 

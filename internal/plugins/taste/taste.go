@@ -53,10 +53,11 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Observe: map[string]func(int64, any){
 			"media.created": wake, "media.deleted": wake, "media.updated": wake,
 			"media.verdict": wake, "taste.changed": wake, "dream.card": s.dreamChanged,
+			"job.queued": func(int64, any) { s.signal() },
 		},
 		Tools: map[string]plugin.Tool{
 			"taste": {Title: "Taste", Call: s.tasteTool("explain"), InputSchema: plugin.Schema("", ""),
-				Description: "Read the user's taste: their own likes and dislikes (text plus picked words, models, LoRAs, shapes and tags; a dislike marked never is a hard rule), the areas taste applies in and what Studio has learnt from their ratings."},
+				Description: "Read the user's taste: their own likes and dislikes (text plus picked words, models, LoRAs, shapes and tags; a dislike marked never is a hard rule), the areas taste applies in what Studio has learnt from their ratings and creations, and what they keep asking for (want) or asking to leave out (avoid, a rule everywhere)."},
 			"edit_taste": {Title: "Edit Taste", Mutates: true, Call: s.editTasteTool, InputSchema: plugin.Schema(tasteEditSchema, ""),
 				Description: "Change the user's taste, what they want in the pictures and video Studio makes, when they ask: likes, dislikes (marking never what must never appear) and the areas taste applies in. Each field given replaces the old one whole, so read the taste first and send it back changed. Or keep notes of what they tell you about their taste with note. Never for anything else they ask you to remember, such as a favourite colour, their name or plans: that stays in the conversation."},
 			"rate_lora": {Title: "Rate LoRA", Mutates: true, Call: s.rateLoRATool, InputSchema: plugin.Schema(`"name":{"type":"string","description":"The LoRA."},
@@ -65,7 +66,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			"refresh_taste": {Title: "Refresh Taste", Mutates: true, Call: s.tasteTool("refresh"), InputSchema: plugin.Schema("", ""),
 				Description: "Relearn the user's taste from their latest ratings now."},
 			"reset_taste": {Title: "Reset Taste", Mutates: true, Destructive: true, MCPOnly: true, Call: s.tasteTool("reset"), InputSchema: plugin.Schema("", ""),
-				Description: "Forget what Studio learnt from the user's ratings, keeping their own taste preferences. Only when the user asks."},
+				Description: "Forget what Studio learnt from the user's ratings, creations and requests, keeping their own taste preferences. Only when the user asks."},
 		},
 		Migrations: migrations,
 		Events:     []string{"changed", "vectors", "refreshing"},
@@ -76,6 +77,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/profile", Handler: s.readProfile},
 			{Method: "PATCH", Path: "/profile", Handler: s.editProfile},
 			{Method: "POST", Path: "/reset", Handler: s.resetLearnt},
+			{Method: "DELETE", Path: "/asks/{id}", Handler: s.dismissAsk},
 			{Method: "DELETE", Path: "/notes/{id}", Handler: s.removeNote},
 			{Method: "DELETE", Path: "/profile", Handler: s.clearProfile},
 			{Method: "POST", Path: "/accounts/{id}/reset", Handler: s.resetOwner},
@@ -91,6 +93,8 @@ type sample struct {
 	kind, path, shape, caption string
 	tagList, loras             []string
 	weight                     float64
+	// made is an unrated result the person made, rather than one they rated.
+	made bool
 }
 
 func (s *service) dreamChanged(account int64, value any) {

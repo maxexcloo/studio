@@ -309,3 +309,39 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 		t.Fatalf("Clear Profile kept preferences: %+v", p)
 	}
 }
+
+// Composer's negative prompts reach Taste through the queue: on three days they make an avoidance,
+// which its profile lists and Remove dismisses.
+func TestTasteLearnsAvoidancesFromComposer(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	base := "/api/plugins/taste"
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"taste": taste.Plugin{}}, map[string]config.Plugin{"taste": {Enabled: true}})
+	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		for day := 1; day < 3; day++ {
+			if _, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,negative_prompt)
+				VALUES (1,'image','m','{}','done',?,0,'lens flare')`, time.Now().AddDate(0, 0, -day).UnixMilli()); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	events := stream(t, f, "")
+	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a harbour","negative":"lens flare"}}`, nil, 202).Body.Close()
+	eventOf(t, events, "taste.changed")
+	asks := func() []taste.Ask {
+		return readJSON[struct{ Asks []taste.Ask }](t, request(t, f, "GET", base+"/profile", "", nil, 200)).Asks
+	}
+	got := asks()
+	if len(got) != 1 || got[0].Phrase != "lens flare" || got[0].Kind != "avoid" || got[0].Count != 3 {
+		t.Fatalf("three days of one negative prompt: %+v", got)
+	}
+	request(t, f, "DELETE", fmt.Sprintf("%s/asks/%d", base, got[0].ID), "", nil, 204).Body.Close()
+	if got := asks(); len(got) != 0 {
+		t.Fatalf("removed but still listed: %+v", got)
+	}
+	request(t, f, "DELETE", base+"/asks/999", "", nil, 404).Body.Close()
+}

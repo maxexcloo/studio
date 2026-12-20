@@ -40,6 +40,8 @@ type Brief struct {
 	// Plan, which Dream sets, suggests the clip's energy and limits its shots so its clips vary; Recent are earlier clips' prompts it should differ from.
 	Plan   *Plan
 	Recent []string
+	// Never is what the person's taste never includes.
+	Never []string
 }
 
 // Plan is a clip's variety slot: each part is what the writer is told.
@@ -165,6 +167,9 @@ non_diegetic_music: one to three sentences of the score's instruments, tempo and
 	}
 	if len(b.Modifiers) > 0 {
 		add("Fold these modifiers into the same scene rather than adding separate events, in proportion, and apply any that repeats the theme only once:\n- " + strings.Join(b.Modifiers, "\n- "))
+	}
+	if len(b.Never) > 0 {
+		add("Never bring in these or anything equivalent, unless the theme or request asks for them: " + strings.Join(b.Never, ", ") + ".")
 	}
 	for _, guide := range b.Guides {
 		add("Prompting guide: " + guide)

@@ -41,7 +41,7 @@ func Inspiration(ctx context.Context, db *store.Store, account int64, area strin
 		}
 	}
 	liked = slices.DeleteFunc(liked, func(l Liked) bool {
-		return weight[l.Prompt] <= 0 || slices.ContainsFunc(steering.Phrases(), func(e string) bool { return mentions(l.Prompt, e) })
+		return weight[l.Prompt] <= 0 || slices.ContainsFunc(steering.Phrases(), func(e string) bool { return Mentions(l.Prompt, e) })
 	})
 	slices.SortStableFunc(liked, func(a, b Liked) int { return cmp.Compare(weight[b.Prompt], weight[a.Prompt]) })
 	return liked, nil

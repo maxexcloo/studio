@@ -1,0 +1,158 @@
+package dream
+
+import (
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func avoidHats(t *testing.T, db *store.Store, account int64) {
+	t.Helper()
+	for i := range 3 {
+		if _, err := taste.Heard(t.Context(), db, account, fmt.Sprintf("chat:c:%d", i), "no hats"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A card written before Taste learnt an avoidance is withdrawn instead of made.
+func TestDreamWithdrawsAWaitingCardTheyNowAvoid(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := screenStore(t)
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	s := service{Store: db, Radiance: radiance.New(upstream.URL, "fixture"), Publish: func(int64, string, any) error { return nil },
+		Queue: queue.New(ctx, db, nil, nil, nil), Enabled: func(string) bool { return false }, ImageLimit: 10,
+		ImageModels: []string{radiancefake.ImageModel}, scheduler: newScheduler()}
+	cards := map[string]int64{"A sailor in a wide hat": 0, "A sailor on that chat show": 0}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,error,settings)
+			VALUES (?,0,'learning','','{"mixNew":0,"mixExisting":0,"mixComparisons":1}')`, a.ID); err != nil {
+			return err
+		}
+		for prompt := range cards {
+			var id int64
+			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,kind,status,prompt,reason,created_at,provider)
+				VALUES (?,'single',1,'explore','image','pending',?,'x',0,'radiance') RETURNING id`, a.ID, prompt).Scan(&id); err != nil {
+				return err
+			}
+			cards[prompt] = id
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	avoidHats(t, db, a.ID)
+	// Admission needs providers this service lacks, so only the screening is judged.
+	for range 2 {
+		_ = s.step(ctx, a.ID)
+	}
+	for prompt, withdrawn := range map[string]bool{"A sailor in a wide hat": true, "A sailor on that chat show": false} {
+		var status string
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, "SELECT status FROM dream_cards WHERE id=?", cards[prompt]).Scan(&status)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if (status == "withdrawn") != withdrawn {
+			t.Errorf("%q is %s", prompt, status)
+		}
+	}
+}
+
+func TestLearntAvoidancesReachEveryDreamWriter(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := screenStore(t)
+	avoidHats(t, db, a.ID)
+	steering, err := taste.SteeringFor(ctx, db, a.ID, "dream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	never := steering.Phrases()
+	ideas := writing{template: "x", kind: "image", model: "m", steering: steering.Lines(), excluded: never}
+	if sent := ideas.messages("")[1].Content; !strings.Contains(sent, "Never include these or anything equivalent: hats") {
+		t.Errorf("the idea writer wasn't told: %s", sent)
+	}
+	if ideas.problem("A sailor in a wide hat.") == "" || ideas.problem("A sailor on that chat show.") != "" {
+		t.Error("a written idea should be refused for a hat, and only for one")
+	}
+	if sent := (writing{change: "Make it night", source: "A sailor", excluded: never}).changeMessages("")[1].Content; !strings.Contains(sent, "hats") {
+		t.Errorf("the change writer wasn't told: %s", sent)
+	}
+	job := store.Job{Request: json.RawMessage(`{"prompt":"A sailor","negative_prompt":"blurry"}`)}
+	(&service{}).steerNegative(ctx, a, &job, never)
+	if !strings.Contains(string(job.Request), `"blurry, `+faceNegative+`, hats"`) {
+		t.Errorf("the negative prompt lacks the avoidance: %s", job.Request)
+	}
+
+	s, b, sent := fakeChat(t, "resident", h3Reply)
+	if err := library.Migrate(ctx, s.Store); err != nil {
+		t.Fatal(err)
+	}
+	c := card{Kind: "video", Source: "explore", Prompt: "A woman runs.", Inputs: json.RawMessage(`{"model":"h3"}`), clip: clipWriting{excluded: []string{"hats", "music"}}}
+	s.writeClip(ctx, b, &c, map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true}}, 8)
+	// H3's own section labels, such as its music line, are not what the clip shows.
+	if len(*sent) != 1 || !strings.Contains((*sent)[0], "anything equivalent, unless the theme or request asks for them: hats, music") || c.Prompt != h3Prompt {
+		t.Errorf("the motion writer wasn't told, or a format label was refused: %d chats, %s", len(*sent), c.Prompt)
+	}
+}
+
+func TestNotMyTasteTeachesAndUndoTakesItBack(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := screenStore(t)
+	s := &service{Store: db, Context: ctx, scheduler: newScheduler(), Publish: func(int64, string, any) error { return nil }}
+	var last int64
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		for i := range 8 {
+			last = comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{angled(0), angled(1)})
+			if _, err := tx.Exec(`UPDATE media SET tags='["clown"]' WHERE job_id IN (SELECT job_id FROM dream_jobs WHERE card_id=?)`, last); err != nil {
+				return err
+			}
+			reason := "taste"
+			// A glitch says nothing of taste.
+			if i < 2 {
+				reason = "glitch"
+			}
+			if _, err := s.decide(ctx, tx, a.ID, last, feedback{Action: "neither", Reason: reason}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	phrases := func() string {
+		steering, err := taste.SteeringFor(ctx, db, a.ID, "dream")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(steering.Phrases(), ",")
+	}
+	if got := phrases(); got != "clown" {
+		t.Fatalf("six Not My Taste passes should teach their shared tag: %q", got)
+	}
+	r := httptest.NewRequest(http.MethodPost, "/", nil)
+	r.SetPathValue("id", fmt.Sprint(last))
+	w := httptest.NewRecorder()
+	s.undo(w, r, a)
+	if got := phrases(); w.Code != 204 || got != "" {
+		t.Errorf("undo (%d) kept what the pass taught: %q", w.Code, got)
+	}
+}

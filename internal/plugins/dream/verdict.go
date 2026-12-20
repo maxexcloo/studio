@@ -197,6 +197,7 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 		return out, err
 	}
 	weights := map[int64]float64{}
+	var passed []int64
 	var liked int64
 	for _, media := range ids {
 		ch := choices[media]
@@ -208,6 +209,9 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 				verdict, weights[media] = "star", ch.weight
 			case ch.verdict == "pass" && ch.weight < 0 && vote.Action != "rate":
 				verdict = "hide"
+				if vote.Reason == "taste" {
+					passed = append(passed, media)
+				}
 			case ch.weight != 0:
 				weights[media] = ch.weight
 			}
@@ -221,6 +225,9 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 		if ch.verdict == "like" && liked == 0 {
 			liked = media
 		}
+	}
+	if err := taste.RecordPass(ctx, tx, account, id, passed); err != nil {
+		return out, err
 	}
 	var rating *int64
 	if len(weights) != 0 {
@@ -410,6 +417,9 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 			}
 		}
 		if err := restoreVerdicts(ctx, tx, a.ID, id); err != nil {
+			return err
+		}
+		if err := taste.ForgetPass(ctx, tx, a.ID, id); err != nil {
 			return err
 		}
 		hidden, err := tx.QueryContext(ctx, `UPDATE media SET hidden=1 WHERE account_id=? AND hidden=0 AND id IN (
