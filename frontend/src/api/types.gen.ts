@@ -1488,7 +1488,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": StoreJobInputInput; "trail"?: string; };
+    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": StoreJobInputInput; "run"?: string; "trail"?: string; };
     response: { "credits"?: number; "samples": number; "seconds"?: number; };
     transport: "json";
   };
@@ -1520,7 +1520,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": StoreJobInputInput; "trail"?: string; };
+    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": StoreJobInputInput; "run"?: string; "trail"?: string; };
     response: StoreJob;
     transport: "json";
   };
@@ -1528,7 +1528,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": StoreJobInputInput; "trail"?: string; };
+    request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": StoreJobInputInput; "run"?: string; "trail"?: string; };
     response: { "problems": Array<HttpapiSubmitProblem> | null; };
     transport: "json";
   };
@@ -2596,9 +2596,9 @@ export type ChatAnimateInputInput = { "generationModel": string; "ids": Array<nu
 
 export type ChatAnimateResult = { "jobs": Array<StoreJob> | null; "prompts": Array<ChatMotionDraft> | null; };
 
-export type ChatAssistantDraft = { "action"?: ChatChangeAction; "ideas"?: Array<ChatPromptIdea>; "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "motion"?: Array<ChatNextStep>; "patch"?: Record<string, JSONValue>; "steps"?: Array<ChatNextStep>; "text"?: string; };
+export type ChatAssistantDraft = { "action"?: ChatChangeAction; "ideas"?: Array<ChatPromptIdea>; "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "motion"?: Array<ChatNextStep>; "patch"?: Record<string, JSONValue>; "steps"?: Array<ChatNextStep>; "text"?: string; "variations"?: Array<string>; };
 
-export type ChatAssistantInputInput = { "action": string; "change"?: string; "generationModel"?: string; "issue"?: string; "loras"?: Array<string> | null; "mediaId"?: number; "mode"?: ChatChangeAction; "model": string; "offered"?: Array<string> | null; "prompt"?: string; "referenceIds"?: Array<number> | null; "settings"?: Record<string, JSONValue> | null; "templateId"?: string; };
+export type ChatAssistantInputInput = { "action": string; "change"?: string; "generationModel"?: string; "issue"?: string; "loras"?: Array<string> | null; "mediaId"?: number; "mode"?: ChatChangeAction; "model": string; "offered"?: Array<string> | null; "prompt"?: string; "referenceIds"?: Array<number> | null; "settings"?: Record<string, JSONValue> | null; "templateId"?: string; "variants"?: number; };
 
 export type ChatChangeAction = "animate" | "edit" | "recreate";
 

@@ -1,0 +1,48 @@
+// What the Iterate specs share.
+import type { Locator, Page } from "@playwright/test";
+
+import { expect, open } from "./fixtures";
+import { pick } from "./helpers";
+
+export const prompt = (page: Page) => page.getByRole("textbox", { name: "Prompt", exact: true });
+
+/** Opens Iterate on a trail of its own, so no other spec's steps show. */
+export async function freshTrail(page: Page) {
+  await open(page, "/iterate");
+  await newTrail(page);
+}
+
+/** The list of trails: a sidebar on desktop, opened from the trail's header on phones. */
+export const trailList = (page: Page) =>
+  page.getByRole("complementary", { name: "Trails", exact: true });
+export const row = (page: Page, name: string) =>
+  trailList(page).locator("[data-trail]").filter({ hasText: name });
+export const backToTrails = (page: Page) =>
+  page.getByRole("button", { name: "Trails", exact: true }).click();
+
+/** Starts a new trail; on a phone New Trail shows once the open one has a step, so an empty one is already new. */
+export async function newTrail(page: Page) {
+  const button = page.getByRole("button", { name: "New Trail", exact: true });
+  const empty = page.getByText("Start a Trail");
+  await expect(button.or(empty).first()).toBeVisible();
+  if (await button.isVisible()) await button.click();
+  await expect(empty).toBeVisible();
+}
+
+export async function send(page: Page, text: string) {
+  await prompt(page).fill(text);
+  await page.getByRole("button", { name: /^Generate/ }).click();
+}
+
+/** The results of the step with this heading. */
+export const pictures = (page: Page, name: string) =>
+  page.getByRole("region", { name, exact: true }).locator("[data-id]:not([inert] *)");
+
+/** Animates a step's first picture with a motion of the person's own, from its Animate menu. */
+export async function animate(page: Page, step: Locator) {
+  await step.getByRole("button", { name: "Animate", exact: true }).first().click();
+  await pick(page, "Custom…");
+  const dialog = page.getByRole("dialog", { name: "Custom Motion" });
+  await dialog.getByRole("textbox", { name: "Motion" }).fill("it turns in the wind");
+  await dialog.getByRole("button", { name: "Animate", exact: true }).click();
+}

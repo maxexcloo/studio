@@ -1,4 +1,4 @@
-import { Clapperboard, Pencil } from "lucide";
+import { Clapperboard, Pencil, Shuffle } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
@@ -13,13 +13,17 @@ import { Page } from "../../ui/page";
 import type { useItemActions } from "../gallery/actions";
 import { CORNER, HoverClip } from "../gallery/clip";
 import type { Step } from "./steps";
+import { writer } from "./trail";
 
 const status = (step: Step) => {
-  if (step.job?.status === "failed") return "Failed";
-  if (step.job?.status === "cancelled") return "Stopped";
   const made = step.items.length;
-  return step.waiting ? `${made} of ${made + step.waiting}` : "";
+  if (step.waiting.length) return `${made} of ${made + step.waiting.length}`;
+  if (step.jobs.length && step.jobs.every((job) => job.status === "failed")) return "Failed";
+  return step.jobs.some((job) => job.status === "cancelled") ? "Stopped" : "";
 };
+
+/** A varied step goes by its change, as no one prompt of its pictures' describes them all. */
+const heading = (step: Step) => (step.varied ? step.change || "Variations" : step.prompt);
 
 type Actions = ReturnType<typeof useItemActions>;
 
@@ -31,17 +35,18 @@ export function StepView(props: {
   step: Step;
   actions: Actions;
   onEdit: (prompt: string) => void;
+  onVary: (prompt: string) => void;
 }) {
   const [open, setOpen] = createSignal(false);
   return (
     <section
-      aria-label={props.step.prompt}
+      aria-label={heading(props.step)}
       class="pt-2 pb-4"
       // Steps out of view skip layout and paint, so a long trail scrolls as lightly as a short one.
       style={{ "content-visibility": "auto", "contain-intrinsic-size": "auto 32rem" }}
     >
       <Page class="pb-2">
-        <Show when={props.step.change}>
+        <Show when={!props.step.varied && props.step.change}>
           <p class="truncate text-xs text-muted">{props.step.change}</p>
         </Show>
         <div class="flex items-start gap-2">
@@ -53,33 +58,51 @@ export function StepView(props: {
               class={["text-left", { "line-clamp-2": !open() }]}
               onClick={() => setOpen(!open())}
             >
-              {props.step.prompt}
+              {heading(props.step)}
             </button>
           </h2>
           <Show when={status(props.step)}>
             <span
               class={[
                 "mt-0.5 flex shrink-0 items-center gap-1.5 text-xs tabular-nums",
-                props.step.job?.status === "failed" ? "text-danger" : "text-muted",
+                status(props.step) === "Failed" ? "text-danger" : "text-muted",
               ]}
             >
-              <Show when={props.step.waiting > 0}>
+              <Show when={props.step.waiting.length > 0}>
                 <Spinner />
               </Show>
               {status(props.step)}
             </span>
           </Show>
-          {/* A step still being written has only the change typed, not yet a prompt. */}
-          <Show when={props.step.prompt && (props.step.job || !props.step.waiting)}>
-            <Button
-              variant="ghost"
-              size="sm"
-              label="Edit Prompt"
-              class="-my-2 -mr-2 shrink-0 md:-my-1.5"
-              onClick={() => props.onEdit(props.step.prompt)}
-            >
-              <Icon of={Pencil} />
-            </Button>
+          {/* A step still being written has only the change typed, not yet a prompt; a varied one's
+              pictures each have their own, which their menus edit and vary. */}
+          <Show
+            when={
+              props.step.prompt &&
+              !props.step.varied &&
+              (props.step.jobs.length || !props.step.waiting.length)
+            }
+          >
+            <div class="-my-2 -mr-2 flex shrink-0 md:-my-1.5">
+              <Button
+                variant="ghost"
+                size="sm"
+                label="Edit Prompt"
+                onClick={() => props.onEdit(props.step.prompt)}
+              >
+                <Icon of={Pencil} />
+              </Button>
+              <Show when={writer()}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  label="Vary"
+                  onClick={() => props.onVary(props.step.prompt)}
+                >
+                  <Icon of={Shuffle} />
+                </Button>
+              </Show>
+            </div>
           </Show>
         </div>
       </Page>
@@ -87,14 +110,8 @@ export function StepView(props: {
         <For each={props.step.items} keyed={(m) => m.id}>
           {(m) => <Made item={m()} aspect={props.step.aspect} actions={props.actions} />}
         </For>
-        <For each={Array.from({ length: props.step.waiting }, (_, i) => i)} keyed={false}>
-          {(i) => (
-            <Waiting
-              job={props.step.job}
-              index={props.step.items.length + i()}
-              aspect={props.step.aspect}
-            />
-          )}
+        <For each={props.step.waiting} keyed={false}>
+          {(slot) => <Waiting job={slot().job} index={slot().index} aspect={props.step.aspect} />}
         </For>
       </div>
     </section>

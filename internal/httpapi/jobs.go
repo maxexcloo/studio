@@ -68,7 +68,7 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 }
 
 // jobInput reads a job submission: a kind, a provider (Radiance when blank), a model, a request by
-// Studio's names, an optional parent and an optional Iterate trail.
+// Studio's names, an optional parent, an optional Iterate trail and an optional run it shares.
 func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(media.UploadTime))
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
@@ -83,6 +83,8 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 		Action string `json:"action,omitempty"`
 		// Trail is the Iterate trail the job adds a step to, kept as its origin reference.
 		Trail string `json:"trail,omitempty"`
+		// Run names what was submitted together, such as one step's variations, whose jobs share a set.
+		Run string `json:"run,omitempty"`
 	}
 	decoder.DisallowUnknownFields()
 	err := decoder.Decode(&input)
@@ -91,7 +93,7 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 	}
 	if !errors.Is(err, io.EOF) || strings.TrimSpace(input.Model) == "" ||
 		!slices.Contains([]string{"audio", "image", "video", "upscale"}, input.Kind) || !slices.Contains([]store.Provider{"", store.ProviderRadiance, store.ProviderCloud}, input.Provider) ||
-		!slices.Contains(store.Actions, input.Action) || input.Action != "" && input.ParentID == nil || len(input.Trail) > 64 {
+		!slices.Contains(store.Actions, input.Action) || input.Action != "" && input.ParentID == nil || len(input.Trail) > 64 || len(input.Run) > 64 {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			plugin.Problem(w, http.StatusRequestEntityTooLarge, "Job request exceeds 32 MiB")
 			return store.Job{}, false
@@ -100,7 +102,7 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 		return store.Job{}, false
 	}
 	job := input.Request.Job(input.Kind, input.Provider)
-	job.Model, job.ParentID, job.Action, job.OriginRef = input.Model, input.ParentID, input.Action, input.Trail
+	job.Model, job.ParentID, job.Action, job.OriginRef, job.Run = input.Model, input.ParentID, input.Action, input.Trail, input.Run
 	return job, true
 }
 

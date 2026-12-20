@@ -1,5 +1,5 @@
 // Iterate's trail: its steps, each one Generate, kept as the results' origin reference.
-import { createSignal } from "solid-js";
+import { createSignal, flush } from "solid-js";
 
 import type { StoreJob, StoreMedia, StudioRequest } from "../../api/types.gen";
 import { undoable } from "../../lib/undo";
@@ -20,7 +20,10 @@ export type Pending = {
   /** How many results it makes, and their shape, so its tiles hold their place. */
   count: number;
   aspect: string;
-  job?: number;
+  /** Its jobs so far: one, or one for each prompt of a varied step. */
+  jobs: number[];
+  /** Whether its results each have a prompt of their own, varied from this one. */
+  varied?: boolean;
 };
 
 const fresh = () => `trail:${crypto.randomUUID()}`;
@@ -48,27 +51,58 @@ export const [writer, setWriter] = createSignal("");
 /** Whether the composer holds a step's own prompt, which then runs as written rather than as a change. */
 export const [editingPrompt, setEditingPrompt] = createSignal(false);
 
-/** Puts a step's prompt in the composer to edit, with Undo when it replaces something typed. */
-export function editPrompt(prompt: string) {
+/** The prompt being varied, while the composer takes what to vary in it rather than a change. */
+export const [varyingPrompt, setVaryingPrompt] = createSignal("");
+
+/** Has the composer take a change again, and returns what puts its edit or vary mode back. */
+export function leaveModes() {
+  const initialEditing = editingPrompt(),
+    initialVarying = varyingPrompt();
+  setEditingPrompt(false);
+  setVaryingPrompt("");
+  return () => {
+    setEditingPrompt(initialEditing);
+    setVaryingPrompt(initialVarying);
+  };
+}
+
+/** Replaces the composer's text as its mode changes, with Undo when that loses something typed. */
+function replaceDraft(prompt: string) {
   const before = draft().prompt,
-    was = editingPrompt();
+    restore = leaveModes();
   if (before.trim() && before !== prompt)
     undoable("Draft replaced", () => {
       updateDraft({ prompt: before });
-      setEditingPrompt(was);
+      restore();
     });
   settleProposal();
   updateDraft({ prompt });
+}
+
+/** Puts a step's prompt in the composer to edit. */
+export function editPrompt(prompt: string) {
+  replaceDraft(prompt);
   setEditingPrompt(true);
 }
 
-/** Drops the prompt being edited, so the composer takes a change again. */
-export function cancelEdit() {
-  if (!editingPrompt()) return;
+/** Has the composer ask what to vary in a prompt; what is typed stays when only the prompt changes. */
+export function varyPrompt(prompt: string) {
+  if (!varyingPrompt()) replaceDraft("");
+  setVaryingPrompt(prompt);
+}
+
+/** Drops the prompt being edited or varied, so the composer takes a change again. */
+function cancelModes() {
   settleProposal();
   updateDraft({ prompt: "" });
-  setEditingPrompt(false);
+  leaveModes();
 }
+export const cancelEdit = () => {
+  if (editingPrompt()) cancelModes();
+};
+export const cancelVary = () => {
+  if (varyingPrompt()) cancelModes();
+};
 
 /** Whether the composer sends to Iterate: while its page shows. */
 export const iterating = () => page() === "iterate";
@@ -84,6 +118,7 @@ export function openTrail(ref: string) {
   if (ref !== trail()) {
     setPending([]);
     cancelEdit();
+    cancelVary();
   }
   setChosen(ref);
   setBrowsing(false);
@@ -96,49 +131,90 @@ export function newTrail(from?: StoreMedia) {
   setStartedFrom(from && { trail: id, item: from });
 }
 
+const MAX_VARIATIONS = 8;
+/** A varied step's name: what was typed, as an instruction. */
+const varyTitle = (typed: string) =>
+  !typed ? "Vary" : /^(vary|random|different)/i.test(typed) ? typed : `Vary ${typed}`;
+
 /**
  * Sends one step on the trail; its tiles show at once and fill in as its results arrive. After the
  * first step, what was typed is a change: the step shows it at once, the writer rewrites the last
- * step's prompt with it, and the step runs on the rewritten prompt, which then heads it. A prompt
- * sent `verbatim` runs as written.
+ * step's prompt with it, and the step runs on the rewritten prompt, which then heads it. A change
+ * that asks to vary something, or a prompt being varied, runs a job for each prompt the writer
+ * gives, all in one step. A prompt sent `verbatim` runs as written.
  */
 export async function sendStep(
   body: Body,
   submit: (body: Body) => Promise<StoreJob>,
-  verbatim: boolean,
+  mode: { verbatim: boolean; varying: string },
 ) {
   const key = Date.now();
+  // The step stays on this trail even when another is opened while it's being written.
+  const ref = trail();
   const typed = body.request.prompt ?? "";
-  const last = latest();
-  const changing = !!(!verbatim && last && writer() && typed.trim());
+  const base = mode.varying || latest();
+  const changing = !!(!mode.verbatim && base && writer() && typed.trim());
   const size = body.request.size?.split("x");
+  const count = body.kind === "image" ? (body.request.count ?? 1) : 1;
+  const variants = count > 1 ? Math.min(MAX_VARIATIONS, count) : 4;
   const step: Pending = {
     key,
-    prompt: typed,
-    count: body.kind === "image" ? (body.request.count ?? 1) : 1,
+    prompt: mode.varying || typed,
+    change: mode.varying ? varyTitle(typed.trim()) : undefined,
+    count: mode.varying ? variants : count,
     aspect: size?.length === 2 ? `${size[0]}/${size[1]}` : "1",
+    jobs: [],
+    varied: !!mode.varying,
   };
   const update = (patch: Partial<Pending>) =>
     setPending((list) => list.map((s) => (s.key === key ? { ...s, ...patch } : s)));
   setPending((list) => [step, ...list]);
   try {
     let prompt = typed;
-    if (changing) {
+    if (mode.varying || changing) {
       const out = await askAssistant({
-        action: "ask-change",
-        mode: "recreate",
+        ...(mode.varying ? { action: "vary" } : { action: "ask-change", mode: "recreate" }),
         model: writer(),
         generationModel: body.model,
-        prompt: last,
-        change: typed,
+        prompt: base,
+        change: typed.trim() || undefined,
+        variants,
       });
-      prompt = typeof out.patch?.prompt === "string" ? out.patch.prompt : last;
+      if (out.variations?.length) {
+        update({
+          prompt: base,
+          change: step.change ?? typed,
+          count: out.variations.length,
+          varied: true,
+        });
+        return await sendVariations(out.variations);
+      }
+      prompt = typeof out.patch?.prompt === "string" ? out.patch.prompt : base;
       update({ prompt, change: typed });
     }
-    const job = await submit({ ...body, request: { ...body.request, prompt }, trail: trail() });
-    update({ job: job.id });
+    const job = await submit({ ...body, request: { ...body.request, prompt }, trail: ref });
+    update({ jobs: [job.id] });
   } catch (e) {
     setPending((list) => list.filter((s) => s.key !== key));
     throw e;
+  }
+
+  /** Runs each prompt as a job of one run, so they share a set; one refused leaves the others. */
+  async function sendVariations(prompts: string[]) {
+    const run = `vary:${crypto.randomUUID()}`;
+    const jobs: number[] = [];
+    let refused: unknown;
+    for (const prompt of prompts)
+      try {
+        const request = { ...body.request, prompt, count: 1 };
+        jobs.push((await submit({ ...body, request, trail: ref, run })).id);
+        update({ jobs: [...jobs] });
+        // The next submit's transaction would hold this write until it settles.
+        flush();
+      } catch (e) {
+        refused = e;
+      }
+    if (!jobs.length) throw refused;
+    update({ count: jobs.length });
   }
 }

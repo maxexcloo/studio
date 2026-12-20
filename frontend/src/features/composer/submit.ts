@@ -9,7 +9,7 @@ import { useLoraNames } from "../../queries/library";
 import { type MediaModel, rereadModels, useMediaModels } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/settings";
 import { toast } from "../../ui/toast";
-import { editingPrompt, iterating, sendStep, setEditingPrompt } from "../iterate/trail";
+import { editingPrompt, iterating, leaveModes, sendStep, varyingPrompt } from "../iterate/trail";
 import { useReviewFirst } from "../viewer/change";
 import { compareProblem, loraMixes, variantCount } from "./compare";
 import { composer, draft, updateDraft, type Draft } from "./draft";
@@ -75,6 +75,8 @@ export const useCurrent = () => useContext(CurrentModel) ?? readCurrent();
 export function usePromptText() {
   const { current } = useCurrent();
   return () => {
+    if (iterating() && varyingPrompt())
+      return { label: "Prompt", placeholder: "What to vary? (e.g. outfits, lighting)…" };
     if (composer.kind === "image") return { label: "Prompt", placeholder: "Describe an image…" };
     if (composer.kind === "video") return { label: "Prompt", placeholder: "Describe a video…" };
     return current()?.caps.audioKind === "music"
@@ -98,8 +100,14 @@ function blockers(d: Draft, p: MediaModel | undefined, all: MediaModel[], loras?
   const unused = d.references.length - slots(p.caps, d.videoMode).length;
   const clips = d.clips.length + d.sounds.length + d.song.length;
   const unusedClips = clips - clipReferences(d, p.caps).length;
+  // A prompt being varied needs nothing typed: Studio then chooses what to vary.
+  const varying = iterating() && varyingPrompt() && !d.compare;
   return [
-    !d.prompt.trim() && !d.references.length && !clips && "Write a prompt or add a reference.",
+    !d.prompt.trim() &&
+      !varying &&
+      !d.references.length &&
+      !clips &&
+      "Write a prompt or add a reference.",
     unused > 0 &&
       (slots(p.caps, d.videoMode).length
         ? `Remove ${unused} reference${unused > 1 ? "s" : ""} ${p.name} can't use.`
@@ -152,8 +160,8 @@ export function useGenerate() {
   const reasons = () => blockers(draft(), current(), list(), fits.data);
   const review = useReviewFirst(),
     enhanceFirst = useEnhanceReview(() => (current()?.cloud ? undefined : current()?.id));
-  // An Enhance preview, or a step's prompt edited in Iterate, is sent as written.
-  const asWritten = () => previewed() || (iterating() && editingPrompt());
+  // An Enhance preview, or a step's prompt edited or varied in Iterate, is sent as written.
+  const asWritten = () => previewed() || (iterating() && (editingPrompt() || !!varyingPrompt()));
   const job = () => ({
     kind: composer.kind,
     provider: current()!.cloud ? ("cloud" as const) : ("radiance" as const),
@@ -207,14 +215,14 @@ export function useGenerate() {
       } else if (iterating()) {
         // Iterate adds the run to its trail as a step and clears the field for the next, as Chat does.
         const typed = d.prompt,
-          edited = editingPrompt();
+          mode = { verbatim: editingPrompt(), varying: varyingPrompt() },
+          restoreMode = leaveModes();
         updateDraft({ prompt: "" });
-        setEditingPrompt(false);
-        await sendStep({ ...body, parentId: null }, (job) => submit.mutate(job), edited).catch(
+        await sendStep({ ...body, parentId: null }, (job) => submit.mutate(job), mode).catch(
           (e) => {
-            if (!draft().prompt) {
+            if (!draft().prompt && !editingPrompt() && !varyingPrompt()) {
               updateDraft({ prompt: typed });
-              setEditingPrompt(edited);
+              restoreMode();
             }
             throw e;
           },
