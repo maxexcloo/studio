@@ -1,10 +1,20 @@
 // Iterate's trail: its steps, each one Generate, kept as the results' origin reference.
-import { createSignal, flush } from "solid-js";
+import { QueryObserver } from "@tanstack/solid-query";
+import { createSignal, untrack } from "solid-js";
 
-import type { StoreJob, StoreMedia, StudioRequest } from "../../api/types.gen";
+import type {
+  ChatTrailStepWritten,
+  StoreJob,
+  StoreMedia,
+  StudioRequest,
+} from "../../api/types.gen";
+import { cachedJob, finished } from "../../data/core";
+import { chatQueries } from "../../data/plugins/chat/queries";
 import { undoable } from "../../lib/undo";
-import { wide } from "../../lib/viewport";
-import { askAssistant } from "../../queries/composer";
+import { desktop, wide } from "../../lib/viewport";
+import { queryClient } from "../../queries/client";
+import { askTrailStep } from "../../queries/composer";
+import { toast } from "../../ui/toast";
 import { draft, updateDraft } from "../composer/draft";
 import { settleProposal } from "../composer/proposal";
 import { page } from "../shell/pages";
@@ -14,6 +24,10 @@ type Body = StudioRequest<"POST /api/jobs">;
 /** A step sent from this page that has no results listed yet. */
 export type Pending = {
   key: number;
+  /** The trail it joins, whichever one shows. */
+  trail: string;
+  /** Whether Studio is still writing its prompt, before it has any jobs. */
+  writing: boolean;
   prompt: string;
   /** The short change typed, which the writer turned into the prompt. */
   change?: string;
@@ -43,6 +57,8 @@ export const trailAfter = (latest: string | undefined) => chosen() ?? latest ?? 
 /** The trail the page shows and adds to. */
 export const trail = () => trailAfter(latestTrail());
 export const [pending, setPending] = createSignal<Pending[]>([]);
+/** Whether the open trail's newest change is still being written, so there is no prompt to change yet. */
+export const writingStep = () => pending().some((p) => p.writing && p.trail === trail());
 /** The newest step's prompt, which a typed change rewrites. */
 export const [latest, setLatest] = createSignal("");
 /** The chat model that rewrites a change, while Chat runs; without one a change is sent as typed. */
@@ -114,9 +130,18 @@ export const listing = () => browsing() && !wide();
 
 /** Shows an earlier trail, whose next step builds on its newest. */
 export function openTrail(ref: string) {
-  // Picking the trail already open keeps the steps it's still making.
   if (ref !== trail()) {
-    setPending([]);
+    // Studio lists a step once it's made; those still being made stay, whichever trail they're on.
+    setPending((list) =>
+      list.filter(
+        (p) =>
+          !p.jobs.length ||
+          p.jobs.some((id) => {
+            const job = cachedJob(queryClient, id);
+            return !job || !finished(job);
+          }),
+      ),
+    );
     cancelEdit();
     cancelVary();
   }
@@ -138,27 +163,33 @@ const varyTitle = (typed: string) =>
 
 /**
  * Sends one step on the trail; its tiles show at once and fill in as its results arrive. After the
- * first step, what was typed is a change: the step shows it at once, the writer rewrites the last
- * step's prompt with it, and the step runs on the rewritten prompt, which then heads it. A change
- * that asks to vary something, or a prompt being varied, runs a job for each prompt the writer
- * gives, all in one step. A prompt sent `verbatim` runs as written.
+ * first step, what was typed is a change: Studio rewrites the last step's prompt with it and runs
+ * the step on that, which then heads it. A change that asks to vary something, or a prompt being
+ * varied, runs a job for each prompt written, all in one step. Studio writes apart from this page,
+ * so this returns once it has the step; `failed` hears a step that came to nothing afterwards while
+ * its trail still shows, and a toast says so otherwise. A prompt sent `verbatim` runs as written.
  */
 export async function sendStep(
   body: Body,
   submit: (body: Body) => Promise<StoreJob>,
   mode: { verbatim: boolean; varying: string },
+  failed: (message: string) => void,
 ) {
   const key = Date.now();
   // The step stays on this trail even when another is opened while it's being written.
   const ref = trail();
+  // Nor does the page follow the account's latest trail once a step is sent on this one.
+  setChosen(ref);
   const typed = body.request.prompt ?? "";
   const base = mode.varying || latest();
-  const changing = !!(!mode.verbatim && base && writer() && typed.trim());
+  const writing = !!(mode.varying || (!mode.verbatim && base && writer() && typed.trim()));
   const size = body.request.size?.split("x");
   const count = body.kind === "image" ? (body.request.count ?? 1) : 1;
   const variants = count > 1 ? Math.min(MAX_VARIATIONS, count) : 4;
   const step: Pending = {
     key,
+    trail: ref,
+    writing,
     prompt: mode.varying || typed,
     change: mode.varying ? varyTitle(typed.trim()) : undefined,
     count: mode.varying ? variants : count,
@@ -168,53 +199,54 @@ export async function sendStep(
   };
   const update = (patch: Partial<Pending>) =>
     setPending((list) => list.map((s) => (s.key === key ? { ...s, ...patch } : s)));
+  const drop = () => setPending((list) => list.filter((s) => s.key !== key));
   setPending((list) => [step, ...list]);
-  try {
-    let prompt = typed;
-    if (mode.varying || changing) {
-      const out = await askAssistant({
-        ...(mode.varying ? { action: "vary" } : { action: "ask-change", mode: "recreate" }),
-        model: writer(),
-        generationModel: body.model,
-        prompt: base,
-        change: typed.trim() || undefined,
-        variants,
-      });
-      if (out.variations?.length) {
-        update({
-          prompt: base,
-          change: step.change ?? typed,
-          count: out.variations.length,
-          varied: true,
-        });
-        return await sendVariations(out.variations);
-      }
-      prompt = typeof out.patch?.prompt === "string" ? out.patch.prompt : base;
-      update({ prompt, change: typed });
+  if (!writing) {
+    try {
+      update({ jobs: [(await submit({ ...body, trail: ref })).id] });
+    } catch (e) {
+      drop();
+      throw e;
     }
-    const job = await submit({ ...body, request: { ...body.request, prompt }, trail: ref });
-    update({ jobs: [job.id] });
-  } catch (e) {
-    setPending((list) => list.filter((s) => s.key !== key));
-    throw e;
+    return;
   }
-
-  /** Runs each prompt as a job of one run, so they share a set; one refused leaves the others. */
-  async function sendVariations(prompts: string[]) {
-    const run = `vary:${crypto.randomUUID()}`;
-    const jobs: number[] = [];
-    let refused: unknown;
-    for (const prompt of prompts)
-      try {
-        const request = { ...body.request, prompt, count: 1 };
-        jobs.push((await submit({ ...body, request, trail: ref, run })).id);
-        update({ jobs: [...jobs] });
-        // The next submit's transaction would hold this write until it settles.
-        flush();
-      } catch (e) {
-        refused = e;
-      }
-    if (!jobs.length) throw refused;
-    update({ count: jobs.length });
+  const settle = (written: ChatTrailStepWritten) => {
+    if (!written.error) {
+      const { prompt = base, change, varied } = written,
+        jobs = written.jobIds ?? [];
+      update({ jobs, writing: false, prompt, change, varied, count: varied ? jobs.length : count });
+      return;
+    }
+    drop();
+    const here = iterating() && trail() === ref;
+    if (here) failed(written.error);
+    // A phone's composer, which shows the failure, is closed over the trail.
+    if (!here || !desktop()) toast.error(written.error);
+  };
+  // Watched from before it's asked for, as its event can come ahead of the answer.
+  const watch = new QueryObserver(queryClient, chatQueries.trailStep(ref, String(key)));
+  const stop = watch.subscribe(({ data, error }) => {
+    const written = error ? { error: error.message, key: "", trail: ref, varied: false } : data;
+    if (!written) return;
+    stop();
+    untrack(() => settle(written));
+  });
+  const { kind, model, provider, request } = body;
+  try {
+    await askTrailStep({
+      trail: ref,
+      key: String(key),
+      model: writer(),
+      basePrompt: base,
+      change: typed.trim() || undefined,
+      title: step.change,
+      vary: !!mode.varying,
+      variants,
+      job: { kind, model, provider, request },
+    });
+  } catch (e) {
+    stop();
+    drop();
+    throw e;
   }
 }

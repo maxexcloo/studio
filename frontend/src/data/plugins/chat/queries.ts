@@ -5,6 +5,7 @@ import type {
   ChatConversation,
   ChatNextStepsWritten,
   ChatRecreation,
+  ChatTrailStepWritten,
   StudioResponse,
 } from "../../../api/types.gen.ts";
 import { infiniteQueryOptions, queryOptions } from "../../cache/options.ts";
@@ -39,6 +40,7 @@ export const chatKeys = {
   search: (query?: string) =>
     query === undefined ? ["plugin", "chat", "search"] : ["plugin", "chat", "search", query],
   tools: ["plugin", "chat", "tools"],
+  trailStep: (trail: string, key: string) => ["plugin", "chat", "trail-step", trail, key],
 } as const;
 
 export const chatQueries = {
@@ -119,6 +121,22 @@ export const chatQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/chat/tools"),
       queryKey: chatKeys.tools,
+      staleTime: Infinity,
+    }),
+  /**
+   * An Iterate step this page asked for, null until its event brings the outcome. Only a gap in the
+   * events asks again, which leaves the outcome unknown.
+   */
+  trailStep: (trail: string, key: string) =>
+    queryOptions<ChatTrailStepWritten | null>({
+      initialData: null,
+      queryFn: () => {
+        throw new Error(
+          "Studio lost touch with this step. Check the trail before sending it again.",
+        );
+      },
+      queryKey: chatKeys.trailStep(trail, key),
+      retry: false,
       staleTime: Infinity,
     }),
 };

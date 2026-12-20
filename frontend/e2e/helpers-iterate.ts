@@ -6,6 +6,9 @@ import { pick } from "./helpers";
 
 export const prompt = (page: Page) => page.getByRole("textbox", { name: "Prompt", exact: true });
 
+/** Where a change or a variation is sent for Studio to write and run. */
+export const TRAIL_STEP = "**/api/plugins/chat/assistant/trail-step";
+
 /** Opens Iterate on a trail of its own, so no other spec's steps show. */
 export async function freshTrail(page: Page) {
   await open(page, "/iterate");
@@ -20,12 +23,13 @@ export const row = (page: Page, name: string) =>
 export const backToTrails = (page: Page) =>
   page.getByRole("button", { name: "Trails", exact: true }).click();
 
-/** Starts a new trail; on a phone New Trail shows once the open one has a step, so an empty one is already new. */
+/** Starts a new trail; on a phone an empty one, which may still follow another spec's, has New Trail only in its list. */
 export async function newTrail(page: Page) {
   const button = page.getByRole("button", { name: "New Trail", exact: true });
   const empty = page.getByText("Start a Trail");
   await expect(button.or(empty).first()).toBeVisible();
-  if (await button.isVisible()) await button.click();
+  if (!(await button.isVisible())) await backToTrails(page);
+  await button.click();
   await expect(empty).toBeVisible();
 }
 

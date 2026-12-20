@@ -1,11 +1,14 @@
 package httpapi_test
 
 import (
+	"encoding/json"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 func TestATrailedJobsResultsListAsTheTrailsStep(t *testing.T) {
@@ -56,4 +59,145 @@ func TestATrailsRunIsOneStepOfItsOwnPrompts(t *testing.T) {
 		set = *made.SetID
 	}
 	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a blue apple"},"run":"`+strings.Repeat("r", 65)+`"}`, nil, 400).Body.Close()
+}
+
+func TestATrailsRunTakesItsTitleAsItIsQueued(t *testing.T) {
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	events := stream(t, f, "")
+	body := func(extra string) string {
+		return `{"kind":"image","model":"` + radiancefake.ImageModel + `","request":{"prompt":"a blue apple"},"trail":"trail:t1",` + extra + `}`
+	}
+
+	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body(`"run":"step:r1","title":" Add wings "`), nil, 202))
+	if job.SetID == nil {
+		t.Fatalf("the job has no set yet: %+v", job)
+	}
+	// The result's own event carries the title, so a page that shows it needn't ask.
+	var shown store.Media
+	if err := json.Unmarshal(eventOf(t, events, "media.created").data, &shown); err != nil || shown.SetTitle != "Add wings" {
+		t.Fatalf("the titled step's event: %+v %v", shown, err)
+	}
+	made, err := f.db.Media(t.Context(), 1, doneResult(t, events))
+	if err != nil || made.SetTitle != "Add wings" || made.SetID == nil || *made.SetID != *job.SetID {
+		t.Fatalf("the titled step's result: %+v %v", made, err)
+	}
+	// A later job of the run leaves the title it has.
+	request(t, f, "POST", "/api/jobs", body(`"run":"step:r1","title":"Other"`), nil, 202).Body.Close()
+	if made, err = f.db.Media(t.Context(), 1, doneResult(t, events)); err != nil || made.SetTitle != "Add wings" {
+		t.Fatalf("the run's second result: %+v %v", made, err)
+	}
+	request(t, f, "POST", "/api/jobs", body(`"title":"Add wings"`), nil, 400).Body.Close()
+	request(t, f, "POST", "/api/jobs", body(`"run":"step:r2","title":"`+strings.Repeat("a", store.MaxTitle+1)+`"`), nil, 400).Body.Close()
+}
+
+// trailStep is a trail step's event.
+type trailStep struct {
+	Trail, Key, Prompt, Change, Error string
+	Varied                            bool
+	JobIDs                            []int64
+}
+
+// A change to a trail is written and queued after the request that asked for it is answered, and
+// its set is titled as it is queued.
+func TestATrailStepIsWrittenInTheBackground(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	f := libraryStudio(t, upstream.URL)
+	const path = "/api/plugins/chat/assistant/trail-step"
+	body := func(trail, writer, model string, fields map[string]any) string {
+		all := map[string]any{"trail": trail, "key": "k1", "model": writer, "basePrompt": "a blue apple",
+			"job": map[string]any{"kind": "image", "model": model, "request": map[string]any{"prompt": "ignored", "count": 2}}}
+		for key, value := range fields {
+			all[key] = value
+		}
+		data, err := json.Marshal(all)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	events := stream(t, f, "")
+	ask := func(trail string, fields map[string]any) trailStep {
+		t.Helper()
+		answer := readJSON[map[string]string](t, request(t, f, "POST", path, body(trail, radiancefake.ChatModel, radiancefake.ImageModel, fields), nil, 202))
+		if answer["status"] != "writing" || answer["key"] != "k1" || answer["trail"] != trail {
+			t.Fatalf("answer: %v", answer)
+		}
+		var out trailStep
+		if err := json.Unmarshal(eventOf(t, events, "chat.trail-step").data, &out); err != nil {
+			t.Fatal(err)
+		}
+		if out.Trail != trail || out.Key != "k1" {
+			t.Fatalf("event: %+v", out)
+		}
+		return out
+	}
+	// queued is the step's jobs' prompts, once each is in the trail's one set with the title.
+	queued := func(step trailStep, title string) []string {
+		t.Helper()
+		var prompts []string
+		var set int64
+		for _, id := range step.JobIDs {
+			job, err := f.db.Job(t.Context(), 1, id)
+			if err != nil || job.OriginRef != step.Trail || job.SetID == nil || set != 0 && *job.SetID != set {
+				t.Fatalf("the step's job: %+v %v", job, err)
+			}
+			set = *job.SetID
+			prompts = append(prompts, job.Prompt)
+		}
+		for {
+			found, err := f.db.Sets(t.Context(), 1, store.GalleryFilter{Set: set}, 0, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(found) == 1 {
+				if found[0].Title != title {
+					t.Fatalf("the step's set is titled %q, not %q", found[0].Title, title)
+				}
+				return prompts
+			}
+			eventOf(t, events, "media.created")
+		}
+	}
+
+	change := `fixture:reply {"prompt":"a blue apple with wings","seed":7}`
+	step := ask("trail:one", map[string]any{"change": change})
+	if step.Error != "" || step.Varied || step.Prompt != "a blue apple with wings" || step.Change != change || len(step.JobIDs) != 1 {
+		t.Fatalf("a change: %+v", step)
+	}
+	if prompts := queued(step, change); !slices.Equal(prompts, []string{step.Prompt}) {
+		t.Fatalf("a change queued %q", prompts)
+	}
+	job, err := f.db.Job(t.Context(), 1, step.JobIDs[0])
+	if err != nil || *job.RequestSummary.Count != 2 || job.RequestSummary.Seed == nil || *job.RequestSummary.Seed != "7" {
+		t.Fatalf("the change's settings: %+v %v", job.RequestSummary, err)
+	}
+
+	varied := ask("trail:two", map[string]any{"vary": true, "title": "Vary"})
+	if varied.Error != "" || !varied.Varied || varied.Prompt != "a blue apple" || varied.Change != "Vary" || len(varied.JobIDs) != 4 {
+		t.Fatalf("variations: %+v", varied)
+	}
+	if prompts := queued(varied, "Vary"); !slices.Equal(prompts, []string{"a blue apple in red", "a blue apple in blue", "a blue apple in green", "a blue apple in gold"}) {
+		t.Fatalf("variations queued %q", prompts)
+	}
+
+	unusable := ask("trail:three", map[string]any{"change": "Add a long tail"})
+	if unusable.Error != "The chat model returned an unusable reply" || len(unusable.JobIDs) != 0 {
+		t.Fatalf("an unusable reply: %+v", unusable)
+	}
+
+	for name, refused := range map[string]string{
+		"a trail of another kind": body("set:one", radiancefake.ChatModel, radiancefake.ImageModel, map[string]any{"change": "x"}),
+		"no change":               body("trail:one", radiancefake.ChatModel, radiancefake.ImageModel, nil),
+		"no prompt":               body("trail:one", radiancefake.ChatModel, radiancefake.ImageModel, map[string]any{"change": "x", "basePrompt": " "}),
+		"an unknown writer":       body("trail:one", "none", radiancefake.ImageModel, map[string]any{"change": "x"}),
+		"a chat generation model": body("trail:one", radiancefake.ChatModel, radiancefake.ChatModel, map[string]any{"change": "x"}),
+		"too many images": body("trail:one", radiancefake.ChatModel, radiancefake.ImageModel, map[string]any{"change": "x",
+			"job": map[string]any{"kind": "image", "model": radiancefake.ImageModel, "request": map[string]any{"count": store.MaxImageCount + 1}}}),
+	} {
+		t.Run(name, func(t *testing.T) { request(t, f, "POST", path, refused, nil, 400).Body.Close() })
+	}
 }

@@ -2,6 +2,7 @@
 // recreations current.
 import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 
+import type { ChatTrailStepWritten } from "../../../api/types.gen.ts";
 import type { StudioPlugin } from "../define.ts";
 import {
   chatKeys,
@@ -123,6 +124,13 @@ export default {
     // A prompt written in the background to recreate an item, or why it couldn't be.
     "chat.recreation": (written, client) =>
       client.setQueryData<Recreation>(chatKeys.recreation(written.mediaId, written.model), written),
+    // An Iterate step written in the background and queued, or why it couldn't be. Its jobs' own
+    // events show it on the account's other pages.
+    "chat.trail-step": (written, client) =>
+      client.setQueryData<ChatTrailStepWritten | null>(
+        chatKeys.trailStep(written.trail, written.key),
+        written,
+      ),
     "chat.turn": ({ conversationId, error, status, turn }, client) => {
       if (status !== "running") endDraft(client, conversationId);
       // A finished turn changes only the conversation's status and error.
