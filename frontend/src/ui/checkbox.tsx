@@ -6,8 +6,8 @@ import { Icon } from "./icon";
 /** The box: a field-coloured square whose accent fill grows in when checked. */
 const CONTROL = [
   "relative inline-flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-md border-(length:--border-width-field) border-field-border bg-field shadow-field outline-none no-highlight",
-  "transition-[background-color,border-color] duration-200 ease-out motion-reduce:transition-none",
-  "before:pointer-events-none before:absolute before:inset-0 before:z-0 before:origin-center before:scale-70 before:rounded-md before:bg-accent before:opacity-0 before:transition-[scale,opacity,background-color] before:duration-200 before:ease-linear before:content-[''] motion-reduce:before:transition-none",
+  "transition-[background-color,border-color] duration-(--duration-base) ease-out motion-reduce:transition-none",
+  "before:pointer-events-none before:absolute before:inset-0 before:z-0 before:origin-center before:scale-70 before:rounded-md before:bg-accent before:opacity-0 before:transition-[scale,opacity,background-color] before:duration-(--duration-base) before:ease-linear before:content-[''] motion-reduce:before:transition-none",
   "group-hover:border-field-border-hover group-hover:before:bg-accent-hover",
   "group-data-checked:border-transparent group-data-checked:text-accent-foreground group-data-checked:before:scale-100 group-data-checked:before:opacity-100",
 ];

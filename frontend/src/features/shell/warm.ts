@@ -22,12 +22,14 @@ export function warmStart() {
 }
 
 let warmed = false;
+/** Whether the idle warm-up has run, on a connection that can spare it, so pages may mount ahead. */
+export const [warm, setWarm] = createSignal(false, { ownedWrite: true });
 /** The pages the page stack mounts ahead of their first visit, once the idle warm-up has run. */
 export const [ahead, setAhead] = createSignal<Page[]>([]);
 const AHEAD: Page[] = ["dream", "chat", "iterate"];
 
 /** Runs `work` once the browser is idle, or after half a second where it can't say; returns its cancel. */
-function whenIdle(work: () => void) {
+export function whenIdle(work: () => void) {
   if (!("requestIdleCallback" in window)) {
     const timer = setTimeout(work, 500);
     return () => clearTimeout(timer);
@@ -58,7 +60,7 @@ function mountAhead(pages: Page[]) {
  * Runs once; returns its cancel.
  */
 export function warmPages() {
-  const warm = () => {
+  const run = () => {
     if (warmed) return;
     warmed = true;
     const connection = (
@@ -76,6 +78,7 @@ export function warmPages() {
     void screens.settings.preload();
     void FilterBody.preload();
     if (light) return;
+    setWarm(true);
     mountAhead(AHEAD.filter((p) => shown.includes(p)));
     // Kept past the usual unused lifetime, so Filters opened much later still shows at once.
     for (const kind of ["image", "video"] as const)
@@ -84,5 +87,5 @@ export function warmPages() {
         gcTime: Infinity,
       });
   };
-  return whenIdle(warm);
+  return whenIdle(run);
 }

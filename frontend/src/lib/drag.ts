@@ -195,6 +195,130 @@ export function pull(
   el.addEventListener("touchcancel", () => finish(false));
 }
 
+/** How far back a pan's release speed looks (ms), so a quick flick counts whole and a pause stops it. */
+const PAN_RECENT = 60;
+/** Estimates a finger's speed as it lifts, from its last moments. */
+export function speedometer() {
+  let samples: { t: number; x: number }[] = [];
+  return {
+    reset: () => void (samples = []),
+    add(t: number, x: number) {
+      samples.push({ t, x });
+      while (samples.length > 2 && t - samples[0]!.t > PAN_RECENT) samples.shift();
+    },
+    /** The speed in px/s at `t`, when the finger lifts. */
+    at(t: number) {
+      const first = samples.find((s) => t - s.t <= PAN_RECENT),
+        last = samples.at(-1);
+      return first && last && t > first.t ? ((last.x - first.x) / (t - first.t)) * 1000 : 0;
+    },
+  };
+}
+
+/** Movement before a touch picks its axis; anything less stays a tap. */
+const PAN_SLOP = 6;
+/** How many times further than down a touch goes sideways to be a swipe, so a slanted scroll isn't one. */
+const PAN_LEAD = 1.2;
+
+type PanHandlers = {
+  /** A finger is down: `false` leaves it alone, "caught" takes it at once, as when it stops a page mid-slide. */
+  start: (e: TouchEvent) => boolean | "caught";
+  /** Whether a touch heading `dx` sideways may go on, asked once; otherwise it is left alone. */
+  take: (dx: number) => boolean;
+  /** Moved `dx` px since it was taken. */
+  move: (dx: number) => void;
+  /** Lifted `dx` px along, at `v` px/s. */
+  end: (dx: number, v: number) => void;
+  /** Stopped by a second finger or the system. */
+  cancel: () => void;
+  /** Ended, or turned out to be a scroll, without being taken. */
+  leave?: () => void;
+};
+
+/** The element whose pan holds the finger, which the ones around it then leave alone. */
+let holder: HTMLElement | undefined;
+
+/**
+ * One-finger sideways pans inside an element with `touch-action: pan-y`, heard as touch events so
+ * each move draws in the frame it arrives in. Once taken, moves are kept from the browser, so iOS
+ * neither scrolls nor cancels the touch when it drifts. The innermost element's pan takes it.
+ */
+export function pan(el: HTMLElement, h: PanHandlers) {
+  let press: AbortController | undefined,
+    taken = false,
+    x0 = 0,
+    y0 = 0,
+    x = 0;
+  const speed = speedometer();
+  /** Forgets the finger; returns whether it was taken. */
+  const stop = () => {
+    press?.abort();
+    press = undefined;
+    const was = taken;
+    taken = false;
+    if (was) holder = undefined;
+    return was;
+  };
+  const drop = () => {
+    if (!press) return;
+    if (stop()) h.cancel();
+    else h.leave?.();
+  };
+  const hold = () => {
+    taken = true;
+    holder = el;
+  };
+  const move = (e: TouchEvent) => {
+    const t = e.touches[0]!;
+    x = t.clientX;
+    if (!taken) {
+      const dx = Math.abs(x - x0),
+        dy = Math.abs(t.clientY - y0);
+      if (holder) return drop();
+      if (Math.hypot(dx, dy) < PAN_SLOP) return;
+      if (dx < dy * PAN_LEAD || !h.take(x - x0)) return drop();
+      hold();
+      // Moves from here, so the page doesn't jump by the slop.
+      x0 = x;
+    }
+    if (e.cancelable) e.preventDefault();
+    speed.add(e.timeStamp, x);
+    h.move(x - x0);
+  };
+  const end = (e: TouchEvent) => {
+    if (!stop()) return h.leave?.();
+    // No click follows a swipe.
+    if (e.cancelable) e.preventDefault();
+    h.end(x - x0, speed.at(e.timeStamp));
+  };
+  el.addEventListener(
+    "touchstart",
+    (e) => {
+      if (e.touches.length !== 1) return drop();
+      drop();
+      if (holder) return;
+      const start = h.start(e);
+      if (!start) return;
+      const t = e.touches[0]!;
+      x = x0 = t.clientX;
+      y0 = t.clientY;
+      speed.reset();
+      speed.add(e.timeStamp, x);
+      if (start === "caught") hold();
+      press = new AbortController();
+      const { signal } = press;
+      // The touched element hears the rest even once a render has taken it off the page.
+      const target = e.target!;
+      target.addEventListener("touchmove", move as EventListener, { signal, passive: false });
+      target.addEventListener("touchend", end as EventListener, { signal, passive: false });
+      target.addEventListener("touchcancel", drop, { signal });
+    },
+    { passive: true },
+  );
+  // Browsers let a touch be kept from scrolling only where such a listener stood as it began.
+  el.addEventListener("touchmove", () => {}, { passive: false });
+}
+
 /**
  * Reorders a list by dragging `handle`, by touch or mouse: as the pointer passes over another of
  * the list's items (marked `data-order` with their place) the dragged one takes that place. With

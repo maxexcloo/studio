@@ -63,7 +63,7 @@ export function Layer(props: LayerProps) {
             onCloseAutoFocus={closeFocus}
             onOpenAutoFocus={openFocus()}
             tabindex="-1"
-            class="layer-content pointer-events-auto flex h-full w-full flex-col bg-background pt-[env(safe-area-inset-top)] outline-none motion-safe:animate-[rise_var(--duration-sheet)_var(--ease-out)] md:h-[min(50rem,100%)] md:w-[min(64rem,100%)] md:rounded-xl md:bg-(--overlay-translucent) md:pt-0 md:shadow-overlay md:backdrop-blur-(--blur-surface)"
+            class="layer-content pointer-events-auto flex h-full w-full flex-col bg-background pt-[env(safe-area-inset-top)] outline-none motion-safe:animate-[rise_var(--duration-sheet)_var(--ease-out)] md:h-[min(50rem,100%)] md:w-[min(64rem,100%)] md:rounded-xl md:bg-overlay md:pt-0 md:shadow-overlay"
           >
             <header
               class="layer-header flex h-14 shrink-0 items-center gap-1 border-b border-separator px-2 md:h-16 md:border-0 md:px-4"

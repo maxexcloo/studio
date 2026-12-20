@@ -5,11 +5,11 @@ const settle = `linear(${Array.from({ length: 21 }, (_, i) => {
 }).join(", ")})`;
 
 /** The spring behind sheets, the dock and the tab indicator, as `--ease-spring` in tokens.css. */
-export const SPRING = { duration: 400, easing: "var(--ease-spring)" };
-/** Sheets slide in and out in 200ms, ease-out. */
-export const SLIDE = { duration: 200, easing: "var(--ease-out)" };
+export const SPRING = { duration: 320, easing: "var(--ease-spring)" };
+/** Sheets slide in and out in 180ms, ease-out, as `--duration-sheet`. */
+export const SLIDE = { duration: 180, easing: "var(--ease-out)" };
 /** A firmer spring for drags that settle on a snap point. */
-export const SNAP = { duration: 350, easing: settle };
+export const SNAP = { duration: 280, easing: settle };
 
 const device = matchMedia("(prefers-reduced-motion: reduce)");
 const setting = () => document.documentElement.dataset.motion;
@@ -19,6 +19,9 @@ export const reducedMotion = {
     return device.matches || setting() === "off";
   },
 };
+
+/** Whether Appearance's Animations is Fast, which halves them. */
+export const fastMotion = () => setting() === "fast";
 
 // The theme's easings, each read once: reading one recalculates the whole document's style.
 const easings = new Map<string, string>();
@@ -40,6 +43,6 @@ export function animate(
       easings.set(name, getComputedStyle(document.documentElement).getPropertyValue(name).trim());
     return easings.get(name)!;
   });
-  const duration = setting() === "fast" ? options.duration / 2 : options.duration;
+  const duration = fastMotion() ? options.duration / 2 : options.duration;
   return el.animate(keyframes, { duration, easing });
 }

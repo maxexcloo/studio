@@ -22,13 +22,13 @@ const across = (page: Page, name: string) =>
   page
     .locator(`.page-view[aria-label="${name}"]`)
     .evaluate((e) => Math.round(e.getBoundingClientRect().x));
-/** Makes the shown page taller than the screen whatever it holds. */
+/** Makes each page taller than the screen whatever it holds. */
 const tall = (page: Page) =>
-  page.addStyleTag({ content: ".page-stack { min-height: 3000px !important }" });
+  page.addStyleTag({ content: ".page-view > * { min-height: 3000px !important }" });
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
 /** Nothing a swipe sets stays behind it. */
 const clean = (page: Page) =>
-  expect(page.locator('.page-view[data-peek], .page-view[style*="translate"]')).toHaveCount(0);
+  expect(page.locator('[data-peek], [data-slide], .page-view[style*="translate"]')).toHaveCount(0);
 
 test.beforeEach(({ page }) => {
   test.skip(!isPhone(page), "Swipes between pages are a touch screen's");
@@ -143,7 +143,7 @@ test("The pages and the tab indicator follow the finger, then settle", async ({ 
   const lift = await touchDrag(page, [330, 400], [200, 400], true);
   await expect.poll(() => across(page, "Images")).toBeLessThan(-90);
   const shown = await across(page, "Images");
-  expect(await across(page, "Videos")).toBe(shown + 390);
+  expect(await across(page, "Videos")).toBe(shown + 390 + 16);
   expect(await indicator()).toBeGreaterThan(rest + 5);
   // Held still, a drag this short springs back.
   await page.waitForTimeout(150);
@@ -155,6 +155,89 @@ test("The pages and the tab indicator follow the finger, then settle", async ({ 
   await expect(page).toHaveURL(/\/videos$/);
   await clean(page);
   expect(await across(page, "Videos")).toBe(0);
+});
+
+/** Records where a page's section sits each frame until `stop` is read. */
+const record = (page: Page, name: string) =>
+  page.locator(`.page-view[aria-label="${name}"]`).evaluate((e) => {
+    const seen: number[] = [];
+    Object.assign(window, { seen });
+    const look = () => {
+      seen.push(e.getBoundingClientRect().x);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+const recorded = (page: Page) => page.evaluate(() => (window as never as { seen: number[] }).seen);
+
+test("A pull past the first page gives way, then bounces back", async ({ page }) => {
+  await open(page, "/chat");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const lift = await touchDrag(page, [60, 500], [330, 500], true);
+  const pulled = await across(page, "Chat");
+  expect(pulled).toBeGreaterThan(60);
+  expect(pulled).toBeLessThan(160);
+  await record(page, "Chat");
+  await page.waitForTimeout(150);
+  await lift();
+  await clean(page);
+  await expect(page).toHaveURL(/\/chat$/);
+  // It passes its place a little before resting there.
+  expect(Math.min(...(await recorded(page)))).toBeLessThan(-0.5);
+  expect(await across(page, "Chat")).toBe(0);
+});
+
+test("A gallery not visited yet is drawn as it is dragged in", async ({ page }) => {
+  await open(page, "/iterate");
+  const tiles = page.locator('.page-view[aria-label="Images"] [data-id]');
+  await expect(tiles.first()).toBeAttached({ timeout: 15_000 });
+  const lift = await touchDrag(page, [330, 400], [60, 400], true);
+  await expect(page).toHaveURL(/\/iterate$/);
+  await expect(tiles.first()).toBeInViewport();
+  await lift();
+  await expect(page).toHaveURL(/\/images$/);
+});
+
+test("A finger catches a page on its way and can send it back", async ({ page }) => {
+  await open(page, "/images");
+  await expect(page.locator('[role="button"][data-id]:not([inert] *)').first()).toBeVisible();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  // Slowed, so the touch lands mid-slide however slow the machine.
+  await page.evaluate(() => {
+    const now = performance.now.bind(performance),
+      frame = requestAnimationFrame.bind(window),
+      start = now();
+    const slow = (t: number) => start + (t - start) / 20;
+    performance.now = () => slow(now());
+    window.requestAnimationFrame = (run) => frame((t) => run(slow(t)));
+  });
+  await left(page);
+  await page.waitForTimeout(200);
+  const before = await across(page, "Images");
+  expect(before).toBeLessThan(-200);
+  expect(before).toBeGreaterThan(-400);
+  const lift = await touchDrag(page, [100, 400], [300, 400], true);
+  // It goes on from where it was caught, with the finger.
+  const caught = await across(page, "Images");
+  expect(caught).toBeGreaterThan(before + 100);
+  expect(caught).toBeLessThan(before + 201);
+  await lift();
+  await expect(page.locator('.page-view[aria-label="Images"]')).not.toHaveAttribute("inert");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(page).toHaveURL(/\/images$/);
+});
+
+test("A tap on a tab slides its page in and the old one out", async ({ page }) => {
+  await open(page, "/images");
+  await expect(page.locator('[role="button"][data-id]:not([inert] *)').first()).toBeVisible();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await record(page, "Chat");
+  await tab(page, "Chat").tap();
+  await expect(page).toHaveURL(/\/chat$/);
+  await clean(page);
+  const seen = await recorded(page);
+  expect(seen.some((x) => x < -20 && x > -406)).toBe(true);
+  expect(await across(page, "Chat")).toBe(0);
 });
 
 test.describe("On iOS", () => {
@@ -222,8 +305,22 @@ test.describe("On iOS", () => {
     await left(page);
     await expect(page).toHaveURL(/\/dream$/);
     await expect.poll(() => scrollY(page)).toBe(0);
+    await page.evaluate(() => {
+      const places = new Set<number>();
+      Object.assign(window, { places });
+      const look = () => {
+        if (document.querySelector('.page-view[aria-label="Audio"]:not([inert])'))
+          places.add(window.scrollY);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
     await right(page, 84);
     await expect(page).toHaveURL(/\/audio$/);
     await expect.poll(() => scrollY(page)).toBe(300);
+    // It takes the window and its place in one frame, so it never flashes at another.
+    expect(
+      await page.evaluate(() => [...(window as never as { places: Set<number> }).places]),
+    ).toEqual([300]);
   });
 });

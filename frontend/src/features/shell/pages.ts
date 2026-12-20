@@ -29,8 +29,14 @@ const linked = window.location.pathname.slice(1).split("/")[0] ?? "";
 /** The page under any overlay: the page stack shows it and overlays close back to it. Compare counts as Images. */
 export const [page, setPage] = createSignal<Page>(isPage(linked) ? linked : "images");
 
-/** The top bar's tab indicator, which follows a swipe between pages. */
+/** The top bar's tab indicator, which follows the pages as they slide. */
 export const indicator: { el?: HTMLElement } = {};
+
+/**
+ * The page a tap on another tab slides out, with its address and scroll as they were, until the
+ * slide ends.
+ */
+export const [leaving, setLeaving] = createSignal<{ page: Page; path: string; top: number }>();
 
 /** Each page's scroller, so an empty header tap, the active tab or, with no browser on, the wordmark can scroll it to the top. */
 export const scrollers = new Map<Page, HTMLElement>();

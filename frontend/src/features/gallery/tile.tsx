@@ -125,7 +125,7 @@ export function Tile(props: {
       onDragStart={(e) =>
         e.dataTransfer?.setData("application/x-studio-media", String(props.item.id))
       }
-      class={`group absolute cursor-pointer overflow-hidden rounded-tile outline-none transition-transform duration-(--duration-fast) [&:active:not(:has(button:active))]:scale-98 after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-inset [@media(hover:hover)]:focus-visible:ring-2 [@media(hover:hover)]:focus-visible:ring-focus ${
+      class={`group absolute cursor-pointer overflow-hidden rounded-tile outline-none transition-transform duration-(--duration-fast) after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-inset [@media(hover:hover)]:focus-visible:ring-2 [@media(hover:hover)]:focus-visible:ring-focus ${
         audio() ? "bg-surface after:ring-border" : "after:ring-on-media/10"
       }`}
       style={{

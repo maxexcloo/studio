@@ -91,7 +91,7 @@ export function Frame(props: {
       {/* The blur sits behind the header rather than on it, so a list the search opens blurs the page too. */}
       <header
         ref={tapToTop}
-        class="sticky top-0 z-(--layer-dock) shrink-0 px-(--page-inset) before:absolute before:inset-0 before:-z-1 before:bg-(--surface-translucent) before:backdrop-blur-(--blur-surface) max-md:pt-[env(safe-area-inset-top)]"
+        class="sticky top-0 z-(--layer-dock) shrink-0 px-(--page-inset) before:absolute before:inset-0 before:-z-1 before:bg-(--surface-translucent) before:backdrop-blur-(--blur-surface) before:backdrop-saturate-150 max-md:pt-[env(safe-area-inset-top)]"
       >
         <div data-line class="flex min-h-14 items-center gap-2">
           <Wordmark />

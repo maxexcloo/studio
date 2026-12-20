@@ -24,8 +24,8 @@
     @apply relative flex h-5 w-10 shrink-0 items-center overflow-hidden rounded-xl motion-reduce:transition-none;
     background-color: var(--switch-off);
     transition:
-      background-color 250ms var(--ease-smooth),
-      box-shadow 150ms var(--ease-out);
+      background-color var(--duration-base) var(--ease-smooth),
+      box-shadow var(--duration-fast) var(--ease-out);
     .switch:is(:hover, :active) & {
       background-color: color-mix(in oklab, var(--switch-off) 88%, var(--foreground) 12%);
     }
@@ -78,9 +78,9 @@
   .slider__thumb {
     @apply absolute top-1/2 z-2 flex size-4 -translate-y-1/2 cursor-grab items-center justify-center rounded-full bg-foreground no-highlight motion-reduce:transition-none;
     transition:
-      background-color 250ms var(--ease-smooth),
-      transform 250ms var(--ease-out),
-      box-shadow 150ms var(--ease-out);
+      background-color var(--duration-base) var(--ease-smooth),
+      transform var(--duration-base) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out);
   }
 
   /* A person's initial in a rounded square, as Settings › Admin › Users lists them. */
@@ -92,7 +92,7 @@
   .popover {
     --nest-inset: 0.25rem;
     --nest-radius: var(--radius-overlay);
-    @apply nest origin-(--kb-popper-content-transform-origin,center) bg-(--overlay-translucent) p-0 text-sm backdrop-blur-(--blur-surface);
+    @apply nest origin-(--kb-popper-content-transform-origin,center) bg-(--overlay-translucent) p-0 text-sm backdrop-blur-(--blur-surface) backdrop-saturate-150;
     box-shadow: var(--overlay-shadow);
   }
 
@@ -112,8 +112,8 @@
     border-radius: var(--field-radius);
     cursor: var(--cursor-interactive);
     transition:
-      color 150ms var(--ease-smooth),
-      opacity 150ms var(--ease-smooth);
+      color var(--duration-fast) var(--ease-smooth),
+      opacity var(--duration-fast) var(--ease-smooth);
     &:is([data-selected], [data-checked]) {
       @apply text-segment-foreground;
     }
@@ -136,8 +136,8 @@
     --field-bg: var(--color-field);
     @apply rounded-field bg-(--field-bg) px-3 py-2 text-sm text-field-foreground outline-none placeholder:text-field-placeholder motion-reduce:transition-none pointer-coarse:text-base;
     transition:
-      background-color 150ms var(--ease-smooth),
-      box-shadow 150ms var(--ease-out);
+      background-color var(--duration-fast) var(--ease-smooth),
+      box-shadow var(--duration-fast) var(--ease-out);
     @media (hover: hover) {
       &:hover:not(:focus) {
         --field-bg: var(--color-field-hover);
@@ -182,7 +182,7 @@
     color: var(--button-fg);
     cursor: var(--cursor-interactive);
     transition:
-      transform 250ms var(--ease-smooth),
+      transform var(--duration-base) var(--ease-smooth),
       background-color 100ms var(--ease-out),
       box-shadow 100ms var(--ease-out);
     &:focus-visible {

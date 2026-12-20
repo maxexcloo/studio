@@ -9,7 +9,7 @@ import { Icon } from "./icon";
 /** An on/off chip: grey, a step darker with a check when on, 44 px tall on touch screens. */
 const TOGGLE = [
   "relative isolate inline-flex h-10 w-fit max-w-full origin-center transform-gpu items-center justify-center gap-1.5 rounded-field px-4 text-sm font-medium whitespace-nowrap outline-none select-none no-highlight cursor-(--cursor-interactive) pointer-coarse:min-h-11 md:h-9",
-  "bg-default text-current [transition:transform_250ms_var(--ease-smooth),background-color_100ms_var(--ease-out),box-shadow_100ms_var(--ease-out)] motion-reduce:transition-none active:scale-97 focus-visible:status-focused disabled:status-disabled",
+  "bg-default text-current [transition:transform_var(--duration-base)_var(--ease-smooth),background-color_100ms_var(--ease-out),box-shadow_100ms_var(--ease-out)] motion-reduce:transition-none focus-visible:status-focused disabled:status-disabled",
   "hover:bg-default-hover active:bg-default-hover data-pressed:bg-(--selected) aria-[pressed=true]:bg-(--selected) aria-[checked=true]:bg-(--selected)",
   "[&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:my-0.5 [&_svg]:size-5 [&_svg]:shrink-0 [&_svg]:self-center md:[&_svg]:my-1 md:[&_svg]:size-4",
 ];

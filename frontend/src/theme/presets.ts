@@ -17,7 +17,7 @@ export const PRESETS: { value: StorePreset; label: string; swatch: string }[] = 
   { value: "bloom", label: "Bloom", swatch: "#f7f0ff, #13081f, #ff4fa0" },
   { value: "darkroom", label: "Darkroom", swatch: "#ebe1d1, #120c07, #ffae2e" },
   { value: "deepsea", label: "Deep Sea", swatch: "#f2f7fd, #06101f, #2ee6f0" },
-  { value: "studio", label: "Studio", swatch: "#ffffff, #000000, #f7852e" },
+  { value: "studio", label: "Studio", swatch: "#ffffff, #09090b, #ffb31a" },
 ].map((p) => {
   const [light, dark, brand] = p.swatch.split(", ");
   return {

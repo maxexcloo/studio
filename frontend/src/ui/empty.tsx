@@ -44,12 +44,12 @@ export const LoadingState = (props: { label: string; compact?: boolean; class?: 
   </div>
 );
 
-/** Lucide's loader, turning. */
+/** Lucide's loader, turning; slowly with motion reduced, as it shows progress rather than decorates. */
 export const Spinner = (props: { class?: string }) => (
   <Icon
     of={LoaderCircle}
     class={[
-      "pointer-events-none shrink-0 animate-spin-fast motion-reduce:animate-none",
+      "pointer-events-none shrink-0 animate-spin-fast motion-reduce:[animation-duration:2s]",
       props.class,
     ]}
   />

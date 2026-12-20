@@ -12,20 +12,20 @@
   --danger: #c8262c;
   --success: #14804a;
   --warning: #8f5a00;
-  --preset-brand: #f7852e;
+  --preset-brand: #e59b09;
   --brand-foreground: #0b0c0f;
   --chrome: #111214;
   --media: #000000;
 }
 [data-theme="dark"],
 [data-preset="studio"][data-theme="dark"] {
-  --page: #000000;
+  --page: #09090b;
   --foreground: #ffffff;
   --muted: #b9bdc7;
   --danger: #ff6b6f;
   --success: #45dd92;
   --warning: #ffc94d;
-  --preset-brand: #ff8a33;
+  --preset-brand: #ffb31a;
   --brand-foreground: #0b0c0f;
   --chrome: #111214;
   --media: #000000;
@@ -120,8 +120,10 @@
   --fill: var(--surface);
   --field-background: var(--default);
   --default: color-mix(in srgb, var(--ink) calc(var(--step) * 2), var(--ground));
-  --separator: color-mix(in srgb, var(--ink) calc(var(--step) * 1.6), var(--ground));
-  --border: color-mix(in srgb, var(--ink) calc(var(--step) * 2), var(--ground));
+  /* Hairlines let what lies beneath through. */
+  --hairline: 9%;
+  --separator: color-mix(in srgb, var(--ink) var(--hairline), transparent);
+  --border: var(--separator);
   --overlay: var(--ground);
   --segment: var(--overlay);
   /* A selected chip: darker than a default fill in light, the selected segment in dark. */
@@ -137,6 +139,7 @@
 }
 [data-theme="dark"] {
   --step: 9%;
+  --hairline: 10%;
   --overlay: color-mix(in srgb, var(--ink) calc(var(--step) * 1.2), var(--ground));
   --segment: color-mix(in srgb, var(--ink) calc(var(--step) * 3), var(--ground));
   --selected: var(--segment);
