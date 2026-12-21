@@ -360,3 +360,17 @@ test("The output switch links to each gallery page @shared", async ({ page }) =>
   await output.getByRole("link", { name: "Video", exact: true }).click();
   await expect(page).toHaveURL(/\/videos$/);
 });
+
+test("Undo puts a cleared draft back and Shift-click clears it again @shared", async ({ page }) => {
+  const prompt = await openComposer(page);
+  const text = unique("Lantern");
+  await prompt.fill(text);
+  const actions = page.getByRole("group", { name: "Generation Actions", exact: true });
+  await actions.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(prompt).toHaveValue("");
+  const undo = actions.getByRole("button", { name: "Undo", exact: true });
+  await undo.click();
+  await expect(prompt).toHaveValue(text);
+  await undo.click({ modifiers: ["Shift"] });
+  await expect(prompt).toHaveValue("");
+});
