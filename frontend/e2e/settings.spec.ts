@@ -47,6 +47,26 @@ test("Settings lists You and Admin and switches between sections @shared", async
   await expect(nav.locator("[aria-current]")).toHaveText("Browse");
 });
 
+test("On a phone, Settings' title picks its section, in its groups", async ({ page }) => {
+  test.skip(!isPhone(page), "Desktop lists the sections beside them");
+  await open(page, "/settings/account");
+  const picker = page.getByRole("dialog").getByRole("button", { name: "Account", exact: true });
+  await picker.click();
+  const sections = page.getByRole("menuitemradio");
+  await expect(sections.first()).toHaveText("Account");
+  // Admin's Defaults, after You's.
+  await sections
+    .filter({ hasText: /^Defaults$/ })
+    .nth(1)
+    .click();
+  await expect(page).toHaveURL(/\/settings\/studio-defaults$/);
+  await expect(page.getByRole("menu")).toBeHidden();
+  await page.getByRole("dialog").getByRole("button", { name: "Defaults", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Appearance", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/appearance$/);
+  await expect(page.getByRole("radio", { name: "Dark", exact: true })).toBeAttached();
+});
+
 test("Appearance saves the theme to the account at once", async ({ page }) => {
   await ownAppearance(page);
   await open(page, "/settings/appearance");
@@ -305,8 +325,12 @@ test("Account's Sessions shows the three latest, this device first, until Show M
   const rows = page.getByRole("button", { name: "Sign Out", exact: true });
   await expect(rows).toHaveCount(3);
   await expect(page.getByText("This Device", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sign Out Others", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Show More (2)", exact: true }).click();
+  // Sign Out Others ends the list's last row, Show More's.
+  const more = page.getByRole("button", { name: "Show More (2)", exact: true });
+  await expect(
+    more.locator("..").getByRole("button", { name: "Sign Out Others", exact: true }),
+  ).toBeVisible();
+  await more.click();
   await expect(rows).toHaveCount(5);
   await page.getByRole("button", { name: "Show Less", exact: true }).click();
   await expect(rows).toHaveCount(3);

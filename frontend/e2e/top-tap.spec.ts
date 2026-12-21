@@ -38,7 +38,8 @@ test("A tap on the top bar's empty space scrolls a layer to the top", async ({ p
   await open(page, "/settings/configuration");
   await expect(page.getByRole("dialog", { name: "Configuration" })).toBeVisible();
   const offset = await scrollDown(page);
-  await page.touchscreen.tap(200, 28);
+  // Right of the title, which picks the section.
+  await page.touchscreen.tap(290, 28);
   await expect.poll(offset).toBe(0);
 });
 

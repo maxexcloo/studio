@@ -32,24 +32,22 @@ export default function Mcp() {
           <CopyButton text={endpoint()} />
         </Row>
       </Group>
-      <Group
-        title="Tokens"
-        action={
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              setOpened((n) => n + 1);
-              setCreating(true);
-            }}
-          >
-            New Token
-          </Button>
-        }
-      >
+      <Group title="Tokens">
         <Preview
           items={sortedBy(tokens.data, (t) => t.label)}
           fallback={<Empty>No tokens yet.</Empty>}
+          action={
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setOpened((n) => n + 1);
+                setCreating(true);
+              }}
+            >
+              New Token
+            </Button>
+          }
         >
           {(t) => (
             <Row label={t.label} hint={`Created ${dayLabel(t.createdAt)}`}>

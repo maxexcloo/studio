@@ -1,4 +1,4 @@
-import { createSignal, Show } from "solid-js";
+import { createSignal } from "solid-js";
 
 import { dayLabel } from "../../../lib/format";
 import { signOut as signOutHere, useSessions, useSignOutSession } from "../../../queries/settings";
@@ -20,17 +20,17 @@ export function Sessions() {
   const others = () => sorted().filter((s) => !s.current).length;
   return (
     <>
-      <Group
-        title="Sessions"
-        action={
-          <Show when={others()}>
-            <Button size="sm" variant="secondary" onClick={() => setConfirming(true)}>
-              Sign Out Others
-            </Button>
-          </Show>
-        }
-      >
-        <Preview items={sorted()}>
+      <Group title="Sessions">
+        <Preview
+          items={sorted()}
+          action={
+            others() ? (
+              <Button size="sm" variant="secondary" onClick={() => setConfirming(true)}>
+                Sign Out Others
+              </Button>
+            ) : undefined
+          }
+        >
           {(s) => (
             <Row
               label={s.current ? "This Device" : `Signed in ${dayLabel(s.createdAt)}`}

@@ -1,6 +1,5 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import { Dynamic } from "@solidjs/web";
-import { ChevronRight } from "lucide";
 import { For, Loading, Show } from "solid-js";
 
 import { leave } from "../../lib/back";
@@ -10,14 +9,14 @@ import { hasPlugin, useDeployment, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
-import { Layer, NavItem } from "../../ui/layer";
+import { Layer, NavItem, SectionMenu } from "../../ui/layer";
 import { Page } from "../../ui/page";
 import { page } from "../shell/pages";
 import { type Section, SECTIONS } from "./sections";
 
 const [last, saveLast] = persisted("settings", { section: "account" });
 
-/** Settings: a modal with section navigation on desktop; on phones a list of sections, each its own page. */
+/** Settings: a large modal with its sections beside them on desktop; on phones a full-screen layer whose title picks the section. */
 export default function Settings() {
   let list: HTMLElement | undefined, body: HTMLDivElement | undefined;
   const params = useParams<{ section?: string }>();
@@ -36,12 +35,10 @@ export default function Settings() {
   /** The section at the address; /settings/admin is Admin's first. */
   const named = () =>
     params.section === "admin" ? group("Admin")[0] : visible().find((s) => s.id === params.section);
-  const current = () =>
-    named() ??
-    (desktop() ? (visible().find((s) => s.id === last.section) ?? visible()[0]) : undefined);
+  const current = () => named() ?? visible().find((s) => s.id === last.section) ?? visible()[0];
   const open = (id: string) => {
     saveLast({ section: id });
-    navigate(`/settings/${id}`, { replace: desktop() });
+    navigate(`/settings/${id}`, { replace: true });
   };
   const item = (s: Section) => (
     <NavItem
@@ -49,19 +46,24 @@ export default function Settings() {
       icon={<Icon of={s.icon} />}
       current={current()?.id === s.id}
       onClick={() => open(s.id)}
-      hint={desktop() ? undefined : <Icon of={ChevronRight} />}
     />
   );
   return (
     <Layer
       label="Settings"
-      title={(!desktop() && named()?.title) || "Settings"}
-      onClose={() => leave(() => navigate(`/${page()}`, { replace: true }))}
-      onBack={
-        !desktop() && named()
-          ? () => leave(() => navigate("/settings", { replace: true }))
-          : undefined
+      title={
+        desktop() ? (
+          "Settings"
+        ) : (
+          <SectionMenu
+            name="Settings"
+            sections={visible()}
+            current={current()?.id}
+            onSelect={open}
+          />
+        )
       }
+      onClose={() => leave(() => navigate(`/${page()}`, { replace: true }))}
       scroller={() => [list, body].find((el) => el?.isConnected)}
       place={() => current()?.id ?? ""}
     >
@@ -73,11 +75,11 @@ export default function Settings() {
             </div>
           }
         >
-          <Show when={desktop() || !current()}>
+          <Show when={desktop()}>
             <nav
               ref={list}
               aria-label="Settings Sections"
-              class="flex min-h-0 flex-1 flex-col pane max-md:animate-view-enter px-3 pt-3 pb-(--safe-bottom) md:w-60 md:flex-none md:pt-0 md:pb-3"
+              class="flex min-h-0 w-60 flex-none flex-col pane px-3 pb-3"
             >
               <For each={["You", "Admin"] as const}>
                 {(name) => (

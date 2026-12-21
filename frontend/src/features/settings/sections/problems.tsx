@@ -9,7 +9,7 @@ import { Chip } from "../../../ui/chips";
 import { Confirm } from "../../../ui/confirm";
 import { CopyButton } from "../../../ui/copy-button";
 import { Empty } from "../../../ui/empty";
-import { Group } from "../../../ui/group";
+import { Group, ListFooter } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 
 /** Formats problem reports as a Markdown bullet list for issues or triage notes. */
@@ -51,24 +51,7 @@ export default function Problems() {
           </Empty>
         }
       >
-        <Group
-          title={count(items().length, "Open Report")}
-          action={
-            <div class="flex flex-wrap items-center gap-2">
-              <CopyButton text={formatProblemsMarkdown(items())} variant="secondary">
-                Copy Markdown
-              </CopyButton>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={clear.isPending}
-                onClick={() => setClearing(true)}
-              >
-                Clear All
-              </Button>
-            </div>
-          }
-        >
+        <Group title={count(items().length, "Open Report")}>
           <For each={items()} keyed={(item) => item.id}>
             {(item) => (
               <div class="flex items-start gap-3 py-3">
@@ -103,6 +86,23 @@ export default function Problems() {
               </div>
             )}
           </For>
+          <ListFooter
+            action={
+              <>
+                <CopyButton text={formatProblemsMarkdown(items())} variant="secondary">
+                  Copy Markdown
+                </CopyButton>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={clear.isPending}
+                  onClick={() => setClearing(true)}
+                >
+                  Clear All
+                </Button>
+              </>
+            }
+          />
         </Group>
       </Show>
       <Confirm
