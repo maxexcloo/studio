@@ -204,7 +204,8 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	background := radiance.NewBackground(client.FleetLoad, radiance.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)
 	background.SetIdle(time.Duration(pace.IdleMinutes) * time.Minute)
 	services := plugin.Services{Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL, DataDir: cfg.DataDir,
-		Models: cfg.Models, Switches: pace, Assistant: &radiance.Assistant{Model: cfg.Assistant.Model, Fallback: cfg.Assistant.FallbackModel, Vision: cfg.Assistant.VisionModel}}
+		Models: cfg.Models, Switches: pace, Assistant: &radiance.Assistant{Model: cfg.Assistant.Model, Away: cfg.Assistant.AwayModel, Fallback: cfg.Assistant.FallbackModel,
+			Unattended: func(ctx context.Context) bool { away, err := db.Away(ctx); return err == nil && away }}}
 	if a := cfg.Agent; a != nil && a.URL != "" {
 		services.Agent = agent.NewClient(a.URL, a.APIKey)
 	} else if a != nil {
@@ -231,7 +232,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		return err
 	}
 	if gateway != nil {
-		services.Assistant.CloudChat = gateway.Chat
+		services.Assistant.CloudChat, services.Assistant.CloudModels = gateway.Chat, gateway.Models
 	}
 	if settings != nil {
 		settings.Check = func(c config.Config) error { return checkPlugins(c, services) }
@@ -245,7 +246,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		map[store.Suite]string{store.SuiteBetterBench: cfg.Benchmarks.BetterBench, store.SuiteQualityBench: cfg.Benchmarks.QualityBench})
 	server = newServer(ctx, cfg.Server.Address(), httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described, Background: background,
-		Queue: jobs, Radiance: client, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Version: version,
+		Queue: jobs, Radiance: client, Assistant: services.Assistant, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Version: version,
 		Settings: settings, Agent: services.Agent != nil, Benchmarks: benchmarks,
 	})
 	if described != nil {
@@ -364,8 +365,8 @@ func withLibrary(cfg config.Config) (map[string]plugin.Plugin, map[string]config
 
 // assistantCloud checks a cloud assistant model has the Cloud plugin's chat gateway.
 func assistantCloud(cfg config.Config, gateway *plugin.Cloud) error {
-	if (radiance.CloudModel(cfg.Assistant.Model) || radiance.CloudModel(cfg.Assistant.VisionModel)) && gateway == nil {
-		return errors.New("assistant.model and assistant.vision-model: a cloud model needs plugins.cloud.chat")
+	if (radiance.CloudModel(cfg.Assistant.Model) || radiance.CloudModel(cfg.Assistant.AwayModel)) && gateway == nil {
+		return errors.New("assistant.model and assistant.away-model: a cloud model needs plugins.cloud.chat")
 	}
 	return nil
 }

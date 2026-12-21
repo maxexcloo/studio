@@ -37,6 +37,7 @@ func (s *service) title(ctx context.Context, a store.Account, c Conversation, re
 		}
 		return ""
 	}
+	ctx = radiance.WithBackground(ctx)
 	messages := written(titleInstruction, "User: "+menuText(first, 2000)+"\nAssistant: "+menuText(reply, 2000))
 	_, err = radiance.Write(ctx, messages, s.askCloud, check)
 	var waited bool

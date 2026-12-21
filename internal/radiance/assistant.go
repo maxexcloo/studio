@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -28,40 +29,115 @@ const blipRest = 30 * time.Second
 // for a slow reply, since only failures should send work to Radiance.
 var CloudWait = 45 * time.Second
 
-// Assistant chooses the chat model that writes next steps and outlines results: studio.yaml's
-// assistant.model, answered by CloudChat when it names a cloud model, and assistant.fallback-model.
-// Vision, assistant.vision-model, names the chat model that reads images for Recreate with AI.
+// Assistant chooses the chat model that writes next steps and outlines results and reads images:
+// studio.yaml's assistant.model while a person is here, assistant.away-model for background work
+// while nobody is (Unattended), each answered by CloudChat when it names a cloud model, and
+// assistant.fallback-model.
 type Assistant struct {
 	Model    string
+	Away     string
 	Fallback string
-	Vision   string
-	// CloudChat answers a cloud Model through the Cloud plugin's chat gateway.
-	CloudChat func(ctx context.Context, model string, messages []ChatMessage) (string, error)
+	// CloudChat answers a cloud model through the Cloud plugin's chat gateway, and CloudModels
+	// lists the gateway's models with whether each reads images; nil without the gateway.
+	CloudChat   func(ctx context.Context, model string, messages []ChatMessage) (string, error)
+	CloudModels func(ctx context.Context) ([]Model, error)
+	// Unattended reports whether nothing but Dream is running or queued, so nobody is here.
+	Unattended func(ctx context.Context) bool
 
 	mu sync.Mutex
 	// until is when each cloud model that went out may be asked again.
 	until map[string]time.Time
+	// day and done count the background tasks the away model took on today.
+	counted sync.Mutex
+	day     int64
+	done    int
+}
+
+// For is the chat model a call uses: Away for background work (WithBackground) while nobody is
+// here, else Model. away says it is Away.
+func (a *Assistant) For(ctx context.Context) (model string, away bool) {
+	if a.Away != "" && ctx.Value(backgroundKey{}) != nil && a.Unattended != nil && a.Unattended(ctx) {
+		return a.Away, true
+	}
+	return a.Model, false
+}
+
+// AssistantStatus is the model background work uses now and what the away model did today.
+type AssistantStatus struct {
+	// Away says nothing but Dream is running or queued.
+	Away bool `json:"away"`
+	// Model writes background work now; Name is a cloud model's readable name.
+	Model string `json:"model"`
+	Name  string `json:"name,omitempty"`
+	// Done counts the background tasks the away model took on today.
+	Done int `json:"done"`
+}
+
+func (a *Assistant) Status(ctx context.Context) AssistantStatus {
+	model, away := a.For(WithBackground(ctx))
+	away = away || a.Unattended != nil && a.Unattended(ctx)
+	status := AssistantStatus{Away: away, Model: model}
+	if CloudModel(model) {
+		status.Name = CloudModelName(model)
+	}
+	a.counted.Lock()
+	if a.day == time.Now().UTC().Unix()/86400 {
+		status.Done = a.done
+	}
+	a.counted.Unlock()
+	return status
+}
+
+// took records that model takes on a call's work, counting the away model's tasks.
+func (a *Assistant) took(model string, away bool) {
+	if !away {
+		return
+	}
+	a.counted.Lock()
+	defer a.counted.Unlock()
+	if day := time.Now().UTC().Unix() / 86400; day != a.day {
+		a.day, a.done = day, 0
+	}
+	a.done++
+	slog.Debug("The away assistant model takes background work", "model", model)
 }
 
 // CloudModel reports whether a chat model ID names a cloud model ("cloud/…") rather than a
 // Radiance one.
 func CloudModel(id string) bool { return strings.HasPrefix(id, "cloud/") }
 
-// AskCloud answers messages with the cloud assistant model. ok is false when there is none or it
-// is out (it took over CloudWait, was unreachable, rate limited or failed upstream within
-// cloudRest), and a Radiance model chosen by Local answers instead. Other failures, such as a
-// rejected key, return.
+// AskCloud answers messages with the call's model (For) when it is a cloud one. ok is false when
+// it isn't or it is out (it took over CloudWait, was unreachable, rate limited or failed upstream
+// within its rest), and a Radiance model chosen by Local answers instead. Other failures, such as
+// a rejected key, return.
 func (a *Assistant) AskCloud(ctx context.Context, messages []ChatMessage) (reply string, ok bool, err error) {
-	return a.ask(ctx, a.Model, messages)
+	model, away := a.For(ctx)
+	return a.ask(ctx, model, away, messages)
 }
 
-// AskVision answers messages carrying images with a cloud Vision model, as AskCloud does; ok is
-// false when Vision names no cloud model or the cloud is out.
+// AskVision answers messages carrying images as AskCloud does, with the call's model where the
+// gateway says it reads images, else, while a person is here, the first cloud model that does; ok
+// is false otherwise, and LocalVision chooses a Radiance model instead.
 func (a *Assistant) AskVision(ctx context.Context, messages []ChatMessage) (reply string, ok bool, err error) {
-	return a.ask(ctx, a.Vision, messages)
+	model, away := a.For(ctx)
+	if !CloudModel(model) || a.CloudModels == nil {
+		return "", false, nil
+	}
+	listed, err := a.CloudModels(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	reads := func(m Model) bool { return m.Capabilities.ImageInput }
+	if i := slices.IndexFunc(listed, func(m Model) bool { return m.ID == model }); i < 0 || !reads(listed[i]) {
+		if i = slices.IndexFunc(listed, reads); away || i < 0 {
+			return "", false, nil
+		}
+		model = listed[i].ID
+	}
+	return a.ask(ctx, model, away, messages)
 }
 
-func (a *Assistant) ask(ctx context.Context, model string, messages []ChatMessage) (reply string, ok bool, err error) {
+func (a *Assistant) ask(ctx context.Context, model string, away bool, messages []ChatMessage) (reply string, ok bool, err error) {
 	a.mu.Lock()
 	resting := time.Now().Before(a.until[model])
 	a.mu.Unlock()
@@ -87,6 +163,7 @@ func (a *Assistant) ask(ctx context.Context, model string, messages []ChatMessag
 			delete(a.until, model)
 			slog.Info("The cloud assistant model answers again", "model", model)
 		}
+		a.took(model, away)
 		return reply, true, nil
 	case out:
 		if _, out := a.until[model]; !out {
@@ -116,11 +193,18 @@ func (a *Assistant) CloudOut() bool {
 	return !CloudModel(a.Model) || time.Now().Before(a.until[a.Model])
 }
 
-// Local names the Radiance model to answer with: a resident chat model, assistant.model first
-// when it names one, else preferred. Without one, only work a person waits on loads Fallback.
-func (a *Assistant) Local(models []Model, preferred string, waiting bool) (string, bool) {
-	if !CloudModel(a.Model) {
-		preferred = cmp.Or(a.Model, preferred)
+// Local names the Radiance model to answer with. A Radiance away model answers background work
+// while nobody is here, loaded if need be, since nobody waits behind it. Otherwise a resident chat
+// model answers, the call's model first when it names one, else preferred; without one, only work
+// a person waits on loads Fallback.
+func (a *Assistant) Local(ctx context.Context, models []Model, preferred string, waiting bool) (string, bool) {
+	model, away := a.For(ctx)
+	if away && !CloudModel(model) && slices.ContainsFunc(models, func(m Model) bool { return m.ID == model && m.Capabilities.Chat }) {
+		a.took(model, away)
+		return model, true
+	}
+	if !CloudModel(model) {
+		preferred = cmp.Or(model, preferred)
 	}
 	if model, ok := ResidentChat(models, preferred); ok {
 		return model, true
@@ -128,14 +212,24 @@ func (a *Assistant) Local(models []Model, preferred string, waiting bool) (strin
 	return a.Fallback, waiting && a.Fallback != ""
 }
 
-// LocalVision names the Radiance chat model that reads images for a person waiting on it: a
-// resident one, Vision first when it names one, else Vision or Fallback, loaded, where its card
-// says it reads images.
-func (a *Assistant) LocalVision(models []Model) (string, bool) {
+// LocalVision names the Radiance chat model that reads images, where its card says it does: a
+// Radiance away model for background work while nobody is here, loaded if need be; else a resident
+// one, the call's model first; else the call's model or Fallback, loaded.
+func (a *Assistant) LocalVision(ctx context.Context, models []Model) (string, bool) {
+	want, away := a.For(ctx)
+	reads := func(id string) bool {
+		return id != "" && !CloudModel(id) && slices.ContainsFunc(models, func(m Model) bool {
+			return m.ID == id && m.Capabilities.Chat && m.Capabilities.ImageInput
+		})
+	}
+	if away && reads(want) {
+		a.took(want, away)
+		return want, true
+	}
 	first := ""
 	for _, m := range models {
 		if m.Capabilities.Chat && m.Capabilities.ImageInput && m.State == "resident" {
-			if m.ID == a.Vision {
+			if m.ID == want {
 				return m.ID, true
 			}
 			first = cmp.Or(first, m.ID)
@@ -144,11 +238,9 @@ func (a *Assistant) LocalVision(models []Model) (string, bool) {
 	if first != "" {
 		return first, true
 	}
-	for _, id := range []string{a.Vision, a.Fallback} {
-		for _, m := range models {
-			if id != "" && !CloudModel(id) && m.ID == id && m.Capabilities.Chat && m.Capabilities.ImageInput {
-				return id, true
-			}
+	for _, id := range []string{want, a.Fallback} {
+		if reads(id) {
+			return id, true
 		}
 	}
 	return "", false

@@ -119,8 +119,8 @@ func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
 	request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", upload.ID, radiancefake.ChatModel), "", nil, 400).Body.Close()
 }
 
-// A cloud assistant.vision-model reads the image through the Cloud plugin's chat gateway, as
-// content parts, in place of Radiance's.
+// A cloud model that reads images reads the image through the Cloud plugin's chat gateway, as
+// content parts, in place of Radiance's, while assistant.model can't read it.
 func TestRecreateWithAIReadsImagesWithACloudVisionModel(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex
@@ -128,7 +128,8 @@ func TestRecreateWithAIReadsImagesWithACloudVisionModel(t *testing.T) {
 	localVision := 0
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/models" {
-			io.WriteString(w, `{"data":[]}`)
+			io.WriteString(w, `{"data":[{"id":"cloud/fixture-text","architecture":{"input_modalities":["text"],"output_modalities":["text"]}},`+
+				`{"id":"cloud/fixture-vision","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}}]}`)
 			return
 		}
 		data, _ := io.ReadAll(r.Body)
@@ -162,7 +163,7 @@ func TestRecreateWithAIReadsImagesWithACloudVisionModel(t *testing.T) {
 		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 1,
 			"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
 	}, func(s *plugin.Services) {
-		s.Assistant.Model, s.Assistant.Vision = "cloud/fixture-text", "cloud/fixture-vision"
+		s.Assistant.Model = "cloud/fixture-text"
 	})
 	upload, err := f.files.Ingest(t.Context(), "", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload"},
 		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))})

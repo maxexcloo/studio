@@ -46,6 +46,8 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     }
     case "queue.state":
       client.setQueryData(keys.queue, event.payload);
+      // Whether anyone is here follows the queue.
+      void client.invalidateQueries({ queryKey: settingsKeys.assistant });
       if (queueDrifted(client, event.payload))
         void client.invalidateQueries({ queryKey: keys.queueJobs });
       break;

@@ -34,8 +34,10 @@ type API struct {
 	Background *radiance.Background
 	Queue      *queue.Queue
 	Radiance   *radiance.Client
-	PublicURL  string
-	Plugins    map[string]plugin.Contribution
+	// Assistant chooses the chat models Studio writes with; it may be nil.
+	Assistant *radiance.Assistant
+	PublicURL string
+	Plugins   map[string]plugin.Contribution
 	// Agent reports that Studio has studio-agent, beside Radiance or in-process.
 	Agent bool
 	// Settings is nil where Studio runs without studio.yaml, as in tests.
@@ -166,6 +168,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/gallery/counts", a.authenticated(a.pageCounts))
 	mux.HandleFunc("GET /api/gallery/filters", a.authenticated(a.facets))
 	mux.HandleFunc("GET /api/admin/gallery/descriptions", a.authenticated(a.descriptions))
+	mux.HandleFunc("GET /api/admin/assistant", a.authenticated(a.assistantStatus))
 	mux.HandleFunc("POST /api/admin/gallery/descriptions", a.authenticated(a.descriptions))
 	mux.HandleFunc("GET /api/gallery/collections", a.authenticated(a.collections))
 	mux.HandleFunc("POST /api/gallery/collections", a.authenticated(a.collections))

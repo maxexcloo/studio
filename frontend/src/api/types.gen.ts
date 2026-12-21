@@ -372,6 +372,14 @@ export interface StudioRoutes {
     response: StoreWorkOverrides;
     transport: "json";
   };
+  "GET /api/admin/assistant": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: RadianceAssistantStatus;
+    transport: "json";
+  };
   "GET /api/admin/benchmarks": {
     params: Record<string, never>;
     query: { "model"?: string; "suite"?: string; };
@@ -2955,6 +2963,8 @@ export type QueueUpscaleOptions = { "engines": Array<QueueUpscaleEngine> | null;
 export type QueueVideoLength = { "fps": number; "frameStep": number; "maxFrames": number; "maxLongFrames"?: number; "minFrames": number; };
 
 export type RadianceAdapterAction = { "action": string; "in_flight"?: number; "lora_name": string; };
+
+export type RadianceAssistantStatus = { "away": boolean; "done": number; "model": string; "name"?: string; };
 
 export type RadianceChatCall = { "function": RadianceChatFunction; "id": string; "type": string; };
 
