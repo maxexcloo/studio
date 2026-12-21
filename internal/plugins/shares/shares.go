@@ -25,6 +25,10 @@ import (
 // Plugin is Shares, on unless studio.yaml turns it off.
 type Plugin struct{}
 
+func (Plugin) Description() string {
+	return "Give gallery items public links to a page that shows them."
+}
+
 func (Plugin) On() bool { return true }
 
 type settings struct {

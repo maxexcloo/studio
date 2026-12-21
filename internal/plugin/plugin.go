@@ -304,6 +304,9 @@ func SettingTypes(registered map[string]Plugin) map[string]config.PluginType {
 		if o, ok := p.(interface{ On() bool }); ok {
 			t.On = o.On()
 		}
+		if d, ok := p.(interface{ Description() string }); ok {
+			t.Description = d.Description()
+		}
 		types[id] = t
 	}
 	return types

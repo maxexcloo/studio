@@ -67,15 +67,16 @@
 # # and lora-dir have Studio run it itself on Radiance's computer. Unset, Studio offers none of
 # # this.
 # agent:
-#   # The address of studio-agent beside Radiance (cmd/studio-agent). (app)
+#   # The address of studio-agent running beside Radiance. (app)
 #   url: http://localhost:8790
 #   # The environment variable holding the key Studio and studio-agent share, with url.
 #   api-key-env: STUDIO_AGENT_KEY
-#   # The folder Radiance's models are in, for Studio to run the agent itself. (app)
+#   # The folder holding Radiance's models, when Studio runs studio-agent itself. (app)
 #   model-dir: /models
-#   # Radiance's lora-dir, with model-dir. (app)
+#   # The folder holding Radiance's LoRAs, when Studio runs studio-agent itself. (app)
 #   lora-dir: /models/loras
-#   # Radiance's fleet file, which administrators may then edit, with model-dir; optional. (app)
+#   # Radiance's fleet file, which administrators can then edit, when Studio runs studio-agent
+#   # itself; optional. (app)
 #   radiance-config: /models/radiance.yaml
 #   # The environment variable holding a Hugging Face token for downloads, with model-dir; optional.
 #   hf-token-env: HF_TOKEN
@@ -134,15 +135,15 @@
 #   idle-minutes: 15
 #   # The most background requests a minute. (app)
 #   max-per-minute: 12
-#   # Caption, title and tag gallery media with models.vision. (app)
+#   # Caption, title and tag gallery media with the vision model. (app)
 #   captions: true
 #   # Title, caption and tag finished results from their prompts with a chat model until captions
 #   # reach them. (app)
 #   titles: true
-#   # Embed gallery media with models.embedding for Similar; Taste embeds what it learns from either
-#   # way. (app)
+#   # Embed gallery media with the embedding model for Similar; Taste embeds what it learns from
+#   # either way. (app)
 #   embeddings: true
-#   # Review Dream project results with models.vision. (app)
+#   # Review Dream project results with the vision model. (app)
 #   dream-reviews: true
 #   # Suggest projects to Dream's Inbox; Suggest Now still works. (app)
 #   dream-proposals: true
@@ -167,17 +168,20 @@
 # # enabled.
 # plugins:
 #   chat:
-#     # Run this plugin. (app)
+#     # Talk with local or cloud models that can make and edit media. (app)
 #     enabled: true
 #   civitai:
-#     # Run this plugin. (app)
+#     # Browse Civitai and import its models, LoRAs and media. (app)
 #     enabled: false
 #     # The Civitai API Studio browses and imports from. (app)
 #     url: https://civitai.com/api/v1
 #     # The environment variable holding a Civitai API key.
 #     api-key-env: CIVITAI_API_KEY
+#     # Check the Library's Civitai LoRAs for newer versions daily; Library › LoRAs' Check for
+#     # Updates works either way. (app)
+#     update-checks: true
 #   cloud:
-#     # Run this plugin. (app)
+#     # Make images and videos with cloud models through a gateway. (app)
 #     enabled: false
 #     # OpenAI-compatible cloud gateway for image and video generation. (app)
 #     url: https://cloud-gateway.example.org
@@ -231,10 +235,10 @@
 #       # The header to send the token in, unprefixed, in place of Authorization; optional.
 #       metrics-header: X-Metrics-Key
 #   compare:
-#     # Run this plugin. (app)
+#     # Run one prompt on several models and compare the results side by side. (app)
 #     enabled: true
 #   dream:
-#     # Run this plugin. (app)
+#     # Make new images and videos while Radiance is idle, guided by Taste. (app)
 #     enabled: false
 #     # Cloud image models Dream may use (requires the Cloud plugin). (app)
 #     cloud-image-models: [cloud-image-model]
@@ -272,26 +276,26 @@
 #     # the assistant model writes them. (app)
 #     writer-model: cloud/deepseek-flash-uncensored
 #   mcp:
-#     # Run this plugin. (app)
+#     # Let MCP clients make and manage media with a token from Settings. (app)
 #     enabled: false
 #     # The environment variable holding at least 32 random bytes that sign MCP tokens.
 #     signing-key-env: STUDIO_MCP_SIGNING_KEY
 #   push:
-#     # Run this plugin. (app)
+#     # Notify browsers and phones when work finishes. (app)
 #     enabled: true
 #   reddit:
-#     # Run this plugin. (app)
+#     # Browse Reddit through Redlib and import what posts hold. (app)
 #     enabled: false
 #     # Redlib instance URL with RSS enabled for listing and media import. (app)
 #     redlib-url: https://redlib.example.org
 #     # Optional browser-facing Redlib URL for outbound links (defaults to reddit.com). (app)
 #     redlib-link-url: https://redlib.example.org
 #   shares:
-#     # Run this plugin. (app)
+#     # Give gallery items public links to a page that shows them. (app)
 #     enabled: true
 #     # The environment variable holding at least 32 random bytes that sign share links, so owners
 #     # can copy an existing link again; without it each link shows only when it is made.
 #     signing-key-env: STUDIO_SHARE_SIGNING_KEY
 #   taste:
-#     # Run this plugin. (app)
+#     # Learn what each person likes from their ratings, for Dream and suggestions. (app)
 #     enabled: false

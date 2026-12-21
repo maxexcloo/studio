@@ -32,6 +32,7 @@ export function PersonSettings(props: {
           {(value) => (
             <DefaultsGroup
               title="Defaults"
+              models
               value={value()}
               onChange={(patch) => saveWork.mutate(patch)}
             />

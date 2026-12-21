@@ -25,6 +25,11 @@ import (
 var migration embed.FS
 
 type Plugin struct{}
+
+func (Plugin) Description() string {
+	return "Make images and videos with cloud models through a gateway."
+}
+
 type cloud struct {
 	// studio ends as Studio stops.
 	studio   context.Context

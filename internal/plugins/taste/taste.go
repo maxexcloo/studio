@@ -20,6 +20,10 @@ var schema embed.FS
 
 type Plugin struct{}
 
+func (Plugin) Description() string {
+	return "Learn what each person likes from their ratings, for Dream and suggestions."
+}
+
 type embedder interface {
 	Embed(context.Context, string, []string) ([][]float64, error)
 }

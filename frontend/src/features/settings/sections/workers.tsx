@@ -24,12 +24,13 @@ import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
 import { KINDS, running, ServiceState } from "../../queue/health";
+import { Placed } from "./configuration";
 
 /** The kind of job each Radiance service that Studio pauses and stops runs, and of model each serves. */
 const JOB_KINDS: Record<string, string> = { images: "image", videos: "video" };
 const MODEL_KINDS: Record<string, string> = { ...JOB_KINDS, text: "chat" };
 
-/** Workers: each Radiance service's health and load with its controls, and the queue-wide hold. */
+/** Workers: the queue-wide hold, everyone's unfinished work, each Radiance service's health and load with its controls, then Radiance, studio-agent and generation settings. */
 export default function Workers() {
   const services = useServices();
   const queue = useQueueState();
@@ -74,6 +75,7 @@ export default function Workers() {
           )}
         </For>
       </Group>
+      <Unfinished />
       <Group
         title="Services"
         hint={
@@ -169,12 +171,13 @@ export default function Workers() {
           )}
         </For>
       </Group>
+      <Placed section="workers" titled />
     </>
   );
 }
 
-/** Unfinished Items: each person's queued and running work, then failed and cancelled, with Stop, Retry and Clear. */
-export function Unfinished() {
+/** Each person's queued and running work, then failed and cancelled, with Stop, Retry and Clear. */
+function Unfinished() {
   const jobs = useAdminJobs();
   const act = useAdminJobAction();
   const maintenance = useMaintenance();

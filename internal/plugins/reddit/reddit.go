@@ -27,6 +27,9 @@ import (
 var contents embed.FS
 
 type Plugin struct{}
+
+func (Plugin) Description() string { return "Browse Reddit through Redlib and import what posts hold." }
+
 type service struct {
 	plugin.Services
 	client *remote.Client

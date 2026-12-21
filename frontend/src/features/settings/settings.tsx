@@ -29,7 +29,7 @@ export default function Settings() {
       (s) =>
         (s.group !== "Admin" || me.data?.role === "administrator") &&
         (!s.accounts || !deployment.data?.singleUser) &&
-        (!s.plugin || hasPlugin(me, s.plugin)) &&
+        (!s.plugins || s.plugins.some((p) => hasPlugin(me, p))) &&
         (!s.keyboard || !touchOnly),
     );
   const group = (name: Section["group"]) => visible().filter((s) => s.group === name);

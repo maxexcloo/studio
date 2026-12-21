@@ -1,3 +1,4 @@
+import { useNavigate } from "@solidjs/router";
 import { For, Show } from "solid-js";
 
 import type { StoreProvider, StoreWorkDefaults } from "../../../api/types.gen";
@@ -22,6 +23,7 @@ import { DefaultRows, DefaultsGroup } from "./default-rows";
 /** Defaults: what new work starts with for this account, overriding Studio's defaults. */
 export default function Defaults() {
   const me = useMe();
+  const navigate = useNavigate();
   const preferences = usePreferences();
   const savePreferences = useSavePreferences();
   return (
@@ -31,6 +33,13 @@ export default function Defaults() {
         value={preferences.data ?? {}}
         onChange={(patch) => savePreferences.mutate(patch)}
       />
+      <Group>
+        <Row label="Models" hint="Default models are set in Models.">
+          <Button variant="secondary" size="sm" onClick={() => navigate("/settings/models")}>
+            Open
+          </Button>
+        </Row>
+      </Group>
       <Show when={hasPlugin(me, "chat")}>
         <Group title="Chat">
           <Row
@@ -85,7 +94,10 @@ export function StudioDefaults() {
     <Show when={work.data}>
       {(w) => (
         <>
-          <Group title="Studio" hint="Used by everyone until they choose their own.">
+          <Group
+            title="Studio"
+            hint="Used by everyone until they choose their own. Default models are set in Models."
+          >
             <DefaultRows value={w()} onChange={set} />
           </Group>
           <Show when={hasPlugin(me, "dream") && hasPlugin(me, "cloud")}>

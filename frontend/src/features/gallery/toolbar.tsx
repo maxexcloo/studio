@@ -203,7 +203,7 @@ export function Toolbar(props: {
           <ImportMenu
             kind={props.kind}
             trigger={(p) => (
-              <Button {...p} variant="ghost" label="Import & Export">
+              <Button {...p} variant="ghost" label="Import">
                 <Icon of={Upload} />
               </Button>
             )}

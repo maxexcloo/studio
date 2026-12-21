@@ -5,7 +5,7 @@ import type { HttpapiAppSetting } from "../../../api/types.gen";
 import { modelName } from "../../../data/core";
 import { chatQueries } from "../../../data/plugins/chat/queries";
 import { gated } from "../../../queries/gate";
-import { useCloudModels, useModels } from "../../../queries/models";
+import { localModel, type MediaModel, useCloudModels, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { type Choice } from "../../../ui/select";
 
@@ -28,7 +28,8 @@ const zones = () =>
 
 /**
  * Each setting's choices by key, for the settings that name a source; its current values stay choosable.
- * `unavailable` holds the keys whose cloud models the gateway couldn't list.
+ * `models` holds the model settings' choices as model pickers list them; `unavailable` the keys whose
+ * cloud models the gateway couldn't list.
  */
 export function useSettingChoices(list: () => HttpapiAppSetting[]) {
   const me = useMe();
@@ -46,63 +47,90 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
   }));
   // One map for every row, rebuilt only when a setting or a model list changes.
   return createMemo(() => {
-    const byLabel = (a: Choice, b: Choice) => a.label.localeCompare(b.label);
-    const local = (kind: string): Choice[] =>
+    const byName = (a: MediaModel, b: MediaModel) => a.name.localeCompare(b.name);
+    const local = (kind: string): MediaModel[] =>
       (models.data ?? [])
-        .flatMap(({ capabilities, id, name }) => {
-          const fits =
-            kind === "vision"
-              ? capabilities.kind === "chat" && capabilities.vision
-              : capabilities.kind === kind;
-          return fits ? [{ value: id, label: name }] : [];
-        })
-        .toSorted(byLabel);
-    const remote = (kind: string): Choice[] =>
+        .filter(({ capabilities }) =>
+          kind === "vision"
+            ? capabilities.kind === "chat" && capabilities.vision
+            : capabilities.kind === kind,
+        )
+        .map(localModel)
+        .toSorted(byName);
+    const cloud = (id: string, name: string, caps: MediaModel["caps"]): MediaModel => ({
+      id,
+      name: name || modelName(id),
+      state: "resident",
+      cloud: true,
+      family: "Cloud",
+      caps,
+    });
+    const remote = (kind: string): MediaModel[] =>
       (kind === "image" || kind === "video"
-        ? (cloudModels.isSuccess ? cloudModels.data : []).flatMap((m) => {
-            const model = m as { id?: string; kind?: string };
-            return model.id && model.kind === kind
-              ? [{ value: model.id, label: modelName(model.id) }]
-              : [];
-          })
-        : (chatModels.data ?? []).flatMap((m) =>
-            m.cloud && (kind === "chat" || m.capabilities?.image)
-              ? [{ value: m.id, label: m.name ?? modelName(m.id) }]
+        ? (cloudModels.isSuccess ? (cloudModels.data ?? []) : []).flatMap((m) =>
+            m.kind === kind
+              ? [
+                  {
+                    ...cloud(m.id, m.name, m.capabilities),
+                    qualities: m.qualities,
+                    resolutions: m.resolutions,
+                  },
+                ]
               : [],
           )
-      ).toSorted(byLabel);
+        : (chatModels.data ?? []).flatMap((m) =>
+            m.cloud && (kind === "chat" || m.capabilities?.image)
+              ? [cloud(m.id, m.name ?? "", { kind: "chat" })]
+              : [],
+          )
+      ).toSorted(byName);
     const choices = new Map<string, Choice[]>();
+    const offers = new Map<string, MediaModel[]>();
     const unavailable = new Set<string>();
     for (const s of list()) {
       if (!s.options) continue;
-      let offered: Choice[] = [];
-      if (s.options === "timezone") offered = zones();
-      else if (s.options.startsWith("values:"))
-        offered = s.options
-          .slice("values:".length)
-          .split(",")
-          .map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }));
-      else if (s.options.startsWith("models:")) {
+      const current = [s.value].flat().filter((v): v is string => typeof v === "string");
+      if (s.options.startsWith("models:")) {
         const source = modelSource(s.options);
         if (source.cloud && cloudModels.isError && ["image", "video"].includes(source.kind))
           unavailable.add(s.key);
-        offered = [
+        const offered = [
           ...(source.local ? local(source.kind) : []),
           ...(source.cloud ? remote(source.kind) : []),
         ];
+        // A model chosen outside the offered kind still lists, by name, as pickers show it.
+        for (const v of current)
+          if (!offered.some((m) => m.id === v)) {
+            const known = models.data?.find((m) => m.id === v);
+            offered.push({
+              id: v,
+              name: known?.name ?? chatModels.data?.find((m) => m.id === v)?.name ?? modelName(v),
+              state: known?.state ?? "",
+              cloud: !known,
+              family: known ? (known.familyName ?? "Other") : "Cloud",
+              caps: known?.capabilities ?? { kind: source.kind },
+            });
+          }
+        offers.set(s.key, offered);
+        choices.set(
+          s.key,
+          offered.map((m) => ({ value: m.id, label: m.name })),
+        );
+        continue;
       }
-      // A model chosen outside the offered kind still reads as its name, as pickers show it.
-      const named = (v: string) =>
-        !s.options?.startsWith("models:")
-          ? v
-          : (models.data?.find((m) => m.id === v)?.name ??
-            chatModels.data?.find((m) => m.id === v)?.name ??
-            modelName(v));
-      for (const v of [s.value].flat())
-        if (typeof v === "string" && !offered.some((c) => c.value === v))
-          offered.push({ value: v, label: named(v) });
+      const offered =
+        s.options === "timezone"
+          ? zones()
+          : s.options.startsWith("values:")
+            ? s.options
+                .slice("values:".length)
+                .split(",")
+                .map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }))
+            : [];
+      for (const v of current)
+        if (!offered.some((c) => c.value === v)) offered.push({ value: v, label: v });
       choices.set(s.key, offered);
     }
-    return { choices, unavailable };
+    return { choices, models: offers, unavailable };
   });
 }

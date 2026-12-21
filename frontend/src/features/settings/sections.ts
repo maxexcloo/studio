@@ -3,21 +3,17 @@ import {
   Bell,
   Box,
   ChartColumn,
-  CircleDashed,
-  Cloud,
+  Compass,
   Cpu,
   Gauge,
   Info,
   Keyboard,
-  MessagesSquare,
-  MonitorSmartphone,
   Palette,
   Plug,
   ShieldCheck,
   SlidersHorizontal,
   TriangleAlert,
   User,
-  UserCog,
   Users,
   Wand,
   Wrench,
@@ -32,7 +28,8 @@ export type Section = {
   icon: IconNode;
   /** Hidden when Studio has the one user. */
   accounts?: boolean;
-  plugin?: string;
+  /** Shown while any of these plugins runs. */
+  plugins?: string[];
   /** Hidden on touch screens, which have no keyboard to use it with. */
   keyboard?: boolean;
   view: Component;
@@ -41,8 +38,6 @@ export type Section = {
 const of = <M>(load: () => Promise<M>, pick: (m: M) => Component) =>
   lazy(() => load().then((m) => ({ default: pick(m) })));
 const defaults = () => import("./sections/defaults");
-const workers = () => import("./sections/workers");
-const usage = () => import("./sections/usage");
 const upkeep = () => import("./sections/upkeep");
 const configuration = () => import("./sections/configuration");
 
@@ -74,8 +69,15 @@ export const SECTIONS: Section[] = [
     title: "MCP",
     group: "You",
     icon: Plug,
-    plugin: "mcp",
+    plugins: ["mcp"],
     view: lazy(() => import("./sections/mcp")),
+  },
+  {
+    id: "models",
+    title: "Models",
+    group: "You",
+    icon: Box,
+    view: lazy(() => import("./sections/models")),
   },
   {
     id: "notifications",
@@ -83,30 +85,23 @@ export const SECTIONS: Section[] = [
     group: "You",
     icon: Bell,
     view: lazy(() => import("./sections/notifications")),
-    plugin: "push",
+    plugins: ["push"],
   },
   {
-    id: "sessions",
-    title: "Sessions",
-    group: "You",
-    icon: MonitorSmartphone,
-    view: lazy(() => import("./sections/sessions")),
-  },
-  {
-    id: "civitai",
-    title: "Civitai",
+    id: "accounts",
+    title: "Accounts",
     group: "Admin",
-    icon: Box,
-    plugin: "civitai",
-    view: of(configuration, (m) => m.Civitai),
+    icon: Users,
+    accounts: true,
+    view: lazy(() => import("./sections/accounts")),
   },
   {
-    id: "cloud-credits",
-    title: "Cloud Credits",
+    id: "browse",
+    title: "Browse",
     group: "Admin",
-    icon: Cloud,
-    plugin: "cloud",
-    view: of(usage, (m) => m.CloudCredits),
+    icon: Compass,
+    plugins: ["civitai", "reddit"],
+    view: of(configuration, (m) => m.Browse),
   },
   {
     id: "configuration",
@@ -130,14 +125,6 @@ export const SECTIONS: Section[] = [
     view: of(upkeep, (m) => m.default),
   },
   {
-    id: "groups",
-    title: "Groups",
-    group: "Admin",
-    icon: Users,
-    accounts: true,
-    view: lazy(() => import("./sections/groups")),
-  },
-  {
     id: "model-policy",
     title: "Model Policy",
     group: "Admin",
@@ -159,41 +146,18 @@ export const SECTIONS: Section[] = [
     view: lazy(() => import("./sections/problems")),
   },
   {
-    id: "reddit",
-    title: "Reddit",
-    group: "Admin",
-    icon: MessagesSquare,
-    plugin: "reddit",
-    view: of(configuration, (m) => m.Reddit),
-  },
-  {
-    id: "unfinished",
-    title: "Unfinished Items",
-    group: "Admin",
-    icon: CircleDashed,
-    view: of(workers, (m) => m.Unfinished),
-  },
-  {
     id: "usage",
     title: "Usage",
     group: "Admin",
     icon: ChartColumn,
-    view: of(usage, (m) => m.default),
-  },
-  {
-    id: "users",
-    title: "Users",
-    group: "Admin",
-    icon: UserCog,
-    accounts: true,
-    view: lazy(() => import("./sections/users")),
+    view: lazy(() => import("./sections/usage")),
   },
   {
     id: "workers",
     title: "Workers",
     group: "Admin",
     icon: Cpu,
-    view: of(workers, (m) => m.default),
+    view: lazy(() => import("./sections/workers")),
   },
   {
     id: "about",

@@ -236,21 +236,15 @@ test("Select All downloads every matching item as one ZIP @shared", async ({ pag
   expect((await download).suggestedFilename()).toMatch(/^Studio[ _]Export\.zip$/);
 });
 
-test("Export Gallery downloads everything the view matches as one ZIP", async ({
+test("Account's Export Gallery downloads the whole gallery as one ZIP", async ({
   page,
   request,
 }) => {
-  const prompt = unique("An exported pebble");
-  await generate(request, { prompt, count: 2 });
-  await open(page, "/images");
-  await (await searchGallery(page, prompt)).press("Enter");
-  await expect(page.locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(2);
-  await page.getByRole("button", { name: "Import & Export", exact: true }).click();
-  await pick(page, "Export Gallery");
-  const dialog = page.getByRole("dialog", { name: "Export Gallery", exact: true });
+  await generate(request, { prompt: unique("An exported pebble") });
+  await open(page, "/settings/account");
   const download = page.waitForEvent("download");
-  await dialog.getByRole("button", { name: "Export", exact: true }).click();
-  expect((await download).suggestedFilename()).toMatch(/^Studio[ _]Images[ _][\d-]+\.zip$/);
+  await page.getByRole("link", { name: "Export", exact: true }).click();
+  expect((await download).suggestedFilename()).toMatch(/^Studio[ _]Gallery[ _][\d-]+\.zip$/);
 });
 
 test("Runs lists each request's results as a run that opens in the gallery", async ({
@@ -271,7 +265,7 @@ test("Upload Files adds each file to Uploads and reports the ones it can't impor
 }) => {
   const name = `${unique("harbour")}.png`;
   await open(page, "/images");
-  await page.getByRole("button", { name: "Import & Export", exact: true }).click();
+  await page.getByRole("button", { name: "Import", exact: true }).click();
   const chooser = page.waitForEvent("filechooser");
   await pick(page, "Upload Files…");
   await (
