@@ -391,6 +391,14 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 		if status != "decided" {
 			return errConflict
 		}
+		var retired bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM dream_members m JOIN media x ON x.id=m.media_id
+			WHERE m.card_id=? AND x.deleted_at IS NOT NULL)`, id).Scan(&retired); err != nil {
+			return err
+		}
+		if retired {
+			return errConflict
+		}
 		rows, err := tx.QueryContext(ctx, `SELECT c.id,c.status,d.job_id FROM dream_cards c LEFT JOIN dream_jobs d ON c.id=d.card_id AND d.active=1
 			WHERE c.parent_card=? AND c.status!='withdrawn'`, id)
 		if err != nil {
