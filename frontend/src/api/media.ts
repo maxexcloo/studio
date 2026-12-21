@@ -7,8 +7,11 @@ import type { StoreMedia } from "./types.gen";
 const params = (m: Pick<StoreMedia, "id">) => ({ params: { id: String(m.id) } });
 export const thumbUrl = (m: Pick<StoreMedia, "id">) =>
   api.url("GET /api/media/{id}/thumb", params(m));
-/** What shows in an item's place: the upscale chosen for it, else the item itself. */
-export const shown = (m: Pick<StoreMedia, "id" | "upscaleId">) => ({ id: m.upscaleId ?? m.id });
+/** What shows in an item's place, and its size: the upscale chosen for it, else the item itself. */
+export const shown = (m: StoreMedia) =>
+  m.upscaleId && m.upscaleWidth && m.upscaleHeight
+    ? { id: m.upscaleId, width: m.upscaleWidth, height: m.upscaleHeight }
+    : { id: m.id, width: m.width, height: m.height };
 export const fileUrl = (m: Pick<StoreMedia, "id">) =>
   api.url("GET /api/media/{id}/file", params(m));
 /** The picture sized for the screen; videos and GIFs get their original. Zoom, download and share use `fileUrl`. */

@@ -21,6 +21,10 @@ func (f *Files) Retire(ctx context.Context, account, id int64) error {
 func (f *Files) remove(ctx context.Context, account, id int64, drop func(context.Context, int64, int64) ([]string, error)) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	item, err := f.db.Media(ctx, account, id)
+	if err != nil {
+		return err
+	}
 	paths, err := drop(ctx, account, id)
 	if err != nil {
 		return err
@@ -28,6 +32,12 @@ func (f *Files) remove(ctx context.Context, account, id int64, drop func(context
 	f.hub.Publish(account, "media.deleted", struct {
 		ID int64 `json:"id"`
 	}{id})
+	// The image an upscaled copy belongs to may now show another copy, or none.
+	if item.Action == "upscale" && item.ParentID != nil {
+		if parent, err := f.db.Media(ctx, account, *item.ParentID); err == nil {
+			f.hub.Publish(account, "media.updated", parent)
+		}
+	}
 	for _, path := range paths {
 		if err := f.cleanBlob(context.WithoutCancel(ctx), path); err != nil {
 			slog.Error("remove deleted media blob", "error", err)

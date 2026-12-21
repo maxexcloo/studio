@@ -28,25 +28,21 @@ export const zoomName = () =>
         : "Zoom";
 
 // Audio plays in a video element too, hidden behind the clip's words (`AudioPanel`). An upscaled
-// item shows its chosen upscale at the item's own size, starting from the item's thumbnail.
-export const slide = (m: StoreMedia): SlideData =>
-  m.kind !== "image"
+// item shows its chosen upscale at that upscale's size, starting from the item's thumbnail.
+export const slide = (m: StoreMedia): SlideData => {
+  const s = shown(m);
+  return m.kind !== "image"
     ? {
         type: "video",
         audio: m.kind === "audio",
-        src: fileUrl(shown(m)),
+        src: fileUrl(s),
         msrc: posterUrl(m),
-        width: m.width,
-        height: m.height,
+        width: s.width,
+        height: s.height,
         alt: m.title,
       }
-    : {
-        src: displayUrl(shown(m)),
-        msrc: thumbUrl(m),
-        width: m.width,
-        height: m.height,
-        alt: m.title,
-      };
+    : { src: displayUrl(s), msrc: thumbUrl(m), width: s.width, height: s.height, alt: m.title };
+};
 
 /** What the item's tile shows, decoded already (its thumbnail or display copy), else the ThumbHash. */
 const preview = (m: StoreMedia) => {

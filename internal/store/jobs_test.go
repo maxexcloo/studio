@@ -67,8 +67,8 @@ func TestUpscalesKeepEachCopyAndFollowDeletedImage(t *testing.T) {
 	if !slices.Equal(list, want) {
 		t.Fatalf("upscales = %+v, want %+v", list, want)
 	}
-	if item, _ := db.Media(ctx, a.ID, image); item.UpscaleID == nil || *item.UpscaleID != second.Results[0].ID {
-		t.Fatalf("the latest upscale is %v", item.UpscaleID)
+	if item, _ := db.Media(ctx, a.ID, image); item.UpscaleID == nil || *item.UpscaleID != second.Results[0].ID || item.UpscaleWidth != 256 || item.UpscaleHeight != 256 {
+		t.Fatalf("the latest upscale is %v at %d×%d", item.UpscaleID, item.UpscaleWidth, item.UpscaleHeight)
 	}
 	if _, err := db.Upscales(ctx, other.ID, image); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("another account listed the upscales: %v", err)
