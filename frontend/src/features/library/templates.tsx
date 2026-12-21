@@ -123,7 +123,14 @@ export function Templates() {
           </Show>
         }
       >
-        <FilterPopup active={+!!menuOf() + +!!status() + +!!modifier() + +!!uncensored()}>
+        <FilterPopup
+          active={+!!menuOf() + +!!status() + +!!modifier() + +!!uncensored()}
+          onReset={() => {
+            setMenuOf("");
+            setStatus("");
+            setFilter({ modifier: "", uncensored: "" });
+          }}
+        >
           <FilterFacets
             facets={[
               { title: "Status", value: status(), options: STATUSES, onChange: setStatus },
@@ -153,14 +160,7 @@ export function Templates() {
         </FilterPopup>
         <ImportExport items={importRecord()} />
       </Toolbar>
-      <ActiveFilters
-        active={menuOf() || status() || modifier() || uncensored()}
-        onClear={() => {
-          setMenuOf("");
-          setStatus("");
-          setFilter({ modifier: "", uncensored: "" });
-        }}
-      >
+      <ActiveFilters active={menuOf() || status() || modifier() || uncensored()}>
         <Show when={menuOf()}>
           {(m) => <FilterChip label={labelOf(MENUS, m())} onRemove={() => setMenuOf("")} />}
         </Show>

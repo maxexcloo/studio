@@ -160,8 +160,16 @@ export function Loras() {
           onChange={(by) => setSorting({ by })}
           descending={sorting.descending}
           onDescending={(descending) => setSorting({ descending })}
+          fallback="name"
         />
-        <FilterPopup active={+!!status() + +!!rating() + +!!family() + +!!role() + +!!uncensored()}>
+        <FilterPopup
+          active={+!!status() + +!!rating() + +!!family() + +!!role() + +!!uncensored()}
+          onReset={() => {
+            setStatus("");
+            setRating("");
+            setFilter({ family: "", role: "", uncensored: "" });
+          }}
+        >
           <FilterFacets
             facets={[
               {
@@ -240,14 +248,7 @@ export function Loras() {
           ]}
         />
       </Toolbar>
-      <ActiveFilters
-        active={status() || rating() || family() || role() || uncensored()}
-        onClear={() => {
-          setStatus("");
-          setRating("");
-          setFilter({ family: "", role: "", uncensored: "" });
-        }}
-      >
+      <ActiveFilters active={status() || rating() || family() || role() || uncensored()}>
         <Show when={status()}>
           {(s) => <FilterChip label={STATUSES[s() as Status]} onRemove={() => setStatus("")} />}
         </Show>

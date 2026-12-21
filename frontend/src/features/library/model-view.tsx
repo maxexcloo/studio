@@ -67,7 +67,10 @@ export function ModelFilters(props: {
 }) {
   const active = () => FACETS.filter((f) => props.filters[f]).length;
   return (
-    <FilterPopup active={active()}>
+    <FilterPopup
+      active={active()}
+      onReset={() => FACETS.forEach((f) => props.onFilter(f, undefined))}
+    >
       <FilterFacets
         facets={FACETS.filter((f) => props.options[f].length > 1 || props.filters[f]).map((f) => ({
           title: f,
@@ -104,16 +107,13 @@ export const RadianceCard = (props: {
   </Modal>
 );
 
-/** The facets filtering Library › Models, one tap each to remove, with Clear All. */
+/** The facets filtering Library › Models, one tap each to remove. */
 export function ModelFilterChips(props: {
   filters: Filters;
   onFilter: (facet: Facet, value: string | undefined) => void;
 }) {
   return (
-    <ActiveFilters
-      active={FACETS.some((f) => props.filters[f])}
-      onClear={() => FACETS.forEach((f) => props.onFilter(f, undefined))}
-    >
+    <ActiveFilters active={FACETS.some((f) => props.filters[f])}>
       <For each={FACETS.filter((f) => props.filters[f])}>
         {(f) => (
           <FilterChip label={props.filters[f]!} onRemove={() => props.onFilter(f, undefined)} />

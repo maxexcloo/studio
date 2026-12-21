@@ -231,15 +231,20 @@ function Picker(props: {
         <div class="contents" {...pickerKeys}>
           <div class="flex items-center gap-1">
             <SearchField label="Search LoRAs" value={q()} onChange={setQ} class="min-w-0 flex-1" />
-            <SortMenu groups={SORTS} value={browse.sort} onChange={(sort) => setBrowse({ sort })} />
+            <SortMenu
+              groups={SORTS}
+              value={browse.sort}
+              onChange={(sort) => setBrowse({ sort })}
+              fallback="Liked First"
+            />
             <FilterMenu
               active={Number(browse.scope === "all") + Number(!!family())}
+              onReset={() => setBrowse({ scope: "fits", family: "" })}
               items={[
                 ...(["fits", "all"] as const).map((scope, i) => ({
                   section: i ? undefined : "Show",
                   label: scope === "fits" ? "Fits This Model" : "All LoRAs",
                   checked: browse.scope === scope,
-                  keepOpen: true,
                   onSelect: () => setBrowse({ scope }),
                 })),
                 ...(families().length > 1
@@ -247,7 +252,6 @@ function Picker(props: {
                       section: i ? undefined : "Family",
                       label: f.label,
                       checked: family() === f.value,
-                      keepOpen: true,
                       onSelect: () => setBrowse({ family: f.value }),
                     }))
                   : []),

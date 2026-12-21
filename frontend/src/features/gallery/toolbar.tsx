@@ -20,7 +20,9 @@ import { selecting, setSelecting } from "./selection-state";
 import {
   choices,
   choose,
+  clearFilters,
   columnsOf,
+  filtersChanged,
   RUN_SORTS,
   setColumns,
   SORTS,
@@ -172,6 +174,7 @@ export function Toolbar(props: {
                 value={c().sort}
                 onChange={(sort) => choose(props.kind, { sort })}
                 disabled={empty()}
+                fallback="newest"
               />
             }
           >
@@ -180,10 +183,13 @@ export function Toolbar(props: {
               value={c().runSort}
               onChange={(runSort) => choose(props.kind, { runSort })}
               disabled={empty()}
+              fallback="newest"
             />
           </Show>
           <FilterPopup
             active={activeCount(c())}
+            onReset={() => clearFilters(props.kind, c().q)}
+            changed={filtersChanged(props.kind)}
             class="w-128 outline-none"
             disabled={grouped() || empty()}
           >

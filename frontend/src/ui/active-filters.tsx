@@ -2,7 +2,6 @@ import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
 import { Show } from "solid-js";
 
-import { Button } from "./button";
 import { Icon } from "./icon";
 
 /** One active filter, which its ✕ removes. */
@@ -22,10 +21,9 @@ export function FilterChip(props: { label: string; onRemove: () => void }) {
   );
 }
 
-/** The active filters under a toolbar, one tap each to remove, with Clear All; nothing when none. */
+/** The active filters under a toolbar, one tap each to remove; nothing when none. */
 export function ActiveFilters(props: {
   active: unknown;
-  onClear: () => void;
   children: JSX.Element;
   /** In the toolbar's row, scrolling sideways rather than wrapping under it. */
   inline?: boolean;
@@ -39,9 +37,6 @@ export function ActiveFilters(props: {
         ]}
       >
         {props.children}
-        <Button size="sm" variant="ghost" class="shrink-0 font-normal" onClick={props.onClear}>
-          Clear All
-        </Button>
       </div>
     </Show>
   );

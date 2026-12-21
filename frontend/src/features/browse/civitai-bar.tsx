@@ -11,6 +11,7 @@ import { CountBadge } from "../../ui/count-badge";
 import { FacetChoices, FilterPopup, FilterSection } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { defaultRow, group } from "../../ui/menu-items";
 import { Popup } from "../../ui/popup";
 import { Segmented } from "../../ui/segmented";
 import { SwitchRow } from "../../ui/switch";
@@ -39,15 +40,21 @@ type Choices = {
   /** `divider` starts a group, as in a sort menu. */
   options: { value: string; label: string; divider?: boolean }[];
   onChange: (value: string) => void;
+  /** The value Use Default, heading the rows, puts back. */
+  standard?: string;
 };
-/** A choice's options as a menu's rows. */
-export const rows = (of: Choices): MenuItem[] =>
-  of.options.map((o) => ({
+/** A choice's options as a menu's rows, under Use Default given a `standard`. */
+export const rows = (of: Choices, standard = of.standard): MenuItem[] => {
+  const options = of.options.map((o) => ({
     label: o.label,
     divider: o.divider,
     checked: o.value === of.value,
     onSelect: () => of.onChange(o.value),
   }));
+  return standard === undefined
+    ? options
+    : [defaultRow(of.value !== standard, () => of.onChange(standard)), ...group(options)];
+};
 
 /** A choice named by what it is set to, opening its options. */
 export function Choice(props: Choices) {
@@ -162,7 +169,7 @@ function Filters(props: { mine: Mine }) {
       ? +view.prompted + +!!(view.model || view.version) + +!!view.mediaTag
       : +!!view.types.length + +!!view.tag);
   return (
-    <FilterPopup active={active()}>
+    <FilterPopup active={active()} onReset={clearFilters}>
       <Show when={!desktop()}>
         <ActiveChips mine={props.mine} />
       </Show>
@@ -286,6 +293,7 @@ const sorting = (): Choices[] => [
     value: isMedia() ? view.mediaSort : view.modelSort,
     options: same(isMedia() ? MEDIA_SORTS : MODEL_SORTS),
     onChange: (sort) => setView(isMedia() ? { mediaSort: sort } : { modelSort: sort }),
+    standard: isMedia() ? "Most Reactions" : "Highest Rated",
   },
   ...(scoped()
     ? []
@@ -295,6 +303,7 @@ const sorting = (): Choices[] => [
           value: period(),
           options: entries(PERIODS),
           onChange: (p: string) => setView(isMedia() ? { mediaPeriod: p } : { modelPeriod: p }),
+          standard: isMedia() ? "Month" : "AllTime",
         },
       ]),
 ];
@@ -351,9 +360,17 @@ export function ListingTools(props: { mine: Mine; onSave: () => void }) {
       </Show>
       <Show when={!desktop()}>
         <SortButton
-          items={sorting().flatMap((c) =>
-            rows(c).map((r, i) => (i ? r : { ...r, section: c.label })),
-          )}
+          items={[
+            defaultRow(
+              sorting().some((c) => c.value !== c.standard),
+              () => sorting().forEach((c) => c.onChange(c.standard!)),
+            ),
+            ...group(
+              sorting().flatMap((c) =>
+                rows(c, undefined).map((r, i) => (i ? r : { ...r, section: c.label })),
+              ),
+            ),
+          ]}
         />
       </Show>
       <Filters mine={props.mine} />
@@ -435,7 +452,7 @@ function ActiveChips(props: { mine: Mine; inline?: boolean }) {
   ];
   return (
     <div class="shrink-0 empty:hidden">
-      <ActiveFilters active={chips().length} onClear={clearFilters} inline={props.inline}>
+      <ActiveFilters active={chips().length} inline={props.inline}>
         <For each={chips()} keyed={(c) => c.label}>
           {(c) => <FilterChip label={c().label} onRemove={() => c().off()} />}
         </For>

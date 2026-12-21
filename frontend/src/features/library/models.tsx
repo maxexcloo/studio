@@ -184,6 +184,7 @@ export function Models() {
           onChange={(by) => setSorting({ by })}
           descending={sorting.descending}
           onDescending={(descending) => setSorting({ descending })}
+          fallback="Type"
         />
         <ModelFilters filters={filters()} onFilter={onFilter} options={options()} />
         <Duplicates />

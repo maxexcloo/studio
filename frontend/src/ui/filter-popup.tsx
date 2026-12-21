@@ -8,6 +8,7 @@ import { CountBadge } from "./count-badge";
 import { Icon } from "./icon";
 import { Menu, type MenuItem } from "./menu";
 import { defaultRow, group } from "./menu-items";
+import { UseDefault } from "./picker-chip";
 import { Popup } from "./popup";
 
 /** A single-choice filter: Any (the empty value), then each option. */
@@ -78,30 +79,29 @@ const trigger = (p: object, props: { active: number; disabled?: boolean }): JSX.
   </Button>
 );
 
-/**
- * Filters as a menu of checked choices; given `onReset`, Use Default heads them, greyed out while
- * none is in use.
- */
+/** Filters as a menu of checked choices under Use Default, greyed out while none is in use. */
 export const FilterMenu = (props: {
   active: number;
   items: MenuItem[];
-  onReset?: () => void;
+  onReset: () => void;
   disabled?: boolean;
 }) => (
   <Menu
     label="Filters"
-    items={() =>
-      props.onReset
-        ? [defaultRow(!!props.active, props.onReset), ...group(props.items)]
-        : props.items
-    }
+    items={() => [defaultRow(!!props.active, props.onReset), ...group(props.items)]}
     trigger={(p) => trigger(p, props)}
   />
 );
 
-/** The Filters button and its panel: every choice in view, applied as made, with no footer. */
+/**
+ * The Filters button and its panel: every choice in view, applied as made, with no footer; Use
+ * Default in the title row clears them all, greyed out while none is in use.
+ */
 export function FilterPopup(props: {
   active: number;
+  onReset: () => void;
+  /** Whether Use Default has anything to put back, where the defaults narrow; else any filter in use. */
+  changed?: boolean;
   children: JSX.Element;
   class?: string;
   disabled?: boolean;
@@ -112,6 +112,7 @@ export function FilterPopup(props: {
       tall
       class={props.class ?? "w-96"}
       placement="bottom-end"
+      actions={<UseDefault disabled={!(props.changed ?? props.active)} onClick={props.onReset} />}
       trigger={(p) => trigger(p, props)}
     >
       {() => <div class="space-y-4">{props.children}</div>}

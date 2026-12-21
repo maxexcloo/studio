@@ -7,17 +7,9 @@ import { RATINGS } from "../../ui/filter-popup";
 import { TITLES, useShownFacets } from "./facets";
 import { COMPARISONS, LENGTHS, RANGES, VIEWED } from "./filters";
 import { originName } from "./origins";
-import {
-  choices,
-  choose,
-  clearFilters,
-  setTransient,
-  transient,
-  type Facet,
-  type Kind,
-} from "./state";
+import { choices, choose, setTransient, transient, type Facet, type Kind } from "./state";
 
-/** Active filters as chips, with Clear All: in the toolbar's row on desktop, under it on phones. */
+/** Active filters as chips: in the toolbar's row on desktop, under it on phones. */
 export function FilterChips(props: { kind: Kind; inline?: boolean }) {
   const models = useModels();
   const c = () => choices(props.kind);
@@ -39,14 +31,7 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
     c().length !== "any" ||
     Object.keys(t()).length;
   return (
-    <ActiveFilters
-      inline={props.inline}
-      active={any()}
-      onClear={() => {
-        clearFilters(props.kind);
-        setTransient(props.kind, {});
-      }}
-    >
+    <ActiveFilters inline={props.inline} active={any()}>
       <Show when={t().jump}>
         {(j) => (
           <FilterChip
