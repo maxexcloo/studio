@@ -32,6 +32,17 @@ import { itemContext, useSuggestions } from "./suggestions";
 import { useUpscaleMenu } from "./upscale-menu";
 
 /**
+ * A prompt with a change added: at the end of an H3 prompt's description, ahead of its sound
+ * sections, else at its end.
+ */
+const withChange = (prompt: string, change: string) => {
+  const at = prompt.indexOf("\noverall_soundscape:");
+  return at < 0
+    ? `${prompt}, ${change}`
+    : `${prompt.slice(0, at).trimEnd()} ${change}${prompt.slice(at)}`;
+};
+
+/**
  * The submenus of an item's actions: Animate, Edit, Recreate, Upscale, Discover and Copy, one
  * definition for tiles, the viewer, the selection and Dream's deck. `want` asks for an item's
  * suggestions as its Animate, Edit or Recreate menu is about to open.
@@ -61,7 +72,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       if (!("change" in ask)) return;
       return m.kind === "image"
         ? edit(m, ask.change)
-        : again(m, { prompt: `${m.prompt}, ${ask.change}` });
+        : again(m, { prompt: withChange(m.prompt, ask.change) });
     }
     const context = contextOf(m);
     if (!review.first() && m.kind === "image")
