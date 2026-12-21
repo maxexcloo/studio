@@ -15,7 +15,7 @@ test("An image's Animate offers the cloud's video models and queues on the cloud
   await viewerReady(page);
   await viewerAction(page, "Animate");
   await pick(page, "Model");
-  await page.getByRole("menuitemradio", { name: "Grok Imagine Video", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Grok Imagine Video 1.5 Lite", exact: true }).click();
   await page.keyboard.press("Escape");
   await viewerAction(page, "Animate");
   await pick(page, "Custom…");
@@ -32,7 +32,7 @@ test("An image's Animate offers the cloud's video models and queues on the cloud
     const jobs = (await (await request.get("/api/jobs")).json()) as {
       items: { id: number; parentId?: number; model: string; provider: string }[];
     };
-    job = jobs.items.find((j) => j.parentId === id && j.model === "grok-imagine-video");
+    job = jobs.items.find((j) => j.parentId === id && j.model === "grok-imagine-video-1.5-lite");
     expect(job?.provider).toBe("cloud");
   }).toPass();
   // The fake gateway holds it running; cancelling keeps it out of other specs' queue counts.

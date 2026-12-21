@@ -101,7 +101,7 @@ function civitai(path: string, query: URLSearchParams, response: ServerResponse)
 
 /** The cloud gateway lists one Grok video model and never answers a generation, so a cloud job runs until cancelled and nothing is made. */
 function cloud(path: string, response: ServerResponse) {
-  if (path === "/v1/models") return json(response, { data: [{ id: "grok-imagine-video" }] });
+  if (path === "/v1/models") return json(response, { data: [{ id: "grok-imagine-video-1.5-lite" }] });
 }
 
 /** Starts the stand-in; its routes are `/civitai` and `/cloud` under the address. */
