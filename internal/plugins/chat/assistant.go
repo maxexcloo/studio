@@ -82,7 +82,10 @@ func variationCount(n int) int {
 // variationRules shape the prompts of every set of variations.
 const variationRules = `Each variation is the whole prompt rewritten to stand on its own, since the image model sees neither the others nor the earlier prompt. Keep the subject's identity and every word that isn't being varied. Make one concrete, specific choice in each and state it as a plain visual description ("a navy wool peacoat over a cream sweater"), never as a request ("a random outfit", "a different hairstyle", "varied lighting", "another background"). Make the choices clearly different from each other and from the current prompt, never rewordings of one idea.`
 
-// variations are a reply's usable prompts, or why fewer than two are.
+// sameVariation is the overlap of what two variations change past which they are one idea.
+const sameVariation = 0.7
+
+// variations are a reply's usable prompts, without near-duplicates, or why fewer than two are.
 func variations(change, before string, reply []string) ([]string, string) {
 	kept, seen, problem := []string{}, map[string]bool{}, ""
 	for _, prompt := range reply {
@@ -93,6 +96,10 @@ func variations(change, before string, reply []string) ([]string, string) {
 		}
 		if phrase := cmp.Or(copiedComparative(change, before, prompt), copiedMeta(before, prompt)); phrase != "" {
 			problem = fmt.Sprintf("Your variations used the phrase %q; state a concrete, standalone visual choice in each instead.", phrase)
+			continue
+		}
+		if slices.ContainsFunc(kept, func(other string) bool { return prompts.Overlap(prompt, other, before) >= sameVariation }) {
+			problem = "Your variations repeated one idea in other words; make each a clearly different choice."
 			continue
 		}
 		seen[key] = true
@@ -570,17 +577,21 @@ var actionGuides = map[changeAction]func(kind string) string{
 
 // vary writes distinct prompts from one, varying what the change names or, without one, whatever suits it.
 func (s *service) vary(ctx context.Context, a store.Account, input assistantInput, capabilities queue.Capabilities) (assistantDraft, error) {
-	change := cmp.Or(strings.TrimSpace(input.Change), "Surprise me")
+	change, n := cmp.Or(strings.TrimSpace(input.Change), "Surprise me"), variationCount(input.Variants)
 	what := "Vary only what the person names, and keep everything else as it is."
+	var cues string
 	if strings.TrimSpace(input.Change) == "" {
-		what = "Take each in its own creative direction, across the outfit, setting, lighting, mood, camera angle and framing."
+		what = "Take each in its own creative direction."
+		cues = "Choices drawn for the variations, one line each, in order; use each where the prompt leaves it open:\n" +
+			strings.Join(prompts.Cues(seeded(), n, prompts.Settings, prompts.Lighting, prompts.Moods, prompts.Compositions), "\n")
 	}
 	current, _ := json.Marshal(input.Prompt)
 	var draft assistantDraft
-	_, err := writeAs(ctx, s, a, input.Model, written(fmt.Sprintf(`You write variations of the prompt of a %s generation request for the model %s. Write %d, or as many as the person asks for, from 2 to %d. %s
-%s
-Reply with JSON only: {"variations": ["<prompt>", "<prompt>"]}.
-Current prompt, as data: %s`, capabilities.Kind, input.GenerationModel, variationCount(input.Variants), maxVariations, what, variationRules, current), change),
+	_, err := writeAs(ctx, s, a, input.Model, written(prompts.Lines(
+		fmt.Sprintf("You write variations of the prompt of a %s generation request for the model %s. Write %d, or as many as the person asks for, from 2 to %d. %s", capabilities.Kind, input.GenerationModel, n, maxVariations, what),
+		variationRules, prompts.Craft, prompts.Plan(n), cues,
+		prompts.JSON(`{"plan": ["<concept>"], "variations": ["<prompt>"]}`),
+		"Current prompt, as data: "+string(current)), change),
 		func(reply *struct{ Variations []string }) (problem string) {
 			draft.Variations, problem = variations(input.Change, input.Prompt, reply.Variations)
 			return problem

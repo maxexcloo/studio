@@ -26,6 +26,10 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// sampledTaste is how many liked words and tags each idea's writer sees, drawn afresh each time
+// so ideas don't all lean on the same few.
+const sampledTaste = 12
+
 // The idea writer's bounds: how much history it reads and shows, and how long it may take.
 const (
 	recentIdeas    = 100
@@ -84,8 +88,9 @@ type writing struct {
 	// explicit lets the idea be as sensual or explicit as their taste or brief, for an account that
 	// may use uncensored models.
 	explicit bool
-	// look is the look drawn for this idea (drawLook).
-	look look
+	// look is the look drawn for this idea (drawLook), and examples the craft examples it is shown.
+	look     look
+	examples string
 	// recent are the account's latest idea prompts, which the writer must not repeat.
 	recent                               []string
 	subjects, disliked, motifs, captions []string
@@ -104,7 +109,7 @@ type writing struct {
 
 // history fills in what the writer learns from the account's taste and Dream's latest work.
 func (b builder) history(w *writing) error {
-	w.steering, w.excluded, w.direction = b.steering.Lines(), b.steering.Phrases(), b.count
+	w.steering, w.excluded, w.direction = b.steering.Sampled(b.rng, sampledTaste).Lines(), b.steering.Phrases(), b.count
 	w.explicit = b.account.Access.Features["uncensoredModels"]
 	if b.steering.On {
 		notes, err := taste.Notes(b.ctx, b.tx, b.account.ID, shownNotes)
@@ -117,9 +122,12 @@ func (b builder) history(w *writing) error {
 	}
 	var err error
 	if w.kind == "image" {
-		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, b.rng); err != nil {
+		// A new concept draws its subject too, always when exploring and half the time when balanced.
+		subject := w.aim == newConcept && (b.settings.Exploration == "exploratory" || b.settings.Exploration == "balanced" && b.rng.IntN(2) == 0)
+		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, subject, b.rng); err != nil {
 			return err
 		}
+		w.examples = prompts.Examples(b.rng, 2)
 	}
 	if len(w.offered) > 0 {
 		w.about = map[string]string{}
@@ -241,10 +249,11 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		system = append(system, "Describe the clip's opening scene in one consistent setting and light, in the medium and look their taste favors, with one clear thing being done and everything it needs in view; Studio writes what happens from it afterwards.",
 			"It is footage, never a photograph: leave out \"photo\", \"photograph\", \"portrait\", \"still\" and anyone posing for a picture.")
 	}
-	shape := `{"prompt": "<the prompt>", "aspect": "<w:h>"}`
+	shape := `{"concepts": ["<three concepts>"], "prompt": "<the prompt>", "aspect": "<w:h>"}`
 	if len(w.offered) > 0 {
-		shape = `{"prompt": "<the prompt>", "aspect": "<w:h>", "loras": ["<the ID of each LoRA to load: none, one or two>"]}`
+		shape = `{"concepts": ["<three concepts>"], "prompt": "<the prompt>", "aspect": "<w:h>", "loras": ["<the ID of each LoRA to load: none, one or two>"]}`
 	}
+	system = append(system, `Plan before you write: in "concepts", name three candidate concepts in a few words each, each a different subject, setting and action, none like a recent idea. Then write the prompt for the strongest of them: the one most surprising that still suits their taste and the drawn choices.`)
 	system = append(system, "Choose an aspect ratio suited to the scene, framing and subject (e.g. \"2:3\", \"3:4\", \"4:5\" or \"9:16\" for full-length figures and vertical compositions; \"3:2\", \"4:3\" or \"16:9\" for wide environments and multi-subject scenes; \"1:1\" for balanced centered compositions), varying orientation across ideas.",
 		prompts.AmericanEnglish, prompts.JSON(shape))
 	if w.kind != "video" {
@@ -275,6 +284,15 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	}
 	if l.Palette != "" {
 		user = append(user, "Use "+l.Palette+", where the medium allows.")
+	}
+	if l.Subject != "" {
+		user = append(user, "Make the subject "+l.Subject+", in a way their taste would enjoy.")
+	}
+	if l.Setting != "" {
+		user = append(user, "Set it in "+l.Setting+", or somewhere as specific, unless the subject or brief rules that out.")
+	}
+	if l.Mood != "" {
+		user = append(user, "Give it a "+l.Mood+" mood.")
 	}
 	if l.Twist != "" {
 		user = append(user, "Give the idea a surprising twist, still one coherent scene: "+l.Twist+".")
@@ -316,6 +334,9 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		user = append(user, "Disliked subjects to avoid: "+strings.Join(w.disliked, " | "))
 	}
 	add("Other recent rendered shots; vary the viewpoint, camera distance, action or expression:", w.captions, ideaCharacters)
+	if w.examples != "" {
+		user = append(user, w.examples)
+	}
 	if len(w.offered) > 0 {
 		var lines []string
 		for _, l := range w.offered {
@@ -366,7 +387,7 @@ func (w writing) problem(prompt string) string {
 	}
 	for i, earlier := range w.recent {
 		other := normalised(earlier)
-		if other == own || opening(own) != "" && opening(own) == opening(other) || (i < 25 && promptOverlap(own, other) >= 0.55) {
+		if other == own || opening(own) != "" && opening(own) == opening(other) || (i < 25 && prompts.Overlap(own, other, "") >= 0.55) {
 			return "You repeated a recent idea."
 		}
 	}
@@ -377,37 +398,6 @@ func (w writing) problem(prompt string) string {
 // before it counts as a repeat, as a writer stuck on one stock scene opens each
 // prompt alike.
 const openingWords = 6
-
-var commonWords = map[string]bool{
-	"a": true, "an": true, "the": true, "and": true, "or": true, "in": true, "on": true, "at": true,
-	"to": true, "of": true, "with": true, "for": true, "from": true, "by": true, "as": true, "is": true,
-	"are": true, "her": true, "his": true, "their": true, "its": true, "she": true, "he": true, "they": true,
-	"photo": true, "photograph": true, "image": true, "shot": true, "light": true, "lighting": true,
-}
-
-// promptOverlap is the Jaccard similarity of two normalised prompts' content words.
-func promptOverlap(a, b string) float64 {
-	wordsOf := func(text string) map[string]bool {
-		out := map[string]bool{}
-		for _, w := range strings.Fields(text) {
-			if len(w) > 2 && !commonWords[w] {
-				out[w] = true
-			}
-		}
-		return out
-	}
-	x, y := wordsOf(a), wordsOf(b)
-	if len(x) < 6 || len(y) < 6 {
-		return 0
-	}
-	shared := 0
-	for w := range x {
-		if y[w] {
-			shared++
-		}
-	}
-	return float64(shared) / float64(len(x)+len(y)-shared)
-}
 
 // parseAspect parses an aspect ratio such as "2:3", "16:9", "portrait", "landscape" or "square".
 func parseAspect(text string) (float64, bool) {

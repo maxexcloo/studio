@@ -136,6 +136,16 @@ func TestAskChangeVariesOnlyWhenAsked(t *testing.T) {
 	}
 }
 
+func TestVariationsDropNearDuplicates(t *testing.T) {
+	base := "a woman standing on a pier at dusk"
+	got, problem := variations("", base, []string{
+		base + " in a navy wool peacoat", base + " wearing a navy wool peacoat", base + " in a yellow raincoat with rubber boots",
+	})
+	if problem != "" || !slices.Equal(got, []string{base + " in a navy wool peacoat", base + " in a yellow raincoat with rubber boots"}) {
+		t.Fatalf("variations = %q, %q", got, problem)
+	}
+}
+
 func TestVariationCount(t *testing.T) {
 	for n, want := range map[int]int{0: 4, 1: 4, 2: 2, 8: 8, 20: 8} {
 		if got := variationCount(n); got != want {

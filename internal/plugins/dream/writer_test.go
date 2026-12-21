@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -289,7 +290,7 @@ func TestParseAspectAndOverlap(t *testing.T) {
 	}
 	a := normalised("A sunlit stone courtyard with ivy climbing old arches and warm afternoon shadows")
 	b := normalised("A sunlit stone courtyard with ivy climbing weathered arches and warm afternoon shadows")
-	if got := promptOverlap(a, b); got < 0.55 {
+	if got := prompts.Overlap(a, b, ""); got < 0.55 {
 		t.Fatalf("near-duplicate overlap = %v, want >= 0.55", got)
 	}
 }

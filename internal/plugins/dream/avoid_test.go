@@ -87,7 +87,7 @@ func TestLearntAvoidancesReachEveryDreamWriter(t *testing.T) {
 	}
 	never := steering.Phrases()
 	ideas := writing{template: "x", kind: "image", model: "m", steering: steering.Lines(), excluded: never}
-	if sent := ideas.messages("")[1].Content; !strings.Contains(sent, "Never include these or anything equivalent: hats") {
+	if sent := ideas.messages("")[1].Content; !strings.Contains(sent, "Never include these or anything equivalent, not even negated: hats") {
 		t.Errorf("the idea writer wasn't told: %s", sent)
 	}
 	if ideas.problem("A sailor in a wide hat.") == "" || ideas.problem("A sailor on that chat show.") != "" {

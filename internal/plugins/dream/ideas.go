@@ -534,7 +534,7 @@ func (b builder) idea() (card, error) {
 		case "lora":
 			params["loras"], c.Reason, aim = []lora{recorded(b.learnt.loras, fresh)}, "Trying the "+fresh+" LoRA", "the "+fresh+" LoRA"
 		default:
-			c.Reason, aim = "Exploring a new concept", "a new concept"
+			c.Reason, aim = "Exploring a new concept", newConcept
 		}
 		// The writer replaces this stand-in; without a written idea the card isn't made.
 		c.Prompt = "A new idea exploring " + aim + "."
@@ -565,6 +565,9 @@ func (b builder) idea() (card, error) {
 		shape: b.shapes[in.Model], card: b.cards[in.Model], lean: b.steering, onCloud: onCloud}
 	return withInputs(c, in), nil
 }
+
+// newConcept is what an idea explores when it tries neither another model nor a LoRA.
+const newConcept = "a new concept"
 
 // basis is the liked prompt a taste idea builds on: one drawn from the likedPool most liked no taste
 // idea has built on lately, else the one built on longest ago, so ideas go round everything they like.

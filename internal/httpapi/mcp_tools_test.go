@@ -212,7 +212,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	var edited map[string]any
 	ok("edit_taste", `{"likes":{"text":"Soft coastal light","refs":[]},"dislikes":{"text":"","refs":[{"kind":"words","id":"neon","never":true}]},"areas":["chats","dream","suggestions"]}`, &edited)
 	if instructions := initialize(); !strings.Contains(instructions, "What they like: Soft coastal light") ||
-		!strings.Contains(instructions, "Never include these or anything equivalent: neon") {
+		!strings.Contains(instructions, "Never include these or anything equivalent, not even negated: neon") {
 		t.Fatalf("the instructions lack the user's taste: %s", instructions)
 	}
 	var chatMade struct{ Items []struct{ Media store.Media } }
