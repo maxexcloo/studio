@@ -2,6 +2,7 @@ import { History, Pin, X } from "lucide";
 import { createSignal, For, Loading, Show, untrack } from "solid-js";
 
 import { clearRecent, likePrompt, useForget, usePin, useRecent } from "../../queries/composer";
+import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -9,12 +10,13 @@ import { DialogFooter } from "../../ui/modal";
 import { Choice, PickerChip } from "../../ui/picker-chip";
 import { pickerKeys } from "../../ui/picker-keys";
 import { SearchField } from "../../ui/text-field";
-import { draft, updateDraft } from "./draft";
+import { composer, draft, shelf, swapDraft, updateDraft } from "./draft";
 import { propose } from "./proposal";
 
 /**
  * Recent prompts, or negative prompts for their own field: search, pinned first, use counts, Pin,
- * Forget, Pin Current, and Clear All with Undo. Loading a prompt replaces it with Undo.
+ * Forget, Pin Current, and Clear All with Undo. Loading a prompt replaces it with Undo. Above them,
+ * the drafts this output's draft replaced swap back in.
  */
 export function RecentChip(props: { field?: "negative" | "prompt" }) {
   const field = () => props.field ?? "prompt";
@@ -71,9 +73,41 @@ function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
     props.field === "negative"
       ? updateDraft({ negative: text })
       : text !== draft().prompt && propose(text, "From Recent");
+  const models = useModels();
+  const earlier = () =>
+    props.field === "prompt"
+      ? shelf[composer.kind].filter((d) =>
+          d.prompt.toLowerCase().includes(q().trim().toLowerCase()),
+        )
+      : [];
   return (
     <div class="space-y-2" {...pickerKeys}>
       <SearchField label="Search Recent Prompts" value={q()} onChange={setQ} />
+      <Show when={earlier().length}>
+        <h3 class="text-xs text-muted">Earlier Drafts</h3>
+        <ul class="-mx-3" aria-label="Earlier Drafts">
+          <For each={earlier()} keyed={(d) => d.prompt}>
+            {(d) => (
+              <li>
+                <Choice
+                  onClick={() => {
+                    swapDraft(d());
+                    props.close();
+                  }}
+                >
+                  <span class="line-clamp-2 break-words">{d().prompt}</span>
+                  <Show when={d().model}>
+                    <span class="block text-xs text-muted">
+                      {modelName(models.data, d().model)}
+                    </span>
+                  </Show>
+                </Choice>
+              </li>
+            )}
+          </For>
+        </ul>
+        <h3 class="text-xs text-muted">Recent Prompts</h3>
+      </Show>
       <Loading fallback={<LoadingState label="Loading Recent Prompts" compact />}>
         <ul class="-mx-3">
           <For

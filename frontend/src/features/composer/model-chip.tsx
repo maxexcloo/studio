@@ -5,29 +5,13 @@ import { ready } from "../../queries/client";
 import { type MediaModel, modelName, useModelTimes, useModels } from "../../queries/models";
 import { GroupedPicker } from "../../ui/grouped-picker";
 import { Choice, PickerChip } from "../../ui/picker-chip";
-import { draft, updateDraft } from "./draft";
+import { chooseModel } from "./draft";
 import { abilities, modelLabel, stateOf } from "./profile";
 import { useCurrent } from "./submit";
 
 const Dot = (props: { state: string }) => (
   <span class={["size-2 shrink-0 rounded-full", stateOf(props.state).dot]} />
 );
-
-/** Picks a model, keeping the prompt, references and LoRAs; its own defaults replace the settings. */
-function chooseModel(p: MediaModel) {
-  updateDraft({
-    model: p.id,
-    steps: undefined,
-    guidance: undefined,
-    sampler: undefined,
-    size: "",
-    seconds: 0,
-    quality: p.qualities?.[0],
-    resolution: undefined,
-    sound: undefined,
-    mask: p.caps.inpaint ? draft().mask : "",
-  });
-}
 
 /**
  * Models to pick from, as every model picker lists them: a search, families A–Z then Other and Cloud,

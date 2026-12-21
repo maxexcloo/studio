@@ -6,8 +6,10 @@ import { api } from "../../api/client";
 import { aspectOf } from "../../api/media";
 import type { ChatRecreation, StoreMedia } from "../../api/types.gen";
 import { accountKey } from "../../lib/account";
+import { persisted } from "../../lib/persisted";
 import { undoable } from "../../lib/undo";
 import { fetchItem } from "../../queries/media";
+import type { MediaModel } from "../../queries/models";
 import { toast } from "../../ui/toast";
 import type { VideoMode } from "./profile";
 
@@ -147,16 +149,62 @@ export function clearDraft() {
   return restore(kind, before);
 }
 
+/** The last few drafts each output's draft replaced, newest first, to swap back in from Recent. */
+export const [shelf, setShelf] = persisted<Record<Kind, Draft[]>>("draft-shelf", {
+  image: [],
+  video: [],
+  audio: [],
+});
+const unshelve = (kind: Kind, prompt: string) =>
+  shelf[kind].filter((d) => d.prompt.trim() !== prompt.trim()).map((d) => snapshot(d));
+/** Puts a draft with a prompt on its output's shelf, replacing one with the same prompt. */
+const shelve = (kind: Kind, d: Draft) =>
+  d.prompt.trim() && setShelf({ [kind]: [d, ...unshelve(kind, d.prompt)].slice(0, 5) });
+
 /** Switches to a kind and replaces its draft, offering Undo when that drops a prompt of its own. */
 function replaceDraft(kind: Kind, next: Draft) {
   const before = snapshot(composer[kind]);
-  if (before.prompt.trim() && before.prompt !== next.prompt)
-    undoable("Draft replaced", restore(kind, before));
+  if (before.prompt.trim() && before.prompt !== next.prompt) {
+    shelve(kind, before);
+    undoable("Draft replaced", () => {
+      setShelf({ [kind]: unshelve(kind, before.prompt) });
+      restore(kind, before)();
+    });
+  }
   setComposer((c) => {
     c.kind = kind;
     c[kind] = next;
   });
   touch();
+}
+
+/** Swaps the current output's draft with one from its shelf, which takes the current one's place. */
+export function swapDraft(d: Draft) {
+  const kind = composer.kind,
+    next = snapshot(d),
+    current = snapshot(composer[kind]);
+  setShelf({ [kind]: unshelve(kind, next.prompt) });
+  shelve(kind, current);
+  setComposer((c) => {
+    c[kind] = next;
+  });
+  touch();
+}
+
+/** Picks a model, keeping the prompt, references and LoRAs; its own defaults replace the settings. */
+export function chooseModel(p: MediaModel) {
+  updateDraft({
+    model: p.id,
+    steps: undefined,
+    guidance: undefined,
+    sampler: undefined,
+    size: "",
+    seconds: 0,
+    quality: p.qualities?.[0],
+    resolution: undefined,
+    sound: undefined,
+    mask: p.caps.inpaint ? draft().mask : "",
+  });
 }
 
 /** Recreate in Composer: an item's prompt, settings, LoRAs and references, with it as the parent. */
