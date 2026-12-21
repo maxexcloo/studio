@@ -60,6 +60,9 @@ test("A chat lies between its list and Iterate", async ({ page, request }) => {
   await openChat(page, { id, title });
   await left(page, 300);
   await expect(page).toHaveURL(/\/iterate$/);
+  // Iterate opens on its trail, so a swipe right shows its list first, then returns to the chat.
+  await right(page, 300);
+  await expect(page.getByRole("complementary", { name: "Trails" })).not.toHaveAttribute("inert");
   await right(page, 300);
   await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
   await right(page, 300);
@@ -188,11 +191,11 @@ test("A pull past the first page gives way, then bounces back", async ({ page })
 });
 
 test("A gallery not visited yet is drawn as it is dragged in", async ({ page }) => {
-  await open(page, "/videos");
+  await open(page, "/iterate");
   const tiles = page.locator('.page-view[aria-label="Images"] [data-id]');
   await expect(tiles.first()).toBeAttached({ timeout: 15_000 });
-  const lift = await touchDrag(page, [60, 300], [330, 300], true);
-  await expect(page).toHaveURL(/\/videos$/);
+  const lift = await touchDrag(page, [330, 300], [60, 300], true);
+  await expect(page).toHaveURL(/\/iterate$/);
   await expect(tiles.first()).toBeInViewport();
   await lift();
   await expect(page).toHaveURL(/\/images$/);
