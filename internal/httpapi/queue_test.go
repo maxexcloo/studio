@@ -112,12 +112,13 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 	if item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", items[1].ID), "", nil, 200)); item.Verdict != "hide" {
 		t.Fatalf("verdict not saved: %+v", item)
 	}
-	// A gallery query selects every match but those excepted, past the IDs a request may name.
+	// A gallery query selects every match up to upTo, less those excepted, past the IDs a request may name.
 	starred := readJSON[[]result](t, request(t, f, "POST", "/api/media/bulk", `{"action":"star","query":"kind=video&verdict=hide"}`, nil, 200))
 	if len(starred) != 1 || starred[0].ID != items[1].ID || starred[0].Error != "" {
 		t.Fatalf("bulk by query wrong: %+v", starred)
 	}
-	request(t, f, "POST", "/api/media/bulk", fmt.Sprintf(`{"action":"star","query":"kind=video&verdict=hide","except":[%d]}`, items[1].ID), nil, 400).Body.Close()
+	request(t, f, "POST", "/api/media/bulk", fmt.Sprintf(`{"action":"star","query":"kind=video&verdict=star","upTo":%d}`, items[1].ID-1), nil, 400).Body.Close()
+	request(t, f, "POST", "/api/media/bulk", fmt.Sprintf(`{"action":"star","query":"kind=video&verdict=star","except":[%d]}`, items[1].ID), nil, 400).Body.Close()
 	if refusal := readJSON[struct{ Error string }](t, request(t, f, "GET", "/api/media/abc", "", nil, 400)); refusal.Error != "Invalid media ID" {
 		t.Fatalf("invalid media ID refused with %q", refusal.Error)
 	}

@@ -28,10 +28,15 @@ export function useBulkRun(kind: () => Kind) {
   };
   const run = (action: "star" | "hide" | "neutral" | "delete") => {
     const list = media();
+    const sel = chosen(kind());
     const back = rate(list);
-    void bulk.mutate({ action, ...chosen(kind()) }).then((results) => {
+    void bulk.mutate({ action, ...sel }).then((results) => {
       const failed = (results ?? []).filter((r) => r.error).map((r) => r.id);
-      const keeps = action === "star" || action === "neutral";
+      const params = sel.query ? new URLSearchParams(sel.query) : undefined;
+      // Rating items selected by a rating-filtered query moves them out of that query, so it can't
+      // stand for them again on a follow-up action.
+      const stale = !!params && (params.has("verdict") || params.has("review"));
+      const keeps = (action === "star" || action === "neutral") && !stale;
       if (!keeps) setSelection(kind(), failed);
       if (action === "star") undoable(`${count(list.length, "Item")} Liked`, back);
       // A selection's verdicts can't be put back one by one, so its Dislike keeps Undo.

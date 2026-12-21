@@ -117,10 +117,11 @@ func (a API) markMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 
 type mediaSelection struct {
 	IDs []int64 `json:"ids,omitempty"`
-	// Query, a gallery listing's query string, selects every item it matches but those in Except,
-	// such as after Select All reached past the 100 IDs a request may name.
+	// Query, a gallery listing's query string, selects every item it matches up to UpTo (when set),
+	// less those in Except, such as after Select All reached past the 100 IDs a request may name.
 	Query  string  `json:"query,omitempty"`
 	Except []int64 `json:"except,omitempty"`
+	UpTo   int64   `json:"upTo,omitempty"`
 }
 
 // selected gives the selection's IDs, answering a bad selection itself.
@@ -147,7 +148,9 @@ func (a API) selected(w http.ResponseWriter, r *http.Request, owner int64, s med
 			return nil, false
 		}
 	}
-	ids = slices.DeleteFunc(ids, func(id int64) bool { return slices.Contains(s.Except, id) })
+	ids = slices.DeleteFunc(ids, func(id int64) bool {
+		return s.UpTo > 0 && id > s.UpTo || slices.Contains(s.Except, id)
+	})
 	if len(ids) == 0 {
 		plugin.Problem(w, 400, "Nothing matches the selection")
 		return nil, false
