@@ -1,10 +1,6 @@
-import type { Page } from "@playwright/test";
-
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { closeViewer, tile, viewerReady } from "./helpers";
+import { closeViewer, tab, tile, viewerReady } from "./helpers";
 import { createChat, messageBox, openChat, say } from "./helpers-chat";
-
-const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
 
 test("Returning to the chat list and reopening the chat keeps its draft", async ({
   page,

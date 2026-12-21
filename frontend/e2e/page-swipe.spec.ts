@@ -1,11 +1,10 @@
 import type { Page } from "@playwright/test";
 
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { closeViewer, tile, touchDrag, viewerReady } from "./helpers";
+import { closeViewer, tab, tile, touchDrag, viewerReady } from "./helpers";
 import { createChat, log, openChat, say } from "./helpers-chat";
 import { showCard } from "./helpers-dream";
 
-const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
 const left = (page: Page, y = 400) => touchDrag(page, [330, y], [60, y]);
 /**
  * A swipe that pauses before lifting. Chromium spends the first tap after a flick on stopping it,
