@@ -133,7 +133,8 @@ func rewriteTokens(count int) int {
 	return min(16000, max(2000, 500+count*350))
 }
 
-// withRepeat offers generate's repeat argument, which only Chat reads.
+// withRepeat offers generate's repeat argument, which only Chat reads, and words count for Chat's
+// distinct prompts, as the count of copies of each.
 func withRepeat(schema json.RawMessage) json.RawMessage {
 	var s map[string]any
 	if json.Unmarshal(schema, &s) != nil {
@@ -145,6 +146,9 @@ func withRepeat(schema json.RawMessage) json.RawMessage {
 	}
 	properties["repeat"] = map[string]any{"type": "boolean",
 		"description": "True only when the user asks for the same prompt again; otherwise every prompt must be a new scene unlike the chat's earlier prompts, and Studio rewrites any that repeat one."}
+	if count, ok := properties["count"].(map[string]any); ok {
+		count["description"] = "Copies of each prompt on each model, so a call makes prompts × models × count results. For several different images pass one prompt each and count 1; a higher count only when the user asks for the same image again."
+	}
 	out, err := json.Marshal(s)
 	if err != nil {
 		return schema
