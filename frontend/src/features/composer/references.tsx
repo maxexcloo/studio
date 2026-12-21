@@ -15,6 +15,7 @@ import {
   addItemReference,
   composer,
   draft,
+  referenceFailed,
   referenceOf,
   updateDraft,
   type ReferenceField,
@@ -226,7 +227,7 @@ function Picker(props: {
               types={!clip()}
               accept={`${want()}/*`}
               uploading={upload.isPending}
-              onFiles={(list) => void files(list)}
+              onFiles={(list) => void files(list).catch(() => {})}
             />
             <Show when={replacing() !== null}>
               <p class="text-xs text-muted">
@@ -251,7 +252,7 @@ function Picker(props: {
                         picked={on() ? refs() : []}
                         numbered={roles().length > 1}
                         full={on() && full()}
-                        onPick={(items, add) => void pick(items, add)}
+                        onPick={(items, add) => void pick(items, add).catch(referenceFailed)}
                         onPreview={(m) =>
                           setPreview({ id: m.id, kind: m.kind as "image" | "video" | "audio" })
                         }

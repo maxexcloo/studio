@@ -7,7 +7,7 @@ import { createSearch } from "../../lib/search";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { PickerChip } from "../../ui/picker-chip";
-import { referenceOf } from "../composer/draft";
+import { referenceFailed, referenceOf } from "../composer/draft";
 import { fresh, listOf, type PickerFilter, PickerBar } from "../composer/reference-filters";
 import { Grid } from "../composer/reference-grid";
 import { type Attachment, textTypes } from "./attachments";
@@ -87,7 +87,7 @@ export function AttachChip(props: {
                 label="Pictures"
                 filter={listOf(filters(), q())}
                 picked={ids()}
-                onPick={(items, add) => void pick(items, add)}
+                onPick={(items, add) => void pick(items, add).catch(referenceFailed)}
                 onPreview={() => {}}
               />
             </Loading>
