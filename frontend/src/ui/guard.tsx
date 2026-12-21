@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { Errored } from "solid-js";
 
+import { StudioError } from "../api/client";
 import { chunkFailed, reloadForChunk, update } from "../pwa/register";
 import { refetchFailed } from "../queries/client";
 import { Button } from "./button";
@@ -39,11 +40,15 @@ export function newBuild(error: unknown, props: { class?: string; compact?: bool
   );
 }
 
-/** Catches a failed query below it with a line and Try Again, which refetches what failed; `compact` is one small line for toolbars and footers. */
+/**
+ * Catches a failed query below it with a line and Try Again, which refetches what failed; `compact`
+ * is one small line for toolbars and footers, and `gone` what a 404 shows instead.
+ */
 export function Guard(props: {
   what: string;
   class?: string;
   compact?: boolean;
+  gone?: JSX.Element;
   children: JSX.Element;
 }) {
   return (
@@ -52,6 +57,8 @@ export function Guard(props: {
         // The one place a caught failure is named, for a person's console and a test's trace.
         // oxlint-disable-next-line no-console
         console.error(error());
+        if (props.gone && error() instanceof StudioError && (error() as StudioError).status === 404)
+          return props.gone;
         const stale = newBuild(error(), props);
         if (stale !== undefined) return stale;
         const retry = (
