@@ -137,6 +137,9 @@ export function upsertMedia(client: QueryClient, item: StoreMedia) {
       patch(client, query.queryKey, (pages: Pages<StoreMedia>) => remove(pages, item.id));
     }
   }
+  // A new upscaled copy joins its image's list.
+  if (item.action === "upscale" && item.parentId !== undefined)
+    void client.invalidateQueries({ exact: true, queryKey: keys.upscales(item.parentId) });
   for (const query of client.getQueryCache().findAll({ queryKey: keys.items })) {
     const [, id, part] = query.queryKey as [string, number, string?];
     if (part !== "versions" && part !== "derived") continue;
@@ -172,12 +175,11 @@ export function purgeMedia(client: QueryClient, id: number) {
     }
   }
   for (const query of client.getQueryCache().findAll({ queryKey: keys.items })) {
-    const family =
-      query.queryKey[2] === "versions" || query.queryKey[2] === "derived"
-        ? (query.state.data as StoreMedia[] | null | undefined)
-        : null;
+    const family = ["versions", "derived", "upscales"].includes(query.queryKey[2] as string)
+      ? (query.state.data as { id: number }[] | null | undefined)
+      : null;
     if (family?.some((version) => version.id === id)) {
-      patch(client, query.queryKey, (data: StoreMedia[]) =>
+      patch(client, query.queryKey, (data: { id: number }[]) =>
         data.filter((version) => version.id !== id),
       );
     }

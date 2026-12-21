@@ -636,6 +636,14 @@ export interface StudioRoutes {
     response: Blob;
     transport: "binary";
   };
+  "GET /api/media/{id}/upscales": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<StoreUpscale> | null;
+    transport: "json";
+  };
   "GET /api/media/{id}/versions": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -3123,6 +3131,8 @@ export type StoreSize = "large" | "small" | "standard";
 export type StoreSuite = "betterbench" | "mediabench" | "qualitybench";
 
 export type StoreTiming = { "finishedAt": number; "queuedAt": number; "startedAt"?: number; };
+
+export type StoreUpscale = { "createdAt": number; "height": number; "id": number; "model": string; "modelName": string; "width": number; };
 
 export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "marked": number; "milliseconds": number; "model": string; "origin": string; "outputs": number; "provider": StoreProvider; "starred": number; };
 

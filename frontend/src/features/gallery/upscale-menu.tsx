@@ -4,19 +4,25 @@ import type { StoreMedia } from "../../api/types.gen";
 import { byName } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useUpscalers } from "../../queries/edits";
+import { useCachedUpscales } from "../../queries/media";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { useOpenViewer } from "../viewer/link";
-import { openUpscaleCompare } from "../viewer/upscale";
+import { openUpscaleCompare, useUpscaleNames } from "../viewer/upscale";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
 
 /** A long side named as the composer names sizes: 2048 px reads 2K. */
 const edgeLabel = (edge: number) => (edge % 1024 ? `${edge} px` : `${edge / 1024}K`);
 
-/** An item's Upscale menu: a scale or size, then a model that upscales at once; then its result, beside the original or alone. */
+/**
+ * An item's Upscale menu: a scale or size, then a model that upscales at once; then its results,
+ * beside the original or alone, each upscale picked from a submenu once there are several.
+ */
 export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
   const choices = useItemChoices(),
     upscalers = useUpscalers(),
+    upscalesOf = useCachedUpscales(),
+    upscaleNames = useUpscaleNames(),
     openViewer = useOpenViewer();
   // For an image, the long sides the engine reaches, as "To 2K".
   const targets = (m: StoreMedia): [string, string][] =>
@@ -44,6 +50,17 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
       }))
       .sort(byName);
   };
+  // An action on the latest upscale, or a submenu of every upscale once the item has several.
+  const result = (
+    m: StoreMedia,
+    row: Omit<MenuItem, "onSelect">,
+    run: (upscale: number) => void,
+  ): MenuItem => {
+    const all = m.upscaleId ? (upscalesOf(m.id) ?? []) : [];
+    return all.length > 1
+      ? { ...row, items: upscaleNames.rows(all, run) }
+      : { ...row, disabled: !m.upscaleId, onSelect: () => run(m.upscaleId!) };
+  };
   return (m: StoreMedia): MenuItem[] => [
     ...sizeItems("Scale", [
       ["2x", "2×"],
@@ -59,18 +76,11 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
         jobs.upscale(m, choices.sizeRequest(), e.id);
       },
     })),
-    {
-      divider: true,
-      label: "Compare",
-      icon: <Icon of={Columns2} />,
-      disabled: !m.upscaleId,
-      onSelect: () => openUpscaleCompare(m),
-    },
-    {
-      label: "View Upscale",
-      icon: <Icon of={Eye} />,
-      disabled: !m.upscaleId,
-      onSelect: () => openViewer({ id: m.upscaleId!, kind: m.kind }),
-    },
+    result(m, { divider: true, label: "Compare", icon: <Icon of={Columns2} /> }, (id) =>
+      openUpscaleCompare(m, id),
+    ),
+    result(m, { label: "View Upscale", icon: <Icon of={Eye} /> }, (id) =>
+      openViewer({ id, kind: m.kind }),
+    ),
   ];
 }

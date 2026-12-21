@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/gallery"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -179,6 +180,24 @@ func (a API) versions(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	if lookup(w, err) {
 		plugin.JSON(w, http.StatusOK, versions)
 	}
+}
+
+// upscales lists an item's upscaled copies, newest first, each upscaler named as its card would be.
+func (a API) upscales(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	n, ok := plugin.PathID(w, r, "id", "media")
+	if !ok {
+		return
+	}
+	upscales, err := a.DB.Upscales(r.Context(), session.Account.ID, n)
+	if !lookup(w, err) {
+		return
+	}
+	for i, u := range upscales {
+		if u.ModelName == "" && u.Model != "" {
+			upscales[i].ModelName = radiance.ModelName(u.Model)
+		}
+	}
+	plugin.JSON(w, http.StatusOK, upscales)
 }
 
 func (a API) derived(w http.ResponseWriter, r *http.Request, session auth.Session) {
