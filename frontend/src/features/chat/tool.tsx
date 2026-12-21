@@ -451,6 +451,7 @@ function ChatMedia(props: {
 }) {
   const list = useMediaList(() => ({
     "origin-ref": props.chat,
+    verdict: "any",
     sort: "oldest",
   }));
   const media = () =>

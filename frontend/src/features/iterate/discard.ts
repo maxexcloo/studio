@@ -74,17 +74,12 @@ export function useDiscard(steps: () => Step[] = () => []) {
     const jobs = await queryClient.fetchQuery(queries.queueJobs());
     // The listing below finds the results of jobs that were saving them.
     await stop(jobs.filter((job) => refs.includes(job.originRef ?? "")));
-    // Listings leave out disliked items unless asked for them.
     const found = await Promise.all(
       refs.map(async (ref) => {
-        const lists = await Promise.all(
-          [{}, { verdict: "hide" }].map((verdict) =>
-            api.request("GET /api/media", {
-              query: { ...verdict, "origin-ref": ref, ids: "true" },
-            }),
-          ),
-        );
-        return { ref, ids: lists.flatMap((list) => list.ids ?? []) };
+        const list = await api.request("GET /api/media", {
+          query: { "origin-ref": ref, verdict: "any", ids: "true" },
+        });
+        return { ref, ids: list.ids ?? [] };
       }),
     );
     const ids = found.flatMap((f) => f.ids);

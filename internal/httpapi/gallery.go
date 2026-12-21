@@ -95,6 +95,8 @@ func (a API) galleryQuery(w http.ResponseWriter, ctx context.Context, owner int6
 		}
 		f.IDs = append(f.IDs, id)
 	}
+	// Similar's ranking narrows the gallery, so only IDs asked for by name are chosen.
+	f.Chosen = len(f.IDs) > 0
 	// similar lists the items that look most like that one, closest first, within the filter.
 	if v := query.Get("similar"); v != "" {
 		id, err := positive(v)
@@ -117,7 +119,6 @@ func (a API) galleryQuery(w http.ResponseWriter, ctx context.Context, owner int6
 			return f, true, true
 		}
 	}
-	f.Chosen = len(f.IDs) > 0
 	return f, false, true
 }
 

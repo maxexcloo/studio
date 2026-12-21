@@ -58,6 +58,19 @@ test("a hide leaves the gallery for the Hidden filter, and Undo brings it back",
   expect(ids(client, keys.media({}))).toEqual([[9, 5]]);
 });
 
+test("a hide keeps the item where it was chosen or any verdict lists", () => {
+  const chosen: MediaFilter = { id: ["9", "5"] };
+  const any: MediaFilter = { "origin-ref": "trail:a", verdict: "any" };
+  const client = seed([chosen], pages([[media(9), media(5)]]));
+  client.setQueryData(keys.media(any), pages([[media(5, { originRef: "trail:a" })]]));
+  send(client, {
+    payload: media(5, { verdict: "hide", originRef: "trail:a" }),
+    type: "media.verdict",
+  });
+  expect(ids(client, keys.media(chosen))).toEqual([[9, 5]]);
+  expect(ids(client, keys.media(any))).toEqual([[5]]);
+});
+
 test("a titled set renames its items and refreshes the sets", () => {
   const client = seed([{}], pages([[media(9, { setId: 3 }), media(5)]]));
   client.setQueryData(keys.sets, []);
