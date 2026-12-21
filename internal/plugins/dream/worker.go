@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -887,17 +888,24 @@ func (s *service) admissionFailed(ctx context.Context, account, id int64, cause 
 
 // withdraw takes pending cards out of the deck.
 func (s *service) withdraw(ctx context.Context, account int64, ids []int64) error {
-	for _, id := range ids {
-		err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, `UPDATE dream_cards SET status='withdrawn' WHERE id=? AND account_id=? AND status='pending'`, id, account)
-			return err
-		})
+	if len(ids) == 0 {
+		return nil
+	}
+	list, _ := json.Marshal(ids)
+	var withdrawn []int64
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `UPDATE dream_cards SET status='withdrawn' WHERE account_id=? AND status='pending'
+			AND id IN (SELECT value FROM json_each(?)) RETURNING id`, account, string(list))
 		if err != nil {
 			return err
 		}
+		withdrawn, err = store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+		return err
+	})
+	for _, id := range withdrawn {
 		s.Publish(account, "card", map[string]any{"id": id, "status": "withdrawn"})
 	}
-	return nil
+	return err
 }
 
 // restAfter failures in a row within restFor set a model aside from Dream until the earliest of
