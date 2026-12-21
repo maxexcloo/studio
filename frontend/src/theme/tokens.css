@@ -386,10 +386,13 @@
   --duration-settle: 125ms;
 }
 
-/* Fixed Width holds the workspace to a readable width, centred. */
-:root[data-width="fixed"] #root {
-  margin-inline: auto;
-  max-width: 100rem;
+/* Fixed Width holds the workspace to a readable width, centred: the shell and full-screen views are
+   fixed, so they inset themselves by this rather than following #root. */
+:root {
+  --content-inset: 0px;
+}
+:root[data-width="fixed"] {
+  --content-inset: max(0px, calc((100vw - 100rem) / 2));
 }
 
 /* Cards inside dialogs, sheets and popovers step half a shade above the overlay surface. */

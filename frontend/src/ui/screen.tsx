@@ -38,7 +38,7 @@ export function Screen(props: {
           onInteractOutside={(e: Event) => props.modal === false && e.preventDefault()}
           tabindex="-1"
           class={[
-            "fixed inset-0 z-(--layer-screen) flex flex-col bg-background pt-[env(safe-area-inset-top)] text-foreground outline-none animate-view-enter",
+            "fixed inset-y-0 inset-x-(--content-inset) z-(--layer-screen) flex flex-col bg-background pt-[env(safe-area-inset-top)] text-foreground outline-none animate-view-enter",
             props.class,
           ]}
         >

@@ -183,7 +183,7 @@ function ReviewModeBar() {
           <div
             role="toolbar"
             aria-label="Review Mode"
-            class="pointer-events-auto fixed inset-x-(--dock-inset) top-[calc(3.75rem+env(safe-area-inset-top))] flex animate-rise flex-wrap items-center gap-1.5 nest-bar border-border bg-overlay md:right-auto md:left-1/2 md:w-max md:max-w-[calc(100vw-2*var(--dock-inset))] md:-translate-x-1/2"
+            class="pointer-events-auto fixed inset-x-(--dock-inset) top-[calc(3.75rem+env(safe-area-inset-top))] flex animate-rise flex-wrap items-center gap-1.5 nest-bar border-border bg-overlay md:right-auto md:left-1/2 md:w-max md:max-w-[calc(100vw-2*(var(--content-inset)+var(--dock-inset)))] md:-translate-x-1/2"
           >
             <Popup
               title="Mark Problem"
