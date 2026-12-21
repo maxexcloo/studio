@@ -1,4 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/solid-query";
+import { Columns2, GitBranch, Layers, LayoutGrid } from "lucide";
 import { createEffect, createMemo, For, Show } from "solid-js";
 
 import { mediaLabel, placeholderOf, thumbUrl } from "../../api/media";
@@ -10,7 +11,8 @@ import { useQueueJobs } from "../../queries/jobs";
 import { useVersions } from "../../queries/media";
 import { reducedMotion } from "../../theme/motion";
 import { Spinner } from "../../ui/empty";
-import { Segmented } from "../../ui/segmented";
+import { Icon } from "../../ui/icon";
+import { Menu } from "../../ui/menu";
 import type { Kind } from "../gallery/state";
 import { stripShown } from "./layout";
 
@@ -21,6 +23,7 @@ const LABELS: Record<Source, string> = {
   compare: "Compare",
   versions: "Versions",
 };
+const ICONS = { results: LayoutGrid, run: Layers, compare: Columns2, versions: GitBranch };
 const [strip, saveStrip] = persisted("viewer-strip", {
   source: "results" as Source,
 });
@@ -150,24 +153,32 @@ export function Strip(props: {
       style={{ "--thumb": "3.25rem" }}
     >
       <Show when={available().length > 1}>
-        {/* A click leaves focus on the radio, which would take the arrow keys from paging. */}
-        <div
-          class="shrink-0"
-          onPointerUp={() =>
-            requestAnimationFrame(() => (document.activeElement as HTMLElement)?.blur())
-          }
-        >
-          <Segmented<Source>
-            label="Show"
-            class="bg-chrome"
-            value={source()!}
-            onChange={(s) => saveStrip({ source: s })}
-            options={available().map((value) => ({
-              value,
+        <Menu
+          label="Show"
+          placement="top-start"
+          items={() =>
+            available().map((value) => ({
               label: LABELS[value],
-            }))}
-          />
-        </div>
+              checked: value === source(),
+              onSelect: () => saveStrip({ source: value }),
+            }))
+          }
+          trigger={(p) => (
+            <button
+              {...p}
+              type="button"
+              aria-label={`Show: ${LABELS[source()!]}`}
+              title={LABELS[source()!]}
+              class="flex h-(--thumb) shrink-0 items-center gap-0.5 rounded-sm px-1.5 text-on-media outline-none hover:bg-on-media/10 focus-visible:ring-2 focus-visible:ring-on-media [&_svg]:size-4.5"
+            >
+              <Icon of={ICONS[source()!]} />
+              <span
+                aria-hidden="true"
+                class="size-0 border-x-[3px] border-t-[4px] border-x-transparent border-t-current opacity-60"
+              />
+            </button>
+          )}
+        />
       </Show>
       <div
         ref={(d) => {
