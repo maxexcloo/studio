@@ -37,10 +37,7 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
     c().comparison ||
     c().originals ||
     c().length !== "any" ||
-    t().set ||
-    t().ids ||
-    t().jump ||
-    t().thread;
+    Object.keys(t()).length;
   return (
     <ActiveFilters
       inline={props.inline}
