@@ -96,6 +96,7 @@ export function PostsViewer(props: {
         label: u.label,
         icon: u.icon,
         busy: busy(),
+        creates: true,
         run: guard(() => reddit.use(post, index, u.use)),
       })),
     ];
