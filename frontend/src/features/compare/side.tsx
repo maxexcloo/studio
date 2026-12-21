@@ -241,7 +241,7 @@ export function SideBar(props: {
 export function useContinue() {
   const navigate = useNavigate();
   return (to: "iterate" | "create", m: StoreMedia) => {
-    if (to === "iterate") newTrail(m);
+    if (to === "iterate") newTrail(m.id);
     else recreate(m);
     navigate(`/${to}`);
   };
