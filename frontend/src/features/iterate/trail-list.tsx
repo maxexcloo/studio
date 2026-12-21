@@ -318,13 +318,11 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
                       >
                         <RecordRow
                           name={t().name}
-                          lead={
-                            <>
-                              <Show when={selecting()}>
-                                <Tick inline on={selected().has(t().ref)} />
-                              </Show>
-                              <Cover ids={t().covers} />
-                            </>
+                          lead={<Cover ids={t().covers} />}
+                          mark={
+                            <Show when={selecting()}>
+                              <Tick inline on={selected().has(t().ref)} />
+                            </Show>
                           }
                           meta={`${t().making ? "Generating…" : count(t().steps, "Step")} · ${ago(t().latest)}`}
                           onOpen={() =>

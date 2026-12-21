@@ -379,11 +379,11 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
       class={["relative overflow-hidden rounded-lg", props.selected ? "bg-default" : "bg-surface"]}
     >
       <div class="space-y-1.5 px-4 pt-3 pb-3">
-        <div class={["flex items-center gap-3", above()]} inert={props.selecting}>
+        <div class={["flex items-center justify-between gap-3", above()]} inert={props.selecting}>
+          <Byline post={props.post} />
           <Show when={props.selecting}>
             <Tick on={props.selected} inline />
           </Show>
-          <Byline post={props.post} />
         </div>
         {/* It covers the card, so a press anywhere on it opens it, or while selecting chooses it. */}
         <CardLink

@@ -312,9 +312,6 @@ function Row(props: {
         aria-current={!selecting() && c().id === current() ? "page" : undefined}
         class="flex min-h-row min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-2.5 text-left"
       >
-        <Show when={selecting()}>
-          <Tick inline on={selected().has(c().id)} />
-        </Show>
         <span class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-md bg-default text-muted">
           <Show when={c().cover} fallback={<Icon of={MessageSquare} class="opacity-60" />}>
             {(id) => (
@@ -364,6 +361,9 @@ function Row(props: {
             </Show>
           </span>
         </span>
+        <Show when={selecting()}>
+          <Tick inline on={selected().has(c().id)} />
+        </Show>
       </button>
       <Show when={!selecting()}>
         <span class="text-muted pointer-fine:absolute pointer-fine:top-1 pointer-fine:right-1 pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100 pointer-fine:has-aria-expanded:opacity-100">

@@ -223,8 +223,8 @@ function Proposal(props: { proposal: DreamProposal; undo: (id: number) => void }
           )}
         </Popup>
         <Button size="sm" onClick={() => done("accept")}>
-          <Icon of={Check} />
           Accept
+          <Icon of={Check} />
         </Button>
       </div>
     </article>

@@ -102,8 +102,6 @@ export function Choice(props: {
   hint?: JSX.Element;
   /** A shape or picture before the text. */
   lead?: JSX.Element;
-  /** The `lead` carries the check. */
-  badged?: boolean;
 }) {
   return (
     <button
@@ -124,7 +122,7 @@ export function Choice(props: {
       <Show when={props.hint}>
         <span class="shrink-0 text-xs text-muted tabular-nums">{props.hint}</span>
       </Show>
-      <Show when={props.on && !props.badged}>
+      <Show when={props.on}>
         <Icon of={Check} class="shrink-0" />
       </Show>
     </button>

@@ -133,8 +133,8 @@ function Expanded(props: PanelProps) {
           </>
         }
       >
-        <Icon of={Check} class="pop" />
         Sent
+        <Icon of={Check} class="pop" />
       </Show>
     </Button>
   );

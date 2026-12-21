@@ -95,10 +95,10 @@ export function ToggleChip(props: {
       class={TOGGLE}
       onClick={() => props.onChange(!props.pressed)}
     >
+      {props.children}
       <Show when={props.pressed}>
         <Icon of={Check} />
       </Show>
-      {props.children}
     </KButton>
   );
 }
@@ -121,10 +121,10 @@ export function Chips(props: {
       <For each={props.options}>
         {(o) => (
           <ToggleGroup.Item value={o} class={TOGGLE}>
+            {o}
             <Show when={props.value.includes(o)}>
               <Icon of={Check} />
             </Show>
-            {o}
           </ToggleGroup.Item>
         )}
       </For>
