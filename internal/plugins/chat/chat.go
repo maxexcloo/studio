@@ -50,6 +50,8 @@ type service struct {
 	waiting map[string]string
 	// enhanced keeps the prompts written for jobs that ask for enhancement.
 	enhanced enhanceMemo
+	// preloadSem bounds concurrent background next-steps preloads on new media.
+	preloadSem chan struct{}
 }
 
 // draft is the text and reasoning a turn's reply has streamed so far.
@@ -101,12 +103,13 @@ var errStopping = errors.New("Studio is stopping")
 var errUnavailable = errors.New("Not available yet: no chat model can write suggestions without holding up other work")
 
 func (Plugin) Configure(deps plugin.Services, _ map[string]any) (plugin.Contribution, error) {
-	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]bool{}}, recreating: map[string]bool{}, running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}}
+	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]bool{}}, recreating: map[string]bool{}, running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}, preloadSem: make(chan struct{}, 2)}
 	tasks := []func(context.Context){s.shutdown, s.resume}
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations, Tools: s.tools(), Prepare: s.prepareEnhance, Expand: s.enhance,
-		Events: []string{"conversation.changed", "conversation.deleted", "message", "messages.deleted", "messages.removed", "delta", "thinking", "turn", "next-steps", "recreation", "trail-step"},
+		Observe: map[string]func(int64, any){"media.created": s.preloadNextSteps},
+		Events:  []string{"conversation.changed", "conversation.deleted", "message", "messages.deleted", "messages.removed", "delta", "thinking", "turn", "next-steps", "recreation", "trail-step"},
 		Tasks:  tasks,
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models},

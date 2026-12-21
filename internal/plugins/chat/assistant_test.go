@@ -168,3 +168,29 @@ func TestItemOriginContextReadsSourceChatAndSetTitle(t *testing.T) {
 		}
 	}
 }
+
+func TestPreloadNextStepsWarmsSavedCacheOnMediaCreated(t *testing.T) {
+	s, a, _ := replying(t)
+	s.preloadSem = make(chan struct{}, 2)
+	s.Assistant = &radiance.Assistant{
+		Model: "cloud/talker",
+		CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
+			if strings.Contains(messages[0].Content, `"motion"`) {
+				return `{"motion":[{"approach":"action","label":"Step Through","brief":"Pushes open door","request":"She pushes the door open and steps outside."}]}`, nil
+			}
+			return `{"steps":[{"label":"Warm Dusk","brief":"Golden low sun","request":"Relight the scene in warm golden dusk light."}]}`, nil
+		},
+	}
+	item := store.Media{ID: 42, Kind: "image", Prompt: "A woman standing by a revolving glass door"}
+	s.preloadNextSteps(a.ID, item)
+	s.wg.Wait()
+	for _, mode := range []changeAction{"", actionEdit, actionRecreate} {
+		draft, ok := s.saved.get(savedKey{account: a.ID, media: item.ID, mode: mode})
+		if !ok || len(draft.Steps) == 0 {
+			t.Fatalf("mode %q not preloaded: ok=%v draft=%+v", mode, ok, draft)
+		}
+		if mode == "" && len(draft.Motion) == 0 {
+			t.Fatalf("motion suggestions not preloaded: %+v", draft)
+		}
+	}
+}

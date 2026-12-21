@@ -915,6 +915,60 @@ func (s *service) backgroundNextSteps(a store.Account, item store.Media, key sav
 	s.Publish(a.ID, "next-steps", event)
 }
 
+// preloadNextSteps warms next-steps suggestions in the background as soon as a generated image or
+// video is saved, using the cloud assistant with bounded concurrency so menus open immediately
+// without competing with local generation models.
+func (s *service) preloadNextSteps(account int64, payload any) {
+	item, ok := payload.(store.Media)
+	if !ok || item.ID < 1 || (item.Kind != "image" && item.Kind != "video") || (item.Hidden && item.Origin != "dream") {
+		return
+	}
+	if s.Assistant == nil || s.Assistant.CloudOut() {
+		return
+	}
+	modes := []changeAction{""}
+	if item.Kind == "image" {
+		modes = []changeAction{"", actionEdit, actionRecreate}
+	}
+	s.mu.Lock()
+	if s.stopping || s.Context.Err() != nil {
+		s.mu.Unlock()
+		return
+	}
+	s.wg.Go(func() {
+		a, err := s.Store.EnabledAccount(s.Context, account)
+		if err != nil || !a.Access.Features["promptAssistant"] {
+			return
+		}
+		for _, mode := range modes {
+			key := savedKey{account: a.ID, media: item.ID, mode: mode}
+			if _, ok := s.saved.get(key); ok || !s.saved.start(key) {
+				continue
+			}
+			if s.preloadSem != nil {
+				select {
+				case s.preloadSem <- struct{}{}:
+				case <-s.Context.Done():
+					s.saved.finish(key)
+					return
+				}
+			}
+			if s.Assistant.CloudOut() {
+				if s.preloadSem != nil {
+					<-s.preloadSem
+				}
+				s.saved.finish(key)
+				return
+			}
+			s.backgroundNextSteps(a, item, key, "")
+			if s.preloadSem != nil {
+				<-s.preloadSem
+			}
+		}
+	})
+	s.mu.Unlock()
+}
+
 func nextStepsInstruction(item store.Media, mode changeAction, motion, seeing bool, extraContext string) string {
 	lead := "You suggest changes to a finished " + item.Kind + " a person made in a media studio, drawn from its details below, including what it shows and its tags, and its prompt (the user message)."
 	if seeing {
@@ -1021,6 +1075,9 @@ func (c *savedSteps) get(key savedKey) (assistantDraft, bool) {
 func (c *savedSteps) put(key savedKey, draft assistantDraft) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.items == nil {
+		c.items = map[savedKey]saved{}
+	}
 	now := time.Now()
 	maps.DeleteFunc(c.items, func(_ savedKey, entry saved) bool { return now.After(entry.until) })
 	c.items[key] = saved{draft: draft, until: now.Add(24 * time.Hour)}
@@ -1030,6 +1087,9 @@ func (c *savedSteps) put(key savedKey, draft assistantDraft) {
 func (c *savedSteps) start(key savedKey) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.writing == nil {
+		c.writing = map[savedKey]bool{}
+	}
 	if c.writing[key] {
 		return false
 	}
