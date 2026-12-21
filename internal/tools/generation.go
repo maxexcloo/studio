@@ -663,6 +663,8 @@ type queuedJob struct {
 	// EstimatedSeconds is how long the job should run once it starts, from the account's recent
 	// runs of its model.
 	EstimatedSeconds *float64 `json:"estimatedSeconds,omitempty"`
+	// Fallback says why a job asked of the cloud runs on a local model instead.
+	Fallback string `json:"fallback,omitempty"`
 }
 
 // queued reports jobs a tool queued with their estimates and the gallery their results join.
@@ -679,7 +681,7 @@ func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job)
 			}
 			history[key] = timings
 		}
-		entry := queuedJob{ID: job.ID, Kind: job.Kind, Model: job.Model, Status: job.Status, Prompt: job.Prompt}
+		entry := queuedJob{ID: job.ID, Kind: job.Kind, Model: job.Model, Status: job.Status, Prompt: job.Prompt, Fallback: job.Fallback}
 		if seconds, ok := store.ExpectedSeconds(job.Request, history[key]); ok {
 			entry.EstimatedSeconds = &seconds
 		}
@@ -688,8 +690,36 @@ func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job)
 		}
 		out = append(out, entry)
 	}
-	return map[string]any{"jobs": out, "gallery": gallery,
-		"note": "Queued, not made yet: each job still has to run. Tell the user what you queued, never that it is made. Results arrive in the user's Studio gallery, which gallery links to. Don't poll; read a job with queue only when asked."}, nil
+	result := map[string]any{"jobs": out, "gallery": gallery,
+		"note": "Queued, not made yet: each job still has to run. Tell the user what you queued, never that it is made. Results arrive in the user's Studio gallery, which gallery links to. Don't poll; read a job with queue only when asked."}
+	// Work a tool queues counts toward the daily cloud limit, so the assistant hears when it is
+	// running low or already sent work to a local model.
+	cloud := slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Provider == store.ProviderCloud || j.Fallback != "" })
+	if cloud && s.Cloud != nil && s.Cloud.Usage != nil {
+		used, limit, err := s.Cloud.Usage(ctx, a.ID)
+		if err != nil {
+			return nil, err
+		}
+		fellBack := slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Fallback != "" })
+		if note := cloudAllowance(used, limit, fellBack); note != "" {
+			result["cloud"] = note
+		}
+	}
+	return result, nil
+}
+
+// cloudAllowance tells the assistant what is left of today's cloud generations once a quarter or
+// less remains, or a job already ran locally in the cloud's place, or "".
+func cloudAllowance(used, limit int, fellBack bool) string {
+	left := max(0, limit-used)
+	if !fellBack && left*4 > limit {
+		return ""
+	}
+	note := fmt.Sprintf("%d of today's %d cloud generations are left; the allowance resets at midnight UTC, and past it cloud work runs locally where it can.", left, limit)
+	if fellBack {
+		note += " Jobs with a fallback run locally for the reason it gives."
+	}
+	return note + " Tell the user this in plain words, without model IDs."
 }
 
 func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
