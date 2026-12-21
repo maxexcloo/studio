@@ -1,11 +1,11 @@
 import { Bot } from "lucide";
-import { createEffect, onCleanup, Show } from "solid-js";
+import { createEffect, onCleanup } from "solid-js";
 
 import { persisted } from "../../lib/persisted";
 import { useChatModels } from "../../queries/chat";
 import { useAssistantModel } from "../../queries/composer";
 import { Icon } from "../../ui/icon";
-import { PickerChip, UseDefault } from "../../ui/picker-chip";
+import { PickerChip } from "../../ui/picker-chip";
 import { ChatModelList } from "../chat/model-chip";
 import { setWriter } from "./trail";
 
@@ -30,15 +30,10 @@ export function WriterChip() {
   return (
     <PickerChip
       label="Writing Model"
-      titled
       shrink
       icon={<Icon of={Bot} />}
       text={listed(model())?.name ?? "Model"}
-      actions={
-        <Show when={picked()}>
-          <UseDefault onClick={() => savePrefs({ writer: "" })} />
-        </Show>
-      }
+      useDefault={{ differs: !!picked(), reset: () => savePrefs({ writer: "" }) }}
     >
       {(close) => (
         <ChatModelList

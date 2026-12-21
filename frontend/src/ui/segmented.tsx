@@ -1,43 +1,82 @@
 import { SegmentedControl } from "@kobalte/core/segmented-control";
 import type { JSX } from "@solidjs/web";
-import { For } from "solid-js";
+import { For, Show } from "solid-js";
 
 import { TabIndicator } from "./tab-indicator";
 
+type Option<T> = { value: T; label: JSX.Element; title?: string };
+
 /**
  * A segmented control: Kobalte's radio semantics drawn as a tab list. Kobalte's
- * own indicator misplaces itself in a modal that is scaling in.
+ * own indicator misplaces itself in a modal that is scaling in. Given `href`, where each option is
+ * a page, its segments are links: a plain click calls `onChange`, a modified or middle click opens
+ * the page as the browser would.
  */
 export function Segmented<T extends string>(props: {
   value: T;
   onChange: (v: T) => void;
-  options: { value: T; label: JSX.Element }[];
+  /** `title` names a segment that shows only an icon. */
+  options: Option<T>[];
   label: string;
   class?: string;
+  href?: (v: T) => string;
 }) {
+  const TAB = "tabs__tab w-auto min-w-0 flex-auto gap-1.5 px-3 max-md:px-1.5";
+  const LABEL = "inline-flex cursor-[inherit] items-center gap-1.5 whitespace-nowrap";
+  const list = (item: (o: () => Option<T>) => JSX.Element) => (
+    <div class="tabs__list w-full! min-w-0!" data-orientation="horizontal">
+      <TabIndicator value={props.value} values={props.options.map((o) => o.value)} />
+      <For each={props.options} keyed={(o) => o.value}>
+        {item}
+      </For>
+    </div>
+  );
   return (
-    <SegmentedControl
-      value={props.value}
-      onChange={(v) => v && props.onChange(v as T)}
-      aria-label={props.label}
-      class={["tabs__list-container inline-flex", props.class]}
-    >
-      <div class="tabs__list w-full! min-w-0!" data-orientation="horizontal">
-        <TabIndicator value={props.value} values={props.options.map((o) => o.value)} />
-        <For each={props.options} keyed={(o) => o.value}>
-          {(o) => (
+    <Show
+      when={props.href}
+      fallback={
+        <SegmentedControl
+          value={props.value}
+          onChange={(v) => v && props.onChange(v as T)}
+          aria-label={props.label}
+          class={["tabs__list-container inline-flex bg-default!", props.class]}
+        >
+          {list((o) => (
             <SegmentedControl.Item
               value={o().value}
-              class="tabs__tab w-auto min-w-0 flex-auto gap-1.5 px-3 max-md:px-1.5 has-focus-visible:status-focused"
+              title={o().title}
+              class={`${TAB} has-focus-visible:status-focused`}
             >
               <SegmentedControl.ItemInput />
-              <SegmentedControl.ItemLabel class="inline-flex cursor-[inherit] items-center gap-1.5 whitespace-nowrap">
-                {o().label}
-              </SegmentedControl.ItemLabel>
+              <SegmentedControl.ItemLabel class={LABEL}>{o().label}</SegmentedControl.ItemLabel>
             </SegmentedControl.Item>
-          )}
-        </For>
-      </div>
-    </SegmentedControl>
+          ))}
+        </SegmentedControl>
+      }
+    >
+      {(href) => (
+        <nav
+          aria-label={props.label}
+          class={["tabs__list-container inline-flex bg-default!", props.class]}
+        >
+          {list((o) => (
+            <a
+              href={href()(o().value)}
+              title={o().title}
+              aria-current={o().value === props.value ? "page" : undefined}
+              data-selected={o().value === props.value ? "" : undefined}
+              class={TAB}
+              onClick={(e) => {
+                if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                props.onChange(o().value);
+              }}
+            >
+              <span class={LABEL}>{o().label}</span>
+            </a>
+          ))}
+        </nav>
+      )}
+    </Show>
   );
 }

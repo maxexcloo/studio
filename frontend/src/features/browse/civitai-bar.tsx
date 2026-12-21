@@ -174,16 +174,6 @@ function Filters(props: { mine: Mine }) {
           onChange={(prompted) => setView({ prompted })}
         />
       </Show>
-      <Show when={!isMedia()}>
-        <FilterSection title="Type">
-          <Several
-            label="Type"
-            options={TYPES}
-            value={view.types}
-            onChange={(types) => setView({ types })}
-          />
-        </FilterSection>
-      </Show>
       <Show when={!scoped()}>
         <FilterSection title="Base Model">
           <Bases mine={props.mine} />
@@ -197,6 +187,16 @@ function Filters(props: { mine: Mine }) {
           onChange={(rating) => setView({ rating })}
         />
       </FilterSection>
+      <Show when={!isMedia()}>
+        <FilterSection title="Type">
+          <Several
+            label="Type"
+            options={TYPES}
+            value={view.types}
+            onChange={(types) => setView({ types })}
+          />
+        </FilterSection>
+      </Show>
       <Typed label="Creator" value={view.creator} onChange={(creator) => setView({ creator })} />
       <Show when={!isMedia()}>
         <Typed label="Tag" value={view.tag} onChange={(tag) => setView({ tag })} />

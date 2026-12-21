@@ -60,7 +60,7 @@ export function AccountMenu(props: { class: string }) {
       ...(desktop() && !touchOnly
         ? [
             {
-              label: "Keyboard Shortcuts",
+              label: "Keyboard Shortcuts…",
               icon: <Icon of={Keyboard} />,
               hint: "?",
               onSelect: openShortcuts,
@@ -68,7 +68,7 @@ export function AccountMenu(props: { class: string }) {
           ]
         : standalone
           ? []
-          : [{ label: "Install Studio", icon: <Icon of={Smartphone} />, onSelect: openInstall }]),
+          : [{ label: "Install Studio…", icon: <Icon of={Smartphone} />, onSelect: openInstall }]),
       {
         label: "Report Problem…",
         icon: <Icon of={Flag} />,

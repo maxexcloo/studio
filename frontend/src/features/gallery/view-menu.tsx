@@ -96,19 +96,19 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
         if (v === "all") clearFilters(props.kind);
       },
     })),
-    ...sortedBy(ready(views), (v) => v.name).map((v, i) => ({
-      section: i ? undefined : "Saved Views",
-      label: v.name,
-      hint: String(v.count),
-      checked: c().saved === v.id,
-      onSelect: () => openView(props.kind, v),
-    })),
     ...sortedBy(ready(collections), (c) => c.name).map((x, i) => ({
       section: i ? undefined : "Collections",
       label: x.name,
       hint: String(x.count),
       checked: c().view === `collection:${x.id}`,
       onSelect: () => go(`collection:${x.id}`),
+    })),
+    ...sortedBy(ready(views), (v) => v.name).map((v, i) => ({
+      section: i ? undefined : "Saved Views",
+      label: v.name,
+      hint: String(v.count),
+      checked: c().saved === v.id,
+      onSelect: () => openView(props.kind, v),
     })),
     // Rename, save and update A–Z, then the deletes on their own.
     ...(collection()

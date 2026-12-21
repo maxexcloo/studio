@@ -3,7 +3,6 @@ import { createMemo, For, Show } from "solid-js";
 
 import type { DreamKeepRate, TasteRef, TasteTrait } from "../../api/types.gen";
 import { useKeepRates } from "../../queries/dream";
-import { useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
@@ -11,7 +10,7 @@ import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Row } from "../../ui/row";
-import { KIND, refName } from "./names";
+import { KIND, useRefName } from "./names";
 
 const MIN_VERDICTS = 10;
 
@@ -23,18 +22,17 @@ export function Learnt(props: {
   action: string;
   onAdd: (ref: TasteRef) => void;
 }) {
-  const models = useModels();
+  const name = useRefName();
   return (
     <Group title={props.title} hint={props.hint}>
       <For each={props.traits} fallback={<Empty>Nothing yet.</Empty>}>
         {(t) => {
-          const name = () => refName(t.kind, t.name, models.data);
           return (
-            <Row label={name()} hint={KIND[t.kind]}>
+            <Row label={name(t.kind, t.name)} hint={KIND[t.kind]}>
               <Menu
-                label={`${name()} Actions`}
+                label={`${name(t.kind, t.name)} Actions`}
                 trigger={(p) => (
-                  <Button {...p} variant="ghost" label={`More for ${name()}`}>
+                  <Button {...p} variant="ghost" label={`More for ${name(t.kind, t.name)}`}>
                     <Icon of={Ellipsis} />
                   </Button>
                 )}
@@ -59,19 +57,18 @@ export function Learnt(props: {
 }
 
 function Rates(props: { title: string; kind: string; rates: DreamKeepRate[] }) {
-  const models = useModels();
+  const name = useRefName();
   // A–Z by the names shown, not the IDs behind them.
   const sorted = createMemo(() => {
-    const [kind, list] = [props.kind, models.data];
-    const name = (r: DreamKeepRate) => refName(kind, r.name, list);
-    return props.rates.toSorted((a, b) => name(a).localeCompare(name(b)));
+    const kind = props.kind;
+    return props.rates.toSorted((a, b) => name(kind, a.name).localeCompare(name(kind, b.name)));
   });
   return (
     <Show when={props.rates.length}>
       <Group title={props.title}>
         <For each={sorted()}>
           {(r) => (
-            <Row label={refName(props.kind, r.name, models.data)}>
+            <Row label={name(props.kind, r.name)}>
               <span class="text-sm text-muted tabular-nums">
                 {r.decided >= MIN_VERDICTS
                   ? `${Math.round((100 * r.kept) / r.decided)}% of ${r.decided}`

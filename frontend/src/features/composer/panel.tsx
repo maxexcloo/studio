@@ -1,5 +1,6 @@
+import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { ArrowUp, AudioLines, Check, Ellipsis, Film, Image, Undo2, X } from "lucide";
+import { ArrowUp, AudioLines, Check, Film, Image, Undo2, X } from "lucide";
 import { createEffect, createMemo, createSignal, flush, onCleanup, Show } from "solid-js";
 
 import { useFirstFrame } from "../../lib/reveal";
@@ -10,11 +11,13 @@ import { animate, reducedMotion, SLIDE } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { ClampedText } from "../../ui/clamped-text";
 import { Icon } from "../../ui/icon";
-import { CompactChips, PickerChip } from "../../ui/picker-chip";
+import { CompactChips } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { TextArea } from "../../ui/text-field";
+import { GALLERIES, kindAt } from "../gallery/state";
 import { iterating, leaveModes } from "../iterate/trail";
 import { WriterChip } from "../iterate/writer";
+import { page } from "../shell/pages";
 import { AssistantChip } from "./assistant";
 import { DurationChip, Instructions, VoiceChip } from "./audio";
 import { useChipFit } from "./chip-fit";
@@ -33,9 +36,9 @@ import { CurrentModel, error, label, readCurrent, sent, useCount, useGenerate } 
 
 /**
  * The expanded composer under the prompt: the chips in Studio's order (Model, References, Mask,
- * LoRAs, Size & Aspect, Count or Length, Settings, then Seed, AI Tools and Compare), then the
- * output switch, Clear, Recent and Generate. Desktops keep it all on one row: chips drop their
- * names first, then the last three move into More. Phones keep every name and wrap.
+ * LoRAs, Size & Aspect, Count or Length, Settings, then Seed, AI Tools and Compare), wrapping on
+ * their own lines (a desktop's dropping their names first where that keeps them on one), then a
+ * row of the output switch at the left and Clear and Generate at the right.
  */
 type PanelProps = { flush?: boolean; shown: boolean; onSent: () => void };
 /** How long Generate's Sent shows before the composer reacts to the send. */
@@ -55,6 +58,7 @@ function NextFrame(props: { when?: boolean; children: JSX.Element }) {
 }
 
 function Expanded(props: PanelProps) {
+  const navigate = useNavigate();
   const me = useMe(),
     gen = useGenerate(),
     count = useCount();
@@ -89,7 +93,6 @@ function Expanded(props: PanelProps) {
   let el!: HTMLDivElement, chips!: HTMLDivElement;
   const step = useChipFit(() => chips);
   const compact = () => desktop() && step() > 0;
-  const more = () => compact() && step() > 1;
   // The dock keeps the panel built while collapsed and shows it again rising; inside the phone
   // drawer (`flush`), the sheet itself supplies the slide-up motion.
   createEffect(
@@ -139,6 +142,33 @@ function Expanded(props: PanelProps) {
     </Button>
   );
 
+  // The output switch, first on the tools row.
+  const output = () => (
+    <Show when={!iterating()}>
+      <Segmented<Kind>
+        label="Output"
+        value={composer.kind}
+        // On a gallery, each output is its page, whose kind the composer then takes.
+        href={kindAt(`/${page()}`) ? (k) => GALLERIES[k] : undefined}
+        onChange={(k) =>
+          kindAt(`/${page()}`) ? navigate(GALLERIES[k], { scroll: false }) : switchKind(k)
+        }
+        options={outputs().map((o) => ({
+          value: o.value,
+          title: desktop() && !compact() ? undefined : o.name,
+          label:
+            desktop() && !compact() ? (
+              o.name
+            ) : (
+              <>
+                <Icon of={o.icon} class="size-5" />
+                <span class="sr-only">{o.name}</span>
+              </>
+            ),
+        }))}
+      />
+    </Show>
+  );
   const lesser = () => (
     <>
       <SeedChip />
@@ -179,7 +209,8 @@ function Expanded(props: PanelProps) {
           <RecentChip field="negative" />
         </div>
       </Show>
-      <div class={desktop() ? "flex items-start gap-1.5" : "space-y-1"}>
+      {/* The chips on their own lines, then the output switch, Clear and Generate. */}
+      <div class={desktop() ? "space-y-2" : "space-y-1"}>
         <div
           ref={chips}
           role="group"
@@ -219,15 +250,7 @@ function Expanded(props: PanelProps) {
                   >
                     <SettingsChip />
                   </Show>
-                  <Show when={more()} fallback={lesser()}>
-                    <PickerChip label="More" icon={<Icon of={Ellipsis} />}>
-                      {() => (
-                        <CompactChips value={() => false}>
-                          <div class="flex flex-wrap gap-1.5">{lesser()}</div>
-                        </CompactChips>
-                      )}
-                    </PickerChip>
-                  </Show>
+                  {lesser()}
                 </NextFrame>
               </NextFrame>
             </Show>
@@ -236,33 +259,16 @@ function Expanded(props: PanelProps) {
         <div
           role="group"
           aria-label="Generation Actions"
-          class={["flex items-center gap-1", desktop() ? "shrink-0" : "min-h-11 flex-wrap"]}
+          class={["flex items-center gap-1", { "min-h-11 flex-wrap": !desktop() }]}
         >
           <NextFrame when={props.flush}>
-            <Show when={!iterating()}>
-              <Segmented<Kind>
-                label="Output"
-                value={composer.kind}
-                onChange={switchKind}
-                options={outputs().map((o) => ({
-                  value: o.value,
-                  label:
-                    desktop() && !compact() ? (
-                      o.name
-                    ) : (
-                      <>
-                        <Icon of={o.icon} class="size-5" />
-                        <span class="sr-only">{o.name}</span>
-                      </>
-                    ),
-                }))}
-              />
-            </Show>
+            {output()}
+            <span class="flex-1" />
             <Show
               when={undoable()}
               fallback={
                 <Button
-                  variant="secondary"
+                  variant="ghost"
                   label="Clear"
                   onClick={() => {
                     const restoreMode = leaveModes(),
@@ -281,7 +287,7 @@ function Expanded(props: PanelProps) {
             >
               {(u) => (
                 <Button
-                  variant="secondary"
+                  variant="ghost"
                   label="Undo Clear"
                   onClick={() => {
                     u().run();
@@ -292,7 +298,6 @@ function Expanded(props: PanelProps) {
                 </Button>
               )}
             </Show>
-            <RecentChip />
             <Show when={gen.current()} fallback={send(() => "")}>
               <Estimate job={gen.job()}>{send}</Estimate>
             </Show>

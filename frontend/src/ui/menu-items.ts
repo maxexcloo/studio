@@ -44,3 +44,22 @@ export const byLabel = <
     (a, b) => Number(status(a)) - Number(status(b)) || key(a).localeCompare(key(b)),
   );
 };
+
+/** Models under their families' headings when there are several: families A–Z, then Other and Cloud, as every model picker lists them. */
+export const byFamily = <T extends { name: string; family: string }>(
+  list: T[],
+  item: (x: T) => MenuItem,
+): MenuItem[] => {
+  const rank = (f: string) => (f === "Cloud" ? 2 : f === "Other" ? 1 : 0);
+  const sorted = [...list].sort(
+    (a, b) =>
+      rank(a.family) - rank(b.family) ||
+      a.family.localeCompare(b.family) ||
+      a.name.localeCompare(b.name),
+  );
+  const several = new Set(sorted.map((x) => x.family)).size > 1;
+  return sorted.map((x, i) => ({
+    ...item(x),
+    section: several && x.family !== sorted[i - 1]?.family ? x.family : undefined,
+  }));
+};

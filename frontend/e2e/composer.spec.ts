@@ -336,3 +336,14 @@ test("On a phone, a tap outside a picker over the composer closes only the picke
   await expect(composer).toBeHidden();
   await expect(page).toHaveURL(/\/images$/);
 });
+
+test("The output switch links to each gallery page @shared", async ({ page }) => {
+  await openComposer(page);
+  const output = page.getByRole("navigation", { name: "Output", exact: true });
+  await expect(output.getByRole("link", { name: "Video", exact: true })).toHaveAttribute(
+    "href",
+    "/videos",
+  );
+  await output.getByRole("link", { name: "Video", exact: true }).click();
+  await expect(page).toHaveURL(/\/videos$/);
+});

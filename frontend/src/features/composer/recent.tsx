@@ -29,6 +29,7 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
       label={field() === "negative" ? "Recent Negative Prompts" : "Recent"}
       icon={<Icon of={History} />}
       size="md"
+      ghost
       tall
       footer={
         <DialogFooter

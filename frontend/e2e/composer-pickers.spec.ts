@@ -68,7 +68,7 @@ test("The LoRA picker finds by trigger word and keeps a pick in place, stacked",
   await expect(ink).toHaveAttribute("aria-pressed", "false");
 });
 
-test("A size applies from its tier's list, and Use Default shows only while one is set", async ({
+test("A size applies from its tier's list, and Use Default applies only while one is set", async ({
   page,
 }) => {
   await open(page, "/create");
@@ -80,7 +80,7 @@ test("A size applies from its tier's list, and Use Default shows only while one 
     "aria-pressed",
     "true",
   );
-  await expect(reset).toBeHidden();
+  await expect(reset).toBeDisabled();
   await picker.getByRole("button", { name: /^16:9/ }).click();
   await expect(picker).toBeHidden();
   await size.click();
@@ -91,9 +91,9 @@ test("A size applies from its tier's list, and Use Default shows only while one 
   await picker.getByRole("radio", { name: "Custom", exact: true }).check({ force: true });
   await picker.getByRole("textbox", { name: "Width", exact: true }).fill("640");
   await picker.getByRole("textbox", { name: "Height", exact: true }).fill("640");
-  await expect(reset).toBeVisible();
+  await expect(reset).toBeEnabled();
   await reset.click();
-  await expect(reset).toBeHidden();
+  await expect(reset).toBeDisabled();
 });
 
 test("A phone sheet's body scrolls naturally and pulls down to dismiss from the top", async ({

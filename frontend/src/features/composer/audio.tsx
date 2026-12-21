@@ -4,7 +4,7 @@ import { For, Show } from "solid-js";
 
 import { queries } from "../../data/core";
 import { gated } from "../../queries/gate";
-import { Choice, PickerChip } from "../../ui/picker-chip";
+import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
 import { TextArea, TextField } from "../../ui/text-field";
 import { draft, updateDraft } from "./draft";
 import { FieldClear } from "./field-clear";
@@ -48,7 +48,7 @@ export function DurationChip() {
         narrow
       >
         {(close) => (
-          <div class="-mx-3">
+          <div class={CHOICES}>
             <Choice
               on={!draft().seconds}
               onClick={() => {
@@ -91,7 +91,7 @@ export function VoiceChip() {
     <Show when={caps()?.voice || caps()?.voiceLibrary}>
       <PickerChip label="Voice" text={draft().voice ? `Voice · ${draft().voice}` : "Default Voice"}>
         {(close) => (
-          <div class="-mx-3">
+          <div class={CHOICES}>
             <Choice
               on={!draft().voice}
               onClick={() => {
@@ -115,12 +115,13 @@ export function VoiceChip() {
               )}
             </For>
             <Show when={caps()?.voice}>
-              <div class="px-3 py-2">
+              <div class="mt-1 border-t border-separator px-3 pt-3 in-data-popover:pb-3">
                 <TextField
                   label="Voice Name"
+                  hideLabel
                   value={draft().voice ?? ""}
                   onChange={(voice) => updateDraft({ voice })}
-                  placeholder="A voice the model supports"
+                  placeholder="Voice Name"
                 />
               </div>
             </Show>

@@ -3,8 +3,8 @@ import { createEffect, createSignal } from "solid-js";
 import { desktop } from "../../lib/viewport";
 
 /**
- * How far the composer's chips give way to fit their row: 0 named, 1 icons only, 2 with the last
- * few in More, read on desktop alone. The Output switch beside them narrows as they compact, so
+ * How far the composer's chips give way to fit their row: 0 named, 1 icons only (wrapping onto a
+ * second line where even those don't fit), read on desktop alone. The Output switch beside them narrows as they compact, so
  * each step's chip width is noted beside the room it leaves them, and the first step that fits is
  * the one answer for the row's width.
  */
@@ -34,7 +34,7 @@ export function useChipFit(row: () => HTMLElement) {
       } else if (notes[step()] && notes[step()].width !== width) notes = [];
       notes[step()] = { width, room: chips.clientWidth };
       const fits = notes.findIndex((n) => n && n.width <= n.room);
-      const next = fits >= 0 ? fits : Math.min(2, step() + 1);
+      const next = fits >= 0 ? fits : Math.min(1, step() + 1);
       if (next !== step()) {
         setStep(next);
         requestAnimationFrame(measure);

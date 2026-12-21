@@ -14,6 +14,8 @@ type ChipProps = {
   icon?: JSX.Element;
   active?: boolean;
   disabled?: boolean;
+  /** A plain icon button, as a field's own tools beside it are. */
+  ghost?: boolean;
   /** Chips beside full-height controls, such as the actions row, match them. */
   size?: "md" | "sm";
   /** The wide popup, for pickers that browse a library: its height is fixed and its parts scroll (`picker.tsx`). */
@@ -22,8 +24,11 @@ type ChipProps = {
   narrow?: boolean;
   /** Full height as a phone's sheet, for a long list or one still loading. */
   tall?: boolean;
-  /** Shows the title on desktop too, with `actions` beside it. */
-  titled?: boolean;
+  /**
+   * A setting with a default: the title row shows on desktop too, holding Use Default, which greys
+   * out while the setting is already its default. A chip without one has no heading.
+   */
+  useDefault?: { differs: boolean; reset: () => void };
   /** Narrows with its row, cutting its text short, rather than keeping its width. */
   shrink?: boolean;
   /** Opens a panel of controls rather than a list of choices, so it shows no ▾. */
@@ -37,6 +42,12 @@ type ChipProps = {
 /** True while the chip row has outgrown its line, so chips with an icon drop their names. */
 export const CompactChips = createContext<() => boolean>(() => false);
 
+/**
+ * A popup's list of choices, its rows reaching 4px from the popup's edges on every side; on a
+ * phone's sheet only the sides, under the sheet's header.
+ */
+export const CHOICES = "-mx-3 in-data-popover:-my-3";
+
 /** A picker chip, as the composer's: a button that opens its picker, anchored on desktop and a sheet on phones. */
 export function PickerChip(props: ChipProps) {
   const compact = useContext(CompactChips);
@@ -44,17 +55,21 @@ export function PickerChip(props: ChipProps) {
   return (
     <Popup
       title={props.label}
-      untitled={!props.titled}
+      untitled={!props.useDefault}
       class={props.wide ? "w-224" : props.narrow ? "w-64" : "w-100"}
       fill={props.wide}
       tall={props.tall || props.wide}
       footer={props.footer}
-      actions={props.actions}
+      actions={
+        <Show when={props.useDefault} fallback={props.actions}>
+          {(d) => <UseDefault disabled={!d().differs} onClick={d().reset} />}
+        </Show>
+      }
       trigger={(p) => (
         <Button
           {...p}
           size={props.size ?? "sm"}
-          variant={props.active ? "accent" : "secondary"}
+          variant={props.active ? "accent" : props.ghost ? "ghost" : "secondary"}
           disabled={props.disabled}
           label={named() ? undefined : props.label}
           // A chip with an icon keeps its label as its name while its text comes and goes with the row's fit.
@@ -110,8 +125,14 @@ export function Choice(props: {
 }
 
 /** Puts a popup's settings back to the model's own, from its title row; shown only once one differs. */
-export const UseDefault = (props: { onClick: () => void }) => (
-  <Button size="sm" variant="ghost" class="-mr-2 text-muted" onClick={() => props.onClick()}>
+export const UseDefault = (props: { onClick: () => void; disabled?: boolean }) => (
+  <Button
+    size="sm"
+    variant="ghost"
+    class="-mr-2 text-muted"
+    disabled={props.disabled}
+    onClick={() => props.onClick()}
+  >
     Use Default
   </Button>
 );

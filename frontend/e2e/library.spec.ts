@@ -168,3 +168,20 @@ test("A model's editor offers the Rebalance its card lists and saves On as a swi
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(() => saved.data?.defaults).toMatchObject({ rebalance: true });
 });
+
+test("Taste adds a model to Likes from a searchable picker and takes it off again @shared", async ({
+  page,
+}) => {
+  await open(page, "/library/taste");
+  await page.getByRole("button", { name: "Add", exact: true }).first().click();
+  const picker = page.getByRole("dialog", { name: "Add to Likes", exact: true });
+  await picker.getByRole("textbox", { name: "Search Models", exact: true }).fill("Fixture Image");
+  const choice = picker.getByRole("button", { name: "Fixture Image", exact: true });
+  await choice.click();
+  await expect(choice).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("button", { name: "Remove Fixture Image", exact: true }),
+  ).toBeVisible();
+  await choice.click();
+  await expect(choice).toHaveAttribute("aria-pressed", "false");
+});

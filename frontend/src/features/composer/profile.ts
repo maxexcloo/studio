@@ -76,14 +76,11 @@ export const aspectOf = (w: number, h: number) =>
     Math.abs(Math.log((ratio(b) * h) / w)) < Math.abs(Math.log((ratio(a) * h) / w)) ? b : a,
   );
 
+/** An image size's class by its square side, to the half thousand: 1K about 1 MP, 2K about 4 MP. */
+const sizeClass = (pixels: number) => `${Math.round((Math.sqrt(pixels) / 1024) * 2) / 2}K`;
 /** Resolution tiers by pixel count, the second being the usual one where a card names no size. */
 const TIERS = {
-  image: [
-    { name: "Draft", pixels: 0.5e6 },
-    { name: "Standard", pixels: 1.05e6 },
-    { name: "Large", pixels: 2.1e6 },
-    { name: "Extra Large", pixels: 4.2e6 },
-  ],
+  image: [0.5e6, 1.05e6, 2.1e6, 4.2e6].map((pixels) => ({ name: sizeClass(pixels), pixels })),
   video: [
     { name: "480p", pixels: 0.41e6 },
     { name: "720p", pixels: 0.92e6 },

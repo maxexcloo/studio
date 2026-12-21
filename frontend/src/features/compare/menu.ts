@@ -11,6 +11,7 @@ import {
 import { modelName, useModels } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
 import type { MenuItem } from "../../ui/menu";
+import { byFamily, group } from "../../ui/menu-items";
 import { recreate } from "../composer/draft";
 import { noop } from "../gallery/actions";
 import { GALLERIES, narrow } from "../gallery/state";
@@ -63,14 +64,18 @@ export function useComparisonMenu() {
         label: "Add Variant",
         items: [
           { label: "New Seed", onSelect: () => void addVariant(c) },
-          ...(models.data ?? [])
-            .filter((m) => m.capabilities?.kind === kind && !shown.has(m.id))
-            .map((m) => ({
-              label: modelName(models.data, m.id),
-              onSelect: () => void addVariant(c, m.id),
-            }))
-            .sort((a, b) => a.label.localeCompare(b.label))
-            .map((item, i) => (i ? item : { ...item, divider: true })),
+          ...group(
+            byFamily(
+              (models.data ?? [])
+                .filter((m) => m.capabilities?.kind === kind && !shown.has(m.id))
+                .map((m) => ({
+                  id: m.id,
+                  name: modelName(models.data, m.id),
+                  family: m.familyName ?? "Other",
+                })),
+              (m) => ({ label: m.name, onSelect: () => void addVariant(c, m.id) }),
+            ),
+          ),
         ],
       },
       {

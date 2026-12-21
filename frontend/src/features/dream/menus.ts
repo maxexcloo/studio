@@ -72,32 +72,35 @@ export function useCardAsks() {
     });
     navigate("/chat");
   };
+  // Questions, then what it makes, each A–Z.
   return (card: DreamCard, media: StoreMedia) => [
-    {
-      label: "Why This Card?",
-      icon: CircleHelp,
-      run: () => chat(card, media, "Why did Dream show me this card?"),
-    },
+    { label: "Chat About This", icon: MessageSquare, run: () => chat(card, media) },
     {
       label: "What Would Make It Better?",
       icon: Wand,
       run: () => chat(card, media, "What would make this card better?"),
     },
-    { label: "Chat About This", icon: MessageSquare, run: () => chat(card, media) },
     {
-      label: "More Like This",
-      icon: Sparkles,
-      run: () => more.mutate({ card, mediaId: media.id }),
+      label: "Why This Card?",
+      icon: CircleHelp,
+      run: () => chat(card, media, "Why did Dream show me this card?"),
     },
     ...(media.kind === "image"
       ? [
           {
             label: "4 Variations",
             icon: Layers,
+            divider: true,
             run: () => variations.mutate({ card, mediaId: media.id }),
           },
         ]
       : []),
+    {
+      label: "More Like This",
+      icon: Sparkles,
+      divider: media.kind !== "image",
+      run: () => more.mutate({ card, mediaId: media.id }),
+    },
   ];
 }
 

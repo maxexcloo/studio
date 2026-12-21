@@ -13,7 +13,7 @@ export function TabList<T extends string>(props: {
 }) {
   return (
     <KTabs value={props.value} onChange={(v) => props.onChange(v as T)} class={props.class}>
-      <div class="tabs__list-container">
+      <div class="tabs__list-container bg-default!">
         <KTabs.List aria-label={props.label} class="tabs__list" data-orientation="horizontal">
           <TabIndicator value={props.value} values={props.options.map((o) => o.value)} />
           <For each={props.options}>
