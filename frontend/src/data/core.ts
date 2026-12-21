@@ -13,7 +13,7 @@ export {
 export { queryOptions } from "./cache/options.ts";
 export { keys, queries, queueStatuses, type MediaFilter, type SetFilter } from "./cache/queries.ts";
 export { settingsKeys, settingsQueries } from "./cache/settings.ts";
-export { modelState, named, visionModel } from "./models.ts";
+export { modelState, named } from "./models.ts";
 export { catalogue } from "./plugins/catalogue.ts";
 export { loadRegistry } from "./plugins/registry.ts";
 export { underWay } from "./cache/lists.ts";

@@ -1,0 +1,45 @@
+package chat
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// Inspect Image reads with the assistant's own vision routing: a cloud assistant model that can't
+// read images hands the image to the first cloud model that can, and a failed read says so plainly.
+func TestInspectUsesTheAssistantsVisionModel(t *testing.T) {
+	listed := []radiance.Model{{ID: "cloud/blind"}, {ID: "cloud/sighted"}}
+	listed[1].Capabilities.ImageInput = true
+	asked, reply, failure := "", `{"issue":"An extra finger on the left hand"}`, error(nil)
+	s := &service{Services: plugin.Services{Assistant: &radiance.Assistant{
+		Model:       "cloud/blind",
+		CloudModels: func(context.Context) ([]radiance.Model, error) { return listed, nil },
+		CloudChat: func(_ context.Context, model string, messages []radiance.ChatMessage) (string, error) {
+			if len(messages[0].Images) != 1 {
+				t.Fatalf("asked without the image: %+v", messages)
+			}
+			asked = model
+			return reply, failure
+		},
+	}}}
+	if !s.Assistant.ReadsImages(t.Context(), nil) {
+		t.Fatal("Inspect Image is hidden though a cloud model reads images")
+	}
+	got := s.inspectImage(t.Context(), store.Account{}, "a hand", "data:image/webp;base64,AA==")
+	if asked != "cloud/sighted" || got.Status != "issue" || got.Issue != "An extra finger on the left hand" {
+		t.Fatalf("inspected with %q: %+v", asked, got)
+	}
+	failure = errors.New("upstream said 400: invalid image_url")
+	got = s.inspectImage(t.Context(), store.Account{}, "a hand", "data:image/webp;base64,AA==")
+	if got.Status != "unavailable" || got.Reason != "Studio could not inspect this image right now" {
+		t.Fatalf("a failed read showed %+v", got)
+	}
+	if (&radiance.Assistant{}).ReadsImages(t.Context(), nil) {
+		t.Fatal("Inspect Image is offered though no model reads images")
+	}
+}

@@ -17,7 +17,6 @@ import {
 } from "../data/core";
 import { queryClient, useRollback } from "./client";
 import { onEvent } from "./events";
-import { useVisionModel } from "./models";
 
 export function useMediaList(filter: () => MediaFilter) {
   const list = useInfiniteQuery(
@@ -185,16 +184,12 @@ export const useImportUrl = () =>
   useMutation(() => ({
     mutationFn: (url: string) => api.request("POST /api/media/import/url", { body: { url } }),
   }));
-/** Inspect Image, with the configured vision model; offer it only while `useVisionModel` names one. */
-export const useInspect = () => {
-  const vision = useVisionModel();
-  return useMutation(() => ({
+/** Inspect Image, with the assistant's vision model; offer it only while `useReadsImages` says one reads images. */
+export const useInspect = () =>
+  useMutation(() => ({
     mutationFn: (id: number) =>
-      api.request("POST /api/plugins/chat/assistant/inspect", {
-        body: { mediaId: id, model: vision()! },
-      }),
+      api.request("POST /api/plugins/chat/assistant/inspect", { body: { mediaId: id } }),
   }));
-};
 export const useUpload = () =>
   useMutation(() => ({
     mutationFn: (files: File[]) => {

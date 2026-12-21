@@ -25,8 +25,8 @@ func (s *service) tools() map[string]plugin.Tool {
 		"fix_prompt": {Title: "Fix Prompt", Description: "Rewrite a generation prompt so its result avoids a reported problem, such as one inspect_image found. Returns the text; queues nothing.", InputSchema: plugin.Schema(
 			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt that went wrong."},"issue":{"type":"string","description":"What was wrong with the result."}`, `"prompt","issue"`), Call: s.assistantTool("fix")},
 		"inspect_image": {Title: "Inspect Image", Call: s.inspectTool, InputSchema: plugin.Schema(
-			`"model":{"type":"string","description":"A chat model that reads images; omit for the first available."},"id":{"type":"integer","description":"The gallery image."}`, `"id"`),
-			Description: "Have a vision model check a gallery image for a clear defect or a mismatch with its prompt. Returns the issue, if any."},
+			`"id":{"type":"integer","description":"The gallery image."}`, `"id"`),
+			Description: "Have the assistant's vision model check a gallery image for a clear defect or a mismatch with its prompt. Returns the issue, if any."},
 		"suggest_prompt": {Title: "Suggest Prompt", Description: "Suggest four changes the person could make to a draft generation prompt, each with a label and the change in words. Applies and queues nothing.", InputSchema: promptSchema, Call: s.assistantTool("suggest")},
 		"animate": {Title: "Animate", Mutates: true, Call: s.animateTool, InputSchema: plugin.Schema(writerProperty+`,
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Images to animate or videos to extend from their last frame."},
@@ -94,24 +94,12 @@ func (s *service) assistantTool(action string) func(context.Context, store.Accou
 
 func (s *service) inspectTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
-		Model string `json:"model"`
-		ID    int64  `json:"id"`
+		ID int64 `json:"id"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	// Without a model, a Radiance model that reads images inspects, assistant.model first.
-	if args.Model == "" {
-		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
-		if err != nil {
-			return nil, err
-		}
-		var ok bool
-		if args.Model, ok = s.Assistant.LocalVision(ctx, models, true); !ok {
-			return nil, plugin.ToolError{Message: errNoVision.Error()}
-		}
-	}
-	return refused(s.Inspect(ctx, a, args.Model, args.ID))
+	return refused(s.Inspect(ctx, a, args.ID))
 }
 
 func (s *service) animateTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

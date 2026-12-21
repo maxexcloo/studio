@@ -286,7 +286,9 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 	}
 	// Default is the text model a writer or a new chat uses when nobody chose one; empty when none fits.
 	fallback, _ := s.writer(r.Context(), a, "")
-	plugin.JSON(w, 200, map[string]any{"data": list, "default": fallback})
+	// Vision says Inspect Image has a model to read images with.
+	vision := a.Access.Features["promptAssistant"] && s.Assistant.ReadsImages(r.Context(), models)
+	plugin.JSON(w, 200, map[string]any{"data": list, "default": fallback, "vision": vision})
 }
 
 func (s *service) finish(ctx context.Context, a store.Account, c Conversation, last *Message, failure error) {

@@ -705,7 +705,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<JSONValue> | null; "default": string; };
+    response: { "data": Array<JSONValue> | null; "default": string; "vision": boolean; };
     transport: "json";
   };
   "GET /api/plugins/chat/next-steps/{id}": {
@@ -1680,7 +1680,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "mediaId": number; "model": string; };
+    request: { "mediaId": number; };
     response: ChatInspection;
     transport: "json";
   };
