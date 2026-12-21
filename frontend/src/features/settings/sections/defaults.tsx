@@ -66,7 +66,7 @@ export default function Defaults() {
                   initial: preferences.data?.chatInstructions,
                   long: true,
                   optional: true,
-                  hint: "New chats start with these; each chat's Standing Instructions… changes its own.",
+                  hint: "New chats start with these; each chat's settings beside its model change its own.",
                   run: (chatInstructions) => savePreferences.mutate({ chatInstructions }),
                 })
               }
