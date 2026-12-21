@@ -8,8 +8,6 @@ import {
   Pencil,
   Pin,
   PinOff,
-  ScrollText,
-  Shuffle,
   SquareCheck,
   Trash2,
 } from "lucide";
@@ -34,26 +32,6 @@ import { exportChat } from "./export";
 import { setHandover } from "./links";
 import { selected, selecting, setSelected, setSelecting, toggleSelected } from "./selection";
 import { useIsUnread } from "./unread";
-
-/** How far the pictures in one request differ from one another. */
-const VARIETY = [
-  { value: "low", label: "Low", description: "Close variations of one idea" },
-  { value: "", label: "Medium", description: "A distinct prompt for each" },
-  { value: "high", label: "High", description: "Different subjects, settings & looks" },
-];
-
-/** Edits what every reply in a chat follows, which the assistant also saves as the person sets it. */
-export const editInstructions = (c: ChatConversation) =>
-  askText({
-    title: "Standing Instructions",
-    label: "Instructions",
-    action: "Save",
-    initial: c.instructions,
-    long: true,
-    optional: true,
-    hint: "Every reply in this chat follows them. Studio adds what you ask to keep for the whole chat.",
-    run: (instructions) => void updateChat(c.id, { instructions }),
-  });
 
 /**
  * A conversation's menu, shared by its list row (which adds Select at the top and Pin) and the
@@ -80,27 +58,11 @@ export function chatMenu(
         ]
       : []),
     ...(row ? newTab(`/chat/${c.id}`) : []),
-    {
-      label: "Standing Instructions…",
-      divider: row,
-      icon: <Icon of={ScrollText} />,
-      onSelect: () => editInstructions(c),
-    },
-    {
-      label: "Variety",
-      icon: <Icon of={Shuffle} />,
-      hint: VARIETY.find((v) => v.value === (c.variety ?? ""))?.label,
-      items: VARIETY.map((v) => ({
-        label: v.label,
-        description: v.description,
-        checked: (c.variety ?? "") === v.value,
-        onSelect: () => void updateChat(c.id, { variety: v.value }),
-      })),
-    },
     ...(row
       ? [
           {
             label: c.pinned ? "Unpin" : "Pin",
+            divider: true,
             icon: <Icon of={c.pinned ? PinOff : Pin} />,
             onSelect: () => void updateChat(c.id, { pinned: !c.pinned }),
           },

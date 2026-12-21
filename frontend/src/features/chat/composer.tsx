@@ -6,6 +6,7 @@ import { StudioError } from "../../api/client";
 import type { ChatConversation } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import {
+  type ChatChange,
   createChat,
   saveUnsent,
   sendMessage,
@@ -25,7 +26,7 @@ import { messagesOf } from "./keys";
 import { handover, setHandover } from "./links";
 import { useChatModel } from "./model";
 import { ChatModelChip } from "./model-chip";
-import { StandingInstructions } from "./standing";
+import { ChatSettingsChip } from "./settings-chip";
 
 export type Failure = { message: string; retry: () => void };
 const touch = matchMedia("(pointer: coarse)");
@@ -83,8 +84,13 @@ export function Composer(props: {
     const id = props.id;
     timer = window.setTimeout(() => saveUnsentNow(id, v), 500);
   };
-  // A new chat keeps its Thinking until it's made.
+  // A new chat keeps its Thinking, Variety and Standing Instructions until it's made; its
+  // instructions start as the account's Chat Instructions, as the server's do.
   const [freshThinking, setFreshThinking] = createSignal("");
+  const [freshVariety, setFreshVariety] = createSignal("");
+  const [freshInstructions, setFreshInstructions] = createSignal<string>();
+  const change = (c: ChatChange) =>
+    props.conversation && update.mutate({ id: props.conversation.id, change: c });
   const pickModel = (id: string) => {
     savePrefs.mutate({ chatModel: id });
     saveChatPrefs({
@@ -119,7 +125,12 @@ export function Composer(props: {
       if (fresh()) {
         const made = await createChat(model(), titleFrom(content));
         id = made.id;
-        if (freshThinking()) await updateChat(made.id, { thinking: freshThinking() });
+        const own: ChatChange = {
+          ...(freshThinking() && { thinking: freshThinking() }),
+          ...(freshVariety() && { variety: freshVariety() }),
+          ...(freshInstructions() !== undefined && { instructions: freshInstructions() }),
+        };
+        if (Object.keys(own).length) await updateChat(made.id, own);
         navigate(`/chat/${id}`, {
           replace: true,
           scroll: false,
@@ -193,9 +204,6 @@ export function Composer(props: {
       }}
     >
       <div class="border border-border bg-surface nest [--nest-radius:var(--radius-xl)] [--nest-inset:--spacing(1.5)] p-(--nest-inset) focus-within:border-foreground/30">
-        <Show when={props.conversation?.instructions ? props.conversation : undefined}>
-          {(c) => <StandingInstructions conversation={c()} />}
-        </Show>
         <Attachments
           items={readable()}
           onRemove={(key) => setAttachments((l) => l.filter((x) => x.key !== key))}
@@ -226,12 +234,24 @@ export function Composer(props: {
               onPick={pickModel}
               thinking={props.conversation?.thinking ?? freshThinking()}
               onThinking={(thinking) =>
-                props.conversation
-                  ? update.mutate({ id: props.conversation.id, change: { thinking } })
-                  : setFreshThinking(thinking)
+                props.conversation ? change({ thinking }) : setFreshThinking(thinking)
               }
             />
           </Loading>
+          <ChatSettingsChip
+            instructions={
+              props.conversation
+                ? (props.conversation.instructions ?? "")
+                : (freshInstructions() ?? prefs.data?.chatInstructions ?? "")
+            }
+            onInstructions={(instructions) =>
+              props.conversation ? change({ instructions }) : setFreshInstructions(instructions)
+            }
+            variety={props.conversation ? (props.conversation.variety ?? "") : freshVariety()}
+            onVariety={(variety) =>
+              props.conversation ? change({ variety }) : setFreshVariety(variety)
+            }
+          />
           <span class="ml-auto" />
           <Show when={replying()}>
             <Button
