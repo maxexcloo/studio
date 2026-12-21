@@ -22,8 +22,11 @@ type ChipProps = {
   narrow?: boolean;
   /** Full height as a phone's sheet, for a long list or one still loading. */
   tall?: boolean;
-  /** Shows the title on desktop too, with `actions` beside it. */
-  titled?: boolean;
+  /**
+   * A setting with a default: the title row shows on desktop too, holding Use Default, which greys
+   * out while the setting is already its default. A chip without one has no heading.
+   */
+  useDefault?: { differs: boolean; reset: () => void };
   /** Narrows with its row, cutting its text short, rather than keeping its width. */
   shrink?: boolean;
   /** Opens a panel of controls rather than a list of choices, so it shows no ▾. */
@@ -50,12 +53,16 @@ export function PickerChip(props: ChipProps) {
   return (
     <Popup
       title={props.label}
-      untitled={!props.titled}
+      untitled={!props.useDefault}
       class={props.wide ? "w-224" : props.narrow ? "w-64" : "w-100"}
       fill={props.wide}
       tall={props.tall || props.wide}
       footer={props.footer}
-      actions={props.actions}
+      actions={
+        <Show when={props.useDefault} fallback={props.actions}>
+          {(d) => <UseDefault disabled={!d().differs} onClick={d().reset} />}
+        </Show>
+      }
       trigger={(p) => (
         <Button
           {...p}
@@ -116,8 +123,14 @@ export function Choice(props: {
 }
 
 /** Puts a popup's settings back to the model's own, from its title row; shown only once one differs. */
-export const UseDefault = (props: { onClick: () => void }) => (
-  <Button size="sm" variant="ghost" class="-mr-2 text-muted" onClick={() => props.onClick()}>
+export const UseDefault = (props: { onClick: () => void; disabled?: boolean }) => (
+  <Button
+    size="sm"
+    variant="ghost"
+    class="-mr-2 text-muted"
+    disabled={props.disabled}
+    onClick={() => props.onClick()}
+  >
     Use Default
   </Button>
 );

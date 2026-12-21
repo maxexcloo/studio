@@ -5,7 +5,7 @@ import { MAX_IMAGE_COUNT } from "../../api/types.gen";
 import { Button } from "../../ui/button";
 import { Labelled } from "../../ui/group";
 import { Icon } from "../../ui/icon";
-import { CHOICES, Choice, PickerChip, UseDefault } from "../../ui/picker-chip";
+import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
 import { Select } from "../../ui/select";
 import { Slider } from "../../ui/slider";
 import { Stepper } from "../../ui/stepper";
@@ -154,25 +154,20 @@ export function SettingsChip() {
       icon={<Icon of={SlidersHorizontal} />}
       text="Settings"
       active={tuned()}
-      titled
-      actions={
-        <Show when={differs()}>
-          <UseDefault
-            onClick={() =>
-              updateDraft({
-                steps: undefined,
-                guidance: undefined,
-                sampler: undefined,
-                transparent: false,
-                seed: "",
-                upscale: false,
-                quality: quality(),
-                sound: undefined,
-              })
-            }
-          />
-        </Show>
-      }
+      useDefault={{
+        differs: differs(),
+        reset: () =>
+          updateDraft({
+            steps: undefined,
+            guidance: undefined,
+            sampler: undefined,
+            transparent: false,
+            seed: "",
+            upscale: false,
+            quality: quality(),
+            sound: undefined,
+          }),
+      }}
     >
       {() => (
         <div class="space-y-2">

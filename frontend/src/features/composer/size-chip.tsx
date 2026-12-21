@@ -1,7 +1,7 @@
 import { createSignal, For, Show, untrack } from "solid-js";
 
 import type { QueueCapabilities } from "../../api/types.gen";
-import { Choice, PickerChip, UseDefault } from "../../ui/picker-chip";
+import { Choice, PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { TextField } from "../../ui/text-field";
 import { composer, draft, updateDraft } from "./draft";
@@ -94,12 +94,10 @@ export function SizeChip() {
       label="Size & Aspect"
       icon={<Shape aspect={sizes.size().replace("x", ":") || "1:1"} size={14} />}
       text={summary()}
-      titled
-      actions={
-        <Show when={sizes.size() !== sizes.standard() || resolution()}>
-          <UseDefault onClick={() => updateDraft({ size: "", resolution: undefined })} />
-        </Show>
-      }
+      useDefault={{
+        differs: sizes.size() !== sizes.standard() || !!resolution(),
+        reset: () => updateDraft({ size: "", resolution: undefined }),
+      }}
     >
       {(close) => (
         <SizePicker sizes={sizes} resolutions={choices()} resolution={resolution()} close={close} />
