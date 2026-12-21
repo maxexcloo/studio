@@ -55,3 +55,44 @@ test("New Chat starts a chat from an open one", async ({ page, request }) => {
   await expect(page).toHaveURL(/\/chat\/new$/);
   await expect(page.getByRole("heading", { name: "New Chat", exact: true })).toBeVisible();
 });
+
+test("Chats sort by name, filter to pinned or made media, and Use Default restores them @shared", async ({
+  page,
+  request,
+}) => {
+  const tag = unique("Sorts").replace(/\W/g, "");
+  const apple = await chatWithReply(request, `${tag} Apple`, "Listed.");
+  const banana = await chatWithReply(request, `${tag} Banana`, "Listed.");
+  await open(page, "/chat");
+  // The list is a sidebar on desktop and a page of its own on phones.
+  const side = page.locator('aside[aria-label="Chats"], section[aria-label="Chats"]');
+  await side.getByRole("textbox", { name: "Search Chats", exact: true }).fill(tag);
+  const rows = side.getByRole("navigation").getByRole("button", { name: new RegExp(`^${tag} `) });
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText(banana.title);
+  // Use Default stays greyed out until the sort changes.
+  await side.getByRole("button", { name: "Sort", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Use Default" })).toBeDisabled();
+  await pick(page, "Name A–Z");
+  await expect(rows.first()).toContainText(apple.title);
+  await request.put(`/api/plugins/chat/conversations/${banana.id}`, {
+    data: { title: banana.title, model: "fixture-chat", pinned: true },
+  });
+  await page.reload();
+  await side.getByRole("textbox", { name: "Search Chats", exact: true }).fill(tag);
+  // The sort is kept, and a pinned chat still heads the list.
+  await expect(rows.first()).toContainText(banana.title);
+  const filters = side.getByRole("button", { name: "Filters", exact: true });
+  await filters.click();
+  await pick(page, "Pinned");
+  await page.keyboard.press("Escape");
+  await expect(rows).toHaveCount(1);
+  await expect(filters).toContainText("1");
+  await filters.click();
+  await pick(page, "Has Media");
+  await page.keyboard.press("Escape");
+  await expect(side.getByText("No Matching Chats")).toBeVisible();
+  await side.getByRole("button", { name: "Use Default", exact: true }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(filters).not.toContainText("1");
+});
