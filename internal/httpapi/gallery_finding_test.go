@@ -210,6 +210,11 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 		!slices.Equal(facets.Origins, []store.FacetValue{{Value: "chat", Count: 1}, {Value: "composer", Count: 3}, {Value: "dream", Count: 1}}) {
 		t.Fatalf("facets: %+v", facets)
 	}
+	// A chosen LoRA leaves the other one to pick beside it, while the other facets narrow to it.
+	chosen := readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters?lora=watercolour", "", nil, 200))
+	if len(chosen.LoRAs) != 2 || len(chosen.Sizes)+len(chosen.Aspects) >= len(facets.Sizes)+len(facets.Aspects) {
+		t.Fatalf("facets with a LoRA chosen: %+v", chosen)
+	}
 
 	view := readJSON[store.View](t, request(t, f, "POST", "/api/gallery/views",
 		`{"name":"Grain","filters":{"loras":["film-grain"],"sort":"starred"}}`, nil, 201))
