@@ -35,7 +35,6 @@ import {
   zoomShortcuts,
 } from "./slides";
 import { comparing } from "./strip";
-import { togglePlay } from "./video";
 import { fillStage, onShown, swipeToPage, zoomAtOnce } from "./zoom";
 
 /** The full-bleed PhotoSwipe viewer over the gallery, one route per item. */
@@ -268,7 +267,14 @@ export default function Viewer() {
     },
     { ...k.again, run: () => item()?.prompt && actions.again(item()!) },
     { ...k.composer, run: () => item() && openInComposer(item()!) },
-    { ...k.play, run: () => togglePlay(video()) },
+    {
+      ...k.play,
+      run: () => {
+        const v = video();
+        if (v?.paused) void v.play().catch(() => {});
+        else v?.pause();
+      },
+    },
     { ...k.alone, run: () => setUi(!ui()) },
     { ...k.strip, run: toggleStrip },
     { ...k.details, run: showDetails },

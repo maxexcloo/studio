@@ -5,11 +5,11 @@ import { createSignal } from "solid-js";
 import { displayUrl, fileUrl, placeholderUrl, posterUrl, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { SHORTCUTS } from "../../lib/shortcuts";
+import { sound } from "../../lib/sound";
 import { desktop } from "../../lib/viewport";
 import { fastMotion, reducedMotion } from "../../theme/motion";
 import { toast } from "../../ui/toast";
 import { VIDEO_CONTROLS } from "./layout";
-import { sound } from "./video";
 
 /** The active slide's zoom as a fraction of the media's own size. */
 export const [zoom, setZoom] = createSignal(0, { ownedWrite: true });

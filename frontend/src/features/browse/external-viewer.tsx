@@ -5,6 +5,7 @@ import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
 import { useBack } from "../../lib/back";
 import { viewerGestures } from "../../lib/gestures";
+import { sound } from "../../lib/sound";
 import { desktop, wide as roomy } from "../../lib/viewport";
 import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
@@ -13,7 +14,6 @@ import { Sheet } from "../../ui/sheet";
 import { PANEL } from "../viewer/chrome";
 import { bars, togglePanel, trackBar, wide } from "../viewer/layout";
 import { besideMedia, pauseAll, viewerOptions, zoomShortcuts } from "../viewer/slides";
-import { sound } from "../viewer/video";
 import { swipeToPage } from "../viewer/zoom";
 import { setViewing } from "./open";
 
