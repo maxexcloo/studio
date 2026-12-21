@@ -145,7 +145,7 @@ export function Messages(props: {
   const shown = createMemo(() => messages().slice(start()));
   const hasMore = createMemo(() => start() > 0);
   const watchRoot = createMemo<HTMLElement | null | false>(() =>
-    hasMore() ? (desktop() ? (props.scroller() ?? null) : null) : false,
+    hasMore() && props.scroller() ? (desktop() ? props.scroller()! : null) : false,
   );
   let top: HTMLDivElement | undefined;
   // Keep one IntersectionObserver while earlier messages remain, instead of recreating it on every batch.

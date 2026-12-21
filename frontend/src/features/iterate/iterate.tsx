@@ -166,7 +166,7 @@ export default function Iterate() {
     if (left < 2) {
       atEnd = true;
       glide = false;
-    } else if (now < lastTop) atEnd = glide = false;
+    } else if (now < lastTop || (!glide && now !== lastTop)) atEnd = glide = false;
     lastTop = now;
     setAway(!atEnd && left > 80);
     if (!atEnd) hold();

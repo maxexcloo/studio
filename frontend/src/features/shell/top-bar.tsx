@@ -56,7 +56,10 @@ export function TopBar() {
     p === "chat" && !desktop() && !chatAtList() && shownChat() ? `/chat/${shownChat()}` : `/${p}`;
   // Tapping the active tab closes any overlay or returns to that tab's default subpage; once there, scrolls to top.
   const onActiveTab = (p: Page) => {
-    if (location.pathname !== `/${p}` && !location.pathname.startsWith(`/${p}/`)) {
+    const onPage =
+      location.pathname === `/${p}` ||
+      ((p === "chat" || p === "dream") && location.pathname.startsWith(`/${p}/`));
+    if (!onPage) {
       navigate(`/${p}`, { scroll: false });
       return;
     }
@@ -104,6 +107,7 @@ export function TopBar() {
           class="justify-self-center"
           value={page()}
           onChange={(p) => {
+            if (p === page()) return;
             // On touch screens the page slides away as a swipe would take it.
             if (touchOnly && !reducedMotion.matches)
               setLeaving({ page: page(), path: location.pathname, top: scrollY });
