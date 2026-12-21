@@ -294,7 +294,7 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 	ownJob(f, other.ID, "composer", "done")
 	request(t, f, "PUT", dreamAPI+"/settings", imagesOnly, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
-	waitState(t, f, "waiting", "most recent generation request")
+	waitState(t, f, "waiting", "Studio to Be Idle")
 	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
 		t.Fatalf("the idle delay should hold Dream after another account's work: %+v", cards)
 	}
@@ -516,13 +516,13 @@ func TestDreamFollowsTasteExclusionsAndSwitch(t *testing.T) {
 	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"dislikes":{"text":"","refs":[{"kind":"words","id":"lantern","never":true}]}}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":0,"mixExisting":100}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
-	waitState(t, f, "quota_reached", "cannot fit")
+	waitState(t, f, "quota_reached", "Daily Limit Reached")
 	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
 		t.Fatalf("Dream revisited an excluded subject: %+v", cards)
 	}
 	request(t, f, "PATCH", "/api/plugins/taste/profile", `{"dislikes":{"text":"","refs":[]},"areas":["suggestions"]}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"targetLength":30}`, nil, 200).Body.Close()
-	waitState(t, f, "quota_reached", "cannot fit")
+	waitState(t, f, "quota_reached", "Daily Limit Reached")
 	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
 		t.Fatalf("with Dream's taste off, a gallery like should not start Dream work: %+v", cards)
 	}

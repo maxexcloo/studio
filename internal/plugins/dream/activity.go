@@ -172,3 +172,23 @@ func (s *service) keepRates(w http.ResponseWriter, r *http.Request, a store.Acco
 		plugin.JSON(w, http.StatusOK, map[string]any{"profiles": profiles, "loras": loras, "learnt": learnt})
 	}
 }
+
+// withdrawFailed takes every failed card out of the deck rather than retrying it.
+func (s *service) withdrawFailed(w http.ResponseWriter, r *http.Request, a store.Account) {
+	ctx := r.Context()
+	var ids []int64
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT id FROM dream_cards WHERE account_id=? AND status='failed'", a.ID)
+		if err != nil {
+			return err
+		}
+		ids, err = store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+		return err
+	})
+	if err == nil {
+		err = s.withdraw(ctx, a.ID, "failed", ids)
+	}
+	if replyError(w, err) {
+		plugin.JSON(w, http.StatusOK, map[string]int{"withdrawn": len(ids)})
+	}
+}

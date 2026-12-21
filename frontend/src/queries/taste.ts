@@ -90,3 +90,26 @@ export const useRemoveNote = () =>
     mutationFn: (id: number) =>
       api.request("DELETE /api/plugins/taste/notes/{id}", { params: { id: String(id) } }),
   }));
+
+/** Avoidances only Dream's passes suggest, until confirmed or dismissed; none while Taste is off. */
+export const useSuggestedAvoids = () => {
+  const me = useMe();
+  return useQuery(() => ({
+    ...gated(tasteQueries.profile(), hasPlugin(me, "taste"), null),
+    select: (p: TasteProfile | null) =>
+      (p?.asks ?? []).filter(
+        (a) => a.suggested && !p!.preferences.dislikes.refs?.some((r) => r.id === a.phrase),
+      ),
+  }));
+};
+
+/** Confirms a suggested avoidance as a dislike marked never, which applies everywhere. */
+export const useConfirmAvoid = () => {
+  const save = useSaveTaste();
+  return (phrase: string) => {
+    const dislikes = queryClient.getQueryData<TasteProfile>(key)?.preferences.dislikes;
+    if (!dislikes) return;
+    const ref = { kind: "words", id: phrase, never: true };
+    save.mutate({ dislikes: { ...dislikes, refs: [...(dislikes.refs ?? []), ref] } });
+  };
+};

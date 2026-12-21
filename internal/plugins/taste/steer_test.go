@@ -3,6 +3,7 @@ package taste
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/motion"
@@ -81,5 +82,24 @@ func TestLearntWordsLeaveOutTheMotionFormat(t *testing.T) {
 	}
 	if !words["fisherman"] || !words["gulls"] {
 		t.Errorf("the description should still teach its words: %v", liked)
+	}
+}
+
+func TestLearntWordsAndAsksSkipNoise(t *testing.T) {
+	liked, _ := traits([]sample{{prompt: "A single full-length photograph, early light, long shot of a heron. Output resolution high, looks crisp.", weight: 1}}, defaultPreferences())
+	words := map[string]bool{}
+	for _, t := range liked {
+		words[t.Name] = true
+	}
+	for _, noisy := range []string{"single", "full", "photograph", "early", "long", "shot", "output", "resolution", "looks"} {
+		if words[noisy] {
+			t.Errorf("learnt the noise word %q: %v", noisy, liked)
+		}
+	}
+	if !words["heron"] {
+		t.Errorf("the subject should still teach: %v", liked)
+	}
+	if avoid, want := requested("no long shots, and give me long hair"); len(avoid) != 0 || !slices.Equal(want, []string{"long hair"}) {
+		t.Errorf("noise alone should name nothing: %q %q", avoid, want)
 	}
 }

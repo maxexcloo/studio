@@ -155,6 +155,11 @@ export const useResetLimit = () =>
     mutationFn: (kind: DreamKind) =>
       api.request("POST /api/plugins/dream/reset-limit", { body: { kind } }),
   }));
+/** Withdraws every failed card rather than retrying it; dream.card events update the deck and counts. */
+export const useWithdrawFailed = () =>
+  useMutation(() => ({
+    mutationFn: () => api.request("POST /api/plugins/dream/failed/withdraw"),
+  }));
 export const useSaveDreamSettings = () =>
   useMutation(() => ({
     mutationFn: (patch: Partial<DreamPersonalInput>) =>

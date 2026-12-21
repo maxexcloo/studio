@@ -33,7 +33,10 @@ var (
 	media = set("image images picture pictures photo photos video videos clip clips shot shots")
 	// boilerplate marks a quality tag that says nothing of taste.
 	boilerplate = set("quality lowres res resolution anatomy blurry blur artifact artifacts deformed disfigured mutated mutation malformed ugly bad worst poorly error cropped jpeg masterpiece detailed 4k 8k hd uhd")
-	actions     = set(`add adding include including use using put putting show showing draw drawing give giving make making generate generating
+	// noise are generic photography and format words that say nothing of taste on their own.
+	noise = set(`shot shots photograph photographs photography photo photos image images picture pictures full early late long short single
+		look looks looking style styles input output resolution frame framed format view scene subject composition camera lens`)
+	actions = set(`add adding include including use using put putting show showing draw drawing give giving make making generate generating
 		keep have having want like render rendering place placing need`)
 	fillers = set("ever me him her them it to in there see seeing be")
 )
@@ -87,6 +90,9 @@ func phrase(list []string, at int) (string, int) {
 		i++
 	}
 	words := list[start:i]
+	if !slices.ContainsFunc(words, func(w string) bool { return !noise[w] }) {
+		return "", i
+	}
 	if len(words) == 0 || len(words) > maxWords || slices.ContainsFunc(words, func(w string) bool { return meta[w] }) {
 		return "", i
 	}

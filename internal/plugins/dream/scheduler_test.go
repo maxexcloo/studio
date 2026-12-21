@@ -286,7 +286,7 @@ func TestDreamLoadsNothingWhilePeoplesWorkRuns(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if status != waiting || message != "Dream waits while people’s work runs on Radiance" {
+	if status != waiting || message != "Waiting for Other Work to Finish" {
 		t.Fatalf("status %q %q; want Dream to wait rather than load a cold model", status, message)
 	}
 }
@@ -327,7 +327,7 @@ func TestDreamWaitsWhilePeoplesWorkIsQueued(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if status != waiting || message != "Dream waits while people’s work runs on Radiance" || dreamJobs != 0 {
+	if status != waiting || message != "Waiting for Other Work to Finish" || dreamJobs != 0 {
 		t.Fatalf("status %q %q, %d Dream jobs; want Dream to leave its cold model while Chat's request is queued", status, message, dreamJobs)
 	}
 }
@@ -577,5 +577,34 @@ func TestCardsWaitWhileTheirOwnModelRests(t *testing.T) {
 		if got := (card{Source: c.source, Inputs: []byte(c.inputs)}).rests(resting); got != c.want {
 			t.Errorf("%s %s rests %v, want %v", c.source, c.inputs, got, c.want)
 		}
+	}
+}
+
+func TestDreamShowsWhenItResumes(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "INSERT INTO dream_accounts(account_id,paused,status,settings) VALUES (?,0,'learning','{}')", a.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s := service{Store: db, Publish: func(int64, string, any) error { return nil }, scheduler: newScheduler()}
+	resumes := func() (at int64) {
+		t.Helper()
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, "SELECT resumes_at FROM dream_accounts WHERE account_id=?", a.ID).Scan(&at)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	resets := time.Now().Add(time.Hour)
+	if err := s.limited(ctx, a.ID, 1, resets, cloudLimit); err != nil || resumes() != resets.UnixMilli() {
+		t.Fatalf("a limit should show when it resets: %d %v", resumes(), err)
+	}
+	if err := s.poll(ctx, a.ID, 1, yieldPoll, "Waiting for Other Work to Finish"); err != nil || resumes() != 0 {
+		t.Fatalf("a wait with no known end should show no time: %d %v", resumes(), err)
 	}
 }

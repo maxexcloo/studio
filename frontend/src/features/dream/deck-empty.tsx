@@ -5,13 +5,13 @@ import { useDreamCount, useDreamState, usePause } from "../../queries/dream";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
-import { ResetLimit } from "./allocation";
+import { ResetLimit, statusOf } from "./allocation";
 import { KINDS } from "./deck-head";
 import { prefs, setResumeInDeck } from "./state";
 
 /**
  * An empty deck says why, and a paused one offers Resume. While Studio still counts ready cards,
- * the deck is fetching them, so it says nothing else; the daily limit is only a quiet line.
+ * the deck is fetching them, so it says nothing else; the daily limit and why Dream waits are only a quiet line.
  */
 export function DeckEmpty() {
   const state = useDreamState();
@@ -58,7 +58,7 @@ export function DeckEmpty() {
         </Empty>
       </Match>
       <Match when>
-        <Empty title={`No More ${label()}`} />
+        <Empty title={`No More ${label()}`}>{statusOf(state.data)}</Empty>
       </Match>
     </Switch>
   );

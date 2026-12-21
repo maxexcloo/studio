@@ -43,7 +43,7 @@ export default function Taste() {
         <Asks
           title="Learnt Avoidances"
           hint="Things you often ask to leave out. Chat and Dream avoid them until you remove them."
-          asks={asks("avoid")}
+          asks={asks("avoid").filter((a) => !a.suggested)}
         />
         <Learnt
           traits={taste.data!.learnt.liked ?? []}
