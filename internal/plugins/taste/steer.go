@@ -3,47 +3,13 @@ package taste
 import (
 	"cmp"
 	"encoding/json"
-	"math"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
-
-// shapeOf is a width-over-height ratio to two places.
-func shapeOf(width, height float64) string {
-	if !(width > 0 && height > 0) {
-		return ""
-	}
-	return strconv.FormatFloat(math.Round(width/height*100)/100, 'f', -1, 64)
-}
-
-var shapes = [][2]float64{{1, 1}, {4, 5}, {3, 4}, {2, 3}, {9, 16}, {5, 4}, {4, 3}, {3, 2}, {16, 9}, {21, 9}}
-
-// shapeName names a shape as people read it, such as "Portrait 2:3"; trained buckets round
-// common shapes, such as 1344 × 768 for 16:9.
-func shapeName(shape string) string {
-	ratio, err := strconv.ParseFloat(shape, 64)
-	if err != nil {
-		return shape
-	}
-	orientation := "Square"
-	if ratio > 1.02 {
-		orientation = "Landscape"
-	} else if ratio < 0.98 {
-		orientation = "Portrait"
-	}
-	best, near := math.Inf(1), shape+":1"
-	for _, s := range shapes {
-		if d := math.Abs(s[0]/s[1] - ratio); d < 0.04 && d < best {
-			best, near = d, strconv.FormatFloat(s[0], 'f', -1, 64)+":"+strconv.FormatFloat(s[1], 'f', -1, 64)
-		}
-	}
-	return orientation + " " + near
-}
 
 func (s sample) text() string {
 	if s.prompt != "" {

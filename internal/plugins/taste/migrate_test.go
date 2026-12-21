@@ -2,6 +2,7 @@ package taste
 
 import (
 	"database/sql"
+	"fmt"
 	"io/fs"
 	"path/filepath"
 	"slices"
@@ -54,8 +55,8 @@ func TestLikesAndDislikesKeepWhatWritersReceived(t *testing.T) {
 	}
 
 	shared := []string{"More of: lantern, red dress", "Favorite models: alpha", "Favorite LoRAs: ink",
-		"Favorite shapes: Portrait 2:3", "Less of: clutter", "Use these models less: beta",
-		"Use these shapes less: Landscape 16:9", "Never include these or anything equivalent, not even negated: Clown, neon"}
+		"Favorite shapes: Portrait", "Less of: clutter", "Use these models less: beta",
+		"Use these shapes less: Landscape", "Never include these or anything equivalent, not even negated: Clown, neon"}
 	for _, c := range []struct {
 		area string
 		on   bool
@@ -85,7 +86,68 @@ func TestLikesAndDislikesKeepWhatWritersReceived(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(p.Phrases(), []string{"Clown", "neon"}) || len(p.Likes.Refs) != 5 || len(p.Dislikes.Refs) != 3 || p.Shapes["0.67"] != 1 {
+	if !slices.Equal(p.Phrases(), []string{"Clown", "neon"}) || len(p.Likes.Refs) != 5 || len(p.Dislikes.Refs) != 3 || p.Shapes["portrait"] != 1 {
 		t.Fatalf("picks or exclusions not kept: %+v", p)
+	}
+}
+
+// Stored ratio shapes become their orientations, merged, a shape both liked and disliked staying liked.
+func TestShapesBecomeOrientations(t *testing.T) {
+	ctx := t.Context()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	before := fstest.MapFS{}
+	names, _ := fs.Glob(schema, "migrations/*.sql")
+	for _, name := range names {
+		if name < "migrations/016" {
+			body, _ := fs.ReadFile(schema, name)
+			before[filepath.Base(name)] = &fstest.MapFile{Data: body}
+		}
+	}
+	if err := db.MigratePlugin(ctx, "taste", before); err != nil {
+		t.Fatal(err)
+	}
+	a, err := db.Account(ctx, "person", "Person")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO taste_profiles VALUES (?, ?)`, a.ID, `{"likes":{"text":"Calm","refs":[
+			{"kind":"shapes","id":"0.67"},{"kind":"words","id":"lantern"},{"kind":"shapes","id":"0.8"},{"kind":"shapes","id":"1.05"}]},
+			"dislikes":{"text":"","refs":[{"kind":"shapes","id":"1.78"},{"kind":"shapes","id":"1.5","never":true},{"kind":"shapes","id":"0.56"},{"kind":"models","id":"beta"}]},
+			"areas":["dream"]}`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sub, _ := fs.Sub(schema, "migrations")
+	if err := db.MigratePlugin(ctx, "taste", sub); err != nil {
+		t.Fatal(err)
+	}
+	var p Preferences
+	if err := db.Read(ctx, func(tx *sql.Tx) (err error) {
+		p, err = readPreferences(ctx, tx, a.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(p.Likes.Refs) != "[{shapes portrait false} {words lantern false} {shapes square false}]" ||
+		fmt.Sprint(p.Dislikes.Refs) != "[{shapes landscape true} {models beta false}]" || p.Likes.Text != "Calm" || fmt.Sprint(p.Areas) != "[dream]" {
+		t.Fatalf("shapes not converted to orientations: %+v", p)
+	}
+}
+
+func TestOrientationSquaresWithinATenth(t *testing.T) {
+	for _, c := range []struct {
+		width, height float64
+		want          string
+	}{{1024, 1024, "square"}, {1100, 1000, "square"}, {900, 1000, "square"}, {1120, 1000, "landscape"}, {1344, 768, "landscape"},
+		{880, 1000, "portrait"}, {832, 1248, "portrait"}, {0, 768, ""}} {
+		if got := Orientation(c.width, c.height); got != c.want {
+			t.Errorf("Orientation(%v, %v) = %q, want %q", c.width, c.height, got, c.want)
+		}
 	}
 }

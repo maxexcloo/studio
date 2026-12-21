@@ -46,7 +46,7 @@ func scanSample(rows *sql.Rows) (sample, error) {
 		return item, err
 	}
 	item.setTags(tags)
-	item.shape = shapeOf(width, height)
+	item.shape = Orientation(width, height)
 	return item, json.Unmarshal([]byte(loras), &item.loras)
 }
 

@@ -5,11 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"math"
 	"math/rand/v2"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -18,7 +16,7 @@ import (
 )
 
 // A Ref is something the person likes or dislikes, named as learnt traits name it: kind is "words",
-// "models" (an ID), "loras" (a name), "shapes" (a width-over-height ratio such as "0.67") or "tags".
+// "models" (an ID), "loras" (a name), "shapes" (an orientation: square, landscape or portrait) or "tags".
 // A disliked one marked never is a hard rule, applied everywhere: a word or tag is never included
 // and a model, LoRA or shape never used.
 type Ref struct {
@@ -117,8 +115,8 @@ type preferenceEdit struct {
 
 var refKinds = []string{"words", "models", "loras", "shapes", "tags"}
 
-// cleanSide trims the text and references, lowercases tags, rounds shapes to two places and drops
-// blank and repeated references; it fails on an unknown kind, a shape that isn't a positive ratio,
+// cleanSide trims the text and references, lowercases tags and drops blank and repeated
+// references; it fails on an unknown kind, a shape that isn't an orientation,
 // a word or tag over 80 characters or past a limit.
 func cleanSide(s Side) (Side, bool) {
 	out := Side{Text: strings.TrimSpace(s.Text), Refs: []Ref{}}
@@ -128,11 +126,9 @@ func cleanSide(s Side) (Side, bool) {
 		case "tags":
 			r.ID = strings.ToLower(r.ID)
 		case "shapes":
-			ratio, err := strconv.ParseFloat(r.ID, 64)
-			if err != nil || !(ratio > 0) || ratio > 100 {
+			if !slices.Contains(Orientations, r.ID) {
 				return out, false
 			}
-			r.ID = strconv.FormatFloat(math.Round(ratio*100)/100, 'f', -1, 64)
 		}
 		if !slices.Contains(refKinds, r.Kind) || len(r.ID) > 512 || (r.Kind == "words" || r.Kind == "tags") && len([]rune(r.ID)) > maxPhrase {
 			return out, false
@@ -342,7 +338,7 @@ type Steering struct {
 	Dislikes Side   `json:"dislikes"`
 	Learnt   string `json:"learnt"`
 	Never    Side   `json:"never"`
-	// Shapes are the learnt scores of the shapes their liked results had, by ratio.
+	// Shapes are the learnt scores of the orientations their liked results had.
 	Shapes map[string]float64 `json:"shapes,omitempty"`
 	// Explore is whether they ask for variety, in their likes or what they keep asking for.
 	Explore bool `json:"explore,omitempty"`
@@ -394,7 +390,7 @@ func (s Steering) Lines() []string {
 	shapes := func(side Side) []string {
 		var out []string
 		for _, shape := range side.ids("shapes") {
-			out = append(out, shapeName(shape))
+			out = append(out, orientationNames[shape])
 		}
 		return out
 	}

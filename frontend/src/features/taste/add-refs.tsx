@@ -12,10 +12,11 @@ import { Choice } from "../../ui/picker-chip";
 import { Popup } from "../../ui/popup";
 import { Segmented } from "../../ui/segmented";
 import { dataOf } from "../library/parts";
-import { refName, sameRef, SHAPE_REFS } from "./names";
+import { Shape } from "../composer/size-chip";
+import { refName, sameRef, SHAPES } from "./names";
 
 type Kind = "loras" | "models" | "shapes";
-type Row = { ref: TasteRef; label: string; group: string };
+type Row = { ref: TasteRef; label: string; group: string; aspect?: string };
 
 /** Add to Likes or Dislikes: LoRAs, models or shapes by family, searchable, each tap adding or removing one. */
 export function AddRefs(props: {
@@ -41,10 +42,11 @@ export function AddRefs(props: {
             label: l.name || l.id,
             group: familyName(dataOf(l).family),
           }))
-        : SHAPE_REFS.map((s) => ({
-            ref: { kind: "shapes", id: s.ratio },
-            label: s.label,
-            group: refName("shapes", s.ratio).split(" ")[0]!,
+        : SHAPES.map((s) => ({
+            ref: { kind: "shapes", id: s.id },
+            label: s.name,
+            group: "",
+            aspect: s.aspect,
           }));
   // Families A–Z with Other last, as model menus list them; shapes keep their own order.
   const groups = (q: string) => {
@@ -95,6 +97,7 @@ export function AddRefs(props: {
           >
             {(r) => (
               <Choice
+                lead={r().aspect && <Shape aspect={r().aspect!} />}
                 on={props.refs.some((x) => sameRef(x, r().ref))}
                 onClick={() => props.onToggle(r().ref)}
               >

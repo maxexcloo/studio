@@ -619,11 +619,14 @@ func (b builder) offer(model string, learnt []lora) []lora {
 // has room to spare.
 const cloudShare = .1
 
-// aspect sets a new idea's shape, drawn from the model's own, landscape, portrait and the shapes
-// the person likes or Taste learnt they like, each weighted by its learnt score and how they mark
-// it, leaving out those they never want: an image's size at about the model's own pixels, or a
-// clip's target aspect ratio, from which Radiance makes the model's canvas. The model's own shape
-// sets nothing.
+// ideaAspects are the aspect ratios an idea may take beside its model's own, as the composer offers them.
+var ideaAspects = []float64{1, 4. / 5, 2. / 3, 3. / 4, 9. / 16, 3. / 2, 4. / 3, 16. / 9}
+
+// aspect sets a new idea's shape, drawn from the model's own, landscape 3:2, portrait 2:3 and the
+// aspects of each orientation the person likes or Taste learnt they like, each weighted by its
+// orientation's learnt score and how they mark it, leaving out those they never want: an image's
+// size at about the model's own pixels, or a clip's target aspect ratio, from which Radiance makes
+// the model's canvas. The model's own shape sets nothing.
 func (b builder) aspect(model string, params map[string]any) {
 	own := b.shapes[model]
 	if b.provider != store.ProviderRadiance || own.width <= 0 || own.height <= 0 {
@@ -631,13 +634,14 @@ func (b builder) aspect(model string, params map[string]any) {
 	}
 	name := func(ratio float64) string { return strconv.FormatFloat(math.Round(ratio*100)/100, 'f', -1, 64) }
 	ratios := []float64{float64(own.width) / float64(own.height), 3. / 2, 2. / 3}
+	liked := slices.Collect(maps.Keys(b.steering.Shapes))
 	for _, ref := range b.steering.Likes.Refs {
-		if ratio, err := strconv.ParseFloat(ref.ID, 64); ref.Kind == "shapes" && err == nil {
-			ratios = append(ratios, ratio)
+		if ref.Kind == "shapes" {
+			liked = append(liked, ref.ID)
 		}
 	}
-	for _, learnt := range slices.Sorted(maps.Keys(b.steering.Shapes)) {
-		if ratio, err := strconv.ParseFloat(learnt, 64); err == nil {
+	for _, ratio := range ideaAspects {
+		if slices.Contains(liked, taste.Orientation(ratio, 1)) {
 			ratios = append(ratios, ratio)
 		}
 	}
@@ -645,8 +649,8 @@ func (b builder) aspect(model string, params map[string]any) {
 	seen := map[string]bool{}
 	total := 0.0
 	for _, ratio := range ratios {
-		key := name(ratio)
-		weight := (1 + b.steering.Shapes[key]) * b.steering.Lean("shapes", key)
+		key, orientation := name(ratio), taste.Orientation(ratio, 1)
+		weight := (1 + b.steering.Shapes[orientation]) * b.steering.Lean("shapes", orientation)
 		if ratio < .25 || ratio > 4 || seen[key] || weight <= 0 {
 			continue
 		}

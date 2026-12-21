@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"math"
 	"math/rand/v2"
 	"regexp"
 	"slices"
@@ -485,8 +484,7 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 	in.look = w.look
 	if !w.onCloud && w.shape.width > 0 && w.shape.height > 0 {
 		if ratio, ok := parseAspect(written.Aspect); ok {
-			key := strconv.FormatFloat(math.Round(ratio*100)/100, 'f', -1, 64)
-			if w.lean.Lean("shapes", key) > 0 {
+			if w.lean.Lean("shapes", taste.Orientation(ratio, 1)) > 0 {
 				if in.Params == nil {
 					in.Params = map[string]any{}
 				}

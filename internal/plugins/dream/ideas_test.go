@@ -68,7 +68,7 @@ func TestChangesEditOnAnEditingModelOrRecreateWithTheSeed(t *testing.T) {
 func TestNewIdeasVaryTheirShapeWithinTaste(t *testing.T) {
 	t.Parallel()
 	b := builder{kind: "image", provider: store.ProviderRadiance, rng: seeded(), shapes: map[string]shape{"m": {width: 1024, height: 1024}},
-		steering: taste.Steering{On: true, Never: taste.Side{Refs: []taste.Ref{{Kind: "shapes", ID: "1.5", Never: true}}}}}
+		steering: taste.Steering{On: true, Never: taste.Side{Refs: []taste.Ref{{Kind: "shapes", ID: "landscape", Never: true}}}}}
 	shapeOf := func() any {
 		params := map[string]any{}
 		b.aspect("m", params)
@@ -86,9 +86,9 @@ func TestNewIdeasVaryTheirShapeWithinTaste(t *testing.T) {
 		t.Fatalf("cloud ideas keep their own shape: %v", got)
 	}
 
-	// A clip leans to the shapes Taste learnt the person likes, as an aspect ratio Radiance sizes.
+	// A clip leans to the orientations Taste learnt the person likes, drawn among their aspects.
 	b = builder{kind: "video", provider: store.ProviderRadiance, rng: seeded(), shapes: map[string]shape{"m": {width: 1344, height: 768}},
-		steering: taste.Steering{On: true, Shapes: map[string]float64{"0.67": 8.75, "0.56": 5, "0.75": 1, "1.75": 1}}}
+		steering: taste.Steering{On: true, Shapes: map[string]float64{"portrait": 8.75, "landscape": 1}}}
 	counts := map[string]int{}
 	for range 1000 {
 		params := map[string]any{}
@@ -96,8 +96,20 @@ func TestNewIdeasVaryTheirShapeWithinTaste(t *testing.T) {
 		target, _ := params["target"].(map[string]string)
 		counts[cmp.Or(target["aspect_ratio"], "own")]++
 	}
-	if counts["2:3"]+counts["9:16"] < 650 || counts["2:3"] < counts["9:16"] || counts["own"] > 200 || counts["3:2"] > 100 || len(counts) != 5 {
-		t.Fatalf("clips should be mostly 2:3 and 9:16: %v", counts)
+	if counts["4:5"]+counts["2:3"]+counts["3:4"]+counts["9:16"] < 750 || counts["9:16"] == 0 || counts["1:1"] > 0 {
+		t.Fatalf("clips should be mostly portrait, of each portrait aspect, and never square: %v", counts)
+	}
+
+	// A liked orientation draws among its aspects; one never wanted is left out.
+	b = builder{kind: "image", provider: store.ProviderRadiance, rng: seeded(), shapes: map[string]shape{"m": {width: 1024, height: 1024}},
+		steering: taste.Steering{On: true, Likes: taste.Side{Refs: []taste.Ref{{Kind: "shapes", ID: "landscape"}}},
+			Never: taste.Side{Refs: []taste.Ref{{Kind: "shapes", ID: "portrait", Never: true}}}}}
+	seen = map[any]bool{}
+	for range 200 {
+		seen[shapeOf()] = true
+	}
+	if !seen["1360x768"] || !seen["1248x832"] || !seen["1168x880"] || len(seen) != 4 {
+		t.Fatalf("a liked landscape should draw 16:9, 3:2 and 4:3 beside the model's own square, never portrait: %v", seen)
 	}
 }
 

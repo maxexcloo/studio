@@ -127,7 +127,7 @@ func (s *service) tasteTool(action string) func(context.Context, store.Account, 
 
 const tasteSide = `{"type":"object","additionalProperties":false,"required":["text","refs"],"properties":{
 "text":{"type":"string","description":"In the user's words."},
-"refs":{"type":"array","description":"Picked values: words, model IDs, LoRA names, shapes as width-over-height ratios such as 0.67, and gallery tags.","items":{"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{
+"refs":{"type":"array","description":"Picked values: words, model IDs, LoRA names, shapes as square, landscape or portrait, and gallery tags.","items":{"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{
 "kind":{"type":"string","enum":["words","models","loras","shapes","tags"]},"id":{"type":"string"},
 "never":{"type":"boolean","description":"Dislikes only: never include or use it, everywhere."}}}}}}`
 
