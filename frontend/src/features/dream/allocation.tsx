@@ -38,7 +38,7 @@ export function ResetLimit(props: { kind: DreamKind }) {
 export function DreamStatus() {
   const state = useDreamState();
   const status = () =>
-    state.data.paused ? "Paused" : (STATUS[state.data.status] ?? STATUS.waiting);
+    state.data.paused ? "Paused" : state.data.error || STATUS[state.data.status] || STATUS.waiting;
   const kinds = () =>
     KINDS.filter(
       (k) =>

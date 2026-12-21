@@ -5,10 +5,10 @@ export type Spring = { stiffness: number; damping: number };
 /** A place in px and its speed in px/s. */
 export type Motion = { x: number; v: number };
 
-/** Turns a page: fluid, with a hint of a bounce. */
-export const TURN: Spring = { stiffness: 360, damping: 31 };
+/** Turns a page: crisp, fluid, with a hint of settle. */
+export const TURN: Spring = { stiffness: 440, damping: 36 };
 /** Brings a page back from a drag let go early, or past an end. */
-export const RETURN: Spring = { stiffness: 420, damping: 29 };
+export const RETURN: Spring = { stiffness: 500, damping: 32 };
 
 /** How readily a scroller's end gives, as UIScrollView's. */
 const GIVE = 0.55;
@@ -35,7 +35,7 @@ export const twiceAsFast = (s: Spring): Spring => ({
 });
 
 /** Whether a spring has come to rest, to the eye. */
-export const rested = (m: Motion, to: number) => Math.abs(m.x - to) < 0.5 && Math.abs(m.v) < 20;
+export const rested = (m: Motion, to: number) => Math.abs(m.x - to) < 1 && Math.abs(m.v) < 35;
 
 /** How far a page shows past an end when pulled `x` px, giving ever less. */
 export const band = (x: number, width: number) => (x * GIVE * width) / (width + GIVE * Math.abs(x));
@@ -48,14 +48,14 @@ export const bandSpeed = (x: number, width: number) =>
 /** The space between two pages in px, as a paged UIScrollView's gutter. */
 export const GAP = 16;
 /** Release speed in px/s that counts as a flick. */
-const FLICK = 350;
+const FLICK = 240;
 /** The least a flick travels, in px. */
-const TRAVEL = 16;
+const TRAVEL = 14;
 
 /**
  * The page a finger let go at: `at` is how many pages along the strip it stands, `base` the page it
  * was nearest when grabbed, `dx` how far it was dragged and `v` its speed. A flick turns one page its
- * way, a flick back returns, and a slow drag turns past a third of the way.
+ * way, a flick back returns, and a slow drag turns past 28% of the way.
  */
 export function landing(at: number, base: number, dx: number, v: number) {
   if (Math.abs(v) > FLICK) {
@@ -64,7 +64,7 @@ export function landing(at: number, base: number, dx: number, v: number) {
     if (Math.abs(dx) > TRAVEL) return base + way;
   }
   const along = at - base;
-  return Math.abs(along) > 1 / 3 && Math.sign(along) === -Math.sign(dx)
+  return Math.abs(along) > 0.28 && Math.sign(along) === -Math.sign(dx)
     ? base + Math.sign(along)
     : base;
 }
@@ -80,7 +80,9 @@ export function strip(h: { place: (x: number) => void; rest: (i: number) => void
     last = 0,
     frame = 0,
     base = 0,
-    pulled = 0;
+    pulled = 0,
+    goal = 0,
+    goalX = 0;
   const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
   /** The nearest place within the ends to `x`. */
   const inside = (x: number) => clamp(x, -last * step, -first * step);
@@ -88,26 +90,25 @@ export function strip(h: { place: (x: number) => void; rest: (i: number) => void
     cancelAnimationFrame(frame);
     frame = 0;
   };
+  const finish = () => {
+    halt();
+    now = { x: goalX, v: 0 };
+    h.place(goalX);
+    h.rest(goal);
+  };
   /** Springs page `i` into place from wherever the pages are, at the speed they have. */
   const to = (i: number, spring: Spring) => {
     halt();
-    const target = i ? -i * step : 0;
-    const land = () => {
-      now = { x: target, v: 0 };
-      h.place(target);
-      h.rest(i);
-    };
-    if (reducedMotion.matches) return land();
+    goal = i;
+    goalX = i ? -i * step : 0;
+    if (reducedMotion.matches) return finish();
     const from = now,
       began = performance.now(),
       s = fastMotion() ? twiceAsFast(spring) : spring;
     const tick = (time: number) => {
       // The frame's own time can be a little before the release it follows.
-      now = springAt(from, target, s, Math.max(0, time - began) / 1000);
-      if (rested(now, target)) {
-        frame = 0;
-        return land();
-      }
+      now = springAt(from, goalX, s, Math.max(0, time - began) / 1000);
+      if (rested(now, goalX)) return finish();
       frame = requestAnimationFrame(tick);
       h.place(now.x);
     };
@@ -117,6 +118,14 @@ export function strip(h: { place: (x: number) => void; rest: (i: number) => void
     /** Whether the pages are springing into place. */
     get moving() {
       return frame !== 0;
+    },
+    /** Whether the active spring is already visually settled so a tap should pass through. */
+    get nearRest() {
+      return frame !== 0 && Math.abs(now.x - goalX) < 16 && Math.abs(now.v) < 180;
+    },
+    /** Finishes an in-flight settle immediately. */
+    landNow: () => {
+      if (frame !== 0) finish();
     },
     get now() {
       return now;

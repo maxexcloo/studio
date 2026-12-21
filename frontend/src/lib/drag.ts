@@ -121,7 +121,7 @@ export function drag(
 }
 
 /** How far back a pan's release speed looks (ms), so a quick flick counts whole and a pause stops it. */
-const PAN_RECENT = 60;
+const PAN_RECENT = 90;
 /** Estimates a finger's speed as it lifts, from its last moments. */
 export function speedometer() {
   let samples: { t: number; x: number }[] = [];
@@ -141,9 +141,9 @@ export function speedometer() {
 }
 
 /** Movement before a touch picks its axis; anything less stays a tap. */
-const PAN_SLOP = 6;
+const PAN_SLOP = 8;
 /** How many times further than down a touch goes sideways to be a swipe, so a slanted scroll isn't one. */
-const PAN_LEAD = 1.2;
+const PAN_LEAD = 1.05;
 
 type PanHandlers = {
   /** A finger is down: `false` leaves it alone, "caught" takes it at once, as when it stops a page mid-slide. */
@@ -203,8 +203,10 @@ export function pan(el: HTMLElement, h: PanHandlers) {
       if (Math.hypot(dx, dy) < PAN_SLOP) return;
       if (dx < dy * PAN_LEAD || !h.take(x - x0)) return drop();
       hold();
-      // Moves from here, so the page doesn't jump by the slop.
+      // Moves from here, so the page doesn't jump by the slop and velocity reflects the real drag.
       x0 = x;
+      speed.reset();
+      speed.add(e.timeStamp, x);
     }
     if (e.cancelable) e.preventDefault();
     speed.add(e.timeStamp, x);
@@ -241,6 +243,86 @@ export function pan(el: HTMLElement, h: PanHandlers) {
     { passive: true },
   );
   // Browsers let a touch be kept from scrolling only where such a listener stood as it began.
+  el.addEventListener("touchmove", () => {}, { passive: false });
+}
+
+const PULL_IGNORE = "input, textarea, select, [contenteditable], [data-no-pull]";
+
+/**
+ * Pulls a sheet down from its scrollable body when every scroller under the finger is at its top.
+ * Touches while scrolled stay completely native; at top, only a clearly downward drag takes over,
+ * starting from zero offset once past slop so the sheet never jumps.
+ */
+export function pullDown(
+  el: HTMLElement,
+  h: { start: () => void; move: (d: Drag) => void; end: (d: Drag) => void; cancel: () => void },
+) {
+  let press: AbortController | undefined,
+    pulling = false,
+    x0 = 0,
+    y0 = 0;
+  const speed = speedometer();
+  const d: Drag = { axis: "y", x: 0, y: 0, vx: 0, vy: 0 };
+  const atTop = (target: EventTarget | null) => {
+    for (let n = target as Element | null; n; n = n === el ? null : n.parentElement)
+      if (n.scrollTop > 0) return false;
+    return true;
+  };
+  const stop = () => {
+    press?.abort();
+    press = undefined;
+    const was = pulling;
+    pulling = false;
+    return was;
+  };
+  const cancel = () => {
+    if (stop()) h.cancel();
+  };
+  const move = (e: TouchEvent) => {
+    if (e.touches.length !== 1) return cancel();
+    const t = e.touches[0]!;
+    if (!pulling) {
+      const dx = t.clientX - x0,
+        dy = t.clientY - y0;
+      if (Math.hypot(dx, dy) < SLOP) return;
+      if (dy <= 0 || dy < Math.abs(dx) * LEAD || !atTop(e.target)) return void stop();
+      pulling = true;
+      y0 = t.clientY;
+      speed.reset();
+      speed.add(e.timeStamp, y0);
+      h.start();
+    }
+    if (e.cancelable) e.preventDefault();
+    d.y = t.clientY - y0;
+    speed.add(e.timeStamp, t.clientY);
+    h.move(d);
+  };
+  const end = (e: TouchEvent) => {
+    if (!stop()) return;
+    if (e.cancelable) e.preventDefault();
+    d.vy = speed.at(e.timeStamp) / 1000;
+    h.end(d);
+  };
+  el.addEventListener(
+    "touchstart",
+    (e) => {
+      if (e.touches.length !== 1) return cancel();
+      if ((e.target as Element | null)?.closest(PULL_IGNORE) || !atTop(e.target)) return;
+      const t = e.touches[0]!;
+      x0 = t.clientX;
+      y0 = t.clientY;
+      Object.assign(d, { x: 0, y: 0, vx: 0, vy: 0 });
+      press?.abort();
+      press = new AbortController();
+      const { signal } = press;
+      const target = e.target!;
+      target.addEventListener("touchmove", move as EventListener, { signal, passive: false });
+      target.addEventListener("touchend", end as EventListener, { signal, passive: false });
+      target.addEventListener("touchcancel", cancel, { signal });
+    },
+    { passive: true },
+  );
+  // Required by WebKit/Chromium so a touchmove listener added on touchstart can preventDefault().
   el.addEventListener("touchmove", () => {}, { passive: false });
 }
 

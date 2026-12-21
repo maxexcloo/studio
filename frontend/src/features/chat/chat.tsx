@@ -81,7 +81,7 @@ function Open() {
               variant="secondary"
               onClick={() => {
                 setCurrent(undefined);
-                navigate("/chat", { replace: true });
+                navigate("/chat", { replace: true, scroll: false });
                 reset();
               }}
             >
@@ -116,7 +116,7 @@ function Dialogs() {
         const list = deleting()!;
         if (list.some((c) => c.id === current())) {
           setCurrent(undefined);
-          navigate("/chat", { replace: true });
+          navigate("/chat", { replace: true, scroll: false });
         }
         void remove.mutate(list).then((results) => {
           if (!selecting()) return;

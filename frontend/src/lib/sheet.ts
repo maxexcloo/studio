@@ -1,12 +1,12 @@
 import { animate, reducedMotion, SLIDE, SNAP } from "../theme/motion";
-import { drag, flung, type Drag } from "./drag";
+import { drag, flung, pullDown, type Drag } from "./drag";
 
 const FRAME_MS = 16;
 
 /**
- * Motion for a bottom sheet: slides the panel in, drags it from its header and dismisses it on a
- * downward flick or past half its height, else settles it back open, and slides it out from
- * wherever it is once it has closed. Its body takes no drags, so touches there only ever scroll.
+ * Motion for a bottom sheet: slides the panel in, drags it from its header or from its body when
+ * scrolled to the top, dismisses it on a downward flick or past half its height, else settles it
+ * back open, and slides it out from wherever it is once it has closed.
  */
 export function createSheetMotion(onDismiss: () => void) {
   let panel!: HTMLElement,
@@ -17,7 +17,14 @@ export function createSheetMotion(onDismiss: () => void) {
   const move = (target: number, transition: typeof SNAP | typeof SLIDE = SNAP) => {
     const from = y;
     y = target;
-    if (reducedMotion.matches) return void (panel.style.transform = `translateY(${target}px)`);
+    if (reducedMotion.matches) {
+      panel.style.transform = `translateY(${target}px)`;
+      backdrop.style.opacity = "";
+      return;
+    }
+    const opacity = backdrop.style.opacity;
+    backdrop.style.opacity = "";
+    if (opacity) fade = animate(backdrop, { opacity: [opacity, "1"] }, transition);
     slide = animate(
       panel,
       { transform: [`translateY(${from}px)`, `translateY(${target}px)`] },
@@ -71,10 +78,13 @@ export function createSheetMotion(onDismiss: () => void) {
       dragged = true;
       y = Math.max(0, from + d.y);
       panel.style.transform = `translateY(${y}px)`;
+      const h = panel.offsetHeight || 1;
+      backdrop.style.opacity = String(Math.max(0, 1 - y / h));
     },
     end: (d: Drag) => settle(d.y, d.vy),
     cancel: () => settle(0, 0),
   };
+  const body = (el: HTMLElement) => pullDown(el, { ...follow, start: grab });
   const handle = (el: HTMLElement) =>
     drag(el, {
       ...follow,
@@ -102,6 +112,7 @@ export function createSheetMotion(onDismiss: () => void) {
     backdrop: (el: HTMLElement) => {
       backdrop = el;
     },
+    body,
     handle,
     open,
     exit,

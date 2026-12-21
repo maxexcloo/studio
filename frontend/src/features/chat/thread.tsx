@@ -3,7 +3,7 @@ import { ArrowDown, ArrowLeft, Ellipsis } from "lucide";
 import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
 import { leave } from "../../lib/back";
-import { documentScroller, ownsWindow } from "../../lib/document-scroll";
+import { documentScroller, ownsWindow, programmaticScroll } from "../../lib/document-scroll";
 import { desktop } from "../../lib/viewport";
 import { useChat, useChatModels, useChatResults } from "../../queries/chat";
 import { fastMotion, reducedMotion, viewEnter } from "../../theme/motion";
@@ -77,7 +77,7 @@ export function Thread(props: { id: string }) {
   };
   createEffect(unread, () => void requestAnimationFrame(seenUnread));
   const scrolled = () => {
-    if (!live()) return;
+    if (!live() || (!desktop() && programmaticScroll())) return;
     const s = scroller(),
       top = s.scrollTop;
     // Ignore elastic overscroll past either end on iOS so bounce doesn't look like scrolling up.
@@ -129,7 +129,9 @@ export function Thread(props: { id: string }) {
   );
   // A chat taking the window back goes to its end if it was there, as it may have grown meanwhile.
   createEffect(live, (on) => {
-    if (on && atEnd) requestAnimationFrame(() => requestAnimationFrame(toEnd));
+    if (!on || !atEnd) return;
+    toEnd();
+    requestAnimationFrame(() => requestAnimationFrame(() => atEnd && toEnd()));
   });
   onSettled(() => {
     if (desktop()) scrollers.set("chat", pane);

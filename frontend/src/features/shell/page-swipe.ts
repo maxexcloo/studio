@@ -180,20 +180,23 @@ export function pageSwipe(
       const { clientX } = e.touches[0]!;
       if (opening || clientX < EDGE || clientX > innerWidth - EDGE) return false;
       if (slider.moving) {
+        // Near rest, finish the settle immediately so a tap on the arrived page isn't swallowed.
+        if (slider.nearRest) {
+          slider.landNow();
+          return false;
+        }
         slider.grab();
         return "caught";
       }
-      if (!pages().includes(page()) || !free(e.target as Element, stack)) return false;
-      // The pages either side are drawn just out of view, so the first move only shifts them.
-      arrange(pages());
-      for (const i of [-1, 1]) {
-        show(i);
-        const b = beside.get(i);
-        if (b) shift(b.el, i * step);
-      }
-      return true;
+      return pages().includes(page()) && free(e.target as Element, stack);
     },
-    take: () => {
+    take: (dx) => {
+      // Only mount and peek the neighbour once a horizontal swipe actually commits, not on every tap or scroll.
+      arrange(pages());
+      const dir = dx > 0 ? -1 : 1;
+      show(dir);
+      const b = beside.get(dir);
+      if (b) shift(b.el, dir * step);
       lift();
       slider.grab();
       return true;

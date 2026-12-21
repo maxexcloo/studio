@@ -8,6 +8,8 @@ import {
   documentScroller,
   keepPlace,
   ownsWindow,
+  placeOf,
+  programmaticScroll,
   scrollWithWindow,
 } from "../../lib/document-scroll";
 import { desktop, wide } from "../../lib/viewport";
@@ -108,12 +110,14 @@ export default function Iterate() {
     },
   );
   const arrives = (step: Step) => settled === trail() && !step.items.length;
-  // On a phone the page scrolls with the window while it shows, as lib/document-scroll.ts sets out.
+  // On a phone the page scrolls with the window while it shows, with distinct keys for the list and
+  // each trail so the list's top never overwrites an open trail's place (lib/document-scroll.ts).
+  const ownerKey = (listed: boolean) => (listed ? "iterate:list" : `iterate:${trail() ?? "new"}`);
   createEffect(
-    () => !desktop() && page() === "iterate",
-    (own) => {
-      scrollers.set("iterate", own ? documentScroller() : scroller);
-      return own ? scrollWithWindow("page", "iterate") : undefined;
+    () => (!desktop() && page() === "iterate" ? ownerKey(listing()) : undefined),
+    (owner) => {
+      scrollers.set("iterate", owner ? documentScroller() : scroller);
+      return owner ? scrollWithWindow("page", owner) : undefined;
     },
   );
   useBack(
@@ -121,7 +125,8 @@ export default function Iterate() {
     () => setBrowsing(false),
   );
   const view = () => (desktop() ? scroller : documentScroller());
-  const live = () => page() === "iterate" && !listing() && (desktop() || ownsWindow("iterate"));
+  const live = () =>
+    page() === "iterate" && !listing() && (desktop() || ownsWindow(ownerKey(false)));
   // The trail follows its newest step until the reader scrolls up, then holds the step they're on
   // as others load or change size above it. A sent step glides into view; all else is at once.
   let atEnd = true,
@@ -148,7 +153,7 @@ export default function Iterate() {
     if (!atEnd) hold();
   };
   const scrolled = () => {
-    if (!live()) return;
+    if (!live() || (!desktop() && programmaticScroll())) return;
     const v = view(),
       now = v.scrollTop,
       left = v.scrollHeight - v.clientHeight - now;
@@ -167,13 +172,11 @@ export default function Iterate() {
     opened: string | undefined;
   onSettled(() => {
     const keep = () => {
-      if (listing() && ownsWindow("iterate")) listTop = scrollY;
+      if (listing() && ownsWindow("iterate:list") && !programmaticScroll()) listTop = scrollY;
       scrolled();
     };
     addEventListener("scroll", keep, { passive: true });
     const sizes = new ResizeObserver(() => {
-      // A scroll up whose event is still to come leaves the end first.
-      if (atEnd) scrolled();
       settle();
     });
     sizes.observe(content);
@@ -191,13 +194,19 @@ export default function Iterate() {
         atEnd = true;
         glide = false;
       }
-      if (atList && ownsWindow("iterate")) scrollTo(0, listTop);
+      if (atList && ownsWindow("iterate:list")) scrollTo(0, listTop);
       if (!on) return;
       const place = () => (atEnd ? settle() : live() && view().scrollTo(0, lastTop));
       place();
       // Again once lib/document-scroll.ts has restored the window, which may have grown meanwhile.
-      const frame = requestAnimationFrame(place);
-      return () => cancelAnimationFrame(frame);
+      let f2 = 0;
+      const f1 = requestAnimationFrame(() => {
+        f2 = requestAnimationFrame(place);
+      });
+      return () => {
+        cancelAnimationFrame(f1);
+        cancelAnimationFrame(f2);
+      };
     },
   );
   // A trail settles in as it takes another's place, or the list's on a phone.
@@ -278,11 +287,12 @@ export default function Iterate() {
     list: () => aside,
     item: () => detail,
     atList: listing,
-    placeOf: (listed) => (listed ? listTop : atEnd ? undefined : lastTop),
+    placeOf: (listed) =>
+      placeOf(ownerKey(listed)) ?? (listed ? listTop : atEnd ? undefined : lastTop),
     keepPlace: (listed, at) => {
       if (listed) listTop = at;
       else lastTop = at;
-      keepPlace("iterate", at);
+      keepPlace(ownerKey(listed), at);
     },
     show: setBrowsing,
   });

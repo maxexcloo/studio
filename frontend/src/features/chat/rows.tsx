@@ -130,7 +130,7 @@ export function useOpenChat() {
   const navigate = useNavigate();
   return (id: string) => {
     setHandover(undefined);
-    navigate(`/chat/${id}`);
+    navigate(`/chat/${id}`, { scroll: false });
   };
 }
 

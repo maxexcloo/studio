@@ -32,7 +32,11 @@ const [owner, setOwner] = createSignal<string>();
 /** Whether the view `key` owns the window now, beneath no later owner such as a layer. */
 export const ownsWindow = (key: string) => owner() === key;
 const places = new Map<string, number>();
-let restoring = 0;
+let restoring = 0,
+  jumping = false;
+
+/** Whether window scroll is currently being restored programmatically (not a user scroll). */
+export const programmaticScroll = () => restoring !== 0 || jumping;
 
 /** The element whose scroll is the window's. */
 export const documentScroller = () => document.scrollingElement as HTMLElement;
@@ -41,7 +45,7 @@ addEventListener(
   "scroll",
   () => {
     const top = owners.at(-1);
-    if (top && !restoring) places.set(top.key, scrollY);
+    if (top && !restoring && !jumping) places.set(top.key, scrollY);
   },
   { passive: true },
 );
@@ -73,7 +77,9 @@ function restore() {
   const top = owners.at(-1);
   // With no owner, back where iOS's status-bar tap parks it (lib/status-tap-ios.ts), else the top.
   const parked = "statusTap" in document.documentElement.dataset ? 1 : 0;
+  jumping = true;
   scrollTo(0, top ? (places.get(top.key) ?? 0) : parked);
+  requestAnimationFrame(() => (jumping = false));
 }
 
 /** Restores a new owner's place at once rather than next frame, so a swipe hands over unseen. */
