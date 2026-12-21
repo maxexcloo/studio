@@ -1,4 +1,3 @@
-import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { ArrowUp, AudioLines, Check, Film, Image } from "lucide";
 import { createEffect, onCleanup, Show } from "solid-js";
@@ -14,15 +13,13 @@ import { Icon } from "../../ui/icon";
 import { CompactChips } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { TextArea } from "../../ui/text-field";
-import { GALLERIES, kindAt } from "../gallery/state";
+import { GALLERIES } from "../gallery/state";
 import { iterating, leaveModes } from "../iterate/trail";
 import { WriterChip } from "../iterate/writer";
-import { page } from "../shell/pages";
 import { AssistantChip } from "./assistant";
-import { DurationChip, Instructions, VoiceChip } from "./audio";
-import { useChipFit } from "./chip-fit";
+import { Instructions, VoiceChip } from "./audio";
 import { CompareChip } from "./compare-chip";
-import { clearDraft, composer, draft, switchKind, updateDraft, type Kind } from "./draft";
+import { clearDraft, composer, draft, updateDraft, type Kind } from "./draft";
 import { Estimate } from "./estimate";
 import { FieldClear } from "./field-clear";
 import { LorasChip } from "./loras";
@@ -37,12 +34,17 @@ import { CurrentModel, error, label, readCurrent, sent, useCount, useGenerate } 
 import { ClearUndoButton } from "./undo";
 
 /**
- * The expanded composer under the prompt: the chips in Studio's order (Model, References, Mask,
- * LoRAs, Size & Aspect, Count or Length, Settings, then Seed, AI Tools and Compare), wrapping on
- * their own lines (a desktop's dropping their names first where that keeps them on one), then a
- * row of the output switch at the left and Clear and Generate at the right.
+ * The expanded composer under the prompt: one shared chip layout across Image, Video and Audio
+ * (Model, mode inputs such as References, Mask, LoRAs, Size & Aspect or Voice, then Count or
+ * Length, then Settings, Seed, AI Tools and Compare), with panel chips icon-only on desktop and
+ * value chips always labelled.
  */
-type PanelProps = { flush?: boolean; shown: boolean; onSent: () => void };
+type PanelProps = {
+  flush?: boolean;
+  shown: boolean;
+  onSent: () => void;
+  onSwitchKind: (kind: Kind) => void;
+};
 /** How long Generate's Sent shows before the composer reacts to the send. */
 const SENT_SEEN = 600;
 export default function Panel(props: PanelProps) {
@@ -60,7 +62,6 @@ function NextFrame(props: { when?: boolean; children: JSX.Element }) {
 }
 
 function Expanded(props: PanelProps) {
-  const navigate = useNavigate();
   const me = useMe(),
     gen = useGenerate(),
     count = useCount();
@@ -87,9 +88,7 @@ function Expanded(props: PanelProps) {
       props.onSent();
     }, SENT_SEEN);
   };
-  let el!: HTMLDivElement, chips!: HTMLDivElement;
-  const [step, fitted] = useChipFit(() => chips);
-  const compact = () => desktop() && step() > 0;
+  let el!: HTMLDivElement;
   // The dock keeps the panel built while collapsed and shows it again rising; inside the phone
   // drawer (`flush`), the sheet itself supplies the slide-up motion.
   createEffect(
@@ -139,41 +138,26 @@ function Expanded(props: PanelProps) {
     </Button>
   );
 
-  // The output switch, first on the tools row.
+  // The output switch: icon-only links to each mode's gallery page, keeping the composer open on click.
   const output = () => (
     <Show when={!iterating()}>
       <Segmented<Kind>
         label="Output"
         value={composer.kind}
-        // On a gallery, each output is its page, whose kind the composer then takes.
-        href={kindAt(`/${page()}`) ? (k) => GALLERIES[k] : undefined}
-        onChange={(k) =>
-          kindAt(`/${page()}`) ? navigate(GALLERIES[k], { scroll: false }) : switchKind(k)
-        }
+        href={(k) => GALLERIES[k]}
+        onChange={props.onSwitchKind}
         options={outputs().map((o) => ({
           value: o.value,
-          title: desktop() && !compact() ? undefined : o.name,
-          label:
-            desktop() && !compact() ? (
-              o.name
-            ) : (
-              <>
-                <Icon of={o.icon} class="size-5" />
-                <span class="sr-only">{o.name}</span>
-              </>
-            ),
+          title: o.name,
+          label: (
+            <>
+              <Icon of={o.icon} />
+              <span class="sr-only">{o.name}</span>
+            </>
+          ),
         }))}
       />
     </Show>
-  );
-  const lesser = () => (
-    <>
-      <SeedChip />
-      <AssistantChip />
-      <Show when={composer.kind === "image" && hasPlugin(me, "compare")}>
-        <CompareChip />
-      </Show>
-    </>
   );
 
   return (
@@ -206,74 +190,67 @@ function Expanded(props: PanelProps) {
           <RecentChip field="negative" />
         </div>
       </Show>
-      <Show when={composer.kind !== "audio"}>
-        <ReferenceStrip />
-      </Show>
-      {/* The chips on their own lines, then the output switch, Clear and Generate. */}
-      <div
-        class={[
-          desktop() ? "space-y-2" : "space-y-1",
-          // The steps the chips try before the frame paints stay unseen, on one line, so nothing moves.
-          { invisible: desktop() && !fitted() },
-        ]}
-      >
+      <ReferenceStrip />
+      {/* One wrapping row of chips and actions (right-aligned); phones keep actions on their own footer row. */}
+      <div class={["flex flex-wrap items-center", desktop() ? "gap-1.5" : "gap-1"]}>
         <div
-          ref={chips}
           role="group"
           aria-label="Generation Inputs"
-          class={[
-            "flex min-w-0 flex-1 flex-wrap",
-            desktop() ? "gap-1.5" : "gap-1",
-            { "max-h-8 overflow-hidden": desktop() && !fitted() },
-          ]}
+          class={["flex min-w-0 flex-wrap items-center", desktop() ? "gap-1.5" : "gap-1"]}
         >
-          <CompactChips value={compact}>
+          <CompactChips value={desktop}>
             <Show when={iterating() && hasPlugin(me, "chat")}>
               <WriterChip />
             </Show>
             <ModelChip />
-            <Show when={composer.kind === "audio"}>
-              <DurationChip />
-              <VoiceChip />
-              <SeedChip />
-            </Show>
-            <Show when={composer.kind !== "audio"}>
-              <NextFrame when={props.flush}>
-                <ReferencesChip />
-                <MaskChip />
-                <Show when={caps()?.loras}>
-                  <LorasChip />
-                </Show>
+            <NextFrame when={props.flush}>
+              <ReferencesChip />
+              <MaskChip />
+              <Show when={caps()?.loras}>
+                <LorasChip />
+              </Show>
+              <Show when={composer.kind !== "audio"}>
                 <SizeChip />
-                <Show when={composer.kind === "image"} fallback={<LengthChip />}>
-                  <Show when={!gen.current()?.cloud}>
-                    <CountChip />
-                  </Show>
+              </Show>
+              <VoiceChip />
+              <Show when={composer.kind === "image" && !gen.current()?.cloud}>
+                <CountChip />
+              </Show>
+              <LengthChip />
+              <NextFrame when={props.flush}>
+                <Show
+                  when={
+                    !gen.current()?.cloud ||
+                    gen.current()?.qualities?.length ||
+                    (composer.kind === "video" && gen.current()?.caps.audio)
+                  }
+                >
+                  <SettingsChip />
                 </Show>
-                <NextFrame when={props.flush}>
-                  <Show
-                    when={
-                      !gen.current()?.cloud ||
-                      gen.current()?.qualities?.length ||
-                      (composer.kind === "video" && gen.current()?.caps.audio)
-                    }
-                  >
-                    <SettingsChip />
-                  </Show>
-                  {lesser()}
-                </NextFrame>
+                <SeedChip />
+                <Show when={composer.kind !== "audio"}>
+                  <AssistantChip />
+                </Show>
+                <Show when={composer.kind === "image" && hasPlugin(me, "compare")}>
+                  <CompareChip />
+                </Show>
               </NextFrame>
-            </Show>
+            </NextFrame>
           </CompactChips>
         </div>
         <div
           role="group"
           aria-label="Generation Actions"
-          class={["flex items-center gap-1", { "min-h-11 flex-wrap": !desktop() }]}
+          class={[
+            "ml-auto flex shrink-0 items-center gap-1",
+            { "min-h-11 w-full flex-wrap": !desktop() },
+          ]}
         >
           <NextFrame when={props.flush}>
             {output()}
-            <span class="flex-1" />
+            <Show when={!desktop()}>
+              <span class="flex-1" />
+            </Show>
             <ClearUndoButton
               clear={() => {
                 leaveModes();

@@ -354,15 +354,36 @@ test("On a phone, a tap outside a picker over the composer closes only the picke
   await expect(page).toHaveURL(/\/images$/);
 });
 
-test("The output switch links to each gallery page @shared", async ({ page }) => {
+test("The output switch links to each gallery page and switches behind the open composer @shared", async ({
+  page,
+}) => {
   await openComposer(page);
   const output = page.getByRole("navigation", { name: "Output", exact: true });
+  await expect(output.getByRole("link", { name: "Image", exact: true })).toHaveAttribute(
+    "href",
+    "/images",
+  );
   await expect(output.getByRole("link", { name: "Video", exact: true })).toHaveAttribute(
     "href",
     "/videos",
   );
+  await expect(output.getByRole("link", { name: "Audio", exact: true })).toHaveAttribute(
+    "href",
+    "/audio",
+  );
   await output.getByRole("link", { name: "Video", exact: true }).click();
-  await expect(page).toHaveURL(/\/videos$/);
+  await expect(page).toHaveURL(/\/create$/);
+  await expect(page.locator('.page-view[aria-label="Videos"]:not([inert])')).toHaveCount(1);
+  await expect(
+    page
+      .getByRole("group", { name: "Generation Actions", exact: true })
+      .getByRole("button", { name: "Generate Video", exact: true }),
+  ).toBeVisible();
+  await output.getByRole("link", { name: "Audio", exact: true }).click();
+  await expect(page).toHaveURL(/\/create$/);
+  await expect(page.locator('.page-view[aria-label="Audio"]:not([inert])')).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/audio$/);
 });
 
 test("Clear turns into Undo, which puts the draft back, and Shift-click clears it again @shared", async ({
