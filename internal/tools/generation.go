@@ -615,7 +615,7 @@ func (s services) pickModel(ctx context.Context, a store.Account, kind, tier str
 		for i, m := range models {
 			listed[i].ID, listed[i].State, listed[i].Capabilities.Chat = m.ID, m.state, true
 		}
-		if model, ok := assistant.Local(listed, "", true); ok {
+		if model, ok := assistant.Local(ctx, listed, "", true); ok {
 			return model, nil
 		}
 		if len(models) > 0 {

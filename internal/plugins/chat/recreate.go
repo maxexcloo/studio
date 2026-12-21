@@ -90,7 +90,7 @@ func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Accou
 		plugin.JSON(w, 200, saved)
 		return
 	}
-	if _, local := s.Assistant.LocalVision(models); description == "" && item.Caption == "" && !local && !radiance.CloudModel(s.Assistant.Vision) {
+	if _, local := s.Assistant.LocalVision(ctx, models); description == "" && item.Caption == "" && !local && !radiance.CloudModel(s.Assistant.Model) {
 		respond(w, errNoVision)
 		return
 	}
@@ -191,8 +191,8 @@ func (s *service) writeRecreation(ctx context.Context, a store.Account, item sto
 	})
 }
 
-// describe has a chat model that reads images describe the item: assistant.vision-model in the
-// cloud, else a Radiance one.
+// describe has a chat model that reads images describe the item: a cloud one (AskVision), else a
+// Radiance one.
 func (s *service) describe(ctx context.Context, a store.Account, item store.Media) (string, error) {
 	image, err := s.Media.ThumbnailURL(item, 1<<20)
 	if err != nil {
@@ -212,7 +212,7 @@ func (s *service) describe(ctx context.Context, a store.Account, item store.Medi
 		if err != nil {
 			return "", err
 		}
-		model, found := s.Assistant.LocalVision(models)
+		model, found := s.Assistant.LocalVision(ctx, models)
 		if !found {
 			return "", errNoVision
 		}

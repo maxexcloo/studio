@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -78,6 +79,19 @@ func (a API) descriptions(w http.ResponseWriter, r *http.Request, session auth.S
 	if lookup(w, err) {
 		plugin.JSON(w, 200, status)
 	}
+}
+
+// assistantStatus is whether anyone is here and the model Studio's background work uses now.
+func (a API) assistantStatus(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	if session.Account.Role != store.Administrator {
+		plugin.Problem(w, 403, "Administrator access required")
+		return
+	}
+	status := radiance.AssistantStatus{}
+	if a.Assistant != nil {
+		status = a.Assistant.Status(r.Context())
+	}
+	plugin.JSON(w, 200, status)
 }
 
 func (a API) markMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {

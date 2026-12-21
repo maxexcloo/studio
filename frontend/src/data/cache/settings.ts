@@ -5,6 +5,7 @@ import { api } from "../../api/client.ts";
 import { queryOptions } from "./options.ts";
 
 export const settingsKeys = {
+  assistant: ["settings", "assistant"],
   benchmarks: ["settings", "benchmarks"],
   configuration: ["settings", "configuration"],
   descriptions: ["settings", "descriptions"],
@@ -20,6 +21,12 @@ export const settingsKeys = {
 } as const;
 
 export const settingsQueries = {
+  /** Whether anyone is here, the model background work uses now and what the away model did today. */
+  assistant: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/admin/assistant"),
+      queryKey: settingsKeys.assistant,
+    }),
   /** Stored benchmark results, and what Studio can run and is running. */
   benchmarks: () =>
     queryOptions({

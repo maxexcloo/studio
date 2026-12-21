@@ -460,10 +460,10 @@ func (s *service) localModel(ctx context.Context, a store.Account, preferred str
 	if err != nil {
 		return "", err
 	}
-	if model, ok := s.Assistant.Local(models, preferred, false); ok {
+	if model, ok := s.Assistant.Local(ctx, models, preferred, false); ok {
 		return model, nil
 	}
-	model, ok := s.Assistant.Local(models, preferred, true)
+	model, ok := s.Assistant.Local(ctx, models, preferred, true)
 	if !ok {
 		return "", errUnavailable
 	}
@@ -828,7 +828,7 @@ func (s *service) suggestNext(ctx context.Context, a store.Account, local func()
 	switch {
 	case err == nil:
 		return list, nil
-	case cloudOnly:
+	case cloudOnly && !s.away(ctx):
 		return nil, err
 	case errors.Is(err, errReply):
 		slog.Warn("The cloud assistant model's next steps were unusable; a Radiance chat model writes them", "model", s.Assistant.Model)
@@ -851,6 +851,12 @@ func (s *service) suggestNext(ctx context.Context, a store.Account, local func()
 	}
 	_, err = writeAs(ctx, s, a, model, messages, check)
 	return list, err
+}
+
+// away says the call's assistant model is the away one, which preloads may load and write with.
+func (s *service) away(ctx context.Context) bool {
+	_, away := s.Assistant.For(ctx)
+	return away
 }
 
 // errCloudOut is a cloud assistant model that is out or not set, so a Radiance model writes.
@@ -943,6 +949,9 @@ type nextStepsWritten struct {
 // unless a menu asked meanwhile, which then has them written as any other ask would.
 func (s *service) backgroundNextSteps(a store.Account, item store.Media, key savedKey, gen uint64, preload bool) {
 	ctx, cancel := context.WithTimeout(s.Context, nextStepsBudget)
+	if preload {
+		ctx = radiance.WithBackground(ctx)
+	}
 	draft, err := s.writeNextSteps(ctx, a, item, key, gen, "", preload)
 	cancel()
 	latest, wanted := s.saved.finish(key, gen)
@@ -978,7 +987,9 @@ func (s *service) preloadNextSteps(account int64, payload any) {
 	if strings.TrimSpace(item.Prompt) == "" && strings.TrimSpace(item.Caption) == "" {
 		return
 	}
-	if s.Assistant == nil || s.Assistant.CloudOut() || s.Connected == nil || !s.Connected(account) {
+	// A preload writes with the cloud model, or the away model while nobody is here.
+	writes := func() bool { return !s.Assistant.CloudOut() || s.away(radiance.WithBackground(s.Context)) }
+	if s.Assistant == nil || !writes() || s.Connected == nil || !s.Connected(account) {
 		return
 	}
 	mode := changeAction("")
@@ -1007,7 +1018,7 @@ func (s *service) preloadNextSteps(account int64, payload any) {
 		case <-s.Context.Done():
 			return
 		}
-		if s.Assistant.CloudOut() {
+		if !writes() {
 			return
 		}
 		if _, ok := s.saved.get(key); ok {

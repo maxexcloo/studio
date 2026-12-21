@@ -1,9 +1,11 @@
+import { useQuery } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { HttpapiAppSetting } from "../../../api/types.gen";
+import { settingsQueries } from "../../../data/core";
 import { useRevealed } from "../../../lib/reveal";
 import { useRestart } from "../../../queries/admin";
-import type { MediaModel } from "../../../queries/models";
+import { modelName, useModels, type MediaModel } from "../../../queries/models";
 import { hasPlugin, useAppSettings, useMe, useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
@@ -164,6 +166,9 @@ function Settings(props: {
                 />
               )}
             </For>
+            <Show when={g().group === "Assistant"}>
+              <AssistantNow />
+            </Show>
           </Group>
         )}
       </For>
@@ -317,5 +322,24 @@ function Setting(props: {
         )}
       </Show>
     </>
+  );
+}
+
+/** Whether anyone is here, and the model Studio's background work uses now. */
+function AssistantNow() {
+  const status = useQuery(() => ({ ...settingsQueries.assistant(), refetchInterval: 60_000 }));
+  const models = useModels();
+  const line = () => {
+    const now = status.data;
+    if (!now?.model) return undefined;
+    const name = now.name || modelName(models.data, now.model);
+    return now.away
+      ? `Now: Away · ${name} · ${now.done} ${now.done === 1 ? "task" : "tasks"} done today`
+      : `Now: Here · ${name}`;
+  };
+  return (
+    <Show when={line()}>
+      <p class="px-4 py-2 text-xs text-muted">{line()}</p>
+    </Show>
   );
 }
