@@ -17,8 +17,11 @@ test("Returning tells of what finished while away, and Show picks it out in the 
   page,
   request,
 }) => {
+  // A picture finished before the stream opens is in neither the first read nor the stream.
+  const stream = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/events");
   await open(page, "/images");
-  // Its tile arriving shows the stream is open and knows where to resume.
+  await stream;
+  // Its tile arriving shows the stream knows where to resume.
   const [first] = (await generate(request, { prompt: unique("A lit harbour") })).results;
   await expect(tile(page, first!)).toBeAttached();
   await tab(page, "Videos").click();
