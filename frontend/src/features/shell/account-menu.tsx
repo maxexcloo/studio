@@ -5,7 +5,7 @@ import { Loading } from "solid-js";
 import { desktop, standalone, touchOnly } from "../../lib/viewport";
 import { isAdmin, signOut, useDeployment, useMe } from "../../queries/settings";
 import { useSaveTheme } from "../../theme/account";
-import { MODES, theme } from "../../theme/presets";
+import { MODES, PRESETS, theme } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -14,7 +14,7 @@ import { preloadSettings } from "./preload";
 import { openReportProblem } from "./problem-report";
 import { openInstall, openShortcuts } from "./sheets";
 
-/** The avatar's menu: colour scheme, on phones the outside browsers (the narrowest have no room for the mark's menu), Library and Settings, shortcuts or install and Report Problem, then Sign Out alone. */
+/** The avatar's menu: colour scheme and theme, on phones the outside browsers (the narrowest have no room for the mark's menu), Library and Settings, shortcuts or install and Report Problem, then Sign Out alone. */
 export function AccountMenu(props: { class: string }) {
   const navigate = useNavigate();
   const me = useMe();
@@ -27,7 +27,22 @@ export function AccountMenu(props: { class: string }) {
       icon: <Icon of={m.icon} />,
       section: i === 0 ? "Colour Scheme" : undefined,
       checked: theme.mode === m.value,
+      // Stays open, so several can be tried in turn.
+      keepOpen: true,
       onSelect: () => saveTheme({ mode: m.value }),
+    })),
+    ...PRESETS.map((p, i) => ({
+      label: p.label,
+      icon: (
+        <span
+          class="icon shrink-0 rounded-full border border-border"
+          style={{ background: p.swatch }}
+        />
+      ),
+      section: i === 0 ? "Theme" : undefined,
+      checked: theme.preset === p.value,
+      keepOpen: true,
+      onSelect: () => saveTheme({ preset: p.value }),
     })),
     ...(desktop() ? [] : browse()),
     {
