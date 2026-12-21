@@ -1,7 +1,8 @@
 import { Trash2 } from "lucide";
-import { createSignal, Loading, onCleanup, Show } from "solid-js";
+import { Loading, onCleanup, Show } from "solid-js";
 
 import { useBack } from "../../lib/back";
+import { createSearch } from "../../lib/search";
 import { chatItems, useChats } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
@@ -20,14 +21,7 @@ export const focusChatSearch = () => searchField?.focus();
 /** Conversations with messages, newest first, searchable over titles and messages. */
 export function ChatList() {
   useBack(selecting, exitSelecting);
-  const [typed, setTyped] = createSignal("");
-  const [q, setQ] = createSignal("");
-  let timer = 0;
-  const search = (v: string) => {
-    setTyped(v);
-    clearTimeout(timer);
-    timer = window.setTimeout(() => setQ(v.trim()), 250);
-  };
+  const [typed, q, search] = createSearch();
   const chats = useChats(() => q());
   const all = () => chatItems(chats.data);
   onCleanup(exitSelecting);
