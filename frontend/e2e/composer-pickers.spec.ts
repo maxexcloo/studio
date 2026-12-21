@@ -183,6 +183,25 @@ test("Every resolution tier can be picked and left again", async ({ page }) => {
   }
 });
 
+test("A tap anywhere on a resolution tier picks it on a phone", async ({ page }) => {
+  test.skip(!isPhone(page), "Taps are a phone's");
+  await open(page, "/create");
+  const size = chip(page, "Size & Aspect");
+  await size.tap();
+  const picker = page.getByRole("dialog", { name: "Size & Aspect", exact: true });
+  const tiers = picker.getByRole("radiogroup", { name: "Resolution", exact: true });
+  for (const name of ["1.5K", "1K", "2K", "1.5K", "1K"]) {
+    // Its corner, away from the label's text.
+    await tiers
+      .getByRole("group")
+      .filter({ hasText: new RegExp(`^${name.replace(".", "\\.")}$`) })
+      .tap({ position: { x: 4, y: 4 } });
+    await expect(tiers.getByRole("radio", { name, exact: true })).toBeChecked();
+  }
+  await picker.getByRole("button", { name: /^1:1/ }).tap();
+  await expect(size).toContainText("1:1 · 1K");
+});
+
 test("A phone sheet's body scrolls naturally and pulls down to dismiss from the top", async ({
   page,
 }) => {
