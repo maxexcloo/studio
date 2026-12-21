@@ -1,12 +1,10 @@
 import { useSearchParams } from "@solidjs/router";
-import { GalleryHorizontalEnd, SquareCheck, Upload } from "lucide";
+import { SquareCheck, Upload } from "lucide";
 import { createSignal, lazy, Loading, Show, untrack } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
-import { ready } from "../../queries/client";
 import { usePageCounts } from "../../queries/media";
 import { Button } from "../../ui/button";
-import { CountBadge } from "../../ui/count-badge";
 import { LoadingState } from "../../ui/empty";
 import { FilterMenu, FilterPopup, RATING_OPTIONS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
@@ -27,7 +25,6 @@ import {
   RUN_SORTS,
   setColumns,
   SORTS,
-  setTransient,
   type Kind,
   galleryPage,
 } from "./state";
@@ -82,7 +79,7 @@ export function Toolbar(props: {
   return (
     <ToolbarShell
       placed
-      // The counts bring Review Unrated and the view's total, widening the row, so it shows once they're in.
+      // The counts bring the view's total, widening the View menu, so the row shows once they're in.
       class={pages.isPending ? "invisible" : undefined}
       noun={TABS[galleryPage(props.kind)].label}
       q={text()}
@@ -151,24 +148,6 @@ export function Toolbar(props: {
               onSelect: () => setShow(o.value),
             }))}
           />
-        </Show>
-      }
-      tools={
-        <Show when={c().view !== "review" && !grouped() && ready(pages)?.review}>
-          {(n) => (
-            <Button
-              variant="ghost"
-              label="Review Unrated"
-              class="relative"
-              onClick={() => {
-                setTransient(props.kind, {});
-                choose(props.kind, { view: "review" });
-              }}
-            >
-              <Icon of={GalleryHorizontalEnd} />
-              <CountBadge count={n()} />
-            </Button>
-          )}
         </Show>
       }
       imports={

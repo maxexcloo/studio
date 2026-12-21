@@ -14,7 +14,7 @@ export type ToolbarSlots = {
   /** Zoom, or a View menu holding it. */
   zoom?: JSX.Element;
   select?: JSX.Element;
-  /** The screen's own tools, such as Review Unrated or Duplicates. */
+  /** The screen's own tools, such as Duplicates. */
   tools?: JSX.Element;
   /** Import, Upload or Import & Export. */
   imports?: JSX.Element;
