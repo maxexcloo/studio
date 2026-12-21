@@ -73,6 +73,7 @@ export function InlineGallery(props: {
       }}
     >
       <div
+        data-paging
         ref={strip}
         class="flex size-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain no-scrollbar"
         onScroll={(e: Event) => {
