@@ -1556,6 +1556,14 @@ export interface StudioRoutes {
     response: { "problems": Array<HttpapiSubmitProblem> | null; };
     transport: "json";
   };
+  "POST /api/jobs/{id}/local": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: StoreJob;
+    transport: "json";
+  };
   "POST /api/jobs/{id}/retry": {
     params: { "id": string; };
     query: Record<string, never>;

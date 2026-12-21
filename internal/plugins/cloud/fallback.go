@@ -17,17 +17,22 @@ import (
 
 // Fallback offers the kind's local model for a limited cloud job, when the settings name one the
 // account may use, so Dream, chats and MCP keep running past the daily limit, a refusal or Grok's
-// weekly credits.
+// weekly credits. A person may also ask for any failed cloud job again locally, with its pictures.
 func (p provider) Fallback(ctx context.Context, a store.Account, j store.Job, reason string) (store.Job, bool) {
 	model := p.fallback[p.kind]
-	if !limited(j) || model == "" || p.db.CheckModel(ctx, a, model) != nil {
+	asked := reason == queue.FallbackAsked
+	if !limited(j) && !asked || model == "" || p.db.CheckModel(ctx, a, model) != nil {
 		return j, false
 	}
 	request, err := localRequest(j)
 	if err != nil {
 		return j, false
 	}
-	return store.Job{Kind: p.kind, Provider: store.ProviderRadiance, Model: model, Request: request, Enhance: j.Enhance,
+	var references []store.Reference
+	if asked {
+		references = j.References
+	}
+	return store.Job{Kind: p.kind, Provider: store.ProviderRadiance, Model: model, Request: request, References: references, Enhance: j.Enhance,
 		Fallback: fallbackMessage(reason), ParentID: j.ParentID, SetID: j.SetID, SetTitle: j.SetTitle, GroupID: j.GroupID,
 		Run: j.Run, Origin: j.Origin, OriginRef: j.OriginRef, OriginDetail: j.OriginDetail, Action: j.Action,
 		UpscaleAfter: j.UpscaleAfter, AccountID: j.AccountID}, true
@@ -140,7 +145,7 @@ func fallbackMessage(reason string) string {
 		return "Grok refused, so it ran locally"
 	case "credits":
 		return "Grok's weekly credits are nearly used, so it ran locally"
-	case "failed":
+	case "failed", queue.FallbackAsked:
 		return "Cloud video failed, so it ran locally"
 	}
 	return "Cloud limit reached, so it ran locally"

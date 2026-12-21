@@ -12,6 +12,9 @@ import (
 // names its own reasons for refusals while running.
 const FallbackLimit = "limit"
 
+// FallbackAsked is a person asking to make a failed cloud job again locally (RunLocally).
+const FallbackAsked = "asked"
+
 // FallbackProvider offers the local job that can take a cloud job's place, for the given reason,
 // when its settings name a local model the account may use.
 type FallbackProvider interface {
