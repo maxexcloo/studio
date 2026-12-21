@@ -60,9 +60,14 @@ type LoRA struct {
 	// [low, high] it suits, nil where it gives none.
 	Strength      float64
 	StrengthRange []float64
-	names         []string
-	triggers      []string
+	// Description is the record's description, empty without a record.
+	Description string
+	names       []string
+	triggers    []string
 }
+
+// Triggers are the words that call up the LoRA: its record's and those Civitai lists.
+func (l LoRA) Triggers() []string { return l.triggers }
 
 // LoRAs holds the Library's LoRA records by Radiance name.
 type LoRAs map[string]LoRA
@@ -89,16 +94,16 @@ func wordsOf(text string) []string {
 // which are the only sign of a role. Tags and triggers are no sign, as character LoRAs often carry
 // "realistic" or "detailed" too.
 func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id,name,data FROM library_items WHERE owner_id=0 AND kind='loras'`)
+	rows, err := tx.QueryContext(ctx, `SELECT id,name,description,data FROM library_items WHERE owner_id=0 AND kind='loras'`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := LoRAs{}
 	for rows.Next() {
-		var id, name string
+		var id, name, description string
 		var raw []byte
-		if err := rows.Scan(&id, &name, &raw); err != nil {
+		if err := rows.Scan(&id, &name, &description, &raw); err != nil {
 			return nil, err
 		}
 		var data struct {
@@ -117,7 +122,7 @@ func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
 		if err := json.Unmarshal(raw, &data); err != nil {
 			return nil, err
 		}
-		l := LoRA{Role: data.Role, Strength: data.Strength, names: []string{id, name}, triggers: data.Triggers}
+		l := LoRA{Role: data.Role, Strength: data.Strength, Description: description, names: []string{id, name}, triggers: data.Triggers}
 		if len(data.Range) == 2 && data.Range[0] <= data.Range[1] {
 			l.StrengthRange = data.Range
 		}
