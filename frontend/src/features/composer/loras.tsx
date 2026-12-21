@@ -10,7 +10,7 @@ import { useFamilyName } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState, Spinner } from "../../ui/empty";
-import { FilterMenu } from "../../ui/filter-popup";
+import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { PickerChip } from "../../ui/picker-chip";
 import { pickerKeys } from "../../ui/picker-keys";
@@ -208,26 +208,35 @@ function Picker(props: {
               onChange={(sort) => setBrowse({ sort })}
               fallback="Liked First"
             />
-            <FilterMenu
+            <FilterPopup
               active={Number(browse.scope === "all") + Number(!!family())}
               onReset={() => setBrowse({ scope: "fits", family: "" })}
-              items={[
-                ...(["fits", "all"] as const).map((scope, i) => ({
-                  section: i ? undefined : "Show",
-                  label: scope === "fits" ? "Fits This Model" : "All LoRAs",
-                  checked: browse.scope === scope,
-                  onSelect: () => setBrowse({ scope }),
-                })),
-                ...(families().length > 1
-                  ? [{ value: "", label: "Any Family" }, ...families()].map((f, i) => ({
-                      section: i ? undefined : "Family",
-                      label: f.label,
-                      checked: family() === f.value,
-                      onSelect: () => setBrowse({ family: f.value }),
-                    }))
-                  : []),
-              ]}
-            />
+            >
+              <FilterFacets
+                facets={[
+                  ...(families().length > 1
+                    ? [
+                        {
+                          title: "Family",
+                          value: family(),
+                          options: families(),
+                          onChange: (family: string) => setBrowse({ family }),
+                        },
+                      ]
+                    : []),
+                  {
+                    title: "Show",
+                    value: browse.scope,
+                    options: [
+                      { value: "fits", label: "Fits This Model" },
+                      { value: "all", label: "All LoRAs" },
+                    ],
+                    onChange: (scope) => setBrowse({ scope: scope as "fits" | "all" }),
+                    required: true,
+                  },
+                ]}
+              />
+            </FilterPopup>
             <Show when={hasPlugin(me, "chat") && model() && draft().prompt.trim()}>
               <Button
                 variant="ghost"

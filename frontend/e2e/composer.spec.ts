@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { expect, isPhone, open, test, unique } from "./fixtures";
-import { onePage, tab } from "./helpers";
+import { closeFilters, onePage, pickFilter, tab } from "./helpers";
 
 /** Opens the composer and returns its prompt: on phones the drawer's, which a lazy chunk delivers after the page loads. */
 async function openComposer(page: Page) {
@@ -34,20 +34,24 @@ test("The reference picker keeps its search, sort and filters on one line @share
   };
   expect(Math.abs((await middle(search)) - (await middle(sort)))).toBeLessThan(2);
   expect(Math.abs((await middle(search)) - (await middle(filters)))).toBeLessThan(2);
+  // The Filters panel opens over the picker, which stays open beneath it.
   await filters.click();
-  const reset = page.getByRole("menuitem", { name: "Use Default", exact: true });
-  await expect(reset).toHaveAttribute("aria-disabled", "true");
-  // Rows stay open to pick more; the open menu hides the picker from assistive tech.
-  await page.getByRole("menuitemradio", { name: "Videos", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: "Liked", exact: true }).click();
-  await page.keyboard.press("Escape");
+  const panel = page.getByRole("dialog", { name: "Filters", exact: true });
+  const reset = panel.getByRole("button", { name: "Use Default", exact: true });
+  await expect(reset).toBeDisabled();
+  await pickFilter(panel, "Type", "Videos");
+  await pickFilter(panel, "Rating", "Liked");
+  await closeFilters(panel);
+  await expect(picker).toBeVisible();
   await expect(filters).toContainText("2");
   await filters.click();
-  await page.getByRole("menuitemradio", { name: "Uploads", exact: true }).click();
+  await pickFilter(panel, "Source", "Uploads");
   // Type applies to the gallery alone.
-  await expect(page.getByRole("menuitemradio", { name: "Videos", exact: true })).toBeHidden();
+  await expect(panel.getByRole("radiogroup", { name: "Type", exact: true })).toBeHidden();
   await reset.click();
   await expect(filters).not.toContainText(/\d/);
+  await closeFilters(panel);
+  await expect(picker).toBeVisible();
   await sort.click();
   await page.getByRole("menuitemradio", { name: "Oldest First", exact: true }).click();
   await expect(sort).toHaveClass(/button--secondary/);
