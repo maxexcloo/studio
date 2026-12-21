@@ -7,7 +7,7 @@ import { TabIndicator } from "./tab-indicator";
 export function TabList<T extends string>(props: {
   value: T;
   onChange: (v: T) => void;
-  options: { value: T; label: string; count?: number }[];
+  options: { value: T; label: string; count?: number | string }[];
   label: string;
   class?: string;
 }) {
