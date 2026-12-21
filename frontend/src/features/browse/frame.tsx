@@ -13,6 +13,7 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { closeScreen } from "../../ui/screen";
 import { SelectionBar } from "../../ui/selection-bar";
+import { Controls } from "../../ui/toolbar";
 import { Wordmark } from "../shell/top-bar";
 import { browsing, setBrowsing } from "./open";
 
@@ -34,8 +35,8 @@ const Floating = (props: { children: JSX.Element }) => (
 
 /**
  * A browser's page under a header of two lines at most: Studio's mark, the search and Back to
- * Studio, then where it is (`strip`). The controls (`tools`, Refresh, then Select last) end the second
- * line on desktop; phones float them over the foot of the content, where the selection bar takes
+ * Studio, then where it is (`strip`). The controls (the browser's `tools`, Refresh and Select) end the
+ * second line on desktop; phones float them over the foot of the content, where the selection bar takes
  * their place. Phones scroll it with the window, desktop in its own pane.
  */
 export function Frame(props: {
@@ -79,6 +80,17 @@ export function Frame(props: {
       <Icon of={RefreshCw} />
     </Button>
   );
+  const controls = () => (
+    <Controls
+      tools={
+        <>
+          {props.tools}
+          {refresh()}
+        </>
+      }
+      primary={select()}
+    />
+  );
   return (
     <>
       {/* The blur sits behind the header rather than on it, so a list the search opens blurs the page too. */}
@@ -106,11 +118,7 @@ export function Frame(props: {
             {props.strip}
           </div>
           <Show when={desktop() && props.onRefresh}>
-            <div class="flex shrink-0 items-center gap-1">
-              {props.tools}
-              {refresh()}
-              {select()}
-            </div>
+            <div class="flex shrink-0 items-center gap-1">{controls()}</div>
           </Show>
         </div>
       </header>
@@ -128,11 +136,7 @@ export function Frame(props: {
         fallback={
           <Show when={!desktop() && props.onRefresh}>
             <Floating>
-              <ActionBar page>
-                {props.tools}
-                {refresh()}
-                {select()}
-              </ActionBar>
+              <ActionBar page>{controls()}</ActionBar>
             </Floating>
           </Show>
         }

@@ -8,6 +8,7 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { SortMenu } from "../../ui/sort-menu";
 import { SearchField } from "../../ui/text-field";
+import { Controls } from "../../ui/toolbar";
 import { SORTS, type Sort } from "../gallery/state";
 
 export type PickerFilter = {
@@ -40,8 +41,8 @@ export const listOf = (f: PickerFilter, q: string, only?: string) => ({
 });
 
 /**
- * A picker's one line, as a gallery's toolbar: Search, Sort, Filters (the gallery or uploads,
- * pictures or videos where `types`, and rating) and Upload.
+ * A picker's one line of search and controls; Filters choose the gallery or uploads, pictures or
+ * videos where `types`, and rating.
  */
 export function PickerBar(props: {
   q: string;
@@ -104,23 +105,29 @@ export function PickerBar(props: {
         value={props.q}
         onChange={props.onSearch}
       />
-      <SortMenu
-        groups={SORTS}
-        value={props.filters.sort}
-        fallback={fresh.sort}
-        onChange={(sort) => set({ sort, seed: String(Math.floor(Math.random() * 2 ** 31)) })}
+      <Controls
+        sort={
+          <SortMenu
+            groups={SORTS}
+            value={props.filters.sort}
+            fallback={fresh.sort}
+            onChange={(sort) => set({ sort, seed: String(Math.floor(Math.random() * 2 ** 31)) })}
+          />
+        }
+        filters={<FilterMenu active={active()} items={items()} onReset={reset} />}
+        imports={
+          <Button
+            variant="ghost"
+            label="Upload"
+            disabled={props.uploading}
+            onClick={() => input.click()}
+          >
+            <Show when={props.uploading} fallback={<Icon of={Upload} />}>
+              <Spinner />
+            </Show>
+          </Button>
+        }
       />
-      <FilterMenu active={active()} items={items()} onReset={reset} />
-      <Button
-        variant="ghost"
-        label="Upload"
-        disabled={props.uploading}
-        onClick={() => input.click()}
-      >
-        <Show when={props.uploading} fallback={<Icon of={Upload} />}>
-          <Spinner />
-        </Show>
-      </Button>
       <input
         ref={input}
         type="file"

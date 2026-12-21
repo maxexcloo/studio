@@ -14,6 +14,7 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
+import { Controls } from "../../ui/toolbar";
 import { Zoom } from "../../ui/zoom";
 import type { Mine } from "./civitai-mine";
 import {
@@ -319,25 +320,29 @@ export function ListingStrip(props: { mine: Mine }) {
   );
 }
 
-/** A listing's controls: Save Search on desktop, a phone's Sort, Filters and View. */
+/** A listing's controls; desktop sorts in the strip and has room for Save Search. */
 export function ListingTools(props: { mine: Mine; onSave: () => void }) {
   return (
-    <>
-      <Show when={desktop()}>
-        <Button variant="ghost" label="Save Search" onClick={() => props.onSave()}>
-          <Icon of={BookmarkPlus} />
-        </Button>
-      </Show>
-      <Show when={!desktop()}>
-        <SortButton
-          items={sorting().flatMap((c) =>
-            rows(c).map((r, i) => (i ? r : { ...r, section: c.label })),
-          )}
-        />
-      </Show>
-      <Filters mine={props.mine} />
-      <ViewOptions onSave={props.onSave} />
-    </>
+    <Controls
+      zoom={<ViewOptions onSave={props.onSave} />}
+      sort={
+        <Show when={!desktop()}>
+          <SortButton
+            items={sorting().flatMap((c) =>
+              rows(c).map((r, i) => (i ? r : { ...r, section: c.label })),
+            )}
+          />
+        </Show>
+      }
+      filters={<Filters mine={props.mine} />}
+      tools={
+        <Show when={desktop()}>
+          <Button variant="ghost" label="Save Search" onClick={() => props.onSave()}>
+            <Icon of={BookmarkPlus} />
+          </Button>
+        </Show>
+      }
+    />
   );
 }
 

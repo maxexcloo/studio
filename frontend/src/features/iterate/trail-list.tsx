@@ -184,60 +184,62 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
     <SidebarList
       label="Iterate"
       search={
-        <>
-          <SearchField
-            class="min-w-0 flex-1"
-            label="Search Iterate"
-            value={q()}
-            onChange={(v) => {
-              setQ(v);
-              setLimit(SCREENFUL);
-            }}
-          />
-          <SortMenu
-            groups={SORTS}
-            value={shown.sort}
-            fallback=""
-            onChange={(sort) => setShown({ sort })}
-          />
-          <FilterMenu
-            active={filters()}
-            onReset={() => setShown(NO_FILTERS)}
-            items={[
-              {
-                label: "Has Videos",
-                checked: shown.videos,
-                toggle: true,
-                onSelect: () => setShown({ videos: !shown.videos }),
-              },
-              {
-                label: "Pinned",
-                checked: shown.pinned,
-                toggle: true,
-                onSelect: () => setShown({ pinned: !shown.pinned }),
-              },
-              {
-                label: "Model",
-                divider: true,
-                hint: modelChoices().find((m) => m.id === shown.model)?.name,
-                items: [
-                  {
-                    label: "Any Model",
-                    checked: !shown.model,
-                    onSelect: () => setShown({ model: "" }),
-                  },
-                  ...byFamily(modelChoices(), (m) => ({
-                    label: m.name,
-                    checked: shown.model === m.id,
-                    onSelect: () => setShown({ model: m.id }),
-                  })),
-                ],
-              },
-            ]}
-          />
-        </>
+        <SearchField
+          class="min-w-0 flex-1"
+          label="Search Iterate"
+          value={q()}
+          onChange={(v) => {
+            setQ(v);
+            setLimit(SCREENFUL);
+          }}
+        />
       }
-      action={<NewTrail />}
+      sort={
+        <SortMenu
+          groups={SORTS}
+          value={shown.sort}
+          fallback=""
+          onChange={(sort) => setShown({ sort })}
+        />
+      }
+      filters={
+        <FilterMenu
+          active={filters()}
+          onReset={() => setShown(NO_FILTERS)}
+          items={[
+            {
+              label: "Has Videos",
+              checked: shown.videos,
+              toggle: true,
+              onSelect: () => setShown({ videos: !shown.videos }),
+            },
+            {
+              label: "Pinned",
+              checked: shown.pinned,
+              toggle: true,
+              onSelect: () => setShown({ pinned: !shown.pinned }),
+            },
+            {
+              label: "Model",
+              divider: true,
+              hint: modelChoices().find((m) => m.id === shown.model)?.name,
+              items: [
+                {
+                  label: "Any Model",
+                  checked: !shown.model,
+                  onSelect: () => setShown({ model: "" }),
+                },
+                ...byFamily(modelChoices(), (m) => ({
+                  label: m.name,
+                  checked: shown.model === m.id,
+                  onSelect: () => setShown({ model: m.id }),
+                })),
+              ],
+            },
+          ]}
+        />
+      }
+      primary={<NewTrail />}
       footer={
         <Show when={selecting()}>
           {/* Held above the keyboard, or clear of the home indicator, while the list scrolls with the window. */}

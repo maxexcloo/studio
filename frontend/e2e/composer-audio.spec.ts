@@ -18,7 +18,7 @@ test("Music takes lyrics and the style its card requires, and the song joins the
   expect((await sent).status()).toBe(202);
   await page.keyboard.press("Escape");
   await expect(generate).toBeHidden();
-  await page.getByRole("searchbox", { name: "Search Audio", exact: true }).fill(lyrics);
+  await page.getByRole("textbox", { name: "Search Audio", exact: true }).fill(lyrics);
   await expect(page.locator("a[data-id]:not([inert] *)")).toHaveCount(1);
 });
 

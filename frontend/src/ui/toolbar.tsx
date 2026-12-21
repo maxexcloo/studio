@@ -1,38 +1,71 @@
 import type { JSX } from "@solidjs/web";
 import { Search } from "lucide";
-import { createSignal, Show } from "solid-js";
+import { createSignal, Show, untrack } from "solid-js";
 
 import { desktop } from "../lib/viewport";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { SearchField } from "./text-field";
 
-/**
- * A Library section's sticky toolbar, one row laid out as the gallery's: Import & Export (`imports`)
- * then search on the left, and on the right the section's controls in one order (views, Sort,
- * Filters, tools) with its New (`action`) last. On phones search is an icon at the start of the right
- * group that opens the field over the row with a Cancel, and the bar sticks under the layer's
- * header. A section without a list to search leaves out `onQ`.
- */
-export function Toolbar(props: {
-  q?: string;
-  onQ?: (q: string) => void;
-  noun: string;
+/** A toolbar's controls by role; `Controls` puts them in Studio's one order. */
+export type ToolbarSlots = {
+  /** Zoom, or a View menu holding it. */
+  zoom?: JSX.Element;
+  sort?: JSX.Element;
+  filters?: JSX.Element;
+  /** The screen's own tools and views, such as Review Unrated or Duplicates. */
+  tools?: JSX.Element;
+  /** Import, Upload or Import & Export. */
   imports?: JSX.Element;
-  action?: JSX.Element;
-  children?: JSX.Element;
-}) {
+  /** Select, then any New. */
+  primary?: JSX.Element;
+};
+
+/** The controls after a toolbar's search, in the order every toolbar shares. */
+export const Controls = (props: ToolbarSlots) => (
+  <>
+    {props.zoom}
+    {props.sort}
+    {props.filters}
+    {props.tools}
+    {props.imports}
+    {props.primary}
+  </>
+);
+
+/**
+ * A page's or section's toolbar: what it is (`start`) on the left, then search and the controls on
+ * the right. On phones search is an icon that opens the field over the row with a Cancel. A screen
+ * without a list to search leaves out `onQ`.
+ */
+export function Toolbar(
+  props: ToolbarSlots & {
+    start?: JSX.Element;
+    q?: string;
+    onQ?: (q: string) => void;
+    noun: string;
+    /** Greys search, as while there is nothing to search. */
+    searchDisabled?: boolean;
+    /** Takes what opens search: focusing the field on a wide screen, else the phone's search row. */
+    opener?: (open: () => void) => void;
+    /** Held in place by its parent, as the gallery's with its chips; else it sticks under the layer's header. */
+    placed?: boolean;
+    class?: string;
+  },
+) {
   const [searching, setSearching] = createSignal(false);
+  let input: HTMLInputElement | undefined;
+  untrack(() => props.opener)?.(() => (desktop() ? input?.focus() : setSearching(true)));
   const field = (onQ: (q: string) => void, phone: boolean) => (
     <SearchField
-      class="min-w-0 flex-1 md:max-w-72"
+      ref={(el) => (input = el)}
+      class={phone ? "min-w-0 flex-1" : "mr-1 w-72 min-w-0"}
       label={`Search ${props.noun}`}
       autofocus={phone}
+      disabled={props.searchDisabled}
       value={props.q ?? ""}
       onChange={onQ}
-      // A phone's open search closes on Escape, as on Cancel.
       onKeyDown={(e) => {
-        if (!phone) return;
         if (e.key === "Escape") {
           onQ("");
           setSearching(false);
@@ -46,8 +79,12 @@ export function Toolbar(props: {
   return (
     <div
       class={[
-        "sticky top-(--layer-header) z-(--layer-raised) -mx-(--page-inset) flex h-12 items-center gap-1 px-(--page-inset) md:h-14 md:gap-2",
-        desktop() ? "bg-overlay" : "bg-background",
+        "flex h-12 items-center gap-1 md:h-14 md:gap-2",
+        !props.placed && [
+          "sticky top-(--layer-header) z-(--layer-raised) -mx-(--page-inset) px-(--page-inset)",
+          desktop() ? "bg-overlay" : "bg-background",
+        ],
+        props.class,
       ]}
     >
       <Show
@@ -67,22 +104,41 @@ export function Toolbar(props: {
           </>
         }
       >
-        <div class="flex min-w-0 items-center gap-1 md:flex-1 md:gap-3">
-          {props.imports}
-          <Show when={desktop() && props.onQ}>{(onQ) => field(onQ(), false)}</Show>
+        {/* A wide screen keeps room for what the page is, the search field giving way first. */}
+        <div
+          class={[
+            "flex min-w-0 flex-1 items-center gap-1 md:gap-3",
+            { "shrink-0 basis-40": desktop() },
+          ]}
+        >
+          {props.start}
         </div>
-        <div class="ml-auto flex shrink-0 items-center gap-0.5 max-[359px]:gap-0 md:gap-1">
-          <Show when={!desktop() && props.onQ}>
-            <Button
-              variant={props.q ? "secondary" : "ghost"}
-              label={`Search ${props.noun}`}
-              onClick={() => setSearching(true)}
-            >
-              <Icon of={Search} />
-            </Button>
+        <div
+          class={[
+            "flex items-center justify-end gap-0.5 max-[359px]:gap-0 md:gap-1",
+            desktop() ? "min-w-0" : "shrink-0",
+          ]}
+        >
+          <Show when={props.onQ}>
+            {(onQ) => (
+              <Show
+                when={desktop()}
+                fallback={
+                  <Button
+                    variant={props.q ? "secondary" : "ghost"}
+                    label={`Search ${props.noun}`}
+                    disabled={props.searchDisabled}
+                    onClick={() => setSearching(true)}
+                  >
+                    <Icon of={Search} />
+                  </Button>
+                }
+              >
+                {field(onQ(), false)}
+              </Show>
+            )}
           </Show>
-          {props.children}
-          {props.action}
+          <Controls {...props} />
         </div>
       </Show>
     </div>
