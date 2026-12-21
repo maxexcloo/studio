@@ -7,6 +7,7 @@ import { byName } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { useLibraryItems, useLoras, type Lora as LibraryLora } from "../../queries/library";
+import { useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState, Spinner } from "../../ui/empty";
@@ -144,6 +145,11 @@ function Picker(props: {
   const entries = useLibraryItems(() => "loras");
   const titles = createMemo(() => new Map((entries.data ?? []).map((e) => [e.id, e.name || e.id])));
   const titleOf = (name: string) => titles().get(name) ?? name;
+  const models = useModels();
+  const familyNames = createMemo(
+    () => new Map((models.data ?? []).map((m) => [m.family, m.familyName ?? m.family])),
+  );
+  const familyOf = (family: string) => familyNames().get(family) ?? family;
   const [q, setQ] = createSignal("");
   const [finding, setFinding] = createSignal(false);
   const stack = () => draft().loras;
@@ -160,10 +166,13 @@ function Picker(props: {
     ),
   );
   const families = createMemo(() =>
-    [...new Set(offered().map((l) => l.family))].filter(Boolean).sort((a, b) => a.localeCompare(b)),
+    [...new Set(offered().map((l) => l.family))]
+      .filter(Boolean)
+      .map((value) => ({ value, label: familyOf(value) }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
   );
   // A family kept from another model's LoRAs filters nothing here.
-  const family = () => (families().includes(browse.family) ? browse.family : "");
+  const family = () => (families().some((f) => f.value === browse.family) ? browse.family : "");
   const list = createMemo(() => {
     const needle = q().trim().toLowerCase();
     return offered()
@@ -240,7 +249,7 @@ function Picker(props: {
                   <FacetChoices
                     title="Family"
                     value={family()}
-                    options={families().map((value) => ({ value, label: value }))}
+                    options={families()}
                     onChange={(family) => setBrowse({ family })}
                   />
                 </FilterSection>
@@ -298,7 +307,7 @@ function Picker(props: {
                       <span class="block truncate">{titleOf(l().name)}</span>
                       <Show
                         when={[
-                          l().family,
+                          l().family && familyOf(l().family),
                           l().triggers.join(", "),
                           l().kept !== null && `Kept ${l().kept}%`,
                         ]

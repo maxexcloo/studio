@@ -80,6 +80,43 @@ test("LoRAs filters installed, available and outdated @shared", async ({ page })
   await expect(library(page)).toBeVisible();
 });
 
+test("LoRAs filters by family, named as its model's card names it @shared", async ({ page }) => {
+  await page.route("**/api/models", async (route) => {
+    const response = await route.fetch();
+    const models = await response.json();
+    Object.assign(models.data[0], { family: "harbour", familyName: "Harbour Family" });
+    await route.fulfill({ response, json: models });
+  });
+  await page.route(/\/api\/plugins\/library\/items\/loras/, (route) =>
+    route.fulfill({
+      json: {
+        items: ["Harbour Light", "Reef Glow"].map((name, i) => ({
+          id: name.toLowerCase().replace(" ", "-"),
+          kind: "loras",
+          name,
+          description: "",
+          installed: true,
+          uncensored: false,
+          version: 1,
+          data: { family: i ? "reef" : "harbour" },
+        })),
+      },
+    }),
+  );
+  await open(page, "/library/loras");
+  const reef = page.getByRole("button", { name: "More for Reef Glow", exact: true });
+  await expect(reef).toBeVisible();
+  const panel = await openFilters(page);
+  await pickFilter(panel, "Family", "Harbour Family");
+  await page.keyboard.press("Escape");
+  await expect(reef).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "More for Harbour Light", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Remove Harbour Family", exact: true }).click();
+  await expect(reef).toBeVisible();
+});
+
 test("Templates lists a new template and filters it by where it is used @shared", async ({
   page,
 }) => {

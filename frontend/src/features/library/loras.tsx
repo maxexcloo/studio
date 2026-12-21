@@ -37,6 +37,7 @@ const [sorting, setSorting] = persisted("library-loras-sort", {
   by: "name" as Sort,
   descending: false,
 });
+const [filter, setFilter] = persisted("library-loras-filter", { family: "" });
 
 /** LoRAs: those installed, those on Civitai not yet downloaded, and those with a newer version. */
 export function Loras() {
@@ -66,6 +67,14 @@ export function Loras() {
     const family = dataOf(l).family;
     return family && (familyMap().get(family) ?? family);
   };
+  const families = createMemo(() =>
+    [...new Set((loras.data ?? []).map((l) => dataOf(l).family))]
+      .filter((f): f is string => !!f)
+      .map((value) => ({ value, label: familyMap().get(value) ?? value }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
+  );
+  // A family no LoRA is for any longer filters nothing.
+  const family = () => (families().some((f) => f.value === filter.family) ? filter.family : "");
   // Added lists the newest first, as its menu offers that direction first; names break ties A–Z either way.
   const order = (by: Sort, sign: number) => (a: LibraryEntry, b: LibraryEntry) =>
     sign *
@@ -90,6 +99,7 @@ export function Loras() {
             .toLowerCase()
             .includes(q().trim().toLowerCase()) &&
           (!rating() || (ratings.data?.get(l.id) ?? "neutral") === rating()) &&
+          (!family() || dataOf(l).family === family()) &&
           (!status() ||
             (status() === "available"
               ? !l.installed
@@ -145,7 +155,7 @@ export function Loras() {
           descending={sorting.descending}
           onDescending={(descending) => setSorting({ descending })}
         />
-        <FilterPopup active={+!!status() + +!!rating()}>
+        <FilterPopup active={+!!status() + +!!rating() + +!!family()}>
           <FilterFacets
             facets={[
               {
@@ -154,6 +164,16 @@ export function Loras() {
                 options: Object.entries(STATUSES).map(([value, label]) => ({ value, label })),
                 onChange: (v) => setStatus(v as Status | ""),
               },
+              ...(families().length > 1
+                ? [
+                    {
+                      title: "Family",
+                      value: family(),
+                      options: families(),
+                      onChange: (family: string) => setFilter({ family }),
+                    },
+                  ]
+                : []),
               ...(hasPlugin(me, "taste")
                 ? [
                     {
@@ -195,14 +215,23 @@ export function Loras() {
         />
       </Toolbar>
       <ActiveFilters
-        active={status() || rating()}
+        active={status() || rating() || family()}
         onClear={() => {
           setStatus("");
           setRating("");
+          setFilter({ family: "" });
         }}
       >
         <Show when={status()}>
           {(s) => <FilterChip label={STATUSES[s() as Status]} onRemove={() => setStatus("")} />}
+        </Show>
+        <Show when={family()}>
+          {(f) => (
+            <FilterChip
+              label={familyMap().get(f()) ?? f()}
+              onRemove={() => setFilter({ family: "" })}
+            />
+          )}
         </Show>
         <Show when={rating()}>
           <FilterChip
@@ -214,7 +243,7 @@ export function Loras() {
       <Show
         when={shown().length}
         fallback={
-          <Empty>{q().trim() || rating() || status() ? "No LoRAs match." : "No LoRAs yet."}</Empty>
+          <Empty>{q().trim() || rating() || status() || family() ? "No LoRAs match." : "No LoRAs yet."}</Empty>
         }
       >
         <Group title={count(shown().length, "LoRA")}>
