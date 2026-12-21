@@ -70,13 +70,6 @@ export function Results(props: {
       : filterOf(props.kind, c(), t);
   });
   const me = useMe();
-  // Once this page's first thumbnail has loaded (or it has none) and the browser is idle, the
-  // other pages' code and data are fetched, so they don't compete with the first screen.
-  const [thumbs, setThumbs] = createSignal(false, { ownedWrite: true });
-  createEffect(
-    () => list.isSuccess && me.isSuccess && (thumbs() || !cells().length),
-    (ready) => (ready ? warmPages() : undefined),
-  );
   const upscaling = useQueueJobs((list) =>
       list.filter((j) => j.action === "upscale" && j.parentId && ACTIVE.includes(j.status)),
     ),
@@ -93,6 +86,13 @@ export function Results(props: {
     () => new Map((upscaling.isSuccess ? upscaling.data : []).map((j) => [j.parentId!, j])),
   );
   const cells = createMemo((): Cell[] => items().map((item) => ({ type: "media" as const, item })));
+  // Once this page's first thumbnail has loaded (or it has none) and the browser is idle, the
+  // other pages' code and data are fetched, so they don't compete with the first screen.
+  const [thumbs, setThumbs] = createSignal(false, { ownedWrite: true });
+  createEffect(
+    () => list.isSuccess && me.isSuccess && (thumbs() || !cells().length),
+    (ready) => (ready ? warmPages() : undefined),
+  );
   // Items are read untracked: their settings never change, and subscribing to every one would
   // make each page's arrival settle them all.
   const differs = createMemo(() => {
