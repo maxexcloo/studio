@@ -31,9 +31,9 @@ type Assistant struct {
 	// CloudChat answers a cloud Model through the Cloud plugin's chat gateway.
 	CloudChat func(ctx context.Context, model string, messages []ChatMessage) (string, error)
 
-	mu    sync.Mutex
-	out   bool
-	until time.Time
+	mu sync.Mutex
+	// until is when each cloud model that went out may be asked again.
+	until map[string]time.Time
 }
 
 // CloudModel reports whether a chat model ID names a cloud model ("cloud/…") rather than a
@@ -56,7 +56,7 @@ func (a *Assistant) AskVision(ctx context.Context, messages []ChatMessage) (repl
 
 func (a *Assistant) ask(ctx context.Context, model string, messages []ChatMessage) (reply string, ok bool, err error) {
 	a.mu.Lock()
-	resting := time.Now().Before(a.until)
+	resting := time.Now().Before(a.until[model])
 	a.mu.Unlock()
 	if !CloudModel(model) || resting {
 		return "", false, nil
@@ -70,17 +70,19 @@ func (a *Assistant) ask(ctx context.Context, model string, messages []ChatMessag
 	defer a.mu.Unlock()
 	switch {
 	case err == nil:
-		if a.out {
-			a.out = false
+		if _, out := a.until[model]; out {
+			delete(a.until, model)
 			slog.Info("The cloud assistant model answers again", "model", model)
 		}
 		return reply, true, nil
 	case cloudOut(err):
-		if !a.out {
-			a.out = true
+		if _, out := a.until[model]; !out {
 			slog.Warn("The cloud assistant model is out; Radiance chat models answer for now", "model", model, "error", err)
 		}
-		a.until = time.Now().Add(cloudRest)
+		if a.until == nil {
+			a.until = map[string]time.Time{}
+		}
+		a.until[model] = time.Now().Add(cloudRest)
 		return "", false, nil
 	}
 	return "", false, err
@@ -91,7 +93,7 @@ func (a *Assistant) ask(ctx context.Context, model string, messages []ChatMessag
 func (a *Assistant) CloudOut() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return !CloudModel(a.Model) || time.Now().Before(a.until)
+	return !CloudModel(a.Model) || time.Now().Before(a.until[a.Model])
 }
 
 // Local names the Radiance model to answer with: a resident chat model, assistant.model first
