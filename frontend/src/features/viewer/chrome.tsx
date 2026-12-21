@@ -110,7 +110,7 @@ export function ViewerChrome(props: {
             <Heading item={it()} models={props.models} />
           </NoticeSlot>
           <Position item={it()} position={props.position} />
-          <Show when={props.wide}>
+          <Show when={desktop()}>
             <ActionButton label="Title & Notes" onClick={() => openRename(it())}>
               <Icon of={PenLine} />
             </ActionButton>
