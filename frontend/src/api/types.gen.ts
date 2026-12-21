@@ -478,7 +478,7 @@ export interface StudioRoutes {
   };
   "GET /api/events": {
     params: Record<string, never>;
-    query: { "since"?: string; };
+    query: { "age"?: string; "since"?: string; };
     headers: { "Last-Event-ID"?: string; };
     request: void;
     response: StudioEvent;
