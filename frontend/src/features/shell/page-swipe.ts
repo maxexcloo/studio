@@ -4,6 +4,7 @@ import { strip } from "../../lib/strip";
 import { desktop, touchOnly } from "../../lib/viewport";
 import { fadeIn } from "../../theme/motion";
 import { shown as shownChat } from "../chat/current";
+import { listing as listingTrail, trail } from "../iterate/trail";
 import { indicator, leaving, page, setLeaving, type Page } from "./pages";
 
 /** The screen's edges, where iOS's own swipe goes back and forward. */
@@ -59,8 +60,15 @@ export function pageSwipe(
   let release: (() => void) | undefined;
 
   const el = (p: Page) => stack.children[pages().indexOf(p)] as HTMLElement;
-  // On a phone, pages scroll with the window and the chat open in Chat is beside its list.
-  const key = (p: Page) => (p === "chat" ? `chat:${shownChat() ?? "new"}` : p);
+  // On a phone, pages scroll with the window and Chat/Iterate key each thread or trail separately.
+  const key = (p: Page) => {
+    if (p === "chat")
+      return leaving()?.page === "chat" && leaving()?.path === "/chat"
+        ? "chat:list"
+        : `chat:${shownChat() ?? "new"}`;
+    if (p === "iterate") return listingTrail() ? "iterate:list" : `iterate:${trail() ?? "new"}`;
+    return p;
+  };
   const path = (p: Page) => {
     const left = leaving();
     if (left?.page === p) return left.path;

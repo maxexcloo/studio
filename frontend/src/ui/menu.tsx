@@ -1,9 +1,10 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import type { JSX } from "@solidjs/web";
-import { Check, ChevronRight } from "lucide";
+import { Check, ChevronLeft, ChevronRight } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { TAP_SLOP } from "../lib/taps";
+import { desktop } from "../lib/viewport";
 import { swallowClick } from "./backdrop";
 import { Icon } from "./icon";
 import { closeFocus, focus, useOverlay } from "./overlay";
@@ -141,7 +142,10 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
     <For each={props.items} keyed={(m) => `${m.section ?? ""}\n${m.label}`}>
       {(item, i) => {
         const [side, setSide] = createSignal<Side>("right");
+        const [subOpen, setSubOpen] = createSignal(false);
         let trigger: HTMLElement | undefined;
+        let backHandled = false;
+        const closeSub = () => setSubOpen(false);
         return (
           <>
             <Show when={(item().divider || item().section) && i() > 0}>
@@ -187,11 +191,13 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
               {(sub) => (
                 // A phone has no room beside the menu, so the submenu may cover it rather than open off-screen.
                 <DropdownMenu.Sub
+                  open={subOpen()}
                   gutter={4}
                   overlap
                   // Kobalte's submenus take a placement, though its types leave it out.
                   {...({ placement: side() === "left" ? "left-start" : "right-start" } as object)}
                   onOpenChange={(open) => {
+                    setSubOpen(open);
                     if (!open) return;
                     if (trigger) setSide(sideFor(trigger, props.side ?? "right"));
                     item().onOpen?.();
@@ -203,6 +209,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                       el.addEventListener("pointerleave", keepStillOpen, { capture: true });
                     }}
                     disabled={item().disabled}
+                    onClick={() => !desktop() && subOpen() && closeSub()}
                     class={[row, { "text-danger": item().danger }]}
                   >
                     {item().icon ?? (indent() && <span class="icon shrink-0" />)}
@@ -215,12 +222,42 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                   <DropdownMenu.Portal>
                     <DropdownMenu.SubContent
                       ref={scrollList}
+                      onPointerDownOutside={(e: CustomEvent<{ originalEvent?: PointerEvent }>) => {
+                        if (desktop()) return;
+                        const target = e.detail?.originalEvent?.target as Element | null;
+                        if (target?.closest("[role=menu]")) {
+                          e.preventDefault();
+                          swallowClick();
+                          closeSub();
+                        }
+                      }}
                       class={[
                         PANEL,
                         "z-(--layer-submenu) max-h-[60vh] min-w-52 max-w-80 md:max-h-[calc(100svh-2rem)]",
                       ]}
                     >
                       <div class={LIST}>
+                        <Show when={!desktop()}>
+                          <button
+                            type="button"
+                            onPointerUp={(e) => {
+                              backHandled = true;
+                              queueMicrotask(() => (backHandled = false));
+                              e.stopPropagation();
+                              swallowClick();
+                              closeSub();
+                            }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!backHandled) closeSub();
+                            }}
+                            class={[LIST_ITEM, "font-medium text-muted"]}
+                          >
+                            <Icon of={ChevronLeft} class="shrink-0" />
+                            <span class="min-w-0 flex-1 truncate text-left">{item().label}</span>
+                          </button>
+                          <DropdownMenu.Separator class="my-1 border-separator" />
+                        </Show>
                         <Items items={sub()} side={side()} />
                       </div>
                     </DropdownMenu.SubContent>

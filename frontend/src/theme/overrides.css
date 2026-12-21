@@ -147,6 +147,7 @@ html[data-scroll="page"] .page-view:is(:not([inert]), [data-peek]) {
 }
 /* A page while it slides: its edges show either side of the gap between two. */
 [data-slide] {
+  background: var(--background);
   will-change: transform;
   box-shadow:
     -1px 0 var(--separator),
@@ -157,6 +158,7 @@ html[data-scroll="page"] .page-view:is(:not([inert]), [data-peek]) {
  * with the window it fills the screen beneath the top bar, scrolled to where it was left.
  */
 .page-view[data-peek] {
+  background: var(--background);
   visibility: visible;
   content-visibility: visible;
 }

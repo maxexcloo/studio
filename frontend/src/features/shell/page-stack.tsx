@@ -99,30 +99,35 @@ export function PageStack() {
       class="page-stack relative min-h-0 flex-1 touch-pan-y overflow-x-clip"
     >
       <For each={pages()}>
-        {(s) => (
-          <section
-            aria-label={TABS[s].label}
-            class={[
-              "page-view absolute inset-0 flex flex-col",
-              // Hidden pages stretch with the shown one, so the browser mustn't hold its scroll to theirs.
-              {
-                "invisible [content-visibility:hidden] [overflow-anchor:none]": s !== page(),
-              },
-            ]}
-            inert={s !== page()}
-          >
-            <Show when={visited().includes(s) || ahead().includes(s)}>
-              <Loading fallback={<LoadingState label={`Loading ${TABS[s].label}`} />}>
-                <Guard what={TABS[s].label} class="h-full justify-center">
-                  <Dynamic component={VIEWS[s]} />
-                  <Show when={s === "chat" || s === "dream" || s === "iterate"}>
-                    <Warm />
-                  </Show>
-                </Guard>
-              </Loading>
-            </Show>
-          </section>
-        )}
+        {(s, i) => {
+          const near = () => Math.abs(i() - pages().indexOf(page())) <= 1;
+          return (
+            <section
+              aria-label={TABS[s].label}
+              class={[
+                "page-view absolute inset-0 flex flex-col",
+                // Immediate neighbours keep their painted layers warm so swiping into them does not
+                // flash blank; further pages skip layout and paint until reached.
+                {
+                  "invisible [overflow-anchor:none]": s !== page(),
+                  "[content-visibility:hidden]": !near(),
+                },
+              ]}
+              inert={s !== page()}
+            >
+              <Show when={visited().includes(s) || ahead().includes(s)}>
+                <Loading fallback={<LoadingState label={`Loading ${TABS[s].label}`} />}>
+                  <Guard what={TABS[s].label} class="h-full justify-center">
+                    <Dynamic component={VIEWS[s]} />
+                    <Show when={s === "chat" || s === "dream" || s === "iterate"}>
+                      <Warm />
+                    </Show>
+                  </Guard>
+                </Loading>
+              </Show>
+            </section>
+          );
+        }}
       </For>
     </div>
   );
