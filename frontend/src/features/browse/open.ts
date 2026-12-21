@@ -11,3 +11,5 @@ export function openCivitai(kind?: string) {
   setCivitaiKind(kind);
   setBrowsing("civitai");
 }
+/** The place a link's address names, such as "r/name", taken by Reddit when it opens. */
+export const [redditPlace, setRedditPlace] = createSignal<string>();

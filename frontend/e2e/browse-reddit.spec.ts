@@ -162,6 +162,27 @@ test("A post opens in the viewer, and its details show the comments @shared", as
   );
 });
 
+test("A post's subreddit and author link to their places in Browse @shared", async ({ page }) => {
+  await openPost(page, "A flock over the bay");
+  const toggle = page.getByRole("button", { name: "Details", exact: true });
+  if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
+  const details = page.getByRole("complementary", { name: "Details" });
+  await expect(
+    details.getByText(/^r\/birds · u\/heronwatcher · Gallery of 2 · \w+$/),
+  ).toBeVisible();
+  await expect(details.locator("time").first()).toHaveAttribute("title", /\d{2}:\d{2}, /);
+  const sub = details.getByRole("link", { name: "r/birds", exact: true });
+  await expect(sub).toHaveAttribute("href", "?reddit=r/birds");
+  await details.getByRole("link", { name: "u/heronwatcher", exact: true }).click();
+  await expect(viewer(page)).toBeHidden();
+  await expect(
+    browser(page).getByRole("heading", { name: "u/heronwatcher", exact: true }),
+  ).toBeVisible();
+  // The address opens the place too, as a new tab does.
+  await page.goto("/images?reddit=r/birds");
+  await expect(browser(page).getByRole("heading", { name: "r/birds", exact: true })).toBeVisible();
+});
+
 test("A gallery post imports all its pictures, then opens in the gallery @shared", async ({
   page,
 }) => {

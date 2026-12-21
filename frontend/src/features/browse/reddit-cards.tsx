@@ -1,4 +1,3 @@
-import type { JSX } from "@solidjs/web";
 import {
   ArrowBigUp,
   Bookmark,
@@ -18,7 +17,7 @@ import {
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/queries";
-import { ago, compact } from "../../lib/format";
+import { ago, compact, dateTime } from "../../lib/format";
 import { useRedditMetadata } from "../../queries/browse";
 import { reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
@@ -216,14 +215,16 @@ export function PostTile(props: CardProps & { square: boolean }) {
             <Show when={src()}>
               <p class="line-clamp-2 text-sm">{props.post.title}</p>
             </Show>
-            <p class="flex items-center gap-1 text-xs text-muted tabular-nums">
+            <p class="flex items-center text-xs text-muted tabular-nums">
               <span class="min-w-0 truncate">
                 {memberOf(spot().place) && !listing().everywhere && props.post.author
                   ? `u/${props.post.author}`
                   : `r/${props.post.subreddit}`}
               </span>
+              <Dot />
+              <Posted created={props.post.created} />
               <Show when={props.post.score !== undefined}>
-                <span class="ml-auto flex shrink-0 items-center">
+                <span class="ml-auto flex shrink-0 items-center pl-1">
                   <Icon of={ArrowBigUp} class="size-3.5" />
                   {compact(props.post.score!)}
                 </span>
@@ -278,31 +279,66 @@ export const Flags = (props: { post: RedditPost }) => (
   </Show>
 );
 
-const Place = (props: { onClick: () => void; children: JSX.Element }) => (
-  <button
-    type="button"
-    class="truncate outline-none hover:text-foreground focus-visible:status-focused pointer-coarse:min-h-11"
-    onClick={() => props.onClick()}
+/** What a post holds, where it says more than a picture: a gallery's count, a video or a GIF. */
+const holds = (p: RedditPost) => {
+  const media = p.media ?? [];
+  if (media.length > 1) return `Gallery of ${media.length}`;
+  if (media[0]?.kind === "video") return "Video";
+  if (media[0] && /\.gif(?:\?|$)/i.test(media[0].path)) return "GIF";
+};
+
+/** The separator between a meta line's parts, kept in its text. */
+const Dot = () => <span class="shrink-0 whitespace-pre"> · </span>;
+
+/** When a post was made, as its age, with the date and time on hover. */
+export const Posted = (props: { created: number }) => (
+  <time
+    class="shrink-0"
+    datetime={new Date(props.created * 1000).toISOString()}
+    title={dateTime(props.created * 1000)}
   >
-    {props.children}
-  </button>
+    {ago(props.created * 1000)}
+  </time>
 );
-/** Where and when a post was made, each name opening its place. */
+
+/** A subreddit or user, opening its place here, or in a new tab from its address. */
+const Place = (props: { name: string; place: string; onOpen: (place: string) => void }) => (
+  <a
+    href={`?reddit=${props.name}`}
+    class="min-w-0 content-center truncate outline-none hover:text-foreground focus-visible:status-focused pointer-coarse:min-h-11"
+    onClick={(e: MouseEvent) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      props.onOpen(props.place);
+    }}
+  >
+    {props.name}
+  </a>
+);
+/** Where, by whom, what and when a post was made, on one line: `r/sub · u/author · Video · 3h`. */
 export const Byline = (props: { post: RedditPost; onOpen?: (place: string) => void }) => {
   const to = (place: string) => (props.onOpen ?? open)(place);
   return (
-    <p class="flex min-w-0 items-center gap-1.5 text-xs text-muted">
-      <Show when={props.post.subreddit}>
-        <Place onClick={() => to(`/r/${props.post.subreddit}`)}>
-          <span class="font-medium text-foreground">r/{props.post.subreddit}</span>
-        </Place>
-      </Show>
+    <p class="flex min-w-0 items-center text-xs text-muted tabular-nums">
+      <Place name={`r/${props.post.subreddit}`} place={`/r/${props.post.subreddit}`} onOpen={to} />
       <Show when={props.post.author}>
-        <Place onClick={() => to(memberPath({ kind: "user", name: props.post.author }))}>
-          u/{props.post.author}
-        </Place>
+        <Dot />
+        <Place
+          name={`u/${props.post.author}`}
+          place={memberPath({ kind: "user", name: props.post.author })}
+          onOpen={to}
+        />
       </Show>
-      <span class="shrink-0">{ago(props.post.created * 1000)}</span>
+      <Show when={holds(props.post)}>
+        {(what) => (
+          <>
+            <Dot />
+            <span class="shrink-0">{what()}</span>
+          </>
+        )}
+      </Show>
+      <Dot />
+      <Posted created={props.post.created} />
     </p>
   );
 };
