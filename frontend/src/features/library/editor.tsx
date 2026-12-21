@@ -12,7 +12,7 @@ import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
 import { Fields } from "./fields";
-import { useFilesShown, type RecordData } from "./parts";
+import type { RecordData } from "./parts";
 import { Versions } from "./versions";
 
 type Request = {
@@ -59,7 +59,6 @@ export function Editor() {
 function Form(props: { open: boolean; request: Request; onClose: () => void }) {
   const save = useSaveItem(true);
   const me = useMe();
-  const filesShown = useFilesShown();
   // A copy taken once: a refresh while the form is open leaves its changes be.
   const [entry, setEntry] = createStore<LibraryEntry>(
     untrack(() => structuredClone(snapshot(props.request.entry))),
@@ -154,7 +153,7 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
               })
             }
           />
-          <Show when={isNew() || filesShown()}>
+          <Show when={isNew() || isAdmin(me)}>
             <div class="space-y-1">
               <TextField
                 label="ID"

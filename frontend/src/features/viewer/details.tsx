@@ -7,6 +7,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { ready } from "../../queries/client";
 import { useVersions } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
+import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { CopyButton } from "../../ui/copy-button";
@@ -15,7 +16,6 @@ import { Icon } from "../../ui/icon";
 import { Row } from "../../ui/row";
 import { openRename } from "../gallery/dialogs";
 import { choose, GALLERIES, setTransient, type Kind } from "../gallery/state";
-import { useFilesShown } from "../library/parts";
 import { outputRows, referencesOf, settingRows, timingRows } from "./facts";
 import { Lineage } from "./lineage";
 import { useOpenViewer } from "./link";
@@ -38,7 +38,8 @@ export function Details(props: { item: StoreMedia }) {
   const openViewer = useOpenViewer();
   const models = useModels(),
     cloud = useCloudModels();
-  const filesShown = useFilesShown();
+  const me = useMe();
+  const admin = () => isAdmin(me);
   const p = () => props.item.settings;
   // The item whose whole caption shows.
   const [more, setMore] = createSignal<number>();
@@ -86,7 +87,7 @@ export function Details(props: { item: StoreMedia }) {
     );
   const shownModelName = () => {
     const raw = props.item.modelName;
-    return filesShown() ? raw : raw.replace(QUANT_SUFFIX, "");
+    return admin() ? raw : raw.replace(QUANT_SUFFIX, "");
   };
   const generation = (): [string, string | undefined][] => [
     [
@@ -95,7 +96,7 @@ export function Details(props: { item: StoreMedia }) {
     ],
     [
       "Ran On",
-      filesShown() && p().served && p().served !== props.item.model
+      admin() && p().served && p().served !== props.item.model
         ? modelName(ready(models), p().served!)
         : undefined,
     ],

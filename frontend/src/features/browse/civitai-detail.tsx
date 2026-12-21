@@ -6,6 +6,7 @@ import { civitaiQueries } from "../../data/plugins/civitai/queries";
 import { bytes, count } from "../../lib/format";
 import { useCivitaiModel, useCivitaiSavedMedia } from "../../queries/browse";
 import { queryClient, ready, reportError } from "../../queries/client";
+import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { CopyButton } from "../../ui/copy-button";
@@ -16,7 +17,6 @@ import { Facts, Row } from "../../ui/row";
 import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { toast } from "../../ui/toast";
-import { useFilesShown } from "../library/parts";
 import { useInstalls, type Handoff } from "./civitai-actions";
 import { InstallButton, useInstall } from "./civitai-install";
 import { openLists, useSaved } from "./civitai-lists";
@@ -50,7 +50,7 @@ export function CivitaiModel(props: {
 }) {
   const model = useCivitaiModel(() => props.open?.id),
     saved = useSaved(),
-    filesShown = useFilesShown(),
+    me = useMe(),
     installs = useInstalls();
   const data = () => {
     const m = ready(model);
@@ -271,7 +271,7 @@ export function CivitaiModel(props: {
                 )}
               </Show>
             </div>
-            <Show when={filesShown() && current()?.files?.length}>
+            <Show when={isAdmin(me) && current()?.files?.length}>
               <DetailSection title="Files">
                 <Facts
                   rows={current()!.files!.map((f) => [

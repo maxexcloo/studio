@@ -2,8 +2,6 @@ import { Upload } from "lucide";
 import { Show } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
-import { persisted } from "../../lib/persisted";
-import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -36,13 +34,6 @@ export type RecordData = {
   triggers?: string[];
 };
 export const dataOf = (e: Pick<LibraryEntry, "data">) => (e.data ?? {}) as RecordData;
-
-export const [files, showFiles] = persisted("library-files", { shown: false });
-/** Files & Variants, an administrator's: Files, file actions, pool members, non-generation models and IDs. */
-export function useFilesShown() {
-  const me = useMe();
-  return () => isAdmin(me) && files.shown;
-}
 
 /** A section's Import & Export menu: labelled groups such as Browse and Export; it hides with no items. */
 export const ImportExport = (props: { items: MenuItem[] }) => (

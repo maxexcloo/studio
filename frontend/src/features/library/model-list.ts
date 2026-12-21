@@ -6,7 +6,7 @@ import { byName } from "../../lib/sort";
 import { useUsage } from "../../queries/admin";
 import { useLibraryItems, useLibraryModels } from "../../queries/library";
 import { useModels } from "../../queries/models";
-import { useMe } from "../../queries/settings";
+import { isAdmin, useMe } from "../../queries/settings";
 import {
   FACETS,
   generates,
@@ -18,7 +18,6 @@ import {
   type Filters,
   type ModelSort,
 } from "./model-view";
-import { useFilesShown } from "./parts";
 
 const VARIANT_SUFFIX = /^(.+?)\s+\(([^)]*\d[^)]*)\)$/;
 const VARIANT_ID =
@@ -69,11 +68,11 @@ export function useModelList(
     Status: statusOf(m),
     Type: kindOf(m) ?? "Other",
   });
-  const filesShown = useFilesShown();
-  // One row per model a person picks: a pool, not its members or quant variants, and only models that make something.
+  const admin = () => isAdmin(me);
+  // Administrators see every card; others one row per model they pick: a pool, not its members or quant variants, and only models that make something.
   const listed = createMemo(() => {
     const raw = models.data ?? [];
-    if (filesShown()) return raw.map((row) => row.model as unknown as Card);
+    if (admin()) return raw.map((row) => row.model as unknown as Card);
     const hidden = new Set<string>();
     for (const row of raw) {
       const m = row.model as unknown as Card;

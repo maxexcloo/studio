@@ -16,7 +16,7 @@ import { leave } from "../../lib/back";
 import { persisted } from "../../lib/persisted";
 import { useFirstFrame } from "../../lib/reveal";
 import { desktop } from "../../lib/viewport";
-import { hasPlugin, isAdmin, useDeployment, useMe } from "../../queries/settings";
+import { hasPlugin, useDeployment, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
@@ -24,13 +24,11 @@ import { Icon } from "../../ui/icon";
 import { Layer, NavItem } from "../../ui/layer";
 import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
-import { SwitchRow } from "../../ui/switch";
 import { page } from "../shell/pages";
 import { Editor } from "./editor";
 import { Files } from "./files";
 import { Loras } from "./loras";
 import { Models } from "./models";
-import { showFiles, useFilesShown } from "./parts";
 import { Templates } from "./templates";
 
 type Section = {
@@ -40,7 +38,7 @@ type Section = {
   view: Component;
   group: (typeof GROUPS)[number];
   admin?: boolean;
-  /** Studio-agent's files: listed only while Files & Variants is on; its address still opens it. */
+  /** Studio-agent's files, listed only where the deployment runs it. */
   agent?: boolean;
   feature?: string;
   plugin?: string;
@@ -114,12 +112,11 @@ export default function Library() {
   const navigate = useNavigate();
   const me = useMe();
   const deployment = useDeployment();
-  const filesShown = useFilesShown();
   const visible = () =>
     SECTIONS.filter(
       (s) =>
         (!s.admin || me.data?.role === "administrator") &&
-        (!s.agent || (deployment.data?.agent && (filesShown() || params.section === s.id))) &&
+        (!s.agent || deployment.data?.agent) &&
         (!s.feature || me.data?.access.features?.[s.feature] !== false) &&
         (!s.plugin || hasPlugin(me, s.plugin)),
     );
@@ -140,26 +137,13 @@ export default function Library() {
       <Menu
         label="Library Section"
         placement="bottom-start"
-        items={[
-          ...(isAdmin(me)
-            ? [
-                {
-                  label: "Files & Variants",
-                  icon: <Icon of={HardDrive} />,
-                  checked: filesShown(),
-                  keepOpen: true,
-                  onSelect: () => showFiles({ shown: !filesShown() }),
-                },
-              ]
-            : []),
-          ...visible().map((s, i, all) => ({
-            section: s.group !== all[i - 1]?.group ? s.group : undefined,
-            label: s.title,
-            icon: <Icon of={s.icon} />,
-            checked: s.id === current().id,
-            onSelect: () => open(s.id),
-          })),
-        ]}
+        items={visible().map((s, i, all) => ({
+          section: s.group !== all[i - 1]?.group ? s.group : undefined,
+          label: s.title,
+          icon: <Icon of={s.icon} />,
+          checked: s.id === current().id,
+          onSelect: () => open(s.id),
+        }))}
         trigger={(p) => (
           <Button {...p} variant="ghost" menu class="-ml-2 px-2 [font:inherit]">
             {current().title}
@@ -203,15 +187,6 @@ export default function Library() {
                   </div>
                 )}
               </For>
-              <Show when={isAdmin(me)}>
-                <div class="pl-3">
-                  <SwitchRow
-                    label="Files & Variants"
-                    checked={filesShown()}
-                    onChange={(shown) => showFiles({ shown })}
-                  />
-                </div>
-              </Show>
             </nav>
           </Show>
           <For each={visible()}>
