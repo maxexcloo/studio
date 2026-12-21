@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -178,15 +177,7 @@ func (s *service) metadata(w http.ResponseWriter, r *http.Request, a store.Accou
 	}
 	var found *media.AIMetadata
 	if record.Kind == "image" {
-		if req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, record.URL, nil); err == nil {
-			req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", media.MaxAIMetadataRead-1))
-			if res, err := s.download.Do(req); err == nil {
-				if meta, ok := media.ReadAIMetadata(io.LimitReader(res.Body, media.MaxAIMetadataRead)); ok {
-					found = &meta
-				}
-				res.Body.Close()
-			}
-		}
+		found, _ = media.FetchAIMetadata(r.Context(), s.download, record.URL)
 	}
 	if found == nil {
 		if g := record.Generation; g != nil && (g.Prompt != "" || g.Tool == "ComfyUI") {
