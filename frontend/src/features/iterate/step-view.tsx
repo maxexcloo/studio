@@ -185,12 +185,7 @@ export function StepView(props: {
       <div class="grid grid-cols-2 px-(--media-inset) md:grid-cols-4 md:gap-1.5">
         <For each={props.step.items} keyed={(m) => m.id}>
           {(m) => (
-            <Made
-              item={m()}
-              aspect={aspect()}
-              actions={props.actions}
-              href={props.href(m())}
-            />
+            <Made item={m()} aspect={aspect()} actions={props.actions} href={props.href(m())} />
           )}
         </For>
         <For each={props.step.waiting} keyed={false}>
