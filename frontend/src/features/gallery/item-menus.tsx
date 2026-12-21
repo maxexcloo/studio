@@ -48,7 +48,7 @@ const withChange = (prompt: string, change: string) => {
  * suggestions as its Animate, Edit or Recreate menu is about to open.
  */
 export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJobs>) {
-  const { again, edit, writing } = jobs;
+  const { again, edit, rerun, writing } = jobs;
   const navigate = useNavigate(),
     location = useLocation();
   const me = useMe(),
@@ -171,12 +171,15 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     discover: (m: StoreMedia): MenuItem[] => [
       ...(hasPlugin(me, "chat")
         ? [
-            {
-              label: "More Like This",
-              icon: <Icon of={Sparkles} />,
-              disabled: !m.prompt || !writer(),
-              onSelect: () => more.mutate({ id: m.id, model: writer()! }),
-            },
+            rerun(
+              m,
+              {
+                label: "More Like This",
+                icon: <Icon of={Sparkles} />,
+                disabled: !m.prompt || !writer(),
+              },
+              (generationModel) => more.mutate({ id: m.id, model: writer()!, generationModel }),
+            ),
           ]
         : []),
       {

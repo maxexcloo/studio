@@ -2730,7 +2730,7 @@ export type ChatMatch = { "line": string; "messageId": number; };
 
 export type ChatMessage = { "content"?: string; "files"?: Array<ChatFile>; "id": number; "images"?: Array<number>; "queue"?: string; "role": string; "stats"?: ChatStats; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; "versions"?: ChatVersions; };
 
-export type ChatMoreInputInput = { "count"?: number; "id": number; "model": string; "scope"?: string; };
+export type ChatMoreInputInput = { "count"?: number; "generationModel"?: string; "id": number; "model": string; "scope"?: string; };
 
 export type ChatMotionDraft = { "error"?: string; "id": number; "prompt"?: string; };
 

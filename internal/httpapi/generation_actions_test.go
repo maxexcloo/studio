@@ -208,6 +208,12 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	if len(more) != 2 || more[0].Prompt != "a gum tree at dawn" || more[1].Prompt != "a gum tree at dusk" || *more[0].ParentID != varied.ID {
 		t.Fatalf("More Like This queued the wrong prompts: %+v", more)
 	}
+	// Another model of the item's kind stands in for one no longer offered.
+	moved := readJSON[[]store.Job](t, request(t, f, "POST", "/api/plugins/chat/more",
+		fmt.Sprintf(`{"id":%d,"count":1,"model":"fixture-chat","generationModel":%q}`, varied.ID, radiancefake.InpaintModel), nil, 202))
+	if len(moved) != 1 || moved[0].Model != radiancefake.InpaintModel {
+		t.Fatalf("More Like This ignored the model asked for: %+v", moved)
+	}
 
 	reportTarget := generated(t, f, "a eucalyptus")
 	reported := readJSON[store.Media](t, request(t, f, "POST", fmt.Sprintf("/api/media/%d/report", reportTarget.ID), `{"issue":"Hands: six fingers"}`, nil, 200))

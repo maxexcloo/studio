@@ -9,12 +9,12 @@ import type {
   StoreMedia,
   StudioRequest,
 } from "../../api/types.gen";
-import { firstReady } from "../../data/models";
+import { firstReady, modelState } from "../../data/models";
 import { reportError } from "../../queries/client";
 import { useAssistantModel } from "../../queries/composer";
 import { useUpscalers } from "../../queries/edits";
 import { useSubmit } from "../../queries/jobs";
-import { type MediaModel, useCloudModels, useMediaModels } from "../../queries/models";
+import { type MediaModel, useCloudModels, useMediaModels, useModels } from "../../queries/models";
 import {
   hasPlugin,
   useMe,
@@ -22,6 +22,8 @@ import {
   useSavePreferences,
   useWorkDefaults,
 } from "../../queries/settings";
+import type { MenuItem } from "../../ui/menu";
+import { byFamily } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
 import { itemContext } from "./suggestions";
 
@@ -129,6 +131,7 @@ export function useItemJobs(options: Options) {
   };
   const provider = (model: string | undefined) =>
     cloud.data?.some((c) => c.id === model) ? "cloud" : "radiance";
+  // LoRAs belong to the item's model, so another model runs without them.
   const again = (m: StoreMedia, extra: StoreJobInputInput = {}, model = m.model) =>
     run({
       kind: m.kind,
@@ -136,7 +139,12 @@ export function useItemJobs(options: Options) {
       provider: provider(model),
       parentId: m.id,
       action: "recreate",
-      request: plain({ ...base(m), count: choices.count(), ...extra }),
+      request: plain({
+        ...base(m),
+        ...(model !== m.model && { loras: undefined }),
+        count: choices.count(),
+        ...extra,
+      }),
     });
   const edit = (m: StoreMedia, prompt: string) =>
     run({
@@ -223,6 +231,7 @@ export function useItemJobs(options: Options) {
     });
   return {
     again,
+    rerun: useRerun(),
     animatePrompt,
     animateWith,
     edit,
@@ -230,5 +239,36 @@ export function useItemJobs(options: Options) {
     motionPrompt,
     upscale,
     writing,
+  };
+}
+
+/**
+ * An action that runs an item again on its own model: as it is while that model can run, else a
+ * list of the models of its kind that can, its family first, and greyed when there are none.
+ */
+function useRerun() {
+  const local = useModels(),
+    cloud = useCloudModels(),
+    models = useMediaModels();
+  const usable = (x: MediaModel) => modelState(x.state)[1] !== "Unavailable";
+  return (m: StoreMedia, row: MenuItem, run: (model?: string) => void): MenuItem => {
+    const list = models.loaded(m.kind as "image" | "video" | "audio");
+    const own = list.find((x) => x.id === m.model);
+    // An item with no model, or one whose models are still loading, runs as it is.
+    if (!m.model || (own ? usable(own) : !local.isSuccess || !cloud.isSuccess))
+      return { ...row, onSelect: () => run() };
+    const others = list.filter(usable);
+    if (!others[0]) return { ...row, disabled: true, description: `No ${m.kind} models available` };
+    return {
+      ...row,
+      items: [
+        { label: "Original model unavailable", disabled: true },
+        ...byFamily(
+          others,
+          (x) => ({ label: x.name, onSelect: () => run(x.id) }),
+          local.data?.find((x) => x.id === m.model)?.familyName,
+        ),
+      ],
+    };
   };
 }
