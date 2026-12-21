@@ -106,7 +106,7 @@ export function Grid(props: GridProps) {
       // The view's top in the grid: changes above it keep the tiles after them as they were. A
       // jump's newer pages arrive above it even at its top.
       Math.max(props.scroller().scrollTop - margin(), props.jump ? 1 : 0),
-      { gap: tileGap(), line: scaled(LINE) },
+      { gap: tileGap(), line: scaled(LINE), square: !desktop() },
     ] as const;
     return untrack(() => layout(...args));
   });

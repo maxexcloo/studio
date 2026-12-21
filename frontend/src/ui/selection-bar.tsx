@@ -95,7 +95,18 @@ export const Tick = (props: { on?: boolean; inline?: boolean; n?: number }) => (
   </span>
 );
 
-/** The accent ring around what is selected, with its container's corners. */
-export const Ring = () => (
-  <span class="pointer-events-none absolute inset-0 z-1 rounded-[inherit] ring-3 ring-accent ring-inset" />
+/**
+ * The accent ring around what is selected, with its container's corners. In a `flat` phone grid,
+ * whose tiles meet edge to edge, it dims the picture instead; it goes before the tick, which shows
+ * over it.
+ */
+export const Ring = (props: { flat?: boolean }) => (
+  <span
+    class={[
+      "pointer-events-none absolute inset-0 rounded-[inherit]",
+      props.flat
+        ? "max-md:bg-veil md:z-1 md:ring-3 md:ring-accent md:ring-inset"
+        : "z-1 ring-3 ring-accent ring-inset",
+    ]}
+  />
 );

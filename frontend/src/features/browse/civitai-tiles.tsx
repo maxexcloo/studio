@@ -20,7 +20,7 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { CardLink } from "./card-link";
-import { typeName, view } from "./civitai-options";
+import { flush, typeName, view } from "./civitai-options";
 
 const PILL =
   "flex items-center gap-1 rounded-full bg-scrim px-2 py-0.5 text-xs text-on-media tabular-nums";
@@ -118,16 +118,20 @@ function Tile(props: {
       selected={props.selected}
       onPress={(e) => props.onClick(e)}
       class={[
-        "group relative w-full overflow-hidden rounded-tile bg-surface text-left transition duration-(--duration-fast) focus-visible:ring-2 focus-visible:ring-focus [@media(hover:hover)]:hover:bg-default",
+        "group relative w-full overflow-hidden bg-surface text-left transition duration-(--duration-fast) [@media(hover:hover)]:hover:bg-default",
+        // Edge to edge, its focus ring sits inside it, over the picture.
+        flush()
+          ? "after:pointer-events-none after:absolute after:inset-0 after:ring-inset focus-visible:after:ring-2 focus-visible:after:ring-focus"
+          : "focus-visible:ring-2 focus-visible:ring-focus md:rounded-tile",
         props.class,
       ].join(" ")}
     >
       {props.children}
+      <Show when={props.selected}>
+        <Ring flat={flush()} />
+      </Show>
       <Show when={props.selecting}>
         <Tick on={props.selected} />
-      </Show>
-      <Show when={props.selected}>
-        <Ring />
       </Show>
     </CardLink>
   );
@@ -311,7 +315,7 @@ export function FeedCard(
   return (
     <article
       data-tile={model() ? `model:${model()!.id}` : `media:${item()!.id}`}
-      class="relative flex size-full flex-col overflow-hidden rounded-lg bg-surface"
+      class="relative flex size-full flex-col overflow-hidden bg-surface md:rounded-lg"
     >
       <div
         class="flex shrink-0 items-center gap-3 px-4"

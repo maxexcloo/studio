@@ -5,7 +5,10 @@ import { dayLabel } from "../../lib/format";
 export const HEADING = [28, 40] as const;
 /** The height of a tile's Differences line. */
 export const LINE = 18;
-/** The gap between tiles and a line's height, which Appearance's Density and Size change. */
+/**
+ * The gap between tiles and a line's height, which Appearance's Density and Size change; `square`
+ * lays tiles out as a phone's photo grid, even squares edge to edge without gaps.
+ */
 const METRICS = { gap: 6, line: LINE };
 /** Tiles narrower than this leave the line out. */
 export const LINE_MIN_WIDTH = 150;
@@ -25,9 +28,6 @@ type Row = {
   headings: { top: number; height: number; label: string; left?: number; width?: number }[];
 };
 
-// Items without a known size (and odd aspect strings) lay out square. Heights are whole pixels, so
-// moving the view by a change above lands exactly.
-const ratioOf = (c: Cell) => Math.min(2.2, Math.max(0.5, c.item.width / c.item.height || 1));
 const dayKey = (t: number) => {
   const d = new Date(t);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -88,9 +88,23 @@ export function layout(
   prev?: Layout,
   wraps: (line: string, width: number) => number = () => 1,
   hold = 0,
-  { gap, line: lineHeight } = METRICS,
+  {
+    gap: spacing,
+    line: lineHeight,
+    square = false,
+  }: { gap: number; line: number; square?: boolean } = METRICS,
 ): Layout {
+  const gap = square ? 0 : spacing;
   const lane = (width - gap * (columns - 1)) / columns;
+  // Square tiles meet on whole pixels, so no seam shows between them.
+  const across = (at: number) =>
+    square
+      ? { left: Math.round(at * lane), width: Math.round((at + 1) * lane) - Math.round(at * lane) }
+      : { left: at * (lane + gap), width: lane };
+  // Items without a known size (and odd aspect strings) lay out square. Heights are whole pixels,
+  // so moving the view by a change above lands exactly.
+  const ratioOf = (c: Cell) =>
+    square ? 1 : Math.min(2.2, Math.max(0.5, c.item.width / c.item.height || 1));
   const days = heading > 0;
   const sharing = compact && days;
   // A day's last row of half the lanes' tiles takes two lanes a tile, so a line may show there.
@@ -101,7 +115,7 @@ export function layout(
     return line ? lineHeight * wraps(line, w) : 0;
   };
   const keyOf = (cell: Cell) => (days ? dayKey(cell.item.createdAt) : "");
-  const params = `${width} ${columns} ${heading} ${compact} ${gap} ${lineHeight}`;
+  const params = `${width} ${columns} ${heading} ${compact} ${gap} ${lineHeight} ${square}`;
   const was =
     prev?.resume.params === params && (hold > 0 || !prev.resume.holds.size)
       ? prev.resume
@@ -192,10 +206,7 @@ export function layout(
         for (const c of cells.slice(i, end)) {
           const height = Math.round(lane / ratioOf(c));
           const top = shared.top + heading;
-          placed.push({
-            cell: c,
-            box: { left: shared.used * (lane + gap), top, width: lane, height },
-          });
+          placed.push({ cell: c, box: { ...across(shared.used), top, height } });
           shared.bottom = Math.max(shared.bottom, top + height + lineOf(c) + gap);
           shared.used++;
         }
@@ -215,6 +226,7 @@ export function layout(
     }
     const row = cells.slice(i, ends[i]);
     if (
+      !square &&
       row.length * 2 === columns &&
       Math.max(...lanes!) - Math.min(...lanes!) <= gap &&
       !row.some((c) => holds.has(c.item.id))
@@ -240,7 +252,7 @@ export function layout(
     const shortest = Math.min(...lanes!);
     const at = lanes!.findIndex((t) => t <= shortest + gap);
     const height = Math.round(lane / ratioOf(cell));
-    placed.push({ cell, box: { left: at * (lane + gap), top: lanes![at], width: lane, height } });
+    placed.push({ cell, box: { ...across(at), top: lanes![at], height } });
     lanes![at] += height + lineOf(cell) + gap;
   }
   if (lanes && widened < cells.length && (!sharing || cells.length - start > columns))

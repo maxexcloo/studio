@@ -131,11 +131,16 @@ export function Tile(props: {
         e.dataTransfer?.setData("application/x-studio-media", String(props.item.id))
       }
       class={[
-        "group absolute cursor-pointer overflow-hidden rounded-tile outline-none after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-inset [@media(hover:hover)]:focus-visible:ring-2 [@media(hover:hover)]:focus-visible:ring-focus",
+        "group absolute cursor-pointer overflow-hidden outline-none after:pointer-events-none after:absolute after:inset-0 after:ring-inset md:rounded-tile md:after:rounded-tile",
+        // A phone's tiles meet edge to edge, so its focus ring sits inside the tile, and a picture
+        // has no corners or hairline.
+        "md:[@media(hover:hover)]:focus-visible:ring-2 md:[@media(hover:hover)]:focus-visible:ring-focus max-md:[@media(hover:hover)]:focus-visible:after:ring-2 max-md:[@media(hover:hover)]:focus-visible:after:ring-focus",
         // Just arrived (`reveal.ts`), it stands out for a moment.
         highlighted(props.item.id)
           ? "after:ring-2 after:ring-focus"
-          : ["after:ring-1", audio() ? "after:ring-border" : "after:ring-on-media/10"],
+          : audio()
+            ? "after:ring-1 after:ring-border"
+            : "md:after:ring-1 md:after:ring-on-media/10",
         { "bg-surface": audio() },
       ]}
       style={{
@@ -255,11 +260,11 @@ export function Tile(props: {
         <TilePlay item={props.item} />
       </Show>
       <Show when={props.upscale}>{(job) => <TileUpscale job={job()} />}</Show>
+      <Show when={props.selected}>
+        <Ring flat />
+      </Show>
       <Show when={props.selecting}>
         <Tick on={props.selected} />
-      </Show>
-      <Show when={props.selected}>
-        <Ring />
       </Show>
     </div>
   );
