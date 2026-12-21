@@ -184,6 +184,9 @@ export function Results(props: {
             <Match when={c().view === "uploads"}>
               <Empty>No uploads yet. Drop files here or use Import.</Empty>
             </Match>
+            <Match when={c().view === "archived"}>
+              <Empty>Nothing archived.</Empty>
+            </Match>
             <Match when={c().view === "dream"}>
               <Empty>No Dream results yet. Kept ones show here.</Empty>
             </Match>

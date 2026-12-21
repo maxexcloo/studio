@@ -343,10 +343,11 @@ func (s *Store) ReportMedia(ctx context.Context, account, id int64, issue string
 
 // GalleryCounts is how many items each page of the gallery holds.
 type GalleryCounts struct {
-	All     int `json:"all"`
-	Dream   int `json:"dream"`
-	Review  int `json:"review"`
-	Uploads int `json:"uploads"`
+	All      int `json:"all"`
+	Archived int `json:"archived"`
+	Dream    int `json:"dream"`
+	Review   int `json:"review"`
+	Uploads  int `json:"uploads"`
 }
 
 // CountPages counts what the gallery's pages hold for one kind of output; Review counts what its
@@ -361,6 +362,38 @@ func (s *Store) CountPages(ctx context.Context, account int64, kind string) (Gal
 	if err != nil {
 		return out, err
 	}
-	out.Uploads, err = s.CountGallery(ctx, account, GalleryFilter{Kind: kind, Origins: uploadOrigins})
+	if out.Uploads, err = s.CountGallery(ctx, account, GalleryFilter{Kind: kind, Origins: uploadOrigins}); err != nil {
+		return out, err
+	}
+	out.Archived, err = s.CountGallery(ctx, account, GalleryFilter{Kind: kind, Review: "archived"})
 	return out, err
+}
+
+// ArchiveUnrated archives up to limit composer and MCP results made before `before` that nobody
+// rated, reviewed, kept or used: no collection, comparison, trail, job reference or version holds
+// them. Archived items leave the gallery but for its Archived view, and a rating brings one back.
+// It returns the archived IDs by account.
+func (s *Store) ArchiveUnrated(ctx context.Context, before int64, limit int) (map[int64][]int64, error) {
+	rows, err := s.write.QueryContext(ctx, `UPDATE media SET review='archived' WHERE id IN (
+		SELECT id FROM media WHERE review='pending' AND verdict='neutral' AND hidden=0 AND deleted_at IS NULL
+			AND origin IN ('composer','mcp') AND created_at > 0 AND created_at < ?1
+			AND origin_ref NOT LIKE 'trail:%'
+			AND NOT EXISTS (SELECT 1 FROM gallery_collection_media c WHERE c.media_id=media.id)
+			AND NOT EXISTS (SELECT 1 FROM job_references r WHERE r.media_id=media.id)
+			AND NOT EXISTS (SELECT 1 FROM media v WHERE v.parent_id=media.id)
+			AND NOT `+compared+`
+		LIMIT ?2) RETURNING account_id, id`, before, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64][]int64{}
+	for rows.Next() {
+		var account, id int64
+		if err := rows.Scan(&account, &id); err != nil {
+			return nil, err
+		}
+		out[account] = append(out[account], id)
+	}
+	return out, rows.Err()
 }
