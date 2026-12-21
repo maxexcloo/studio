@@ -39,6 +39,7 @@ export async function proposeChange(
   const out = await askAssistant({
     action: "ask-change",
     context,
+    mediaId: m.id,
     model: writer,
     generationModel: m.model,
     mode: "recreate",

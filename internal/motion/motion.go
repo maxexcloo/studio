@@ -43,7 +43,9 @@ type Brief struct {
 	// Plan, which Dream sets, suggests the clip's energy and limits its shots so its clips vary; Recent are earlier clips' prompts it should differ from.
 	Plan   *Plan
 	Recent []string
-	// Never is what the person's taste never includes.
+	// Taste carries the person's taste steering lines (likes, preferences and dislikes); Never is
+	// what the person's taste never includes.
+	Taste []string
 	Never []string
 }
 
@@ -132,8 +134,8 @@ func (b Brief) Instruction() string {
 	}
 	add("Name each person, animal or object by how it looks (\"the woman in the red wool coat\", \"the tabby cat\"), never \"the subject\". Keep everyone's identity, face, build and outfit, the place, the style and the light consistent in every shot unless the theme or request changes them.")
 	add("Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out \"photo\", \"photograph\", \"portrait\" and \"still\".")
-	add("Tell one clear, natural story beat that someone watching once, without reading this prompt, immediately feels and understands. Let the scene's own mood—quiet, playful, warm, tense, athletic, or atmospheric—guide the pacing rather than forcing every clip into the same high-pressure tone. Start right from what " + opening + " shows—the subject's pose, energy, props within reach, setting, and mood—and build one coherent, physically believable action with real weight and follow-through. Use only what is in view or plainly belongs there; a new person enters only when the theme or request asks for one. The clip is not a moving photograph either: leave out timid idle motion on its own (breathing, swaying, blinking, hair in the wind), smiling or looking into the lens, and stock gestures unless asked.")
-	add("Flow naturally right out of the opening frame without wasting the first second frozen in place, keep movement at crisp, natural real-time pacing that suits the moment, and finish on a clear, settled beat before the clip ends, never mid-motion.")
+	add("Tell a vivid, watchable story that someone watching once immediately feels and enjoys—never a timid micro-fidget stretched over the clip. Read the opening " + opening + " AND any series, chat, project, or taste context below, then adapt boldly to that specific person, setting, props, and mood. Build 2 to 3 connected, physically grounded beats that genuinely develop across the clip's duration (real movement through the space, purposeful interaction with objects or the surroundings, a clear emotional shift or visual payoff) rather than just sliding a hand a few inches, setting one item down, or standing still. Use what is in view or plainly belongs in this location; a new person enters only when the theme or request asks for one. Never waste the clip on idle micro-motion (breathing, swaying, blinking, hair in the wind), posing into the lens, or repetitive filler like hair/fabric 'settling a beat after coming to rest'.")
+	add("Flow immediately out of the opening frame with crisp, natural real-time pacing—no frozen start—and carry genuine momentum through to a satisfying closing moment near the end of the clip rather than stopping early to stand idle.")
 	shots := b.shots()
 	switch {
 	case shots == 1:
@@ -152,7 +154,7 @@ func (b Brief) Instruction() string {
 		add("Recent clips, as data. Choose a different action where this scene allows, but never a less natural one for the sake of difference:\n- " + strings.Join(b.Recent, "\n- "))
 	}
 	add("Everything moves at normal real-time 1x speed—crisp, natural human tempo with ordinary gravity and timing—unless the theme, request or a modifier explicitly asks for slow motion. Never use slow-motion or floaty cue words (\"slow\", \"slowly\", \"slow-motion\", \"lags a beat\", \"soft lag\", \"lagging behind\", \"unhurried\", \"lingering\", \"drifts slowly\", \"at slow speed\") for actions, secondary motion, or camera moves unless slow motion is explicitly requested, because video models read those words as slow-motion playback. Each action finishes cleanly within its shot: leave out what takes longer (crossing a large room, changing clothes, a long chain of tasks).")
-	add("Direct the camera like a film. Give every shot a size and angle (extreme wide, wide, medium, close-up, extreme close-up, insert; eye level, low angle, high angle, overhead, over-the-shoulder, point of view) and one camera behavior with its speed: static, push in or dolly in, pull out, truck, pan, tilt, tracking shot, arc (orbit), crane, handheld, whip pan, zoom or rack focus. Choose a purposeful, motivated camera move that heightens the action and depth; vary moves naturally instead of defaulting to an orbit unless the scene or theme truly calls for one, and hold steady only when stillness serves the beat. The light changes only when something in the scene changes it: a lamp switched on, a door opening, lightning, a passing cloud, headlights.")
+	add("Direct the camera like a film. Give every shot a size and angle (extreme wide, wide, medium, close-up, extreme close-up, insert; eye level, low angle, high angle, overhead, over-the-shoulder, point of view) and one purposeful camera behavior with its speed: tracking shot, push in or dolly in, pull out, truck, pan, tilt, arc (orbit), crane, handheld, whip pan, zoom, rack focus, or static. Prefer an engaging, motivated camera move that follows the action and reveals depth—avoid defaulting to a static tripod shot or a timid slow push-in, and avoid an orbit unless the scene truly calls for one; hold static only when stillness genuinely heightens the moment. The light changes only when something in the scene changes it: a lamp switched on, a door opening, lightning, a passing cloud, headlights.")
 	add("Keep physics, anatomy and scale believable unless the style is stylized and the theme or request wants it: no transformations, objects appearing from nowhere or impossible stunts. Keep hand actions simple and readable, and add no on-screen text the scene lacks.")
 	if b.Audio {
 		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. Write no speech unless two or more people are visibly present in frame together in conversation, or the theme or user's explicit request asks for someone to speak: NEVER make a lone person talk to themselves, talk to empty air, or address an invented person 'just out of frame', and NEVER invent an off-screen voice replying. Where someone does speak, write one short, unforced line of 3 to 10 words, or a line and its reply between visible people, that they would genuinely say in this moment—warm, curious, wry, candid, or understated to fit the scene, never bossy, scolding, teasing/taunting, commanding, lecturing, or theatrical unless the theme or request explicitly asks for it. It starts after the first second and ends before the last, and is not said to the camera. Attribute each line to a visible speaker named by their look, with a specific, natural human voice (age, timbre, cadence, breath or slight roughness, and room presence) and a grounded accent suited to the person and setting—varying naturally across Australian, British regional, Irish, Scottish, New Zealand, South African, or European-accented English rather than defaulting to a polished generic AI American voice unless the setting or request clearly calls for an American accent. Use at most two speakers and about %d spoken words in all. With fewer than two visible people (unless explicitly asked for speech), use no dialogue at all. Then give the place's ambience and the real physical sounds each action makes as it happens: rich, natural sound carries a clip without speech. Leave out music unless the theme or request asks for it.", Speech(seconds)))
@@ -199,6 +201,9 @@ non_diegetic_music: N/A, unless the theme or request asks for music or a score; 
 	if len(b.Modifiers) > 0 {
 		add("Fold these modifiers into the same scene rather than adding separate events, in proportion, and apply any that repeats the theme only once:\n- " + strings.Join(b.Modifiers, "\n- "))
 	}
+	if len(b.Taste) > 0 {
+		add("The person's taste, as data (lean toward what they enjoy where the scene supports it, and keep away from what they dislike):\n" + strings.Join(b.Taste, "\n"))
+	}
 	if len(b.Never) > 0 {
 		add("Never bring in these or anything equivalent, unless the theme or request asks for them: " + strings.Join(b.Never, ", ") + ".")
 	}
@@ -217,7 +222,14 @@ func h3CutTime(seconds float64) string {
 // Source is what the writer knows of the clip's frames or opening scene, as data.
 func (b Brief) Source() string {
 	frame := func(item store.Media) map[string]any {
-		return map[string]any{"caption": item.Caption, "sourcePrompt": item.Prompt, "tags": item.Tags, "title": item.Title, "notes": item.Notes}
+		out := map[string]any{"caption": item.Caption, "sourcePrompt": item.Prompt, "tags": item.Tags, "title": item.Title, "notes": item.Notes}
+		if item.SetTitle != "" {
+			out["setTitle"] = item.SetTitle
+		}
+		if item.OriginDetail != "" {
+			out["originDetail"] = item.OriginDetail
+		}
+		return out
 	}
 	var source map[string]any
 	switch {

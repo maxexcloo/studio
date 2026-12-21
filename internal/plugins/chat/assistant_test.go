@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"database/sql"
 	"slices"
 	"strings"
 	"testing"
@@ -122,5 +123,76 @@ func TestMenuTextKeepsShortCleanBriefs(t *testing.T) {
 	}})
 	if len(got) != 1 || len([]rune(got[0].Brief)) > 34 || strings.HasSuffix(got[0].Brief, "harbo") {
 		t.Fatalf("unexpected brief trim: %+v", got)
+	}
+}
+
+func TestItemOriginContextReadsSourceChatAndSetTitle(t *testing.T) {
+	s, a, _ := replying(t)
+	ctx := t.Context()
+	conv := Conversation{ID: "conv-1", Turn: "t1"}
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,instructions,updated_at)
+			VALUES (?,?,?,'cloud/talker','idle','','t1',?,1)`, conv.ID, a.ID, "Culture Shock Series", "Candid slice-of-life film feel."); err != nil {
+			return err
+		}
+		for _, m := range []radiance.ChatMessage{
+			{Role: "user", Content: "Start a series of candid slice-of-life scenes in Tokyo"},
+			{Role: "assistant", Content: "Setting up natural candid hotel and street scenes."},
+			{Role: "user", Content: "Round 2 in a neon arcade"},
+			{Role: "user", Content: "Round 3 in a busy Tokyo hotel lobby"},
+		} {
+			if _, err := appendMessages(ctx, tx, conv, Message{ChatMessage: m}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := s.combineContext(ctx, a.ID, store.Media{
+		Origin:    "chat",
+		OriginRef: conv.ID,
+		SetTitle:  "Round 3 Hotel Lobby",
+	}, "Keep it lively.")
+	for _, want := range []string{
+		"Round 3 Hotel Lobby",
+		"Culture Shock Series",
+		"Candid slice-of-life film feel.",
+		"Opening chat request: Start a series of candid slice-of-life scenes in Tokyo",
+		"Round 3 in a busy Tokyo hotel lobby",
+		"Setting up natural candid hotel and street scenes.",
+		"Keep it lively.",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("combineContext missing %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestPreloadNextStepsWarmsSavedCacheOnMediaCreated(t *testing.T) {
+	s, a, _ := replying(t)
+	s.Switches.Titles = true
+	s.Connected = func(int64) bool { return true }
+	s.preloadSem = make(chan struct{}, 2)
+	s.Assistant = &radiance.Assistant{
+		Model: "cloud/talker",
+		CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
+			if strings.Contains(messages[0].Content, `"motion"`) {
+				return `{"motion":[{"approach":"action","label":"Step Through","brief":"Pushes open door","request":"She pushes the door open and steps outside."}]}`, nil
+			}
+			return `{"steps":[{"label":"Warm Dusk","brief":"Golden low sun","request":"Relight the scene in warm golden dusk light."}]}`, nil
+		},
+	}
+	item := store.Media{ID: 42, Kind: "image", Prompt: "A woman standing by a revolving glass door"}
+	s.preloadNextSteps(a.ID, item)
+	s.wg.Wait()
+	for _, mode := range []changeAction{"", actionEdit, actionRecreate} {
+		draft, ok := s.saved.get(savedKey{account: a.ID, media: item.ID, mode: mode})
+		if !ok || len(draft.Steps) == 0 {
+			t.Fatalf("mode %q not preloaded: ok=%v draft=%+v", mode, ok, draft)
+		}
+		if mode == "" && len(draft.Motion) == 0 {
+			t.Fatalf("motion suggestions not preloaded: %+v", draft)
+		}
 	}
 }

@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -135,14 +136,157 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 		if err != nil {
 			return brief, err
 		}
+		brief.Taste = steering.Lines()
 		brief.Never = steering.Phrases()
 	}
 	brief.Guides, err = s.guides(ctx, a, models, input.GenerationModel)
 	return brief, err
 }
 
+// itemOriginContext pulls concise origin context (chat title/instructions/opening & latest turns,
+// Dream project brief, or Iterate trail steps) from the database—walking up derived parents when
+// needed—so Animate, Edit, Recreate and suggestions adapt automatically from any screen.
+func (s *service) itemOriginContext(ctx context.Context, account int64, item store.Media) string {
+	var parts []string
+	if item.SetTitle != "" {
+		parts = append(parts, "Series / set: "+radiance.Truncate(strings.TrimSpace(item.SetTitle), 140))
+	}
+	origin := item
+	for hops := 0; origin.OriginRef == "" && origin.ParentID != nil && *origin.ParentID > 0 && hops < 3; hops++ {
+		parent, err := s.Store.Media(ctx, account, *origin.ParentID)
+		if err != nil {
+			break
+		}
+		if item.SetTitle == "" && parent.SetTitle != "" {
+			parts = append(parts, "Series / set: "+radiance.Truncate(strings.TrimSpace(parent.SetTitle), 140))
+		}
+		origin = parent
+	}
+	switch {
+	case origin.Origin == "chat" && origin.OriginRef != "":
+		var title, instructions, firstUser, lastAssistant string
+		var recentUsers []string
+		_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
+			if err := tx.QueryRowContext(ctx,
+				`SELECT title, instructions FROM chat_conversations WHERE account_id=? AND id=?`,
+				account, origin.OriginRef,
+			).Scan(&title, &instructions); err != nil {
+				return err
+			}
+			_ = tx.QueryRowContext(ctx, branch+
+				`SELECT content FROM chat_messages WHERE conversation_id=?1 AND id IN branch AND queue='' AND role='user' AND trim(content)<>'' ORDER BY id ASC LIMIT 1`,
+				origin.OriginRef,
+			).Scan(&firstUser)
+			rows, err := tx.QueryContext(ctx, branch+
+				`SELECT content FROM chat_messages WHERE conversation_id=?1 AND id IN branch AND queue='' AND role='user' AND trim(content)<>'' ORDER BY id DESC LIMIT 2`,
+				origin.OriginRef,
+			)
+			if err == nil {
+				defer rows.Close()
+				for rows.Next() {
+					var content string
+					if rows.Scan(&content) == nil {
+						recentUsers = append(recentUsers, radiance.Truncate(strings.Join(strings.Fields(content), " "), 200))
+					}
+				}
+			}
+			_ = tx.QueryRowContext(ctx, branch+
+				`SELECT content FROM chat_messages WHERE conversation_id=?1 AND id IN branch AND queue='' AND role='assistant' AND trim(content)<>'' ORDER BY id DESC LIMIT 1`,
+				origin.OriginRef,
+			).Scan(&lastAssistant)
+			return nil
+		})
+		if strings.TrimSpace(title) != "" {
+			parts = append(parts, "Source chat: "+radiance.Truncate(strings.TrimSpace(title), 140))
+		}
+		if strings.TrimSpace(instructions) != "" {
+			parts = append(parts, "Chat direction: "+radiance.Truncate(strings.Join(strings.Fields(instructions), " "), 240))
+		}
+		slices.Reverse(recentUsers)
+		firstClean := radiance.Truncate(strings.Join(strings.Fields(firstUser), " "), 200)
+		if firstClean != "" && !slices.Contains(recentUsers, firstClean) {
+			parts = append(parts, "Opening chat request: "+firstClean)
+		}
+		for _, turn := range recentUsers {
+			parts = append(parts, "User request in chat: "+turn)
+		}
+		if note := radiance.Truncate(strings.Join(strings.Fields(lastAssistant), " "), 200); note != "" {
+			parts = append(parts, "Assistant context in chat: "+note)
+		}
+	case origin.Origin == "dream" && origin.OriginRef != "":
+		var name, rawBrief string
+		_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx,
+				`SELECT name, brief FROM dream_projects WHERE account_id=? AND id=?`,
+				account, origin.OriginRef,
+			).Scan(&name, &rawBrief)
+		})
+		if name = strings.TrimSpace(name); name != "" {
+			parts = append(parts, "Dream project: "+radiance.Truncate(name, 140))
+		} else if origin.OriginDetail != "" {
+			parts = append(parts, "Dream project: "+radiance.Truncate(strings.TrimSpace(origin.OriginDetail), 140))
+		}
+		var pb struct {
+			Description string `json:"description"`
+			Styles      string `json:"styles"`
+		}
+		if json.Unmarshal([]byte(rawBrief), &pb) == nil {
+			if d := strings.TrimSpace(pb.Description); d != "" {
+				parts = append(parts, "Project brief: "+radiance.Truncate(strings.Join(strings.Fields(d), " "), 240))
+			}
+			if st := strings.TrimSpace(pb.Styles); st != "" {
+				parts = append(parts, "Project art direction: "+radiance.Truncate(strings.Join(strings.Fields(st), " "), 180))
+			}
+		}
+	case strings.HasPrefix(origin.OriginRef, "trail:"):
+		var steps []string
+		_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
+			rows, err := tx.QueryContext(ctx,
+				`SELECT DISTINCT coalesce(nullif(trim(s.title),''), substr(m.prompt,1,160))
+				 FROM media m LEFT JOIN gallery_sets s ON s.id=m.set_id
+				 WHERE m.account_id=? AND m.origin_ref=? AND m.deleted_at IS NULL
+				 ORDER BY m.id DESC LIMIT 4`,
+				account, origin.OriginRef,
+			)
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var line string
+				if rows.Scan(&line) == nil && strings.TrimSpace(line) != "" {
+					steps = append(steps, radiance.Truncate(strings.Join(strings.Fields(line), " "), 160))
+				}
+			}
+			return rows.Err()
+		})
+		slices.Reverse(steps)
+		for _, step := range steps {
+			parts = append(parts, "Trail step: "+step)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+// combineContext merges automatic origin context with any explicit UI or user direction.
+func (s *service) combineContext(ctx context.Context, account int64, item store.Media, explicit string) string {
+	explicit = strings.TrimSpace(explicit)
+	origin := s.itemOriginContext(ctx, account, item)
+	switch {
+	case origin == "":
+		return explicit
+	case explicit == "":
+		return origin
+	case strings.Contains(explicit, origin):
+		return explicit
+	default:
+		return origin + "\n" + explicit
+	}
+}
+
 func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBrief, item store.Media) (string, error) {
 	b.Opening = &item
+	b.Context = s.combineContext(ctx, a.ID, item, b.Context)
 	var images []string
 	if item.Kind == "image" && s.Media != nil {
 		if m, err := s.model(ctx, a, b.writerModel); err == nil && m.Capabilities.ImageInput {

@@ -75,7 +75,7 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 		return editResult{}, err
 	}
 	draft, err := s.assist(ctx, a, assistantInput{Action: "ask-change", Model: model, GenerationModel: input.GenerationModel,
-		Prompt: item.Prompt, Change: input.Change, Context: input.Context, TemplateID: input.Template, Mode: changeAction(input.Mode)})
+		MediaID: item.ID, Prompt: item.Prompt, Change: input.Change, Context: input.Context, TemplateID: input.Template, Mode: changeAction(input.Mode)})
 	if err != nil {
 		return editResult{}, err
 	}
