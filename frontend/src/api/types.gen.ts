@@ -2938,7 +2938,7 @@ export type StoreAccess = { "allModels": boolean; "features": Record<string, boo
 
 export type StoreAccount = { "access": StoreAccess; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "role": string; };
 
-export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "provider": StoreProvider; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryable": boolean; "setId"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
+export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "detail"?: string; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "provider": StoreProvider; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryable": boolean; "setId"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
 
 export type StoreAdminAccount = { "disabled": boolean; "groupId": string | null; "id": number; "identity": string; "name": string; "role": string; };
 
@@ -3054,7 +3054,7 @@ export type StoreSuite = "betterbench" | "mediabench" | "qualitybench";
 
 export type StoreTiming = { "finishedAt": number; "queuedAt": number; "startedAt"?: number; };
 
-export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "marked": number; "milliseconds": number; "model": string; "outputs": number; "provider": StoreProvider; "starred": number; };
+export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "marked": number; "milliseconds": number; "model": string; "origin": string; "outputs": number; "provider": StoreProvider; "starred": number; };
 
 export type StoreView = { "count": number; "filters": JSONValue; "id": string; "name": string; };
 

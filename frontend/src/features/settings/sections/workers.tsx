@@ -244,6 +244,11 @@ export function Unfinished() {
                               : j.error}{" "}
                         · {ago(j.createdAt)}
                       </p>
+                      <Show when={j.detail}>
+                        <p class="truncate text-xs text-muted" title={j.detail}>
+                          {j.detail}
+                        </p>
+                      </Show>
                     </div>
                     <Show when={ended(j)} fallback={button("Stop", "stop", [j.id])}>
                       {button("Retry", "retry", [j.id])}

@@ -762,7 +762,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		return q.ctx.Err()
 	}
 	slog.Warn("generation job failed", "id", job.ID, "error", err)
-	job.Status, job.Error, job.Temporary = "failed", userJobError(err), radiance.Temporary(err)
+	job.Status, job.Error, job.ErrorDetail, job.Temporary = "failed", userJobError(err), radiance.Truncate(err.Error(), 2000), radiance.Temporary(err)
 	return q.fail(active, job, err)
 }
 

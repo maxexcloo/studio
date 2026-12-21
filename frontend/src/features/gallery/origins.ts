@@ -6,6 +6,7 @@ const ORIGINS: Record<string, string> = {
   composer: "Composer",
   dream: "Dream",
   import: "Import",
+  iterate: "Iterate",
   mcp: "MCP",
   reddit: "Reddit",
   share: "Share",

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"cmp"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -195,6 +196,10 @@ func (a API) job(w http.ResponseWriter, r *http.Request, session auth.Session) {
 		return
 	}
 	job, err := a.DB.Job(r.Context(), session.Account.ID, n)
+	// An administrator may read anyone's job, as Unfinished Items lists them.
+	if errors.Is(err, sql.ErrNoRows) && session.Account.Role == store.Administrator {
+		job, err = a.DB.AnyJob(r.Context(), session.Account.ID, n)
+	}
 	if lookup(w, err) {
 		plugin.JSON(w, http.StatusOK, job)
 	}

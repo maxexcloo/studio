@@ -11,8 +11,9 @@ import { Meter } from "../../../ui/progress";
 import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { Select } from "../../../ui/select";
+import { originName } from "../../gallery/origins";
 
-/** Usage: results by model over a period. */
+/** Usage: results by model, then by origin, over a period. */
 export default function Usage() {
   const [days, setDays] = createSignal("30");
   const [owner, setOwner] = createSignal("");
@@ -25,7 +26,12 @@ export default function Usage() {
       { outputs: number; starred: number; marked: number; failed: number }
     >();
     for (const u of usage.data ?? []) {
-      const t = by.get(u.model) ?? { outputs: 0, starred: 0, marked: 0, failed: 0 };
+      const t = by.get(u.model) ?? {
+        outputs: 0,
+        starred: 0,
+        marked: 0,
+        failed: 0,
+      };
       by.set(u.model, {
         outputs: t.outputs + u.outputs,
         starred: t.starred + u.starred,
@@ -39,6 +45,21 @@ export default function Usage() {
       .sort((a, b) => b.outputs - a.outputs || name(a.model).localeCompare(name(b.model)));
   });
   const most = () => Math.max(1, ...rows().map((r) => r.outputs));
+  const origins = createMemo(() => {
+    const by = new Map<string, { outputs: number; failed: number }>();
+    for (const u of usage.data ?? []) {
+      const t = by.get(u.origin) ?? { outputs: 0, failed: 0 };
+      by.set(u.origin, {
+        outputs: t.outputs + u.outputs,
+        failed: t.failed + u.failed,
+      });
+    }
+    return [...by]
+      .map(([origin, t]) => ({ origin, ...t }))
+      .sort(
+        (a, b) => b.outputs - a.outputs || originName(a.origin).localeCompare(originName(b.origin)),
+      );
+  });
   return (
     <>
       <Group
@@ -49,8 +70,14 @@ export default function Usage() {
             value={days()}
             onChange={setDays}
             options={[
-              { value: "7", label: <span class="whitespace-nowrap">7 Days</span> },
-              { value: "30", label: <span class="whitespace-nowrap">30 Days</span> },
+              {
+                value: "7",
+                label: <span class="whitespace-nowrap">7 Days</span>,
+              },
+              {
+                value: "30",
+                label: <span class="whitespace-nowrap">30 Days</span>,
+              },
             ]}
           />
         }
@@ -93,6 +120,20 @@ export default function Usage() {
           )}
         </For>
       </Group>
+      <Show when={origins().length}>
+        <Group title="By Origin">
+          <For each={origins()} keyed={(o) => o.origin}>
+            {(o) => (
+              <Row label={originName(o().origin)}>
+                <span class="text-sm text-muted tabular-nums">
+                  {o().outputs} results
+                  {o().failed ? ` · ${o().failed} failed` : ""}
+                </span>
+              </Row>
+            )}
+          </For>
+        </Group>
+      </Show>
     </>
   );
 }
