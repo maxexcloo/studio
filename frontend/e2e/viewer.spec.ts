@@ -175,7 +175,7 @@ test("Arrow keys carry the viewer past the loaded pages @shared", async ({ page,
   }
 });
 
-test("Title & Notes sits beside Details in the header, and the title shows after saving @shared", async ({
+test("Title & Notes sits in Details, and the title shows after saving @shared", async ({
   page,
   request,
 }) => {
@@ -183,7 +183,7 @@ test("Title & Notes sits beside Details in the header, and the title shows after
   const title = unique("A named jetty");
   // Desktop opens with Details beside the media.
   const details = page.getByRole("complementary", { name: "Details", exact: true });
-  await action(page, "Title & Notes").click();
+  await details.getByRole("button", { name: "Title & Notes", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Title & Notes", exact: true });
   await dialog.getByRole("textbox", { name: "Title", exact: true }).fill(title);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
