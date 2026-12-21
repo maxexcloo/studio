@@ -9,6 +9,7 @@ import {
   Pin,
   PinOff,
   ScrollText,
+  Shuffle,
   SquareCheck,
   Trash2,
 } from "lucide";
@@ -31,6 +32,13 @@ import { exportChat } from "./export";
 import { setHandover } from "./links";
 import { selected, selecting, setSelected, setSelecting, toggleSelected } from "./selection";
 import { useIsUnread } from "./unread";
+
+/** How far the pictures in one request differ from one another. */
+const VARIETY = [
+  { value: "low", label: "Low", description: "Close variations of one idea" },
+  { value: "", label: "Medium", description: "A distinct prompt for each" },
+  { value: "high", label: "High", description: "Different subjects, settings & looks" },
+];
 
 /** Edits what every reply in a chat follows, which the assistant also saves as the person sets it. */
 export const editInstructions = (c: ChatConversation) =>
@@ -74,6 +82,17 @@ export function chatMenu(
       divider: row,
       icon: <Icon of={ScrollText} />,
       onSelect: () => editInstructions(c),
+    },
+    {
+      label: "Variety",
+      icon: <Icon of={Shuffle} />,
+      hint: VARIETY.find((v) => v.value === (c.variety ?? ""))?.label,
+      items: VARIETY.map((v) => ({
+        label: v.label,
+        description: v.description,
+        checked: (c.variety ?? "") === v.value,
+        onSelect: () => void updateChat(c.id, { variety: v.value }),
+      })),
     },
     ...(row
       ? [

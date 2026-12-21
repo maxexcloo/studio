@@ -29,6 +29,8 @@ type Conversation struct {
 	// Thinking is how hard a reasoning model thinks: off, low, medium or high; empty leaves it to
 	// the model.
 	Thinking string `json:"thinking,omitempty"`
+	// Variety is how far a batch's prompts differ from one another: low or high; empty is between.
+	Variety string `json:"variety,omitempty"`
 	// Pinned conversations head the list.
 	Pinned bool `json:"pinned,omitempty"`
 	// Waiting is what a running reply on a local model waits for before its first token, such as
@@ -81,7 +83,7 @@ type Stats struct {
 	Stopped      bool   `json:"stopped,omitempty"`
 }
 
-const fields = `id,title,model,status,error,turn,updated_at,context_from,instructions,thinking,pinned,
+const fields = `id,title,model,status,error,turn,updated_at,context_from,instructions,thinking,variety,pinned,
 	coalesce((SELECT substr(m.content,1,200) FROM chat_messages m WHERE m.conversation_id=chat_conversations.id AND m.id<=chat_conversations.head
 		AND m.queue='' AND m.role IN ('user','assistant') AND m.content<>'' ORDER BY m.id DESC LIMIT 1),''),
 	coalesce((SELECT r.id FROM media r WHERE r.account_id=chat_conversations.account_id AND r.origin_ref=chat_conversations.id
@@ -96,7 +98,7 @@ type Match struct {
 func scan(row interface{ Scan(...any) error }, extra ...any) (Conversation, error) {
 	var c Conversation
 	err := row.Scan(append([]any{&c.ID, &c.Title, &c.Model, &c.Status, &c.Error, &c.Turn, &c.UpdatedAt, &c.ContextFrom, &c.Instructions,
-		&c.Thinking, &c.Pinned, &c.Preview, &c.Cover}, extra...)...)
+		&c.Thinking, &c.Variety, &c.Pinned, &c.Preview, &c.Cover}, extra...)...)
 	return c, err
 }
 
