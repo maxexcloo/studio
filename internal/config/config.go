@@ -67,11 +67,11 @@ type Assistant struct {
 }
 
 type Agent struct {
-	URL                           string `yaml:"url" doc:"The address of studio-agent beside Radiance (cmd/studio-agent)." example:"http://localhost:8790" app:"true"`
+	URL                           string `yaml:"url" doc:"The address of studio-agent running beside Radiance." example:"http://localhost:8790" app:"true"`
 	APIKeyEnv                     string `yaml:"api-key-env" doc:"The environment variable holding the key Studio and studio-agent share, with url." example:"STUDIO_AGENT_KEY"`
-	ModelDir                      string `yaml:"model-dir" doc:"The folder Radiance's models are in, for Studio to run the agent itself." example:"/models" app:"true"`
-	LoRADir                       string `yaml:"lora-dir" doc:"Radiance's lora-dir, with model-dir." example:"/models/loras" app:"true"`
-	RadianceConfig                string `yaml:"radiance-config" doc:"Radiance's fleet file, which administrators may then edit, with model-dir; optional." example:"/models/radiance.yaml" app:"true"`
+	ModelDir                      string `yaml:"model-dir" doc:"The folder holding Radiance's models, when Studio runs studio-agent itself." example:"/models" app:"true"`
+	LoRADir                       string `yaml:"lora-dir" doc:"The folder holding Radiance's LoRAs, when Studio runs studio-agent itself." example:"/models/loras" app:"true"`
+	RadianceConfig                string `yaml:"radiance-config" doc:"Radiance's fleet file, which administrators can then edit, when Studio runs studio-agent itself; optional." example:"/models/radiance.yaml" app:"true"`
 	HFTokenEnv                    string `yaml:"hf-token-env" doc:"The environment variable holding a Hugging Face token for downloads, with model-dir; optional." example:"HF_TOKEN"`
 	CivitaiTokenEnv               string `yaml:"civitai-token-env" doc:"The environment variable holding a Civitai API token for downloads, with model-dir; optional." example:"CIVITAI_API_TOKEN"`
 	APIKey, HFToken, CivitaiToken string `yaml:"-"`
@@ -102,10 +102,10 @@ type Background struct {
 	IdleMinutes  int    `yaml:"idle-minutes" doc:"Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside the window too. 0 keeps them to the window." default:"15" app:"true"`
 	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"The most background requests a minute." default:"12" app:"true"`
 	// Each switch below turns one background task on or off.
-	Captions       bool `yaml:"captions" doc:"Caption, title and tag gallery media with models.vision." default:"true" app:"true"`
+	Captions       bool `yaml:"captions" doc:"Caption, title and tag gallery media with the vision model." default:"true" app:"true"`
 	Titles         bool `yaml:"titles" doc:"Title, caption and tag finished results from their prompts with a chat model until captions reach them." default:"true" app:"true"`
-	Embeddings     bool `yaml:"embeddings" doc:"Embed gallery media with models.embedding for Similar; Taste embeds what it learns from either way." default:"true" app:"true"`
-	DreamReviews   bool `yaml:"dream-reviews" doc:"Review Dream project results with models.vision." default:"true" app:"true"`
+	Embeddings     bool `yaml:"embeddings" doc:"Embed gallery media with the embedding model for Similar; Taste embeds what it learns from either way." default:"true" app:"true"`
+	DreamReviews   bool `yaml:"dream-reviews" doc:"Review Dream project results with the vision model." default:"true" app:"true"`
 	DreamProposals bool `yaml:"dream-proposals" doc:"Suggest projects to Dream's Inbox; Suggest Now still works." default:"true" app:"true"`
 	// From and To are the window's times after midnight in Location.
 	From, To time.Duration  `yaml:"-"`
