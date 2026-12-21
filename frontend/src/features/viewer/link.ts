@@ -52,7 +52,7 @@ export function useOpenViewer() {
         scroll: false,
       });
     const gallery = /^\/(images|videos|audio)$|^\/create(\/|$)/.test(at);
-    navigate(viewerPath(m, gallery ? undefined : { from: at, ids }));
+    navigate(viewerPath(m, gallery ? undefined : { from: at, ids }), { scroll: false });
   };
 }
 
@@ -77,7 +77,7 @@ export function useExtendViewer(ids: () => number[]) {
 
 /** Closes a viewer to where it opened from. */
 export const closeViewer = (
-  navigate: (to: string, o: { replace: true }) => void,
+  navigate: (to: string, o: { replace: true; scroll?: boolean }) => void,
   kind: string,
   scope?: ViewerScope,
-) => leave(() => navigate(viewerHome(kind, scope), { replace: true }));
+) => leave(() => navigate(viewerHome(kind, scope), { replace: true, scroll: false }));

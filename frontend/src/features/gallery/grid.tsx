@@ -211,21 +211,23 @@ export function Grid(props: GridProps) {
     const top = built().tops.get(id);
     const height = rows()[Math.floor((top ?? 0) / BAND)]?.tiles.find((t) => t.cell.item.id === id)
       ?.box.height;
-    if (top === undefined || height === undefined) return;
+    if (top === undefined || height === undefined) return false;
     const s = props.scroller(),
       seen = s.clientHeight - parseFloat(getComputedStyle(props.pane).scrollPaddingBottom),
       view = s.scrollTop - margin();
-    if (top >= view && top + height <= view + seen) return;
-    s.scrollTo({ top: top + height / 2 + margin() - seen / 2, behavior: "instant" });
+    if (top < view || top + height > view + seen)
+      s.scrollTo({ top: Math.max(0, top + height / 2 + margin() - seen / 2), behavior: "instant" });
+    return true;
   };
   // Follows a tile, then focuses it once it is rendered.
   const reveal = (id: number) => {
-    follow(id);
+    if (!follow(id)) return false;
     requestAnimationFrame(() =>
       requestAnimationFrame(() =>
         grid.querySelector<HTMLElement>(`[data-id="${id}"]`)?.focus({ preventScroll: true }),
       ),
     );
+    return true;
   };
   createEffect(
     () => page() === galleryPage(props.kind),

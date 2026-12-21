@@ -238,7 +238,8 @@ export const viewerOptions = (
   arrowPrev: desktop(),
   arrowNext: desktop(),
   trapFocus: false,
-  returnFocus: true,
+  // Studio's own reveal focuses the tile the viewer closed on without scrolling back to the opening one.
+  returnFocus: false,
   wheelToZoom: true,
   zoom: false,
   close: false,

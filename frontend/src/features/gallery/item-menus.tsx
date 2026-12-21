@@ -119,7 +119,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
                 updateDraft({ model, prompt: "" });
                 await addItemReference(m);
               },
-              () => leave(() => navigate(from, { replace: true })),
+              () => leave(() => navigate(from, { replace: true, scroll: false })),
             ),
         );
       },
