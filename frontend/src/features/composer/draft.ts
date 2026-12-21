@@ -186,7 +186,7 @@ function replaceDraft(kind: Kind, next: Draft, undo = true) {
 /** Swaps the current output's draft with one from its shelf, which takes the current one's place. */
 export function swapDraft(d: Draft) {
   const kind = composer.kind,
-    next = snapshot(d),
+    next = { ...fresh(kind), ...snapshot(d) },
     current = snapshot(composer[kind]);
   shelve(kind, current, next.prompt);
   setComposer((c) => {
