@@ -6,6 +6,7 @@ import { copy } from "../../lib/clipboard";
 import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { wide } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
+import { cachedMedia, useRating } from "../../queries/media";
 import { shown } from "./current";
 import { setHandover } from "./links";
 import { focusChatSearch } from "./list";
@@ -27,6 +28,12 @@ export function ChatKeys() {
     navigate("/chat", { scroll: false });
     requestAnimationFrame(() => requestAnimationFrame(focusChatSearch));
   };
+  const rating = useRating();
+  // The result tile focused in the messages, which F and D rate.
+  const focused = () => {
+    const tile = document.activeElement?.closest<HTMLElement>('[role="log"] [data-id]');
+    return tile ? cachedMedia(Number(tile.dataset.id)) : undefined;
+  };
   const k = SHORTCUTS.Chat;
   useShortcuts("Chat", [
     { ...k.search, inFields: true, run: search },
@@ -44,6 +51,20 @@ export function ChatKeys() {
     k.edit,
     k.steer,
     k.saveEdit,
+    {
+      ...k.like,
+      run: () => {
+        const m = focused();
+        if (m) rating.star(m);
+      },
+    },
+    {
+      ...k.dislike,
+      run: () => {
+        const m = focused();
+        if (m) rating.hide(m);
+      },
+    },
   ]);
   return null;
 }

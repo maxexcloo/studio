@@ -186,6 +186,21 @@ test("A chat result card's Animate runs on all its images, or those liked, in on
   await expect.poll(() => sent.map((ids) => ids.length)).toEqual([2]);
 });
 
+test("A chat result's tile takes Like, and F and D while focused", async ({ page, request }) => {
+  const title = unique("Kite Marks");
+  const id = await chatRuns(request, title, [unique("A yellow kite")]);
+  await openChat(page, { id, title });
+  const result = log(page).locator('[role="button"][data-id]:not([inert] *)');
+  await result.hover();
+  await result.getByRole("button", { name: "Like", exact: true }).click();
+  await expect(result.getByRole("button", { name: "Undo Like", exact: true })).toBeVisible();
+  await result.focus();
+  await page.keyboard.press("d");
+  await expect(result.getByRole("button", { name: "Undo Dislike", exact: true })).toBeVisible();
+  await page.keyboard.press("f");
+  await expect(result.getByRole("button", { name: "Undo Like", exact: true })).toBeVisible();
+});
+
 test("A generation's Open leads to what it made @shared", async ({ page, request }) => {
   const title = unique("Kite Turns");
   const id = await chatRuns(request, title, [unique("A red kite"), unique("A blue kite")]);
