@@ -5,7 +5,7 @@ import type { Compare, Draft } from "./draft";
 import { clipSlots, slots, stateOf } from "./profile";
 
 /** Studio compares at most this many variants at once. */
-const maxVariants = 26;
+export const maxVariants = 26;
 
 type Mix = { name: string; strength: number }[];
 

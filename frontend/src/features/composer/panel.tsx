@@ -105,8 +105,8 @@ function Expanded(props: PanelProps) {
 
   // What blocks Generate, but for an empty draft's ask for a prompt or models still loading.
   const blocked = () => {
-    const why = gen.reasons()[0];
-    return gen.current() && why && !why.startsWith("Write") ? why : "";
+    const b = gen.blocks()[0];
+    return gen.current() && b && !b.why.startsWith("Write") ? b : undefined;
   };
   // Generate names only its verb, as the chips and the output switch already say what it makes;
   // its tooltip gives the estimate or what blocks it.
@@ -298,18 +298,25 @@ function Expanded(props: PanelProps) {
           </NextFrame>
         </div>
       </div>
-      <Show when={error() || blocked()}>
+      <Show when={error() || blocked()?.why}>
         {(why) => (
-          <p
+          <div
             role="status"
             class={[
-              "animate-rise pb-1 text-xs",
+              "flex animate-rise items-center gap-2 pb-1 text-xs",
               { "px-1": !props.flush },
               error() ? "text-danger" : "text-muted",
             ]}
           >
-            {why()}
-          </p>
+            <p class="min-w-0 flex-1">{why()}</p>
+            <Show when={!error() && blocked()?.fix}>
+              {(fix) => (
+                <Button size="sm" variant="secondary" class="shrink-0" onClick={fix().apply}>
+                  {fix().label}
+                </Button>
+              )}
+            </Show>
+          </div>
         )}
       </Show>
     </div>

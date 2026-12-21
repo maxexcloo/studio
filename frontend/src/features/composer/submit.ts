@@ -18,10 +18,10 @@ import {
   writingStep,
 } from "../iterate/trail";
 import { useReviewFirst } from "../viewer/change";
-import { compareProblem, loraMixes, variantCount } from "./compare";
-import { composer, draft, revision, updateDraft, type Draft } from "./draft";
+import { compareProblem, loraMixes, maxVariants, variantCount } from "./compare";
+import { chooseModel, composer, draft, revision, updateDraft, type Draft } from "./draft";
 import { useEnhanceReview } from "./enhance";
-import { clipReferences, lengths, slots, stateOf } from "./profile";
+import { clipReferences, clipSlots, lengths, slots, stateOf } from "./profile";
 import { busy, previewed } from "./proposal";
 import { request } from "./request";
 
@@ -92,46 +92,107 @@ export function usePromptText() {
   };
 }
 
+/** Why Generate can't run, and the one action that resolves it where there is one. */
+export type Blocker = { why: string; fix?: { label: string; apply: () => void } };
+
 /** Why Generate can't run yet, most useful first. */
-function blockers(d: Draft, p: MediaModel | undefined, all: MediaModel[], loras?: string[]) {
-  if (!p) return ["Loading models…"];
+function blockers(
+  d: Draft,
+  p: MediaModel | undefined,
+  all: MediaModel[],
+  loras?: string[],
+): Blocker[] {
+  if (!p) return [{ why: "Loading models…" }];
+  // A model that failed or is offline gives way to the first other one that isn't.
+  const down = stateOf(p.state).blocked;
+  const other = down && firstReady(all.filter((m) => m.id !== p.id && !stateOf(m.state).blocked));
+  const unavailable = down && {
+    why: `${p.name} ${down}`,
+    fix: other ? { label: `Switch to ${other.name}`, apply: () => chooseModel(other) } : undefined,
+  };
   if (p.caps.kind === "audio")
     return [
-      !d.prompt.trim() &&
-        (p.caps.audioKind === "music" ? "Write the lyrics." : "Write the text to speak."),
-      p.caps.instructionsRequired && !d.instructions?.trim() && `${p.name} needs instructions.`,
-      stateOf(p.state).blocked && `${p.name} ${stateOf(p.state).blocked}`,
-    ].filter((r): r is string => !!r);
+      !d.prompt.trim() && {
+        why: p.caps.audioKind === "music" ? "Write the lyrics." : "Write the text to speak.",
+      },
+      p.caps.instructionsRequired &&
+        !d.instructions?.trim() && { why: `${p.name} needs instructions.` },
+      unavailable,
+    ].filter((r): r is Blocker => !!r);
   const unusable =
     p.caps.loras && loras ? d.loras.filter((l) => l.enabled && !loras.includes(l.name)).length : 0;
-  const unused = d.references.length - slots(p.caps, d.videoMode).length;
+  const taken = slots(p.caps, d.videoMode).length;
+  const unused = d.references.length - taken;
   const clips = d.pictures.length + d.clips.length + d.sounds.length + d.song.length;
   const unusedClips = clips - clipReferences(d, p.caps).length;
+  const plural = (n: number) => (n > 1 ? "s" : "");
   // A prompt being varied needs nothing typed: Studio then chooses what to vary.
   const varying = iterating() && varyingPrompt() && !d.compare;
   return [
     !d.prompt.trim() &&
       !varying &&
       !d.references.length &&
-      !clips &&
-      "Write a prompt or add a reference.",
-    unused > 0 &&
-      (slots(p.caps, d.videoMode).length
-        ? `Remove ${unused} reference${unused > 1 ? "s" : ""} ${p.name} can't use.`
-        : `${p.name} doesn't take references.`),
-    unusedClips > 0 &&
-      `Remove ${unusedClips} reference, clip, sound or song${unusedClips > 1 ? "s" : ""} ${p.name} can't use here.`,
-    unusable > 0 && `Turn off ${unusable} LoRA${unusable > 1 ? "s" : ""} ${p.name} can't use.`,
-    stateOf(p.state).blocked && `${p.name} ${stateOf(p.state).blocked}`,
-    uploading() && "Wait for the reference upload to finish.",
-    busy() && "Wait for the assistant to finish.",
+      !clips && { why: "Write a prompt or add a reference." },
+    unused > 0 && {
+      why: taken
+        ? `Remove ${unused} reference${plural(unused)} ${p.name} can't use.`
+        : `${p.name} doesn't take references.`,
+      fix: {
+        label: `Remove ${unused} Reference${plural(unused)}`,
+        apply: () => updateDraft({ references: d.references.slice(0, taken) }),
+      },
+    },
+    unusedClips > 0 && {
+      why: `Remove ${unusedClips} reference, clip, sound or song${plural(unusedClips)} ${p.name} can't use here.`,
+      fix: {
+        label: `Remove ${unusedClips} Unused`,
+        apply: () => {
+          const fit = clipSlots(p.caps, d.videoMode);
+          updateDraft({
+            pictures: d.pictures.slice(0, fit.pictures.length),
+            clips: d.clips.slice(0, fit.clips.length),
+            sounds: d.sounds.slice(0, fit.sounds.length),
+            song: d.song.slice(0, fit.song.length),
+          });
+        },
+      },
+    },
+    unusable > 0 && {
+      why: `Turn off ${unusable} LoRA${plural(unusable)} ${p.name} can't use.`,
+      fix: {
+        label: `Turn Off ${unusable > 1 ? `${unusable} LoRAs` : "LoRA"}`,
+        apply: () =>
+          updateDraft({
+            loras: d.loras.map((l) => (loras!.includes(l.name) ? l : { ...l, enabled: false })),
+          }),
+      },
+    },
+    unavailable,
+    uploading() && { why: "Wait for the reference upload to finish." },
+    busy() && { why: "Wait for the assistant to finish." },
     iterating() &&
       !editingPrompt() &&
       !varyingPrompt() &&
-      writingStep() &&
-      "Wait for the last change to be written.",
-    d.compare && compareProblem(d.compare, d, p, all),
-  ].filter((r): r is string => !!r);
+      writingStep() && { why: "Wait for the last change to be written." },
+    d.compare && compareBlocker(d, p, all),
+  ].filter((r): r is Blocker => !!r);
+}
+
+/** What stops a comparison, which a plain list of too many values fixes by dropping the last. */
+function compareBlocker(d: Draft, p: MediaModel, all: MediaModel[]): Blocker | undefined {
+  const c = d.compare!,
+    why = compareProblem(c, d, p, all);
+  if (!why) return;
+  const trim = !c.mix && c.values.length > maxVariants;
+  return {
+    why,
+    fix: trim
+      ? {
+          label: "Choose Fewer Variants",
+          apply: () => updateDraft({ compare: { ...c, values: c.values.slice(0, maxVariants) } }),
+        }
+      : undefined,
+  };
 }
 
 /** Whether the draft edits its reference picture. */
@@ -179,7 +240,8 @@ export function useGenerate() {
   const fits = useLoraNames(() =>
     current()?.caps.loras && draft().loras.some((l) => l.enabled) ? current()?.id : undefined,
   );
-  const reasons = () => blockers(draft(), current(), list(), fits.data);
+  const blocks = () => blockers(draft(), current(), list(), fits.data);
+  const reasons = () => blocks().map((b) => b.why);
   const review = useReviewFirst(),
     enhanceFirst = useEnhanceReview(() => (current()?.cloud ? undefined : current()?.id));
   // An Enhance preview, or a step's prompt edited or varied in Iterate, is sent as written.
@@ -294,5 +356,5 @@ export function useGenerate() {
     setTimeout(() => setSent(false), 1500);
     return true;
   };
-  return { current, reasons, job, run, pending: sending };
+  return { current, blocks, reasons, job, run, pending: sending };
 }
