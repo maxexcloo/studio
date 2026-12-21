@@ -15,6 +15,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/media"
@@ -116,8 +117,8 @@ func (q *Queue) UpscaleOptions(ctx context.Context, a store.Account) (UpscaleOpt
 	return UpscaleOptions{engines}, nil
 }
 
-// upscaleAfter queues a 2× upscale of each image a finished job made, with the account's first
-// upscaler that makes 2×: the second half of a draft then upscale.
+// upscaleAfter queues an upscale of each image a finished job made, the second half of a draft
+// then upscale: with the model and size the job chose, else the account's first upscaler at 2×.
 func (q *Queue) upscaleAfter(job store.Job) {
 	if job.Route() != "image" {
 		return
@@ -128,18 +129,48 @@ func (q *Queue) upscaleAfter(job store.Job) {
 		slog.Error("find the account to upscale for", "job", job.ID, "error", err)
 		return
 	}
+	size, err := afterSize(job.UpscaleAfter.Size)
+	if err != nil {
+		slog.Error("upscale after a draft", "job", job.ID, "error", err)
+		return
+	}
+	// A target needs whichever scale reaches it, so any upscaler may do.
+	scale := size.factor()
+	if size.Target != 0 {
+		scale = 0
+	}
 	options, err := q.UpscaleOptions(ctx, a)
-	engine, ok := options.Engine(false, 2)
+	engine, ok := options.Engine(false, scale)
+	if i := slices.IndexFunc(options.Engines, func(e UpscaleEngine) bool { return e.ID == job.UpscaleAfter.Model }); i >= 0 {
+		engine, ok = options.Engines[i], true
+	}
 	if err != nil || !ok {
 		slog.Warn("upscale after a draft", "job", job.ID, "engines", len(options.Engines), "error", err)
 		return
 	}
+	request, _ := json.Marshal(size)
 	for _, id := range job.ResultIDs {
-		_, err := q.Admit(ctx, a, store.Job{Kind: "upscale", Model: engine.ID, Request: json.RawMessage("{}"), ParentID: &id})
+		_, err := q.Admit(ctx, a, store.Job{Kind: "upscale", Model: engine.ID, Request: request, ParentID: &id})
 		if err != nil {
 			slog.Error("upscale after a draft", "job", job.ID, "media", id, "error", err)
 		}
 	}
+}
+
+// afterSize is a draft then upscale's size as an upscale request: "2x" or "4x" grows the image that
+// many times, a long side such as "2048" reaches it, and none is 2×.
+func afterSize(size string) (upscaleInput, error) {
+	var in upscaleInput
+	var err error
+	if scale, ok := strings.CutSuffix(size, "x"); ok {
+		in.Scale, err = strconv.Atoi(scale)
+	} else if size != "" {
+		in.Target, err = strconv.Atoi(size)
+	}
+	if err != nil || in.Scale != 0 && in.Scale != 2 && in.Scale != 4 || in.Target != 0 && !slices.Contains(upscaleTargets, in.Target) {
+		return in, FieldError{"request.upscaleSize", fmt.Errorf("%w: choose an upscale size of 2x, 4x, 2048 or 4096", ErrInvalidJob)}
+	}
+	return in, nil
 }
 
 // Authorize lets check refuse a model, since it reads the model's card anyway.

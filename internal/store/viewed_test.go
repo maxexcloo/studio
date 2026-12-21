@@ -29,6 +29,8 @@ func TestItemsFromBeforeViewTrackingCountAsViewed(t *testing.T) {
 		"DROP INDEX jobs_account_started",
 		"ALTER TABLE jobs DROP COLUMN error_detail",
 		"ALTER TABLE jobs DROP COLUMN enhance_skipped",
+		"ALTER TABLE jobs DROP COLUMN upscale_model",
+		"ALTER TABLE jobs DROP COLUMN upscale_size",
 		`INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,created_at,hidden,viewed_at) VALUES
 			(1,1,'image','old.png',1,1,0,'image/png','a lighthouse','fixture-model',500,0,NULL),
 			(2,1,'image','seen.png',1,1,0,'image/png','a lighthouse','fixture-model',500,0,700),

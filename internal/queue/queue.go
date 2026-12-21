@@ -760,7 +760,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		}
 	}
 	q.freeModel(active)
-	upscale := job.UpscaleAfter
+	upscale := job.UpscaleAfter != nil
 	if err == nil {
 		job, err = q.files.Commit(ctx, job, batch)
 	}

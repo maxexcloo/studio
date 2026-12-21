@@ -288,6 +288,11 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 			return job, FieldError{"request.n", fmt.Errorf("%w: choose 1 to %d images", ErrInvalidJob, store.MaxImageCount)}
 		}
 	}
+	if job.UpscaleAfter != nil {
+		if _, err := afterSize(job.UpscaleAfter.Size); err != nil {
+			return job, err
+		}
+	}
 	// Hooks read who asked, such as Chat leaving a prompt Chat wrote unenhanced.
 	if from, ok := ctx.Value(originKey{}).(jobOrigin); ok && job.Origin == "" {
 		job.Origin, job.OriginRef, job.OriginDetail = from.Kind, from.Ref, from.Detail

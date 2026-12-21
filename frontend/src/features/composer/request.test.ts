@@ -34,6 +34,8 @@ const draft: Draft = {
   mask: "mask-1",
   compare: null,
   upscale: true,
+  upscaleModel: "sharp",
+  upscaleSize: "2048",
   videoMode: "frames",
   enhance: "improve:tidy",
 };
@@ -71,6 +73,8 @@ test("a Radiance image request sends each setting only when the model takes it, 
       "seed",
       "references",
       "upscaleAfter",
+      "upscaleModel",
+      "upscaleSize",
       "enhance",
       ...on.flatMap(([, fields]) => fields),
       ...(caps.fixedSteps ? [] : ["steps"]),
@@ -104,8 +108,11 @@ test("a Radiance image request sends each setting only when the model takes it, 
     ],
     mask: "mask-1",
     upscaleAfter: true,
+    upscaleModel: "sharp",
+    upscaleSize: "2048",
     enhance: "improve:tidy",
   });
+  expect(request({ ...draft, upscale: false }, full, 4, 0)).not.toHaveProperty("upscaleModel");
 });
 
 test("a video request sends its length and frames but no count or upscale", () => {

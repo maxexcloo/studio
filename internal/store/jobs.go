@@ -12,6 +12,13 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 )
 
+// UpscaleAfter is the upscale a job queues of each image it makes: its model and size ("2x", "4x"
+// or a long side such as "2048"), each blank for the account's defaults at 2×.
+type UpscaleAfter struct {
+	Model string
+	Size  string
+}
+
 type Job struct {
 	// SetID is the set the job's results join: a named or staged one it was admitted into, else
 	// its group's, made when the group's first result arrives.
@@ -59,8 +66,8 @@ type Job struct {
 	// LoRATriggers maps a LoRA to the trigger words chosen for it, none when empty; a LoRA it
 	// leaves out adds all of its words.
 	LoRATriggers map[string][]string `json:"-"`
-	// UpscaleAfter queues an upscale of each image the job makes.
-	UpscaleAfter bool `json:"-"`
+	// UpscaleAfter, when set, queues an upscale of each image the job makes.
+	UpscaleAfter *UpscaleAfter `json:"-"`
 	// Enhance names the Improve Prompt style the prompt is rewritten with just before it runs.
 	Enhance string `json:"-"`
 	// EnhanceSkipped says the rewrite failed, so the prompt ran as written.
@@ -130,19 +137,24 @@ const jobFields = `id, account_id, kind, provider, model, parent_id, status, pro
 	substr(nullif(negative_prompt, ''), 1, 4096), loras,
 	(SELECT json_group_array(json_object('id', media_id, 'role', role) ORDER BY position) FROM job_references WHERE job_id = jobs.id),
 	temporary, retry_at, retry_attempts, waiting, error_detail, enhance_skipped`
-const jobColumns = jobFields + ", request, lora_triggers, upscale_after, enhance"
-const jobSummaryColumns = jobFields + ", 'null', '{}', 0, ''"
+const jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, enhance"
+const jobSummaryColumns = jobFields + ", 'null', '{}', 0, '', '', ''"
 
 func scanJob(row scanner) (Job, error) {
 	var j Job
 	var s JobRequestSummary
 	var results, loras, references, request, triggers string
+	var upscale UpscaleAfter
+	var upscaleAfter bool
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Provider, &j.Model, &j.ParentID, &j.Status, &j.Progress, &j.Error, &j.RadianceID, &results,
 		&j.CreatedAt, &j.UpdatedAt, &j.SetID, &j.Staged, &j.QueuePosition, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin,
 		&j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &s.Size, &s.AspectRatio, &s.Seconds, &s.Seed, &s.Steps, &s.Count,
-		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &request, &triggers, &j.UpscaleAfter, &j.Enhance)
+		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &j.Enhance)
 	if err != nil {
 		return j, err
+	}
+	if upscaleAfter {
+		j.UpscaleAfter = &upscale
 	}
 	j.Request, j.RequestSummary = json.RawMessage(request), &s
 	err = errors.Join(json.Unmarshal([]byte(results), &j.Results), json.Unmarshal([]byte(loras), &s.Loras),
@@ -272,15 +284,19 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 			return j, err
 		}
 	}
+	var upscale UpscaleAfter
+	if j.UpscaleAfter != nil {
+		upscale = *j.UpscaleAfter
+	}
 	var id int64
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO jobs (account_id, kind, provider, model, request, parent_id, status, created_at, updated_at, set_id, linked, group_id,
-			origin, origin_detail, origin_ref, action, fallback, lora_triggers, upscale_after, enhance, retry_attempts, prompt, negative_prompt, size, aspect_ratio,
-			seconds, seed, steps, count, loras)
-		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+			origin, origin_detail, origin_ref, action, fallback, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, retry_attempts, prompt,
+			negative_prompt, size, aspect_ratio, seconds, seed, steps, count, loras)
+		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 		WHERE ? IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = ? AND account_id = ? AND deleted_at IS NULL)
 		RETURNING id`, j.AccountID, j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), j.ParentID, now, now, j.SetID, linked, j.GroupID,
-		j.Origin, j.OriginDetail, j.OriginRef, j.Action, j.Fallback, string(triggers), j.UpscaleAfter, j.Enhance, j.RetryAttempts, l.prompt, l.negative,
+		j.Origin, j.OriginDetail, j.OriginRef, j.Action, j.Fallback, string(triggers), j.UpscaleAfter != nil, upscale.Model, upscale.Size, j.Enhance, j.RetryAttempts, l.prompt, l.negative,
 		l.size, l.aspect, l.seconds, l.seed, l.steps, l.count, l.loras,
 		j.ParentID, j.ParentID, j.AccountID).Scan(&id); err != nil {
 		return j, err
