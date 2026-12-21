@@ -29,6 +29,7 @@ import { LorasChip } from "./loras";
 import { MaskChip } from "./mask";
 import { ModelChip } from "./model-chip";
 import { RecentChip } from "./recent";
+import { ReferenceStrip } from "./reference-strip";
 import { ReferencesChip } from "./references";
 import { CountChip, LengthChip, SeedChip, SettingsChip } from "./settings-chip";
 import { SizeChip } from "./size-chip";
@@ -208,6 +209,9 @@ function Expanded(props: PanelProps) {
           />
           <RecentChip field="negative" />
         </div>
+      </Show>
+      <Show when={composer.kind !== "audio"}>
+        <ReferenceStrip />
       </Show>
       {/* The chips on their own lines, then the output switch, Clear and Generate. */}
       <div class={desktop() ? "space-y-2" : "space-y-1"}>
