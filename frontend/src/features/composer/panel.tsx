@@ -1,3 +1,4 @@
+import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { ArrowUp, AudioLines, Check, Ellipsis, Film, Image, Undo2, X } from "lucide";
 import { createEffect, createMemo, createSignal, flush, onCleanup, Show } from "solid-js";
@@ -13,8 +14,10 @@ import { Icon } from "../../ui/icon";
 import { CompactChips, PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { TextArea } from "../../ui/text-field";
+import { GALLERIES, kindAt } from "../gallery/state";
 import { iterating, leaveModes } from "../iterate/trail";
 import { WriterChip } from "../iterate/writer";
+import { page } from "../shell/pages";
 import { AssistantChip } from "./assistant";
 import { DurationChip, Instructions, VoiceChip } from "./audio";
 import { useChipFit } from "./chip-fit";
@@ -55,6 +58,7 @@ function NextFrame(props: { when?: boolean; children: JSX.Element }) {
 }
 
 function Expanded(props: PanelProps) {
+  const navigate = useNavigate();
   const me = useMe(),
     gen = useGenerate(),
     count = useCount();
@@ -243,7 +247,11 @@ function Expanded(props: PanelProps) {
               <Segmented<Kind>
                 label="Output"
                 value={composer.kind}
-                onChange={switchKind}
+                // On a gallery, each output is its page, whose kind the composer then takes.
+                href={kindAt(`/${page()}`) ? (k) => GALLERIES[k] : undefined}
+                onChange={(k) =>
+                  kindAt(`/${page()}`) ? navigate(GALLERIES[k], { scroll: false }) : switchKind(k)
+                }
                 options={outputs().map((o) => ({
                   value: o.value,
                   title: desktop() && !compact() ? undefined : o.name,
