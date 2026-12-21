@@ -12,7 +12,8 @@ import { Icon } from "../../ui/icon";
 import { CompactChips, PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { TextArea } from "../../ui/text-field";
-import { leaveModes } from "../iterate/trail";
+import { iterating, leaveModes } from "../iterate/trail";
+import { WriterChip } from "../iterate/writer";
 import { AssistantChip } from "./assistant";
 import { DurationChip, Instructions, VoiceChip } from "./audio";
 import { useChipFit } from "./chip-fit";
@@ -180,6 +181,9 @@ function Expanded(props: PanelProps) {
           class={["flex min-w-0 flex-1 flex-wrap", desktop() ? "gap-1.5" : "gap-1"]}
         >
           <CompactChips value={compact}>
+            <Show when={iterating() && hasPlugin(me, "chat")}>
+              <WriterChip />
+            </Show>
             <ModelChip />
             <Show when={composer.kind === "audio"}>
               <DurationChip />
@@ -225,23 +229,25 @@ function Expanded(props: PanelProps) {
           class={["flex items-center gap-1", desktop() ? "shrink-0" : "min-h-11 flex-wrap"]}
         >
           <NextFrame when={props.flush}>
-            <Segmented<Kind>
-              label="Output"
-              value={composer.kind}
-              onChange={switchKind}
-              options={outputs().map((o) => ({
-                value: o.value,
-                label:
-                  desktop() && !compact() ? (
-                    o.name
-                  ) : (
-                    <>
-                      <Icon of={o.icon} class="size-5" />
-                      <span class="sr-only">{o.name}</span>
-                    </>
-                  ),
-              }))}
-            />
+            <Show when={!iterating()}>
+              <Segmented<Kind>
+                label="Output"
+                value={composer.kind}
+                onChange={switchKind}
+                options={outputs().map((o) => ({
+                  value: o.value,
+                  label:
+                    desktop() && !compact() ? (
+                      o.name
+                    ) : (
+                      <>
+                        <Icon of={o.icon} class="size-5" />
+                        <span class="sr-only">{o.name}</span>
+                      </>
+                    ),
+                }))}
+              />
+            </Show>
             <Show
               when={undoable()}
               fallback={
