@@ -107,6 +107,7 @@ export function Templates() {
         q={q()}
         onQ={setQ}
         noun="Templates"
+        imports={<ImportExport items={importRecord()} />}
         action={
           <Show when={isAdmin(me)}>
             <Button
@@ -159,7 +160,6 @@ export function Templates() {
             ]}
           />
         </FilterPopup>
-        <ImportExport items={importRecord()} />
       </Toolbar>
       <ActiveFilters active={menuOf() || status() || modifier() || uncensored()}>
         <Show when={menuOf()}>
