@@ -103,7 +103,7 @@ export function ViewerChrome(props: {
         <header
           data-chrome
           ref={trackBar("top")}
-          class="pointer-events-auto absolute inset-x-0 top-0 flex items-center gap-0.5 border-b border-border bg-background px-1 pt-[env(safe-area-inset-top)]"
+          class="pointer-events-auto absolute inset-x-0 top-0 flex items-center gap-0.5 border-b border-border bg-background px-1 pt-[calc(env(safe-area-inset-top)+--spacing(1))] pb-1"
           style={{ right: props.wide ? `${PANEL}px` : 0 }}
         >
           <NoticeSlot class="min-w-0 flex-1 px-3">
@@ -224,7 +224,7 @@ export function ViewerChrome(props: {
             {/* Beside the panel on a tablet the media is too narrow for both: Zoom goes, keys and pinch still zoom. */}
             <div
               class={[
-                "relative flex w-full",
+                "relative flex w-full py-1",
                 desktop() ? (roomyBar() ? "px-36" : "px-14") : "px-1",
               ]}
             >

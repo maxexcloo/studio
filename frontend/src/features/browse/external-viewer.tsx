@@ -281,7 +281,7 @@ export function ExternalViewer(props: {
           <header
             data-chrome
             ref={trackBar("top")}
-            class="pointer-events-auto absolute inset-x-0 top-0 flex min-h-12 items-center gap-0.5 border-b border-border bg-background px-1 pt-[env(safe-area-inset-top)]"
+            class="pointer-events-auto absolute inset-x-0 top-0 flex min-h-12 items-center gap-0.5 border-b border-border bg-background px-1 pt-[calc(env(safe-area-inset-top)+--spacing(1))] pb-1"
             style={{ right: panel() ? `${PANEL}px` : 0 }}
           >
             <NoticeSlot class="min-w-0 flex-1 px-3">
@@ -323,7 +323,7 @@ export function ExternalViewer(props: {
             style={{ right: panel() ? `${PANEL}px` : 0 }}
           >
             {/* As the gallery viewer's bar: what goes to the composer by name, then the rest as icons. */}
-            <div class={["flex w-full", desktop() ? "px-14" : "px-1"]}>
+            <div class={["flex w-full py-1", desktop() ? "px-14" : "px-1"]}>
               <div class="@container flex min-w-0 flex-1 justify-center">
                 <div role="toolbar" class="flex flex-wrap items-center justify-center gap-2">
                   <For each={[true, false]} keyed={false}>
