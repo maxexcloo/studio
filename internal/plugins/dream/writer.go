@@ -177,7 +177,7 @@ func (b builder) history(w *writing) error {
 			rows.Close()
 			return err
 		}
-		titles, captions = append(titles, title), append(captions, clip(caption, ideaCharacters))
+		titles, captions = append(titles, title), append(captions, radiance.Line(caption, ideaCharacters))
 		var list []string
 		_ = json.Unmarshal(raw, &list)
 		for _, tag := range list {
@@ -266,11 +266,11 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		}
 		user = append(user, heading)
 		for _, line := range lines {
-			user = append(user, "- "+clip(line, limit))
+			user = append(user, "- "+radiance.Line(line, limit))
 		}
 	}
 	if w.aim != "" {
-		user = append(user, "This idea explores "+clip(w.aim, ideaCharacters)+".")
+		user = append(user, "This idea explores "+radiance.Line(w.aim, ideaCharacters)+".")
 	}
 	l := w.look
 	if l.Medium != "" {
@@ -320,10 +320,10 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 			lead = "Basis: "
 		}
 		rendered := ""
-		if caption := clip(l.Caption, ideaCharacters); caption != "" {
+		if caption := radiance.Line(l.Caption, ideaCharacters); caption != "" {
 			rendered = " Rendered: " + caption
 		}
-		examples = append(examples, lead+clip(l.Prompt, likeCharacters-len(lead)-len(rendered))+rendered)
+		examples = append(examples, lead+radiance.Line(l.Prompt, likeCharacters-len(lead)-len(rendered))+rendered)
 	}
 	add("Liked prompts:", examples, likeCharacters)
 	add("Recent Dream ideas to avoid repeating:", append(slices.Clone(w.subjects), w.recent[:min(len(w.recent), shownIdeas)]...), ideaCharacters)
@@ -527,7 +527,7 @@ func (w writing) changeMessages(guide string) []radiance.ChatMessage {
 		prompts.Data("the prompt"),
 		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), guide,
 	)
-	user := prompts.Lines("Change: "+clip(w.change, 2000), "Prompt: "+w.source, prompts.Never(w.excluded))
+	user := prompts.Lines("Change: "+radiance.Line(w.change, 2000), "Prompt: "+w.source, prompts.Never(w.excluded))
 	return []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}
 }
 
@@ -833,7 +833,7 @@ func (s *service) recentClips(ctx context.Context, account int64) (plans []motio
 				plans = append(plans, plan)
 			}
 			if len(prompts) < shownClips && strings.TrimSpace(prompt) != "" {
-				prompts = append(prompts, clip(h3.Descriptive(prompt), 240))
+				prompts = append(prompts, radiance.Line(h3.Descriptive(prompt), 240))
 			}
 		}
 		return rows.Err()
@@ -974,9 +974,4 @@ func distinct(values, skip []string, limit int) []string {
 // normalised is text's letters and digits in lower case, its words one space apart.
 func normalised(text string) string {
 	return strings.Join(strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }), " ")
-}
-
-// clip is text on one line, cut to limit runes.
-func clip(text string, limit int) string {
-	return radiance.Truncate(strings.Join(strings.Fields(text), " "), limit)
 }

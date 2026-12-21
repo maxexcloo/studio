@@ -41,8 +41,8 @@ func (g chatGateway) metrics() (*gatewayMetrics, error) {
 		return nil, fmt.Errorf("chat.metrics-url: provide an HTTP or HTTPS URL")
 	}
 	m := &gatewayMetrics{url: g.MetricsURL, header: g.MetricsHeader, client: &http.Client{Timeout: 5 * time.Second}}
-	if g.MetricsToken != "" {
-		token, err := plugin.Env("chat.metrics-token-env", g.MetricsToken)
+	if g.MetricsTokenEnv != "" {
+		token, err := plugin.Env("chat.metrics-token-env", g.MetricsTokenEnv)
 		if err != nil {
 			return nil, err
 		}

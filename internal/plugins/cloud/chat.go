@@ -18,17 +18,17 @@ import (
 // chatGateway is the OpenAI-compatible gateway serving the cloud chat models assistant.model,
 // assistant.away-model and Chat conversations may name: its cloud/ aliases.
 type chatGateway struct {
-	URL string `yaml:"url" doc:"The gateway's address." example:"https://text-gateway.example.org"`
-	Key string `yaml:"api-key-env" doc:"The environment variable holding its API key." example:"STUDIO_CLOUD_CHAT_API_KEY"`
+	URL    string `yaml:"url" doc:"The gateway's address." example:"https://text-gateway.example.org"`
+	KeyEnv string `yaml:"api-key-env" doc:"The environment variable holding its API key." example:"STUDIO_CLOUD_CHAT_API_KEY"`
 	// Metrics are Bifrost's, for Settings › Admin › Performance.
-	MetricsURL    string `yaml:"metrics-url" doc:"The Prometheus metrics of a Bifrost gateway, which add every client's cloud speeds and costs to Settings › Admin › Performance; optional." example:"https://text-gateway.example.org/metrics"`
-	MetricsToken  string `yaml:"metrics-token-env" doc:"The environment variable holding the metrics' token, sent as a bearer token unless metrics-header is set; optional." example:"STUDIO_CLOUD_METRICS_TOKEN"`
-	MetricsHeader string `yaml:"metrics-header" doc:"The header to send the token in, unprefixed, in place of Authorization; optional." example:"X-Metrics-Key"`
+	MetricsURL      string `yaml:"metrics-url" doc:"The Prometheus metrics of a Bifrost gateway, which add every client's cloud speeds and costs to Settings › Admin › Performance; optional." example:"https://text-gateway.example.org/metrics"`
+	MetricsTokenEnv string `yaml:"metrics-token-env" doc:"The environment variable holding the metrics' token, sent as a bearer token unless metrics-header is set; optional." example:"STUDIO_CLOUD_METRICS_TOKEN"`
+	MetricsHeader   string `yaml:"metrics-header" doc:"The header to send the token in, unprefixed, in place of Authorization; optional." example:"X-Metrics-Key"`
 }
 
 // cloud returns how Studio writes and chats through the gateway, sending model IDs as written.
 func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, error) {
-	key, err := plugin.Env("chat.api-key-env", g.Key)
+	key, err := plugin.Env("chat.api-key-env", g.KeyEnv)
 	if err != nil {
 		return nil, err
 	}

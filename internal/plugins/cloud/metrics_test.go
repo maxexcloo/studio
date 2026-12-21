@@ -63,7 +63,7 @@ func TestGatewayMetricsAreReadOnceAMinuteEvenWhenTheyFail(t *testing.T) {
 	t.Setenv("STUDIO_TEST_METRICS", "fixture")
 	for header, works := range map[string]bool{"X-Metrics-Key": true, "": false} {
 		calls.Store(0)
-		m, err := chatGateway{MetricsURL: server.URL, MetricsToken: "STUDIO_TEST_METRICS", MetricsHeader: header}.metrics()
+		m, err := chatGateway{MetricsURL: server.URL, MetricsTokenEnv: "STUDIO_TEST_METRICS", MetricsHeader: header}.metrics()
 		if err != nil {
 			t.Fatal(err)
 		}

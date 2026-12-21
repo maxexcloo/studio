@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
-	"strings"
 )
 
 // ErrUnusable is a writer's reply that failed its check twice.
@@ -55,7 +54,7 @@ func Write[T any](ctx context.Context, messages []ChatMessage, ask func(context.
 				snippet = reply
 			}
 			slog.Warn("Chat writer returned an unusable reply", "model", trace.model, "problem", problem,
-				"reply", Truncate(strings.Join(strings.Fields(snippet), " "), 200))
+				"reply", Line(snippet, 200))
 			return answer, ErrUnusable
 		}
 		messages = append(messages, ChatMessage{Role: "assistant", Content: cleaned},

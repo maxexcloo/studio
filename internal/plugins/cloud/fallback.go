@@ -124,8 +124,8 @@ func localRequest(j store.Job) (json.RawMessage, error) {
 	}
 	var aspect string
 	if _, sized := out["size"]; !sized && json.Unmarshal(in["aspect_ratio"], &aspect) == nil {
-		if size, ok := sizeFor(aspect); ok {
-			out["size"], _ = json.Marshal(size)
+		if ratio, ok := queue.Ratio(aspect); ok {
+			out["size"], _ = json.Marshal(queue.Capabilities{}.Fit(ratio, queue.StandardPixels))
 		}
 	}
 	var seconds float64
@@ -146,15 +146,4 @@ func fallbackMessage(reason string) string {
 		return "Cloud video failed, so it ran locally"
 	}
 	return "Cloud limit reached, so it ran locally"
-}
-
-// sizeFor keeps an aspect ratio such as 16:9 at the standard canvas.
-func sizeFor(aspect string) (string, bool) {
-	w, h, ok := strings.Cut(aspect, ":")
-	x, errX := strconv.ParseFloat(w, 64)
-	y, errY := strconv.ParseFloat(h, 64)
-	if !ok || errX != nil || errY != nil || x <= 0 || y <= 0 || x/y > 4 || y/x > 4 {
-		return "", false
-	}
-	return queue.Capabilities{}.Fit(x/y, queue.StandardPixels), true
 }

@@ -204,7 +204,7 @@ func (s *service) itemOriginContext(ctx context.Context, account int64, item sto
 				for rows.Next() {
 					var content string
 					if rows.Scan(&content) == nil {
-						recentUsers = append(recentUsers, radiance.Truncate(strings.Join(strings.Fields(content), " "), 200))
+						recentUsers = append(recentUsers, radiance.Line(content, 200))
 					}
 				}
 			}
@@ -218,17 +218,17 @@ func (s *service) itemOriginContext(ctx context.Context, account int64, item sto
 			parts = append(parts, "Source chat: "+radiance.Truncate(strings.TrimSpace(title), 140))
 		}
 		if strings.TrimSpace(instructions) != "" {
-			parts = append(parts, "Chat direction: "+radiance.Truncate(strings.Join(strings.Fields(instructions), " "), 240))
+			parts = append(parts, "Chat direction: "+radiance.Line(instructions, 240))
 		}
 		slices.Reverse(recentUsers)
-		firstClean := radiance.Truncate(strings.Join(strings.Fields(firstUser), " "), 200)
+		firstClean := radiance.Line(firstUser, 200)
 		if firstClean != "" && !slices.Contains(recentUsers, firstClean) {
 			parts = append(parts, "Opening chat request: "+firstClean)
 		}
 		for _, turn := range recentUsers {
 			parts = append(parts, "User request in chat: "+turn)
 		}
-		if note := radiance.Truncate(strings.Join(strings.Fields(lastAssistant), " "), 200); note != "" {
+		if note := radiance.Line(lastAssistant, 200); note != "" {
 			parts = append(parts, "Assistant context in chat: "+note)
 		}
 	case origin.Origin == "dream" && origin.OriginRef != "":
@@ -245,13 +245,13 @@ func (s *service) itemOriginContext(ctx context.Context, account int64, item sto
 			parts = append(parts, "Dream project: "+radiance.Truncate(strings.TrimSpace(origin.OriginDetail), 140))
 		}
 		if d := strings.TrimSpace(description); d != "" {
-			parts = append(parts, "Project brief: "+radiance.Truncate(strings.Join(strings.Fields(d), " "), 240))
+			parts = append(parts, "Project brief: "+radiance.Line(d, 240))
 		}
 		if st := strings.TrimSpace(styles); st != "" {
-			parts = append(parts, "Project art direction: "+radiance.Truncate(strings.Join(strings.Fields(st), " "), 180))
+			parts = append(parts, "Project art direction: "+radiance.Line(st, 180))
 		}
 		if av := strings.TrimSpace(avoid); av != "" {
-			parts = append(parts, "Project avoid: "+radiance.Truncate(strings.Join(strings.Fields(av), " "), 140))
+			parts = append(parts, "Project avoid: "+radiance.Line(av, 140))
 		}
 	case strings.HasPrefix(origin.OriginRef, "trail:"):
 		var steps []string
@@ -270,7 +270,7 @@ func (s *service) itemOriginContext(ctx context.Context, account int64, item sto
 			for rows.Next() {
 				var line string
 				if rows.Scan(&line) == nil && strings.TrimSpace(line) != "" {
-					steps = append(steps, radiance.Truncate(strings.Join(strings.Fields(line), " "), 160))
+					steps = append(steps, radiance.Line(line, 160))
 				}
 			}
 			return rows.Err()

@@ -16,7 +16,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -401,7 +400,7 @@ func steps(items []nextStep) []nextStep {
 		if step.Request == "" {
 			return step, ""
 		}
-		return step, sameLabel(step.Label)
+		return step, prompts.MenuKey(step.Label)
 	})
 }
 
@@ -416,16 +415,6 @@ func menuText(text string, limit int) string {
 		return strings.TrimRight(cut[:i], " ,;:-")
 	}
 	return cut
-}
-
-// sameLabel is a label's letters and digits, so near-identical labels compare equal.
-func sameLabel(label string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) || unicode.IsNumber(r) {
-			return unicode.ToLower(r)
-		}
-		return -1
-	}, label)
 }
 
 func (s *service) write(ctx context.Context, model, instruction, text string) (string, error) {

@@ -115,7 +115,7 @@ type modelFile struct {
 
 type settings struct {
 	URL          string `yaml:"url" doc:"The Civitai API Studio browses and imports from." default:"https://civitai.com/api/v1" app:"true"`
-	Token        string `yaml:"api-key-env" doc:"The environment variable holding a Civitai API key." example:"CIVITAI_API_KEY"`
+	KeyEnv       string `yaml:"api-key-env" doc:"The environment variable holding a Civitai API key." example:"CIVITAI_API_KEY"`
 	UpdateChecks bool   `yaml:"update-checks" doc:"Check the Library's Civitai LoRAs for newer versions daily; Library › LoRAs' Check for Updates works either way." default:"true" app:"true"`
 }
 
@@ -126,7 +126,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err := config.Decode(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
-	key, err := plugin.Env("api-key-env", cfg.Token)
+	key, err := plugin.Env("api-key-env", cfg.KeyEnv)
 	if err != nil {
 		return plugin.Contribution{}, err
 	}

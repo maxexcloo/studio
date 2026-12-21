@@ -2,7 +2,10 @@
 // from them as plain text.
 package prompts
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+)
 
 // AmericanEnglish tells a writer how to spell prompt text for generation models.
 const AmericanEnglish = "Use American English spelling for prompt text (color, gray, center). Keep quoted text and any language the person asks for exactly as given."
@@ -15,6 +18,16 @@ const InPlace = `Apply the change in place and at full strength. Find the words 
 
 // Menu shapes the items of a menu of ideas or changes.
 const Menu = `Give each item a crisp 2 to 4 word Title Case "label" naming the concrete result (never a generic template name such as "Dramatic Light", "Bold New Look" or "New Angle"), and a "brief" of 2 to 5 words (at most 28 characters) adding one crisp visual cue.`
+
+// MenuKey is a menu label's letters and digits in lower case, so near-identical labels compare equal.
+func MenuKey(label string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsNumber(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, label)
+}
 
 // NeverLead introduces what the person never wants in a prompt.
 const NeverLead = "Never include these or anything equivalent, not even negated: "
