@@ -82,7 +82,7 @@ export default function Dream() {
   return (
     // Clips, so a card dragged down doesn't resize the page's scroll area every frame.
     <div class="flex h-full flex-col overflow-clip">
-      <Page class="flex h-12 shrink-0 items-center gap-2">
+      <Page class="flex min-h-12 shrink-0 items-center gap-2 py-1">
         <Loading>
           <KindSwitch />
         </Loading>

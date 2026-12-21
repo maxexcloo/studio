@@ -159,6 +159,7 @@ export const useResetLimit = () =>
 export const useWithdrawFailed = () =>
   useMutation(() => ({
     mutationFn: () => api.request("POST /api/plugins/dream/failed/withdraw"),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: dreamKeys.all }),
   }));
 export const useSaveDreamSettings = () =>
   useMutation(() => ({
