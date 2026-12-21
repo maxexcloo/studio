@@ -54,6 +54,8 @@ export function fadeIn(el: Element) {
 /** Fades `els` out, as a layer or screen closing, then runs `done`, which unmounts them. */
 export function fadeOut(els: (Element | null | undefined)[], done: () => void) {
   const shown = els.filter((el): el is HTMLElement => el instanceof HTMLElement);
+  // Already closing: a second Escape or button tap while fading must not run `done` again.
+  if (shown.some((el) => el.inert)) return;
   if (reducedMotion.matches || !shown.length) return done();
   for (const el of shown) el.inert = true;
   const out = { duration: 110, easing: "var(--ease-out)" };
