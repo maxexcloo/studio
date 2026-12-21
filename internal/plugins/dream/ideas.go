@@ -139,7 +139,7 @@ func turn(n int, share float64) bool {
 
 // exploreShare is how often new ideas explore, following how well explored ideas keep against
 // learnt ones: most ideas build on liked work, and fewer are new concepts. Familiar and
-// adventurous exploration meet the adaptive share halfway from its low and high bounds.
+// exploratory levels meet the balanced share halfway from its low and high bounds.
 func exploreShare(ctx context.Context, tx *sql.Tx, account int64, exploration string) (float64, error) {
 	const start, low, high = .45, .35, .70
 	rates := map[bool][2]float64{}
@@ -164,7 +164,7 @@ func exploreShare(ctx context.Context, tx *sql.Tx, account int64, exploration st
 	switch exploration {
 	case "familiar":
 		share = (share + low) / 2
-	case "adventurous":
+	case "exploratory":
 		share = (share + high) / 2
 	}
 	return share, rows.Err()
@@ -475,10 +475,10 @@ func (b builder) idea() (card, error) {
 			return c, err
 		}
 	}
-	// Asking for variety makes Adaptive adventurous; Familiar stays as chosen.
+	// Asking for variety makes Balanced exploratory; Familiar stays as chosen.
 	exploration := b.settings.Exploration
-	if exploration == "adaptive" && b.steering.Explore {
-		exploration = "adventurous"
+	if exploration == "balanced" && b.steering.Explore {
+		exploration = "exploratory"
 	}
 	share, err := exploreShare(b.ctx, b.tx, b.account.ID, exploration)
 	if err != nil {
