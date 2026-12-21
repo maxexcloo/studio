@@ -36,7 +36,7 @@ export function Projects() {
         q={q()}
         onQ={setQ}
         noun="Projects"
-        action={
+        primary={
           <Button variant="secondary" onClick={() => setEditing("new")}>
             <Icon of={Plus} />
             New Project

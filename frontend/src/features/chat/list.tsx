@@ -58,63 +58,65 @@ export function ChatList() {
     <SidebarList
       label="Chats"
       search={
-        <>
-          <SearchField
-            class="min-w-0 flex-1"
-            label="Search Chats"
-            ref={(el) => (searchField = el)}
-            value={typed()}
-            onChange={search}
-          />
-          <SortMenu
-            groups={SORTS}
-            value={shown.sort}
-            fallback=""
-            onChange={(sort) => setShown({ sort })}
-          />
-          <FilterMenu
-            active={filters()}
-            onReset={() => setShown(NO_FILTERS)}
-            items={[
-              {
-                label: "Has Media",
-                checked: shown.media,
-                toggle: true,
-                onSelect: () => setShown({ media: !shown.media }),
-              },
-              {
-                label: "Pinned",
-                checked: shown.pinned,
-                toggle: true,
-                onSelect: () => setShown({ pinned: !shown.pinned }),
-              },
-              {
-                label: "Model",
-                divider: true,
-                hint: models.data?.find((m) => m.id === shown.model)?.name,
-                items: [
-                  {
-                    label: "Any Model",
-                    checked: !shown.model,
-                    onSelect: () => setShown({ model: "" }),
-                  },
-                  ...byFamily(
-                    (models.data ?? [])
-                      .filter((m) => !m.member)
-                      .map((m) => ({ ...m, family: family(m) })),
-                    (m) => ({
-                      label: m.name,
-                      checked: shown.model === m.id,
-                      onSelect: () => setShown({ model: m.id }),
-                    }),
-                  ),
-                ],
-              },
-            ]}
-          />
-        </>
+        <SearchField
+          class="min-w-0 flex-1"
+          label="Search Chats"
+          ref={(el) => (searchField = el)}
+          value={typed()}
+          onChange={search}
+        />
       }
-      action={<NewChat />}
+      sort={
+        <SortMenu
+          groups={SORTS}
+          value={shown.sort}
+          fallback=""
+          onChange={(sort) => setShown({ sort })}
+        />
+      }
+      filters={
+        <FilterMenu
+          active={filters()}
+          onReset={() => setShown(NO_FILTERS)}
+          items={[
+            {
+              label: "Has Media",
+              checked: shown.media,
+              toggle: true,
+              onSelect: () => setShown({ media: !shown.media }),
+            },
+            {
+              label: "Pinned",
+              checked: shown.pinned,
+              toggle: true,
+              onSelect: () => setShown({ pinned: !shown.pinned }),
+            },
+            {
+              label: "Model",
+              divider: true,
+              hint: models.data?.find((m) => m.id === shown.model)?.name,
+              items: [
+                {
+                  label: "Any Model",
+                  checked: !shown.model,
+                  onSelect: () => setShown({ model: "" }),
+                },
+                ...byFamily(
+                  (models.data ?? [])
+                    .filter((m) => !m.member)
+                    .map((m) => ({ ...m, family: family(m) })),
+                  (m) => ({
+                    label: m.name,
+                    checked: shown.model === m.id,
+                    onSelect: () => setShown({ model: m.id }),
+                  }),
+                ),
+              ],
+            },
+          ]}
+        />
+      }
+      primary={<NewChat />}
       footer={
         <Show when={selecting()}>
           {/* Held above the keyboard, or clear of the home indicator, while the list scrolls with the window. */}

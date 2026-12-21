@@ -49,19 +49,20 @@ export function Suggestions() {
         q={q()}
         onQ={setQ}
         noun="Suggestions"
-        action={
+        primary={
           <Button variant="secondary" disabled={suggest.isPending} onClick={() => suggest.mutate()}>
             <Icon of={Sparkles} />
             {suggest.isPending ? "Suggesting…" : "Suggest Now"}
           </Button>
         }
-      >
-        <Show when={proposals.data.length}>
-          <Button variant="ghost" onClick={() => setClearing(true)}>
-            Clear
-          </Button>
-        </Show>
-      </Toolbar>
+        tools={
+          <Show when={proposals.data.length}>
+            <Button variant="ghost" onClick={() => setClearing(true)}>
+              Clear
+            </Button>
+          </Show>
+        }
+      />
       <Show when={proposals.data.length}>
         <p class="text-sm text-muted">Nothing changes until you accept it.</p>
       </Show>

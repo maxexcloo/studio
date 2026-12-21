@@ -26,7 +26,6 @@ import { SortButton } from "./frame";
 import { SAVED_LIST, setAsking, type Reddit } from "./reddit-actions";
 import { PlacesMenu } from "./reddit-places";
 import { back, go, listing, open, path, prefs, savePrefs, spot, trail } from "./reddit-state";
-import { ViewPopup } from "./reddit-view";
 import {
   feedPlace,
   memberOf,
@@ -57,7 +56,7 @@ type Sorting = { savedSort: SavedSort; onSavedSort: (sort: SavedSort) => void };
  * Sort as one menu, each of its time ranges a choice of its own (`Top · This Week`), so any
  * listing is one pick away; its button reads the choice on desktop.
  */
-function SortControls(props: Sorting) {
+export function SortControls(props: Sorting) {
   const searching = () => !!spot().q && spot().place !== SAVED;
   const user = () => memberOf(spot().place)?.kind === "user";
   // A user's posts have no Rising, so they load Hot instead.
@@ -416,16 +415,6 @@ export function Strip(props: {
       >
         {`“${deleting()?.name}” is removed from your feeds.`}
       </Confirm>
-    </>
-  );
-}
-
-/** Reddit's controls: Sort, then View. */
-export function Tools(props: Sorting) {
-  return (
-    <>
-      <SortControls savedSort={props.savedSort} onSavedSort={props.onSavedSort} />
-      <ViewPopup />
     </>
   );
 }

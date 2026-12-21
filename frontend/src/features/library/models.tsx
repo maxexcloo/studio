@@ -229,18 +229,19 @@ export function Models() {
             ]}
           />
         }
-      >
-        <SortMenu
-          groups={SORTS}
-          value={sorting.by}
-          onChange={(by) => setSorting({ by })}
-          descending={sorting.descending}
-          onDescending={(descending) => setSorting({ descending })}
-          fallback="Type"
-        />
-        <ModelFilters filters={filters()} onFilter={onFilter} options={options()} />
-        <Duplicates />
-      </Toolbar>
+        sort={
+          <SortMenu
+            groups={SORTS}
+            value={sorting.by}
+            onChange={(by) => setSorting({ by })}
+            descending={sorting.descending}
+            onDescending={(descending) => setSorting({ descending })}
+            fallback="Type"
+          />
+        }
+        filters={<ModelFilters filters={filters()} onFilter={onFilter} options={options()} />}
+        tools={<Duplicates />}
+      />
       <ModelFilterChips filters={filters()} onFilter={onFilter} />
       <Show
         when={cards().length}

@@ -1,14 +1,21 @@
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { closeFilters, openFilters, pickFilter, searchGallery, viewButton } from "./helpers";
+import {
+  chooseView,
+  closeFilters,
+  openFilters,
+  pickFilter,
+  searchGallery,
+  viewButton,
+} from "./helpers";
 
-test("Review Unrated deals unrated results to like, dislike, skip and undo @shared", async ({
+test("Review deals unrated results to like, dislike, skip and undo @shared", async ({
   page,
   request,
 }) => {
   const prompt = unique("A triaged lagoon");
   const ids = (await generate(request, { prompt, count: 3 })).results;
   await open(page, "/images");
-  await page.getByRole("button", { name: "Review Unrated", exact: true }).click();
+  await chooseView(page, "Review");
   // Searching keeps the deck to this spec's results; Enter gives a phone its toolbar back.
   const field = await searchGallery(page, prompt);
   await field.press("Enter");
@@ -45,7 +52,7 @@ test("Review Unrated deals unrated results to like, dislike, skip and undo @shar
 test("Review's Use Default puts back Unrated and Unviewed @shared", async ({ page, request }) => {
   await generate(request, { prompt: unique("A reviewed reef") });
   await open(page, "/images");
-  await page.getByRole("button", { name: "Review Unrated", exact: true }).click();
+  await chooseView(page, "Review");
   const panel = await openFilters(page);
   const reset = panel.getByRole("button", { name: "Use Default", exact: true });
   const choice = (group: string, name: string) =>

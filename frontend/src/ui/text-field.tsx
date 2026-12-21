@@ -100,7 +100,15 @@ export function TextField(props: TextFieldProps) {
 export function SearchField(
   props: Pick<
     TextFieldProps,
-    "value" | "onChange" | "autofocus" | "onBlur" | "onKeyDown" | "onClear" | "class" | "ref"
+    | "value"
+    | "onChange"
+    | "autofocus"
+    | "disabled"
+    | "onBlur"
+    | "onKeyDown"
+    | "onClear"
+    | "class"
+    | "ref"
   > & { label: string },
 ) {
   return (

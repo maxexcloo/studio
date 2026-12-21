@@ -18,7 +18,7 @@ test("An audio tile and the viewer say what the clip is and play it @shared", as
     )
   ).results;
   await open(page, "/audio");
-  await page.getByRole("searchbox", { name: "Search Audio", exact: true }).fill(lyrics);
+  await page.getByRole("textbox", { name: "Search Audio", exact: true }).fill(lyrics);
   const t = tile(page, clip!);
   // Its first words name it, its kind and length follow, and it plays in place.
   await expect(t).toHaveAccessibleName(lyrics);

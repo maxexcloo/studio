@@ -108,7 +108,7 @@ export function Templates() {
         onQ={setQ}
         noun="Templates"
         imports={<ImportExport items={importRecord()} />}
-        action={
+        primary={
           <Show when={isAdmin(me)}>
             <Button
               variant="secondary"
@@ -124,43 +124,44 @@ export function Templates() {
             </Button>
           </Show>
         }
-      >
-        <FilterPopup
-          active={+!!menuOf() + +!!status() + +!!modifier() + +!!uncensored()}
-          onReset={() => {
-            setMenuOf("");
-            setStatus("");
-            setFilter({ modifier: "", uncensored: "" });
-          }}
-        >
-          <FilterFacets
-            facets={[
-              { title: "Status", value: status(), options: STATUSES, onChange: setStatus },
-              { title: "Used In", value: menuOf(), options: MENUS, onChange: setMenuOf },
-              ...(anyModifier()
-                ? [
-                    {
-                      title: "Modifier",
-                      value: modifier(),
-                      options: [{ value: "yes", label: "Modifiers" }],
-                      onChange: (modifier: string) => setFilter({ modifier }),
-                    },
-                  ]
-                : []),
-              ...(anyUncensored()
-                ? [
-                    {
-                      title: "Content",
-                      value: uncensored(),
-                      options: [{ value: "yes", label: "Uncensored" }],
-                      onChange: (uncensored: string) => setFilter({ uncensored }),
-                    },
-                  ]
-                : []),
-            ]}
-          />
-        </FilterPopup>
-      </Toolbar>
+        filters={
+          <FilterPopup
+            active={+!!menuOf() + +!!status() + +!!modifier() + +!!uncensored()}
+            onReset={() => {
+              setMenuOf("");
+              setStatus("");
+              setFilter({ modifier: "", uncensored: "" });
+            }}
+          >
+            <FilterFacets
+              facets={[
+                { title: "Status", value: status(), options: STATUSES, onChange: setStatus },
+                { title: "Used In", value: menuOf(), options: MENUS, onChange: setMenuOf },
+                ...(anyModifier()
+                  ? [
+                      {
+                        title: "Modifier",
+                        value: modifier(),
+                        options: [{ value: "yes", label: "Modifiers" }],
+                        onChange: (modifier: string) => setFilter({ modifier }),
+                      },
+                    ]
+                  : []),
+                ...(anyUncensored()
+                  ? [
+                      {
+                        title: "Content",
+                        value: uncensored(),
+                        options: [{ value: "yes", label: "Uncensored" }],
+                        onChange: (uncensored: string) => setFilter({ uncensored }),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </FilterPopup>
+        }
+      />
       <ActiveFilters active={menuOf() || status() || modifier() || uncensored()}>
         <Show when={menuOf()}>
           {(m) => <FilterChip label={labelOf(MENUS, m())} onRemove={() => setMenuOf("")} />}

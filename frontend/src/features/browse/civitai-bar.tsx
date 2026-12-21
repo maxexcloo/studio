@@ -148,7 +148,7 @@ function Bases(props: { mine: Mine }) {
 }
 
 /** Every filter in one panel: for models their type, tag and base; for media the prompt switch. */
-function Filters(props: { mine: Mine }) {
+export function Filters(props: { mine: Mine }) {
   const me = useMe();
   const ratings = () =>
     entries(RATINGS).slice(0, me.data?.access.features?.uncensoredModels ? undefined : 2);
@@ -319,27 +319,23 @@ export function ListingStrip(props: { mine: Mine }) {
   );
 }
 
-/** A listing's controls: Save Search on desktop, a phone's Sort, Filters and View. */
-export function ListingTools(props: { mine: Mine; onSave: () => void }) {
-  return (
-    <>
-      <Show when={desktop()}>
-        <Button variant="ghost" label="Save Search" onClick={() => props.onSave()}>
-          <Icon of={BookmarkPlus} />
-        </Button>
-      </Show>
-      <Show when={!desktop()}>
-        <SortButton
-          items={sorting().flatMap((c) =>
-            rows(c).map((r, i) => (i ? r : { ...r, section: c.label })),
-          )}
-        />
-      </Show>
-      <Filters mine={props.mine} />
-      <ViewOptions onSave={props.onSave} />
-    </>
-  );
-}
+/** A phone's listing sort; desktop's is in the strip. */
+export const ListingSort = () => (
+  <Show when={!desktop()}>
+    <SortButton
+      items={sorting().flatMap((c) => rows(c).map((r, i) => (i ? r : { ...r, section: c.label })))}
+    />
+  </Show>
+);
+
+/** Save Search, where desktop has room for it; a phone's is in View. */
+export const SaveSearch = (props: { onSave: () => void }) => (
+  <Show when={desktop()}>
+    <Button variant="ghost" label="Save Search" onClick={() => props.onSave()}>
+      <Icon of={BookmarkPlus} />
+    </Button>
+  </Show>
+);
 
 /** Whose or what a phone's listing is of, such as one creator's, and the way back to all of it. */
 function Scope() {

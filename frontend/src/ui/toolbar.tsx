@@ -1,38 +1,89 @@
 import type { JSX } from "@solidjs/web";
 import { Search } from "lucide";
-import { createSignal, Show } from "solid-js";
+import { createSignal, Show, untrack } from "solid-js";
 
 import { desktop } from "../lib/viewport";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { SearchField } from "./text-field";
 
-/**
- * A Library section's sticky toolbar, one row laid out as the gallery's: Import & Export (`imports`)
- * then search on the left, and on the right the section's controls in one order (views, Sort,
- * Filters, tools) with its New (`action`) last. On phones search is an icon at the start of the right
- * group that opens the field over the row with a Cancel, and the bar sticks under the layer's
- * header. A section without a list to search leaves out `onQ`.
- */
-export function Toolbar(props: {
-  q?: string;
-  onQ?: (q: string) => void;
-  noun: string;
+/** A toolbar's controls by role; `Views` and `Actions` put them in Studio's one order. */
+export type ToolbarSlots = {
+  sort?: JSX.Element;
+  filters?: JSX.Element;
+  /** Zoom, or a View menu holding it. */
+  zoom?: JSX.Element;
+  select?: JSX.Element;
+  /** The screen's own tools, such as Duplicates. */
+  tools?: JSX.Element;
+  /** Import, Upload or Import & Export. */
   imports?: JSX.Element;
-  action?: JSX.Element;
-  children?: JSX.Element;
-}) {
+  /** New, last. */
+  primary?: JSX.Element;
+};
+
+/** What changes how the list shows, after its search. */
+export const Views = (props: ToolbarSlots) => (
+  <>
+    {props.sort}
+    {props.filters}
+    {props.zoom}
+  </>
+);
+
+/** What acts on the list, at the row's end. */
+export const Actions = (props: ToolbarSlots) => (
+  <>
+    {props.select}
+    {props.tools}
+    {props.imports}
+    {props.primary}
+  </>
+);
+
+/** A row's controls after its search, for rows with no room for a gap between them. */
+export const Controls = (props: ToolbarSlots) => (
+  <>
+    <Views {...props} />
+    <Actions {...props} />
+  </>
+);
+
+/**
+ * A page's or section's toolbar: what it is (`start`), its search and views on the left, its actions
+ * on the right. On phones search is an icon that opens the field over the row with a Cancel. A
+ * screen without a list to search leaves out `onQ`.
+ */
+export function Toolbar(
+  props: ToolbarSlots & {
+    start?: JSX.Element;
+    /** After the views, such as active filters. */
+    after?: JSX.Element;
+    q?: string;
+    onQ?: (q: string) => void;
+    noun: string;
+    /** Greys search, as while there is nothing to search. */
+    searchDisabled?: boolean;
+    /** Takes what opens search: focusing the field on a wide screen, else the phone's search row. */
+    opener?: (open: () => void) => void;
+    /** Held in place by its parent, as the gallery's with its chips; else it sticks under the layer's header. */
+    placed?: boolean;
+    class?: string;
+  },
+) {
   const [searching, setSearching] = createSignal(false);
+  let input: HTMLInputElement | undefined;
+  untrack(() => props.opener)?.(() => (desktop() ? input?.focus() : setSearching(true)));
   const field = (onQ: (q: string) => void, phone: boolean) => (
     <SearchField
-      class="min-w-0 flex-1 md:max-w-72"
+      ref={(el) => (input = el)}
+      class={phone ? "min-w-0 flex-1" : "mr-1 w-72 min-w-0"}
       label={`Search ${props.noun}`}
       autofocus={phone}
+      disabled={props.searchDisabled}
       value={props.q ?? ""}
       onChange={onQ}
-      // A phone's open search closes on Escape, as on Cancel.
       onKeyDown={(e) => {
-        if (!phone) return;
         if (e.key === "Escape") {
           onQ("");
           setSearching(false);
@@ -46,8 +97,12 @@ export function Toolbar(props: {
   return (
     <div
       class={[
-        "sticky top-(--layer-header) z-(--layer-raised) -mx-(--page-inset) flex h-12 items-center gap-1 px-(--page-inset) md:h-14 md:gap-2",
-        desktop() ? "bg-overlay" : "bg-background",
+        "flex h-12 items-center gap-1 md:h-14 md:gap-2",
+        !props.placed && [
+          "sticky top-(--layer-header) z-(--layer-raised) -mx-(--page-inset) px-(--page-inset)",
+          desktop() ? "bg-overlay" : "bg-background",
+        ],
+        props.class,
       ]}
     >
       <Show
@@ -67,22 +122,39 @@ export function Toolbar(props: {
           </>
         }
       >
-        <div class="flex min-w-0 items-center gap-1 md:flex-1 md:gap-3">
-          {props.imports}
-          <Show when={desktop() && props.onQ}>{(onQ) => field(onQ(), false)}</Show>
+        <div class="flex min-w-0 flex-1 items-center gap-1 md:gap-3">
+          {props.start}
+          <div
+            class={[
+              "flex items-center gap-0.5 max-[359px]:gap-0 md:gap-1",
+              desktop() ? "min-w-0" : "shrink-0",
+            ]}
+          >
+            <Show when={props.onQ}>
+              {(onQ) => (
+                <Show
+                  when={desktop()}
+                  fallback={
+                    <Button
+                      variant={props.q ? "secondary" : "ghost"}
+                      label={`Search ${props.noun}`}
+                      disabled={props.searchDisabled}
+                      onClick={() => setSearching(true)}
+                    >
+                      <Icon of={Search} />
+                    </Button>
+                  }
+                >
+                  {field(onQ(), false)}
+                </Show>
+              )}
+            </Show>
+            <Views {...props} />
+          </div>
+          {props.after}
         </div>
-        <div class="ml-auto flex shrink-0 items-center gap-0.5 max-[359px]:gap-0 md:gap-1">
-          <Show when={!desktop() && props.onQ}>
-            <Button
-              variant={props.q ? "secondary" : "ghost"}
-              label={`Search ${props.noun}`}
-              onClick={() => setSearching(true)}
-            >
-              <Icon of={Search} />
-            </Button>
-          </Show>
-          {props.children}
-          {props.action}
+        <div class="flex shrink-0 items-center gap-0.5 max-[359px]:gap-0 md:gap-1">
+          <Actions {...props} />
         </div>
       </Show>
     </div>

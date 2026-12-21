@@ -18,7 +18,7 @@ import { Frame, scrollerOf, SelectingBar } from "./frame";
 import { redditPlace, setRedditPlace } from "./open";
 import { More, Pending } from "./pending";
 import { useReddit } from "./reddit-actions";
-import { Strip, Tools, type SavedSort } from "./reddit-bar";
+import { SortControls, Strip, type SavedSort } from "./reddit-bar";
 import { Dialogs } from "./reddit-feed";
 import { PostSheet } from "./reddit-post";
 import { Posts } from "./reddit-posts";
@@ -36,6 +36,7 @@ import {
   trail,
   visible,
 } from "./reddit-state";
+import { ViewPopup } from "./reddit-view";
 import { PostsViewer } from "./reddit-viewer";
 import { placeLabel, SAVED } from "./redlib";
 
@@ -215,12 +216,13 @@ export default function Reddit() {
           onCollection={setCollection}
         />
       }
-      tools={
-        <Tools
+      sort={
+        <SortControls
           savedSort={prefs.savedSort}
           onSavedSort={(savedSort: SavedSort) => savePrefs({ savedSort })}
         />
       }
+      zoom={<ViewPopup />}
       selecting={!!selected()}
       onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}
       onRefresh={refresh}

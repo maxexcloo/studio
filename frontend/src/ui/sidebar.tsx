@@ -1,21 +1,23 @@
 import type { JSX } from "@solidjs/web";
 
 import { Page } from "./page";
+import { Controls, type ToolbarSlots } from "./toolbar";
 
-/** A list beside its detail, as Chat's and Iterate's: a search and an action on one row, then the list scrolling under them. */
-export const SidebarList = (props: {
-  /** The list's accessible name. */
-  label: string;
-  search: JSX.Element;
-  action?: JSX.Element;
-  children: JSX.Element;
-  /** Below the list, such as a selection bar. */
-  footer?: JSX.Element;
-}) => (
+/** A list beside its detail, as Chat's and Iterate's: its search and controls on one row, then the list scrolling under them. */
+export const SidebarList = (
+  props: ToolbarSlots & {
+    /** The list's accessible name. */
+    label: string;
+    search: JSX.Element;
+    children: JSX.Element;
+    /** Below the list, such as a selection bar. */
+    footer?: JSX.Element;
+  },
+) => (
   <div class="flex min-h-0 flex-1 flex-col gap-2">
     <div class="flex shrink-0 items-center gap-1">
       {props.search}
-      {props.action}
+      <Controls {...props} />
     </div>
     <nav aria-label={props.label} class="pane -mx-2 flex min-h-0 flex-1 flex-col px-2">
       {props.children}

@@ -192,75 +192,78 @@ export function Loras() {
             ]}
           />
         }
-      >
-        <SortMenu
-          groups={SORTS}
-          value={sorting.by}
-          onChange={(by) => setSorting({ by })}
-          descending={sorting.descending}
-          onDescending={(descending) => setSorting({ descending })}
-          fallback="name"
-        />
-        <FilterPopup
-          active={+!!status() + +!!rating() + +!!family() + +!!role() + +!!uncensored()}
-          onReset={() => {
-            setStatus("");
-            setRating("");
-            setFilter({ family: "", role: "", uncensored: "" });
-          }}
-        >
-          <FilterFacets
-            facets={[
-              {
-                title: "Status",
-                value: status(),
-                options: Object.entries(STATUSES).map(([value, label]) => ({ value, label })),
-                onChange: (v) => setStatus(v as Status | ""),
-              },
-              ...(families().length > 1
-                ? [
-                    {
-                      title: "Family",
-                      value: family(),
-                      options: families(),
-                      onChange: (family: string) => setFilter({ family }),
-                    },
-                  ]
-                : []),
-              ...(roles().length
-                ? [
-                    {
-                      title: "Role",
-                      value: role(),
-                      options: roles(),
-                      onChange: (role: string) => setFilter({ role }),
-                    },
-                  ]
-                : []),
-              ...(anyUncensored()
-                ? [
-                    {
-                      title: "Content",
-                      value: uncensored(),
-                      options: [{ value: "yes", label: "Uncensored" }],
-                      onChange: (uncensored: string) => setFilter({ uncensored }),
-                    },
-                  ]
-                : []),
-              ...(hasPlugin(me, "taste")
-                ? [
-                    {
-                      title: "Rating",
-                      value: rating(),
-                      options: RATING_OPTIONS,
-                      onChange: setRating,
-                    },
-                  ]
-                : []),
-            ]}
+        sort={
+          <SortMenu
+            groups={SORTS}
+            value={sorting.by}
+            onChange={(by) => setSorting({ by })}
+            descending={sorting.descending}
+            onDescending={(descending) => setSorting({ descending })}
+            fallback="name"
           />
-        </FilterPopup>
-      </Toolbar>
+        }
+        filters={
+          <FilterPopup
+            active={+!!status() + +!!rating() + +!!family() + +!!role() + +!!uncensored()}
+            onReset={() => {
+              setStatus("");
+              setRating("");
+              setFilter({ family: "", role: "", uncensored: "" });
+            }}
+          >
+            <FilterFacets
+              facets={[
+                {
+                  title: "Status",
+                  value: status(),
+                  options: Object.entries(STATUSES).map(([value, label]) => ({ value, label })),
+                  onChange: (v) => setStatus(v as Status | ""),
+                },
+                ...(families().length > 1
+                  ? [
+                      {
+                        title: "Family",
+                        value: family(),
+                        options: families(),
+                        onChange: (family: string) => setFilter({ family }),
+                      },
+                    ]
+                  : []),
+                ...(roles().length
+                  ? [
+                      {
+                        title: "Role",
+                        value: role(),
+                        options: roles(),
+                        onChange: (role: string) => setFilter({ role }),
+                      },
+                    ]
+                  : []),
+                ...(anyUncensored()
+                  ? [
+                      {
+                        title: "Content",
+                        value: uncensored(),
+                        options: [{ value: "yes", label: "Uncensored" }],
+                        onChange: (uncensored: string) => setFilter({ uncensored }),
+                      },
+                    ]
+                  : []),
+                ...(hasPlugin(me, "taste")
+                  ? [
+                      {
+                        title: "Rating",
+                        value: rating(),
+                        options: RATING_OPTIONS,
+                        onChange: setRating,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </FilterPopup>
+        }
+      />
       <ActiveFilters active={status() || rating() || family() || role() || uncensored()}>
         <Show when={status()}>
           {(s) => <FilterChip label={STATUSES[s() as Status]} onRemove={() => setStatus("")} />}

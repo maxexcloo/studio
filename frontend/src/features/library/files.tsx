@@ -57,7 +57,7 @@ export function Files() {
         q={q()}
         onQ={setQ}
         noun="Files"
-        action={
+        primary={
           <Button
             variant="secondary"
             onClick={() => {
