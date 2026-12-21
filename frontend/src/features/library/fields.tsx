@@ -1,4 +1,4 @@
-import { createSignal, For, Match, Show, Switch, untrack } from "solid-js";
+import { createEffect, createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 
 import { words } from "../../lib/format";
 import { Labelled } from "../../ui/group";
@@ -45,6 +45,32 @@ const FOR_MODEL = "Written for the text model, in American English.";
 const NEGATIVE = "Added to a job's negative prompt when used, in American English.";
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
+
+/** Comma-separated words held as typed so commas and spaces stay while editing. */
+function CommaField(props: {
+  label: string;
+  values?: string[];
+  onChange: (values: string[]) => void;
+}) {
+  const [text, setText] = createSignal(untrack(() => (props.values ?? []).join(", ")));
+  createEffect(
+    () => (props.values ?? []).join(", "),
+    (next) => {
+      if (words(untrack(text), ",").join(", ") !== next) setText(next);
+    },
+  );
+  return (
+    <TextField
+      label={props.label}
+      placeholder="Comma-separated"
+      value={text()}
+      onChange={(v) => {
+        setText(v);
+        props.onChange(words(v, ","));
+      }}
+    />
+  );
+}
 
 /** The strengths a LoRA suits; held as typed until both are numbers. */
 function StrengthRange(props: {
@@ -165,11 +191,10 @@ export function Fields(props: {
             props.set({ compareOnOff: on === (d().role === "enhancer") ? undefined : on })
           }
         />
-        <TextField
+        <CommaField
           label="Trigger Words"
-          placeholder="Comma-separated"
-          value={(d().triggers ?? []).join(", ")}
-          onChange={(v) => props.set({ triggers: words(v, ",") })}
+          values={d().triggers}
+          onChange={(triggers) => props.set({ triggers })}
         />
         <Slider
           label="Default Strength"
@@ -184,12 +209,7 @@ export function Fields(props: {
           range={d().strengthRange}
           onChange={(strengthRange) => props.set({ strengthRange })}
         />
-        <TextField
-          label="Tags"
-          placeholder="Comma-separated"
-          value={(d().tags ?? []).join(", ")}
-          onChange={(v) => props.set({ tags: words(v, ",") })}
-        />
+        <CommaField label="Tags" values={d().tags} onChange={(tags) => props.set({ tags })} />
         <Text
           label="Guidance"
           value={d().guidance}

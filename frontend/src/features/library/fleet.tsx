@@ -5,6 +5,7 @@ import { words } from "../../lib/format";
 import { useSaveFleetModel } from "../../queries/fleet";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
+import { Labelled } from "../../ui/group";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Stepper } from "../../ui/stepper";
 import { SwitchRow } from "../../ui/switch";
@@ -71,7 +72,15 @@ export function FleetDialog(props: { open: boolean; edit: FleetEdit; onClose: ()
         <TextField label="Model ID" value={name()} onChange={setName} readOnly={!!entry} />
         <p class="-mt-3 text-xs text-muted">The name requests use for this model.</p>
         {!entry && <Stepper label="Cards" value={tp()} min={1} max={64} onChange={setTp} />}
-        <TextArea label="Aliases, one per line" value={aliases()} onChange={setAliases} rows={2} />
+        <Labelled label="Aliases">
+          <TextArea
+            label="Aliases"
+            placeholder="One per line"
+            value={aliases()}
+            onChange={setAliases}
+            rows={2}
+          />
+        </Labelled>
         <Stepper
           label="Priority"
           value={priority()}

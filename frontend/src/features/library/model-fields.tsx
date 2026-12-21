@@ -43,6 +43,22 @@ export function ModelFields(props: {
       defaults: Object.keys(next).length ? (next as RecordData["defaults"]) : undefined,
     });
   };
+  const trim = () => {
+    const cur = defaults();
+    let changed = false;
+    const next: Defaults = {};
+    for (const [k, v] of Object.entries(cur)) {
+      if (typeof v === "string") {
+        const t = v.trim();
+        if (t !== v) changed = true;
+        if (t) next[k] = t;
+      } else if (v !== undefined) next[k] = v;
+    }
+    if (changed)
+      props.set({
+        defaults: Object.keys(next).length ? (next as RecordData["defaults"]) : undefined,
+      });
+  };
   const number = (key: string, v: string) => put(key, v.trim() === "" ? undefined : Number(v));
   const models = useModels();
   const model = () => models.data?.find((m) => m.id === props.id);
@@ -70,7 +86,7 @@ export function ModelFields(props: {
         <p class="text-sm text-muted">Chat models have no generation defaults.</p>
       </Match>
       <Match when={kind() === "audio"}>
-        <div class="space-y-3">
+        <div class="space-y-3" onFocusOut={trim}>
           <p class="label">Generation Defaults</p>
           <div class={grid()}>
             <Show when={(caps()?.maxSeconds ?? 0) > 0}>
@@ -87,7 +103,7 @@ export function ModelFields(props: {
                 label="Voice"
                 placeholder="Default"
                 value={String(defaults().voice ?? "")}
-                onChange={(v) => put("voice", v.trim())}
+                onChange={(v) => put("voice", v)}
               />
             </Show>
             <TextField
@@ -104,14 +120,14 @@ export function ModelFields(props: {
                 rows={2}
                 placeholder={music() ? "Genre, mood, instruments…" : "How it's spoken…"}
                 value={String(defaults().instructions ?? "")}
-                onChange={(v) => put("instructions", v.trim())}
+                onChange={(v) => put("instructions", v)}
               />
             </Labelled>
           </Show>
         </div>
       </Match>
       <Match when={true}>
-        <div class="space-y-3">
+        <div class="space-y-3" onFocusOut={trim}>
           <p class="label">Generation Defaults</p>
           <div class={grid()}>
             <For each={TEXT}>
@@ -120,7 +136,7 @@ export function ModelFields(props: {
                   label={label}
                   placeholder={(key === "size" && caps()?.defaultSize) || placeholder}
                   value={String(defaults()[key] ?? "")}
-                  onChange={(v) => put(key, v.trim())}
+                  onChange={(v) => put(key, v)}
                 />
               )}
             </For>
@@ -204,7 +220,7 @@ export function ModelFields(props: {
               label="Negative Prompt"
               rows={2}
               value={String(defaults().negative_prompt ?? "")}
-              onChange={(v) => put("negative_prompt", v.trim())}
+              onChange={(v) => put("negative_prompt", v)}
             />
           </Labelled>
         </div>

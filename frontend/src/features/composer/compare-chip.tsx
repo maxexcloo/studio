@@ -1,5 +1,5 @@
 import { Columns2, Dices } from "lucide";
-import { For, Show } from "solid-js";
+import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
 import { useLoraTitle } from "../../queries/library";
 import { Button } from "../../ui/button";
@@ -134,23 +134,7 @@ export function CompareChip() {
                   />
                 </Labelled>
               </Show>
-              <TextField
-                label="Strengths"
-                value={c()!
-                  .values.filter((v) => v !== "0")
-                  .join(", ")}
-                onChange={(s) =>
-                  set({
-                    values: [
-                      ...(c()!.values.includes("0") ? ["0"] : []),
-                      ...s
-                        .split(/[,\s]+/)
-                        .filter((v) => v && !Number.isNaN(Number(v)) && v !== "0"),
-                    ],
-                  })
-                }
-                placeholder="0.4, 0.7, 1"
-              />
+              <StrengthsField values={c()!.values} onChange={(values) => set({ values })} />
               <SwitchRow
                 label="Include Without"
                 hint="Adds a run with the LoRA off."
@@ -164,13 +148,7 @@ export function CompareChip() {
             </Show>
           </Show>
           <Show when={c()?.axis === "prompt"}>
-            <TextArea
-              label="Prompts"
-              value={c()!.values.join("\n")}
-              onChange={(t) => set({ values: t.split("\n").filter((l) => l.trim()) })}
-              placeholder="One prompt per line"
-              rows={4}
-            />
+            <PromptsField values={c()!.values} onChange={(values) => set({ values })} />
             <p class="text-xs text-muted">One prompt per line.</p>
           </Show>
           <Show when={c()?.axis === "size"}>
@@ -203,5 +181,56 @@ export function CompareChip() {
         </div>
       )}
     </PickerChip>
+  );
+}
+
+const parseStrengths = (s: string) =>
+  s.split(/[,\s]+/).filter((v) => v && !Number.isNaN(Number(v)) && v !== "0");
+
+/** Strengths held as typed so commas, spaces and a leading "0" stay while editing. */
+function StrengthsField(props: { values: string[]; onChange: (values: string[]) => void }) {
+  const format = (v: string[]) => v.filter((x) => x !== "0").join(", ");
+  const [text, setText] = createSignal(untrack(() => format(props.values)));
+  createEffect(
+    () => format(props.values),
+    (next) => {
+      if (parseStrengths(untrack(text)).join(", ") !== next) setText(next);
+    },
+  );
+  return (
+    <TextField
+      label="Strengths"
+      value={text()}
+      onChange={(s) => {
+        setText(s);
+        props.onChange([...(props.values.includes("0") ? ["0"] : []), ...parseStrengths(s)]);
+      }}
+      placeholder="0.4, 0.7, 1"
+    />
+  );
+}
+
+const parsePrompts = (t: string) => t.split("\n").filter((l) => l.trim());
+
+/** Prompts held as typed so pressing Enter starts a new line instead of being stripped away. */
+function PromptsField(props: { values: string[]; onChange: (values: string[]) => void }) {
+  const [text, setText] = createSignal(untrack(() => props.values.join("\n")));
+  createEffect(
+    () => props.values.join("\n"),
+    (next) => {
+      if (parsePrompts(untrack(text)).join("\n") !== next) setText(next);
+    },
+  );
+  return (
+    <TextArea
+      label="Prompts"
+      value={text()}
+      onChange={(t) => {
+        setText(t);
+        props.onChange(parsePrompts(t));
+      }}
+      placeholder="One prompt per line"
+      rows={4}
+    />
   );
 }
