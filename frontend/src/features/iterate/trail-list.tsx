@@ -202,13 +202,13 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
               {
                 label: "Has Videos",
                 checked: shown.videos,
-                keepOpen: true,
+                toggle: true,
                 onSelect: () => setShown({ videos: !shown.videos }),
               },
               {
                 label: "Pinned",
                 checked: shown.pinned,
-                keepOpen: true,
+                toggle: true,
                 onSelect: () => setShown({ pinned: !shown.pinned }),
               },
               {

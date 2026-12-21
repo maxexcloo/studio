@@ -77,13 +77,13 @@ export function ChatList() {
               {
                 label: "Has Media",
                 checked: shown.media,
-                keepOpen: true,
+                toggle: true,
                 onSelect: () => setShown({ media: !shown.media }),
               },
               {
                 label: "Pinned",
                 checked: shown.pinned,
-                keepOpen: true,
+                toggle: true,
                 onSelect: () => setShown({ pinned: !shown.pinned }),
               },
               {
