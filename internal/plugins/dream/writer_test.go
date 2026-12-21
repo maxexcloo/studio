@@ -212,10 +212,10 @@ func TestWriterHistoryLeavesOutDislikedTitlesAndKeepsRepeatedTags(t *testing.T) 
 	db, a := dreamStore(t)
 	w := writing{project: &project{ID: 1}}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
-		for i, title := range []string{"Harbour", "Clown", "Harbour", "Pier", "Market", "Bridge", "Kite"} {
+		for i, title := range []string{"Harbour", "Clown", "Harbour", "Pier", "Market", "Bridge", "Kite", "Glitch"} {
 			var card, job, media int64
-			// A plain dislike (skip) says nothing about the subject; Not My Taste does.
-			reason := map[string]string{"Clown": "taste", "Kite": "skip"}[title]
+			// Not My Taste and plain dislikes (skip) steer the writer away; glitches say nothing of taste.
+			reason := map[string]string{"Clown": "taste", "Kite": "skip", "Glitch": "glitch"}[title]
 			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,decided_at,source,pass_reason)
 				VALUES (?,'single','image','decided',?,'fixture',0,?,'explore',?) RETURNING id`, a.ID, "idea "+title, i, reason).Scan(&card); err != nil {
 				return err
@@ -232,7 +232,7 @@ func TestWriterHistoryLeavesOutDislikedTitlesAndKeepsRepeatedTags(t *testing.T) 
 				return err
 			}
 			choice := "keep"
-			if title == "Clown" || title == "Kite" {
+			if title == "Clown" || title == "Kite" || title == "Glitch" {
 				choice = "pass"
 			}
 			if _, err := tx.ExecContext(ctx, "INSERT INTO dream_members(card_id,media_id,choice) VALUES (?,?,?)", card, media, choice); err != nil {
@@ -244,11 +244,53 @@ func TestWriterHistoryLeavesOutDislikedTitlesAndKeepsRepeatedTags(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(w.disliked, ",") != "Clown" || strings.Join(w.subjects, ",") != "Kite,Bridge,Market,Pier,Harbour" {
+	if strings.Join(w.disliked, ",") != "Kite,Clown" || strings.Join(w.subjects, ",") != "Glitch,Bridge,Market,Pier,Harbour" {
 		t.Errorf("subjects should be the latest distinct titles without disliked ones: %v, %v", w.subjects, w.disliked)
 	}
-	if strings.Join(w.motifs, ",") != "fog" || len(w.captions) != shownCaptions || len(w.recent) != 7 {
+	if strings.Join(w.motifs, ",") != "fog" || len(w.captions) != shownCaptions || len(w.recent) != 8 {
 		t.Errorf("history should hold repeated tags, the latest captions and recent ideas: %+v", w)
+	}
+}
+
+func TestFitModelParamsProtectsGuidanceAndScalesSize(t *testing.T) {
+	t.Parallel()
+	moss := queue.Capabilities{DefaultSize: "1536x1536", SizeMultiple: 16, GuidanceRange: []float64{2.5, 4}}
+	params := map[string]any{"guidance_scale": 0.0, "size": "832x1248"}
+	fitModelParams(params, moss, true)
+	if _, set := params["guidance_scale"]; set {
+		t.Fatalf("out-of-range guidance should be cleared, got %v", params["guidance_scale"])
+	}
+	w, h := radiance.Size(params["size"].(string))
+	if w*h < 1800000 || w >= h {
+		t.Fatalf("expected portrait size scaled to ~1536x1536 pixel budget, got %s", params["size"])
+	}
+	noct := queue.Capabilities{DefaultSize: "1024x1536", SizeMultiple: 32, GuidanceRange: []float64{1, 1}}
+	params = map[string]any{"guidance_scale": 3.0, "size": "1248x1872"}
+	fitModelParams(params, noct, true)
+	if _, set := params["guidance_scale"]; set {
+		t.Fatalf("CFG 3 should not leak onto CFG-1 model, got %v", params["guidance_scale"])
+	}
+	w, h = radiance.Size(params["size"].(string))
+	if w%32 != 0 || h%32 != 0 || w >= h {
+		t.Fatalf("expected portrait multiple-of-32 size, got %s", params["size"])
+	}
+}
+
+func TestParseAspectAndOverlap(t *testing.T) {
+	t.Parallel()
+	if r, ok := parseAspect("2:3"); !ok || r < 0.66 || r > 0.67 {
+		t.Fatalf("parseAspect(2:3) = %v, %v", r, ok)
+	}
+	if r, ok := parseAspect("landscape"); !ok || r != 1.5 {
+		t.Fatalf("parseAspect(landscape) = %v, %v", r, ok)
+	}
+	if _, ok := parseAspect("bogus"); ok {
+		t.Fatal("parseAspect(bogus) should fail")
+	}
+	a := normalised("A sunlit stone courtyard with ivy climbing old arches and warm afternoon shadows")
+	b := normalised("A sunlit stone courtyard with ivy climbing weathered arches and warm afternoon shadows")
+	if got := promptOverlap(a, b); got < 0.55 {
+		t.Fatalf("near-duplicate overlap = %v, want >= 0.55", got)
 	}
 }
 

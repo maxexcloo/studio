@@ -31,6 +31,14 @@ func TestStreamedRefusalsAreRetriedAsTheirStatusSays(t *testing.T) {
 	if _, again := Again(err); again || Temporary(err) || err.Error() != "Radiance returned HTTP 400: fixture refused the steps" {
 		t.Fatalf("a refused request is retried: %v", err)
 	}
+
+	var headroom errorBody
+	headroom.Error.Type = "server_error"
+	headroom.Error.Message = "loras: 5.81 GiB of memory is available, and this wants 1.11 GiB with 6.00 GiB to spare (--host-headroom-mib)"
+	err = streamError(headroom)
+	if _, again := Again(err); !again || err.Error() != "Not enough memory right now" {
+		t.Fatalf("a streamed host-headroom refusal isn't retried as insufficient memory: %v", err)
+	}
 }
 
 func TestOnlyRefusalsAndLostConnectionsAreTemporary(t *testing.T) {

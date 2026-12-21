@@ -589,6 +589,9 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if pending.Provider != provider {
 		models = cloudModels
 	}
+	if pending.Source == "love" && pending.Kind == "image" {
+		s.writeLovePrompts(ctx, a, &pending, models, lean.steering.Phrases())
+	}
 	jobs, err := s.makeJobs(ctx, a, pending, models, families, cards, state.work.VideoSeconds, *lean)
 	// A card whose model isn't resident waits while people's work runs rather than failing.
 	if errors.Is(err, errLimits) && v.othersBusy && pending.Provider == store.ProviderRadiance {

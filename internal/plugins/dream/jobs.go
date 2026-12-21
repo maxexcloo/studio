@@ -154,6 +154,11 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		if _, kept := params["seed"]; !kept || c.Source != "change" {
 			params["seed"] = memberSeed
 		}
+		if c.Kind == "image" {
+			if card, ok := cards[memberModel]; ok {
+				fitModelParams(params, card, memberModel != in.Model || c.Source == "comparison" || c.Source == "love")
+			}
+		}
 		if c.Kind == "video" {
 			clipSettings(params, cards[memberModel], seconds)
 		}
@@ -190,12 +195,43 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 	return jobs, nil
 }
 
-// faceNegative is added to the negative prompt of a model that applies one, as image models
-// overdo expressions.
-const faceNegative = "exaggerated expression, grimace, distorted face, tongue out, gaping mouth"
+// defaultNegative protects guided image models (such as MOSS-Image Base/SFT) against blur and
+// artefacts when their model record omits a default negative prompt; faceNegative keeps expressions
+// natural.
+const (
+	defaultNegative = "worst quality, blurry, bad anatomy, jpeg artifact"
+	faceNegative    = "exaggerated expression, grimace, distorted face, tongue out, gaping mouth"
+)
+
+// fitModelParams keeps carried image parameters safe for the target model: drops guidance outside
+// the model's recommended range (so CFG-3 and CFG-1 models never bleed into one another) and scales
+// carried sizes to the target model's native pixel budget and size multiple.
+func fitModelParams(params map[string]any, card queue.Capabilities, crossModel bool) {
+	if g, set := number(params["guidance_scale"]); set && len(card.GuidanceRange) == 2 {
+		if g < card.GuidanceRange[0] || g > card.GuidanceRange[1] {
+			delete(params, "guidance_scale")
+		}
+	}
+	size, _ := params["size"].(string)
+	w, h := radiance.Size(size)
+	if w <= 0 || h <= 0 {
+		return
+	}
+	dw, dh := radiance.Size(card.DefaultSize)
+	nativePixels := dw * dh
+	badMultiple := card.SizeMultiple > 0 && (w%card.SizeMultiple != 0 || h%card.SizeMultiple != 0)
+	overMax := card.MaxPixels > 0 && w*h > card.MaxPixels
+	areaMismatch := crossModel && nativePixels > 0 && (w*h*4 < nativePixels*3 || w*h*3 > nativePixels*4)
+	if badMultiple || overMax || areaMismatch {
+		pixels := cmp.Or(nativePixels, w*h)
+		if fitted := card.Fit(float64(w)/float64(h), pixels); fitted != "" {
+			params["size"] = fitted
+		}
+	}
+}
 
 // steerNegative adds faceNegative and what the account's Taste never includes to an image job's
-// negative prompt, after the model's own default.
+// negative prompt, after the model's own default (or defaultNegative when none is configured).
 func (s *service) steerNegative(ctx context.Context, a store.Account, job *store.Job, never []string) {
 	var params map[string]any
 	if json.Unmarshal(job.Request, &params) != nil {
@@ -211,7 +247,11 @@ func (s *service) steerNegative(ctx context.Context, a store.Account, job *store
 			negative = defaults.Negative
 		}
 	}
-	params["negative_prompt"] = strings.TrimPrefix(strings.Join(append([]string{strings.TrimSpace(negative), faceNegative}, never...), ", "), ", ")
+	base := strings.TrimSpace(negative)
+	if base == "" {
+		base = defaultNegative
+	}
+	params["negative_prompt"] = strings.TrimPrefix(strings.Join(append([]string{base, faceNegative}, never...), ", "), ", ")
 	job.Request, _ = json.Marshal(params)
 }
 

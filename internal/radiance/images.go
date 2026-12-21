@@ -81,12 +81,16 @@ func (c *Client) Images(ctx context.Context, path string, request []byte, receiv
 }
 
 // streamError is an error event as the refusal it reports, with the HTTP status Radiance gives
-// that refusal outside a stream, so it is retried as the refusal would be: a load failure that
-// may pass is a 503, the others a 500.
+// that refusal outside a stream, so it is retried as the refusal would be: a load failure or host
+// memory pressure refusal that may pass is a 503, the others a 500.
 func streamError(body errorBody) error {
 	switch body.Error.Code {
 	case "insufficient_memory", "load_failed", "load_timeout":
 		return &HTTPError{Status: http.StatusServiceUnavailable, Message: body.Error.Message, Code: body.Error.Code}
+	}
+	if body.Error.Type == "server_error" &&
+		(strings.Contains(body.Error.Message, "--host-headroom-mib") || strings.Contains(body.Error.Message, "of memory is available")) {
+		return &HTTPError{Status: http.StatusServiceUnavailable, Message: body.Error.Message, Code: "insufficient_memory"}
 	}
 	statuses := map[string]int{
 		"invalid_request_error": http.StatusBadRequest, "not_found_error": http.StatusNotFound,

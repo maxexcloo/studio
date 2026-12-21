@@ -141,7 +141,7 @@ func turn(n int, share float64) bool {
 // learnt ones: most ideas build on liked work, and fewer are new concepts. Familiar and
 // adventurous exploration meet the adaptive share halfway from its low and high bounds.
 func exploreShare(ctx context.Context, tx *sql.Tx, account int64, exploration string) (float64, error) {
-	const start, low, high = .45, .20, .70
+	const start, low, high = .45, .35, .70
 	rates := map[bool][2]float64{}
 	rows, err := tx.QueryContext(ctx, `SELECT c.source='explore',
 		count(CASE WHEN EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.choice IN ('keep','like')) THEN 1 END),count(*)
@@ -231,6 +231,13 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 					return err
 				}
 				if c.Prompt != "" {
+					if c.Source == "steer" {
+						if err := b.history(&draft); err != nil {
+							return err
+						}
+					} else if c.Source == "series" {
+						draft.excluded = b.steering.Phrases()
+					}
 					b.finish(&c)
 					return nil
 				}
@@ -273,6 +280,8 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				if c.Prompt != "" && c.Members <= available {
 					if c.Source == "change" || c.Source == "series" {
 						draft.excluded = b.steering.Phrases()
+					} else if c.Source == "comparison" && c.Axis == "model" && c.Kind == "image" {
+						draft.excluded = b.steering.Phrases()
 					} else if c.Source != "explore" && c.Source != "taste" && c.Source != "project" {
 						draft = writing{}
 					} else if err := b.history(&draft); err != nil {
@@ -295,7 +304,13 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			s.writeChange(ctx, a, &c, draft)
 		} else if len(draft.shots) > 0 {
 			s.writeSeries(ctx, a, &c, draft)
+		} else if c.Source == "comparison" && c.Axis == "model" && c.Kind == "image" {
+			s.writeComparisonPrompts(ctx, a, &c, draft.source, draft.excluded)
 		} else if draft.template != "" && !s.writeIdea(ctx, a, &c, draft) {
+			if c.Source == "steer" {
+				// Without a writer, More Like This falls back to its template.
+				break
+			}
 			if skipNew {
 				return card{}, errUnwritten
 			}
@@ -427,8 +442,13 @@ func (b builder) steered() (card, error) {
 		*b.dropSteers = true
 		return card{}, nil
 	}
+	if !slices.Contains(b.models, model) && len(b.models) > 0 {
+		model = b.mix.model(b.models, b.learnt.scores, b.rng)
+	}
 	c := card{Source: "steer", SourceID: &mediaID, Reason: "More like a result you kept",
 		Prompt: trimPrompt(prompt) + "\nExplore a fresh take on this idea with " + framing[b.count%len(framing)] + "."}
+	*b.draft = writing{template: c.Prompt, kind: b.kind, model: model, basis: prompt,
+		liked: b.liked(false, prompt), known: b.learnt.loras, shape: b.shapes[model], card: b.cards[model], lean: b.steering}
 	return withInputs(c, inputs{Steered: cardID, SourceID: mediaID, Model: model, Likes: []string{prompt}}), nil
 }
 
@@ -524,7 +544,8 @@ func (b builder) idea() (card, error) {
 		c.Provider = store.ProviderCloud
 	}
 	*b.draft = writing{template: c.Prompt, kind: b.kind, model: in.Model, loras: names(stackOf(params["loras"])),
-		aim: aim, basis: basis, liked: b.liked(c.Source == "explore", basis), offered: offered, known: b.learnt.loras}
+		aim: aim, basis: basis, liked: b.liked(c.Source == "explore", basis), offered: offered, known: b.learnt.loras,
+		shape: b.shapes[in.Model], card: b.cards[in.Model], lean: b.steering, onCloud: onCloud}
 	return withInputs(c, in), nil
 }
 
@@ -662,7 +683,8 @@ func (b builder) projectIdea(p project) (card, error) {
 	if len(models) > 0 {
 		in.Model = b.mix.model(models, b.learnt.scores, b.rng)
 	}
-	draft := writing{kind: b.kind, model: in.Model, liked: b.liked(false, ""), project: &p}
+	draft := writing{kind: b.kind, model: in.Model, liked: b.liked(false, ""), project: &p,
+		shape: b.shapes[in.Model], card: b.cards[in.Model], lean: b.steering}
 	c := card{Source: "project", ProjectID: &p.ID, Reason: "Following the project brief for " + p.Name, Prompt: trimPrompt(prompt)}
 	draft.template = c.Prompt
 	*b.draft = draft
@@ -744,6 +766,9 @@ func (b builder) comparison() (card, error) {
 				in.Params["seconds"] = seconds
 			}
 			clipSettings(in.Params, b.cards[source.model], 0)
+		} else if x.name == "model" {
+			// Remember the source model so the writer adapts each other model's side to its own guide.
+			b.draft.source = source.model
 		}
 		return withInputs(c, in), nil
 	}
