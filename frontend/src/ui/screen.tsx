@@ -1,7 +1,12 @@
 import { Dialog } from "@kobalte/core/dialog";
 import type { JSX } from "@solidjs/web";
 
+import { fadeOut } from "../theme/motion";
 import { closeFocus, openFocus, useOverlay } from "./overlay";
+
+/** Fades out the topmost screen, then runs `done`, which closes it. */
+export const closeScreen = (done: () => void) =>
+  fadeOut([[...document.querySelectorAll("[data-screen]")].at(-1)], done);
 
 /** A full-screen dialog: focus stays inside, Escape closes it and focus returns to what opened it. */
 export function Screen(props: {
@@ -17,9 +22,12 @@ export function Screen(props: {
   address?: string;
   children: JSX.Element;
 }) {
+  let content: HTMLElement | undefined;
+  // Escape, and Back where it takes one, fade it out before it closes, as `closeScreen` does from inside.
+  const close = () => fadeOut([content], props.onClose);
   useOverlay(
     () => !props.routed,
-    () => props.onClose(),
+    close,
     () => props.address,
   );
   return (
@@ -27,10 +35,11 @@ export function Screen(props: {
       open
       modal={props.modal}
       preventScroll={props.preventScroll}
-      onOpenChange={(open) => !open && props.onClose()}
+      onOpenChange={(open) => !open && close()}
     >
       <Dialog.Portal>
         <Dialog.Content
+          ref={content}
           aria-label={props.label}
           data-screen
           onCloseAutoFocus={closeFocus}

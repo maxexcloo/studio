@@ -51,6 +51,17 @@ export function fadeIn(el: Element) {
   animate(el, { opacity: [0, 1] }, { duration: 110, easing: "var(--ease-out)" });
 }
 
+/** Fades `els` out, as a layer or screen closing, then runs `done`, which unmounts them. */
+export function fadeOut(els: (Element | null | undefined)[], done: () => void) {
+  const shown = els.filter((el): el is HTMLElement => el instanceof HTMLElement);
+  if (reducedMotion.matches || !shown.length) return done();
+  for (const el of shown) el.inert = true;
+  const out = { duration: 110, easing: "var(--ease-out)" };
+  void Promise.allSettled(shown.map((el) => animate(el, { opacity: [1, 0] }, out).finished)).then(
+    done,
+  );
+}
+
 /**
  * Fades out a copy of `el` as Solid removes it, which it does at once and before cleanup runs. Only
  * for a layer pinned to the screen (a portal's `fixed` wrapper), so the copy lands where it stood.

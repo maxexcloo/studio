@@ -7,7 +7,7 @@ import { documentScroller, scrollWithWindow } from "../lib/document-scroll";
 import { scrollsOnStatusTap } from "../lib/status-tap";
 import { tapToTop } from "../lib/taps";
 import { desktop } from "../lib/viewport";
-import { animate, reducedMotion } from "../theme/motion";
+import { fadeOut } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { NoticeSlot } from "./notice-slot";
@@ -39,12 +39,7 @@ export function Layer(props: LayerProps) {
   const close = () => {
     if (closing) return;
     closing = true;
-    if (reducedMotion.matches || !frame || !overlay) return props.onClose();
-    frame.inert = true;
-    const out = { duration: 110, easing: "var(--ease-out)" };
-    void Promise.allSettled(
-      [frame, overlay].map((el) => animate(el, { opacity: [1, 0] }, out).finished),
-    ).then(() => props.onClose());
+    fadeOut([frame, overlay], props.onClose);
   };
   // Its route opens and closes it, so Back already does.
   const backdrop = useOverlay(() => false, close);

@@ -6,7 +6,7 @@ import { useItem } from "../../queries/media";
 import { ActionButton } from "../../ui/action-bar";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Screen } from "../../ui/screen";
+import { closeScreen, Screen } from "../../ui/screen";
 import { Split } from "../compare/split";
 
 const [original, setOriginal] = createSignal<StoreMedia>();
@@ -26,7 +26,7 @@ function Overlay(props: { original: StoreMedia }) {
       class="inset-x-0! z-(--layer-overlay)! bg-shade! text-on-media!"
     >
       <div class="flex items-center gap-2 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
-        <ActionButton label="Close" onClick={() => setOriginal()}>
+        <ActionButton label="Close" onClick={() => closeScreen(() => setOriginal())}>
           <Icon of={X} />
         </ActionButton>
         <div class="min-w-0">

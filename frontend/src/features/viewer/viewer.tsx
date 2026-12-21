@@ -62,6 +62,7 @@ export default function Viewer() {
   useFullScreen(ui, setUi, started);
   // Details and the strip fill in once the opening zoom ends, so they never hold up the media.
   const [opened, setOpened] = createSignal(false);
+  const [closing, setClosing] = createSignal(false);
   const [sheet, setSheet] = createSignal(false);
   const [last, setLast] = createSignal(false);
   const [video, setVideo] = createSignal<HTMLVideoElement>();
@@ -151,18 +152,25 @@ export default function Viewer() {
       setLast(i === items.length - 1);
       loadNear(source, i, items.length);
     });
+    let gone = false;
     viewer.on("close", () => {
       if (!pswp) return;
       const m = items[viewer.potentialIndex];
       const scoped = !!scope();
       pswp = undefined;
-      closeViewer(navigate, m.kind, scope());
-      // Closing refreshes a Viewed filter, which what was just viewed now changes, and reveals the item it closed on.
-      if (!scoped && choices(kind()).viewed) void source.refetch();
-      requestAnimationFrame(() => {
-        revealTile(m.id, scoped);
-        // Re-check a frame later in case a popped history entry or newly-shown gallery finished settling.
-        requestAnimationFrame(() => revealTile(m.id, scoped));
+      setClosing(true);
+      // The address changes once the closing zoom ends: the page beneath would otherwise render
+      // first, holding the zoom back while PhotoSwipe waits to start it.
+      viewer.on("destroy", () => {
+        if (gone) return;
+        closeViewer(navigate, m.kind, scope());
+        // Closing refreshes a Viewed filter, which what was just viewed now changes, and reveals the item it closed on.
+        if (!scoped && choices(kind()).viewed) void source.refetch();
+        requestAnimationFrame(() => {
+          revealTile(m.id, scoped);
+          // Re-check a frame later in case a popped history entry or newly-shown gallery finished settling.
+          requestAnimationFrame(() => revealTile(m.id, scoped));
+        });
       });
     });
     // A phone's tap toggles Full Screen; a double tap undoes that and zooms at the point or out. On desktop a
@@ -197,6 +205,7 @@ export default function Viewer() {
     modal(viewer);
     placeArrow(wide());
     return () => {
+      gone = true;
       const open = pswp;
       pswp = undefined;
       if (!open) return;
@@ -306,7 +315,7 @@ export default function Viewer() {
             actions={actions}
             job={job()}
             video={video()}
-            ui={ui()}
+            ui={ui() && !closing()}
             opened={opened()}
             wide={wide()}
             strip={stripShown()}

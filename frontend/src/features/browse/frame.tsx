@@ -11,6 +11,7 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { NoticeSlot } from "../../ui/notice-slot";
+import { closeScreen } from "../../ui/screen";
 import { SelectionBar } from "../../ui/selection-bar";
 import { Wordmark } from "../shell/top-bar";
 import { browsing, setBrowsing } from "./open";
@@ -95,7 +96,7 @@ export function Frame(props: {
             variant="ghost"
             label="Back to Studio"
             class="-mr-2"
-            onClick={() => setBrowsing(undefined)}
+            onClick={() => closeScreen(() => setBrowsing(undefined))}
           >
             <Icon of={X} />
           </Button>
