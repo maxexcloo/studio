@@ -96,9 +96,21 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 	ctx := r.Context()
 	cloud := radiance.CloudModel(input.Model)
 	if cloud {
-		if s.Cloud == nil || s.Cloud.Chat == nil || !a.Access.Features["cloudModels"] {
+		if s.Cloud == nil || s.Cloud.Chat == nil || !a.Access.Features["cloudModels"] ||
+			strings.HasSuffix(input.Model, "-uncensored") && !a.Access.Features["uncensoredModels"] {
 			plugin.Problem(w, 400, "Choose an available chat model")
 			return
+		}
+		if s.Cloud.Models != nil {
+			listed, err := s.Cloud.Models(ctx)
+			if err != nil {
+				respond(w, errProvider)
+				return
+			}
+			if !slices.ContainsFunc(listed, func(m radiance.Model) bool { return m.ID == input.Model && m.Capabilities.Chat }) {
+				plugin.Problem(w, 400, "Choose an available chat model")
+				return
+			}
 		}
 	} else if !respond(w, s.Store.CheckModel(ctx, a, input.Model)) {
 		return
