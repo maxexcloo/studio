@@ -162,7 +162,10 @@ const CELL =
   "relative size-10 px-0 [--field-radius:9999px] pointer-coarse:size-11 text-muted hover:text-foreground aria-expanded:text-foreground";
 
 /** What each place in the mark's menu holds. */
-const ABOUT: Record<string, string> = { Civitai: "Models, LoRAs & images", Reddit: "Posts & media" };
+const ABOUT: Record<string, string> = {
+  Civitai: "Models, LoRAs & images",
+  Reddit: "Posts & media",
+};
 
 /**
  * Studio's mark, the same on Studio, Civitai and Reddit, opens the switch between them; while no
