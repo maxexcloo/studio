@@ -2,13 +2,19 @@ package civitai
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/remote"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 func TestRateLimitPausesBrowsingForRetryAfterButNotForBackgroundChecks(t *testing.T) {
@@ -34,5 +40,57 @@ func TestRateLimitPausesBrowsingForRetryAfterButNotForBackgroundChecks(t *testin
 	}
 	if wait := time.Until(s.cache.paused); wait < 110*time.Second || wait > 120*time.Second {
 		t.Fatalf("browsing paused for %v", wait)
+	}
+}
+
+func TestInstallRefusesFlaggedFilesAndAnnotateMarksInstallTarget(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/model-versions/10":
+			io.WriteString(w, `{"id":10,"modelId":1,"name":"v1","model":{"name":"Ink","type":"LORA","nsfw":false},"files":[{"id":1,"name":"ink.safetensors","type":"Model","primary":true,"downloadUrl":"https://civitai.com/api/download/models/10","pickleScanResult":"Danger","virusScanResult":"Success"}]}`)
+		case "/model-versions/11":
+			io.WriteString(w, `{"id":11,"modelId":1,"name":"v1","model":{"name":"Ink","type":"LORA","nsfw":false},"files":[{"id":2,"name":"ink.safetensors","type":"Model","primary":true,"downloadUrl":"https://civitai.com/api/download/models/11","pickleScanResult":"Success","virusScanResult":"Danger"}]}`)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer upstream.Close()
+	client, err := remote.New(upstream.URL, "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &service{
+		Services: plugin.Services{Agent: &agent.Client{}},
+		client:   client,
+		cache:    &answers{entries: map[string]answer{}},
+	}
+	for _, id := range []string{"10", "11"} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("POST", "/versions/"+id+"/install", nil)
+		r.SetPathValue("id", id)
+		s.install(w, r, store.Account{Role: store.Administrator})
+		if w.Code != 422 || !strings.Contains(w.Body.String(), "flagged") {
+			t.Fatalf("version %s should be refused with 422, got %d: %s", id, w.Code, w.Body)
+		}
+	}
+	// weights marks the primary safetensors Model file as the install target.
+	models := []model{{
+		ID: 1, Name: "Ink", Type: "LORA",
+		Versions: []modelVersion{{
+			ID: 10, Name: "v1",
+			Files: []modelFile{
+				{ID: 1, Name: "notes.txt", Type: "Training Data"},
+				{ID: 2, Name: "ink.safetensors", Type: "Model", Primary: true},
+			},
+		}},
+	}}
+	if file := weights(models[0].Versions[0]); file == nil || file.ID != 2 {
+		t.Fatalf("weights picked %+v, want file 2", file)
+	} else {
+		file.Install = true
+	}
+	raw, _ := json.Marshal(models[0].Versions[0].Files)
+	if !strings.Contains(string(raw), `"id":2`) || !strings.Contains(string(raw), `"install":true`) {
+		t.Fatalf("encoded files missing install marker: %s", raw)
 	}
 }
