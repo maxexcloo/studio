@@ -492,11 +492,12 @@ func TestCloudTextCreditsReadOnDemandAndCache(t *testing.T) {
 }
 
 // A chat pool's members take the pool's name, so a chat on one still reads as the pool, and the
-// picker leaves them out; local models list by name.
+// picker leaves them out; local models list by their cards' display names, as /api/models names
+// them, or their IDs read as words.
 func TestChatPoolMembersReadAsThePool(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"data":[{"id":"writer-fast","capabilities":{"chat":true}},
-			{"id":"writer","virtual":true,"pool":["writer-fast"],"capabilities":{"chat":true}},
+			{"id":"writer","virtual":true,"pool":["writer-fast"],"capabilities":{"chat":true},"metadata":{"display_name":"Qwen9 Writer"}},
 			{"id":"alpha","capabilities":{"chat":true}}]}`)
 	}))
 	defer upstream.Close()
@@ -507,7 +508,7 @@ func TestChatPoolMembersReadAsThePool(t *testing.T) {
 			Member   bool
 		}
 	}](t, request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
-	if fmt.Sprint(models.Data) != "[{alpha Alpha false} {writer-fast Writer true} {writer Writer false}]" {
+	if fmt.Sprint(models.Data) != "[{alpha Alpha false} {writer-fast Qwen9 Writer true} {writer Qwen9 Writer false}]" {
 		t.Fatalf("wrong chat models: %+v", models.Data)
 	}
 }

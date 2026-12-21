@@ -3,13 +3,16 @@ package chat
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
@@ -28,9 +31,10 @@ const waitingForModel = "Waiting for the model"
 func (s *service) localReply(ctx context.Context, account int64, c Conversation, open bool, start time.Time,
 	messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string), begun *atomic.Bool) (radiance.ChatMessage, error) {
 	defer s.wait(account, c.ID, "")
+	name := s.modelName(ctx, c.Model)
 	loading := ""
 	if !open {
-		loading = loadingLine(c.Model)
+		loading = loadingLine(name)
 	}
 	// Radiance names the model it loads for the reply, as the queue shows a loading job.
 	shown := radiance.Loading(ctx)
@@ -38,7 +42,7 @@ func (s *service) localReply(ctx context.Context, account int64, c Conversation,
 		if shown != nil {
 			shown(model)
 		}
-		s.wait(account, c.ID, loadingLine(c.Model))
+		s.wait(account, c.ID, loadingLine(name))
 	})
 	reason := queue.HoldReason(s.Radiance, c.Model)
 	for {
@@ -54,7 +58,7 @@ func (s *service) localReply(ctx context.Context, account int64, c Conversation,
 			}
 			// A check that finds no reason keeps what the reply last showed, such as Loading.
 			if why := reason(attempt); why != "" {
-				s.wait(account, c.ID, named(why, c.Model))
+				s.wait(account, c.ID, named(why, name))
 			}
 			if time.Since(start) >= holdLimit {
 				stop(s.held(c.ID))
@@ -125,7 +129,7 @@ func (s *service) inputTokens(ctx context.Context, account int64, c Conversation
 	messages []radiance.ChatMessage, tools []radiance.ChatTool) (int, error) {
 	shown := ""
 	if !open {
-		shown = loadingLine(c.Model)
+		shown = loadingLine(s.modelName(ctx, c.Model))
 	}
 	counting, cancel := context.WithDeadline(ctx, start.Add(holdLimit))
 	defer cancel()
@@ -150,20 +154,43 @@ func (s *service) inputTokens(ctx context.Context, account int64, c Conversation
 	}
 }
 
-// loadingLine says the model loads, named as the picker names it.
-func loadingLine(model string) string {
-	return "Loading " + radiance.ModelName(model)
+// loadingLine says the model named name loads.
+func loadingLine(name string) string {
+	return "Loading " + name
 }
 
-// named is a reason Radiance's fleet gives, with a loading model named as the picker names it.
-func named(why, model string) string {
+// named is a reason Radiance's fleet gives, with a loading model named name, as the picker names
+// it: a pool's member loads under the pool's name.
+func named(why, name string) string {
 	if !strings.HasPrefix(why, "Loading ") {
 		return why
 	}
 	if _, detail, ok := strings.Cut(why, " · "); ok {
-		return loadingLine(model) + " · " + detail
+		return loadingLine(name) + " · " + detail
 	}
-	return loadingLine(model)
+	return loadingLine(name)
+}
+
+// modelName names a Radiance model as /api/models and the picker do: its card's display name, then
+// the Library's, then its ID read as words.
+func modelName(m radiance.Model, names map[string]string) string {
+	return cmp.Or(m.Metadata.Name, names[m.ID], radiance.ModelName(m.ID))
+}
+
+// modelName names the Radiance model id as the picker does, or by its ID read as words when
+// Radiance or the Library can't say.
+func (s *service) modelName(ctx context.Context, id string) string {
+	model := radiance.Model{ID: id}
+	if raw, err := s.Radiance.Models(ctx); err == nil {
+		var catalogue struct{ Data []radiance.Model }
+		if json.Unmarshal(raw, &catalogue) == nil {
+			if i := slices.IndexFunc(catalogue.Data, func(m radiance.Model) bool { return m.ID == id }); i >= 0 {
+				model = catalogue.Data[i]
+			}
+		}
+	}
+	names, _ := library.ModelNames(ctx, s.Store)
+	return modelName(model, names)
 }
 
 // wait shows on the conversation what its reply waits for, or clears it.
