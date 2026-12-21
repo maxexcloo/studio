@@ -1,6 +1,7 @@
 import { BookmarkPlus, LayoutGrid, X } from "lucide";
 import { createSignal, For, Show, untrack } from "solid-js";
 
+import { columnsOn, withColumns } from "../../lib/columns";
 import { desktop } from "../../lib/viewport";
 import { useMe } from "../../queries/settings";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
@@ -13,6 +14,7 @@ import { Popup } from "../../ui/popup";
 import { Segmented } from "../../ui/segmented";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
+import { Zoom } from "../../ui/zoom";
 import type { Mine } from "./civitai-mine";
 import {
   clearFilters,
@@ -25,7 +27,6 @@ import {
   RATINGS,
   scoped,
   setView,
-  SIZES,
   TYPES,
   view,
 } from "./civitai-options";
@@ -226,12 +227,9 @@ export function ViewOptions(props: { onSave?: () => void }) {
             options={[...LAYOUTS]}
           />
           <Show when={view.display !== "feed"}>
-            <Segmented
-              label="Tile Size"
-              class="w-full"
-              value={view.size}
-              onChange={(size) => setView({ size })}
-              options={[...SIZES]}
+            <Zoom
+              columns={columnsOn(view.columns)}
+              onChange={(n) => setView({ columns: withColumns(view.columns, n) })}
             />
           </Show>
           <SwitchRow

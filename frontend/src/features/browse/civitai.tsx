@@ -14,6 +14,7 @@ import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from
 
 import type { CivitaiItem, CivitaiModel as Model } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
+import { pick } from "../../lib/pick";
 import { desktop } from "../../lib/viewport";
 import { useCivitaiMedia, useCivitaiModels } from "../../queries/browse";
 import { ContextMenu } from "../../ui/context-menu";
@@ -181,12 +182,13 @@ export default function Civitai() {
         : undefined,
     });
   };
-  const toggle = (key: string) =>
-    setSelected((s) => {
-      const next = new Set<string>(s);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
+  // Shift selects everything from the last tile pressed, as in the gallery.
+  let last: string | undefined;
+  const toggle = (key: string, range = false) => {
+    const keys = entries().map((x) => x.key);
+    setSelected((s) => pick(s ?? [], keys, key, last, range));
+    last = key;
+  };
   const tile = (e: () => Entry) => ({
     get selecting() {
       return !!selected();
@@ -197,7 +199,17 @@ export default function Civitai() {
     get saved() {
       return !!saved.of(refOf(e()));
     },
-    onClick: () => (selected() ? toggle(e().key) : openEntry(e())),
+    get href() {
+      const m = modelOf(e());
+      return (
+        (m ?? mediaOf(e())!).source ??
+        `https://civitai.com/${m ? "models" : "images"}/${(m ?? mediaOf(e())!).id}`
+      );
+    },
+    onClick: (ev: MouseEvent) =>
+      selected() || ev.shiftKey || ev.metaKey || ev.ctrlKey
+        ? toggle(e().key, ev.shiftKey)
+        : openEntry(e()),
     onSave: () => saved.toggle(refOf(e())),
     onLists: () => openLists([refOf(e())]),
   });

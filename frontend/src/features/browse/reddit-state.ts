@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
+import type { Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
 import {
   listingPath,
@@ -18,7 +19,7 @@ export type Veil = "show" | "blur" | "hide";
 /** How the account likes Reddit shown, and where it opens. */
 export const [prefs, savePrefs] = persisted("reddit", {
   display: "feed" as Layout,
-  size: "medium" as "small" | "medium" | "large",
+  columns: [2, 5] as Columns,
   titles: true,
   mediaOnly: true,
   hideImported: false,

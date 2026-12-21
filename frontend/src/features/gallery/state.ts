@@ -3,8 +3,8 @@
 import { createSignal } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { columnsOn, withColumns, type Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
-import { desktop } from "../../lib/viewport";
 import type { Page } from "../shell/pages";
 
 /** Each kind's gallery page. */
@@ -35,7 +35,7 @@ export type Choices = Record<Facet, string[]> & {
   originals: boolean;
   length: Length;
   /** Columns across the grid: [phone, desktop]. */
-  columns: [number, number];
+  columns: Columns;
   /** How the Runs view orders its cards. */
   runSort: keyof typeof RUN_SORTS;
   /** The saved view these filters came from, until they change. */
@@ -158,20 +158,8 @@ export const RUN_SORTS = {
   name: "Name A–Z",
   nameReverse: "Name Z–A",
 } as const;
-/** The grid's column range: [phone, desktop], each [fewest, most]. */
-const COLUMN_RANGE = [
-  [1, 4],
-  [2, 8],
-] as const;
-/** The column range on this device. */
-export const columnRange = () => COLUMN_RANGE[desktop() ? 1 : 0];
 /** The grid's columns on this device. */
-export const columnsOf = (c: Choices) =>
-  Math.min(columnRange()[1], Math.max(columnRange()[0], c.columns[desktop() ? 1 : 0]));
+export const columnsOf = (c: Choices) => columnsOn(c.columns);
 /** Sets the grid's columns on this device, within its range. */
-export function setColumns(kind: Kind, n: number) {
-  const [min, max] = columnRange();
-  const columns = [...choices(kind).columns] as Choices["columns"];
-  columns[desktop() ? 1 : 0] = Math.min(max, Math.max(min, n));
-  choose(kind, { columns });
-}
+export const setColumns = (kind: Kind, n: number) =>
+  choose(kind, { columns: withColumns(choices(kind).columns, n) });

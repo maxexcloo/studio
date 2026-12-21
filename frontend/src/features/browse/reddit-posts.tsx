@@ -2,18 +2,13 @@ import { SquareCheck } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
-import { desktop } from "../../lib/viewport";
+import { columnsOn } from "../../lib/columns";
 import { fadeIn } from "../../theme/motion";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
 import type { Reddit } from "./reddit-actions";
 import { PostCard, PostTile, shapeOf } from "./reddit-cards";
 import { path, prefs } from "./reddit-state";
-
-/** A tile's least width in px, by size; a phone names its columns instead. */
-const WIDTHS = { small: 150, medium: 210, large: 320 };
-const PHONE = { small: 3, medium: 2, large: 1 };
-const GAP = 8;
 
 /**
  * Posts in the layout chosen. A click opens one, or while selecting, or with Shift or Cmd, selects;
@@ -27,22 +22,11 @@ export function Posts(props: {
   onOpen: (post: RedditPost, index?: number) => void;
 }) {
   const [frame, setFrame] = createSignal<HTMLElement>();
-  const [width, setWidth] = createSignal(0, { ownedWrite: true });
-  createEffect(frame, (el) => {
-    if (!el) return;
-    const watch = new ResizeObserver(() => setWidth(el.clientWidth));
-    watch.observe(el);
-    return () => watch.disconnect();
-  });
   createEffect(
     () => [path(), prefs.display].join(" "),
     () => void fadeIn(frame()!),
   );
-  const columns = createMemo(() =>
-    desktop()
-      ? Math.max(2, Math.floor((width() + GAP) / (WIDTHS[prefs.size] + GAP)))
-      : PHONE[prefs.size],
-  );
+  const columns = createMemo(() => columnsOn(prefs.columns));
   // Each post goes to the shortest column once and stays there, so tiles never jump columns as more
   // load or pictures give their shapes; a new listing or column count starts over.
   let placed = new Map<string, number>(),
@@ -121,7 +105,8 @@ export function Posts(props: {
           el.addEventListener("contextmenu", (e) => {
             const id = (e.target as HTMLElement).closest<HTMLElement>("[data-post]")?.dataset.post;
             const post = props.posts.find((p) => p.id === id);
-            if (!post || (e.target as HTMLElement).closest("a")) return void e.stopPropagation();
+            if (!post || (e.target as HTMLElement).closest("a:not([data-card])"))
+              return void e.stopPropagation();
             setTarget(post);
           });
         }}

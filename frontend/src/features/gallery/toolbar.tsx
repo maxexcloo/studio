@@ -1,4 +1,4 @@
-import { GalleryHorizontalEnd, Minus, Plus, Search, SquareCheck, Upload } from "lucide";
+import { GalleryHorizontalEnd, Search, SquareCheck, Upload } from "lucide";
 import { createSignal, lazy, Loading, Show, untrack } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
@@ -11,6 +11,7 @@ import { FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { TextField } from "../../ui/text-field";
+import { Zoom } from "../../ui/zoom";
 import { TABS } from "../shell/pages";
 import { FilterChips } from "./filter-chips";
 import { activeCount } from "./filters";
@@ -19,7 +20,6 @@ import { selecting, setSelecting } from "./selection-state";
 import {
   choices,
   choose,
-  columnRange,
   columnsOf,
   RUN_SORTS,
   setColumns,
@@ -30,8 +30,6 @@ import {
 } from "./state";
 import { ViewMenu } from "./view-menu";
 
-// The zoom slider shows only with a mouse, so its widget stays out of what every page loads first.
-const Slider = lazy(() => import("../../ui/slider").then((m) => ({ default: m.Slider })));
 /** Fetched ahead by the shell while idle, so Filters opens without a loading state. */
 export const FilterBody = lazy(() =>
   import("./filter-body").then((m) => ({ default: m.FilterBody })),
@@ -76,9 +74,6 @@ export function Toolbar(props: {
     clearTimeout(timer);
     timer = window.setTimeout(() => choose(props.kind, { q: v }), 250);
   };
-  // Zooming in shows fewer columns.
-  const columns = () => columnsOf(c());
-  const [fewest, most] = [() => columnRange()[0], () => columnRange()[1]];
   const grouped = () => c().view === "runs" || c().view === "comparisons";
   // An empty gallery has nothing to search, sort or select; runs and comparisons take no filters or selection.
   const empty = () => props.count === 0 && !c().q && !activeCount(c());
@@ -156,36 +151,11 @@ export function Toolbar(props: {
           </Button>
           {/* Review shows one card, and runs and comparisons size their own rows, so there are no tiles to size. */}
           <Show when={desktop() && c().view !== "review" && !grouped()}>
-            <div class="mr-2 flex shrink-0 items-center gap-1">
-              <Button
-                variant="ghost"
-                label="Zoom Out"
-                disabled={columns() === most()}
-                onClick={() => setColumns(props.kind, columns() + 1)}
-              >
-                <Icon of={Minus} />
-              </Button>
-              <Loading fallback={<span class="w-20" />}>
-                <Slider
-                  label="Zoom"
-                  hideLabel
-                  class="w-20"
-                  min={fewest()}
-                  max={most()}
-                  value={fewest() + most() - columns()}
-                  onChange={(i) => setColumns(props.kind, fewest() + most() - i)}
-                  format={(i) => `${fewest() + most() - i} Columns`}
-                />
-              </Loading>
-              <Button
-                variant="ghost"
-                label="Zoom In"
-                disabled={columns() === fewest()}
-                onClick={() => setColumns(props.kind, columns() - 1)}
-              >
-                <Icon of={Plus} />
-              </Button>
-            </div>
+            <Zoom
+              class="mr-2"
+              columns={columnsOf(c())}
+              onChange={(n) => setColumns(props.kind, n)}
+            />
           </Show>
           <Show when={c().view !== "review" && !grouped() && ready(pages)?.review}>
             {(n) => (

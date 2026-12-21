@@ -24,6 +24,7 @@ import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Ring, Tick } from "../../ui/selection-bar";
+import { CardLink } from "./card-link";
 import type { Reddit } from "./reddit-actions";
 import { allImported, listing, open, prefs, spot, veil } from "./reddit-state";
 import { memberOf, memberPath } from "./redlib";
@@ -178,12 +179,13 @@ export function PostTile(props: CardProps & { square: boolean }) {
       data-post={props.post.id}
       class="group relative overflow-hidden rounded-tile bg-surface"
     >
-      <button
-        type="button"
-        aria-label={props.post.title}
-        aria-pressed={props.selecting ? (props.selected ? "true" : "false") : undefined}
-        onClick={() => props.onOpen()}
-        class="block w-full cursor-pointer rounded-tile text-left outline-none select-none active:opacity-90 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
+      <CardLink
+        href={props.reddit.link(props.post)}
+        label={props.post.title}
+        selecting={props.selecting}
+        selected={props.selected}
+        onPress={() => props.onOpen()}
+        class="w-full rounded-tile text-left focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
       >
         <div
           class="relative overflow-hidden bg-default"
@@ -226,7 +228,7 @@ export function PostTile(props: CardProps & { square: boolean }) {
             </p>
           </div>
         </Show>
-      </button>
+      </CardLink>
       <Show when={!props.selecting} fallback={<Tick on={props.selected} />}>
         <button
           type="button"
@@ -330,6 +332,8 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
   const ratio = () => Math.max(0.75, Math.min(2, shape() ?? shapeOf(media()[0]) ?? 1));
   const excerpt = createMemo(() => (props.post.text ? textOf(props.post.text) : ""));
   const saved = () => props.reddit.saved().has(props.post.id);
+  // What keeps its own press over the card's link, but for while selecting.
+  const above = () => ({ "relative z-2": !props.selecting });
   const [busy, setBusy] = createSignal(false);
   const take = async () => {
     setBusy(true);
@@ -342,29 +346,28 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
       class={["relative overflow-hidden rounded-lg", props.selected ? "bg-default" : "bg-surface"]}
     >
       <div class="space-y-1.5 px-4 pt-3 pb-3">
-        <div class="flex items-center gap-3" inert={props.selecting}>
+        <div class={["flex items-center gap-3", above()]} inert={props.selecting}>
           <Show when={props.selecting}>
             <Tick on={props.selected} inline />
           </Show>
           <Byline post={props.post} />
         </div>
-        {/* While selecting it covers the card, so a press anywhere on it chooses it. */}
-        <button
-          type="button"
-          aria-pressed={props.selecting ? (props.selected ? "true" : "false") : undefined}
-          class={[
-            "block w-full cursor-pointer text-left text-base font-medium wrap-break-word outline-none focus-visible:status-focused",
-            { "after:absolute after:inset-0 after:z-1": props.selecting },
-          ]}
-          onClick={() => props.onOpen()}
+        {/* It covers the card, so a press anywhere on it opens it, or while selecting chooses it. */}
+        <CardLink
+          href={props.reddit.link(props.post)}
+          selecting={props.selecting}
+          selected={props.selected}
+          stretch
+          onPress={() => props.onOpen()}
+          class="w-full text-left text-base font-medium wrap-break-word focus-visible:status-focused"
         >
           {props.post.title}
-        </button>
+        </CardLink>
         <Flags post={props.post} />
       </div>
       <Show when={media().length}>
         <div
-          class="relative bg-default"
+          class={["relative bg-default", above()]}
           style={{ "aspect-ratio": String(ratio()) }}
           inert={props.selecting}
         >
@@ -427,7 +430,7 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
                 href={props.post.link}
                 target="_blank"
                 rel="noreferrer"
-                class="flex items-center gap-1 text-muted hover:text-foreground"
+                class={["flex items-center gap-1 text-muted hover:text-foreground", above()]}
               >
                 <Icon of={LinkIcon} class="size-3.5" />
                 <span class="truncate">{domain(props.post.link!)}</span>
@@ -441,7 +444,7 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
           </Show>
         </div>
       </Show>
-      <div class="flex min-h-12 items-center gap-1 pr-1 pl-4">
+      <div class={["flex min-h-12 items-center gap-1 pr-1 pl-4", above()]}>
         <Counts post={props.post} />
         <span class="ml-auto" />
         <Show when={!props.selecting}>

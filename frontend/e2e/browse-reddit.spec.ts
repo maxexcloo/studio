@@ -4,9 +4,12 @@ import { expect, isPhone, test, unique } from "./fixtures";
 import { browser, expectCompact, importSelected, openSource, pickFromMark } from "./helpers-browse";
 import { createChat, openChat } from "./helpers-chat";
 
-// Reddit lists the Redlib stand-in's RSS (redlib.ts), comments included.
-const post = (page: Page, title: string) =>
-  browser(page).getByRole("button", { name: new RegExp(`^(?:\\d+ )?${title}`) });
+// Reddit lists the Redlib stand-in's RSS (redlib.ts), comments included. A post links to Reddit,
+// and is a toggle while selecting.
+const post = (page: Page, title: string) => {
+  const name = new RegExp(`^(?:\\d+ )?${title}`);
+  return browser(page).getByRole("link", { name }).or(browser(page).getByRole("button", { name }));
+};
 const search = (page: Page) =>
   browser(page).getByRole("textbox", { name: "Search Reddit or Paste a Link", exact: true });
 /** An action in the viewer's bar; the posts beneath name theirs alike. */
