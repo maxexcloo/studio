@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { openFilters, pickFilter } from "./helpers";
+import { closeFilters, openFilters, pickFilter } from "./helpers";
 
 const library = (page: Page) => page.getByRole("dialog", { name: "Library", exact: true });
 
@@ -193,4 +193,66 @@ test("A model's editor offers the Rebalance its card lists and saves On as a swi
   await page.getByRole("option", { name: "On", exact: true }).click();
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(() => saved.data?.defaults).toMatchObject({ rebalance: true });
+});
+
+test("Files filters by family, status and type, and Use Default shows every file again @shared", async ({
+  page,
+}) => {
+  // Files lists what studio-agent keeps beside Radiance, which these tests run without.
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
+  });
+  await page.route("**/api/plugins/library/fleet", (route) =>
+    route.fulfill({ json: { version: "1", models: [] } }),
+  );
+  const file = (
+    directory: string,
+    name: string,
+    type: string,
+    family: string,
+    orphaned = false,
+  ) => ({
+    directory,
+    name,
+    path: `/${directory}/${name}`,
+    size: 1024,
+    modified: Date.now(),
+    type,
+    family,
+    orphaned,
+  });
+  await page.route("**/api/plugins/library/files", (route) =>
+    route.fulfill({
+      json: {
+        files: [
+          file("models", "harbour-image.safetensors", "image", "SDXL"),
+          file("models", "harbour-video.safetensors", "video", "Wan", true),
+          file("loras", "harbour-ink.safetensors", "lora", "SDXL"),
+        ],
+        downloads: [],
+        disks: [{ directory: "/models", free: 1 << 30, total: 1 << 31 }],
+      },
+    }),
+  );
+  await open(page, "/library/files");
+  const names = library(page).getByText(/^harbour-/);
+  await expect(names).toHaveCount(3);
+  const filters = page.getByRole("button", { name: "Filters", exact: true });
+  let panel = await openFilters(page);
+  await pickFilter(panel, "Type", "Video");
+  await closeFilters(panel);
+  await expect(names).toHaveText(["harbour-video.safetensors"]);
+  await expect(filters).toContainText("1");
+  panel = await openFilters(page);
+  await pickFilter(panel, "Type", "Any");
+  await pickFilter(panel, "Family", "SDXL");
+  await pickFilter(panel, "Status", "In Radiance");
+  await closeFilters(panel);
+  await expect(names).toHaveText(["harbour-image.safetensors"]);
+  await expect(filters).toContainText("2");
+  panel = await openFilters(page);
+  await panel.getByRole("button", { name: "Use Default", exact: true }).click();
+  await closeFilters(panel);
+  await expect(names).toHaveCount(3);
 });
