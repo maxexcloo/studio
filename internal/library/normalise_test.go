@@ -76,6 +76,12 @@ func TestNormaliseRewritesOrphansOncePerCatalogue(t *testing.T) {
 		}
 		return m
 	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO account_preferences(account_id, value) VALUES (?, '{"enhance":"off"}')`, account.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	moved, kept := add("lighthouse-i8"), add("harbour-i8")
 	l := library{Services: plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "")}}
 	c, err := l.catalogue(ctx)
