@@ -290,3 +290,34 @@ test("A phone scrolls Reddit with the window and keeps its header in view", asyn
   await browser(page).getByRole("button", { name: "Back to Studio", exact: true }).click();
   await expect(page).toHaveURL(/\/images$/);
 });
+
+test("A Reddit gallery steps in place with Previous and Next @shared", async ({ page }) => {
+  await openSource(page, "Reddit");
+  const card = browser(page).locator("article[data-post=flock2]");
+  await expect(card.getByText("1 / 2")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Previous", exact: true })).toHaveCount(0);
+  await card.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(card.getByText("2 / 2")).toBeVisible();
+  await card.getByRole("button", { name: "Previous", exact: true }).click();
+  await expect(card.getByText("1 / 2")).toBeVisible();
+});
+
+test("A Reddit video plays in its card, and its corner opens the viewer", async ({ page }) => {
+  // The stand-in's first post as a video.
+  await page.route("**/api/plugins/reddit/listing?*", async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    const first = json.items?.find((p: { id: string }) => p.id === "heron1");
+    if (first) first.media = [{ ...first.media[0], kind: "video" }];
+    await route.fulfill({ response: res, json });
+  });
+  await openSource(page, "Reddit");
+  const card = browser(page).locator("article[data-post=heron1]");
+  await card.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(card.locator("video")).toBeAttached();
+  await expect(card.getByRole("button", { name: /^(Mute|Unmute)$/ })).toBeVisible();
+  await expect(viewer(page)).toHaveCount(0);
+  await card.getByRole("button", { name: "Open in Viewer", exact: true }).click();
+  await expect(viewer(page)).toBeAttached();
+  await expect(card.locator("video")).toHaveCount(0);
+});
