@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -52,17 +53,39 @@ func (c catalogue) alias(kind, alias, id string) {
 // has reports whether id names something in the catalogue; cloud models are the gateway's, which
 // Studio names by prefix, so they always do.
 func (c catalogue) has(kind, id string) bool {
+	if kind == "lora" {
+		id, _ = strength(id)
+	}
 	return c.known[kind][id] || kind == "model" && (radiance.CloudModel(id) || id == radiance.CloudFamily || strings.HasPrefix(id, radiance.CloudFamily+"-"))
 }
 
+// strength splits a LoRA as a request names it, "name:0.8", into its name and ":0.8".
+func strength(id string) (name, suffix string) {
+	if i := strings.LastIndex(id, ":"); i > 0 {
+		if _, err := strconv.ParseFloat(id[i+1:], 64); err == nil {
+			return id[:i], id[i:]
+		}
+	}
+	return id, ""
+}
+
 // match is what an orphaned id maps to, else "": an alias, a known rename, the same ID in another
-// case or with other separators, or, for a model, the one current model with the same base but
-// another weight or quantisation. A comma list of models maps when every part names or maps to one
-// model.
+// case or with other separators, or, for a model or guide, the one current model with the same
+// words once weight formats, quantisations and the old apps' profile words are set aside. A LoRA
+// keeps the strength a request gave it and may name a training checkpoint. A comma list of models
+// maps when every part names or maps to one model.
 // More than one candidate leaves the ID as it is.
 func (c catalogue) match(kind, id string) string {
 	if id == "" || c.has(kind, id) {
 		return ""
+	}
+	if kind == "lora" {
+		name, suffix := strength(id)
+		to := cmp.Or(c.aliases[kind][name], c.only(kind, by(fold, name), false), c.only(kind, by(checkpoint, name), false))
+		if to == "" {
+			return ""
+		}
+		return to + suffix
 	}
 	if to, ok := c.aliases[kind][id]; ok {
 		return to
@@ -97,24 +120,23 @@ func (c catalogue) match(kind, id string) string {
 			return ""
 		}
 	}
-	if to := c.only(kind, id, fold, false); to != "" || kind != "model" {
+	if to := c.only(kind, by(fold, id), false); to != "" || kind == "template" {
 		return to
 	}
-	return c.only(kind, id, base, true)
+	return cmp.Or(c.only(kind, by(base, id), true), c.only(kind, by(words, id), true))
 }
 
-// only is the one ID or alias whose key is id's, else ""; collapsed, a pool member counts as its
+// only is the one ID or alias that is the same, else ""; collapsed, a pool member counts as its
 // pool and an alias card as the model it runs on.
-func (c catalogue) only(kind, id string, key func(string) string, collapsed bool) string {
-	want := key(id)
+func (c catalogue) only(kind string, same func(string) bool, collapsed bool) string {
 	found := map[string]bool{}
 	for known := range c.known[kind] {
-		if key(known) == want {
+		if same(known) {
 			found[known] = true
 		}
 	}
 	for alias, to := range c.aliases[kind] {
-		if key(alias) == want {
+		if same(alias) {
 			found[to] = true
 		}
 	}
@@ -132,11 +154,20 @@ func (c catalogue) only(kind, id string, key func(string) string, collapsed bool
 	return slices.Collect(maps.Keys(found))[0]
 }
 
-// fold is an ID without case, an old app's custom: prefix, a file's .safetensors or the difference
-// between -, _ and spaces.
+// by is whether an ID's key is id's.
+func by(key func(string) string, id string) func(string) bool {
+	want := key(id)
+	return func(known string) bool { return key(known) == want }
+}
+
+// fold is an ID without case, an old app's custom:, legacy: or local/ prefix, a file's
+// .safetensors or the difference between -, _ and spaces.
 func fold(id string) string {
-	id = strings.TrimSuffix(strings.TrimPrefix(strings.ToLower(strings.TrimSpace(id)), "custom:"), ".safetensors")
-	return strings.NewReplacer("_", "-", " ", "-").Replace(id)
+	id = strings.ToLower(strings.TrimSpace(id))
+	for _, prefix := range []string{"custom:", "legacy:", "local/"} {
+		id = strings.TrimPrefix(id, prefix)
+	}
+	return strings.NewReplacer("_", "-", " ", "-").Replace(strings.TrimSuffix(id, ".safetensors"))
 }
 
 // weights is a model ID's weight format or quantisation: -bf16, -fp8, -i8, -iq8r, -q8, -q4_k_m, -int4, -nf4.
@@ -146,6 +177,35 @@ var weights = regexp.MustCompile(`-(bf16|fp\d+|int\d+|nf4|i\d+|i?q\d+[a-z0-9_-]*
 func base(id string) string {
 	return weights.ReplaceAllString(fold(id), "")
 }
+
+// noise are the words of a model ID or display name that don't tell models apart: weight formats
+// and quantisations, and the old apps' words for a profile's use.
+var noise = map[string]bool{
+	"bf16": true, "bf16dit": true, "fp4": true, "fp8": true, "fp16": true, "nvfp4": true, "int4": true, "int8": true, "i8": true,
+	"iq8r": true, "q8": true, "nf4": true, "w8a8": true, "convrot": true, "scaled": true,
+	"generation": true, "reference": true, "comfyui": true, "fast": true, "quality": true,
+}
+
+// words is a model ID or display name folded, without the old app's bento- and image- or video-
+// profile prefix, brackets or noise.
+func words(id string) string {
+	id = strings.TrimPrefix(fold(id), "bento-")
+	id = strings.TrimPrefix(strings.TrimPrefix(id, "image-"), "video-")
+	var kept []string
+	for word := range strings.SplitSeq(strings.NewReplacer("(", "", ")", "").Replace(id), "-") {
+		if word != "" && !noise[word] {
+			kept = append(kept, word)
+		}
+	}
+	return strings.Join(kept, "-")
+}
+
+// checkpoint is a LoRA ID folded and without a training step count, such as -000001000.
+func checkpoint(id string) string {
+	return steps.ReplaceAllString(fold(id), "")
+}
+
+var steps = regexp.MustCompile(`-0\d{5,}$`)
 
 // fingerprint changes whenever the catalogue does.
 func (c catalogue) fingerprint() string {
@@ -197,6 +257,8 @@ func (l library) catalogue(ctx context.Context) (catalogue, error) {
 	}
 	c.add("model", radiance.CloudFamily)
 	c.add("guide", radiance.CloudFamily)
+	// A job or preference asks for no enhancing with "off".
+	c.add("template", "off")
 	err = l.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT kind, id, data FROM library_items WHERE owner_id=0 AND kind IN (?, 'loras') OR kind='styles'", modelKind)
 		if err != nil {
