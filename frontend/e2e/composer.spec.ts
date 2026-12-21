@@ -68,21 +68,32 @@ test("References shows only for a model that takes them @shared", async ({ page 
   await expect(references).toBeHidden();
 });
 
-test("A blocked Generate offers the fix beside its reason @shared", async ({ page }) => {
+test("References a model can't take wait hidden in the draft for one that can @shared", async ({
+  page,
+}) => {
   await open(page, "/create");
   await page.getByRole("button", { name: "References", exact: true }).click();
   const pictures = page.getByRole("group", { name: "Pictures", exact: true });
   await pictures.locator("button[aria-pressed=false]").first().click();
   await page.keyboard.press("Escape");
   const inputs = page.getByRole("group", { name: "Generation Inputs", exact: true });
-  await inputs.getByRole("button", { name: /Fixture Image/ }).click();
-  const picker = page.getByRole("dialog", { name: "Model", exact: true });
-  await picker.getByRole("textbox", { name: "Search Models", exact: true }).fill("Fixture Cold");
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Enter");
-  const status = page.getByRole("status").filter({ hasText: "doesn't take references." });
-  await status.getByRole("button", { name: "Remove 1 Reference", exact: true }).click();
-  await expect(status).toBeHidden();
+  const pick = async (name: string) => {
+    await inputs
+      .getByRole("button", { name: /Fixture (Image|Cold)/ })
+      .first()
+      .click();
+    const picker = page.getByRole("dialog", { name: "Model", exact: true });
+    await picker.getByRole("textbox", { name: "Search Models", exact: true }).fill(name);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(picker).toBeHidden();
+  };
+  const references = inputs.getByRole("button", { name: "References", exact: true });
+  await pick("Fixture Cold");
+  await expect(references).toBeHidden();
+  await expect(page.getByRole("status").filter({ hasText: "references" })).toBeHidden();
+  await pick("Fixture Image");
+  await expect(references).toBeVisible();
 });
 
 const jobPosts = (page: Page) => {

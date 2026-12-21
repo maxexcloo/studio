@@ -6,7 +6,6 @@ import type { StoreMedia } from "../../api/types.gen";
 import { undoable } from "../../lib/undo";
 import { desktop } from "../../lib/viewport";
 import { useUploadReferences } from "../../queries/composer";
-import { Button } from "../../ui/button";
 import { LoadingState, Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { PickerChip } from "../../ui/picker-chip";
@@ -40,7 +39,7 @@ type Media = { pictures: string[]; clips: string[]; sounds: string[]; song: stri
 
 /**
  * The References chip: the gallery and uploads to choose from beside the model's numbered slots by
- * role. Shown where the model takes references, or the draft still holds some to clear.
+ * role. Shown only where the model takes references; ones it can't use wait in the draft, unsent.
  */
 export function ReferencesChip() {
   const { current } = useCurrent();
@@ -52,14 +51,13 @@ export function ReferencesChip() {
   const takes = () => !!roles().length || Object.values(media()).some((m) => m.length);
   const refs = () =>
     [
-      ...draft().references,
-      ...draft().pictures,
-      ...draft().clips,
-      ...draft().sounds,
-      ...draft().song,
+      ...draft().references.slice(0, roles().length),
+      ...(["pictures", "clips", "sounds", "song"] as const).flatMap((k) =>
+        draft()[k].slice(0, media()[k].length),
+      ),
     ].filter(Boolean);
   return (
-    <Show when={takes() || refs().length}>
+    <Show when={takes()}>
       <PickerChip
         label="References"
         panel
@@ -82,44 +80,26 @@ export function ReferencesChip() {
         text={refs().length ? `References · ${refs().length}` : "References"}
         wide={takes()}
         actions={
-          <Show when={takes()}>
-            <PickerSwitch
-              adding={adding()}
-              onChange={setAdding}
-              noun="References"
-              title="Slots"
-              count={refs().length}
-            />
-          </Show>
+          <PickerSwitch
+            adding={adding()}
+            onChange={setAdding}
+            noun="References"
+            title="Slots"
+            count={refs().length}
+          />
         }
       >
         {(close) => {
           setAdding(untrack(() => !refs().length));
           return (
-            <Show
-              when={takes()}
-              fallback={
-                <div class="flex items-center justify-between gap-3">
-                  <p class="text-sm text-muted">Clear these to generate with {current()?.name}.</p>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => (clearReferences(), close())}
-                  >
-                    Clear
-                  </Button>
-                </div>
-              }
-            >
-              <Picker
-                roles={roles()}
-                media={media()}
-                count={refs().length}
-                adding={adding()}
-                onAdding={setAdding}
-                close={close}
-              />
-            </Show>
+            <Picker
+              roles={roles()}
+              media={media()}
+              count={refs().length}
+              adding={adding()}
+              onAdding={setAdding}
+              close={close}
+            />
           );
         }}
       </PickerChip>
@@ -322,7 +302,6 @@ function Picker(props: {
                       }
                       onPreview={(id) => setPreview({ id, kind: wants(k().value) })}
                     />
-                    <Extra field={k().value} most={rolesOf(k().value).length} />
                     <Show when={k().value !== "references" && k().value !== "pictures"}>
                       <p class="text-xs text-muted">
                         {
@@ -347,34 +326,5 @@ function Picker(props: {
         onClose={() => setPreview(undefined)}
       />
     </>
-  );
-}
-
-/** The references past the model's slots, to remove before it can run. */
-function Extra(props: { field: ReferenceField; most: number }) {
-  const { current } = useCurrent();
-  const refs = () => draft()[props.field];
-  return (
-    <Show when={refs().length > props.most}>
-      <div class="rounded-md bg-danger/10 p-3 text-xs">
-        <p class="mb-2 text-danger">
-          {current()?.name} uses {props.most}. Remove the rest to generate.
-        </p>
-        <div class="flex flex-wrap gap-2">
-          <For each={refs().slice(props.most)} keyed={(id) => id}>
-            {(id) => (
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => updateDraft({ [props.field]: refs().filter((r) => r !== id()) })}
-              >
-                <img src={thumbUrl({ id: id() })} alt="" class="size-5 rounded-xs object-cover" />
-                Remove
-              </Button>
-            )}
-          </For>
-        </div>
-      </div>
-    </Show>
   );
 }

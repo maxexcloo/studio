@@ -54,9 +54,10 @@ export function LorasChip() {
     fits = useLoras(() => current()?.id);
   // A phone's sheet shows the stack or the choices.
   const [adding, setAdding] = createSignal(false, { ownedWrite: true });
-  const usable = (name: string) => !!fits.data?.some((l) => l.name === name);
-  const unavailable = () => draft().loras.filter((l) => fits.data && !usable(l.name)).length;
-  const on = () => draft().loras.filter((l) => l.enabled).length;
+  // Until the model's LoRAs load, every chosen one counts as usable.
+  const usable = (name: string) => !fits.data || fits.data.some((l) => l.name === name);
+  const shown = () => draft().loras.filter((l) => usable(l.name));
+  const on = () => shown().filter((l) => l.enabled).length;
   // Radiance sizes a model's LoRA slot to one rank and trims a stack that adds up to more.
   const rank = () =>
     draft()
@@ -73,12 +74,7 @@ export function LorasChip() {
       label="LoRAs"
       icon={<Icon of={Layers} />}
       active={!!on()}
-      text={[
-        draft().loras.length ? `LoRAs · ${on()}` : "LoRAs",
-        unavailable() && `${unavailable()} Unavailable`,
-      ]
-        .filter(Boolean)
-        .join(" · ")}
+      text={shown().length ? `LoRAs · ${on()}` : "LoRAs"}
       wide
       actions={
         <PickerSwitch
@@ -86,12 +82,12 @@ export function LorasChip() {
           onChange={setAdding}
           noun="LoRAs"
           title="Stack"
-          count={draft().loras.length}
+          count={shown().length}
         />
       }
     >
       {() => {
-        setAdding(untrack(() => !draft().loras.length));
+        setAdding(untrack(() => !shown().length));
         return (
           <Picker
             all={all.data ?? []}
@@ -154,7 +150,7 @@ function Picker(props: {
   const [finding, setFinding] = createSignal(false);
   const stack = () => draft().loras;
   const chosen = (name: string) => stack().some((s) => s.name === name);
-  const enabled = () => stack().filter((l) => l.enabled).length;
+  const enabled = () => stack().filter((l) => l.enabled && props.usable(l.name)).length;
   // A LoRA the Library hides, or a speed one, isn't offered, nor one for edits outside an edit.
   const offered = createMemo(() =>
     props.all.filter(
