@@ -2,7 +2,9 @@ import { expect, isPhone, test, unique } from "./fixtures";
 import { pick } from "./helpers";
 import { backToTrails, freshTrail, pictures, send, trailList } from "./helpers-iterate";
 
-test("Trails sort by name and filter, and Use Default restores them @shared", async ({ page }) => {
+test("The Iterate list sorts by name and filters, and Use Default restores them @shared", async ({
+  page,
+}) => {
   const tag = unique("Sorted").replace(/\W/g, "");
   for (const name of [`${tag} apple`, `${tag} banana`]) {
     await freshTrail(page);
@@ -11,7 +13,7 @@ test("Trails sort by name and filter, and Use Default restores them @shared", as
   }
   if (isPhone(page)) await backToTrails(page);
   const list = trailList(page);
-  await list.getByRole("textbox", { name: "Search Trails", exact: true }).fill(tag);
+  await list.getByRole("textbox", { name: "Search Iterate", exact: true }).fill(tag);
   const rows = list.locator("[data-trail]").filter({ hasText: tag });
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText(`${tag} banana`);
@@ -22,7 +24,7 @@ test("Trails sort by name and filter, and Use Default restores them @shared", as
   await filters.click();
   await pick(page, "Has Videos");
   await page.keyboard.press("Escape");
-  await expect(list.getByText("No Matching Trails")).toBeVisible();
+  await expect(list.getByText("No Matching Iterates")).toBeVisible();
   await list.getByRole("button", { name: "Use Default", exact: true }).click();
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText(`${tag} apple`);

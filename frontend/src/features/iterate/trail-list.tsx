@@ -98,7 +98,7 @@ export function useTrailMenu() {
       disabled: !t.first,
       onSelect: () =>
         askText({
-          title: "Rename Trail",
+          title: "Rename Iterate",
           label: "Title",
           action: "Rename",
           initial: t.name,
@@ -126,10 +126,10 @@ export function useTrailMenu() {
 /** Whether a trail has a step still being written, which has no job to stop yet. */
 const writing = (ref: string) => pending().some((p) => p.trail === ref && !p.jobs.length);
 
-/** New Trail, beside the list's search and, on phones, in the open trail's header. */
+/** New Iterate, beside the list's search and, on phones, in the open trail's header. */
 export function NewTrail(props: { class?: string }) {
   return (
-    <Button variant="ghost" label="New Trail" class={props.class} onClick={() => newTrail()}>
+    <Button variant="ghost" label="New Iterate" class={props.class} onClick={() => newTrail()}>
       <Icon of={Plus} />
     </Button>
   );
@@ -177,12 +177,12 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
   const chosen = () => props.trails.filter((t) => selected().has(t.ref));
   return (
     <SidebarList
-      label="Trails"
+      label="Iterate"
       search={
         <>
           <SearchField
             class="min-w-0 flex-1"
-            label="Search Trails"
+            label="Search Iterate"
             value={q()}
             onChange={(v) => {
               setQ(v);
@@ -270,10 +270,10 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
         when={matches().length}
         fallback={
           props.loading ? (
-            <LoadingState label="Loading Trails" />
+            <LoadingState label="Loading Iterate" />
           ) : q().trim() || filters() ? (
             <Empty
-              title="No Matching Trails"
+              title="No Matching Iterates"
               action={
                 filters() ? (
                   <Button variant="secondary" onClick={() => setShown(NO_FILTERS)}>
@@ -283,7 +283,7 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
               }
             />
           ) : (
-            <Empty>No trails.</Empty>
+            <Empty>No iterates.</Empty>
           )
         }
       >

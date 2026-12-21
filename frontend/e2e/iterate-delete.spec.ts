@@ -42,11 +42,11 @@ test("Deleting the open trail deletes its disliked pictures too and opens a fres
     [first, next].map((name) => pictures(page, name).getAttribute("data-id")),
   );
   await request.put(`/api/media/${ids[0]}/verdict`, { data: { verdict: "hide" } });
-  await page.getByRole("button", { name: "Trail Menu", exact: true }).click();
+  await page.getByRole("button", { name: "Iterate Menu", exact: true }).click();
   await pick(page, "Delete");
-  const dialog = page.getByRole("dialog", { name: "Delete Trail", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Delete Iterate", exact: true });
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(page.getByText("Start a Trail")).toBeVisible();
+  await expect(page.getByText("Start Iterating")).toBeVisible();
   for (const id of ids)
     await expect.poll(async () => (await request.get(`/api/media/${id}`)).status()).toBe(404);
   if (isPhone(page)) await backToTrails(page);

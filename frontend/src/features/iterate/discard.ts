@@ -113,18 +113,18 @@ export function useDiscard(steps: () => Step[] = () => []) {
     },
     trail: (t: Trail) =>
       confirmAction({
-        title: "Delete Trail",
+        title: "Delete Iterate",
         action: "Delete",
-        body: "Delete every picture in this trail? This can't be undone.",
+        body: "Delete every picture in this iterate? This can't be undone.",
         danger: true,
         run: () => run([t.ref]),
       }),
     /** The trails chosen in the list, all at once; onDone follows, whatever failed. */
     trails: (list: Trail[], onDone?: () => void) =>
       confirmAction({
-        title: list.length === 1 ? "Delete Trail" : `Delete ${count(list.length, "Trail")}`,
+        title: list.length === 1 ? "Delete Iterate" : `Delete ${count(list.length, "Iterate")}`,
         action: "Delete",
-        body: `Delete every picture in ${list.length === 1 ? "this trail" : "these trails"}? This can't be undone.`,
+        body: `Delete every picture in ${list.length === 1 ? "this iterate" : "these iterates"}? This can't be undone.`,
         danger: true,
         run: () =>
           run(

@@ -32,14 +32,14 @@ test("A first step shows at once and fills in with its results", async ({ page }
   await expect(step.getByLabel("Generating")).toHaveCount(0);
 });
 
-test("New Trail starts an empty one @shared", async ({ page }) => {
+test("New Iterate starts an empty one @shared", async ({ page }) => {
   await freshTrail(page);
   const first = unique("A green pear");
   await send(page, first);
   const step = page.getByRole("region", { name: first, exact: true });
   await expect(step).toBeVisible();
-  await page.getByRole("button", { name: "New Trail", exact: true }).click();
-  await expect(page.getByText("Start a Trail")).toBeVisible();
+  await page.getByRole("button", { name: "New Iterate", exact: true }).click();
+  await expect(page.getByText("Start Iterating")).toBeVisible();
   await expect(page.getByRole("region", { name: first, exact: true })).toBeHidden();
 });
 
@@ -291,7 +291,7 @@ test("An earlier trail opens again from the list, which a phone shows in the tra
     await expect(composer).toBeHidden();
     // Back returns to the trail the list took the place of.
     await page.goBack();
-    await expect(page.getByText("Start a Trail")).toBeVisible();
+    await expect(page.getByText("Start Iterating")).toBeVisible();
     await expect(composer).toBeVisible();
     await backToTrails(page);
   }
@@ -312,16 +312,16 @@ test("The list searches, renames and shows a trail in the gallery", async ({ pag
   const step = page.getByRole("region", { name: first, exact: true });
   await expect(step.locator("[data-id]:not([inert] *)").first()).toBeVisible();
   if (isPhone(page)) await backToTrails(page);
-  const search = page.getByRole("textbox", { name: "Search Trails", exact: true });
+  const search = page.getByRole("textbox", { name: "Search Iterate", exact: true });
   await search.fill("no such trail");
-  await expect(trailList(page).getByText("No Matching Trails")).toBeVisible();
+  await expect(trailList(page).getByText("No Matching Iterates")).toBeVisible();
   await search.fill(first.toUpperCase());
   await expect(trailList(page).locator("[data-trail]")).toHaveCount(1);
   const menu = row(page, first).getByRole("button", { name: `More for ${first}`, exact: true });
   await menu.click();
   await pick(page, "Rename…");
   const name = unique("Heron Study");
-  const dialog = page.getByRole("dialog", { name: "Rename Trail" });
+  const dialog = page.getByRole("dialog", { name: "Rename Iterate" });
   await dialog.getByRole("textbox", { name: "Title" }).fill(name);
   await dialog.getByRole("button", { name: "Rename", exact: true }).click();
   await search.fill(name);
@@ -330,7 +330,7 @@ test("The list searches, renames and shows a trail in the gallery", async ({ pag
   await row(page, name).dispatchEvent("contextmenu", { clientX: 60, clientY: 200 });
   await pick(page, "Show in Gallery");
   await expect(page).toHaveURL(/\/images$/);
-  await expect(page.getByText("From Trail", { exact: true })).toBeVisible();
+  await expect(page.getByText("From Iterate", { exact: true })).toBeVisible();
   await expect(page.locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(1);
 });
 

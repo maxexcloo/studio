@@ -148,9 +148,7 @@ export const chatQueries = {
     queryOptions<ChatTrailStepWritten | null>({
       initialData: null,
       queryFn: () => {
-        throw new Error(
-          "Studio lost touch with this step. Check the trail before sending it again.",
-        );
+        throw new Error("Studio lost touch with this step. Check Iterate before sending it again.");
       },
       queryKey: chatKeys.trailStep(trail, key),
       retry: false,
