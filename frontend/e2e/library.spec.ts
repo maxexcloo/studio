@@ -43,12 +43,11 @@ test("Models › Guide… opens the guide filed under the model's family @shared
   await expect(editor).toBeHidden();
 });
 
-test("Models lists each model once and opens one's editor @shared", async ({ page }) => {
+test("Models lists a pool's members for an administrator and opens one's editor @shared", async ({
+  page,
+}) => {
   await open(page, "/library/models");
-  const pool = page.getByRole("button", { name: /^More for Fixture Pool/ });
-  await expect(pool).toHaveCount(1);
-  await page.getByRole("switch", { name: "Files & Variants", exact: true }).click({ force: true });
-  await expect(pool).toHaveCount(4);
+  await expect(page.getByRole("button", { name: /^More for Fixture Pool/ })).toHaveCount(4);
   await search(page, "Models", "fixture-image");
   const row = page.getByRole("button", { name: /^Fixture Image Image/ });
   await row.click();
@@ -78,6 +77,43 @@ test("LoRAs filters installed, available and outdated @shared", async ({ page })
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Remove Available", exact: true })).toBeVisible();
   await expect(library(page)).toBeVisible();
+});
+
+test("LoRAs filters by family, named as its model's card names it @shared", async ({ page }) => {
+  await page.route("**/api/models", async (route) => {
+    const response = await route.fetch();
+    const models = await response.json();
+    Object.assign(models.data[0], { family: "harbour", familyName: "Harbour Family" });
+    await route.fulfill({ response, json: models });
+  });
+  await page.route(/\/api\/plugins\/library\/items\/loras/, (route) =>
+    route.fulfill({
+      json: {
+        items: ["Harbour Light", "Reef Glow"].map((name, i) => ({
+          id: name.toLowerCase().replace(" ", "-"),
+          kind: "loras",
+          name,
+          description: "",
+          installed: true,
+          uncensored: false,
+          version: 1,
+          data: { family: i ? "reef" : "harbour" },
+        })),
+      },
+    }),
+  );
+  await open(page, "/library/loras");
+  const reef = page.getByRole("button", { name: "More for Reef Glow", exact: true });
+  await expect(reef).toBeVisible();
+  const panel = await openFilters(page);
+  await pickFilter(panel, "Family", "Harbour Family");
+  await page.keyboard.press("Escape");
+  await expect(reef).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "More for Harbour Light", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Remove Harbour Family", exact: true }).click();
+  await expect(reef).toBeVisible();
 });
 
 test("Templates lists a new template and filters it by where it is used @shared", async ({

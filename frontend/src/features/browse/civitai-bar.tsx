@@ -34,13 +34,15 @@ import { SortButton } from "./frame";
 type Choices = {
   label: string;
   value: string;
-  options: { value: string; label: string }[];
+  /** `divider` starts a group, as in a sort menu. */
+  options: { value: string; label: string; divider?: boolean }[];
   onChange: (value: string) => void;
 };
 /** A choice's options as a menu's rows. */
 export const rows = (of: Choices): MenuItem[] =>
   of.options.map((o) => ({
     label: o.label,
+    divider: o.divider,
     checked: o.value === of.value,
     onSelect: () => of.onChange(o.value),
   }));
@@ -66,7 +68,8 @@ export function Choice(props: Choices) {
     />
   );
 }
-const same = (list: string[]) => list.map((s) => ({ value: s, label: s }));
+const same = (groups: string[][]) =>
+  groups.flatMap((g, gi) => g.map((s, i) => ({ value: s, label: s, divider: gi > 0 && i === 0 })));
 const entries = (map: Record<string, string>) =>
   Object.entries(map).map(([value, label]) => ({ value, label }));
 

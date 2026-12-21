@@ -134,7 +134,7 @@ func (l library) models(w http.ResponseWriter, r *http.Request, a store.Account)
 	}
 	type summary struct {
 		Model json.RawMessage `json:"model"`
-		// Member marks a card a pool lists, which Models shows only with files and variants.
+		// Member marks a card a pool lists, which Models shows only to administrators.
 		Member bool `json:"member"`
 	}
 	out := []summary{}

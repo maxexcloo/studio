@@ -45,6 +45,11 @@ import {
 
 const choices = <T extends string>(of: Record<T, string>) =>
   (Object.entries(of) as [T, string][]).map(([value, label]) => ({ value, label }));
+/** Sorts in their groups, each after the first starting with a divider, as in a sort menu. */
+const grouped = <T extends string>(of: Record<T, string>, groups: T[][]) =>
+  groups.flatMap((g, gi) =>
+    g.map((value, i) => ({ value, label: of[value], divider: gi > 0 && i === 0 })),
+  );
 
 export const SAVED_SORTS = {
   saved: "Last Saved",
@@ -61,8 +66,10 @@ function SortControls(props: Sorting) {
   const user = () => memberOf(spot().place)?.kind === "user";
   const sorts = () =>
     searching()
-      ? choices(SEARCH_SORTS)
-      : choices(SORTS).filter((s) => !user() || s.value !== "rising");
+      ? grouped(SEARCH_SORTS, [["relevance", "hot"], ["new"], ["top", "comments"]])
+      : grouped(SORTS, [["hot", "rising"], ["new"], ["top", "controversial"]]).filter(
+          (s) => !user() || s.value !== "rising",
+        );
   const sort = () => (searching() ? prefs.searchSort : prefs.sort);
   const setSort = (v: string) =>
     savePrefs(searching() ? { searchSort: v as SearchSort } : { sort: v as Sort });
@@ -79,6 +86,7 @@ function SortControls(props: Sorting) {
     ...sorts().map((s, i) => ({
       label: s.label,
       section: i === 0 ? "Sort" : undefined,
+      divider: s.divider,
       checked: s.value === sort(),
       // Its time range follows in the same menu.
       keepOpen: searching() || timed(s.value as Sort),
@@ -87,8 +95,9 @@ function SortControls(props: Sorting) {
     ...(ranged() ? periods().map((p, i) => ({ ...p, section: i === 0 ? "Time" : undefined })) : []),
   ];
   const saves = (): MenuItem[] =>
-    choices(SAVED_SORTS).map((s) => ({
+    grouped(SAVED_SORTS, [["saved", "new"], ["title"], ["top"]]).map((s) => ({
       label: s.label,
+      divider: s.divider,
       checked: s.value === props.savedSort,
       onSelect: () => props.onSavedSort(s.value),
     }));

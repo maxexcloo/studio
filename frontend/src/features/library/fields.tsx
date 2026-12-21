@@ -20,7 +20,7 @@ const SHOWN = [
   { value: "edit", label: "Edit" },
   { value: "recreate", label: "Recreate" },
 ];
-const ROLES = ["Character", "Concept", "Edit", "Enhancer", "Pose", "Speed", "Style"].map(
+export const ROLES = ["Character", "Concept", "Edit", "Enhancer", "Pose", "Speed", "Style"].map(
   (label) => ({
     value: label.toLowerCase(),
     label,

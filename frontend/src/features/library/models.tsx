@@ -7,6 +7,7 @@ import { persisted } from "../../lib/persisted";
 import { useFirstFrame, useRevealed } from "../../lib/reveal";
 import { useFleet, useRemoveFleetModel } from "../../queries/fleet";
 import { useRadianceAction } from "../../queries/library";
+import { isAdmin, useMe } from "../../queries/settings";
 import { Chip } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
@@ -39,7 +40,7 @@ import {
   type Filters,
   type ModelSort,
 } from "./model-view";
-import { ImportExport, useFilesShown } from "./parts";
+import { ImportExport } from "./parts";
 
 const [sorting, setSorting] = persisted("library-models-sort", {
   by: "Type" as ModelSort,
@@ -58,7 +59,8 @@ export function Models() {
     filters,
     sorting,
   );
-  const filesShown = useFilesShown();
+  const me = useMe();
+  const admin = () => isAdmin(me);
   const act = useRadianceAction();
   const fleet = useFleet();
   const [edit, setEdit] = createSignal<FleetEdit>();
@@ -87,11 +89,11 @@ export function Models() {
       disabled: !named(m.id)?.civitai,
       onSelect: () => open(named(m.id)?.civitai, "_blank", "noreferrer"),
     },
-    ...(filesShown() ? [{ label: "Radiance Card…", onSelect: () => setCard(m) }] : []),
+    ...(admin() ? [{ label: "Radiance Card…", onSelect: () => setCard(m) }] : []),
   ];
-  // Loading and the fleet file are file detail, shown with files and variants.
+  // Loading and the fleet file are file detail, an administrator's.
   const radiance = (m: Card): MenuItem[] =>
-    !filesShown()
+    !admin()
       ? []
       : [
           ...byLabel([
@@ -169,7 +171,7 @@ export function Models() {
   };
   const metaFor = (m: Card) => {
     const name = nameOf(m.id);
-    return [kindOf(m), named(m.id)?.familyName, guideOf(m.id), usedOf(m.id), filesShown() && m.id]
+    return [kindOf(m), named(m.id)?.familyName, guideOf(m.id), usedOf(m.id), admin() && m.id]
       .filter((v, i, all) => v && v !== name && all.indexOf(v) === i)
       .join(" · ");
   };
