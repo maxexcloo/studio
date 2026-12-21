@@ -865,7 +865,7 @@ func (s *service) seeingReply(ctx context.Context, models []radiance.Model, brie
 	if reply, ok, err := s.Assistant.AskVision(ctx, seen); err != nil || ok {
 		return reply, ok, err
 	}
-	model, ok := s.Assistant.LocalVision(ctx, models)
+	model, ok := s.Assistant.LocalVision(ctx, models, false)
 	if !ok {
 		return "", false, nil
 	}

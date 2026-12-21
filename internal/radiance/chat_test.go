@@ -50,16 +50,20 @@ func TestLocalVisionChoosesAChatModelThatReadsImages(t *testing.T) {
 	for _, c := range []struct {
 		assistant *Assistant
 		models    []Model
+		ctx       context.Context
+		waiting   bool
 		want      string
 	}{
-		{&Assistant{}, []Model{text, vision}, "vision"},
-		{&Assistant{Model: "cold-vision"}, []Model{text, cold}, "cold-vision"},
-		{&Assistant{Fallback: "cold-vision"}, []Model{cold}, "cold-vision"},
-		{&Assistant{Fallback: "text"}, []Model{model("text", "cold", false)}, ""},
-		{&Assistant{Model: "cloud/vision"}, []Model{text}, ""},
+		{&Assistant{}, []Model{text, vision}, t.Context(), true, "vision"},
+		{&Assistant{Model: "cold-vision"}, []Model{text, cold}, t.Context(), true, "cold-vision"},
+		{&Assistant{Fallback: "cold-vision"}, []Model{cold}, t.Context(), true, "cold-vision"},
+		{&Assistant{Fallback: "text"}, []Model{model("text", "cold", false)}, t.Context(), true, ""},
+		{&Assistant{Model: "cloud/vision"}, []Model{text}, t.Context(), true, ""},
+		{&Assistant{Model: "cold-vision", Fallback: "cold-vision"}, []Model{text, cold}, t.Context(), false, ""},
+		{&Assistant{Away: "cold-vision", Unattended: func(context.Context) bool { return true }}, []Model{text, cold}, WithBackground(t.Context()), false, "cold-vision"},
 	} {
-		if got, _ := c.assistant.LocalVision(t.Context(), c.models); got != c.want {
-			t.Errorf("%+v over %v chose %q, want %q", c.assistant, c.models, got, c.want)
+		if got, _ := c.assistant.LocalVision(c.ctx, c.models, c.waiting); got != c.want {
+			t.Errorf("%+v over %v (waiting=%v) chose %q, want %q", c.assistant, c.models, c.waiting, got, c.want)
 		}
 	}
 }

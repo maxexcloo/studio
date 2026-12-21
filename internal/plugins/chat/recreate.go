@@ -91,7 +91,7 @@ func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Accou
 		plugin.JSON(w, 200, saved)
 		return
 	}
-	if _, local := s.Assistant.LocalVision(ctx, models); description == "" && item.Caption == "" && !local && !radiance.CloudModel(s.Assistant.Model) {
+	if _, local := s.Assistant.LocalVision(ctx, models, true); description == "" && item.Caption == "" && !local && !radiance.CloudModel(s.Assistant.Model) {
 		respond(w, errNoVision)
 		return
 	}
@@ -213,7 +213,7 @@ func (s *service) describe(ctx context.Context, a store.Account, item store.Medi
 		if err != nil {
 			return "", err
 		}
-		model, found := s.Assistant.LocalVision(ctx, models)
+		model, found := s.Assistant.LocalVision(ctx, models, true)
 		if !found {
 			return "", errNoVision
 		}

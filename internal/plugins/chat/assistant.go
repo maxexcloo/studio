@@ -914,7 +914,7 @@ func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store
 		return
 	}
 	if gen, ok := s.saved.start(key); ok {
-		s.wg.Go(func() { s.backgroundNextSteps(a, item, key, gen, speculative) })
+		s.wg.Go(func() { s.backgroundNextSteps(a, item, key, gen, speculative, false) })
 	} else if !speculative {
 		s.saved.want(key)
 	}
@@ -936,10 +936,11 @@ type nextStepsWritten struct {
 
 // backgroundNextSteps writes an item's next steps apart from the request that asked for them, and
 // tells the account's viewers. Speculative preloads use cloudOnly and stay silent on failure,
-// unless a menu asked meanwhile, which then has them written as any other ask would.
-func (s *service) backgroundNextSteps(a store.Account, item store.Media, key savedKey, gen uint64, preload bool) {
+// unless a menu asked meanwhile, which then has them written as any other ask would. Only
+// post-job background warming sets WithBackground, so swiping the viewer never loads an away model.
+func (s *service) backgroundNextSteps(a store.Account, item store.Media, key savedKey, gen uint64, preload, background bool) {
 	ctx, cancel := context.WithTimeout(s.Context, nextStepsBudget)
-	if preload {
+	if background {
 		ctx = radiance.WithBackground(ctx)
 	}
 	draft, err := s.writeNextSteps(ctx, a, item, key, gen, "", preload)
@@ -947,7 +948,7 @@ func (s *service) backgroundNextSteps(a store.Account, item store.Media, key sav
 	latest, wanted := s.saved.finish(key, gen)
 	if preload && err != nil && wanted {
 		if gen, ok := s.saved.start(key); ok {
-			s.backgroundNextSteps(a, item, key, gen, false)
+			s.backgroundNextSteps(a, item, key, gen, false, false)
 		}
 		return
 	}
@@ -1015,7 +1016,7 @@ func (s *service) preloadNextSteps(account int64, payload any) {
 			return
 		}
 		if gen, started := s.saved.start(key); started {
-			s.backgroundNextSteps(a, item, key, gen, true)
+			s.backgroundNextSteps(a, item, key, gen, true, true)
 		}
 	})
 	s.mu.Unlock()

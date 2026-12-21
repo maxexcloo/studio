@@ -106,3 +106,18 @@ func TestBackgroundWorkSwitchesToTheAwayModelWhileNobodyIsHere(t *testing.T) {
 		t.Fatalf("status while here: %+v", status)
 	}
 }
+
+// A cloud gateway outage while listing models lets AskVision fall back rather than fail.
+func TestAskVisionFallsBackOnGatewayOutage(t *testing.T) {
+	a := &Assistant{
+		Model:       "cloud/text",
+		CloudModels: func(context.Context) ([]Model, error) { return nil, &remote.Error{Status: 503} },
+	}
+	if _, ok, err := a.AskVision(t.Context(), nil); ok || err != nil {
+		t.Fatalf("a gateway outage should fall back: %v %v", ok, err)
+	}
+	a.CloudModels = func(context.Context) ([]Model, error) { return nil, &remote.Error{Status: 401} }
+	if _, ok, err := a.AskVision(t.Context(), nil); ok || err == nil {
+		t.Fatalf("a rejected key should return its error: %v %v", ok, err)
+	}
+}
