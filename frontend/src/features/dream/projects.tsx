@@ -85,13 +85,12 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
       <div class="flex items-start gap-2">
         <div class="min-w-0 flex-1">
           <h3 class="truncate text-base font-medium">
-            <button
-              type="button"
-              class="max-w-full truncate rounded-sm text-left focus-visible:status-focused pointer-coarse:min-h-11"
-              onClick={open}
+            <a
+              href={`/library/projects?project=${p().id}`}
+              class="inline-block max-w-full truncate rounded-sm align-top focus-visible:status-focused pointer-coarse:leading-11"
             >
               {p().name}
-            </button>
+            </a>
           </h3>
           <div class="mt-1 flex flex-wrap gap-1.5">
             <Show when={!p().enabled}>

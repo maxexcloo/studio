@@ -32,18 +32,16 @@ export function OriginRows(props: { item: StoreMedia }) {
           }
         >
           {(t) => (
-            <Show
-              when={t().href}
-              fallback={
-                <button type="button" class={link} title={t().label} onClick={() => t().open?.()}>
-                  {originName(props.item.origin)}
-                </button>
-              }
+            <a
+              href={t().href}
+              // The web's open in a new tab; the router follows the rest.
+              target={t().href.startsWith("/") ? undefined : "_blank"}
+              rel="noreferrer"
+              title={t().label}
+              class={link}
             >
-              <a href={t().href} target="_blank" rel="noreferrer" title={t().label} class={link}>
-                {originName(props.item.origin)}
-              </a>
-            </Show>
+              {originName(props.item.origin)}
+            </a>
           )}
         </Show>
       </Row>
@@ -68,9 +66,10 @@ export function OriginRows(props: { item: StoreMedia }) {
         {(ref) => (
           <Row dense label="Chat">
             <Button
+              as="a"
+              href={`${GALLERIES[kind()]}?origin=chat&origin-ref=${ref()}`}
               size="sm"
               variant="secondary"
-              onClick={() => inGallery({ thread: { origin: ["chat"], ref: ref() } })}
             >
               Results From This Chat
             </Button>
@@ -80,7 +79,7 @@ export function OriginRows(props: { item: StoreMedia }) {
       <Show when={props.item.comparisonId}>
         {(id) => (
           <Row dense label="Comparison">
-            <Button size="sm" variant="secondary" onClick={() => navigate(`/compare/${id()}`)}>
+            <Button as="a" href={`/compare/${id()}`} size="sm" variant="secondary">
               Open Comparison
             </Button>
           </Row>

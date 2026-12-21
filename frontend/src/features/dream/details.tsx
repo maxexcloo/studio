@@ -4,6 +4,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { DreamCard, DreamProject, StoreMedia } from "../../api/types.gen";
 import { dateTime } from "../../lib/format";
+import { follow } from "../../lib/link";
 import { useCardNotes } from "../../queries/dream";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -51,6 +52,11 @@ export function Details(props: {
       ? undefined
       : [`${c.aiScore}/10`, c.aiNote].filter(Boolean).join(" · ");
   };
+  /** What the card was drawn from: only remasters and extensions start from a video. */
+  const source = (id: number) => ({
+    id,
+    kind: ["remaster", "extend"].includes(props.card.source) ? "video" : "image",
+  });
   /** Closes the sheet for an item's viewer over Dream. */
   const go = (to: Pick<StoreMedia, "id" | "kind">) => {
     props.onOpenChange(false);
@@ -127,20 +133,15 @@ export function Details(props: {
         </div>
         <Show when={props.card.sourceId}>
           {(id) => (
-            <button
-              type="button"
-              class="mt-2 flex items-center gap-2 rounded-md text-sm pointer-coarse:min-h-11 text-muted hover:text-foreground focus-visible:status-focused"
-              onClick={() =>
-                go({
-                  id: id(),
-                  // Only remasters and extensions start from a video.
-                  kind: ["remaster", "extend"].includes(props.card.source) ? "video" : "image",
-                })
-              }
+            <a
+              href={openViewer.href(source(id()))}
+              onClick={(e) => follow(e, () => go(source(id())))}
+              draggable="false"
+              class="mt-2 flex w-fit items-center gap-2 rounded-md text-sm pointer-coarse:min-h-11 text-muted hover:text-foreground focus-visible:status-focused"
             >
               <img src={thumbUrl({ id: id() })} alt="" class="size-12 rounded-sm object-cover" />
               Drawn From
-            </button>
+            </a>
           )}
         </Show>
       </Section>

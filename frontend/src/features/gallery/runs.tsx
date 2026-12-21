@@ -1,4 +1,3 @@
-import { useNavigate } from "@solidjs/router";
 import { MessageSquare, Pencil } from "lucide";
 // The Runs view: a card per run, those from one chat, MCP conversation, Dream project or comparison under its heading.
 import { createMemo, For, Show } from "solid-js";
@@ -46,12 +45,13 @@ function fold(runs: StoreGallerySet[]): Fold[] {
 const grid = "grid grid-cols-2 gap-3 md:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]";
 
 function Heading(props: { run: StoreGallerySet; count: number }) {
-  const navigate = useNavigate();
-  const open = () => {
+  const href = () => {
     const { origin, originRef: ref } = props.run;
-    if (origin === "compare") navigate(`/compare/${ref}`);
-    else if (origin === "dream") navigate(`/library/projects?project=${ref}`);
-    else navigate(`/chat/${ref}`);
+    return origin === "compare"
+      ? `/compare/${ref}`
+      : origin === "dream"
+        ? `/library/projects?project=${ref}`
+        : `/chat/${ref}`;
   };
   return (
     <div class="flex items-center justify-between gap-2 pt-2">
@@ -63,9 +63,9 @@ function Heading(props: { run: StoreGallerySet; count: number }) {
         </span>
       </h2>
       <span class="flex shrink-0 items-center gap-3 text-sm text-muted">
-        <button type="button" class="underline" onClick={open}>
+        <a href={href()} class="underline">
           Open
-        </button>
+        </a>
         {count(props.count, "Run")}
       </span>
     </div>

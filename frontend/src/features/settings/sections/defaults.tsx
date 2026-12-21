@@ -2,6 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { For, Show } from "solid-js";
 
 import type { StoreProvider, StoreWorkDefaults } from "../../../api/types.gen";
+import { follow } from "../../../lib/link";
 import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange, useSaveWorkDefaults } from "../../../queries/admin";
 import { modelName, useModels } from "../../../queries/models";
@@ -22,8 +23,8 @@ import { DefaultRows, DefaultsGroup } from "./default-rows";
 
 /** Defaults: what new work starts with for this account, overriding Studio's defaults. */
 export default function Defaults() {
-  const me = useMe();
   const navigate = useNavigate();
+  const me = useMe();
   const preferences = usePreferences();
   const savePreferences = useSavePreferences();
   return (
@@ -35,7 +36,15 @@ export default function Defaults() {
       />
       <Group>
         <Row label="Models" hint="Default models are set in Models.">
-          <Button variant="secondary" size="sm" onClick={() => navigate("/settings/models")}>
+          <Button
+            as="a"
+            href="/settings/models"
+            onClick={(e: MouseEvent) =>
+              follow(e, () => navigate("/settings/models", { replace: true }))
+            }
+            variant="secondary"
+            size="sm"
+          >
             Open
           </Button>
         </Row>

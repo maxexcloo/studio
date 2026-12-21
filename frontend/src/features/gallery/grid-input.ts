@@ -31,6 +31,8 @@ export function useGridInput(
     last = 0;
   const onClick = (e: MouseEvent) => {
     const id = Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id);
+    // A tile is a link the grid follows itself; a middle click opens it in a new tab.
+    if (id) e.preventDefault();
     if (!id || held) return void (held = false);
     if (selecting(kind()) || e.metaKey || e.ctrlKey || e.shiftKey) {
       setSelecting(kind(), true);
@@ -39,13 +41,6 @@ export function useGridInput(
       return;
     }
     navigate(viewerPath(item(id)!), { scroll: false });
-  };
-  // A middle click opens the tile's viewer in a new tab, as a link's would.
-  const onAuxClick = (e: MouseEvent) => {
-    const id = Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id);
-    if (e.button !== 1 || !id || selecting(kind())) return;
-    e.preventDefault();
-    window.open(viewerPath(item(id)!), "_blank");
   };
   // Arrow keys step through the tiles in order; Enter and Space act as a tap.
   const arrows: Record<string, number> = {
@@ -170,7 +165,6 @@ export function useGridInput(
     select,
     handlers: {
       onClick,
-      onAuxClick,
       onKeyDown,
       onPointerDown,
       onPointerMove,

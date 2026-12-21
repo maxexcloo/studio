@@ -46,6 +46,7 @@ export default function Settings() {
       icon={<Icon of={s.icon} />}
       current={current()?.id === s.id}
       onClick={() => open(s.id)}
+      href={`/settings/${s.id}`}
     />
   );
   return (

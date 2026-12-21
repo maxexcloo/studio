@@ -2,6 +2,7 @@ import { SegmentedControl } from "@kobalte/core/segmented-control";
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
+import { follow } from "../lib/link";
 import { TabIndicator } from "./tab-indicator";
 
 type Option<T> = { value: T; label: JSX.Element; title?: string };
@@ -62,15 +63,11 @@ export function Segmented<T extends string>(props: {
           {list((o) => (
             <a
               href={href()(o().value)}
+              onClick={(e) => follow(e, () => props.onChange(o().value))}
               title={o().title}
               aria-current={o().value === props.value ? "page" : undefined}
               data-selected={o().value === props.value ? "" : undefined}
               class={TAB}
-              onClick={(e) => {
-                if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                e.preventDefault();
-                props.onChange(o().value);
-              }}
             >
               <span class={LABEL}>{o().label}</span>
             </a>

@@ -1,4 +1,3 @@
-import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
@@ -15,14 +14,9 @@ export const comparisonMedia = (c: CompareComparison): StoreMedia[] =>
 
 /** A comparison's card in a grid: up to three results, its title and how it stands; opens `href`. */
 export function ComparisonCard(props: { c: CompareComparison; href: string; menu?: JSX.Element }) {
-  const navigate = useNavigate();
   return (
     <div class="group relative space-y-2">
-      <button
-        type="button"
-        onClick={() => navigate(props.href)}
-        class="block w-full space-y-2 text-left"
-      >
+      <a href={props.href} draggable="false" class="block w-full space-y-2 text-left">
         <div class="grid aspect-4/3 grid-flow-col gap-0.5 overflow-hidden rounded-md bg-default">
           <For each={comparisonMedia(props.c).slice(0, 3)}>
             {(m) => <img src={thumbUrl(m)} alt="" loading="lazy" class="size-full object-cover" />}
@@ -41,7 +35,7 @@ export function ComparisonCard(props: { c: CompareComparison; href: string; menu
                 : ago(props.c.createdAt)}
           </p>
         </div>
-      </button>
+      </a>
       <Show when={props.menu}>
         <div class="absolute right-0 bottom-0">{props.menu}</div>
       </Show>

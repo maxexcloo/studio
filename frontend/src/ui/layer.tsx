@@ -1,9 +1,10 @@
 import { Dialog } from "@kobalte/core/dialog";
-import type { JSX } from "@solidjs/web";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { type IconNode, X } from "lucide";
 import { createEffect, Loading, onSettled } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../lib/document-scroll";
+import { follow } from "../lib/link";
 import { scrollsOnStatusTap } from "../lib/status-tap";
 import { tapToTop } from "../lib/taps";
 import { desktop } from "../lib/viewport";
@@ -104,23 +105,29 @@ export function Layer(props: LayerProps) {
   );
 }
 
-/** A row of desktop's section list beside the content. */
+/**
+ * A row of desktop's section list beside the content. With `href` the section is a page, and its row
+ * a link (`follow`).
+ */
 export const NavItem = (props: {
   label: string;
   icon?: JSX.Element;
   current: boolean;
   onClick: () => void;
+  href?: string;
   hint?: JSX.Element;
 }) => (
-  <button
-    onClick={() => props.onClick()}
+  <Dynamic
+    component={props.href ? "a" : "button"}
+    href={props.href}
+    onClick={(e: MouseEvent) => follow(e, props.onClick, !props.href)}
     aria-current={props.current ? "page" : undefined}
     class="flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left text-base transition-colors hover:bg-default md:text-sm md:pointer-fine:min-h-8 md:pointer-coarse:min-h-11 aria-[current]:bg-default aria-[current]:font-medium [&_svg]:text-muted"
   >
     {props.icon}
     <span class="min-w-0 flex-1 truncate">{props.label}</span>
     {props.hint}
-  </button>
+  </Dynamic>
 );
 
 /** Phones' layer title: the current section, opening a menu of all of them in their groups. */

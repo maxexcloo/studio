@@ -10,6 +10,7 @@ import {
   programmaticScroll,
   scrollWithWindow,
 } from "../../lib/document-scroll";
+import { follow } from "../../lib/link";
 import { desktop, wide } from "../../lib/viewport";
 import { cachedMedia } from "../../queries/media";
 import { fadeIn, reducedMotion } from "../../theme/motion";
@@ -17,7 +18,8 @@ import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
+import { Menu, type MenuItem, newTab } from "../../ui/menu";
+import { group } from "../../ui/menu-items";
 import { DetailHeader } from "../../ui/sidebar";
 import { useItemActions } from "../gallery/actions";
 import { page, scrollers } from "../shell/pages";
@@ -268,7 +270,7 @@ export default function Iterate() {
   };
   /** A tile's menu: its own prompt's actions, then those it has everywhere. */
   const tileMenu = (m: StoreMedia): MenuItem[] => {
-    const shared = actions.context(m);
+    const shared = [...newTab(openViewer.href(m, ids())), ...group(actions.context(m))];
     if (m.kind !== "image" || !m.prompt) return shared;
     return [
       { label: "Continue From Here", icon: <Icon of={GitBranch} />, onSelect: () => branch(m) },
@@ -360,7 +362,7 @@ export default function Iterate() {
                     // A picture's Animate button opens its menu; the rest of the tile opens the picture.
                     if ((e.target as HTMLElement).closest("[data-animate]")) return;
                     const m = at(e);
-                    if (m) openViewer(m, ids());
+                    if (m) follow(e, () => openViewer(m, ids()));
                   }}
                   onContextMenu={(e) => {
                     const m = at(e);
@@ -379,6 +381,7 @@ export default function Iterate() {
                         onDelete={() => discard.step(s())}
                         source={source(s().source)}
                         actions={actions}
+                        href={(m) => openViewer.href(m, ids())}
                       />
                     )}
                   </For>

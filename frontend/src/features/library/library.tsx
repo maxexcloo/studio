@@ -165,6 +165,7 @@ export default function Library() {
                           icon={<Icon of={s.icon} />}
                           current={current().id === s.id}
                           onClick={() => open(s.id)}
+                          href={`/library/${s.id}`}
                         />
                       )}
                     </For>

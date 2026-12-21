@@ -1,4 +1,3 @@
-import { useNavigate } from "@solidjs/router";
 import { useQuery } from "@tanstack/solid-query";
 
 import { settingsQueries } from "../../data/core";
@@ -9,7 +8,6 @@ import { Empty } from "../../ui/empty";
 
 /** An empty gallery with nothing narrowing it: Radiance's gap when that is why, otherwise a prompt to write one. */
 export function NothingYet(props: { noun: string }) {
-  const navigate = useNavigate();
   const models = useModels(),
     me = useMe();
   // Only an administrator may read the address Radiance is configured at.
@@ -36,7 +34,7 @@ export function NothingYet(props: { noun: string }) {
       action={
         gap() &&
         isAdmin(me) && (
-          <Button variant="secondary" onClick={() => navigate(gap()!.to)}>
+          <Button as="a" href={gap()!.to} variant="secondary">
             {gap()!.label}
           </Button>
         )

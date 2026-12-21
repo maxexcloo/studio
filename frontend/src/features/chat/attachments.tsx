@@ -3,6 +3,7 @@ import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { ChatMessage } from "../../api/types.gen";
+import { follow } from "../../lib/link";
 import { uploadChatFile } from "../../queries/chat";
 import { useUpload } from "../../queries/media";
 import { Button } from "../../ui/button";
@@ -146,14 +147,17 @@ export function Sent(props: { message: ChatMessage; small?: boolean }) {
       <div class="flex max-w-17/20 flex-wrap justify-end gap-1">
         <For each={props.message.images}>
           {(id) => (
-            <button
-              type="button"
+            <a
+              href={openViewer.href({ id, kind: "image" }, props.message.images)}
+              onClick={(e) =>
+                follow(e, () => openViewer({ id, kind: "image" }, props.message.images))
+              }
+              draggable="false"
               aria-label="Open Image"
-              onClick={() => openViewer({ id, kind: "image" }, props.message.images)}
               class="overflow-hidden rounded-md"
             >
               <img src={thumbUrl({ id })} alt="" class={props.small ? "size-16" : "size-24"} />
-            </button>
+            </a>
           )}
         </For>
         <For each={props.message.files}>

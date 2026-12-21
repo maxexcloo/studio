@@ -1,8 +1,8 @@
-import { Tabs } from "@kobalte/core/tabs";
 import { useLocation, useNavigate } from "@solidjs/router";
 import { ChevronDown } from "lucide";
 import { Errored, For, Loading, onSettled, Show } from "solid-js";
 
+import { follow } from "../../lib/link";
 import { scrollsOnStatusTap } from "../../lib/status-tap";
 import { tapToTop } from "../../lib/taps";
 import { desktop, touchOnly, wide } from "../../lib/viewport";
@@ -51,10 +51,14 @@ export function TopBar() {
       ? "size-9.5 pointer-coarse:size-11 pointer-coarse:max-[499px]:size-10 pointer-coarse:max-[359px]:size-9"
       : "size-9.5 pointer-coarse:size-11 pointer-coarse:max-[359px]:size-9";
   onSettled(() => scrollsOnStatusTap(() => scrollers.get(page())));
-  // The page a press began on: a mouse changes page as it presses, before the click.
-  let pressed: Page | undefined;
   const pageTarget = (p: Page) =>
     p === "chat" && !desktop() && !chatAtList() && shownChat() ? `/chat/${shownChat()}` : `/${p}`;
+  const go = (p: Page) => {
+    // On touch screens the page slides away as a swipe would take it.
+    if (touchOnly && !reducedMotion.matches)
+      setLeaving({ page: page(), path: location.pathname, top: scrollY });
+    navigate(pageTarget(p), { scroll: false });
+  };
   // Tapping the active tab closes any overlay or returns to that tab's default subpage; once there, scrolls to top.
   const onActiveTab = (p: Page) => {
     const onPage =
@@ -103,20 +107,10 @@ export function TopBar() {
     >
       <NoticeSlot class="col-span-2">
         <Wordmark crowded={crowded()} />
-        {/* Keeps the pill to its tabs where its column is wider. */}
-        <Tabs
-          class="justify-self-center"
-          value={page()}
-          onChange={(p) => {
-            if (p === page()) return;
-            // On touch screens the page slides away as a swipe would take it.
-            if (touchOnly && !reducedMotion.matches)
-              setLeaving({ page: page(), path: location.pathname, top: scrollY });
-            navigate(pageTarget(p as Page), { scroll: false });
-          }}
-        >
+        {/* Keeps the pill to its tabs where its column is wider. Each tab links to its page (`follow`). */}
+        <nav aria-label="Pages" class="justify-self-center">
           <div class={`tabs__list-container ${PILL}`}>
-            <Tabs.List class="tabs__list" data-orientation="horizontal">
+            <div class="tabs__list" data-orientation="horizontal">
               <span
                 ref={(el) => (indicator.el = el)}
                 class={`tabs__indicator transition-transform duration-(--duration-settle) ease-(--ease-spring) top-(--nest-inset) start-(--nest-inset) ${size()}`}
@@ -124,12 +118,14 @@ export function TopBar() {
               />
               <For each={pages()}>
                 {(p) => (
-                  <Tabs.Trigger
-                    value={p}
+                  <a
+                    href={pageTarget(p)}
+                    onClick={(e) => follow(e, () => (p === page() ? onActiveTab(p) : go(p)))}
                     aria-label={TABS[p].label}
                     title={TABS[p].label}
-                    onPointerDown={() => (pressed = page())}
-                    onClick={() => pressed === p && onActiveTab(p)}
+                    aria-current={p === page() ? "page" : undefined}
+                    data-selected={p === page() ? "" : undefined}
+                    draggable="false"
                     onPointerEnter={() => preload(p)}
                     onFocus={() => preload(p)}
                     class={`tabs__tab relative shrink-0 px-0 ${size()}`}
@@ -140,12 +136,12 @@ export function TopBar() {
                         <TabBadge />
                       </Errored>
                     </Show>
-                  </Tabs.Trigger>
+                  </a>
                 )}
               </For>
-            </Tabs.List>
+            </div>
           </div>
-        </Tabs>
+        </nav>
       </NoticeSlot>
       <div class="flex items-center justify-self-end">
         <Queue class={CELL} />
@@ -211,7 +207,14 @@ export function Wordmark(props: { crowded?: boolean }) {
     </Button>
   );
   return (
-    <Show when={browse().length} fallback={button({ onClick: home })}>
+    <Show
+      when={browse().length}
+      fallback={button({
+        as: "a",
+        href: "/images",
+        onClick: (e: MouseEvent) => follow(e, home),
+      })}
+    >
       <Menu
         label="Switch To"
         placement="bottom-start"
