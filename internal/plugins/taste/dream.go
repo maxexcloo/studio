@@ -29,7 +29,7 @@ func Inspiration(ctx context.Context, db *store.Store, account int64, area strin
 		return nil, err
 	}
 	s := service{Store: db}
-	samples, p, err := s.rated(ctx, account, inspirationRatings)
+	samples, p, err := s.rated(ctx, account, inspirationReading)
 	if err != nil {
 		return nil, err
 	}

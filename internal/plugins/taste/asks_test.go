@@ -371,12 +371,18 @@ func TestCreationsTeachWithoutOutweighingRatings(t *testing.T) {
 		t.Errorf("Dream should build on ratings first, then creations: %+v %v", inspired[:min(2, len(inspired))], err)
 	}
 
-	// Dream draws on far more of their likes than the learnt profile reads.
-	for i := range profileRatings {
+	// A busy day of new ratings keeps older likes beside them, dealt in among the new.
+	add("starred harbour", "rated", "composer", "star", now-60*day, nil)
+	for i := range profileReading.recent + 40 {
 		add(fmt.Sprintf("starred reef %d", i), "rated", "composer", "star", now+1, nil)
 	}
-	if inspired, err := Inspiration(ctx, s.Store, a.ID, "dream"); err != nil || !slices.ContainsFunc(inspired, func(l Liked) bool { return l.Prompt == "starred cliff" }) {
-		t.Errorf("Dream should still reach an older like among %d: %v", len(inspired), err)
+	samples, _, err = s.samples(ctx, a.ID)
+	if err != nil || len(samples) < profileReading.recent+1 || !slices.ContainsFunc(samples, func(item sample) bool { return item.prompt == "starred harbour" }) {
+		t.Errorf("the profile should read an older like beside a busy day's ratings: %d %v", len(samples), err)
+	}
+	inspired, err = Inspiration(ctx, s.Store, a.ID, "dream")
+	if at := slices.IndexFunc(inspired, func(l Liked) bool { return l.Prompt == "starred harbour" }); err != nil || at < 0 || at > olderAfter {
+		t.Errorf("Dream should deal an older like in among the new, not after them: %d %v", at, err)
 	}
 
 	if err := s.forget(ctx, a.ID, false); err != nil {
@@ -401,7 +407,7 @@ func TestDeletedDreamDiscardsStillTeach(t *testing.T) {
 	var id int64
 	write(t, s, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin,verdict,hidden)
-			VALUES (?,'image','x',1,1,0,'image/png','passed swamp','m',0,'dream','hide',1) RETURNING id`, a.ID).Scan(&id)
+			VALUES (?,'image','x',1,1,0,'image/png','passed swamp','m',?,'dream','hide',1) RETURNING id`, a.ID, time.Now().UnixMilli()).Scan(&id)
 	})
 	if _, err := s.Store.RetireMedia(ctx, a.ID, id); err != nil {
 		t.Fatal(err)
