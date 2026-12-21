@@ -101,7 +101,9 @@ export function TopBar() {
     <header
       class={[
         "shell-top grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-1 frosted px-3 max-[389px]:px-2 max-[359px]:gap-0.5 max-[359px]:px-1 md:px-4",
-        { "max-[499px]:grid-cols-[auto_1fr_auto] max-[499px]:gap-0.5": crowded() },
+        {
+          "max-[499px]:grid-cols-[auto_1fr_auto] max-[499px]:gap-0.5": crowded(),
+        },
       ]}
       ref={tapToTop(() => scrollers.get(page()))}
     >
@@ -114,7 +116,9 @@ export function TopBar() {
               <span
                 ref={(el) => (indicator.el = el)}
                 class={`tabs__indicator transition-transform duration-(--duration-settle) ease-(--ease-spring) top-(--nest-inset) start-(--nest-inset) ${size()}`}
-                style={{ transform: `translateX(${pages().indexOf(page()) * 100}%)` }}
+                style={{
+                  transform: `translateX(${pages().indexOf(page()) * 100}%)`,
+                }}
               />
               <For each={pages()}>
                 {(p) => (
@@ -158,6 +162,9 @@ const PILL = "[--nest-inset:3px] [--nest-radius:9999px]";
 const CELL =
   "relative size-10 px-0 [--field-radius:9999px] pointer-coarse:size-11 text-muted hover:text-foreground aria-expanded:text-foreground";
 
+const WORDMARK =
+  "text-[1.4375rem] leading-none font-[750] tracking-[-0.03em] whitespace-nowrap font-stretch-[112%]";
+
 /**
  * Studio's mark, the same on Studio, Civitai and Reddit, opens the switch between them; while no
  * outside browser runs it goes to Images (scrolling it to the top there).
@@ -173,11 +180,11 @@ export function Wordmark(props: { crowded?: boolean }) {
   const items = (): MenuItem[] => [
     {
       label: "Studio",
-      icon: <Mark class="icon shrink-0" />,
+      logo: <span class={WORDMARK}>Studio.</span>,
       checked: !browsing(),
       onSelect: () => (browsing() ? closeScreen(() => setBrowsing(undefined)) : home()),
     },
-    ...browse().map((item) => ({
+    ...browse({ logos: true }).map((item) => ({
       ...item,
       section: undefined,
       description: undefined,
@@ -197,9 +204,7 @@ export function Wordmark(props: { crowded?: boolean }) {
     >
       {/* The full wordmark on desktop; phones keep the S from the icon beside the tabs. */}
       <Show when={desktop()} fallback={<Mark class="h-5" />}>
-        <span class="text-[1.4375rem] leading-none font-[750] tracking-[-0.03em] whitespace-nowrap font-stretch-[112%]">
-          Studio.
-        </span>
+        <span class={WORDMARK}>Studio.</span>
       </Show>
       <Show when={menu}>
         <Icon of={ChevronDown} class="-ml-0.5 size-3.5 text-muted" />
@@ -218,7 +223,6 @@ export function Wordmark(props: { crowded?: boolean }) {
       <Menu
         label="Switch To"
         placement="bottom-start"
-        large
         trigger={(p) => button(p, true)}
         items={items()}
       />
