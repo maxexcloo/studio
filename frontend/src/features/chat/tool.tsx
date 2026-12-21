@@ -96,6 +96,7 @@ export function Tool(props: {
                     "min-w-0 truncate font-normal",
                     outcome().error ? "text-danger" : "text-muted",
                   ]}
+                  title={detail()}
                 >
                   {detail()}
                 </span>

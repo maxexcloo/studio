@@ -8,6 +8,7 @@ import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { animate, reducedMotion, SLIDE } from "../../theme/motion";
 import { Button } from "../../ui/button";
+import { ClampedText } from "../../ui/clamped-text";
 import { Icon } from "../../ui/icon";
 import { CompactChips, PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
@@ -308,7 +309,7 @@ function Expanded(props: PanelProps) {
               error() ? "text-danger" : "text-muted",
             ]}
           >
-            <p class="min-w-0 flex-1">{why()}</p>
+            <ClampedText text={why()} class="flex-1" />
             <Show when={!error() && blocked()?.fix}>
               {(fix) => (
                 <Button size="sm" variant="secondary" class="shrink-0" onClick={fix().apply}>

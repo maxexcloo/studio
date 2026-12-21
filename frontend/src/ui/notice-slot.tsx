@@ -3,6 +3,7 @@ import { CircleAlert, CircleCheck, X } from "lucide";
 import { createEffect, createSignal, onCleanup, onSettled, Show } from "solid-js";
 
 import { Button } from "./button";
+import { ClampedText } from "./clamped-text";
 import { Spinner } from "./empty";
 import { Icon } from "./icon";
 import { notice, toast } from "./toast";
@@ -60,7 +61,7 @@ export function NoticeSlot(props: { children?: JSX.Element; class?: JSX.ClassVal
                   )}
                 </span>
               </Show>
-              <span class="line-clamp-2 min-w-0">{n().message}</span>
+              <ClampedText text={n().message} />
               <Show when={n().action}>
                 {(a) => (
                   <Button
