@@ -223,7 +223,6 @@ type snapshot struct {
 	pending    []card
 	loved      map[string]bool
 	deck       deckCounts
-	comparing  int
 	generating int
 	allowance  map[string]quota
 	// peopleJob is when anyone's non-Dream work last changed, and peopleActive whether any such
@@ -263,10 +262,10 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		if v.state, err = s.readState(ctx, tx, a); err != nil {
 			return err
 		}
-		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='ready' AND source='comparison'),0),coalesce(sum(status='generating'),0),
+		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='generating'),0),
 		    coalesce((SELECT max(updated_at) FROM jobs WHERE origin!='dream'),0),
 		    EXISTS(SELECT 1 FROM jobs WHERE origin!='dream' AND (status IN ('running','cancelling') OR (status='queued' AND NOT `+store.HeldJobSQL+`)))
-		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.comparing, &v.generating, &v.peopleJob, &v.peopleActive); err != nil {
+		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.generating, &v.peopleJob, &v.peopleActive); err != nil {
 			return err
 		}
 		if v.run, err = readRun(ctx, tx, account); err != nil {
@@ -434,7 +433,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return v.deck.Image.Ready
 	}
 	kindFull := func(kind string) bool { return limitOf(kind) > 0 && readyOf(kind) >= limitOf(kind) }
-	comparisonsFull := v.comparing >= comparisonUnseen
+	comparisonsFull := v.deck.Image.Comparisons+v.deck.Video.Comparisons >= comparisonUnseen
 	var unseen string
 	for _, kind := range kinds {
 		if kindFull(kind) {
@@ -666,8 +665,8 @@ func (s *service) admit(ctx context.Context, a store.Account, version int64, pen
 		}
 		var actual int64
 		err = tx.QueryRowContext(ctx, `UPDATE dream_cards SET status='generating',error='' WHERE id=?1 AND account_id=?2
-		    AND status='pending' AND (?3=0 OR (SELECT count(*) FROM dream_cards WHERE account_id=?2 AND status IN ('generating','ready')
-		    AND (source='comparison')=?4 AND (?4 OR kind=?5)) < ?3) RETURNING id`, pending.ID, id, lane, comparison, pending.Kind).Scan(&actual)
+		    AND status='pending' AND (?3=0 OR (SELECT count(*) FROM dream_cards c WHERE c.account_id=?2 AND c.status='ready'
+		    AND `+apart+`=?4 AND (?4 OR c.kind=?5)) < ?3) RETURNING id`, pending.ID, id, lane, comparison, pending.Kind).Scan(&actual)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errConflict
 		}
@@ -694,7 +693,9 @@ func (s *service) admit(ctx context.Context, a store.Account, version int64, pen
 		s.signal(id)
 		return nil
 	}
+	// The next step reads what changed meanwhile.
 	if errors.Is(err, errConflict) {
+		s.signal(id)
 		return nil
 	}
 	if err != nil {
