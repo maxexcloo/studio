@@ -934,6 +934,8 @@ type nextStepsWritten struct {
 	Steps   []nextStep `json:"steps,omitempty"`
 	Motion  []nextStep `json:"motion,omitempty"`
 	Error   string     `json:"error,omitempty"`
+	// Retry says no model could write them yet, so asking again shortly may.
+	Retry bool `json:"retry,omitempty"`
 }
 
 // backgroundNextSteps writes an item's next steps apart from the request that asked for them, and
@@ -956,7 +958,7 @@ func (s *service) backgroundNextSteps(a store.Account, item store.Media, key sav
 	event := nextStepsWritten{MediaID: item.ID, Mode: string(key.mode), Context: key.context, Steps: draft.Steps, Motion: draft.Motion}
 	switch {
 	case errors.Is(err, errUnavailable):
-		event.Error = err.Error()
+		event.Error, event.Retry = err.Error(), true
 	case err != nil:
 		slog.Warn("Studio could not write next steps", "media", item.ID, "error", err)
 		event.Error = "Studio could not write these suggestions"
