@@ -26,8 +26,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-const applyChange = `Make the change land clearly: rewrite the words it concerns in place, replacing whatever contradicts it rather than adding beside it, and state the new result in absolute words, since the image model never sees the earlier prompt ("a red satin dress", never "a redder dress", "much bigger" or "than before"). The request's own edit words ("bigger ...", "smaller ...", "more ...", "less ...", "not ...", "add ...", "remove ...") describe the change, never the picture: never copy them into the prompt; translate them into a concrete, positive description that stands on its own and updates the relevant part of the prompt in place, so "bigger hat" on "a man in a hat" gives "a man in an oversized wide-brimmed hat". Keep every other word as it was and add nothing the change doesn't ask for.`
-
 // comparative matches a relative phrase, such as "bigger hat", and quotation the exact words a change
 // asks to show, such as a sign's, which belong in the prompt as they are.
 var (
@@ -649,9 +647,10 @@ Only when the person asks to vary, randomize or try several options of something
 	if err != nil {
 		return assistantDraft{}, err
 	}
-	messages := written(`You change the settings of a `+capabilities.Kind+` generation request for the model `+input.GenerationModel+`. The person asks for a change in their own words.
-`+reply+`, from these: `+capabilities.Describe()+`. Leave out every setting the request doesn't ask to change, and return no settings when it asks for nothing these settings can do.
-When the change is to what the `+capabilities.Kind+` shows, return the whole prompt with the change applied. `+applyChange+varying+extraContext+steering+`
+	messages := written(prompts.Lines(`You rewrite a `+capabilities.Kind+` generation request for the model `+input.GenerationModel+` after the person asks for a change in their own words (the user message).`,
+		reply+`, from these: `+capabilities.Describe()+`. Leave out every setting the request doesn't ask to change, and return no settings when it asks for nothing these settings can do.`,
+		`When the change is to what the `+capabilities.Kind+` shows, return "prompt": the whole prompt rewritten with the change applied, complete and standing on its own.`,
+		prompts.InPlace, prompts.Craft)+varying+extraContext+steering+`
 Current settings, as data: `+string(current), input.Change)
 	if len(visionImages) > 0 {
 		messages[1].Images = visionImages
@@ -677,7 +676,7 @@ Current settings, as data: `+string(current), input.Change)
 			return ""
 		}
 		if phrase := copiedComparative(input.Change, input.Prompt, prompt); phrase != "" {
-			return fmt.Sprintf("Your prompt copied the relative phrase %q verbatim; replace it with a concrete, standalone visual description instead of comparative words.", phrase)
+			return fmt.Sprintf("Your prompt added the phrase %q beside the words it changes; rewrite those words in place, stating the concrete result.", phrase)
 		}
 		return ""
 	})

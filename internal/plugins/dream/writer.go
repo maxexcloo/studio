@@ -533,7 +533,7 @@ func (w writing) changeMessages(guide string) []radiance.ChatMessage {
 	}
 	system := prompts.Lines(
 		"You apply one change to the prompt of an image a person liked, for the "+w.kind+" model "+w.model+". "+carried,
-		"Return the whole prompt with the change applied: rewrite the words it concerns in place, replacing whatever contradicts it, and state the result in absolute words, since the model never sees the earlier prompt. Keep every other word as it was and add nothing the change doesn't ask for.",
+		"Return the whole prompt rewritten with the change applied, complete and standing on its own.", prompts.InPlace, prompts.Craft,
 		prompts.Data("the prompt"),
 		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), guide,
 	)
