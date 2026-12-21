@@ -1,6 +1,7 @@
 package dream
 
 import (
+	"database/sql"
 	"math"
 	"testing"
 	"time"
@@ -77,5 +78,26 @@ func TestDreamWritesARunBeforeMakingIt(t *testing.T) {
 	}
 	if !s.writesRun(2, "image", 0, 3, now) || s.writesRun(2, "image", 3, 3, now) {
 		t.Fatal("a run is as long as today's allowance leaves")
+	}
+}
+
+// The Away line counts what Dream made since people's work last changed.
+func TestSessionMixCountsDreamsSinceSomeoneWasHere(t *testing.T) {
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin) VALUES
+			(?1,'image','a',1,1,0,'image/png','x','m',5,'dream'),(?1,'image','b',1,1,0,'image/png','x','m',20,'dream'),
+			(?1,'image','c',1,1,0,'image/png','x','m',30,'dream'),(?1,'video','d',1,1,1,'video/mp4','x','m',40,'dream'),
+			(?1,'image','e',1,1,0,'image/png','x','m',50,'composer')`, a.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s := &service{Store: db}
+	for since, want := range map[int64]string{10: "2 images · 1 video", 35: "1 video", 60: ""} {
+		if got, err := s.sessionMix(ctx, a.ID, since); err != nil || got != want {
+			t.Errorf("since %d: %q, %v; want %q", since, got, err, want)
+		}
 	}
 }
