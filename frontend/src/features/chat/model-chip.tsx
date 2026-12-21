@@ -66,6 +66,7 @@ export function ChatModelChip(props: {
     <PickerChip
       label="Model"
       shrink
+      tall
       disabled={props.disabled}
       text={current()?.name ?? "Model"}
       footer={

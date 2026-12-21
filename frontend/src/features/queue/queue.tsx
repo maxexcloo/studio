@@ -1,7 +1,6 @@
 import { ListOrdered } from "lucide";
 import { Errored, lazy, Loading, Show } from "solid-js";
 
-import { desktop } from "../../lib/viewport";
 import { connection } from "../../queries/events";
 import { useQueueJobs, useQueueState } from "../../queries/jobs";
 import { useServices } from "../../queries/models";
@@ -108,9 +107,9 @@ export function Queue(props: { class: string }) {
       )}
     >
       {(close) => (
-        // On phones the sheet opens at least half the screen tall, with its empty state centred.
-        <div class={["flex flex-col", { "min-h-[45dvh]": !desktop() }]}>
-          <Loading fallback={<LoadingState compact label="Loading Queue" />}>
+        // It holds its height while loading or empty, with its empty state centred.
+        <div class="flex min-h-(--panel-min-height) flex-col">
+          <Loading fallback={<LoadingState compact class="flex-1" label="Loading Queue" />}>
             <Guard what="the queue">
               <QueuePanel close={close} />
             </Guard>
