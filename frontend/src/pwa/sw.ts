@@ -67,13 +67,12 @@ sw.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = new URL(String(event.notification.data), sw.location.origin).href;
   const open = async () => {
-    // Only a window this worker controls can be navigated; otherwise open a new one.
+    // An open Studio routes there itself (`features/shell/app.tsx`) rather than reloading.
     const [client] = await sw.clients.matchAll({ includeUncontrolled: true, type: "window" });
-    const opened = await client
-      ?.focus()
-      .then((focused) => focused.navigate(url))
-      .catch(() => null);
-    if (!opened) await sw.clients.openWindow(url);
+    if (client) {
+      client.postMessage({ open: url });
+      await client.focus().catch(() => {});
+    } else await sw.clients.openWindow(url);
     await updateBadge();
   };
   event.waitUntil(open());
