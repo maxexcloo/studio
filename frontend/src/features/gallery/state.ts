@@ -91,24 +91,29 @@ export const choose = (kind: Kind, patch: Partial<Choices>) =>
     ...("sort" in patch ? { seed: String(Math.floor(Math.random() * 2 ** 31)) } : {}),
     ...patch,
   });
-/** Clears every filter and, unless one is given to keep, the search. */
+// What a filter can narrow by, so Use Default can put each back as its page starts.
+const FILTERS = [
+  "date",
+  "rating",
+  "viewed",
+  "comparison",
+  "originals",
+  "length",
+  ...FACETS,
+] as const;
+/** The filters the page starts with: Review deals unrated, unviewed items; the rest, everything. */
+const unfiltered = (kind: Kind) => {
+  const start = inReview(kind) ? reviewing() : fresh();
+  return Object.fromEntries(FILTERS.map((k) => [k, start[k]])) as Partial<Choices>;
+};
+/** Puts every filter back as the page starts and, unless one is given to keep, clears the search. */
 export const clearFilters = (kind: Kind, q = "") =>
-  choose(kind, {
-    q,
-    date: "",
-    rating: "",
-    viewed: "",
-    comparison: "",
-    originals: false,
-    length: "any",
-    model: [],
-    lora: [],
-    aspect: [],
-    size: [],
-    origin: [],
-    tag: [],
-    saved: undefined,
-  });
+  choose(kind, { q, ...unfiltered(kind), saved: undefined });
+/** Whether any filter differs from how the page starts. */
+export const filtersChanged = (kind: Kind) => {
+  const start = unfiltered(kind);
+  return FILTERS.some((k) => String(choices(kind)[k]) !== String(start[k]));
+};
 
 /** Run narrowing: kept in memory only, so a reload or Back to All drops them. */
 export type Transient = {

@@ -202,7 +202,7 @@ test("Switching the view while the list loads shows the new list @shared", async
   await expect(page.getByText("Couldn't load the gallery.")).toHaveCount(0);
 });
 
-test("Unchoosing a filter value in the open panel brings the other values back @shared", async ({
+test("Choosing a filter value leaves the others to pick beside it @shared", async ({
   page,
   request,
 }) => {
@@ -220,8 +220,8 @@ test("Unchoosing a filter value in the open panel brings the other values back @
   const squares = aspects.getByRole("button", { name: /^square/i });
   const portraits = aspects.getByRole("button", { name: /^portrait/i });
   await squares.click();
-  await expect(portraits).toBeHidden();
-  await squares.click();
-  await expect(portraits).toBeVisible();
+  await expect(tile(page, tall)).toBeHidden();
+  await portraits.click();
   await closeFilters(filters);
+  for (const id of [tall, square]) await expect(tile(page, id)).toBeVisible();
 });

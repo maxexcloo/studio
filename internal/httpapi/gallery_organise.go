@@ -7,6 +7,7 @@ import (
 	"errors"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -115,7 +116,43 @@ func (a API) markMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 }
 
 type mediaSelection struct {
-	IDs []int64 `json:"ids"`
+	IDs []int64 `json:"ids,omitempty"`
+	// Query, a gallery listing's query string, selects every item it matches but those in Except,
+	// such as after Select All reached past the 100 IDs a request may name.
+	Query  string  `json:"query,omitempty"`
+	Except []int64 `json:"except,omitempty"`
+}
+
+// selected gives the selection's IDs, answering a bad selection itself.
+func (a API) selected(w http.ResponseWriter, r *http.Request, owner int64, s mediaSelection) ([]int64, bool) {
+	if s.Query == "" {
+		if !store.ValidSelection(s.IDs) {
+			plugin.Problem(w, 400, "Choose up to 100 unique media IDs")
+			return nil, false
+		}
+		return s.IDs, true
+	}
+	query, err := url.ParseQuery(s.Query)
+	if err != nil {
+		plugin.Problem(w, 400, "Invalid gallery filter")
+		return nil, false
+	}
+	f, empty, ok := a.galleryQuery(w, r.Context(), owner, query)
+	if !ok {
+		return nil, false
+	}
+	var ids []int64
+	if !empty {
+		if ids, err = a.DB.GalleryIDs(r.Context(), owner, f); !lookup(w, err) {
+			return nil, false
+		}
+	}
+	ids = slices.DeleteFunc(ids, func(id int64) bool { return slices.Contains(s.Except, id) })
+	if len(ids) == 0 {
+		plugin.Problem(w, 400, "Nothing matches the selection")
+		return nil, false
+	}
+	return ids, true
 }
 
 type bulkResult struct {
@@ -131,13 +168,17 @@ func (a API) bulkMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 	if !plugin.Decode(w, r, &form) {
 		return
 	}
-	if !store.ValidSelection(form.IDs) || !slices.Contains([]string{"delete", "star", "hide", "neutral", "reference"}, form.Action) {
-		plugin.Problem(w, 400, "Choose up to 100 unique media IDs and a bulk action")
+	if !slices.Contains([]string{"delete", "star", "hide", "neutral", "reference"}, form.Action) {
+		plugin.Problem(w, 400, "Choose a bulk action")
 		return
 	}
 	ctx, account := r.Context(), session.Account.ID
-	results := make([]bulkResult, 0, len(form.IDs))
-	for _, id := range form.IDs {
+	ids, ok := a.selected(w, r, account, form.mediaSelection)
+	if !ok {
+		return
+	}
+	results := make([]bulkResult, 0, len(ids))
+	for _, id := range ids {
 		item := bulkResult{ID: id}
 		var err error
 		switch form.Action {
@@ -212,12 +253,12 @@ func (a API) collectionMedia(w http.ResponseWriter, r *http.Request, session aut
 	if !plugin.Decode(w, r, &form) {
 		return
 	}
-	if !store.ValidSelection(form.IDs) {
-		plugin.Problem(w, 400, "Choose up to 100 unique media IDs")
+	account := session.Account.ID
+	ids, ok := a.selected(w, r, account, form)
+	if !ok {
 		return
 	}
-	account := session.Account.ID
-	row, err := a.DB.ChangeCollectionMedia(r.Context(), account, r.PathValue("collection"), form.IDs, r.Method == "POST")
+	row, err := a.DB.ChangeCollectionMedia(r.Context(), account, r.PathValue("collection"), ids, r.Method == "POST")
 	if lookup(w, err) {
 		a.Events.Publish(account, "gallery.collection.saved", row)
 		plugin.JSON(w, 200, row)

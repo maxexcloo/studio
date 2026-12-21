@@ -2,7 +2,7 @@ import { count } from "../../lib/format";
 import { undoable } from "../../lib/undo";
 import { cachedMedia, useBulk } from "../../queries/media";
 import { noop } from "./item-jobs";
-import { selection, setSelecting, setSelection } from "./selection-state";
+import { chosen, selection, setSelecting, setSelection } from "./selection-state";
 import { type Kind } from "./state";
 
 /**
@@ -13,7 +13,7 @@ export function useBulkRun(kind: () => Kind) {
   const bulk = useBulk();
   // Media IDs, loaded or not (Select All reaches past the loaded pages).
   const media = () => [...selection(kind())];
-  // Undo gives each item the verdict it had, in one call per verdict.
+  // Undo gives each item the verdict it had, in one call per verdict and hundred items.
   const rate = (list: number[]) => {
     const was = new Map<string, number[]>();
     for (const id of list) {
@@ -21,12 +21,15 @@ export function useBulkRun(kind: () => Kind) {
       was.set(verdict, [...(was.get(verdict) ?? []), id]);
     }
     return () =>
-      was.forEach((ids, action) => void bulk.mutate({ action: action as "neutral", ids }));
+      was.forEach((ids, action) => {
+        for (let i = 0; i < ids.length; i += 100)
+          void bulk.mutate({ action, ids: ids.slice(i, i + 100) });
+      });
   };
   const run = (action: "star" | "hide" | "neutral" | "delete") => {
     const list = media();
     const back = rate(list);
-    void bulk.mutate({ action, ids: list }).then((results) => {
+    void bulk.mutate({ action, ...chosen(kind()) }).then((results) => {
       const failed = (results ?? []).filter((r) => r.error).map((r) => r.id);
       const keeps = action === "star" || action === "neutral";
       if (!keeps) setSelection(kind(), failed);

@@ -2,6 +2,7 @@ import { CircleMinus, Music, WandSparkles } from "lucide";
 import { createSignal, flush, For, Show } from "solid-js";
 
 import type { ChatAssistantInputInput } from "../../api/types.gen";
+import { firstLine, recordLine } from "../../lib/record-line";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -145,7 +146,9 @@ function Tools() {
                 {(l) => (
                   <Choice
                     on={enhance.level() === l.id}
-                    hint={"hint" in l ? l.hint : l.group}
+                    description={
+                      "hint" in l ? l.hint : recordLine(l.description, firstLine(l.instruction))
+                    }
                     onClick={() => updateDraft({ enhance: l.id })}
                   >
                     {l.name}

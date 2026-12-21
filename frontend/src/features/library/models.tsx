@@ -4,6 +4,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
+import { modelLine, recordLine } from "../../lib/record-line";
 import { useFirstFrame, useRevealed } from "../../lib/reveal";
 import { useFleet, useRemoveFleetModel } from "../../queries/fleet";
 import { useRadianceAction } from "../../queries/library";
@@ -171,7 +172,14 @@ export function Models() {
   };
   const metaFor = (m: Card) => {
     const name = nameOf(m.id);
-    return [kindOf(m), named(m.id)?.familyName, guideOf(m.id), usedOf(m.id), admin() && m.id]
+    return [
+      recordLine(
+        savedOf(m.id)?.description,
+        modelLine({ family: named(m.id)?.familyName, kind: kindOf(m) }),
+      ),
+      guideOf(m.id),
+      usedOf(m.id),
+    ]
       .filter((v, i, all) => v && v !== name && all.indexOf(v) === i)
       .join(" · ");
   };
@@ -184,6 +192,7 @@ export function Models() {
           onChange={(by) => setSorting({ by })}
           descending={sorting.descending}
           onDescending={(descending) => setSorting({ descending })}
+          fallback="Type"
         />
         <ModelFilters filters={filters()} onFilter={onFilter} options={options()} />
         <Duplicates />

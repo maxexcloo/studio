@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../api/types.gen";
 import { persisted } from "../../lib/persisted";
+import { firstLine, recordLine } from "../../lib/record-line";
 import { useRevealed } from "../../lib/reveal";
 import { byName } from "../../lib/sort";
 import { optimistic } from "../../queries/client";
@@ -86,7 +87,7 @@ export function Templates() {
         .map((m) => m.label)
         .join(" & "),
       dataOf(e).modifier && "Modifier",
-      e.description,
+      recordLine(e.description, firstLine(dataOf(e).instruction)),
     ]
       .filter(Boolean)
       .join(" · ");
@@ -123,7 +124,14 @@ export function Templates() {
           </Show>
         }
       >
-        <FilterPopup active={+!!menuOf() + +!!status() + +!!modifier() + +!!uncensored()}>
+        <FilterPopup
+          active={+!!menuOf() + +!!status() + +!!modifier() + +!!uncensored()}
+          onReset={() => {
+            setMenuOf("");
+            setStatus("");
+            setFilter({ modifier: "", uncensored: "" });
+          }}
+        >
           <FilterFacets
             facets={[
               { title: "Status", value: status(), options: STATUSES, onChange: setStatus },
@@ -153,14 +161,7 @@ export function Templates() {
         </FilterPopup>
         <ImportExport items={importRecord()} />
       </Toolbar>
-      <ActiveFilters
-        active={menuOf() || status() || modifier() || uncensored()}
-        onClear={() => {
-          setMenuOf("");
-          setStatus("");
-          setFilter({ modifier: "", uncensored: "" });
-        }}
-      >
+      <ActiveFilters active={menuOf() || status() || modifier() || uncensored()}>
         <Show when={menuOf()}>
           {(m) => <FilterChip label={labelOf(MENUS, m())} onRemove={() => setMenuOf("")} />}
         </Show>

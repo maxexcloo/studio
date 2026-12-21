@@ -4,7 +4,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tans
 import { createEffect, createSignal } from "solid-js";
 
 import { api } from "../api/client";
-import type { StoreMedia } from "../api/types.gen";
+import type { HttpapiMediaSelectionInput, StoreMedia } from "../api/types.gen";
 import {
   cachedMedia as cached,
   cachedVersions,
@@ -89,8 +89,8 @@ const useReportMutation = () => useMutation(() => reportMutation());
 export const useMarks = () => useRollback(marksMutation(queryClient));
 export const useBulk = () =>
   useMutation(() => ({
-    mutationFn: ({ action, ids }: { action: string; ids: number[] }) =>
-      api.request("POST /api/media/bulk", { body: { action, ids } }),
+    mutationFn: ({ action, ...selection }: { action: string } & HttpapiMediaSelectionInput) =>
+      api.request("POST /api/media/bulk", { body: { action, ...selection } }),
   }));
 export const useRename = () =>
   useMutation(() => ({

@@ -11,8 +11,7 @@ import { CountBadge } from "../../ui/count-badge";
 import { FacetChoices, FilterPopup, FilterSection } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
-import { Popup } from "../../ui/popup";
-import { Segmented } from "../../ui/segmented";
+import { defaultRow, group } from "../../ui/menu-items";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
 import { Zoom } from "../../ui/zoom";
@@ -39,15 +38,21 @@ type Choices = {
   /** `divider` starts a group, as in a sort menu. */
   options: { value: string; label: string; divider?: boolean }[];
   onChange: (value: string) => void;
+  /** The value Use Default, heading the rows, puts back. */
+  standard?: string;
 };
-/** A choice's options as a menu's rows. */
-export const rows = (of: Choices): MenuItem[] =>
-  of.options.map((o) => ({
+/** A choice's options as a menu's rows, under Use Default given a `standard`. */
+export const rows = (of: Choices, standard = of.standard): MenuItem[] => {
+  const options = of.options.map((o) => ({
     label: o.label,
     divider: o.divider,
     checked: o.value === of.value,
     onSelect: () => of.onChange(o.value),
   }));
+  return standard === undefined
+    ? options
+    : [defaultRow(of.value !== standard, () => of.onChange(standard)), ...group(options)];
+};
 
 /** A choice named by what it is set to, opening its options. */
 export function Choice(props: Choices) {
@@ -162,7 +167,7 @@ function Filters(props: { mine: Mine }) {
       ? +view.prompted + +!!(view.model || view.version) + +!!view.mediaTag
       : +!!view.types.length + +!!view.tag);
   return (
-    <FilterPopup active={active()}>
+    <FilterPopup active={active()} onReset={clearFilters}>
       <Show when={!desktop()}>
         <ActiveChips mine={props.mine} />
       </Show>
@@ -205,13 +210,42 @@ function Filters(props: { mine: Mine }) {
   );
 }
 
-/** How the listing shows, kept per account. */
+/** How the listing shows, kept per account: its layout and, but for a feed, its zoom, then what each card shows. */
 export function ViewOptions(props: { onSave?: () => void }) {
+  const toggle = (label: string, description: string, key: "badges" | "facts" | "hideOwned") => ({
+    label,
+    description,
+    checked: view[key],
+    toggle: true,
+    onSelect: () => setView({ [key]: !view[key] }),
+  });
   return (
-    <Popup
-      title="View"
-      class="w-80"
-      placement="bottom-end"
+    <Menu
+      label="View"
+      header={
+        view.display === "feed" ? undefined : (
+          <Zoom
+            columns={columnsOn(view.columns)}
+            onChange={(n) => setView({ columns: withColumns(view.columns, n) })}
+          />
+        )
+      }
+      items={() => [
+        ...LAYOUTS.map((l) => ({
+          label: l.label,
+          checked: view.display === l.value,
+          onSelect: () => setView({ display: l.value }),
+        })),
+        ...group([
+          toggle("Badges", "Type, prompt and what you have", "badges"),
+          toggle("Details", "Base model, downloads and likes", "facts"),
+          toggle("Hide What I Have", "Models in Library and imported media", "hideOwned"),
+        ]),
+        // Desktop's bar has room for it.
+        ...(!desktop() && props.onSave
+          ? group([{ label: "Save Search…", onSelect: props.onSave }])
+          : []),
+      ]}
       trigger={(p) => (
         <Button
           {...p}
@@ -225,57 +259,7 @@ export function ViewOptions(props: { onSave?: () => void }) {
           </Show>
         </Button>
       )}
-    >
-      {(close) => (
-        <div class="space-y-2">
-          <Segmented
-            label="Layout"
-            class="w-full"
-            value={view.display}
-            onChange={(display) => setView({ display })}
-            options={[...LAYOUTS]}
-          />
-          <Show when={view.display !== "feed"}>
-            <Zoom
-              columns={columnsOn(view.columns)}
-              onChange={(n) => setView({ columns: withColumns(view.columns, n) })}
-            />
-          </Show>
-          <SwitchRow
-            label="Badges"
-            hint="Type, prompt and what you have"
-            checked={view.badges}
-            onChange={(badges) => setView({ badges })}
-          />
-          <SwitchRow
-            label="Details"
-            hint="Base model, downloads and likes"
-            checked={view.facts}
-            onChange={(facts) => setView({ facts })}
-          />
-          <SwitchRow
-            label="Hide What I Have"
-            hint="Models in Library and imported media"
-            checked={view.hideOwned}
-            onChange={(hideOwned) => setView({ hideOwned })}
-          />
-          {/* Desktop's bar has room for it. */}
-          <Show when={!desktop() && props.onSave}>
-            <Button
-              variant="secondary"
-              class="w-full"
-              onClick={() => {
-                close();
-                props.onSave!();
-              }}
-            >
-              <Icon of={BookmarkPlus} />
-              Save Search
-            </Button>
-          </Show>
-        </div>
-      )}
-    </Popup>
+    />
   );
 }
 
@@ -286,6 +270,7 @@ const sorting = (): Choices[] => [
     value: isMedia() ? view.mediaSort : view.modelSort,
     options: same(isMedia() ? MEDIA_SORTS : MODEL_SORTS),
     onChange: (sort) => setView(isMedia() ? { mediaSort: sort } : { modelSort: sort }),
+    standard: isMedia() ? "Most Reactions" : "Highest Rated",
   },
   ...(scoped()
     ? []
@@ -295,6 +280,7 @@ const sorting = (): Choices[] => [
           value: period(),
           options: entries(PERIODS),
           onChange: (p: string) => setView(isMedia() ? { mediaPeriod: p } : { modelPeriod: p }),
+          standard: isMedia() ? "Month" : "AllTime",
         },
       ]),
 ];
@@ -351,9 +337,17 @@ export function ListingTools(props: { mine: Mine; onSave: () => void }) {
       </Show>
       <Show when={!desktop()}>
         <SortButton
-          items={sorting().flatMap((c) =>
-            rows(c).map((r, i) => (i ? r : { ...r, section: c.label })),
-          )}
+          items={[
+            defaultRow(
+              sorting().some((c) => c.value !== c.standard),
+              () => sorting().forEach((c) => c.onChange(c.standard!)),
+            ),
+            ...group(
+              sorting().flatMap((c) =>
+                rows(c, undefined).map((r, i) => (i ? r : { ...r, section: c.label })),
+              ),
+            ),
+          ]}
         />
       </Show>
       <Filters mine={props.mine} />
@@ -435,7 +429,7 @@ function ActiveChips(props: { mine: Mine; inline?: boolean }) {
   ];
   return (
     <div class="shrink-0 empty:hidden">
-      <ActiveFilters active={chips().length} onClear={clearFilters} inline={props.inline}>
+      <ActiveFilters active={chips().length} inline={props.inline}>
         <For each={chips()} keyed={(c) => c.label}>
           {(c) => <FilterChip label={c().label} onRemove={() => c().off()} />}
         </For>

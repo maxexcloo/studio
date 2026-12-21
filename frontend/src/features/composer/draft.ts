@@ -130,6 +130,38 @@ export const switchKind = (kind: Kind) =>
     c.kind = kind;
   });
 
+/**
+ * The composer's Undo and Redo over whole-draft changes (Clear and replacing or swapping a draft):
+ * each puts back the draft as it was, the one it leaves going on the other stack.
+ */
+type Step = { kind: Kind; draft: Draft };
+const [history, setHistory] = createSignal<{ undo: Step[]; redo: Step[] }>(
+  { undo: [], redo: [] },
+  { ownedWrite: true },
+);
+export { history };
+const remember = (kind: Kind) =>
+  setHistory((h) => ({
+    undo: [...h.undo.slice(-19), { kind, draft: snapshot(composer[kind]) }],
+    redo: [],
+  }));
+const step = (from: "undo" | "redo", to: "undo" | "redo") => {
+  const h = history(),
+    last = h[from].at(-1);
+  if (!last) return;
+  setHistory({
+    [from]: h[from].slice(0, -1),
+    [to]: [...h[to], { kind: last.kind, draft: snapshot(composer[last.kind]) }],
+  } as { undo: Step[]; redo: Step[] });
+  setComposer((c) => {
+    c.kind = last.kind;
+    c[last.kind] = last.draft;
+  });
+  touch();
+};
+export const undoDraft = () => step("undo", "redo");
+export const redoDraft = () => step("redo", "undo");
+
 /** An Undo that puts a kind's draft back as it was. */
 const restore = (kind: Kind, before: Draft) => () => {
   setComposer((c) => {
@@ -138,15 +170,13 @@ const restore = (kind: Kind, before: Draft) => () => {
   touch();
 };
 
-/** Clears the draft and returns an Undo that puts it back. */
+/** Clears the draft, which Undo puts back. */
 export function clearDraft() {
-  const kind = composer.kind,
-    before = snapshot(composer[kind]);
+  remember(composer.kind);
   setComposer((c) => {
-    c[kind] = fresh(kind);
+    c[c.kind] = fresh(c.kind);
   });
   touch();
-  return restore(kind, before);
 }
 
 /** The last few drafts each output's draft replaced, newest first, to swap back in from Recent. */
@@ -176,6 +206,7 @@ function replaceDraft(kind: Kind, next: Draft, undo = true) {
       restore(kind, before)();
     });
   }
+  remember(kind);
   setComposer((c) => {
     c.kind = kind;
     c[kind] = next;
@@ -189,6 +220,7 @@ export function swapDraft(d: Draft) {
     next = { ...fresh(kind), ...snapshot(d) },
     current = snapshot(composer[kind]);
   shelve(kind, current, next.prompt);
+  remember(kind);
   setComposer((c) => {
     c[kind] = next;
   });

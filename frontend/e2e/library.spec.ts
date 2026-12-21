@@ -49,7 +49,7 @@ test("Models lists a pool's members for an administrator and opens one's editor 
   await open(page, "/library/models");
   await expect(page.getByRole("button", { name: /^More for Fixture Pool/ })).toHaveCount(4);
   await search(page, "Models", "fixture-image");
-  const row = page.getByRole("button", { name: /^Fixture Image Image/ });
+  const row = page.getByRole("button", { name: /^Fixture Image SDXL · Image/ });
   await row.click();
   await expect(page.getByRole("dialog", { name: /Model$/ })).toBeVisible();
 });
@@ -156,7 +156,7 @@ test("A model's editor offers the Rebalance its card lists and saves On as a swi
     return route.fulfill({ status: 409, json: { error: "Not saved" } });
   });
   await open(page, "/library/models");
-  await page.getByRole("button", { name: /^Fixture Image/ }).click();
+  await page.getByRole("button", { name: /^Fixture Image SDXL/ }).click();
   const editor = page.getByRole("dialog").last();
   await editor.getByRole("button", { name: /Rebalance/ }).click();
   await expect(page.getByRole("option")).toHaveText(["Default", "Off", "On", "Legacy", "Balanced"]);

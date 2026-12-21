@@ -35,7 +35,7 @@ import {
   useCollectionItems,
   useCompareSelected,
 } from "./selection-menus";
-import { selection, setSelecting, setSelection, setSelectionMenu } from "./selection-state";
+import { chosen, selection, setSelecting, setSelection, setSelectionMenu } from "./selection-state";
 import { downloadAll, shareItem } from "./share";
 import { type Kind } from "./state";
 
@@ -47,9 +47,10 @@ const icon = (of: IconNode) => <Icon of={of} />;
  */
 export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const actions = useItemActions();
-  const ids = () => [...selection(props.kind)];
   const { media, run, remove } = useBulkRun(() => props.kind);
   const picked = () => props.items.filter((m) => selection(props.kind).has(m.id));
+  // What runs on each item, rather than on Studio, needs them all loaded; Select All may reach past.
+  const loaded = () => picked().length === selection(props.kind).size;
   const keep = (failed: number[]) => setSelection(props.kind, failed);
   const each = (fn: (m: StoreMedia) => void) => () => {
     picked().forEach(fn);
@@ -58,7 +59,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   // A verdict every selected item already has shows pressed, and another tap takes it back.
   const all = (verdict: string) =>
     picked().length > 0 && picked().every((m) => m.verdict === verdict);
-  const collectionItems = useCollectionItems(ids, () => props.kind);
+  const collectionItems = useCollectionItems();
   const compareSelected = useCompareSelected();
   const sel = () => ({ picked: picked(), actions, keep });
   const like = () => (all("star") ? "Undo Like" : "Like"),
@@ -68,7 +69,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   // both menus show them from here.
   const groups = (): Record<"create" | "rate" | "share" | "record" | "delete", MenuItem[]> => ({
     create:
-      props.kind === "audio"
+      props.kind === "audio" || !loaded()
         ? []
         : [
             { label: "Animate", icon: icon(Clapperboard), items: animateItems(sel()) },
@@ -85,18 +86,26 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       { label: like(), icon: icon(LIKE), onSelect: rate("star") },
       { label: dislike(), icon: icon(DISLIKE), onSelect: rate("hide") },
     ],
-    share: [
+    share: !loaded()
+      ? []
+      : [
+          {
+            label: "Download",
+            icon: icon(Download),
+            onSelect: () => {
+              downloadAll(picked());
+              keep([]);
+            },
+          },
+          ...shareItem(picked, keep),
+        ],
+    record: [
       {
-        label: "Download",
-        icon: icon(Download),
-        onSelect: () => {
-          downloadAll(picked());
-          keep([]);
-        },
+        label: "Add to Collection",
+        icon: icon(FolderPlus),
+        items: collectionItems(chosen(props.kind), props.kind),
       },
-      ...shareItem(picked, keep),
     ],
-    record: [{ label: "Add to Collection", icon: icon(FolderPlus), items: collectionItems() }],
     delete: [
       {
         label: "Delete",
@@ -108,7 +117,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   });
   const sections = (keys: (keyof ReturnType<typeof groups>)[]) => {
     const g = groups();
-    return picked().length ? keys.flatMap((k) => group(g[k])) : [];
+    return selection(props.kind).size ? keys.flatMap((k) => group(g[k])) : [];
   };
   const selectNone = { label: "Select None", icon: icon(Square), onSelect: () => keep([]) };
   // A phone's bar keeps the likes in reach; everything else is in one ⋯, Delete last.
@@ -149,7 +158,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
         </Button>
       </Show>
       <span class="ml-auto" />
-      <Show when={picked().length}>
+      <Show when={selection(props.kind).size}>
         <Show when={desktop()}>
           <For each={groups().create} keyed={(i) => i.label}>
             {(i) => <BarAction item={i()} named />}

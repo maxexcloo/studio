@@ -53,6 +53,7 @@ import { RecentChip } from "./recent";
 import { Send } from "./send";
 import { useSharedImage } from "./share";
 import { CurrentModel, readCurrent, useCurrent, usePromptText } from "./submit";
+import { undoKey } from "./undo";
 
 const Panel = lazy(() => import("./panel"));
 const preloadPanel = () => void Panel.preload();
@@ -195,7 +196,7 @@ export function Dock() {
   const onKeyDown = (e: KeyboardEvent) => {
     // Keys from portalled popups bubble here through Solid's delegation; those popups handle their own Escape.
     if (!form.contains(e.target as Node)) return;
-    if (sendKey(e, form)) return;
+    if (sendKey(e, form) || undoKey(e)) return;
     if (e.key !== "Escape") return;
     if (undoProposal()) return e.preventDefault();
     if (!open() || held()) return;

@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { ArrowUp, AudioLines, Check, Film, Image, Undo2, X } from "lucide";
-import { createEffect, createMemo, createSignal, flush, onCleanup, Show } from "solid-js";
+import { ArrowUp, AudioLines, Check, Film, Image, X } from "lucide";
+import { createEffect, onCleanup, Show } from "solid-js";
 
 import { useFirstFrame } from "../../lib/reveal";
 import { desktop } from "../../lib/viewport";
@@ -22,7 +22,7 @@ import { AssistantChip } from "./assistant";
 import { DurationChip, Instructions, VoiceChip } from "./audio";
 import { useChipFit } from "./chip-fit";
 import { CompareChip } from "./compare-chip";
-import { clearDraft, composer, draft, revision, switchKind, updateDraft, type Kind } from "./draft";
+import { clearDraft, composer, draft, switchKind, updateDraft, type Kind } from "./draft";
 import { Estimate } from "./estimate";
 import { FieldClear } from "./field-clear";
 import { LorasChip } from "./loras";
@@ -34,6 +34,7 @@ import { ReferencesChip } from "./references";
 import { CountChip, LengthChip, SeedChip, SettingsChip } from "./settings-chip";
 import { SizeChip } from "./size-chip";
 import { CurrentModel, error, label, readCurrent, sent, useCount, useGenerate } from "./submit";
+import { UndoButton } from "./undo";
 
 /**
  * The expanded composer under the prompt: the chips in Studio's order (Model, References, Mask,
@@ -74,11 +75,6 @@ function Expanded(props: PanelProps) {
     ].filter(
       (o) => o.value !== "audio" || composer.kind === "audio" || models.list("audio").length,
     );
-  const [undo, setUndo] = createSignal<{ run: () => void; at: number } | null>(null);
-  const undoable = createMemo(() => {
-    const u = undo();
-    return u && u.at === revision() ? u : null;
-  });
   // Generate's Sent shows for a moment before a phone's composer closes, and a tap meanwhile
   // sends nothing more.
   let closing: ReturnType<typeof setTimeout> | undefined;
@@ -278,40 +274,17 @@ function Expanded(props: PanelProps) {
           <NextFrame when={props.flush}>
             {output()}
             <span class="flex-1" />
-            <Show
-              when={undoable()}
-              fallback={
-                <Button
-                  variant="ghost"
-                  label="Clear"
-                  onClick={() => {
-                    const restoreMode = leaveModes(),
-                      restore = clearDraft();
-                    flush();
-                    const run = () => {
-                      restore();
-                      restoreMode();
-                    };
-                    setUndo({ run, at: revision() });
-                  }}
-                >
-                  <Icon of={X} />
-                </Button>
-              }
+            <Button
+              variant="ghost"
+              label="Clear"
+              onClick={() => {
+                leaveModes();
+                clearDraft();
+              }}
             >
-              {(u) => (
-                <Button
-                  variant="ghost"
-                  label="Undo Clear"
-                  onClick={() => {
-                    u().run();
-                    setUndo(null);
-                  }}
-                >
-                  <Icon of={Undo2} />
-                </Button>
-              )}
-            </Show>
+              <Icon of={X} />
+            </Button>
+            <UndoButton />
             <Show when={gen.current()} fallback={send(() => "")}>
               <Estimate job={gen.job()}>{send}</Estimate>
             </Show>

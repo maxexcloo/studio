@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 
-import type { StoreMedia } from "../../api/types.gen";
+import type { HttpapiMediaSelectionInput, StoreMedia } from "../../api/types.gen";
 import { byName } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { useCompareMedia } from "../../queries/compare";
@@ -10,7 +10,7 @@ import { askText } from "../../ui/dialogs";
 import type { MenuItem } from "../../ui/menu";
 import type { useItemActions } from "./actions";
 import { noop } from "./item-jobs";
-import { setSelection } from "./selection-state";
+import { selection, setSelection } from "./selection-state";
 import { choices, type Kind } from "./state";
 
 type Actions = ReturnType<typeof useItemActions>;
@@ -101,17 +101,19 @@ export function useCompareSelected() {
       : undefined;
 }
 
-/** The collections to add the ids to, then a new one. */
-export function useCollectionItems(ids: () => number[], kind: () => Kind) {
+/**
+ * The collections to add the media to, then a new one; given the selection's kind, Remove from
+ * Collection in a collection's view.
+ */
+export function useCollectionItems() {
   const addTo = useAddToCollection(),
     removeFrom = useRemoveFromCollection(),
     collections = useCollections();
-  const view = () => choices(kind()).view;
-  return (): MenuItem[] => [
+  return (media: HttpapiMediaSelectionInput, kind?: Kind): MenuItem[] => [
     ...[...(collections.isSuccess ? (collections.data ?? []) : [])].sort(byName).map((c) => ({
       label: c.name,
       hint: String(c.count),
-      onSelect: () => void addTo.mutate({ collection: c.id, ids: ids() }).catch(noop),
+      onSelect: () => void addTo.mutate({ collection: c.id, media }).catch(noop),
     })),
     {
       divider: true,
@@ -121,26 +123,29 @@ export function useCollectionItems(ids: () => number[], kind: () => Kind) {
           title: "New Collection",
           label: "Name",
           action: "Create",
-          run: (name) => void addTo.mutate({ name, ids: ids() }).catch(noop),
+          run: (name) => void addTo.mutate({ name, media }).catch(noop),
         }),
     },
-    ...(view().startsWith("collection:")
+    ...(kind && choices(kind).view.startsWith("collection:")
       ? [
           {
             divider: true,
             label: "Remove from Collection",
             danger: true,
             onSelect: () => {
-              const collection = view().slice(11),
-                removed = ids();
+              const collection = choices(kind).view.slice(11),
+                removed = [...selection(kind)];
               void removeFrom
-                .mutate({ collection, ids: removed })
+                .mutate({ collection, media })
                 .then(() => {
-                  setSelection(kind(), []);
-                  undoable(
-                    "Removed from collection",
-                    () => void addTo.mutate({ collection, ids: removed }).catch(noop),
-                  );
+                  setSelection(kind, []);
+                  // The collection's query no longer matches them, so Undo names them, a hundred a call.
+                  undoable("Removed from collection", () => {
+                    for (let i = 0; i < removed.length; i += 100)
+                      void addTo
+                        .mutate({ collection, media: { ids: removed.slice(i, i + 100) } })
+                        .catch(noop);
+                  });
                 })
                 .catch(noop);
             },

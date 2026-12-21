@@ -120,6 +120,28 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 		return hit.value, nil
 	}
 	out, err := s.readFacets(ctx, account, filter)
+	// A facet in use counts its values as if it weren't, so another of them can join it.
+	for _, own := range []struct {
+		chosen []string
+		clear  func(*GalleryFilter)
+		values func(*GalleryFacets) *[]FacetValue
+	}{
+		{filter.Models, func(f *GalleryFilter) { f.Models = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Models }},
+		{filter.LoRAs, func(f *GalleryFilter) { f.LoRAs = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.LoRAs }},
+		{filter.Tags, func(f *GalleryFilter) { f.Tags = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Tags }},
+		{filter.Sizes, func(f *GalleryFilter) { f.Sizes = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Sizes }},
+		{filter.Aspects, func(f *GalleryFilter) { f.Aspects = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Aspects }},
+	} {
+		if err != nil || len(own.chosen) == 0 {
+			continue
+		}
+		without := filter
+		own.clear(&without)
+		var wider GalleryFacets
+		if wider, err = s.readFacets(ctx, account, without); err == nil {
+			*own.values(&out) = *own.values(&wider)
+		}
+	}
 	if err == nil && keep {
 		s.facets.put(string(key), revised[GalleryFacets]{revision, out})
 	}

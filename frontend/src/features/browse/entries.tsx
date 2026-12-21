@@ -14,12 +14,14 @@ export function useBrowseItems() {
       [
         hasPlugin(me, "civitai") && {
           label: "Civitai",
+          description: "Models, LoRAs & images",
           icon: <CivitaiMark />,
           onSelect: () => openCivitai(opts.civitai),
         },
         opts.reddit !== false &&
           hasPlugin(me, "reddit") && {
             label: "Reddit",
+            description: "Posts & media",
             icon: <RedditMark />,
             onSelect: () => setBrowsing("reddit"),
           },

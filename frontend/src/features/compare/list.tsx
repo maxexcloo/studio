@@ -5,27 +5,19 @@ import { createEffect, createMemo, For, onCleanup, Show } from "solid-js";
 import { useComparisonList } from "../../queries/compare";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
-import { FacetChoices, RATING_OPTIONS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { choices, choose, type Kind } from "../gallery/state";
 import { ComparisonCard, comparisonGrid, comparisonMedia } from "./card";
 import { useComparisonMenu } from "./menu";
 
-// A comparison has no Unrated filter: it is Liked, Disliked or neither.
-const SHOWS = [
-  ...RATING_OPTIONS.filter((o) => o.value !== "neutral"),
-  { value: "archived", label: "Archived" },
-];
-
 /** The Comparisons view: a card per saved comparison. */
 export function Comparisons(props: { kind: Kind }) {
   const menu = useComparisonMenu();
-  // The search and the Show choice live in the address, so a reload or link keeps them.
+  // The search and the toolbar's Show filter live in the address, so a reload or link keeps them.
   const [params, setParams] = useSearchParams<{ q?: string; show?: string }>();
   const location = useLocation();
   const show = () => params.show ?? "";
-  const setShow = (v: string) => setParams({ show: v || undefined }, { replace: true });
   let first = true;
   createEffect(
     () => choices(props.kind).q.trim(),
@@ -52,9 +44,6 @@ export function Comparisons(props: { kind: Kind }) {
   const unfiltered = () => !q() && !show();
   return (
     <div class="flex flex-1 flex-col space-y-4">
-      <div class="px-2 md:px-0">
-        <FacetChoices title="Show" value={show()} onChange={setShow} options={SHOWS} />
-      </div>
       <Show
         when={mine().length}
         fallback={

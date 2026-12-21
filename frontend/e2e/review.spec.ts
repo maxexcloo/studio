@@ -1,5 +1,5 @@
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { searchGallery, viewButton } from "./helpers";
+import { closeFilters, openFilters, pickFilter, searchGallery, viewButton } from "./helpers";
 
 test("Review Unrated deals unrated results to like, dislike, skip and undo @shared", async ({
   page,
@@ -40,4 +40,24 @@ test("Review Unrated deals unrated results to like, dislike, skip and undo @shar
   );
   expect(items.map((m) => m.verdict).sort()).toEqual(["hide", "neutral", "star"]);
   expect(items.find((m) => m.verdict === "neutral")?.review).toBe("pending");
+});
+
+test("Review's Use Default puts back Unrated and Unviewed @shared", async ({ page, request }) => {
+  await generate(request, { prompt: unique("A reviewed reef") });
+  await open(page, "/images");
+  await page.getByRole("button", { name: "Review Unrated", exact: true }).click();
+  const panel = await openFilters(page);
+  const reset = panel.getByRole("button", { name: "Use Default", exact: true });
+  const choice = (group: string, name: string) =>
+    panel
+      .getByRole("radiogroup", { name: group, exact: true })
+      .getByRole("radio", { name, exact: true });
+  await expect(reset).toBeDisabled();
+  await pickFilter(panel, "Rating", "Liked");
+  await expect(reset).toBeEnabled();
+  await reset.click();
+  await expect(choice("Rating", "Unrated")).toBeChecked();
+  await expect(choice("Viewed", "Unviewed")).toBeChecked();
+  await expect(reset).toBeDisabled();
+  await closeFilters(panel);
 });

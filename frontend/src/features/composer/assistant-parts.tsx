@@ -2,6 +2,7 @@ import { ChevronDown, Layers, Palette, RefreshCw, Sparkles } from "lucide";
 import { createEffect, createSignal, For, Loading, Show } from "solid-js";
 
 import type { JSONValue, LibraryTemplate } from "../../api/types.gen";
+import { firstLine, recordLine } from "../../lib/record-line";
 import { askAssistant, askIdeas, useChoices, useTemplates } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Spinner } from "../../ui/empty";
@@ -38,7 +39,11 @@ export function Templates(props: { mode?: "edit" | "recreate"; pick: (id: string
     return [...out].sort(([a], [b]) => a.localeCompare(b));
   };
   const row = (s: LibraryTemplate) => (
-    <Choice lead={<Icon of={Palette} />} onClick={() => props.pick(s.id)}>
+    <Choice
+      lead={<Icon of={Palette} />}
+      description={recordLine(s.description, firstLine(s.instruction))}
+      onClick={() => props.pick(s.id)}
+    >
       {s.name}
     </Choice>
   );

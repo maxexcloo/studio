@@ -2,6 +2,8 @@ import { Bookmark, BookmarkX, Download, FolderInput, ListPlus } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
+import { count } from "../../lib/format";
+import { undoable } from "../../lib/undo";
 import { importCivitaiMedia } from "../../queries/browse";
 import { NamedAction } from "../../ui/action-bar";
 import { Spinner } from "../../ui/empty";
@@ -96,11 +98,22 @@ export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } |
             )}
           />
         </Show>
+        {/* Inside a list, Remove takes them out of that list alone; they stay in Saved. */}
         <NamedAction
-          label="Remove"
+          label={list() ? "Remove from List" : "Remove"}
           icon={<Icon of={BookmarkX} />}
           onClick={() => {
-            void props.saved.remove(refs()).catch(() => {});
+            const from = list()?.id,
+              taken = refs(),
+              relist = props.saved.list;
+            if (from === undefined) void props.saved.remove(taken).catch(() => {});
+            else {
+              void props.saved.list(taken, { from }).catch(() => {});
+              undoable(
+                `Removed ${count(taken.length, "Item")} from ${list()!.name}`,
+                () => void relist(taken, { add: from }).catch(() => {}),
+              );
+            }
             done();
           }}
         />

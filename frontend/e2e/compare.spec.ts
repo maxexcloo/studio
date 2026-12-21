@@ -26,7 +26,13 @@ async function listComparisons(page: Page, text: string) {
 
 const card = (page: Page, title: string) =>
   page.getByRole("button", { name: new RegExp(`^${title}`) });
-const filter = (page: Page, name: string) => page.getByRole("radio", { name, exact: true });
+/** Picks a row of the toolbar's Filters menu. */
+const filter = async (page: Page, name: string) => {
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await page
+    .getByRole(name === "Use Default" ? "menuitem" : "menuitemradio", { name, exact: true })
+    .click();
+};
 const heading = (page: Page, title: string) => page.getByRole("heading", { name: title, level: 1 });
 
 test("A comparison opens from its card, and Back returns to the list @shared", async ({
@@ -55,15 +61,17 @@ test("A comparison with a starred variant is found by the Liked filter @shared",
   const second = await upload(request, "Blossom.png", [230, 180, 200]);
   await compare(request, title, [first, second]);
   await listComparisons(page, title);
-  await filter(page, "Liked").click({ force: true });
+  await filter(page, "Liked");
   await expect(page.getByText("No comparisons match.")).toBeVisible();
   const picked = await request.put(`/api/media/${first}/verdict`, { data: { verdict: "star" } });
   expect(picked.ok()).toBe(true);
   await listComparisons(page, title);
-  await filter(page, "Liked").click({ force: true });
+  await filter(page, "Liked");
   await expect(card(page, title)).toBeVisible();
-  await filter(page, "Disliked").click({ force: true });
+  await filter(page, "Disliked");
   await expect(page.getByText("No comparisons match.")).toBeVisible();
+  await filter(page, "Use Default");
+  await expect(card(page, title)).toBeVisible();
 });
 
 test("Like on a comparison's side shows it liked, and Undo Like takes it back", async ({
@@ -159,7 +167,7 @@ test("Archive moves a comparison to the archive, and Restore brings it back @sha
     .poll(async () => (await read(request, id)) as { archivedAt?: number })
     .toHaveProperty("archivedAt");
   await listComparisons(page, title);
-  await filter(page, "Archived").click({ force: true });
+  await filter(page, "Archived");
   // The search is debounced; until it applies the list holds every archived comparison.
   await expect(card(page, title)).toBeVisible();
   await expect(page.getByRole("button", { name: "More", exact: true })).toHaveCount(1);

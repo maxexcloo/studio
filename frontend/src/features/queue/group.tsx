@@ -10,6 +10,7 @@ import {
 } from "../../queries/jobs";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
+import { confirmAction } from "../../ui/dialogs";
 import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
@@ -90,9 +91,27 @@ export function RunGroup(props: {
                     danger: true,
                     divider: true,
                     disabled: !has("queued"),
-                    onSelect: () => cancelWaiting.mutate(id()),
+                    onSelect: () =>
+                      confirmAction({
+                        title: "Cancel Waiting",
+                        action: "Cancel Waiting",
+                        body: "This run's waiting generations won't start. What's running carries on.",
+                        danger: true,
+                        run: () => cancelWaiting.mutate(id()),
+                      }),
                   },
-                  { label: "Stop Run", danger: true, onSelect: () => stop.mutate(id()) },
+                  {
+                    label: "Stop Run",
+                    danger: true,
+                    onSelect: () =>
+                      confirmAction({
+                        title: "Stop Run",
+                        action: "Stop Run",
+                        body: "This run's waiting and running generations stop. Results already saving are kept.",
+                        danger: true,
+                        run: () => stop.mutate(id()),
+                      }),
+                  },
                 ]}
               />
             </Show>

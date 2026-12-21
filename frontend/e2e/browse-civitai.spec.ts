@@ -192,9 +192,11 @@ test("A saved Civitai search lists under Saved", async ({ page }) => {
   const name = unique("Moss");
   // A phone's bar keeps it under View.
   const save = page.getByRole("button", { name: "Save Search", exact: true });
-  if (!(await save.isVisible()))
+  if (await save.isVisible()) await save.click();
+  else {
     await browser(page).getByRole("button", { name: "View", exact: true }).click();
-  await save.click();
+    await page.getByRole("menuitem", { name: "Save Search…", exact: true }).click();
+  }
   const dialog = page.getByRole("dialog", { name: "Save Search", exact: true });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
@@ -310,9 +312,11 @@ test("A Civitai card links to Civitai, and while selecting a press on its name s
 test("Civitai's zoom steps its columns and keeps them after a reload @shared", async ({ page }) => {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
+  const view = () => browser(page).getByRole("button", { name: "View", exact: true }).click();
   const zoom = async () => {
-    await browser(page).getByRole("button", { name: "View", exact: true }).click();
-    await page.getByRole("radio", { name: "Grid", exact: true }).click({ force: true });
+    await view();
+    await page.getByRole("menuitemradio", { name: "Grid", exact: true }).click();
+    await view();
     return page.getByRole("slider", { name: "Zoom" });
   };
   const slider = await zoom();
