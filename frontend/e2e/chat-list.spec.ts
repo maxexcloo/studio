@@ -32,18 +32,31 @@ test("A pinned chat heads the list under Pinned until it's unpinned @shared", as
   expect(page.url()).toBe(address);
 });
 
-test("A chat's Standing Instructions… reach the model with every reply @shared", async ({
+test("Chat Settings beside the model set a chat's Standing Instructions and Variety @shared", async ({
   page,
   request,
 }) => {
   const chat = await createChat(request, "Instructed");
   await openChat(page, chat);
-  await page.getByRole("button", { name: "Chat Menu", exact: true }).click();
-  await pick(page, "Standing Instructions…");
+  const settings = page.getByRole("button", { name: "Chat Settings", exact: true });
+  const variety = page.getByRole("group", { name: "Variety", exact: true });
+  await settings.click();
+  const saved = page.waitForRequest(
+    (r) => r.method() === "PUT" && r.url().endsWith(`/conversations/${chat.id}`),
+  );
+  await variety.getByRole("button", { name: /^High/ }).click();
+  expect((await saved).postDataJSON().variety).toBe("high");
+  await settings.click();
+  await expect(variety.getByRole("button", { name: /^High/, pressed: true })).toBeVisible();
+  await page.getByRole("button", { name: /^Standing Instructions…/ }).click();
   const dialog = page.getByRole("dialog", { name: "Standing Instructions", exact: true });
   await dialog.getByRole("textbox", { name: "Instructions" }).fill("Answer like a pirate.");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Clear Standing Instructions" })).toBeVisible();
+  await settings.click();
+  await expect(
+    page.getByRole("button", { name: /^Standing Instructions…\s*Answer like a pirate\./ }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
   await say(page, "fixture:system");
   await expect(log(page).getByText(/Answer like a pirate\./)).toBeVisible();
 });

@@ -241,7 +241,7 @@ export const useForkChat = (onSuccess: (id: string) => void) =>
         body: { messageId: v.messageId },
       }),
   }));
-type ChatChange = StudioRequest<"PUT /api/plugins/chat/conversations/{id}">;
+export type ChatChange = StudioRequest<"PUT /api/plugins/chat/conversations/{id}">;
 /** Changes what `change` names on a conversation; the rest stays. */
 export const updateChat = (id: string, change: ChatChange) =>
   api.request("PUT /api/plugins/chat/conversations/{id}", { params: { id }, body: change });
