@@ -124,9 +124,9 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 
 	var queued struct{ Jobs []struct{ ID, GroupID int64 } }
-	ok("generate", fmt.Sprintf(`{"prompts":["a gum tree","a wattle"],"models":[%q,"%s"],"count":2,"aspect":"16:9",
+	ok("generate", fmt.Sprintf(`{"prompts":["a gum tree","a wattle"],"models":[%q,%q],"count":2,"aspect":"16:9",
 		"loras":[{"name":%q,"strength":0.6}],"references":[%d],"seed":5}`,
-		radiancefake.ImageModel, radiancefake.ImageModel+"-b", radiancefake.Adapter, uploaded.Media.ID), &queued)
+		radiancefake.ImageModel, radiancefake.PoolModel, radiancefake.Adapter, uploaded.Media.ID), &queued)
 	if reply := call("generate", fmt.Sprintf(`{"prompts":["a lighthouse"],"models":[%q],"loras":[{"name":"no-such-lora"}]}`, radiancefake.ImageModel)); !reply.IsError || !strings.Contains(reply.Content[0].Text, "no-such-lora") {
 		t.Fatalf("generate queued a LoRA the model doesn't have: %+v", reply)
 	}
@@ -293,10 +293,10 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 
 	// Settings › Defaults pick the model when none is named.
-	request(t, f, "PUT", "/api/admin/work", fmt.Sprintf(`{"dreamImageProvider":"radiance","dreamVideoProvider":"radiance","imageModel":"%s-b","editModel":"%s-b"}`,
-		radiancefake.ImageModel, radiancefake.InpaintModel), nil, 200).Body.Close()
-	for arguments, want := range map[string]string{`{"prompt":"waves"}`: radiancefake.ImageModel + "-b",
-		fmt.Sprintf(`{"prompt":"waves","references":[%d]}`, uploaded.Media.ID): radiancefake.InpaintModel + "-b"} {
+	request(t, f, "PUT", "/api/admin/work", fmt.Sprintf(`{"dreamImageProvider":"radiance","dreamVideoProvider":"radiance","imageModel":%q,"editModel":%q}`,
+		radiancefake.ColdModel, radiancefake.PoolModel), nil, 200).Body.Close()
+	for arguments, want := range map[string]string{`{"prompt":"waves"}`: radiancefake.ColdModel,
+		fmt.Sprintf(`{"prompt":"waves","references":[%d]}`, uploaded.Media.ID): radiancefake.PoolModel} {
 		ok("generate", arguments, &picked)
 		if len(picked.Jobs) != 1 || picked.Jobs[0].Model != want {
 			t.Fatalf("generate %s ignored the default model: %+v", arguments, picked)

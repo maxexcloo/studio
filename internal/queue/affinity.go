@@ -88,6 +88,19 @@ func (q *Queue) readFleet(ctx context.Context) {
 	}
 }
 
+// knownModel reports whether Radiance lists model by ID or alias, or true while its fleet can't be
+// read, so an outage doesn't refuse work.
+func (q *Queue) knownModel(ctx context.Context, model string) bool {
+	q.ensureFleet(ctx)
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.view == nil || time.Since(q.view.at) > fleetStale {
+		return true
+	}
+	_, listed := q.view.cards[model]
+	return listed || len(modelRows(q.view.fleet, q.view.cards, model)) > 0
+}
+
 // warm reports whether Radiance's fleet is known and shows a model a request for model reaches
 // resident; q.mu is held.
 func (q *Queue) warm(model string) (known, warm bool) {

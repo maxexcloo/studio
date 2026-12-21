@@ -67,6 +67,24 @@ func TestModelIDReadsAnUnambiguousName(t *testing.T) {
 	}
 }
 
+func TestUnknownModelsSuggestsListedOnes(t *testing.T) {
+	entries := []modelEntry{{ID: "kromafine-iq8r", name: "Kromafine"}, {ID: "kromafine-turbo", name: "Kromafine"}, {ID: "flux-3", name: "Flux 3"}}
+	err := unknownModels(queue.ErrUnknownModel, entries, "image", []string{"kromafine", "flux-3"})
+	if !strings.Contains(err.Error(), `"kromafine"; did you mean kromafine-iq8r or kromafine-turbo?`) || strings.Contains(err.Error(), `"flux-3"`) {
+		t.Fatalf("unknown model error: %v", err)
+	}
+}
+
+func TestFitLoRAsNamesAModelPassedAsALoRA(t *testing.T) {
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	s := services{plugin.Services{Radiance: radiance.New(upstream.URL, "")}}
+	err := s.fitLoRAs(t.Context(), radiancefake.ImageModel, []store.LoRA{{Name: radiancefake.VideoModel, Strength: 1}, {Name: "fixture", Strength: 1}})
+	if err == nil || !strings.Contains(err.Error(), radiancefake.VideoModel+" is a model, not a LoRA") || !strings.Contains(err.Error(), "did you mean "+radiancefake.Adapter) {
+		t.Fatalf("misnamed LoRAs: %v", err)
+	}
+}
+
 func TestGenerateRefusesLoRAsThatDontFitTogether(t *testing.T) {
 	ctx := t.Context()
 	upstream := httptest.NewServer(radiancefake.New())

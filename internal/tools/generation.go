@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -143,9 +144,11 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		return nil, invalid("choose standard or high detail")
 	}
 	cards := map[string]queue.Capabilities{}
+	var entries []modelEntry
 	named := slices.ContainsFunc(args.Models, func(m string) bool { return queue.ReusedProvider(args.Kind, m) != store.ProviderCloud })
 	if args.Aspect != "" || args.Resolution != "" || args.Kind == "image" || named {
-		entries, err := s.catalogue(ctx, a, args.Kind)
+		var err error
+		entries, err = s.catalogue(ctx, a, args.Kind)
 		if err != nil {
 			return nil, err
 		}
@@ -208,7 +211,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	if earlier, ok := recentGenerates.get(key); ok {
 		return earlier, nil
 	}
-	if err := s.Queue.AdmitBatch(ctx, a, jobs, nil); err != nil {
+	if err := s.Queue.AdmitBatch(ctx, a, jobs, nil); errors.Is(err, queue.ErrUnknownModel) {
+		return nil, unknownModels(err, entries, args.Kind, models)
+	} else if err != nil {
 		return nil, err
 	}
 	if args.Title != "" {
@@ -286,7 +291,25 @@ func (s services) fitLoRAs(ctx context.Context, model string, loras []store.LoRA
 	}
 	var problems []string
 	if len(missing) > 0 {
-		problems = append(problems, model+" has no LoRA named "+strings.Join(missing, ", "))
+		var models struct{ Data []struct{ ID string } }
+		if raw, err := s.Radiance.Models(ctx); err == nil {
+			_ = json.Unmarshal(raw, &models)
+		}
+		loraIDs := make([]string, len(list.Data))
+		for i, l := range list.Data {
+			loraIDs[i] = l.ID
+		}
+		for _, name := range missing {
+			if slices.ContainsFunc(models.Data, func(m struct{ ID string }) bool { return m.ID == name }) {
+				problems = append(problems, name+" is a model, not a LoRA; name it in models")
+				continue
+			}
+			problem := model + " has no LoRA named " + name
+			if near := resembling(name, loraIDs); len(near) > 0 {
+				problem += "; did you mean " + strings.Join(near, " or ") + "?"
+			}
+			problems = append(problems, problem)
+		}
 	}
 	if len(misfits) > 0 {
 		problems = append(problems, strings.Join(misfits, ", ")+" doesn't fit "+model)
@@ -462,6 +485,45 @@ func modelID(entries []modelEntry, model string) string {
 		}
 	}
 	return cmp.Or(id, model)
+}
+
+// unknownModels names the models the catalogue doesn't list and the listed ones they resemble, so
+// a caller can retry with a real ID.
+func unknownModels(err error, entries []modelEntry, kind string, models []string) error {
+	var problems []string
+	for _, model := range models {
+		if slices.ContainsFunc(entries, func(e modelEntry) bool { return e.ID == model }) {
+			continue
+		}
+		var near []string
+		for _, e := range entries {
+			if len(resembling(model, []string{e.ID, e.name})) > 0 {
+				near = append(near, e.ID)
+			}
+		}
+		near = near[:min(len(near), 5)]
+		problem := fmt.Sprintf("there is no %s model %q", kind, model)
+		if len(near) > 0 {
+			problem += "; did you mean " + strings.Join(near, " or ") + "?"
+		}
+		problems = append(problems, problem)
+	}
+	if len(problems) == 0 {
+		return err
+	}
+	return invalid(strings.Join(problems, "; ") + "; use an id from the models tool")
+}
+
+// resembling are up to five of candidates that contain want or that want contains, ignoring case.
+func resembling(want string, candidates []string) []string {
+	var near []string
+	want = strings.ToLower(want)
+	for _, c := range candidates {
+		if lower := strings.ToLower(c); c != "" && (strings.Contains(lower, want) || strings.Contains(want, lower)) {
+			near = append(near, c)
+		}
+	}
+	return near[:min(len(near), 5)]
 }
 
 func (s services) catalogue(ctx context.Context, a store.Account, kind string) ([]modelEntry, error) {

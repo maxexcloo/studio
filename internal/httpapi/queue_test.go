@@ -28,8 +28,8 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 	if !state.Held || state.Paused {
 		t.Fatalf("hold not reported apart from the account pause: %+v", state)
 	}
-	// Radiance refuses an unknown model, so the job fails without making media.
-	failing := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"missing","request":{"prompt":"a gum tree"}}`, nil, 202))
+	// The fixture refuses this prompt, so the job fails without making media.
+	failing := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"fixture:fail"}}`, radiancefake.ImageModel), nil, 202))
 	if failing.Status != "queued" || failing.GroupID != failing.ID {
 		t.Fatalf("held job started or has no group: %+v", failing)
 	}
@@ -40,7 +40,7 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 	}
 	request(t, f, "POST", "/api/queue/groups/999999/pause", "", nil, 404).Body.Close()
 	named := readJSON[pages[store.Job]](t, request(t, f, "GET", fmt.Sprint("/api/jobs?limit=1&group=", failing.GroupID), "", nil, 200))
-	if len(named.Items) != 1 || named.Items[0].ID != failing.ID || named.Items[0].Prompt != "a gum tree" {
+	if len(named.Items) != 1 || named.Items[0].ID != failing.ID || named.Items[0].Prompt != "fixture:fail" {
 		t.Fatalf("a held group's jobs could not be listed to name it: %+v", named)
 	}
 	if other := readJSON[pages[store.Job]](t, request(t, f, "GET", "/api/jobs?group=999999", "", nil, 200)); len(other.Items) != 0 {
@@ -85,7 +85,7 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 		t.Fatalf("group clear wrong: %+v", cleared)
 	}
 	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
-	waiting := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"missing","request":{"prompt":"a wattle"}}`, nil, 202))
+	waiting := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"a wattle"}}`, radiancefake.ImageModel), nil, 202))
 	stopped := readJSON[[]store.Job](t, request(t, f, "POST", "/api/queue/cancel", "", nil, 200))
 	if len(stopped) != 1 || stopped[0].ID != waiting.ID || stopped[0].Status != "cancelled" {
 		t.Fatalf("bulk cancel wrong: %+v", stopped)

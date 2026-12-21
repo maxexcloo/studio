@@ -116,7 +116,7 @@ try {
   browser("wait", "--load", "load");
   // Pocket ID asks the user to confirm the sign-in to Studio's client.
   if (new URL(browser("get", "url").trim()).origin === issuer) {
-    browser("find", "role", "button", "click", "--name", "Sign in", "--exact");
+    browser("find", "role", "button", "click", "--name", "Continue to Studio", "--exact");
     browser("wait", "--url", `${studio}/**`);
     browser("wait", "--load", "load");
   }
