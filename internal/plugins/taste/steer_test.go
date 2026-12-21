@@ -15,7 +15,11 @@ func TestMentionsMatchesWholeWords(t *testing.T) {
 		text, phrase string
 		want         bool
 	}{{"A black cat sleeps", "cat", true}, {"category art", "cat", false}, {"a clownfish", "clown", false},
-		{"Misty Forest, dawn", "misty forest", true}, {"neon-lit street", "neon", true}, {"x", "", false}} {
+		{"Misty Forest, dawn", "misty forest", true}, {"neon-lit street", "neon", true}, {"x", "", false},
+		// A mention that says to leave it out is no mention.
+		{"a coat with no buttons", "button", false}, {"without shiny buttons", "button", false}, {"a jacket free of denim", "denim", false},
+		{"never a laundromat", "laundromat", false}, {"not in denim", "denim", false}, {"no buttons, but denim everywhere", "denim", true},
+		{"no hats, buttons on the coat", "button", true}, {"no hats with buttons", "button", true}, {"no buttons; buttons later", "button", true}} {
 		if got := Mentions(c.text, c.phrase); got != c.want {
 			t.Errorf("Mentions(%q, %q) = %v", c.text, c.phrase, got)
 		}
