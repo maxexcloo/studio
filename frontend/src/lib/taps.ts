@@ -31,11 +31,32 @@ export function burst(x: number, y: number, on: boolean) {
 export const scrollTop = (el: HTMLElement | undefined) =>
   el?.scrollTo({ top: 0, behavior: reducedMotion.matches ? "instant" : "smooth" });
 /**
- * A bar's tap-to-top, as on iOS: a tap on its empty space, outside any control. A native listener,
- * because iOS sends no click to a delegated one on a non-interactive element.
+ * A bar's tap-to-top, as on iOS: a tap on its empty space, outside any control. Found by where the
+ * finger lifts rather than by a click: iOS sends no click to a non-interactive element, and when a
+ * control scrolled beneath a sticky bar lies near the finger, Chromium's touch adjustment sends the
+ * tap to the document with no click at all.
  */
-export const tapToTop = (scroller: () => HTMLElement | undefined) => (el: HTMLElement) =>
-  el.addEventListener("click", (e) => {
-    if (!(e.target as Element).closest("button, a, input, form, [role=radiogroup]"))
-      scrollTop(scroller());
-  });
+export const tapToTop = (scroller: () => HTMLElement | undefined) => (el: HTMLElement) => {
+  const taps = new AbortController();
+  let start: { x: number; y: number } | undefined;
+  const opts = { capture: true, passive: true, signal: taps.signal };
+  addEventListener(
+    "pointerdown",
+    (e: PointerEvent) => {
+      if (!el.isConnected) return taps.abort();
+      start = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY } : undefined;
+    },
+    opts,
+  );
+  addEventListener(
+    "pointerup",
+    (e: PointerEvent) => {
+      if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) > TAP_SLOP) return;
+      start = undefined;
+      const hit = document.elementFromPoint(e.clientX, e.clientY);
+      if (hit && el.contains(hit) && !hit.closest("button, a, input, form, [role=radiogroup]"))
+        scrollTop(scroller());
+    },
+    opts,
+  );
+};

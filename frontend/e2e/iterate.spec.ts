@@ -8,6 +8,7 @@ import {
   backToTrails,
   freshTrail,
   newTrail,
+  openFromList,
   pictures,
   prompt,
   row,
@@ -132,7 +133,7 @@ test("A change that asks to vary makes one step of pictures with their own promp
   // It is one step on another visit too.
   await page.reload();
   if (isPhone(page)) await backToTrails(page);
-  await row(page, first).getByRole("button").first().click();
+  await openFromList(page, first);
   const regions = page.getByRole("region", { name: "Iterate", exact: true }).getByRole("region");
   await expect(pictures(page, change)).toHaveCount(2);
   await expect(regions).toHaveCount(2);
@@ -298,7 +299,7 @@ test("An earlier trail opens again from the list, which a phone shows in the tra
   const listed = row(page, first);
   await expect(listed).toContainText("1 Step");
   await expect(listed.locator("img")).toHaveCount(1);
-  await listed.getByRole("button").first().click();
+  await openFromList(page, first);
   await expect(step.locator("[data-id]:not([inert] *)").first()).toBeVisible();
   await expect(composer).toBeVisible();
   if (isPhone(page)) await expect(trailList(page)).toBeHidden();
@@ -341,12 +342,15 @@ test("On a phone the list and the open trail scroll with the window, each to its
   await freshTrail(page);
   const first = unique("A long fence");
   await send(page, first);
-  await expect(
-    page
-      .getByRole("region", { name: first, exact: true })
-      .locator("[data-id]:not([inert] *)")
-      .first(),
-  ).toBeVisible();
+  // Another spec's slow job may hold the one image lane first.
+  await expect(pictures(page, first).first()).toBeVisible({ timeout: 15_000 });
+  // Reloaded with the event stream held back, so other specs' trails can't arrive in the list,
+  // whose rows the browser's scroll anchoring keeps in view by moving the window.
+  await page.route(/\/api\/events/, () => {});
+  await page.reload();
+  await backToTrails(page);
+  await openFromList(page, first);
+  await expect(pictures(page, first).first()).toBeVisible();
   // Taller than the screen whatever either holds; settle its resize before scrolling up.
   await page.addStyleTag({ content: ".page-stack { min-height: 3000px !important }" });
   const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
@@ -388,12 +392,7 @@ test("A change the writer can't use stays in the field @shared", async ({ page }
   await freshTrail(page);
   const first = unique("A red kite");
   await send(page, first);
-  await expect(
-    page
-      .getByRole("region", { name: first, exact: true })
-      .locator("[data-id]:not([inert] *)")
-      .first(),
-  ).toBeVisible();
+  await expect(pictures(page, first).first()).toBeVisible();
   // The fake writer's plain reply has no prompt in it.
   await send(page, "Add a long tail");
   await expect(page.getByText("The chat model returned an unusable reply")).toBeVisible();
@@ -551,7 +550,7 @@ test("A long trail opens at its newest step clear of the composer, and loads old
   }
   await newTrail(page);
   if (isPhone(page)) await backToTrails(page);
-  await row(page, first).getByRole("button").first().click();
+  await openFromList(page, first);
   await atEnd(names.at(-1)!);
   // Scrolling up loads the rest above what is in view, and the first step is reached.
   await expect(async () => {
@@ -585,7 +584,7 @@ test("Older steps load above without moving the step being read", async ({ page 
   });
   await page.reload();
   if (isPhone(page)) await backToTrails(page);
-  await row(page, first).getByRole("button").first().click();
+  await openFromList(page, first);
   const read = region(names[2]!);
   await expect(read).toBeAttached();
   await expect(region(names[1]!)).toHaveCount(0);

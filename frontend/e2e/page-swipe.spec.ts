@@ -261,6 +261,9 @@ test.describe("On iOS", () => {
   test("Every page swiped to scrolls with the window and goes to the top by the status bar, the top bar and its tab", async ({
     page,
   }) => {
+    // Held back, the event stream can't open other specs' newest trail on Iterate, which scrolls to
+    // its end.
+    await page.route(/\/api\/events/, () => {});
     await open(page, "/chat/new");
     await tall(page);
     for (const name of ["Chat", "Images", "Videos", "Audio", "Iterate", "Dream"]) {
