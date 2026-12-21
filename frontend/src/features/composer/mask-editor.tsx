@@ -2,6 +2,7 @@ import { Brush, Eraser, FlipHorizontal2, Hand, Redo2, Trash2, Undo2, WandSparkle
 import { createSignal, onCleanup, onSettled, Show } from "solid-js";
 
 import { fileUrl } from "../../api/media";
+import { desktop } from "../../lib/viewport";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
@@ -112,7 +113,7 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
       ((e.clientY - r.top) * canvas.height) / r.height,
     ] as const;
   };
-  // The Hand tool, or a second finger, pans; two fingers pinch.
+  // The Hand tool pans; two fingers pinch.
   const gesture = (e: PointerEvent) => {
     const before = pointers.get(e.pointerId);
     if (!before) return;
@@ -124,7 +125,7 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
         now = Math.hypot(e.clientX - o.x, e.clientY - o.y);
       const r = canvas.getBoundingClientRect();
       if (was) zoom(now / was, (e.clientX + o.x) / 2 - r.left, (e.clientY + o.y) / 2 - r.top);
-    } else if (pointers.size === 1)
+    } else if (pointers.size === 1 && tool() === "hand")
       setView((v) => ({ ...v, x: v.x + e.clientX - before.x, y: v.y + e.clientY - before.y }));
   };
   const lift = (e: PointerEvent) => pointers.delete(e.pointerId);
@@ -143,8 +144,9 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
     ctx.moveTo(...at(e, r));
     ctx.lineTo(...at(e, r));
     ctx.stroke();
+    // A second finger turns the stroke into a pinch, which moves the canvas, so the stroke ends.
     const move = (m: PointerEvent) => {
-      if (pointers.size > 1) return;
+      if (pointers.size > 1) return end();
       ctx.lineTo(...at(m, r));
       ctx.stroke();
     };
@@ -212,74 +214,85 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
           </p>
         </Show>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
+      {/* Phones show icons alone, so each row fits a narrow screen without wrapping. */}
+      <div class="flex items-center gap-3">
         <Segmented
           label="Tool"
           value={tool()}
           onChange={setTool}
-          options={[
-            {
-              value: "paint",
-              label: (
-                <>
-                  <Icon of={Brush} />
-                  Paint
-                </>
-              ),
-            },
-            {
-              value: "erase",
-              label: (
-                <>
-                  <Icon of={Eraser} />
-                  Erase
-                </>
-              ),
-            },
-            {
-              value: "hand",
-              label: (
-                <>
-                  <Icon of={Hand} />
-                  Hand
-                </>
-              ),
-            },
-          ]}
+          options={(
+            [
+              ["paint", Brush, "Paint"],
+              ["erase", Eraser, "Erase"],
+              ["hand", Hand, "Hand"],
+            ] as const
+          ).map(([value, of, name]) => ({
+            value,
+            title: desktop() ? undefined : name,
+            label: (
+              <>
+                <Icon of={of} />
+                <span class={desktop() ? undefined : "sr-only"}>{name}</span>
+              </>
+            ),
+          }))}
         />
-        <div class="min-w-40 flex-1">
-          <Slider label="Brush Size" value={brush()} onChange={setBrush} min={8} max={160} />
-        </div>
+        <Slider
+          label="Brush Size"
+          hideLabel
+          class="min-w-0 flex-1"
+          value={brush()}
+          onChange={setBrush}
+          min={8}
+          max={160}
+        />
       </div>
       <Show when={failure()}>
         <p role="alert" class="text-sm text-danger">
           {failure()}
         </p>
       </Show>
-      <div class="flex flex-wrap items-center gap-1">
+      <div class="flex items-center gap-1">
         <Show when={models.data?.some((m) => m.capabilities.kind === "mask")}>
-          <Button variant="ghost" size="sm" disabled={selecting()} onClick={selectSubject}>
+          <Button
+            variant="ghost"
+            size="sm"
+            label={desktop() ? undefined : "Select Subject"}
+            disabled={selecting()}
+            onClick={selectSubject}
+          >
             <Show when={selecting()} fallback={<Icon of={WandSparkles} />}>
               <Spinner />
             </Show>
-            Select Subject
+            <Show when={desktop()}>Select Subject</Show>
           </Button>
         </Show>
-        <Button variant="ghost" size="sm" disabled={selecting()} onClick={() => step(undo, redo)}>
-          <Icon of={Undo2} />
-          Undo
-        </Button>
-        <Button variant="ghost" size="sm" disabled={selecting()} onClick={() => step(redo, undo)}>
-          <Icon of={Redo2} />
-          Redo
-        </Button>
-        <Button variant="ghost" size="sm" disabled={selecting()} onClick={invert}>
+        <Button variant="ghost" size="sm" label="Invert" disabled={selecting()} onClick={invert}>
           <Icon of={FlipHorizontal2} />
-          Invert
         </Button>
         <Button
           variant="ghost"
           size="sm"
+          label="Undo"
+          class="ml-auto"
+          disabled={selecting()}
+          onClick={() => step(undo, redo)}
+        >
+          <Icon of={Undo2} />
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          label="Redo"
+          disabled={selecting()}
+          onClick={() => step(redo, undo)}
+        >
+          <Icon of={Redo2} />
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          label="Clear"
           disabled={selecting()}
           onClick={() => {
             save();
@@ -287,7 +300,6 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
           }}
         >
           <Icon of={Trash2} />
-          Clear
         </Button>
       </div>
     </div>
