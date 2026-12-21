@@ -34,7 +34,16 @@ export function NoticeSlot(props: { children?: JSX.Element; class?: JSX.ClassVal
   onCleanup(hold);
   return (
     <>
-      <div class={shown() ? "hidden" : "contents"}>{props.children}</div>
+      {/* Shown again, the title fades back in: its animation restarts as it leaves `display: none`. */}
+      <div
+        class={
+          shown()
+            ? "hidden"
+            : "contents motion-safe:*:animate-[fade_var(--duration-fast)_var(--ease-out)]"
+        }
+      >
+        {props.children}
+      </div>
       <div
         role={shown() ? "status" : undefined}
         aria-live={shown()?.kind === "error" ? "assertive" : "polite"}

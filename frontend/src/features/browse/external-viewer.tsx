@@ -369,7 +369,7 @@ export function ExternalViewer(props: {
           <Show when={panel()}>
             <aside
               aria-label="Details"
-              class="pointer-events-auto absolute inset-y-0 right-0 overflow-y-auto border-l border-border bg-background px-4 pt-4 pb-6 text-foreground"
+              class="pointer-events-auto absolute inset-y-0 right-0 animate-view-enter overflow-y-auto border-l border-border bg-background px-4 pt-4 pb-6 text-foreground"
               style={{ width: `${PANEL}px` }}
             >
               {props.details!(index())}

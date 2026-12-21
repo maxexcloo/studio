@@ -253,6 +253,28 @@ body {
   right: 0.25rem;
 }
 
+/* A disclosure grows open and shrinks shut, a little faster, where the browser animates to auto height. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="off"]) details {
+    interpolate-size: allow-keywords;
+    &::details-content {
+      block-size: 0;
+      opacity: 0;
+      overflow: clip;
+      overflow-clip-margin: 0.25rem;
+      transition:
+        block-size var(--duration-fast) var(--ease-out),
+        opacity var(--duration-fast) var(--ease-out),
+        content-visibility var(--duration-fast) allow-discrete;
+    }
+    &[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+      transition-duration: var(--duration-base);
+    }
+  }
+}
+
 /* An icon is 16px, 20px on touch screens; a size class on the icon overrides it. */
 @layer components {
   .icon {
