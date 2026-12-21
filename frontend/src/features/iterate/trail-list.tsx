@@ -12,11 +12,10 @@ import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { askText } from "../../ui/dialogs";
 import { Empty, LoadingState } from "../../ui/empty";
-import { FilterMenu } from "../../ui/filter-popup";
+import { FilterFacets, FilterPopup, ModelChoices } from "../../ui/filter-popup";
 import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { byFamily } from "../../ui/menu-items";
 import { SelectionBar, Tick } from "../../ui/selection-bar";
 import { SidebarList } from "../../ui/sidebar";
 import { SortMenu } from "../../ui/sort-menu";
@@ -203,41 +202,31 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
         />
       }
       filters={
-        <FilterMenu
-          active={filters()}
-          onReset={() => setShown(NO_FILTERS)}
-          items={[
-            {
-              label: "Has Videos",
-              checked: shown.videos,
-              toggle: true,
-              onSelect: () => setShown({ videos: !shown.videos }),
-            },
-            {
-              label: "Pinned",
-              checked: shown.pinned,
-              toggle: true,
-              onSelect: () => setShown({ pinned: !shown.pinned }),
-            },
-            {
-              label: "Model",
-              divider: true,
-              hint: modelChoices().find((m) => m.id === shown.model)?.name,
-              items: [
-                {
-                  label: "Any Model",
-                  checked: !shown.model,
-                  onSelect: () => setShown({ model: "" }),
-                },
-                ...byFamily(modelChoices(), (m) => ({
-                  label: m.name,
-                  checked: shown.model === m.id,
-                  onSelect: () => setShown({ model: m.id }),
-                })),
-              ],
-            },
-          ]}
-        />
+        <FilterPopup active={filters()} onReset={() => setShown(NO_FILTERS)}>
+          <Show when={modelChoices().length || shown.model}>
+            <ModelChoices
+              value={shown.model}
+              models={modelChoices()}
+              onChange={(model) => setShown({ model })}
+            />
+          </Show>
+          <FilterFacets
+            facets={[
+              {
+                title: "Pinned",
+                value: shown.pinned ? "yes" : "",
+                options: [{ value: "yes", label: "Pinned" }],
+                onChange: (v) => setShown({ pinned: !!v }),
+              },
+              {
+                title: "Videos",
+                value: shown.videos ? "yes" : "",
+                options: [{ value: "yes", label: "Has Videos" }],
+                onChange: (v) => setShown({ videos: !!v }),
+              },
+            ]}
+          />
+        </FilterPopup>
       }
       primary={<NewTrail />}
       footer={

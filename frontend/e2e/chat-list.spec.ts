@@ -1,5 +1,5 @@
 import { expect, open, test, unique } from "./fixtures";
-import { pick } from "./helpers";
+import { closeFilters, pick, pickFilter } from "./helpers";
 import { chatWithReply, createChat, log, openChat, say } from "./helpers-chat";
 
 test("A pinned chat heads the list under Pinned until it's unpinned @shared", async ({
@@ -95,13 +95,14 @@ test("Chats sort by name, filter to pinned or made media, and Use Default restor
   await expect(rows.first()).toContainText(banana.title);
   const filters = side.getByRole("button", { name: "Filters", exact: true });
   await filters.click();
-  await pick(page, "Pinned");
-  await page.keyboard.press("Escape");
+  const panel = page.getByRole("dialog", { name: "Filters", exact: true });
+  await pickFilter(panel, "Pinned", "Pinned");
+  await closeFilters(panel);
   await expect(rows).toHaveCount(1);
   await expect(filters).toContainText("1");
   await filters.click();
-  await pick(page, "Has Media");
-  await page.keyboard.press("Escape");
+  await pickFilter(panel, "Media", "Has Media");
+  await closeFilters(panel);
   await expect(side.getByText("No Matching Chats")).toBeVisible();
   await side.getByRole("button", { name: "Use Default", exact: true }).click();
   await expect(rows).toHaveCount(2);

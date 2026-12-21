@@ -7,7 +7,7 @@ import { ToggleChip } from "./chips";
 import { CountBadge } from "./count-badge";
 import { Icon } from "./icon";
 import { Menu, type MenuItem } from "./menu";
-import { defaultRow, group } from "./menu-items";
+import { byFamily, defaultRow, group } from "./menu-items";
 import { UseDefault } from "./picker-chip";
 import { Popup } from "./popup";
 
@@ -51,6 +51,48 @@ export const FacetChoices = (props: FilterFacet) => (
     </For>
   </div>
 );
+
+/** A filter on one model: Any, then the models under their families' headings, as every model picker lists them. */
+export function ModelChoices(props: {
+  value: string;
+  models: { id: string; name: string; family: string }[];
+  onChange: (id: string) => void;
+}) {
+  const families = () => {
+    const out: { family: string; models: { id: string; name: string }[] }[] = [];
+    for (const m of byFamily(props.models, (m) => m)) {
+      if (m.section !== undefined) out.push({ family: m.section, models: [] });
+      out.at(-1)!.models.push(m);
+    }
+    return out;
+  };
+  const Chip = (p: { id: string; label: string }) => (
+    <ToggleChip radio pressed={props.value === p.id} onChange={() => props.onChange(p.id)}>
+      {p.label}
+    </ToggleChip>
+  );
+  return (
+    <FilterSection title="Model">
+      <div role="radiogroup" aria-label="Model" class="space-y-2">
+        <div class="flex flex-wrap gap-2">
+          <Chip id="" label="Any" />
+        </div>
+        <For each={families()} keyed={(f) => f.family}>
+          {(f) => (
+            <>
+              <p class="text-xs text-muted">{f().family}</p>
+              <div class="flex flex-wrap gap-2">
+                <For each={f().models} keyed={(m) => m.id}>
+                  {(m) => <Chip id={m().id} label={m().name} />}
+                </For>
+              </div>
+            </>
+          )}
+        </For>
+      </div>
+    </FilterSection>
+  );
+}
 
 /** Single-choice filters, each titled, its choices in view. */
 export const FilterFacets = (props: { facets: FilterFacet[] }) => (

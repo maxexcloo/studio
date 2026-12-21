@@ -1,5 +1,5 @@
 import { expect, isPhone, test, unique } from "./fixtures";
-import { pick } from "./helpers";
+import { closeFilters, pick, pickFilter } from "./helpers";
 import { backToTrails, freshTrail, pictures, send, trailList } from "./helpers-iterate";
 
 test("The Iterate list sorts by name and filters, and Use Default restores them @shared", async ({
@@ -22,8 +22,9 @@ test("The Iterate list sorts by name and filters, and Use Default restores them 
   await expect(rows.first()).toContainText(`${tag} apple`);
   const filters = list.getByRole("button", { name: "Filters", exact: true });
   await filters.click();
-  await pick(page, "Has Videos");
-  await page.keyboard.press("Escape");
+  const panel = page.getByRole("dialog", { name: "Filters", exact: true });
+  await pickFilter(panel, "Videos", "Has Videos");
+  await closeFilters(panel);
   await expect(list.getByText("No Matching Iterates")).toBeVisible();
   await list.getByRole("button", { name: "Use Default", exact: true }).click();
   await expect(rows).toHaveCount(2);
