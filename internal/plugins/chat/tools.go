@@ -100,15 +100,18 @@ func (s *service) inspectTool(ctx context.Context, a store.Account, raw json.Raw
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	// Reading images stays on assistant.vision-model, not the text default.
-	if args.Model == "" && s.Assistant != nil {
-		args.Model = s.Assistant.Vision
+	// Without a model, a Radiance model that reads images inspects, assistant.vision-model first.
+	if args.Model == "" {
+		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+		if err != nil {
+			return nil, err
+		}
+		var ok bool
+		if args.Model, ok = s.Assistant.LocalVision(models); !ok {
+			return nil, plugin.ToolError{Message: errNoVision.Error()}
+		}
 	}
-	model, err := s.writer(ctx, a, args.Model)
-	if err != nil {
-		return refused(nil, err)
-	}
-	return refused(s.Inspect(ctx, a, model, args.ID))
+	return refused(s.Inspect(ctx, a, args.Model, args.ID))
 }
 
 func (s *service) animateTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

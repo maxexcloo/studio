@@ -453,8 +453,8 @@ func writeAs[T any](ctx context.Context, s *service, a store.Account, id string,
 }
 
 // localModel is the Radiance model that writes while the cloud assistant model is out, preferring
-// the person's: a resident chat model, or assistant-fallback-model when no request is running
-// that loading it could hold up.
+// the person's: a resident chat model, or assistant-fallback-model when it fits in free memory or
+// no request is running that loading it could hold up.
 func (s *service) localModel(ctx context.Context, a store.Account, preferred string) (string, error) {
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
@@ -467,8 +467,9 @@ func (s *service) localModel(ctx context.Context, a store.Account, preferred str
 	if !ok {
 		return "", errUnavailable
 	}
+	// Loading it into free memory holds nothing up; otherwise it waits until nothing runs.
 	fleet, err := s.Radiance.FleetLoad(ctx)
-	if err != nil || slices.ContainsFunc(fleet.Models, func(m radiance.FleetModel) bool { return !m.Adapter && m.InFlight > 0 }) {
+	if err != nil || !fleet.Fits(model) && slices.ContainsFunc(fleet.Models, func(m radiance.FleetModel) bool { return !m.Adapter && m.InFlight > 0 }) {
 		return "", errUnavailable
 	}
 	return model, nil
