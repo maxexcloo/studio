@@ -175,9 +175,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 				return nil, err
 			}
 		}
-		// An image job makes up to store.MaxImageCount results; a video job makes one.
+		// A local image job makes up to store.MaxImageCount results; a cloud or video job makes one.
 		perJob := 1
-		if kind == "image" {
+		if kind == "image" && provider != store.ProviderCloud {
 			perJob = store.MaxImageCount
 		}
 		for _, prompt := range prompts {

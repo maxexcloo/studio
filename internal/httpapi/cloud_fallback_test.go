@@ -63,16 +63,24 @@ func TestCloudFallsBackToLocalModelOnlyForAgents(t *testing.T) {
 	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
 	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
 		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
-	generate := func() int64 {
+	generateCount := func(count int) []struct{ ID int64 } {
 		t.Helper()
 		reply := readJSON[struct{ Result toolReply }](t, request(t, f, "POST", "/mcp",
-			`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"generate","arguments":{"prompt":"a gum tree","models":["grok-imagine-image"],"aspect":"1:1"}}}`,
+			fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"generate","arguments":{"prompt":"a gum tree","models":["grok-imagine-image"],"aspect":"1:1","count":%d}}}`, count),
 			headers, 200)).Result
 		var out struct{ Jobs []struct{ ID int64 } }
-		if reply.IsError || len(reply.Content) == 0 || json.Unmarshal([]byte(reply.Content[0].Text), &out) != nil || len(out.Jobs) != 1 {
+		if reply.IsError || len(reply.Content) == 0 || json.Unmarshal([]byte(reply.Content[0].Text), &out) != nil {
 			t.Fatalf("generate failed: %+v", reply)
 		}
-		return out.Jobs[0].ID
+		return out.Jobs
+	}
+	generate := func() int64 {
+		t.Helper()
+		jobs := generateCount(1)
+		if len(jobs) != 1 {
+			t.Fatalf("generate made %d jobs", len(jobs))
+		}
+		return jobs[0].ID
 	}
 	refused := generate()
 	var done store.Job
@@ -103,6 +111,10 @@ func TestCloudFallsBackToLocalModelOnlyForAgents(t *testing.T) {
 	}
 	if own := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, 202)); own.Model != "grok-imagine-image" || own.Fallback != "" {
 		t.Fatalf("a person's job past the daily limit should still run on the cloud: %+v", own)
+	}
+	// A cloud job makes one result, so a count makes that many jobs.
+	if jobs := generateCount(3); len(jobs) != 3 {
+		t.Fatalf("a count of 3 on a cloud model made %d jobs", len(jobs))
 	}
 }
 
