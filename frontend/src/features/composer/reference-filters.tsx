@@ -60,6 +60,14 @@ export function PickerBar(props: {
                 onChange={(sort) => set({ sort })}
               />
               <FilterPopup active={active()}>
+                <FilterSection title="Rating">
+                  <FacetChoices
+                    title="Rating"
+                    value={filters().verdict}
+                    onChange={(verdict) => set({ verdict })}
+                    options={RATING_OPTIONS}
+                  />
+                </FilterSection>
                 <FilterSection title="Type">
                   <Segmented
                     label="Type"
@@ -69,14 +77,6 @@ export function PickerBar(props: {
                       { value: "image", label: "Images" },
                       { value: "video", label: "Videos" },
                     ]}
-                  />
-                </FilterSection>
-                <FilterSection title="Rating">
-                  <FacetChoices
-                    title="Rating"
-                    value={filters().verdict}
-                    onChange={(verdict) => set({ verdict })}
-                    options={RATING_OPTIONS}
                   />
                 </FilterSection>
               </FilterPopup>
