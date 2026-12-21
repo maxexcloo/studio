@@ -7,6 +7,8 @@ import type { StoreMedia } from "./types.gen";
 const params = (m: Pick<StoreMedia, "id">) => ({ params: { id: String(m.id) } });
 export const thumbUrl = (m: Pick<StoreMedia, "id">) =>
   api.url("GET /api/media/{id}/thumb", params(m));
+/** What shows in an item's place: the upscale chosen for it, else the item itself. */
+export const shown = (m: Pick<StoreMedia, "id" | "upscaleId">) => ({ id: m.upscaleId ?? m.id });
 export const fileUrl = (m: Pick<StoreMedia, "id">) =>
   api.url("GET /api/media/{id}/file", params(m));
 /** The picture sized for the screen; videos and GIFs get their original. Zoom, download and share use `fileUrl`. */

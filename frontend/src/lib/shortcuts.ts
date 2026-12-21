@@ -48,7 +48,7 @@ export const SHORTCUTS = {
     like: { keys: RATING_KEYS.like, label: "Like" },
     dislike: { keys: RATING_KEYS.dislike, label: "Dislike" },
     edit: { keys: "e", label: "Edit" },
-    upscale: { keys: RATING_KEYS.upscale, label: "Upscale, or Show the Upscale or Original" },
+    upscale: { keys: RATING_KEYS.upscale, label: "Upscale" },
     again: { keys: "r", label: "Run Again" },
     composer: { keys: "p", label: "Open in Composer" },
     play: { keys: "k or  ", label: "Play or Pause" },

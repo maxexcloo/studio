@@ -143,6 +143,15 @@ export const useRename = () =>
     mutationFn: ({ id, title, notes }: { id: number; title?: string; notes?: string }) =>
       api.request("PATCH /api/media/{id}", { params: { id: String(id) }, body: { title, notes } }),
   }));
+/** Shows one of an item's upscales in its place, or the original without one. */
+export const useShowUpscale = () =>
+  useMutation(() => ({
+    mutationFn: ({ id, upscaleId }: { id: number; upscaleId?: number }) =>
+      api.request("PUT /api/media/{id}/upscale", {
+        params: { id: String(id) },
+        body: { upscaleId: upscaleId ?? null },
+      }),
+  }));
 
 /**
  * Like and Dislike over Studio's verdicts; Dislike drops any like. Each toggles back to neutral. Report

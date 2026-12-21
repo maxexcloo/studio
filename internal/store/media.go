@@ -64,7 +64,8 @@ type Media struct {
 	Fallback string `json:"fallback,omitempty"`
 	// Timing is set only on a single item that a job made.
 	Timing *Timing `json:"timing,omitempty"`
-	// UpscaleID is the latest of the hidden upscaled copies this item's upscale jobs made.
+	// UpscaleID is the upscaled copy shown in this item's place: the latest its upscale jobs made
+	// unless another was picked, and none when the original was.
 	UpscaleID *int64 `json:"upscaleId,omitempty"`
 	// FileName and FileSize describe the original, set only on a single item.
 	FileName string `json:"fileName,omitempty"`
@@ -304,7 +305,7 @@ func (s *Store) RetireMedia(ctx context.Context, account, id int64) ([]string, e
 	return paths, err
 }
 
-// forgetUpscale points an item whose latest upscaled copy is the one going at the newest one left.
+// forgetUpscale points an item showing the upscaled copy that is going at the newest one left.
 func forgetUpscale(ctx context.Context, tx *sql.Tx, account, id int64) error {
 	_, err := tx.ExecContext(ctx, `UPDATE media SET upscale_id = (SELECT max(c.id) FROM media c WHERE c.account_id = media.account_id
 		AND c.parent_id = media.id AND c.action = 'upscale' AND c.hidden = 1 AND c.deleted_at IS NULL AND c.id <> ?1)
@@ -312,12 +313,22 @@ func forgetUpscale(ctx context.Context, tx *sql.Tx, account, id int64) error {
 	return err
 }
 
+// ShowUpscale shows one of an item's upscaled copies in its place, or the original when upscale is nil.
+func (s *Store) ShowUpscale(ctx context.Context, account, id int64, upscale *int64) (Media, error) {
+	return scanMedia(s.write.QueryRowContext(ctx, `UPDATE media SET upscale_id = ?1
+		WHERE account_id = ?2 AND id = ?3 AND deleted_at IS NULL AND (?1 IS NULL OR EXISTS(SELECT 1 FROM media c
+			WHERE c.id = ?1 AND c.account_id = ?2 AND c.parent_id = ?3 AND c.action = 'upscale' AND c.hidden = 1 AND c.deleted_at IS NULL))
+		RETURNING `+mediaColumns, upscale, account, id))
+}
+
 // Upscale is one of an item's upscaled copies: the upscaler that made it, by its Radiance ID and
-// its Library name when it has one, its size and when it was made.
+// its Library name when it has one, the long side or scale it asked for, its size and when it was made.
 type Upscale struct {
 	ID        int64  `json:"id"`
 	Model     string `json:"model"`
 	ModelName string `json:"modelName"`
+	Target    int    `json:"target,omitempty"`
+	Scale     int    `json:"scale,omitempty"`
 	Width     int    `json:"width"`
 	Height    int    `json:"height"`
 	CreatedAt int64  `json:"createdAt"`
@@ -330,7 +341,8 @@ func (s *Store) Upscales(ctx context.Context, account, id int64) ([]Upscale, err
 		return nil, err
 	}
 	rows, err := s.read.QueryContext(ctx, `SELECT c.id, coalesce(j.model, ''),
-			coalesce((SELECT nullif(name, '') FROM library_names WHERE kind = 'model' AND alias = j.model), ''), c.width, c.height, c.created_at
+			coalesce((SELECT nullif(name, '') FROM library_names WHERE kind = 'model' AND alias = j.model), ''),
+			coalesce(j.request ->> '$.target', 0), coalesce(j.request ->> '$.scale', 0), c.width, c.height, c.created_at
 		FROM media c LEFT JOIN jobs j ON j.id = c.job_id
 		WHERE c.account_id = ? AND c.parent_id = ? AND c.action = 'upscale' AND c.hidden = 1 AND c.deleted_at IS NULL
 		ORDER BY c.id DESC`, account, id)
@@ -339,7 +351,7 @@ func (s *Store) Upscales(ctx context.Context, account, id int64) ([]Upscale, err
 	}
 	return Collect(rows, func(rows *sql.Rows) (Upscale, error) {
 		var u Upscale
-		return u, rows.Scan(&u.ID, &u.Model, &u.ModelName, &u.Width, &u.Height, &u.CreatedAt)
+		return u, rows.Scan(&u.ID, &u.Model, &u.ModelName, &u.Target, &u.Scale, &u.Width, &u.Height, &u.CreatedAt)
 	})
 }
 

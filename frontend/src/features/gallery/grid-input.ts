@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { createSignal } from "solid-js";
 
-import { displayUrl } from "../../api/media";
+import { displayUrl, shown } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { pick } from "../../lib/pick";
 import { viewerPath } from "../viewer/link";
@@ -95,7 +95,7 @@ export function useGridInput(
   let waiting: { timer: number; m: StoreMedia } | undefined;
   const read = (m: StoreMedia) => {
     const signal = (warming = new AbortController()).signal;
-    fetch(displayUrl(m), { signal, priority: "high" })
+    fetch(displayUrl(shown(m)), { signal, priority: "high" })
       .then((r) => r.arrayBuffer())
       .catch(() => {});
   };

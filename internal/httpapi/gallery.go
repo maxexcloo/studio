@@ -232,6 +232,25 @@ func (a API) editMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 	}
 }
 
+// showUpscale shows one of an item's upscaled copies in its place, or the original without one.
+func (a API) showUpscale(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	n, ok := plugin.PathID(w, r, "id", "media")
+	if !ok {
+		return
+	}
+	var form struct {
+		UpscaleID *int64 `json:"upscaleId"`
+	}
+	if !plugin.Decode(w, r, &form) {
+		return
+	}
+	item, err := a.DB.ShowUpscale(r.Context(), session.Account.ID, n, form.UpscaleID)
+	if lookup(w, err) {
+		a.Events.Publish(session.Account.ID, "media.updated", item)
+		plugin.JSON(w, http.StatusOK, item)
+	}
+}
+
 func (a API) verdict(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
