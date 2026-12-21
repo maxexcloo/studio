@@ -53,8 +53,8 @@ func TestLikesAndDislikesKeepWhatWritersReceived(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	shared := []string{"More of: lantern, red dress", "Favourite models: alpha", "Favourite LoRAs: ink",
-		"Favourite shapes: Portrait 2:3", "Less of: clutter", "Use these models less: beta",
+	shared := []string{"More of: lantern, red dress", "Favorite models: alpha", "Favorite LoRAs: ink",
+		"Favorite shapes: Portrait 2:3", "Less of: clutter", "Use these models less: beta",
 		"Use these shapes less: Landscape 16:9", "Never include these or anything equivalent: Clown, neon"}
 	for _, c := range []struct {
 		area string

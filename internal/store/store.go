@@ -69,14 +69,6 @@ func open(ctx context.Context, driver, dsn string) (*Store, error) {
 		s.Close()
 		return nil, err
 	}
-	// Media still marked deleted go here, with foreign keys on (migrations turn them off) so dependants follow.
-	if err := s.Write(ctx, func(tx *sql.Tx) error {
-		_, err := deleteMedia(ctx, tx, "deleted_at IS NOT NULL")
-		return err
-	}); err != nil {
-		s.Close()
-		return nil, err
-	}
 	// Gathers the statistics the planner needs to look media up by ID rather than walk an account.
 	if _, err := s.write.ExecContext(ctx, "PRAGMA optimize=0x10002"); err != nil {
 		s.Close()

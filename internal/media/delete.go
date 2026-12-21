@@ -9,9 +9,19 @@ import (
 
 // Delete removes an item, the upscaled copy it holds and their files for good.
 func (f *Files) Delete(ctx context.Context, account, id int64) error {
+	return f.remove(ctx, account, id, f.db.DeleteMedia)
+}
+
+// Retire removes an item, the upscaled copy it holds and their files from view for good, keeping
+// what Dream and Taste learnt from them.
+func (f *Files) Retire(ctx context.Context, account, id int64) error {
+	return f.remove(ctx, account, id, f.db.RetireMedia)
+}
+
+func (f *Files) remove(ctx context.Context, account, id int64, drop func(context.Context, int64, int64) ([]string, error)) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	paths, err := f.db.DeleteMedia(ctx, account, id)
+	paths, err := drop(ctx, account, id)
 	if err != nil {
 		return err
 	}

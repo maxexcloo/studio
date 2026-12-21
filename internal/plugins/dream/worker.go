@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -223,7 +224,6 @@ type snapshot struct {
 	pending    []card
 	loved      map[string]bool
 	deck       deckCounts
-	comparing  int
 	generating int
 	allowance  map[string]quota
 	// peopleJob is when anyone's non-Dream work last changed, and peopleActive whether any such
@@ -263,10 +263,10 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		if v.state, err = s.readState(ctx, tx, a); err != nil {
 			return err
 		}
-		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='ready' AND source='comparison'),0),coalesce(sum(status='generating'),0),
+		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='generating'),0),
 		    coalesce((SELECT max(updated_at) FROM jobs WHERE origin!='dream'),0),
 		    EXISTS(SELECT 1 FROM jobs WHERE origin!='dream' AND (status IN ('running','cancelling') OR (status='queued' AND NOT `+store.HeldJobSQL+`)))
-		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.comparing, &v.generating, &v.peopleJob, &v.peopleActive); err != nil {
+		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.generating, &v.peopleJob, &v.peopleActive); err != nil {
 			return err
 		}
 		if v.run, err = readRun(ctx, tx, account); err != nil {
@@ -397,7 +397,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	// Dream keeps a card generating for each of Radiance's GPUs; once all are taken it writes one
 	// card ahead for each kind, so the next starts as soon as one finishes.
-	ahead := v.generating >= s.slots(ctx)
+	ahead := v.generating > 0 && v.generating >= s.slots(ctx)
 	now := time.Now()
 	if err := s.upscaleNext(ctx, a, state, v.idleDue(s.settings.idle("image"), now).IsZero(), now); err != nil {
 		return err
@@ -434,7 +434,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return v.deck.Image.Ready
 	}
 	kindFull := func(kind string) bool { return limitOf(kind) > 0 && readyOf(kind) >= limitOf(kind) }
-	comparisonsFull := v.comparing >= comparisonUnseen
+	comparisonsFull := v.deck.Image.Comparisons+v.deck.Video.Comparisons >= comparisonUnseen
 	var unseen string
 	for _, kind := range kinds {
 		if kindFull(kind) {
@@ -521,16 +521,6 @@ func (s *service) step(ctx context.Context, id int64) error {
 			families[model.ID] = model.Metadata.FamilyName
 		}
 	}
-	var catalogue map[string][]string
-	if provider == store.ProviderRadiance {
-		catalogue, err = s.loraCatalogue(ctx, a, state.Version, slices.DeleteFunc(slices.Clone(selected), func(m string) bool { return families[m] == "" }))
-		if err != nil {
-			return err
-		}
-		for model, names := range catalogue {
-			catalogue[model] = slices.DeleteFunc(names, func(name string) bool { return !lean.allows("lora:" + name) })
-		}
-	}
 	allowance := v.allowance[kind]
 	full := func(source string) bool {
 		if source == "comparison" {
@@ -546,7 +536,19 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	i := slices.IndexFunc(v.pending, fits)
 	written := i >= 0
+	// Only writing a card reads the LoRA catalogue.
+	var catalogue map[string][]string
 	propose := func(firstOnly bool) (card, error) {
+		if provider == store.ProviderRadiance && catalogue == nil {
+			read, err := s.loraCatalogue(ctx, a, state.Version, slices.DeleteFunc(slices.Clone(selected), func(m string) bool { return families[m] == "" }))
+			if err != nil {
+				return card{}, err
+			}
+			catalogue = map[string][]string{}
+			for model, names := range read {
+				catalogue[model] = slices.DeleteFunc(names, func(name string) bool { return !lean.allows("lora:" + name) })
+			}
+		}
 		return s.propose(ctx, a, state, kind, provider, selected, extra, cards, allowance.available(), catalogue, families,
 			s.shapes(ctx, a, kind, provider, selected, cards), *lean, full, firstOnly)
 	}
@@ -664,8 +666,8 @@ func (s *service) admit(ctx context.Context, a store.Account, version int64, pen
 		}
 		var actual int64
 		err = tx.QueryRowContext(ctx, `UPDATE dream_cards SET status='generating',error='' WHERE id=?1 AND account_id=?2
-		    AND status='pending' AND (?3=0 OR (SELECT count(*) FROM dream_cards WHERE account_id=?2 AND status IN ('generating','ready')
-		    AND (source='comparison')=?4 AND (?4 OR kind=?5)) < ?3) RETURNING id`, pending.ID, id, lane, comparison, pending.Kind).Scan(&actual)
+		    AND status='pending' AND (?3=0 OR (SELECT count(*) FROM dream_cards c WHERE c.account_id=?2 AND c.status='ready'
+		    AND `+apart+`=?4 AND (?4 OR c.kind=?5)) < ?3) RETURNING id`, pending.ID, id, lane, comparison, pending.Kind).Scan(&actual)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errConflict
 		}
@@ -692,7 +694,9 @@ func (s *service) admit(ctx context.Context, a store.Account, version int64, pen
 		s.signal(id)
 		return nil
 	}
+	// The next step reads what changed meanwhile.
 	if errors.Is(err, errConflict) {
+		s.signal(id)
 		return nil
 	}
 	if err != nil {
@@ -884,17 +888,24 @@ func (s *service) admissionFailed(ctx context.Context, account, id int64, cause 
 
 // withdraw takes pending cards out of the deck.
 func (s *service) withdraw(ctx context.Context, account int64, ids []int64) error {
-	for _, id := range ids {
-		err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, `UPDATE dream_cards SET status='withdrawn' WHERE id=? AND account_id=? AND status='pending'`, id, account)
-			return err
-		})
+	if len(ids) == 0 {
+		return nil
+	}
+	list, _ := json.Marshal(ids)
+	var withdrawn []int64
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `UPDATE dream_cards SET status='withdrawn' WHERE account_id=? AND status='pending'
+			AND id IN (SELECT value FROM json_each(?)) RETURNING id`, account, string(list))
 		if err != nil {
 			return err
 		}
+		withdrawn, err = store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+		return err
+	})
+	for _, id := range withdrawn {
 		s.Publish(account, "card", map[string]any{"id": id, "status": "withdrawn"})
 	}
-	return nil
+	return err
 }
 
 // restAfter failures in a row within restFor set a model aside from Dream until the earliest of

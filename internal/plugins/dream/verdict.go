@@ -730,7 +730,8 @@ func (s *service) acceptDiscard(w http.ResponseWriter, r *http.Request, a store.
 	}
 }
 
-// deleteDiscards removes every passed result for good and tells each card's views its results went.
+// deleteDiscards removes every passed result and its files for good and tells each card's views its
+// results went. Their rows stay, hidden, so what Dream and Taste learnt from the passes lasts.
 func (s *service) deleteDiscards(w http.ResponseWriter, r *http.Request, a store.Account) {
 	ctx := r.Context()
 	var ids []int64
@@ -757,7 +758,7 @@ func (s *service) deleteDiscards(w http.ResponseWriter, r *http.Request, a store
 		return
 	}
 	for _, id := range ids {
-		if err := s.Media.Delete(ctx, a.ID, id); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		if err := s.Media.Retire(ctx, a.ID, id); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			replyError(w, err)
 			return
 		}

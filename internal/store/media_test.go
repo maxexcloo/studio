@@ -7,42 +7,6 @@ import (
 	"testing"
 )
 
-// Items a trash still held when Studio last ran are deleted on open, with what refers to them, and
-// their files queued for removal.
-func TestOpenDeletesMediaMarkedDeleted(t *testing.T) {
-	ctx := t.Context()
-	path := filepath.Join(t.TempDir(), "studio.sqlite")
-	db, err := Open(ctx, path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	owner, err := db.SignIn(ctx, "owner", "Owner", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var binned int64
-	if err := db.write.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,deleted_at)
-		VALUES (?,'image','binned.png',64,64,0,'image/png','','m',0,1) RETURNING id`, owner.ID).Scan(&binned); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.write.ExecContext(ctx, "INSERT INTO media_verdicts(media_id,previous) VALUES (?,'neutral')", binned); err != nil {
-		t.Fatal(err)
-	}
-	db.Close()
-	if db, err = Open(ctx, path); err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	var media, verdicts, garbage int
-	if err := db.read.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM media), (SELECT count(*) FROM media_verdicts),
-		(SELECT count(*) FROM media_garbage WHERE path = 'binned.png')`).Scan(&media, &verdicts, &garbage); err != nil {
-		t.Fatal(err)
-	}
-	if media != 0 || verdicts != 0 || garbage != 1 {
-		t.Fatalf("after open: %d media, %d verdicts, %d queued files", media, verdicts, garbage)
-	}
-}
-
 func TestDerivedListsTheAccountsResultsThatTookAnItemAsAReference(t *testing.T) {
 	ctx := t.Context()
 	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))

@@ -164,13 +164,13 @@ func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 }
 
 func (s *Store) Media(ctx context.Context, account, id int64) (Media, error) {
-	return scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE account_id = ? AND id = ?", account, id))
+	return scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE account_id = ? AND id = ? AND deleted_at IS NULL", account, id))
 }
 
 // MediaFile reads only what serving an item's files needs: its path, kind, MIME type and ThumbHash.
 func (s *Store) MediaFile(ctx context.Context, account, id int64) (Media, error) {
 	m := Media{ID: id, AccountID: account}
-	err := s.read.QueryRowContext(ctx, "SELECT path, kind, mime, thumbhash FROM media WHERE account_id = ? AND id = ?", account, id).Scan(&m.Path, &m.Kind, &m.MIME, &m.Thumbhash)
+	err := s.read.QueryRowContext(ctx, "SELECT path, kind, mime, thumbhash FROM media WHERE account_id = ? AND id = ? AND deleted_at IS NULL", account, id).Scan(&m.Path, &m.Kind, &m.MIME, &m.Thumbhash)
 	return m, err
 }
 
@@ -240,7 +240,7 @@ func MediaByID(ctx context.Context, tx *sql.Tx, account int64, ids []int64) (map
 	if len(ids) == 0 {
 		return byID, nil
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT "+mediaColumns+" FROM media JOIN json_each(?) ids ON ids.value = media.id WHERE media.account_id = ?",
+	rows, err := tx.QueryContext(ctx, "SELECT "+mediaColumns+" FROM media JOIN json_each(?) ids ON ids.value = media.id WHERE media.account_id = ? AND media.deleted_at IS NULL",
 		jsonIDs(ids), account)
 	if err != nil {
 		return nil, err
@@ -271,6 +271,31 @@ func (s *Store) DeleteMedia(ctx context.Context, account, id int64) ([]string, e
 	return paths, err
 }
 
+// RetireMedia hides an item and the upscaled copy it holds for good and queues their files for removal,
+// keeping the rows for what Dream and Taste learnt from them.
+func (s *Store) RetireMedia(ctx context.Context, account, id int64) ([]string, error) {
+	var paths []string
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `UPDATE media SET deleted_at = ? WHERE account_id = ? AND deleted_at IS NULL
+			AND (id = ? OR id = (SELECT upscale_id FROM media WHERE account_id = ? AND id = ?)) RETURNING path`,
+			time.Now().UnixMilli(), account, id, account, id)
+		if err != nil {
+			return err
+		}
+		if paths, err = Collect(rows, func(rows *sql.Rows) (string, error) {
+			var path string
+			return path, rows.Scan(&path)
+		}); err != nil {
+			return err
+		}
+		if len(paths) == 0 {
+			return sql.ErrNoRows
+		}
+		return queueGarbage(ctx, tx, paths)
+	})
+	return paths, err
+}
+
 // deleteMedia deletes the media the condition picks and queues their files for removal.
 func deleteMedia(ctx context.Context, tx *sql.Tx, where string, args ...any) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, "DELETE FROM media WHERE "+where+" RETURNING path", args...)
@@ -281,17 +306,24 @@ func deleteMedia(ctx context.Context, tx *sql.Tx, where string, args ...any) ([]
 		var path string
 		return path, rows.Scan(&path)
 	})
+	if err != nil {
+		return nil, err
+	}
+	return paths, queueGarbage(ctx, tx, paths)
+}
+
+func queueGarbage(ctx context.Context, tx *sql.Tx, paths []string) error {
 	for _, path := range paths {
-		if err == nil {
-			_, err = tx.ExecContext(ctx, "INSERT OR IGNORE INTO media_garbage VALUES (?)", path)
+		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO media_garbage VALUES (?)", path); err != nil {
+			return err
 		}
 	}
-	return paths, err
+	return nil
 }
 
 func (s *Store) MediaPathInUse(ctx context.Context, path string) (bool, error) {
 	var exists bool
-	err := s.read.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM media WHERE path = ?)", path).Scan(&exists)
+	err := s.read.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM media WHERE path = ? AND deleted_at IS NULL)", path).Scan(&exists)
 	return exists, err
 }
 

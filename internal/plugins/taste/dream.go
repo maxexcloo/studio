@@ -21,15 +21,21 @@ type Liked struct {
 // none while the area's taste is off, and none naming a word or tag disliked as never. Likes and
 // Dislikes text is for text writers (SteeringFor), never added to these prompts.
 func Inspiration(ctx context.Context, db *store.Store, account int64, area string) ([]Liked, error) {
-	s := service{Store: db}
-	steering, err := s.steering(ctx, account, area)
-	if err != nil || !steering.On {
+	var on bool
+	if err := db.Read(ctx, func(tx *sql.Tx) (err error) {
+		on, err = Applies(ctx, tx, account, area)
+		return err
+	}); err != nil || !on {
 		return nil, err
 	}
-	samples, err := s.training(ctx, account)
+	s := service{Store: db}
+	samples, p, err := s.rated(ctx, account, inspirationRatings)
 	if err != nil {
 		return nil, err
 	}
+	steer(samples, p)
+	never, _ := p.Dislikes.split()
+	phrases := never.phrases()
 	weight := map[string]float64{}
 	var liked []Liked
 	for _, item := range samples {
@@ -41,7 +47,7 @@ func Inspiration(ctx context.Context, db *store.Store, account int64, area strin
 		}
 	}
 	liked = slices.DeleteFunc(liked, func(l Liked) bool {
-		return weight[l.Prompt] <= 0 || slices.ContainsFunc(steering.Phrases(), func(e string) bool { return Mentions(l.Prompt, e) })
+		return weight[l.Prompt] <= 0 || slices.ContainsFunc(phrases, func(e string) bool { return Mentions(l.Prompt, e) })
 	})
 	slices.SortStableFunc(liked, func(a, b Liked) int { return cmp.Compare(weight[b.Prompt], weight[a.Prompt]) })
 	return liked, nil
