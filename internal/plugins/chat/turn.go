@@ -548,6 +548,10 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 		s.learn(a.ID, c)
 		if err == nil || errors.Is(context.Cause(work), errStopped) {
 			s.next(a.ID, c.ID, loading)
+			// Titling follows, so the next queued message needn't wait for it.
+			if last != nil {
+				s.title(context.WithoutCancel(work), a.ID, c, last.Content)
+			}
 		}
 		cancel(nil)
 	})
