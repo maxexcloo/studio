@@ -4,6 +4,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { named } from "../../data/core";
 import { ready } from "../../queries/client";
 import { useDetail, useVersions } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
@@ -14,6 +15,7 @@ import { CopyButton } from "../../ui/copy-button";
 import { DetailSection as Section } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
 import { Row } from "../../ui/row";
+import { NameOrId } from "../../ui/stored-id";
 import { openRename } from "../gallery/dialogs";
 import { choose, GALLERIES, setTransient, type Kind } from "../gallery/state";
 import { outputRows, plainModelName, referencesOf, settingRows, timingRows } from "./facts";
@@ -71,20 +73,22 @@ function Body(props: { item: StoreMedia }) {
     return m?.metadata ? { tool: m.metadata, model: m.model_name } : undefined;
   };
   // Rows sort by label, as the owner asked; Timing keeps its order, which is the order things happened.
-  const shown = (list: [string, string | undefined][], keep = false) => {
+  // A row marked stored holds an ID nothing names any more.
+  type Fact = [label: string, value: string | undefined, stored?: boolean];
+  const shown = (list: Fact[], keep = false) => {
     const out = list.filter(([, v]) => v);
     return keep ? out : out.sort(([a], [b]) => a.localeCompare(b));
   };
   // A section's rows as Copy gives them: one "Label: value" line each.
-  const text = (list: [string, string | undefined][], keep = false) =>
+  const text = (list: Fact[], keep = false) =>
     shown(list, keep)
       .map(([label, v]) => `${label}: ${v}`)
       .join("\n");
-  const rows = (list: [string, string | undefined][], keep = false) => (
+  const rows = (list: Fact[], keep = false) => (
     <For each={shown(list, keep)} keyed={([label, v]) => `${label} ${v}`}>
       {(row) => (
         <Row dense label={row()[0]} class="tabular-nums">
-          {row()[1]}
+          {row()[2] ? <NameOrId id={row()[1]!} /> : row()[1]}
         </Row>
       )}
     </For>
@@ -96,15 +100,14 @@ function Body(props: { item: StoreMedia }) {
         ? ready(versions)?.find((v) => v.id === props.item.parentId)
         : undefined,
     );
-  const shownModelName = () => {
-    const raw = props.item.modelName;
-    return admin() ? raw : plainModelName(raw);
+  const modelRow = (): Fact => {
+    const name = named(props.item.model, props.item.modelName);
+    if (!name) return ["Model", props.item.model, true];
+    const cloudy = cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : "";
+    return ["Model", (admin() ? name : plainModelName(name)) + cloudy];
   };
-  const generation = (): [string, string | undefined][] => [
-    [
-      "Model",
-      shownModelName() + (cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : ""),
-    ],
+  const generation = (): Fact[] => [
+    modelRow(),
     [
       "Ran On",
       admin() && p().served && p().served !== props.item.model
@@ -112,10 +115,10 @@ function Body(props: { item: StoreMedia }) {
         : undefined,
     ],
     ["Fallback", props.item.fallback],
-    ...(p().loras ?? []).map((l): [string, string] => [
-      "LoRA",
-      `${props.item.loraNames?.[l.name] ?? l.name} · ${l.strength}`,
-    ]),
+    ...(p().loras ?? []).map((l): Fact => {
+      const name = named(l.name, props.item.loraNames?.[l.name]);
+      return ["LoRA", `${name ?? l.name} · ${l.strength}`, !name];
+    }),
     ...settingRows(
       props.item,
       ready(models)?.find((m) => m.id === props.item.model)?.capabilities.audioKind === "music",

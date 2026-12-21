@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/solid-query";
 
 import type { CloudGenerationModel, QueueCapabilities, StudioResponse } from "../api/types.gen";
-import { keys, modelName as readable, queries, visionModel } from "../data/core";
+import { keys, queries, visionModel } from "../data/core";
 import { cloudQueries } from "../data/plugins/cloud/queries";
 import { queryClient } from "./client";
 import { gated } from "./gate";
@@ -43,14 +43,13 @@ export const useCloudUsage = () => useCloud(cloudQueries.usage, null);
 export const useCloudFallbacks = () =>
   useCloud(cloudQueries.fallbacks, { data: null }, (fallbacks) => fallbacks.data ?? []);
 
-/** A model's name: Studio's, else one read from its ID. */
+/** A model's name: Studio's, else its ID as stored. */
 export const modelName = (models: Model[] | undefined, id: string) =>
-  models?.find((m) => m.id === id)?.name || readable(id);
-/** A family's name as its models show it, else read from the family's ID (a LoRA's family may have no model here). */
+  models?.find((m) => m.id === id)?.name || id;
+/** A family's name as its models show it, else its ID as stored (a LoRA's family may have no model here). */
 export function useFamilyName() {
   const models = useModels();
-  return (family: string) =>
-    models.data?.find((m) => m.family === family)?.familyName ?? readable(family);
+  return (family: string) => models.data?.find((m) => m.family === family)?.familyName ?? family;
 }
 /** Whether a model's card says it makes `kind`; one whose card lists nothing yet waits for its first load in Library › Models. */
 export const makes = (m: Model, kind: "image" | "video" | "audio") => m.capabilities.kind === kind;

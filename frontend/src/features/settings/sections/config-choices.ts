@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/solid-query";
 import { createMemo } from "solid-js";
 
 import type { HttpapiAppSetting } from "../../../api/types.gen";
-import { modelName } from "../../../data/core";
 import { chatQueries } from "../../../data/plugins/chat/queries";
 import { gated } from "../../../queries/gate";
 import { localModel, type MediaModel, useCloudModels, useModels } from "../../../queries/models";
@@ -59,7 +58,7 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
         .toSorted(byName);
     const cloud = (id: string, name: string, caps: MediaModel["caps"]): MediaModel => ({
       id,
-      name: name || modelName(id),
+      name: name || id,
       state: "resident",
       cloud: true,
       family: "Cloud",
@@ -104,7 +103,7 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
             const known = models.data?.find((m) => m.id === v);
             offered.push({
               id: v,
-              name: known?.name ?? chatModels.data?.find((m) => m.id === v)?.name ?? modelName(v),
+              name: known?.name ?? chatModels.data?.find((m) => m.id === v)?.name ?? v,
               state: known?.state ?? "",
               cloud: !known,
               family: known ? (known.familyName ?? "Other") : "Cloud",

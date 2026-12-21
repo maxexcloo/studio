@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { firstReady, preferred } from "./models.ts";
+import { firstReady, named, preferred } from "./models.ts";
 
 test("a default model wins over the item's own, which wins over the first", () => {
   const models = [{ id: "a" }, { id: "b" }, { id: "c" }];
@@ -16,4 +16,12 @@ test("first ready starts on Radiance's resident model, else its first, never a c
   expect(firstReady([cloud, cold, { id: "b", state: "resident", cloud: false }])?.id).toBe("b");
   expect(firstReady([cloud, cold])?.id).toBe("a");
   expect(firstReady([cloud])).toBeUndefined();
+});
+
+test("a stored ID is named only by a name that isn't the ID itself", () => {
+  expect(named("lighthouse-iq8r", undefined, "Lighthouse")).toBe("Lighthouse");
+  expect(
+    named("minimax-h3-image-2step-i8", undefined, "minimax-h3-image-2step-i8"),
+  ).toBeUndefined();
+  expect(named("film-grain", null, "")).toBeUndefined();
 });

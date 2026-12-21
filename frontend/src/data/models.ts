@@ -24,17 +24,12 @@ export function firstReady<T extends { cloud: boolean; state: string }>(list: T[
   return local.find((m) => m.state === "resident") ?? local[0];
 }
 
-/** "flux-3-image-klein-iq8r" reads "Flux 3 Image Klein IQ8R", for a model Radiance doesn't list. */
-export const modelName = (id: string) =>
-  id
-    .split(/[-_\s/:]+/)
-    .filter(Boolean)
-    .map((word) =>
-      /\d/.test(word) && /[a-z]/i.test(word) && word.length <= 5
-        ? word.toUpperCase()
-        : word[0]!.toUpperCase() + word.slice(1),
-    )
-    .join(" ");
+/**
+ * A stored model, LoRA, template or voice ID's name: the first of `names` that is one, as Studio's
+ * names fall back to the ID itself. Undefined while nothing names it, when the ID shows verbatim.
+ */
+export const named = (id: string, ...names: (string | null | undefined)[]) =>
+  names.find((name) => name && name !== id) ?? undefined;
 
 /** The first of `models` whose ID is among `ids`, in that order, else the first model. */
 export const preferred = <Model extends { id: string }>(

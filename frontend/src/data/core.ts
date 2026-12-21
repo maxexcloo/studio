@@ -24,7 +24,7 @@ export {
 } from "./cache/queries.ts";
 export { settingsKeys, settingsQueries } from "./cache/settings.ts";
 export { feedEntry, jobPhase, type FeedEntry, type JobPhase } from "./jobs/lifecycle.ts";
-export { modelName, modelState, preferred, visionModel } from "./models.ts";
+export { modelState, named, preferred, visionModel } from "./models.ts";
 export { catalogue } from "./plugins/catalogue.ts";
 export { loadRegistry } from "./plugins/registry.ts";
 export { underWay } from "./cache/lists.ts";
