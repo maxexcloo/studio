@@ -223,10 +223,14 @@ test("A tile's menu shows key letters only with a keyboard, and Revoke Links onc
   const close = async () => {
     while (await page.getByRole("menu").count()) await page.keyboard.press("Escape");
   };
+  // A tap the menu scrolls Copy into view for picks nothing, so it taps again until Copy's rows show.
   const copyMenu = async () => {
     await tile(page, made!).click({ button: "right" });
-    await copy.click();
-    await expect(page.getByRole("menuitem", { name: "Details", exact: true }).last()).toBeVisible();
+    const link = page.getByRole("menuitem", { name: "Link", exact: true });
+    await expect(async () => {
+      if (!(await link.isVisible())) await copy.click();
+      await expect(link).toBeVisible({ timeout: 1000 });
+    }).toPass();
   };
   await tile(page, made!).click({ button: "right" });
   await expect(like).toHaveText(isPhone(page) ? "Like" : "LikeF");

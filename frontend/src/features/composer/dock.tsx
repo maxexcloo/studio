@@ -317,7 +317,7 @@ export function Dock() {
             <Show when={!expanded() && !(!desktop() && iterating())}>
               <Loading
                 fallback={
-                  <span class="mr-0.5 grid size-10 shrink-0 place-items-center">
+                  <span class="mr-0.5 grid size-10 shrink-0 place-items-center pointer-coarse:min-h-11">
                     <Spinner />
                   </span>
                 }
@@ -332,31 +332,30 @@ export function Dock() {
           </div>
           <Show when={!expanded() && !desktop() && iterating()}>
             <div class="flex items-center gap-1.5 p-1">
-              <Show when={hasPlugin(me, "chat")}>
-                <Loading fallback={null}>
-                  <WriterChip />
-                </Loading>
-              </Show>
+              {/* One boundary, so Composer Options shows with the chips rather than moving aside for them. */}
               <Loading fallback={null}>
+                <Show when={hasPlugin(me, "chat")}>
+                  <WriterChip />
+                </Show>
                 <Guard compact what="models">
                   <CurrentModel value={readCurrent()}>
                     <ModelChip shrink />
                   </CurrentModel>
                 </Guard>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  label="Composer Options"
+                  onClick={() => navigate("/create")}
+                  class="shrink-0"
+                >
+                  <Icon of={SlidersHorizontal} />
+                </Button>
               </Loading>
-              <Button
-                variant="secondary"
-                size="sm"
-                label="Composer Options"
-                onClick={() => navigate("/create")}
-                class="shrink-0"
-              >
-                <Icon of={SlidersHorizontal} />
-              </Button>
               <span class="ml-auto" />
               <Loading
                 fallback={
-                  <span class="mr-0.5 grid size-10 shrink-0 place-items-center">
+                  <span class="mr-0.5 grid size-10 shrink-0 place-items-center pointer-coarse:min-h-11">
                     <Spinner />
                   </span>
                 }
@@ -372,7 +371,12 @@ export function Dock() {
               <Loading
                 fallback={
                   <Show when={expanded()}>
-                    <LoadingState compact label="Loading Models" />
+                    {/* As tall as the desktop panel's row of chips and row of actions, so it gives way without a jump. */}
+                    <LoadingState
+                      compact
+                      label="Loading Models"
+                      class={desktop() ? "h-20 py-0" : undefined}
+                    />
                   </Show>
                 }
               >

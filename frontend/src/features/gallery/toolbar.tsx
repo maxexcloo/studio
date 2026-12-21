@@ -103,7 +103,13 @@ export function Toolbar(props: {
   );
 
   return (
-    <div class="flex h-12 items-center gap-1 md:h-14 md:gap-2">
+    <div
+      class={[
+        "flex h-12 items-center gap-1 md:h-14 md:gap-2",
+        // The counts bring Review Unrated and the view's total, widening the row, so it shows once they're in.
+        { invisible: pages.isPending },
+      ]}
+    >
       <Show
         when={!searching()}
         fallback={

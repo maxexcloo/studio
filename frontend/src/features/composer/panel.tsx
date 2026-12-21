@@ -92,7 +92,7 @@ function Expanded(props: PanelProps) {
     }, SENT_SEEN);
   };
   let el!: HTMLDivElement, chips!: HTMLDivElement;
-  const step = useChipFit(() => chips);
+  const [step, fitted] = useChipFit(() => chips);
   const compact = () => desktop() && step() > 0;
   // The dock keeps the panel built while collapsed and shows it again rising; inside the phone
   // drawer (`flush`), the sheet itself supplies the slide-up motion.
@@ -214,12 +214,22 @@ function Expanded(props: PanelProps) {
         <ReferenceStrip />
       </Show>
       {/* The chips on their own lines, then the output switch, Clear and Generate. */}
-      <div class={desktop() ? "space-y-2" : "space-y-1"}>
+      <div
+        class={[
+          desktop() ? "space-y-2" : "space-y-1",
+          // The steps the chips try before the frame paints stay unseen, on one line, so nothing moves.
+          { invisible: desktop() && !fitted() },
+        ]}
+      >
         <div
           ref={chips}
           role="group"
           aria-label="Generation Inputs"
-          class={["flex min-w-0 flex-1 flex-wrap", desktop() ? "gap-1.5" : "gap-1"]}
+          class={[
+            "flex min-w-0 flex-1 flex-wrap",
+            desktop() ? "gap-1.5" : "gap-1",
+            { "max-h-8 overflow-hidden": desktop() && !fitted() },
+          ]}
         >
           <CompactChips value={compact}>
             <Show when={iterating() && hasPlugin(me, "chat")}>

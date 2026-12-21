@@ -18,7 +18,8 @@
     <title>Studio</title>
     <script>
       try {
-        const t = JSON.parse(localStorage.getItem("studio:theme") || "{}");
+        const account = localStorage.getItem("studio:account") || "";
+        const t = JSON.parse(localStorage.getItem(`studio:${account}:theme`) || "{}");
         const dark =
           t.mode === "light"
             ? false

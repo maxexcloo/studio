@@ -188,9 +188,19 @@ export function Thread(props: { id: string }) {
       >
         {/* The sidebar holds New Chat where it shows. */}
         <Show when={props.id !== "new"}>
-          <NewChat class={conversation() ? "lg:hidden" : "-mr-2 lg:hidden"} />
+          <NewChat class="lg:hidden" />
         </Show>
-        <Show when={conversation()}>
+        <Show
+          when={conversation()}
+          fallback={
+            // Holds the menu's place until the chat loads, so New Chat doesn't move aside.
+            <Show when={props.id !== "new"}>
+              <Button variant="ghost" label="Chat Menu" class="invisible -mr-2">
+                <Icon of={Ellipsis} />
+              </Button>
+            </Show>
+          }
+        >
           {(c) => (
             <Menu
               label="Chat Actions"

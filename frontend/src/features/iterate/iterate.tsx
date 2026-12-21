@@ -54,6 +54,8 @@ function useDockRoom() {
           .querySelector("form[aria-label=Composer]")
           ?.closest<HTMLElement>(".composer-dock");
         if (!dock) return false;
+        // Read now, as the observer's first report comes a frame after the steps have shown.
+        setRoom(dock.offsetHeight);
         fit = new ResizeObserver(() => setRoom(dock.offsetHeight));
         fit.observe(dock);
         return true;
