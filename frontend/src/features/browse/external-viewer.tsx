@@ -282,6 +282,7 @@ export function ExternalViewer(props: {
             data-chrome
             ref={trackBar("top")}
             class="pointer-events-auto absolute inset-x-0 top-0 flex min-h-12 items-center gap-0.5 border-b border-border bg-background px-1 pt-[env(safe-area-inset-top)]"
+            style={{ right: panel() ? `${PANEL}px` : 0 }}
           >
             <NoticeSlot class="min-w-0 flex-1 px-3">
               <p class="min-w-0 flex-1 truncate px-3 text-sm">
@@ -368,8 +369,8 @@ export function ExternalViewer(props: {
           <Show when={panel()}>
             <aside
               aria-label="Details"
-              class="pointer-events-auto absolute right-0 bottom-0 overflow-y-auto border-l border-border bg-background px-4 pt-4 pb-6 text-foreground"
-              style={{ width: `${PANEL}px`, top: `${bars().top}px` }}
+              class="pointer-events-auto absolute inset-y-0 right-0 overflow-y-auto border-l border-border bg-background px-4 pt-4 pb-6 text-foreground"
+              style={{ width: `${PANEL}px` }}
             >
               {props.details!(index())}
             </aside>
