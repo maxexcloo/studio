@@ -431,6 +431,8 @@ func (s *service) file(w http.ResponseWriter, r *http.Request, _ store.Account) 
 		}
 	}
 	w.Header().Set("Cache-Control", "private, max-age=86400")
+	// An SVG opened on its own runs no script on Studio's origin.
+	w.Header().Set("Content-Security-Policy", "sandbox")
 	w.WriteHeader(res.StatusCode)
 	_, _ = io.Copy(w, res.Body)
 }
