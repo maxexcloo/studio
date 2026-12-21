@@ -675,8 +675,8 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 		text = "(none recorded: work from what it shows)"
 	}
 	// Each menu's ideas are their own short call, so an image's steps and motion ideas run at once,
-	// on one Radiance model when the cloud can't write them.
-	ctx = radiance.WithMaxTokens(ctx, nextStepsTokens)
+	// on one Radiance model when the cloud can't write them. Sample freely so menus vary across items.
+	ctx = radiance.WithTemperature(radiance.WithMaxTokens(ctx, nextStepsTokens), 0.9)
 	local := sync.OnceValues(func() (string, error) { return s.localModel(ctx, a, model) })
 	// On refresh, move away from what the menus last offered.
 	before, _ := s.saved.get(key)
@@ -831,11 +831,11 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion bool) stri
 		add("Suggest four distinct changes the person will want to click at once. Keep the subject's identity. " + specificChanges)
 		switch mode {
 		case actionEdit:
-			add("Every idea is an in-place edit of this exact image that preserves the viewpoint, framing, subject identity, and core setting. Within that frame, transform four different parts of the picture (such as a dramatic change of light, time of day, or weather, a striking new outfit or hairstyle, a bold prop or background element, an expressive gesture or emotion, or a new visual medium). Leave reframing and new locations to Recreate.")
+			add("Every idea is an in-place edit of this exact image that preserves the viewpoint, framing, subject identity, and core setting. Tailor all four specifically to what is visible in this picture, changing four distinct elements (for instance styling, props, light, mood, pose detail, surface texture, or backdrop details) rather than repeating stock templates. Leave reframing and new locations to Recreate.")
 		case actionRecreate:
-			add("Every idea is a fresh recreation keeping the recognizable subject while taking the picture somewhere dramatically different. Make all four differ in kind—such as an unexpected, atmospheric setting, a bold cinematic vantage or shot size, a charged moment or wild weather, or a surprising visual medium—so each produces a genuinely distinct, striking image.")
+			add("Every idea is a fresh recreation keeping the recognizable subject while taking the picture somewhere distinctly different. Invent four varied, image-specific directions—differing in setting, action, vantage, mood, or visual treatment—rather than falling back on generic weather or style swaps.")
 		default:
-			add("Mix dramatic edits that keep the composition with daring recreations that leave it behind, each taking a clearly different direction.")
+			add("Mix grounded edits that keep the composition with fresh recreations that reimagine the scene, each tailored specifically to this picture.")
 		}
 	}
 	format := `{"steps": [{"label": "<label>", "brief": "<short brief>", "request": "<the change>"}]}`

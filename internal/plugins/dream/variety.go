@@ -143,5 +143,15 @@ func drawOption(ctx context.Context, tx *sql.Tx, account int64, key string, opti
 	if len(recent) > 0 {
 		options = slices.DeleteFunc(slices.Clone(options), func(o option[string]) bool { return o.value == recent[0] })
 	}
-	return balanced(options, recent, func(v string) float64 { return rates[v].rate() }, rng), nil
+	// Drop options that keep poorly once enough judged ideas back them, unless all do.
+	if good := slices.DeleteFunc(slices.Clone(options), func(o option[string]) bool {
+		t := rates[o.value]
+		return t.total >= 5 && float64(t.kept)/float64(t.total) < 0.25
+	}); len(good) > 0 {
+		options = good
+	}
+	return balanced(options, recent, func(v string) float64 {
+		r := rates[v].rate()
+		return r * r
+	}, rng), nil
 }

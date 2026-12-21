@@ -105,7 +105,18 @@ func dreamWriter(w http.ResponseWriter, r *http.Request) {
 }
 
 func dreamIdea() string {
-	return fmt.Sprintf(`{"prompt":"Fixture idea %d, a reef at dawn"}`, dreamIdeas.Add(1))
+	n := dreamIdeas.Add(1)
+	scenes := []string{
+		"a coral reef at dawn",
+		"a windswept highland moor at dusk",
+		"a lantern-lit canal bridge in rain",
+		"a terracotta rooftop garden under midday sun",
+		"a timber boathouse on misty fjord water",
+		"a sandstone canyon arch in late afternoon",
+		"a cedar forest clearing after fresh snowfall",
+		"a quiet copper foundry beside brick arches",
+	}
+	return fmt.Sprintf(`{"prompt":"Fixture idea %d, %s"}`, n, scenes[int(n-1)%len(scenes)])
 }
 
 func dreamEmbeddings(w http.ResponseWriter, r *http.Request) {

@@ -112,13 +112,21 @@ func names(stack []lora) []string {
 	return out
 }
 
-// kept are the account's kept and liked items of a kind that can start new work, newest liked first:
-// generated here with a prompt, not hidden or deleted, not used by `source` within the last week
-// (an animation, ever), and with references only where `referenced` allows them, all still there.
+// kept are the account's kept and liked items of a kind that can start new work, drawn from a
+// wider pool of starred and kept history (not only the single newest items): generated here with a
+// prompt, not hidden or deleted, not used by `source` within the last week (an animation, ever) or
+// by another existing-work source within the last two days, and with references only where
+// `referenced` allows them, all still there.
 func kept(ctx context.Context, tx *sql.Tx, account int64, kind, source string, limit int, referenced bool) ([]base, error) {
-	since := time.Now().Add(-7 * 24 * time.Hour).UnixMilli()
+	now := time.Now()
+	since := now.Add(-7 * 24 * time.Hour).UnixMilli()
+	recentAny := now.Add(-48 * time.Hour).UnixMilli()
 	if source == "animate" {
 		since = 0
+	}
+	pool := limit
+	if pool > 0 && pool < 80 {
+		pool = 80
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.prompt,m.model,m.settings,
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL),
@@ -130,11 +138,12 @@ func kept(ctx context.Context, tx *sql.Tx, account int64, kind, source string, l
 		AND (?5 OR NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source=?2 AND c.created_at>=?3)
 		AND (?6='image' OR m.action!='upscale' AND NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NULL))
-		ORDER BY m.verdict='star' DESC,m.id DESC LIMIT ?4`, account, source, since, limit, referenced, kind)
+		ORDER BY EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.status!='withdrawn' AND c.created_at>=?7) ASC,
+			m.verdict='star' DESC,m.id DESC LIMIT ?4`, account, source, since, pool, referenced, kind, recentAny)
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (base, error) {
+	out, err := store.Collect(rows, func(rows *sql.Rows) (base, error) {
 		var b base
 		var settings []byte
 		var refs, roles []byte
@@ -146,6 +155,16 @@ func kept(ctx context.Context, tx *sql.Tx, account int64, kind, source string, l
 		b.params = requestOf(settings, kind)
 		return b, nil
 	})
+	if err != nil || len(out) <= 1 {
+		return out, err
+	}
+	// Shuffle within the candidate pool so Dream samples across the account's history rather than
+	// recycling only the newest starred images.
+	rand.Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
 }
 
 // requestOf reads an item's settings as the request fields of a local job of the kind.
@@ -258,12 +277,19 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 		return k.subjects[modelSubject(b.model, m)].priority() * float64(1+k.spread["model"]*far)
 	}
 	if len(others) > 0 {
+		// Each model runs at its own default guidance so CFG-3 and CFG-1 models never bleed into one another.
+		modelSide := func(model string) side {
+			out := map[string]any{}
+			maps.Copy(out, params)
+			delete(out, "guidance_scale")
+			return side{Label: model, Model: model, Params: out}
+		}
 		other := drawn(rng, others, priority)
 		x := axis{name: "model", question: "Which model?", subject: modelSubject(b.model, other),
-			sides: []side{same(b.model, b.model, nil), same(other, other, nil)}}
+			sides: []side{modelSide(b.model), modelSide(other)}}
 		if rest := slices.DeleteFunc(others, func(m string) bool { return m == other }); len(rest) > 0 {
 			third := drawn(rng, rest, priority)
-			side := same(third, third, nil)
+			side := modelSide(third)
 			x.third = &side
 		}
 		out = append(out, x)
