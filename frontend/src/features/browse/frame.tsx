@@ -35,13 +35,16 @@ const Floating = (props: { children: JSX.Element }) => (
 
 /**
  * A browser's page under a header of two lines at most: Studio's mark, the search and Back to
- * Studio, then where it is (`strip`). The controls (the browser's `tools`, Refresh and Select) end the
+ * Studio, then where it is (`strip`). Its controls, with Select and Refresh, end the
  * second line on desktop; phones float them over the foot of the content, where the selection bar takes
  * their place. Phones scroll it with the window, desktop in its own pane.
  */
 export function Frame(props: {
   search?: JSX.Element;
   strip?: JSX.Element;
+  sort?: JSX.Element;
+  filters?: JSX.Element;
+  zoom?: JSX.Element;
   tools?: JSX.Element;
   selecting?: boolean;
   onSelecting?: () => void;
@@ -82,13 +85,16 @@ export function Frame(props: {
   );
   const controls = () => (
     <Controls
+      sort={props.sort}
+      filters={props.filters}
+      zoom={props.zoom}
+      select={select()}
       tools={
         <>
           {props.tools}
           {refresh()}
         </>
       }
-      primary={select()}
     />
   );
   return (

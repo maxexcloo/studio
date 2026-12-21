@@ -7,40 +7,58 @@ import { Button } from "./button";
 import { Icon } from "./icon";
 import { SearchField } from "./text-field";
 
-/** A toolbar's controls by role; `Controls` puts them in Studio's one order. */
+/** A toolbar's controls by role; `Views` and `Actions` put them in Studio's one order. */
 export type ToolbarSlots = {
-  /** Zoom, or a View menu holding it. */
-  zoom?: JSX.Element;
   sort?: JSX.Element;
   filters?: JSX.Element;
-  /** The screen's own tools and views, such as Review Unrated or Duplicates. */
+  /** Zoom, or a View menu holding it. */
+  zoom?: JSX.Element;
+  select?: JSX.Element;
+  /** The screen's own tools, such as Review Unrated or Duplicates. */
   tools?: JSX.Element;
   /** Import, Upload or Import & Export. */
   imports?: JSX.Element;
-  /** Select, then any New. */
+  /** New, last. */
   primary?: JSX.Element;
 };
 
-/** The controls after a toolbar's search, in the order every toolbar shares. */
-export const Controls = (props: ToolbarSlots) => (
+/** What changes how the list shows, after its search. */
+export const Views = (props: ToolbarSlots) => (
   <>
-    {props.zoom}
     {props.sort}
     {props.filters}
+    {props.zoom}
+  </>
+);
+
+/** What acts on the list, at the row's end. */
+export const Actions = (props: ToolbarSlots) => (
+  <>
+    {props.select}
     {props.tools}
     {props.imports}
     {props.primary}
   </>
 );
 
+/** A row's controls after its search, for rows with no room for a gap between them. */
+export const Controls = (props: ToolbarSlots) => (
+  <>
+    <Views {...props} />
+    <Actions {...props} />
+  </>
+);
+
 /**
- * A page's or section's toolbar: what it is (`start`) on the left, then search and the controls on
- * the right. On phones search is an icon that opens the field over the row with a Cancel. A screen
- * without a list to search leaves out `onQ`.
+ * A page's or section's toolbar: what it is (`start`), its search and views on the left, its actions
+ * on the right. On phones search is an icon that opens the field over the row with a Cancel. A
+ * screen without a list to search leaves out `onQ`.
  */
 export function Toolbar(
   props: ToolbarSlots & {
     start?: JSX.Element;
+    /** After the views, such as active filters. */
+    after?: JSX.Element;
     q?: string;
     onQ?: (q: string) => void;
     noun: string;
@@ -104,41 +122,39 @@ export function Toolbar(
           </>
         }
       >
-        {/* A wide screen keeps room for what the page is, the search field giving way first. */}
-        <div
-          class={[
-            "flex min-w-0 flex-1 items-center gap-1 md:gap-3",
-            { "shrink-0 basis-40": desktop() },
-          ]}
-        >
+        <div class="flex min-w-0 flex-1 items-center gap-1 md:gap-3">
           {props.start}
+          <div
+            class={[
+              "flex items-center gap-0.5 max-[359px]:gap-0 md:gap-1",
+              desktop() ? "min-w-0" : "shrink-0",
+            ]}
+          >
+            <Show when={props.onQ}>
+              {(onQ) => (
+                <Show
+                  when={desktop()}
+                  fallback={
+                    <Button
+                      variant={props.q ? "secondary" : "ghost"}
+                      label={`Search ${props.noun}`}
+                      disabled={props.searchDisabled}
+                      onClick={() => setSearching(true)}
+                    >
+                      <Icon of={Search} />
+                    </Button>
+                  }
+                >
+                  {field(onQ(), false)}
+                </Show>
+              )}
+            </Show>
+            <Views {...props} />
+          </div>
+          {props.after}
         </div>
-        <div
-          class={[
-            "flex items-center justify-end gap-0.5 max-[359px]:gap-0 md:gap-1",
-            desktop() ? "min-w-0" : "shrink-0",
-          ]}
-        >
-          <Show when={props.onQ}>
-            {(onQ) => (
-              <Show
-                when={desktop()}
-                fallback={
-                  <Button
-                    variant={props.q ? "secondary" : "ghost"}
-                    label={`Search ${props.noun}`}
-                    disabled={props.searchDisabled}
-                    onClick={() => setSearching(true)}
-                  >
-                    <Icon of={Search} />
-                  </Button>
-                }
-              >
-                {field(onQ(), false)}
-              </Show>
-            )}
-          </Show>
-          <Controls {...props} />
+        <div class="flex shrink-0 items-center gap-0.5 max-[359px]:gap-0 md:gap-1">
+          <Actions {...props} />
         </div>
       </Show>
     </div>

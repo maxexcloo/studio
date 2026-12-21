@@ -14,7 +14,6 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
-import { Controls } from "../../ui/toolbar";
 import { Zoom } from "../../ui/zoom";
 import type { Mine } from "./civitai-mine";
 import {
@@ -149,7 +148,7 @@ function Bases(props: { mine: Mine }) {
 }
 
 /** Every filter in one panel: for models their type, tag and base; for media the prompt switch. */
-function Filters(props: { mine: Mine }) {
+export function Filters(props: { mine: Mine }) {
   const me = useMe();
   const ratings = () =>
     entries(RATINGS).slice(0, me.data?.access.features?.uncensoredModels ? undefined : 2);
@@ -320,31 +319,23 @@ export function ListingStrip(props: { mine: Mine }) {
   );
 }
 
-/** A listing's controls; desktop sorts in the strip and has room for Save Search. */
-export function ListingTools(props: { mine: Mine; onSave: () => void }) {
-  return (
-    <Controls
-      zoom={<ViewOptions onSave={props.onSave} />}
-      sort={
-        <Show when={!desktop()}>
-          <SortButton
-            items={sorting().flatMap((c) =>
-              rows(c).map((r, i) => (i ? r : { ...r, section: c.label })),
-            )}
-          />
-        </Show>
-      }
-      filters={<Filters mine={props.mine} />}
-      tools={
-        <Show when={desktop()}>
-          <Button variant="ghost" label="Save Search" onClick={() => props.onSave()}>
-            <Icon of={BookmarkPlus} />
-          </Button>
-        </Show>
-      }
+/** A phone's listing sort; desktop's is in the strip. */
+export const ListingSort = () => (
+  <Show when={!desktop()}>
+    <SortButton
+      items={sorting().flatMap((c) => rows(c).map((r, i) => (i ? r : { ...r, section: c.label })))}
     />
-  );
-}
+  </Show>
+);
+
+/** Save Search, where desktop has room for it; a phone's is in View. */
+export const SaveSearch = (props: { onSave: () => void }) => (
+  <Show when={desktop()}>
+    <Button variant="ghost" label="Save Search" onClick={() => props.onSave()}>
+      <Icon of={BookmarkPlus} />
+    </Button>
+  </Show>
+);
 
 /** Whose or what a phone's listing is of, such as one creator's, and the way back to all of it. */
 function Scope() {

@@ -21,8 +21,7 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
-import { Controls } from "../../ui/toolbar";
-import { Choice, rows, ViewOptions } from "./civitai-bar";
+import { Choice, rows } from "./civitai-bar";
 import type { Saved } from "./civitai-lists";
 import { openPath, setView, view } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
@@ -314,29 +313,27 @@ export const SavedStrip = (props: { saved: Saved }) => (
 );
 
 /** Saved's controls: a phone's kind and sort, then View. */
-export const SavedTools = () => (
-  <Controls
-    zoom={<ViewOptions />}
-    sort={
-      <Show when={!desktop()}>
-        <SortButton items={rows(sort())} />
-      </Show>
-    }
-    filters={
-      <Show when={!desktop()}>
-        <Menu
-          label="Kind"
-          placement="top-start"
-          items={rows(kind())}
-          trigger={(p) => (
-            <Button {...p} variant={view.savedKind ? "secondary" : "ghost"} label="Kind">
-              <Icon of={SlidersHorizontal} />
-            </Button>
-          )}
-        />
-      </Show>
-    }
-  />
+/** A phone's sort of what is saved; desktop's is in the strip. */
+export const SavedSort = () => (
+  <Show when={!desktop()}>
+    <SortButton items={rows(sort())} />
+  </Show>
+);
+
+/** A phone's choice of kind of what is saved; desktop's is in the strip. */
+export const SavedKind = () => (
+  <Show when={!desktop()}>
+    <Menu
+      label="Kind"
+      placement="top-start"
+      items={rows(kind())}
+      trigger={(p) => (
+        <Button {...p} variant={view.savedKind ? "secondary" : "ghost"} label="Kind">
+          <Icon of={SlidersHorizontal} />
+        </Button>
+      )}
+    />
+  </Show>
 );
 
 /** Saved searches over the saved tiles, which `children` draws. */

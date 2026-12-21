@@ -25,14 +25,21 @@ import { group } from "../../ui/menu-items";
 import { Segmented } from "../../ui/segmented";
 import { TextField } from "../../ui/text-field";
 import { useHandoff } from "./civitai-actions";
-import { ListingStrip, ListingTools } from "./civitai-bar";
+import { Filters, ListingSort, ListingStrip, SaveSearch, ViewOptions } from "./civitai-bar";
 import { CivitaiModel, type Opened } from "./civitai-detail";
 import { matches, MediaSearch } from "./civitai-find";
 import { Masonry } from "./civitai-grid";
 import { ListsDialog, openLists, useSaved, type Ref } from "./civitai-lists";
 import { useMine } from "./civitai-mine";
 import { isMedia, listingPath, period, setView, TABS, TYPES, view } from "./civitai-options";
-import { SavedStrip, SavedTab, SavedTools, useSavedEntries, useSaveSearch } from "./civitai-saved";
+import {
+  SavedKind,
+  SavedSort,
+  SavedStrip,
+  SavedTab,
+  useSavedEntries,
+  useSaveSearch,
+} from "./civitai-saved";
 import { SelectedBar } from "./civitai-selection";
 import { FeedCard, feedHeight, mediaName, MediaTile, modelFoot, ModelTile } from "./civitai-tiles";
 import { CivitaiViewer } from "./civitai-viewer";
@@ -361,12 +368,24 @@ export default function Civitai() {
           </Show>
         </>
       }
+      sort={
+        <Show when={view.tab === "saved"} fallback={<ListingSort />}>
+          <SavedSort />
+        </Show>
+      }
+      filters={
+        <Show when={view.tab === "saved"} fallback={<Filters mine={mine} />}>
+          <SavedKind />
+        </Show>
+      }
+      zoom={
+        <Show when={view.tab === "saved"} fallback={<ViewOptions onSave={saveSearch} />}>
+          <ViewOptions />
+        </Show>
+      }
       tools={
-        <Show
-          when={view.tab === "saved"}
-          fallback={<ListingTools mine={mine} onSave={saveSearch} />}
-        >
-          <SavedTools />
+        <Show when={view.tab !== "saved"}>
+          <SaveSearch onSave={saveSearch} />
         </Show>
       }
       selecting={!!selected()}

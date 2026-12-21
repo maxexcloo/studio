@@ -47,7 +47,7 @@ const RUN_GROUPS: (keyof typeof RUN_SORTS)[][] = [
   ["name", "nameReverse"],
   ["newest", "oldest"],
 ];
-/** The gallery's toolbar: the View menu (and on desktop the active filters), then the shared controls. */
+/** The gallery's toolbar: the View menu, the shared controls and, on desktop, the active filters. */
 export function Toolbar(props: {
   kind: Kind;
   count?: number;
@@ -89,18 +89,16 @@ export function Toolbar(props: {
       onQ={type}
       searchDisabled={empty()}
       opener={untrack(() => props.search)}
-      start={
-        <>
-          <ViewMenu kind={props.kind} count={props.count} />
-          <Show when={desktop()}>
-            <FilterChips kind={props.kind} inline />
-          </Show>
-        </>
+      start={<ViewMenu kind={props.kind} count={props.count} />}
+      after={
+        <Show when={desktop()}>
+          <FilterChips kind={props.kind} inline />
+        </Show>
       }
       zoom={
         // Review shows one card, and runs and comparisons size their own rows, so there are no tiles to size.
         <Show when={desktop() && c().view !== "review" && !grouped()}>
-          <Zoom class="mr-2" columns={columnsOf(c())} onChange={(n) => setColumns(props.kind, n)} />
+          <Zoom class="mx-2" columns={columnsOf(c())} onChange={(n) => setColumns(props.kind, n)} />
         </Show>
       }
       sort={
@@ -183,7 +181,7 @@ export function Toolbar(props: {
           )}
         />
       }
-      primary={
+      select={
         <Button
           variant={selecting(props.kind) ? "secondary" : "ghost"}
           label="Select"
