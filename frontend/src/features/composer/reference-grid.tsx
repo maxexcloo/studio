@@ -153,7 +153,7 @@ export function Grid(props: {
               }}
               onKeyUp={(e) => e.key === " " && e.preventDefault()}
               style={{ background: placeholderOf(m()) }}
-              class="relative aspect-square overflow-hidden rounded-tile bg-media no-callout outline-none transition-opacity duration-(--duration-fast) after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-on-media/10 after:ring-inset focus-visible:ring-2 focus-visible:ring-focus aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
+              class="relative aspect-square cursor-pointer overflow-hidden rounded-tile bg-media no-callout outline-none transition-opacity duration-(--duration-fast) after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-on-media/10 after:ring-inset focus-visible:ring-2 focus-visible:ring-focus aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
             >
               <img
                 src={thumbUrl(m())}

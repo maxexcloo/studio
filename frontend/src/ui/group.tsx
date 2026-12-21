@@ -60,7 +60,8 @@ export function RecordRow(props: {
   return (
     <div class="flex min-h-row items-center gap-3 py-2">
       <button
-        class="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left"
+        type="button"
+        class="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md text-left outline-none focus-visible:status-focused disabled:cursor-default"
         onClick={() => props.onOpen?.()}
         disabled={!props.onOpen}
         aria-expanded={props.expanded === undefined ? undefined : props.expanded ? "true" : "false"}

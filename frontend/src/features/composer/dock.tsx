@@ -421,7 +421,7 @@ function FirstReference(props: { open: () => void }) {
           type="button"
           aria-label="References"
           onClick={() => props.open()}
-          class="mr-0.5 shrink-0 rounded-sm"
+          class="mr-0.5 shrink-0 cursor-pointer rounded-sm outline-none focus-visible:status-focused"
         >
           <img src={thumbUrl({ id: id() })} alt="" class="size-9 rounded-sm object-cover" />
         </button>
