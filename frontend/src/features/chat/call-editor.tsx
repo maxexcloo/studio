@@ -14,7 +14,7 @@ import { PickerChip } from "../../ui/picker-chip";
 import { Select } from "../../ui/select";
 import { Stepper } from "../../ui/stepper";
 import { TextArea } from "../../ui/text-field";
-import { ModelList } from "../composer/model-chip";
+import { ModelList } from "../composer/model-list";
 import { ASPECTS } from "../composer/profile";
 import { type CallInputs, maxCount, singleItem, takesPrompt, withInputs } from "./call";
 

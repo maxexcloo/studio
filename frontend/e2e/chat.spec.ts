@@ -174,7 +174,7 @@ test("A chat result card's Animate runs on all its images, or those liked, in on
     return route.fulfill({ json: { prompts: [], jobs: [] } });
   });
   await openChat(page, { id, title });
-  await withActions(page, "2 Images");
+  await withActions(page, "Generated 2 Images");
   const actions = log(page).getByRole("toolbar", { name: "Result Actions", exact: true });
   await actions.getByRole("button", { name: "Animate", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Animate Liked" })).toBeDisabled();
