@@ -97,7 +97,7 @@ export function Split(props: {
           aria-valuemax={100}
           aria-valuenow={Math.round(at() * 100)}
           onKeyDown={keys}
-          class="pointer-events-none absolute inset-0 outline-none focus-visible:[&>span]:ring-2"
+          class="pointer-events-none absolute inset-0 outline-none focus-visible:[&>span]:ring-2 focus-visible:[&>span]:ring-focus"
           style={{ transform: `translateX(${(at() - 0.5) * 100}%)` }}
         >
           <span class="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-on-media shadow-[0_0_8px_var(--color-scrim)]" />

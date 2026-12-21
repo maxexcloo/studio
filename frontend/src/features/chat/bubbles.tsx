@@ -23,7 +23,7 @@ const Fold = (props: { label: string; text: string; busy?: boolean }) => {
   let details!: HTMLDetailsElement;
   return (
     <details ref={details} class="group below-bars text-sm text-muted">
-      <summary class="flex min-h-8 cursor-pointer list-none items-center gap-1 hover:text-foreground">
+      <summary class="flex min-h-8 cursor-pointer list-none items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:status-focused">
         <span class={{ "animate-pulse": props.busy }}>{props.label}</span>
         <Icon of={ChevronDown} class="size-4 shrink-0 transition-transform group-open:rotate-180" />
       </summary>
