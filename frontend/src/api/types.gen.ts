@@ -726,7 +726,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/civitai/media": {
     params: Record<string, never>;
-    query: { "baseModel"?: string | string[]; "cursor"?: string; "ids"?: string | string[]; "kind"?: string; "modelId"?: string; "page"?: string; "rating"?: string; "tagId"?: string; "type"?: string; "versionId"?: string; };
+    query: { "baseModel"?: string | string[]; "cursor"?: string; "ids"?: string | string[]; "kind"?: string; "modelId"?: string; "page"?: string; "period"?: string; "rating"?: string; "sort"?: string; "tag"?: string; "tagId"?: string; "username"?: string; "versionId"?: string; };
     headers: Record<string, never>;
     request: void;
     response: CivitaiMediaPage;
@@ -734,7 +734,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/civitai/media/{id}/metadata": {
     params: { "id": string; };
-    query: { "type"?: string; };
+    query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
     response: { "metadata": MediaAIMetadata | null; };
@@ -742,7 +742,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/civitai/models": {
     params: Record<string, never>;
-    query: { "baseModel"?: string | string[]; "cursor"?: string; "ids"?: string | string[]; "kind"?: string | string[]; "page"?: string; "q"?: string; "rating"?: string; };
+    query: { "baseModel"?: string | string[]; "cursor"?: string; "ids"?: string | string[]; "kind"?: string | string[]; "page"?: string; "period"?: string; "q"?: string; "rating"?: string; "sort"?: string; "tag"?: string; "username"?: string; };
     headers: Record<string, never>;
     request: void;
     response: { "hasNext": boolean; "items": Array<CivitaiModel> | null; "nextCursor": string; };
@@ -1071,7 +1071,7 @@ export interface StudioRoutes {
   "GET /api/plugins/reddit/file/{path...}": {
     params: { "path": string; };
     query: Record<string, never>;
-    headers: { "Content-Type"?: string; "Range"?: string; };
+    headers: { "Range"?: string; };
     request: void;
     response: Blob;
     transport: "binary";
@@ -1742,7 +1742,7 @@ export interface StudioRoutes {
   };
   "POST /api/plugins/civitai/media/{id}/import": {
     params: { "id": string; };
-    query: { "type"?: string; };
+    query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
     response: StoreMedia;
