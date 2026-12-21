@@ -116,7 +116,8 @@ export function DeckBar(props: {
                     data-menu="upscale"
                     label="Upscale"
                     icon={<Icon of={Maximize2} />}
-                    onClick={() => m().upscaleNow()}
+                    disabled={!m().upscaleNow}
+                    onClick={() => m().upscaleNow?.()}
                   />
                 </ContextMenu>
               </>

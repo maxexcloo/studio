@@ -2,10 +2,10 @@
 // list, item and family in place as media events arrive.
 import { hashKey } from "@tanstack/query-core";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
-import { createEffect, createSignal } from "solid-js";
+import { createEffect, createSignal, onCleanup } from "solid-js";
 
 import { api } from "../api/client";
-import type { HttpapiMediaSelectionInput, StoreMedia } from "../api/types.gen";
+import type { HttpapiMediaSelectionInput, StoreMedia, StoreUpscale } from "../api/types.gen";
 import {
   cachedMedia as cached,
   cachedVersions,
@@ -88,6 +88,29 @@ export const useVersions = (id: () => number) =>
     ...queries.versions(id()),
     initialData: () => cachedVersions(queryClient, id()),
   }));
+/** An item's upscaled copies, newest first. */
+export const useUpscales = (id: () => number) => useQuery(() => queries.upscales(id()));
+/**
+ * Reads any item's upscaled copies straight from the cache, as menus built for many items at once
+ * need, asking for them the first time and again once a new copy lands; readers update as they do.
+ */
+export function useCachedUpscales() {
+  const [changes, setChanges] = createSignal(0, { ownedWrite: true });
+  onCleanup(
+    queryClient.getQueryCache().subscribe((event) => {
+      if (event.query.queryKey[2] === "upscales" && event.type !== "observerResultsUpdated")
+        setChanges((n) => n + 1);
+    }),
+  );
+  return (id: number): StoreUpscale[] | undefined => {
+    changes();
+    const options = queries.upscales(id);
+    const state = queryClient.getQueryState(options.queryKey);
+    if (!state || (state.isInvalidated && state.fetchStatus === "idle"))
+      void queryClient.prefetchQuery(options);
+    return state?.data === undefined ? undefined : (state.data ?? []);
+  };
+}
 export const useDerived = (id: () => number) =>
   useQuery(() => ({ ...queries.derived(id()), select: (items) => items ?? [] }));
 /** Counts for a changed filter replace the last ones when they land, so the sheet never blanks. */

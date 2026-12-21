@@ -215,8 +215,13 @@ export function useItemActions(options: Options = {}) {
   };
 
   /** Every action for one item, as the context menu and the viewer's bar and More menu show them. */
+  // A clip already at the largest size every upscaler makes has no Upscale.
   const all = (m: StoreMedia) =>
-    m.kind === "audio" ? divide(every(m).filter((a) => !PICTURE_ONLY.includes(a.id))) : every(m);
+    m.kind === "audio"
+      ? divide(every(m).filter((a) => !PICTURE_ONLY.includes(a.id)))
+      : menus.upscale.available(m)
+        ? every(m)
+        : divide(every(m).filter((a) => a.id !== "upscale"));
 
   /** The context menu's rows: every action, with Discover's options in its place. */
   const context = (m: StoreMedia): MenuItem[] =>

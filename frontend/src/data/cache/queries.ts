@@ -45,6 +45,7 @@ export const keys = {
   timeline: (filter: TimelineFilter) => ["gallery-timeline", filter],
   timelines: ["gallery-timeline"],
   upscale: ["upscale"],
+  upscales: (id: number) => ["item", id, "upscales"],
   shares: (id: number) => ["item", id, "shares"],
   signIn: ["sign-in"],
   versions: (id: number) => ["item", id, "versions"],
@@ -247,6 +248,13 @@ export const queries = {
     queryOptions({
       queryFn: () => api.request("GET /api/sign-in"),
       queryKey: keys.signIn,
+    }),
+  /** An item's upscaled copies, newest first. */
+  upscales: (id: number) =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/media/{id}/upscales", { params: { id: String(id) } }),
+      queryKey: keys.upscales(id),
+      select: (list) => list ?? [],
     }),
   versions: (id: number) =>
     queryOptions({

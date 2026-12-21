@@ -1,0 +1,52 @@
+import { expect, test } from "vitest";
+
+import type { QueueUpscaleEngine } from "../../api/types.gen";
+import { resultSize, sizeKey, sizeOf, videoFit, videoFits } from "./upscale-sizes";
+
+const engine = (maxVideoSide: number, videoMultiple: number): QueueUpscaleEngine => ({
+  id: "seedvr2",
+  name: "SeedVR2",
+  scales: [1, 2, 4],
+  targets: [2048, 4096],
+  videos: true,
+  maxVideoSide,
+  videoMultiple,
+});
+
+test("a clip is offered only the whole scales whose result fits its upscaler", () => {
+  const clip = { width: 768, height: 432 };
+  // 4× would be 3072×1728, over a 1024 px side; 2× is 1536×864, over it too.
+  expect(videoFits(clip, engine(1024, 8))).toEqual([]);
+  expect(videoFits({ width: 512, height: 288 }, engine(1024, 8))).toEqual([
+    { scale: 2, width: 1024, height: 576 },
+  ]);
+  // A side that isn't a multiple of the upscaler's is skipped.
+  expect(videoFits({ width: 510, height: 286 }, engine(1024, 8))).toEqual([]);
+  expect(videoFits(clip, engine(0, 0)).map((f) => f.scale)).toEqual([2, 4]);
+});
+
+test("a clip falls back to the largest scale that fits", () => {
+  const clip = { width: 512, height: 288 };
+  expect(videoFit(clip, engine(1024, 8), { scale: 4 })).toEqual({
+    scale: 2,
+    width: 1024,
+    height: 576,
+  });
+  expect(videoFit(clip, engine(1024, 8), { largest: true })?.scale).toBe(2);
+  expect(videoFit(clip, engine(4096, 8), { scale: 2 })?.scale).toBe(2);
+  expect(videoFit(clip, engine(4096, 8), { target: 2048 })?.scale).toBe(4);
+  expect(videoFit({ width: 768, height: 432 }, engine(1024, 8), { largest: true })).toBe(undefined);
+});
+
+test("an image's upscale size keeps its aspect ratio, and sizes read back from their keys", () => {
+  expect(resultSize({ width: 1024, height: 768 }, { scale: 2 })).toEqual({
+    width: 2048,
+    height: 1536,
+  });
+  expect(resultSize({ width: 768, height: 1024 }, { target: 4096 })).toEqual({
+    width: 3072,
+    height: 4096,
+  });
+  for (const key of ["2x", "4x", "2048", "largest"]) expect(sizeKey(sizeOf(key))).toBe(key);
+  expect(sizeOf(undefined)).toEqual({ scale: 2 });
+});

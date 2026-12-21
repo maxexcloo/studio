@@ -34,6 +34,10 @@ type UpscaleEngine struct {
 	Scales  []int  `json:"scales"`
 	Targets []int  `json:"targets"`
 	Videos  bool   `json:"videos"`
+	// MaxVideoSide is the longest side an upscaled clip may have and VideoMultiple what each of its
+	// sides must be a multiple of; 0 sets no limit. Radiance upscales a clip by a whole scale only.
+	MaxVideoSide  int `json:"maxVideoSide"`
+	VideoMultiple int `json:"videoMultiple"`
 }
 
 // UpscaleOptions are the models an account can upscale with; none while Radiance serves none.
@@ -92,7 +96,12 @@ func (q *Queue) UpscaleOptions(ctx context.Context, a store.Account) (UpscaleOpt
 	engines := []UpscaleEngine{}
 	for _, model := range models {
 		if model.Capabilities.ImageUpscale {
-			engines = append(engines, UpscaleEngine{model.ID, cmp.Or(model.Metadata.Name, radiance.ModelName(model.ID)), model.Capabilities.UpscaleScales, slices.Clone(upscaleTargets), upscalesVideo(model)})
+			e := UpscaleEngine{ID: model.ID, Name: cmp.Or(model.Metadata.Name, radiance.ModelName(model.ID)), Scales: model.Capabilities.UpscaleScales,
+				Targets: slices.Clone(upscaleTargets), Videos: upscalesVideo(model)}
+			if e.Videos {
+				e.MaxVideoSide, e.VideoMultiple = model.Capabilities.UpscaleMaxClipSide, model.Capabilities.UpscaleClipMultiple
+			}
+			engines = append(engines, e)
 		}
 	}
 	// The first engine is the default: the account's chosen one, then one made for stills before

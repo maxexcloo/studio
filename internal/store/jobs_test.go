@@ -11,9 +11,9 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 )
 
-// An upscale replaces its image's earlier copy, and one that finishes after its image was deleted
-// is deleted too, rather than kept as a hidden copy for good.
-func TestUpscaleReplacesCopyAndFollowsDeletedImage(t *testing.T) {
+// An image keeps each upscale as a copy, listed newest first and deleted with it, and one that
+// finishes after its image was deleted is deleted too, rather than kept as a hidden copy for good.
+func TestUpscalesKeepEachCopyAndFollowDeletedImage(t *testing.T) {
 	ctx := t.Context()
 	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
@@ -24,41 +24,69 @@ func TestUpscaleReplacesCopyAndFollowsDeletedImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	other, err := db.SignIn(ctx, "other", "Other", false)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var image int64
 	if err := db.write.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
 		VALUES (?,'image','a.png',64,64,0,'image/png','gum','m',0) RETURNING id`, a.ID).Scan(&image); err != nil {
 		t.Fatal(err)
 	}
-	upscale := func() Job {
+	upscale := func(model string) Job {
 		t.Helper()
 		var job int64
-		if err := db.write.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,parent_id,status,created_at,updated_at)
-			VALUES (?,'upscale','imagesr','{}',?,'running',0,0) RETURNING id`, a.ID, image).Scan(&job); err != nil {
+		if err := db.write.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,parent_id,status,action,created_at,updated_at)
+			VALUES (?,'upscale',?,'{}',?,'running','upscale',0,0) RETURNING id`, a.ID, model, image).Scan(&job); err != nil {
 			t.Fatal(err)
 		}
 		return Job{ID: job, AccountID: a.ID, Kind: "upscale", Request: []byte("{}")}
 	}
-	complete := func(j Job, path string) Job {
+	complete := func(j Job, path string, edge int) Job {
 		t.Helper()
-		done, err := db.CompleteJob(ctx, j, []Media{{Kind: "image", Path: path, Width: 128, Height: 128, MIME: "image/png"}})
+		done, err := db.CompleteJob(ctx, j, []Media{{Kind: "image", Path: path, Width: edge, Height: edge, MIME: "image/png"}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return done
 	}
-	first := complete(upscale(), "b.png")
-	second := complete(upscale(), "c.png")
-	if _, err := db.Media(ctx, a.ID, first.Results[0].ID); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("the earlier copy was kept: %v", err)
+	first := complete(upscale("realesrgan"), "b.png", 128)
+	second := complete(upscale("swinir"), "c.png", 256)
+	list, err := db.Upscales(ctx, a.ID, image)
+	if err != nil {
+		t.Fatal(err)
 	}
-	late := upscale()
+	want := []Upscale{
+		{ID: second.Results[0].ID, Model: "swinir", Width: 256, Height: 256, CreatedAt: list[0].CreatedAt},
+		{ID: first.Results[0].ID, Model: "realesrgan", Width: 128, Height: 128, CreatedAt: list[1].CreatedAt},
+	}
+	if !slices.Equal(list, want) {
+		t.Fatalf("upscales = %+v, want %+v", list, want)
+	}
+	if item, _ := db.Media(ctx, a.ID, image); item.UpscaleID == nil || *item.UpscaleID != second.Results[0].ID {
+		t.Fatalf("the latest upscale is %v", item.UpscaleID)
+	}
+	if _, err := db.Upscales(ctx, other.ID, image); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("another account listed the upscales: %v", err)
+	}
+	// Deleting the latest copy makes the one before it the latest.
+	if _, err := db.DeleteMedia(ctx, a.ID, second.Results[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if item, _ := db.Media(ctx, a.ID, image); item.UpscaleID == nil || *item.UpscaleID != first.Results[0].ID {
+		t.Fatalf("after deleting the latest upscale, the latest is %v", item.UpscaleID)
+	}
+	third := complete(upscale("swinir"), "d.png", 256)
+	late := upscale("swinir")
 	if _, err := db.DeleteMedia(ctx, a.ID, image); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Media(ctx, a.ID, second.Results[0].ID); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("deleting the image kept its copy: %v", err)
+	for _, copy := range []Job{first, third} {
+		if _, err := db.Media(ctx, a.ID, copy.Results[0].ID); !errors.Is(err, sql.ErrNoRows) {
+			t.Fatalf("deleting the image kept a copy: %v", err)
+		}
 	}
-	if done := complete(late, "d.png"); len(done.Results) != 0 {
+	if done := complete(late, "e.png", 256); len(done.Results) != 0 {
 		t.Fatalf("an upscale of a deleted image was kept: %+v", done.Results)
 	}
 }

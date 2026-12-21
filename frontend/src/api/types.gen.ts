@@ -636,6 +636,14 @@ export interface StudioRoutes {
     response: Blob;
     transport: "binary";
   };
+  "GET /api/media/{id}/upscales": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<StoreUpscale> | null;
+    transport: "json";
+  };
   "GET /api/media/{id}/versions": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2966,7 +2974,7 @@ export type QueuePausedModels = { "models": Array<QueuePausedModel> | null; "tri
 
 export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
 
-export type QueueUpscaleEngine = { "id": string; "name": string; "scales": Array<number> | null; "targets": Array<number> | null; "videos": boolean; };
+export type QueueUpscaleEngine = { "id": string; "maxVideoSide": number; "name": string; "scales": Array<number> | null; "targets": Array<number> | null; "videoMultiple": number; "videos": boolean; };
 
 export type QueueUpscaleOptions = { "engines": Array<QueueUpscaleEngine> | null; };
 
@@ -3123,6 +3131,8 @@ export type StoreSize = "large" | "small" | "standard";
 export type StoreSuite = "betterbench" | "mediabench" | "qualitybench";
 
 export type StoreTiming = { "finishedAt": number; "queuedAt": number; "startedAt"?: number; };
+
+export type StoreUpscale = { "createdAt": number; "height": number; "id": number; "model": string; "modelName": string; "width": number; };
 
 export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "marked": number; "milliseconds": number; "model": string; "origin": string; "outputs": number; "provider": StoreProvider; "starred": number; };
 

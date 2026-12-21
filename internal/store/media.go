@@ -64,7 +64,7 @@ type Media struct {
 	Fallback string `json:"fallback,omitempty"`
 	// Timing is set only on a single item that a job made.
 	Timing *Timing `json:"timing,omitempty"`
-	// UpscaleID is the hidden upscaled copy of this image that its latest upscale job made.
+	// UpscaleID is the latest of the hidden upscaled copies this item's upscale jobs made.
 	UpscaleID *int64 `json:"upscaleId,omitempty"`
 	// FileName and FileSize describe the original, set only on a single item.
 	FileName string `json:"fileName,omitempty"`
@@ -257,12 +257,18 @@ func jsonIDs(ids []int64) string {
 	return string(b)
 }
 
-// DeleteMedia deletes an item and the upscaled copy it holds, queueing their files for removal.
+// upscaleCopies picks an item and every upscaled copy it holds.
+const upscaleCopies = `account_id = ? AND (id = ? OR (parent_id = ? AND action = 'upscale' AND hidden = 1))`
+
+// DeleteMedia deletes an item and the upscaled copies it holds, queueing their files for removal.
 func (s *Store) DeleteMedia(ctx context.Context, account, id int64) ([]string, error) {
 	var paths []string
 	err := s.Write(ctx, func(tx *sql.Tx) error {
+		if err := forgetUpscale(ctx, tx, account, id); err != nil {
+			return err
+		}
 		var err error
-		paths, err = deleteMedia(ctx, tx, `account_id = ? AND (id = ? OR id = (SELECT upscale_id FROM media WHERE account_id = ? AND id = ?))`, account, id, account, id)
+		paths, err = deleteMedia(ctx, tx, upscaleCopies, account, id, id)
 		if err == nil && len(paths) == 0 {
 			err = sql.ErrNoRows
 		}
@@ -271,14 +277,16 @@ func (s *Store) DeleteMedia(ctx context.Context, account, id int64) ([]string, e
 	return paths, err
 }
 
-// RetireMedia hides an item and the upscaled copy it holds for good and queues their files for removal,
+// RetireMedia hides an item and the upscaled copies it holds for good and queues their files for removal,
 // keeping the rows for what Dream and Taste learnt from them.
 func (s *Store) RetireMedia(ctx context.Context, account, id int64) ([]string, error) {
 	var paths []string
 	err := s.Write(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `UPDATE media SET deleted_at = ? WHERE account_id = ? AND deleted_at IS NULL
-			AND (id = ? OR id = (SELECT upscale_id FROM media WHERE account_id = ? AND id = ?)) RETURNING path`,
-			time.Now().UnixMilli(), account, id, account, id)
+		if err := forgetUpscale(ctx, tx, account, id); err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `UPDATE media SET deleted_at = ? WHERE deleted_at IS NULL AND `+upscaleCopies+` RETURNING path`,
+			time.Now().UnixMilli(), account, id, id)
 		if err != nil {
 			return err
 		}
@@ -294,6 +302,45 @@ func (s *Store) RetireMedia(ctx context.Context, account, id int64) ([]string, e
 		return queueGarbage(ctx, tx, paths)
 	})
 	return paths, err
+}
+
+// forgetUpscale points an item whose latest upscaled copy is the one going at the newest one left.
+func forgetUpscale(ctx context.Context, tx *sql.Tx, account, id int64) error {
+	_, err := tx.ExecContext(ctx, `UPDATE media SET upscale_id = (SELECT max(c.id) FROM media c WHERE c.account_id = media.account_id
+		AND c.parent_id = media.id AND c.action = 'upscale' AND c.hidden = 1 AND c.deleted_at IS NULL AND c.id <> ?1)
+		WHERE account_id = ?2 AND upscale_id = ?1`, id, account)
+	return err
+}
+
+// Upscale is one of an item's upscaled copies: the upscaler that made it, by its Radiance ID and
+// its Library name when it has one, its size and when it was made.
+type Upscale struct {
+	ID        int64  `json:"id"`
+	Model     string `json:"model"`
+	ModelName string `json:"modelName"`
+	Width     int    `json:"width"`
+	Height    int    `json:"height"`
+	CreatedAt int64  `json:"createdAt"`
+}
+
+// Upscales lists an item's upscaled copies, newest first, or fails with sql.ErrNoRows when the
+// account has no such item.
+func (s *Store) Upscales(ctx context.Context, account, id int64) ([]Upscale, error) {
+	if _, err := s.Media(ctx, account, id); err != nil {
+		return nil, err
+	}
+	rows, err := s.read.QueryContext(ctx, `SELECT c.id, coalesce(j.model, ''),
+			coalesce((SELECT nullif(name, '') FROM library_names WHERE kind = 'model' AND alias = j.model), ''), c.width, c.height, c.created_at
+		FROM media c LEFT JOIN jobs j ON j.id = c.job_id
+		WHERE c.account_id = ? AND c.parent_id = ? AND c.action = 'upscale' AND c.hidden = 1 AND c.deleted_at IS NULL
+		ORDER BY c.id DESC`, account, id)
+	if err != nil {
+		return nil, err
+	}
+	return Collect(rows, func(rows *sql.Rows) (Upscale, error) {
+		var u Upscale
+		return u, rows.Scan(&u.ID, &u.Model, &u.ModelName, &u.Width, &u.Height, &u.CreatedAt)
+	})
 }
 
 // deleteMedia deletes the media the condition picks and queues their files for removal.

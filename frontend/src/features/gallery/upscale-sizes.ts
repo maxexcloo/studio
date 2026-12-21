@@ -1,0 +1,48 @@
+import type { QueueUpscaleEngine } from "../../api/types.gen";
+
+/** An upscale's size: a scale, a long side to reach, or a clip's largest that its upscaler makes. */
+export type Size = { scale: number } | { target: number } | { largest: true };
+export type Fit = { scale: number; width: number; height: number };
+
+type Dimensions = { width: number; height: number };
+
+export const sizeKey = (s: Size) =>
+  "largest" in s ? "largest" : "scale" in s ? `${s.scale}x` : String(s.target);
+export const sizeOf = (key: string | undefined): Size =>
+  key === "largest"
+    ? { largest: true }
+    : key?.endsWith("x")
+      ? { scale: Number.parseInt(key) }
+      : key
+        ? { target: Number(key) }
+        : { scale: 2 };
+
+/** What an image's upscale makes, as Studio works it out: the target long side at the image's aspect, else the image times its scale. */
+export function resultSize(m: Dimensions, s: { scale: number } | { target: number }): Dimensions {
+  const w = Math.max(1, m.width),
+    h = Math.max(1, m.height);
+  if ("scale" in s) return { width: s.scale * w, height: s.scale * h };
+  return w >= h
+    ? { width: s.target, height: Math.max(1, Math.round((s.target * h) / w)) }
+    : { width: Math.max(1, Math.round((s.target * w) / h)), height: s.target };
+}
+
+/**
+ * The scales an upscaler makes of a clip, smallest first: Radiance upscales clips by a whole scale
+ * only, to at most its longest side and to sides that are a multiple of its own.
+ */
+export const videoFits = (m: Dimensions, e: QueueUpscaleEngine): Fit[] =>
+  [2, 4]
+    .filter((scale) => e.scales?.includes(scale))
+    .map((scale) => ({ scale, width: scale * m.width, height: scale * m.height }))
+    .filter(
+      (f) =>
+        (!e.maxVideoSide || Math.max(f.width, f.height) <= e.maxVideoSide) &&
+        (!e.videoMultiple || (f.width % e.videoMultiple === 0 && f.height % e.videoMultiple === 0)),
+    );
+
+/** The fit an upscaler makes of a clip for a size: that scale when it fits, else the largest that does. */
+export function videoFit(m: Dimensions, e: QueueUpscaleEngine, s: Size): Fit | undefined {
+  const fits = videoFits(m, e);
+  return ("scale" in s && fits.find((f) => f.scale === s.scale)) || fits.at(-1);
+}

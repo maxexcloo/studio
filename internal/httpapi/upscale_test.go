@@ -1,12 +1,11 @@
 package httpapi_test
 
 import (
-	"database/sql"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -58,7 +57,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	source := madeImage(t, f, events)
 
 	options := readJSON[queue.UpscaleOptions](t, request(t, f, "GET", "/api/upscale", "", nil, 200))
-	if fmt.Sprint(options) != "{[{fixture-imagesr Fixture ImageSR [1 2 4] [2048 4096] false} {fixture-seedvr2 Fixture SeedVR2 [1 2 4] [2048 4096] true}]}" {
+	if fmt.Sprint(options) != "{[{fixture-imagesr Fixture ImageSR [1 2 4] [2048 4096] false 0 0} {fixture-seedvr2 Fixture SeedVR2 [1 2 4] [2048 4096] true 64 4}]}" {
 		t.Fatalf("upscale options: %v", options)
 	}
 	// The account's chosen upscaler comes first, so it is the default everywhere.
@@ -103,7 +102,8 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	}
 	// A plain upscale doubles; 4x is the one other scale.
 	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{"scale":4}}`, model, source), nil, 202).Body.Close()
-	if fourfold, err := f.db.Media(t.Context(), 1, doneResult(t, events)); err != nil || fourfold.Width != 256 || fourfold.Height != 192 {
+	fourfold, err := f.db.Media(t.Context(), 1, doneResult(t, events))
+	if err != nil || fourfold.Width != 256 || fourfold.Height != 192 {
 		t.Fatalf("4x copy: %+v %v", fourfold, err)
 	}
 	first := upscale()
@@ -120,10 +120,20 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	}
 	second := upscale()
 	if item := upscaled(); *item.UpscaleID != second.ID {
-		t.Fatalf("a new upscale replaces the old: %+v %+v", item, second)
+		t.Fatalf("a new upscale is not the latest: %+v %+v", item, second)
 	}
-	if _, err := f.db.Media(t.Context(), 1, first.ID); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("the replaced upscale was kept: %v", err)
+	// Every upscale stays, listed newest first with its upscaler's name.
+	listed := readJSON[[]store.Upscale](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d/upscales", source), "", nil, 200))
+	var got []string
+	for _, u := range listed {
+		got = append(got, fmt.Sprintf("%d %s %dx%d", u.ID, u.ModelName, u.Width, u.Height))
+	}
+	if want := []string{
+		fmt.Sprintf("%d Fixture ImageSR 128x96", second.ID),
+		fmt.Sprintf("%d Fixture ImageSR 128x96", first.ID),
+		fmt.Sprintf("%d Fixture ImageSR 256x192", fourfold.ID),
+	}; !slices.Equal(got, want) {
+		t.Fatalf("upscales = %v, want %v", got, want)
 	}
 
 	// A refusal fails the job with Radiance's reason, without asking again.

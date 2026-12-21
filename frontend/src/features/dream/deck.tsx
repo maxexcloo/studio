@@ -308,7 +308,7 @@ export function Deck(props: {
               ? undefined
               : () => {
                   const m = media();
-                  if (m) props.menus?.(m)?.upscaleNow();
+                  if (m) props.menus?.(m)?.upscaleNow?.();
                 }
           }
           review={props.review}
