@@ -501,12 +501,21 @@ func TestGalleryListsChosenItemsInOrder(t *testing.T) {
 	exec(t, f, "UPDATE media SET hidden = 1 WHERE id IN (?, ?)", items[0], items[3])
 	exec(t, f, "UPDATE media SET origin = 'upload' WHERE id = ?", items[1])
 	exec(t, f, "UPDATE media SET account_id = ? WHERE id = ?", other.ID, items[3])
+	// A disliked or archived result still shows where it was made, such as in its chat.
+	exec(t, f, "UPDATE media SET verdict = 'hide', origin = 'chat', origin_ref = 'talk' WHERE id = ?", items[2])
+	exec(t, f, "UPDATE media SET review = 'archived' WHERE id = ?", items[0])
 	path := fmt.Sprintf("/api/media?id=%d&id=%d&id=%d&id=%d&id=%d", items[2], items[0], items[3], items[1], 999)
 	if got := ids(t, f, path); !slices.Equal(got, []int64{items[2], items[0], items[1]}) {
 		t.Fatalf("chosen items: %v", got)
 	}
 	if got := ids(t, f, path+"&kind=image"); !slices.Equal(got, []int64{items[0], items[1]}) {
 		t.Fatalf("chosen images: %v", got)
+	}
+	if got := ids(t, f, "/api/media?origin-ref=talk"); len(got) != 0 {
+		t.Fatalf("the gallery lists a disliked item: %v", got)
+	}
+	if got := ids(t, f, "/api/media?origin-ref=talk&verdict=any"); !slices.Equal(got, []int64{items[2]}) {
+		t.Fatalf("any verdict: %v", got)
 	}
 	request(t, f, "GET", "/api/media?id=x", "", nil, 400).Body.Close()
 }

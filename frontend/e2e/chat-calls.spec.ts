@@ -1,5 +1,5 @@
 import { expect, test, unique } from "./fixtures";
-import { pick } from "./helpers";
+import { pick, viewerAction, viewerReady } from "./helpers";
 import { createChat, log, openChat, say } from "./helpers-chat";
 
 test("A generation's card shows what it ran with, and Edit & Run queues a changed copy @shared", async ({
@@ -37,4 +37,31 @@ test("A generation's card shows what it ran with, and Edit & Run queues a change
   ).toHaveCount(1);
   await expect(tiles).toHaveCount(2);
   await expect(log(page).getByText("Generated 1 Image", { exact: true })).toHaveCount(2);
+});
+
+test("A disliked result still shows in its chat, opens in the viewer and can be undone @shared", async ({
+  page,
+  request,
+}) => {
+  const { id, title } = await createChat(request, "Disliked");
+  await openChat(page, { id, title });
+  const prompt = unique("A teapot on a shelf");
+  await say(page, `fixture:tool generate ${JSON.stringify({ prompt, models: ["fixture-image"] })}`);
+  const tile = log(page).locator("a[data-id]:not([inert] *)");
+  await expect(tile).toHaveCount(1);
+  const media = await tile.getAttribute("data-id");
+  expect(
+    (await request.put(`/api/media/${media}/verdict`, { data: { verdict: "hide" } })).ok(),
+  ).toBe(true);
+  // The gallery leaves it out, the chat doesn't.
+  const gallery = await (await request.get(`/api/media?origin-ref=${id}`)).json();
+  expect(gallery.items).toHaveLength(0);
+  await page.reload();
+  await expect(tile).toHaveCount(1);
+  await tile.click();
+  await viewerReady(page);
+  await viewerAction(page, "Undo Dislike");
+  await expect
+    .poll(async () => (await (await request.get(`/api/media/${media}`)).json()).verdict)
+    .toBe("neutral");
 });

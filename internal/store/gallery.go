@@ -32,7 +32,7 @@ type GalleryFilter struct {
 	// Comparison is compared or standalone; it needs the Compare plugin.
 	Comparison string `json:"comparison,omitempty"`
 	Originals  bool   `json:"originals,omitempty"`
-	// Verdict is star, hide or neutral; hidden items list only when asked for.
+	// Verdict is star, hide, neutral or any; hidden items list only when asked for, or chosen.
 	Verdict string `json:"verdict,omitempty"`
 	From    *int64 `json:"from,omitempty"`
 	Until   *int64 `json:"until,omitempty"`
@@ -47,7 +47,7 @@ type GalleryFilter struct {
 	Seed string `json:"seed,omitempty"`
 	// IDs keeps only these items, in this order, such as Similar's ranking.
 	IDs []int64 `json:"-"`
-	// Chosen says the caller asked for IDs by name: they list even hidden or uploaded, as Dream's results and Chat's uploads are.
+	// Chosen says the caller asked for IDs by name: they list even hidden, disliked, archived or uploaded, as Chat's and Dream's results are.
 	Chosen bool `json:"-"`
 }
 
@@ -293,10 +293,14 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	if filter.Originals {
 		add("parent_id IS NULL")
 	}
-	if filter.Verdict != "" {
+	switch filter.Verdict {
+	case "any":
+	case "":
+		if !filter.Chosen {
+			add("verdict <> 'hide'")
+		}
+	default:
 		add("verdict = ?", filter.Verdict)
-	} else {
-		add("verdict <> 'hide'")
 	}
 	if filter.From != nil {
 		add("created_at >= ?", *filter.From)

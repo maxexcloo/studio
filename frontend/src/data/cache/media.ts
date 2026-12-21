@@ -47,15 +47,20 @@ function matches(filter: MediaFilter, item: StoreMedia): boolean | undefined {
   const until = instant(filter.until);
   const models = [filter.model ?? []].flat();
   const video = filter["has-video"] ? truthy(filter["has-video"]) : null;
+  // Items asked for by ID list whatever the gallery leaves out, as the server lists them.
+  const chosen = filter.id !== undefined;
   const checks = [
-    !item.hidden,
+    chosen || !item.hidden,
     // Uploads list only when asked for, or in a set or a collection (the server's rule).
-    Boolean(filter.origin || filter.set || filter.collection) || !UPLOADS.includes(item.origin),
+    chosen ||
+      Boolean(filter.origin || filter.set || filter.collection) ||
+      !UPLOADS.includes(item.origin),
     !filter.kind || item.kind === filter.kind,
-    // Hidden items list only under the Hidden filter.
-    filter.verdict ? item.verdict === filter.verdict : item.verdict !== "hide",
+    // Disliked items list only under the Hidden filter, or any verdict, or chosen.
+    filter.verdict === "any" ||
+      (filter.verdict ? item.verdict === filter.verdict : chosen || item.verdict !== "hide"),
     // Archived items list only in the Archived view.
-    !!filter.review || item.review !== "archived",
+    chosen || !!filter.review || item.review !== "archived",
     !filter.set || String(item.setId) === filter.set,
     !filter["origin-ref"] || item.originRef === filter["origin-ref"],
     !filter["origin-ref-prefix"] || !!item.originRef?.startsWith(filter["origin-ref-prefix"]),
@@ -67,8 +72,7 @@ function matches(filter: MediaFilter, item: StoreMedia): boolean | undefined {
   ];
   if (checks.includes(false)) return false;
   // A list of chosen items keeps their order, which only the server applies.
-  if (filter.id !== undefined)
-    return [filter.id].flat().includes(String(item.id)) ? undefined : false;
+  if (chosen) return [filter.id].flat().includes(String(item.id)) ? undefined : false;
   const unknown =
     filter.q?.trim() ||
     from === undefined ||
