@@ -15,6 +15,7 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { Frame, scrollerOf, SelectingBar } from "./frame";
+import { redditPlace, setRedditPlace } from "./open";
 import { More, Pending } from "./pending";
 import { useReddit } from "./reddit-actions";
 import { Strip, Tools, type SavedSort } from "./reddit-bar";
@@ -127,6 +128,12 @@ export default function Reddit() {
         () => {},
       );
   };
+  onSettled(() => {
+    // Opened from a link to a place, such as a post's subreddit in a new tab.
+    const place = untrack(redditPlace);
+    setRedditPlace(undefined);
+    if (place) onText(place, false);
+  });
   const failed = () => {
     toast.error("Couldn't open that post");
     setLinked(undefined);
