@@ -1,9 +1,11 @@
+import { Columns2, Maximize2 } from "lucide";
+
 import type { StoreMedia } from "../../api/types.gen";
 import { byName } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useUpscalers } from "../../queries/edits";
+import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { useOpenViewer } from "../viewer/link";
 import { openUpscaleCompare } from "../viewer/upscale";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
 
@@ -12,7 +14,6 @@ const edgeLabel = (edge: number) => (edge % 1024 ? `${edge} px` : `${edge / 1024
 
 /** An item's Upscale menu: scale or size and model, then Upscale and its result A–Z. */
 export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
-  const openViewer = useOpenViewer();
   const choices = useItemChoices(),
     upscalers = useUpscalers();
   // For an image, the long sides the engine reaches, as "To 2K".
@@ -55,15 +56,15 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
     })),
     {
       divider: true,
-      label: "Compare Upscale",
+      label: "View Upscale",
+      icon: <Icon of={Columns2} />,
       disabled: !m.upscaleId,
       onSelect: () => openUpscaleCompare(m),
     },
     {
-      label: "Show Upscale",
-      disabled: !m.upscaleId,
-      onSelect: () => openViewer({ id: m.upscaleId!, kind: m.kind }),
+      label: "Upscale",
+      icon: <Icon of={Maximize2} />,
+      onSelect: () => jobs.upscale(m, choices.sizeRequest()),
     },
-    { label: "Upscale", onSelect: () => jobs.upscale(m, choices.sizeRequest()) },
   ];
 }
