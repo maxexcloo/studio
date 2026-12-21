@@ -47,6 +47,28 @@ test("A tile's menu keeps Chat About This with More Like This, and a desktop sho
   expect(await menu.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
 });
 
+test("A phone's tiles are even squares edge to edge, and a desktop's keep their corners", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A tiled cove");
+  const made = (await generate(request, { prompt, count: 2 })).results;
+  await open(page, "/images");
+  await searchFor(page, prompt, 2);
+  const boxes = await Promise.all(made.map(async (id) => (await tile(page, id).boundingBox())!));
+  const radius = await tile(page, made[0]!).evaluate((el) => getComputedStyle(el).borderRadius);
+  if (!isPhone(page)) {
+    expect(radius).not.toBe("0px");
+    return;
+  }
+  expect(radius).toBe("0px");
+  const [first, second] = [...boxes].sort((a, b) => a.x - b.x);
+  expect(first!.x).toBe(0);
+  expect(second!.x).toBe(first!.x + first!.width);
+  expect(second!.y).toBe(first!.y);
+  for (const b of boxes) expect(Math.abs(b.width - b.height)).toBeLessThanOrEqual(1);
+});
+
 test("A result arriving above leaves the tiles in view where they are", async ({
   page,
   request,

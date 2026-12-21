@@ -5,7 +5,7 @@ import { columnsOn } from "../../lib/columns";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { createVirtualizer } from "../../lib/virtual";
 import { fadeIn } from "../../theme/motion";
-import { view } from "./civitai-options";
+import { flush, view } from "./civitai-options";
 import { scrollerOf } from "./frame";
 
 const GAP = 8;
@@ -36,9 +36,12 @@ export function Masonry<T extends { key: string }>(props: {
   const grid = createMemo(() => {
     const { width } = box();
     const columns = view.display === "feed" ? 1 : columnsOn(view.columns);
-    const lane = (width - GAP * (columns - 1)) / columns;
+    const gap = flush() ? 0 : GAP;
+    const lane = (width - gap * (columns - 1)) / columns;
+    // Tiles without gaps meet on whole pixels, so no seam shows between them.
+    const edge = (at: number) => (gap ? at * (lane + gap) : Math.round(at * lane));
     const lanes = Array<number>(columns).fill(0);
-    const bands: { item: T; left: number; top: number; height: number }[][] = [];
+    const bands: { item: T; left: number; top: number; width: number; height: number }[][] = [];
     if (width)
       for (const item of props.items) {
         const top = Math.min(...lanes),
@@ -46,11 +49,13 @@ export function Masonry<T extends { key: string }>(props: {
           height = Math.round(props.height(item, lane));
         const band = Math.floor(top / BAND);
         while (bands.length <= band) bands.push([]);
-        bands[band]!.push({ item, left: at * (lane + GAP), top: top - band * BAND, height });
-        lanes[at] = top + height + GAP;
+        const left = edge(at);
+        const width = gap ? lane : edge(at + 1) - left;
+        bands[band]!.push({ item, left, top: top - band * BAND, width, height });
+        lanes[at] = top + height + gap;
       }
-    const height = Math.max(0, Math.max(...lanes) - GAP);
-    return { bands, lane, height, count: Math.ceil(height / BAND) };
+    const height = Math.max(0, Math.max(...lanes) - gap);
+    return { bands, height, count: Math.ceil(height / BAND) };
   });
   const rows = createVirtualizer(scroller, () => ({
     sizes: Array.from({ length: grid().count }, (_, i) => Math.min(BAND, grid().height - i * BAND)),
@@ -113,7 +118,7 @@ export function Masonry<T extends { key: string }>(props: {
                   style={{
                     left: `${tile().left}px`,
                     top: `${tile().top}px`,
-                    width: `${grid().lane}px`,
+                    width: `${tile().width}px`,
                     height: `${tile().height}px`,
                   }}
                 >

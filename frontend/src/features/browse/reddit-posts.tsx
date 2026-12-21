@@ -8,7 +8,7 @@ import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
 import type { Reddit } from "./reddit-actions";
 import { PostCard, PostTile, shapeOf } from "./reddit-cards";
-import { path, prefs } from "./reddit-state";
+import { flush, path, prefs } from "./reddit-state";
 
 /**
  * Posts in the layout chosen. A click opens one, or while selecting, or with Shift or Cmd, selects;
@@ -118,7 +118,7 @@ export function Posts(props: {
               when={prefs.display === "masonry"}
               fallback={
                 <div
-                  class="grid gap-2"
+                  class={["grid", flush() ? "gap-0" : "gap-2"]}
                   style={{ "grid-template-columns": `repeat(${columns()}, minmax(0, 1fr))` }}
                 >
                   <For each={props.posts} keyed={(p) => p.id}>

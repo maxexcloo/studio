@@ -30,7 +30,7 @@ import { Ring, Tick } from "../../ui/selection-bar";
 import { CardLink } from "./card-link";
 import { InlineVideo } from "./inline-video";
 import type { Reddit } from "./reddit-actions";
-import { allImported, listing, open, prefs, spot, veil } from "./reddit-state";
+import { allImported, flush, listing, open, prefs, spot, veil } from "./reddit-state";
 import { memberOf, memberPath } from "./redlib";
 
 /** A picture's shape once seen, so a masonry keeps its places when tiles come back. */
@@ -180,7 +180,7 @@ export function PostTile(props: CardProps & { square: boolean }) {
   return (
     <article
       data-post={props.post.id}
-      class="group relative overflow-hidden rounded-tile bg-surface"
+      class={["group relative overflow-hidden bg-surface", { "rounded-tile": !flush() }]}
     >
       <CardLink
         href={props.reddit.link(props.post)}
@@ -188,7 +188,13 @@ export function PostTile(props: CardProps & { square: boolean }) {
         selecting={props.selecting}
         selected={props.selected}
         onPress={() => props.onOpen()}
-        class="w-full rounded-tile text-left focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
+        class={[
+          "w-full text-left",
+          // Edge to edge, its focus ring sits over the picture.
+          flush()
+            ? "after:pointer-events-none after:absolute after:inset-0 after:ring-inset focus-visible:after:ring-2 focus-visible:after:ring-focus"
+            : "rounded-tile focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset",
+        ].join(" ")}
       >
         <div
           class="relative overflow-hidden bg-default"
@@ -232,6 +238,9 @@ export function PostTile(props: CardProps & { square: boolean }) {
           </div>
         </Show>
       </CardLink>
+      <Show when={props.selected}>
+        <Ring flat={flush()} />
+      </Show>
       <Show when={!props.selecting} fallback={<Tick on={props.selected} />}>
         <button
           type="button"
@@ -253,9 +262,6 @@ export function PostTile(props: CardProps & { square: boolean }) {
             <Icon of={Bookmark} class={["size-4", { "fill-current": saved() }]} />
           </span>
         </button>
-      </Show>
-      <Show when={props.selected}>
-        <Ring />
       </Show>
     </article>
   );

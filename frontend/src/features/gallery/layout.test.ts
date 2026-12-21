@@ -106,3 +106,37 @@ test("the gap and a line's height follow the metrics given", () => {
   expect(second(at(4))).toMatchObject({ left: 502, width: 498 });
   expect(second(at(8))).toMatchObject({ left: 504, width: 496 });
 });
+
+test("a square layout tiles even squares edge to edge on whole pixels", () => {
+  // Odd shapes and a day of half the lanes' tiles, which a masonry would widen.
+  const cells = [...day(0, 5), ...day(1, 2)].map((c, i) => ({
+    ...c,
+    item: { ...c.item, width: 1 + (i % 3), height: 2 },
+  }));
+  const square = layout(cells, 390, 4, 28, new Map(), false, undefined, undefined, 0, {
+    gap: 6,
+    line: 18,
+    square: true,
+  });
+  const boxes = square.rows.flatMap((r) => r.tiles.map((t) => t.box));
+  expect(new Set(boxes.map((b) => b.height))).toEqual(new Set([98]));
+  // Each row starts at the left edge, each tile where the last ended, and the last ends at the right.
+  const rows = Map.groupBy(boxes, (b) => b.top);
+  for (const row of rows.values()) {
+    expect(row[0]!.left).toBe(0);
+    for (let i = 1; i < row.length; i++)
+      expect(row[i]!.left).toBe(row[i - 1]!.left + row[i - 1]!.width);
+  }
+  expect([...rows.values()][0]!.map((b) => b.left + b.width).at(-1)).toBe(390);
+  // A day's rows follow on without a gap.
+  expect([...rows.keys()]).toEqual([28, 126, 252]);
+});
+
+test("a square layout carried on from the last matches one made whole", () => {
+  const cells = [...day(0, 9), ...day(1, 3), ...day(2, 11)];
+  const metrics = { gap: 4, line: 18, square: true };
+  const at = (n: number, prev?: ReturnType<typeof layout>) =>
+    layout(cells.slice(0, n), 390, 3, 28, new Map(), true, prev, undefined, 0, metrics);
+  const whole = (r: ReturnType<typeof layout>) => ({ ...r, resume: undefined });
+  expect(whole(at(cells.length, at(10)))).toEqual(whole(at(cells.length)));
+});

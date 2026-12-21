@@ -3,6 +3,7 @@ import { createSignal } from "solid-js";
 import type { RedditPost } from "../../data/plugins/reddit/queries";
 import type { Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
+import { desktop } from "../../lib/viewport";
 import type { SavedSort } from "./reddit-bar";
 import {
   listingPath,
@@ -35,6 +36,9 @@ export const [prefs, savePrefs] = persisted("reddit", {
   /** Places opened lately, newest first. */
   recent: [] as string[],
 });
+
+/** A phone's grid of bare pictures runs edge to edge as a photo grid: no gaps, corners or rings. */
+export const flush = () => !desktop() && prefs.display === "grid" && !prefs.titles;
 
 /** Where Reddit is, kept while the app is open so leaving for Studio and coming back changes nothing. */
 type Spot = { place: string; q: string; everywhere: boolean };

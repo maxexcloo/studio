@@ -1,5 +1,6 @@
 import type { Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
+import { desktop } from "../../lib/viewport";
 
 export const MODEL_SORTS = [["Highest Rated", "Most Downloaded", "Most Liked"], ["Newest"]];
 export const MEDIA_SORTS = [["Most Collected", "Most Comments", "Most Reactions"], ["Newest"]];
@@ -133,6 +134,8 @@ export const [view, setView] = persisted<View>(
 );
 
 export const isMedia = () => view.tab === "images" || view.tab === "videos";
+/** A phone's grid of pictures runs edge to edge as a photo grid: no gaps, corners or rings. */
+export const flush = () => !desktop() && view.display === "grid" && isMedia();
 export const clearFilters = () => setView({ ...FILTERS, mine: false });
 /** Whether the listing is one creator's or model's, which shows whole rather than narrowed by base model. */
 export const scoped = () =>

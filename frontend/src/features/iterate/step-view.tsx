@@ -4,6 +4,7 @@ import { createSignal, For, Show } from "solid-js";
 import { mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { duration } from "../../lib/format";
+import { desktop } from "../../lib/viewport";
 import { usePreviews } from "../../queries/jobs";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
@@ -47,6 +48,7 @@ export function StepView(props: {
   const [open, setOpen] = createSignal(false);
   const stepChange = () => (!props.step.varied ? props.step.change : undefined);
   const stepStatus = () => status(props.step);
+  const aspect = () => (desktop() ? props.step.aspect : "1");
   // The picture a trail started from belongs to the gallery or the trail it came from, not this one.
   const seed = () => props.step.key.startsWith("from:");
   // A varied step's pictures each have their own prompt, which their menus edit, vary and branch from.
@@ -177,12 +179,13 @@ export function StepView(props: {
           </Show>
         </div>
       </Page>
-      <div class="grid grid-cols-2 gap-1 px-(--media-inset) md:grid-cols-4 md:gap-1.5">
+      {/* A phone's results run edge to edge as a photo grid: even squares without gaps or corners. */}
+      <div class="grid grid-cols-2 px-(--media-inset) md:grid-cols-4 md:gap-1.5">
         <For each={props.step.items} keyed={(m) => m.id}>
-          {(m) => <Made item={m()} aspect={props.step.aspect} actions={props.actions} />}
+          {(m) => <Made item={m()} aspect={aspect()} actions={props.actions} />}
         </For>
         <For each={props.step.waiting} keyed={false}>
-          {(slot) => <Waiting job={slot().job} index={slot().index} aspect={props.step.aspect} />}
+          {(slot) => <Waiting job={slot().job} index={slot().index} aspect={aspect()} />}
         </For>
       </div>
     </section>
@@ -202,7 +205,7 @@ function Made(props: { item: StoreMedia; aspect: string; actions: Actions }) {
       onPointerEnter={(e) => setHover(props.item.kind === "video" && e.pointerType === "mouse")}
       onPointerLeave={() => setHover(false)}
       data-id={props.item.id}
-      class="group relative overflow-hidden rounded-tile"
+      class="group relative overflow-hidden md:rounded-tile"
       style={{ "aspect-ratio": props.aspect, background: warmedPlaceholderOf(props.item) }}
     >
       <button
@@ -271,7 +274,7 @@ function Waiting(props: { job?: StoreJob; index: number; aspect: string }) {
   return (
     <div
       aria-label="Generating"
-      class="relative overflow-hidden rounded-tile bg-surface"
+      class="relative overflow-hidden bg-surface md:rounded-tile"
       style={{ "aspect-ratio": props.aspect }}
     >
       <GeneratingPreview
