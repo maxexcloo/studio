@@ -24,6 +24,7 @@ import {
 } from "../../queries/settings";
 import { toast } from "../../ui/toast";
 import { itemContext } from "./suggestions";
+import { type Size, sizeKey, sizeOf, videoFit, videoFits } from "./upscale-sizes";
 
 /** Failures already show through the mutation cache's toast. */
 export const noop = () => {};
@@ -43,16 +44,6 @@ const markWriting = (ids: number[], on: boolean) =>
     }
     return next;
   });
-
-/** An upscale's size: a scale, or a long side to reach. */
-export type Size = { scale: number } | { target: number };
-const sizeKey = (s: Size) => ("scale" in s ? `${s.scale}x` : String(s.target));
-const sizeOf = (key: string | undefined): Size =>
-  key?.endsWith("x")
-    ? { scale: Number.parseInt(key) }
-    : key
-      ? { target: Number(key) }
-      : { scale: 2 };
 
 /** The length, video model, edit model, count and upscaler an item's menus act with, and the setters that keep them on the account. */
 export function useItemChoices() {
@@ -77,6 +68,11 @@ export function useItemChoices() {
       const list = (upscalers.isSuccess ? upscalers.data : []).filter((e) => !video || e.videos);
       return list.find((e) => e.id === preferences.data?.upscaleEngine)?.id ?? list[0]?.id;
     },
+    /** The upscalers that make a larger copy of a clip. */
+    videoEngines: (m: StoreMedia) =>
+      (upscalers.isSuccess ? upscalers.data : []).filter(
+        (e) => e.videos && videoFits(m, e).length > 0,
+      ),
     length: () => (work.isSuccess ? work.data.videoSeconds : 0),
     videoModel: () =>
       dflt(work.isSuccess ? work.data.videoModel : undefined, models.loaded("video")),
@@ -214,17 +210,31 @@ export function useItemJobs(options: Options) {
     animateOne("/animate", animateBody(m, { prompt })).then(
       (r) => void (r.jobs?.[0] && options.onJob?.(r.jobs[0])),
     );
-  const upscale = (
-    m: StoreMedia,
-    size: Size = { scale: 2 },
-    model = choices.engine(m.kind === "video"),
-  ) =>
-    run({
+  /**
+   * Upscales an item. A clip takes the size its upscaler can make of it (the largest when the size
+   * asked for doesn't fit), on the upscaler asked for if it makes one, else the first that does; an
+   * image takes a scale or target, Largest being a clip's alone.
+   */
+  const upscale = (m: StoreMedia, size: Size = { scale: 2 }, model?: string) => {
+    if (m.kind === "video") {
+      const engines = choices.videoEngines(m);
+      const engine = engines.find((e) => e.id === (model ?? choices.engine(true))) ?? engines[0];
+      const fit = engine && videoFit(m, engine, size);
+      if (!engine || !fit) return void toast.error("Already at the largest size this can upscale");
+      return run({
+        kind: "upscale",
+        model: engine.id,
+        parentId: m.id,
+        request: { scale: fit.scale },
+      });
+    }
+    return run({
       kind: "upscale",
-      model,
+      model: model ?? choices.engine(false),
       parentId: m.id,
-      request: size,
+      request: "largest" in size ? { scale: 2 } : size,
     });
+  };
   return {
     again,
     animatePrompt,

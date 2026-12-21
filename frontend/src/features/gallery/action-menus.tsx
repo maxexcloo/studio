@@ -56,7 +56,10 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       },
       edit: menu("edit"),
       recreate: menu("recreate"),
-      upscale: menu("upscale"),
+      // Whether the item can grow at all, until the menus load taken to be so.
+      upscale: Object.assign(menu("upscale"), {
+        available: (m: StoreMedia) => loaded()?.menus.upscale.available(m) ?? true,
+      }),
       discover: menu("discover"),
       copy: menu("copy"),
     },

@@ -51,3 +51,27 @@ test("Each of an item's upscales opens from the Upscale menu and the compare vie
   await compare.getByRole("button", { name: "View Upscale", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/images/${seedvr!.id}$`));
 });
+
+test("A clip's Upscale menu offers only the sizes and upscalers that fit it", async ({
+  page,
+  request,
+}) => {
+  const [clip] = (
+    await generate(request, { prompt: unique("A clip to upscale") }, "done", {
+      kind: "video",
+      model: "fixture-video",
+    })
+  ).results;
+  await open(page, `/videos/${clip}`);
+  await viewerReady(page);
+  await upscaleMenu(page).click();
+  const menu = page.getByRole("menu");
+  // The 32×18 clip grows to at most 64 px a side on Fixture SeedVR2, so only 2× fits.
+  await expect(
+    menu.getByRole("menuitemradio", { name: "Largest · 64×36", exact: true }),
+  ).toBeVisible();
+  await expect(menu.getByRole("menuitemradio", { name: "2× · 64×36", exact: true })).toBeVisible();
+  await expect(menu.getByRole("menuitemradio", { name: /^4×/ })).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: "Fixture SeedVR2", exact: true })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Fixture ImageSR", exact: true })).toHaveCount(0);
+});

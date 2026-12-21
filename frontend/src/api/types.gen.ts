@@ -2974,7 +2974,7 @@ export type QueuePausedModels = { "models": Array<QueuePausedModel> | null; "tri
 
 export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
 
-export type QueueUpscaleEngine = { "id": string; "name": string; "scales": Array<number> | null; "targets": Array<number> | null; "videos": boolean; };
+export type QueueUpscaleEngine = { "id": string; "maxVideoSide": number; "name": string; "scales": Array<number> | null; "targets": Array<number> | null; "videoMultiple": number; "videos": boolean; };
 
 export type QueueUpscaleOptions = { "engines": Array<QueueUpscaleEngine> | null; };
 
