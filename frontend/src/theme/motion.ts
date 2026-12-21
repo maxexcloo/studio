@@ -63,6 +63,9 @@ export function fadeOutCopy(el: Element | undefined) {
   document.body.append(copy);
   // Inserted again, the copy would replay its own entrance.
   for (const a of copy.getAnimations({ subtree: true })) a.finish();
-  void animate(copy, { opacity: [1, 0] }, { duration: 110, easing: "var(--ease-out)" })
-    .finished.then(() => copy.remove());
+  void animate(
+    copy,
+    { opacity: [1, 0] },
+    { duration: 110, easing: "var(--ease-out)" },
+  ).finished.then(() => copy.remove());
 }
