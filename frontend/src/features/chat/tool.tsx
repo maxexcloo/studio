@@ -6,6 +6,7 @@ import { thumbUrl } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { count } from "../../lib/format";
 import { useChatTools, useRunCall } from "../../queries/chat";
+import { useLoraTitle } from "../../queries/library";
 import { fetchItem, useMediaList } from "../../queries/media";
 import { modelName, useModels } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
@@ -387,6 +388,7 @@ const prompt = (p: string) => <p class="line-clamp-3 text-sm break-words text-mu
 /** What a call makes with: its prompts (three, then Show More), LoRAs and the items it starts from. */
 function Inputs(props: { inputs: CallInputs }) {
   const [all, setAll] = createSignal(false);
+  const titleOf = useLoraTitle();
   const more = () => props.inputs.prompts.length - 3;
   return (
     <div class="space-y-1.5">
@@ -417,7 +419,9 @@ function Inputs(props: { inputs: CallInputs }) {
           </For>
           <For each={props.inputs.loras}>
             {(l) => (
-              <Chip size="sm">{l.strength === undefined ? l.name : `${l.name} ${l.strength}`}</Chip>
+              <Chip size="sm">
+                {l.strength === undefined ? titleOf(l.name) : `${titleOf(l.name)} ${l.strength}`}
+              </Chip>
             )}
           </For>
         </div>
