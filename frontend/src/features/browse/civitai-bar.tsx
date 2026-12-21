@@ -12,8 +12,6 @@ import { FacetChoices, FilterPopup, FilterSection } from "../../ui/filter-popup"
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { defaultRow, group } from "../../ui/menu-items";
-import { Popup } from "../../ui/popup";
-import { Segmented } from "../../ui/segmented";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
 import { Zoom } from "../../ui/zoom";
@@ -212,13 +210,42 @@ function Filters(props: { mine: Mine }) {
   );
 }
 
-/** How the listing shows, kept per account. */
+/** How the listing shows, kept per account: its layout and, but for a feed, its zoom, then what each card shows. */
 export function ViewOptions(props: { onSave?: () => void }) {
+  const toggle = (label: string, description: string, key: "badges" | "facts" | "hideOwned") => ({
+    label,
+    description,
+    checked: view[key],
+    toggle: true,
+    onSelect: () => setView({ [key]: !view[key] }),
+  });
   return (
-    <Popup
-      title="View"
-      class="w-80"
-      placement="bottom-end"
+    <Menu
+      label="View"
+      header={
+        view.display === "feed" ? undefined : (
+          <Zoom
+            columns={columnsOn(view.columns)}
+            onChange={(n) => setView({ columns: withColumns(view.columns, n) })}
+          />
+        )
+      }
+      items={() => [
+        ...LAYOUTS.map((l) => ({
+          label: l.label,
+          checked: view.display === l.value,
+          onSelect: () => setView({ display: l.value }),
+        })),
+        ...group([
+          toggle("Badges", "Type, prompt and what you have", "badges"),
+          toggle("Details", "Base model, downloads and likes", "facts"),
+          toggle("Hide What I Have", "Models in Library and imported media", "hideOwned"),
+        ]),
+        // Desktop's bar has room for it.
+        ...(!desktop() && props.onSave
+          ? group([{ label: "Save Search…", onSelect: props.onSave }])
+          : []),
+      ]}
       trigger={(p) => (
         <Button
           {...p}
@@ -232,57 +259,7 @@ export function ViewOptions(props: { onSave?: () => void }) {
           </Show>
         </Button>
       )}
-    >
-      {(close) => (
-        <div class="space-y-2">
-          <Segmented
-            label="Layout"
-            class="w-full"
-            value={view.display}
-            onChange={(display) => setView({ display })}
-            options={[...LAYOUTS]}
-          />
-          <Show when={view.display !== "feed"}>
-            <Zoom
-              columns={columnsOn(view.columns)}
-              onChange={(n) => setView({ columns: withColumns(view.columns, n) })}
-            />
-          </Show>
-          <SwitchRow
-            label="Badges"
-            hint="Type, prompt and what you have"
-            checked={view.badges}
-            onChange={(badges) => setView({ badges })}
-          />
-          <SwitchRow
-            label="Details"
-            hint="Base model, downloads and likes"
-            checked={view.facts}
-            onChange={(facts) => setView({ facts })}
-          />
-          <SwitchRow
-            label="Hide What I Have"
-            hint="Models in Library and imported media"
-            checked={view.hideOwned}
-            onChange={(hideOwned) => setView({ hideOwned })}
-          />
-          {/* Desktop's bar has room for it. */}
-          <Show when={!desktop() && props.onSave}>
-            <Button
-              variant="secondary"
-              class="w-full"
-              onClick={() => {
-                close();
-                props.onSave!();
-              }}
-            >
-              <Icon of={BookmarkPlus} />
-              Save Search
-            </Button>
-          </Show>
-        </div>
-      )}
-    </Popup>
+    />
   );
 }
 

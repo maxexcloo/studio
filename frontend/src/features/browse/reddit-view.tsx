@@ -1,36 +1,63 @@
-import type { JSX } from "@solidjs/web";
 import { LayoutGrid } from "lucide";
-import { For, Show } from "solid-js";
+import { Show } from "solid-js";
 
 import { columnsOn, withColumns } from "../../lib/columns";
 import { Button } from "../../ui/button";
 import { CountBadge } from "../../ui/count-badge";
 import { Icon } from "../../ui/icon";
-import { Popup } from "../../ui/popup";
-import { Segmented } from "../../ui/segmented";
-import { SwitchRow } from "../../ui/switch";
+import { Menu, type MenuItem } from "../../ui/menu";
+import { choice, group } from "../../ui/menu-items";
 import { Zoom } from "../../ui/zoom";
 import { hiding, prefs, savePrefs, type Layout, type Veil } from "./reddit-state";
 
-const Choice = (props: { label: string; children: JSX.Element }) => (
-  <div class="space-y-1.5 py-2">
-    <p class="text-xs text-muted">{props.label}</p>
-    {props.children}
-  </div>
-);
-
+const LAYOUTS: { value: Layout; label: string }[] = [
+  { value: "feed", label: "Feed" },
+  { value: "grid", label: "Grid" },
+  { value: "masonry", label: "Masonry" },
+];
 const VEILS: { value: Veil; label: string }[] = [
   { value: "show", label: "Show" },
   { value: "blur", label: "Blur" },
   { value: "hide", label: "Hide" },
 ];
 
-/** How posts show: their layout and size, and which are left out. Each choice applies as made. */
+/** How posts show: their layout and, but for a feed, their zoom, then which are veiled or left out. */
 export function ViewPopup() {
+  const toggle = (label: string, key: "titles" | "mediaOnly" | "hideImported"): MenuItem => ({
+    label,
+    checked: prefs[key],
+    toggle: true,
+    onSelect: () => savePrefs({ [key]: !prefs[key] }),
+  });
   return (
-    <Popup
-      title="View"
-      placement="bottom-end"
+    <Menu
+      label="View"
+      header={
+        prefs.display === "feed" ? undefined : (
+          <Zoom
+            columns={columnsOn(prefs.columns)}
+            onChange={(n) => savePrefs({ columns: withColumns(prefs.columns, n) })}
+          />
+        )
+      }
+      items={() => [
+        ...LAYOUTS.map((l) => ({
+          label: l.label,
+          checked: prefs.display === l.value,
+          onSelect: () => savePrefs({ display: l.value }),
+        })),
+        ...group([
+          choice("NSFW", undefined, VEILS, prefs.nsfw, (nsfw) => savePrefs({ nsfw })),
+          choice("Spoilers", undefined, VEILS, prefs.spoilers, (spoilers) =>
+            savePrefs({ spoilers }),
+          ),
+        ]),
+        ...group([
+          toggle("Hide Imported", "hideImported"),
+          toggle("Media Only", "mediaOnly"),
+          ...(prefs.display === "feed" ? [] : [toggle("Titles", "titles")]),
+        ]),
+      ]}
       trigger={(p) => (
         <Button {...p} variant={hiding() ? "secondary" : "ghost"} label="View" class="relative">
           <Icon of={LayoutGrid} />
@@ -39,72 +66,6 @@ export function ViewPopup() {
           </Show>
         </Button>
       )}
-    >
-      {() => (
-        <div>
-          <Choice label="Layout">
-            <Segmented<Layout>
-              label="Layout"
-              class="w-full"
-              value={prefs.display}
-              onChange={(display) => savePrefs({ display })}
-              options={[
-                { value: "feed", label: "Feed" },
-                { value: "grid", label: "Grid" },
-                { value: "masonry", label: "Masonry" },
-              ]}
-            />
-          </Choice>
-          <Show when={prefs.display !== "feed"}>
-            <Choice label="Zoom">
-              <Zoom
-                columns={columnsOn(prefs.columns)}
-                onChange={(n) => savePrefs({ columns: withColumns(prefs.columns, n) })}
-              />
-            </Choice>
-          </Show>
-          <For
-            each={
-              [
-                { key: "nsfw", label: "NSFW" },
-                { key: "spoilers", label: "Spoilers" },
-              ] as const
-            }
-            keyed={(c) => c.key}
-          >
-            {(c) => (
-              <Choice label={c().label}>
-                <Segmented<Veil>
-                  label={c().label}
-                  class="w-full"
-                  value={prefs[c().key]}
-                  onChange={(v) => savePrefs({ [c().key]: v })}
-                  options={VEILS}
-                />
-              </Choice>
-            )}
-          </For>
-          <div class="pt-1">
-            <Show when={prefs.display !== "feed"}>
-              <SwitchRow
-                label="Titles"
-                checked={prefs.titles}
-                onChange={(titles) => savePrefs({ titles })}
-              />
-            </Show>
-            <SwitchRow
-              label="Media Only"
-              checked={prefs.mediaOnly}
-              onChange={(mediaOnly) => savePrefs({ mediaOnly })}
-            />
-            <SwitchRow
-              label="Hide Imported"
-              checked={prefs.hideImported}
-              onChange={(hideImported) => savePrefs({ hideImported })}
-            />
-          </div>
-        </div>
-      )}
-    </Popup>
+    />
   );
 }
