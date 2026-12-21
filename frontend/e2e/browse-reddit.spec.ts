@@ -3,7 +3,6 @@ import type { Page } from "@playwright/test";
 import { expect, isPhone, test, unique } from "./fixtures";
 import { pick } from "./helpers";
 import { browser, expectCompact, importSelected, openSource, pickFromMark } from "./helpers-browse";
-import { createChat, openChat } from "./helpers-chat";
 
 // Reddit lists the Redlib stand-in's RSS (redlib.ts), comments included. A post links to Reddit,
 // and is a toggle while selecting.
@@ -255,36 +254,6 @@ test("Studio's mark switches to Civitai, then back to Studio @shared", async ({ 
   await pickFromMark(page, "Studio");
   await expect(browser(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/images$/);
-});
-
-test("The narrowest phones open Browse from Account and return to the same place", async ({
-  page,
-  request,
-}) => {
-  test.skip(!isPhone(page), "Wider screens keep the mark's menu");
-  await page.setViewportSize({ width: 360, height: 780 });
-  const { id, title } = await createChat(request, "Browsed From");
-  await openChat(page, { id, title });
-  await page.addStyleTag({ content: ".page-stack { min-height: 3000px !important }" });
-  const down = () => page.evaluate(() => scrollY);
-  await expect(async () => {
-    await page.evaluate(() => scrollTo(0, 300));
-    await page.waitForTimeout(100);
-    expect(await down()).toBe(300);
-  }).toPass();
-  const account = page.getByRole("button", { name: "Account", exact: true });
-  await account.click();
-  await page.getByRole("menuitem", { name: "Reddit", exact: true }).click();
-  await expect(browser(page)).toBeVisible();
-  await pickFromMark(page, "Studio");
-  await expect(browser(page)).toHaveCount(0);
-  await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
-  expect(await down()).toBe(300);
-  await account.click();
-  await page.getByRole("menuitem", { name: "Civitai", exact: true }).click();
-  await pickFromMark(page, "Studio");
-  await expect(browser(page)).toHaveCount(0);
-  await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
 });
 
 test("Reddit's address follows the source shown and goes with Back @shared", async ({ page }) => {

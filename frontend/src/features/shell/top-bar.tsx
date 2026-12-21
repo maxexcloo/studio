@@ -195,7 +195,7 @@ export function Wordmark(props: { crowded?: boolean }) {
       aria-label="Studio"
       class={[
         "-ml-2 shrink-0 gap-1 justify-self-start px-2 text-foreground pointer-coarse:min-w-11 md:h-10",
-        // Six tabs at their least width leave the narrowest phones no room; Account's menu has Browse.
+        // Six tabs at their least width leave the narrowest phones no room; Import and Library open Browse there.
         { "max-[389px]:hidden": props.crowded },
       ]}
     >
