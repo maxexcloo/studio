@@ -1,4 +1,4 @@
-import { createEffect, createSignal } from "solid-js";
+import { createEffect, createSignal, flush } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 
@@ -6,10 +6,12 @@ import { desktop } from "../../lib/viewport";
  * How far the composer's chips give way to fit their row: 0 named, 1 icons only (wrapping onto a
  * second line where even those don't fit), read on desktop alone. The Output switch beside them narrows as they compact, so
  * each step's chip width is noted beside the room it leaves them, and the first step that fits is
- * the one answer for the row's width.
+ * the one answer for the row's width. Each step is applied and measured again before the frame
+ * paints, and until the first answer `fitted` is false, so the row can hold to one line meanwhile.
  */
 export function useChipFit(row: () => HTMLElement) {
   const [step, setStep] = createSignal(0, { ownedWrite: true });
+  const [fitted, setFitted] = createSignal(false, { ownedWrite: true });
   let notes: { width: number; room: number }[] = [],
     outerWidth = 0;
   createEffect(desktop, (on) => {
@@ -28,8 +30,8 @@ export function useChipFit(row: () => HTMLElement) {
         notes = [];
         if (step() !== 0) {
           setStep(0);
-          requestAnimationFrame(measure);
-          return;
+          flush();
+          return measure();
         }
       } else if (notes[step()] && notes[step()].width !== width) notes = [];
       notes[step()] = { width, room: chips.clientWidth };
@@ -37,8 +39,9 @@ export function useChipFit(row: () => HTMLElement) {
       const next = fits >= 0 ? fits : Math.min(1, step() + 1);
       if (next !== step()) {
         setStep(next);
-        requestAnimationFrame(measure);
-      }
+        flush();
+        measure();
+      } else setFitted(true);
     };
     const fit = new ResizeObserver(measure);
     fit.observe(chips.parentElement!);
@@ -50,5 +53,5 @@ export function useChipFit(row: () => HTMLElement) {
       changed.disconnect();
     };
   });
-  return step;
+  return [step, fitted] as const;
 }
