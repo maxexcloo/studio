@@ -51,6 +51,10 @@ type Queue struct {
 	expandHook  Prepare
 	providers   map[string]Provider
 
+	// runLimits caps the upscale, audio and each kind of cloud runs in flight; 0 doesn't. q.mu
+	// guards it.
+	runLimits RunLimits
+
 	// retryMu guards the automatic retry settings (delay and maximum).
 	retryMu sync.Mutex
 	delay   time.Duration
@@ -473,10 +477,13 @@ func (q *Queue) routeFull(job store.Job) bool {
 	limit := 0
 	switch {
 	case job.Provider == store.ProviderCloud:
-		limit = 4
-	case job.Route() == "upscale" || job.Route() == "audio":
-		limit = 1
-	default:
+		limit = q.runLimits.Cloud
+	case job.Route() == "upscale":
+		limit = q.runLimits.Upscale
+	case job.Route() == "audio":
+		limit = q.runLimits.Audio
+	}
+	if limit <= 0 {
 		return false
 	}
 	for _, other := range q.active {
@@ -485,6 +492,16 @@ func (q *Queue) routeFull(job store.Job) bool {
 		}
 	}
 	return limit <= 0
+}
+
+// RunLimits are how many upscale, audio and each kind of cloud runs may be in flight at once.
+type RunLimits struct{ Upscale, Audio, Cloud int }
+
+// LimitRuns sets how many upscale, audio and cloud runs may be in flight at once.
+func (q *Queue) LimitRuns(limits RunLimits) {
+	q.mu.Lock()
+	q.runLimits = limits
+	q.mu.Unlock()
 }
 
 // paced reports whether a job is a Radiance image or video request, which runs one per model.

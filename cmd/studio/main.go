@@ -170,6 +170,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	jobCtx, stopJobs := context.WithCancel(context.Background())
 	jobs := queue.New(jobCtx, db, files, hub, providers)
 	jobs.AutoRetry(time.Duration(cfg.Generation.RetryDelay)*time.Second, cfg.Generation.RetryAttempts)
+	jobs.LimitRuns(queue.RunLimits{Upscale: cfg.Generation.UpscaleRuns, Audio: cfg.Generation.AudioRuns, Cloud: cfg.Generation.CloudRuns})
 	tasks := &taskGroup{running: map[string]int{}}
 	var server *http.Server
 	// One deadline covers the whole stop. Work without a Radiance ID may finish first, as a restart
