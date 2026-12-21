@@ -88,7 +88,7 @@ export function Files() {
         </For>
       </Group>
       <Show when={files.data?.downloads?.length}>
-        <Group title="Downloading / Importing">
+        <Group title="Downloading & Importing">
           <For each={files.data?.downloads}>{(d) => <DownloadRow download={d} />}</For>
         </Group>
       </Show>

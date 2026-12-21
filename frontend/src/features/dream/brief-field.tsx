@@ -3,6 +3,7 @@ import { createSignal, Show } from "solid-js";
 
 import { writeBrief } from "../../queries/dream-projects";
 import { Button } from "../../ui/button";
+import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
@@ -56,8 +57,10 @@ export function BriefField(props: {
           disabled={busy() || !(props.name.trim() || props.brief.trim() || props.value.trim())}
           onClick={() => void write()}
         >
-          <Icon of={Sparkles} />
-          {busy() ? "Writing…" : props.value.trim() ? "Improve" : "AI Suggest"}
+          <Show when={busy()} fallback={<Icon of={Sparkles} />}>
+            <Spinner />
+          </Show>
+          {props.value.trim() ? "Improve" : "AI Suggest"}
         </Button>
       </div>
       <TextArea

@@ -9,6 +9,7 @@ import {
   useSaveDreamSettings,
 } from "../../queries/dream";
 import { isAdmin, useMe } from "../../queries/settings";
+import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Sheet } from "../../ui/sheet";
@@ -47,7 +48,7 @@ export function DreamSettings() {
       title="Dream Settings"
       placement="right"
     >
-      <Loading fallback={null}>
+      <Loading fallback={<LoadingState label="Loading Dream Settings" />}>
         <Fields />
       </Loading>
     </Sheet>

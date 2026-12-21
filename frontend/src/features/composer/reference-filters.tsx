@@ -76,6 +76,7 @@ export function PickerBar(props: {
     }));
   const reset = () => set({ source: fresh.source, kind: fresh.kind, verdict: fresh.verdict });
   const items = (): MenuItem[] => [
+    ...options("Rating", [{ value: "", label: "Any" }, ...RATING_OPTIONS], "verdict"),
     ...options(
       "Source",
       [
@@ -94,12 +95,11 @@ export function PickerBar(props: {
           "kind",
         )
       : []),
-    ...options("Rating", [{ value: "", label: "Any" }, ...RATING_OPTIONS], "verdict"),
   ];
   return (
     <div class="flex shrink-0 items-center gap-1 select-none">
       <SearchField
-        class="mr-1 min-w-0 flex-1"
+        class="min-w-0 flex-1"
         label="Search"
         value={props.q}
         onChange={props.onSearch}
