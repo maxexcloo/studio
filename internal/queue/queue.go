@@ -429,6 +429,20 @@ func (q *Queue) expandAhead(job store.Job) {
 	})
 }
 
+// expanding reports whether a waiting job's request is still being rewritten ahead of its model.
+func (q *Queue) expanding(id int64) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if e := q.expansions[id]; e != nil {
+		select {
+		case <-e.done:
+		default:
+			return true
+		}
+	}
+	return false
+}
+
 // ownWork reports whether a job is someone's own work on Radiance, which shares its GPUs with Dream's.
 func ownWork(job store.Job) bool {
 	return !job.Background() && (job.Provider == "" || job.Provider == store.ProviderRadiance)

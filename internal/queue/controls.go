@@ -34,6 +34,8 @@ func (q *Queue) dispatch(ctx context.Context, job store.Job) {
 // each job, never while a provider takes it, and each job reaches its provider before the next
 // starts, so providers receive queue order. A model busy as the pass begins keeps its jobs
 // waiting for the whole pass: freeing it starts another pass, so a later job can't take it first.
+// Likewise a job left waiting keeps its model's later jobs waiting, own and Dream's apart, so they
+// can't overtake it when what held it ends mid-pass.
 func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(context.Context) ([]store.Job, error)) error {
 	q.releasing.Lock()
 	defer q.releasing.Unlock()
@@ -47,11 +49,16 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 	}
 	q.pruneDeferred(jobs, account)
 	jobs = q.byAffinity(jobs)
+	type lane struct {
+		model string
+		dream bool
+	}
+	waiting := map[lane]bool{}
 	for _, job := range jobs {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if paced(job) && busy[job.Model] {
+		if paced(job) && (busy[job.Model] || waiting[lane{job.Model, job.Background()}]) {
 			continue
 		}
 		q.creating.Lock()
@@ -74,6 +81,9 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 			return err
 		case !held && current.Status == "queued" && q.providers[current.Route()] != nil:
 			active = q.launch(current)
+			if active == nil && paced(current) && !q.expanding(current.ID) {
+				waiting[lane{current.Model, current.Background()}] = true
+			}
 		}
 		q.creating.Unlock()
 		if active == nil {
