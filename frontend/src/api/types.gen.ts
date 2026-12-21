@@ -684,14 +684,6 @@ export interface StudioRoutes {
     response: { "conversation": ChatConversation; "draft": ChatDraft | null; "messages": Array<ChatMessage> | null; "nextAfter": number; };
     transport: "json";
   };
-  "GET /api/plugins/chat/conversations/{id}/messages/{messageId}/speech": {
-    params: { "id": string; "messageId": string; };
-    query: { "model"?: string; "voice"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: Blob;
-    transport: "binary";
-  };
   "GET /api/plugins/chat/files/{fileId}": {
     params: { "fileId": string; };
     query: Record<string, never>;

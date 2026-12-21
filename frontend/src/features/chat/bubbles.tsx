@@ -13,7 +13,6 @@ import { Actions, makeImages, statsLine } from "./actions";
 import { Sent } from "./attachments";
 import { askEdit, editAsked, setRegeneratingMessage } from "./current";
 import { Markdown } from "./markdown";
-import { useReadAloud } from "./read-aloud";
 import { useTapToShow } from "./tap-to-show";
 import { Tool } from "./tool";
 import { VersionSteps } from "./versions";
@@ -99,7 +98,6 @@ export function Reply(props: {
   followUps?: () => StoreJob[];
 }) {
   const regenerate = useRegenerate();
-  const readAloud = useReadAloud();
   const tap = useTapToShow();
   const chatModels = useChatModels();
   const models = useModels();
@@ -158,7 +156,6 @@ export function Reply(props: {
                 disabled: props.busy,
                 onSelect: () => setRegeneratingMessage(props.message),
               },
-              { ...readAloud(props.id, props.message.id), divider: true },
             ]}
           >
             <VersionSteps id={props.id} versions={props.versions} busy={props.busy} />
