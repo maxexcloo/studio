@@ -13,7 +13,7 @@ export function Stage(props: {
   sides: SideOf[];
   layout: Layout;
   onSelect?: (s: SideOf) => void;
-  onRetry?: (s: SideOf) => void;
+  onRetry?: (s: SideOf) => Promise<unknown>;
 }) {
   const [tapped, setTapped] = createSignal<string>();
   const selected = () => props.sides.find((s) => s.key === tapped()) ?? props.sides[0];

@@ -70,7 +70,7 @@ export function Side(props: {
   /** The sides' items, which its viewer pages through. */
   ids: number[];
   /** Absent where a side can't be retried. */
-  onRetry?: () => void;
+  onRetry?: () => Promise<unknown>;
   selected: boolean;
   tall: boolean;
   /** Plays the side's sound. */
@@ -78,6 +78,7 @@ export function Side(props: {
   onSelect: () => void;
 }) {
   const openViewer = useOpenViewer();
+  const [retrying, setRetrying] = createSignal(false);
   const v = () => props.side.variant;
   return (
     <section aria-label={props.side.label} class="flex min-h-0 flex-col">
@@ -114,7 +115,17 @@ export function Side(props: {
               >
                 <span class="text-on-media">Couldn't make this variant.</span>
                 <Show when={props.onRetry}>
-                  <Button size="sm" variant="secondary" onClick={() => props.onRetry!()}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={retrying()}
+                    onClick={() => {
+                      setRetrying(true);
+                      void props.onRetry!()
+                        .catch(() => {})
+                        .finally(() => setRetrying(false));
+                    }}
+                  >
                     <Icon of={RotateCcw} />
                     Retry
                   </Button>

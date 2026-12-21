@@ -155,7 +155,7 @@ function Workspace(props: { id: number; back: () => void }) {
       <Stage
         sides={sides()}
         layout={layout()}
-        onRetry={(s) => void retry.mutate({ id: props.id, position: s.variant.position })}
+        onRetry={(s) => retry.mutate({ id: props.id, position: s.variant.position })}
       />
     </>
   );
