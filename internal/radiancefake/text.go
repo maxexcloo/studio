@@ -168,7 +168,22 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	}
 	// Dream's idea writer gets a new idea each time, as it turns a repeat away.
 	if strings.Contains(string(input.Messages[0].Content), "You write one new ") {
-		parts = []string{`{"prompt":"Fixture idea ` + strconv.FormatInt(ideas.Add(1), 10) + `, a small synthetic landscape with a bright foreground"}`}
+		n := ideas.Add(1)
+		scenes := []string{
+			"sunlit terraced vineyard above misty river valley",
+			"weathered timber lighthouse overlooking stormy basalt cliffs",
+			"quiet botanical greenhouse filled with hanging ferns",
+			"narrow cobblestone alleyway glowing under paper lanterns",
+			"desert canyon archway bathed in copper dusk",
+			"snowy pine cabin beside frozen alpine mirror",
+			"bustling harbour fishmarket beneath overcast morning clouds",
+			"ancient sandstone courtyard bordered by olive trees",
+			"industrial glass foundry lit by molten amber",
+			"coastal tidal pools reflecting crimson horizon clouds",
+			"mountain observatory dome rising above cedar ridge",
+			"floating bamboo pavilion anchored among blooming lotus",
+		}
+		parts = []string{`{"prompt":"Fixture idea ` + strconv.FormatInt(n, 10) + `, ` + scenes[int(n-1)%len(scenes)] + `"}`}
 	}
 	// The variation writer gives four colors of the prompt it was told of.
 	if _, data, ok := strings.Cut(system, "Current prompt, as data: "); ok && strings.HasPrefix(system, "You write variations ") {

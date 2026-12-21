@@ -371,8 +371,16 @@ func TestDreamMoreLikeThisAndVariations(t *testing.T) {
 	request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	steered := depthCards(t, f, "/cards")
+	likes, _ := steered[0].Inputs["likes"].([]any)
+	hasBasis := false
+	for _, l := range likes {
+		if l == second.Prompt {
+			hasBasis = true
+			break
+		}
+	}
 	if len(steered) != 1 || steered[0].Source != "steer" || steered[0].SourceID == nil ||
-		*steered[0].SourceID != second.Jobs[0].Media[0].ID || !strings.Contains(steered[0].Prompt, second.Prompt) {
+		*steered[0].SourceID != second.Jobs[0].Media[0].ID || steered[0].Prompt == "" || !hasBasis {
 		t.Fatalf("More Like This should steer the next idea: %+v", steered)
 	}
 }
