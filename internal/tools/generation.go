@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -98,7 +99,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 "scale":{"enum":[2,4],"description":"How many times larger; omit for 2. The upscaler's card limits what it reaches."}`, `"id"`),
 			Description: "Queue an upscale of a gallery image or video with the account's default upscaler. Returns the queued job; the larger result arrives in the background."},
 		"models": {Title: "Models", Call: s.models, InputSchema: plugin.Schema(`"kind":{"enum":["image","video","chat"],"description":"Only models of this kind."}`, ""),
-			Description: "List the Radiance models this account may use, with what each accepts, its speed tier, the kinds it is the account's default for and the prompting guides to follow when writing its prompts."},
+			Description: "List the Radiance and cloud models this account may use, with what each accepts, its speed tier, the kinds it is the account's default for and the prompting guides to follow when writing its prompts."},
 	}
 }
 
@@ -599,6 +600,11 @@ func (s services) models(ctx context.Context, a store.Account, raw json.RawMessa
 	if err != nil {
 		return nil, err
 	}
+	cloud, err := s.cloudModels(ctx, a, args.Kind)
+	if err != nil {
+		return nil, err
+	}
+	models = append(models, cloud...)
 	first := map[string]string{}
 	for i, m := range models {
 		guides, err := library.GuideTexts(ctx, s.Store, a, m.kin)
@@ -614,6 +620,38 @@ func (s services) models(ctx context.Context, a store.Account, raw json.RawMessa
 		models[i].Guides = guides
 	}
 	return models, nil
+}
+
+// cloudModels are the cloud generation models of kind, or every kind when empty, that the account
+// may use.
+func (s services) cloudModels(ctx context.Context, a store.Account, kind string) ([]modelEntry, error) {
+	if !a.Access.Features["cloudModels"] || s.Cloud == nil || s.Cloud.GenerationModels == nil {
+		return nil, nil
+	}
+	ids, err := s.Cloud.GenerationModels(ctx)
+	if err != nil {
+		slog.Warn("List cloud generation models", "error", err)
+		return nil, nil
+	}
+	chosen, err := s.defaults(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	out := []modelEntry{}
+	for _, id := range ids {
+		card, _ := s.Cloud.Generation(id)
+		if kind != "" && card.Kind != kind {
+			continue
+		}
+		entry := modelEntry{ID: id, Capabilities: card, Edits: card.Edit, kin: radiance.Kin(nil, id), name: radiance.CloudModelName(id)}
+		for _, k := range []string{"image", "edit", "video"} {
+			if chosen[k] == id {
+				entry.DefaultFor = append(entry.DefaultFor, k)
+			}
+		}
+		out = append(out, entry)
+	}
+	return out, nil
 }
 
 type queuedJob struct {

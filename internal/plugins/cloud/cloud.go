@@ -163,6 +163,16 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		}
 		return queue.Capabilities{}, false
 	}
+	shared.GenerationModels = func(ctx context.Context) ([]string, error) {
+		listed, err := c.listed.list(ctx)
+		ids := []string{}
+		for _, m := range listed {
+			if matches("image", m.ID) || matches("video", m.ID) {
+				ids = append(ids, m.ID)
+			}
+		}
+		return ids, err
+	}
 	shared.Usage = func(ctx context.Context, account int64) (int, int, error) {
 		q, err := c.quota(ctx, account, time.Now().UTC())
 		return q.Used, q.Limit, err

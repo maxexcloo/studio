@@ -80,6 +80,8 @@ type Cloud struct {
 	// Generation is what a cloud generation model makes and takes, and whether the ID names one; nil
 	// without the Cloud plugin.
 	Generation func(id string) (queue.Capabilities, bool)
+	// GenerationModels lists the gateway's image and video models; nil without the Cloud plugin.
+	GenerationModels func(ctx context.Context) ([]string, error)
 	// Usage is an account's cloud generations today and the daily limit; nil without the Cloud plugin.
 	Usage func(ctx context.Context, account int64) (used, limit int, err error)
 	// Traffic is what the chat gateway has measured of each model; nil unless it shares its metrics.
