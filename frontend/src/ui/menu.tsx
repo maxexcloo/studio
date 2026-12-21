@@ -107,17 +107,18 @@ addEventListener("pointerdown", track, { capture: true, passive: true });
 addEventListener("pointermove", track, { capture: true, passive: true });
 
 /**
- * A still pointer is reported as leaving a submenu's trigger when the submenu opens over it (a
- * phone's overlap, in WebKit) or rows filling in move it within its menu. Kobalte reads that as
- * moving away and closes the submenu, so that leave stops here, before Kobalte's own listener.
+ * A still pointer is reported as leaving a submenu's trigger when the submenu or a phone's backdrop
+ * behind it opens over it (in WebKit) or rows filling in move it within its menu. Kobalte reads that
+ * as moving away and closes the submenu, so that leave stops here, before Kobalte's own listener.
  */
-const keepStillOpen = (e: PointerEvent) => {
+const keepStillOpen = (e: PointerEvent, backdrop: HTMLElement | undefined) => {
   const trigger = e.currentTarget as HTMLElement;
   const under = document.elementFromPoint(e.clientX, e.clientY);
   const covered = document.getElementById(trigger.getAttribute("aria-controls") ?? "");
   const moved =
     e.clientX === pointer.x && e.clientY === pointer.y && trigger.closest("[role=menu]");
-  if (covered?.contains(under) || (moved && moved.contains(under))) e.stopImmediatePropagation();
+  if (covered?.contains(under) || under === backdrop || (moved && moved.contains(under)))
+    e.stopImmediatePropagation();
 };
 
 type Side = "left" | "right";
@@ -146,6 +147,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
         const [side, setSide] = createSignal<Side>("right");
         const [subOpen, setSubOpen] = createSignal(false);
         let trigger: HTMLElement | undefined;
+        let backdrop: HTMLElement | undefined;
         const closeSub = () => setSubOpen(false);
         return (
           <>
@@ -218,7 +220,9 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                   <DropdownMenu.SubTrigger
                     ref={(el: HTMLElement) => {
                       trigger = el;
-                      el.addEventListener("pointerleave", keepStillOpen, { capture: true });
+                      el.addEventListener("pointerleave", (e) => keepStillOpen(e, backdrop), {
+                        capture: true,
+                      });
                     }}
                     disabled={item().disabled}
                     onClick={() => !desktop() && subOpen() && queueMicrotask(closeSub)}
@@ -235,6 +239,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                     {/* Blocks taps on the visible parent menu behind a phone submenu so closing it never fires a parent row. */}
                     <Show when={!desktop() && subOpen()}>
                       <div
+                        ref={(el: HTMLElement) => (backdrop = el)}
                         class="pointer-events-auto fixed inset-0 z-(--layer-submenu) cursor-pointer"
                         onPointerDown={(e) => {
                           e.stopPropagation();
