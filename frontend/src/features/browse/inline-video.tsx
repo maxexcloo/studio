@@ -18,7 +18,7 @@ export function InlineVideo(props: {
   /** Its HLS playlist, played where the browser can. */
   stream?: string;
   poster?: string;
-  onExpand: () => void;
+  onExpand: (e: MouseEvent) => void;
 }) {
   const on = () => playing() === props.key;
   return (
@@ -45,9 +45,9 @@ export function InlineVideo(props: {
         aria-label="Open in Viewer"
         title="Open in Viewer"
         class="absolute top-0 right-0 grid size-11 cursor-pointer place-items-center text-on-media outline-none [&>span]:focus-visible:ring-2 [&>span]:focus-visible:ring-focus"
-        onClick={() => {
+        onClick={(e: MouseEvent) => {
           setPlaying(undefined);
-          props.onExpand();
+          props.onExpand(e);
         }}
       >
         <span class="grid size-8 place-items-center rounded-full bg-scrim">
@@ -76,8 +76,10 @@ function Player(props: { key: string; file: string; stream?: string; poster?: st
   v.addEventListener("click", () => (v.paused ? void v.play().catch(() => {}) : v.pause()));
   onSettled(() => {
     void v.play().catch(() => {});
+    // Half out of sight, as a card scrolls away or its gallery pages on, it stops.
     const watch = new IntersectionObserver(
-      ([e]) => !e?.isIntersecting && playing() === props.key && setPlaying(undefined),
+      ([e]) => e && e.intersectionRatio < 0.5 && playing() === props.key && setPlaying(undefined),
+      { threshold: 0.5 },
     );
     watch.observe(v);
     return () => watch.disconnect();

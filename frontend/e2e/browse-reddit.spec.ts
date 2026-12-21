@@ -312,12 +312,12 @@ test("A phone scrolls Reddit with the window and keeps its header in view", asyn
 test("A Reddit gallery steps in place with Previous and Next @shared", async ({ page }) => {
   await openSource(page, "Reddit");
   const card = browser(page).locator("article[data-post=flock2]");
-  await expect(card.getByText("1 / 2")).toBeVisible();
+  await expect(card.getByText("1 of 2")).toBeVisible();
   await expect(card.getByRole("button", { name: "Previous", exact: true })).toHaveCount(0);
   await card.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(card.getByText("2 / 2")).toBeVisible();
+  await expect(card.getByText("2 of 2")).toBeVisible();
   await card.getByRole("button", { name: "Previous", exact: true }).click();
-  await expect(card.getByText("1 / 2")).toBeVisible();
+  await expect(card.getByText("1 of 2")).toBeVisible();
 });
 
 test("A Reddit video plays in its card, and its corner opens the viewer", async ({ page }) => {

@@ -22,7 +22,8 @@ import { InstallButton, useInstall } from "./civitai-install";
 import { openLists, useSaved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
 import { installable, showOnly, typeName } from "./civitai-options";
-import { PromptMark, Thumb } from "./civitai-tiles";
+import { PromptMark, Sample } from "./civitai-tiles";
+import { InlineGallery } from "./inline-gallery";
 import { Pending } from "./pending";
 
 const scan = (f: CivitaiModelFile) =>
@@ -89,7 +90,13 @@ export function CivitaiModel(props: {
         : "No model here runs it";
     return "Studio installs LoRAs only";
   };
-  const samples = () => (current()?.images ?? []).flatMap((i) => (i.id ? [i.id] : []));
+  const sampleList = () => current()?.images ?? [];
+  // The first sample's shape holds the box, so paging and loading move nothing.
+  const shape = () => {
+    const first = sampleList()[0];
+    return Math.min(2, Math.max(0.75, (first && first.width / first.height) || 1));
+  };
+  const samples = () => sampleList().flatMap((i) => (i.id ? [i.id] : []));
   // Read with the page, so a sample opens with how it was made.
   const full = useCivitaiSavedMedia(samples);
   const openSample = async (id: number) => {
@@ -191,25 +198,38 @@ export function CivitaiModel(props: {
                 .join(" · ")}
             </p>
             <Show when={current()?.images?.length}>
-              <div class="flex shrink-0 snap-x gap-2 overflow-x-auto">
-                <For each={current()!.images} keyed={(i) => i.url}>
-                  {(i) => (
-                    <button
-                      type="button"
-                      aria-label={i().type === "video" ? "Open Sample Video" : "Open Sample Image"}
-                      disabled={!i().id}
-                      onClick={() => void openSample(i().id)}
-                      class="relative aspect-4/5 h-56 shrink-0 snap-start cursor-pointer overflow-hidden rounded-tile bg-default outline-none focus-visible:status-focused"
-                    >
-                      <Thumb src={i().thumbnail} />
-                      <Show when={i().hasPositivePrompt}>
+              <div
+                class="relative max-h-[60svh] shrink-0 overflow-hidden rounded-tile bg-default"
+                style={{ "aspect-ratio": String(shape()) }}
+              >
+                <InlineGallery
+                  slides={sampleList().map((i) => ({
+                    key: `sample:${i.url}`,
+                    kind: i.type === "video" ? "video" : "image",
+                    video: i.type === "video" ? { file: i.url, poster: i.thumbnail } : undefined,
+                  }))}
+                  onOpen={(at) => sampleList()[at]?.id && void openSample(sampleList()[at]!.id)}
+                >
+                  {(at) => (
+                    <>
+                      <Sample
+                        thumbnail={sampleList()[at()]?.thumbnail}
+                        url={sampleList()[at()]?.url}
+                        still={sampleList()[at()]?.type !== "video"}
+                      />
+                      <Show
+                        when={
+                          sampleList()[at()]?.hasPositivePrompt &&
+                          sampleList()[at()]?.type !== "video"
+                        }
+                      >
                         <span class="absolute right-(--tile-inset) bottom-(--tile-inset)">
                           <PromptMark />
                         </span>
                       </Show>
-                    </button>
+                    </>
                   )}
-                </For>
+                </InlineGallery>
               </div>
             </Show>
             <Button
