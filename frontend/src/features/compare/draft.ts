@@ -9,6 +9,10 @@ const distinct = (values: (string | number | undefined)[]) => [
   ...new Set(values.flatMap((v) => (v == null ? [] : [String(v)]))),
 ];
 
+/** A LoRA's strength in a variant, 0 where it has none. */
+const strengthOf = (v: Variant, name: string) =>
+  String(v.settings?.loras?.find((l) => l.name === name)?.strength ?? 0);
+
 /** The axis the variants vary, with the values that set it up again. */
 function axisOf(variants: Variant[]): Compare {
   if (varies(variants, (v) => v.model))
@@ -17,6 +21,15 @@ function axisOf(variants: Variant[]): Compare {
     return { axis: "prompt", values: distinct(variants.map(field("prompt"))) };
   if (varies(variants, field("size")))
     return { axis: "size", values: distinct(variants.map(field("size"))) };
+  // One LoRA at several strengths; a mix of several stages as seeds.
+  const loras = distinct(variants.flatMap((v) => (v.settings?.loras ?? []).map((l) => l.name)));
+  const varied = loras.filter((name) => varies(variants, (v) => strengthOf(v, name)));
+  if (varied.length === 1)
+    return {
+      axis: "lora",
+      lora: varied[0],
+      values: distinct(variants.map((v) => strengthOf(v, varied[0]!))),
+    };
   return { axis: "seed", values: distinct(variants.map(field("seed"))) };
 }
 

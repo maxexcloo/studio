@@ -1,17 +1,16 @@
 import { Columns2, Dices } from "lucide";
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
-import { useLoraTitle } from "../../queries/library";
+import { useLoras } from "../../queries/library";
 import { Button } from "../../ui/button";
-import { Labelled } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { byFamily } from "../../ui/menu-items";
 import { Choice, PickerChip } from "../../ui/picker-chip";
 import { Select } from "../../ui/select";
 import { Stepper } from "../../ui/stepper";
-import { SwitchRow } from "../../ui/switch";
-import { TextArea, TextField } from "../../ui/text-field";
-import { variantCount } from "./compare";
+import { TextArea } from "../../ui/text-field";
+import { strengthSweep, variantCount } from "./compare";
+import { LoraAxis } from "./compare-lora";
 import { draft, updateDraft, type Compare } from "./draft";
 import { dimensions, tiers } from "./profile";
 import { useCurrent } from "./submit";
@@ -31,7 +30,7 @@ const seeds = (n: number) =>
 /** The Compare chip (images): one setting varies across a set of runs that open side by side. */
 export function CompareChip() {
   const { list, current } = useCurrent();
-  const titleOf = useLoraTitle();
+  const loras = useLoras(() => current()?.id);
   const c = () => draft().compare;
   const set = (patch: Partial<Compare>) => updateDraft({ compare: { ...c()!, ...patch } });
   const toggle = (v: string) =>
@@ -44,11 +43,11 @@ export function CompareChip() {
     const first: Record<Compare["axis"], () => Compare> = {
       model: () => ({ axis, values: [current()!.id] }),
       seed: () => ({ axis, values: seeds(4) }),
-      lora: () => ({
-        axis,
-        lora: draft().loras[0]?.name,
-        values: ["0.4", "0.7", "1"],
-      }),
+      lora: () => {
+        const lora = draft().loras.find((l) => l.enabled)?.name;
+        const range = loras.data?.find((l) => l.name === lora)?.range;
+        return { axis, lora, values: strengthSweep(range) };
+      },
       prompt: () => ({ axis, values: draft().prompt ? [draft().prompt] : [] }),
       size: () => ({ axis, values: [] }),
     };
@@ -110,42 +109,7 @@ export function CompareChip() {
             </div>
           </Show>
           <Show when={c()?.axis === "lora"}>
-            <Show
-              when={draft().loras.length}
-              fallback={
-                <p class="text-sm text-muted">Add a LoRA first, then compare its strengths.</p>
-              }
-            >
-              <Show when={draft().loras.filter((l) => l.enabled).length > 1}>
-                <SwitchRow
-                  label="Mix Selected LoRAs"
-                  hint="Run every combination of the strengths."
-                  checked={!!c()!.mix}
-                  onChange={(mix) => set({ mix })}
-                />
-              </Show>
-              <Show when={!c()!.mix}>
-                <Labelled label="LoRA">
-                  <Select
-                    label="LoRA"
-                    value={c()!.lora ?? draft().loras[0].name}
-                    options={draft().loras.map((l) => ({ value: l.name, label: titleOf(l.name) }))}
-                    onChange={(lora) => set({ lora })}
-                  />
-                </Labelled>
-              </Show>
-              <StrengthsField values={c()!.values} onChange={(values) => set({ values })} />
-              <SwitchRow
-                label="Include Without"
-                hint="Adds a run with the LoRA off."
-                checked={c()!.values.includes("0")}
-                onChange={(on) =>
-                  set({
-                    values: on ? ["0", ...c()!.values] : c()!.values.filter((v) => v !== "0"),
-                  })
-                }
-              />
-            </Show>
+            <LoraAxis c={c()!} set={set} loras={loras.data ?? []} loading={loras.isPending} />
           </Show>
           <Show when={c()?.axis === "prompt"}>
             <PromptsField values={c()!.values} onChange={(values) => set({ values })} />
@@ -173,40 +137,16 @@ export function CompareChip() {
           </Show>
           <Show when={c()}>
             <p class="text-xs text-muted">
-              {variantCount(c()!, draft()) < 2
-                ? "Pick at least two to compare."
-                : `${variantCount(c()!, draft())} runs open side by side in Compare.`}
+              {c()!.axis === "lora" && !c()!.mix && !c()!.lora
+                ? "Choose a LoRA to compare."
+                : variantCount(c()!, draft()) < 2
+                  ? "Pick at least two to compare."
+                  : `${variantCount(c()!, draft())} runs open side by side in Compare.`}
             </p>
           </Show>
         </div>
       )}
     </PickerChip>
-  );
-}
-
-const parseStrengths = (s: string) =>
-  s.split(/[,\s]+/).filter((v) => v && !Number.isNaN(Number(v)) && v !== "0");
-
-/** Strengths held as typed so commas, spaces and a leading "0" stay while editing. */
-function StrengthsField(props: { values: string[]; onChange: (values: string[]) => void }) {
-  const format = (v: string[]) => v.filter((x) => x !== "0").join(", ");
-  const [text, setText] = createSignal(untrack(() => format(props.values)));
-  createEffect(
-    () => format(props.values),
-    (next) => {
-      if (parseStrengths(untrack(text)).join(", ") !== next) setText(next);
-    },
-  );
-  return (
-    <TextField
-      label="Strengths"
-      value={text()}
-      onChange={(s) => {
-        setText(s);
-        props.onChange([...(props.values.includes("0") ? ["0"] : []), ...parseStrengths(s)]);
-      }}
-      placeholder="0.4, 0.7, 1"
-    />
   );
 }
 

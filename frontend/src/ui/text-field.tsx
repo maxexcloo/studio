@@ -14,7 +14,7 @@ type TextFieldProps = {
   disabled?: boolean;
   hideLabel?: boolean;
   icon?: JSX.Element;
-  inputmode?: "numeric" | "search" | "text";
+  inputmode?: "decimal" | "numeric" | "search" | "text";
   /** `password` and `autocomplete` let the browser fill sign-in forms. */
   type?: "text" | "password" | "search";
   autocomplete?: string;

@@ -19,21 +19,43 @@ export const firstResults = (c: CompareComparison) => {
   return firsts.length > 1 && firsts.every(Boolean) ? (firsts as StoreMedia[]) : undefined;
 };
 
+/**
+ * A LoRA strength's label, stored as "lora-id 0.8" (several joined by " + "), by the LoRA's Library
+ * name: "Detail Tweaker · 0.8", or "Without" at 0. Any other label stays as it is.
+ */
+function loraLabel(label: string, titleOf: (id: string) => string | undefined) {
+  const parts = label.split(" + ").map((p) => /^(.+) (\d+(?:\.\d+)?)$/.exec(p));
+  if (!parts.every((m) => m && titleOf(m[1]!))) return label;
+  const on = parts.filter((m) => Number(m![2]) !== 0);
+  return on.length ? on.map((m) => `${titleOf(m![1]!)} · ${m![2]}`).join(" + ") : "Without";
+}
+
 /** Variants that would share a name add their letter. */
-function names(c: CompareComparison, modelName: (id: string) => string) {
+function names(
+  c: CompareComparison,
+  modelName: (id: string) => string,
+  loraTitle: (id: string) => string | undefined,
+) {
   const variants = c.variants ?? [];
   const results = firstResults(c),
     differ = results ? contrast(results).names : [];
-  const all = variants.map((v, i) => v.label || differ[i] || modelName(v.model) || "Variant");
+  const all = variants.map((v, i) => {
+    const titleOf = (id: string) => loraTitle(id) ?? v.media?.[0]?.loraNames?.[id];
+    return (v.label && loraLabel(v.label, titleOf)) || differ[i] || modelName(v.model) || "Variant";
+  });
   return all.map((n, i) =>
     all.indexOf(n) === all.lastIndexOf(n) ? n : `${n} ${String.fromCharCode(65 + i)}`,
   );
 }
 
 /** Each variant's results in order, or the variant alone while it has none. */
-export function sidesOf(c: CompareComparison, modelName: (id: string) => string): Side[] {
+export function sidesOf(
+  c: CompareComparison,
+  modelName: (id: string) => string,
+  loraTitle: (id: string) => string | undefined,
+): Side[] {
   const variants = c.variants ?? [];
-  const label = names(c, modelName);
+  const label = names(c, modelName, loraTitle);
   return variants.flatMap((variant, i) => {
     const media = variant.media ?? [];
     if (!media.length) return [{ key: `v${variant.position}`, variant, label: label[i] }];
