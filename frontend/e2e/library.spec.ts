@@ -205,10 +205,8 @@ test("Taste adds a model to Likes from a searchable picker and takes it off agai
     exact: true,
   });
   await picker.getByRole("textbox", { name: "Search Models", exact: true }).fill("Fixture Image");
-  const choice = picker.getByRole("button", {
-    name: "Fixture Image",
-    exact: true,
-  });
+  // A row's name carries its subtitle after the model's name.
+  const choice = picker.getByRole("button", { name: /^Fixture Image(?!\w)/ });
   await choice.click();
   await expect(choice).toHaveAttribute("aria-pressed", "true");
   await expect(
