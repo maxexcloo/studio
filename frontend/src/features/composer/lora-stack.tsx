@@ -15,20 +15,23 @@ import { ChosenHeading, SCROLLS } from "./picker";
 
 export const MAX = 8;
 
-/** The chosen LoRAs: enable, strength, trigger words, source and order, dragged by the grip. */
+/**
+ * The chosen LoRAs: enable, strength, trigger words, source and order, dragged by the grip. Ones the
+ * model can't use stay in the draft, hidden and unsent, for a model that can.
+ */
 export function LoraStack(props: {
   all: LibraryLora[];
   usable: (name: string) => boolean;
   titleOf: (name: string) => string;
   warning?: string;
 }) {
-  const stack = () => draft().loras;
+  const stack = () => draft().loras.filter((l) => props.usable(l.name));
   const enabled = () => stack().filter((l) => l.enabled).length;
   const shift = (from: number, to: number) => {
     if (to >= stack().length) return;
     const next = [...stack()];
     next.splice(to, 0, ...next.splice(from, 1));
-    updateDraft({ loras: next });
+    updateDraft({ loras: [...next, ...draft().loras.filter((l) => !props.usable(l.name))] });
   };
   return (
     <>
@@ -38,7 +41,7 @@ export function LoraStack(props: {
         most={MAX}
         empty={!stack().length}
         onClear={() => {
-          const loras = stack();
+          const loras = draft().loras;
           updateDraft({ loras: [] });
           undoable("LoRAs cleared", () => updateDraft({ loras }));
         }}
@@ -59,7 +62,6 @@ export function LoraStack(props: {
                     lora={l()}
                     info={props.all.find((a) => a.name === l().name)}
                     title={props.titleOf(l().name)}
-                    usable={props.usable(l().name)}
                     full={enabled() >= MAX}
                     grip={(el) => reorder(el, { at: i, move: shift })}
                   />
@@ -77,7 +79,6 @@ function Entry(props: {
   lora: Lora;
   info?: LibraryLora;
   title: string;
-  usable: boolean;
   /** As many are on as a run takes, so this one can't be turned on. */
   full: boolean;
   grip: (el: HTMLElement) => void;
@@ -145,9 +146,6 @@ function Entry(props: {
         </Button>
       </div>
       <div class={["space-y-2", { "opacity-60": !props.lora.enabled }]}>
-        <Show when={!props.usable}>
-          <p class="text-xs text-warning">Not for this model.</p>
-        </Show>
         <Slider
           label="Strength"
           value={props.lora.strength}

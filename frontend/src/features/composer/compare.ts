@@ -2,7 +2,7 @@ import type { MediaModel } from "../../queries/models";
 // The runs a comparison makes beyond the plain axes: LoRA strengths mixed across the stack, and
 // why a variant can't run on its model.
 import type { Compare, Draft } from "./draft";
-import { clipSlots, slots, stateOf } from "./profile";
+import { stateOf } from "./profile";
 
 /** Studio compares at most this many variants at once. */
 export const maxVariants = 26;
@@ -40,11 +40,5 @@ export function compareProblem(c: Compare, d: Draft, p: MediaModel, all: MediaMo
   for (const m of models) {
     const blocked = stateOf(m.state).blocked;
     if (blocked) return `${m.name} ${blocked}`;
-    if (m.cloud && d.loras.some((l) => l.enabled)) return `${m.name} takes no LoRAs.`;
-    if (
-      d.references.length > slots(m.caps, d.videoMode).length ||
-      d.pictures.length > clipSlots(m.caps, d.videoMode).pictures.length
-    )
-      return `${m.name} can't use every reference.`;
   }
 }

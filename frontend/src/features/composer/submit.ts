@@ -1,14 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 // Turning the draft into a run: the request Studio takes, why Generate is blocked, and sending it.
-import {
-  createContext,
-  createMemo,
-  createSignal,
-  flush,
-  snapshot,
-  untrack,
-  useContext,
-} from "solid-js";
+import { createContext, createMemo, createSignal, flush, untrack, useContext } from "solid-js";
 
 import { firstReady, modelName } from "../../data/models";
 import { checkJob, uploading, useCompareRun } from "../../queries/composer";
@@ -29,7 +21,7 @@ import { useReviewFirst } from "../viewer/change";
 import { compareProblem, loraMixes, maxVariants, variantCount } from "./compare";
 import { chooseModel, composer, draft, revision, updateDraft, type Draft } from "./draft";
 import { useEnhanceReview } from "./enhance";
-import { clipReferences, clipSlots, lengths, slots, stateOf } from "./profile";
+import { clipReferences, lengths, slots, stateOf } from "./profile";
 import { busy, previewed } from "./proposal";
 import { request } from "./request";
 
@@ -104,12 +96,7 @@ export function usePromptText() {
 export type Blocker = { why: string; fix?: { label: string; apply: () => void } };
 
 /** Why Generate can't run yet, most useful first. */
-function blockers(
-  d: Draft,
-  p: MediaModel | undefined,
-  all: MediaModel[],
-  loras?: string[],
-): Blocker[] {
+function blockers(d: Draft, p: MediaModel | undefined, all: MediaModel[]): Blocker[] {
   if (!p) return [{ why: "Loading models…" }];
   // A model that failed or is offline gives way to the first other one that isn't.
   const down = stateOf(p.state).blocked;
@@ -127,56 +114,14 @@ function blockers(
         !d.instructions?.trim() && { why: `${p.name} needs instructions.` },
       unavailable,
     ].filter((r): r is Blocker => !!r);
-  const unusable =
-    p.caps.loras && loras ? d.loras.filter((l) => l.enabled && !loras.includes(l.name)).length : 0;
-  const taken = slots(p.caps, d.videoMode).length;
-  const unused = d.references.length - taken;
-  const clips = d.pictures.length + d.clips.length + d.sounds.length + d.song.length;
-  const unusedClips = clips - clipReferences(d, p.caps).length;
-  const plural = (n: number) => (n > 1 ? "s" : "");
+  // Only references the model takes count; the rest wait in the draft for a model that does.
+  const refs =
+    d.references.slice(0, slots(p.caps, d.videoMode).length).length +
+    clipReferences(d, p.caps).length;
   // A prompt being varied needs nothing typed: Studio then chooses what to vary.
   const varying = iterating() && varyingPrompt() && !d.compare;
   return [
-    !d.prompt.trim() &&
-      !varying &&
-      !d.references.length &&
-      !clips && { why: "Write a prompt or add a reference." },
-    unused > 0 && {
-      why: taken
-        ? `Remove ${unused} reference${plural(unused)} ${p.name} can't use.`
-        : `${p.name} doesn't take references.`,
-      fix: {
-        label: `Remove ${unused} Reference${plural(unused)}`,
-        apply: () => updateDraft({ references: d.references.slice(0, taken) }),
-      },
-    },
-    unusedClips > 0 && {
-      why: `Remove ${unusedClips} reference, clip, sound or song${plural(unusedClips)} ${p.name} can't use here.`,
-      fix: {
-        label: `Remove ${unusedClips} Unused`,
-        apply: () => {
-          const fit = clipSlots(p.caps, d.videoMode);
-          updateDraft({
-            pictures: d.pictures.slice(0, fit.pictures.length),
-            clips: d.clips.slice(0, fit.clips.length),
-            sounds: d.sounds.slice(0, fit.sounds.length),
-            song: d.song.slice(0, fit.song.length),
-          });
-        },
-      },
-    },
-    unusable > 0 && {
-      why: `Turn off ${unusable} LoRA${plural(unusable)} ${p.name} can't use.`,
-      fix: {
-        label: `Turn Off ${unusable > 1 ? `${unusable} LoRAs` : "LoRA"}`,
-        apply: () =>
-          updateDraft({
-            loras: snapshot(d.loras).map((l) =>
-              loras!.includes(l.name) ? l : { ...l, enabled: false },
-            ),
-          }),
-      },
-    },
+    !d.prompt.trim() && !varying && !refs && { why: "Write a prompt or add a reference." },
     unavailable,
     uploading() && { why: "Wait for the reference upload to finish." },
     busy() && { why: "Wait for the assistant to finish." },
@@ -250,22 +195,27 @@ export function useGenerate() {
   const fits = useLoraNames(() =>
     current()?.caps.loras && draft().loras.some((l) => l.enabled) ? current()?.id : undefined,
   );
-  const blocks = () => blockers(draft(), current(), list(), fits.data);
+  const blocks = () => blockers(draft(), current(), list());
   const reasons = () => blocks().map((b) => b.why);
   const review = useReviewFirst(),
     enhanceFirst = useEnhanceReview(() => (current()?.cloud ? undefined : current()?.id));
   // An Enhance preview, or a step's prompt edited or varied in Iterate, is sent as written.
   const asWritten = () => previewed() || (iterating() && (editingPrompt() || !!varyingPrompt()));
+  // LoRAs the model can't use stay in the draft, unsent, for a model that can.
+  const sendable = (): Draft => {
+    const d = draft(),
+      fit = fits.data;
+    return {
+      ...d,
+      loras: fit ? d.loras.filter((l) => fit.includes(l.name)) : d.loras,
+      ...(asWritten() && { enhance: "off" }),
+    };
+  };
   const job = () => ({
     kind: composer.kind,
     provider: current()!.cloud ? ("cloud" as const) : ("radiance" as const),
     model: current()!.id,
-    request: request(
-      asWritten() ? { ...draft(), enhance: "off" } : draft(),
-      current()!,
-      count(),
-      length(),
-    ),
+    request: request(sendable(), current()!, count(), length()),
   });
   const submitDraft = async () => {
     const d = draft(),

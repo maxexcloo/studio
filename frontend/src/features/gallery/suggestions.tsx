@@ -127,25 +127,22 @@ export function useSuggestions(
       )
       .finally(() => setSlotRefreshing(m.id, mode, false));
   };
-  /** The menu's suggestions, or one greyed line saying why there are none, and its Guide / Refresh. */
+  /** The menu's suggestions or a greyed status line (none when they failed), and its Guide / Refresh. */
   const items = (mode: Mode, m: StoreMedia): { options: MenuItem[]; refresh: MenuItem[] } => {
     const w = wanted();
     if (!on() || w?.m.id !== m.id || w.mode !== mode) return { options: [], refresh: [] };
-    // A failed request reads as its message here; reading its data would throw to the page.
+    // Reading a failed request's data would throw to the page. A failure shows no line, as its
+    // reason is no use in a menu; Refresh asks again.
     const data = ready(query) as NextSteps | undefined;
     const steps = written(data) ? ((mode === "motion" ? data.motion : data.steps) ?? []) : [];
-    const failed =
-      data && "error" in data
-        ? data.error
-        : query.isError
-          ? (query.error as Error).message
-          : undefined;
+    const failed = (!!data && "error" in data) || query.isError;
     const busy = isRefreshing(m.id, mode);
-    const status = steps.length
-      ? undefined
-      : busy || (data ? "status" in data : !failed)
-        ? "Loading…"
-        : (failed ?? "No suggestions.");
+    const status =
+      steps.length || (failed && !busy)
+        ? undefined
+        : busy || !data || "status" in data
+          ? "Loading…"
+          : "No suggestions.";
     const options: MenuItem[] = status
       ? [{ label: status, disabled: true }]
       : steps.map((s) => ({
