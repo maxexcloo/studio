@@ -16,6 +16,8 @@ export type MenuItem = {
   description?: string;
   icon?: JSX.Element;
   onSelect?: () => void;
+  /** A link the row is: a plain pick runs `onSelect`, a modified or middle click opens it as the browser would. */
+  href?: string;
   danger?: boolean;
   disabled?: boolean;
   checked?: boolean;
@@ -162,6 +164,9 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
         const [subOpen, setSubOpen] = createSignal(false);
         let trigger: HTMLElement | undefined;
         let backdrop: HTMLElement | undefined;
+        // A link's modified click is the browser's, such as a new tab, so it runs nothing here.
+        let modified = false;
+        const mods = (e: MouseEvent) => e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
         const closeSub = () => setSubOpen(false);
         return (
           <>
@@ -190,9 +195,18 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                       ? undefined
                       : (String(item().checked) as "true" | "false")
                   }
-                  onSelect={() => item().onSelect?.()}
+                  // Kobalte's items take an element and its attributes, though its types leave out a link's.
+                  {...(item().href ? ({ as: "a", href: item().href } as object) : {})}
+                  onSelect={() => !modified && item().onSelect?.()}
                   // Kobalte picks a row on pointerup and closes the menu before a phone's click arrives.
-                  onPointerUp={swallowClick}
+                  onPointerUp={(e: PointerEvent) => {
+                    modified = !!item().href && mods(e);
+                    if (!modified) swallowClick();
+                  }}
+                  onClick={(e: MouseEvent) => {
+                    if (item().href && !mods(e)) e.preventDefault();
+                    modified = false;
+                  }}
                   class={[row, { "text-danger": item().danger }]}
                 >
                   {item().icon}
