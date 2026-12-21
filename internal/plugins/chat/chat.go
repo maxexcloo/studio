@@ -110,7 +110,7 @@ func (Plugin) Configure(deps plugin.Services, _ map[string]any) (plugin.Contribu
 		Migrations: migrations, Tools: s.tools(), Prepare: s.prepareEnhance, Expand: s.enhance,
 		Observe: map[string]func(int64, any){"media.created": s.preloadNextSteps},
 		Events:  []string{"conversation.changed", "conversation.deleted", "message", "messages.deleted", "messages.removed", "delta", "thinking", "turn", "next-steps", "recreation", "trail-step"},
-		Tasks:  tasks,
+		Tasks:   tasks,
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models},
 			{Method: "POST", Path: "/assistant", Handler: s.assistant},

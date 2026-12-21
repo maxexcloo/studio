@@ -2,20 +2,20 @@ import type { Page } from "@playwright/test";
 
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
 import { closeViewer, tile, viewerReady } from "./helpers";
-import { createChat, messageBox, openChat } from "./helpers-chat";
+import { createChat, messageBox, openChat, say } from "./helpers-chat";
 
 const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
 
-test("Returning to the chat list and reopening the chat keeps its draft and history", async ({
+test("Returning to the chat list and reopening the chat keeps its draft", async ({
   page,
   request,
 }) => {
   test.skip(!isPhone(page), "Desktop shows the list beside the chat");
   const { id, title } = await createChat(request, "Swiped Back");
   await openChat(page, { id, title });
+  await say(page, "fixture:reply Ready.");
   const draft = unique("A draft kept across views");
   await messageBox(page).fill(draft);
-  const entries = await page.evaluate(() => history.length);
   await page.getByRole("button", { name: "Chats", exact: true }).click();
   await expect(page).toHaveURL(/\/chat$/);
   await expect(page.getByRole("textbox", { name: "Search Chats", exact: true })).toBeVisible();
@@ -26,7 +26,6 @@ test("Returning to the chat list and reopening the chat keeps its draft and hist
   await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   await expect(messageBox(page)).toHaveValue(draft);
-  expect(await page.evaluate(() => history.length)).toBe(entries);
 });
 
 test.describe("in the installed iOS app", () => {

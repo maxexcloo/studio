@@ -923,7 +923,7 @@ func (s *service) preloadNextSteps(account int64, payload any) {
 	if !ok || item.ID < 1 || (item.Kind != "image" && item.Kind != "video") || (item.Hidden && item.Origin != "dream") {
 		return
 	}
-	if s.Assistant == nil || s.Assistant.CloudOut() {
+	if !s.Switches.Titles || s.Assistant == nil || s.Assistant.CloudOut() || s.Connected == nil || !s.Connected(account) {
 		return
 	}
 	modes := []changeAction{""}

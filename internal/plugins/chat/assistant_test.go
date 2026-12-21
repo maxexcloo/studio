@@ -171,6 +171,8 @@ func TestItemOriginContextReadsSourceChatAndSetTitle(t *testing.T) {
 
 func TestPreloadNextStepsWarmsSavedCacheOnMediaCreated(t *testing.T) {
 	s, a, _ := replying(t)
+	s.Switches.Titles = true
+	s.Connected = func(int64) bool { return true }
 	s.preloadSem = make(chan struct{}, 2)
 	s.Assistant = &radiance.Assistant{
 		Model: "cloud/talker",

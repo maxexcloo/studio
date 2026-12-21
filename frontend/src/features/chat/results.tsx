@@ -18,6 +18,7 @@ import { GeneratingPreview } from "../../ui/generating-preview";
 import { Icon } from "../../ui/icon";
 import { ratio } from "../composer/profile";
 import { useItemActions } from "../gallery/actions";
+import { failure } from "../queue/model";
 import { openQueue } from "../queue/queue";
 import { useExtendViewer, useOpenViewer } from "../viewer/link";
 import { CardActions, without } from "./card-actions";
@@ -381,7 +382,7 @@ function Pending(props: { job: StoreJob; index: number }) {
             failed() ? "line-clamp-3 text-foreground" : "line-clamp-2 text-muted",
           ]}
         >
-          {failed() ? (props.job.error ?? "The run failed.") : props.job.title}
+          {failed() ? failure(props.job) : props.job.title}
         </p>
       </div>
     </Slot>
