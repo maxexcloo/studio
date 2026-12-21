@@ -187,14 +187,16 @@ export default function Iterate() {
   });
   createEffect(
     () => [listing(), live(), trail()] as const,
-    ([atList, on, ref]) => {
+    ([atList, on, ref], was) => {
       if (ref !== opened) {
         opened = ref;
         atEnd = true;
         glide = false;
         setAway(false);
       }
-      if (atList && ownsWindow("iterate:list")) scrollTo(0, listTop);
+      // Only as the list comes back: the latest trail changing beneath it, as another device starts
+      // one, mustn't pull the window back.
+      if (atList && !was?.[0] && ownsWindow("iterate:list")) scrollTo(0, listTop);
       if (!on) return;
       const place = () => (atEnd ? settle() : live() && view().scrollTo(0, lastTop));
       place();
