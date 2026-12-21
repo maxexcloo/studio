@@ -173,9 +173,14 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                 >
                   {item().icon ?? (indent() && <span class="icon shrink-0" />)}
                   <span class="min-w-0 flex-1">
-                    <span class="block truncate">{item().label}</span>
+                    {/* Kobalte names the row by its label alone, describing it by the line below. */}
+                    <DropdownMenu.ItemLabel class="block truncate">
+                      {item().label}
+                    </DropdownMenu.ItemLabel>
                     <Show when={item().description}>
-                      <span class="block truncate text-xs text-muted">{item().description}</span>
+                      <DropdownMenu.ItemDescription class="block truncate text-xs text-muted">
+                        {item().description}
+                      </DropdownMenu.ItemDescription>
                     </Show>
                   </span>
                   <Show when={item().hint}>
