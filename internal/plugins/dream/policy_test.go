@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func TestDailyAllowanceRunsFromLocalMidnightAndSkipsCancelled(t *testing.T) {
+func TestDailyAllowanceRunsFromLocalMidnightAndSkipsCancelledAndFailed(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
@@ -17,11 +17,11 @@ func TestDailyAllowanceRunsFromLocalMidnightAndSkipsCancelled(t *testing.T) {
 			VALUES (1,?,'single','image','ready','reef','x',0,'explore')`, a.ID); err != nil {
 			return err
 		}
-		// Yesterday evening, today after midnight (still yesterday in UTC), and a cancelled one.
+		// Yesterday evening, today after midnight (still yesterday in UTC), a cancelled one and a failed one.
 		for i, job := range []struct {
 			status string
 			at     time.Time
-		}{{"done", now.Add(-10 * time.Hour)}, {"done", now.Add(-8 * time.Hour)}, {"cancelled", now.Add(-time.Hour)}} {
+		}{{"done", now.Add(-10 * time.Hour)}, {"done", now.Add(-8 * time.Hour)}, {"cancelled", now.Add(-time.Hour)}, {"failed", now.Add(-time.Hour)}} {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO jobs(id,account_id,kind,model,request,status,created_at,updated_at)
 				VALUES (?,?,'image','fixture-image','{}',?,?,?)`, i+1, a.ID, job.status, job.at.UnixMilli(), job.at.UnixMilli()); err != nil {
 				return err

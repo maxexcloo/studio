@@ -82,7 +82,7 @@ func (s *service) allowance(ctx context.Context, tx *sql.Tx, account int64, kind
 		count(j.id),
 		count(CASE WHEN j.id>coalesce((SELECT last_job_id FROM dream_quota_resets WHERE account_id=?1 AND kind=?2 AND day=?3),0) THEN 1 END)
 		FROM jobs j JOIN dream_jobs d ON d.job_id=j.id
-		WHERE j.account_id=?1 AND j.kind=?2 AND j.created_at>=?4 AND j.created_at<?5 AND j.status!='cancelled'`,
+		WHERE j.account_id=?1 AND j.kind=?2 AND j.created_at>=?4 AND j.created_at<?5 AND j.status NOT IN ('cancelled','failed')`,
 		account, kind, start.Unix()/86400, start.UnixMilli(), end.UnixMilli()).Scan(&q.Admitted, &q.Used)
 	if err != nil {
 		return q, err

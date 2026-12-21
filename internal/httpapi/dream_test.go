@@ -310,7 +310,7 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 		}
 	}))
 	defer upstream.Close()
-	f := dreamFixture(t, upstream.URL, 2)
+	f := dreamFixture(t, upstream.URL, 1)
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
@@ -367,7 +367,7 @@ func TestDreamRunsATemporarilyFailedMemberOnceMore(t *testing.T) {
 		}
 	}))
 	defer upstream.Close()
-	f := dreamFixture(t, upstream.URL, 2)
+	f := dreamFixture(t, upstream.URL, 1)
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
 	events := stream(t, f, "")
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
