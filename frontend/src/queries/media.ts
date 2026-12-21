@@ -52,8 +52,12 @@ export function useItems(ids: () => number[]) {
   );
   return list;
 }
-export const useItem = (id: () => number) =>
-  useQuery(() => ({ ...queries.item(id()), initialData: () => cachedMedia(id()) }));
+export const useItem = (id: () => number, enabled?: () => boolean) =>
+  useQuery(() => ({
+    ...queries.item(id()),
+    enabled: enabled ? enabled() : true,
+    initialData: () => cachedMedia(id()),
+  }));
 /** An item's versions, read once per family as the viewer steps through it. */
 export const useVersions = (id: () => number) =>
   useQuery(() => ({

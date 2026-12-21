@@ -140,12 +140,33 @@ func (a API) createJob(w http.ResponseWriter, r *http.Request, session auth.Sess
 }
 
 func (a API) listJobs(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	query := r.URL.Query()
+	if rawIDs := query["id"]; len(rawIDs) > 0 {
+		if len(rawIDs) > 200 {
+			plugin.Problem(w, http.StatusBadRequest, "Too many job IDs")
+			return
+		}
+		ids := make([]int64, 0, len(rawIDs))
+		for _, raw := range rawIDs {
+			id, err := positive(raw)
+			if err != nil {
+				plugin.Problem(w, http.StatusBadRequest, "Invalid job ID")
+				return
+			}
+			ids = append(ids, id)
+		}
+		jobs, err := a.DB.JobsByID(r.Context(), session.Account.ID, ids)
+		if lookup(w, err) {
+			page(w, jobs, len(jobs)+1, func(job store.Job) int64 { return job.ID })
+		}
+		return
+	}
 	before, limit, ok := pagination(w, r)
 	if !ok {
 		return
 	}
 	var statuses []string
-	if raw := r.URL.Query().Get("status"); raw != "" {
+	if raw := query.Get("status"); raw != "" {
 		statuses = strings.Split(raw, ",")
 		for _, status := range statuses {
 			if !slices.Contains([]string{"queued", "running", "cancelling", "done", "failed", "cancelled"}, status) {
@@ -155,7 +176,7 @@ func (a API) listJobs(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		}
 	}
 	var group int64
-	if raw := r.URL.Query().Get("group"); raw != "" {
+	if raw := query.Get("group"); raw != "" {
 		var err error
 		if group, err = positive(raw); err != nil {
 			plugin.Problem(w, http.StatusBadRequest, "Invalid job group")

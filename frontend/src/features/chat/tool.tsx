@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import { ChevronDown, CircleAlert, Sparkles } from "lucide";
-import { createSignal, Errored, For, Loading, Show } from "solid-js";
+import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { count } from "../../lib/format";
@@ -10,8 +10,11 @@ import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import type { useItemActions } from "../gallery/actions";
 import { Results, useJobs } from "./results";
 import { toolArguments, toolOutcome, toolTitle } from "./tools";
+
+type SharedActions = ReturnType<typeof useItemActions>;
 
 /**
  * One tool call in a reply: a generation as one card of what it makes, a lookup as one quiet line
@@ -25,36 +28,27 @@ export function Tool(props: {
   result?: string;
   chat?: string;
   actions: boolean;
+  itemActions?: SharedActions;
+  followUps?: () => StoreJob[];
 }) {
   const tools = useChatTools();
-  const models = useModels();
-  const outcome = () => toolOutcome(props.result);
-  const jobs = useJobs(() => outcome().jobs);
-  const known = () => jobs().filter((j): j is StoreJob => !!j);
+  const outcome = createMemo(() => toolOutcome(props.result));
   const [open, setOpen] = createSignal(false);
   const title = () =>
     (tools.isSuccess ? tools.data?.[props.name]?.title : undefined) ?? toolTitle(props.name);
   const state = () => {
     if (props.result === undefined) return "busy";
     if (outcome().error) return "failed";
-    const all = known();
-    if (all.length < outcome().jobs.length || all.some((j) => busy.has(j.status))) return "busy";
-    return all.length && all.every((j) => j.status === "failed") ? "failed" : "done";
+    return "done";
   };
-  const detail = () =>
-    outcome().error ??
-    [
-      ...new Set(
-        known().map((j) => modelName(models.isSuccess ? models.data : undefined, j.model)),
-      ),
-    ].join(", ");
+  const detail = () => outcome().error ?? "";
   // Media a call found rather than made; what it made shows below, unfolded.
   const found = () => (outcome().jobs.length ? [] : outcome().media);
   const foundLabel = () => {
     const n = found().length;
     return n ? `${n}${outcome().more ? "+" : ""} ${n === 1 ? "Item" : "Items"}` : "";
   };
-  const args = () => toolArguments(props.arguments);
+  const args = createMemo(() => (open() ? toolArguments(props.arguments) : []));
   const failed = () => state() === "failed";
   // A lookup (models, LoRAs, settings) neither makes nor finds media: one quiet line, as reasoning shows.
   const lookup = () => !props.chat && !outcome().error && !outcome().jobs.length && !found().length;
@@ -64,7 +58,13 @@ export function Tool(props: {
       fallback={
         <Errored fallback={null}>
           <Loading fallback={null}>
-            <Generation media={outcome().media} jobs={outcome().jobs} actions={props.actions} />
+            <Generation
+              media={outcome().media}
+              jobs={outcome().jobs}
+              actions={props.actions}
+              itemActions={props.itemActions}
+              followUps={props.followUps}
+            />
           </Loading>
         </Errored>
       }
@@ -126,7 +126,13 @@ export function Tool(props: {
                 <Show when={found().length}>
                   <Errored fallback={null}>
                     <Loading fallback={null}>
-                      <Results media={found()} jobs={[]} small />
+                      <Results
+                        media={found()}
+                        jobs={[]}
+                        itemActions={props.itemActions}
+                        followUps={props.followUps}
+                        small
+                      />
                     </Loading>
                   </Errored>
                 </Show>
@@ -137,7 +143,11 @@ export function Tool(props: {
             {(chat) => (
               <Errored fallback={null}>
                 <Loading fallback={null}>
-                  <ChatMedia chat={chat()} />
+                  <ChatMedia
+                    chat={chat()}
+                    itemActions={props.itemActions}
+                    followUps={props.followUps}
+                  />
                 </Loading>
               </Errored>
             )}
@@ -152,11 +162,17 @@ export function Tool(props: {
  * A generation as one card: what it makes, its model and shape, and Open for the gallery narrowed
  * to what it made, then its results, which open the viewer.
  */
-function Generation(props: { media: StoreMedia[]; jobs: number[]; actions: boolean }) {
+function Generation(props: {
+  media: StoreMedia[];
+  jobs: number[];
+  actions: boolean;
+  itemActions?: SharedActions;
+  followUps?: () => StoreJob[];
+}) {
   const models = useModels();
   const navigate = useNavigate();
   const jobs = useJobs(() => props.jobs);
-  const known = () => jobs().filter((j): j is StoreJob => !!j);
+  const known = createMemo(() => jobs().filter((j): j is StoreJob => !!j));
   const running = () =>
     known().length < props.jobs.length || known().some((j) => busy.has(j.status));
   const failed = () => !running() && known().every((j) => j.status === "failed");
@@ -197,7 +213,14 @@ function Generation(props: { media: StoreMedia[]; jobs: number[]; actions: boole
           </Button>
         </Show>
       </div>
-      <Results media={props.media} jobs={props.jobs} actions={props.actions} />
+      <Results
+        media={props.media}
+        jobs={props.jobs}
+        resolvedJobs={jobs}
+        actions={props.actions}
+        itemActions={props.itemActions}
+        followUps={props.followUps}
+      />
     </div>
   );
 }
@@ -216,7 +239,11 @@ function madeLabel(jobs: StoreJob[]) {
 }
 
 /** What a chat made, oldest first, for a call whose own result an earlier Studio didn't keep. */
-function ChatMedia(props: { chat: string }) {
+function ChatMedia(props: {
+  chat: string;
+  itemActions?: SharedActions;
+  followUps?: () => StoreJob[];
+}) {
   const list = useMediaList(() => ({
     "origin-ref": props.chat,
     sort: "oldest",
@@ -225,7 +252,12 @@ function ChatMedia(props: { chat: string }) {
     list.data?.pages.flatMap((p) => p.items).filter((m): m is StoreMedia => !!m) ?? [];
   return (
     <Show when={media().length}>
-      <Results media={media()} jobs={[]} />
+      <Results
+        media={media()}
+        jobs={[]}
+        itemActions={props.itemActions}
+        followUps={props.followUps}
+      />
     </Show>
   );
 }

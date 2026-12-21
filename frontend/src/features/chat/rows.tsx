@@ -322,7 +322,7 @@ function Row(props: {
         <span class="text-muted pointer-fine:absolute pointer-fine:top-1 pointer-fine:right-1 pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100 pointer-fine:has-aria-expanded:opacity-100">
           <Menu
             label="Chat Menu"
-            items={chatMenu(c(), props.navigate, true)}
+            items={() => chatMenu(c(), props.navigate, true)}
             trigger={(t) => (
               <Button {...t} variant="ghost" size="sm" label={`More for ${c().title}`}>
                 <Icon of={Ellipsis} />

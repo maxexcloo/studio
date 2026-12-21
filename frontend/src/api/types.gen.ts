@@ -518,7 +518,7 @@ export interface StudioRoutes {
   };
   "GET /api/jobs": {
     params: Record<string, never>;
-    query: { "cursor"?: string; "group"?: string; "limit"?: string; "status"?: string; };
+    query: { "cursor"?: string; "group"?: string; "id"?: string | string[]; "limit"?: string; "status"?: string; };
     headers: Record<string, never>;
     request: void;
     response: { "items": Array<StoreJob> | null; "nextCursor"?: string; };
