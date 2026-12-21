@@ -93,7 +93,10 @@ type run struct {
 	finishing bool
 	// requeue stops a Dream request Radiance hasn't started, which a person's work needs the GPUs
 	// for, and puts it back to wait.
-	requeue  bool
+	requeue bool
+	// held says Radiance last reported the run waiting in its own queue, as a video it accepted
+	// but hasn't started.
+	held     bool
 	previews map[int]Preview
 	// stepped is when the run's progress was last sent between saves, and shown when each tile's
 	// preview was, so screens hear at most one of each every stepEvery.
@@ -450,7 +453,7 @@ func (q *Queue) yieldDream() {
 	q.mu.Unlock()
 	for _, active := range dream {
 		active.mu.Lock()
-		if active.job.Status == "queued" && !active.finishing {
+		if (active.job.Status == "queued" || active.held) && !active.finishing {
 			active.requeue = true
 			active.cancel()
 		}

@@ -42,6 +42,7 @@ func (r *Reporter) Progress(progress int) error {
 	q := r.queue
 	r.run.mu.Lock()
 	defer r.run.mu.Unlock()
+	r.run.held = false
 	if err := r.started(); err != nil {
 		return err
 	}
@@ -150,7 +151,17 @@ func (r *Reporter) Yield(ctx context.Context) (bool, error) {
 }
 
 // Waiting records that Radiance still holds the run in its queue, which the deadline doesn't count.
-func (r *Reporter) Waiting() { r.run.hear() }
+func (r *Reporter) Waiting() {
+	r.run.hear()
+	r.setHeld(true)
+}
+
+// setHeld records whether Radiance holds the run in its queue, where Dream's may yield.
+func (r *Reporter) setHeld(held bool) {
+	r.run.mu.Lock()
+	r.run.held = held
+	r.run.mu.Unlock()
+}
 
 // Submit lets an in-flight request return a cancellable ID even if the user cancels.
 func (r *Reporter) Submit(start func(context.Context) (string, error)) (string, error) {
