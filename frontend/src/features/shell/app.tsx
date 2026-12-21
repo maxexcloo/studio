@@ -14,7 +14,6 @@ import { setBrowsing } from "../browse/open";
 import { kindAt, narrowFromLink } from "../gallery/state";
 import { pagePath } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
-import { trackFinishedAway } from "./finished-away";
 import { PageStack } from "./page-stack";
 import { isPage, page, setPage, TABS, usePages } from "./pages";
 import { problemUILoaded } from "./problem-report";
@@ -39,7 +38,6 @@ const ShortcutsSheet = lazy(() =>
 );
 
 const search = new URLSearchParams(location.search);
-trackFinishedAway();
 
 export function App(props: { children: JSX.Element }) {
   return (
