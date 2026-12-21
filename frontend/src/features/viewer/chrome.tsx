@@ -1,9 +1,8 @@
 import { Portal } from "@solidjs/web";
-import { GalleryHorizontal, Info, Keyboard, Maximize, PenLine } from "lucide";
+import { GalleryHorizontal, Info, Maximize, PenLine, X } from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { SHORTCUTS } from "../../lib/shortcuts";
 import { saveSound, sound } from "../../lib/sound";
 import { desktop, wide } from "../../lib/viewport";
 import { modelName } from "../../queries/models";
@@ -11,13 +10,11 @@ import { ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { NoticeSlot } from "../../ui/notice-slot";
-import { Popup } from "../../ui/popup";
 import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
 import { VideoControls } from "../../ui/video-controls";
 import type { useItemActions } from "../gallery/actions";
 import { openRename } from "../gallery/dialogs";
-import { ShortcutList } from "../shell/shortcuts-sheet";
 import { AudioPanel } from "./audio";
 import { ViewerBar } from "./bar";
 import { CompareSides } from "./compare";
@@ -54,6 +51,7 @@ export function ViewerChrome(props: {
   onRun: (j: StoreJob) => void;
   onStar: () => void;
   onDetails: () => void;
+  onClose: () => void;
   /** Set at the last item when paging more in failed. */
   retry?: () => void;
 }) {
@@ -105,7 +103,8 @@ export function ViewerChrome(props: {
         <header
           data-chrome
           ref={trackBar("top")}
-          class="pointer-events-auto absolute inset-x-0 top-0 flex items-center gap-0.5 border-b border-border bg-background px-1 pt-[env(safe-area-inset-top)]"
+          class="pointer-events-auto absolute inset-x-0 top-0 flex items-center gap-0.5 border-b border-border bg-background px-1 pt-[calc(env(safe-area-inset-top)+--spacing(1))] pb-1"
+          style={{ right: props.wide ? `${PANEL}px` : 0 }}
         >
           <NoticeSlot class="min-w-0 flex-1 px-3">
             <Heading item={it()} models={props.models} />
@@ -137,20 +136,6 @@ export function ViewerChrome(props: {
               <Icon of={Maximize} />
             </ActionButton>
           </Show>
-          <Show when={desktop()}>
-            <Popup
-              title="Keyboard Shortcuts"
-              placement="bottom-end"
-              class="w-96"
-              trigger={(p) => (
-                <ActionButton {...p} data-menu="shortcuts" label="Keyboard Shortcuts">
-                  <Icon of={Keyboard} />
-                </ActionButton>
-              )}
-            >
-              {() => <ShortcutList list={Object.values(SHORTCUTS.Viewer)} />}
-            </Popup>
-          </Show>
           <ActionButton
             label="Details"
             on={desktop() ? props.wide : undefined}
@@ -159,6 +144,12 @@ export function ViewerChrome(props: {
           >
             <Icon of={Info} />
           </ActionButton>
+          {/* A phone swipes down or goes back instead. */}
+          <Show when={desktop()}>
+            <ActionButton label="Close" onClick={() => props.onClose()}>
+              <Icon of={X} />
+            </ActionButton>
+          </Show>
         </header>
         <div
           data-chrome
@@ -184,7 +175,7 @@ export function ViewerChrome(props: {
           <div
             // Its border sits outside it.
             ref={trackBar("bottom", 1)}
-            class="flex flex-col items-center gap-2 pb-(--safe-bottom)"
+            class="flex flex-col items-center gap-2 pb-[env(safe-area-inset-bottom)]"
           >
             <Show when={props.job}>
               {(j) => {
@@ -233,7 +224,7 @@ export function ViewerChrome(props: {
             {/* Beside the panel on a tablet the media is too narrow for both: Zoom goes, keys and pinch still zoom. */}
             <div
               class={[
-                "relative flex w-full",
+                "relative flex w-full py-1",
                 desktop() ? (roomyBar() ? "px-36" : "px-14") : "px-1",
               ]}
             >
@@ -264,8 +255,8 @@ export function ViewerChrome(props: {
         <Show when={props.wide}>
           <aside
             aria-label="Details"
-            class="pointer-events-auto absolute right-0 bottom-0 overflow-y-auto border-l border-border bg-background px-4 pt-4 pb-6 text-foreground"
-            style={{ width: `${PANEL}px`, top: `${bars().top}px` }}
+            class="pointer-events-auto absolute inset-y-0 right-0 overflow-y-auto border-l border-border bg-background px-4 pt-4 pb-6 text-foreground"
+            style={{ width: `${PANEL}px` }}
           >
             <Show when={props.opened}>
               <Details item={it()} />

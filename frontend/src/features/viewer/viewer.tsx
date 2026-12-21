@@ -285,8 +285,7 @@ export default function Viewer() {
     { ...k.strip, run: toggleStrip },
     { ...k.details, run: showDetails },
     { ...k.remove, run: () => item() && actions.remove(item()!) },
-    // A phone's header has no shortcuts popup, so Studio's sheet lists them.
-    { ...k.help, run: () => (desktop() ? openMenu("shortcuts") : openShortcuts()) },
+    { ...k.help, run: openShortcuts },
     ...zoom,
     {
       ...k.close,
@@ -318,6 +317,7 @@ export default function Viewer() {
             onRun={(j) => follow(j)}
             onStar={() => star(it())}
             onDetails={showDetails}
+            onClose={() => pswp?.close()}
             retry={
               last() && source.isFetchNextPageError ? () => void source.fetchNextPage() : undefined
             }

@@ -265,10 +265,7 @@ test("Download names a GIF in the making with a spinner, then saves it @shared",
   await expect(action(page, "Download")).toBeVisible();
 });
 
-test("? lists the viewer's keys in a popover from its header @shared", async ({
-  page,
-  request,
-}) => {
+test("? lists the viewer's keys in the shortcuts sheet @shared", async ({ page, request }) => {
   await viewNew(page, request);
   await page.keyboard.press("Shift+Slash");
   const keys = page.getByRole("dialog", { name: "Keyboard Shortcuts", exact: true });

@@ -1,5 +1,5 @@
 import { Portal, type JSX } from "@solidjs/web";
-import { Info, type IconNode } from "lucide";
+import { Info, X, type IconNode } from "lucide";
 import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
@@ -281,7 +281,8 @@ export function ExternalViewer(props: {
           <header
             data-chrome
             ref={trackBar("top")}
-            class="pointer-events-auto absolute inset-x-0 top-0 flex min-h-12 items-center gap-0.5 border-b border-border bg-background px-1 pt-[env(safe-area-inset-top)]"
+            class="pointer-events-auto absolute inset-x-0 top-0 flex min-h-12 items-center gap-0.5 border-b border-border bg-background px-1 pt-[calc(env(safe-area-inset-top)+--spacing(1))] pb-1"
+            style={{ right: panel() ? `${PANEL}px` : 0 }}
           >
             <NoticeSlot class="min-w-0 flex-1 px-3">
               <p class="min-w-0 flex-1 truncate px-3 text-sm">
@@ -308,15 +309,21 @@ export function ExternalViewer(props: {
                 <Icon of={Info} />
               </ActionButton>
             </Show>
+            {/* A phone swipes down or goes back instead. */}
+            <Show when={desktop()}>
+              <ActionButton label="Close" onClick={() => pswp?.close()}>
+                <Icon of={X} />
+              </ActionButton>
+            </Show>
           </header>
           <div
             data-chrome
             ref={trackBar("bottom")}
-            class="pointer-events-auto absolute bottom-0 left-0 border-t border-border bg-background pb-(--safe-bottom)"
+            class="pointer-events-auto absolute bottom-0 left-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]"
             style={{ right: panel() ? `${PANEL}px` : 0 }}
           >
             {/* As the gallery viewer's bar: what goes to the composer by name, then the rest as icons. */}
-            <div class={["flex w-full", desktop() ? "px-14" : "px-1"]}>
+            <div class={["flex w-full py-1", desktop() ? "px-14" : "px-1"]}>
               <div class="@container flex min-w-0 flex-1 justify-center">
                 <div role="toolbar" class="flex flex-wrap items-center justify-center gap-2">
                   <For each={[true, false]} keyed={false}>
@@ -362,8 +369,8 @@ export function ExternalViewer(props: {
           <Show when={panel()}>
             <aside
               aria-label="Details"
-              class="pointer-events-auto absolute right-0 bottom-0 overflow-y-auto border-l border-border bg-background px-4 pt-4 pb-6 text-foreground"
-              style={{ width: `${PANEL}px`, top: `${bars().top}px` }}
+              class="pointer-events-auto absolute inset-y-0 right-0 overflow-y-auto border-l border-border bg-background px-4 pt-4 pb-6 text-foreground"
+              style={{ width: `${PANEL}px` }}
             >
               {props.details!(index())}
             </aside>
