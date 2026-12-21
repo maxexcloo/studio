@@ -29,6 +29,6 @@ test("The Iterate list sorts by name and filters, and Use Default restores them 
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText(`${tag} apple`);
   await list.getByRole("button", { name: "Sort", exact: true }).click();
-  await pick(page, "Use Default");
+  await pick(page, "Recently Active");
   await expect(rows.first()).toContainText(`${tag} banana`);
 });

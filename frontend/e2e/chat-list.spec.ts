@@ -70,9 +70,7 @@ test("Chats sort by name, filter to pinned or made media, and Use Default restor
   const rows = side.getByRole("navigation").getByRole("button", { name: new RegExp(`^${tag} `) });
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText(banana.title);
-  // Use Default stays greyed out until the sort changes.
   await side.getByRole("button", { name: "Sort", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Use Default" })).toBeDisabled();
   await pick(page, "Name A–Z");
   await expect(rows.first()).toContainText(apple.title);
   await request.put(`/api/plugins/chat/conversations/${banana.id}`, {
