@@ -16,9 +16,9 @@ export const BAND = 800;
 export type Cell = { type: "media"; item: StoreMedia };
 /** Where a tile sits in its band. */
 export type Box = { left: number; top: number; width: number; height: number };
-export type Placed = { cell: Cell; box: Box };
+type Placed = { cell: Cell; box: Box };
 /** A band of the masonry: the tiles starting in it and the day headings in it, positioned within it. */
-export type Row = {
+type Row = {
   top: number;
   height: number;
   tiles: Placed[];

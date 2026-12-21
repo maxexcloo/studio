@@ -62,6 +62,8 @@ export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n ===
 export const stepsLabel = (steps: number | undefined, model: string) =>
   steps && !/\d+ steps/i.test(model) ? `${steps} Steps` : "";
 /** Capped badge counts, as on the tabs. */
+/** "1.2K". */
+export const compact = new Intl.NumberFormat("en-AU", { notation: "compact" }).format;
 export const badge = (n: number) => (n > 99 ? "99+" : String(n));
 
 /** The trimmed, non-empty entries of a list typed with `sep` between them. */

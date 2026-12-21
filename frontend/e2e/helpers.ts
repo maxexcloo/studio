@@ -43,6 +43,9 @@ export const onePage = (page: Page) =>
     return route.continue({ url: url.toString() });
   });
 
+/** A page or section tab by its exact name. */
+export const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
+
 /** The View menu's button, named by the current view. */
 export const viewButton = (page: Page, gallery = "Images") =>
   page.getByRole("region", { name: gallery, exact: true }).locator("button[aria-haspopup]").first();

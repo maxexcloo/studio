@@ -18,7 +18,7 @@ import {
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/queries";
-import { ago } from "../../lib/format";
+import { ago, compact } from "../../lib/format";
 import { useRedditMetadata } from "../../queries/browse";
 import { reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
@@ -33,9 +33,8 @@ import type { Reddit } from "./reddit-actions";
 import { allImported, listing, open, prefs, spot, veil } from "./reddit-state";
 import { memberOf, memberPath } from "./redlib";
 
-export const compact = new Intl.NumberFormat("en-AU", { notation: "compact" }).format;
 /** A picture's shape once seen, so a masonry keeps its places when tiles come back. */
-export const shapes = new Map<string, number>();
+const shapes = new Map<string, number>();
 export const shapeOf = (m?: RedditPostMedia) =>
   m ? (m.width && m.height ? m.width / m.height : shapes.get(m.path)) : undefined;
 const domain = (link: string) =>
@@ -45,7 +44,7 @@ const BADGE =
   "flex h-6 items-center gap-1 rounded-full bg-scrim px-2 text-xs text-on-media tabular-nums [&_svg]:size-3";
 
 /** Whether an image's file carries generation settings, asked once its picture shows; only PNGs can. */
-export function useHasPrompt(post: () => RedditPost, ready: () => boolean) {
+function useHasPrompt(post: () => RedditPost, ready: () => boolean) {
   const png = () => {
     const first = post().media?.[0];
     return ready() && first?.kind === "image" && /\.png(?:\?|$)/.test(first.path)

@@ -34,8 +34,9 @@ export function NothingYet(props: { noun: string }) {
   return (
     <Empty
       action={
-        gap() && (
-          <Button variant="secondary" disabled={!isAdmin(me)} onClick={() => navigate(gap()!.to)}>
+        gap() &&
+        isAdmin(me) && (
+          <Button variant="secondary" onClick={() => navigate(gap()!.to)}>
             {gap()!.label}
           </Button>
         )

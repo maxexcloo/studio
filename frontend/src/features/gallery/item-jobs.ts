@@ -28,7 +28,7 @@ import { itemContext } from "./suggestions";
 /** Failures already show through the mutation cache's toast. */
 export const noop = () => {};
 /** Drops undefined fields, as the JSON request body would. */
-export const json = (v: object) => JSON.parse(JSON.stringify(v)) as JSONValue;
+const json = (v: object) => JSON.parse(JSON.stringify(v)) as JSONValue;
 const plain = (v: StoreJobInputInput) => json(v) as StoreJobInputInput;
 
 /** Items whose motion Studio is writing, which takes a while before their jobs exist. */

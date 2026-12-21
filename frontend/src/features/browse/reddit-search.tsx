@@ -1,6 +1,7 @@
 import { Clock, Globe, Link as LinkIcon, Rss, Search, User, type IconNode } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
+import { compact } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { useRedditSubreddits } from "../../queries/browse";
 import { Icon } from "../../ui/icon";
@@ -8,7 +9,6 @@ import { LIST_ITEM } from "../../ui/menu";
 import { pickerKeys } from "../../ui/picker-keys";
 import { TextField } from "../../ui/text-field";
 import type { Reddit } from "./reddit-actions";
-import { compact } from "./reddit-cards";
 import { go, open, searches, spot } from "./reddit-state";
 import { feedPlace, memberPath, placeLabel, redditLink, SAVED, searchable } from "./redlib";
 

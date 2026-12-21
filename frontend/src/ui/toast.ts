@@ -8,7 +8,7 @@ type Options = {
   duration?: number;
   action?: { label: string; onClick: () => void };
 };
-export type Notice = Required<Pick<Options, "id" | "duration">> &
+type Notice = Required<Pick<Options, "id" | "duration">> &
   Pick<Options, "action"> & { kind: Kind; message: string };
 
 const [notice, setNotice] = createSignal<Notice>();

@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
-import { createEffect } from "solid-js";
+import { createEffect, createMemo } from "solid-js";
 
 import { api, StudioError, unreachable } from "../api/client";
 import type { AgentFile, LibraryEntry } from "../api/types.gen";
@@ -58,6 +58,12 @@ export const useLibraryItems = (kind: () => LibraryKind) => {
     (more) => void (more && list.fetchNextPage()),
   );
   return list;
+};
+/** A LoRA's title by its ID, the ID itself while the Library names none. */
+export const useLoraTitle = () => {
+  const entries = useLibraryItems(() => "loras");
+  const titles = createMemo(() => new Map((entries.data ?? []).map((e) => [e.id, e.name || e.id])));
+  return (name: string) => titles().get(name) ?? name;
 };
 /** The LoRAs Radiance offers for a model, or every installed one. */
 export const useLoras = (model: () => string | undefined = () => undefined) => {

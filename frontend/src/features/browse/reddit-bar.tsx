@@ -2,6 +2,7 @@ import { ArrowLeft, Ellipsis, ExternalLink, House, ListPlus, Compass, Pencil, St
 import { createSignal, Show } from "solid-js";
 
 import type { RedditSubredditInfo } from "../../data/plugins/reddit/queries";
+import { compact } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { useDeleteCollection, useRenameCollection } from "../../queries/browse";
 import { Button } from "../../ui/button";
@@ -14,7 +15,6 @@ import { Popup } from "../../ui/popup";
 import { Segmented } from "../../ui/segmented";
 import { SortButton } from "./frame";
 import { SAVED_LIST, setAsking, type Reddit } from "./reddit-actions";
-import { compact } from "./reddit-cards";
 import { Places } from "./reddit-places";
 import { back, go, listing, path, prefs, savePrefs, spot, trail } from "./reddit-state";
 import { ViewPopup } from "./reddit-view";
@@ -42,7 +42,7 @@ const grouped = <T extends string>(of: Record<T, string>, groups: T[][]) =>
     g.map((value, i) => ({ value, label: of[value], divider: gi > 0 && i === 0 })),
   );
 
-export const SAVED_SORTS = {
+const SAVED_SORTS = {
   saved: "Last Saved",
   new: "Newest",
   title: "Title A–Z",

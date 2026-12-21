@@ -4,7 +4,7 @@ import { createMemo, For, Show } from "solid-js";
 
 import type { MediaAIMetadata } from "../../api/types.gen";
 import type { RedditComment, RedditPost } from "../../data/plugins/reddit/queries";
-import { ago } from "../../lib/format";
+import { ago, compact } from "../../lib/format";
 import { useRedditMetadata, useRedditPost } from "../../queries/browse";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
@@ -13,7 +13,7 @@ import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
 import { Embedded } from "./embedded";
 import type { Reddit } from "./reddit-actions";
-import { Byline, compact, Counts, Flags } from "./reddit-cards";
+import { Byline, Counts, Flags } from "./reddit-cards";
 import { openText } from "./reddit-state";
 
 const BLOCKS: Record<string, string> = {

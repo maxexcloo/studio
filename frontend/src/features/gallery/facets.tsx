@@ -8,6 +8,7 @@ import { modelName, useCloudModels, useFamilyName, useModels } from "../../queri
 import { Button } from "../../ui/button";
 import { ToggleChip } from "../../ui/chips";
 import { Empty } from "../../ui/empty";
+import { familyOrder } from "../../ui/menu-items";
 import { SearchField } from "../../ui/text-field";
 import { listFilter } from "./filters";
 import { originName } from "./origins";
@@ -131,10 +132,8 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
       const family = familyOf(v.value) || "Other";
       by.set(family, [...(by.get(family) ?? []), v]);
     }
-    // Families A–Z, then Other and Cloud, as every model picker lists them.
-    const rank = (f: string) => (f === "Cloud" ? 2 : f === "Other" ? 1 : 0);
     return [...by]
-      .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+      .sort(([a], [b]) => familyOrder(a, b))
       .map(([family, values]) => ({ family, values }));
   });
   const label = (v: string) =>

@@ -26,7 +26,7 @@ export const skipAway = () => {
 };
 
 /** What to tell of: Dream's own work only on Dream, and no reply in the chat already open. */
-export function awayNews(a: Away, onDream: boolean, openChat?: string) {
+function awayNews(a: Away, onDream: boolean, openChat?: string) {
   const media = a.media.filter(
     (m): m is StoreMedia & { kind: Kind } => m.kind in NOUNS && (onDream || m.origin !== "dream"),
   );

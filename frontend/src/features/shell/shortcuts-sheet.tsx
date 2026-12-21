@@ -34,7 +34,7 @@ export function ShortcutsSheet() {
 }
 
 /** A surface's keys, one row each: what it does, then its keys. */
-export const ShortcutList = (props: { list: { keys: string; label: string }[] }) => (
+const ShortcutList = (props: { list: { keys: string; label: string }[] }) => (
   <For each={props.list}>
     {(s) => (
       <div class="flex min-h-10 items-center justify-between gap-4 text-sm">
