@@ -84,7 +84,7 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "settings":{"type":"object","description":"Other settings by Studio's names, such as quality or background; the named arguments above replace their own."}`
 
 func (s services) generationTools() map[string]plugin.Tool {
-	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":16,"description":"Gallery item IDs."}`
+	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs."}`
 	return map[string]plugin.Tool{
 		"generate": {Title: "Generate", Mutates: true, InputSchema: plugin.Schema(generateSchema, ""), Call: s.generate,
 			Description: "Queue images or videos from finished prompts on one or more models, with references, LoRAs and a speed tier. Returns the queued jobs; results arrive in the background."},
