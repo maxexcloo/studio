@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 // Turning the draft into a run: the request Studio takes, why Generate is blocked, and sending it.
-import { createContext, createMemo, createSignal, useContext } from "solid-js";
+import { createContext, createMemo, createSignal, flush, untrack, useContext } from "solid-js";
 
 import { firstReady, modelName } from "../../data/models";
 import { checkJob, uploading, useCompareRun } from "../../queries/composer";
@@ -19,7 +19,7 @@ import {
 } from "../iterate/trail";
 import { useReviewFirst } from "../viewer/change";
 import { compareProblem, loraMixes, variantCount } from "./compare";
-import { composer, draft, updateDraft, type Draft } from "./draft";
+import { composer, draft, revision, updateDraft, type Draft } from "./draft";
 import { useEnhanceReview } from "./enhance";
 import { clipReferences, lengths, slots, stateOf } from "./profile";
 import { busy, previewed } from "./proposal";
@@ -150,7 +150,17 @@ export function label(d: Draft, p: MediaModel | undefined, short: boolean, count
   return n > 1 ? `Generate ${n} Images` : "Generate Image";
 }
 
-const [error, setError] = createSignal("");
+// The last run's error, which holds only until the draft changes or the output switches.
+const [failed, setFailed] = createSignal({ message: "", kind: composer.kind, revision: 0 });
+const setError = (message: string) => {
+  // A draft put back just before must count as before the error.
+  flush();
+  setFailed({ message, kind: composer.kind, revision: untrack(revision) });
+};
+const error = () => {
+  const f = failed();
+  return f.kind === composer.kind && f.revision === revision() ? f.message : "";
+};
 const [sending, setSending] = createSignal(false);
 // A signal write applies on flush, so a second tap in the same tick still reads false from it.
 let inFlight = false;
