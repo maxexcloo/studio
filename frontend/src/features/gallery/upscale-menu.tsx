@@ -1,4 +1,4 @@
-import { Columns2, Maximize2 } from "lucide";
+import { Columns2, Eye } from "lucide";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { byName } from "../../lib/sort";
@@ -6,16 +6,18 @@ import { ready } from "../../queries/client";
 import { useUpscalers } from "../../queries/edits";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { useOpenViewer } from "../viewer/link";
 import { openUpscaleCompare } from "../viewer/upscale";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
 
 /** A long side named as the composer names sizes: 2048 px reads 2K. */
 const edgeLabel = (edge: number) => (edge % 1024 ? `${edge} px` : `${edge / 1024}K`);
 
-/** An item's Upscale menu: scale or size and model, then Upscale and its result A–Z. */
+/** An item's Upscale menu: a scale or size, then a model that upscales at once; then its result, beside the original or alone. */
 export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
   const choices = useItemChoices(),
-    upscalers = useUpscalers();
+    upscalers = useUpscalers(),
+    openViewer = useOpenViewer();
   // For an image, the long sides the engine reaches, as "To 2K".
   const targets = (m: StoreMedia): [string, string][] =>
     m.kind === "image"
@@ -29,6 +31,7 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
       section: i ? undefined : section,
       label,
       checked: choices.size() === key,
+      keepOpen: true,
       onSelect: () => choices.setSize(key),
     }));
   // Each engine by its Radiance name, A–Z; twins that share one add their ID.
@@ -50,21 +53,24 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
     ...engines().map((e, i) => ({
       section: i ? undefined : "Model",
       label: e.name,
-      checked: choices.engine(m.kind === "video") === e.id,
       disabled: m.kind === "video" && !e.videos,
-      onSelect: () => choices.setEngine(e.id),
+      onSelect: () => {
+        choices.setEngine(e.id);
+        jobs.upscale(m, choices.sizeRequest(), e.id);
+      },
     })),
     {
       divider: true,
-      label: "View Upscale",
+      label: "Compare",
       icon: <Icon of={Columns2} />,
       disabled: !m.upscaleId,
       onSelect: () => openUpscaleCompare(m),
     },
     {
-      label: "Upscale",
-      icon: <Icon of={Maximize2} />,
-      onSelect: () => jobs.upscale(m, choices.sizeRequest()),
+      label: "View Upscale",
+      icon: <Icon of={Eye} />,
+      disabled: !m.upscaleId,
+      onSelect: () => openViewer({ id: m.upscaleId!, kind: m.kind }),
     },
   ];
 }

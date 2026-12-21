@@ -11,7 +11,7 @@ import { Split } from "../compare/split";
 import { useOpenViewer } from "./link";
 
 const [original, setOriginal] = createSignal<StoreMedia>();
-/** View Upscale: the original and its upscale under one divider, with the upscale a tap away on its own. */
+/** Compare Upscale: the original and its upscale under one divider, with the upscale a tap away on its own. */
 export const openUpscaleCompare = (m: StoreMedia) => setOriginal(m);
 
 export function UpscaleCompare() {
@@ -23,7 +23,7 @@ function Overlay(props: { original: StoreMedia }) {
   const openViewer = useOpenViewer();
   return (
     <Screen
-      label="View Upscale"
+      label="Compare Upscale"
       onClose={() => setOriginal()}
       class="inset-x-0! z-(--layer-overlay)! bg-shade! text-on-media!"
     >
@@ -32,11 +32,11 @@ function Overlay(props: { original: StoreMedia }) {
           <Icon of={X} />
         </ActionButton>
         <div class="min-w-0 flex-1">
-          <p class="truncate text-sm font-medium">View Upscale</p>
+          <p class="truncate text-sm font-medium">Compare Upscale</p>
           <p class="truncate text-xs text-on-media/60">{props.original.title}</p>
         </div>
         <ActionButton
-          label="Open Upscale"
+          label="View Upscale"
           onClick={() => {
             const m = props.original;
             setOriginal();

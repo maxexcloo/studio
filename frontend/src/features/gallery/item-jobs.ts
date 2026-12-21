@@ -214,10 +214,14 @@ export function useItemJobs(options: Options) {
     animateOne("/animate", animateBody(m, { prompt })).then(
       (r) => void (r.jobs?.[0] && options.onJob?.(r.jobs[0])),
     );
-  const upscale = (m: StoreMedia, size: Size = { scale: 2 }) =>
+  const upscale = (
+    m: StoreMedia,
+    size: Size = { scale: 2 },
+    model = choices.engine(m.kind === "video"),
+  ) =>
     run({
       kind: "upscale",
-      model: choices.engine(m.kind === "video"),
+      model,
       parentId: m.id,
       request: size,
     });
