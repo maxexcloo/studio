@@ -57,19 +57,18 @@ func modelRows(fleet radiance.Fleet, cards map[string]radiance.Model, model stri
 
 func resident(m radiance.FleetModel) bool { return m.State == "resident" }
 
-// refreshFleet reads Radiance's fleet in the background once what the queue has is older than
-// fleetFresh, so a slow or unreachable Radiance never holds up a release.
-func (q *Queue) refreshFleet() {
+// ensureFleet reads Radiance's fleet before scheduling when what the queue holds is missing,
+// stale, or dirty after a model started or finished, so affinity sees which models are resident.
+func (q *Queue) ensureFleet(ctx context.Context) {
 	q.mu.Lock()
-	fresh := q.view != nil && time.Since(q.view.at) < fleetFresh
+	fresh := q.view != nil && !q.fleetDirty && time.Since(q.view.at) < fleetFresh
 	q.mu.Unlock()
-	if fresh || !q.refreshing.CompareAndSwap(false, true) {
+	if fresh {
 		return
 	}
-	q.wg.Go(func() {
-		defer q.refreshing.Store(false)
-		q.readFleet(q.ctx)
-	})
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	q.readFleet(ctx)
 }
 
 func (q *Queue) readFleet(ctx context.Context) {
@@ -81,6 +80,7 @@ func (q *Queue) readFleet(ctx context.Context) {
 			if err == nil {
 				q.mu.Lock()
 				q.view = &fleetView{fleet, cards, time.Now()}
+				q.fleetDirty = false
 				q.mu.Unlock()
 			}
 			return
@@ -97,19 +97,18 @@ func (q *Queue) warm(model string) (known, warm bool) {
 	return true, slices.ContainsFunc(modelRows(q.view.fleet, q.view.cards, model), resident)
 }
 
-// byAffinity orders each account's waiting jobs, own and Dream's apart, so those whose model is
-// resident go before those that need a load, except a load that is overdue. Each keeps the turns ReleasableAll gives the accounts.
+// byAffinity orders each account's waiting jobs, own and Dream's apart, grouping jobs of the same
+// model together so all queued work for an active, resident, or chosen model runs back-to-back
+// before loading another model, except a load that is overdue. Each keeps the turns ReleasableAll
+// gives the accounts.
 func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	tier := func(job store.Job) int {
-		if d, ok := q.deferred[job.ID]; ok && time.Since(d.since) >= affinityLimit {
-			return 0
+	activeModel := map[string]bool{}
+	for _, other := range q.active {
+		if other.paced {
+			activeModel[other.model] = true
 		}
-		if known, warm := q.warm(job.Model); !paced(job) || !known || warm {
-			return 1
-		}
-		return 2
 	}
 	type turn struct {
 		account int64
@@ -120,15 +119,66 @@ func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 		key := turn{job.AccountID, job.Background()}
 		slots[key] = append(slots[key], i)
 	}
+	type rank struct {
+		tier   int
+		sticky int
+		first  int
+	}
 	ordered := slices.Clone(jobs)
 	for _, indexes := range slots {
 		group := make([]store.Job, len(indexes))
+		modelRank := map[string]rank{}
 		for i, at := range indexes {
-			group[i] = jobs[at]
+			job := jobs[at]
+			group[i] = job
+			if !paced(job) {
+				continue
+			}
+			tier := 2
+			if d, ok := q.deferred[job.ID]; ok && time.Since(d.since) >= affinityLimit {
+				tier = 0
+			} else if known, warm := q.warm(job.Model); !known || warm || activeModel[job.Model] {
+				tier = 1
+			}
+			sticky := 2
+			switch {
+			case activeModel[job.Model]:
+				sticky = 0
+			case job.Model == q.lastModel:
+				sticky = 1
+			}
+			if cur, ok := modelRank[job.Model]; !ok {
+				modelRank[job.Model] = rank{tier: tier, sticky: sticky, first: i}
+			} else {
+				if tier < cur.tier {
+					cur.tier = tier
+				}
+				modelRank[job.Model] = cur
+			}
 		}
-		slices.SortStableFunc(group, func(a, b store.Job) int { return cmp.Compare(tier(a), tier(b)) })
+		orderOf := func(pos int, job store.Job) rank {
+			if !paced(job) {
+				return rank{tier: 1, sticky: 2, first: pos}
+			}
+			return modelRank[job.Model]
+		}
+		type item struct {
+			job  store.Job
+			rank rank
+		}
+		ranked := make([]item, len(group))
+		for i, job := range group {
+			ranked[i] = item{job: job, rank: orderOf(i, job)}
+		}
+		slices.SortStableFunc(ranked, func(a, b item) int {
+			return cmp.Or(
+				cmp.Compare(a.rank.tier, b.rank.tier),
+				cmp.Compare(a.rank.sticky, b.rank.sticky),
+				cmp.Compare(a.rank.first, b.rank.first),
+			)
+		})
 		for i, at := range indexes {
-			ordered[at] = group[i]
+			ordered[at] = ranked[i].job
 		}
 	}
 	return ordered
@@ -140,19 +190,25 @@ func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 // models ends. Dream's work gives way to any overdue load, someone's own only to own. q.mu is held.
 func (q *Queue) waitsForLoad(job store.Job) string {
 	var due *deferral
+	var ownOverdue bool
 	for id, d := range q.deferred {
 		// An overdue load holds the other models until Radiance has run it.
 		if r := q.active[id]; r != nil && !r.paced {
 			continue
 		}
-		if (d.own || !ownWork(job)) && time.Since(d.since) >= affinityLimit && (due == nil || d.since.Before(due.since)) {
-			due = &d
+		if (d.own || !ownWork(job)) && time.Since(d.since) >= affinityLimit {
+			if d.model == job.Model {
+				ownOverdue = true
+			}
+			if due == nil || d.since.Before(due.since) {
+				due = &d
+			}
 		}
 	}
-	if due != nil && due.model != job.Model {
+	known, warm := q.warm(job.Model)
+	if due != nil && due.model != job.Model && !(ownOverdue && (warm || q.lastModel == job.Model)) {
 		return "Waiting for " + q.modelName(due.model) + " to load"
 	}
-	known, warm := q.warm(job.Model)
 	other := q.otherModel(job, ownWork(job))
 	if !known || warm || other == "" {
 		if d, ok := q.deferred[job.ID]; !ok || time.Since(d.since) < affinityLimit {

@@ -65,10 +65,11 @@ type Queue struct {
 	expansions map[int64]*expansion
 	expandTail map[int64]chan struct{}
 	// view is Radiance's fleet as last read, and deferred the jobs that wait for another model
-	// before their own loads; q.mu guards both. refreshing is set while the fleet is read.
+	// before their own loads; q.mu guards them alongside lastModel and fleetDirty.
 	view       *fleetView
+	fleetDirty bool
+	lastModel  string
 	deferred   map[int64]deferral
-	refreshing atomic.Bool
 	wg         sync.WaitGroup
 }
 
@@ -335,6 +336,10 @@ func (q *Queue) launch(job store.Job) *run {
 	ctx, cancel := context.WithCancel(q.ctx)
 	active := &run{paced: paced(job), dream: job.Background(), own: ownWork(job), model: job.Model, job: job, expansion: expanded,
 		cancel: cancel, done: make(chan struct{}), submitted: make(chan struct{})}
+	if active.paced {
+		q.lastModel = active.model
+		q.fleetDirty = true
+	}
 	q.active[job.ID] = active
 	q.mu.Unlock()
 	q.wg.Go(func() {
@@ -343,6 +348,10 @@ func (q *Queue) launch(job store.Job) *run {
 			slog.Error("update generation job", "id", job.ID, "error", err)
 		}
 		q.mu.Lock()
+		if paced(job) {
+			q.lastModel = active.model
+			q.fleetDirty = true
+		}
 		delete(q.active, job.ID)
 		close(active.done)
 		q.mu.Unlock()
@@ -492,6 +501,10 @@ func (q *Queue) otherModel(job store.Job, own bool) string {
 func (q *Queue) freeModel(active *run) {
 	q.mu.Lock()
 	paced := active.paced
+	if paced {
+		q.lastModel = active.model
+		q.fleetDirty = true
+	}
 	active.paced = false
 	q.mu.Unlock()
 	if paced {

@@ -86,7 +86,9 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 	if err := q.ctx.Err(); err != nil {
 		return err
 	}
-	q.refreshFleet()
+	if slices.ContainsFunc(jobs, paced) {
+		q.ensureFleet(ctx)
+	}
 	fallbacks := make([]*store.Job, len(jobs))
 	for i, job := range jobs {
 		prepared, local, err := q.prepareWithFallback(ctx, a, job)
@@ -105,8 +107,10 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 	if slices.ContainsFunc(saved, ownWork) {
 		q.yieldDream()
 	}
-	for _, job := range saved {
+	for _, job := range q.byAffinity(saved) {
 		q.dispatch(ctx, job)
+	}
+	for _, job := range saved {
 		if job.Fallback != "" {
 			q.hub.Publish(job.AccountID, "job.fallback", job)
 		}
