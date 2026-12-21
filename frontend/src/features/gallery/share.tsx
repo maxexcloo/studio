@@ -7,12 +7,14 @@ import { fileUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { desktop } from "../../lib/viewport";
+import { ready } from "../../queries/client";
 import { fetchDetail, hasLinks, revokeShares, shareLink } from "../../queries/media";
-import { hasPlugin, useMe } from "../../queries/settings";
+import { modelName, useModels } from "../../queries/models";
+import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
-import { outputRows, settingRows, timingRows } from "../viewer/facts";
+import { outputRows, plainModelName, settingRows, timingRows } from "../viewer/facts";
 
 /** Saves a file under its own name. */
 export function save(url: string, name: string) {
@@ -49,9 +51,13 @@ export function downloadAll(list: StoreMedia[]) {
 }
 const MAX_SELECTION = 100;
 
-/** Every Details value as "Label: value" lines, empty ones left out. */
-export function details(m: StoreMedia) {
+/**
+ * Every Details value as "Label: value" lines, empty ones left out. Models read by name; admins
+ * also get the served model's ID and the quantisation, as Details shows them.
+ */
+function details(m: StoreMedia, models: Parameters<typeof modelName>[0], admin: boolean) {
   const p = m.settings;
+  const served = p.served && p.served !== m.model ? p.served : undefined;
   const rows: [string, string | undefined][] = [
     ["Title", m.title],
     ["Prompt", m.prompt],
@@ -59,8 +65,11 @@ export function details(m: StoreMedia) {
     ["Caption", m.caption],
     ["Tags", m.tags?.join(", ")],
     ["Notes", m.notes],
-    ["Model", m.modelName],
-    ["Ran On", p.served && p.served !== m.model ? p.served : undefined],
+    ["Model", admin ? m.modelName : plainModelName(m.modelName)],
+    [
+      "Ran On",
+      served && (admin ? `${modelName(models, served)} (${served})` : modelName(models, served)),
+    ],
     ["Fallback", m.fallback],
     ["LoRAs", p.loras?.map((l) => `${m.loraNames?.[l.name] ?? l.name} ${l.strength}`).join(", ")],
     ...settingRows(m),
@@ -155,6 +164,7 @@ export function shareOne(m: StoreMedia) {
 /** Copy's rows: Details, Link and Prompt, then Revoke Links while the item has a link. */
 export function copyActions() {
   const me = useMe();
+  const models = useModels();
   const copied = (what: string, text: string | Promise<string>) =>
     void Promise.resolve(text)
       .then((t) => copy(t))
@@ -162,7 +172,17 @@ export function copyActions() {
   return (m: StoreMedia): MenuItem[] => {
     const shares = hasPlugin(me, "shares");
     return [
-      { label: "Details", onSelect: () => copied("Details", details(m)) },
+      {
+        label: "Details",
+        // The item's own read adds its file size and timing, which a list's copy lacks.
+        onSelect: () =>
+          copied(
+            "Details",
+            fetchDetail(m.id)
+              .catch(() => undefined)
+              .then((d) => details({ ...m, ...d }, ready(models), isAdmin(me))),
+          ),
+      },
       ...(shares ? [{ label: "Link", onSelect: () => copied("Link", shareLink(m.id)) }] : []),
       { label: "Prompt", disabled: !m.prompt, onSelect: () => copied("Prompt", m.prompt) },
       ...(shares && hasLinks(m.id)
