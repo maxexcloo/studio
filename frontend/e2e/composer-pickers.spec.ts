@@ -138,6 +138,26 @@ test("A size applies from its tier's list, and Use Default applies only while on
   await expect(reset).toBeDisabled();
 });
 
+test("Every resolution tier can be picked and left again", async ({ page }) => {
+  await open(page, "/create");
+  await chip(page, "Size & Aspect").click();
+  const picker = page.getByRole("dialog", { name: "Size & Aspect", exact: true });
+  const tier = (name: string) => picker.getByRole("radio", { name, exact: true });
+  const square = picker.getByRole("button", { name: /^1:1/ });
+  for (const [name, size] of [
+    ["1.5K", "1456 × 1456"],
+    ["1K", "1024 × 1024"],
+    ["2K", "2048 × 2048"],
+    ["1.5K", "1456 × 1456"],
+    ["2K", "2048 × 2048"],
+    ["1K", "1024 × 1024"],
+  ]) {
+    await picker.getByText(name!, { exact: true }).click();
+    await expect(tier(name!)).toBeChecked();
+    await expect(square).toContainText(size!);
+  }
+});
+
 test("A phone sheet's body scrolls naturally and pulls down to dismiss from the top", async ({
   page,
 }) => {

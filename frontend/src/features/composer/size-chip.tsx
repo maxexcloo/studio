@@ -57,16 +57,21 @@ function useSizes() {
     return `${d.w}x${d.h}`;
   };
   const standard = () => (own() ? `${own()!.w}x${own()!.h}` : "");
+  const size = () => draft().size || standard();
   return {
     aspects: () => ASPECTS[kind()],
     at,
     caps,
     current,
     /** The size a run makes: the draft's, else the model's own where its card names one. */
-    size: () => draft().size || standard(),
+    size,
     standard,
     tiers: offered,
-    usualTier,
+    /** The tier whose aspects include the size, the usual one where none is set; none for a custom size. */
+    tier: () =>
+      size()
+        ? offered().find((t) => ASPECTS[kind()].some((a) => at(a, t.name) === size()))?.name
+        : usualTier(),
   };
 }
 
@@ -81,11 +86,14 @@ export function SizeChip() {
   // unset, the model's own size's.
   const summary = () => {
     const { w, h } = parse(sizes.size());
-    const tier =
-      resolution() ??
-      [`${Math.round(Math.max(w, h) / 1024)}k`, `${Math.min(w, h)}p`].find((t) =>
-        choices().includes(t),
-      );
+    const tier = sizes.current()?.cloud
+      ? (resolution() ??
+        [`${Math.round(Math.max(w, h) / 1024)}k`, `${Math.min(w, h)}p`].find((t) =>
+          choices().includes(t),
+        ))
+      : w && sizes.tiers().length
+        ? sizes.tier()
+        : undefined;
     if (!w && !tier) return "Default Size";
     return `${w ? aspectOf(w, h) : draft().aspect} · ${tier ? resolutionLabel(tier) : Math.max(w, h)}`;
   };
@@ -116,16 +124,19 @@ function SizePicker(props: {
   close: () => void;
 }) {
   // The same functions for the chip's life, so reading them once loses nothing.
-  const { aspects, at, caps, current, size, standard, tiers, usualTier } = untrack(
-    () => props.sizes,
-  );
+  const {
+    aspects,
+    at,
+    caps,
+    current,
+    size,
+    standard,
+    tiers,
+    tier: sizeTier,
+  } = untrack(() => props.sizes);
   const [custom, setCustom] = createSignal(false);
-  // The tier whose aspects include the size; one no tier makes is custom, and none set is the usual.
-  const tier = () => {
-    if (custom() || !tiers().length) return CUSTOM;
-    if (!size()) return usualTier()!;
-    return tiers().find((t) => aspects().some((a) => at(a, t.name) === size()))?.name ?? CUSTOM;
-  };
+  // A size no tier makes is custom.
+  const tier = () => (custom() || !tiers().length ? CUSTOM : (sizeTier() ?? CUSTOM));
   const aspect = () => {
     const { w, h } = parse(size());
     const near = w ? aspectOf(w, h) : "";
