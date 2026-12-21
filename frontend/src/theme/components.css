@@ -165,6 +165,10 @@
   input.field {
     @apply pointer-coarse:min-h-11;
   }
+  /* Search sits in toolbars beside 44px buttons, so it stays a little shorter to keep rows light. */
+  input.field[inputmode="search"] {
+    @apply py-1.5 pointer-coarse:min-h-10;
+  }
   /* A text area grows with its text from its `rows` lines; a min-height class overrides that. Its
      text, an unbroken word included, wraps within it rather than widening it. */
   textarea.field {
