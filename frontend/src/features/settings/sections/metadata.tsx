@@ -2,7 +2,7 @@ import { For, Show } from "solid-js";
 
 import { useNormalise } from "../../../queries/admin";
 import { Button } from "../../../ui/button";
-import { Group } from "../../../ui/group";
+import { Group, ListFooter } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 
 const n = (v: number) => v.toLocaleString("en-AU");
@@ -27,26 +27,6 @@ export default function Metadata() {
     <Group
       title="Orphaned Metadata"
       hint="Maps what no longer exists to the one model, LoRA, guide or template that matches it; the rest keep their ID. Studio does this itself whenever Radiance's models change."
-      action={
-        <div class="flex gap-2">
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={normalise.isPending}
-            onClick={() => normalise.mutate(false)}
-          >
-            Preview
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={normalise.isPending}
-            onClick={() => normalise.mutate(true)}
-          >
-            Normalise
-          </Button>
-        </div>
-      }
     >
       <Show
         when={normalise.data}
@@ -69,6 +49,28 @@ export default function Metadata() {
           </>
         )}
       </Show>
+      <ListFooter
+        action={
+          <>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={normalise.isPending}
+              onClick={() => normalise.mutate(false)}
+            >
+              Preview
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={normalise.isPending}
+              onClick={() => normalise.mutate(true)}
+            >
+              Normalise
+            </Button>
+          </>
+        }
+      />
     </Group>
   );
 }

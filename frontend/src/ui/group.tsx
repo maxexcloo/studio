@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { Ellipsis } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../api/media";
 import { Button } from "./button";
@@ -119,37 +119,54 @@ export const Labelled = (props: { label: string; children: JSX.Element }) => (
   </div>
 );
 
+/** A list's last row: Show More at the left and any action on the whole list at the right. */
+export const ListFooter = (props: { more?: JSX.Element; action?: JSX.Element }) => (
+  <div class="flex min-h-11 items-center gap-2 py-1.5">
+    {props.more}
+    <div class="ml-auto flex items-center gap-2">{props.action}</div>
+  </div>
+);
+
 /** The first three, then Show More (N), so short lists stay scannable; Show Less folds them again. */
 export function Preview<T>(props: {
   items: T[];
   children: (item: T) => JSX.Element;
   fallback?: JSX.Element;
   limit?: number;
+  /** An action on the whole list, such as Sign Out Others, at the right of Show More. */
+  action?: JSX.Element;
 }) {
   const [all, setAll] = createSignal(false);
   const limit = () => props.limit ?? 3;
+  const more = () => props.items.length > limit();
+  const action = createMemo(() => props.action);
   return (
     <>
       <For each={props.items.slice(0, limit())} fallback={props.fallback}>
         {(item) => props.children(item)}
       </For>
-      <Show when={all() && props.items.length > limit()}>
+      <Show when={all() && more()}>
         <div class="expand divide-y divide-separator">
           <For each={props.items.slice(limit())}>{(item) => props.children(item)}</For>
         </div>
       </Show>
-      <Show when={props.items.length > limit()}>
-        <div class="py-1.5">
-          <Button
-            variant="ghost"
-            size="sm"
-            class="-ml-3 text-muted"
-            aria-expanded={all() ? "true" : "false"}
-            onClick={() => setAll(!all())}
-          >
-            {all() ? "Show Less" : `Show More (${props.items.length - limit()})`}
-          </Button>
-        </div>
+      <Show when={more() || action()}>
+        <ListFooter
+          more={
+            <Show when={more()}>
+              <Button
+                variant="ghost"
+                size="sm"
+                class="-ml-3 text-muted"
+                aria-expanded={all() ? "true" : "false"}
+                onClick={() => setAll(!all())}
+              >
+                {all() ? "Show Less" : `Show More (${props.items.length - limit()})`}
+              </Button>
+            </Show>
+          }
+          action={action()}
+        />
       </Show>
     </>
   );

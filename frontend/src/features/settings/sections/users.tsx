@@ -6,7 +6,7 @@ import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange, useOwners } from "../../../queries/admin";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
-import { Group, RecordRow } from "../../../ui/group";
+import { Group, ListFooter, RecordRow } from "../../../ui/group";
 import { AccountForm, type Dialog } from "./account-form";
 import { PersonSettings } from "./person";
 
@@ -66,14 +66,7 @@ export default function Users() {
     d.account && confirmations(d.account, change)[d.kind as keyof Confirmations];
   return (
     <>
-      <Group
-        title={count(admin.data?.accounts?.length ?? 0, "User")}
-        action={
-          <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "new" })}>
-            New User
-          </Button>
-        }
-      >
+      <Group title={count(admin.data?.accounts?.length ?? 0, "User")}>
         <For each={sortedBy(admin.data?.accounts, (a) => a.name)}>
           {(a) => (
             <RecordRow
@@ -144,6 +137,13 @@ export default function Users() {
             />
           )}
         </For>
+        <ListFooter
+          action={
+            <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "new" })}>
+              New User
+            </Button>
+          }
+        />
       </Group>
       <Show when={shown()} keyed>
         {(d) => (

@@ -17,7 +17,7 @@ import { modelName, useModels } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { Chips } from "../../../ui/chips";
 import { Confirm } from "../../../ui/confirm";
-import { Group, RecordRow } from "../../../ui/group";
+import { Group, ListFooter, RecordRow } from "../../../ui/group";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
@@ -33,15 +33,7 @@ export default function Groups() {
   const people = (id: string) => admin.data?.accounts?.filter((a) => a.groupId === id).length ?? 0;
   return (
     <>
-      <Group
-        title="Groups"
-        hint="New people join the default group."
-        action={
-          <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
-            New Group
-          </Button>
-        }
-      >
+      <Group title="Groups" hint="New people join the default group.">
         <For each={sortedBy(admin.data?.groups, (g) => g.name)}>
           {(g) => (
             <RecordRow
@@ -68,6 +60,13 @@ export default function Groups() {
             />
           )}
         </For>
+        <ListFooter
+          action={
+            <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
+              New Group
+            </Button>
+          }
+        />
       </Group>
       <Confirm
         open={!!deleting()}

@@ -325,8 +325,12 @@ test("Account's Sessions shows the three latest, this device first, until Show M
   const rows = page.getByRole("button", { name: "Sign Out", exact: true });
   await expect(rows).toHaveCount(3);
   await expect(page.getByText("This Device", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sign Out Others", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Show More (2)", exact: true }).click();
+  // Sign Out Others ends the list's last row, Show More's.
+  const more = page.getByRole("button", { name: "Show More (2)", exact: true });
+  await expect(
+    more.locator("..").getByRole("button", { name: "Sign Out Others", exact: true }),
+  ).toBeVisible();
+  await more.click();
   await expect(rows).toHaveCount(5);
   await page.getByRole("button", { name: "Show Less", exact: true }).click();
   await expect(rows).toHaveCount(3);
