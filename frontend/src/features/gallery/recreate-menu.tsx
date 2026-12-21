@@ -1,23 +1,12 @@
-import {
-  Blend,
-  Hash,
-  PenLine,
-  Repeat,
-  Repeat2,
-  Route,
-  ScanText,
-  Shuffle,
-  WandSparkles,
-} from "lucide";
+import { Blend, Hash, PenLine, Repeat, Repeat2, ScanText, Shuffle, WandSparkles } from "lucide";
 
 import { MAX_IMAGE_COUNT, type LibraryTemplate, type StoreMedia } from "../../api/types.gen";
 import { keyHint } from "../../lib/shortcuts";
-import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { byFamily, choice, group } from "../../ui/menu-items";
+import { choice, group } from "../../ui/menu-items";
 import { useRecreateWithAI } from "../composer/write-recreation";
 import { useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { ideaSections } from "./idea-sections";
@@ -29,7 +18,7 @@ const COUNTS = [1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 
 /**
  * An item's Recreate menu: Count and Review Prompt; the change templates A–Z and Custom…;
- * the assistant's suggestions and Refresh; then the runs (Recreate On, Run Again and Same
+ * the assistant's suggestions and Refresh; then the runs (Run Again on any model, and Same
  * Seed) and the composer's (Compare, Recreate in Composer, Recreate with AI).
  */
 export function useRecreateMenu(ctx: {
@@ -46,12 +35,9 @@ export function useRecreateMenu(ctx: {
   const { again, rerun } = ctx.jobs;
   const me = useMe(),
     choices = useItemChoices(),
-    models = useMediaModels(),
     review = useReviewFirst(),
     ai = useRecreateWithAI();
   const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
-  const sameKind = (m: StoreMedia) =>
-    models.loaded(m.kind === "video" ? "video" : "image").filter((x) => x.id !== m.model);
   return (m: StoreMedia, suggest = true): MenuItem[] => {
     const ideas =
       suggest && ctx.writing()
@@ -101,19 +87,6 @@ export function useRecreateMenu(ctx: {
         }),
     };
     const runs: MenuItem[] = [
-      ...(sameKind(m).length
-        ? [
-            {
-              label: "Recreate On",
-              icon: icon(Route),
-              disabled: !m.prompt,
-              items: byFamily(sameKind(m), (x) => ({
-                label: x.name,
-                onSelect: () => again(m, {}, x.id),
-              })),
-            },
-          ]
-        : []),
       rerun(
         m,
         {
@@ -123,6 +96,7 @@ export function useRecreateMenu(ctx: {
           hint: ctx.keys ? keyHint("r") : undefined,
         },
         (model) => again(m, {}, model),
+        true,
       ),
       rerun(
         m,

@@ -259,24 +259,27 @@ export function useItemJobs(options: Options) {
 /**
  * An action that runs an item again on its own model: as it is while that model can run, else a
  * list of the models of its kind that can, its family first, and greyed when there are none.
+ * `pick` always lists the others, under Original Model.
  */
 function useRerun() {
   const local = useModels(),
     cloud = useCloudModels(),
     models = useMediaModels();
   const usable = (x: MediaModel) => modelState(x.state)[1] !== "Unavailable";
-  return (m: StoreMedia, row: MenuItem, run: (model?: string) => void): MenuItem => {
+  return (m: StoreMedia, row: MenuItem, run: (model?: string) => void, pick = false): MenuItem => {
     const list = models.loaded(m.kind as "image" | "video" | "audio");
     const own = list.find((x) => x.id === m.model);
     // An item with no model, or one whose models are still loading, runs as it is.
-    if (!m.model || (own ? usable(own) : !local.isSuccess || !cloud.isSuccess))
-      return { ...row, onSelect: () => run() };
-    const others = list.filter(usable);
+    const runsAsIs = !m.model || (own ? usable(own) : !local.isSuccess || !cloud.isSuccess);
+    const others = list.filter((x) => x.id !== m.model && usable(x));
+    if (runsAsIs && !(pick && others[0])) return { ...row, onSelect: () => run() };
     if (!others[0]) return { ...row, disabled: true, description: `No ${m.kind} models available` };
     return {
       ...row,
       items: [
-        { label: "Original model unavailable", disabled: true },
+        runsAsIs
+          ? { label: "Original Model", hint: own?.name, onSelect: () => run() }
+          : { label: "Original model unavailable", disabled: true },
         ...byFamily(
           others,
           (x) => ({ label: x.name, onSelect: () => run(x.id) }),

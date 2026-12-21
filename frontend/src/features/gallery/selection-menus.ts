@@ -71,14 +71,17 @@ export const upscaleItems = (each: Each, actions: Actions): MenuItem[] => [
 export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
   const base = applied(sel, sel.actions.menus.recreate, () => false);
   const iconOf = (label: string) => base.find((i) => i.label === label)?.icon;
+  // Run Again's models apply to each item, Original Model running each on its own.
+  const runAgain = base.find((i) => i.label === "Run Again");
   return [
-    ...base.filter((i) => i.label === "Recreate On"),
-    {
-      label: "Run Again",
-      icon: iconOf("Run Again"),
-      disabled: !sel.picked.some((m) => m.prompt),
-      onSelect: each((m) => m.prompt && sel.actions.again(m)),
-    },
+    runAgain?.items
+      ? runAgain
+      : {
+          label: "Run Again",
+          icon: iconOf("Run Again"),
+          disabled: !sel.picked.some((m) => m.prompt),
+          onSelect: each((m) => m.prompt && sel.actions.again(m)),
+        },
     {
       label: "Run Again, Same Seed",
       icon: iconOf("Run Again, Same Seed"),
