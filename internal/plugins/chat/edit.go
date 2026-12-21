@@ -18,6 +18,7 @@ type EditInput struct {
 	GenerationModel string `json:"generationModel,omitempty"`
 	Template        string `json:"template,omitempty"`
 	Change          string `json:"change,omitempty"`
+	Context         string `json:"context,omitempty"`
 	Mode            string `json:"mode,omitempty"`
 	Count           int    `json:"count,omitempty"`
 }
@@ -74,7 +75,7 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 		return editResult{}, err
 	}
 	draft, err := s.assist(ctx, a, assistantInput{Action: "ask-change", Model: model, GenerationModel: input.GenerationModel,
-		Prompt: item.Prompt, Change: input.Change, TemplateID: input.Template, Mode: changeAction(input.Mode)})
+		Prompt: item.Prompt, Change: input.Change, Context: input.Context, TemplateID: input.Template, Mode: changeAction(input.Mode)})
 	if err != nil {
 		return editResult{}, err
 	}

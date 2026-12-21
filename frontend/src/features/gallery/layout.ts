@@ -122,6 +122,12 @@ export function layout(
   const mark = from ? was!.marks[from] : undefined;
   const holds = new Map(was?.holds);
   if (was && hold > 0 && !sharing) {
+    const present = new Set(cells.map((c) => c.item.id));
+    for (const id of holds.keys()) if (!present.has(id)) holds.delete(id);
+    // Keep at most one held anchor per day so repeated arrivals above the viewport flow across
+    // every column instead of each locking the previous arrival into column 0.
+    const heldDays = new Set<string>();
+    for (const c of cells) if (holds.has(c.item.id)) heldDays.add(keyOf(c));
     const index = new Map(was.cells.map((c, j) => [c.item.id, j]));
     for (let i = from; i < cells.length; i++) {
       const j = index.get(cells[i].item.id);
@@ -129,7 +135,11 @@ export function layout(
       // Where the change was: just below the tile that came before, or above everything.
       const changed = j ? was.placed[j - 1].box.top : -1;
       const shape = was.marks[j]?.lanes ?? Array<number>(columns).fill(0);
-      if (changed < hold && !holds.has(cells[i].item.id)) holds.set(cells[i].item.id, shape);
+      const day = keyOf(cells[i]);
+      if (changed < hold && !holds.has(cells[i].item.id) && !heldDays.has(day)) {
+        holds.set(cells[i].item.id, shape);
+        heldDays.add(day);
+      }
     }
   }
   const keys = was ? was.keys.slice(0, from) : [];

@@ -387,12 +387,12 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 	}
 	cards := map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true, Length: &queue.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
 	c := card{Kind: "video", Source: "animate", Prompt: "photo of a woman running on a boardwalk", Inputs: json.RawMessage(`{"model":"h3"}`),
-		clip: clipWriting{opening: image, theme: "Reveal."}}
+		clip: clipWriting{opening: image, theme: "Cut once to reveal."}}
 	s.writeClip(ctx, a, &c, cards, 8)
 	if !strings.HasPrefix(c.Prompt, motion.H3FirstFrame+"\n\nintegrated_multimodal_description: [Shot 1]") || !strings.HasSuffix(c.Prompt, "non_diegetic_music: N/A") {
 		t.Fatalf("an H3 clip should take the written sections after one first-frame line, with nothing after its music:\n%s", c.Prompt)
 	}
-	if len(*sent) != 1 || !strings.Contains((*sent)[0], "A woman in black leggings runs") || !strings.Contains((*sent)[0], "Theme: Reveal.") ||
+	if len(*sent) != 1 || !strings.Contains((*sent)[0], "A woman in black leggings runs") || !strings.Contains((*sent)[0], "Theme: Cut once to reveal.") ||
 		!strings.Contains((*sent)[0], "lip-synced") || !strings.Contains((*sent)[0], "The clip lasts 8 seconds") {
 		t.Fatalf("the writer should be given the picture, the theme, the model's sound and the clip's length: %v", *sent)
 	}

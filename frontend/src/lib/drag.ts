@@ -149,7 +149,7 @@ type PanHandlers = {
   /** A finger is down: `false` leaves it alone, "caught" takes it at once, as when it stops a page mid-slide. */
   start: (e: TouchEvent) => boolean | "caught";
   /** Whether a touch heading `dx` sideways may go on, asked once; otherwise it is left alone. */
-  take: (dx: number) => boolean;
+  take: (dx: number, target: Element) => boolean;
   /** Moved `dx` px since it was taken. */
   move: (dx: number) => void;
   /** Lifted `dx` px along, at `v` px/s. */
@@ -173,12 +173,21 @@ export function pan(el: HTMLElement, h: PanHandlers) {
     taken = false,
     x0 = 0,
     y0 = 0,
-    x = 0;
+    x = 0,
+    frame = 0,
+    startTarget: Element | null = null;
   const speed = speedometer();
+  const clearFrame = () => {
+    if (!frame) return;
+    cancelAnimationFrame(frame);
+    frame = 0;
+  };
   /** Forgets the finger; returns whether it was taken. */
   const stop = () => {
+    clearFrame();
     press?.abort();
     press = undefined;
+    startTarget = null;
     const was = taken;
     taken = false;
     if (was) holder = undefined;
@@ -201,21 +210,29 @@ export function pan(el: HTMLElement, h: PanHandlers) {
         dy = Math.abs(t.clientY - y0);
       if (holder) return drop();
       if (Math.hypot(dx, dy) < PAN_SLOP) return;
-      if (dx < dy * PAN_LEAD || !h.take(x - x0)) return drop();
+      if (dx < dy * PAN_LEAD || !startTarget || !h.take(x - x0, startTarget)) return drop();
       hold();
       // Moves from here, so the page doesn't jump by the slop and velocity reflects the real drag.
       x0 = x;
       speed.reset();
       speed.add(e.timeStamp, x);
+      if (e.cancelable) e.preventDefault();
+      h.move(0);
+      return;
     }
     if (e.cancelable) e.preventDefault();
     speed.add(e.timeStamp, x);
-    h.move(x - x0);
+    frame ||= requestAnimationFrame(() => {
+      frame = 0;
+      if (taken) h.move(x - x0);
+    });
   };
   const end = (e: TouchEvent) => {
+    const pending = frame !== 0;
     if (!stop()) return h.leave?.();
     // No click follows a swipe.
     if (e.cancelable) e.preventDefault();
+    if (pending) h.move(x - x0);
     h.end(x - x0, speed.at(e.timeStamp));
   };
   el.addEventListener(
@@ -229,6 +246,7 @@ export function pan(el: HTMLElement, h: PanHandlers) {
       const t = e.touches[0]!;
       x = x0 = t.clientX;
       y0 = t.clientY;
+      startTarget = e.target as Element | null;
       speed.reset();
       speed.add(e.timeStamp, x);
       if (start === "caught") hold();

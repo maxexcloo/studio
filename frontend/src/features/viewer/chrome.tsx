@@ -185,18 +185,30 @@ export function ViewerChrome(props: {
             class="flex flex-col items-center gap-2 pb-(--safe-bottom)"
           >
             <Show when={props.job}>
-              {(j) => (
-                <div class="w-full max-w-xl space-y-2 px-4 pt-3 text-sm">
-                  <p class="font-medium">
-                    {j().status === "failed"
-                      ? "Run Failed"
-                      : j().status === "queued"
-                        ? `Run Again · Waiting, ${j().queuePosition || 1} in Line`
-                        : `Running Again · ${Math.round(j().progress)}%`}
-                  </p>
-                  <Progress value={Math.round(j().progress)} label="Run Again" />
-                </div>
-              )}
+              {(j) => {
+                const labels = () => {
+                  const job = j();
+                  if (job.kind === "upscale")
+                    return { noun: "Upscale", active: "Upscaling", failed: "Upscale Failed" };
+                  if (job.action === "animate")
+                    return { noun: "Animate", active: "Animating", failed: "Animation Failed" };
+                  if (job.action === "edit")
+                    return { noun: "Edit", active: "Editing", failed: "Edit Failed" };
+                  return { noun: "Run Again", active: "Running Again", failed: "Run Failed" };
+                };
+                return (
+                  <div class="w-full max-w-xl space-y-2 px-4 pt-3 text-sm">
+                    <p class="font-medium">
+                      {j().status === "failed"
+                        ? labels().failed
+                        : j().status === "queued"
+                          ? `${labels().noun} · Waiting, ${j().queuePosition || 1} in Line`
+                          : `${labels().active} · ${Math.round(j().progress)}%`}
+                    </p>
+                    <Progress value={Math.round(j().progress)} label={labels().noun} />
+                  </div>
+                );
+              }}
             </Show>
             <Show when={props.retry}>
               {(retry) => (

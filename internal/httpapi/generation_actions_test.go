@@ -146,6 +146,9 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 		string(params["seconds"]) != `"5"` || !slices.Equal(referencesOf(t, f, queued.Jobs[0].ID), []store.Reference{{ID: item.ID, Role: "start"}}) {
 		t.Fatalf("Animate queued the wrong video: %+v %s", queued, params)
 	}
+	if animated := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", item.ID), "", nil, 200)); animated.Verdict != "star" {
+		t.Fatalf("animating an image should like it, got verdict %q", animated.Verdict)
+	}
 
 	themes := readJSON[struct{ Items []library.Template }](t, request(t, f, "GET", "/api/plugins/library/templates/change", "", nil, 200))
 	if len(themes.Items) != 10 {
@@ -201,11 +204,12 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 		t.Fatalf("More Like This queued the wrong prompts: %+v", more)
 	}
 
-	reported := readJSON[store.Media](t, request(t, f, "POST", fmt.Sprintf("/api/media/%d/report", item.ID), `{"issue":"Hands: six fingers"}`, nil, 200))
+	reportTarget := generated(t, f, "a eucalyptus")
+	reported := readJSON[store.Media](t, request(t, f, "POST", fmt.Sprintf("/api/media/%d/report", reportTarget.ID), `{"issue":"Hands: six fingers"}`, nil, 200))
 	if reported.Verdict != "neutral" || reported.Review != "reviewed" || reported.Issue != "Hands: six fingers" {
 		t.Fatalf("the reported issue was not recorded on its own: %+v", reported)
 	}
-	starred := readJSON[store.Media](t, request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", item.ID), `{"verdict":"star"}`, nil, 200))
+	starred := readJSON[store.Media](t, request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", reportTarget.ID), `{"verdict":"star"}`, nil, 200))
 	if starred.Issue != "Hands: six fingers" || starred.Verdict != "star" {
 		t.Fatalf("a star changed the report: %+v", starred)
 	}

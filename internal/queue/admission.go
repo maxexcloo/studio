@@ -112,7 +112,49 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 		}
 		q.publishPrompt(ctx, job)
 	}
+	q.likeAnimated(ctx, saved)
 	return nil
+}
+
+// likeAnimated stars the source image when a user animates it, unless it is already liked.
+// Dream's own background video jobs are excluded so Dream never manufactures user verdicts.
+func (q *Queue) likeAnimated(ctx context.Context, jobs []store.Job) {
+	type key struct{ account, media int64 }
+	seen := map[key]bool{}
+	star := "star"
+	for _, job := range jobs {
+		if job.Kind != "video" || job.Origin == "dream" {
+			continue
+		}
+		var ids []int64
+		if job.Action == "animate" && job.ParentID != nil && *job.ParentID > 0 {
+			ids = append(ids, *job.ParentID)
+		}
+		var req struct {
+			References []store.Reference `json:"references"`
+		}
+		if json.Unmarshal(job.Request, &req) == nil {
+			for _, ref := range req.References {
+				if ref.ID > 0 && (ref.Role == "" || ref.Role == "start") {
+					ids = append(ids, ref.ID)
+				}
+			}
+		}
+		for _, id := range ids {
+			k := key{job.AccountID, id}
+			if seen[k] {
+				continue
+			}
+			seen[k] = true
+			item, err := q.db.Media(ctx, job.AccountID, id)
+			if err != nil || item.Kind != "image" || item.Verdict == "star" {
+				continue
+			}
+			if updated, err := q.db.Verdict(ctx, job.AccountID, id, &star); err == nil {
+				q.hub.Publish(job.AccountID, "media.verdict", updated)
+			}
+		}
+	}
 }
 
 // publishPrompt tells the account's clients about the Recent prompt a job's insert recorded.

@@ -206,9 +206,9 @@ func TestCheckMotionScoresExamples(t *testing.T) {
 }
 
 func TestMotionIdeasInstructionAsksForKinds(t *testing.T) {
-	item := store.Media{Kind: "image", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
-	ideas := nextStepsInstruction(item, "", true)
-	for _, want := range []string{`"approach": "action|twist|camera|dialogue|atmosphere"`, "four vivid, expressive, high-impact ideas", "Never suggest timid micro-motions", "at most 45 words", "What it shows: An older man"} {
+	item := store.Media{Kind: "image", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Notes: "Keep the fog thick.", Prompt: "lighthouse keeper at dusk"}
+	ideas := nextStepsInstruction(item, "", true, true, "Dream project: stormy coast")
+	for _, want := range []string{`"approach": "action|twist|camera|dialogue|atmosphere"`, "four vivid, genuinely varied ideas", "Never suggest timid micro-motions", "at most 45 words", "What it shows: An older man", "Notes: Keep the fog thick.", "Dream project: stormy coast", "attached finished image"} {
 		if !strings.Contains(ideas, want) {
 			t.Errorf("next steps lack %q:\n%s", want, ideas)
 		}

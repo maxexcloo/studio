@@ -163,13 +163,23 @@ export function Rows(props: { q: string }) {
     };
   });
   const rows = () => (all() ? chatItems(chats.data) : chatItems(chats.data).slice(0, 15));
-  const section = (c: ChatConversation) =>
-    c.pinned ? "Pinned" : dayLabel(c.updatedAt) === "Today" ? "Today" : "Earlier";
-  const groups = createMemo(() =>
-    ["Pinned", "Today", "Earlier"]
-      .map((label) => ({ label, items: rows().filter((c) => section(c) === label) }))
-      .filter((g) => g.items.length),
-  );
+  const groups = createMemo(() => {
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const pinned: ChatConversation[] = [],
+      today: ChatConversation[] = [],
+      earlier: ChatConversation[] = [];
+    for (const c of rows()) {
+      if (c.pinned) pinned.push(c);
+      else if (c.updatedAt >= todayStart) today.push(c);
+      else earlier.push(c);
+    }
+    return [
+      { label: "Pinned", items: pinned },
+      { label: "Today", items: today },
+      { label: "Earlier", items: earlier },
+    ].filter((g) => g.items.length);
+  });
   const [menuFor, setMenuFor] = createSignal<ChatConversation>();
   return (
     <>
@@ -199,6 +209,7 @@ export function Rows(props: { q: string }) {
                     <Row
                       chat={c()}
                       unread={isUnread(c())}
+                      navigate={navigate}
                       onOpen={() => {
                         if (selecting()) return toggleSelected(c().id);
                         const match = c().match;
@@ -232,14 +243,18 @@ export function Rows(props: { q: string }) {
  * line (or the line a search matched) and time, then its menu, which a mouse finds in the time's
  * place on hover.
  */
-function Row(props: { chat: ChatConversation; unread: boolean; onOpen: () => void }) {
-  const navigate = useNavigate();
+function Row(props: {
+  chat: ChatConversation;
+  unread: boolean;
+  navigate: (to: string) => void;
+  onOpen: () => void;
+}) {
   const c = () => props.chat;
   return (
     <div
       data-chat={c().id}
       class={[
-        "group relative flex items-center rounded-md hover:bg-default",
+        "group relative flex items-center rounded-md [content-visibility:auto] [contain-intrinsic-size:auto_60px] hover:bg-default",
         { "bg-default": selecting() ? selected().has(c().id) : c().id === current() },
       ]}
     >
@@ -307,7 +322,7 @@ function Row(props: { chat: ChatConversation; unread: boolean; onOpen: () => voi
         <span class="text-muted pointer-fine:absolute pointer-fine:top-1 pointer-fine:right-1 pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100 pointer-fine:has-aria-expanded:opacity-100">
           <Menu
             label="Chat Menu"
-            items={chatMenu(c(), navigate, true)}
+            items={chatMenu(c(), props.navigate, true)}
             trigger={(t) => (
               <Button {...t} variant="ghost" size="sm" label={`More for ${c().title}`}>
                 <Icon of={Ellipsis} />

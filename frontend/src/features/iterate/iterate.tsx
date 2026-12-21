@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { ArrowLeft, Ellipsis, Pencil, Shuffle } from "lucide";
+import { ArrowDown, ArrowLeft, Ellipsis, Pencil, Shuffle } from "lucide";
 import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -90,7 +90,18 @@ export default function Iterate() {
   const trailMenu = useTrailMenu();
   const discard = useDiscard(steps);
   const openViewer = useOpenViewer();
-  const actions = useItemActions({ trail });
+  const trailContext = () => {
+    const parts: string[] = [];
+    const name = shown()?.name;
+    if (name) parts.push(`Iterate trail: ${name}`);
+    const recent = steps().slice(-4);
+    for (const s of recent) {
+      if (s.change) parts.push(`Trail change: ${s.change}`);
+      else if (s.prompt) parts.push(`Trail step: ${s.prompt.slice(0, 220)}`);
+    }
+    return parts.join("\n") || undefined;
+  };
+  const actions = useItemActions({ trail, context: trailContext });
   const room = useDockRoom();
   const [menuFor, setMenuFor] = createSignal<StoreMedia>();
   const me = useMe();
@@ -129,6 +140,7 @@ export default function Iterate() {
     page() === "iterate" && !listing() && (desktop() || ownsWindow(ownerKey(false)));
   // The trail follows its newest step until the reader scrolls up, then holds the step they're on
   // as others load or change size above it. A sent step glides into view; all else is at once.
+  const [away, setAway] = createSignal(false, { ownedWrite: true });
   let atEnd = true,
     glide = false,
     lastTop = 0,
@@ -141,11 +153,13 @@ export default function Iterate() {
   const settle = () => {
     if (!live()) return;
     const v = view();
-    if (atEnd)
+    if (atEnd) {
       v.scrollTo({
         top: v.scrollHeight,
         behavior: glide && !reducedMotion.matches ? "smooth" : "instant",
       });
+      setAway(false);
+    }
     // Moving the scroll while iOS rubber-bands would cut it short, so the next scroll event settles it.
     else if (v.scrollTop < 0) return;
     else if (held?.el.isConnected) v.scrollTop += held.el.getBoundingClientRect().top - held.top;
@@ -164,6 +178,7 @@ export default function Iterate() {
       glide = false;
     } else if (now < lastTop) atEnd = glide = false;
     lastTop = now;
+    setAway(!atEnd && left > 80);
     if (!atEnd) hold();
   };
   // The list and the open trail share the window on a phone, each keeping its own place; another
@@ -193,6 +208,7 @@ export default function Iterate() {
         opened = ref;
         atEnd = true;
         glide = false;
+        setAway(false);
       }
       if (atList && ownsWindow("iterate:list")) scrollTo(0, listTop);
       if (!on) return;
@@ -315,7 +331,7 @@ export default function Iterate() {
         ref={detail}
         hidden={desktop() && listing()}
         inert={listing()}
-        class={["flex min-h-0 min-w-0 flex-1 flex-col", !desktop() && listing() && BESIDE]}
+        class={["relative flex min-h-0 min-w-0 flex-1 flex-col", !desktop() && listing() && BESIDE]}
       >
         <DetailHeader
           title={shown()?.name ?? "New Trail"}
@@ -410,6 +426,32 @@ export default function Iterate() {
             </Show>
           </div>
         </div>
+        <Show when={live() && away()}>
+          <Button
+            variant="secondary"
+            size="sm"
+            label="Scroll to Newest"
+            class={[
+              "left-1/2 z-10 animate-rise -translate-x-1/2 shadow-overlay",
+              desktop() ? "absolute" : "fixed",
+            ]}
+            style={{
+              bottom: desktop()
+                ? `${room() + 12}px`
+                : room()
+                  ? `${room() + 12}px`
+                  : "calc(var(--safe-bottom) + 12px)",
+            }}
+            onClick={() => {
+              atEnd = true;
+              glide = true;
+              setAway(false);
+              settle();
+            }}
+          >
+            <Icon of={ArrowDown} />
+          </Button>
+        </Show>
       </div>
     </div>
   );

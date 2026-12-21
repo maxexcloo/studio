@@ -877,10 +877,10 @@ func (s *service) seeingReply(ctx context.Context, models []radiance.Model, brie
 		slog.Warn("Dream's motion writer could not read the opening image; it writes from its caption", "media", brief.Opening.ID, "error", err)
 		return "", false, nil
 	}
-	messages = slices.Clone(messages)
-	source := &messages[1]
-	source.Content += "\n\nThe opening image is attached: start the motion from what it actually shows."
-	source.Images = []string{image}
+	seenBrief := brief
+	seenBrief.Seeing = true
+	messages = seenBrief.Messages()
+	messages[1].Images = []string{image}
 	if reply, ok, err := s.Assistant.AskVision(ctx, messages); err != nil || ok {
 		return reply, ok, err
 	}

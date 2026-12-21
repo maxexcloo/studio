@@ -9,24 +9,34 @@ import (
 
 func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	item := store.Media{Kind: "image", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
-	brief := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 8, Theme: "Reveal.", Opening: &item,
-		Plan: &Plan{Energy: "calm: one small action", Shots: 2}}
+	brief := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 8, Theme: "Reveal.", Context: "Keep the coastal mood.", Opening: &item,
+		Plan: &Plan{Energy: "atmospheric: expressive moment", Shots: 2}}
 	h3 := brief.Instruction()
-	for _, want := range []string{"caption, tags and source prompt", "Tell one simple story", "at most 2 shots",
-		"where the opening image supports it", "calm: one small action", "never mid-motion",
+	for _, want := range []string{"caption, tags and source prompt", "Tell one clear, natural story beat", "at most 2 shots",
+		"where the opening image supports it", "atmospheric: expressive moment", "never mid-motion",
+		"Additional context and direction", "Keep the coastal mood.",
 		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "<d>[English] Tide's turning.</d>",
-		"about 16 spoken words", "non_diegetic_music:", "about 187 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>",
-		"Write no speech unless the theme or request asks", "never invent a line for anyone alone", "non_diegetic_music: N/A, unless"} {
+		"about 16 spoken words", "non_diegetic_music:", "about 250 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>",
+		"Write no speech unless two or more people", "NEVER make a lone person talk to themselves", "non_diegetic_music: N/A, unless", "Australian"} {
 		if !strings.Contains(h3, want) {
 			t.Errorf("H3 instruction lacks %q:\n%s", want, h3)
 		}
 	}
+	brief.Seeing = true
+	if seen := brief.Instruction(); !strings.Contains(seen, "opening image is attached") || strings.Contains(seen, "You can't see the image") {
+		t.Errorf("seeing instruction should reference the attached opening image:\n%s", seen)
+	}
+	brief.Seeing = false
 	if strings.Contains(h3, "For the target video") {
 		t.Errorf("H3 instruction writes its first-frame line:\n%s", h3)
 	}
 	brief.Plan = nil
-	if themed := brief.Instruction(); !strings.Contains(themed, "one continuous take, unless the theme") || !strings.Contains(themed, "up to 3 shots") || strings.Contains(themed, "at least two") {
-		t.Errorf("a themed clip should cut only where its theme asks:\n%s", themed)
+	if themed := brief.Instruction(); !strings.Contains(themed, "one continuous take, its action") || strings.Contains(themed, "[Shot 2]") {
+		t.Errorf("a themed clip opening on a picture without asking for a cut should stay one take:\n%s", themed)
+	}
+	brief.Theme = "Cut once to his face."
+	if withCut := brief.Instruction(); !strings.Contains(withCut, "one continuous take, unless the theme") || !strings.Contains(withCut, "up to 3 shots") {
+		t.Errorf("an explicit cut theme should allow cuts:\n%s", withCut)
 	}
 	brief.Theme = ""
 	if plain := brief.Instruction(); !strings.Contains(plain, "one continuous take, its action") || strings.Contains(plain, "[Shot 2]") {
@@ -99,6 +109,13 @@ func TestCheckKeepsAnH3ClipOnItsPicture(t *testing.T) {
 		if (got == "") != (c.want == "") || !strings.Contains(got, c.want) {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
+	}
+	grok := Brief{Family: "grok", Seconds: 8, Opening: image, Theme: "Move naturally."}
+	if got := grok.Check(&Written{Prompt: "She turns and the camera cuts to a close-up of her face."}); !strings.Contains(got, "one continuous take") {
+		t.Errorf("prose cut on a single-take clip should be rejected: %q", got)
+	}
+	if got := grok.Check(&Written{Prompt: "She turns as a low voice from off frame answers quietly."}); !strings.Contains(got, "off-screen voice") {
+		t.Errorf("invented off-screen voice should be rejected: %q", got)
 	}
 	bridge := Brief{Family: H3Family, Seconds: 8, Opening: image, Closing: image}
 	if got := bridge.Instruction(); !strings.Contains(got, "end it on the composition <Picture 2> shows") {
