@@ -21,7 +21,7 @@ import { useRecreateMenu } from "./recreate-menu";
 import { reviewPrompt } from "./review-prompt";
 import { copyActions } from "./share";
 import { GALLERIES, showSimilar, type Kind } from "./state";
-import { useSuggestions } from "./suggestions";
+import { itemContext, joinContext, useSuggestions } from "./suggestions";
 import { useUpscaleMenu } from "./upscale-menu";
 
 /**
@@ -45,6 +45,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     navigate("/create");
   };
 
+  const contextOf = (m: StoreMedia) => joinContext(options.context?.(m), itemContext(m.id));
   // The assistant writes the change; with Review Prompt on, or for a video, its
   // proposal opens for review and runs as it stands.
   const change = (m: StoreMedia, ask: ChangeAsk) => {
@@ -55,11 +56,12 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         ? edit(m, ask.change)
         : again(m, { prompt: `${m.prompt}, ${ask.change}` });
     }
+    const context = contextOf(m);
     if (!review.first() && m.kind === "image")
-      return void queueChange(m, ask, model, choices.count());
+      return void queueChange(m, ask, model, choices.count(), context);
     reviewPrompt({
       kind: m.kind,
-      write: () => proposeChange(m, ask, model),
+      write: () => proposeChange(m, ask, model, context),
       run: (prompt) => again(m, { prompt, seed: m.settings.seed, enhance: "off" }),
     });
   };
@@ -69,7 +71,14 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     if (!model || !hasPlugin(me, "chat")) return "change" in ask && edit(m, ask.change);
     void api
       .request("POST /api/plugins/chat/edit", {
-        body: { ...ask, id: m.id, mode: "edit", model, generationModel: choices.editModel() },
+        body: {
+          ...ask,
+          context: contextOf(m),
+          id: m.id,
+          mode: "edit",
+          model,
+          generationModel: choices.editModel(),
+        },
       })
       .then(
         (r) => r.jobs?.[0] && options.onJob?.(r.jobs[0]),
@@ -77,12 +86,14 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       );
   };
   const animating = useAnimateRun(jobs);
-  const suggestions = useSuggestions((mode, m, request) =>
-    mode === "motion"
-      ? animating.motion(m, request)
-      : mode === "edit"
-        ? editChange(m, { change: request })
-        : change(m, { change: request }),
+  const suggestions = useSuggestions(
+    (mode, m, request) =>
+      mode === "motion"
+        ? animating.motion(m, request)
+        : mode === "edit"
+          ? editChange(m, { change: request })
+          : change(m, { change: request }),
+    options.context,
   );
   const changeTemplates = () => ready(templates) ?? [];
 

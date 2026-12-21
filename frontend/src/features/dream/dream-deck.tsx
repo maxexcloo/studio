@@ -81,7 +81,24 @@ export function DreamDeck() {
   );
   const models = useModels();
   const projects = useProjects();
-  const menus = useDeckMenus();
+  const projectOf = (id?: number) => projects.data.find((p) => p.id === id);
+  const contextOf = (m: StoreMedia) => {
+    const card = shown().find((c) => mediaOf(c).some((x) => x.id === m.id));
+    if (!card) return undefined;
+    const parts: string[] = [];
+    const project = projectOf(card.projectId);
+    if (project) {
+      parts.push(`Dream project: ${project.name}`);
+      if (project.brief.description) parts.push(`Brief: ${project.brief.description}`);
+      if (project.brief.styles) parts.push(`Styles: ${project.brief.styles}`);
+      if (project.brief.avoid) parts.push(`Avoid: ${project.brief.avoid}`);
+    }
+    if (card.notes) parts.push(`Notes: ${card.notes}`);
+    if (card.reason) parts.push(`Why shown: ${card.reason}`);
+    if (card.question) parts.push(`Question: ${card.question}`);
+    return parts.join("\n") || undefined;
+  };
+  const menus = useDeckMenus(contextOf);
   const marks = useMarks();
   const queue = useQueueJobs();
   const sent = new Set<number>();
@@ -93,7 +110,6 @@ export function DreamDeck() {
         (j.status === "queued" || j.status === "running") &&
         mediaOf(card).some((m) => m.id === j.parentId),
     );
-  const projectOf = (id?: number) => projects.data.find((p) => p.id === id);
   const idOf = (e: Entry) => deckId(e.card, e.several ? e.media?.id : undefined);
   const deckCard = (e: Entry): DeckCard => ({
     id: idOf(e),

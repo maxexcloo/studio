@@ -5,7 +5,7 @@ import { pan } from "../../lib/drag";
 import { GAP, strip } from "../../lib/strip";
 import { desktop } from "../../lib/viewport";
 import { fadeIn } from "../../theme/motion";
-import { EDGE, free } from "./page-swipe";
+import { EDGE, freeQuick, freeScroll } from "./page-swipe";
 import { page, type Page } from "./pages";
 
 /** The pane out of view, kept drawn beside the shown one so a drag finds it ready. */
@@ -33,18 +33,22 @@ export function usePaneSwipe(o: {
   show: (list: boolean) => void;
 }) {
   let letGo: (() => void) | undefined;
+  let fromEl: HTMLElement | undefined,
+    toEl: HTMLElement | undefined,
+    stepOffset = 0;
   // The shown pane, then the other, `side` along from it.
   const panes = () => (o.atList() ? [o.list(), o.item()] : [o.item(), o.list()]);
   const side = () => (o.atList() ? 1 : -1);
   const slider = strip({
     place: (x) => {
-      const [from, to] = panes();
-      from!.style.transform = `translate3d(${x}px, 0, 0)`;
-      to!.style.transform = `translate3d(${x + side() * (innerWidth + GAP)}px, 0, 0)`;
+      if (!fromEl || !toEl) return;
+      const rx = Math.round(x * 100) / 100;
+      fromEl.style.transform = `translate3d(${rx}px, 0, 0)`;
+      toEl.style.transform = `translate3d(${rx + stepOffset}px, 0, 0)`;
     },
     rest: (i) => {
       if (!i) return reset();
-      o.keepPlace(!o.atList(), panes()[1]!.scrollTop);
+      o.keepPlace(!o.atList(), (toEl ?? panes()[1]!).scrollTop);
       o.show(!o.atList());
     },
   });
@@ -52,16 +56,22 @@ export function usePaneSwipe(o: {
     slider.stop();
     letGo?.();
     letGo = undefined;
+    fromEl = toEl = undefined;
   };
   /** Brings the other pane in beside the shown one, where it was left or at the item's end. */
   const lift = () => {
     const [from, to] = panes() as [HTMLElement, HTMLElement],
       { top, bottom } = from.getBoundingClientRect();
+    fromEl = from;
+    toEl = to;
+    stepOffset = side() * (innerWidth + GAP);
     from.dataset.slide = to.dataset.slide = "";
-    to.scrollTop = o.placeOf(!o.atList()) ?? (o.atList() ? to.scrollHeight : 0);
+    const saved = o.placeOf(!o.atList());
+    const targetTop = saved ?? (o.atList() ? to.scrollHeight : 0);
+    if (to.scrollTop !== targetTop) to.scrollTop = targetTop;
     const undo = [
       holdFixed(from, -top, bottom - innerHeight),
-      holdFixed(to, to.scrollTop, -to.scrollTop),
+      holdFixed(to, targetTop, -targetTop),
     ];
     letGo = () => {
       for (const u of undo) u();
@@ -92,14 +102,18 @@ export function usePaneSwipe(o: {
       start: (e) => {
         const { clientX } = e.touches[0]!;
         if (desktop() || clientX < EDGE || clientX > innerWidth - EDGE) return false;
-        if (!slider.moving) return !letGo && free(e.target as Element, root);
+        if (!slider.moving) return !letGo && freeQuick(e.target as Element);
+        if (slider.nearRest) {
+          slider.landNow();
+          return false;
+        }
         slider.grab();
         return "caught";
       },
       // Only toward the other pane: leftwards from the list, rightwards from the item. The other way
       // is a swipe between pages (page-swipe.ts).
-      take: (dx) => {
-        if (Math.sign(dx) === side()) return false;
+      take: (dx, target) => {
+        if (Math.sign(dx) === side() || !freeScroll(target, root)) return false;
         lift();
         slider.set(innerWidth, Math.min(0, side()), Math.max(0, side()));
         slider.grab();

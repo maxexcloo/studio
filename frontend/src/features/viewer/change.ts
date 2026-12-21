@@ -16,17 +16,29 @@ export function useReviewFirst() {
 export type ChangeAsk = { change: string } | { template: string };
 
 /** Has the assistant change an image and queue the result at once. */
-export const queueChange = (m: StoreMedia, ask: ChangeAsk, writer: string, count?: number) =>
+export const queueChange = (
+  m: StoreMedia,
+  ask: ChangeAsk,
+  writer: string,
+  count?: number,
+  context?: string,
+) =>
   api
     .request("POST /api/plugins/chat/edit", {
-      body: { ...ask, count, id: m.id, mode: "recreate", model: writer },
+      body: { ...ask, context, count, id: m.id, mode: "recreate", model: writer },
     })
     .catch((e: Error) => void toast.error(e.message));
 
 /** The prompt the assistant proposes for a change to an item; the caller shows a failure. */
-export async function proposeChange(m: StoreMedia, ask: ChangeAsk, writer: string) {
+export async function proposeChange(
+  m: StoreMedia,
+  ask: ChangeAsk,
+  writer: string,
+  context?: string,
+) {
   const out = await askAssistant({
     action: "ask-change",
+    context,
     model: writer,
     generationModel: m.model,
     mode: "recreate",

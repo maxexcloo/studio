@@ -86,14 +86,14 @@ export const chatQueries = {
       queryKey: chatKeys.models,
     }),
   /** An item's next steps for a mode. Their event can fill them before the answer that they are being written. */
-  nextSteps: (id: number, mode: string) =>
+  nextSteps: (id: number, mode: string, context?: string) =>
     queryOptions({
       queryFn: async ({ client }): Promise<NextSteps> => {
         const writes = () => client.getQueryState(chatKeys.nextSteps(id, mode))?.dataUpdateCount;
         const before = writes();
         const answer = await api.request("GET /api/plugins/chat/next-steps/{id}", {
           params: { id: String(id) },
-          query: { mode: mode || undefined },
+          query: { context: context || undefined, mode: mode || undefined },
         });
         const filled = client.getQueryData<NextSteps>(chatKeys.nextSteps(id, mode));
         // A failure held from before is being written again; one that came meanwhile is the outcome.

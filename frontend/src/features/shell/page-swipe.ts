@@ -16,9 +16,12 @@ const CONTROLS = "input, textarea, select, canvas, audio, video[controls], [cont
 /** What lies over the pages while open. */
 const OVERLAYS = ".pswp, .popover:not([data-closed]), [role=dialog]:not([inert] *)";
 
-/** Whether nothing between the touched element and `stack` takes a drag itself. */
-export function free(target: Element, stack: HTMLElement) {
-  if (target.closest(CONTROLS) || document.querySelector(OVERLAYS)) return false;
+/** Fast touchstart check with zero style/layout reads. */
+export const freeQuick = (target: Element) =>
+  !target.closest(CONTROLS) && !document.querySelector(OVERLAYS);
+
+/** Checks ancestor touch-action and horizontal scrollers once a horizontal drag actually commits. */
+export function freeScroll(target: Element, stack: HTMLElement) {
   for (let el: Element | null = target; el && el !== stack; el = el.parentElement) {
     const { overflowX, touchAction } = getComputedStyle(el);
     if (touchAction === "none" || touchAction === "pan-x") return false;
@@ -26,6 +29,10 @@ export function free(target: Element, stack: HTMLElement) {
   }
   return true;
 }
+
+/** Whether nothing between the touched element and `stack` takes a drag itself. */
+export const free = (target: Element, stack: HTMLElement) =>
+  freeQuick(target) && freeScroll(target, stack);
 
 /**
  * Slides sideways between the header's pages on touch screens: the pages and the tab indicator
@@ -40,6 +47,9 @@ export function pageSwipe(
 ) {
   // The pages from left to right, `home` being the shown one, which alone is in the page's flow.
   let row: Page[] = [],
+    rowEls: HTMLElement[] = [],
+    rowTabs: number[] = [],
+    homeEl: HTMLElement | undefined,
     home = 0,
     width = 0,
     step = 0,
@@ -64,13 +74,14 @@ export function pageSwipe(
     const p = row[home + i];
     if (!i || !p || beside.has(i)) return;
     h.mount(p);
-    const e = el(p);
+    const e = rowEls[home + i] ?? el(p);
     e.dataset.peek = e.dataset.slide = "";
     let undo = () => {};
     if (!desktop()) {
-      e.scrollTop =
-        top ?? placeOf(key(p)) ?? (p === "chat" || p === "iterate" ? e.scrollHeight : 0);
-      undo = holdFixed(e, e.scrollTop, -e.scrollTop);
+      const saved = top ?? placeOf(key(p));
+      const targetTop = saved ?? (p === "chat" || p === "iterate" ? e.scrollHeight : 0);
+      if (e.scrollTop !== targetTop) e.scrollTop = targetTop;
+      undo = holdFixed(e, targetTop, -targetTop);
     }
     beside.set(i, { el: e, undo });
   };
@@ -90,14 +101,13 @@ export function pageSwipe(
     if (!bar) return;
     const at = home - x / step,
       stop = Math.min(row.length - 1, Math.max(0, at)),
-      tab = (i: number) => pages().indexOf(row[i]!),
-      from = tab(Math.floor(stop)),
-      to = tab(Math.ceil(stop));
+      from = rowTabs[Math.floor(stop)]!,
+      to = rowTabs[Math.ceil(stop)]!;
     bar.style.transformOrigin = at < 0 ? "left" : "right";
     bar.style.transform = `translateX(${(from + (to - from) * (stop % 1)) * 100}%) scaleX(${1 + STRETCH * Math.abs(at - stop)})`;
   };
   const place = (x: number) => {
-    shift(el(row[home]!), x);
+    if (homeEl) shift(homeEl, x);
     for (let i = -home; i < row.length - home; i++) if (Math.abs(x + i * step) < width) show(i);
     for (const [i, { el: e }] of beside) shift(e, x + i * step);
     point(x);
@@ -115,17 +125,21 @@ export function pageSwipe(
   });
 
   /** Lays the pages out with the shown one at `x`, moving at `v`. */
-  const arrange = (list: Page[], x = 0, v = 0) => {
+  const arrange = (list: Page[], x = 0, v = 0, measuredWidth?: number) => {
+    const all = pages();
     row = list;
     home = row.indexOf(page());
-    width = stack.clientWidth;
+    rowTabs = row.map((p) => all.indexOf(p));
+    rowEls = rowTabs.map((idx) => stack.children[idx] as HTMLElement);
+    homeEl = rowEls[home];
+    width = measuredWidth ?? stack.clientWidth;
     step = slider.set(width, -home, row.length - 1 - home, { x, v });
   };
   /** Lifts the shown page out of the window's scroll, keeping its fixed parts where they are. */
-  const lift = () => {
+  const lift = (rect?: DOMRect) => {
     active = true;
-    const e = el(page()),
-      { top, bottom } = e.getBoundingClientRect();
+    const e = homeEl ?? el(page()),
+      { top, bottom } = rect ?? e.getBoundingClientRect();
     const undo = desktop() ? () => {} : holdFixed(e, -top, bottom - innerHeight);
     e.dataset.slide = "";
     if (indicator.el) indicator.el.style.transition = "none";
@@ -167,9 +181,12 @@ export function pageSwipe(
       way = Math.sign(along);
     // A page further along the bar slides in next to the one it replaces.
     const pair = way > 0 ? [from, page()] : [page(), from];
-    arrange(Math.abs(along) > 1 ? pair : list);
-    arrange(row, at + way * step, v);
-    lift();
+    const measuredWidth = stack.clientWidth;
+    const rect = el(page()).getBoundingClientRect();
+    const nextRow = Math.abs(along) > 1 ? pair : list;
+    arrange(nextRow, 0, v, measuredWidth);
+    arrange(nextRow, at + way * step, v, measuredWidth);
+    lift(rect);
     if (way) show(-way, top);
     place(slider.now.x);
     slider.turn(0);
@@ -188,16 +205,19 @@ export function pageSwipe(
         slider.grab();
         return "caught";
       }
-      return pages().includes(page()) && free(e.target as Element, stack);
+      return pages().includes(page()) && freeQuick(e.target as Element);
     },
-    take: (dx) => {
-      // Only mount and peek the neighbour once a horizontal swipe actually commits, not on every tap or scroll.
-      arrange(pages());
+    take: (dx, target) => {
+      if (!freeScroll(target, stack)) return false;
+      // Read geometry before any DOM mutation to avoid write-then-read layout thrash.
+      const measuredWidth = stack.clientWidth;
+      const rect = desktop() ? undefined : el(page()).getBoundingClientRect();
+      arrange(pages(), 0, 0, measuredWidth);
+      lift(rect);
       const dir = dx > 0 ? -1 : 1;
       show(dir);
       const b = beside.get(dir);
       if (b) shift(b.el, dir * step);
-      lift();
       slider.grab();
       return true;
     },
