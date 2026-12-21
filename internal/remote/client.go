@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -25,6 +26,8 @@ type Error struct {
 	Status  int
 	Detail  string
 	Message string
+	// RetryAfter is how long the upstream asked to be left alone, zero when it didn't say.
+	RetryAfter time.Duration
 }
 
 func (e *Error) Error() string {
@@ -83,12 +86,23 @@ func (c *Client) JSON(ctx context.Context, method, path string, body []byte, out
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		detail, _ := io.ReadAll(io.LimitReader(res.Body, 2<<10))
-		return &Error{res.StatusCode, string(detail), message(detail)}
+		return &Error{Status: res.StatusCode, Detail: string(detail), Message: message(detail), RetryAfter: retryAfter(res.Header.Get("Retry-After"))}
 	}
 	if out == nil {
 		return nil
 	}
 	return json.NewDecoder(io.LimitReader(res.Body, 32<<20)).Decode(out)
+}
+
+// retryAfter reads a Retry-After header, in seconds or as a date.
+func retryAfter(value string) time.Duration {
+	if seconds, err := strconv.Atoi(value); err == nil && seconds > 0 {
+		return time.Duration(seconds) * time.Second
+	}
+	if at, err := http.ParseTime(value); err == nil {
+		return max(time.Until(at), 0)
+	}
+	return 0
 }
 
 const maxMedia = 128 << 20

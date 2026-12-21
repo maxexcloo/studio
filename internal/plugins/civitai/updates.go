@@ -44,6 +44,7 @@ func (s *service) checkUpdates(ctx context.Context) {
 		return
 	}
 	defer s.checking.Store(false)
+	ctx = context.WithValue(ctx, background{}, true)
 	if err := s.recordUpdates(ctx); err != nil {
 		slog.Warn("Studio could not check Civitai for LoRA updates", "error", err)
 	}

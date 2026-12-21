@@ -33,6 +33,7 @@ import type { MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
 import { draft, switchKind, updateDraft } from "../composer/draft";
+import { importEach } from "./bulk-import";
 import { setBrowsing } from "./open";
 import { imported, noteImported, open } from "./reddit-state";
 import { memberPath, postPath, redditUrl, type Member } from "./redlib";
@@ -150,37 +151,11 @@ export function useReddit() {
   const takeAll = (p: RedditPost) => Promise.all((p.media ?? []).map((_, i) => take(p, i)));
   const importAll = (p: RedditPost) =>
     takeAll(p).then((items) => done(`${items.length}`, items), failed);
-  /** Imports several posts, a few at a time, and returns those that failed. */
+  /** Imports several posts and returns those that failed. */
   const importPosts = async (posts: RedditPost[]) => {
-    const left: RedditPost[] = [];
-    const items: StoreMedia[] = [];
-    const queue = posts.filter((p) => p.media?.length);
-    const total = queue.length;
-    const id = toast.loading(`Importing ${count(total, "post")}…`);
-    let finished = 0;
-    let why: unknown;
-    const work = async () => {
-      for (let p = queue.shift(); p; p = queue.shift()) {
-        try {
-          items.push(...(await takeAll(p)));
-        } catch (e) {
-          left.push(p);
-          why = e;
-        }
-        finished++;
-        if (finished < total) toast.loading(`Imported ${finished} of ${total} posts…`, { id });
-      }
-    };
-    await Promise.all([work(), work(), work()]);
-    if (left.length)
-      toast.error(
-        `${count(left.length, "post")} didn't import: ${why instanceof Error ? why.message : "try again"}`,
-        { id },
-      );
-    else {
-      toast.dismiss(id);
-      done(count(total, "post"), items);
-    }
+    const chosen = posts.filter((p) => p.media?.length);
+    const { failed: left, items } = await importEach(chosen, "post", takeAll);
+    if (!left.length) done(count(chosen.length, "post"), items);
     return left;
   };
   /** Imports an image or video and carries it into the composer. */

@@ -176,7 +176,7 @@ test("A gallery post imports all its pictures, then opens in the gallery @shared
 test("A failed import says why", async ({ page }) => {
   await openPost(page, "A heron long gone");
   await action(page, "Import").click();
-  await expect(page.getByText(/Could not download Reddit media/)).toBeVisible();
+  await expect(page.getByText(/Could not fetch the media/)).toBeVisible();
   await expect(action(page, "Import")).toBeEnabled();
 });
 

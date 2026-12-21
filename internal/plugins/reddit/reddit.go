@@ -1,13 +1,11 @@
 package reddit
 
 import (
-	"bufio"
 	"context"
 	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -146,8 +144,8 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 	}
 	item, err := s.ingest(r.Context(), a, post{ID: id, Title: input.Title, Author: input.Author, Subreddit: input.Subreddit},
 		input.Index, input.Kind, input.Path)
-	if refused, ok := errors.AsType[importRefused](err); ok {
-		plugin.Problem(w, 502, refused.Error())
+	if refused, ok := errors.AsType[media.ImportError](err); ok {
+		plugin.Problem(w, refused.Status, refused.Message)
 		return
 	}
 	if err != nil {
@@ -157,31 +155,25 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 	plugin.JSON(w, 201, item)
 }
 
-// importRefused is a post's media Studio couldn't fetch or that isn't an image or video.
-type importRefused string
-
-func (e importRefused) Error() string { return string(e) }
-
 // ingest saves one image or video of a post to the account's Uploads, in the post's run.
 func (s *service) ingest(ctx context.Context, a store.Account, shown post, index int, kind, path string) (store.Media, error) {
-	body, mime, err := s.open(ctx, kind, original(path))
+	source := "https://www.reddit.com/comments/" + shown.ID + "/"
+	from := store.Origin{Kind: "reddit", Ref: source, Detail: "r/" + shown.Subreddit}
+	input, err := s.open(ctx, a, kind, original(path), from)
 	if err != nil && original(path) != path {
-		body, mime, err = s.open(ctx, kind, path)
+		input, err = s.open(ctx, a, kind, path, from)
 	}
 	if err != nil {
 		return store.Media{}, err
 	}
 	set, err := s.Store.NamedSet(ctx, a.ID, "reddit", shown.ID)
 	if err != nil {
-		body.Close()
+		input.Body.Close()
 		return store.Media{}, err
 	}
-	source := "https://www.reddit.com/comments/" + shown.ID + "/"
 	metadata, _ := json.Marshal(map[string]string{"source": source, "author": shown.Author, "subreddit": shown.Subreddit})
-	return s.Media.Ingest(ctx, importKey(a, shown.ID, index), media.Input{Record: store.Media{
-		AccountID: a.ID, Kind: kind, Title: strings.TrimSpace(shown.Title), MIME: mime, SourceMetadata: metadata,
-		SetID: &set, Origin: "reddit", OriginRef: source, OriginDetail: "r/" + shown.Subreddit,
-	}, Body: body})
+	input.Record.Title, input.Record.SourceMetadata, input.Record.SetID = strings.TrimSpace(shown.Title), metadata, &set
+	return s.Media.Ingest(ctx, importKey(a, shown.ID, index), input)
 }
 
 // importKey names an account's import of a post's image or video, so importing again finds it.
@@ -190,22 +182,20 @@ func importKey(a store.Account, id string, index int) string {
 }
 
 // open downloads one of Redlib's media paths once it proves to be the kind asked for.
-func (s *service) open(ctx context.Context, kind, path string) (io.ReadCloser, string, error) {
-	body, err := s.client.Download(ctx, s.client.Base.String()+path, nil)
+func (s *service) open(ctx context.Context, a store.Account, kind, path string, from store.Origin) (media.Input, error) {
+	body, _, err := media.Fetch(ctx, s.files, s.client.Base.String()+path)
 	if err != nil {
-		return nil, "", importRefused("Could not download Reddit media")
+		return media.Input{}, err
 	}
-	reader := bufio.NewReader(body)
-	header, _ := reader.Peek(512)
-	mime := http.DetectContentType(header)
-	if !strings.HasPrefix(mime, kind+"/") {
-		body.Close()
-		return nil, "", importRefused("Reddit did not return supported media")
+	input, err := media.Upload(body, a.ID, "", from)
+	if err == nil && input.Record.Kind != kind {
+		input.Body.Close()
+		err = media.ErrMediaType
 	}
-	return struct {
-		io.Reader
-		io.Closer
-	}{reader, body}, mime, nil
+	if err != nil {
+		return media.Input{}, media.ImportError{Status: 502, Message: "Reddit did not return supported media"}
+	}
+	return input, nil
 }
 
 // redditLink is the post a Reddit link names (`reddit.com/r/pics/comments/abc/…`, `redd.it/abc`).
@@ -235,7 +225,7 @@ func (s *service) importPost(ctx context.Context, a store.Account, link string) 
 		return nil, true, err
 	}
 	if shown == nil || len(shown.Media) == 0 {
-		return nil, true, importRefused("That Reddit post has no images or videos")
+		return nil, true, media.ImportError{Status: 422, Message: "That Reddit post has no images or videos"}
 	}
 	items := make([]store.Media, 0, len(shown.Media))
 	for index, each := range shown.Media {

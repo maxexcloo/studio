@@ -61,3 +61,13 @@ func TestReceiveMeasuresJPEGWithLargeMetadata(t *testing.T) {
 		t.Fatalf("the same upload again = %d, %v; want item %d", again.ID, err, item.ID)
 	}
 }
+
+// Media arriving without a length still stops at the limit rather than importing cut short.
+func TestFetchedMediaStopsAtTheLimit(t *testing.T) {
+	if _, err := io.ReadAll(&limited{bytes.NewReader(make([]byte, 10)), 10}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadAll(&limited{bytes.NewReader(make([]byte, 11)), 10}); err != errTooLarge {
+		t.Fatalf("read past the limit answered %v", err)
+	}
+}

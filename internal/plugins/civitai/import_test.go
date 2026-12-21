@@ -184,22 +184,4 @@ func TestModelsByIDsAndOversizedChunkedImport(t *testing.T) {
 		t.Fatalf("models already read were asked for again: %v", seenQueries)
 	}
 
-	// Chunked (ContentLength = -1) import larger than maxImportBytes fails instead of truncating.
-	prev := maxImportBytes
-	maxImportBytes = int64(len(picture) - 1)
-	t.Cleanup(func() { maxImportBytes = prev })
-	s.download = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: 200, ContentLength: -1, Body: io.NopCloser(bytes.NewReader(picture)), Header: http.Header{}}, nil
-	})}
-	w = httptest.NewRecorder()
-	r = httptest.NewRequest("POST", "/media/9/import", nil)
-	r.SetPathValue("id", "9")
-	s.importMedia(w, r, account)
-	if w.Code != 502 || !strings.Contains(w.Body.String(), "upload limit") {
-		t.Fatalf("oversized chunked import should fail cleanly, got %d: %s", w.Code, w.Body)
-	}
 }
-
-type roundTripFunc func(*http.Request) (*http.Response, error)
-
-func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

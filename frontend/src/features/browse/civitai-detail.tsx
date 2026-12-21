@@ -25,12 +25,12 @@ import { installable, showOnly, typeName } from "./civitai-options";
 import { PromptMark, Thumb } from "./civitai-tiles";
 import { Pending } from "./pending";
 
-const weights = (files: CivitaiModelFile[] | undefined) =>
-  files?.find((f) => f.type === "Model" && f.primary) ??
-  files?.find((f) => f.type === "Model") ??
-  files?.[0];
-const scanned = (f: CivitaiModelFile) =>
-  f.pickleScanResult === "Success" && f.virusScanResult === "Success";
+const scan = (f: CivitaiModelFile) =>
+  f.pickleScanResult === "Danger" || f.virusScanResult === "Danger"
+    ? "Flagged by scan"
+    : f.pickleScanResult === "Success" && f.virusScanResult === "Success"
+      ? "Scanned"
+      : "Not scanned";
 
 /** A model to open, at one of its versions if named. */
 export type Opened = { id: number; name: string; version?: number };
@@ -67,7 +67,7 @@ export function CivitaiModel(props: {
     versions().find((v) => v.id === version()) ??
     versions().find((v) => props.mine.takers(v.baseModel).length) ??
     versions()[0];
-  const file = () => weights(current()?.files);
+  const file = () => current()?.files?.find((f) => f.install);
   const install = useInstall(() => current()?.id);
   const ref = () => ({ kind: "model" as const, id: data()!.id, name: data()!.name });
   const takers = () => props.mine.takers(current()?.baseModel ?? "").map((t) => t.name);
@@ -252,11 +252,7 @@ export function CivitaiModel(props: {
                   [
                     "File",
                     file() &&
-                      [
-                        file()!.metadata.format,
-                        bytes(file()!.sizeKB * 1024),
-                        scanned(file()!) ? "Scanned" : "Not scanned",
-                      ]
+                      [file()!.metadata.format, bytes(file()!.sizeKB * 1024), scan(file()!)]
                         .filter(Boolean)
                         .join(" · "),
                   ],

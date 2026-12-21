@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"encoding/xml"
-	"fmt"
 	"html"
 	"io"
 	"log/slog"
@@ -471,12 +470,12 @@ func (s *service) fetchPost(ctx context.Context, id, subreddit string) (*post, [
 	body, err := s.client.Download(ctx, s.client.Base.String()+path+".rss", nil)
 	if err != nil {
 		slog.Warn("Redlib request failed", "error", err)
-		return nil, nil, importRefused("Redlib didn't answer; try again shortly")
+		return nil, nil, media.ImportError{Status: 502, Message: "Redlib didn't answer; try again shortly"}
 	}
 	defer body.Close()
 	page, comments, err := readFeed(body)
 	if err != nil {
-		return nil, nil, importRefused("Redlib answered with a feed Studio can't read")
+		return nil, nil, media.ImportError{Status: 502, Message: "Redlib answered with a feed Studio can't read"}
 	}
 	found := details()
 	if len(found.comments) > 0 {
@@ -517,24 +516,11 @@ func (s *service) metadata(w http.ResponseWriter, r *http.Request, _ store.Accou
 		return
 	}
 	// Reddit's resized previews lose what the original holds.
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, s.client.Base.String()+original(path), nil)
-	if err != nil {
-		plugin.Problem(w, 400, "Choose a Reddit image")
-		return
-	}
-	req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", media.MaxAIMetadataRead-1))
-	res, err := s.files.Do(req)
+	found, err := media.FetchAIMetadata(r.Context(), s.files, s.client.Base.String()+original(path))
 	if err != nil {
 		slog.Warn("Redlib request failed", "error", err)
 		plugin.Problem(w, 502, "Redlib didn't answer; try again shortly")
 		return
-	}
-	defer res.Body.Close()
-	var found *media.AIMetadata
-	if res.StatusCode == http.StatusOK || res.StatusCode == http.StatusPartialContent {
-		if meta, ok := media.ReadAIMetadata(io.LimitReader(res.Body, media.MaxAIMetadataRead)); ok {
-			found = &meta
-		}
 	}
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	plugin.JSON(w, 200, struct {

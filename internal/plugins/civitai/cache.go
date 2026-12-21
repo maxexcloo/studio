@@ -1,6 +1,7 @@
 package civitai
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,11 +12,17 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/maxexcloo/studio/internal/remote"
 )
 
 // errBusy reports that Civitai asked Studio to slow down, so every request waits out the pause.
 var errBusy = errors.New("Civitai is limiting requests; try again shortly")
+
+// background marks the requests of Studio's own LoRA checks: Civitai limiting those ends the check
+// without pausing anyone's browsing.
+type background struct{}
 
 // answers shares Civitai's replies between accounts for five minutes. A reply's request names
 // every filter, including the rating levels, so a cached answer never crosses access rules.
@@ -25,6 +32,8 @@ type answers struct {
 	// size is what entries hold in bytes, cleared together past maxAnswers: a page runs to megabytes.
 	size   int
 	paused time.Time
+	// flight asks Civitai once for a request several accounts make at the same time.
+	flight singleflight.Group
 }
 
 const maxAnswers = 64 << 20
@@ -44,20 +53,28 @@ func (s *service) get(ctx context.Context, path string, out any) error {
 	if paused {
 		return errBusy
 	}
-	var body json.RawMessage
-	err := s.client.JSON(ctx, "GET", path, nil, &body)
+	reply, err, _ := s.cache.flight.Do(path, func() (any, error) {
+		var body json.RawMessage
+		// The reply is shared, so one caller leaving doesn't fail the rest; the client's timeout bounds it.
+		err := s.client.JSON(context.WithoutCancel(ctx), "GET", path, nil, &body)
+		if err == nil {
+			s.cache.keep(path, body)
+		}
+		return body, err
+	})
 	var upstream *remote.Error
 	if errors.As(err, &upstream) && upstream.Status == 429 {
-		s.cache.mu.Lock()
-		s.cache.paused = time.Now().Add(30 * time.Second)
-		s.cache.mu.Unlock()
+		if ctx.Value(background{}) == nil {
+			s.cache.mu.Lock()
+			s.cache.paused = time.Now().Add(min(cmp.Or(upstream.RetryAfter, 30*time.Second), 10*time.Minute))
+			s.cache.mu.Unlock()
+		}
 		return errBusy
 	}
 	if err != nil {
 		return err
 	}
-	s.cache.keep(path, body)
-	return json.Unmarshal(body, out)
+	return json.Unmarshal(reply.(json.RawMessage), out)
 }
 
 func (c *answers) read(key string) (json.RawMessage, bool) {

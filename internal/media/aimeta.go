@@ -5,9 +5,12 @@ import (
 	"bytes"
 	"cmp"
 	"compress/zlib"
+	"context"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"regexp"
 	"strconv"
@@ -94,6 +97,28 @@ func inflate(data []byte) (string, error) {
 // MaxAIMetadataRead is how much of a file the badges read, and the most of a text chunk: PNG writers
 // put text before the image, and ComfyUI's graphs are well under it.
 const MaxAIMetadataRead = 8 << 20
+
+// FetchAIMetadata reads the generation metadata of the image at raw, if any, from the head of the
+// file only, where PNG writers put it; it fails only when the image can't be asked for.
+func FetchAIMetadata(ctx context.Context, client *http.Client, raw string) (*AIMetadata, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", MaxAIMetadataRead-1))
+	res, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusPartialContent {
+		return nil, nil
+	}
+	if meta, ok := ReadAIMetadata(io.LimitReader(res.Body, MaxAIMetadataRead)); ok {
+		return &meta, nil
+	}
+	return nil, nil
+}
 
 // ReadAIMetadata reads an image's generation metadata, and whether it has any.
 func ReadAIMetadata(r io.Reader) (AIMetadata, bool) {
