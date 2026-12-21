@@ -1,21 +1,22 @@
 import { hasPlugin, useMe } from "../../queries/settings";
-import { CivitaiMark, RedditMark } from "../../ui/brand-marks";
+import { CivitaiLogo, CivitaiMark, RedditLogo, RedditMark } from "../../ui/brand-marks";
 import type { MenuItem } from "../../ui/menu";
 import { openCivitai, setBrowsing } from "./open";
 
 /**
  * A Browse group for a menu: each outside browser whose plugin runs, A–Z, or nothing. `civitai`
- * opens Civitai filtered to a model type.
+ * opens Civitai filtered to a model type; `logos` shows each site's own logo in place of its name.
  */
 export function useBrowseItems() {
   const me = useMe();
-  return (opts: { civitai?: string; reddit?: boolean } = {}): MenuItem[] =>
+  return (opts: { civitai?: string; reddit?: boolean; logos?: boolean } = {}): MenuItem[] =>
     (
       [
         hasPlugin(me, "civitai") && {
           label: "Civitai",
           description: "Models, LoRAs & images",
           icon: <CivitaiMark />,
+          logo: opts.logos ? <CivitaiLogo class="h-5" /> : undefined,
           onSelect: () => openCivitai(opts.civitai),
         },
         opts.reddit !== false &&
@@ -23,6 +24,7 @@ export function useBrowseItems() {
             label: "Reddit",
             description: "Posts & media",
             icon: <RedditMark />,
+            logo: opts.logos ? <RedditLogo class="h-8" /> : undefined,
             onSelect: () => setBrowsing("reddit"),
           },
       ] as (MenuItem | false)[]
