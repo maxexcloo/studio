@@ -1,7 +1,6 @@
 package civitai
 
 import (
-	"bufio"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -211,25 +210,6 @@ func metaOf(raw json.RawMessage) json.RawMessage {
 	return raw
 }
 
-var (
-	maxImportBytes   int64 = media.MaxUpload
-	errMediaTooLarge       = errors.New("Civitai media exceeds the upload limit")
-)
-
-type uploadLimitReader struct {
-	r         io.Reader
-	remaining int64
-}
-
-func (u *uploadLimitReader) Read(p []byte) (int, error) {
-	n, err := u.r.Read(p)
-	u.remaining -= int64(n)
-	if u.remaining < 0 {
-		return 0, errMediaTooLarge
-	}
-	return n, err
-}
-
 // ingestKey names a Civitai item among what the account imported, so importing it again finds it.
 func ingestKey(account, id int64) string { return fmt.Sprintf("civitai:%d:%d", account, id) }
 
@@ -241,30 +221,17 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 	if !ok {
 		return
 	}
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, record.URL, nil)
+	body, _, err := media.Fetch(r.Context(), s.download, record.URL)
+	if refused, ok := errors.AsType[media.ImportError](err); ok {
+		plugin.Problem(w, refused.Status, refused.Message)
+		return
+	}
+	input, err := media.Upload(body, a.ID, "", store.Origin{Kind: "civitai", Ref: record.Source, Detail: record.Username})
+	if err == nil && input.Record.Kind != record.Kind {
+		input.Body.Close()
+		err = media.ErrMediaType
+	}
 	if err != nil {
-		plugin.Problem(w, 502, "Could not download Civitai media")
-		return
-	}
-	res, err := s.download.Do(req)
-	if err != nil || res.StatusCode != http.StatusOK || res.ContentLength > maxImportBytes {
-		if err == nil {
-			res.Body.Close()
-		}
-		plugin.Problem(w, 502, "Could not download Civitai media")
-		return
-	}
-	limited := &uploadLimitReader{r: io.LimitReader(res.Body, maxImportBytes+1), remaining: maxImportBytes}
-	reader := bufio.NewReader(limited)
-	header, peekErr := reader.Peek(512)
-	if errors.Is(peekErr, errMediaTooLarge) {
-		res.Body.Close()
-		plugin.Problem(w, 502, errMediaTooLarge.Error())
-		return
-	}
-	mime := http.DetectContentType(header)
-	if !strings.HasPrefix(mime, record.Kind+"/") {
-		res.Body.Close()
 		plugin.Problem(w, 502, "Civitai did not return supported media")
 		return
 	}
@@ -284,20 +251,13 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 	if seed, err := strconv.ParseUint(made.Seed, 10, 64); err == nil {
 		settings.Seed = &seed
 	}
-	key := ingestKey(a.ID, record.ID)
-	saved, err := s.Media.Ingest(r.Context(), key, media.Input{Record: store.Media{
-		AccountID: a.ID, Kind: record.Kind, MIME: mime, Prompt: made.Prompt, SourceMetadata: metadata,
-		Settings: settings,
-		Origin:   "civitai", OriginRef: record.Source, OriginDetail: record.Username,
-	}, Body: struct {
-		io.Reader
-		io.Closer
-	}{reader, res.Body}})
+	input.Record.Prompt, input.Record.SourceMetadata, input.Record.Settings = made.Prompt, metadata, settings
+	saved, err := s.Media.Ingest(r.Context(), ingestKey(a.ID, record.ID), input)
+	if refused, ok := errors.AsType[media.ImportError](err); ok {
+		plugin.Problem(w, refused.Status, refused.Message)
+		return
+	}
 	if err != nil {
-		if errors.Is(err, errMediaTooLarge) {
-			plugin.Problem(w, 502, errMediaTooLarge.Error())
-			return
-		}
 		plugin.Internal(w, err)
 		return
 	}

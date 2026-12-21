@@ -471,12 +471,12 @@ func (s *service) fetchPost(ctx context.Context, id, subreddit string) (*post, [
 	body, err := s.client.Download(ctx, s.client.Base.String()+path+".rss", nil)
 	if err != nil {
 		slog.Warn("Redlib request failed", "error", err)
-		return nil, nil, importRefused("Redlib didn't answer; try again shortly")
+		return nil, nil, media.ImportError{Status: 502, Message: "Redlib didn't answer; try again shortly"}
 	}
 	defer body.Close()
 	page, comments, err := readFeed(body)
 	if err != nil {
-		return nil, nil, importRefused("Redlib answered with a feed Studio can't read")
+		return nil, nil, media.ImportError{Status: 502, Message: "Redlib answered with a feed Studio can't read"}
 	}
 	found := details()
 	if len(found.comments) > 0 {
