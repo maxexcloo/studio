@@ -770,6 +770,12 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		if err != nil {
 			return nil, err
 		}
+		// The model has seen the images the tools returned, so later rounds leave them out.
+		for i := range records {
+			if records[i].ID == 0 && records[i].Content == reviewed {
+				records[i].Images, records[i].Content = nil, reviewedEarlier
+			}
+		}
 		if len(reply.Calls) == 0 {
 			// A reply that says it made something in a turn that called no tool gets one more round to make it.
 			if !called && !nudged && len(offered) > 0 && claimsResults(reply.Content) {
@@ -846,7 +852,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		}
 		if len(seen) > 0 {
 			// Unsaved, it has no ID, so a later round never starts its context here.
-			records = append(records, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "The images the tools returned, in order.", Images: seen}})
+			records = append(records, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: reviewed, Images: seen}})
 		}
 	}
 	return nil, errToolRounds
@@ -866,6 +872,13 @@ func (s *service) save(ctx context.Context, account int64, c Conversation, recor
 	*records = append(*records, saved[0])
 	return nil
 }
+
+// reviewed introduces the images tools returned, which the model sees once; reviewedEarlier stands
+// in for them afterwards.
+const (
+	reviewed        = "The images the tools returned, in order."
+	reviewedEarlier = "The images the tools returned, which you have already seen."
+)
 
 // markContext records the oldest message a turn sent its model, so the thread can show where
 // earlier ones fell outside the model's context.

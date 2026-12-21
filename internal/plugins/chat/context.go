@@ -46,11 +46,21 @@ func fit(messages []Message, limit int, count func(start int) (int, error)) (int
 }
 
 // estimateTokens guesses a prompt's tokens as a quarter of its characters, for a cloud model,
-// whose gateway doesn't count them; images and files are left out.
+// whose gateway doesn't count them, with imageTokens for each image and a file as its bytes.
 func estimateTokens(messages []radiance.ChatMessage, tools []radiance.ChatTool) (int, error) {
 	raw, err := json.Marshal(struct {
 		Messages []radiance.ChatMessage
 		Tools    []radiance.ChatTool
 	}{messages, tools})
-	return len(raw) / 4, err
+	tokens := len(raw) / 4
+	for _, m := range messages {
+		tokens += len(m.Images) * imageTokens
+		for _, f := range m.Files {
+			tokens += len(f.Data) / 4
+		}
+	}
+	return tokens, err
 }
+
+// imageTokens is about what a vision model spends reading a detailed image.
+const imageTokens = 1500
