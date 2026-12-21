@@ -1,8 +1,9 @@
 import { Dialog } from "@kobalte/core/dialog";
 import type { JSX } from "@solidjs/web";
 
+import { useBack } from "../lib/back";
 import { fadeOut } from "../theme/motion";
-import { closeFocus, openFocus, useOverlay } from "./overlay";
+import { closeFocus, openFocus } from "./overlay";
 
 /** Fades out the topmost screen, then runs `done`, which closes it. */
 export const closeScreen = (done: () => void) =>
@@ -25,7 +26,7 @@ export function Screen(props: {
   let content: HTMLElement | undefined;
   // Escape, and Back where it takes one, fade it out before it closes, as `closeScreen` does from inside.
   const close = () => fadeOut([content], props.onClose);
-  useOverlay(
+  useBack(
     () => !props.routed,
     close,
     () => props.address,

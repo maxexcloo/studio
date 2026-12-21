@@ -9,7 +9,7 @@ import {
   Switch,
 } from "solid-js";
 
-import { useBack } from "../../lib/back";
+import { useDismiss } from "../../lib/back";
 import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { scrollTop } from "../../lib/taps";
@@ -94,7 +94,7 @@ export function Gallery(props: { kind: Kind }) {
   const [dragging, setDragging] = createSignal(false);
   const { setAtTop, atTop, unseen, dismiss } = useUnseen(() => props.kind);
   const imports = useImport(() => props.kind);
-  useBack(
+  useDismiss(
     () => selecting(props.kind),
     () => setSelecting(props.kind, false),
   );

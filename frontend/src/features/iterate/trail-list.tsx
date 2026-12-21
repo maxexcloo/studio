@@ -3,7 +3,7 @@ import { Images, Pencil, Pin, PinOff, Plus, SquareCheck, Trash2 } from "lucide";
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
-import { useBack } from "../../lib/back";
+import { useDismiss } from "../../lib/back";
 import { ago, count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { modelName, useModels } from "../../queries/models";
@@ -141,7 +141,7 @@ export function NewTrail(props: { class?: string }) {
  * over every step's prompt and filtered by what their steps hold.
  */
 export function TrailList(props: { trails: Trail[]; loading: boolean }) {
-  useBack(selecting, exitSelecting);
+  useDismiss(selecting, exitSelecting);
   onCleanup(exitSelecting);
   const menu = useTrailMenu();
   const discard = useDiscard();

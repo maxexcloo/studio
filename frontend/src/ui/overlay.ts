@@ -1,12 +1,12 @@
-import { useBack } from "../lib/back";
+import { useDismiss } from "../lib/back";
 import { tapOut } from "./backdrop";
 
 /**
  * What every overlay shares. While `back` holds, Back closes it (`lib/back.ts`); route-backed ones
  * leave that to their route. Returns its backdrop's tap-out, for those with a backdrop.
  */
-export function useOverlay(back: () => boolean, close: () => void, at?: () => string | undefined) {
-  useBack(back, close, at);
+export function useOverlay(back: () => boolean, close: () => void) {
+  useDismiss(back, close);
   return tapOut(close);
 }
 

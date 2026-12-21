@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { useBack } from "../../lib/back";
+import { useDismiss } from "../../lib/back";
 import { drag, flung } from "../../lib/drag";
 import { burst } from "../../lib/taps";
 import { NoticeSlot } from "../../ui/notice-slot";
@@ -87,7 +87,7 @@ export function Deck(props: {
   const parent = () => card()?.parent;
 
   // Media Alone lasts from card to card until it is left.
-  useBack(
+  useDismiss(
     () => bare() && !!card(),
     () => setBare(false),
   );
