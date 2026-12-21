@@ -31,12 +31,6 @@ export function firstReady<T extends { cloud: boolean; state: string }>(list: T[
 export const named = (id: string, ...names: (string | null | undefined)[]) =>
   names.find((name) => name && name !== id) ?? undefined;
 
-/** The first of `models` whose ID is among `ids`, in that order, else the first model. */
-export const preferred = <Model extends { id: string }>(
-  models: Model[],
-  ...ids: (string | undefined)[]
-) => ids.flatMap((id) => models.filter((model) => id && model.id === id))[0] ?? models[0];
-
 /** The first chat model that reads images, which inspects them. */
 export const visionModel = (models: StudioResponse<"GET /api/models">["data"] | undefined) =>
   models?.find(({ capabilities }) => capabilities.kind === "chat" && capabilities.vision)?.id;

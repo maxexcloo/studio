@@ -105,10 +105,8 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-surface: var(--surface);
-  --color-surface-foreground: var(--foreground);
   --color-surface-hover: var(--surface-hover);
   --color-overlay: var(--overlay);
-  --color-overlay-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
@@ -242,7 +240,6 @@
   --picker-min-height: min(20rem, 60dvh);
   --panel-min-height: min(24rem, 45dvh);
   --card-surface: var(--surface);
-  --tooltip-delay: 600ms;
 
   --backdrop: rgb(0 0 0 / 0.5);
   --blur-surface: 12px;
