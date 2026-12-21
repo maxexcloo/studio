@@ -1,7 +1,6 @@
 import { Minus, Plus } from "lucide";
 import type PhotoSwipe from "photoswipe";
 
-import { desktop } from "../../lib/viewport";
 import { ActionButton } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
 import { zoom, zoomName, type zoomShortcuts } from "./slides";
@@ -25,22 +24,6 @@ export function ZoomControls(props: { by: ReturnType<typeof zoomShortcuts> }) {
       </ActionButton>
     </div>
   );
-}
-
-/** On desktop, media smaller than the stage fills it as larger media does, rather than showing at its size. */
-export function fillStage(viewer: PhotoSwipe) {
-  viewer.on("zoomLevelsUpdate", ({ zoomLevels: z }) => {
-    if (!desktop() || !z.panAreaSize || !z.elementSize) return;
-    const x = z.panAreaSize.x / z.elementSize.x,
-      y = z.panAreaSize.y / z.elementSize.y;
-    const fit = Math.min(x, y);
-    if (fit <= 1) return;
-    z.fit = z.initial = z.min = fit;
-    z.fill = Math.max(x, y);
-    z.vFill = y;
-    z.secondary = Math.max(z.secondary, fit * 2);
-    z.max = Math.max(z.max, z.secondary);
-  });
 }
 
 type Opener = {

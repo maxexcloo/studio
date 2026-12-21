@@ -112,3 +112,48 @@ test("A video opens whole above its controls, at larger sizes too @shared", asyn
   await expect(page.locator("html")).toHaveAttribute("data-size", "large");
   await fits(page, width / height);
 });
+
+/** The shown media's size and the room its bars and Details leave it, in CSS pixels. */
+const sizes = (page: Page) =>
+  page.evaluate(() => {
+    const media = document
+      .querySelector(".pswp__item:not([aria-hidden='true'])")
+      ?.querySelector(".pswp__img:not(.pswp__img--placeholder)");
+    const [header, bar] = [...document.querySelectorAll("[data-chrome]")];
+    if (!media || !header || !bar) return undefined;
+    const r = media.getBoundingClientRect(),
+      panel = document.querySelector('aside[aria-label="Details"]');
+    return {
+      width: Math.round(r.width),
+      height: Math.round(r.height),
+      room: {
+        width: Math.round(panel?.getBoundingClientRect().left ?? innerWidth),
+        height: Math.round(bar.getBoundingClientRect().top - header.getBoundingClientRect().bottom),
+      },
+    };
+  });
+
+test("A small image shows at its own size and a large one fits the stage @shared", async ({
+  page,
+  request,
+}) => {
+  const colour = [0, 1, 2].map(() => Math.floor(Math.random() * 256));
+  const small = await upload(request, `${unique("small")}.png`, colour, [120, 90]);
+  await open(page, `/images/${small}`);
+  await viewerReady(page);
+  await expect.poll(() => sizes(page).then((s) => s && [s.width, s.height])).toEqual([120, 90]);
+
+  const large = await upload(request, `${unique("large")}.png`, colour, [4000, 3000]);
+  await open(page, `/images/${large}`);
+  await viewerReady(page);
+  // Whole, and as large as the stage allows on one side.
+  await expect
+    .poll(async () => {
+      const s = await sizes(page);
+      if (!s) return false;
+      const fit = Math.min(s.room.width / 4000, s.room.height / 3000);
+      return Math.abs(s.width - 4000 * fit) <= 1 && Math.abs(s.height - 3000 * fit) <= 1;
+    })
+    .toBe(true)
+    .catch(async () => expect(await sizes(page)).toEqual("fitted to the stage"));
+});
