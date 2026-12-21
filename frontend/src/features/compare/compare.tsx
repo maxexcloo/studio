@@ -17,7 +17,7 @@ import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { NoticeSlot } from "../../ui/notice-slot";
-import { Screen } from "../../ui/screen";
+import { closeScreen, Screen } from "../../ui/screen";
 import { Segmented } from "../../ui/segmented";
 import { toast } from "../../ui/toast";
 import { noop } from "../gallery/actions";
@@ -58,7 +58,8 @@ export default function Compare() {
   const navigate = useNavigate();
   const comparison = useComparison(() => Number(params.id));
   // Back to where it opened from, else the page beneath it.
-  const back = () => leave(() => navigate(`/${page()}`, { replace: true }));
+  const exit = () => leave(() => navigate(`/${page()}`, { replace: true }));
+  const back = () => closeScreen(exit);
   const gone = (
     <Empty
       action={
@@ -71,7 +72,7 @@ export default function Compare() {
     </Empty>
   );
   return (
-    <Screen label="Comparison" routed onClose={back}>
+    <Screen label="Comparison" routed onClose={exit}>
       <Guard what="the comparison" gone={gone}>
         <Loading fallback={<LoadingState label="Loading Comparison" />}>
           <Show when={comparison.data} fallback={gone}>

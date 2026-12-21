@@ -15,6 +15,7 @@ import { Icon } from "../../ui/icon";
 import { Mark } from "../../ui/mark";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { NoticeSlot } from "../../ui/notice-slot";
+import { closeScreen } from "../../ui/screen";
 import { useBrowseItems } from "../browse/entries";
 import { browsing, setBrowsing } from "../browse/open";
 import { chatAtList, shown as shownChat } from "../chat/current";
@@ -179,7 +180,7 @@ export function Wordmark(props: { crowded?: boolean }) {
       icon: <Mark class="icon shrink-0" />,
       description: "Your images, videos & chats",
       checked: !browsing(),
-      onSelect: () => (browsing() ? setBrowsing(undefined) : home()),
+      onSelect: () => (browsing() ? closeScreen(() => setBrowsing(undefined)) : home()),
     },
     ...browse().map((item) => ({
       ...item,
