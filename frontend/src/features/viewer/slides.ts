@@ -58,6 +58,15 @@ export function pauseAll(viewer: PhotoSwipe) {
   viewer.element?.querySelectorAll("video").forEach((v) => v.pause());
 }
 
+/** Stops a slide's video from loading and frees its decoder buffer when dropped or closed. */
+export function releaseVideo(el: Element | undefined) {
+  const v = el?.querySelector("video");
+  if (!v) return;
+  v.pause();
+  v.removeAttribute("src");
+  v.load();
+}
+
 /** Videos as plain elements that play on the active slide, and the thumbnail PhotoSwipe takes its image from. */
 export function slideContent(
   viewer: PhotoSwipe,
@@ -118,13 +127,7 @@ export function slideContent(
   });
   viewer.on("contentDeactivate", ({ content }) => content.element?.querySelector("video")?.pause());
   // A video dropped from PhotoSwipe's cache, or with the viewer, stops loading and frees its buffer.
-  viewer.on("contentDestroy", ({ content }) => {
-    const v = content.element?.querySelector("video");
-    if (!v) return;
-    v.pause();
-    v.removeAttribute("src");
-    v.load();
-  });
+  viewer.on("contentDestroy", ({ content }) => releaseVideo(content.element));
   // The exit animation keeps the slides on screen, so a playing video stops as closing starts.
   viewer.on("close", () => pauseAll(viewer));
   viewer.on("destroy", () => pauseAll(viewer));
