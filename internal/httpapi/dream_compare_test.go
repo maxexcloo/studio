@@ -131,6 +131,47 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	request(t, f, "POST", variant, "", nil, 404).Body.Close()
 }
 
+// Pick Winner likes the winner in place of an earlier pick, and Dream learns from what the sides varied.
+func TestComparePickWinnerTeachesDream(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"compare": compare.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"compare": {Enabled: true},
+		"dream":   {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel}}},
+		"taste":   {Enabled: true},
+	})
+	events := stream(t, f, "")
+	input := fmt.Sprintf(`{"prompt":"a lighthouse","variants":[
+		{"kind":"image","model":%[1]q,"settings":{"seed":7,"guidance":3}},
+		{"kind":"image","model":%[1]q,"settings":{"seed":7,"guidance":5}}]}`, radiancefake.ImageModel)
+	started := readJSON[struct{ ID int64 }](t, request(t, f, "POST", "/api/plugins/compare/comparisons", input, nil, 202))
+	eventOf(t, events, "job.done")
+	eventOf(t, events, "job.done")
+	path := fmt.Sprint("/api/plugins/compare/comparisons/", started.ID)
+	type run struct {
+		WinnerID int64
+		Variants []struct{ Media []store.Media }
+	}
+	got := readJSON[run](t, request(t, f, "GET", path, "", nil, 200))
+	low, high := got.Variants[0].Media[0].ID, got.Variants[1].Media[0].ID
+	verdicts := func() string {
+		got = readJSON[run](t, request(t, f, "GET", path, "", nil, 200))
+		return got.Variants[0].Media[0].Verdict + "," + got.Variants[1].Media[0].Verdict
+	}
+	request(t, f, "PUT", path+"/winner", fmt.Sprintf(`{"mediaId":%d}`, low), nil, 204).Body.Close()
+	request(t, f, "PUT", path+"/winner", fmt.Sprintf(`{"mediaId":%d}`, high), nil, 204).Body.Close()
+	if v := verdicts(); v != "neutral,star" || got.WinnerID != high {
+		t.Fatalf("picking again should replace the earlier pick: %s, winner %d", v, got.WinnerID)
+	}
+	request(t, f, "PUT", path+"/winner", `{"mediaId":999999}`, nil, 404).Body.Close()
+	learnt := readJSON[struct{ Learnt map[string]float64 }](t, request(t, f, "GET", dreamAPI+"/keep-rates", "", nil, 200)).Learnt
+	cfg := "cfg:" + radiancefake.ImageModel + ":"
+	if learnt[cfg+"5"] <= 0 || learnt[cfg+"3"] >= 0 {
+		t.Fatalf("Dream should learn the picked guidance: %v", learnt)
+	}
+}
+
 // Dream runs where Settings › Defaults says until the Cloud limit is used up, then on Radiance.
 func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	t.Parallel()

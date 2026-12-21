@@ -219,7 +219,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				Scan(&b.count, &b.kindCount); err != nil {
 				return err
 			}
-			if b.learnt.scores, err = axisScores(ctx, tx, a.ID); err != nil {
+			if b.learnt.scores, err = axisScores(ctx, tx, a.ID, s.picks); err != nil {
 				return err
 			}
 			if b.learnt.subjects, b.learnt.spread, err = subjectRecords(ctx, tx, a.ID); err != nil {

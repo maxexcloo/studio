@@ -54,7 +54,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			return err
 		}
 		m.lean = lean
-		if scores, err = axisScores(ctx, tx, a.ID); err != nil || c.ProjectID == nil {
+		if scores, err = axisScores(ctx, tx, a.ID, s.picks); err != nil || c.ProjectID == nil {
 			return err
 		}
 		found, err := getProject(ctx, tx, a.ID, *c.ProjectID)
