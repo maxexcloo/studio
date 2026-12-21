@@ -259,7 +259,7 @@ export function failure(job: StoreJob) {
     )
   )
     return `The service failed to finish this ${what}. Try again or switch models.`;
-  return `Couldn't make this ${what} — open Queue for details.`;
+  return `Couldn't make this ${what}.`;
 }
 
 /** A job's short title: the first clause of what its prompt describes. */

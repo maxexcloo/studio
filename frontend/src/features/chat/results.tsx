@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { useQuery } from "@tanstack/solid-query";
 import { Film } from "lucide";
-import { createMemo, createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { api } from "../../api/client";
 import { mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
@@ -81,6 +81,7 @@ export function useJobs(ids: () => number[]) {
     };
   });
   const [liveDone, setLiveDone] = createSignal(false);
+  createEffect(unique, () => void setLiveDone(false));
   // Disable queueJobs subscription once every job in this batch is finished (done/cancelled/failed without retry) or absent after batch load.
   const needsLive = createMemo(() => {
     const list = unique();
@@ -101,16 +102,19 @@ export function useJobs(ids: () => number[]) {
     const live = queue.isSuccess ? queue.data : undefined;
     const byLive = live?.length ? new Map(live.map((j) => [j.id, j])) : undefined;
     const loaded = batch.isSuccess ? batch.data : undefined;
-    const out = ids().map((id) => byLive?.get(id) ?? cachedJob(queryClient, id) ?? loaded?.[id]);
-    if (
+    return ids().map((id) => byLive?.get(id) ?? cachedJob(queryClient, id) ?? loaded?.[id]);
+  });
+  createEffect(
+    () =>
+      needsLive() &&
       batch.isSuccess &&
       queue.isSuccess &&
-      (!live || live.length === 0) &&
-      out.every((j) => !j || settled(j))
-    )
-      setLiveDone(true);
-    return out;
-  });
+      (queue.data?.length ?? 0) === 0 &&
+      resolved().every((j) => !j || settled(j)),
+    (done) => {
+      if (done) setLiveDone(true);
+    },
+  );
   return { list: resolved, loading: () => unique().length > 0 && batch.isPending };
 }
 

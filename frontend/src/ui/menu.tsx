@@ -159,14 +159,8 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                 <DropdownMenu.Item
                   disabled={item().disabled}
                   closeOnSelect={!item().keepOpen}
-                  // A checked option is either an independent toggle (keepOpen) or one choice of its section.
-                  role={
-                    item().checked === undefined
-                      ? "menuitem"
-                      : item().keepOpen
-                        ? "menuitemcheckbox"
-                        : "menuitemradio"
-                  }
+                  // A checked option is one choice of its section.
+                  role={item().checked === undefined ? "menuitem" : "menuitemradio"}
                   aria-checked={
                     item().checked === undefined
                       ? undefined

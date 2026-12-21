@@ -280,7 +280,7 @@ test("A reply that ends early keeps its text, says why and offers Retry", async 
   await say(page, "fixture:cut Half a thought");
   await expect(log(page).getByText("Half a thought", { exact: true })).toBeVisible();
   await expect(log(page).getByText("Radiance stopped this reply", { exact: true })).toBeVisible();
-  await log(page).getByRole("button", { name: "Retry", exact: true }).click();
+  await log(page).getByRole("alert").getByRole("button", { name: "Retry", exact: true }).click();
 });
 
 test("A reply's reasoning shows under Thinking while the model thinks", async ({

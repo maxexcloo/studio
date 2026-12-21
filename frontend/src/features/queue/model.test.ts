@@ -142,5 +142,5 @@ test("failure explains common causes plainly without leaking raw provider errors
   ).toBe("Not enough memory right now. Try a smaller size, fewer outputs, or try again shortly.");
   expect(
     failure(job(8, 8, "failed", { kind: "image", error: "fixture image generation failed" })),
-  ).toBe("Couldn't make this image — open Queue for details.");
+  ).toBe("Couldn't make this image.");
 });

@@ -166,7 +166,7 @@ export function useSteps() {
     const mine = new Set(own.flatMap((p) => p.jobs));
     // The jobs of one run, such as a varied step's, share a set and so a step.
     const runs = new Map<string, StoreJob[]>();
-    for (const job of queued.data ?? []) {
+    for (const job of queued.isSuccess ? (queued.data ?? []) : []) {
       if (job.originRef !== open || job.action || !underWay(job)) continue;
       if (mine.has(job.id) || (job.setId && mySets.has(job.setId))) continue;
       const key = job.setId ? `set:${job.setId}` : `job:${job.id}`;
@@ -218,7 +218,7 @@ export function useSteps() {
           ? [{ ref: p.trail, name: p.prompt, at: p.key }]
           : [];
       }),
-      ...(queued.data ?? []).flatMap((job) =>
+      ...(queued.isSuccess ? (queued.data ?? []) : []).flatMap((job) =>
         job.originRef?.startsWith("trail:") && !job.action && underWay(job) && !mine.has(job.id)
           ? [{ ref: job.originRef, name: job.prompt ?? "", at: job.createdAt }]
           : [],

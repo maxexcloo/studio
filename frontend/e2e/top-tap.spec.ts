@@ -42,7 +42,10 @@ test("A tap on the top bar's empty space scrolls a layer to the top", async ({ p
   await expect.poll(offset).toBe(0);
 });
 
-test("A tap on the active tab scrolls the page to the top", async ({ page, request }) => {
+test("A tap on the active tab returns to the default subpage, then scrolls to the top", async ({
+  page,
+  request,
+}) => {
   test.skip(!isPhone(page), "The tab's tap is for phones");
   const id = await chatRuns(
     request,
@@ -50,9 +53,10 @@ test("A tap on the active tab scrolls the page to the top", async ({ page, reque
     ["One", "Two", "Three", "Four"].map(unique),
   );
   await open(page, `/chat/${id}`);
-  const offset = await scrollDown(page);
+  await scrollDown(page);
   await page.getByRole("tab", { name: "Chat", exact: true }).tap();
-  await expect.poll(offset).toBe(0);
+  await expect(page).toHaveURL(/\/chat$/);
+  await expect(page.getByRole("textbox", { name: "Search Chats", exact: true })).toBeInViewport();
 });
 
 test("Coming back to a page by its tab keeps its place", async ({ page, request }) => {
