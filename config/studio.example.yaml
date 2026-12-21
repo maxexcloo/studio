@@ -176,6 +176,9 @@
 #     url: https://civitai.com/api/v1
 #     # The environment variable holding a Civitai API key.
 #     api-key-env: CIVITAI_API_KEY
+#     # Check the Library's Civitai LoRAs for newer versions daily; Library › LoRAs' Check for
+#     # Updates works either way. (app)
+#     update-checks: true
 #   cloud:
 #     # Run this plugin. (app)
 #     enabled: false

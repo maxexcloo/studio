@@ -111,8 +111,9 @@ type modelFile struct {
 }
 
 type settings struct {
-	URL   string `yaml:"url" doc:"The Civitai API Studio browses and imports from." default:"https://civitai.com/api/v1" app:"true"`
-	Token string `yaml:"api-key-env" doc:"The environment variable holding a Civitai API key." example:"CIVITAI_API_KEY"`
+	URL          string `yaml:"url" doc:"The Civitai API Studio browses and imports from." default:"https://civitai.com/api/v1" app:"true"`
+	Token        string `yaml:"api-key-env" doc:"The environment variable holding a Civitai API key." example:"CIVITAI_API_KEY"`
+	UpdateChecks bool   `yaml:"update-checks" doc:"Check the Library's Civitai LoRAs for newer versions daily; Library › LoRAs' Check for Updates works either way." default:"true" app:"true"`
 }
 
 func (Plugin) Settings() any { return &settings{} }
@@ -131,11 +132,15 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		return plugin.Contribution{}, err
 	}
 	s := &service{Services: deps, client: client, cache: &answers{entries: map[string]answer{}}, download: remote.PublicMediaClient()}
+	var tasks []func(context.Context)
+	if cfg.UpdateChecks {
+		tasks = append(tasks, s.checkDaily)
+	}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations,
 		Events:     []string{"bookmark.changed", "pages.changed", "updates.checked"},
-		Tasks:      []func(context.Context){s.checkDaily},
+		Tasks:      tasks,
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models}, {Method: "GET", Path: "/models/{id}", Handler: s.detail},
 			{Method: "GET", Path: "/media", Handler: s.browse},
