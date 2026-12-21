@@ -66,6 +66,31 @@ export function Gallery(props: { kind: Kind }) {
   const days = createMemo<{ period: string; items: number }[] | undefined>((last) =>
     timeline.isSuccess ? (timeline.data ?? []) : timeline.isError ? [] : last,
   );
+  // A desktop pane takes the browser's scrolling keys only once something in it has focus; with
+  // nothing focused it takes them at once.
+  createEffect(
+    () => page() === pageName() && desktop() && pane(),
+    (el) => {
+      if (!el) return;
+      const onKey = (e: KeyboardEvent) => {
+        if (e.defaultPrevented || document.activeElement !== document.body) return;
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        const screen = el.clientHeight * 0.9;
+        const top = {
+          PageDown: el.scrollTop + screen,
+          PageUp: el.scrollTop - screen,
+          " ": el.scrollTop + (e.shiftKey ? -screen : screen),
+          Home: 0,
+          End: el.scrollHeight,
+        }[e.key];
+        if (top === undefined) return;
+        e.preventDefault();
+        el.scrollTo({ top });
+      };
+      document.addEventListener("keydown", onKey);
+      return () => document.removeEventListener("keydown", onKey);
+    },
+  );
   const [dragging, setDragging] = createSignal(false);
   const { setAtTop, atTop, unseen, dismiss } = useUnseen(() => props.kind);
   const imports = useImport(() => props.kind);
