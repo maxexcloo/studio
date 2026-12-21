@@ -40,9 +40,10 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
       keepOpen: true,
       onSelect: () => choices.setSize(key),
     }));
-  // Each engine by its Radiance name, A–Z; twins that share one add their ID.
-  const engines = () => {
-    const named = ready(upscalers) ?? [];
+  // Each engine by its Radiance name, A–Z, only those that take clips for a video; twins that
+  // share a name add their ID.
+  const engines = (video: boolean) => {
+    const named = (ready(upscalers) ?? []).filter((e) => !video || e.videos);
     return named
       .map((e) => ({
         ...e,
@@ -67,10 +68,9 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
       ["4x", "4×"],
     ]),
     ...sizeItems("Size", targets(m)),
-    ...engines().map((e, i) => ({
+    ...engines(m.kind === "video").map((e, i) => ({
       section: i ? undefined : "Model",
       label: e.name,
-      disabled: m.kind === "video" && !e.videos,
       onSelect: () => {
         choices.setEngine(e.id);
         jobs.upscale(m, choices.sizeRequest(), e.id);
