@@ -5,6 +5,7 @@ import {
   Copy,
   Download,
   Flag,
+  FolderPlus,
   Maximize2,
   MessageSquare,
   Pencil,
@@ -28,6 +29,7 @@ import { openReport } from "../viewer/report";
 import { useItemMenus } from "./action-menus";
 import { confirmDelete, openRename } from "./dialogs";
 import { noop, useItemJobs, writingMotion, type Options } from "./item-jobs";
+import { useCollectionItems } from "./selection-menus";
 import { download, downloadGif, makingGif, shareOne } from "./share";
 
 export { noop };
@@ -57,7 +59,8 @@ export function useItemActions(options: Options = {}) {
   const jobs = useItemJobs(options);
   const { menus, prepare, want } = useItemMenus(options, jobs);
   const rating = useRating(),
-    del = useDelete();
+    del = useDelete(),
+    collections = useCollectionItems();
 
   const star = (m: StoreMedia) => rating.star(m);
   const hide = (m: StoreMedia) => rating.hide(m);
@@ -177,6 +180,15 @@ export function useItemActions(options: Options = {}) {
             },
           ]
         : []),
+      {
+        id: "collection",
+        group: "record",
+        label: "Add to Collection",
+        icon: icon(FolderPlus),
+        get items() {
+          return collections({ ids: [m.id] });
+        },
+      },
       {
         id: "report",
         group: "record",

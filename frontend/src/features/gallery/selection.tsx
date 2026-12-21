@@ -59,10 +59,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   // A verdict every selected item already has shows pressed, and another tap takes it back.
   const all = (verdict: string) =>
     picked().length > 0 && picked().every((m) => m.verdict === verdict);
-  const collectionItems = useCollectionItems(
-    () => chosen(props.kind),
-    () => props.kind,
-  );
+  const collectionItems = useCollectionItems();
   const compareSelected = useCompareSelected();
   const sel = () => ({ picked: picked(), actions, keep });
   const like = () => (all("star") ? "Undo Like" : "Like"),
@@ -102,7 +99,13 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
           },
           ...shareItem(picked, keep),
         ],
-    record: [{ label: "Add to Collection", icon: icon(FolderPlus), items: collectionItems() }],
+    record: [
+      {
+        label: "Add to Collection",
+        icon: icon(FolderPlus),
+        items: collectionItems(chosen(props.kind), props.kind),
+      },
+    ],
     delete: [
       {
         label: "Delete",
