@@ -26,7 +26,7 @@ type personal struct {
 	PauseAfterUnseenVideos int `json:"pauseAfterUnseenVideos"`
 	// NeverPause keeps Dream making cards however many wait unseen.
 	NeverPause bool `json:"neverPause"`
-	// NoDailyLimit lets Dream make cards past the daily limits.
+	// NoDailyLimit lets Dream make cards past the daily limits, for administrators only.
 	NoDailyLimit   bool `json:"noDailyLimit"`
 	MixNew         int  `json:"mixNew"`
 	MixComparisons int  `json:"mixComparisons"`
@@ -298,6 +298,9 @@ func (s *service) configure(w http.ResponseWriter, r *http.Request, a store.Acco
 			if _, ok := patch[key]; ok && !validUnseen(n, rules) {
 				return invalid("Set Pause After Unseen from 1 to " + strconv.Itoa(rules.UnseenLimit))
 			}
+		}
+		if _, ok := patch["noDailyLimit"]; ok && next.NoDailyLimit && a.Role != store.Administrator {
+			return invalid("Only administrators can turn off Dream's daily limits")
 		}
 		if problem := s.validSettings(next, *state, patch); problem != "" {
 			return invalid(problem)

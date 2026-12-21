@@ -32,7 +32,7 @@ type quota struct {
 	Admitted int `json:"admitted"`
 	// Hard makes the ceiling count every admission, so Reset Limit cannot pass it.
 	Hard bool `json:"hard"`
-	// Unlimited is the account's No Daily Limit, which passes the limit and the ceiling.
+	// Unlimited is an administrator's No Daily Limit, which passes the limit and the ceiling.
 	Unlimited bool `json:"unlimited"`
 }
 
@@ -87,8 +87,8 @@ func (s *service) allowance(ctx context.Context, tx *sql.Tx, account int64, kind
 	if err != nil {
 		return q, err
 	}
-	err = tx.QueryRowContext(ctx, `SELECT coalesce((SELECT json_extract(settings,'$.noDailyLimit') FROM dream_accounts WHERE account_id=?),0)`,
-		account).Scan(&q.Unlimited)
+	err = tx.QueryRowContext(ctx, `SELECT coalesce((SELECT json_extract(d.settings,'$.noDailyLimit') FROM dream_accounts d
+		JOIN accounts a ON a.id=d.account_id WHERE d.account_id=? AND a.role=?),0)`, account, store.Administrator).Scan(&q.Unlimited)
 	return q, err
 }
 

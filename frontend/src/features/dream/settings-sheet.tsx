@@ -8,6 +8,7 @@ import {
   useSaveAllocation,
   useSaveDreamSettings,
 } from "../../queries/dream";
+import { isAdmin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Sheet } from "../../ui/sheet";
@@ -76,6 +77,8 @@ function Fields() {
     }, 400);
   };
   const locked = (key: keyof DreamPersonal) => state.data.locked?.includes(key);
+  const me = useMe();
+  const admin = () => isAdmin(me);
   let timer = 0;
   // Sliders save once they settle; switches save at once.
   const slide = (key: Numeric, v: number) => {
@@ -189,13 +192,15 @@ function Fields() {
         />
       </Show>
       <h3 class="pt-4 text-xs text-muted">Daily Limits</h3>
-      <SwitchRow
-        label="No Daily Limit"
-        hint="Keep making cards past the daily limits."
-        checked={value("noDailyLimit")}
-        onChange={(noDailyLimit) => save.mutate({ noDailyLimit })}
-      />
-      <Show when={!value("noDailyLimit")}>
+      <Show when={admin()}>
+        <SwitchRow
+          label="No Daily Limit"
+          hint="Keep making cards past the daily limits."
+          checked={value("noDailyLimit")}
+          onChange={(noDailyLimit) => save.mutate({ noDailyLimit })}
+        />
+      </Show>
+      <Show when={!(admin() && value("noDailyLimit"))}>
         <For each={[["imageLimit", "Images"] as const, ["videoLimit", "Videos"] as const]}>
           {([key, label]) => (
             <Slider
