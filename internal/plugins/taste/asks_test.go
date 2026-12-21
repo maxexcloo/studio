@@ -91,6 +91,10 @@ func TestRequestsNameWhatToLeaveOutAndAdd(t *testing.T) {
 		{"No, the red one. No need to change the background", nil, nil},
 		{"don't change it, remove that thing and remove the background", nil, nil},
 		{"I want you to try again", nil, nil},
+		// Asking for no limits leaves nothing out.
+		{"no taboos, no limits and without any restrictions", nil, nil},
+		{"no filters, no rules, no hats", []string{"hats"}, nil},
+		{"no colour filter", []string{"colour filter"}, nil},
 	} {
 		avoid, want := requested(c.text)
 		if !slices.Equal(avoid, c.avoid) || !slices.Equal(want, c.want) {
