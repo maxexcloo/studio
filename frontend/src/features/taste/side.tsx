@@ -23,14 +23,10 @@ export function Side(props: {
   const type = (v: string) => {
     setText(v);
     clearTimeout(timer);
-    timer = window.setTimeout(
-      () => props.onSave({ ...props.side, text: v }),
-      500,
-    );
+    timer = window.setTimeout(() => props.onSave({ ...props.side, text: v }), 500);
   };
   const refs = () => props.side.refs ?? [];
-  const save = (next: TasteRef[]) =>
-    props.onSave({ ...props.side, text: text(), refs: next });
+  const save = (next: TasteRef[]) => props.onSave({ ...props.side, text: text(), refs: next });
   return (
     <Group title={props.title}>
       <div class="space-y-3 py-3">
@@ -58,11 +54,7 @@ export function Side(props: {
                     }
                     pressed={!!r.never}
                     onClick={() =>
-                      save(
-                        refs().map((x) =>
-                          x === r ? { ...x, never: !x.never } : x,
-                        ),
-                      )
+                      save(refs().map((x) => (x === r ? { ...x, never: !x.never } : x)))
                     }
                     removeLabel={`Remove ${name()}`}
                     onRemove={() => save(refs().filter((x) => x !== r))}
@@ -84,17 +76,12 @@ export function Side(props: {
           onToggle={(ref) => {
             // A trait takes the place of its opposite.
             const opposite =
-              ref.kind === "traits"
-                ? TRAITS.find((t) => t.id === ref.id)?.opposite
-                : undefined;
+              ref.kind === "traits" ? TRAITS.find((t) => t.id === ref.id)?.opposite : undefined;
             save(
               refs().some((r) => sameRef(r, ref))
                 ? refs().filter((r) => !sameRef(r, ref))
                 : [
-                    ...refs().filter(
-                      (r) =>
-                        !sameRef(r, { kind: "traits", id: opposite ?? "" }),
-                    ),
+                    ...refs().filter((r) => !sameRef(r, { kind: "traits", id: opposite ?? "" })),
                     ref,
                   ],
             );

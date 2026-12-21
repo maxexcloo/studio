@@ -1,7 +1,7 @@
 import type { TasteRef } from "../../api/types.gen";
-import { TIERS } from "../composer/profile";
 import { useLibraryItems } from "../../queries/library";
 import { modelName, useModels, type Model } from "../../queries/models";
+import { TIERS } from "../composer/profile";
 
 /** The shapes Likes and Dislikes offer, stored by ID, with an aspect to outline each. */
 export const SHAPES = [
@@ -38,8 +38,7 @@ export const refName = (kind: string, id: string, models?: Model[]) =>
   kind === "models"
     ? modelName(models, id)
     : kind === "shapes" || kind === "resolutions" || kind === "traits"
-      ? ([...SHAPES, ...RESOLUTIONS, ...TRAITS].find((s) => s.id === id)
-          ?.name ?? id)
+      ? ([...SHAPES, ...RESOLUTIONS, ...TRAITS].find((s) => s.id === id)?.name ?? id)
       : id;
 /** A reference's name as a person reads it, LoRAs by their Library names. */
 export function useRefName() {
@@ -50,5 +49,4 @@ export function useRefName() {
       ? loras.data?.find((l) => l.id === id)?.name || id
       : refName(kind, id, models.data);
 }
-export const sameRef = (a: TasteRef, b: TasteRef) =>
-  a.kind === b.kind && a.id === b.id;
+export const sameRef = (a: TasteRef, b: TasteRef) => a.kind === b.kind && a.id === b.id;

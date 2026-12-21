@@ -1,4 +1,5 @@
 import { Plus } from "lucide";
+
 import type { TasteRef } from "../../api/types.gen";
 import { useLibraryItems } from "../../queries/library";
 import { useModels } from "../../queries/models";
@@ -40,9 +41,7 @@ const AddButton = (props: { name: string }) => (p: object) => (
  */
 export function AddRefs(props: Props) {
   const on = (ref: TasteRef) => props.refs.some((x) => sameRef(x, ref));
-  const menu = (
-    items: { ref: TasteRef; label: string; icon?: MenuItem["icon"] }[],
-  ) =>
+  const menu = (items: { ref: TasteRef; label: string; icon?: MenuItem["icon"] }[]) =>
     items.map((i): MenuItem => ({
       label: i.label,
       icon: i.icon,
@@ -78,11 +77,7 @@ export function AddRefs(props: Props) {
               ref: { kind: "resolutions", id: r.id },
               label: r.name,
               section:
-                all[i - 1]?.kind === r.kind
-                  ? undefined
-                  : r.kind === "image"
-                    ? "Images"
-                    : "Videos",
+                all[i - 1]?.kind === r.kind ? undefined : r.kind === "image" ? "Images" : "Videos",
             })),
           )
         }
@@ -110,9 +105,7 @@ function PickRefs(props: Props & { kind: "loras" | "models"; name: string }) {
   const models = useModels();
   const loras = useLibraryItems(() => "loras");
   const familyName = (family?: string) =>
-    (family &&
-      (models.data?.find((m) => m.family === family)?.familyName ?? family)) ||
-    "Other";
+    (family && (models.data?.find((m) => m.family === family)?.familyName ?? family)) || "Other";
   const rows = (): Row[] =>
     props.kind === "models"
       ? (models.data ?? []).map((m) => ({
@@ -140,10 +133,7 @@ function PickRefs(props: Props & { kind: "loras" | "models"; name: string }) {
         out.set(r.group, [...(out.get(r.group) ?? []), r]);
     return [...out]
       .sort(([a], [b]) => familyOrder(a, b))
-      .map(
-        ([g, items]) =>
-          [g, items.sort((a, b) => a.label.localeCompare(b.label))] as const,
-      );
+      .map(([g, items]) => [g, items.sort((a, b) => a.label.localeCompare(b.label))] as const);
   };
   return (
     <Popup
