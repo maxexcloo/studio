@@ -75,13 +75,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/cache@v6
+      # Each commit's run saves its own cache, so caches follow the code; pull requests only restore main's newest.
+      - uses: actions/cache/restore@v6
         with:
-          key: go-${{ hashFiles('go.sum', 'frontend/package-lock.json') }}
+          key: check-${{ github.sha }}
           path: |
             ~/.cache/go-build
             ~/.npm
             ~/go/pkg/mod
+          restore-keys: check-
       - name: Set Up Shared Tools & Tasks
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
@@ -89,6 +91,14 @@ jobs:
           tools: actionlint node npm:renovate oxfmt shellcheck
       - run: mise run setup
       - run: mise run check
+      - uses: actions/cache/save@v6
+        if: github.event_name == 'push'
+        with:
+          key: check-${{ github.sha }}
+          path: |
+            ~/.cache/go-build
+            ~/.npm
+            ~/go/pkg/mod
 
   # The race detector makes the Go tests about ten times slower, so only main runs them with it, beside Check, split in two.
   race:
@@ -107,10 +117,11 @@ jobs:
           persist-credentials: false
       - uses: actions/cache@v6
         with:
-          key: go-race-${{ hashFiles('go.sum', 'frontend/package-lock.json') }}
+          key: race-${{ matrix.packages }}-${{ github.sha }}
           path: |
             ~/.cache/go-build
             ~/go/pkg/mod
+          restore-keys: race-${{ matrix.packages }}-
       - name: Set Up Project Tools
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
@@ -132,11 +143,12 @@ jobs:
           persist-credentials: false
       - uses: actions/cache@v6
         with:
-          key: go-${{ hashFiles('go.sum', 'frontend/package-lock.json') }}
+          key: image-${{ github.sha }}
           path: |
             ~/.cache/go-build
             ~/.npm
             ~/go/pkg/mod
+          restore-keys: image-
       - name: Set Up Project Tools
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
@@ -218,13 +230,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
         with:
-          key: go-${{ hashFiles('go.sum', 'frontend/package-lock.json') }}
+          key: browser-${{ github.sha }}
           path: |
             ~/.cache/go-build
             ~/.npm
             ~/go/pkg/mod
+          restore-keys: browser-
       - name: Set Up Project Tools
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
@@ -240,6 +253,14 @@ jobs:
         env:
           STUDIO_BINARY: ${{ github.workspace }}/.studio-ci/e2e/studio
         run: npm run test:server --prefix frontend
+      - uses: actions/cache/save@v6
+        if: github.event_name == 'push' && matrix.project == 'desktop'
+        with:
+          key: browser-${{ github.sha }}
+          path: |
+            ~/.cache/go-build
+            ~/.npm
+            ~/go/pkg/mod
       - uses: actions/upload-artifact@v7
         if: ${{ failure() }}
         with:
