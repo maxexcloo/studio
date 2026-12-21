@@ -132,10 +132,19 @@ func (q *Queue) Resume() error {
 	if err != nil {
 		return err
 	}
-	// Runs already at Radiance take their models before waiting jobs ask for them.
-	slices.SortStableFunc(jobs, func(a, b store.Job) int {
-		return boolOrder(a.Status == "queued") - boolOrder(b.Status == "queued")
-	})
+	if slices.ContainsFunc(jobs, paced) {
+		q.ensureFleet(q.ctx)
+	}
+	// Runs already at Radiance take their models before waiting jobs ask for them; queued jobs follow affinity.
+	var active, queued []store.Job
+	for _, job := range jobs {
+		if job.Status == "queued" {
+			queued = append(queued, job)
+		} else {
+			active = append(active, job)
+		}
+	}
+	jobs = append(active, q.byAffinity(queued)...)
 	for _, job := range jobs {
 		if job.Status == "queued" && q.providers[job.Route()] != nil {
 			held, err := q.db.JobHeld(q.ctx, job)
@@ -352,6 +361,7 @@ func (q *Queue) launch(job store.Job) *run {
 			q.lastModel = active.model
 			q.fleetDirty = true
 		}
+		delete(q.deferred, job.ID)
 		delete(q.active, job.ID)
 		close(active.done)
 		q.mu.Unlock()
@@ -506,6 +516,7 @@ func (q *Queue) freeModel(active *run) {
 		q.fleetDirty = true
 	}
 	active.paced = false
+	delete(q.deferred, active.job.ID)
 	q.mu.Unlock()
 	if paced {
 		q.wg.Go(q.releaseNext)
@@ -611,7 +622,8 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	}
 	active.mu.Lock()
 	job = active.job
-	timedOut := err != nil && active.timedOut && job.Status == "running"
+	// startsOnEvent providers keep status="queued" until their first event arrives.
+	timedOut := err != nil && active.timedOut && (job.Status == "running" || job.Status == "queued")
 	// A video that finished as it was stopped keeps its result.
 	requeue := err != nil && active.requeue && job.Status != "cancelling"
 	active.previews = nil
@@ -640,7 +652,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 			job.Status, job.Progress, job.RadianceID, job.Waiting = "queued", 0, "", ""
 			return q.update(active, job, "job.queued")
 		}
-		if job.Status == "running" {
+		if job.Status == "running" || job.Status == "queued" {
 			job.Status, job.Temporary = "failed", true
 			job.Error = fmt.Sprintf("Radiance reported nothing on this run for %.0f minutes.", deadlines[job.Route()].Minutes())
 			if err != nil {
