@@ -169,12 +169,16 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       keys: options.keys === "viewer",
     }),
     discover: (m: StoreMedia): MenuItem[] => [
-      {
-        label: "More Like This",
-        icon: <Icon of={Sparkles} />,
-        disabled: !m.prompt || !writer() || !hasPlugin(me, "chat"),
-        onSelect: () => more.mutate({ id: m.id, model: writer()! }),
-      },
+      ...(hasPlugin(me, "chat")
+        ? [
+            {
+              label: "More Like This",
+              icon: <Icon of={Sparkles} />,
+              disabled: !m.prompt || !writer(),
+              onSelect: () => more.mutate({ id: m.id, model: writer()! }),
+            },
+          ]
+        : []),
       {
         label: "Similar",
         icon: <Icon of={ScanSearch} />,
