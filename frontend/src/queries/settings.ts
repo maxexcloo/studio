@@ -16,7 +16,7 @@ import {
   settingsKeys,
   settingsQueries,
 } from "../data/core";
-import { adopt, forget } from "../lib/account";
+import { adopt } from "../lib/account";
 import { disablePush } from "../pwa/push";
 import { optimistic, queryClient } from "./client";
 
@@ -38,7 +38,6 @@ export const isSignedOut = (e: unknown) => e instanceof StudioError && e.status 
 export const toSignIn = () => {
   const here = location.pathname + location.search;
   if (here.startsWith(`/${SIGN_IN}`)) return;
-  forget();
   // Single sign-on ending at the root says how it went, which Sign In shows rather than starting over.
   const outcome = new URLSearchParams(location.search).get(SIGN_IN);
   location.replace(
@@ -225,7 +224,6 @@ export const changePassword = (body: { current: string; password: string }) =>
 export const signOut = async () => {
   await disablePush().catch(() => {});
   await api.request("POST /api/auth/logout");
-  forget();
   location.assign(`/${SIGN_IN}?sign-in=signed-out`);
 };
 export const signIn = (p: { username: string; password: string; setUp: boolean }) =>

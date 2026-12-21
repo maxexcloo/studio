@@ -22,6 +22,3 @@ export function adopt(id: number) {
   }
   scope = String(id);
 }
-
-/** Signing out leaves the next sign-in with no account's state loaded. */
-export const forget = () => localStorage.removeItem(KEY);
