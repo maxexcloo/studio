@@ -33,6 +33,7 @@ export function abilities(p: MediaModel) {
     c.videoReferences && "Video Reference",
     c.audio && "Sound",
     c.transparent && "Transparent",
+    c.vision && "Reads Images",
     c.maxPixels && `Up to ${Number((c.maxPixels / 1e6).toFixed(1))} MP`,
     (c.fixedSteps ?? c.defaultSteps) && `${c.fixedSteps ?? c.defaultSteps} Steps`,
     p.qualities?.map(qualityLabel).join(" · "),
