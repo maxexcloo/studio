@@ -579,6 +579,35 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return s.propose(ctx, a, state, kind, provider, selected, extra, cards, available, catalogue, families,
 			s.shapes(ctx, a, kind, provider, selected, cards), *lean, full, firstOnly)
 	}
+	// While nobody is here and a Radiance model writes, Dream writes a run before making it.
+	if writer, away := s.awayWriter(ctx); away && !radiance.CloudModel(writer) && !ahead && provider == store.ProviderRadiance {
+		written := 0
+		for _, c := range v.pending {
+			if fits(c) {
+				written++
+			}
+		}
+		if s.writesRun(id, kind, written, min(runLength(kind), allowance.available()), now) {
+			_, err := propose(false)
+			if err == nil {
+				s.signal(id)
+				message := "Writing Ideas on " + s.writerName(ctx, a, writer) + " (Away)"
+				if mix, err := s.sessionMix(ctx, id, v.peopleJob); err != nil {
+					return err
+				} else if mix != "" {
+					message += " · This Session: " + mix
+				}
+				return s.transition(ctx, id, state.Version, waiting, message, time.Time{})
+			}
+			if !errors.Is(err, errNothing) && !errors.Is(err, errUnwritten) {
+				return err
+			}
+			s.endPhase(id)
+			if errors.Is(err, errUnwritten) && written == 0 {
+				return s.poll(ctx, id, state.Version, writerRetry, "Writing New Ideas")
+			}
+		}
+	}
 	var pending card
 	if i >= 0 {
 		pending = v.pending[i]
@@ -892,6 +921,47 @@ func (s *service) slots(ctx context.Context) int {
 		return 1
 	}
 	return max(1, len(fleet.Cards))
+}
+
+// awayWriter is the away assistant model and whether it writes Dream's ideas now.
+func (s *service) awayWriter(ctx context.Context) (string, bool) {
+	if s.Assistant == nil {
+		return "", false
+	}
+	return s.Assistant.For(radiance.WithBackground(ctx))
+}
+
+// sessionMix is what Dream made the account since people's work last changed, such as
+// "18 images · 4 videos", or empty before it made any.
+func (s *service) sessionMix(ctx context.Context, account, since int64) (string, error) {
+	var images, videos int
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE kind='image'),count(*) FILTER (WHERE kind='video')
+			FROM media WHERE account_id=? AND origin='dream' AND created_at>?`, account, since).Scan(&images, &videos)
+	})
+	var parts []string
+	for _, n := range []struct {
+		count int
+		kind  string
+	}{{images, "image"}, {videos, "video"}} {
+		switch {
+		case n.count == 1:
+			parts = append(parts, "1 "+n.kind)
+		case n.count > 1:
+			parts = append(parts, fmt.Sprintf("%d %ss", n.count, n.kind))
+		}
+	}
+	return strings.Join(parts, " · "), err
+}
+
+// writerName is a Radiance writer model as people read it.
+func (s *service) writerName(ctx context.Context, a store.Account, model string) string {
+	if models, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
+		if i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == model }); i >= 0 && models[i].Metadata.Name != "" {
+			return models[i].Metadata.Name
+		}
+	}
+	return radiance.ModelName(model)
 }
 
 // failCard fails one card that cannot be made, with its reason, and moves on to the next.
