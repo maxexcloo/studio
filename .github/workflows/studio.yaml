@@ -59,7 +59,7 @@ jobs:
           fi
           # A release of a commit whose push run passed needs only its build, not the tests again.
           tested=false
-          if [[ "$GITHUB_EVENT_NAME" != push && "$GITHUB_EVENT_NAME" != pull_request && "$new" == true ]]; then
+          if [[ "$GITHUB_EVENT_NAME" != push && "$GITHUB_EVENT_NAME" != pull_request && "$GITHUB_REF" == refs/heads/main && "$new" == true ]]; then
             passed="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow studio.yaml --commit "$GITHUB_SHA" --event push --status success --json databaseId --jq length)"
             [[ "$passed" == 0 ]] || tested=true
           fi
@@ -295,7 +295,7 @@ jobs:
     name: Release
     needs: [due, image, verified]
     # Skipped tests upstream (a commit already tested) would otherwise skip this job too.
-    if: ${{ !cancelled() && github.event_name != 'push' && needs.due.outputs.new == 'true' && needs.image.result == 'success' && needs.verified.result == 'success' }}
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.due.outputs.new == 'true' && needs.image.result == 'success' && needs.verified.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
