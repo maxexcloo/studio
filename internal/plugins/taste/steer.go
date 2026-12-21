@@ -142,7 +142,7 @@ func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 		// Words come from what a prompt describes, not the format Studio writes around it.
 		for _, word := range strings.FieldsFunc(strings.ToLower(radiance.Truncate(h3.Descriptive(item.prompt)+" "+item.title+" "+item.tags, 1600)),
 			func(c rune) bool { return !unicode.IsLetter(c) && !unicode.IsNumber(c) }) {
-			if len(word) >= 4 && !strings.Contains(ignoredWords, " "+word+" ") {
+			if len(word) >= 4 && !strings.Contains(ignoredWords, " "+word+" ") && !noise[word] {
 				names[[2]string{word, "words"}] = true
 			}
 		}
