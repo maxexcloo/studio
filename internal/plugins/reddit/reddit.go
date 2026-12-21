@@ -37,7 +37,12 @@ type service struct {
 	files *http.Client
 	// link is Studio's Redlib as browsers reach it, without a trailing slash, or empty.
 	link string
+	// blocked holds the subreddits Studio leaves out, lowercased.
+	blocked map[string]bool
 }
+
+// hides reports whether Studio leaves a subreddit out.
+func (s *service) hides(subreddit string) bool { return s.blocked[strings.ToLower(subreddit)] }
 
 var community = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 var postID = regexp.MustCompile(`^[a-z0-9]{1,16}$`)
@@ -69,8 +74,9 @@ func hasTraversal(p string) bool {
 // settings name the plain Redlib, RSS on, that Studio lists Reddit from and downloads post media
 // through.
 type settings struct {
-	Redlib     string `yaml:"redlib-url" doc:"Redlib instance URL with RSS enabled for listing and media import." example:"https://redlib.example.org" app:"true"`
-	RedlibLink string `yaml:"redlib-link-url" doc:"Optional browser-facing Redlib URL for outbound links (defaults to reddit.com)." example:"https://redlib.example.org" app:"true"`
+	Redlib     string   `yaml:"redlib-url" doc:"Redlib instance URL with RSS enabled for listing and media import." example:"https://redlib.example.org" app:"true"`
+	RedlibLink string   `yaml:"redlib-link-url" doc:"Optional browser-facing Redlib URL for outbound links (defaults to reddit.com)." example:"https://redlib.example.org" app:"true"`
+	Blocked    []string `yaml:"blocked-subreddits" doc:"Subreddits Studio never lists, suggests, opens or imports from, for every account." example:"[example]" app:"true"`
 }
 
 func (Plugin) Settings() any { return &settings{} }
@@ -94,7 +100,15 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	transport.DialContext = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
 	transport.TLSHandshakeTimeout = 10 * time.Second
 	transport.ResponseHeaderTimeout = 30 * time.Second
-	s := &service{Services: deps, client: client, link: strings.TrimRight(cfg.RedlibLink, "/"),
+	blocked := map[string]bool{}
+	for _, name := range cfg.Blocked {
+		name = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(name), "r/"))
+		if !subredditName.MatchString(name) {
+			return plugin.Contribution{}, fmt.Errorf("blocked-subreddits: %q is not a subreddit name", name)
+		}
+		blocked[name] = true
+	}
+	s := &service{Services: deps, client: client, link: strings.TrimRight(cfg.RedlibLink, "/"), blocked: blocked,
 		files: &http.Client{Transport: transport, CheckRedirect: remote.FollowSameHost}}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed"},
@@ -143,6 +157,10 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 		!validPath(mediaPath, input.Path) || utf8.RuneCountInString(input.Title) > 300 ||
 		(input.Author != "" && !community.MatchString(input.Author)) || !community.MatchString(input.Subreddit) {
 		plugin.Problem(w, 400, "Choose a Reddit post's image or video")
+		return
+	}
+	if s.hides(input.Subreddit) {
+		plugin.Problem(w, 403, "Studio doesn't import from that subreddit")
 		return
 	}
 	item, err := s.ingest(r.Context(), a, post{ID: id, Title: input.Title, Author: input.Author, Subreddit: input.Subreddit},
@@ -227,7 +245,10 @@ func (s *service) importPost(ctx context.Context, a store.Account, link string) 
 	if err != nil {
 		return nil, true, err
 	}
-	if shown == nil || len(shown.Media) == 0 {
+	if shown == nil {
+		return nil, true, media.ImportError{Status: 404, Message: "That Reddit post isn't available"}
+	}
+	if len(shown.Media) == 0 {
 		return nil, true, media.ImportError{Status: 422, Message: "That Reddit post has no images or videos"}
 	}
 	items := make([]store.Media, 0, len(shown.Media))

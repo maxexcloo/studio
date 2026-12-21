@@ -290,6 +290,8 @@
 #     redlib-url: https://redlib.example.org
 #     # Optional browser-facing Redlib URL for outbound links (defaults to reddit.com). (app)
 #     redlib-link-url: https://redlib.example.org
+#     # Subreddits Studio never lists, suggests, opens or imports from, for every account. (app)
+#     blocked-subreddits: [example]
 #   shares:
 #     # Give gallery items public links to a page that shows them. (app)
 #     enabled: true

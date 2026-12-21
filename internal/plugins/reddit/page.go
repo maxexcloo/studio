@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -313,7 +314,7 @@ func (s *service) subreddits(w http.ResponseWriter, r *http.Request, _ store.Acc
 		plugin.Problem(w, 502, "Redlib didn't answer; try again shortly")
 		return
 	}
-	items := page.communities
+	items := slices.DeleteFunc(page.communities, func(c subredditInfo) bool { return s.hides(c.Name) })
 	if items == nil {
 		items = []subredditInfo{}
 	}

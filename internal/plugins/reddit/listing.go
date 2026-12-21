@@ -304,6 +304,7 @@ func (s *service) listing(w http.ResponseWriter, r *http.Request, a store.Accoun
 		plugin.Problem(w, 502, "Redlib answered with a feed Studio can't read")
 		return
 	}
+	page.Items = slices.DeleteFunc(page.Items, func(p post) bool { return s.hides(p.Subreddit) })
 	stills := []string{}
 	found, matched := details(), false
 	for i := range page.Items {
@@ -325,7 +326,7 @@ func (s *service) listing(w http.ResponseWriter, r *http.Request, a store.Accoun
 	if _, more := searchSlice(search, slice); more && page.Next == "" && (slice > 0 || len(page.Items) > 0) {
 		page.Next = "more:" + strconv.Itoa(slice)
 	}
-	if after == "" {
+	if after == "" && (found.about == nil || !s.hides(found.about.Name)) {
 		page.About = found.about
 	}
 	if err := s.markImported(r.Context(), a, page.Items); err != nil {
@@ -488,6 +489,9 @@ func (s *service) fetchPost(ctx context.Context, id, subreddit string) (*post, [
 	}
 	for i := range page.Items {
 		if page.Items[i].ID == id {
+			if s.hides(page.Items[i].Subreddit) {
+				return nil, nil, nil
+			}
 			if more, ok := found.posts[""]; ok {
 				more.comments = len(comments)
 				page.Items[i].add(more)
