@@ -143,8 +143,6 @@ var assistantInstructions = map[string]string{
 	"suggest": prompts.Lines(`Suggest four concrete, story-rich, high-impact changes the person could apply to the supplied draft prompt; do not apply them. `+specificChanges+` Respect every explicit constraint in the draft and take the boldest directions in what it leaves open.`,
 		menuItems+" Write each request as one vivid sentence of 14 to 35 words naming the concrete action, tactile details, and what visibly changes.",
 		prompts.JSON(`{"steps": [{"label": "<label>", "brief": "<short brief>", "request": "<the change>"}]}`)),
-	"song": prompts.Lines("This video model makes sound with the picture. Write the soundtrack direction for the supplied video prompt in one or two sentences to add to it: the music's genre, tempo, instruments and mood, and the sounds the action makes.",
-		prompts.JSON(`{"text": "<the direction>"}`)),
 }
 
 var errReply = radiance.ErrUnusable
@@ -263,7 +261,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		return assistantDraft{}, err
 	}
 	switch input.Action {
-	case "loras", "ask-change", "song", "vary":
+	case "loras", "ask-change", "vary":
 		capabilities, err := s.generation(ctx, models, input.GenerationModel)
 		switch {
 		case err != nil:
@@ -272,10 +270,8 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 			return s.suggestLoRAs(ctx, a, input)
 		case input.Action == "ask-change":
 			return s.askChange(ctx, a, input, capabilities)
-		case input.Action == "vary":
+		default:
 			return s.vary(ctx, a, input, capabilities)
-		case !capabilities.Audio:
-			return assistantDraft{}, errGeneration
 		}
 	case "rewrite":
 		if input.GenerationModel != "" {

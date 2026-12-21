@@ -1,4 +1,4 @@
-import { CircleMinus, Music, WandSparkles } from "lucide";
+import { CircleMinus, WandSparkles } from "lucide";
 import { createSignal, flush, For, Show } from "solid-js";
 
 import type { ChatAssistantInputInput } from "../../api/types.gen";
@@ -18,7 +18,7 @@ import { LEVELS, useEnhance } from "./enhance";
 import { busy, propose, setBusy, stoppable } from "./proposal";
 import { useGenerate } from "./submit";
 
-/** The AI tools: Review Prompt and Enhance, then ideas for an empty prompt, otherwise templates, custom and suggested changes, a soundtrack and a negative prompt. */
+/** The AI tools: Review Prompt and Enhance, then ideas for an empty prompt, otherwise templates, custom and suggested changes, and a negative prompt. */
 export function AssistantChip() {
   const me = useMe();
   return (
@@ -81,41 +81,23 @@ function Tools() {
         }
       },
     );
-  // Write Soundtrack and Write Negative, a group of their own.
+  // Write Negative, a group of its own.
   const writing = (close: () => void) => (
-    <Show when={current()?.caps.audio || current()?.caps.negative}>
+    <Show when={current()?.caps.negative}>
       <hr class="my-1 border-separator first:hidden" />
-      <Show when={current()?.caps.audio}>
-        <Choice
-          lead={<Icon of={Music} />}
-          onClick={() =>
-            run(
-              "Writing Soundtrack…",
-              input("song"),
-              close,
-              (out) =>
-                out.text && updateDraft({ prompt: `${draft().prompt.trim()} ${out.text.trim()}` }),
-            )
-          }
-        >
-          Write Soundtrack
-        </Choice>
-      </Show>
-      <Show when={current()?.caps.negative}>
-        <Choice
-          lead={<Icon of={CircleMinus} />}
-          onClick={() =>
-            run(
-              "Writing Negative…",
-              input("negative"),
-              close,
-              (out) => out.text && updateDraft({ negative: out.text.trim() }),
-            )
-          }
-        >
-          Write Negative
-        </Choice>
-      </Show>
+      <Choice
+        lead={<Icon of={CircleMinus} />}
+        onClick={() =>
+          run(
+            "Writing Negative…",
+            input("negative"),
+            close,
+            (out) => out.text && updateDraft({ negative: out.text.trim() }),
+          )
+        }
+      >
+        Write Negative
+      </Choice>
       <hr class="my-1 border-separator last:hidden" />
     </Show>
   );
