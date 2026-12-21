@@ -1,8 +1,11 @@
-import { Minus, Plus, Search, SquareCheck, Upload } from "lucide";
+import { GalleryHorizontalEnd, Minus, Plus, Search, SquareCheck, Upload } from "lucide";
 import { createSignal, lazy, Loading, Show, untrack } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
+import { ready } from "../../queries/client";
+import { usePageCounts } from "../../queries/media";
 import { Button } from "../../ui/button";
+import { CountBadge } from "../../ui/count-badge";
 import { LoadingState } from "../../ui/empty";
 import { FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
@@ -20,6 +23,7 @@ import {
   columnsOf,
   RUN_SORTS,
   setColumns,
+  setTransient,
   type Kind,
   type Sort,
   galleryPage,
@@ -48,7 +52,10 @@ const RUN_GROUPS: (keyof typeof RUN_SORTS)[][] = [
   ["name", "nameReverse"],
   ["newest", "oldest"],
 ];
-/** The View menu, then Search, Zoom, Sort, Filters, Select and Import; a phone's Search expands over the row. */
+/**
+ * The View menu, then Search, Zoom, Review Unrated, Sort, Filters, Select and Import; a phone's
+ * Search expands over the row.
+ */
 export function Toolbar(props: {
   kind: Kind;
   count?: number;
@@ -56,6 +63,7 @@ export function Toolbar(props: {
   search: (open: () => void) => void;
 }) {
   const c = () => choices(props.kind);
+  const pages = usePageCounts(() => props.kind);
   const noun = () => TABS[galleryPage(props.kind)].label;
   const [searching, setSearching] = createSignal(false);
   const [text, setText] = createSignal(() => c().q);
@@ -178,6 +186,22 @@ export function Toolbar(props: {
                 <Icon of={Plus} />
               </Button>
             </div>
+          </Show>
+          <Show when={c().view !== "review" && !grouped() && ready(pages)?.review}>
+            {(n) => (
+              <Button
+                variant="ghost"
+                label="Review Unrated"
+                class="relative"
+                onClick={() => {
+                  setTransient(props.kind, {});
+                  choose(props.kind, { view: "review" });
+                }}
+              >
+                <Icon of={GalleryHorizontalEnd} />
+                <CountBadge count={n()} />
+              </Button>
+            )}
           </Show>
           <Show
             when={grouped()}
