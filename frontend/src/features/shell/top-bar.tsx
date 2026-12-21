@@ -174,13 +174,13 @@ export function Wordmark(props: { crowded?: boolean }) {
     {
       label: "Studio",
       icon: <Mark class="icon shrink-0" />,
-      description: "Your images, videos & chats",
       checked: !browsing(),
       onSelect: () => (browsing() ? closeScreen(() => setBrowsing(undefined)) : home()),
     },
     ...browse().map((item) => ({
       ...item,
       section: undefined,
+      description: undefined,
       checked: item.label.toLowerCase() === browsing(),
     })),
   ];
@@ -218,7 +218,7 @@ export function Wordmark(props: { crowded?: boolean }) {
       <Menu
         label="Switch To"
         placement="bottom-start"
-        wide
+        large
         trigger={(p) => button(p, true)}
         items={items()}
       />
