@@ -670,7 +670,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/chat/conversations": {
     params: Record<string, never>;
-    query: { "after"?: string; "q"?: string; };
+    query: { "after"?: string; "media"?: string; "model"?: string; "pinned"?: string; "q"?: string; "sort"?: string; };
     headers: Record<string, never>;
     request: void;
     response: { "items": Array<ChatConversation> | null; "nextAfter": string; };

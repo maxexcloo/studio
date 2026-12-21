@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -128,40 +129,94 @@ func (s *service) lookup(ctx context.Context, account int64, id string) (Convers
 	return c, err
 }
 
-// list reads the account's pinned or unpinned conversations that have messages, newest change
-// first, after a cursor; with a query, only those whose title or a person's message or reply
-// contains it, ignoring case.
-func (s *service) list(ctx context.Context, account int64, pinned bool, query string, afterTime int64, afterID string, limit int) ([]Conversation, error) {
+// listing is what a conversation list shows: those matching Query, which searches titles and
+// the person's messages and replies ignoring case, and the filters, in Sort's order.
+type listing struct {
+	Query string
+	// Sort is "" (latest change first), newest or oldest (by first message), name or nameReverse.
+	Sort string
+	// Media keeps chats that made an item, Pinned only pinned ones and Model those on that model.
+	Media, Pinned bool
+	Model         string
+}
+
+// listOrders are each sort's key and direction.
+var listOrders = map[string]struct {
+	key  string
+	desc bool
+}{
+	"":            {"updated_at", true},
+	"newest":      {"(SELECT min(m.id) FROM chat_messages m WHERE m.conversation_id=chat_conversations.id)", true},
+	"oldest":      {"(SELECT min(m.id) FROM chat_messages m WHERE m.conversation_id=chat_conversations.id)", false},
+	"name":        {"lower(title)", false},
+	"nameReverse": {"lower(title)", true},
+}
+
+// list reads up to limit of the account's pinned or unpinned conversations that have messages
+// and match l, after a cursor from a previous page, and the cursor for the next page, if any.
+func (s *service) list(ctx context.Context, account int64, pinned bool, l listing, after string, limit int) ([]Conversation, string, error) {
 	out := []Conversation{}
-	pattern := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(query) + "%"
+	order := listOrders[l.Sort]
+	var afterKey any
+	afterID := ""
+	if after != "" {
+		cut := strings.LastIndex(after, ".")
+		if cut < 1 || cut == len(after)-1 {
+			return nil, "", errInput
+		}
+		afterKey, afterID = after[:cut], after[cut+1:]
+		if !strings.HasPrefix(order.key, "lower(") {
+			n, err := strconv.ParseInt(after[:cut], 10, 64)
+			if err != nil {
+				return nil, "", errInput
+			}
+			afterKey = n
+		}
+	}
+	dir, past := "ASC", ">"
+	if order.desc {
+		dir, past = "DESC", "<"
+	}
+	pattern := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(l.Query) + "%"
+	next := ""
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT "+fields+`,coalesce((SELECT json_array(m.id,m.content) FROM chat_messages m
 				WHERE ?4<>'' AND m.conversation_id=chat_conversations.id AND m.queue='' AND m.role IN ('user','assistant')
-				AND m.content LIKE ?5 ESCAPE '\' ORDER BY m.id DESC LIMIT 1),'[0,""]')
-			FROM chat_conversations WHERE account_id=?1 AND head<>0 AND pinned=?7 AND (?2='' OR (updated_at,id)<(?3,?2))
+				AND m.content LIKE ?5 ESCAPE '\' ORDER BY m.id DESC LIMIT 1),'[0,""]'),`+order.key+`
+			FROM chat_conversations WHERE account_id=?1 AND head<>0 AND pinned=?7 AND (?2='' OR (`+order.key+`,id)`+past+`(?3,?2))
 			AND (?4='' OR title LIKE ?5 ESCAPE '\' OR EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id=chat_conversations.id
 				AND m.role IN ('user','assistant') AND m.content LIKE ?5 ESCAPE '\'))
-			ORDER BY updated_at DESC,id DESC LIMIT ?6`, account, afterID, afterTime, query, pattern, limit, pinned)
+			AND (NOT ?8 OR EXISTS (SELECT 1 FROM media r WHERE r.account_id=chat_conversations.account_id AND r.origin_ref=chat_conversations.id
+				AND r.origin='chat' AND r.hidden=0 AND r.deleted_at IS NULL))
+			AND (?9='' OR model=?9)
+			ORDER BY `+order.key+` `+dir+`,id `+dir+` LIMIT ?6`, account, afterID, afterKey, l.Query, pattern, limit+1, pinned, l.Media, l.Model)
 		if err != nil {
 			return err
 		}
+		var keys []string
 		out, err = store.Collect(rows, func(rows *sql.Rows) (Conversation, error) {
 			var found string
-			c, err := scan(rows, &found)
+			var key string
+			c, err := scan(rows, &found, &key)
+			keys = append(keys, key)
 			var m Match
 			var content string
 			if err == nil {
 				err = json.Unmarshal([]byte(found), &[]any{&m.MessageID, &content})
 			}
 			if m.MessageID != 0 {
-				m.Line = matchedLine(content, query)
+				m.Line = matchedLine(content, l.Query)
 				c.Match = &m
 			}
 			return c, err
 		})
+		if err == nil && len(out) > limit {
+			out = out[:limit]
+			next = keys[limit-1] + "." + out[limit-1].ID
+		}
 		return err
 	})
-	return out, err
+	return out, next, err
 }
 
 // messageFields are a message's columns as scanMessage reads them.

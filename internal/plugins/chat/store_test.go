@@ -3,6 +3,7 @@ package chat
 import (
 	"database/sql"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -46,7 +47,7 @@ func TestListSearchesTitlesAndMessages(t *testing.T) {
 	}
 	s := &service{Store: db}
 	found := func(query string) []string {
-		list, err := s.list(ctx, account, false, query, 0, "", 10)
+		list, _, err := s.list(ctx, account, false, listing{Query: query}, "", 10)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -69,11 +70,32 @@ func TestListSearchesTitlesAndMessages(t *testing.T) {
 		t.Errorf("no query found %v", got)
 	}
 	// A row shows its newest text, and a chat with no messages isn't listed.
-	list, err := s.list(ctx, account, false, "", 0, "", 10)
+	list, _, err := s.list(ctx, account, false, listing{}, "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if list[1].ID != "replied" || list[1].Preview != "A red fox at dusk, 100% sharp." {
 		t.Errorf("replied lists as %+v", list[1])
+	} // Each sort pages one at a time through its cursor in its own order.
+	for sort, want := range map[string][]string{
+		"":            {"tool", "replied", "asked", "title"},
+		"oldest":      {"title", "asked", "replied", "tool"},
+		"name":        {"title", "replied", "asked", "tool"},
+		"nameReverse": {"tool", "asked", "replied", "title"},
+	} {
+		var got []string
+		for after := "start"; after != ""; {
+			page, next, err := s.list(ctx, account, false, listing{Sort: sort}, strings.TrimPrefix(after, "start"), 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range page {
+				got = append(got, c.ID)
+			}
+			after = next
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("sort %q lists %v, want %v", sort, got, want)
+		}
 	}
 }

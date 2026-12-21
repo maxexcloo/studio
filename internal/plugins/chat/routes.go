@@ -19,38 +19,34 @@ import (
 
 func (s *service) conversations(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if r.Method != http.MethodPost {
-		var at int64
-		var id string
-		if cursor := r.URL.Query().Get("after"); cursor != "" {
-			date, token, ok := strings.Cut(cursor, ".")
-			n, err := strconv.ParseInt(date, 10, 64)
-			if !ok || token == "" || err != nil {
-				respond(w, errInput)
-				return
-			}
-			at, id = n, token
+		l := listing{
+			Query:  strings.TrimSpace(r.URL.Query().Get("q")),
+			Sort:   r.URL.Query().Get("sort"),
+			Media:  r.URL.Query().Get("media") == "true",
+			Pinned: r.URL.Query().Get("pinned") == "true",
+			Model:  r.URL.Query().Get("model"),
 		}
-		query := strings.TrimSpace(r.URL.Query().Get("q"))
-		if len(query) > 200 {
+		if _, ok := listOrders[l.Sort]; len(l.Query) > 200 || !ok {
 			respond(w, errInput)
 			return
 		}
-		items, err := s.list(r.Context(), a.ID, false, query, at, id, 101)
-		if !respond(w, err) {
-			return
-		}
+		after := r.URL.Query().Get("after")
+		items := []Conversation{}
 		next := ""
-		if len(items) > 100 {
-			items = items[:100]
-			next = strconv.FormatInt(items[99].UpdatedAt, 10) + "." + items[99].ID
-		}
 		// The first page starts with every pinned conversation; the cursor pages the rest.
-		if id == "" {
-			pinned, err := s.list(r.Context(), a.ID, true, query, 0, "", 1000)
+		if after == "" {
+			pinned, _, err := s.list(r.Context(), a.ID, true, l, "", 1000)
 			if !respond(w, err) {
 				return
 			}
-			items = append(pinned, items...)
+			items = pinned
+		}
+		if !l.Pinned {
+			rest, more, err := s.list(r.Context(), a.ID, false, l, after, 100)
+			if !respond(w, err) {
+				return
+			}
+			items, next = append(items, rest...), more
 		}
 		s.mu.Lock()
 		for i := range items {
