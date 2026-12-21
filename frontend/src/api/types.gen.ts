@@ -1844,6 +1844,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "POST /api/plugins/dream/failed/withdraw": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "withdrawn": number; };
+    transport: "json";
+  };
   "POST /api/plugins/dream/inbox": {
     params: Record<string, never>;
     query: Record<string, never>;

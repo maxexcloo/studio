@@ -86,3 +86,29 @@ test("Dream suggests what its passes taught to avoid, for Confirm @shared", asyn
   });
   await expect(page.getByText("Avoid “clowns” everywhere?")).toHaveCount(0);
 });
+
+test("Dream Status withdraws every failed card after confirming the count @shared", async ({
+  page,
+}) => {
+  await page.route("**/api/plugins/dream/cards?*", (route) =>
+    route.fulfill({ json: { cards: [] } }),
+  );
+  await page.route("**/api/plugins/dream/state", async (route) => {
+    const json = await (await route.fetch()).json();
+    const failed = (n: number) => ({ comparisons: 0, failed: n, pending: 0, ready: 0 });
+    await route.fulfill({ json: { ...json, counts: { image: failed(2), video: failed(212) } } });
+  });
+  const withdrawn = page.waitForRequest("**/api/plugins/dream/failed/withdraw");
+  await page.route("**/api/plugins/dream/failed/withdraw", (route) =>
+    route.fulfill({ json: { withdrawn: 214 } }),
+  );
+  await open(page, "/dream");
+  await page.getByRole("button", { name: "Dream Menu" }).click();
+  await page.getByRole("menuitem", { name: "Status…" }).click();
+  await page.getByRole("button", { name: "Withdraw Failed" }).click();
+  await expect(page.getByRole("dialog", { name: "Withdraw Failed Cards" })).toContainText(
+    "214 failed cards",
+  );
+  await page.getByRole("button", { name: "Withdraw", exact: true }).click();
+  await withdrawn;
+});

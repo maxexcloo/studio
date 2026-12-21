@@ -433,7 +433,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		}
 		return off
 	})
-	if err := s.withdraw(ctx, id, stale); err != nil {
+	if err := s.withdraw(ctx, id, "pending", stale); err != nil {
 		return err
 	}
 	var loves []card
@@ -624,7 +624,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	// Taste may have learnt an avoidance since the card was written, or its writer may have failed and
 	// left its source's prompt.
 	if pending.unwanted(lean.steering.Phrases()) {
-		if err := s.withdraw(ctx, id, []int64{pending.ID}); err != nil {
+		if err := s.withdraw(ctx, id, "pending", []int64{pending.ID}); err != nil {
 			return err
 		}
 		if written {
@@ -925,16 +925,16 @@ func (s *service) admissionFailed(ctx context.Context, account, id int64, cause 
 	return cause
 }
 
-// withdraw takes pending cards out of the deck.
-func (s *service) withdraw(ctx context.Context, account int64, ids []int64) error {
+// withdraw takes cards still in status out of the deck.
+func (s *service) withdraw(ctx context.Context, account int64, status string, ids []int64) error {
 	if len(ids) == 0 {
 		return nil
 	}
 	list, _ := json.Marshal(ids)
 	var withdrawn []int64
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `UPDATE dream_cards SET status='withdrawn' WHERE account_id=? AND status='pending'
-			AND id IN (SELECT value FROM json_each(?)) RETURNING id`, account, string(list))
+		rows, err := tx.QueryContext(ctx, `UPDATE dream_cards SET status='withdrawn' WHERE account_id=? AND status=?
+			AND id IN (SELECT value FROM json_each(?)) RETURNING id`, account, status, string(list))
 		if err != nil {
 			return err
 		}

@@ -1,9 +1,16 @@
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
 import type { DreamState } from "../../data/plugins/dream/queries";
 import { dateTime, timeLabel } from "../../lib/format";
-import { useDreamState, useResetLimit, type DreamKind } from "../../queries/dream";
+import { count } from "../../lib/format";
+import {
+  useDreamState,
+  useResetLimit,
+  useWithdrawFailed,
+  type DreamKind,
+} from "../../queries/dream";
 import { Button } from "../../ui/button";
+import { Confirm } from "../../ui/confirm";
 import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
 import { setStatusOpen, statusOpen } from "./state";
@@ -95,7 +102,43 @@ export function DreamStatus() {
             </div>
           )}
         </For>
+        <WithdrawFailed />
       </div>
     </Sheet>
+  );
+}
+
+/** How many cards failed, with Withdraw Failed to take them all out of the deck; hidden while none has. */
+function WithdrawFailed() {
+  const state = useDreamState();
+  const withdraw = useWithdrawFailed();
+  const [confirming, setConfirming] = createSignal(false);
+  const failed = () => state.data.counts.image.failed + state.data.counts.video.failed;
+  return (
+    <Show when={failed()}>
+      <div class="flex items-center gap-2 text-sm">
+        <span class="flex-1 text-muted">{count(failed(), "failed card")}</span>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={withdraw.isPending}
+          onClick={() => setConfirming(true)}
+        >
+          Withdraw Failed
+        </Button>
+      </div>
+      <Confirm
+        open={confirming()}
+        onOpenChange={setConfirming}
+        title="Withdraw Failed Cards"
+        action="Withdraw"
+        danger
+        onConfirm={() => withdraw.mutate()}
+      >
+        <p>
+          Takes {count(failed(), "failed card")} out of Dream for good, rather than retrying them.
+        </p>
+      </Confirm>
+    </Show>
   );
 }

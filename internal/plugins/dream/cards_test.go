@@ -3,6 +3,7 @@ package dream
 import (
 	"database/sql"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"testing"
@@ -150,5 +151,15 @@ func TestDeckCountsSayWhyTheNewestCardFailed(t *testing.T) {
 	})
 	if err != nil || counts.Image.Failed != 2 || counts.Image.Error != "newer" || counts.Video.Error != "" {
 		t.Fatalf("the counts should carry the newest failure: %+v, %v", counts, err)
+	}
+	s.Publish = func(int64, string, any) error { return nil }
+	w := httptest.NewRecorder()
+	s.withdrawFailed(w, httptest.NewRequest(http.MethodPost, "/failed/withdraw", nil), a)
+	err = db.Read(ctx, func(tx *sql.Tx) error {
+		counts, err = s.deck(ctx, tx, a.ID)
+		return err
+	})
+	if w.Code != http.StatusOK || w.Body.String() != "{\"withdrawn\":2}\n" || err != nil || counts.Image.Failed != 0 {
+		t.Fatalf("Withdraw Failed should take every failed card out: %d %s %+v %v", w.Code, w.Body, counts, err)
 	}
 }

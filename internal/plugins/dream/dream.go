@@ -122,6 +122,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "POST", Path: "/cards/{id}/more", Handler: s.access(s.more)},
 			{Method: "POST", Path: "/cards/{id}/variations", Handler: s.access(s.variations)},
 			{Method: "DELETE", Path: "/discarded", Handler: s.access(s.deleteDiscards)},
+			{Method: "POST", Path: "/failed/withdraw", Handler: s.access(s.withdrawFailed)},
 			{Method: "POST", Path: "/discarded/{id}/accept", Handler: s.access(s.acceptDiscard)},
 		},
 	}, nil
