@@ -29,7 +29,10 @@ const sort = (value: string): SortChoice<string> => ({ value, label: value });
 const SORTS = [
   [sort("Most Used"), sort("Least Used")],
   [sort("Liked First")],
-  [{ value: "Name", label: "Name A–Z" }],
+  [
+    { value: "Name", label: "Name A–Z" },
+    { value: "Name Z–A", label: "Name Z–A" },
+  ],
 ];
 const sorters = (
   titleOf: (name: string) => string,
@@ -42,6 +45,7 @@ const sorters = (
     "Most Used": (a, b) => b.uses - a.uses || byTitle(a, b),
     "Least Used": (a, b) => a.uses - b.uses || byTitle(a, b),
     Name: byTitle,
+    "Name Z–A": (a, b) => byTitle(b, a),
   };
 };
 /** The picker's choices, kept between openings. */

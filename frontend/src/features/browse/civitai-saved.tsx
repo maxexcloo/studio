@@ -176,6 +176,7 @@ const likes = (e: SavedEntry) =>
 const SORTS = [
   { value: "popular", label: "Most Liked" },
   { value: "name", label: "Name A–Z", divider: true },
+  { value: "nameReverse", label: "Name Z–A" },
   { value: "newest", label: "Newest Saved", divider: true },
   { value: "oldest", label: "Oldest Saved" },
 ];
@@ -250,7 +251,9 @@ export function useSavedEntries(saved: Saved, on: () => boolean) {
               ? a.savedAt - b.savedAt
               : view.savedSort === "newest"
                 ? b.savedAt - a.savedAt
-                : 0) || name(a).localeCompare(name(b)),
+                : view.savedSort === "nameReverse"
+                  ? name(b).localeCompare(name(a))
+                  : 0) || name(a).localeCompare(name(b)),
       );
   });
   return {

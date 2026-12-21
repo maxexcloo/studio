@@ -54,7 +54,8 @@ const grouped = <T extends string>(of: Record<T, string>, groups: T[][]) =>
 export const SAVED_SORTS = {
   saved: "Last Saved",
   new: "Newest",
-  title: "Title",
+  title: "Title A–Z",
+  titleReverse: "Title Z–A",
   top: "Top",
 } as const;
 export type SavedSort = keyof typeof SAVED_SORTS;
@@ -97,7 +98,7 @@ function SortControls(props: Sorting) {
     ...(ranged() ? periods().map((p, i) => ({ ...p, section: i === 0 ? "Time" : undefined })) : []),
   ];
   const saves = (): MenuItem[] =>
-    grouped(SAVED_SORTS, [["saved", "new"], ["title"], ["top"]]).map((s) => ({
+    grouped(SAVED_SORTS, [["saved", "new"], ["title", "titleReverse"], ["top"]]).map((s) => ({
       label: s.label,
       divider: s.divider,
       checked: s.value === props.savedSort,
