@@ -17,12 +17,10 @@ import { persisted } from "../../lib/persisted";
 import { useFirstFrame } from "../../lib/reveal";
 import { desktop } from "../../lib/viewport";
 import { hasPlugin, useDeployment, useMe } from "../../queries/settings";
-import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
-import { Layer, NavItem } from "../../ui/layer";
-import { Menu } from "../../ui/menu";
+import { Layer, NavItem, SectionMenu } from "../../ui/layer";
 import { Page } from "../../ui/page";
 import { page } from "../shell/pages";
 import { Editor } from "./editor";
@@ -132,30 +130,16 @@ export default function Library() {
     saveLast({ section: id });
     navigate(`/library/${id}`, { replace: true });
   };
-  const picker = () => (
-    <Loading fallback={<span>Library</span>}>
-      <Menu
-        label="Library Section"
-        placement="bottom-start"
-        items={visible().map((s, i, all) => ({
-          section: s.group !== all[i - 1]?.group ? s.group : undefined,
-          label: s.title,
-          icon: <Icon of={s.icon} />,
-          checked: s.id === current().id,
-          onSelect: () => open(s.id),
-        }))}
-        trigger={(p) => (
-          <Button {...p} variant="ghost" menu class="-ml-2 px-2 [font:inherit]">
-            {current().title}
-          </Button>
-        )}
-      />
-    </Loading>
-  );
   return (
     <Layer
       label="Library"
-      title={desktop() ? "Library" : picker()}
+      title={
+        desktop() ? (
+          "Library"
+        ) : (
+          <SectionMenu name="Library" sections={visible()} current={current().id} onSelect={open} />
+        )
+      }
       onClose={() => leave(() => navigate(`/${page()}`, { replace: true }))}
       scroller={() => bodies.get(current().id)}
       place={() => current().id}

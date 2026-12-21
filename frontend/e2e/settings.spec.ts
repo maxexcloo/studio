@@ -47,6 +47,26 @@ test("Settings lists You and Admin and switches between sections @shared", async
   await expect(nav.locator("[aria-current]")).toHaveText("Browse");
 });
 
+test("On a phone, Settings' title picks its section, in its groups", async ({ page }) => {
+  test.skip(!isPhone(page), "Desktop lists the sections beside them");
+  await open(page, "/settings/account");
+  const picker = page.getByRole("dialog").getByRole("button", { name: "Account", exact: true });
+  await picker.click();
+  const sections = page.getByRole("menuitemradio");
+  await expect(sections.first()).toHaveText("Account");
+  // Admin's Defaults, after You's.
+  await sections
+    .filter({ hasText: /^Defaults$/ })
+    .nth(1)
+    .click();
+  await expect(page).toHaveURL(/\/settings\/studio-defaults$/);
+  await expect(page.getByRole("menu")).toBeHidden();
+  await page.getByRole("dialog").getByRole("button", { name: "Defaults", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Appearance", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/appearance$/);
+  await expect(page.getByRole("radio", { name: "Dark", exact: true })).toBeAttached();
+});
+
 test("Appearance saves the theme to the account at once", async ({ page }) => {
   await ownAppearance(page);
   await open(page, "/settings/appearance");

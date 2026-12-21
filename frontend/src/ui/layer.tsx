@@ -1,7 +1,7 @@
 import { Dialog } from "@kobalte/core/dialog";
 import type { JSX } from "@solidjs/web";
-import { ArrowLeft, X } from "lucide";
-import { createEffect, onSettled, Show } from "solid-js";
+import { type IconNode, X } from "lucide";
+import { createEffect, Loading, onSettled } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../lib/document-scroll";
 import { scrollsOnStatusTap } from "../lib/status-tap";
@@ -10,6 +10,7 @@ import { desktop } from "../lib/viewport";
 import { fadeOut } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
+import { Menu } from "./menu";
 import { NoticeSlot } from "./notice-slot";
 import { backdropped, closeFocus, openFocus, topOnly, useOverlay } from "./overlay";
 
@@ -18,8 +19,6 @@ type LayerProps = {
   /** The accessible name when the title is a control, such as Library's section picker. */
   label: string;
   onClose: () => void;
-  /** Phones show Back in place of nothing when a drill-in has somewhere to go back to. */
-  onBack?: () => void;
   /** The scroller a tap on the header's empty space takes to the top. */
   scroller?: () => HTMLElement | undefined;
   /** Names what it shows, such as a section; scrolling with the window, each keeps its own place. */
@@ -74,13 +73,6 @@ export function Layer(props: LayerProps) {
               class="layer-header flex h-14 shrink-0 items-center gap-1 border-b border-separator px-2 md:h-16 md:border-0 md:px-4"
               ref={tapToTop(scroller)}
             >
-              <Show when={props.onBack}>
-                {(back) => (
-                  <Button variant="ghost" label="Back" class="md:hidden" onClick={() => back()()}>
-                    <Icon of={ArrowLeft} />
-                  </Button>
-                )}
-              </Show>
               <NoticeSlot class="flex-1 px-2">
                 <Dialog.Title as="div" class="flex shrink-0 items-center pr-2 pl-2 page-title">
                   {props.title}
@@ -98,7 +90,7 @@ export function Layer(props: LayerProps) {
   );
 }
 
-/** Desktop's section list beside the content; phones list sections as their own page. */
+/** A row of desktop's section list beside the content. */
 export const NavItem = (props: {
   label: string;
   icon?: JSX.Element;
@@ -116,3 +108,39 @@ export const NavItem = (props: {
     {props.hint}
   </button>
 );
+
+/** Phones' layer title: the current section, opening a menu of all of them in their groups. */
+export function SectionMenu(props: {
+  /** The layer's name, shown while its sections load. */
+  name: string;
+  sections: { id: string; title: string; icon: IconNode; group: string }[];
+  current?: string;
+  onSelect: (id: string) => void;
+}) {
+  const current = () => props.sections.find((s) => s.id === props.current);
+  return (
+    <Loading fallback={<span>{props.name}</span>}>
+      <Menu
+        label={`${props.name} Section`}
+        placement="bottom-start"
+        items={props.sections.map((s, i, all) => {
+          const starts = i > 0 && s.group !== all[i - 1]!.group;
+          return {
+            // A group without a name, such as Settings' last, follows a divider alone.
+            section: (i === 0 || starts) && s.group ? s.group : undefined,
+            divider: starts && !s.group,
+            label: s.title,
+            icon: <Icon of={s.icon} />,
+            checked: s.id === props.current,
+            onSelect: () => props.onSelect(s.id),
+          };
+        })}
+        trigger={(p) => (
+          <Button {...p} variant="ghost" menu class="-ml-2 px-2 [font:inherit]">
+            {current()?.title ?? props.name}
+          </Button>
+        )}
+      />
+    </Loading>
+  );
+}
