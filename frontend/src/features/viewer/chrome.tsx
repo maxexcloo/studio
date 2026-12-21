@@ -85,6 +85,7 @@ export function ViewerChrome(props: {
       <div
         data-theme="dark"
         data-preset={document.documentElement.dataset.preset}
+        inert={!props.ui || !shown()}
         class={[
           "pointer-events-none fixed inset-0 z-(--layer-screen) text-on-media transition-opacity duration-(--duration-fast)",
           { "opacity-0 [&_*]:pointer-events-none!": !props.ui || !shown() },
@@ -121,7 +122,12 @@ export function ViewerChrome(props: {
             when={desktop()}
             fallback={
               <Show when={props.opened && !comparing(it()) && !zoomed()}>
-                <ActionButton label="Thumbnails" on={props.strip} onClick={() => props.onStrip()}>
+                <ActionButton
+                  label="Thumbnails"
+                  on={props.strip}
+                  class="aria-pressed:bg-on-media/15"
+                  onClick={() => props.onStrip()}
+                >
                   <Icon of={GalleryHorizontal} />
                 </ActionButton>
               </Show>
@@ -201,9 +207,13 @@ export function ViewerChrome(props: {
                     <p class="font-medium">
                       {j().status === "failed"
                         ? labels().failed
-                        : j().status === "queued"
-                          ? `${labels().noun} · Waiting, ${j().queuePosition || 1} in Line`
-                          : `${labels().active} · ${Math.round(j().progress)}%`}
+                        : j().status === "cancelled"
+                          ? `${labels().noun} · Stopped`
+                          : j().status === "queued"
+                            ? j().queuePosition > 0
+                              ? `${labels().noun} · Waiting, ${j().queuePosition} in Line`
+                              : `${labels().noun} · Waiting`
+                            : `${labels().active} · ${Math.round(j().progress)}%`}
                     </p>
                     <Progress value={Math.round(j().progress)} label={labels().noun} />
                   </div>

@@ -121,7 +121,7 @@ export function StepView(props: {
           <Show when={props.step.items.length || props.step.jobs.length}>
             <Menu
               label="Step Actions"
-              items={stepActions()}
+              items={stepActions}
               trigger={(p) => (
                 <Button
                   {...p}
@@ -173,7 +173,7 @@ function Made(props: { item: StoreMedia; aspect: string; actions: Actions }) {
             ? `${props.item.title} (Video)`
             : mediaLabel(props.item)
         }
-        class="block size-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        class="block size-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
       >
         <img
           src={thumbUrl(props.item)}
@@ -195,16 +195,18 @@ function Made(props: { item: StoreMedia; aspect: string; actions: Actions }) {
         </Show>
       </button>
       <Show when={props.item.kind === "image"}>
-        {/* Its suggestions are asked for only as it opens, as a trail shows many pictures at once. */}
+        {/* Its suggestions are asked for only as it is approached or opens, as a trail shows many pictures at once. */}
         <span
           data-animate
           class="contents"
+          onPointerOver={() => props.actions.want("motion", props.item)}
+          onFocusIn={() => props.actions.want("motion", props.item)}
           onClick={() => props.actions.want("motion", props.item)}
         >
           <Menu
             label="Animate"
             placement="top-start"
-            items={props.actions.menus.animate(props.item)}
+            items={() => props.actions.menus.animate(props.item)}
             trigger={(p) => (
               <Button
                 {...p}

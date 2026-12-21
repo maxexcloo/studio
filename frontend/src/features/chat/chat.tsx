@@ -154,9 +154,12 @@ function PhonePanes() {
       ? location.pathname === "/chat" && !handover()
       : leaving()?.page === "chat" && !!was,
   );
-  createEffect(() => (page() === "chat" ? atList() : undefined), (v) => {
-    if (v !== undefined) setChatAtList(v);
-  });
+  createEffect(
+    () => (page() === "chat" ? atList() : undefined),
+    (v) => {
+      if (v !== undefined) setChatAtList(v);
+    },
+  );
   const key = (listed: boolean) => (listed ? "chat:list" : `chat:${shown() ?? "new"}`);
   createEffect(
     () => (page() === "chat" ? key(atList()) : undefined),

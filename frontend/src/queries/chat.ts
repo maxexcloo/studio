@@ -113,10 +113,13 @@ onEvent("chat.delta", ({ conversationId }) =>
 onEvent("chat.message", ({ conversationId, message }) => {
   const thinking = queryClient.getQueryData<Drafts>(chatKeys.drafts)?.[conversationId]?.thinking;
   setTiming((t) => {
-    if (message.role === "assistant" && thinking)
+    if (message.role === "assistant" && thinking) {
+      const r = t[conversationId];
+      const secs = r?.secs ?? (r ? Math.max(1, Math.round((Date.now() - r.started) / 1000)) : 1);
       setThoughts((all) => {
-        all[message.id] = { secs: t[conversationId]?.secs ?? 1, text: thinking };
+        all[message.id] = { secs, text: thinking };
       });
+    }
     delete t[conversationId];
   });
 });

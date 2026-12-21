@@ -116,7 +116,10 @@ export function Details(props: {
               ["Source", sourceLabel(props.card)],
               ["Project", props.project?.name],
               ["Styles", styles()],
-              ["Model", modelOf(props.card, models.isSuccess ? models.data : undefined, props.media?.id)],
+              [
+                "Model",
+                modelOf(props.card, models.isSuccess ? models.data : undefined, props.media?.id),
+              ],
               ["Dream's Review", review()],
               ["Failed", props.card.error && "Couldn't make every result."],
             ]}

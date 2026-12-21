@@ -172,10 +172,10 @@ function Generation(props: {
   const models = useModels();
   const navigate = useNavigate();
   const jobs = useJobs(() => props.jobs);
-  const known = createMemo(() => jobs().filter((j): j is StoreJob => !!j));
-  const running = () =>
-    known().length < props.jobs.length || known().some((j) => busy.has(j.status));
-  const failed = () => !running() && known().every((j) => j.status === "failed");
+  const known = createMemo(() => jobs.list().filter((j): j is StoreJob => !!j));
+  const running = () => jobs.loading() || known().some((j) => busy.has(j.status));
+  const failed = () =>
+    !running() && known().length > 0 && known().every((j) => j.status === "failed");
   const made = () => known().flatMap((j) => (j.status === "done" ? (j.results ?? []) : []));
   const shape = () => {
     const s = known()[0]?.requestSummary;
@@ -216,7 +216,7 @@ function Generation(props: {
       <Results
         media={props.media}
         jobs={props.jobs}
-        resolvedJobs={jobs}
+        resolvedJobs={jobs.list}
         actions={props.actions}
         itemActions={props.itemActions}
         followUps={props.followUps}

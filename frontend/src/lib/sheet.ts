@@ -13,7 +13,17 @@ export function createSheetMotion(onDismiss: () => void) {
     backdrop!: HTMLElement,
     y = 0,
     slide: Animation | undefined,
-    fade: Animation | undefined;
+    fade: Animation | undefined,
+    leaving: Animation[] = [],
+    exitFrame = 0,
+    exitTimer = 0;
+  const cancelExit = () => {
+    cancelAnimationFrame(exitFrame);
+    clearTimeout(exitTimer);
+    exitFrame = exitTimer = 0;
+    for (const a of leaving) a.cancel();
+    leaving = [];
+  };
   const move = (target: number, transition: typeof SNAP | typeof SLIDE = SNAP) => {
     const from = y;
     y = target;
@@ -32,19 +42,23 @@ export function createSheetMotion(onDismiss: () => void) {
     );
   };
   const open = () => {
+    cancelExit();
     y = 0;
+    if (panel) panel.style.transform = "";
+    if (backdrop) backdrop.style.opacity = "";
     fade = animate(backdrop, { opacity: [0, 1] }, SLIDE);
     slide = animate(panel, { transform: ["translateY(100%)", "translateY(0px)"] }, SLIDE);
   };
   // The closed sheet's nodes slide out from wherever they were (`Leave` plays it); only one
   // closed mid-move measures where that is, so a close starts without a forced style pass.
   const exit = () => {
+    cancelExit();
     const moving = (a: typeof slide) => a?.playState === "running";
     const at = moving(slide) ? getComputedStyle(panel).transform : `translateY(${y}px)`,
-      faded = moving(fade) ? getComputedStyle(backdrop).opacity : "1";
+      faded = moving(fade) ? getComputedStyle(backdrop).opacity : backdrop.style.opacity || "1";
     slide?.cancel();
     fade?.cancel();
-    const leaving = [
+    leaving = [
       animate(backdrop, { opacity: [faded, "0"] }, SLIDE),
       animate(panel, { transform: [at, "translateY(100%)"] }, SLIDE),
     ];
@@ -56,12 +70,14 @@ export function createSheetMotion(onDismiss: () => void) {
       a.currentTime = FRAME_MS;
       a.pause();
     }
-    requestAnimationFrame((began) => {
-      const play = () => leaving.forEach((a) => a.play());
-      if (performance.now() - began > FRAME_MS) setTimeout(play);
+    const current = leaving;
+    exitFrame = requestAnimationFrame((began) => {
+      exitFrame = 0;
+      const play = () => current.forEach((a) => a.play());
+      if (performance.now() - began > FRAME_MS) exitTimer = window.setTimeout(play);
       else play();
     });
-    return leaving.map((a) => a.finished);
+    return current.map((a) => a.finished);
   };
   let from = 0;
   const settle = (dy: number, vy: number) =>

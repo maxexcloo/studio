@@ -108,7 +108,7 @@ export const useChoices = (
 /** The chat model the assistant writes with: Studio's text model default. */
 export const useAssistantModel = () => {
   const text = useTextModel();
-  return () => text.data ?? "";
+  return () => (text.isSuccess ? (text.data ?? "") : "");
 };
 export const askIdeas = (model: string, offered?: string[]) =>
   api.request("POST /api/plugins/taste/prompts", {

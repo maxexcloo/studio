@@ -84,12 +84,13 @@ export default function Iterate() {
     const parts: string[] = [];
     const name = shown()?.name;
     if (name) parts.push(`Iterate trail: ${name}`);
-    const recent = steps().slice(-4);
+    const recent = steps().slice(-3);
     for (const s of recent) {
-      if (s.change) parts.push(`Trail change: ${s.change}`);
-      else if (s.prompt) parts.push(`Trail step: ${s.prompt.slice(0, 220)}`);
+      if (s.change) parts.push(`Trail change: ${s.change.slice(0, 180)}`);
+      else if (s.prompt) parts.push(`Trail step: ${s.prompt.slice(0, 180)}`);
     }
-    return parts.join("\n") || undefined;
+    const text = parts.join("\n");
+    return text ? text.slice(0, 1000) : undefined;
   };
   const actions = useItemActions({ trail, context: trailContext });
   const room = useDockRoom();
@@ -360,13 +361,6 @@ export default function Iterate() {
                     const m = at(e);
                     if (m) openViewer(m, ids());
                   }}
-                  onKeyDown={(e) => {
-                    const el = e.target as HTMLElement;
-                    if ((e.key === "Enter" || e.key === " ") && el.dataset.id) {
-                      e.preventDefault();
-                      el.click();
-                    }
-                  }}
                   onContextMenu={(e) => {
                     const m = at(e);
                     if (!m) return e.preventDefault();
@@ -396,15 +390,15 @@ export default function Iterate() {
             size="sm"
             label="Scroll to Newest"
             class={[
-              "left-1/2 z-10 animate-rise -translate-x-1/2 shadow-overlay",
+              "left-1/2 z-(--layer-raised) animate-rise -translate-x-1/2 shadow-overlay",
               desktop() ? "absolute" : "fixed",
             ]}
             style={{
               bottom: desktop()
                 ? `${room() + 12}px`
                 : room()
-                  ? `${room() + 12}px`
-                  : "calc(var(--safe-bottom) + 12px)",
+                  ? `calc(var(--kb, 0px) + ${room() + 12}px)`
+                  : "calc(var(--kb, 0px) + var(--safe-bottom) + 12px)",
             }}
             onClick={() => {
               atEnd = true;

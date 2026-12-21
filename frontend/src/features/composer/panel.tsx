@@ -215,7 +215,11 @@ function Expanded(props: PanelProps) {
                   </Show>
                   <Show when={more()} fallback={lesser()}>
                     <PickerChip label="More" icon={<Icon of={Ellipsis} />}>
-                      {() => <div class="flex flex-wrap gap-1.5">{lesser()}</div>}
+                      {() => (
+                        <CompactChips value={() => false}>
+                          <div class="flex flex-wrap gap-1.5">{lesser()}</div>
+                        </CompactChips>
+                      )}
                     </PickerChip>
                   </Show>
                 </NextFrame>

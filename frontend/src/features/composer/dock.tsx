@@ -173,8 +173,9 @@ export function Dock() {
     // Keys from portalled popups bubble here through Solid's delegation; those popups handle their own Escape.
     if (!form.contains(e.target as Node)) return;
     if (sendKey(e, form)) return;
-    if (e.key !== "Escape" || !open() || held()) return;
+    if (e.key !== "Escape") return;
     if (undoProposal()) return e.preventDefault();
+    if (!open() || held()) return;
     if (!popupOpen) close();
   };
 
@@ -316,7 +317,9 @@ export function Dock() {
           <Show when={!expanded() && !desktop() && iterating()}>
             <div class="flex items-center gap-1.5 p-1">
               <Show when={hasPlugin(me, "chat")}>
-                <WriterChip />
+                <Loading fallback={null}>
+                  <WriterChip />
+                </Loading>
               </Show>
               <Loading fallback={null}>
                 <Guard compact what="models">

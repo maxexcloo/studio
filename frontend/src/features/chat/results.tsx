@@ -26,14 +26,16 @@ import { CardActions, without } from "./card-actions";
 const height = (small?: boolean) => (small ? 64 : desktop() ? 160 : 120);
 const ratioOf = (w = 1, h = 1) => w / h || 1;
 const CHUNK = 100;
-const settled = (job: StoreJob) => job.status === "done" || job.status === "cancelled";
+const settled = (job: StoreJob) =>
+  job.status === "done" || job.status === "cancelled" || (job.status === "failed" && !job.retryAt);
 
 async function fetchJobsBatch(ids: number[]) {
   const out: Record<number, StoreJob> = {};
   const missing: number[] = [];
   for (const id of ids) {
     const known = cachedJob(queryClient, id);
-    if (known) out[id] = known;
+    const invalidated = queryClient.getQueryState(keys.job(id))?.isInvalidated;
+    if (known && settled(known) && !invalidated) out[id] = known;
     else missing.push(id);
   }
   for (let i = 0; i < missing.length; i += CHUNK) {
@@ -50,14 +52,18 @@ async function fetchJobsBatch(ids: number[]) {
 }
 
 async function fetchMediaBatch(ids: number[]) {
+  const found = new Set<number>();
   for (let i = 0; i < ids.length; i += CHUNK) {
     const part = ids.slice(i, i + CHUNK);
     const page = await api.request("GET /api/media", {
       query: { id: part.map(String), limit: String(CHUNK) },
     });
-    for (const item of page.items ?? []) queryClient.setQueryData(keys.item(item.id), item);
+    for (const item of page.items ?? []) {
+      queryClient.setQueryData(keys.item(item.id), item);
+      found.add(item.id);
+    }
   }
-  return true;
+  return { attempted: new Set(ids), found };
 }
 
 /**
@@ -74,26 +80,38 @@ export function useJobs(ids: () => number[]) {
       queryFn: () => fetchJobsBatch(initial),
     };
   });
-  // Disable queueJobs subscription once every job in this batch is finished (done/cancelled).
+  const [liveDone, setLiveDone] = createSignal(false);
+  // Disable queueJobs subscription once every job in this batch is finished (done/cancelled/failed without retry) or absent after batch load.
   const needsLive = createMemo(() => {
     const list = unique();
     if (!list.length) return false;
-    const loaded = batch.isSuccess ? batch.data : undefined;
+    if (!batch.isSuccess) return true;
+    if (liveDone()) return false;
+    const loaded = batch.data;
     return list.some((id) => {
       const job = cachedJob(queryClient, id) ?? loaded?.[id];
-      return !job || !settled(job);
+      return !!job && !settled(job);
     });
   });
   const queue = useQueueJobs((list) => {
     const wanted = new Set(unique());
     return list.filter((x) => wanted.has(x.id));
   }, needsLive);
-  return createMemo(() => {
+  const resolved = createMemo(() => {
     const live = queue.isSuccess ? queue.data : undefined;
     const byLive = live?.length ? new Map(live.map((j) => [j.id, j])) : undefined;
     const loaded = batch.isSuccess ? batch.data : undefined;
-    return ids().map((id) => byLive?.get(id) ?? cachedJob(queryClient, id) ?? loaded?.[id]);
+    const out = ids().map((id) => byLive?.get(id) ?? cachedJob(queryClient, id) ?? loaded?.[id]);
+    if (
+      batch.isSuccess &&
+      queue.isSuccess &&
+      (!live || live.length === 0) &&
+      out.every((j) => !j || settled(j))
+    )
+      setLiveDone(true);
+    return out;
   });
+  return { list: resolved, loading: () => unique().length > 0 && batch.isPending };
 }
 
 /** Batch-hydrates missing media items into TanStack Query's item cache so tiles avoid N+1 reads. */
@@ -107,7 +125,12 @@ function useBatchMedia(ids: () => number[]) {
       queryFn: () => fetchMediaBatch(initial),
     };
   });
-  return () => missing().length === 0 || !batch.isPending;
+  return (id: number) => {
+    if (cachedMedia(id)) return true;
+    if (!batch.isSuccess) return false;
+    // Do not fire an individual 404 request for an item already confirmed absent by the batch response.
+    return !batch.data.attempted.has(id) || batch.data.found.has(id);
+  };
 }
 
 /**
@@ -139,7 +162,7 @@ export function Results(props: {
     });
   const ownJobs = useJobs(() => (props.resolvedJobs ? queued() : [...props.jobs, ...queued()]));
   const baseJobs = createMemo(() =>
-    props.resolvedJobs ? [...props.resolvedJobs(), ...ownJobs()] : ownJobs(),
+    props.resolvedJobs ? [...props.resolvedJobs(), ...ownJobs.list()] : ownJobs.list(),
   );
   const baseMadeIds = createMemo(() => {
     const ids = new Set<number>(props.media.map((m) => m.id));
@@ -147,13 +170,29 @@ export function Results(props: {
       if (j?.status === "done") for (const r of j.results ?? []) ids.add(r.id);
     return ids;
   });
-  const extraIds = createMemo(() =>
-    (props.followUps?.() ?? [])
-      .filter((j) => j.parentId && baseMadeIds().has(j.parentId))
-      .map((j) => j.id),
-  );
+  const extraIds = createMemo(() => {
+    const candidates = props.followUps?.() ?? [];
+    if (!candidates.length) return [];
+    const seenMedia = new Set(baseMadeIds());
+    const picked: number[] = [];
+    const pickedSet = new Set<number>();
+    let added = true;
+    // Transitive closure so follow-ups of follow-ups join the same card grid.
+    while (added) {
+      added = false;
+      for (const j of candidates) {
+        if (pickedSet.has(j.id) || !j.parentId || !seenMedia.has(j.parentId)) continue;
+        pickedSet.add(j.id);
+        picked.push(j.id);
+        added = true;
+        const full = cachedJob(queryClient, j.id) ?? j;
+        if (full.status === "done") for (const r of full.results ?? []) seenMedia.add(r.id);
+      }
+    }
+    return picked;
+  });
   const followUpJobs = useJobs(extraIds);
-  const jobs = createMemo(() => [...baseJobs(), ...followUpJobs()]);
+  const jobs = createMemo(() => [...baseJobs(), ...followUpJobs.list()]);
   const made = createMemo(() => [
     ...props.media.map((m) => ({
       id: m.id,
@@ -224,7 +263,7 @@ export function Results(props: {
                 id={m().id}
                 ratio={m().ratio}
                 small={props.small}
-                ready={hydrated()}
+                ready={hydrated(m().id)}
                 marked={!props.small && made().length > 1 && target() === m().id}
               />
             )}
@@ -243,7 +282,7 @@ export function Results(props: {
       <Show when={!props.small && props.actions !== false && target()}>
         {(id) => (
           <div class="md:[@media(hover:hover)]:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
-            <CardActions id={id()} actions={actions} />
+            <CardActions id={id()} actions={actions} ready={hydrated(id())} />
           </div>
         )}
       </Show>

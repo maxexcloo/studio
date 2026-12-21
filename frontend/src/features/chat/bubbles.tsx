@@ -94,7 +94,9 @@ export function Reply(props: {
   const name = () => {
     const model = props.message.stats?.model;
     return (
-      model && (chatModels.data?.find((m) => m.id === model)?.name ?? modelName(models.data, model))
+      model &&
+      ((chatModels.isSuccess ? chatModels.data?.find((m) => m.id === model)?.name : undefined) ??
+        modelName(models.isSuccess ? models.data : undefined, model))
     );
   };
   return (
@@ -133,7 +135,7 @@ export function Reply(props: {
             message={props.message}
             text={props.text}
             busy={props.busy}
-            extra={[
+            extra={() => [
               makeImages(props.id, props.text),
               {
                 label: "Regenerate With…",
