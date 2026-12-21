@@ -1,7 +1,7 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { ArrowLeft, Ellipsis } from "lucide";
-import { createMemo, Errored, Loading, Show } from "solid-js";
+import { createMemo, Loading, Show } from "solid-js";
 
 import { leave } from "../../lib/back";
 import { count } from "../../lib/format";
@@ -12,6 +12,7 @@ import { useComparison, useRetryVariant } from "../../queries/compare";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
+import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { Screen } from "../../ui/screen";
@@ -66,13 +67,13 @@ export default function Compare() {
   );
   return (
     <Screen label="Comparison" routed onClose={back}>
-      <Errored fallback={gone}>
+      <Guard what="the comparison" gone={gone}>
         <Loading fallback={<LoadingState label="Loading Comparison" />}>
           <Show when={comparison.data} fallback={gone}>
             {(c) => <Workspace id={c().id} back={back} />}
           </Show>
         </Loading>
-      </Errored>
+      </Guard>
     </Screen>
   );
 }
@@ -154,7 +155,7 @@ function Workspace(props: { id: number; back: () => void }) {
       <Stage
         sides={sides()}
         layout={layout()}
-        onRetry={(s) => void retry.mutate({ id: props.id, position: s.variant.position })}
+        onRetry={(s) => retry.mutate({ id: props.id, position: s.variant.position })}
       />
     </>
   );

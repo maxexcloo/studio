@@ -46,8 +46,9 @@ export function useItems(ids: () => number[]) {
       select: (data) => data.pages.flatMap((page) => page.items ?? []),
     };
   });
+  // A page that failed stops the reading rather than retrying it endlessly.
   createEffect(
-    () => list.hasNextPage && !list.isFetchingNextPage,
+    () => list.hasNextPage && !list.isFetchingNextPage && !list.isFetchNextPageError,
     (more) => void (more && list.fetchNextPage()),
   );
   return list;

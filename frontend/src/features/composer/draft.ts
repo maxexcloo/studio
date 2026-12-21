@@ -8,6 +8,7 @@ import type { ChatRecreation, StoreMedia } from "../../api/types.gen";
 import { accountKey } from "../../lib/account";
 import { undoable } from "../../lib/undo";
 import { fetchItem } from "../../queries/media";
+import { toast } from "../../ui/toast";
 import type { VideoMode } from "./profile";
 
 export type Kind = "image" | "video" | "audio";
@@ -146,51 +147,48 @@ export function clearDraft() {
   return restore(kind, before);
 }
 
-/** Recreate in Composer: an item's prompt, settings, LoRAs and references, with it as the parent. */
-export function recreate(m: StoreMedia) {
-  const p = m.settings,
-    kind = m.kind as Kind,
-    before = snapshot(composer[kind]);
-  if (before.prompt.trim() && before.prompt !== m.prompt)
+/** Switches to a kind and replaces its draft, offering Undo when that drops a prompt of its own. */
+function replaceDraft(kind: Kind, next: Draft) {
+  const before = snapshot(composer[kind]);
+  if (before.prompt.trim() && before.prompt !== next.prompt)
     undoable("Draft replaced", restore(kind, before));
   setComposer((c) => {
     c.kind = kind;
-    c[kind] = {
-      ...fresh(kind),
-      prompt: m.prompt,
-      negative: p.negative ?? "",
-      model: m.model || fresh(kind).model,
-      aspect: aspectOf(m) ?? fresh(kind).aspect,
-      size: p.size ?? "",
-      count: p.count || 1,
-      steps: p.steps,
-      guidance: p.guidance,
-      seed: p.seed ? String(p.seed) : "",
-      sampler: p.sampler,
-      resolution: p.resolution,
-      sound: p.sound,
-      instructions: p.instructions,
-      voice: p.voice,
-      seconds: kind === "audio" || kind === "video" ? (p.seconds ?? 0) : 0,
-      loras: (p.loras ?? []).map(({ name, strength }) => ({ name, strength, enabled: true })),
-      ...byRole(kind, p.references ?? []),
-      parentId: m.id,
-    };
+    c[kind] = next;
   });
   touch();
 }
 
-/** Use Prompt in Composer: a prompt from elsewhere in the draft, keeping its model and settings. */
-export function usePrompt(kind: Kind, prompt: string, negative: string) {
-  const before = snapshot(composer[kind]);
-  if (before.prompt.trim() && before.prompt !== prompt)
-    undoable("Draft replaced", restore(kind, before));
-  setComposer((c) => {
-    c.kind = kind;
-    Object.assign(c[kind], { prompt, negative });
+/** Recreate in Composer: an item's prompt, settings, LoRAs and references, with it as the parent. */
+export function recreate(m: StoreMedia) {
+  const p = m.settings,
+    kind = m.kind as Kind;
+  replaceDraft(kind, {
+    ...fresh(kind),
+    prompt: m.prompt,
+    negative: p.negative ?? "",
+    model: m.model || fresh(kind).model,
+    aspect: aspectOf(m) ?? fresh(kind).aspect,
+    size: p.size ?? "",
+    count: p.count || 1,
+    steps: p.steps,
+    guidance: p.guidance,
+    seed: p.seed ? String(p.seed) : "",
+    sampler: p.sampler,
+    resolution: p.resolution,
+    sound: p.sound,
+    instructions: p.instructions,
+    voice: p.voice,
+    seconds: kind === "audio" || kind === "video" ? (p.seconds ?? 0) : 0,
+    loras: (p.loras ?? []).map(({ name, strength }) => ({ name, strength, enabled: true })),
+    ...byRole(kind, p.references ?? []),
+    parentId: m.id,
   });
-  touch();
 }
+
+/** Use Prompt in Composer: a prompt from elsewhere in the draft, keeping its model and settings. */
+export const usePrompt = (kind: Kind, prompt: string, negative: string) =>
+  replaceDraft(kind, { ...snapshot(composer[kind]), prompt, negative });
 
 /** The draft's lists of references: frames/image refs, video reference pictures, clips, sounds and its song. */
 export type ReferenceField = "references" | "pictures" | "clips" | "sounds" | "song";
@@ -242,22 +240,17 @@ export function addReference(id: number) {
 }
 
 /** An image's AI-written recreation as the image draft, for review; the image itself joins when `image`. */
-export function stageRecreation(id: number, r: ChatRecreation, image: boolean) {
-  setComposer((c) => {
-    c.kind = "image";
-    c.image = {
-      ...fresh("image"),
-      prompt: r.prompt ?? "",
-      negative: r.negative ?? "",
-      model: r.model,
-      size: r.size ?? "",
-      loras: (r.loras ?? []).map(({ name, strength }) => ({ name, strength, enabled: true })),
-      references: image ? [id] : [],
-      parentId: id,
-    };
+export const stageRecreation = (id: number, r: ChatRecreation, image: boolean) =>
+  replaceDraft("image", {
+    ...fresh("image"),
+    prompt: r.prompt ?? "",
+    negative: r.negative ?? "",
+    model: r.model,
+    size: r.size ?? "",
+    loras: (r.loras ?? []).map(({ name, strength }) => ({ name, strength, enabled: true })),
+    references: image ? [id] : [],
+    parentId: id,
   });
-  touch();
-}
 
 /** The picture a reference takes from an item: an image as it is, a video as its last frame. */
 export async function referenceOf(m: StoreMedia) {
@@ -280,24 +273,34 @@ export const droppedId = (data: DataTransfer) =>
 /** The picture a dropped item gives: an image as it is, a video as its last frame. */
 export const droppedReference = async (id: number) => referenceOf(await fetchItem(id));
 
+/** What a reference that couldn't be added says. */
+export const referenceFailed = () => void toast.error("Couldn't add the reference.");
+
 /** Adds an item (a video as a frame) as a reference to the draft. */
 export async function addItemReference(m: StoreMedia) {
   addReference(await referenceOf(m));
 }
 
-/** Animate in Composer: the video draft starts from the item as its first frame. */
-export function animate(m: StoreMedia) {
-  setComposer((c) => {
-    c.kind = "video";
-    c.video = {
-      ...fresh("video"),
-      prompt: m.prompt ? `${m.prompt}, slow push in` : "",
-      references: [m.id],
-      parentId: m.id,
-    };
+/** Edit in Composer: the image draft, on `model` if given, edits the item's picture (a video's last frame). */
+export async function editPicture(m: StoreMedia, model?: string) {
+  const id = await referenceOf(m);
+  replaceDraft("image", {
+    ...snapshot(composer.image),
+    ...(model && { model }),
+    prompt: "",
+    references: [id],
+    mask: "",
   });
-  touch();
 }
+
+/** Animate in Composer: the video draft starts from the item as its first frame. */
+export const animate = (m: StoreMedia) =>
+  replaceDraft("video", {
+    ...fresh("video"),
+    prompt: m.prompt ? `${m.prompt}, slow push in` : "",
+    references: [m.id],
+    parentId: m.id,
+  });
 
 /** Prefills the draft from a failed or past job (Edit in Composer). */
 export function fromJob(job: {
@@ -315,19 +318,15 @@ export function fromJob(job: {
 }) {
   const kind = composerKind(job.kind)!,
     s = job.requestSummary ?? {};
-  setComposer((c) => {
-    c.kind = kind;
-    c[kind] = {
-      ...fresh(kind),
-      prompt: job.prompt ?? "",
-      model: job.model,
-      aspect: s.aspectRatio || fresh(kind).aspect,
-      count: s.count ?? fresh(kind).count,
-      negative: s.negativePrompt ?? "",
-      references: s.references ?? [],
-      seed: s.seed ?? "",
-      steps: s.steps,
-    };
+  replaceDraft(kind, {
+    ...fresh(kind),
+    prompt: job.prompt ?? "",
+    model: job.model,
+    aspect: s.aspectRatio || fresh(kind).aspect,
+    count: s.count ?? fresh(kind).count,
+    negative: s.negativePrompt ?? "",
+    references: s.references ?? [],
+    seed: s.seed ?? "",
+    steps: s.steps,
   });
-  touch();
 }

@@ -11,7 +11,14 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
-import { addItemReference, animate, recreate, updateDraft } from "../composer/draft";
+import {
+  addItemReference,
+  animate,
+  editPicture,
+  recreate,
+  referenceFailed,
+  updateDraft,
+} from "../composer/draft";
 import { askMask } from "../composer/mask-ask";
 import { proposeChange, queueChange, useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
@@ -116,25 +123,19 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       change: editChange,
       editInComposer: (m) => {
         const model = choices.editModel();
-        compose(() => {
-          void addItemReference(m);
-          updateDraft({ model, prompt: "" });
-        });
+        compose(() => void editPicture(m, model).catch(referenceFailed));
       },
       maskInComposer: (m, model) => {
         const from = location.pathname + location.search;
         compose(
           () =>
             void askMask(
-              async () => {
-                updateDraft({ model, prompt: "" });
-                await addItemReference(m);
-              },
+              () => editPicture(m, model),
               () => leave(() => navigate(from, { replace: true, scroll: false })),
-            ),
+            ).catch(referenceFailed),
         );
       },
-      referenceInComposer: (m) => compose(() => addItemReference(m)),
+      referenceInComposer: (m) => compose(() => void addItemReference(m).catch(referenceFailed)),
     }),
     recreate: useRecreateMenu({
       jobs,

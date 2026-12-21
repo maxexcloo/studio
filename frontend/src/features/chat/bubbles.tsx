@@ -45,20 +45,32 @@ export const Fold = (props: { label: string; text: string; busy?: boolean }) => 
   );
 };
 
-/** A failure in one plain sentence beside Retry, with what follows its first line folded away. */
-export const Failed = (props: { error: string; onRetry: () => void }) => (
-  <div role="alert">
-    <div class="flex items-center gap-2 text-sm">
-      <span class="min-w-0 flex-1 text-danger">{props.error.split("\n")[0]}</span>
-      <Button variant="secondary" size="sm" onClick={() => props.onRetry()}>
-        Retry
-      </Button>
+/**
+ * A failure in one plain sentence beside Retry, with what follows its first line folded away. Retry
+ * waits for a retry that returns a promise.
+ */
+export function Failed(props: { error: string; onRetry: () => unknown }) {
+  const [retrying, setRetrying] = createSignal(false);
+  const retry = () => {
+    setRetrying(true);
+    void Promise.resolve(props.onRetry())
+      .catch(() => {})
+      .finally(() => setRetrying(false));
+  };
+  return (
+    <div role="alert">
+      <div class="flex items-center gap-2 text-sm">
+        <span class="min-w-0 flex-1 text-danger">{props.error.split("\n")[0]}</span>
+        <Button variant="secondary" size="sm" disabled={retrying()} onClick={retry}>
+          Retry
+        </Button>
+      </div>
+      <Show when={props.error.split("\n").slice(1).join("\n")}>
+        {(reported) => <Fold label="Details" text={reported()} />}
+      </Show>
     </div>
-    <Show when={props.error.split("\n").slice(1).join("\n")}>
-      {(reported) => <Fold label="Details" text={reported()} />}
-    </Show>
-  </div>
-);
+  );
+}
 
 /** Reasoning folded away: "Thinking…" while it runs, then how long it took. */
 export const Thinking = (props: { text: string; secs?: number }) => (

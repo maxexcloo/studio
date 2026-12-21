@@ -4,6 +4,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { SHORTCUTS } from "../../lib/shortcuts";
+import { saveSound, sound } from "../../lib/sound";
 import { desktop, wide } from "../../lib/viewport";
 import { modelName } from "../../queries/models";
 import { ActionButton } from "../../ui/action-bar";
@@ -25,7 +26,6 @@ import { Heading, Position } from "./heading";
 import { bars, trackBar, VIDEO_CONTROLS } from "./layout";
 import { zoomed, type zoomShortcuts } from "./slides";
 import { comparing, showResults, Strip } from "./strip";
-import { sound, saveSound } from "./video";
 import { ZoomControls } from "./zoom";
 
 export const PANEL = 384;

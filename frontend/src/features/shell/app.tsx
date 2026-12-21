@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createEffect, Errored, lazy, Loading, Show } from "solid-js";
+import { createEffect, Errored, lazy, Loading, onCleanup, Show } from "solid-js";
 
 import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { refetchFailed } from "../../queries/client";
@@ -14,7 +14,6 @@ import { setBrowsing } from "../browse/open";
 import { kindAt, narrowFromLink } from "../gallery/state";
 import { pagePath } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
-import { trackFinishedAway } from "./finished-away";
 import { PageStack } from "./page-stack";
 import { isPage, page, setPage, TABS, usePages } from "./pages";
 import { problemUILoaded } from "./problem-report";
@@ -39,7 +38,6 @@ const ShortcutsSheet = lazy(() =>
 );
 
 const search = new URLSearchParams(location.search);
-trackFinishedAway();
 
 export function App(props: { children: JSX.Element }) {
   return (
@@ -135,6 +133,14 @@ function Shell(props: { children: JSX.Element }) {
       if (kind && narrowFromLink(kind, search)) navigate(path, { replace: true, scroll: false });
     },
   );
+  // A tapped notification's address, from the service worker (`pwa/sw.ts`).
+  const opened = (e: MessageEvent<{ open?: string }>) => {
+    if (!e.data?.open) return;
+    const url = new URL(e.data.open);
+    navigate(url.pathname + url.search + url.hash);
+  };
+  navigator.serviceWorker?.addEventListener("message", opened);
+  onCleanup(() => navigator.serviceWorker?.removeEventListener("message", opened));
   useShortcuts("Studio", () => [
     { ...SHORTCUTS.Studio.help, run: openShortcuts },
     ...pages().map((p, i) => ({

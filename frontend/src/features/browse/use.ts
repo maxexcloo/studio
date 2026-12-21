@@ -3,7 +3,7 @@ import { Clapperboard, Download, Paperclip, RefreshCw, type IconNode } from "luc
 
 import type { StoreMedia } from "../../api/types.gen";
 import { toast } from "../../ui/toast";
-import { addItemReference, animate, recreate } from "../composer/draft";
+import { addItemReference, animate, recreate, referenceFailed } from "../composer/draft";
 import { setBrowsing } from "./open";
 
 export type Use = "import" | "animate" | "recreate" | "reference";
@@ -21,7 +21,7 @@ export function useImported() {
     if (use === "import") return toast.success("Imported to Images");
     if (use === "animate") animate(item);
     else if (use === "recreate") recreate(item);
-    else void addItemReference(item);
+    else void addItemReference(item).catch(referenceFailed);
     setBrowsing(undefined);
     navigate("/create");
   };

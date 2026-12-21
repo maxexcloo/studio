@@ -82,7 +82,11 @@ test("filters only the server can evaluate are refetched, not guessed", () => {
   expect(client.getQueryState(keys.media({ kind: "video" }))?.isInvalidated).toBe(false);
   expect(client.getQueryState(chosen)?.isInvalidated).toBe(false);
   expect(ids(client, keys.media(search))).toEqual([[9]]);
+  // A Like changes nothing the server filters on, so the listed item is patched in place.
   send(client, { payload: { ...media(9), verdict: "star" }, type: "media.verdict" });
+  vi.advanceTimersByTime(500);
+  expect(client.getQueryState(chosen)?.isInvalidated).toBe(false);
+  send(client, { payload: { ...media(9), tags: ["gum"] }, type: "media.updated" });
   vi.advanceTimersByTime(500).useRealTimers();
   expect(client.getQueryState(chosen)?.isInvalidated).toBe(true);
 });

@@ -51,6 +51,8 @@ export const useRemoveDevice = () =>
 export const useNewToken = () =>
   useMutation(() => ({
     mutationFn: (label: string) => api.request("POST /api/plugins/mcp/tokens", { body: { label } }),
+    // The token shows once, so it leaves the mutation cache as soon as nothing shows it.
+    gcTime: 0,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: mcpKeys.tokens }),
   }));
 export const useRevokeToken = () =>

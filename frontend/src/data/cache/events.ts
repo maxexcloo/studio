@@ -13,6 +13,16 @@ import { settingsKeys } from "./settings.ts";
 export function applyEvent(client: QueryClient, event: StudioEvent) {
   switch (event.type) {
     case "reset":
+      // A list out of view would refetch every page it holds when next shown, so it keeps its
+      // first; one in view keeps its pages, and so the place it is read at.
+      for (const query of client.getQueryCache().getAll()) {
+        const data = query.state.data as Pages<unknown> | undefined;
+        if (!query.getObserversCount() && data?.pages && data.pages.length > 1)
+          client.setQueryData(query.queryKey, {
+            pages: data.pages.slice(0, 1),
+            pageParams: data.pageParams.slice(0, 1),
+          });
+      }
       // Previews exist only as events; running jobs send newer ones. Models join the batch that
       // returning to the page and job events read them in, so they're read once.
       void client.invalidateQueries({
