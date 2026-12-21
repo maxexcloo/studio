@@ -65,7 +65,7 @@ func TestChatKeepsEarlierAsksInLaterTurns(t *testing.T) {
 	if len(users) != 2 || !strings.Contains(users[0], "20 distinct") {
 		t.Fatalf("the second turn sent %q", users)
 	}
-	for _, rule := range []string{"holds for every later request", "never name it", "unless a tool call in this reply did it"} {
+	for _, rule := range []string{"holds for later requests until they change it", "belongs only to the request it came with", "never name it", "unless a tool call in this reply did it"} {
 		if !strings.Contains(system, rule) {
 			t.Errorf("the system message lacks %q", rule)
 		}

@@ -149,7 +149,7 @@ func withRepeat(schema json.RawMessage) json.RawMessage {
 	properties["repeat"] = map[string]any{"type": "boolean",
 		"description": "True only when the user asks for the same prompt again; otherwise every prompt must be a new scene unlike the chat's earlier prompts, and Studio rewrites any that repeat one."}
 	if count, ok := properties["count"].(map[string]any); ok {
-		count["description"] = "Copies of each prompt on each model, so a call makes prompts × models × count results. For several different images pass one prompt each and count 1; a higher count only when the user asks for the same image again."
+		count["description"] = "Copies of each prompt on each model, so a call makes prompts × models × count results. For several different images pass one prompt each and count 1; a higher count only when this request asks for copies of the same image. Never copy a count from an earlier call."
 	}
 	out, err := json.Marshal(s)
 	if err != nil {

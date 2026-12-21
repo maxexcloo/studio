@@ -15,7 +15,7 @@ import (
 const standingTool = "standing_instructions"
 
 var standingDefinition = radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{Name: standingTool,
-	Description: "Save the person's standing instructions for this chat, which reach you with every later request, replacing those saved. Use it when they set something to hold from now on, such as a model, count, orientation, format or exclusion.",
+	Description: "Save the person's standing instructions for this chat, which reach you with every later request, replacing those saved. Use it only when they ask for something to hold from now on, such as a model, orientation, format, exclusion or a number of results for every request.",
 	Parameters:  json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"instructions":{"type":"string","description":"Every standing instruction, one short line each, including earlier ones that still hold; name models as people read them, not by ID. Empty clears them."}},"required":["instructions"]}`)}}
 
 // keepInstructions saves a chat's standing instructions from a standingTool call.
