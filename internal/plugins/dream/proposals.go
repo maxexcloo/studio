@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -462,8 +463,9 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 	}
 	var out []proposal
 	for _, m := range misses {
-		instruction := "Several recent results of a Dream project missed its brief. Only if the miss notes reveal a clear, recurring gap in the brief itself, make the smallest targeted edit to one field (preserving the person's intent and voice). If the misses are unrelated model hiccups rather than a brief issue, reply {\"skip\":true}. " +
-			"Otherwise reply with JSON only: {\"field\":\"description|styles|avoid\",\"text\":\"the updated field\",\"why\":\"one short line\"}. Use American English." +
+		instruction := prompts.Lines("Several recent results of a Dream project missed its brief. Only if the miss notes reveal a clear, recurring gap in the brief itself, make the smallest targeted edit to one field (preserving the person's intent and voice). If the misses are unrelated model hiccups rather than a brief issue, reply {\"skip\":true}.",
+			prompts.JSON(`{"field": "description|styles|avoid", "text": "<the updated field>", "why": "<one short line>"}`),
+			whySpelling, prompts.Data("the brief and notes below")) +
 			"\nBrief: " + m.project.Brief.Description + "\nStyle: " + m.project.Brief.Styles + "\nAvoid: " + m.project.Brief.Avoid +
 			"\nWhy recent results missed:\n- " + strings.Join(m.notes, "\n- ")
 		reply, err := askDraft(ctx, s, a, instruction, func(reply *struct {
@@ -509,8 +511,9 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 		fmt.Fprintf(&list, "%d. %s\n", i+1, strings.ReplaceAll(trimPrompt(item.prompt), "\n", " "))
 	}
 	instruction := "These are prompts of images a person liked, numbered. Only if there is a strong, genuinely recurring theme across at least four of them that is clearly distinct from existing projects (" +
-		strings.Join(names, ", ") + "), propose at most one new project; otherwise return {\"projects\":[]}. Reply with JSON only: {\"projects\":[{\"name\":\"two or three words\",\"description\":\"a clear brief for new images\"," +
-		"\"styles\":\"how they look\",\"why\":\"one short line\",\"results\":[numbers]}]}. Use American English.\n" + list.String()
+		strings.Join(names, ", ") + "), propose at most one new project; otherwise return {\"projects\":[]}. " +
+		prompts.JSON(`{"projects": [{"name": "<two or three words>", "description": "<a clear brief for new images>", "styles": "<how they look>", "why": "<one short line>", "results": [<numbers>]}]}`) +
+		"\n" + whySpelling + " " + prompts.Data("the prompts") + "\n" + list.String()
 	reply, err := askDraft(ctx, s, a, instruction, func(*struct {
 		Projects []struct {
 			Name, Description, Styles, Why string
@@ -549,6 +552,10 @@ func truncateWhy(text, fallback string) string {
 	}
 	return radiance.Truncate(text, 160)
 }
+
+// whySpelling keeps a proposal's brief in the spelling of generation prompts and its reason in the
+// person's.
+const whySpelling = "Write the brief's fields in American English and \"why\" in Australian English."
 
 // askDraft has the assistant model answer a proposal's instruction in a JSON object, read into T and
 // checked by check (radiance.Write).
@@ -652,7 +659,7 @@ func (s *service) reviewStep(ctx context.Context, account int64) error {
 	if err == nil {
 		err = s.Background.Do(ctx, radiance.Vision, s.Models.Vision, func(ctx context.Context) (err error) {
 			text, err = s.Radiance.Vision(ctx, s.Models.Vision, "Score how well this image meets the brief from 1 (misses it) to 10 (meets it). "+
-				"Reply with JSON only: {\"score\":7,\"note\":\"one short line on what misses or works\"}.\nBrief: "+b.Description+
+				prompts.JSON(`{"score": 7, "note": "<one short line on what misses or works>"}`)+"\nBrief: "+b.Description+
 				"\nStyle: "+b.Styles+"\nAvoid: "+b.Avoid, []string{image})
 			return err
 		})

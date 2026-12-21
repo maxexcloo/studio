@@ -109,7 +109,7 @@ func TestLearntAvoidancesReachEveryDreamWriter(t *testing.T) {
 	c := card{Kind: "video", Source: "explore", Prompt: "A woman runs.", Inputs: json.RawMessage(`{"model":"h3"}`), clip: clipWriting{excluded: []string{"hats", "music"}}}
 	s.writeClip(ctx, b, &c, map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true}}, 8)
 	// H3's own section labels, such as its music line, are not what the clip shows.
-	if len(*sent) != 1 || !strings.Contains((*sent)[0], "anything equivalent, unless the theme or request asks for them: hats, music") || c.Prompt != h3Prompt {
+	if len(*sent) != 1 || !strings.Contains((*sent)[0], "anything equivalent, not even negated: hats, music") || c.Prompt != h3Prompt {
 		t.Errorf("the motion writer wasn't told, or a format label was refused: %d chats, %s", len(*sent), c.Prompt)
 	}
 }

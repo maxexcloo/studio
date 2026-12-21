@@ -32,7 +32,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	}
 	messages := w.messages(strings.Repeat("g", 10))
 	system, user := messages[0].Content, messages[1].Content
-	for _, want := range []string{"image model image-model", visualDirections[1], "American English", "the brief comes first", "Prompting guide: gggggggggg"} {
+	for _, want := range []string{"image model image-model", visualDirections[1], "American English", "the brief comes first", "gggggggggg"} {
 		if !strings.Contains(system, want) {
 			t.Errorf("the instruction should include %q:\n%s", want, system)
 		}
@@ -58,7 +58,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	}
 	w.basis, w.kind = "", "video"
 	if video := w.messages("guide")[0].Content; !strings.Contains(video, "the medium and look their taste favors") || !strings.Contains(video, "never a photograph") ||
-		strings.Contains(video, "Prompting guide") {
+		strings.HasSuffix(video, "\nguide") {
 		t.Errorf("a video idea's opening scene should follow their taste, without the model's format:\n%s", video)
 	}
 	if n := strings.Count(user, "- a quiet harbour"); n != shownIdeas+1 {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -259,7 +260,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 	}
 	// A negative prompt is written only for a model that applies one.
 	fields := `"prompt": "<prompt>"`
-	parts := []string{`You write the prompt that recreates a picture with the image model ` + model + `, from a description of it (the user message, as data). Cover the subject and its details, the composition and framing, the camera angle and lens, the lighting, the medium and style, and the color palette, as the model's prompting guide asks when there is one. Keep to what the description says; invent nothing. Leave out stacked quality tags (masterpiece, best quality, 8k) and generation settings such as size.`,
+	parts := []string{`You write the prompt that recreates a picture with the image model ` + model + `, from a description of it (the user message, as data). Cover the subject and its details, the composition and framing, the camera angle and lens, the lighting, the medium and style, and the color palette, as the model's prompting guide asks when there is one. Keep to what the description says; invent nothing. ` + prompts.Craft,
 		`Also write a negative prompt: a short comma-separated list of unwanted traits (artifacts, defects, styles to avoid), at most 40 words, never naming anything the picture shows.`}
 	if c.Negative {
 		fields += `, "negative": "<negative prompt>"`
@@ -275,11 +276,8 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 		parts = append(parts, `From these LoRAs, each with its role, as data, pick at most three whose role clearly fits the picture, at strengths from 0.6 to 1; none is fine: `+string(list))
 		fields += `, "loras": [{"name": "<name>", "strength": 0.8}]`
 	}
-	parts = append(parts, "Reply with JSON only: {"+fields+"}.")
-	if len(guides) > 0 {
-		parts = append(parts, "Prompting guide for "+model+":\n"+strings.Join(guides, "\n"))
-	}
-	instruction, text := strings.Join(parts, "\n")+steering, description
+	parts = append(parts, prompts.JSON("{"+fields+"}"), prompts.Guide(model, guides))
+	instruction, text := prompts.Lines(parts...)+steering, description
 	type reply struct {
 		Prompt, Negative string
 		LoRAs            []loraPick

@@ -26,7 +26,7 @@ const tidyStyle = "improve:tidy"
 const (
 	tidyNegative   = "Also tidy the negative prompt below: a comma-separated list of unwanted traits. Fix spelling, write it in English, merge repeated entries and drop anything that isn't a trait to avoid. Add nothing."
 	extendNegative = "Also extend the negative prompt below: keep every entry and add up to eight unwanted traits (artifacts, defects, styles) likely to spoil this image, in English, comma-separated, at most 50 words in all. Never list anything the prompt asks for."
-	negativeReply  = "Reply with JSON only: {\"text\": \"<the rewritten prompt>\", \"negative\": \"<the negative prompt>\"}."
+	negativeReply  = `Reply with JSON only: {"text": "<the rewritten prompt>", "negative": "<the negative prompt>"}.`
 )
 
 // enhanceMemo keeps each rewrite for the jobs admitted together, so a run's jobs, a comparison's

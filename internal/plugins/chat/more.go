@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -22,7 +23,8 @@ type MoreInput struct {
 	Model string `json:"model"`
 }
 
-const moreInstruction = `Write %d distinct variations of the person's visual generation prompt for more results like it. Keep its subject, style, medium, mood and format, and vary one or two details each time (pose, moment, framing, setting detail or light) so each result is new but clearly belongs with the source. Never repeat an earlier prompt. Keep each about as long as the source. Reply with JSON only: {"prompts": ["..."]}.`
+var moreInstruction = prompts.Lines(`Write %d distinct variations of the person's visual generation prompt for more results like it. Keep its subject, style, medium, mood and format, and vary one or two details each time (pose, moment, framing, setting detail or light) so each result is new but clearly belongs with the source. Never repeat an earlier prompt. Keep each about as long as the source.`,
+	prompts.Craft, prompts.JSON(`{"prompts": ["<prompt>"]}`))
 
 // More queues new results like an item or its set from written prompt variations.
 func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([]store.Job, error) {
