@@ -250,7 +250,7 @@ test("A trail's changes are written by the chat model picked in its composer", a
   ).toHaveAttribute("aria-pressed", "true");
   await picker.getByRole("button", { name: "Use Default", exact: true }).click();
   await expect(
-    picker.getByRole("button", { name: "Fixture Chat", exact: true }).first(),
+    picker.getByRole("button", { name: "Fixture Chat Reads Images", exact: true }).first(),
   ).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
   await expect(picker).toBeHidden();

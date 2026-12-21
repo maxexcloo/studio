@@ -11,9 +11,13 @@ test("Chat lists each model once by its readable name @shared", async ({ page })
     await expect(picker).toBeVisible({ timeout: 1_000 });
   }).toPass();
   const local = picker.locator("div", { has: page.getByText("Other", { exact: true }) });
-  await expect(local.last().locator("button[data-option]")).toHaveText(["Fixture Chat"]);
+  await expect(local.last().locator("button[data-option]")).toHaveText([
+    "Fixture ChatReads Images",
+  ]);
   const recent = picker.locator("div", { has: page.getByText("Recent", { exact: true }) });
-  await expect(recent.last().locator("button[data-option]")).toHaveText(["Fixture Chat"]);
+  await expect(recent.last().locator("button[data-option]")).toHaveText([
+    "Fixture ChatReads Images",
+  ]);
 });
 
 test("Chat's model picker groups many models by family, then Cloud, searches them and puts recent ones first @shared", async ({
