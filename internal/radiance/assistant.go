@@ -125,6 +125,9 @@ func (a *Assistant) AskVision(ctx context.Context, messages []ChatMessage) (repl
 	}
 	listed, err := a.CloudModels(ctx)
 	if err != nil {
+		if _, out := cloudOut(err); out {
+			return "", false, nil
+		}
 		return "", false, err
 	}
 	reads := func(m Model) bool { return m.Capabilities.ImageInput }
@@ -214,8 +217,8 @@ func (a *Assistant) Local(ctx context.Context, models []Model, preferred string,
 
 // LocalVision names the Radiance chat model that reads images, where its card says it does: a
 // Radiance away model for background work while nobody is here, loaded if need be; else a resident
-// one, the call's model first; else the call's model or Fallback, loaded.
-func (a *Assistant) LocalVision(ctx context.Context, models []Model) (string, bool) {
+// one, the call's model first; without one, only work a person waits on loads the call's model or Fallback.
+func (a *Assistant) LocalVision(ctx context.Context, models []Model, waiting bool) (string, bool) {
 	want, away := a.For(ctx)
 	reads := func(id string) bool {
 		return id != "" && !CloudModel(id) && slices.ContainsFunc(models, func(m Model) bool {
@@ -237,6 +240,9 @@ func (a *Assistant) LocalVision(ctx context.Context, models []Model) (string, bo
 	}
 	if first != "" {
 		return first, true
+	}
+	if !waiting {
+		return "", false
 	}
 	for _, id := range []string{want, a.Fallback} {
 		if reads(id) {

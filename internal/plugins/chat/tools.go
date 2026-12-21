@@ -107,7 +107,7 @@ func (s *service) inspectTool(ctx context.Context, a store.Account, raw json.Raw
 			return nil, err
 		}
 		var ok bool
-		if args.Model, ok = s.Assistant.LocalVision(ctx, models); !ok {
+		if args.Model, ok = s.Assistant.LocalVision(ctx, models, true); !ok {
 			return nil, plugin.ToolError{Message: errNoVision.Error()}
 		}
 	}
