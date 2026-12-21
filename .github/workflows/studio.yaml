@@ -294,7 +294,8 @@ jobs:
   release:
     name: Release
     needs: [due, image, verified]
-    if: github.event_name != 'push' && needs.due.outputs.new == 'true'
+    # Skipped tests upstream (a commit already tested) would otherwise skip this job too.
+    if: ${{ !cancelled() && github.event_name != 'push' && needs.due.outputs.new == 'true' && needs.image.result == 'success' && needs.verified.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
