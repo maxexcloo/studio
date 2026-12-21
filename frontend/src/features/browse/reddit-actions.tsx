@@ -180,7 +180,7 @@ export function useReddit() {
           return {
             label: f.name,
             checked: on,
-            keepOpen: true,
+            toggle: true,
             // A feed keeps at least one subreddit; Delete Feed removes it.
             disabled: on && f.subreddits!.length === 1,
             onSelect: () =>
@@ -219,7 +219,7 @@ export function useReddit() {
     ...collections().map((list) => ({
       label: list,
       checked: !!saved().get(p.id)?.lists.includes(list),
-      keepOpen: true,
+      toggle: true,
       onSelect: () => collect(p, list),
     })),
     {

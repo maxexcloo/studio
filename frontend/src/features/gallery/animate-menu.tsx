@@ -76,7 +76,7 @@ export function useAnimateMenu(
               label: t.name,
               checked: ticked.includes(t.id),
               disabled: !ticked.includes(t.id) && ticked.length >= MAX_MODIFIERS,
-              keepOpen: true,
+              toggle: true,
               onSelect: () =>
                 choices.setModifiers(
                   ticked.includes(t.id) ? ticked.filter((x) => x !== t.id) : [...ticked, t.id],
@@ -125,7 +125,7 @@ export function useAnimateMenu(
               label: "Review Prompt",
               icon: <Icon of={ScanText} />,
               checked: animating.review.first(),
-              keepOpen: true,
+              toggle: true,
               onSelect: animating.review.toggle,
             },
           ]

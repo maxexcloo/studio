@@ -19,7 +19,9 @@ export type MenuItem = {
   danger?: boolean;
   disabled?: boolean;
   checked?: boolean;
-  /** Stays open after a pick, for rows that toggle independently. */
+  /** A checkbox that turns on and off by itself rather than one choice of its section; it keeps the menu open. */
+  toggle?: boolean;
+  /** Stays open after a pick, for choices worth seeing take effect (a theme) or set before an action below. */
   keepOpen?: boolean;
   hint?: string;
   items?: MenuItem[];
@@ -158,9 +160,15 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
               fallback={
                 <DropdownMenu.Item
                   disabled={item().disabled}
-                  closeOnSelect={!item().keepOpen}
-                  // A checked option is one choice of its section.
-                  role={item().checked === undefined ? "menuitem" : "menuitemradio"}
+                  // Actions and choices close the menu; toggles keep it open so several can change.
+                  closeOnSelect={!(item().keepOpen ?? item().toggle)}
+                  role={
+                    item().checked === undefined
+                      ? "menuitem"
+                      : item().toggle
+                        ? "menuitemcheckbox"
+                        : "menuitemradio"
+                  }
                   aria-checked={
                     item().checked === undefined
                       ? undefined
@@ -173,9 +181,14 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                 >
                   {item().icon ?? (indent() && <span class="icon shrink-0" />)}
                   <span class="min-w-0 flex-1">
-                    <span class="block truncate">{item().label}</span>
+                    {/* Kobalte names the row by its label alone, describing it by the line below. */}
+                    <DropdownMenu.ItemLabel class="block truncate">
+                      {item().label}
+                    </DropdownMenu.ItemLabel>
                     <Show when={item().description}>
-                      <span class="block truncate text-xs text-muted">{item().description}</span>
+                      <DropdownMenu.ItemDescription class="block truncate text-xs text-muted">
+                        {item().description}
+                      </DropdownMenu.ItemDescription>
                     </Show>
                   </span>
                   <Show when={item().hint}>
@@ -296,6 +309,8 @@ export function Menu(props: {
   label?: string;
   /** Text above the rows, such as who the account menu belongs to. */
   header?: JSX.Element;
+  /** Room for rows with a description, such as the switch between Studio and its browsers. */
+  wide?: boolean;
 }) {
   const [open, setOpen] = createSignal(false);
   const [used, setUsed] = createSignal(false);
@@ -362,7 +377,8 @@ export function Menu(props: {
             }}
             class={[
               PANEL,
-              "z-(--layer-popover) max-h-(--kb-popper-content-available-height) min-w-52",
+              "z-(--layer-popover) max-h-(--kb-popper-content-available-height)",
+              props.wide ? "min-w-72" : "min-w-52",
             ]}
           >
             <div class={LIST}>

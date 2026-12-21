@@ -161,6 +161,12 @@ const PILL = "[--nest-inset:3px] [--nest-radius:9999px]";
 const CELL =
   "relative size-10 px-0 [--field-radius:9999px] pointer-coarse:size-11 text-muted hover:text-foreground aria-expanded:text-foreground";
 
+/** What each place in the mark's menu holds. */
+const ABOUT: Record<string, string> = {
+  Civitai: "Models, LoRAs & images",
+  Reddit: "Posts & media",
+};
+
 /**
  * Studio's mark, the same on Studio, Civitai and Reddit, opens the switch between them; while no
  * outside browser runs it goes to Images (scrolling it to the top there).
@@ -177,11 +183,13 @@ export function Wordmark(props: { crowded?: boolean }) {
     {
       label: "Studio",
       icon: <Mark class="icon shrink-0" />,
+      description: "Your images, videos & chats",
       checked: !browsing(),
       onSelect: () => (browsing() ? setBrowsing(undefined) : home()),
     },
     ...browse().map((item) => ({
       ...item,
+      description: ABOUT[item.label],
       section: undefined,
       checked: item.label.toLowerCase() === browsing(),
     })),
@@ -197,7 +205,12 @@ export function Wordmark(props: { crowded?: boolean }) {
         { "max-[389px]:hidden": props.crowded },
       ]}
     >
-      <Mark class="h-5" />
+      {/* The full wordmark on desktop; phones keep the S from the icon beside the tabs. */}
+      <Show when={desktop()} fallback={<Mark class="h-5" />}>
+        <span class="text-[1.4375rem] leading-none font-[750] tracking-[-0.03em] whitespace-nowrap font-stretch-[112%]">
+          Studio.
+        </span>
+      </Show>
       <Show when={menu}>
         <Icon of={ChevronDown} class="-ml-0.5 size-3.5 text-muted" />
       </Show>
@@ -208,6 +221,7 @@ export function Wordmark(props: { crowded?: boolean }) {
       <Menu
         label="Switch To"
         placement="bottom-start"
+        wide
         trigger={(p) => button(p, true)}
         items={items()}
       />
