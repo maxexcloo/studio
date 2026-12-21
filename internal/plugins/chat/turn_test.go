@@ -185,3 +185,31 @@ func TestClaimsResultsOnlyForMedia(t *testing.T) {
 		}
 	}
 }
+
+// A model without tool calls is told it can't generate, so it says so rather than that no tool is offered.
+func TestChatWithoutToolsSaysItCantGenerate(t *testing.T) {
+	systems := make(chan string, 2)
+	turns := make(chan map[string]string, 8)
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		if len(tools) > 0 {
+			t.Error("a model without tool calls was offered tools")
+		}
+		systems <- messages[0].Content
+		return radiance.ChatMessage{Role: "assistant", Content: "This model can't make pictures."}, nil
+	}, func(kind string, value any) {
+		if kind == "turn" {
+			turns <- value.(map[string]string)
+		}
+	})
+	s.Cloud.Models = func(context.Context) ([]radiance.Model, error) {
+		m := radiance.Model{ID: "cloud/talker"}
+		m.Capabilities.Chat = true
+		return []radiance.Model{m}, nil
+	}
+	s.Tools = map[string]plugin.Tool{"generate": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`)}}
+
+	say(t, s, a, turns, "Make me a picture of a lighthouse")
+	if system := <-systems; !strings.Contains(system, "can't use Studio's tools") {
+		t.Fatalf("the model was not told it can't generate: %q", system)
+	}
+}
