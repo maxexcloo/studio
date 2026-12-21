@@ -15,7 +15,9 @@ test("An image's Animate offers the cloud's video models and queues on the cloud
   await viewerReady(page);
   await viewerAction(page, "Animate");
   await pick(page, "Model");
-  await page.getByRole("menuitemradio", { name: "Grok Imagine Video 1.5 Lite", exact: true }).click();
+  await page
+    .getByRole("menuitemradio", { name: "Grok Imagine Video 1.5 Lite", exact: true })
+    .click();
   await page.keyboard.press("Escape");
   await viewerAction(page, "Animate");
   await pick(page, "Custom…");
