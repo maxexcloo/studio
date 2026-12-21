@@ -49,3 +49,7 @@ export const ImportExport = (props: { items: MenuItem[] }) => (
     />
   </Show>
 );
+
+/** What a LoRA row says of it: its description, else its trigger words. */
+export const loraLine = (l: { description?: string; triggers?: string[] }) =>
+  l.description?.trim() || (l.triggers?.length ? `Trigger: ${l.triggers.join(", ")}` : "");

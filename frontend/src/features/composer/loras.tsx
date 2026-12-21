@@ -7,7 +7,7 @@ import { byName } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { useLibraryItems, useLoras, type Lora as LibraryLora } from "../../queries/library";
-import { useModels } from "../../queries/models";
+import { useFamilyName } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState, Spinner } from "../../ui/empty";
@@ -20,6 +20,7 @@ import { type SortChoice, SortMenu } from "../../ui/sort-menu";
 import { SearchField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { LoraRating } from "../library/lora-rating";
+import { loraLine } from "../library/parts";
 import { draft, updateDraft } from "./draft";
 import { LoraStack, MAX } from "./lora-stack";
 import { PickerColumns, PickerSwitch, SCROLLS } from "./picker";
@@ -153,11 +154,7 @@ function Picker(props: {
   const entries = useLibraryItems(() => "loras");
   const titles = createMemo(() => new Map((entries.data ?? []).map((e) => [e.id, e.name || e.id])));
   const titleOf = (name: string) => titles().get(name) ?? name;
-  const models = useModels();
-  const familyNames = createMemo(
-    () => new Map((models.data ?? []).map((m) => [m.family, m.familyName ?? m.family])),
-  );
-  const familyOf = (family: string) => familyNames().get(family) ?? family;
+  const familyOf = useFamilyName();
   const [q, setQ] = createSignal("");
   const [finding, setFinding] = createSignal(false);
   const stack = () => draft().loras;
@@ -316,14 +313,16 @@ function Picker(props: {
                       <Show
                         when={[
                           l().family && familyOf(l().family),
-                          l().triggers.join(", "),
+                          loraLine(l()),
                           l().kept !== null && `Kept ${l().kept}%`,
                         ]
                           .filter(Boolean)
                           .join(" · ")}
                       >
                         {(detail) => (
-                          <span class="block truncate text-xs text-muted">{detail()}</span>
+                          <span title={detail()} class="block truncate text-xs text-muted">
+                            {detail()}
+                          </span>
                         )}
                       </Show>
                     </Choice>

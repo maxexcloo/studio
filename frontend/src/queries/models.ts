@@ -46,6 +46,12 @@ export const useCloudFallbacks = () =>
 /** A model's name: Studio's, else one read from its ID. */
 export const modelName = (models: Model[] | undefined, id: string) =>
   models?.find((m) => m.id === id)?.name || readable(id);
+/** A family's name as its models show it, else read from the family's ID (a LoRA's family may have no model here). */
+export function useFamilyName() {
+  const models = useModels();
+  return (family: string) =>
+    models.data?.find((m) => m.family === family)?.familyName ?? readable(family);
+}
 /** Whether a model's card says it makes `kind`; one whose card lists nothing yet waits for its first load in Library › Models. */
 export const makes = (m: Model, kind: "image" | "video" | "audio") => m.capabilities.kind === kind;
 
