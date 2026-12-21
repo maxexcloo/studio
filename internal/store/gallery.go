@@ -452,12 +452,18 @@ func ValidSetSort(sort string) bool {
 // and covers are the whole set's visible items, which the sets table keeps.
 func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, offset, limit int) ([]GallerySet, error) {
 	where, args := galleryWhere(account, filter)
+	// Single animations and edits belong to their parent item rather than standing as gallery runs;
+	// trails (OriginRefPrefix != "") still list even when they have a single step.
+	singleExcluded := ""
+	if filter.OriginRefPrefix == "" {
+		singleExcluded = " AND NOT (sets.members = 1 AND coalesce(f.action, '') IN ('animate', 'edit', 'video-edit', 'extend'))"
+	}
 	// Without statistics, SQLite may search each set's items by the filter's indexes instead of by set.
 	rows, err := s.read.QueryContext(ctx, `SELECT sets.id, sets.title, sets.origin_ref, coalesce(nullif(sets.title, ''), nullif(f.title, ''), f.prompt, '') AS name,
 		sets.members, EXISTS (SELECT 1 FROM media AS v WHERE v.set_id = sets.id AND v.kind = 'video' AND v.hidden = 0 AND v.deleted_at IS NULL),
 		sets.latest, coalesce(sets.cover_id, 0), coalesce(f.origin, sets.origin), coalesce(f.origin_ref, ''), coalesce(f.origin_detail, ''), coalesce(f.model, ''), sets.pinned != 0
 		FROM sets LEFT JOIN media AS f ON f.id = sets.first_id
-		WHERE sets.account_id = ? AND sets.members > 0 AND EXISTS (SELECT 1 FROM media INDEXED BY media_set WHERE media.set_id = sets.id AND `+strings.Join(where, " AND ")+`)
+		WHERE sets.account_id = ? AND sets.members > 0`+singleExcluded+` AND EXISTS (SELECT 1 FROM media INDEXED BY media_set WHERE media.set_id = sets.id AND `+strings.Join(where, " AND ")+`)
 		ORDER BY `+setOrders[filter.Sort]+`, sets.id LIMIT ? OFFSET ?`, append(append([]any{account}, args...), limit, offset)...)
 	if err != nil {
 		return nil, err

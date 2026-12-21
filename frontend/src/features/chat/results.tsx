@@ -343,7 +343,7 @@ const statusLabel = (job: StoreJob) => {
       : progress > 0
         ? `${Math.round(progress)}%`
         : waiting || "Starting";
-  return queuePosition
+  return queuePosition > 0
     ? `${waiting || "Waiting"} · ${queuePosition} in Line`
     : waiting || "Waiting";
 };
