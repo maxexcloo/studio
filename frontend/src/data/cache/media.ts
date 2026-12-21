@@ -54,6 +54,8 @@ export function matches(filter: MediaFilter, item: StoreMedia): boolean | undefi
     !filter.kind || item.kind === filter.kind,
     // Hidden items list only under the Hidden filter.
     filter.verdict ? item.verdict === filter.verdict : item.verdict !== "hide",
+    // Archived items list only in the Archived view.
+    !!filter.review || item.review !== "archived",
     !filter.set || String(item.setId) === filter.set,
     !filter["origin-ref"] || item.originRef === filter["origin-ref"],
     !filter["origin-ref-prefix"] || !!item.originRef?.startsWith(filter["origin-ref-prefix"]),

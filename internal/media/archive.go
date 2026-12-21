@@ -1,0 +1,38 @@
+package media
+
+import (
+	"context"
+	"log/slog"
+	"time"
+)
+
+// ArchiveUnrated archives results nobody rated or used once they are days old, hourly, telling
+// each account which items left its gallery.
+func (f *Files) ArchiveUnrated(ctx context.Context, days int) {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		if err := f.archiveUnrated(ctx, time.Now().AddDate(0, 0, -days).UnixMilli()); err != nil && ctx.Err() == nil {
+			slog.Error("archive unrated media", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (f *Files) archiveUnrated(ctx context.Context, before int64) error {
+	for {
+		batch, err := f.db.ArchiveUnrated(ctx, before, 500)
+		if err != nil || len(batch) == 0 {
+			return err
+		}
+		for account, ids := range batch {
+			f.hub.Publish(account, "gallery.purged", struct {
+				IDs []int64 `json:"ids"`
+			}{ids})
+		}
+	}
+}

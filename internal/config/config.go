@@ -29,6 +29,7 @@ type Config struct {
 	Agent      *Agent            `yaml:"agent" doc:"studio-agent, which manages Radiance's model and LoRA files and its fleet file for administrators: url and api-key-env reach one beside Radiance (Kubernetes, compose); model-dir and lora-dir have Studio run it itself on Radiance's computer. Unset, Studio offers none of this."`
 	Models     Models            `yaml:"models" doc:"The Radiance models Studio's own AI work uses; each is optional."`
 	Generation Generation        `yaml:"generation" doc:"How Studio treats generations that fail."`
+	Gallery    Gallery           `yaml:"gallery" doc:"How the gallery keeps results nobody rates."`
 	Background Background        `yaml:"background" doc:"Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors, and Dream reviews and proposals), which yields to people and runs only while its model is resident or a card has room for it."`
 	Benchmarks Benchmarks        `yaml:"benchmarks" doc:"The benchmark tools administrators run on Radiance's chat models from Settings › Admin › Performance; optional. Studio offers each one it finds installed where it runs or answering as a sidecar, and its image holds neither."`
 	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, styles and guides."`
@@ -87,6 +88,10 @@ type Generation struct {
 	UpscaleRuns   int `yaml:"upscale-runs" min:"1" max:"16" doc:"How many upscales Studio sends Radiance at once; the rest wait in Studio's queue, in order." default:"1" app:"true"`
 	AudioRuns     int `yaml:"audio-runs" min:"1" max:"16" doc:"How many audio generations Studio sends Radiance at once; the rest wait in Studio's queue, in order." default:"1" app:"true"`
 	CloudRuns     int `yaml:"cloud-runs" min:"1" max:"32" doc:"How many cloud images, and separately cloud videos, Studio runs at once; the rest wait in Studio's queue, in order." default:"4" app:"true"`
+}
+
+type Gallery struct {
+	ArchiveUnratedDays int `yaml:"archive-unrated-days" min:"0" max:"3650" doc:"Archives composer and MCP results nobody has rated, reviewed, collected, compared or used once they are this many days old, hourly; the gallery's Archived view keeps them and rating one brings it back. 0 keeps them." default:"0" app:"true"`
 }
 
 type Background struct {

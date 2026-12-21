@@ -252,6 +252,8 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	}
 	if filter.Review != "" {
 		add("review=?", filter.Review)
+	} else if !filter.Chosen {
+		add("review <> 'archived'")
 	}
 	if filter.Viewed != nil {
 		add("(viewed_at IS NOT NULL)=?", *filter.Viewed)
@@ -411,8 +413,12 @@ func SetVerdict(ctx context.Context, tx *sql.Tx, account, id int64, verdict *str
 			return item, err
 		}
 	}
+	// Rating an archived item brings it back to the gallery.
+	if item.Review == "archived" {
+		item.Review = "reviewed"
+	}
 	item.Verdict = next
-	_, err = tx.ExecContext(ctx, "UPDATE media SET verdict=? WHERE id=?", next, id)
+	_, err = tx.ExecContext(ctx, "UPDATE media SET verdict=?, review=? WHERE id=?", next, item.Review, id)
 	return item, err
 }
 

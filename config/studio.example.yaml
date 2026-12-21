@@ -107,6 +107,13 @@
 #   # Studio's queue, in order. (app)
 #   cloud-runs: 4
 
+# # How the gallery keeps results nobody rates.
+# gallery:
+#   # Archives composer and MCP results nobody has rated, reviewed, collected, compared or used once
+#   # they are this many days old, hourly; the gallery's Archived view keeps them and rating one
+#   # brings it back. 0 keeps them. (app)
+#   archive-unrated-days: 0
+
 # # Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors,
 # # and Dream reviews and proposals), which yields to people and runs only while its model is
 # # resident or a card has room for it.

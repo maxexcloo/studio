@@ -20,8 +20,9 @@ import { TABS } from "../shell/pages";
 import { activeCount, RANGES, narrowed, openView, viewFilters } from "./filters";
 import { choices, choose, clearFilters, setTransient, type Kind, galleryPage } from "./state";
 
-const VIEWS: [string, string, "all" | "dream" | "review" | "uploads" | undefined][] = [
+const VIEWS: [string, string, "all" | "archived" | "dream" | "review" | "uploads" | undefined][] = [
   ["all", "All", "all"],
+  ["archived", "Archived", "archived"],
   ["comparisons", "Comparisons", undefined],
   ["dream", "Dream", "dream"],
   ["review", "Review", "review"],
@@ -82,7 +83,9 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       ([v]) =>
         // Neither comparisons nor Dream make audio.
         (v !== "comparisons" || (props.kind !== "audio" && hasPlugin(me, "compare"))) &&
-        (v !== "dream" || (props.kind !== "audio" && hasPlugin(me, "dream"))),
+        (v !== "dream" || (props.kind !== "audio" && hasPlugin(me, "dream"))) &&
+        // Archived shows once anything is archived.
+        (v !== "archived" || !!ready(pages)?.archived || c().view === v),
     ).map(([v, l, page], i) => ({
       divider: i === 0,
       label: l,

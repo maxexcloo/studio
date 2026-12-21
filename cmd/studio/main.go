@@ -253,6 +253,9 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	tasks.Go("benchmark", func() { <-ctx.Done(); benchmarks.Wait() })
 	tasks.Go("keep performance samples", func() { db.KeepSamples(ctx) })
 	tasks.Go("reap", func() { files.Reap(ctx) })
+	if days := cfg.Gallery.ArchiveUnratedDays; days > 0 {
+		tasks.Go("archive unrated", func() { files.ArchiveUnrated(ctx, days) })
+	}
 	tasks.Go("measure", func() { files.Measure(ctx) })
 	tasks.Go("measure dimensions", func() { files.MeasureDimensions(ctx) })
 	tasks.Go("make displays", func() { files.MakeDisplays(ctx) })

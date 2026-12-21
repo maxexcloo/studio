@@ -46,7 +46,7 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     seed: c.sort === "shuffle" ? c.seed : undefined,
     q: c.q.trim() || undefined,
     collection,
-    review: c.view === "review" ? "pending" : undefined,
+    review: c.view === "review" ? "pending" : c.view === "archived" ? "archived" : undefined,
     origin: t.thread
       ? t.thread.origin
       : c.view === "uploads"
