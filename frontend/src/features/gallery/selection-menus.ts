@@ -2,6 +2,7 @@ import { useNavigate } from "@solidjs/router";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { byName } from "../../lib/sort";
+import { undoable } from "../../lib/undo";
 import { useCompareMedia } from "../../queries/compare";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useAddToCollection, useCollections, useRemoveFromCollection } from "../../queries/views";
@@ -71,9 +72,14 @@ export const upscaleItems = (each: Each, actions: Actions): MenuItem[] => [
 
 export const recreateItems = (sel: Applied, each: Each): MenuItem[] => [
   ...applied(sel, sel.actions.menus.recreate, () => false).filter((i) => i.label === "Recreate On"),
-  { label: "Run Again", onSelect: each((m) => m.prompt && sel.actions.again(m)) },
+  {
+    label: "Run Again",
+    disabled: !sel.picked.some((m) => m.prompt),
+    onSelect: each((m) => m.prompt && sel.actions.again(m)),
+  },
   {
     label: "Run Again, Same Seed",
+    disabled: !sel.picked.some((m) => m.prompt && m.settings.seed),
     onSelect: each((m) => m.prompt && sel.actions.again(m, { seed: m.settings.seed })),
   },
 ];
@@ -128,11 +134,20 @@ export function useCollectionItems(ids: () => number[], kind: () => Kind) {
             divider: true,
             label: "Remove from Collection",
             danger: true,
-            onSelect: () =>
+            onSelect: () => {
+              const collection = view().slice(11),
+                removed = ids();
               void removeFrom
-                .mutate({ collection: view().slice(11), ids: ids() })
-                .then(() => setSelection(kind(), []))
-                .catch(noop),
+                .mutate({ collection, ids: removed })
+                .then(() => {
+                  setSelection(kind(), []);
+                  undoable(
+                    "Removed from collection",
+                    () => void addTo.mutate({ collection, ids: removed }).catch(noop),
+                  );
+                })
+                .catch(noop);
+            },
           },
         ]
       : []),

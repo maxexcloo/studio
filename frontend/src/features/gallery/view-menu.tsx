@@ -207,8 +207,17 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
             label: "Delete View",
             danger: true,
             onSelect: () => {
-              void deleteView.mutate(saved()!.id);
-              choose(props.kind, { saved: undefined });
+              const { id, name } = saved()!;
+              confirmAction({
+                title: "Delete View",
+                action: "Delete",
+                body: `${name} is deleted; the gallery keeps its current filters.`,
+                danger: true,
+                run: () => {
+                  void deleteView.mutate(id);
+                  choose(props.kind, { saved: undefined });
+                },
+              });
             },
           },
         ]
