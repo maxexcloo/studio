@@ -1,8 +1,9 @@
 import { Portal } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
 import { Check, X } from "lucide";
-import { Show } from "solid-js";
+import { onCleanup, Show } from "solid-js";
 
+import { fadeOutCopy } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { Menu, type MenuItem } from "./menu";
@@ -55,11 +56,15 @@ export function SelectionBar(props: {
       {props.children}
     </div>
   );
+  let layer: HTMLDivElement | undefined;
+  onCleanup(() => fadeOutCopy(layer));
   return (
     <Show when={!props.inline} fallback={bar}>
       <Portal>
         {/* A container, so bar actions name themselves on a wide screen; as wide as the screen, so the bar sits where it would. */}
-        <div class="pointer-events-none fixed inset-0 z-(--layer-dock) @container">{bar}</div>
+        <div ref={layer} class="pointer-events-none fixed inset-0 z-(--layer-dock) @container">
+          {bar}
+        </div>
       </Portal>
     </Show>
   );

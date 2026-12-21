@@ -31,7 +31,7 @@ export function Sent(props: { job: StoreJob }) {
       .join(" · ");
   };
   return (
-    <div class="mt-2 space-y-1.5 rounded-md bg-default/60 p-3 text-xs">
+    <div class="mt-2 animate-rise space-y-1.5 rounded-md bg-default/60 p-3 text-xs">
       <p class="text-sm text-foreground select-text">{props.job.prompt || "No prompt"}</p>
       <Show when={props.job.requestSummary?.negativePrompt}>
         {(n) => <p class="text-muted select-text">Negative: {n()}</p>}

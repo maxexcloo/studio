@@ -237,10 +237,10 @@ export const viewerOptions = (
   bgOpacity: 1,
   loop: false,
   preload: [2, 2],
-  // Opening zooms from the tile; closing is immediate, as the grid then scrolls to the item.
+  // Opening zooms from the tile and closing back to it while it is in view (`thumbEl`), else fades.
   showHideAnimationType: "zoom",
-  showAnimationDuration: reducedMotion.matches ? 0 : fastMotion() ? 100 : 200,
-  hideAnimationDuration: 0,
+  showAnimationDuration: reducedMotion.matches ? 0 : fastMotion() ? 90 : 180,
+  hideAnimationDuration: reducedMotion.matches ? 0 : fastMotion() ? 75 : 150,
   tapAction: false,
   doubleTapAction: false,
   imageClickAction: false,

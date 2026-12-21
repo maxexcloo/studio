@@ -50,3 +50,19 @@ export function fadeIn(el: Element) {
   if (reducedMotion.matches) return;
   animate(el, { opacity: [0, 1] }, { duration: 110, easing: "var(--ease-out)" });
 }
+
+/**
+ * Fades out a copy of `el` as Solid removes it, which it does at once and before cleanup runs. Only
+ * for a layer pinned to the screen (a portal's `fixed` wrapper), so the copy lands where it stood.
+ */
+export function fadeOutCopy(el: Element | undefined) {
+  if (reducedMotion.matches || !el) return;
+  const copy = el.cloneNode(true) as HTMLElement;
+  copy.inert = true;
+  copy.ariaHidden = "true";
+  document.body.append(copy);
+  // Inserted again, the copy would replay its own entrance.
+  for (const a of copy.getAnimations({ subtree: true })) a.finish();
+  void animate(copy, { opacity: [1, 0] }, { duration: 110, easing: "var(--ease-out)" })
+    .finished.then(() => copy.remove());
+}

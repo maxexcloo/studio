@@ -7,6 +7,7 @@ import { documentScroller, scrollWithWindow } from "../lib/document-scroll";
 import { scrollsOnStatusTap } from "../lib/status-tap";
 import { tapToTop } from "../lib/taps";
 import { desktop } from "../lib/viewport";
+import { animate, reducedMotion } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { NoticeSlot } from "./notice-slot";
@@ -32,12 +33,21 @@ type LayerProps = {
  * layer, so its menus, sheets and dialogs open above it.
  */
 export function Layer(props: LayerProps) {
-  let frame: HTMLDivElement | undefined;
+  let frame: HTMLDivElement | undefined, overlay: HTMLElement | undefined;
+  let closing = false;
+  // Its own Close, Escape and the backdrop fade it out before its route unmounts it; Back unmounts it at once.
+  const close = () => {
+    if (closing) return;
+    closing = true;
+    if (reducedMotion.matches || !frame || !overlay) return props.onClose();
+    frame.inert = true;
+    const out = { duration: 110, easing: "var(--ease-out)" };
+    void Promise.allSettled(
+      [frame, overlay].map((el) => animate(el, { opacity: [1, 0] }, out).finished),
+    ).then(() => props.onClose());
+  };
   // Its route opens and closes it, so Back already does.
-  const backdrop = useOverlay(
-    () => false,
-    () => props.onClose(),
-  );
+  const backdrop = useOverlay(() => false, close);
   // A phone scrolls the layer with the window, so iOS's status-bar tap reaches it; each place its own.
   createEffect(
     () => (desktop() ? undefined : `${props.label}:${props.place?.() ?? ""}`),
@@ -46,10 +56,10 @@ export function Layer(props: LayerProps) {
   const scroller = () => (desktop() ? props.scroller?.() : documentScroller());
   onSettled(() => scrollsOnStatusTap(scroller));
   return (
-    <Dialog open preventScroll={desktop()} onOpenChange={(open) => !open && props.onClose()}>
+    <Dialog open preventScroll={desktop()} onOpenChange={(open) => !open && close()}>
       <Dialog.Portal>
         <Dialog.Overlay
-          ref={backdrop}
+          ref={[(el: HTMLElement) => (overlay = el), backdrop]}
           class="fixed inset-0 z-(--layer-overlay) hidden h-(--visual-viewport-height) w-full cursor-pointer items-center justify-center bg-backdrop motion-safe:animate-[fade_var(--duration-sheet)_var(--ease-out)] md:flex"
         />
         <div
@@ -81,7 +91,7 @@ export function Layer(props: LayerProps) {
                   {props.title}
                 </Dialog.Title>
               </NoticeSlot>
-              <Button variant="ghost" label="Close" class="ml-auto" onClick={() => props.onClose()}>
+              <Button variant="ghost" label="Close" class="ml-auto" onClick={close}>
                 <Icon of={X} />
               </Button>
             </header>
