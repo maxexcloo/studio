@@ -159,16 +159,13 @@ func proposalCounts(ctx context.Context, tx *sql.Tx, account int64) (pending, to
 // proposeBatch adds the proposals Dream finds that aren't snoozed or waiting, within the Inbox's
 // limits, and publishes each. Callers hold the account in batching.
 func (s *service) proposeBatch(ctx context.Context, a store.Account) ([]proposal, error) {
-	var drafted []proposal
-	if s.Models.Vision != "" {
-		var err error
-		if drafted, err = s.drafts(ctx, a); err != nil {
-			// The text model's proposals wait for the next batch; the rule-based ones still run.
-			drafted = nil
-		}
+	drafted, err := s.drafts(ctx, a)
+	if err != nil {
+		// The assistant model's proposals wait for the next batch; the rule-based ones still run.
+		drafted = nil
 	}
 	made := []proposal{}
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_inbox_runs(account_id,ran_at) VALUES (?,?)
 			ON CONFLICT(account_id) DO UPDATE SET ran_at=excluded.ran_at,due_at=NULL`,
 			a.ID, time.Now().UnixMilli()); err != nil {
@@ -465,19 +462,26 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 	}
 	var out []proposal
 	for _, m := range misses {
-		var reply struct {
-			Skip             bool
-			Field, Text, Why string
-		}
 		instruction := "Several recent results of a Dream project missed its brief. Only if the miss notes reveal a clear, recurring gap in the brief itself, make the smallest targeted edit to one field (preserving the person's intent and voice). If the misses are unrelated model hiccups rather than a brief issue, reply {\"skip\":true}. " +
 			"Otherwise reply with JSON only: {\"field\":\"description|styles|avoid\",\"text\":\"the updated field\",\"why\":\"one short line\"}. Use American English." +
 			"\nBrief: " + m.project.Brief.Description + "\nStyle: " + m.project.Brief.Styles + "\nAvoid: " + m.project.Brief.Avoid +
 			"\nWhy recent results missed:\n- " + strings.Join(m.notes, "\n- ")
-		text, err := s.chat(ctx, instruction)
+		reply, err := askDraft(ctx, s, a, instruction, func(reply *struct {
+			Skip             bool
+			Field, Text, Why string
+		}) string {
+			if !reply.Skip && (reply.Text == "" || len(reply.Text) > 2048) {
+				return `Your reply had no usable "text".`
+			}
+			return ""
+		})
+		if errors.Is(err, radiance.ErrUnusable) {
+			continue
+		}
 		if err != nil {
 			return out, err
 		}
-		if radiance.ReplyJSON(text, &reply) != nil || reply.Skip || reply.Text == "" || len(reply.Text) > 2048 {
+		if reply.Skip {
 			continue
 		}
 		draft := m.project.input()
@@ -504,21 +508,22 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 	for i, item := range liked {
 		fmt.Fprintf(&list, "%d. %s\n", i+1, strings.ReplaceAll(trimPrompt(item.prompt), "\n", " "))
 	}
-	var reply struct {
+	instruction := "These are prompts of images a person liked, numbered. Only if there is a strong, genuinely recurring theme across at least four of them that is clearly distinct from existing projects (" +
+		strings.Join(names, ", ") + "), propose at most one new project; otherwise return {\"projects\":[]}. Reply with JSON only: {\"projects\":[{\"name\":\"two or three words\",\"description\":\"a clear brief for new images\"," +
+		"\"styles\":\"how they look\",\"why\":\"one short line\",\"results\":[numbers]}]}. Use American English.\n" + list.String()
+	reply, err := askDraft(ctx, s, a, instruction, func(*struct {
 		Projects []struct {
 			Name, Description, Styles, Why string
 			Results                        []int
 		}
+	}) string {
+		return ""
+	})
+	if errors.Is(err, radiance.ErrUnusable) {
+		return out, nil
 	}
-	instruction := "These are prompts of images a person liked, numbered. Only if there is a strong, genuinely recurring theme across at least four of them that is clearly distinct from existing projects (" +
-		strings.Join(names, ", ") + "), propose at most one new project; otherwise return {\"projects\":[]}. Reply with JSON only: {\"projects\":[{\"name\":\"two or three words\",\"description\":\"a clear brief for new images\"," +
-		"\"styles\":\"how they look\",\"why\":\"one short line\",\"results\":[numbers]}]}. Use American English.\n" + list.String()
-	text, err := s.chat(ctx, instruction)
 	if err != nil {
 		return out, err
-	}
-	if radiance.ReplyJSON(text, &reply) != nil {
-		return out, nil
 	}
 	for _, idea := range reply.Projects[:min(1, len(reply.Projects))] {
 		var evidence []int64
@@ -545,14 +550,16 @@ func truncateWhy(text, fallback string) string {
 	return radiance.Truncate(text, 160)
 }
 
-func (s *service) chat(ctx context.Context, instruction string) (string, error) {
-	var text string
-	err := s.Background.Do(ctx, radiance.Text, s.Models.Vision, func(ctx context.Context) error {
-		reply, err := s.Radiance.Chat(ctx, s.Models.Vision, []radiance.ChatMessage{{Role: "user", Content: instruction}}, nil, nil)
-		text = reply.Content
-		return err
-	})
-	return text, err
+// askDraft has the assistant model answer a proposal's instruction in a JSON object, read into T and
+// checked by check (radiance.Write).
+func askDraft[T any](ctx context.Context, s *service, a store.Account, instruction string, check func(*T) string) (T, error) {
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		return *new(T), err
+	}
+	return radiance.Write(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction}}, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+		return s.assistantReply(ctx, models, messages)
+	}, check)
 }
 
 // Reviews: a result whose review keeps failing is set aside after reviewAttempts, retrying after
@@ -592,7 +599,7 @@ func (s *service) reviewStartup(ctx context.Context) error {
 
 // reviewStep scores the account's next unreviewed project image against its brief, then queues
 // the next. Each review is one vision request with a thumbnail of at
-// most 1 MiB and about 128 tokens of reply.
+// most 1 MiB and a short JSON reply.
 func (s *service) reviewStep(ctx context.Context, account int64) error {
 	var item store.Media
 	var cardID int64
