@@ -14,6 +14,7 @@ import { Progress } from "../../ui/progress";
 import { Segmented } from "../../ui/segmented";
 import { Sheet } from "../../ui/sheet";
 import { recreate } from "../composer/draft";
+import { failure } from "../queue/model";
 import { Details, EditDetails } from "../viewer/details";
 import { useOpenViewer } from "../viewer/link";
 import type { Side as SideOf } from "./sides";
@@ -113,7 +114,7 @@ export function Side(props: {
                   </>
                 }
               >
-                <span class="text-on-media">Couldn't make this variant.</span>
+                <span class="text-on-media">{failure(v())}</span>
                 <Show when={props.onRetry}>
                   <Button
                     size="sm"

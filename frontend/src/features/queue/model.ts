@@ -214,7 +214,7 @@ export function runState(progress: number, steps: number, left?: string, loading
 }
 
 /** A failure in one plain sentence explaining why, without exposing raw provider errors. */
-export function failure(job: StoreJob) {
+export function failure(job: { kind: string; error?: string }) {
   const what = { audio: "clip", video: "video" }[job.kind] ?? "image";
   const err = (job.error ?? "").toLowerCase();
   if (!err) return `Couldn't make this ${what}.`;

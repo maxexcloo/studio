@@ -232,7 +232,7 @@ test.describe(() => {
       route.fulfill({ status: 202, json: { id, jobIds: [1] } }),
     );
     await open(page, `/compare/${id}`);
-    await expect(page.getByText("Couldn't make this variant.")).toBeVisible();
+    await expect(page.getByText("Couldn't make this image.")).toBeVisible();
     await expect(page.getByText("The model ran out of memory.")).toHaveCount(0);
     await page.getByRole("button", { name: "Retry", exact: true }).click();
     await retried;
