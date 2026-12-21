@@ -6,7 +6,7 @@ import { Icon } from "../../ui/icon";
 import { VideoControls } from "../../ui/video-controls";
 
 /** The one video playing in a card, so starting another stops it. */
-const [playing, setPlaying] = createSignal<string>();
+const [playing, setPlaying] = createSignal<string | undefined>(undefined, { ownedWrite: true });
 
 /**
  * A video in a card: its poster with Play, which plays it in place with the viewer's controls and
