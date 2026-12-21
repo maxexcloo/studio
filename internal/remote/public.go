@@ -3,6 +3,7 @@ package remote
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/netip"
@@ -67,11 +68,49 @@ func PublicMediaClient() *http.Client {
 		}
 		return nil, errors.New("media host is unavailable or outside the public network")
 	}
-	return &http.Client{Transport: t, Timeout: 30 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	t.ResponseHeaderTimeout = 30 * time.Second
+	return &http.Client{Transport: stallGuard{t}, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 4 {
 			return errors.New("media URL redirected too many times")
 		}
 		_, err := ImportURL(req.URL.String())
 		return err
 	}}
+}
+
+// stallGuard ends a response whose body sends nothing for 30 seconds, leaving large downloads that
+// keep flowing to finish.
+type stallGuard struct{ http.RoundTripper }
+
+func (g stallGuard) RoundTrip(req *http.Request) (*http.Response, error) {
+	ctx, cancel := context.WithCancel(req.Context())
+	res, err := g.RoundTripper.RoundTrip(req.WithContext(ctx))
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	res.Body = &stallBody{ReadCloser: res.Body, timer: time.AfterFunc(stallTimeout, cancel), cancel: cancel}
+	return res, nil
+}
+
+const stallTimeout = 30 * time.Second
+
+type stallBody struct {
+	io.ReadCloser
+	timer  *time.Timer
+	cancel context.CancelFunc
+}
+
+func (b *stallBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if n > 0 {
+		b.timer.Reset(stallTimeout)
+	}
+	return n, err
+}
+
+func (b *stallBody) Close() error {
+	b.timer.Stop()
+	defer b.cancel()
+	return b.ReadCloser.Close()
 }
