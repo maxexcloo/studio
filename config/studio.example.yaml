@@ -106,6 +106,12 @@
 #   # How many cloud images, and separately cloud videos, Studio runs at once; the rest wait in
 #   # Studio's queue, in order. (app)
 #   cloud-runs: 4
+#   # How many failures in a row pause a model's work for everyone, not counting cancels, refused
+#   # requests or waits for memory; 0 never pauses. (app)
+#   pause-after-failures: 5
+#   # How long a model stays paused after repeated failures before Studio tries it again; an
+#   # administrator may resume it sooner. (app)
+#   pause-minutes: 30
 
 # # How the gallery keeps results nobody rates.
 # gallery:

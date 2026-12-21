@@ -157,6 +157,24 @@ func (a API) holdQueue(w http.ResponseWriter, r *http.Request, session auth.Sess
 	}
 }
 
+// pausedModels lists the models paused after repeated failures for an administrator, or resumes
+// the one named and lists what is left.
+func (a API) pausedModels(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	if session.Account.Role != store.Administrator {
+		adminResult(w, store.ErrForbidden)
+		return
+	}
+	if r.Method == http.MethodDelete {
+		var form struct {
+			Model string `json:"model"`
+		}
+		if !plugin.Decode(w, r, &form) || !lookup(w, a.Queue.ResumeModel(r.Context(), form.Model)) {
+			return
+		}
+	}
+	plugin.JSON(w, 200, a.Queue.Paused())
+}
+
 // serviceKinds are the kinds of job each Radiance service that an administrator pauses and stops runs.
 var serviceKinds = map[string]string{"images": "image", "videos": "video"}
 

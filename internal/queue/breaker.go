@@ -1,0 +1,158 @@
+package queue
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"maps"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/remote"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// PausedAfterFailures is why a job waits while its model is paused after repeated failures.
+const PausedAfterFailures = "Paused After Repeated Failures"
+
+// Breaker pauses a model's waiting work for everyone once After of its runs in a row failed, for
+// For; an After of 0 never pauses.
+type Breaker struct {
+	After int
+	For   time.Duration
+}
+
+// PausedModel is a model whose work waits after repeated failures, until Until in Unix milliseconds.
+type PausedModel struct {
+	Model    string `json:"model"`
+	Failures int    `json:"failures"`
+	Until    int64  `json:"until"`
+}
+
+// PausedModels is what administrators hear when a model is paused or resumed; Tripped names the
+// model just paused, as people read it.
+type PausedModels struct {
+	Models  []PausedModel `json:"models"`
+	Tripped string        `json:"tripped,omitempty"`
+}
+
+// SetBreaker sets after how many failures in a row, and for how long, a model's work pauses.
+func (q *Queue) SetBreaker(b Breaker) {
+	q.mu.Lock()
+	q.breaker = b
+	q.mu.Unlock()
+}
+
+// Paused lists the models whose work waits after repeated failures, A–Z.
+func (q *Queue) Paused() []PausedModel {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	out := []PausedModel{}
+	for _, model := range slices.Sorted(maps.Keys(q.paused)) {
+		out = append(out, PausedModel{Model: model, Failures: q.streaks[model], Until: q.paused[model].UnixMilli()})
+	}
+	return out
+}
+
+// ResumeModel ends a model's pause and starts its waiting work.
+func (q *Queue) ResumeModel(ctx context.Context, model string) error {
+	q.mu.Lock()
+	_, ok := q.paused[model]
+	delete(q.paused, model)
+	delete(q.streaks, model)
+	q.mu.Unlock()
+	if !ok {
+		return nil
+	}
+	q.announcePauses(ctx, "")
+	return q.releaseJobs(ctx, 0, q.db.ReleasableAll)
+}
+
+// succeeded clears a model's run of failures.
+func (q *Queue) succeeded(model string) {
+	q.mu.Lock()
+	delete(q.streaks, model)
+	q.mu.Unlock()
+}
+
+// failed counts a run's failure towards pausing its model, unless cause says nothing of the model.
+func (q *Queue) failed(job store.Job, cause error) {
+	if !breaks(cause) {
+		return
+	}
+	q.mu.Lock()
+	b := q.breaker
+	q.streaks[job.Model]++
+	_, paused := q.paused[job.Model]
+	trip := b.After > 0 && q.streaks[job.Model] >= b.After && !paused
+	var until time.Time
+	var name string
+	if trip {
+		until = time.Now().Add(b.For)
+		q.paused[job.Model] = until
+		if name = q.modelName(job.Model); name == job.Model {
+			name = radiance.CloudModelName(job.Model)
+		}
+	}
+	q.mu.Unlock()
+	if !trip {
+		return
+	}
+	slog.Warn("pause a model after repeated failures", "model", job.Model, "failures", b.After, "until", until)
+	q.announcePauses(q.ctx, name)
+	time.AfterFunc(b.For, func() {
+		q.mu.Lock()
+		ended := q.paused[job.Model].Equal(until)
+		if ended {
+			delete(q.paused, job.Model)
+			delete(q.streaks, job.Model)
+		}
+		q.mu.Unlock()
+		if ended && q.ctx.Err() == nil {
+			q.announcePauses(q.ctx, "")
+			q.releaseNext()
+		}
+	})
+}
+
+// announcePauses tells administrators which models are paused, naming one just paused.
+func (q *Queue) announcePauses(ctx context.Context, tripped string) {
+	admins, err := q.db.Administrators(context.WithoutCancel(ctx))
+	if err != nil {
+		slog.Warn("tell administrators of paused models", "error", err)
+		return
+	}
+	state := PausedModels{Models: q.Paused(), Tripped: tripped}
+	for _, account := range admins {
+		q.hub.Publish(account, "models.paused", state)
+	}
+}
+
+// breaks reports whether a run's failure counts against its model: not a cancel, a request the
+// person or Studio refused, one the generator rejected as asked, or a load that waited for memory
+// other models held. A run that went silent (nil) counts.
+func breaks(err error) bool {
+	if err == nil {
+		return true
+	}
+	var response *radiance.HTTPError
+	var upstream *remote.Error
+	var held HeldError
+	status := 0
+	if errors.As(err, &response) {
+		status = response.Status
+	} else if errors.As(err, &upstream) {
+		status = upstream.Status
+	}
+	switch {
+	case errors.Is(err, context.Canceled), Refusal(err):
+		return false
+	case errors.As(err, &held):
+		return held.Why != WaitingForMemory
+	case slices.Contains(radiance.Crowded(), userJobError(err)):
+		return false
+	}
+	return status == 0 || status >= http.StatusInternalServerError
+}

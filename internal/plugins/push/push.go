@@ -13,6 +13,7 @@ import (
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -106,6 +107,8 @@ func (s *Service) observers() map[string]func(int64, any) {
 		"job.failed":  func(account int64, value any) { s.job(account, "job.failed", value) },
 		"dream.state": s.dream,
 		"chat.turn":   s.chat,
+		// Only administrators hear of a model paused after repeated failures.
+		"models.paused": s.paused,
 	}
 }
 
@@ -189,6 +192,16 @@ func (s *Service) chat(account int64, value any) {
 	s.enqueue(pending{account, "chat.reply", Notification{Title: "Reply ready", Body: body, URL: "/chat/" + turn.ConversationID, Tag: "chat-" + turn.ConversationID}})
 }
 
+// paused tells an administrator of a model just paused after repeated failures.
+func (s *Service) paused(account int64, value any) {
+	state, ok := value.(queue.PausedModels)
+	if !ok || state.Tripped == "" {
+		return
+	}
+	s.enqueue(pending{account, "models.paused", Notification{Title: "Model paused",
+		Body: state.Tripped + " kept failing, so its work waits. Resume it in Settings › Admin › Workers.", URL: "/settings/workers", Tag: "models-paused"}})
+}
+
 // enqueue skips accounts with an open event stream: an open app shows the event itself.
 func (s *Service) enqueue(item pending) {
 	if s.connected(item.account) {
@@ -229,7 +242,8 @@ func (s *Service) deliver(ctx context.Context, item pending) {
 	if err != nil {
 		return
 	}
-	on := map[string]bool{"chat.reply": prefs.ChatReply, "job.done": prefs.JobDone, "job.failed": prefs.JobFailed, "dream.quota_reached": prefs.DreamQuota, "dream.paused": prefs.DreamPaused}
+	on := map[string]bool{"chat.reply": prefs.ChatReply, "job.done": prefs.JobDone, "job.failed": prefs.JobFailed, "dream.quota_reached": prefs.DreamQuota, "dream.paused": prefs.DreamPaused,
+		"models.paused": prefs.JobFailed}
 	if !on[item.kind] {
 		return
 	}

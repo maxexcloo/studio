@@ -44,6 +44,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/admin/paused-models": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "model": string; };
+    response: Array<QueuePausedModel> | null;
+    transport: "json";
+  };
   "DELETE /api/admin/problems": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -394,6 +402,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: Array<StoreAccountJob> | null;
+    transport: "json";
+  };
+  "GET /api/admin/paused-models": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<QueuePausedModel> | null;
     transport: "json";
   };
   "GET /api/admin/performance": {
@@ -2502,6 +2518,7 @@ export interface StudioEventMap {
   "media.verdict": StoreMedia;
   "model.loading": { "model": string; };
   "model.policy.changed": { "accountId": number; "groupId": string; };
+  "models.paused": QueuePausedModels;
   "preferences.changed": StorePreferences;
   "prompt.changed": StorePromptRecord;
   "prompt.removed": { "id"?: string; };
@@ -2578,6 +2595,7 @@ export const STUDIO_EVENT_NAMES = [
   "media.verdict",
   "model.loading",
   "model.policy.changed",
+  "models.paused",
   "preferences.changed",
   "prompt.changed",
   "prompt.removed",
@@ -2873,6 +2891,10 @@ export type PushPublicKey = { "publicKey": string; };
 export type PushSubscribeRequestInput = { "deviceId": string; "label": string; "subscription": PushBrowserSubscriptionInput; };
 
 export type QueueCapabilities = { "audio"?: boolean; "audioKind"?: string; "batch"?: number; "defaultSize"?: string; "defaultSteps"?: number; "edit"?: boolean; "endFrame"?: boolean; "fixedSteps"?: number; "guidance"?: number; "guidanceRange"?: Array<number>; "inpaint"?: boolean; "instructions"?: boolean; "instructionsRequired"?: boolean; "keyframesWithRefs"?: boolean; "kind": string; "latentUpscale"?: number; "length"?: QueueVideoLength; "loraRank"?: number; "loras"?: boolean; "maxPixels"?: number; "maxSeconds"?: number; "maxSteps"?: number; "negative"?: boolean; "promptTokens"?: number; "rebalance"?: Array<JSONValue>; "references"?: number; "refineSteps"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; "song"?: boolean; "startFrame"?: boolean; "stepRange"?: Array<number>; "transparent"?: boolean; "videoClips"?: number; "videoReferences"?: number; "videoSounds"?: number; "vision"?: boolean; "voice"?: boolean; "voiceLibrary"?: boolean; };
+
+export type QueuePausedModel = { "failures": number; "model": string; "until": number; };
+
+export type QueuePausedModels = { "models": Array<QueuePausedModel> | null; "tripped"?: string; };
 
 export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
 
