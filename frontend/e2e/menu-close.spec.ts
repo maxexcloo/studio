@@ -1,0 +1,38 @@
+import { expect, generate, open, ownAppearance, test, unique } from "./fixtures";
+import { pick, viewerAction, viewerReady } from "./helpers";
+
+test("A sort choice closes its menu @shared", async ({ page }) => {
+  await open(page, "/library/models");
+  await page.getByRole("button", { name: "Sort", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Name Z–A", exact: true }).click();
+  await expect(page.getByRole("menu")).toBeHidden();
+});
+
+test("A toggle keeps its menu open @shared", async ({ page, request }) => {
+  const [id] = (await generate(request, { prompt: unique("A lantern on a jetty") })).results;
+  await open(page, `/images/${id}`);
+  await viewerReady(page);
+  await viewerAction(page, "Animate");
+  const review = page.getByRole("menuitemcheckbox", { name: "Review Prompt", exact: true });
+  const was = await review.getAttribute("aria-checked");
+  await review.click();
+  await expect(review).not.toHaveAttribute("aria-checked", was!);
+  // Turned back, as Review Prompt is the account's.
+  await review.click();
+  await expect(review).toHaveAttribute("aria-checked", was!);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+});
+
+test("A colour scheme or theme previews with the account menu still open @shared", async ({
+  page,
+}) => {
+  await ownAppearance(page);
+  await open(page, "/images");
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await pick(page, "Dark");
+  await pick(page, "Bloom");
+  await expect(page.getByRole("menuitemradio", { name: "Dark", exact: true })).toBeChecked();
+  await expect(page.getByRole("menuitemradio", { name: "Bloom", exact: true })).toBeChecked();
+  await expect(page.locator("html")).toHaveAttribute("data-preset", "bloom");
+});

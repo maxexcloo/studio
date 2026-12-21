@@ -19,7 +19,9 @@ export type MenuItem = {
   danger?: boolean;
   disabled?: boolean;
   checked?: boolean;
-  /** Stays open after a pick, for rows that toggle independently. */
+  /** A checkbox that turns on and off by itself rather than one choice of its section; it keeps the menu open. */
+  toggle?: boolean;
+  /** Stays open after a pick, for choices worth seeing take effect (a theme) or set before an action below. */
   keepOpen?: boolean;
   hint?: string;
   items?: MenuItem[];
@@ -158,9 +160,15 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
               fallback={
                 <DropdownMenu.Item
                   disabled={item().disabled}
-                  closeOnSelect={!item().keepOpen}
-                  // A checked option is one choice of its section.
-                  role={item().checked === undefined ? "menuitem" : "menuitemradio"}
+                  // Actions and choices close the menu; toggles keep it open so several can change.
+                  closeOnSelect={!(item().keepOpen ?? item().toggle)}
+                  role={
+                    item().checked === undefined
+                      ? "menuitem"
+                      : item().toggle
+                        ? "menuitemcheckbox"
+                        : "menuitemradio"
+                  }
                   aria-checked={
                     item().checked === undefined
                       ? undefined

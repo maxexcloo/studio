@@ -80,7 +80,7 @@ export function useRecreateMenu(ctx: {
               label: "Review Prompt",
               icon: icon(ScanText),
               checked: review.first(),
-              keepOpen: true,
+              toggle: true,
               onSelect: review.toggle,
             },
           ]
