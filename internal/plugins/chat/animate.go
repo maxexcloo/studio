@@ -36,8 +36,8 @@ type AnimateInput struct {
 	Modifiers       []string `json:"modifiers,omitempty"`
 	Seconds         float64  `json:"seconds,omitempty"`
 	Prompt          string   `json:"prompt,omitempty"`
-	// Context adds extra user or session context (Dream card notes/brief, Iterate trail history, or
-	// user direction) alongside any theme or instruction.
+	// Context is the person's direction for the item, alongside any theme or instruction; Studio
+	// adds the item's own origin context itself.
 	Context string `json:"context,omitempty"`
 	// Trail is the Iterate trail the clips join, kept as their origin reference.
 	Trail string `json:"trail,omitempty"`
@@ -144,7 +144,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 }
 
 // itemOriginContext pulls concise origin context (chat title/instructions/opening & latest turns,
-// Dream project brief, or Iterate trail steps) from the database—walking up derived parents when
+// Dream card and project brief, or Iterate trail steps) from the database—walking up derived parents when
 // needed—so Animate, Edit, Recreate and suggestions adapt automatically from any screen.
 func (s *service) itemOriginContext(ctx context.Context, account int64, item store.Media) string {
 	var parts []string
@@ -163,6 +163,22 @@ func (s *service) itemOriginContext(ctx context.Context, account int64, item sto
 			parts = append(parts, "Series / set: "+radiance.Truncate(strings.TrimSpace(parent.SetTitle), 140))
 		}
 		origin = parent
+	}
+	if item.Origin == "dream" {
+		var notes, reason, question string
+		_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx,
+				`SELECT notes, reason, question FROM dream_cards WHERE account_id=?1 AND id IN (
+				 SELECT d.card_id FROM dream_jobs d JOIN media m ON m.job_id=d.job_id WHERE m.id=?2
+				 UNION SELECT card_id FROM dream_members WHERE media_id=?2) ORDER BY id DESC LIMIT 1`,
+				account, item.ID,
+			).Scan(&notes, &reason, &question)
+		})
+		for _, line := range [][2]string{{"Notes", notes}, {"Why shown", reason}, {"Question", question}} {
+			if text := strings.Join(strings.Fields(line[1]), " "); text != "" {
+				parts = append(parts, line[0]+": "+radiance.Truncate(text, 400))
+			}
+		}
 	}
 	switch {
 	case origin.Origin == "chat" && origin.OriginRef != "":

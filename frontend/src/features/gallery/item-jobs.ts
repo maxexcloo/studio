@@ -21,7 +21,7 @@ import {
   useSavePreferences,
   useWorkDefaults,
 } from "../../queries/settings";
-import { itemContext, joinContext } from "./suggestions";
+import { itemContext } from "./suggestions";
 
 /** Failures already show through the mutation cache's toast. */
 export const noop = () => {};
@@ -80,8 +80,6 @@ export type Options = {
   onJob?: (job: StoreJob) => void;
   /** The Iterate trail an animated clip joins. */
   trail?: () => string;
-  /** Extra session context (Dream card/project, Iterate trail) passed to Animate, Edit, Recreate and suggestions. */
-  context?: (m: StoreMedia) => string | undefined;
   frameAt?: () => number;
   /** Where the menus show, so they hint only the keys bound there: F and D in the gallery, R and P too in the viewer. */
   keys?: "gallery" | "viewer";
@@ -157,7 +155,7 @@ export function useItemJobs(options: Options) {
       }),
     });
   const animateBody = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) => ({
-    context: joinContext(options.context?.(m), itemContext(m.id)),
+    context: itemContext(m.id) || undefined,
     generationModel: choices.videoModel()!,
     ids: [m.id],
     model: writer(),

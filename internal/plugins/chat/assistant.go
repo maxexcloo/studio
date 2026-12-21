@@ -143,8 +143,8 @@ type assistantInput struct {
 	GenerationModel string `json:"generationModel,omitempty"`
 	Issue           string `json:"issue,omitempty"`
 	Change          string `json:"change,omitempty"`
-	// Context adds extra session or user context (Dream card notes/brief, Iterate trail history,
-	// or user direction) to suggestions, edits, recreations and rewrites.
+	// Context is the person's direction for suggestions, edits, recreations and rewrites; Studio
+	// adds an item's own origin context itself.
 	Context string `json:"context,omitempty"`
 	// TemplateID names an Improve Prompt style for rewrite or a change template for ask-change.
 	TemplateID string `json:"templateId,omitempty"`

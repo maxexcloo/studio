@@ -28,7 +28,7 @@ import { useRecreateMenu } from "./recreate-menu";
 import { reviewPrompt } from "./review-prompt";
 import { copyActions } from "./share";
 import { GALLERIES, showSimilar, type Kind } from "./state";
-import { itemContext, joinContext, useSuggestions } from "./suggestions";
+import { itemContext, useSuggestions } from "./suggestions";
 import { useUpscaleMenu } from "./upscale-menu";
 
 /**
@@ -52,7 +52,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     navigate("/create");
   };
 
-  const contextOf = (m: StoreMedia) => joinContext(options.context?.(m), itemContext(m.id));
+  const contextOf = (m: StoreMedia) => itemContext(m.id) || undefined;
   // The assistant writes the change; with Review Prompt on, or for a video, its
   // proposal opens for review and runs as it stands.
   const change = (m: StoreMedia, ask: ChangeAsk) => {
@@ -100,7 +100,6 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         : mode === "edit"
           ? editChange(m, { change: request })
           : change(m, { change: request }),
-    options.context,
   );
   const changeTemplates = () => ready(templates) ?? [];
 

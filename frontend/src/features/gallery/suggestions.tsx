@@ -27,13 +27,6 @@ export const setItemContext = (id: number, text: string) =>
     }
     return { ...all, [id]: clean };
   });
-export const joinContext = (...parts: (string | undefined)[]) => {
-  const text = parts
-    .map((p) => p?.trim())
-    .filter(Boolean)
-    .join("\n");
-  return text ? text.slice(0, 1800) : undefined;
-};
 
 /** Steps that were written, rather than still being written or failed. */
 const written = (data?: NextSteps): data is Written =>
@@ -47,10 +40,7 @@ const answerMode = (m: StoreMedia, mode: Mode) =>
  * for ahead as the item shows (`prepare`) and again when a menu is about to open (`want`). Studio writes them in the background and its
  * `chat.next-steps` event fills them in; Refresh asks for others, and Guide… adds direction shared with future runs. `pick` runs a chosen one.
  */
-export function useSuggestions(
-  pick: (mode: Mode, m: StoreMedia, request: string) => void,
-  surfaceContext?: (m: StoreMedia) => string | undefined,
-) {
+export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string) => void) {
   const me = useMe(),
     writer = useAssistantModel();
   const on = () => hasPlugin(me, "chat") && !!writer();
@@ -67,7 +57,8 @@ export function useSuggestions(
       else next.delete(slot);
       return next;
     });
-  const contextOf = (m: StoreMedia) => joinContext(surfaceContext?.(m), itemContext(m.id));
+  // Studio adds the item's own context (its chat, Dream card or trail), so only Guide text keys them.
+  const contextOf = (m: StoreMedia) => itemContext(m.id) || undefined;
   const key = (m: StoreMedia, mode: Mode, context = contextOf(m)) =>
     chatKeys.nextSteps(m.id, answerMode(m, mode), context ?? "");
   const query = useQuery(() => {
@@ -169,8 +160,7 @@ export function useSuggestions(
               run: (text) => {
                 setItemContext(m.id, text);
                 // Re-warm all modes under the new guidance, and immediately refresh the open mode.
-                const nextContext = joinContext(surfaceContext?.(m), text);
-                refresh(m, mode, nextContext);
+                refresh(m, mode, text.trim() || undefined);
               },
             }),
         },

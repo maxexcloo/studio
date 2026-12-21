@@ -84,18 +84,7 @@ export function DreamDeck() {
   const modelList = () => (models.isSuccess ? models.data : undefined);
   const projectOf = (id?: number) =>
     projects.isSuccess ? projects.data.find((p) => p.id === id) : undefined;
-  const contextOf = (m: StoreMedia) => {
-    const card = shown().find((c) => mediaOf(c).some((x) => x.id === m.id));
-    if (!card) return undefined;
-    const parts: string[] = [];
-    // Dream project brief is already loaded from the DB on the server; send only ephemeral card context here.
-    if (card.notes) parts.push(`Notes: ${card.notes}`);
-    if (card.reason) parts.push(`Why shown: ${card.reason}`);
-    if (card.question) parts.push(`Question: ${card.question}`);
-    const text = parts.join("\n");
-    return text ? text.slice(0, 1600) : undefined;
-  };
-  const menus = useDeckMenus(contextOf);
+  const menus = useDeckMenus();
   const marks = useMarks();
   const activeParents = useQueueJobs(
     (list) =>
