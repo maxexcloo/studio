@@ -10,14 +10,18 @@ import (
 	"github.com/maxexcloo/studio/internal/remote"
 )
 
-// A text model's outage leaves the vision model asked, and the other way round.
+// A text model's outage leaves the cloud model that reads images asked, which reads them in its
+// place while a person is here.
 func TestCloudOutageRestsOnlyThatModel(t *testing.T) {
-	a := &Assistant{Model: "cloud/text", Vision: "cloud/vision", CloudChat: func(_ context.Context, model string, _ []ChatMessage) (string, error) {
-		if model == "cloud/text" {
-			return "", &remote.Error{Status: 500}
-		}
-		return "seen", nil
-	}}
+	text, vision := Model{ID: "cloud/text"}, Model{ID: "cloud/vision"}
+	vision.Capabilities.ImageInput = true
+	a := &Assistant{Model: "cloud/text", CloudModels: func(context.Context) ([]Model, error) { return []Model{text, vision}, nil },
+		CloudChat: func(_ context.Context, model string, _ []ChatMessage) (string, error) {
+			if model == "cloud/text" {
+				return "", &remote.Error{Status: 500}
+			}
+			return "seen", nil
+		}}
 	if _, ok, err := a.AskCloud(t.Context(), nil); ok || err != nil || !a.CloudOut() {
 		t.Fatalf("an out text model should rest: %v %v", ok, err)
 	}
@@ -63,5 +67,42 @@ func TestCloudBlipsRestBrieflyAndLimitsUntilTheirReset(t *testing.T) {
 	}
 	if rest := restFor(&remote.Error{Status: 429}); rest < cloudRest-time.Second {
 		t.Fatalf("a limit without a reset should rest cloudRest, rested %v", rest)
+	}
+}
+
+// Background work goes to the away model only while nobody is here, and back to the attended
+// model the moment someone queues work; what a person asks for always uses the attended model.
+func TestBackgroundWorkSwitchesToTheAwayModelWhileNobodyIsHere(t *testing.T) {
+	away := true
+	var asked []string
+	a := &Assistant{Model: "cloud/text", Away: "local-chat", Unattended: func(context.Context) bool { return away },
+		CloudChat: func(_ context.Context, model string, _ []ChatMessage) (string, error) {
+			asked = append(asked, model)
+			return "ok", nil
+		}}
+	cold := Model{ID: "local-chat", State: "cold"}
+	cold.Capabilities.Chat = true
+	background := WithBackground(t.Context())
+	if _, ok, _ := a.AskCloud(background, nil); ok || len(asked) != 0 {
+		t.Fatalf("background work while away should skip the cloud model, asked %v", asked)
+	}
+	if model, ok := a.Local(background, []Model{cold}, "", false); !ok || model != "local-chat" {
+		t.Fatalf("background work while away should load the away model, got %q", model)
+	}
+	if status := a.Status(t.Context()); !status.Away || status.Model != "local-chat" || status.Done != 1 {
+		t.Fatalf("status while away: %+v", status)
+	}
+	if _, ok, _ := a.AskCloud(t.Context(), nil); !ok || len(asked) != 1 {
+		t.Fatal("what a person asks for should use the attended model while away")
+	}
+	away = false
+	if _, ok, _ := a.AskCloud(background, nil); !ok || len(asked) != 2 {
+		t.Fatal("background work should go back to the attended model once someone is here")
+	}
+	if model, ok := a.Local(background, []Model{cold}, "", false); ok {
+		t.Fatalf("background work shouldn't load the away model while someone is here, got %q", model)
+	}
+	if status := a.Status(t.Context()); status.Away || status.Model != "cloud/text" {
+		t.Fatalf("status while here: %+v", status)
 	}
 }

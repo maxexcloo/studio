@@ -353,8 +353,10 @@ func (s *Service) outline(ctx context.Context, job store.Job) error {
 // busy or the reply was unusable twice.
 func (s *Service) write(ctx context.Context, account int64, prompt string) (d store.Description, ok bool, err error) {
 	messages := []radiance.ChatMessage{{Role: "system", Content: outlineInstruction}, {Role: "user", Content: radiance.Truncate(prompt, 1000)}}
+	ctx = radiance.WithBackground(ctx)
 	_, err = radiance.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-		reply, ok, err := s.assistant.AskCloud(radiance.Fit(ctx, radiance.Model{ID: s.assistant.Model}), messages)
+		model, _ := s.assistant.For(ctx)
+		reply, ok, err := s.assistant.AskCloud(radiance.Fit(ctx, radiance.Model{ID: model}), messages)
 		if !ok && err == nil {
 			reply, err = s.resident(ctx, account, messages)
 		}
@@ -385,7 +387,7 @@ func (s *Service) resident(ctx context.Context, account int64, messages []radian
 	if err != nil {
 		return "", err
 	}
-	model, ok := s.assistant.Local(slices.DeleteFunc(models, func(m radiance.Model) bool { return m.ID == s.vision }), "", false)
+	model, ok := s.assistant.Local(ctx, slices.DeleteFunc(models, func(m radiance.Model) bool { return m.ID == s.vision }), "", false)
 	if !ok {
 		return "", errNoWriter
 	}

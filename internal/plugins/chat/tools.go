@@ -100,14 +100,14 @@ func (s *service) inspectTool(ctx context.Context, a store.Account, raw json.Raw
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	// Without a model, a Radiance model that reads images inspects, assistant.vision-model first.
+	// Without a model, a Radiance model that reads images inspects, assistant.model first.
 	if args.Model == "" {
 		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 		if err != nil {
 			return nil, err
 		}
 		var ok bool
-		if args.Model, ok = s.Assistant.LocalVision(models); !ok {
+		if args.Model, ok = s.Assistant.LocalVision(ctx, models); !ok {
 			return nil, plugin.ToolError{Message: errNoVision.Error()}
 		}
 	}

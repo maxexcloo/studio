@@ -198,6 +198,14 @@ func (s *Store) QueueIdle(ctx context.Context) (bool, error) {
 	return !busy, err
 }
 
+// Away reports whether nothing but Dream is running or queued, so nobody waits on Studio.
+func (s *Store) Away(ctx context.Context) (bool, error) {
+	var busy bool
+	err := s.read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE origin != 'dream' AND (status IN ('running', 'cancelling')
+		OR (status = 'queued' AND NOT `+heldJob+`)))`).Scan(&busy)
+	return !busy, err
+}
+
 // DescriptionStatus is what the background description has left: items without a caption from the
 // current instructions and items without a vector from the embedding model.
 type DescriptionStatus struct {

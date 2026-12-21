@@ -884,20 +884,20 @@ func (s *service) seeingReply(ctx context.Context, models []radiance.Model, brie
 	if len(messages) > 2 {
 		seen = append(seen, messages[2:]...)
 	}
+	ctx = radiance.WithBackground(ctx)
 	if reply, ok, err := s.Assistant.AskVision(ctx, seen); err != nil || ok {
 		return reply, ok, err
 	}
-	for _, m := range models {
-		if m.Capabilities.Chat && m.Capabilities.ImageInput && m.State == "resident" {
-			reply, err := s.Radiance.Chat(radiance.WithBackground(radiance.Fit(ctx, m)), m.ID, seen, nil, nil)
-			if err != nil {
-				slog.Warn("Dream's resident vision writer failed; falling back to text writer", "model", m.ID, "error", err)
-				return "", false, nil
-			}
-			return radiance.WithoutThinking(reply.Content), true, nil
-		}
+	model, ok := s.Assistant.LocalVision(ctx, models)
+	if !ok {
+		return "", false, nil
 	}
-	return "", false, nil
+	reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, model), model, seen, nil, nil)
+	if err != nil {
+		slog.Warn("Dream's vision writer failed; falling back to text writer", "model", model, "error", err)
+		return "", false, nil
+	}
+	return radiance.WithoutThinking(reply.Content), true, nil
 }
 
 // writerSampling samples Dream's writers freely, so ideas vary, and caps their replies.
@@ -922,7 +922,11 @@ func write[T any](ctx context.Context, s *service, a store.Account, models []rad
 // writerReply answers with writer-model where the account may use it, else the cloud assistant
 // model, else a resident Radiance chat model; errNoWriter without any.
 func (s *service) writerReply(ctx context.Context, a store.Account, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
-	ctx = writerSampling(ctx)
+	ctx = writerSampling(radiance.WithBackground(ctx))
+	// While nobody is here, the away assistant model writes instead.
+	if _, away := s.Assistant.For(ctx); away {
+		return s.assistantReply(ctx, models, messages)
+	}
 	if model := s.WriterModel; model != "" && s.Cloud != nil && s.Cloud.Converse != nil &&
 		(!strings.HasSuffix(model, "-uncensored") || a.Access.Features["uncensoredModels"]) {
 		asked := ctx
@@ -947,14 +951,17 @@ func (s *service) writerReply(ctx context.Context, a store.Account, models []rad
 // assistantReply answers with the cloud assistant model, else a resident Radiance chat model;
 // errNoWriter without either.
 func (s *service) assistantReply(ctx context.Context, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
-	if reply, ok, err := s.Assistant.AskCloud(radiance.Fit(ctx, radiance.Model{ID: s.Assistant.Model}), messages); err != nil || ok {
-		return reply, err
+	ctx = radiance.WithBackground(ctx)
+	if model, _ := s.Assistant.For(ctx); radiance.CloudModel(model) {
+		if reply, ok, err := s.Assistant.AskCloud(radiance.Fit(ctx, radiance.Model{ID: model}), messages); err != nil || ok {
+			return reply, err
+		}
 	}
-	model, ok := s.Assistant.Local(models, "", false)
+	model, ok := s.Assistant.Local(ctx, models, "", false)
 	if !ok {
 		return "", errNoWriter
 	}
-	reply, err := s.Radiance.Chat(radiance.WithBackground(radiance.FitTo(ctx, models, model)), model, messages, nil, nil)
+	reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, model), model, messages, nil, nil)
 	return radiance.WithoutThinking(reply.Content), err
 }
 
