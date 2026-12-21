@@ -11,7 +11,8 @@ import { TabIndicator } from "./tab-indicator";
 export function Segmented<T extends string>(props: {
   value: T;
   onChange: (v: T) => void;
-  options: { value: T; label: JSX.Element }[];
+  /** `title` names a segment that shows only an icon. */
+  options: { value: T; label: JSX.Element; title?: string }[];
   label: string;
   class?: string;
 }) {
@@ -20,7 +21,7 @@ export function Segmented<T extends string>(props: {
       value={props.value}
       onChange={(v) => v && props.onChange(v as T)}
       aria-label={props.label}
-      class={["tabs__list-container inline-flex", props.class]}
+      class={["tabs__list-container inline-flex bg-default!", props.class]}
     >
       <div class="tabs__list w-full! min-w-0!" data-orientation="horizontal">
         <TabIndicator value={props.value} values={props.options.map((o) => o.value)} />
@@ -28,6 +29,7 @@ export function Segmented<T extends string>(props: {
           {(o) => (
             <SegmentedControl.Item
               value={o().value}
+              title={o().title}
               class="tabs__tab w-auto min-w-0 flex-auto gap-1.5 px-3 max-md:px-1.5 has-focus-visible:status-focused"
             >
               <SegmentedControl.ItemInput />

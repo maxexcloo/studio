@@ -108,7 +108,7 @@
     padding: var(--nest-inset);
   }
   .tabs__tab {
-    @apply relative z-1 flex h-7 w-full items-center justify-center px-4 text-center text-sm font-medium text-muted outline-none no-highlight pointer-coarse:min-h-11 motion-reduce:transition-none;
+    @apply relative z-1 flex h-7 w-full items-center justify-center px-4 text-center text-sm font-medium text-muted outline-none select-none no-highlight pointer-coarse:min-h-11 motion-reduce:transition-none;
     border-radius: var(--field-radius);
     cursor: var(--cursor-interactive);
     transition:

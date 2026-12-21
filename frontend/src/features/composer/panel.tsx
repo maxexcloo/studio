@@ -246,6 +246,7 @@ function Expanded(props: PanelProps) {
                 onChange={switchKind}
                 options={outputs().map((o) => ({
                   value: o.value,
+                  title: desktop() && !compact() ? undefined : o.name,
                   label:
                     desktop() && !compact() ? (
                       o.name
