@@ -286,7 +286,12 @@ export function Results(props: {
       <Show when={!props.small && props.actions !== false && target()}>
         {(id) => (
           <div class="md:[@media(hover:hover)]:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
-            <CardActions id={id()} actions={actions} ready={hydrated(id())} />
+            <CardActions
+              id={id()}
+              actions={actions}
+              ready={hydrated(id())}
+              all={() => made().map((m) => m.id)}
+            />
           </div>
         )}
       </Show>

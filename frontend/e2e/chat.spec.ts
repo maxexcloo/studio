@@ -155,6 +155,37 @@ test("A chat result's card shows its actions, and its tile opens the gallery's i
   await expect(page.getByRole("menuitem", { name: "Recreate", exact: true })).toBeVisible();
 });
 
+test("A chat result card's Animate runs on all its images, or those liked, in one request @shared", async ({
+  page,
+  request,
+}) => {
+  const { id, title } = await createChat(request, "Kite Clips");
+  const call = JSON.stringify({
+    prompt: unique("A kite pair"),
+    models: ["fixture-image"],
+    count: 2,
+  });
+  await request.post(`/api/plugins/chat/conversations/${id}/messages`, {
+    data: { content: `fixture:tool generate ${call}` },
+  });
+  const sent: number[][] = [];
+  await page.route("**/api/plugins/chat/animate", (route) => {
+    sent.push(route.request().postDataJSON().ids);
+    return route.fulfill({ json: { prompts: [], jobs: [] } });
+  });
+  await openChat(page, { id, title });
+  await withActions(page, "2 Images");
+  const actions = log(page).getByRole("toolbar", { name: "Result Actions", exact: true });
+  await actions.getByRole("button", { name: "Animate", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Animate Liked" })).toBeDisabled();
+  await pick(page, "Animate All");
+  await page
+    .getByRole("menu", { name: "Animate All" })
+    .getByText("Come Alive", { exact: true })
+    .click();
+  await expect.poll(() => sent.map((ids) => ids.length)).toEqual([2]);
+});
+
 test("A generation's Open leads to what it made @shared", async ({ page, request }) => {
   const title = unique("Kite Turns");
   const id = await chatRuns(request, title, [unique("A red kite"), unique("A blue kite")]);
