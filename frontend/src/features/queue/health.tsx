@@ -158,7 +158,7 @@ export function Health(props: { close: () => void }) {
     <For each={active()}>
       {(s) => (
         <span
-          class="flex items-center gap-1.5 tabular-nums"
+          class="flex min-w-0 items-center gap-1.5 truncate tabular-nums"
           title={`${s.running} running · ${s.queued} waiting · ${s.resident} of ${s.models} models loaded`}
         >
           <Dot service={s} />
@@ -192,10 +192,7 @@ export function Health(props: { close: () => void }) {
         type="button"
         aria-label="Open Workers"
         onClick={() => (props.close(), navigate("/settings/workers"))}
-        class={[
-          line,
-          "items-center rounded-sm text-left hover:text-foreground pointer-coarse:min-h-11",
-        ]}
+        class="grid w-full grid-cols-2 items-center gap-x-3 gap-y-1 rounded-sm text-left text-xs text-muted hover:text-foreground pointer-coarse:min-h-11"
       >
         {rows()}
       </button>
