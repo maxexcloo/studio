@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -77,15 +76,6 @@ var promptIdeasInstruction = prompts.Lines("Propose four genuinely distinct, rea
 	prompts.Data("the person's ratings, example prompts and taste profile"), prompts.Craft, prompts.Menu, prompts.AmericanEnglish,
 	prompts.JSON(`{"ideas": [{"label": "<title>", "brief": "<short brief>", "prompt": "<prompt text>"}]}`))
 
-func labelKey(label string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) || unicode.IsNumber(r) {
-			return unicode.ToLower(r)
-		}
-		return -1
-	}, label)
-}
-
 func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Account) {
 	var input struct {
 		Model   string   `json:"model"`
@@ -142,9 +132,9 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 		order[i] = i
 	}
 	slices.SortStableFunc(order, func(i, j int) int { return cmp.Compare(scores[j], scores[i]) })
-	prompts := []string{}
+	likedPrompts := []string{}
 	for _, i := range order[:min(5, len(order))] {
-		prompts = append(prompts, radiance.Truncate(examples[i].prompt, 360))
+		likedPrompts = append(likedPrompts, radiance.Truncate(examples[i].prompt, 360))
 	}
 	instruction := promptIdeasInstruction
 	if len(input.Offered) > 0 {
@@ -159,7 +149,7 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 		}
 	}
 	data, _ := json.Marshal(map[string]any{"startingPrompt": input.Prompt, "likedTraits": liked,
-		"dislikedTraits": disliked, "likedExamples": prompts, "taste": steering.Lines()})
+		"dislikedTraits": disliked, "likedExamples": likedPrompts, "taste": steering.Lines()})
 	messages := []radiance.ChatMessage{
 		{Role: "system", Content: instruction},
 		{Role: "user", Content: string(data)},
@@ -181,7 +171,7 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 				Brief:  radiance.Line(idea.Brief, 60),
 				Prompt: strings.TrimSpace(idea.Prompt),
 			}
-			key := labelKey(idea.Label)
+			key := prompts.MenuKey(idea.Label)
 			if key == "" || idea.Prompt == "" || len(idea.Prompt) > 16384 || seen[key] {
 				continue
 			}
