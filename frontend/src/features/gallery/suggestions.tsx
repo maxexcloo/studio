@@ -4,6 +4,7 @@ import { createSignal } from "solid-js";
 
 import type { ChatNextStep, StoreMedia } from "../../api/types.gen";
 import { chatKeys, chatQueries, type NextSteps } from "../../data/plugins/chat/queries";
+import { persisted } from "../../lib/persisted";
 import { queryClient, ready } from "../../queries/client";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -15,18 +16,19 @@ import { toast } from "../../ui/toast";
 export type Mode = "edit" | "recreate" | "motion";
 type Written = Exclude<NextSteps, { status: string }> & { steps?: ChatNextStep[] };
 
-/** User-supplied direction per item, shared across suggestions, Animate, Edit and Recreate. */
-const [guidance, setGuidance] = createSignal<Record<number, string>>({});
-export const itemContext = (id: number) => guidance()[id] ?? "";
-export const setItemContext = (id: number, text: string) =>
-  setGuidance((all) => {
-    const clean = text.trim();
-    if (!clean) {
-      const { [id]: _, ...rest } = all;
-      return rest;
-    }
-    return { ...all, [id]: clean };
-  });
+/** The person's direction per item, shared across suggestions, Animate, Edit and Recreate. */
+const [guidance, saveGuidance] = persisted<{ items: Record<number, string> }>("guidance", {
+  items: {},
+});
+// The most items whose direction is kept; the oldest items (lowest IDs) go first.
+const MAX_GUIDED = 200;
+export const itemContext = (id: number) => guidance.items[id] ?? "";
+export const setItemContext = (id: number, text: string) => {
+  const { [id]: _, ...rest } = guidance.items;
+  const clean = text.trim();
+  const kept = Object.entries(rest).slice(clean ? 1 - MAX_GUIDED : -MAX_GUIDED);
+  saveGuidance({ items: { ...Object.fromEntries(kept), ...(clean && { [id]: clean }) } });
+};
 
 /** Steps that were written, rather than still being written or failed. */
 const written = (data?: NextSteps): data is Written =>
@@ -159,7 +161,7 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
               optional: true,
               run: (text) => {
                 setItemContext(m.id, text);
-                // Re-warm all modes under the new guidance, and immediately refresh the open mode.
+                // The open menu's suggestions are written under it now, the others as their menus open.
                 refresh(m, mode, text.trim() || undefined);
               },
             }),
