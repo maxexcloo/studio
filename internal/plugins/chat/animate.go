@@ -84,7 +84,7 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 	}
 	if brief.Seconds == 0 {
 		// The writer paces the clip to the length the model makes by default.
-		prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: "video", Model: input.GenerationModel, Request: json.RawMessage(`{"prompt":"x"}`)})
+		prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: "video", Provider: queue.ReusedProvider("video", input.GenerationModel), Model: input.GenerationModel, Request: json.RawMessage(`{"prompt":"x"}`)})
 		if err != nil {
 			return brief, err
 		}
