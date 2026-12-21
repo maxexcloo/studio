@@ -45,6 +45,8 @@ type ExternalAction = {
   busy?: boolean;
   /** Shows as a toggle, filled while on. */
   on?: boolean;
+  /** Carries it into the composer, as the gallery viewer's create menus do: named where there's room. */
+  creates?: boolean;
 };
 
 const typing = (t: EventTarget | null) =>
@@ -92,6 +94,7 @@ export function ExternalViewer(props: {
   const showDetails = () => (roomy() ? togglePanel() : setSheet(true));
   let pswp: PhotoSwipe | undefined;
   const item = () => props.items[index()];
+  const actions = () => props.actions(index());
   const itemAt = (i: number) => props.items[i];
   const changed = (i: number) => props.onChange?.(i);
   const closed = () => props.onClose();
@@ -309,22 +312,51 @@ export function ExternalViewer(props: {
           <div
             data-chrome
             ref={trackBar("bottom")}
-            class="@container pointer-events-auto absolute bottom-0 left-0 border-t border-border bg-background pb-(--safe-bottom)"
+            class="pointer-events-auto absolute bottom-0 left-0 border-t border-border bg-background pb-(--safe-bottom)"
             style={{ right: panel() ? `${PANEL}px` : 0 }}
           >
-            <div role="toolbar" class="flex flex-wrap items-center justify-center gap-0.5 px-1">
-              <For each={props.actions(index())} keyed={false}>
-                {(a) => (
-                  <NamedAction
-                    label={a().label}
-                    icon={<Icon of={a().icon} class={{ "fill-current": !!a().on }} />}
-                    on={a().on}
-                    class="aria-pressed:bg-on-media/15"
-                    disabled={a().busy}
-                    onClick={() => a().run()}
-                  />
-                )}
-              </For>
+            {/* As the gallery viewer's bar: what goes to the composer by name, then the rest as icons. */}
+            <div class={["flex w-full", desktop() ? "px-14" : "px-1"]}>
+              <div class="@container flex min-w-0 flex-1 justify-center">
+                <div role="toolbar" class="flex flex-wrap items-center justify-center gap-2">
+                  <For each={[true, false]} keyed={false}>
+                    {(creates) => (
+                      <Show when={actions().some((a) => !!a.creates === creates())}>
+                        <div class="flex flex-wrap items-center justify-center gap-0.5">
+                          <For
+                            each={actions().filter((a) => !!a.creates === creates())}
+                            keyed={false}
+                          >
+                            {(a) => (
+                              <Show
+                                when={creates()}
+                                fallback={
+                                  <ActionButton
+                                    label={a().label}
+                                    on={a().on}
+                                    class="aria-pressed:bg-on-media/15"
+                                    disabled={a().busy}
+                                    onClick={() => a().run()}
+                                  >
+                                    <Icon of={a().icon} class={{ "fill-current": !!a().on }} />
+                                  </ActionButton>
+                                }
+                              >
+                                <NamedAction
+                                  label={a().label}
+                                  icon={<Icon of={a().icon} />}
+                                  disabled={a().busy}
+                                  onClick={() => a().run()}
+                                />
+                              </Show>
+                            )}
+                          </For>
+                        </div>
+                      </Show>
+                    )}
+                  </For>
+                </div>
+              </div>
             </div>
           </div>
           <Show when={panel()}>

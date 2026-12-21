@@ -56,9 +56,9 @@ export function CivitaiViewer(props: {
       ...(item.generation?.prompt
         ? [{ label: "Use Prompt", icon: WandSparkles, run: () => props.handoff.usePrompt(item) }]
         : []),
-      { label: "Animate", icon: Clapperboard, busy, run: use("animate") },
-      { label: "Recreate", icon: RefreshCw, busy, run: use("recreate") },
-      { label: "Reference", icon: Paperclip, busy, run: use("reference") },
+      { label: "Animate", icon: Clapperboard, busy, creates: true, run: use("animate") },
+      { label: "Recreate", icon: RefreshCw, busy, creates: true, run: use("recreate") },
+      { label: "Reference", icon: Paperclip, busy, creates: true, run: use("reference") },
       {
         label: "Save",
         icon: Bookmark,

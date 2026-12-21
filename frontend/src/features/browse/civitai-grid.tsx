@@ -1,19 +1,16 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onCleanup, untrack } from "solid-js";
 
+import { columnsOn } from "../../lib/columns";
 import { onScrollFrame } from "../../lib/scroll-frame";
-import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
 import { fadeIn } from "../../theme/motion";
-import { view, type Size } from "./civitai-options";
+import { view } from "./civitai-options";
 import { scrollerOf } from "./frame";
 
 const GAP = 8;
 /** The height of a band, the unit the grid virtualises. */
 const BAND = 400;
-/** The narrowest a tile gets on desktop, and how many fit a phone's width. */
-const WIDTHS: Record<Size, number> = { small: 150, medium: 210, large: 320 };
-const PHONE: Record<Size, number> = { small: 3, medium: 2, large: 1 };
 /** Where each listing was left, so returning to it from Studio or another tab lands there. */
 const places = new Map<string, number>();
 
@@ -38,12 +35,7 @@ export function Masonry<T extends { key: string }>(props: {
   });
   const grid = createMemo(() => {
     const { width } = box();
-    const columns =
-      view.display === "feed"
-        ? 1
-        : desktop()
-          ? Math.max(2, Math.floor((width + GAP) / (WIDTHS[view.size] + GAP)))
-          : PHONE[view.size];
+    const columns = view.display === "feed" ? 1 : columnsOn(view.columns);
     const lane = (width - GAP * (columns - 1)) / columns;
     const lanes = Array<number>(columns).fill(0);
     const bands: { item: T; left: number; top: number; height: number }[][] = [];

@@ -1,3 +1,4 @@
+import type { Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
 
 export const MODEL_SORTS = [["Highest Rated", "Most Downloaded", "Most Liked"], ["Newest"]];
@@ -50,18 +51,12 @@ export const TABS: { value: Tab; label: string }[] = [
   { value: "videos", label: "Videos" },
   { value: "saved", label: "Saved" },
 ];
-export const SIZES = [
-  { value: "small", label: "Small" },
-  { value: "medium", label: "Medium" },
-  { value: "large", label: "Large" },
-] as const;
 export const LAYOUTS = [
   { value: "feed", label: "Feed" },
   { value: "grid", label: "Grid" },
   { value: "masonry", label: "Masonry" },
 ] as const;
 export type Layout = (typeof LAYOUTS)[number]["value"];
-export type Size = (typeof SIZES)[number]["value"];
 
 /** A filter by something of Civitai's own, shown by its name. */
 export type Named = { id: number; name: string };
@@ -84,7 +79,7 @@ export type View = {
   badges: boolean;
   facts: boolean;
   display: Layout;
-  size: Size;
+  columns: Columns;
   savedKind: "" | "models" | "images" | "videos";
   savedSort: "newest" | "oldest" | "name" | "popular";
   // The rest last until the page reloads.
@@ -125,7 +120,7 @@ export const [view, setView] = persisted<View>(
     badges: true,
     facts: true,
     display: "feed",
-    size: "medium",
+    columns: [2, 5],
     savedKind: "",
     savedSort: "newest",
     q: "",

@@ -19,7 +19,6 @@ import { More, Pending } from "./pending";
 import { useReddit } from "./reddit-actions";
 import { Strip, Tools, type SavedSort } from "./reddit-bar";
 import { Dialogs } from "./reddit-feed";
-import { Places } from "./reddit-places";
 import { PostSheet } from "./reddit-post";
 import { Posts } from "./reddit-posts";
 import { SearchField } from "./reddit-search";
@@ -201,7 +200,6 @@ export default function Reddit() {
   return (
     <Frame
       search={<SearchField reddit={reddit} onOpen={onText} />}
-      rail={<Places reddit={reddit} />}
       strip={
         <Strip
           reddit={reddit}

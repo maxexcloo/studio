@@ -25,7 +25,7 @@ async function civitaiPictures(page: Page) {
 async function openModel(page: Page) {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
-  await browser(page).getByRole("button", { name: "Ink Wash", exact: true }).click();
+  await browser(page).getByRole("link", { name: "Ink Wash", exact: true }).click();
   const model = sheet(page, "Ink Wash");
   await expect(model).toBeVisible();
   return model;
@@ -62,14 +62,14 @@ test("Civitai bookmarks a model and lists it under Saved @shared", async ({ page
   await expect(model.getByRole("button", { name: "Remove from Saved", exact: true })).toBeVisible();
   await model.getByRole("button", { name: "Close", exact: true }).click();
   await browser(page).getByText("Saved", { exact: true }).click();
-  await expect(browser(page).getByRole("button", { name: "Ink Wash", exact: true })).toBeVisible();
+  await expect(browser(page).getByRole("link", { name: "Ink Wash", exact: true })).toBeVisible();
 });
 
 test("Civitai saves an image to a new list, which Saved narrows to", async ({ page }) => {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   await browser(page).getByText("Images", { exact: true }).click();
-  const tile = browser(page).getByRole("button", { name: "Image by painter", exact: true });
+  const tile = browser(page).getByRole("link", { name: "Image by painter", exact: true });
   await tile.first().click({ button: "right" });
   await page.getByRole("menuitem", { name: "Save to List…", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Save to List", exact: true });
@@ -82,14 +82,14 @@ test("Civitai saves an image to a new list, which Saved narrows to", async ({ pa
   await browser(page).getByRole("button", { name: "List", exact: true }).click();
   await page.getByRole("menu").getByText(name, { exact: true }).click();
   await expect(tile).toHaveCount(1);
-  await expect(browser(page).getByRole("button", { name: "Ink Wash", exact: true })).toBeHidden();
+  await expect(browser(page).getByRole("link", { name: "Ink Wash", exact: true })).toBeHidden();
 });
 
 test("Civitai's images narrow to those with a prompt, and search reads it", async ({ page }) => {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   await browser(page).getByText("Images", { exact: true }).click();
-  const tile = browser(page).getByRole("button", { name: "Image by painter", exact: true });
+  const tile = browser(page).getByRole("link", { name: "Image by painter", exact: true });
   await expect(tile).toHaveCount(2);
   const search = browser(page).getByRole("textbox", { name: "Search Civitai", exact: true });
   await search.fill("heron");
@@ -105,10 +105,7 @@ test("A Civitai image's prompt goes to Composer, and the browser returns where i
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   await browser(page).getByText("Images", { exact: true }).click();
-  await browser(page)
-    .getByRole("button", { name: "Image by painter", exact: true })
-    .first()
-    .click();
+  await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
   await page.getByRole("toolbar").getByRole("button", { name: "Use Prompt", exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
@@ -132,10 +129,7 @@ test("A Civitai image becomes a composer reference once imported", async ({ page
   });
   await openSource(page, "Civitai");
   await browser(page).getByText("Images", { exact: true }).click();
-  await browser(page)
-    .getByRole("button", { name: "Image by painter", exact: true })
-    .first()
-    .click();
+  await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
   await page.getByRole("toolbar").getByRole("button", { name: "Reference", exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
   expect(imports).toBe(1);
@@ -166,7 +160,7 @@ test("Civitai lists videos in their own tab", async ({ page }) => {
   await openSource(page, "Civitai");
   await browser(page).getByText("Videos", { exact: true }).click();
   await expect(
-    browser(page).getByRole("button", { name: "Video by painter", exact: true }),
+    browser(page).getByRole("link", { name: "Video by painter", exact: true }),
   ).toBeVisible();
 });
 
@@ -279,10 +273,7 @@ test("A swipe up on a Civitai image shows its details, and a drag down closes th
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   await browser(page).getByText("Images", { exact: true }).click();
-  await browser(page)
-    .getByRole("button", { name: "Image by painter", exact: true })
-    .first()
-    .click();
+  await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
   const viewer = page.getByRole("dialog", { name: "Viewer", exact: true });
   const details = page.getByRole("dialog", { name: "Details", exact: true });
   await expect(viewer).toBeAttached();
@@ -297,4 +288,38 @@ test("A swipe up on a Civitai image shows its details, and a drag down closes th
   await expect(viewer).toBeAttached();
   await touchDrag(page, [195, 350], [195, 700]);
   await expect(viewer).toHaveCount(0);
+});
+
+test("A Civitai card links to Civitai, and while selecting a press on its name selects it @shared", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  const card = browser(page).getByRole("link", { name: "Ink Wash", exact: true });
+  await expect(card).toHaveAttribute("href", /^https:\/\/civitai\.com\/models\/7/);
+  await browser(page).getByRole("button", { name: "Select", exact: true }).click();
+  // The card's link covers its name, so the press lands where the name shows.
+  await browser(page)
+    .getByRole("heading", { name: "Ink Wash", exact: true })
+    .click({ force: true });
+  await expect(
+    browser(page).getByRole("button", { name: "Ink Wash", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Civitai's zoom steps its columns and keeps them after a reload @shared", async ({ page }) => {
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  const zoom = async () => {
+    await browser(page).getByRole("button", { name: "View", exact: true }).click();
+    await page.getByRole("radio", { name: "Grid", exact: true }).click({ force: true });
+    return page.getByRole("slider", { name: "Zoom" });
+  };
+  const slider = await zoom();
+  const before = await slider.getAttribute("aria-valuetext");
+  await page.getByRole("button", { name: "Zoom In", exact: true }).click();
+  const after = await slider.getAttribute("aria-valuetext");
+  expect(after).not.toBe(before);
+  await page.reload();
+  await expect(await zoom()).toHaveAttribute("aria-valuetext", after!);
 });

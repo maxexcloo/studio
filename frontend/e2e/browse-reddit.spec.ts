@@ -4,9 +4,12 @@ import { expect, isPhone, test, unique } from "./fixtures";
 import { browser, expectCompact, importSelected, openSource, pickFromMark } from "./helpers-browse";
 import { createChat, openChat } from "./helpers-chat";
 
-// Reddit lists the Redlib stand-in's RSS (redlib.ts), comments included.
-const post = (page: Page, title: string) =>
-  browser(page).getByRole("button", { name: new RegExp(`^(?:\\d+ )?${title}`) });
+// Reddit lists the Redlib stand-in's RSS (redlib.ts), comments included. A post links to Reddit,
+// and is a toggle while selecting.
+const post = (page: Page, title: string) => {
+  const name = new RegExp(`^(?:\\d+ )?${title}`);
+  return browser(page).getByRole("link", { name }).or(browser(page).getByRole("button", { name }));
+};
 const search = (page: Page) =>
   browser(page).getByRole("textbox", { name: "Search Reddit or Paste a Link", exact: true });
 /** An action in the viewer's bar; the posts beneath name theirs alike. */
@@ -14,11 +17,10 @@ const action = (page: Page, name: string) =>
   page.locator("[data-chrome]").getByRole("toolbar").getByRole("button", { name, exact: true });
 const viewer = (page: Page) => page.getByRole("dialog", { name: "Viewer", exact: true });
 
-/** Reddit's places: beside the posts on desktop, in a sheet on phones. */
+/** Reddit's places, opened from Places in its bar. */
 async function places(page: Page) {
-  if (!isPhone(page)) return browser(page).getByRole("navigation", { name: "Places" });
   await browser(page).getByRole("button", { name: "Places", exact: true }).click();
-  return page.getByRole("dialog", { name: "Places", exact: true });
+  return page.getByRole("navigation", { name: "Places" });
 }
 
 /** Opens a subreddit whose posts are this run's alone, so what it saves or imports is new. */
@@ -286,4 +288,35 @@ test("A phone scrolls Reddit with the window and keeps its header in view", asyn
   expect((await browser(page).locator("header").first().boundingBox())!.y).toBe(0);
   await browser(page).getByRole("button", { name: "Back to Studio", exact: true }).click();
   await expect(page).toHaveURL(/\/images$/);
+});
+
+test("A Reddit gallery steps in place with Previous and Next @shared", async ({ page }) => {
+  await openSource(page, "Reddit");
+  const card = browser(page).locator("article[data-post=flock2]");
+  await expect(card.getByText("1 / 2")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Previous", exact: true })).toHaveCount(0);
+  await card.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(card.getByText("2 / 2")).toBeVisible();
+  await card.getByRole("button", { name: "Previous", exact: true }).click();
+  await expect(card.getByText("1 / 2")).toBeVisible();
+});
+
+test("A Reddit video plays in its card, and its corner opens the viewer", async ({ page }) => {
+  // The stand-in's first post as a video.
+  await page.route("**/api/plugins/reddit/listing?*", async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    const first = json.items?.find((p: { id: string }) => p.id === "heron1");
+    if (first) first.media = [{ ...first.media[0], kind: "video" }];
+    await route.fulfill({ response: res, json });
+  });
+  await openSource(page, "Reddit");
+  const card = browser(page).locator("article[data-post=heron1]");
+  await card.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(card.locator("video")).toBeAttached();
+  await expect(card.getByRole("button", { name: /^(Mute|Unmute)$/ })).toBeVisible();
+  await expect(viewer(page)).toHaveCount(0);
+  await card.getByRole("button", { name: "Open in Viewer", exact: true }).click();
+  await expect(viewer(page)).toBeAttached();
+  await expect(card.locator("video")).toHaveCount(0);
 });

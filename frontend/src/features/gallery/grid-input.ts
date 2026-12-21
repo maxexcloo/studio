@@ -3,6 +3,7 @@ import { createSignal } from "solid-js";
 
 import { displayUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { pick } from "../../lib/pick";
 import { viewerPath } from "../viewer/link";
 import {
   selecting,
@@ -33,19 +34,18 @@ export function useGridInput(
     if (!id || held) return void (held = false);
     if (selecting(kind()) || e.metaKey || e.ctrlKey || e.shiftKey) {
       setSelecting(kind(), true);
-      if (e.shiftKey && last) {
-        const ids = order(),
-          a = ids.indexOf(last),
-          b = ids.indexOf(id);
-        setSelection(
-          kind(),
-          new Set([...selection(kind()), ...ids.slice(Math.min(a, b), Math.max(a, b) + 1)]),
-        );
-      } else toggleSelected(kind(), id);
+      setSelection(kind(), pick(selection(kind()), order(), id, last || undefined, e.shiftKey));
       last = id;
       return;
     }
     navigate(viewerPath(item(id)!), { scroll: false });
+  };
+  // A middle click opens the tile's viewer in a new tab, as a link's would.
+  const onAuxClick = (e: MouseEvent) => {
+    const id = Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id);
+    if (e.button !== 1 || !id || selecting(kind())) return;
+    e.preventDefault();
+    window.open(viewerPath(item(id)!), "_blank");
   };
   // Arrow keys step through the tiles in order; Enter and Space act as a tap.
   const arrows: Record<string, number> = {
@@ -170,6 +170,7 @@ export function useGridInput(
     select,
     handlers: {
       onClick,
+      onAuxClick,
       onKeyDown,
       onPointerDown,
       onPointerMove,

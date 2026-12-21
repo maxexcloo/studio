@@ -3,6 +3,8 @@ import {
   ArrowBigUp,
   Bookmark,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Ellipsis,
   EyeOff,
@@ -18,12 +20,15 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/queries";
 import { ago } from "../../lib/format";
 import { useRedditMetadata } from "../../queries/browse";
+import { reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Ring, Tick } from "../../ui/selection-bar";
+import { CardLink } from "./card-link";
+import { InlineVideo } from "./inline-video";
 import type { Reddit } from "./reddit-actions";
 import { allImported, listing, open, prefs, spot, veil } from "./reddit-state";
 import { memberOf, memberPath } from "./redlib";
@@ -178,12 +183,13 @@ export function PostTile(props: CardProps & { square: boolean }) {
       data-post={props.post.id}
       class="group relative overflow-hidden rounded-tile bg-surface"
     >
-      <button
-        type="button"
-        aria-label={props.post.title}
-        aria-pressed={props.selecting ? (props.selected ? "true" : "false") : undefined}
-        onClick={() => props.onOpen()}
-        class="block w-full cursor-pointer rounded-tile text-left outline-none select-none active:opacity-90 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
+      <CardLink
+        href={props.reddit.link(props.post)}
+        label={props.post.title}
+        selecting={props.selecting}
+        selected={props.selected}
+        onPress={() => props.onOpen()}
+        class="w-full rounded-tile text-left focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
       >
         <div
           class="relative overflow-hidden bg-default"
@@ -226,7 +232,7 @@ export function PostTile(props: CardProps & { square: boolean }) {
             </p>
           </div>
         </Show>
-      </button>
+      </CardLink>
       <Show when={!props.selecting} fallback={<Tick on={props.selected} />}>
         <button
           type="button"
@@ -318,6 +324,29 @@ export const Counts = (props: { post: RedditPost }) => (
   </span>
 );
 
+/** Steps a post's gallery on or back in place, at its side's middle. */
+const Step = (props: {
+  label: string;
+  of: typeof ChevronLeft;
+  class: string;
+  onClick: () => void;
+}) => (
+  <button
+    type="button"
+    aria-label={props.label}
+    title={props.label}
+    class={[
+      "absolute inset-y-0 my-auto grid size-11 cursor-pointer place-items-center text-on-media outline-none [&>span]:focus-visible:ring-2 [&>span]:focus-visible:ring-focus",
+      props.class,
+    ]}
+    onClick={() => props.onClick()}
+  >
+    <span class="grid size-8 place-items-center rounded-full bg-scrim">
+      <Icon of={props.of} class="size-4" />
+    </span>
+  </button>
+);
+
 /** Reddit's HTML as its text alone. */
 const textOf = (html: string) =>
   new DOMParser().parseFromString(html.replaceAll("</p>", "</p> "), "text/html").body.textContent;
@@ -326,10 +355,19 @@ const textOf = (html: string) =>
 export function PostCard(props: CardProps & { onOpenAt: (index: number) => void }) {
   const media = () => props.post.media ?? [];
   const [at, setAt] = createSignal(0);
+  let strip!: HTMLDivElement;
+  // A gallery steps on in place; the viewer opens on the one showing.
+  const step = (by: number) =>
+    strip.scrollTo({
+      left: (at() + by) * strip.clientWidth,
+      behavior: reducedMotion.matches ? "auto" : "smooth",
+    });
   const [shape, setShape] = createSignal<number>();
   const ratio = () => Math.max(0.75, Math.min(2, shape() ?? shapeOf(media()[0]) ?? 1));
   const excerpt = createMemo(() => (props.post.text ? textOf(props.post.text) : ""));
   const saved = () => props.reddit.saved().has(props.post.id);
+  // What keeps its own press over the card's link, but for while selecting.
+  const above = () => ({ "relative z-2": !props.selecting });
   const [busy, setBusy] = createSignal(false);
   const take = async () => {
     setBusy(true);
@@ -342,34 +380,34 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
       class={["relative overflow-hidden rounded-lg", props.selected ? "bg-default" : "bg-surface"]}
     >
       <div class="space-y-1.5 px-4 pt-3 pb-3">
-        <div class="flex items-center gap-3" inert={props.selecting}>
+        <div class={["flex items-center gap-3", above()]} inert={props.selecting}>
           <Show when={props.selecting}>
             <Tick on={props.selected} inline />
           </Show>
           <Byline post={props.post} />
         </div>
-        {/* While selecting it covers the card, so a press anywhere on it chooses it. */}
-        <button
-          type="button"
-          aria-pressed={props.selecting ? (props.selected ? "true" : "false") : undefined}
-          class={[
-            "block w-full cursor-pointer text-left text-base font-medium wrap-break-word outline-none focus-visible:status-focused",
-            { "after:absolute after:inset-0 after:z-1": props.selecting },
-          ]}
-          onClick={() => props.onOpen()}
+        {/* It covers the card, so a press anywhere on it opens it, or while selecting chooses it. */}
+        <CardLink
+          href={props.reddit.link(props.post)}
+          selecting={props.selecting}
+          selected={props.selected}
+          stretch
+          onPress={() => props.onOpen()}
+          class="w-full text-left text-base font-medium wrap-break-word focus-visible:status-focused"
         >
           {props.post.title}
-        </button>
+        </CardLink>
         <Flags post={props.post} />
       </div>
       <Show when={media().length}>
         <div
-          class="relative bg-default"
+          class={["relative bg-default", above()]}
           style={{ "aspect-ratio": String(ratio()) }}
           inert={props.selecting}
         >
           <div
             data-paging
+            ref={strip}
             class="flex size-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain no-scrollbar"
             onScroll={(e: Event) => {
               const el = e.currentTarget as HTMLElement;
@@ -377,17 +415,8 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
             }}
           >
             <For each={media()} keyed={(m) => m.path}>
-              {(m, i) => (
-                <button
-                  type="button"
-                  aria-label={
-                    media().length > 1
-                      ? `Open ${i() + 1} of ${media().length}`
-                      : `Open ${m().kind === "video" ? "Video" : "Image"}`
-                  }
-                  class="relative size-full shrink-0 cursor-pointer snap-center overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
-                  onClick={() => props.onOpenAt(i())}
-                >
+              {(m, i) => {
+                const picture = () => (
                   <Picture
                     src={m().thumbnail}
                     full={m().kind === "image" ? m().file : undefined}
@@ -399,20 +428,52 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
                       setShape(r);
                     }}
                   />
-                  <Show when={m().kind === "video" && !veil(props.post)}>
-                    <span class="absolute inset-0 m-auto grid size-14 place-items-center rounded-full bg-scrim text-on-media">
-                      <Icon of={Play} class="size-6 fill-current" />
-                    </span>
+                );
+                return (
+                  <Show
+                    when={m().kind === "video" && !veil(props.post)}
+                    fallback={
+                      <button
+                        type="button"
+                        aria-label={
+                          media().length > 1
+                            ? `Open ${i() + 1} of ${media().length}`
+                            : `Open ${m().kind === "video" ? "Video" : "Image"}`
+                        }
+                        class="relative size-full shrink-0 cursor-pointer snap-center overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
+                        onClick={() => props.onOpenAt(i())}
+                      >
+                        {picture()}
+                      </button>
+                    }
+                  >
+                    {/* A video plays where it is; its corner opens the viewer. */}
+                    <div class="relative size-full shrink-0 snap-center overflow-hidden">
+                      {picture()}
+                      <InlineVideo
+                        key={`${props.post.id}:${i()}`}
+                        file={m().file}
+                        stream={m().stream}
+                        poster={m().thumbnail}
+                        onExpand={() => props.onOpenAt(i())}
+                      />
+                    </div>
                   </Show>
-                </button>
-              )}
+                );
+              }}
             </For>
           </div>
           <Veil of={veil(props.post)} />
           <Show when={media().length > 1}>
-            <span class={`${BADGE} absolute right-3 bottom-3`}>
+            <span class={`${BADGE} pointer-events-none absolute right-3 bottom-3`}>
               {at() + 1} / {media().length}
             </span>
+            <Show when={at() > 0}>
+              <Step label="Previous" of={ChevronLeft} class="left-0" onClick={() => step(-1)} />
+            </Show>
+            <Show when={at() < media().length - 1}>
+              <Step label="Next" of={ChevronRight} class="right-0" onClick={() => step(1)} />
+            </Show>
           </Show>
         </div>
       </Show>
@@ -427,7 +488,7 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
                 href={props.post.link}
                 target="_blank"
                 rel="noreferrer"
-                class="flex items-center gap-1 text-muted hover:text-foreground"
+                class={["flex items-center gap-1 text-muted hover:text-foreground", above()]}
               >
                 <Icon of={LinkIcon} class="size-3.5" />
                 <span class="truncate">{domain(props.post.link!)}</span>
@@ -441,7 +502,7 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
           </Show>
         </div>
       </Show>
-      <div class="flex min-h-12 items-center gap-1 pr-1 pl-4">
+      <div class={["flex min-h-12 items-center gap-1 pr-1 pl-4", above()]}>
         <Counts post={props.post} />
         <span class="ml-auto" />
         <Show when={!props.selecting}>

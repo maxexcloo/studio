@@ -18,6 +18,7 @@ import { scaled } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-bar";
+import { CardLink } from "./card-link";
 import { typeName, view } from "./civitai-options";
 
 const compact = new Intl.NumberFormat("en-AU", { notation: "compact" }).format;
@@ -61,7 +62,9 @@ type TileProps = {
   selecting: boolean;
   selected?: boolean;
   saved: boolean;
-  onClick: () => void;
+  /** Its page on Civitai, which a middle click opens. */
+  href: string;
+  onClick: (e: MouseEvent) => void;
   onSave: () => void;
   onLists: () => void;
 };
@@ -100,22 +103,24 @@ const Corner = (props: {
  */
 export function Tile(props: {
   label?: string;
+  href: string;
   selecting: boolean;
   selected?: boolean;
-  onClick: () => void;
+  onClick: (e: MouseEvent) => void;
   class?: string;
   children: JSX.Element;
 }) {
   return (
-    <button
-      type="button"
-      aria-label={props.label}
-      aria-pressed={props.selecting ? (props.selected ? "true" : "false") : undefined}
-      onClick={() => props.onClick()}
+    <CardLink
+      href={props.href}
+      label={props.label}
+      selecting={props.selecting}
+      selected={props.selected}
+      onPress={(e) => props.onClick(e)}
       class={[
-        "group relative block w-full cursor-pointer overflow-hidden rounded-tile bg-surface text-left outline-none transition duration-(--duration-fast) focus-visible:ring-2 focus-visible:ring-focus [@media(hover:hover)]:hover:bg-default",
+        "group relative w-full overflow-hidden rounded-tile bg-surface text-left transition duration-(--duration-fast) focus-visible:ring-2 focus-visible:ring-focus [@media(hover:hover)]:hover:bg-default",
         props.class,
-      ]}
+      ].join(" ")}
     >
       {props.children}
       <Show when={props.selecting}>
@@ -124,7 +129,7 @@ export function Tile(props: {
       <Show when={props.selected}>
         <Ring />
       </Show>
-    </button>
+    </CardLink>
   );
 }
 
@@ -136,10 +141,11 @@ function Savable(
     <div data-tile={props.id} class="group relative size-full">
       <Tile
         label={props.label}
+        href={props.href}
         selecting={props.selecting}
         selected={props.selected}
         class="h-full"
-        onClick={() => props.onClick()}
+        onClick={(e) => props.onClick(e)}
       >
         {props.children}
       </Tile>
@@ -325,16 +331,15 @@ export function FeedCard(
           </span>
         </Show>
       </div>
-      {/* While selecting it covers the card, so a press anywhere on it chooses it. */}
-      <button
-        type="button"
-        aria-label={label()}
-        aria-pressed={props.selecting ? (props.selected ? "true" : "false") : undefined}
-        onClick={() => props.onClick()}
-        class={[
-          "block min-h-0 w-full flex-1 cursor-pointer bg-default outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset",
-          props.selecting ? "after:absolute after:inset-0 after:z-1" : "relative",
-        ]}
+      {/* It covers the card, so a press on its name or prompt acts as one on its picture. */}
+      <CardLink
+        href={props.href}
+        label={label()}
+        selecting={props.selecting}
+        selected={props.selected}
+        stretch
+        onPress={(e) => props.onClick(e)}
+        class="min-h-0 w-full flex-1 bg-default focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
       >
         <span class="relative block size-full overflow-hidden">
           <Thumb src={cover()?.thumbnail ?? item()?.thumbnail} class="object-contain!" />
@@ -354,7 +359,7 @@ export function FeedCard(
             </span>
           </Show>
         </span>
-      </button>
+      </CardLink>
       <Show when={prompt()}>
         <p
           class="shrink-0 overflow-hidden px-4 pt-2 text-sm text-muted"
@@ -364,7 +369,7 @@ export function FeedCard(
         </p>
       </Show>
       <div
-        class="flex shrink-0 items-center gap-1 pr-1 pl-4"
+        class={["flex shrink-0 items-center gap-1 pr-1 pl-4", { "relative z-2": !props.selecting }]}
         style={{ height: `${scaled(FEED.foot)}px` }}
       >
         <span class="flex items-center gap-3 text-sm text-muted tabular-nums">

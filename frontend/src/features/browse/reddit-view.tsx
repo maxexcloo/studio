@@ -2,12 +2,14 @@ import type { JSX } from "@solidjs/web";
 import { LayoutGrid } from "lucide";
 import { For, Show } from "solid-js";
 
+import { columnsOn, withColumns } from "../../lib/columns";
 import { Button } from "../../ui/button";
 import { CountBadge } from "../../ui/count-badge";
 import { Icon } from "../../ui/icon";
 import { Popup } from "../../ui/popup";
 import { Segmented } from "../../ui/segmented";
 import { SwitchRow } from "../../ui/switch";
+import { Zoom } from "../../ui/zoom";
 import { hiding, prefs, savePrefs, type Layout, type Veil } from "./reddit-state";
 
 const Choice = (props: { label: string; children: JSX.Element }) => (
@@ -54,17 +56,10 @@ export function ViewPopup() {
             />
           </Choice>
           <Show when={prefs.display !== "feed"}>
-            <Choice label="Size">
-              <Segmented
-                label="Size"
-                class="w-full"
-                value={prefs.size}
-                onChange={(size) => savePrefs({ size })}
-                options={[
-                  { value: "small", label: "Small" },
-                  { value: "medium", label: "Medium" },
-                  { value: "large", label: "Large" },
-                ]}
+            <Choice label="Zoom">
+              <Zoom
+                columns={columnsOn(prefs.columns)}
+                onChange={(n) => savePrefs({ columns: withColumns(prefs.columns, n) })}
               />
             </Choice>
           </Show>
