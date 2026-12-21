@@ -263,7 +263,7 @@ test("A reply streams in as it arrives, and each tool call shows as one card, ho
   const prompts = [unique("A lighthouse at dusk"), unique("A red bicycle on a pier")];
   await say(page, `fixture:tool generate ${JSON.stringify({ prompts })}`);
   await expect(messages.getByText("Generated 2 Images", { exact: true })).toHaveCount(1);
-  await expect(messages.locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(2);
+  await expect(messages.locator("a[data-id]:not([inert] *)")).toHaveCount(2);
 
   // Ten calls at once stream under indices past any small limit.
   await say(page, `fixture:tools 10 search {"query":"fixture"}`);
@@ -313,7 +313,7 @@ test("A viewer open on a chat's result pages on to results that finish later", a
   const waits = `fixture:wait ${unique("A second kite")}`;
   const prompts = [unique("A first kite"), waits];
   await say(page, `fixture:tool generate ${JSON.stringify({ prompts })}`);
-  await log(page).locator('[role="button"][data-id]:not([inert] *)').first().click();
+  await log(page).locator("a[data-id]:not([inert] *)").first().click();
   const viewer = page.getByRole("dialog", { name: "Viewer", exact: true });
   await expect(viewer).toBeVisible();
   const first = new URL(page.url()).pathname;

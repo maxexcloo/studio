@@ -13,12 +13,12 @@ test("A pinned chat heads the list under Pinned until it's unpinned @shared", as
   await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill(tag);
   const chats = page.getByRole("navigation", { name: "Chats", exact: true });
   const pinned = chats.getByRole("region", { name: "Pinned", exact: true });
-  const row = chats.getByRole("button", { name: new RegExp(`^${older.title} `) });
+  const row = chats.getByRole("link", { name: new RegExp(`^${older.title} `) });
   // A chat without pictures has no picture tile.
   await expect(row.locator("img")).toHaveCount(0);
   await row.click({ button: "right" });
   await pick(page, "Pin");
-  await expect(pinned.getByRole("button", { name: new RegExp(`^${older.title} `) })).toBeVisible();
+  await expect(pinned.getByRole("link", { name: new RegExp(`^${older.title} `) })).toBeVisible();
   await row.click({ button: "right" });
   await pick(page, "Unpin");
   await expect(pinned).toHaveCount(0);
@@ -67,7 +67,7 @@ test("Chats sort by name, filter to pinned or made media, and Use Default restor
   // The list is a sidebar on desktop and a page of its own on phones.
   const side = page.locator('aside[aria-label="Chats"], section[aria-label="Chats"]');
   await side.getByRole("textbox", { name: "Search Chats", exact: true }).fill(tag);
-  const rows = side.getByRole("navigation").getByRole("button", { name: new RegExp(`^${tag} `) });
+  const rows = side.getByRole("navigation").getByRole("link", { name: new RegExp(`^${tag} `) });
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText(banana.title);
   await side.getByRole("button", { name: "Sort", exact: true }).click();

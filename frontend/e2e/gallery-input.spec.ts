@@ -9,6 +9,7 @@ import {
   searchFor,
   searchGallery,
   selectionBar,
+  tab,
   tile,
   viewerReady,
 } from "./helpers";
@@ -48,7 +49,7 @@ test("Back after closing the viewer leaves the page it opened over @shared", asy
   const prompt = unique("A closed cove");
   const [media] = (await generate(request, { prompt })).results;
   await open(page, "/videos");
-  await page.getByRole("tab", { name: "Images", exact: true }).click();
+  await tab(page, "Images").click();
   await searchFor(page, prompt, 1);
   await tile(page, media!).click();
   await viewerReady(page);
@@ -85,7 +86,7 @@ test("The gallery scrolls to follow the viewer, so closing lands on the item @sh
   );
   await searchGallery(page, prompt);
   await searched;
-  const first = page.locator('[role="button"][data-id]:not([inert] *)').first();
+  const first = page.locator("a[data-id]:not([inert] *)").first();
   await expect
     .poll(async () => ids.includes((await first.getAttribute("data-id")) ?? ""))
     .toBe(true);

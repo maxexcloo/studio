@@ -136,7 +136,7 @@ test("A tapped menu row does not also tap the tile beneath it", async ({ page, r
   test.skip(!isPhone(page), "A late click follows a touch screen's tap");
   await generate(request, { prompt: unique("A pier under the menu") });
   await open(page, "/images");
-  await expect(page.locator('[role="button"][data-id]:not([inert] *)').first()).toBeVisible();
+  await expect(page.locator("a[data-id]:not([inert] *)").first()).toBeVisible();
   await viewButton(page).tap();
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
@@ -147,7 +147,7 @@ test("A tapped menu row does not also tap the tile beneath it", async ({ page, r
       const m = el.getBoundingClientRect();
       if (m.top <= 0) return undefined;
       const rows = [...el.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
-      const tiles = [...document.querySelectorAll('[role="button"][data-id]:not([inert] *)')];
+      const tiles = [...document.querySelectorAll("a[data-id]:not([inert] *)")];
       for (const row of rows) {
         const r = row.getBoundingClientRect();
         for (const tile of tiles) {
@@ -213,7 +213,7 @@ test("A drag across a menu scrolls it and chooses nothing", async ({ page }) => 
 
 test("Opening a menu closes the one already open", async ({ page }) => {
   await open(page, "/images");
-  const tiles = page.locator('[role="button"][data-id]:not([inert] *)');
+  const tiles = page.locator("a[data-id]:not([inert] *)");
   const menus = page.getByRole("menu");
   const tileRow = menus.getByRole("menuitem", { name: "Select", exact: true });
   await viewButton(page).click();

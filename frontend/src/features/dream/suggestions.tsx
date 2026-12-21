@@ -4,6 +4,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { DreamProposal } from "../../api/types.gen";
 import { ago } from "../../lib/format";
+import { follow } from "../../lib/link";
 import { undoable } from "../../lib/undo";
 import {
   useClearInbox,
@@ -133,14 +134,17 @@ function Proposal(props: { proposal: DreamProposal; undo: (id: number) => void }
         <div class="flex gap-1">
           <For each={props.proposal.evidence ?? []}>
             {(id) => (
-              <button
-                type="button"
+              <a
+                href={openViewer.href({ id, kind: "image" }, props.proposal.evidence ?? [])}
+                onClick={(e) =>
+                  follow(e, () => openViewer({ id, kind: "image" }, props.proposal.evidence ?? []))
+                }
+                draggable="false"
                 aria-label="Open Result"
                 class="size-14 overflow-hidden rounded-sm bg-default focus-visible:status-focused"
-                onClick={() => openViewer({ id, kind: "image" }, props.proposal.evidence ?? [])}
               >
                 <img src={thumbUrl({ id })} alt="" loading="lazy" class="size-full object-cover" />
-              </button>
+              </a>
             )}
           </For>
         </div>

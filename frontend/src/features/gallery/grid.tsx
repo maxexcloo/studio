@@ -10,8 +10,10 @@ import { type Model } from "../../queries/models";
 import { scaled, tileGap } from "../../theme/presets";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
+import { newTab } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { page } from "../shell/pages";
+import { viewerPath } from "../viewer/link";
 import { useItemActions } from "./actions";
 import type { Differs } from "./differences";
 import { useGridInput } from "./grid-input";
@@ -275,6 +277,7 @@ export function Grid(props: GridProps) {
                   icon: icon(SquareCheck),
                   onSelect: () => input.select(target()!),
                 },
+                ...newTab(viewerPath(target()!)),
                 ...group(actions.context(target()!)),
               ]
             : []

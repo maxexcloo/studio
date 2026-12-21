@@ -20,13 +20,14 @@ import type { ChatConversation } from "../../api/types.gen";
 import type { ChatView } from "../../data/plugins/chat/queries";
 import { copy } from "../../lib/clipboard";
 import { dayLabel, timeLabel } from "../../lib/format";
+import { follow } from "../../lib/link";
 import { chatItems, updateChat, useChats } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { askText } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
+import { Menu, type MenuItem, newTab } from "../../ui/menu";
 import { Tick } from "../../ui/selection-bar";
 import { current, setDeleting, setJump } from "./current";
 import { exportChat } from "./export";
@@ -78,6 +79,7 @@ export function chatMenu(
           },
         ]
       : []),
+    ...(row ? newTab(`/chat/${c.id}`) : []),
     {
       label: "Standing Instructions…",
       divider: row,
@@ -305,9 +307,11 @@ function Row(props: {
         { "bg-default": selecting() ? selected().has(c().id) : c().id === current() },
       ]}
     >
-      <button
-        type="button"
-        onClick={() => props.onOpen()}
+      <a
+        href={`/chat/${c().id}`}
+        onClick={(e) => follow(e, props.onOpen, selecting())}
+        draggable="false"
+        role={selecting() ? "button" : undefined}
         aria-pressed={selecting() ? (selected().has(c().id) ? "true" : "false") : undefined}
         aria-current={!selecting() && c().id === current() ? "page" : undefined}
         class="flex min-h-row min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-2.5 text-left"
@@ -364,7 +368,7 @@ function Row(props: {
         <Show when={selecting()}>
           <Tick inline on={selected().has(c().id)} />
         </Show>
-      </button>
+      </a>
       <Show when={!selecting()}>
         <span class="text-muted pointer-fine:absolute pointer-fine:top-1 pointer-fine:right-1 pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100 pointer-fine:has-aria-expanded:opacity-100">
           <Menu

@@ -2,6 +2,7 @@ import { Check, Trash2 } from "lucide";
 import { createSignal, For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
+import { follow } from "../../lib/link";
 import { useAcceptDiscard, useDeleteDiscards, usePast } from "../../queries/dream-projects";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
@@ -97,11 +98,15 @@ function List() {
           <For each={results()} keyed={(r) => r.mediaId}>
             {(r) => (
               <div class="relative aspect-square overflow-hidden rounded-sm bg-default">
-                <button
-                  type="button"
+                <a
+                  href={openViewer.href(
+                    { id: r().mediaId, kind: r().kind },
+                    results().map((x) => x.mediaId),
+                  )}
+                  onClick={(e) => follow(e, () => open(r().mediaId, r().kind))}
+                  draggable="false"
                   aria-label={r().prompt}
-                  onClick={() => open(r().mediaId, r().kind)}
-                  class="size-full outline-none focus-visible:status-focused"
+                  class="block size-full outline-none focus-visible:status-focused"
                 >
                   <img
                     src={thumbUrl({ id: r().mediaId })}
@@ -109,7 +114,7 @@ function List() {
                     loading="lazy"
                     class="size-full object-cover opacity-50"
                   />
-                </button>
+                </a>
                 <Show when={r().hidden}>
                   <Icon of={DISLIKE} class="pointer-events-none absolute bottom-1 left-1" />
                 </Show>

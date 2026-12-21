@@ -6,6 +6,7 @@ import { mediaLabel, placeholderOf, thumbUrl } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { queueStatuses } from "../../data/core";
 import { queries } from "../../data/core";
+import { follow } from "../../lib/link";
 import { persisted } from "../../lib/persisted";
 import { useQueueJobs } from "../../queries/jobs";
 import { useVersions } from "../../queries/media";
@@ -15,6 +16,7 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import type { Kind } from "../gallery/state";
 import { stripShown } from "./layout";
+import { useOpenViewer } from "./link";
 
 type Source = "results" | "run" | "compare" | "versions";
 const LABELS: Record<Source, string> = {
@@ -85,6 +87,7 @@ export function Strip(props: {
   onPick: (m: StoreMedia) => void;
   onRun: (j: StoreJob) => void;
 }) {
+  const openViewer = useOpenViewer();
   let el!: HTMLDivElement,
     frame = 0;
   // Only an end with more past it fades; read once a frame while the strip scrolls.
@@ -213,13 +216,14 @@ export function Strip(props: {
         </Show>
         <For each={items()}>
           {(m, i) => (
-            <button
-              type="button"
+            <a
+              href={openViewer.href(m)}
+              onClick={(e) => follow(e, () => props.onPick(m))}
+              draggable="false"
               aria-label={
                 source() === "versions" ? `Show Version ${items().length - i()}` : mediaLabel(m)
               }
               aria-current={m.id === props.item.id ? "true" : undefined}
-              onClick={() => props.onPick(m)}
               class={[
                 "h-(--thumb) shrink-0 overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-on-media",
                 { "ring-2 ring-brand": m.id === props.item.id },
@@ -242,7 +246,7 @@ export function Strip(props: {
                 decoding="async"
                 class={["size-full object-cover", { "opacity-60": m.id !== props.item.id }]}
               />
-            </button>
+            </a>
           )}
         </For>
       </div>

@@ -10,7 +10,7 @@ test("A generation's card shows what it ran with, and Edit & Run queues a change
   await openChat(page, { id, title });
   const prompt = unique("A heron at dawn");
   await say(page, `fixture:tool generate ${JSON.stringify({ prompt, models: ["fixture-image"] })}`);
-  const tiles = log(page).locator('[role="button"][data-id]:not([inert] *)');
+  const tiles = log(page).locator("a[data-id]:not([inert] *)");
   await expect(tiles).toHaveCount(1);
   await expect(log(page).getByText("Generated 1 Image", { exact: true })).toBeVisible();
   // The card shows the prompt it ran, besides the message that asked for it.

@@ -44,6 +44,8 @@ export function StepView(props: {
   onDelete: () => void;
   /** The trail the picture a trail started from came from, which it opens. */
   source?: { name: string; open: () => void };
+  /** A picture's viewer address. */
+  href: (m: StoreMedia) => string;
 }) {
   const [open, setOpen] = createSignal(false);
   const stepChange = () => (!props.step.varied ? props.step.change : undefined);
@@ -182,7 +184,9 @@ export function StepView(props: {
       {/* A phone's results run edge to edge as a photo grid: even squares without gaps or corners. */}
       <div class="grid grid-cols-2 px-(--media-inset) md:grid-cols-4 md:gap-1.5">
         <For each={props.step.items} keyed={(m) => m.id}>
-          {(m) => <Made item={m()} aspect={aspect()} actions={props.actions} />}
+          {(m) => (
+            <Made item={m()} aspect={aspect()} actions={props.actions} href={props.href(m())} />
+          )}
         </For>
         <For each={props.step.waiting} keyed={false}>
           {(slot) => <Waiting job={slot().job} index={slot().index} aspect={aspect()} />}
@@ -197,7 +201,7 @@ export function StepView(props: {
  * the gallery's, plays on hover with a mouse, and a picture has an Animate menu over it. The
  * page's handlers open it or its own menu.
  */
-function Made(props: { item: StoreMedia; aspect: string; actions: Actions }) {
+function Made(props: { item: StoreMedia; aspect: string; actions: Actions; href: string }) {
   const [loaded, setLoaded] = createSignal(false);
   const [hover, setHover] = createSignal(false);
   return (
@@ -208,8 +212,9 @@ function Made(props: { item: StoreMedia; aspect: string; actions: Actions }) {
       class="group relative overflow-hidden md:rounded-tile"
       style={{ "aspect-ratio": props.aspect, background: warmedPlaceholderOf(props.item) }}
     >
-      <button
-        type="button"
+      <a
+        href={props.href}
+        draggable="false"
         // A clip shares its picture's title, so its name says which is which.
         aria-label={
           props.item.kind === "video" && props.item.title
@@ -236,7 +241,7 @@ function Made(props: { item: StoreMedia; aspect: string; actions: Actions }) {
         <Show when={props.item.kind === "video"}>
           <span class={CORNER}>{duration(props.item.duration)}</span>
         </Show>
-      </button>
+      </a>
       <Show when={props.item.kind === "image"}>
         {/* Its suggestions are asked for only as it is approached or opens, as a trail shows many pictures at once. */}
         <span

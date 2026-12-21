@@ -2,6 +2,7 @@ import { createEffect, createMemo, For, Show } from "solid-js";
 
 import { placeholderOf, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { follow } from "../../lib/link";
 import { useDerived, useVersions } from "../../queries/media";
 import { reducedMotion } from "../../theme/motion";
 import { DetailSection as Section } from "../../ui/detail-section";
@@ -119,12 +120,13 @@ function Thumbs(props: { nodes: Node[]; current?: number; label: (i: number) => 
     >
       <For each={props.nodes} keyed={(n) => n.m.id}>
         {(n, i) => (
-          <button
-            type="button"
+          <a
+            href={openViewer.href(n().m)}
+            onClick={(e) => follow(e, () => n().m.id !== props.current && openViewer(n().m))}
+            draggable="false"
             aria-label={props.label(i())}
             aria-current={n().m.id === props.current ? "true" : undefined}
             title={n().note}
-            onClick={() => n().m.id !== props.current && openViewer(n().m)}
             class={[
               "size-12 shrink-0 overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus",
               n().m.id === props.current ? "ring-2 ring-focus" : "ring-1 ring-border ring-inset",
@@ -141,7 +143,7 @@ function Thumbs(props: { nodes: Node[]; current?: number; label: (i: number) => 
               decoding="async"
               class="size-full object-cover"
             />
-          </button>
+          </a>
         )}
       </For>
     </div>
@@ -152,10 +154,11 @@ function Thumbs(props: { nodes: Node[]; current?: number; label: (i: number) => 
 function Step(props: { m: StoreMedia; label: string; note: string; current?: boolean }) {
   const openViewer = useOpenViewer();
   return (
-    <button
-      type="button"
+    <a
+      href={openViewer.href(props.m)}
+      onClick={(e) => follow(e, () => !props.current && openViewer(props.m))}
+      draggable="false"
       aria-current={props.current ? "true" : undefined}
-      onClick={() => !props.current && openViewer(props.m)}
       class={[
         "flex w-full items-center gap-3 rounded-md p-1.5 text-left",
         props.current ? "bg-default" : "hover:bg-default",
@@ -173,7 +176,7 @@ function Step(props: { m: StoreMedia; label: string; note: string; current?: boo
           {props.note}
         </span>
       </span>
-    </button>
+    </a>
   );
 }
 

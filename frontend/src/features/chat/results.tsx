@@ -8,6 +8,7 @@ import { mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { cachedJob, keys, upsertJob } from "../../data/core";
 import { duration } from "../../lib/format";
+import { follow, ownControls } from "../../lib/link";
 import { desktop } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { usePreviews, useQueueJobs } from "../../queries/jobs";
@@ -16,6 +17,8 @@ import { ContextMenu } from "../../ui/context-menu";
 import { Spinner } from "../../ui/empty";
 import { GeneratingPreview } from "../../ui/generating-preview";
 import { Icon } from "../../ui/icon";
+import { newTab } from "../../ui/menu";
+import { group } from "../../ui/menu-items";
 import { ratio } from "../composer/profile";
 import { useItemActions } from "../gallery/actions";
 import { TileThumbs } from "../gallery/tile-actions";
@@ -231,7 +234,17 @@ export function Results(props: {
       <ContextMenu
         items={() =>
           menuFor()
-            ? without(actions.context(menuFor()!), (i) => i.label === "Chat About This")
+            ? [
+                ...newTab(
+                  openViewer.href(
+                    menuFor()!,
+                    made().map((x) => x.id),
+                  ),
+                ),
+                ...group(
+                  without(actions.context(menuFor()!), (i) => i.label === "Chat About This"),
+                ),
+              ]
             : []
         }
       >
@@ -242,9 +255,11 @@ export function Results(props: {
           onClick={(e) => {
             const m = at(e);
             if (m)
-              return openViewer(
-                m,
-                made().map((x) => x.id),
+              return follow(e, () =>
+                openViewer(
+                  m,
+                  made().map((x) => x.id),
+                ),
               );
             const job = (e.target as HTMLElement).closest<HTMLElement>("[data-job]")?.dataset.job;
             if (job) openQueue(Number(job));
@@ -272,6 +287,12 @@ export function Results(props: {
                 marked={!props.small && made().length > 1 && target() === m().id}
                 star={actions.star}
                 hide={actions.hide}
+                href={(m) =>
+                  openViewer.href(
+                    m,
+                    made().map((x) => x.id),
+                  )
+                }
               />
             )}
           </For>
@@ -338,6 +359,8 @@ function Made(props: {
   marked: boolean;
   star: (m: StoreMedia) => void;
   hide: (m: StoreMedia) => void;
+  /** Its viewer's address. */
+  href: (m: StoreMedia) => string;
 }) {
   const item = useItem(
     () => props.id,
@@ -350,10 +373,11 @@ function Made(props: {
         fallback={<div class="size-full rounded-tile bg-default" />}
       >
         {(m) => (
-          <div
+          <a
+            href={props.href(m())}
+            ref={ownControls}
             data-id={m().id}
-            role="button"
-            tabindex="0"
+            draggable="false"
             aria-label={mediaLabel(m())}
             class={[
               "group absolute inset-0 cursor-pointer overflow-hidden rounded-tile outline-none focus-visible:ring-2 focus-visible:ring-focus",
@@ -381,7 +405,7 @@ function Made(props: {
             <Show when={!props.small}>
               <TileThumbs item={m()} onStar={props.star} onHide={props.hide} />
             </Show>
-          </div>
+          </a>
         )}
       </Show>
     </Slot>

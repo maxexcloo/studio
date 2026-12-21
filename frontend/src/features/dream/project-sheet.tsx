@@ -4,6 +4,7 @@ import { For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { DreamProject } from "../../api/types.gen";
+import { follow } from "../../lib/link";
 import { mediaOf } from "../../queries/dream";
 import {
   useProject,
@@ -145,19 +146,25 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
             }
           >
             {(m) => (
-              <button
-                type="button"
-                aria-label="Open Result"
-                class="aspect-square overflow-hidden rounded-sm bg-default focus-visible:status-focused"
-                onClick={() =>
-                  openViewer(
-                    m(),
-                    items().map((i) => i.id),
+              <a
+                href={openViewer.href(
+                  m(),
+                  items().map((i) => i.id),
+                )}
+                onClick={(e) =>
+                  follow(e, () =>
+                    openViewer(
+                      m(),
+                      items().map((i) => i.id),
+                    ),
                   )
                 }
+                draggable="false"
+                aria-label="Open Result"
+                class="aspect-square overflow-hidden rounded-sm bg-default focus-visible:status-focused"
               >
                 <img src={thumbUrl(m())} alt="" loading="lazy" class="size-full object-cover" />
-              </button>
+              </a>
             )}
           </For>
         </div>

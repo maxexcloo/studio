@@ -6,12 +6,14 @@ import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
 import { dayLabel, duration, timeLabel } from "../../lib/format";
+import { ownControls } from "../../lib/link";
 import { desktop } from "../../lib/viewport";
 import type { Model } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { NameOrId } from "../../ui/stored-id";
+import { viewerPath } from "../viewer/link";
 import { CORNER, HoverClip } from "./clip";
 import type { Box } from "./layout";
 import { highlighted } from "./reveal";
@@ -120,10 +122,12 @@ export function Tile(props: {
     ORIGIN_MARKS[props.item.origin] ??
     (props.item.action ? ACTION_MARKS[props.item.action] : undefined);
   return (
-    <div
+    // A link to its viewer, which the grid follows itself (`grid-input.ts`).
+    <a
+      href={viewerPath(props.item)}
+      ref={ownControls}
       data-id={props.item.id}
-      tabindex="0"
-      role="button"
+      role={props.selecting ? "button" : undefined}
       aria-label={mediaLabel(props.item)}
       aria-pressed={props.selecting ? (props.selected ? "true" : "false") : undefined}
       draggable={drags ? "true" : "false"}
@@ -266,6 +270,6 @@ export function Tile(props: {
       <Show when={props.selecting}>
         <Tick on={props.selected} />
       </Show>
-    </div>
+    </a>
   );
 }

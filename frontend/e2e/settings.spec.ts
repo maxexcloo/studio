@@ -39,9 +39,9 @@ test("Settings lists You and Admin and switches between sections @shared", async
     exact: true,
   });
   await expect(nav.getByRole("heading", { level: 3 })).toHaveText(["You", "Admin"]);
-  await nav.getByRole("button", { name: "Appearance", exact: true }).click();
+  await nav.getByRole("link", { name: "Appearance", exact: true }).click();
   await expect(title(page, "Appearance")).toBeVisible();
-  await nav.getByRole("button", { name: "Workers", exact: true }).click();
+  await nav.getByRole("link", { name: "Workers", exact: true }).click();
   await expect(title(page, "Workers")).toBeVisible();
   await open(page, "/settings/admin");
   await expect(nav.locator("[aria-current]")).toHaveText("Browse");

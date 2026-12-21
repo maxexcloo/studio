@@ -57,6 +57,6 @@ test("A suggestion shows each field it changes, and its evidence opens @shared",
   await expect(page.getByText("No suggestions match.")).toBeVisible();
   await search.fill("fog");
   await expect(card).toBeVisible();
-  await card.getByRole("button", { name: "Open Result" }).click();
+  await card.getByRole("link", { name: "Open Result" }).click();
   await expect(page).toHaveURL(new RegExp(`/images/${id}`));
 });

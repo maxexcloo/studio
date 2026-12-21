@@ -1,6 +1,6 @@
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { closeViewer, tab, tile, viewerReady } from "./helpers";
-import { createChat, messageBox, openChat, say } from "./helpers-chat";
+import { closeViewer, searchFor, tab, tile, viewerReady } from "./helpers";
+import { chatWithReply, createChat, messageBox, openChat, say } from "./helpers-chat";
 
 test("Returning to the chat list and reopening the chat keeps its draft", async ({
   page,
@@ -17,7 +17,7 @@ test("Returning to the chat list and reopening the chat keeps its draft", async 
   await expect(page.getByRole("textbox", { name: "Search Chats", exact: true })).toBeVisible();
   await page
     .getByRole("navigation", { name: "Chats", exact: true })
-    .getByRole("button", { name: new RegExp(`^${title}`) })
+    .getByRole("link", { name: new RegExp(`^${title}`) })
     .click();
   await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
@@ -65,4 +65,23 @@ test("Code a newer release removed reloads once, then offers the update @shared"
   await expect(page.getByText("A new version of Studio is ready.").first()).toBeVisible();
   await expect(page.getByText(/module/i)).toHaveCount(0);
   expect(loads.length).toBe(2);
+});
+
+test("Tiles and chat rows are links to their pages, so they open in a new tab @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A linked cove");
+  const [made] = (await generate(request, { prompt })).results;
+  await open(page, "/images");
+  await searchFor(page, prompt, 1);
+  await expect(tile(page, made!)).toHaveAttribute("href", `/images/${made}`);
+  const chat = await chatWithReply(request, "Linked", "Listed.");
+  await open(page, "/chat");
+  await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill(chat.title);
+  await expect(
+    page
+      .getByRole("navigation", { name: "Chats", exact: true })
+      .getByRole("link", { name: new RegExp(`^${chat.title} `) }),
+  ).toHaveAttribute("href", `/chat/${chat.id}`);
 });

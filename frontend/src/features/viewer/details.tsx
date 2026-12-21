@@ -5,6 +5,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
+import { follow } from "../../lib/link";
 import { ready } from "../../queries/client";
 import { useDetail, useVersions } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
@@ -204,11 +205,12 @@ function Body(props: { item: StoreMedia }) {
           <div class="flex flex-wrap gap-2">
             <For each={refs()} keyed={(r) => `${r.id}:${r.role}`}>
               {(r) => (
-                <button
-                  type="button"
+                <a
+                  href={openViewer.href({ id: r().id, kind: "image" })}
+                  onClick={(e) => follow(e, () => openViewer({ id: r().id, kind: "image" }))}
+                  draggable="false"
                   aria-label={`Open ${r().role}`}
                   title={r().role}
-                  onClick={() => openViewer({ id: r().id, kind: "image" })}
                 >
                   <img
                     src={thumbUrl(r())}
@@ -218,7 +220,7 @@ function Body(props: { item: StoreMedia }) {
                     }
                     class="size-12 rounded-sm bg-default object-cover"
                   />
-                </button>
+                </a>
               )}
             </For>
           </div>

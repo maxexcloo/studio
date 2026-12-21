@@ -207,7 +207,7 @@ test("Select All covers matches not loaded yet @shared", async ({ page, request 
   );
   await searchGallery(page, prompt);
   await searched;
-  await expect(page.locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(2);
+  await expect(page.locator("a[data-id]:not([inert] *)")).toHaveCount(2);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   const bar = selectionBar(page);
   await bar.getByRole("button", { name: "All", exact: true }).click();
@@ -261,7 +261,7 @@ test("Select All downloads every matching item as one ZIP @shared", async ({ pag
   await generate(request, { prompt, count: 2 });
   await open(page, "/images");
   await searchGallery(page, prompt);
-  await expect(page.locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(2);
+  await expect(page.locator("a[data-id]:not([inert] *)")).toHaveCount(2);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   const bar = selectionBar(page);
   await bar.getByRole("button", { name: "All", exact: true }).click();
@@ -311,7 +311,7 @@ test("Upload Files adds each file to Uploads and reports the ones it can't impor
   ]);
   await expect(page.getByText("notes.txt couldn't be imported.")).toBeVisible();
   await expect(viewButton(page)).toHaveAccessibleName(/^Uploads( \d+)?$/);
-  await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
 });
 
 test("Uploads shows uploads and shares without generations @shared", async ({ page, request }) => {
@@ -388,6 +388,6 @@ test("An empty gallery names Radiance's gap and the page that fixes it @shared",
   await page.route("**/api/models", (route) => route.fulfill({ json: { data: [] } }));
   await open(page, "/images");
   await expect(page.getByText(/Radiance has no models/)).toBeVisible();
-  await page.getByRole("button", { name: "Open Files", exact: true }).click();
+  await page.getByRole("link", { name: "Open Files", exact: true }).click();
   await expect(page).toHaveURL(/\/library\/files$/);
 });

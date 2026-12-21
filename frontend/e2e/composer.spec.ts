@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { expect, isPhone, open, test, unique } from "./fixtures";
-import { onePage } from "./helpers";
+import { onePage, tab } from "./helpers";
 
 /** Opens the composer and returns its prompt: on phones the drawer's, which a lazy chunk delivers after the page loads. */
 async function openComposer(page: Page) {
@@ -173,7 +173,7 @@ test("A press outside the composer collapses it without opening the tile beneath
   await open(page, "/images");
   await page.getByRole("textbox", { name: "Prompt", exact: true }).click();
   await expect(page).toHaveURL(/\/create/);
-  await page.locator('[role="button"][data-id]:not([inert] *)').first().click();
+  await page.locator("a[data-id]:not([inert] *)").first().click();
   await expect(page).toHaveURL(/\/images$/);
 });
 
@@ -318,7 +318,7 @@ test("On a phone, a tap outside the composer returns to the page beneath, from a
     await expect(on).toHaveURL(beneath);
   };
   await open(page, "/videos");
-  await page.getByRole("tab", { name: "Images", exact: true }).click();
+  await tab(page, "Images").click();
   await expect(page).toHaveURL(/\/images$/);
   await outside(page, /\/images$/);
   // A tab whose first page is the gallery has nothing earlier to fall back to.

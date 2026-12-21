@@ -171,6 +171,10 @@
   ::file-selector-button {
     border-color: var(--border, currentColor);
   }
+  /* A long press on a picture in a link offers the link's menu (Open in New Tab), not the picture's. */
+  a[href] img {
+    pointer-events: none;
+  }
 }
 
 @utility focus-ring {
@@ -197,7 +201,8 @@
 @utility no-scrollbar {
   scrollbar-width: none;
 }
-/* No iOS callout on a long press, for what holds open its own menu. */
+/* No iOS callout on a long press, for what holds open its own menu (which offers Open in New Tab
+   for a link, `newTab`); links elsewhere keep the browser's. */
 @utility no-callout {
   -webkit-touch-callout: none;
 }

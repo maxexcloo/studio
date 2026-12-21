@@ -54,9 +54,7 @@ test("Chat search finds a chat by what its reply said @shared", async ({ page, r
   await search.fill(word.toLowerCase());
   await expect(chats.getByText(found.title, { exact: true })).toBeVisible();
   // A row shows its chat's last line.
-  await expect(chats.getByRole("button").filter({ hasText: `Try ${word} on toast.` })).toHaveCount(
-    1,
-  );
+  await expect(chats.getByRole("link").filter({ hasText: `Try ${word} on toast.` })).toHaveCount(1);
   await search.fill(`${word} nowhere`);
   await expect(chats.getByText("No Matching Chats", { exact: true })).toBeVisible();
 });
@@ -75,7 +73,7 @@ test("The chat list stays beside the thread on desktop and opens it over the lis
     await expect(page).toHaveURL(/\/chat$/);
     await expect(chats).toBeInViewport();
   } else {
-    await expect(chats.getByRole("button", { name: new RegExp(`^${title} `) })).toHaveAttribute(
+    await expect(chats.getByRole("link", { name: new RegExp(`^${title} `) })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -99,10 +97,10 @@ test("Chat looks at gallery images through Review Images @shared", async ({ page
   const call = log(page).getByText("Review Images", { exact: true });
   await expect(call).toBeVisible();
   await expect(log(page).getByText("1 Item", { exact: true })).toBeVisible();
-  await expect(log(page).locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(0);
+  await expect(log(page).locator("a[data-id]:not([inert] *)")).toHaveCount(0);
   await call.click();
   await expect(log(page).getByText(String(id), { exact: true })).toBeVisible();
-  await expect(log(page).locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(1);
+  await expect(log(page).locator("a[data-id]:not([inert] *)")).toHaveCount(1);
   // The fake model says how many images reached it.
   await expect(log(page).getByText(/^I see 1 image\./)).toBeVisible();
 });
@@ -117,7 +115,7 @@ test("A chat's Show in Gallery leads to what it made", async ({ page, request })
   await pick(page, "Show in Gallery");
   await expect(page).toHaveURL(/\/images$/);
   // Chat stays mounted beside the gallery with its own tiles.
-  const tiles = page.locator('[role="button"][data-id]:not([role="log"] *, [inert] *)');
+  const tiles = page.locator('a[data-id]:not([role="log"] *, [inert] *)');
   await expect(tiles).toHaveCount(2);
 });
 
@@ -149,7 +147,7 @@ test("A chat result's card shows its actions, and its tile opens the gallery's i
   await actions.getByRole("button", { name: "More Actions", exact: true }).click();
   await expect(page.getByRole("menu").getByText("Undo Like", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  const result = log(page).locator('[role="button"][data-id]:not([inert] *)');
+  const result = log(page).locator("a[data-id]:not([inert] *)");
   await result.click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "Animate", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Recreate", exact: true })).toBeVisible();
@@ -190,7 +188,7 @@ test("A chat result's tile takes Like, and F and D while focused", async ({ page
   const title = unique("Kite Marks");
   const id = await chatRuns(request, title, [unique("A yellow kite")]);
   await openChat(page, { id, title });
-  const result = log(page).locator('[role="button"][data-id]:not([inert] *)');
+  const result = log(page).locator("a[data-id]:not([inert] *)");
   await result.hover();
   await result.getByRole("button", { name: "Like", exact: true }).click();
   await expect(result.getByRole("button", { name: "Undo Like", exact: true })).toBeVisible();
@@ -209,9 +207,7 @@ test("A generation's Open leads to what it made @shared", async ({ page, request
   await expect(links).toHaveCount(2);
   await links.first().click();
   await expect(page).toHaveURL(/\/images$/);
-  await expect(page.locator('[role="button"][data-id]:not([role="log"] *, [inert] *)')).toHaveCount(
-    1,
-  );
+  await expect(page.locator('a[data-id]:not([role="log"] *, [inert] *)')).toHaveCount(1);
 });
 
 test("Selecting chats deletes them together, and chats with no messages aren't listed @shared", async ({
@@ -224,7 +220,11 @@ test("Selecting chats deletes them together, and chats with no messages aren't l
   const empty = await createChat(request, "Bulk Empty");
   await open(page, "/chat");
   const chats = page.getByRole("navigation", { name: "Chats", exact: true });
-  const row = (title: string) => chats.getByRole("button", { name: new RegExp(`^${title} `) });
+  // A row is a link, and a button that picks it while selecting.
+  const row = (title: string) =>
+    chats
+      .getByRole("link", { name: new RegExp(`^${title} `) })
+      .or(chats.getByRole("button", { name: new RegExp(`^${title} `) }));
   await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill("Bulk");
   await expect(row(kept.title)).toBeVisible();
   await expect(row(empty.title)).toHaveCount(0);
@@ -250,7 +250,7 @@ test("A chat row's Select starts selecting with that chat picked", async ({ page
   await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill(title);
   await page
     .getByRole("navigation", { name: "Chats", exact: true })
-    .getByRole("button", { name: new RegExp(`^${title} `) })
+    .getByRole("link", { name: new RegExp(`^${title} `) })
     .click({ button: "right" });
   await pick(page, "Select");
   await expect(page.getByText("1 Selected")).toBeVisible();

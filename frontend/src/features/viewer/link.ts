@@ -39,21 +39,21 @@ export const scopeFilter = (scope?: ViewerScope): MediaFilter | undefined =>
 /**
  * Opens an item's viewer from wherever the user is: within an open viewer in place, keeping where
  * it was opened from; over a gallery page with its list; elsewhere over that page, paging through
- * `ids`, the item alone unless given.
+ * `ids`, the item alone unless given. Its `href` is the address it opens, for a link to it.
  */
 export function useOpenViewer() {
   const navigate = useNavigate(),
     location = useLocation();
-  return (m: Item, ids = [m.id]) => {
+  const within = () => /^\/(images|videos|audio)\/\d/.test(location.pathname);
+  const href = (m: Item, ids = [m.id]) => {
     const at = location.pathname;
-    if (/^\/(images|videos|audio)\/\d/.test(at))
-      return navigate(viewerPath(m, viewerScope(location.search)), {
-        replace: true,
-        scroll: false,
-      });
+    if (within()) return viewerPath(m, viewerScope(location.search));
     const gallery = /^\/(images|videos|audio)$|^\/create(\/|$)/.test(at);
-    navigate(viewerPath(m, gallery ? undefined : { from: at, ids }), { scroll: false });
+    return viewerPath(m, gallery ? undefined : { from: at, ids });
   };
+  const open = (m: Item, ids?: number[]) =>
+    navigate(href(m, ids), { replace: within(), scroll: false });
+  return Object.assign(open, { href });
 }
 
 /** Adds results that finish while a viewer is open over some of `ids` to the end of what it pages through. */

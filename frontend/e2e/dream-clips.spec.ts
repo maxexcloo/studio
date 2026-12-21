@@ -1,4 +1,5 @@
 import { expect, generate, open, test, unique } from "./fixtures";
+import { tab } from "./helpers";
 import { routeCards } from "./helpers-dream";
 
 test("Dream's clips play only while Dream shows", async ({ page, request }) => {
@@ -22,10 +23,9 @@ test("Dream's clips play only while Dream shows", async ({ page, request }) => {
   expect(await page.evaluate(() => (window as unknown as { plays: number }).plays)).toBe(0);
 
   const paused = () => video.evaluate((v: HTMLVideoElement) => v.paused);
-  const tab = (name: string) => page.getByRole("tab", { name, exact: true }).first();
-  await tab("Dream").click();
+  await tab(page, "Dream").click();
   await expect.poll(paused).toBe(false);
-  await tab("Chat").click();
+  await tab(page, "Chat").click();
   await expect.poll(paused).toBe(true);
 });
 

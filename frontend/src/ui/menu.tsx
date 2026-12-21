@@ -1,10 +1,10 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import type { JSX } from "@solidjs/web";
-import { Check, ChevronLeft, ChevronRight } from "lucide";
+import { Check, ChevronLeft, ChevronRight, ExternalLink } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { TAP_SLOP } from "../lib/taps";
-import { desktop } from "../lib/viewport";
+import { desktop, standalone } from "../lib/viewport";
 import { swallowClick } from "./backdrop";
 import { Icon } from "./icon";
 import { closeFocus, focus, useOverlay } from "./overlay";
@@ -31,6 +31,21 @@ export type MenuItem = {
   /** A divider before this row. */
   divider?: boolean;
 };
+
+/**
+ * Open in New Tab, for a menu a hold opens on a link in place of the browser's own; the installed
+ * app has no tabs, so none there.
+ */
+export const newTab = (href: string): MenuItem[] =>
+  standalone
+    ? []
+    : [
+        {
+          label: "Open in New Tab",
+          icon: <Icon of={ExternalLink} />,
+          onSelect: () => void window.open(href, "_blank", "noopener"),
+        },
+      ];
 
 /** A row in a pop-up list: 36 px, 44 px on touch screens, shaded under the pointer. */
 export const LIST_ITEM =
