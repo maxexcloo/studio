@@ -29,7 +29,7 @@ export function ModelSelect(props: {
         <span class="flex min-w-0 items-center gap-1.5">
           <Show when={current()}>{(m) => <Dot state={m().state} />}</Show>
           <span class="truncate">
-            {current() ? modelLabel(current()!, props.models) : props.unset}
+            {current() ? modelLabel(current()!, props.models) : props.value || props.unset}
           </span>
         </span>
       }
