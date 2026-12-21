@@ -1,7 +1,6 @@
 import { Layers, Sparkles } from "lucide";
 import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
-import { thumbUrl } from "../../api/media";
 import { persisted } from "../../lib/persisted";
 import { byName } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
@@ -13,14 +12,14 @@ import { Button } from "../../ui/button";
 import { Empty, LoadingState, Spinner } from "../../ui/empty";
 import { FilterMenu } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
-import { Choice, PickerChip } from "../../ui/picker-chip";
+import { PickerChip } from "../../ui/picker-chip";
 import { pickerKeys } from "../../ui/picker-keys";
 import { type SortChoice, SortMenu } from "../../ui/sort-menu";
 import { SearchField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
-import { LoraRating } from "../library/lora-rating";
 import { loraLine } from "../library/parts";
 import { draft, updateDraft } from "./draft";
+import { LoraChoice } from "./lora-choice";
 import { LoraStack, MAX } from "./lora-stack";
 import { PickerColumns, PickerSwitch, SCROLLS } from "./picker";
 import { editing, useCurrent } from "./submit";
@@ -109,25 +108,6 @@ export function LorasChip() {
     </PickerChip>
   );
 }
-
-/** The newest picture made with a LoRA, or its icon. */
-const Thumb = (props: { lora: LibraryLora }) => (
-  <span class="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-md bg-default text-muted">
-    <Icon of={Layers} />
-    <Show when={props.lora.latest}>
-      {(id) => (
-        <img
-          src={thumbUrl({ id: id() })}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          onError={(e) => (e.currentTarget.hidden = true)}
-          class="absolute inset-0 size-full object-cover"
-        />
-      )}
-    </Show>
-  </span>
-);
 
 function Picker(props: {
   all: LibraryLora[];
@@ -284,37 +264,20 @@ function Picker(props: {
                 }
               >
                 {(l) => (
-                  <li
-                    class={[
-                      "flex items-center gap-1 rounded-md",
-                      { "bg-default/60": chosen(l().name) },
-                    ]}
-                  >
-                    <Choice
-                      on={chosen(l().name)}
-                      disabled={!props.usable(l().name) && !chosen(l().name)}
-                      onClick={() => toggle(l())}
-                      lead={<Thumb lora={l()} />}
-                    >
-                      <span class="block truncate">{titleOf(l().name)}</span>
-                      <Show
-                        when={[
-                          l().family && familyOf(l().family),
-                          loraLine(l()),
-                          l().kept !== null && `Kept ${l().kept}%`,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      >
-                        {(detail) => (
-                          <span title={detail()} class="block truncate text-xs text-muted">
-                            {detail()}
-                          </span>
-                        )}
-                      </Show>
-                    </Choice>
-                    <LoraRating name={l().name} />
-                  </li>
+                  <LoraChoice
+                    lora={l()}
+                    title={titleOf(l().name)}
+                    detail={[
+                      l().family && familyOf(l().family),
+                      loraLine(l()),
+                      l().kept !== null && `Kept ${l().kept}%`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    on={chosen(l().name)}
+                    disabled={!props.usable(l().name) && !chosen(l().name)}
+                    onClick={() => toggle(l())}
+                  />
                 )}
               </For>
             </ul>

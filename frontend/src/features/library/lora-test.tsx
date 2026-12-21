@@ -11,15 +11,9 @@ import { byFamily } from "../../ui/menu-items";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { TextArea } from "../../ui/text-field";
+import { strengthSweep } from "../composer/compare";
 import { switchKind, updateDraft } from "../composer/draft";
 import { dataOf } from "./parts";
-
-/** Five strengths across the LoRA's suggested range, else around full strength. */
-function sweep(range?: number[]) {
-  const [low, high] = range ?? [];
-  if (low === undefined || high === undefined || high <= low) return [0.25, 0.5, 0.75, 1, 1.25];
-  return [0, 1, 2, 3, 4].map((n) => Math.round((low + ((high - low) * n) / 4) * 100) / 100);
-}
 
 /** Test a LoRA: stages a comparison of its strengths on a local image model in the composer. */
 export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: () => void }) {
@@ -41,7 +35,7 @@ export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: ()
       model: chosen(),
       prompt: prompt(),
       loras: [{ name: props.lora.id, strength: 1, enabled: true }],
-      compare: { axis: "lora", lora: props.lora.id, values: sweep(d.strengthRange).map(String) },
+      compare: { axis: "lora", lora: props.lora.id, values: strengthSweep(d.strengthRange) },
     });
     props.onClose();
     navigate("/create");

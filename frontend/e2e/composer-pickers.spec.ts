@@ -68,6 +68,48 @@ test("The LoRA picker finds by trigger word and keeps a pick in place, stacked",
   await expect(ink).toHaveAttribute("aria-pressed", "false");
 });
 
+test("Compare's LoRA axis picks a LoRA, starts from its suggested strengths and names each side by it", async ({
+  page,
+  seeded,
+}) => {
+  await withLoras(page, seeded);
+  await open(page, "/create");
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("a lighthouse at dusk");
+  if (isPhone(page)) await page.getByRole("button", { name: "Done", exact: true }).click();
+  await chip(page, "Compare").click();
+  const panel = page.getByRole("dialog", { name: "Compare", exact: true });
+  await panel.getByRole("button", { name: /^Vary/ }).click();
+  await page.getByRole("option", { name: "LoRA", exact: true }).click();
+  await expect(panel).toContainText("Choose a LoRA to compare.");
+  const choices = panel.getByRole("list", { name: "LoRA Choices", exact: true });
+  // Hidden and speed LoRAs stay out, as in the LoRAs picker.
+  await expect(
+    choices.getByRole("button", { name: /^(Film Grain|Ink Wash|Soft Light)/ }),
+  ).toHaveCount(3);
+  await expect(choices.getByRole("button", { name: /^(Hidden Helper|Turbo Steps)/ })).toHaveCount(
+    0,
+  );
+  await choices.getByRole("button", { name: /^Ink Wash/ }).click();
+  const strengths = panel.getByRole("group", { name: "Strengths", exact: true });
+  const remove = strengths.getByRole("button", { name: /^Remove / });
+  // Five across Ink Wash's suggested 0.4 to 1.1.
+  await expect(remove).toHaveCount(5);
+  await expect(remove.first()).toHaveAccessibleName("Remove 0.4");
+  await expect(remove.last()).toHaveAccessibleName("Remove 1.1");
+  await strengths.getByRole("button", { name: "Remove 0.4", exact: true }).click();
+  await strengths.getByRole("textbox", { name: "Add Strength", exact: true }).fill("1.5");
+  await strengths.getByRole("textbox", { name: "Add Strength", exact: true }).press("Enter");
+  await expect(remove.last()).toHaveAccessibleName("Remove 1.5");
+  await panel.getByRole("switch", { name: "Include Without", exact: true }).click({ force: true });
+  await expect(panel).toContainText("6 runs open side by side in Compare.");
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await page.getByRole("button", { name: "Compare · 6", exact: true }).click();
+  await expect(page).toHaveURL(/\/compare\/\d+$/);
+  await expect(page.getByRole("region", { name: "Without", exact: true })).toBeAttached();
+  await expect(page.getByRole("region", { name: "Ink Wash · 1.5", exact: true })).toBeAttached();
+});
+
 test("A size applies from its tier's list, and Use Default applies only while one is set", async ({
   page,
 }) => {

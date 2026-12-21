@@ -5,6 +5,7 @@ import { SHORTCUTS } from "../../lib/shortcuts";
 import { sound } from "../../lib/sound";
 import { ready } from "../../queries/client";
 import { useComparison } from "../../queries/compare";
+import { useLoraTitles } from "../../queries/library";
 import { modelName, useModels } from "../../queries/models";
 import { LoadingState, Spinner } from "../../ui/empty";
 import { sidesOf } from "../compare/sides";
@@ -55,9 +56,12 @@ export const sideShortcuts = (
  */
 export function CompareSides(props: { item: StoreMedia; onPick: (m: StoreMedia) => void }) {
   const models = useModels();
+  const loraTitle = useLoraTitles();
   const comparison = useComparison(() => props.item.comparisonId!);
   const sides = () =>
-    ready(comparison) ? sidesOf(comparison.data!, (id) => modelName(ready(models), id)) : [];
+    ready(comparison)
+      ? sidesOf(comparison.data!, (id) => modelName(ready(models), id), loraTitle)
+      : [];
   return (
     <div
       class="pointer-events-auto size-full bg-shade py-2"
