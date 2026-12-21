@@ -236,8 +236,8 @@ export function Thread(props: { id: string }) {
         </div>
       </div>
       {/* Fixed above the keyboard while the thread scrolls with the window (theme/overrides.css). */}
-      <div ref={box} class="composer-dock inset-x-0 z-(--layer-raised) frosted">
-        <Page width="reading" class="relative">
+      <div ref={box} class="composer-dock inset-x-0 z-(--layer-raised) frosted px-(--dock-inset)">
+        <div class="relative mx-auto max-w-(--composer-width)">
           {/* Over the thread's foot; its transform holds the pill there even as the window scrolls the thread. */}
           <Show when={unread()}>
             {(u) => (
@@ -280,7 +280,7 @@ export function Thread(props: { id: string }) {
             onFailure={setFailure}
             onSend={sent}
           />
-        </Page>
+        </div>
       </div>
     </div>
   );

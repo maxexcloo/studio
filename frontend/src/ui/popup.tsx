@@ -18,7 +18,7 @@ type PopupProps = {
   footer?: JSX.Element | ((close: () => void) => JSX.Element);
   /** Controls on the title's row. */
   actions?: JSX.Element;
-  /** As a phone's sheet, full height from the start, so content arriving doesn't resize it. */
+  /** As a phone's sheet, full height from the start, and as a popover at least `--picker-min-height`, so content arriving doesn't resize it. */
   tall?: boolean;
   /** As a popover, a fixed height for content that fills it and scrolls in parts of its own. */
   fill?: boolean;
@@ -84,6 +84,7 @@ export function Popup(props: PopupProps) {
             <div
               class={[
                 "flex flex-col overflow-clip rounded-[inherit]",
+                { "min-h-(--picker-min-height)": props.tall },
                 props.fill
                   ? "h-[min(70vh,42rem,var(--kb-popper-content-available-height,100vh))]"
                   : "max-h-[min(70vh,42rem,var(--kb-popper-content-available-height,100vh))]",
@@ -106,6 +107,8 @@ export function Popup(props: PopupProps) {
                   "min-h-0 flex-1 px-4 pb-4",
                   props.untitled ? "pt-4" : "pt-2",
                   props.fill ? "flex flex-col" : "overflow-y-auto overscroll-contain",
+                  // Loading and empty states centre in the height it holds.
+                  { "flex flex-col": props.tall },
                 ]}
               >
                 {props.children(close)}

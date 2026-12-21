@@ -24,11 +24,11 @@ export function GroupedPicker<T>(props: {
   const [q, setQ] = createSignal("");
   const groups = createMemo(() => props.groups(q()));
   return (
-    <div {...pickerKeys}>
+    <div class="flex flex-1 flex-col" {...pickerKeys}>
       <SearchField label={props.label} value={q()} onChange={setQ} />
       <Show
         when={!props.loading}
-        fallback={<LoadingState compact label={props.loadingLabel ?? "Loading"} />}
+        fallback={<LoadingState compact class="flex-1" label={props.loadingLabel ?? "Loading"} />}
       >
         {/* Keyed, so typing a search keeps the rows that still match. */}
         <For

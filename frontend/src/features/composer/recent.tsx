@@ -82,7 +82,7 @@ function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
       ? shelf[composer.kind].filter((d) => d.prompt.toLowerCase().includes(q().toLowerCase()))
       : [];
   return (
-    <div class="space-y-2" {...pickerKeys}>
+    <div class="flex flex-1 flex-col space-y-2" {...pickerKeys}>
       <SearchField label="Search Recent Prompts" value={typed()} onChange={setQ} />
       <Show when={earlier().length}>
         <h3 class="text-xs text-muted">Earlier Drafts</h3>
@@ -109,12 +109,12 @@ function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
         </ul>
         <h3 class="text-xs text-muted">Recent Prompts</h3>
       </Show>
-      <Loading fallback={<LoadingState label="Loading Recent Prompts" compact />}>
-        <ul class="-mx-3">
+      <Loading fallback={<LoadingState label="Loading Recent Prompts" compact class="flex-1" />}>
+        <ul class="-mx-3 flex flex-1 flex-col">
           <For
             each={recent.data ?? []}
             fallback={
-              <li>
+              <li class="flex flex-1 flex-col">
                 <Empty compact>{q() ? "No recent prompts match." : "No recent prompts yet."}</Empty>
               </li>
             }
