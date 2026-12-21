@@ -2858,7 +2858,7 @@ export type PushBrowserKeysInput = { "auth": string; "p256dh": string; };
 
 export type PushBrowserSubscriptionInput = { "endpoint": string; "expirationTime"?: number | null; "keys": PushBrowserKeysInput; };
 
-export type PushNotification = { "badge"?: number; "body": string; "thumbnailUrl"?: string; "title": string; "url": string; };
+export type PushNotification = { "badge"?: number; "body": string; "tag"?: string; "thumbnailUrl"?: string; "title": string; "url": string; };
 
 export type PushPublicKey = { "publicKey": string; };
 
