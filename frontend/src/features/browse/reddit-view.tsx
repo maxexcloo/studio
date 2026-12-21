@@ -1,4 +1,4 @@
-import { LayoutGrid } from "lucide";
+import { EyeOff, LayoutGrid } from "lucide";
 import { Show } from "solid-js";
 
 import { columnsOn, withColumns } from "../../lib/columns";
@@ -47,8 +47,8 @@ export function ViewPopup() {
           onSelect: () => savePrefs({ display: l.value }),
         })),
         ...group([
-          choice("NSFW", undefined, VEILS, prefs.nsfw, (nsfw) => savePrefs({ nsfw })),
-          choice("Spoilers", undefined, VEILS, prefs.spoilers, (spoilers) =>
+          choice("NSFW", <Icon of={EyeOff} />, VEILS, prefs.nsfw, (nsfw) => savePrefs({ nsfw })),
+          choice("Spoilers", <Icon of={EyeOff} />, VEILS, prefs.spoilers, (spoilers) =>
             savePrefs({ spoilers }),
           ),
         ]),
