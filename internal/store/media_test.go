@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"testing"
 )
@@ -117,5 +118,67 @@ func TestSetsExcludesSingleAnimationsAndEdits(t *testing.T) {
 	trails, err := db.Sets(ctx, owner.ID, GalleryFilter{OriginRefPrefix: "trail:"}, 0, 20)
 	if err != nil || len(trails) != 1 || trails[0].ID != singleTrail {
 		t.Fatalf("trails should keep single-item sets: %+v %v", trails, err)
+	}
+}
+
+func TestRetiredMediaStaysOutOfStatsJobsAndEdits(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	owner, err := db.SignIn(ctx, "owner", "Owner", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var jobID, itemID int64
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		job, err := insertJob(ctx, tx, Job{AccountID: owner.ID, Kind: "image", Model: "m", Request: json.RawMessage("{}")}, false)
+		if err != nil {
+			return err
+		}
+		jobID = job.ID
+		item := Media{AccountID: owner.ID, Kind: "image", Path: "discard.png", MIME: "image/png"}
+		if err := insertMedia(ctx, tx, &item); err != nil {
+			return err
+		}
+		itemID = item.ID
+		if _, err = tx.ExecContext(ctx, "UPDATE media SET job_id = ?, bytes = 4096 WHERE id = ?", jobID, itemID); err != nil {
+			return err
+		}
+		unmeasured := Media{AccountID: owner.ID, Kind: "image", Path: "discard2.png", MIME: "image/png"}
+		if err := insertMedia(ctx, tx, &unmeasured); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE media SET deleted_at = 1 WHERE id = ?", unmeasured.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.RetireMedia(ctx, owner.ID, itemID); err != nil {
+		t.Fatal(err)
+	}
+	stats, err := db.OwnerStats(ctx, owner.ID)
+	if err != nil || len(stats) != 1 || stats[0].Bytes != 0 {
+		t.Fatalf("retired media should not count toward storage bytes: %+v %v", stats, err)
+	}
+	job, err := db.Job(ctx, owner.ID, jobID)
+	if err != nil || len(job.Results) != 0 {
+		t.Fatalf("retired media should leave its job's results: %+v %v", job.Results, err)
+	}
+	if unmeasured, err := db.UnmeasuredMedia(ctx, 10); err != nil || len(unmeasured) != 0 {
+		t.Fatalf("UnmeasuredMedia returned retired rows: %+v %v", unmeasured, err)
+	}
+	if unsized, err := db.UnsizedMedia(ctx, 0, 10); err != nil || len(unsized) != 0 {
+		t.Fatalf("UnsizedMedia returned retired rows: %+v %v", unsized, err)
+	}
+	title := "edited"
+	if _, err := db.EditMedia(ctx, owner.ID, itemID, &title, nil); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("EditMedia on retired row: %v", err)
+	}
+	verdict := "star"
+	if _, err := db.Verdict(ctx, owner.ID, itemID, &verdict); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("Verdict on retired row: %v", err)
 	}
 }
