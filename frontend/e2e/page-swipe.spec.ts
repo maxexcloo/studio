@@ -40,6 +40,7 @@ test("Swiping sideways moves between the pages and stops at each end", async ({ 
   for (const [name, path] of [
     ["Videos", "videos"],
     ["Audio", "audio"],
+    ["Iterate", "iterate"],
     ["Dream", "dream"],
   ] as const) {
     await left(page);
@@ -52,7 +53,7 @@ test("Swiping sideways moves between the pages and stops at each end", async ({ 
   await expect(page).toHaveURL(/\/dream$/);
   await clean(page);
   await right(page, 84);
-  await expect(page).toHaveURL(/\/audio$/);
+  await expect(page).toHaveURL(/\/iterate$/);
 });
 
 test("Swiping crosses Chat and Iterate cleanly without opening their lists", async ({
@@ -65,14 +66,19 @@ test("Swiping crosses Chat and Iterate cleanly without opening their lists", asy
   await right(page, 300);
   await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
   await left(page, 300);
-  await expect(page).toHaveURL(/\/iterate$/);
-  await left(page, 300);
   await expect(page).toHaveURL(/\/images$/);
-  // Swiping right crosses Iterate in one swipe back to the open chat.
-  await right(page, 300);
-  await expect(page).toHaveURL(/\/iterate$/);
   await right(page, 300);
   await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
+  // Swiping across Iterate crosses straight between Audio and Dream without trapping on the Trails list.
+  await open(page, "/audio");
+  await left(page, 300);
+  await expect(page).toHaveURL(/\/iterate$/);
+  await left(page, 300);
+  await expect(page).toHaveURL(/\/dream$/);
+  await right(page, 84);
+  await expect(page).toHaveURL(/\/iterate$/);
+  await right(page, 300);
+  await expect(page).toHaveURL(/\/audio$/);
   await clean(page);
 });
 
@@ -195,11 +201,11 @@ test("A pull past the first page gives way, then bounces back", async ({ page })
 });
 
 test("A gallery not visited yet is drawn as it is dragged in", async ({ page }) => {
-  await open(page, "/iterate");
+  await open(page, "/chat");
   const tiles = page.locator('.page-view[aria-label="Images"] [data-id]');
   await expect(tiles.first()).toBeAttached({ timeout: 15_000 });
   const lift = await touchDrag(page, [330, 300], [60, 300], true);
-  await expect(page).toHaveURL(/\/iterate$/);
+  await expect(page).toHaveURL(/\/chat$/);
   await expect(tiles.first()).toBeInViewport();
   await lift();
   await expect(page).toHaveURL(/\/images$/);
@@ -258,7 +264,7 @@ test.describe("On iOS", () => {
   }) => {
     await open(page, "/chat/new");
     await tall(page);
-    for (const name of ["Chat", "Iterate", "Images", "Videos", "Audio", "Dream"]) {
+    for (const name of ["Chat", "Images", "Videos", "Audio", "Iterate", "Dream"]) {
       if (name !== "Chat") await carried(page, 330, 60, 300);
       await expect(tab(page, name)).toHaveAttribute("aria-selected", "true");
       await expect(page.locator("html")).toHaveAttribute("data-scroll", "page");
