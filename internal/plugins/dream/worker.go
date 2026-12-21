@@ -35,7 +35,8 @@ var (
 )
 
 // unconfirmed are the model families and models, as Radiance's cards name them, that the Radiance
-// lead hasn't confirmed for Dream, which stay out of its mix.
+// lead hasn't confirmed for Dream, which stay out of its mix; the image-models and video-models
+// settings say so.
 var unconfirmed = []string{"fasth3-8-step-v2-i8", "minimax_h3_image"}
 
 func (s *service) worker(ctx context.Context) {
