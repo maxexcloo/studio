@@ -660,13 +660,30 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		// Each round sends what fits the model's context, from the newest messages back.
 		prompt := func(start int) []radiance.ChatMessage {
 			history := []radiance.ChatMessage{system}
+			// A call a stop or restart cut short has no saved result, so the model hears it didn't finish.
+			var unanswered []string
+			answer := func() {
+				for _, id := range unanswered {
+					history = append(history, radiance.ChatMessage{Role: "tool", ToolCallID: id, Content: `{"error":"Studio stopped before this tool call finished"}`})
+				}
+				unanswered = nil
+			}
 			for _, m := range records[start:] {
+				if m.Role == "tool" {
+					unanswered = slices.DeleteFunc(unanswered, func(id string) bool { return id == m.ToolCallID })
+				} else {
+					answer()
+				}
 				// A reply stopped before its first word has nothing for the model.
 				if m.Role == "assistant" && m.Content == "" && len(m.Calls) == 0 {
 					continue
 				}
 				history = append(history, m.ChatMessage)
+				for _, call := range m.Calls {
+					unanswered = append(unanswered, call.ID)
+				}
 			}
+			answer()
 			return history
 		}
 		held := time.Now()
@@ -765,7 +782,12 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			return &Message{ChatMessage: reply, Stats: stats}, nil
 		}
 		called = true
-		items := []Message{{ChatMessage: reply, Stats: stats}}
+		// The reply and each tool result are saved as they come, so a restart resumes after the
+		// calls that finished rather than making their work again.
+		prior := len(records)
+		if err = s.save(ctx, account, c, &records, Message{ChatMessage: reply, Stats: stats}); err != nil {
+			return nil, err
+		}
 		// Images a tool returned follow its results as a message the model sees but chat doesn't keep.
 		var seen []string
 		for i, call := range reply.Calls {
@@ -782,7 +804,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				var repeat struct{ Repeat bool }
 				if name == "generate" && json.Unmarshal([]byte(call.Function.Arguments), &repeat) == nil && !repeat.Repeat {
 					earlier := slices.Clone(reply.Calls[:i])
-					for _, m := range records {
+					for _, m := range records[:prior] {
 						earlier = append(earlier, m.Calls...)
 					}
 					before := earlierPrompts(earlier)
@@ -798,10 +820,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				if err != nil {
 					if errors.Is(err, context.Canceled) || errors.Is(err, errStopped) || errors.Is(context.Cause(ctx), errStopped) {
 						slog.Info("Chat tool call cancelled", "conversation", c.ID, "tool", name, "error", cmp.Or(context.Cause(ctx), err))
+						// The reply is saved with its calls.
 						if ctx.Err() != nil {
-							if reply.Content != "" {
-								return &Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: reply.Content}, Stats: stats}, err
-							}
 							return nil, err
 						}
 						result = map[string]string{"error": "Tool call was cancelled"}
@@ -820,26 +840,31 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			if err != nil {
 				return nil, err
 			}
-			items = append(items, Message{Role: "tool", ToolCallID: call.ID, Content: string(raw)})
+			if err = s.save(ctx, account, c, &records, Message{Role: "tool", ToolCallID: call.ID, Content: string(raw)}); err != nil {
+				return nil, err
+			}
 		}
-		var saved []Message
-		if err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-			var err error
-			saved, err = appendMessages(ctx, tx, c, items...)
-			return err
-		}); err != nil {
-			return nil, err
-		}
-		for _, m := range saved {
-			s.Publish(account, "message", map[string]any{"conversationId": c.ID, "message": m})
-		}
-		records = append(records, saved...)
 		if len(seen) > 0 {
 			// Unsaved, it has no ID, so a later round never starts its context here.
 			records = append(records, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "The images the tools returned, in order.", Images: seen}})
 		}
 	}
 	return nil, errToolRounds
+}
+
+// save appends a message to the conversation and the turn's records, and shows it.
+func (s *service) save(ctx context.Context, account int64, c Conversation, records *[]Message, m Message) error {
+	var saved []Message
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		var err error
+		saved, err = appendMessages(ctx, tx, c, m)
+		return err
+	}); err != nil {
+		return err
+	}
+	s.Publish(account, "message", map[string]any{"conversationId": c.ID, "message": saved[0]})
+	*records = append(*records, saved[0])
+	return nil
 }
 
 // markContext records the oldest message a turn sent its model, so the thread can show where
