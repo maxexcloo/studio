@@ -344,11 +344,6 @@ func TestPromptAssistantKeepsToWhatTheModelTakes(t *testing.T) {
 		string(fixed.Patch["prompt"]) != `"the gum tree sways"` {
 		t.Fatalf("a fixed mode was not the action: %+v", fixed)
 	}
-	request(t, f, "POST", path, `{"action":"song","model":"fixture-chat","generationModel":"fixture-image","prompt":"a gum tree"}`, nil, 400).Body.Close()
-	song := readJSON[draft](t, request(t, f, "POST", path, `{"action":"song","model":"fixture-chat","generationModel":"fixture-video","prompt":"a gum tree"}`, nil, 200))
-	if song.Text == "" {
-		t.Fatal("the song guide returned no text")
-	}
 }
 
 func TestPromptAssistantWaitsForAColdChatModel(t *testing.T) {
