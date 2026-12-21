@@ -21,9 +21,15 @@ import { ModelSelect } from "../model-select";
 import { useSettingChoices } from "./config-choices";
 import { EditSetting } from "./config-edit";
 
+/** Labels that say more than a setting's key. */
+const LABELS: Record<string, string> = {
+  "assistant.model": "While You're Here",
+  "assistant.away-model": "While You're Away",
+};
 /** A setting's group (its plugin or block; Studio for top-level keys) and its label within it. */
 const names = (key: string) => {
   const parts = key.split(".");
+  if (LABELS[key]) return { group: title([parts[0]]), label: LABELS[key] };
   if (parts[0] === "plugins")
     return parts[2] === "enabled"
       ? { group: "Plugins", label: title([parts[1]]) }

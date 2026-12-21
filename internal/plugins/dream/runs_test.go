@@ -3,6 +3,7 @@ package dream
 import (
 	"math"
 	"testing"
+	"time"
 )
 
 func TestDreamRunsKindsAndModelsWhileHoldingDailyShares(t *testing.T) {
@@ -42,5 +43,39 @@ func TestDreamRunsKindsAndModelsWhileHoldingDailyShares(t *testing.T) {
 
 	if got := (mix{keep: "b", last: "b"}).model([]string{"a", "b"}, nil, seeded()); got != "b" {
 		t.Fatalf("an unfinished run should keep its model: %s", got)
+	}
+}
+
+// While nobody is here, Dream writes a run of a kind before making it, stops writing after
+// writePhaseLimit or once the writer fails, and starts the next run once the last is made.
+func TestDreamWritesARunBeforeMakingIt(t *testing.T) {
+	s := &service{}
+	now := time.Now()
+	for written := range imageRun {
+		if !s.writesRun(1, "image", written, imageRun, now) {
+			t.Fatalf("Dream stopped writing at %d of a run of %d", written, imageRun)
+		}
+	}
+	if s.writesRun(1, "image", imageRun, imageRun, now) {
+		t.Fatal("Dream should make a written run before writing more")
+	}
+	if s.writesRun(1, "image", 3, imageRun, now) {
+		t.Fatal("Dream should make the whole run before writing the next")
+	}
+	if !s.writesRun(1, "image", 0, imageRun, now) {
+		t.Fatal("Dream should write the next run once the last is made")
+	}
+	if s.writesRun(1, "image", 2, imageRun, now.Add(writePhaseLimit)) {
+		t.Fatal("a slow writer should leave Dream making what it wrote")
+	}
+	if !s.writesRun(1, "video", 0, videoRun, now) {
+		t.Fatal("another kind starts its own run")
+	}
+	s.endPhase(1)
+	if s.writesRun(1, "video", 1, videoRun, now) {
+		t.Fatal("a failed writer should leave Dream making what it wrote")
+	}
+	if !s.writesRun(2, "image", 0, 3, now) || s.writesRun(2, "image", 3, 3, now) {
+		t.Fatal("a run is as long as today's allowance leaves")
 	}
 }

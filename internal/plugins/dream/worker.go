@@ -579,6 +579,29 @@ func (s *service) step(ctx context.Context, id int64) error {
 		return s.propose(ctx, a, state, kind, provider, selected, extra, cards, available, catalogue, families,
 			s.shapes(ctx, a, kind, provider, selected, cards), *lean, full, firstOnly)
 	}
+	// While nobody is here and a Radiance model writes, Dream writes a run before making it.
+	if writer, away := s.awayWriter(ctx); away && !radiance.CloudModel(writer) && !ahead && provider == store.ProviderRadiance {
+		written := 0
+		for _, c := range v.pending {
+			if fits(c) {
+				written++
+			}
+		}
+		if s.writesRun(id, kind, written, min(runLength(kind), allowance.available()), now) {
+			_, err := propose(false)
+			if err == nil {
+				s.signal(id)
+				return s.transition(ctx, id, state.Version, waiting, "Writing Ideas on "+s.writerName(ctx, a, writer)+" (Away)", time.Time{})
+			}
+			if !errors.Is(err, errNothing) && !errors.Is(err, errUnwritten) {
+				return err
+			}
+			s.endPhase(id)
+			if errors.Is(err, errUnwritten) && written == 0 {
+				return s.poll(ctx, id, state.Version, writerRetry, "Writing New Ideas")
+			}
+		}
+	}
 	var pending card
 	if i >= 0 {
 		pending = v.pending[i]
@@ -892,6 +915,24 @@ func (s *service) slots(ctx context.Context) int {
 		return 1
 	}
 	return max(1, len(fleet.Cards))
+}
+
+// awayWriter is the away assistant model and whether it writes Dream's ideas now.
+func (s *service) awayWriter(ctx context.Context) (string, bool) {
+	if s.Assistant == nil {
+		return "", false
+	}
+	return s.Assistant.For(radiance.WithBackground(ctx))
+}
+
+// writerName is a Radiance writer model as people read it.
+func (s *service) writerName(ctx context.Context, a store.Account, model string) string {
+	if models, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
+		if i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == model }); i >= 0 && models[i].Metadata.Name != "" {
+			return models[i].Metadata.Name
+		}
+	}
+	return radiance.ModelName(model)
 }
 
 // failCard fails one card that cannot be made, with its reason, and moves on to the next.

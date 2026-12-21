@@ -57,6 +57,9 @@ type service struct {
 	screened screenedCards
 	// picks is whether Compare runs, whose picked winners Dream learns from.
 	picks bool
+	// phases are the accounts' runs of cards Dream writes before making them (writesRun).
+	phasesMu sync.Mutex
+	phases   map[int64]writePhase
 }
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
