@@ -27,9 +27,9 @@ func TestFiltersListEachLibraryRecordOnce(t *testing.T) {
 	} {
 		exec(t, f, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at) VALUES (1,'image',?,64,64,0,'image/png','a lighthouse',?,?)`,
 			item[0]+".png", item[0], i+1)
-		exec(t, f, "INSERT INTO media_loras(media_id,account_id,name) VALUES (last_insert_rowid(),1,?)", item[1])
+		exec(t, f, "INSERT INTO media_loras(media_id,account_id,name) SELECT id,1,? FROM media WHERE path = ?", item[1], item[0]+".png")
 	}
-	exec(t, f, "INSERT INTO media_loras(media_id,account_id,name) VALUES (last_insert_rowid(),1,'film-grain-qwen')")
+	exec(t, f, "INSERT INTO media_loras(media_id,account_id,name) SELECT id,1,'film-grain-qwen' FROM media WHERE path = ?", radiancefake.PoolModel+"-bf16.png")
 	request(t, f, "PUT", "/api/plugins/library/items/models/"+radiancefake.PoolModel, `{"name":"Pool","data":{"kind":"image","aliases":["image-pool-fast"]}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", "/api/plugins/library/items/loras/film-grain", `{"name":"Film Grain","data":{"base":"Flux","family":"flux","aliases":["grain-v1"]}}`, nil, 201).Body.Close()
 	request(t, f, "PUT", "/api/plugins/library/items/loras/film-grain-qwen", `{"name":"Film Grain","data":{"base":"Qwen","family":"qwen"}}`, nil, 201).Body.Close()
