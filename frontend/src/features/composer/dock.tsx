@@ -32,7 +32,15 @@ import { WriterChip } from "../iterate/writer";
 import { page } from "../shell/pages";
 import { ahead } from "../shell/warm";
 import { viewerPath } from "../viewer/link";
-import { addReference, draft, droppedId, droppedReference, recreate, switchKind } from "./draft";
+import {
+  addReference,
+  draft,
+  droppedId,
+  droppedReference,
+  recreate,
+  referenceFailed,
+  switchKind,
+} from "./draft";
 import { ComposerDrawer } from "./drawer";
 import { ModelChip } from "./model-chip";
 import { AssistStatus, changePrompt, EditStatus, PromptTools, sendKey } from "./prompt-tools";
@@ -164,7 +172,7 @@ export function Dock() {
     if (files.length) return void addFiles(files);
     const id = e.dataTransfer && droppedId(e.dataTransfer);
     if (id) {
-      void droppedReference(id).then(addReference);
+      void droppedReference(id).then(addReference, referenceFailed);
       if (!open()) navigate("/create");
     }
   };
