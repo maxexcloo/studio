@@ -139,7 +139,6 @@ func breaks(err error) bool {
 	}
 	var response *radiance.HTTPError
 	var upstream *remote.Error
-	var held HeldError
 	status := 0
 	if errors.As(err, &response) {
 		status = response.Status
@@ -147,11 +146,7 @@ func breaks(err error) bool {
 		status = upstream.Status
 	}
 	switch {
-	case errors.Is(err, context.Canceled), Refusal(err):
-		return false
-	case errors.As(err, &held):
-		return held.Why != WaitingForMemory
-	case slices.Contains(radiance.Crowded(), userJobError(err)):
+	case errors.Is(err, context.Canceled), Refusal(err), memoryWait(err), slices.Contains(radiance.Crowded(), userJobError(err)):
 		return false
 	}
 	return status == 0 || status >= http.StatusInternalServerError

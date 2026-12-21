@@ -37,6 +37,7 @@ func TestFailedJobsRunAgainOnlyWhenRadianceMayServeThem(t *testing.T) {
 	}{
 		"temporary": {&radiance.HTTPError{Status: 503}, 2, true},
 		"refused":   {&radiance.HTTPError{Status: 400, Message: "bad size"}, 1, false},
+		"no memory": {&radiance.HTTPError{Status: 503, Code: "insufficient_memory"}, 2, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())

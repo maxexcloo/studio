@@ -213,7 +213,7 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 			if !again || completed > 0 || time.Since(first) > refusalLimit {
 				break
 			}
-			refused(reporter, err, &refusals)
+			refused(reporter, err, &refusals, &first)
 			if saved == 0 {
 				if yielded, yerr := reporter.Yield(ctx); yerr != nil || yielded {
 					return cmp.Or(yerr, err)
@@ -410,12 +410,27 @@ func resend(err error, refusals int) (time.Duration, bool) {
 	return radiance.Again(err)
 }
 
-// refused shows a request Radiance refused to load the model for as waiting for memory, and
-// counts the refusal.
-func refused(reporter *Reporter, err error, refusals *int) {
-	if radiance.Refused(err) {
+// memoryWait reports a run that failed only because its model couldn't load beside what other
+// models hold: Radiance refusing the load, finding too little memory, or holding it waiting for
+// memory past HoldLimit. Another try may well succeed once that memory is freed.
+func memoryWait(err error) bool {
+	response, ok := errors.AsType[*radiance.HTTPError](err)
+	held, waited := errors.AsType[HeldError](err)
+	return radiance.Refused(err) || ok && response.Code == "insufficient_memory" || waited && held.Why == WaitingForMemory
+}
+
+// refused shows a request Radiance couldn't load the model for as waiting for memory, and counts
+// the refusal. While another of Studio's requests runs, which frees the memory as it ends, the
+// wait starts over rather than running out.
+func refused(reporter *Reporter, err error, refusals *int, first *time.Time) {
+	if !memoryWait(err) {
+		return
+	}
+	_ = reporter.hold(WaitingForMemory)
+	if reporter.queue.otherModelBusy(store.Job{Model: reporter.run.model}) {
+		*refusals, *first = 0, time.Now()
+	} else if radiance.Refused(err) {
 		*refusals++
-		_ = reporter.hold(WaitingForMemory)
 	}
 }
 
@@ -436,7 +451,7 @@ func submitVideo(ctx context.Context, reporter *Reporter, reason func(context.Co
 			if !again || time.Since(first) > refusalLimit {
 				return id, err
 			}
-			refused(reporter, err, &refusals)
+			refused(reporter, err, &refusals, &first)
 			if yielded, yerr := reporter.Yield(ctx); yerr != nil || yielded {
 				return id, cmp.Or(yerr, err)
 			}

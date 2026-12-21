@@ -38,6 +38,8 @@ func (q *Queue) scheduleRetry(job store.Job) int64 {
 	if maximum <= 0 {
 		return 0
 	}
+	// Each retry in a lineage waits twice as long as the last, as a model that couldn't load may need a while.
+	delay <<= min(job.RetryAttempts, 5)
 	due := time.Now().Add(delay)
 	attempts, ok, err := q.db.ScheduleRetry(context.WithoutCancel(q.ctx), job.ID, due, maximum)
 	if err != nil {
