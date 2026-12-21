@@ -103,6 +103,11 @@ function Expanded(props: PanelProps) {
     },
   );
 
+  // What blocks Generate, but for an empty draft's ask for a prompt or models still loading.
+  const blocked = () => {
+    const why = gen.reasons()[0];
+    return gen.current() && why && !why.startsWith("Write") ? why : "";
+  };
   // Generate names only its verb, as the chips and the output switch already say what it makes;
   // its tooltip gives the estimate or what blocks it.
   const send = (estimate: () => string) => (
@@ -289,12 +294,7 @@ function Expanded(props: PanelProps) {
           </NextFrame>
         </div>
       </div>
-      <Show
-        when={
-          error() ||
-          (!desktop() && gen.reasons()[0] && draft().prompt.trim() ? gen.reasons()[0] : "")
-        }
-      >
+      <Show when={error() || blocked()}>
         {(why) => (
           <p
             role="status"
