@@ -686,7 +686,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/chat/next-steps/{id}": {
     params: { "id": string; };
-    query: { "mode"?: string; };
+    query: { "context"?: string; "mode"?: string; };
     headers: Record<string, never>;
     request: void;
     response: ChatAssistantDraft | { "status": string; };
@@ -2610,13 +2610,13 @@ export type BenchmarkRunInput = { "model": string; "quick": boolean; "suite": St
 
 export type BenchmarkStatus = { "error"?: string; "installed": Array<StoreSuite> | null; "running"?: BenchmarkRun; };
 
-export type ChatAnimateInputInput = { "generationModel": string; "ids": Array<number> | null; "instruction"?: string; "model"?: string; "modifiers"?: Array<string> | null; "prompt"?: string; "seconds"?: number; "theme"?: string; "trail"?: string; };
+export type ChatAnimateInputInput = { "context"?: string; "generationModel": string; "ids": Array<number> | null; "instruction"?: string; "model"?: string; "modifiers"?: Array<string> | null; "prompt"?: string; "seconds"?: number; "theme"?: string; "trail"?: string; };
 
 export type ChatAnimateResult = { "jobs": Array<StoreJob> | null; "prompts": Array<ChatMotionDraft> | null; };
 
 export type ChatAssistantDraft = { "action"?: ChatChangeAction; "ideas"?: Array<ChatPromptIdea>; "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "motion"?: Array<ChatNextStep>; "patch"?: Record<string, JSONValue>; "steps"?: Array<ChatNextStep>; "text"?: string; "variations"?: Array<string>; };
 
-export type ChatAssistantInputInput = { "action": string; "change"?: string; "generationModel"?: string; "issue"?: string; "loras"?: Array<string> | null; "mediaId"?: number; "mode"?: ChatChangeAction; "model": string; "offered"?: Array<string> | null; "prompt"?: string; "referenceIds"?: Array<number> | null; "settings"?: Record<string, JSONValue> | null; "templateId"?: string; "variants"?: number; };
+export type ChatAssistantInputInput = { "action": string; "change"?: string; "context"?: string; "generationModel"?: string; "issue"?: string; "loras"?: Array<string> | null; "mediaId"?: number; "mode"?: ChatChangeAction; "model": string; "offered"?: Array<string> | null; "prompt"?: string; "referenceIds"?: Array<number> | null; "settings"?: Record<string, JSONValue> | null; "templateId"?: string; "variants"?: number; };
 
 export type ChatChangeAction = "animate" | "edit" | "recreate";
 
@@ -2624,7 +2624,7 @@ export type ChatConversation = { "contextFrom"?: number; "cover"?: number; "erro
 
 export type ChatDraft = { "text": string; "thinking": string; "turn": string; };
 
-export type ChatEditInputInput = { "change"?: string; "count"?: number; "generationModel"?: string; "id": number; "mode"?: string; "model"?: string; "template"?: string; };
+export type ChatEditInputInput = { "change"?: string; "context"?: string; "count"?: number; "generationModel"?: string; "id": number; "mode"?: string; "model"?: string; "template"?: string; };
 
 export type ChatEditResult = { "jobs": Array<StoreJob> | null; "prompt": string; };
 

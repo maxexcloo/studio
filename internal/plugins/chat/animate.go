@@ -35,6 +35,9 @@ type AnimateInput struct {
 	Modifiers       []string `json:"modifiers,omitempty"`
 	Seconds         float64  `json:"seconds,omitempty"`
 	Prompt          string   `json:"prompt,omitempty"`
+	// Context adds extra user or session context (Dream card notes/brief, Iterate trail history, or
+	// user direction) alongside any theme or instruction.
+	Context string `json:"context,omitempty"`
 	// Trail is the Iterate trail the clips join, kept as their origin reference.
 	Trail string `json:"trail,omitempty"`
 }
@@ -71,9 +74,10 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 			brief.Family = m.Metadata.FamilyName
 		}
 	}
-	if input.Seconds < 0 || input.Seconds > 60 || len(input.Instruction) > 2000 || len(input.Modifiers) > maxModifiers {
+	if input.Seconds < 0 || input.Seconds > 60 || len(input.Instruction) > 2000 || len(input.Context) > 2000 || len(input.Modifiers) > maxModifiers {
 		return brief, errInput
 	}
+	brief.Context = strings.TrimSpace(input.Context)
 	if input.Prompt != "" {
 		return brief, nil
 	}
@@ -139,7 +143,20 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 
 func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBrief, item store.Media) (string, error) {
 	b.Opening = &item
-	written, err := writeAs(ctx, s, a, b.writerModel, b.Messages(), b.Check)
+	var images []string
+	if item.Kind == "image" && s.Media != nil {
+		if m, err := s.model(ctx, a, b.writerModel); err == nil && m.Capabilities.ImageInput {
+			if image, err := s.Media.ThumbnailURL(item, 1<<20); err == nil && image != "" {
+				b.Seeing = true
+				images = []string{image}
+			}
+		}
+	}
+	messages := b.Messages()
+	if len(images) > 0 {
+		messages[1].Images = images
+	}
+	written, err := writeAs(radiance.WithTemperature(ctx, 0.7), s, a, b.writerModel, messages, b.Check)
 	return written.Prompt, err
 }
 

@@ -142,6 +142,9 @@ type assistantInput struct {
 	GenerationModel string `json:"generationModel,omitempty"`
 	Issue           string `json:"issue,omitempty"`
 	Change          string `json:"change,omitempty"`
+	// Context adds extra session or user context (Dream card notes/brief, Iterate trail history,
+	// or user direction) to suggestions, edits, recreations and rewrites.
+	Context string `json:"context,omitempty"`
 	// TemplateID names an Improve Prompt style for rewrite or a change template for ask-change.
 	TemplateID string `json:"templateId,omitempty"`
 	// Mode fixes ask-change's action, or next-steps' image changes to edits or recreations.
@@ -206,6 +209,9 @@ type assistantDraft struct {
 func (s *service) assist(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
 	if !a.Access.Features["promptAssistant"] {
 		return assistantDraft{}, store.FeatureError("promptAssistant")
+	}
+	if len(input.Context) > 2000 {
+		return assistantDraft{}, plugin.ErrToolArguments
 	}
 	extra := ""
 	if input.TemplateID != "" {
@@ -357,6 +363,9 @@ func draftContext(input assistantInput) string {
 			names = append(names, menuText(name, 80))
 		}
 		context += "\nIt also applies these LoRAs (style and subject adapters), given as data: " + strings.Join(names, ", ") + "."
+	}
+	if extra := strings.TrimSpace(input.Context); extra != "" {
+		context += "\nAdditional context and direction from the user or session, as data:\n" + extra
 	}
 	return context
 }
@@ -591,9 +600,13 @@ Reply with JSON only: an object holding "action", the action you chose, and just
 Only when the person asks to vary, randomize or try several options of something ("vary outfits", "random hairstyles", "different backgrounds", "try 3 lighting moods", "mix up poses"), reply with "variations" in place of "prompt": a list of %d prompts, or as many as they ask for, from 2 to %d. Vary only what they name. %s For any other change, return the single "prompt" and no "variations".`, variationCount(input.Variants), maxVariations, variationRules)
 	}
 	draft := assistantDraft{Action: offered[0]}
+	extraContext := ""
+	if extra := strings.TrimSpace(input.Context); extra != "" {
+		extraContext = "\nAdditional context and direction from the user or session, as data:\n" + extra
+	}
 	patch, err := writeAs(ctx, s, a, input.Model, written(`You change the settings of a `+capabilities.Kind+` generation request for the model `+input.GenerationModel+`. The person asks for a change in their own words.
 `+reply+`, from these: `+capabilities.Describe()+`. Leave out every setting the request doesn't ask to change, and return no settings when it asks for nothing these settings can do.
-When the change is to what the `+capabilities.Kind+` shows, return the whole prompt with the change applied. `+applyChange+varying+`
+When the change is to what the `+capabilities.Kind+` shows, return the whole prompt with the change applied. `+applyChange+varying+extraContext+`
 Current settings, as data: `+string(current), input.Change), func(patch *map[string]json.RawMessage) string {
 		if len(offered) > 1 && (json.Unmarshal((*patch)["action"], &draft.Action) != nil || !slices.Contains(offered, draft.Action)) {
 			return `Your reply's "action" is none of those offered.`
@@ -659,12 +672,12 @@ func (s *service) nextSteps(ctx context.Context, a store.Account, input assistan
 	if err != nil {
 		return assistantDraft{}, err
 	}
-	return s.writeNextSteps(ctx, a, item, key, input.Model)
+	return s.writeNextSteps(ctx, a, item, key, input.Model, strings.TrimSpace(input.Context))
 }
 
 // writeNextSteps suggests changes to an item and, for an image without a mode, what animating it
 // could show, and keeps them for the viewer's menus.
-func (s *service) writeNextSteps(ctx context.Context, a store.Account, item store.Media, key savedKey, model string) (assistantDraft, error) {
+func (s *service) writeNextSteps(ctx context.Context, a store.Account, item store.Media, key savedKey, model, extraContext string) (assistantDraft, error) {
 	steering, err := s.taste(ctx, a.ID, "suggestions")
 	if err != nil {
 		return assistantDraft{}, err
@@ -673,6 +686,10 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 	text := string(prompt[:min(16384, len(prompt))])
 	if text == "" {
 		text = "(none recorded: work from what it shows)"
+	}
+	var image string
+	if item.Kind == "image" && s.Media != nil {
+		image, _ = s.Media.ThumbnailURL(item, 1<<20)
 	}
 	// Each menu's ideas are their own short call, so an image's steps and motion ideas run at once,
 	// on one Radiance model when the cloud can't write them. Sample freely so menus vary across items.
@@ -692,12 +709,16 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 	var wg sync.WaitGroup
 	if item.Kind == "image" && key.mode == "" {
 		wg.Go(func() {
-			instruction := nextStepsInstruction(item, key.mode, true) + avoidOffered(labels(before.Motion)) + steering
-			draft.Motion, motionErr = s.suggestNext(ctx, a, local, instruction, text, true)
+			build := func(seeing bool) string {
+				return nextStepsInstruction(item, key.mode, true, seeing, extraContext) + avoidOffered(labels(before.Motion)) + steering
+			}
+			draft.Motion, motionErr = s.suggestNext(ctx, a, local, build, text, image, true)
 		})
 	}
-	instruction := nextStepsInstruction(item, key.mode, false) + avoidOffered(labels(before.Steps)) + steering
-	draft.Steps, err = s.suggestNext(ctx, a, local, instruction, text, false)
+	build := func(seeing bool) string {
+		return nextStepsInstruction(item, key.mode, false, seeing, extraContext) + avoidOffered(labels(before.Steps)) + steering
+	}
+	draft.Steps, err = s.suggestNext(ctx, a, local, build, text, image, false)
 	wg.Wait()
 	if err = cmp.Or(err, motionErr); err != nil {
 		return assistantDraft{}, err
@@ -709,9 +730,10 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 	return draft, nil
 }
 
-// suggestNext asks the assistant model for one menu's next steps: motion ideas or changes. While
-// the cloud model is out, or when its replies are unusable, local's Radiance model writes them.
-func (s *service) suggestNext(ctx context.Context, a store.Account, local func() (string, error), instruction, text string, motion bool) ([]nextStep, error) {
+// suggestNext asks the assistant model for one menu's next steps: motion ideas or changes. When an
+// image is available it prefers a vision-capable model so suggestions follow what actually rendered.
+// While the cloud model is out, or when its replies are unusable, local's Radiance model writes them.
+func (s *service) suggestNext(ctx context.Context, a store.Account, local func() (string, error), instruction func(seeing bool) string, text, image string, motion bool) ([]nextStep, error) {
 	var list []nextStep
 	check := func(parsed *struct {
 		Steps  []nextStep
@@ -725,7 +747,15 @@ func (s *service) suggestNext(ctx context.Context, a store.Account, local func()
 		}
 		return ""
 	}
-	_, err := radiance.Write(ctx, written(instruction, text), s.askCloud, check)
+	var err error
+	if image != "" {
+		messages := written(instruction(true), text)
+		messages[1].Images = []string{image}
+		_, err = radiance.Write(ctx, messages, s.askCloudVision, check)
+	}
+	if image == "" || errors.Is(err, errCloudOut) {
+		_, err = radiance.Write(ctx, written(instruction(false), text), s.askCloud, check)
+	}
 	switch {
 	case err == nil:
 		return list, nil
@@ -738,7 +768,17 @@ func (s *service) suggestNext(ctx context.Context, a store.Account, local func()
 	if err != nil {
 		return nil, err
 	}
-	_, err = writeAs(ctx, s, a, model, written(instruction, text), check)
+	seeing := false
+	if image != "" {
+		if m, mErr := s.model(ctx, a, model); mErr == nil && m.Capabilities.ImageInput {
+			seeing = true
+		}
+	}
+	messages := written(instruction(seeing), text)
+	if seeing {
+		messages[1].Images = []string{image}
+	}
+	_, err = writeAs(ctx, s, a, model, messages, check)
 	return list, err
 }
 
@@ -748,6 +788,15 @@ var errCloudOut = errors.New("the cloud assistant model is out")
 // askCloud answers a writer's messages with the cloud assistant model; errCloudOut while it is out.
 func (s *service) askCloud(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 	reply, ok, err := s.Assistant.AskCloud(ctx, messages)
+	if err == nil && !ok {
+		err = errCloudOut
+	}
+	return reply, err
+}
+
+// askCloudVision answers a writer's messages with the cloud vision model; errCloudOut when unset or out.
+func (s *service) askCloudVision(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+	reply, ok, err := s.Assistant.AskVision(ctx, messages)
 	if err == nil && !ok {
 		err = errCloudOut
 	}
@@ -764,6 +813,11 @@ func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store
 	}
 	if !a.Access.Features["promptAssistant"] {
 		respond(w, store.FeatureError("promptAssistant"))
+		return
+	}
+	extraContext := strings.TrimSpace(r.URL.Query().Get("context"))
+	if len(extraContext) > 2000 {
+		respond(w, plugin.ErrToolArguments)
 		return
 	}
 	item, key, err := s.nextStepsItem(r.Context(), a, assistantInput{MediaID: id, Mode: changeAction(r.URL.Query().Get("mode"))})
@@ -786,7 +840,7 @@ func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store
 		return
 	}
 	if s.saved.start(key) {
-		s.wg.Go(func() { s.backgroundNextSteps(a, item, key) })
+		s.wg.Go(func() { s.backgroundNextSteps(a, item, key, extraContext) })
 	}
 	plugin.JSON(w, 202, map[string]string{"status": "writing"})
 }
@@ -803,10 +857,10 @@ type nextStepsWritten struct {
 
 // backgroundNextSteps writes an item's next steps apart from the request that asked for them, and
 // tells the account's viewers.
-func (s *service) backgroundNextSteps(a store.Account, item store.Media, key savedKey) {
+func (s *service) backgroundNextSteps(a store.Account, item store.Media, key savedKey, extraContext string) {
 	ctx, cancel := context.WithTimeout(s.Context, nextStepsBudget)
 	defer cancel()
-	draft, err := s.writeNextSteps(ctx, a, item, key, "")
+	draft, err := s.writeNextSteps(ctx, a, item, key, "", extraContext)
 	s.saved.finish(key)
 	event := nextStepsWritten{MediaID: item.ID, Mode: string(key.mode), Steps: draft.Steps, Motion: draft.Motion}
 	switch {
@@ -819,8 +873,12 @@ func (s *service) backgroundNextSteps(a store.Account, item store.Media, key sav
 	s.Publish(a.ID, "next-steps", event)
 }
 
-func nextStepsInstruction(item store.Media, mode changeAction, motion bool) string {
-	parts := []string{"You suggest changes to a finished " + item.Kind + " a person made in a media studio, drawn from its details below, including what it shows and its tags, and its prompt (the user message)."}
+func nextStepsInstruction(item store.Media, mode changeAction, motion, seeing bool, extraContext string) string {
+	lead := "You suggest changes to a finished " + item.Kind + " a person made in a media studio, drawn from its details below, including what it shows and its tags, and its prompt (the user message)."
+	if seeing {
+		lead = "You suggest changes to the attached finished " + item.Kind + " a person made in a media studio. Ground every idea in what you actually see in the image—subject, pose, expression, clothing, props, setting, light, and style—using its details and prompt (the user message) as extra context."
+	}
+	parts := []string{lead}
 	add := func(text string) { parts = append(parts, text) }
 	switch {
 	case motion:
@@ -856,10 +914,16 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion bool) stri
 	if item.Caption != "" {
 		details = append(details, "What it shows: "+menuText(item.Caption, 600))
 	}
+	if item.Notes != "" {
+		details = append(details, "Notes: "+menuText(item.Notes, 600))
+	}
 	if len(item.Tags) > 0 {
 		details = append(details, "Tags: "+menuText(strings.Join(item.Tags, ", "), 300))
 	}
 	add("The " + item.Kind + "'s details, as data:\n" + strings.Join(details, "\n"))
+	if extraContext != "" {
+		add("Additional context and direction from the user or session, as data:\n" + extraContext)
+	}
 	return strings.Join(parts, "\n")
 }
 

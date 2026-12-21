@@ -233,29 +233,43 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 		parts, hold = nil, true
 	}
 	if !isText {
-		// A reply to images says how many the last message carried.
-		var content []struct{ Type string }
-		_ = json.Unmarshal(last.Content, &content)
+		// A reply to images says how many the last message carried, unless a test sets fixture:reply.
+		var items []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		}
+		_ = json.Unmarshal(last.Content, &items)
 		count := 0
-		for _, part := range content {
+		var textPart string
+		for _, part := range items {
 			if part.Type == "image_url" {
 				count++
+			} else if part.Type == "text" && textPart == "" {
+				textPart = part.Text
 			}
 		}
-		seen := "I see " + strconv.Itoa(count) + " images. "
-		if count == 1 {
-			seen = "I see 1 image. "
-		}
-		parts = []string{seen, "A small synthetic landscape with a bright foreground."}
-		if strings.Contains(string(last.Content), "field named issue") {
-			parts = []string{`{"issue":"The upper branches are cropped."}`}
-		}
-		if strings.Contains(string(last.Content), "base64,cmVqZWN0") {
-			problem(w, http.StatusBadRequest, "unreadable image")
-			return
-		}
-		if strings.Contains(string(last.Content), "searchable media library") {
-			parts = []string{"```json\n" + `{"title":"Synthetic Landscape","caption":"A small synthetic landscape with a bright foreground.","tags":["Landscape","synthetic","bright foreground"]}` + "\n```"}
+		if reply, ok := strings.CutPrefix(textPart, "fixture:reply "); ok {
+			parts = []string{reply}
+		} else {
+			seen := "I see " + strconv.Itoa(count) + " images. "
+			if count == 1 {
+				seen = "I see 1 image. "
+			}
+			parts = []string{seen, "A small synthetic landscape with a bright foreground."}
+			if strings.Contains(string(last.Content), "field named issue") {
+				parts = []string{`{"issue":"The upper branches are cropped."}`}
+			}
+			if strings.Contains(string(last.Content), "base64,cmVqZWN0") {
+				problem(w, http.StatusBadRequest, "unreadable image")
+				return
+			}
+			if strings.Contains(string(last.Content), "searchable media library") {
+				parts = []string{"```json\n" + `{"title":"Synthetic Landscape","caption":"A small synthetic landscape with a bright foreground.","tags":["Landscape","synthetic","bright foreground"]}` + "\n```"}
+			}
+			if key := writerKey.FindStringSubmatch(system); key != nil && !strings.HasPrefix(strings.Join(parts, ""), "{") {
+				reply, _ := json.Marshal(map[string]string{key[1]: strings.Join(parts, "")})
+				parts = []string{string(reply)}
+			}
 		}
 	}
 	// "fixture:tool" calls search; "fixture:tool <name> <arguments>" calls the named tool, and
