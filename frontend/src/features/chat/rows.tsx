@@ -17,6 +17,7 @@ import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { ChatConversation } from "../../api/types.gen";
+import type { ChatView } from "../../data/plugins/chat/queries";
 import { copy } from "../../lib/clipboard";
 import { dayLabel, timeLabel } from "../../lib/format";
 import { chatItems, updateChat, useChats } from "../../queries/chat";
@@ -171,11 +172,14 @@ const firstLine = (text = "") =>
     )
     .find(Boolean) ?? "";
 
-/** The rows, under Pinned, Today and Earlier; a row's menu opens from its ⋯, a right-click or a hold. */
-export function Rows(props: { q: string }) {
+/**
+ * The rows, under Pinned, then Today and Earlier when latest change first; a row's menu opens from
+ * its ⋯, a right-click or a hold. `onReset` clears the filters in use.
+ */
+export function Rows(props: { view: ChatView; onReset?: () => void }) {
   const navigate = useNavigate();
   const openChat = useOpenChat();
-  const chats = useChats(() => props.q);
+  const chats = useChats(() => props.view);
   const isUnread = useIsUnread();
   // A screenful of rows renders with the list and the rest just after its first frame, so Chat opens at once.
   const [all, setAll] = createSignal(false, { ownedWrite: true });
@@ -196,13 +200,14 @@ export function Rows(props: { q: string }) {
       earlier: ChatConversation[] = [];
     for (const c of rows()) {
       if (c.pinned) pinned.push(c);
+      else if (props.view.sort) earlier.push(c);
       else if (c.updatedAt >= todayStart) today.push(c);
       else earlier.push(c);
     }
     return [
       { label: "Pinned", items: pinned },
       { label: "Today", items: today },
-      { label: "Earlier", items: earlier },
+      { label: props.view.sort ? "" : "Earlier", items: earlier },
     ].filter((g) => g.items.length);
   });
   const [menuFor, setMenuFor] = createSignal<ChatConversation>();
@@ -224,11 +229,28 @@ export function Rows(props: { q: string }) {
           <For
             each={groups()}
             keyed={(g) => g.label}
-            fallback={<Empty>{props.q ? "No chats match." : "No chats."}</Empty>}
+            fallback={
+              props.view.q || props.onReset ? (
+                <Empty
+                  title="No Matching Chats"
+                  action={
+                    props.onReset && (
+                      <Button variant="secondary" onClick={() => props.onReset?.()}>
+                        Use Default
+                      </Button>
+                    )
+                  }
+                />
+              ) : (
+                <Empty>No chats.</Empty>
+              )
+            }
           >
             {(g) => (
-              <section aria-label={g().label}>
-                <h3 class="px-2 pt-4 pb-1 text-xs font-medium text-muted">{g().label}</h3>
+              <section aria-label={g().label || undefined}>
+                <Show when={g().label}>
+                  <h3 class="px-2 pt-4 pb-1 text-xs font-medium text-muted">{g().label}</h3>
+                </Show>
                 <For each={g().items} keyed={(c) => c.id}>
                   {(c) => (
                     <Row

@@ -7,6 +7,7 @@ import { api } from "../api/client";
 import type { ChatConversation, ChatMessage, JSONValue, StudioRequest } from "../api/types.gen";
 import {
   chatKeys,
+  type ChatView,
   chatQueries,
   type ConversationPage,
   type Drafts,
@@ -27,7 +28,8 @@ export type ChatModel = {
 };
 export type { Thread };
 
-export const useChats = (q: () => string) => useInfiniteQuery(() => chatQueries.conversations(q()));
+export const useChats = (view: () => ChatView = () => ({})) =>
+  useInfiniteQuery(() => chatQueries.conversations(view()));
 export const chatItems = (pages: InfiniteData<ConversationPage, unknown>) =>
   pages.pages.flatMap((p) => p.items ?? []);
 

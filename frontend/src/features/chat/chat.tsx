@@ -56,7 +56,7 @@ export default function Chat() {
 
 /** The open chat: a handed-over draft starts a new one; otherwise the one picked, or the latest. */
 function Open() {
-  const chats = useChats(() => "");
+  const chats = useChats();
   const location = useLocation();
   const navigate = useNavigate();
   // `/chat/<id>` opens that chat, which the page keeps while another page shows.
