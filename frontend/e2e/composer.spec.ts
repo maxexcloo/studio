@@ -52,7 +52,7 @@ test("The reference picker keeps its search, sort and filters on one line @share
   await page.getByRole("menuitemradio", { name: "Oldest First", exact: true }).click();
   await expect(sort).toHaveClass(/button--secondary/);
   await sort.click();
-  await page.getByRole("menuitem", { name: "Use Default", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Newest First", exact: true }).click();
   await expect(sort).toHaveClass(/button--ghost/);
 });
 
