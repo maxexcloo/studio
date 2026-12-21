@@ -117,6 +117,14 @@ export function slideContent(
     onVideo(v);
   });
   viewer.on("contentDeactivate", ({ content }) => content.element?.querySelector("video")?.pause());
+  // A video dropped from PhotoSwipe's cache, or with the viewer, stops loading and frees its buffer.
+  viewer.on("contentDestroy", ({ content }) => {
+    const v = content.element?.querySelector("video");
+    if (!v) return;
+    v.pause();
+    v.removeAttribute("src");
+    v.load();
+  });
   // The exit animation keeps the slides on screen, so a playing video stops as closing starts.
   viewer.on("close", () => pauseAll(viewer));
   viewer.on("destroy", () => pauseAll(viewer));
