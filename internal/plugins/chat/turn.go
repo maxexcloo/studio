@@ -613,7 +613,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	limit, refitted := model.MaxModelLen, false
 	// A local model stays open once it has replied in the turn.
 	open := model.State == "resident"
-	generated, nudged := false, false
+	called, nudged := false, false
 	for round := range maxRounds {
 		// Messages sent into the turn join it before each step.
 		steered, err := s.steered(ctx, account, c)
@@ -754,8 +754,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			return nil, err
 		}
 		if len(reply.Calls) == 0 {
-			// A reply that says it made something no tool made gets one more round to make it.
-			if !generated && !nudged && len(offered) > 0 && claimsResults(reply.Content) {
+			// A reply that says it made something in a turn that called no tool gets one more round to make it.
+			if !called && !nudged && len(offered) > 0 && claimsResults(reply.Content) {
 				nudged = true
 				records = append(records,
 					Message{ChatMessage: reply},
@@ -764,6 +764,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			}
 			return &Message{ChatMessage: reply, Stats: stats}, nil
 		}
+		called = true
 		items := []Message{{ChatMessage: reply, Stats: stats}}
 		// Images a tool returned follow its results as a message the model sees but chat doesn't keep.
 		var seen []string
@@ -793,7 +794,6 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 						}
 					}
 				}
-				generated = generated || tool.Generates
 				result, err = tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn), a, args)
 				if err != nil {
 					if errors.Is(err, context.Canceled) || errors.Is(err, errStopped) || errors.Is(context.Cause(ctx), errStopped) {

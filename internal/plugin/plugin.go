@@ -149,10 +149,8 @@ type Route struct {
 // Tool is an action Chat and MCP clients call. Names are lowercase snake_case; titles are
 // Title Case.
 type Tool struct {
-	Title string
-	// Generates marks tools that queue media generation, which chat limits per reply.
-	Generates bool
-	Mutates   bool
+	Title   string
+	Mutates bool
 	// Destructive marks a tool that deletes work or resets what Studio learnt. Chat never offers
 	// one; MCP clients ask the user first.
 	Destructive bool
