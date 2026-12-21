@@ -470,10 +470,6 @@ func (s *service) generationModels(ctx context.Context, account int64) (string, 
 		if picked.id == "" {
 			continue
 		}
-		if radiance.CloudModel(picked.id) {
-			out.WriteString("\n" + picked.kind + " run on " + radiance.CloudModelName(picked.id) + " (model ID " + picked.id + ") unless you name another model.")
-			continue
-		}
 		out.WriteString("\n" + picked.kind + " run on " + radiance.ModelName(picked.id) + " (model ID " + picked.id + ") unless you name another model.")
 		a, err := s.Store.EnabledAccount(ctx, account)
 		if err != nil {
