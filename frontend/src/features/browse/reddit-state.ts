@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
 import { persisted } from "../../lib/persisted";
+import type { SavedSort } from "./reddit-bar";
 import {
   listingPath,
   type Listing,
@@ -29,6 +30,7 @@ export const [prefs, savePrefs] = persisted("reddit", {
   period: "week" as Period,
   searchSort: "relevance" as SearchSort,
   searchPeriod: "all" as Period,
+  savedSort: "saved" as SavedSort,
   /** Places opened lately, newest first. */
   recent: [] as string[],
 });

@@ -6,6 +6,7 @@ import { useMe } from "../../queries/settings";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Chips, ToggleChip } from "../../ui/chips";
+import { CountBadge } from "../../ui/count-badge";
 import { FacetChoices, FilterPopup, FilterSection } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -211,8 +212,16 @@ export function ViewOptions(props: { onSave?: () => void }) {
       class="w-80"
       placement="bottom-end"
       trigger={(p) => (
-        <Button {...p} variant="ghost" label="View">
+        <Button
+          {...p}
+          variant={view.hideOwned ? "secondary" : "ghost"}
+          label="View"
+          class="relative"
+        >
           <Icon of={LayoutGrid} />
+          <Show when={view.hideOwned}>
+            <CountBadge count={1} />
+          </Show>
         </Button>
       )}
     >
