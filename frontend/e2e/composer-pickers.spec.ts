@@ -56,7 +56,7 @@ test("The LoRA picker finds by trigger word and keeps a pick in place, stacked",
   await picker.getByRole("textbox", { name: "Search LoRAs", exact: true }).fill("wet brush");
   const ink = choices.getByRole("button", { name: /^Ink Wash/ });
   await expect(choices.getByRole("listitem")).toHaveCount(1);
-  await expect(ink).toContainText("SDXL · inkwash, wet brush");
+  await expect(ink).toContainText("SDXL · Loose brush lines on rough paper.");
   await ink.click();
   await expect(ink).toHaveAttribute("aria-pressed", "true");
   if (isPhone(page)) await picker.getByRole("button", { name: "Stack · 1", exact: true }).click();
