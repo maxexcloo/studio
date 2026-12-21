@@ -10,6 +10,7 @@ import { queryClient, ready } from "../../queries/client";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { askText } from "../../ui/dialogs";
+import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
@@ -95,16 +96,17 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
     if (m.kind !== "image" && mode !== "recreate") return;
     if (on() && (w?.m.id !== m.id || w.mode !== mode)) setWanted({ m, mode });
   };
-  // The Animate menu's suggestions for the item shown (a video's Recreate), so they are written
-  // before it opens; the others wait until their menu is about to open. Steps being written wait
-  // for their event rather than asking again.
+  // Every menu's suggestions for the item shown (a video has only Recreate's), so they are written
+  // before a menu opens. Steps being written wait for their event rather than asking again.
   const prepare = (m: StoreMedia) => {
     if (!on()) return;
-    void queryClient.prefetchQuery({
-      ...chatQueries.nextSteps(m.id, answerMode(m, "motion"), contextOf(m), true),
-      staleTime: 10 * 60 * 1000,
-      retry: false,
-    });
+    const modes: Mode[] = m.kind === "image" ? ["motion", "edit", "recreate"] : ["recreate"];
+    for (const mode of modes)
+      void queryClient.prefetchQuery({
+        ...chatQueries.nextSteps(m.id, answerMode(m, mode), contextOf(m), true),
+        staleTime: 10 * 60 * 1000,
+        retry: false,
+      });
   };
   const refresh = (m: StoreMedia, mode: Mode, context = contextOf(m)) => {
     setSlotRefreshing(m.id, mode, true);
@@ -146,7 +148,7 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
           ? "Loading…"
           : "No suggestions.";
     const options: MenuItem[] = status
-      ? [{ label: status, disabled: true }]
+      ? [{ label: status, icon: status === "Loading…" ? <Spinner /> : undefined, disabled: true }]
       : steps.map((s) => ({
           label: s.label,
           description: s.brief || undefined,
@@ -179,7 +181,7 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
         },
         {
           label: "Refresh",
-          icon: <Icon of={RefreshCw} />,
+          icon: busy ? <Spinner /> : <Icon of={RefreshCw} />,
           disabled: busy,
           keepOpen: true,
           onSelect: () => refresh(m, mode),
