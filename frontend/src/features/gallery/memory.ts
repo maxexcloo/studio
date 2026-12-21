@@ -1,9 +1,9 @@
 import { createEffect, onSettled } from "solid-js";
 
-import { leave, pushEntry } from "../../lib/back";
+import { leave, pushEntry, skipEntry } from "../../lib/back";
 import { documentScroller, programmaticScroll } from "../../lib/document-scroll";
 import { onScrollFrame } from "../../lib/scroll-frame";
-import { installedIos } from "../../lib/viewport";
+import { desktop, ios } from "../../lib/viewport";
 import { setTransient, transient, type Kind } from "./state";
 
 const narrowedWithEntry = (kind: Kind) => {
@@ -13,21 +13,23 @@ const narrowedWithEntry = (kind: Kind) => {
 
 /**
  * Narrowing (a run, a date jump, a thread) takes a history entry, so Back leaves it instead of the
- * page; removing its chip takes the entry back. The installed iOS app keeps a single entry, so
- * there it takes none.
+ * page; removing its chip takes the entry back. iOS keeps a single entry, so there it takes none.
+ * On desktop, a step forward onto the entry of a narrowing since removed steps straight back.
  */
 export function useNarrowHistory(kind: () => Kind) {
   createEffect(
     () => narrowedWithEntry(kind()),
     (on, was) => {
-      if (installedIos) return;
-      if (on && !was) pushEntry({ narrow: true });
+      if (ios) return;
+      if (on && !was) pushEntry({ narrow: kind() });
       else if (!on && was) leave(() => {}, "narrow");
     },
   );
   onSettled(() => {
     const popped = () => {
-      if (!history.state?.narrow && narrowedWithEntry(kind())) setTransient(kind(), {});
+      const narrow = history.state?.narrow;
+      if (!narrow && narrowedWithEntry(kind())) setTransient(kind(), {});
+      else if (desktop() && narrow === kind() && !narrowedWithEntry(kind())) skipEntry();
     };
     window.addEventListener("popstate", popped);
     return () => window.removeEventListener("popstate", popped);
