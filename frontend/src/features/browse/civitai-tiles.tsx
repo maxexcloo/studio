@@ -14,6 +14,7 @@ import {
 import { createSignal, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
+import { compact } from "../../lib/format";
 import { scaled } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -21,7 +22,6 @@ import { Ring, Tick } from "../../ui/selection-bar";
 import { CardLink } from "./card-link";
 import { typeName, view } from "./civitai-options";
 
-const compact = new Intl.NumberFormat("en-AU", { notation: "compact" }).format;
 const PILL =
   "flex items-center gap-1 rounded-full bg-scrim px-2 py-0.5 text-xs text-on-media tabular-nums";
 /** The room under a model's picture for its name and, with details shown, its facts. */

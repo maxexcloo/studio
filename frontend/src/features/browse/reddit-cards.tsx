@@ -18,7 +18,7 @@ import {
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/queries";
-import { ago } from "../../lib/format";
+import { ago, compact } from "../../lib/format";
 import { useRedditMetadata } from "../../queries/browse";
 import { reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
@@ -33,7 +33,6 @@ import type { Reddit } from "./reddit-actions";
 import { allImported, listing, open, prefs, spot, veil } from "./reddit-state";
 import { memberOf, memberPath } from "./redlib";
 
-export const compact = new Intl.NumberFormat("en-AU", { notation: "compact" }).format;
 /** A picture's shape once seen, so a masonry keeps its places when tiles come back. */
 const shapes = new Map<string, number>();
 export const shapeOf = (m?: RedditPostMedia) =>
