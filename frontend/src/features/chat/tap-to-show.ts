@@ -11,7 +11,8 @@ export function useTapToShow() {
       const at = e.target as HTMLElement;
       // A menu the actions opened reaches the message through its portal, so only the message's own taps count.
       const own = (e.currentTarget as HTMLElement).contains(at);
-      if (!desktop() && own && !at.closest("button,a,[role=button],textarea,summary")) setOn(!on());
+      if (!desktop() && own && !at.closest("button,a,[role=button],textarea,summary,details"))
+        setOn(!on());
     },
   };
 }

@@ -213,9 +213,34 @@ export function runState(progress: number, steps: number, left?: string, loading
     .join(" · ");
 }
 
-/** A failure in one plain sentence; the error as reported shows once its row opens. */
-export const failure = (job: StoreJob) =>
-  `Couldn't make this ${{ audio: "clip", video: "video" }[job.kind] ?? "image"}.`;
+/** A failure in one plain sentence explaining why, without exposing raw provider errors. */
+export function failure(job: StoreJob) {
+  const what = { audio: "clip", video: "video" }[job.kind] ?? "image";
+  const err = (job.error ?? "").toLowerCase();
+  if (!err) return `Couldn't make this ${what}.`;
+  if (/moderat|policy|safety|refused|nsfw|inappropriate|violat|blocked/.test(err))
+    return "Blocked by content moderation.";
+  if (/quota|billing|credit|rate limit|too many requests|daily limit|usage limit|429|402/.test(err))
+    return "Usage limit reached. Try again later.";
+  if (/timed out|timeout|deadline|expired|reported nothing/.test(err))
+    return `Timed out before this ${what} finished.`;
+  if (
+    /502|503|504|gateway|unavailable|overloaded|offline|unreachable|connection|not serving|failed to load/.test(
+      err,
+    )
+  )
+    return "Service temporarily unavailable. Try again shortly.";
+  if (
+    /invalid|unsupported|too long|too large|too small|aspect|duration|dimensions|resolution|reference/.test(
+      err,
+    )
+  )
+    return `Prompt, size or length isn't supported for this ${what}.`;
+  if (/status cancell?ed/.test(err)) return `Cancelled before this ${what} finished.`;
+  if (/status failed|status error|internal error|\b500\b/.test(err))
+    return `The service failed to finish this ${what}. Try again.`;
+  return `Couldn't make this ${what}.`;
+}
 
 /** A job's short title: the first clause of what its prompt describes. */
 export const jobTitle = (job: StoreJob) =>

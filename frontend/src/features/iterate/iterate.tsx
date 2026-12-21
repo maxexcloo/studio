@@ -74,9 +74,7 @@ function useDockRoom() {
  * list of trails is a sidebar beside them, and takes their place on phones and portrait tablets.
  */
 export default function Iterate() {
-  let scroller!: HTMLDivElement,
-    content!: HTMLDivElement,
-    top!: HTMLDivElement;
+  let scroller!: HTMLDivElement, content!: HTMLDivElement, top!: HTMLDivElement;
   const { steps, list, trails, loading } = useSteps();
   const shown = () => trails().find((t) => t.ref === trail());
   const trailMenu = useTrailMenu();

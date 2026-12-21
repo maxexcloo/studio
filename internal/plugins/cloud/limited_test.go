@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -53,5 +54,17 @@ func TestCloudBillingErrorSanitisedAndCancelSuppressed(t *testing.T) {
 	}
 	if err := p.Cancel(t.Context(), store.Job{RadianceID: "vid-other"}); err != nil || deletes.Load() != 1 {
 		t.Fatalf("404 DELETE should be suppressed: err=%v deletes=%d", err, deletes.Load())
+	}
+}
+
+func TestPollErrorPreservesReasonAndSanitisesBilling(t *testing.T) {
+	if got := pollError("failed", json.RawMessage(`{"message":"Generated video rejected by content moderation."}`)).Error(); !strings.Contains(got, "content moderation") {
+		t.Fatalf("moderation detail dropped: %q", got)
+	}
+	if got := pollError("failed", json.RawMessage(`{"message":"Insufficient credits at https://billing.example.test"}`)).Error(); got != radiance.BillingErrorMessage {
+		t.Fatalf("billing error not sanitised: %q", got)
+	}
+	if got := pollError("expired", nil).Error(); got != "cloud video ended with status expired" {
+		t.Fatalf("fallback status lost: %q", got)
 	}
 }

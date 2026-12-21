@@ -227,7 +227,7 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 				case strings.Contains(detail, "moderat") || strings.Contains(detail, "policy") || strings.Contains(detail, "safety"):
 					reason = "moderation"
 				}
-				return p.rerunReason(ctx, j, r, reason, fmt.Errorf("cloud video ended with status %s", response.Status))
+				return p.rerunReason(ctx, j, r, reason, pollError(response.Status, response.Error))
 			case "pending", "queued", "running", "in_progress", "processing":
 				if err := r.Progress(response.Progress); err != nil {
 					return err
@@ -286,4 +286,38 @@ func gcd(a, b int) int {
 		a, b = b, a%b
 	}
 	return a
+}
+
+// pollError turns a failed video poll's status and error JSON into a concise error without leaking
+// billing URLs or discarding the provider's rejection reason.
+func pollError(status string, raw json.RawMessage) error {
+	var msg string
+	if len(raw) > 0 && string(raw) != "null" {
+		if err := json.Unmarshal(raw, &msg); err != nil {
+			var obj struct {
+				Message string `json:"message"`
+				Detail  string `json:"detail"`
+				Code    string `json:"code"`
+				Error   struct {
+					Message string `json:"message"`
+				} `json:"error"`
+			}
+			if json.Unmarshal(raw, &obj) == nil {
+				for _, s := range []string{obj.Message, obj.Error.Message, obj.Detail, obj.Code} {
+					if s = strings.TrimSpace(s); s != "" {
+						msg = s
+						break
+					}
+				}
+			}
+		}
+		msg = strings.TrimSpace(msg)
+	}
+	if radiance.IsBillingError(0, msg, string(raw)) {
+		return errors.New(radiance.BillingErrorMessage)
+	}
+	if msg != "" {
+		return fmt.Errorf("cloud video %s: %s", status, radiance.Truncate(msg, 240))
+	}
+	return fmt.Errorf("cloud video ended with status %s", status)
 }

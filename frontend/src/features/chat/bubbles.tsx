@@ -20,17 +20,29 @@ import { Tool } from "./tool";
 import { VersionSteps } from "./versions";
 
 /** Text folded under a muted label: a reply's reasoning or a failure's reported reason. */
-export const Fold = (props: { label: string; text: string; busy?: boolean }) => (
-  <details class="group text-sm text-muted">
-    <summary class="flex min-h-8 cursor-pointer list-none items-center gap-1 hover:text-foreground">
-      <span class={{ "animate-pulse": props.busy }}>{props.label}</span>
-      <Icon of={ChevronDown} class="size-4 shrink-0 transition-transform group-open:rotate-180" />
-    </summary>
-    <p class="mt-1 border-l-2 border-border pl-3 whitespace-pre-wrap [overflow-wrap:anywhere]">
-      {props.text}
-    </p>
-  </details>
-);
+export const Fold = (props: { label: string; text: string; busy?: boolean }) => {
+  let details!: HTMLDetailsElement;
+  return (
+    <details ref={details} class="group text-sm text-muted">
+      <summary class="flex min-h-8 cursor-pointer list-none items-center gap-1 hover:text-foreground">
+        <span class={{ "animate-pulse": props.busy }}>{props.label}</span>
+        <Icon of={ChevronDown} class="size-4 shrink-0 transition-transform group-open:rotate-180" />
+      </summary>
+      <p
+        class="mt-1 cursor-pointer border-l-2 border-border pl-3 whitespace-pre-wrap [overflow-wrap:anywhere]"
+        onClick={(e) => {
+          if (window.getSelection()?.toString()) return;
+          e.stopPropagation();
+          details.open = false;
+          if (details.getBoundingClientRect().top < 80)
+            details.scrollIntoView({ block: "nearest" });
+        }}
+      >
+        {props.text}
+      </p>
+    </details>
+  );
+};
 
 /** A failure in one plain sentence beside Retry, with what follows its first line folded away. */
 export const Failed = (props: { error: string; onRetry: () => void }) => (
