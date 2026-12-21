@@ -8,6 +8,7 @@ import { DetailSection as Section } from "../../ui/detail-section";
 import { originName } from "../gallery/origins";
 import { plainModelName } from "./facts";
 import { useOpenViewer } from "./link";
+import { OriginRows } from "./origin-rows";
 
 const DONE: Record<string, string> = {
   animate: "Animated",
@@ -178,8 +179,8 @@ function Step(props: { m: StoreMedia; label: string; note: string; current?: boo
 
 /**
  * The item's versions: the whole family in one strip from the original, which keeps its order and
- * place as the viewer steps through it, then the way from the original through the parent to this.
- * While another family loads, the last one stays.
+ * place as the viewer steps through it, then the way from the original through the parent to this,
+ * then where the item came from. While another family loads, the last one stays.
  */
 export function Lineage(props: { item: StoreMedia }) {
   const versions = useVersions(() => props.item.id);
@@ -201,15 +202,16 @@ export function Lineage(props: { item: StoreMedia }) {
       { ...here, label: "This" },
     ];
   };
+  const many = () => (view()?.length ?? 0) > 1;
   return (
-    <Show when={(view()?.length ?? 0) > 1}>
-      <Section title={`Versions · ${view()!.length}`}>
+    <Section title={many() ? `Versions · ${view()!.length}` : "Origin"}>
+      <Show when={many()}>
         <Thumbs
           nodes={view()!}
           current={props.item.id}
           label={(i) => (i ? `Show Version ${i}` : "Show Original")}
         />
-        <div class="mt-2 space-y-1">
+        <div class="my-2 space-y-1">
           <For each={steps()} keyed={(s) => s.label}>
             {(s) => (
               <Step
@@ -221,8 +223,9 @@ export function Lineage(props: { item: StoreMedia }) {
             )}
           </For>
         </div>
-      </Section>
-    </Show>
+      </Show>
+      <OriginRows item={props.item} />
+    </Section>
   );
 }
 

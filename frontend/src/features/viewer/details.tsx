@@ -21,7 +21,6 @@ import { choose, GALLERIES, setTransient, type Kind } from "../gallery/state";
 import { outputRows, plainModelName, referencesOf, settingRows, timingRows } from "./facts";
 import { Lineage, MadeWith } from "./lineage";
 import { useOpenViewer } from "./link";
-import { OriginRows } from "./origin-rows";
 
 /** Edits the title and notes; it sits in the header of wherever Details show. */
 export const EditDetails = (props: { item: StoreMedia }) => (
@@ -42,7 +41,7 @@ export function Details(props: { item: StoreMedia }) {
   );
 }
 
-/** Title, versions, notes, origin, prompt, model, settings, file and timing. */
+/** Title, versions and origin, notes, prompt, model, settings, file and timing. */
 function Body(props: { item: StoreMedia }) {
   const navigate = useNavigate();
   const openViewer = useOpenViewer();
@@ -170,9 +169,6 @@ function Body(props: { item: StoreMedia }) {
           </Show>
         </section>
       </Show>
-      <Section title="Origin">
-        <OriginRows item={props.item} />
-      </Section>
       <Show when={props.item.prompt}>
         <Section title="Prompt" copy={{ text: props.item.prompt, label: "Copy Prompt" }}>
           <p class="text-sm leading-relaxed">{props.item.prompt}</p>
