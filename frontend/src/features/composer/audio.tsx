@@ -115,12 +115,13 @@ export function VoiceChip() {
               )}
             </For>
             <Show when={caps()?.voice}>
-              <div class="px-3 py-2">
+              <div class="mt-1 border-t border-separator px-3 pt-3 in-data-popover:pb-3">
                 <TextField
                   label="Voice Name"
+                  hideLabel
                   value={draft().voice ?? ""}
                   onChange={(voice) => updateDraft({ voice })}
-                  placeholder="A voice the model supports"
+                  placeholder="Voice Name"
                 />
               </div>
             </Show>
