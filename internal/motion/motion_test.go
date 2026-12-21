@@ -12,12 +12,12 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	brief := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 8, Theme: "Reveal.", Context: "Keep the coastal mood.", Opening: &item,
 		Plan: &Plan{Energy: "atmospheric: expressive moment", Shots: 2}}
 	h3 := brief.Instruction()
-	for _, want := range []string{"caption, tags and source prompt", "Tell one clear, engaging story beat", "at most 2 shots",
+	for _, want := range []string{"caption, tags and source prompt", "Tell one clear, natural story beat", "at most 2 shots",
 		"where the opening image supports it", "atmospheric: expressive moment", "never mid-motion",
 		"Additional context and direction", "Keep the coastal mood.",
 		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "<d>[English] Tide's turning.</d>",
 		"about 16 spoken words", "non_diegetic_music:", "about 250 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>",
-		"Write no speech unless the theme or request asks", "never invent a line for anyone alone", "non_diegetic_music: N/A, unless"} {
+		"Write no speech unless the theme or request asks", "never invent a line for anyone alone", "non_diegetic_music: N/A, unless", "Australian"} {
 		if !strings.Contains(h3, want) {
 			t.Errorf("H3 instruction lacks %q:\n%s", want, h3)
 		}

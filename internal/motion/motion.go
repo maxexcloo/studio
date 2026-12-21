@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/h3"
-	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -123,8 +122,8 @@ func (b Brief) Instruction() string {
 	}
 	add("Name each person, animal or object by how it looks (\"the woman in the red wool coat\", \"the tabby cat\"), never \"the subject\". Keep everyone's identity, face, build and outfit, the place, the style and the light consistent in every shot unless the theme or request changes them.")
 	add("Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out \"photo\", \"photograph\", \"portrait\" and \"still\".")
-	add("Tell one clear, engaging story beat that someone watching once, without reading this prompt, immediately feels and understands. Start right from what " + opening + " shows—the subject's pose, energy, props within reach, setting, and mood—and build one committed, physically believable action with real weight, momentum, and follow-through. Use only what is in view or plainly belongs there; a new person enters only when the theme or request asks for one. The clip is not a moving photograph either: leave out timid idle motion on its own (breathing, swaying, blinking, hair in the wind), smiling or looking into the lens, and stock gestures unless asked.")
-	add("Flow naturally right out of the opening frame without wasting the first second frozen in place, carry the movement cleanly through the clip, and finish on a clear, settled beat before the clip ends, never mid-motion.")
+	add("Tell one clear, natural story beat that someone watching once, without reading this prompt, immediately feels and understands. Let the scene's own mood—quiet, playful, warm, tense, athletic, or atmospheric—guide the pacing rather than forcing every clip into the same high-pressure tone. Start right from what " + opening + " shows—the subject's pose, energy, props within reach, setting, and mood—and build one coherent, physically believable action with real weight and follow-through. Use only what is in view or plainly belongs there; a new person enters only when the theme or request asks for one. The clip is not a moving photograph either: leave out timid idle motion on its own (breathing, swaying, blinking, hair in the wind), smiling or looking into the lens, and stock gestures unless asked.")
+	add("Flow naturally right out of the opening frame without wasting the first second frozen in place, let the movement unfold at a pace that suits the moment, and finish on a clear, settled beat before the clip ends, never mid-motion.")
 	shots := b.shots()
 	switch {
 	case shots == 1:
@@ -146,7 +145,7 @@ func (b Brief) Instruction() string {
 	add("Direct the camera like a film. Give every shot a size and angle (extreme wide, wide, medium, close-up, extreme close-up, insert; eye level, low angle, high angle, overhead, over-the-shoulder, point of view) and one camera behavior with its speed: static, push in or dolly in, pull out, truck, pan, tilt, tracking shot, arc (orbit), crane, handheld, whip pan, zoom or rack focus. Choose a purposeful, motivated camera move that heightens the action and depth; vary moves naturally instead of defaulting to an orbit unless the scene or theme truly calls for one, and hold steady only when stillness serves the beat. The light changes only when something in the scene changes it: a lamp switched on, a door opening, lightning, a passing cloud, headlights.")
 	add("Keep physics, anatomy and scale believable unless the style is stylized and the theme or request wants it: no transformations, objects appearing from nowhere or impossible stunts. Keep hand actions simple and readable, and add no on-screen text the scene lacks.")
 	if b.Audio {
-		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. Write no speech unless the theme or request asks for someone to speak, or two people in the scene are plainly in conversation: never invent a line for anyone alone, and never a voice-over, muttering, humming or singing. Where someone does speak, write one short line of 3 to 10 words, or a line and its reply, that this person would really say about what is happening: no quips, punchlines, aphorisms, mysterious remarks or comments on their own action, unless the theme or request asks for wit or attitude. It starts after the first second and ends before the last, and is not said to the camera. Attribute each line to a visible speaker named by their look, with their voice (age, pitch, accent or delivery), in the shot where they speak, with their lips moving. Use at most two speakers and about %d spoken words in all. With no person in frame, use no dialogue. Then give the place's ambience and the sound each action makes as it happens (footsteps, a door, a cup set down): rich, natural sound carries a clip without speech. Leave out music unless the theme or request asks for it.", Speech(seconds)))
+		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. Write no speech unless the theme or request asks for someone to speak, or two people in the scene are plainly in conversation: never invent a line for anyone alone, and never a voice-over, muttering, humming or singing. Where someone does speak, write one short, unforced line of 3 to 10 words, or a line and its reply, that this person would genuinely say in this moment—warm, curious, wry, candid, or understated to fit the scene, never bossy, commanding, lecturing, or theatrical unless the theme or request asks for it. It starts after the first second and ends before the last, and is not said to the camera. Attribute each line to a visible speaker named by their look, with a specific, natural human voice (age, timbre, cadence, breath or slight roughness, and room presence) and a grounded accent suited to the person and setting—varying naturally across Australian, British regional, Irish, Scottish, New Zealand, South African, or European-accented English rather than defaulting to a polished generic AI American voice unless the setting or request clearly calls for an American accent. Use at most two speakers and about %d spoken words in all. With no person in frame, use no dialogue. Then give the place's ambience and the real physical sounds each action makes as it happens: rich, natural sound carries a clip without speech. Leave out music unless the theme or request asks for it.", Speech(seconds)))
 	} else {
 		add("This model makes no sound: describe only what is seen, with no quoted dialogue, sound or music, and show anyone talking by their lips and gestures.")
 	}
@@ -179,7 +178,7 @@ non_diegetic_music: N/A, unless the theme or request asks for music or a score; 
 	}
 	words := Words(seconds, h3)
 	add(fmt.Sprintf("Leave out filler (stunning, breathtaking, beautiful, masterpiece, smooth, dynamic, epic). Describe only what is seen and heard. Write about %d words unless the guide sets a length.", words))
-	add(plugin.AmericanEnglish)
+	add("Use American English spelling for the prompt description, while letting any spoken dialogue use the speaker's own natural accent and phrasing.")
 	add(`Reply with JSON only: {"prompt": "<the prompt>"}.`)
 	if b.Theme != "" {
 		add("Theme: " + b.Theme)
