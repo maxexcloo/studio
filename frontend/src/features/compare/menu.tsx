@@ -1,4 +1,5 @@
 import { useNavigate } from "@solidjs/router";
+import { Archive, Blend, Images, Pencil, Plus, RefreshCw, Repeat2, RotateCcw } from "lucide";
 
 import type { CompareComparison, JSONValue, StoreMedia } from "../../api/types.gen";
 import {
@@ -10,12 +11,15 @@ import {
 } from "../../queries/compare";
 import { modelName, useModels } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
+import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { byFamily, group } from "../../ui/menu-items";
 import { recreate } from "../composer/draft";
 import { noop } from "../gallery/actions";
 import { GALLERIES, narrow } from "../gallery/state";
 import { comparisonDraft } from "./draft";
+
+const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
 
 /** A comparison's own actions: Compare Again, Recreate in Composer, Add Variant, Rename, Archive or Restore. */
 export function useComparisonMenu() {
@@ -54,6 +58,7 @@ export function useComparisonMenu() {
       return [
         {
           label: "Restore",
+          icon: icon(RotateCcw),
           onSelect: () => void archive.mutate({ id: c.id, restore: true }).catch(noop),
         },
       ];
@@ -62,6 +67,7 @@ export function useComparisonMenu() {
     return [
       {
         label: "Add Variant",
+        icon: icon(Plus),
         items: [
           { label: "New Seed", onSelect: () => void addVariant(c) },
           ...group(
@@ -80,10 +86,12 @@ export function useComparisonMenu() {
       },
       {
         label: "Compare Again",
+        icon: icon(RefreshCw),
         onSelect: () => void again.mutate(c.id).then((r) => navigate(`/compare/${r.id}`), noop),
       },
       {
         label: "Compare in Composer",
+        icon: icon(Blend),
         onSelect: () =>
           void comparisonTemplate(c.id).then((t) => {
             comparisonDraft(t);
@@ -92,6 +100,7 @@ export function useComparisonMenu() {
       },
       {
         label: "Recreate in Composer",
+        icon: icon(Repeat2),
         disabled: !first,
         onSelect: () => {
           recreate(first!);
@@ -102,6 +111,7 @@ export function useComparisonMenu() {
         ? [
             {
               label: "Show in Gallery",
+              icon: icon(Images),
               onSelect: () => {
                 const to = kind === "video" ? "video" : "image";
                 narrow(to, { set: { id: c.setId!, title: c.title || c.prompt } });
@@ -113,6 +123,7 @@ export function useComparisonMenu() {
       {
         divider: true,
         label: "Rename…",
+        icon: icon(Pencil),
         onSelect: () =>
           askText({
             title: "Rename Comparison",
@@ -125,6 +136,7 @@ export function useComparisonMenu() {
       {
         divider: true,
         label: "Archive",
+        icon: icon(Archive),
         onSelect: () => void archive.mutate({ id: c.id, restore: false }).then(back, noop),
       },
     ];

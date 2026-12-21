@@ -1,5 +1,18 @@
 import { useNavigate } from "@solidjs/router";
-import { CircleAlert, Film, Image, RotateCw, X } from "lucide";
+import {
+  ArrowDown,
+  ArrowUp,
+  AudioLines,
+  CircleAlert,
+  Film,
+  Image,
+  Pause,
+  Play,
+  RotateCw,
+  Square,
+  SquarePen,
+  X,
+} from "lucide";
 import { For, Show } from "solid-js";
 
 import type { StoreJob } from "../../api/types.gen";
@@ -58,7 +71,18 @@ function Lead(props: { job: StoreJob; place?: number }) {
           fallback={
             <Show
               when={props.place}
-              fallback={<Icon of={props.job.kind === "video" ? Film : Image} class="size-5" />}
+              fallback={
+                <Icon
+                  of={
+                    props.job.kind === "video"
+                      ? Film
+                      : props.job.kind === "audio"
+                        ? AudioLines
+                        : Image
+                  }
+                  class="size-5"
+                />
+              }
             >
               {props.place}
             </Show>
@@ -126,24 +150,33 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
     navigate("/create");
   };
   const editItem = (): MenuItem[] =>
-    composerKind(job().kind) ? [{ label: "Edit in Composer", onSelect: edit }] : [];
+    composerKind(job().kind)
+      ? [{ label: "Edit in Composer", icon: <Icon of={SquarePen} />, onSelect: edit }]
+      : [];
   const menu = (): MenuItem[] =>
     queued()
       ? [
           ...editItem(),
           {
             label: "Move Earlier",
+            icon: <Icon of={ArrowUp} />,
             divider: editItem().length > 0,
             disabled: place() === 1,
             onSelect: () => props.ctx.shift(job().id, -1),
           },
-          { label: "Move Later", onSelect: () => props.ctx.shift(job().id, 1) },
+          {
+            label: "Move Later",
+            icon: <Icon of={ArrowDown} />,
+            onSelect: () => props.ctx.shift(job().id, 1),
+          },
           {
             label: held() ? "Resume Run" : "Pause Run",
+            icon: <Icon of={held() ? Play : Pause} />,
             onSelect: () => pause.mutate({ group: job().groupId, paused: !held() }),
           },
           {
             label: "Cancel",
+            icon: <Icon of={X} />,
             danger: true,
             divider: true,
             onSelect: () => cancel.mutate(job().id),
@@ -154,6 +187,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
             ...editItem(),
             {
               label: "Clear",
+              icon: <Icon of={X} />,
               divider: editItem().length > 0,
               onSelect: () => cancel.mutate(job().id),
             },
@@ -162,6 +196,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
             ...editItem(),
             {
               label: "Stop",
+              icon: <Icon of={Square} />,
               danger: true,
               divider: editItem().length > 0,
               disabled: job().status === "cancelling",

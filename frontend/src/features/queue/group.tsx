@@ -1,4 +1,4 @@
-import { Ellipsis } from "lucide";
+import { CircleX, Ellipsis, Pause, Play, RotateCw, Square, X } from "lucide";
 import { For, Show } from "solid-js";
 
 import {
@@ -73,21 +73,25 @@ export function RunGroup(props: {
                 items={[
                   {
                     label: held() ? "Resume Run" : "Pause Run",
+                    icon: <Icon of={held() ? Play : Pause} />,
                     onSelect: () => pause.mutate({ group: id(), paused: !held() }),
                   },
                   {
                     label: "Clear Failed",
+                    icon: <Icon of={X} />,
                     divider: true,
                     disabled: !has("failed"),
                     onSelect: () => clear.mutate(id()),
                   },
                   {
                     label: "Retry Failed",
+                    icon: <Icon of={RotateCw} />,
                     disabled: !props.entry.jobs.some((j) => j.status === "failed" && j.retryable),
                     onSelect: () => retry.mutate(id()),
                   },
                   {
                     label: "Cancel Waiting",
+                    icon: <Icon of={CircleX} />,
                     danger: true,
                     divider: true,
                     disabled: !has("queued"),
@@ -102,6 +106,7 @@ export function RunGroup(props: {
                   },
                   {
                     label: "Stop Run",
+                    icon: <Icon of={Square} />,
                     danger: true,
                     onSelect: () =>
                       confirmAction({
