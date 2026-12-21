@@ -2704,7 +2704,7 @@ export type ChatAnimateInputInput = { "context"?: string; "generationModel": str
 
 export type ChatAnimateResult = { "jobs": Array<StoreJob> | null; "prompts": Array<ChatMotionDraft> | null; };
 
-export type ChatAssistantDraft = { "action"?: ChatChangeAction; "ideas"?: Array<ChatPromptIdea>; "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "motion"?: Array<ChatNextStep>; "negative"?: string; "patch"?: Record<string, JSONValue>; "steps"?: Array<ChatNextStep>; "text"?: string; "variations"?: Array<string>; };
+export type ChatAssistantDraft = { "action"?: ChatChangeAction; "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "motion"?: Array<ChatNextStep>; "negative"?: string; "patch"?: Record<string, JSONValue>; "steps"?: Array<ChatNextStep>; "text"?: string; "variations"?: Array<string>; };
 
 export type ChatAssistantInputInput = { "action": string; "change"?: string; "context"?: string; "generationModel"?: string; "issue"?: string; "loras"?: Array<string> | null; "mediaId"?: number; "mode"?: ChatChangeAction; "model": string; "offered"?: Array<string> | null; "prompt"?: string; "referenceIds"?: Array<number> | null; "settings"?: Record<string, JSONValue> | null; "templateId"?: string; "variants"?: number; };
 
@@ -2737,8 +2737,6 @@ export type ChatMotionDraft = { "error"?: string; "id": number; "prompt"?: strin
 export type ChatNextStep = { "brief"?: string; "label": string; "request": string; };
 
 export type ChatNextStepsWritten = { "context"?: string; "error"?: string; "mediaId": number; "mode": string; "motion"?: Array<ChatNextStep>; "retry"?: boolean; "steps"?: Array<ChatNextStep>; };
-
-export type ChatPromptIdea = { "brief"?: string; "label": string; "prompt": string; };
 
 export type ChatRecreation = { "error"?: string; "loras"?: Array<ChatLoraPick>; "mediaId": number; "model": string; "negative"?: string; "prompt"?: string; "size"?: string; };
 

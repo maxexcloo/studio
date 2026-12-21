@@ -327,10 +327,10 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 	t.Parallel()
 	f := actionStudio(t)
 	const assistant = "/api/plugins/chat/assistant"
-	type menuItem struct{ Label, Brief, Prompt, Request string }
+	type menuItem struct{ Label, Brief, Request string }
 	type draft struct {
-		Text                 string
-		Ideas, Steps, Motion []menuItem
+		Text          string
+		Steps, Motion []menuItem
 	}
 	ask := func(body string, status int) draft {
 		t.Helper()
@@ -362,11 +362,6 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 		t.Fatalf("change template groups: %+v", groups)
 	}
 
-	ideas := ask(`{"action":"ideas","model":"fixture-chat","prompt":`+strconv.Quote(`fixture:reply {"ideas":[{"label":"Dawn Gum","brief":"Mist in the valley","prompt":"a gum tree at dawn"},{"label":"dawn gum!","prompt":"another"},{"label":"No Prompt"}]}`)+`}`, 200)
-	if len(ideas.Ideas) != 1 || ideas.Ideas[0] != (menuItem{Label: "Dawn Gum", Brief: "Mist in the valley", Prompt: "a gum tree at dawn"}) {
-		t.Fatalf("ideas: %+v", ideas)
-	}
-	ask(`{"action":"ideas","model":"fixture-chat","prompt":"a gum tree"}`, 502)
 	suggested := ask(`{"action":"suggest","model":"fixture-chat","prompt":`+strconv.Quote(`fixture:reply {"steps":[{"label":"Golden Hour","brief":"Warm low sun","request":"Light it with low golden sun."},{"label":"Empty"}]}`)+`}`, 200)
 	if len(suggested.Steps) != 1 || suggested.Steps[0].Request != "Light it with low golden sun." {
 		t.Fatalf("suggestions: %+v", suggested)

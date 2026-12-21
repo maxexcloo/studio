@@ -3,10 +3,12 @@ package chat
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -28,6 +30,33 @@ func TestAskChangeRewritesRelativePhrases(t *testing.T) {
 	}
 	if got := string(draft.Patch["prompt"]); got != `"a clown with a wide, full-lipped mouth"` {
 		t.Fatalf("prompt = %s", got)
+	}
+}
+
+func TestIterateWriterChangesThePromptInPlace(t *testing.T) {
+	s, a, asked := replying(t, `{"prompt":"a poster with a bold headline across the top, smaller text"}`,
+		`{"prompt":"a poster with a small, neat headline in one corner","seed":3}`)
+	draft, err := s.askChange(t.Context(), a, assistantInput{Model: "cloud/talker", GenerationModel: "flux", Mode: actionRecreate,
+		Prompt: "a poster with a bold headline across the top", Change: "smaller text", Settings: map[string]json.RawMessage{"seed": json.RawMessage("1")}},
+		queue.Capabilities{Kind: "image"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := (*asked)[0]
+	for _, want := range []string{prompts.InPlace, prompts.Craft, "model flux", `"prompt":"a poster with a bold headline across the top"`, prompts.AmericanEnglish} {
+		if !strings.Contains(first[0].Content, want) {
+			t.Errorf("the writer wasn't told %q:\n%s", want, first[0].Content)
+		}
+	}
+	if first[1].Content != "smaller text" {
+		t.Errorf("the change should be the user message: %q", first[1].Content)
+	}
+	// A prompt that appends the request's words beside the old ones goes back once.
+	if len(*asked) != 2 || !strings.Contains((*asked)[1][len((*asked)[1])-1].Content, `"smaller text"`) {
+		t.Fatalf("the appended phrase was not sent back: %+v", *asked)
+	}
+	if got := string(draft.Patch["prompt"]); got != `"a poster with a small, neat headline in one corner"` || string(draft.Patch["seed"]) != "3" {
+		t.Fatalf("patch = %s", draft.Patch)
 	}
 }
 
@@ -104,6 +133,16 @@ func TestAskChangeVariesOnlyWhenAsked(t *testing.T) {
 	single := ask("add sunglasses", `{"prompt":"a woman in sunglasses","variations":[]}`)
 	if len(single.Variations) > 0 || string(single.Patch["prompt"]) != `"a woman in sunglasses"` || len(single.Ignored) > 0 {
 		t.Fatalf("add sunglasses gave %+v", single)
+	}
+}
+
+func TestVariationsDropNearDuplicates(t *testing.T) {
+	base := "a woman standing on a pier at dusk"
+	got, problem := variations("", base, []string{
+		base + " in a navy wool peacoat", base + " wearing a navy wool peacoat", base + " in a yellow raincoat with rubber boots",
+	})
+	if problem != "" || !slices.Equal(got, []string{base + " in a navy wool peacoat", base + " in a yellow raincoat with rubber boots"}) {
+		t.Fatalf("variations = %q, %q", got, problem)
 	}
 }
 

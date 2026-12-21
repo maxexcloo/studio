@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -209,7 +210,7 @@ non_diegetic_music: N/A, unless the theme or request asks for music or a score; 
 	words := Words(seconds, h3)
 	add(fmt.Sprintf("Leave out filler (stunning, breathtaking, beautiful, masterpiece, smooth, dynamic, epic). Describe only what is seen and heard. Write about %d words unless the guide sets a length.", words))
 	add("Use American English spelling for the prompt description, while letting any spoken dialogue use the speaker's own natural accent and phrasing.")
-	add(`Reply with JSON only: {"prompt": "<the prompt>"}.`)
+	add(prompts.JSON(`{"prompt": "<the prompt>"}`))
 	if b.Theme != "" {
 		add("Theme: " + b.Theme)
 	}
@@ -219,16 +220,10 @@ non_diegetic_music: N/A, unless the theme or request asks for music or a score; 
 	if len(b.Modifiers) > 0 {
 		add("Fold these modifiers into the same scene rather than adding separate events, in proportion, and apply any that repeats the theme only once:\n- " + strings.Join(b.Modifiers, "\n- "))
 	}
-	if len(b.Taste) > 0 {
-		add("The person's taste, as data (lean toward what they enjoy where the scene supports it, and keep away from what they dislike):\n" + strings.Join(b.Taste, "\n"))
-	}
-	if len(b.Never) > 0 {
-		add("Never bring in these or anything equivalent, unless the theme or request asks for them: " + strings.Join(b.Never, ", ") + ".")
-	}
-	for _, guide := range b.Guides {
-		add("Prompting guide: " + guide)
-	}
-	return strings.Join(parts, "\n")
+	add(prompts.Taste(b.Taste))
+	add(prompts.Never(b.Never))
+	add(prompts.Guide(b.Model, b.Guides))
+	return prompts.Lines(parts...)
 }
 
 // h3CutTime is an example cut time for a clip of seconds, in H3's MM:SS.mmm, about two fifths in.

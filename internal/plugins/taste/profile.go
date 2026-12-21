@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"math/rand/v2"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -366,6 +368,21 @@ func (s Steering) Lean(kind, id string) float64 {
 	return 1
 }
 
+// Sampled is the steering with at most n of its liked words and tags, drawn at random, so writers
+// rotate through everything they like rather than always leaning on the same few.
+func (s Steering) Sampled(rng *rand.Rand, n int) Steering {
+	var words, rest []Ref
+	for _, r := range s.Likes.Refs {
+		if r.Kind == "words" || r.Kind == "tags" {
+			words = append(words, r)
+		} else {
+			rest = append(rest, r)
+		}
+	}
+	s.Likes.Refs = append(rest, prompts.Sample(rng, words, n)...)
+	return s
+}
+
 // Lines labels the steering for a text model, Never last.
 func (s Steering) Lines() []string {
 	var lines []string
@@ -392,7 +409,7 @@ func (s Steering) Lines() []string {
 	add("Use these LoRAs less: ", s.Dislikes.ids("loras")...)
 	add("Use these shapes less: ", shapes(s.Dislikes)...)
 	add("Their taste, as Studio learned it: ", s.Learnt)
-	add("Never include these or anything equivalent: ", s.Phrases()...)
+	add(prompts.NeverLead, s.Phrases()...)
 	add("Never use these models: ", s.Never.ids("models")...)
 	add("Never use these LoRAs: ", s.Never.ids("loras")...)
 	add("Never use these shapes: ", shapes(s.Never)...)

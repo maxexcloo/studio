@@ -496,6 +496,9 @@ func (s *service) generationModels(ctx context.Context, account int64) (string, 
 	return out.String(), nil
 }
 
+// sampledTaste is how many liked words and tags a writer sees, drawn afresh each time.
+const sampledTaste = 12
+
 // taste is the account's steering for an area as lines for the system prompt, and in Chats the
 // latest five notes on their taste, or nothing while the Taste plugin is off.
 func (s *service) taste(ctx context.Context, account int64, area string) (string, error) {
@@ -506,7 +509,7 @@ func (s *service) taste(ctx context.Context, account int64, area string) (string
 	if err != nil {
 		return "", err
 	}
-	lines := steering.Lines()
+	lines := steering.Sampled(seeded(), sampledTaste).Lines()
 	if area == "chats" && steering.On {
 		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 			notes, err := taste.Notes(ctx, tx, account, 5)

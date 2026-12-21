@@ -129,7 +129,7 @@ func TestRepeatedAvoidanceIsLearntUntilRemoved(t *testing.T) {
 	// It is a rule in every area, even one whose taste is off.
 	for _, area := range []string{"chats", "dream", "writing"} {
 		steering, err := SteeringFor(ctx, s.Store, a.ID, area)
-		if err != nil || !slices.Equal(steering.Phrases(), []string{"hat"}) || !strings.Contains(strings.Join(steering.Lines(), "\n"), "Never include these or anything equivalent: hat") {
+		if err != nil || !slices.Equal(steering.Phrases(), []string{"hat"}) || !strings.Contains(strings.Join(steering.Lines(), "\n"), "Never include these or anything equivalent, not even negated: hat") {
 			t.Fatalf("%s was not told of the avoidance: %+v %v", area, steering, err)
 		}
 	}

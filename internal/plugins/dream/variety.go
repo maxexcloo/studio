@@ -5,56 +5,22 @@ import (
 	"database/sql"
 	"math/rand/v2"
 	"slices"
+
+	"github.com/maxexcloo/studio/internal/prompts"
 )
 
 // A new image idea draws its look from these, in each the option furthest below its share of
 // Dream's latest ideas and never the last idea's, so ideas don't settle into one look. An option's
 // share follows how well ideas with it keep.
 var (
-	ideaMedia = []option[string]{
-		{"a photograph", 2},
-		{"a cinematic film still", 1},
-		{"a black-and-white photograph", 1},
-		{"a fine-art analog photograph with film grain", 1},
-		{"an oil or acrylic painting", 1},
-		{"a watercolor or gouache illustration", 1},
-		{"a 3D render", 1},
-		{"an anime illustration", 1},
-		{"a screen-print or risograph poster", 1},
-		{"a linocut or woodcut print", 1},
-		{"a paper-cut diorama", 1},
-		{"a needle-felted or clay miniature", 1},
-		{"isometric pixel art", 1},
-		{"late-1980s hand-drawn cel animation", 1},
-		{"a mixed-media collage", 1},
-	}
-	ideaFramings = []option[string]{
-		{"a wide view that sets the subject in its surroundings", 1},
-		{"a close-up", 1},
-		{"an overhead view", 1},
-		{"a low angle looking up", 1},
-		{"a silhouette against the light", 1},
-		{"an off-center subject with generous negative space", 1},
-		{"a medium shot at eye level", 1},
-		{"a view through a foreground frame, such as a doorway, window or foliage", 1},
-	}
-	ideaLighting = []option[string]{
-		{"golden-hour sunlight", 1},
-		{"blue-hour twilight", 1},
-		{"neon light at night", 1},
-		{"soft overcast daylight", 1},
-		{"hard midday sun with crisp shadows", 1},
-		{"candlelight or firelight", 1},
-		{"strong rim light that outlines the subject", 1},
-		{"direct on-camera flash at night", 1},
-	}
-	ideaPalettes = []option[string]{
-		{"a two-color palette", 1},
-		{"muted, faded analog tones", 1},
-		{"a saturated complementary color pair", 1},
-		{"monochrome with one accent color", 1},
-	}
-	ideaTwists = []option[string]{
+	ideaMedia    = shared(prompts.Media, "a photograph")
+	ideaFramings = shared(prompts.Compositions)
+	ideaLighting = shared(prompts.Lighting)
+	ideaPalettes = shared(prompts.Palettes)
+	ideaSettings = shared(prompts.Settings)
+	ideaMoods    = shared(prompts.Moods)
+	ideaSubjects = shared(prompts.Subjects)
+	ideaTwists   = []option[string]{
 		{"an impossible change of scale", 1},
 		{"an object made of an unexpected material", 1},
 		{"two different worlds meeting in one place", 1},
@@ -65,13 +31,29 @@ var (
 	}
 )
 
-// look is a new image idea's drawn medium, composition, light, palette and twist; each but the
-// composition is "" where the idea keeps a basis's or brief's look or draws none.
+// shared are an axis's values as options of equal share, but twice the share for each of heavier.
+func shared(axis prompts.Axis, heavier ...string) []option[string] {
+	out := make([]option[string], len(axis.Values))
+	for i, v := range axis.Values {
+		out[i] = option[string]{v, 1}
+		if slices.Contains(heavier, v) {
+			out[i].share = 2
+		}
+	}
+	return out
+}
+
+// look is a new image idea's drawn medium, composition, light, palette, setting, mood, subject
+// and twist; each but the composition is "" where the idea keeps a basis's or brief's look or
+// draws none.
 type look struct {
 	Medium   string `json:"medium,omitempty"`
 	Framing  string `json:"framing,omitempty"`
 	Lighting string `json:"lighting,omitempty"`
 	Palette  string `json:"palette,omitempty"`
+	Setting  string `json:"setting,omitempty"`
+	Mood     string `json:"mood,omitempty"`
+	Subject  string `json:"subject,omitempty"`
 	Twist    string `json:"twist,omitempty"`
 }
 
@@ -86,8 +68,9 @@ const (
 )
 
 // drawLook draws a new idea's look for an account: only a composition where open is false, as a
-// taste idea keeps its basis's look and a project's brief sets its own.
-func drawLook(ctx context.Context, tx *sql.Tx, account int64, open bool, rng *rand.Rand) (look, error) {
+// taste idea keeps its basis's look and a project's brief sets its own, and a subject only where
+// subject is true, for a new concept as far as its exploration level strays.
+func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, subject bool, rng *rand.Rand) (look, error) {
 	var l look
 	var err error
 	if l.Framing, err = drawOption(ctx, tx, account, "framing", ideaFramings, rng); err != nil || !open {
@@ -98,6 +81,17 @@ func drawLook(ctx context.Context, tx *sql.Tx, account int64, open bool, rng *ra
 	}
 	if l.Lighting, err = drawOption(ctx, tx, account, "lighting", ideaLighting, rng); err != nil {
 		return l, err
+	}
+	if l.Setting, err = drawOption(ctx, tx, account, "setting", ideaSettings, rng); err != nil {
+		return l, err
+	}
+	if l.Mood, err = drawOption(ctx, tx, account, "mood", ideaMoods, rng); err != nil {
+		return l, err
+	}
+	if subject {
+		if l.Subject, err = drawOption(ctx, tx, account, "subject", ideaSubjects, rng); err != nil {
+			return l, err
+		}
 	}
 	if rng.Float64() < paletteShare {
 		if l.Palette, err = drawOption(ctx, tx, account, "palette", ideaPalettes, rng); err != nil {

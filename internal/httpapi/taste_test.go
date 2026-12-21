@@ -261,7 +261,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 	steering, err := taste.SteeringFor(t.Context(), f.db, 1, "dream")
 	lines := strings.Join(steering.Lines(), "\n")
 	if err != nil || !strings.Contains(lines, "What they like: Warm palettes") || !strings.Contains(lines, "What they dislike: Busy scenes") ||
-		!strings.Contains(lines, "Never include these or anything equivalent: Clown, neon") ||
+		!strings.Contains(lines, "Never include these or anything equivalent, not even negated: Clown, neon") ||
 		!strings.Contains(lines, "Use these models less: fixture-image") || !strings.Contains(lines, "Favorite shapes: Portrait 2:3") ||
 		!strings.Contains(steering.Learnt, "Likes ") {
 		t.Fatalf("wrong steering: %s %+v %v", lines, steering, err)
@@ -271,7 +271,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 		sent, _ := system.Load().(string)
 		return sent
 	}
-	if sent := rewrite(); !strings.Contains(sent, "Never include these or anything equivalent: Clown, neon") || strings.Contains(sent, "Warm palettes") {
+	if sent := rewrite(); !strings.Contains(sent, "Never include these or anything equivalent, not even negated: Clown, neon") || strings.Contains(sent, "Warm palettes") {
 		t.Fatalf("the prompt writer missed never-marked dislikes, or used likes while its area is off: %s", sent)
 	}
 	patch(`{"areas":["dream","suggestions","writing"]}`)

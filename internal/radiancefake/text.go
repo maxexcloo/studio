@@ -256,7 +256,7 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 				seen = "I see 1 image. "
 			}
 			parts = []string{seen, "A small synthetic landscape with a bright foreground."}
-			if strings.Contains(string(last.Content), "field named issue") {
+			if strings.Contains(textPart, `{"issue": `) {
 				parts = []string{`{"issue":"The upper branches are cropped."}`}
 			}
 			if strings.Contains(string(last.Content), "base64,cmVqZWN0") {

@@ -38,14 +38,14 @@ type personal struct {
 	// long side and clips 2x, on the first upscaler that takes them, one at a time while the
 	// account's own work is idle, or is off.
 	UpscaleKept string `json:"upscaleKept"`
-	// Exploration leans new ideas toward familiar ground or new ground, or follows how each keeps.
+	// Exploration is how far new ideas stray from what they like: familiar, balanced or exploratory.
 	Exploration string `json:"exploration"`
 }
 
 var (
 	targetLengths  = []int{autoLength, 0, 20, 30}
 	upscaleChoices = []string{"off", "auto", "2x", "4x"}
-	explorations   = []string{"familiar", "adaptive", "adventurous"}
+	explorations   = []string{"familiar", "balanced", "exploratory"}
 )
 
 const mixBudget = 100
@@ -57,7 +57,7 @@ func (s *service) defaults(state accountState) personal {
 	return personal{
 		PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30, TargetLength: autoLength,
 		Images: s.runs("image", state.provider("image")), Videos: s.runs("video", state.provider("video")),
-		UpscaleKept: "auto", Exploration: "adaptive",
+		UpscaleKept: "auto", Exploration: "balanced",
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -21,7 +22,8 @@ const (
 // avoided is how many of a thread's latest prompts a rewrite is told to move away from.
 const avoided = 30
 
-const rewriteInstruction = `Some of the person's visual generation prompts repeat earlier ones with light changes. Rewrite each as a new scene: keep its look, style, medium and format, and change the subject, action and setting so it resembles no earlier prompt. Keep each about as long as it was. Reply with JSON only: {"prompts": ["..."]}, one for each prompt given, in order.`
+var rewriteInstruction = prompts.Lines(`Some of the person's visual generation prompts repeat earlier ones with light changes. Rewrite each as a new scene: keep its look, style, medium and format, and change the subject, action and setting so it resembles no earlier prompt. Keep each about as long as it was.`,
+	prompts.Craft, prompts.JSON(`{"prompts": ["<prompt>"]}`)+" Give one for each prompt given, in order.")
 
 // generatePrompts are the prompts a generate call's arguments queue.
 func generatePrompts(arguments string) []string {
@@ -147,7 +149,7 @@ func withRepeat(schema json.RawMessage) json.RawMessage {
 	properties["repeat"] = map[string]any{"type": "boolean",
 		"description": "True only when the user asks for the same prompt again; otherwise every prompt must be a new scene unlike the chat's earlier prompts, and Studio rewrites any that repeat one."}
 	if count, ok := properties["count"].(map[string]any); ok {
-		count["description"] = "Copies of each prompt on each model, so a call makes prompts × models × count results. For several different images pass one prompt each and count 1; a higher count only when the user asks for the same image again."
+		count["description"] = "Copies of each prompt on each model, so a call makes prompts × models × count results. For several different images pass one prompt each and count 1; a higher count only when this request asks for copies of the same image. Never copy a count from an earlier call."
 	}
 	out, err := json.Marshal(s)
 	if err != nil {

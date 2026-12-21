@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -32,7 +33,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	}
 	messages := w.messages(strings.Repeat("g", 10))
 	system, user := messages[0].Content, messages[1].Content
-	for _, want := range []string{"image model image-model", visualDirections[1], "American English", "the brief comes first", "Prompting guide: gggggggggg"} {
+	for _, want := range []string{"image model image-model", visualDirections[1], "American English", "the brief comes first", "gggggggggg"} {
 		if !strings.Contains(system, want) {
 			t.Errorf("the instruction should include %q:\n%s", want, system)
 		}
@@ -58,7 +59,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	}
 	w.basis, w.kind = "", "video"
 	if video := w.messages("guide")[0].Content; !strings.Contains(video, "the medium and look their taste favors") || !strings.Contains(video, "never a photograph") ||
-		strings.Contains(video, "Prompting guide") {
+		strings.HasSuffix(video, "\nguide") {
 		t.Errorf("a video idea's opening scene should follow their taste, without the model's format:\n%s", video)
 	}
 	if n := strings.Count(user, "- a quiet harbour"); n != shownIdeas+1 {
@@ -289,7 +290,7 @@ func TestParseAspectAndOverlap(t *testing.T) {
 	}
 	a := normalised("A sunlit stone courtyard with ivy climbing old arches and warm afternoon shadows")
 	b := normalised("A sunlit stone courtyard with ivy climbing weathered arches and warm afternoon shadows")
-	if got := promptOverlap(a, b); got < 0.55 {
+	if got := prompts.Overlap(a, b, ""); got < 0.55 {
 		t.Fatalf("near-duplicate overlap = %v, want >= 0.55", got)
 	}
 }

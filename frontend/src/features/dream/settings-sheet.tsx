@@ -28,8 +28,8 @@ const lengths: [string, string][] = [
 ];
 const explorations: [string, string][] = [
   ["familiar", "Familiar"],
-  ["adaptive", "Adaptive"],
-  ["adventurous", "Adventurous"],
+  ["balanced", "Balanced"],
+  ["exploratory", "Exploratory"],
 ];
 const upscales: [string, string][] = [
   ["off", "Off"],
@@ -227,7 +227,7 @@ function Fields() {
         name="exploration"
         label="Exploration"
         options={explorations}
-        hint="How far ideas stray from your likes. Adaptive follows what you keep, and strays further when you ask for variety."
+        hint="How far ideas stray from your likes. Balanced follows what you keep, and strays further when you ask for variety."
       />
     </div>
   );
