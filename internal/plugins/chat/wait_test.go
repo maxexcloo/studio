@@ -264,17 +264,21 @@ func TestTitleWaitsForMemory(t *testing.T) {
 	var calls atomic.Int32
 	radianceStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.Copy(io.Discard, r.Body)
+		if r.URL.Path == "/v1/models" {
+			fmt.Fprint(w, `{"data":[`+strings.Replace(coldQwen, "cold", "resident", 1)+`]}`)
+			return
+		}
 		if calls.Add(1) == 1 {
 			w.Header().Set("Retry-After", "1")
 			w.WriteHeader(http.StatusServiceUnavailable)
 			fmt.Fprint(w, `{"error":{"code":"insufficient_memory","message":"not enough memory"}}`)
 			return
 		}
-		streamed(w, `data: {"choices":[{"delta":{"content":"Herons At Rest"},"finish_reason":"stop"}]}`, "data: [DONE]")
+		streamed(w, `data: {"choices":[{"delta":{"content":"{\"title\": \"Herons At Rest\"}"},"finish_reason":"stop"}]}`, "data: [DONE]")
 	}))
 	t.Cleanup(radianceStub.Close)
 	s, a := testChat(t, nil, func(string, any) {})
-	s.Radiance = radiance.New(radianceStub.URL, "")
+	s.Radiance, s.Assistant, a.Access.AllModels = radiance.New(radianceStub.URL, ""), &radiance.Assistant{}, true
 	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(t.Context(), "UPDATE chat_conversations SET model='qwen', title_auto=1 WHERE id='c'"); err != nil {
 			return err
@@ -285,7 +289,7 @@ func TestTitleWaitsForMemory(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s.title(t.Context(), a.ID, Conversation{ID: "c", Model: "qwen"}, "A heron.")
+	s.title(t.Context(), a, Conversation{ID: "c", Model: "qwen"}, "A heron.")
 	var title string
 	if err := s.Store.Read(t.Context(), func(tx *sql.Tx) error {
 		return tx.QueryRowContext(t.Context(), "SELECT title FROM chat_conversations WHERE id='c'").Scan(&title)
