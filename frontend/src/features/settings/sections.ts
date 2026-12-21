@@ -1,6 +1,7 @@
 import type { IconNode } from "lucide";
 import {
   Bell,
+  Box,
   ChartColumn,
   Compass,
   Cpu,
@@ -70,6 +71,13 @@ export const SECTIONS: Section[] = [
     icon: Plug,
     plugins: ["mcp"],
     view: lazy(() => import("./sections/mcp")),
+  },
+  {
+    id: "models",
+    title: "Models",
+    group: "You",
+    icon: Box,
+    view: lazy(() => import("./sections/models")),
   },
   {
     id: "notifications",

@@ -6,6 +6,7 @@ import { expect, isPhone, open, ownAppearance, test, unique } from "./fixtures";
 const SECTIONS = [
   ["account", "Account"],
   ["appearance", "Appearance"],
+  ["models", "Models"],
   ["notifications", "Notifications"],
   ["browse", "Browse"],
   ["configuration", "Configuration"],
@@ -248,6 +249,21 @@ test("Workers shows its services, queue hold, unfinished work and a way to Radia
   await expect(page.getByRole("button", { name: "Pause Images", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Library › Models", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Generation", exact: true })).toBeVisible();
+});
+
+test("Models holds the default models, picked as the composer picks one @shared", async ({
+  page,
+}) => {
+  await open(page, "/settings/models");
+  // The picker sits in the row its label names.
+  await page
+    .getByText("Image Model", { exact: true })
+    .first()
+    .locator("xpath=../..")
+    .getByRole("button")
+    .click();
+  await expect(page.getByRole("textbox", { name: "Search Models", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use Default", exact: true })).toBeDisabled();
 });
 
 test("Notifications offers its events", async ({ page }) => {

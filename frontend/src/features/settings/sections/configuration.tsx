@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import type { HttpapiAppSetting } from "../../../api/types.gen";
 import { useRevealed } from "../../../lib/reveal";
 import { useRestart } from "../../../queries/admin";
+import type { MediaModel } from "../../../queries/models";
 import { hasPlugin, useAppSettings, useMe, useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
@@ -14,49 +15,62 @@ import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
 import { SearchField } from "../../../ui/text-field";
 import { keyTitle as title, Locked } from "../form";
+import { ModelSelect } from "../model-select";
 import { useSettingChoices } from "./config-choices";
 import { EditSetting } from "./config-edit";
 
 /** A setting's group (its plugin or block; Studio for top-level keys) and its label within it. */
 const names = (key: string) => {
   const parts = key.split(".");
-  if (parts[0] === "plugins") return { group: title([parts[1]]), label: title(parts.slice(2)) };
+  if (parts[0] === "plugins")
+    return parts[2] === "enabled"
+      ? { group: "Plugins", label: title([parts[1]]) }
+      : { group: title([parts[1]]), label: title(parts.slice(2)) };
   if (parts.length === 1) return { group: "Studio", label: title(parts) };
   return { group: title([parts[0]]), label: title(parts.slice(1)) };
 };
-/** A value as text, for settings without a control of their own. */
-const shown = (s: HttpapiAppSetting) => {
-  const v = s.value ?? s.default;
-  if (v === undefined || v === null) return "Not Set";
-  if (Array.isArray(v)) return v.length ? v.join(", ") : "None";
-  return String(v);
+/** Long text cut in the middle, so both ends stay readable. */
+const middle = (text: string) =>
+  text.length > 40 ? `${text.slice(0, 18)}…${text.slice(-18)}` : text;
+/** A value as text: what is set, else what Studio uses in its place. */
+const effective = (s: HttpapiAppSetting, agent: boolean) => {
+  const text = (v: unknown) => (Array.isArray(v) ? v.join(", ") : String(v));
+  const set = Array.isArray(s.value) ? s.value.length > 0 : s.value != null && s.value !== "";
+  if (set) return text(s.value);
+  if (s.default != null && s.default !== "" && !(Array.isArray(s.default) && !s.default.length))
+    return `Default: ${text(s.default)}`;
+  // studio-agent beside Radiance keeps its own folders.
+  if (agent && s.key.startsWith("agent.")) return "From studio-agent";
+  return "None";
 };
 const NONE = "unset";
 
-/** The section each block's settings show in, by key prefix; a plugin's only while it runs. The rest stay in Configuration. */
+/** The section a block's settings show in, by key prefix; the rest stay in Configuration. */
 const HOMES: Record<string, string> = {
   agent: "workers",
-  assistant: "studio-defaults",
   background: "upkeep",
+  gallery: "upkeep",
   generation: "workers",
-  models: "upkeep",
   "plugins.civitai": "browse",
   "plugins.reddit": "browse",
   radiance: "workers",
 };
-function useHome() {
+/** The section a setting shows in: model choices in Models, a plugin's only while it runs. */
+function usePlace() {
   const me = useMe();
-  return (key: string) => {
-    const [block, plugin] = key.split(".");
-    if (block !== "plugins") return HOMES[block];
-    return hasPlugin(me, plugin) ? HOMES[`plugins.${plugin}`] : undefined;
+  return (s: HttpapiAppSetting) => {
+    const [block, plugin, field] = s.key.split(".");
+    if (block === "plugins" && field === "enabled") return "configuration";
+    if (block === "plugins" && !hasPlugin(me, plugin)) return undefined;
+    if (s.options?.startsWith("models:")) return "models";
+    return HOMES[block === "plugins" ? `plugins.${plugin}` : block] ?? "configuration";
   };
 }
 
-/** Configuration: Studio's settings without a section of their own; search finds every setting. A value in studio.yaml wins and shows locked. */
+/** Configuration: the plugins and the settings without a section of their own; search finds every setting. A value in studio.yaml wins and shows locked. */
 export default function Configuration() {
   const [q, setQ] = createSignal("");
-  const home = useHome();
+  const place = usePlace();
   return (
     <>
       <SearchField label="Search Settings" value={q()} onChange={setQ} />
@@ -64,10 +78,11 @@ export default function Configuration() {
         search
         match={(s) =>
           q().trim()
-            ? `${names(s.key).group} ${names(s.key).label} ${s.description}`
+            ? !!place(s) &&
+              `${names(s.key).group} ${names(s.key).label} ${s.description}`
                 .toLowerCase()
                 .includes(q().trim().toLowerCase())
-            : !home(s.key)
+            : place(s) === "configuration"
         }
       />
     </>
@@ -78,9 +93,21 @@ export default function Configuration() {
 export const Browse = () => <Placed section="browse" />;
 
 /** The settings that show in a section, under a heading for each block. */
-export function Placed(props: { section: string; titled?: boolean }) {
-  const home = useHome();
-  return <Settings titled={props.titled} match={(s) => home(s.key) === props.section} />;
+export function Placed(props: {
+  section: string;
+  titled?: boolean;
+  hint?: string;
+  groupOf?: (key: string) => string;
+}) {
+  const place = usePlace();
+  return (
+    <Settings
+      titled={props.titled}
+      hint={props.hint}
+      groupOf={props.groupOf}
+      match={(s) => place(s) === props.section}
+    />
+  );
 }
 
 function Settings(props: {
@@ -89,21 +116,27 @@ function Settings(props: {
   search?: boolean;
   /** Heads even a lone group, for settings shown among a section's own. */
   titled?: boolean;
+  hint?: string;
+  /** Each setting's group, by default its plugin or block. */
+  groupOf?: (key: string) => string;
 }) {
   const settings = useAppSettings();
   const restart = useRestart();
   const choices = useSettingChoices(() => settings.data ?? []);
   const [restarting, setRestarting] = createSignal(false);
+  const agent = () => !!settings.data?.find((s) => s.key === "agent.url")?.value;
   const groups = createMemo(() => {
     const shown = (settings.data ?? []).filter(props.match);
-    const order = (s: HttpapiAppSetting) => (s.key.endsWith(".enabled") ? "" : names(s.key).label);
-    return [...new Set(shown.map((s) => names(s.key).group))]
-      .sort((a, b) => a.localeCompare(b))
+    const groupOf = (s: HttpapiAppSetting) => props.groupOf?.(s.key) ?? names(s.key).group;
+    // Plugins lead, then the rest A–Z.
+    const rank = (g: string) => (g === "Plugins" ? 0 : 1);
+    return [...new Set(shown.map(groupOf))]
+      .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
       .map((group) => ({
         group,
         list: shown
-          .filter((s) => names(s.key).group === group)
-          .sort((a, b) => order(a).localeCompare(order(b))),
+          .filter((s) => groupOf(s) === group)
+          .sort((a, b) => names(a.key).label.localeCompare(names(b.key).label)),
       }));
   });
   const shown = useRevealed(groups, (g) => g.list);
@@ -116,13 +149,18 @@ function Settings(props: {
         fallback={props.search && <Empty>No settings match.</Empty>}
       >
         {(g) => (
-          <Group title={props.titled || groups().length > 1 ? g().group : undefined}>
+          <Group
+            title={props.titled || groups().length > 1 ? g().group : undefined}
+            hint={props.hint}
+          >
             <For each={shown.rows(g())} keyed={(s) => s.key}>
               {(s) => (
                 <Setting
                   setting={s()}
                   choices={choices().choices.get(s().key)}
+                  models={choices().models.get(s().key)}
                   unavailable={choices().unavailable.has(s().key)}
+                  agent={agent()}
                 />
               )}
             </For>
@@ -151,7 +189,14 @@ function Settings(props: {
   );
 }
 
-function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[]; unavailable?: boolean }) {
+function Setting(props: {
+  setting: HttpapiAppSetting;
+  choices?: Choice[];
+  models?: MediaModel[];
+  unavailable?: boolean;
+  /** studio-agent runs beside Radiance, with folders of its own. */
+  agent?: boolean;
+}) {
   const save = useSaveSetting();
   const [editing, setEditing] = createSignal(false);
   // Each opening starts from the stored value; the dialog stays mounted while closing.
@@ -175,6 +220,7 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[]; unavai
     </>
   );
   const value = () => s().value ?? s().default;
+  const unset = () => effective({ ...s(), value: null }, !!props.agent);
   return (
     <>
       <Show
@@ -188,8 +234,11 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[]; unavai
                   when={props.choices && s().kind === "text"}
                   fallback={
                     <>
-                      <span class="min-w-0 truncate text-sm text-muted md:max-w-40">
-                        {shown(s())}
+                      <span
+                        class="min-w-0 truncate text-sm text-muted md:max-w-60"
+                        title={effective(s(), !!props.agent)}
+                      >
+                        {middle(effective(s(), !!props.agent))}
                       </span>
                       <Button
                         size="sm"
@@ -205,13 +254,33 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[]; unavai
                     </>
                   }
                 >
-                  <Select
-                    label={label()}
-                    disabled={locked()}
-                    value={typeof s().value === "string" ? (s().value as string) : NONE}
-                    options={[{ value: NONE, label: "Not Set" }, ...props.choices!]}
-                    onChange={(v) => set(v === NONE ? null : v)}
-                  />
+                  <Show
+                    when={props.models}
+                    fallback={
+                      <Select
+                        label={label()}
+                        disabled={locked()}
+                        value={typeof s().value === "string" ? (s().value as string) : NONE}
+                        options={[{ value: NONE, label: unset() }, ...props.choices!]}
+                        onChange={(v) => set(v === NONE ? null : v)}
+                      />
+                    }
+                  >
+                    {(models) => (
+                      <ModelSelect
+                        label={label()}
+                        models={models()}
+                        value={typeof s().value === "string" ? (s().value as string) : undefined}
+                        unset={
+                          typeof s().default === "string" && s().default
+                            ? `Default: ${models().find((m) => m.id === s().default)?.name ?? s().default}`
+                            : "Automatic"
+                        }
+                        disabled={locked()}
+                        onChange={(id) => set(id ?? null)}
+                      />
+                    )}
+                  </Show>
                 </Show>
               }
             >
@@ -242,6 +311,7 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[]; unavai
             setting={s()}
             label={label()}
             choices={props.choices}
+            models={props.models}
             onClose={() => setEditing(false)}
           />
         )}

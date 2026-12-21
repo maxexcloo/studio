@@ -1,6 +1,7 @@
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 
 import type { HttpapiAppSetting } from "../../../api/types.gen";
+import type { MediaModel } from "../../../queries/models";
 import { useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Checkbox } from "../../../ui/checkbox";
@@ -15,6 +16,8 @@ export function EditSetting(props: {
   setting: HttpapiAppSetting;
   label: string;
   choices?: Choice[];
+  /** The choices as models, listed under their families as model pickers list them. */
+  models?: MediaModel[];
   onClose: () => void;
 }) {
   const save = useSaveSetting();
@@ -36,6 +39,17 @@ export function EditSetting(props: {
             .filter(Boolean)
       : text().trim() || null;
   const form = createUniqueId();
+  const groups = (): (readonly [string, Choice[]])[] => {
+    if (!props.models) return [["", props.choices ?? []]];
+    const rank = (f: string) => (f === "Cloud" ? 2 : f === "Other" ? 1 : 0);
+    const families = [...new Set(props.models.map((m) => m.family))].sort(
+      (a, b) => rank(a) - rank(b) || a.localeCompare(b),
+    );
+    return families.map((f) => [
+      f,
+      props.models!.filter((m) => m.family === f).map((m) => ({ value: m.id, label: m.name })),
+    ]);
+  };
   const run = (v: ReturnType<typeof value>) =>
     void save.mutate({ key: s().key, value: v }).then(
       () => props.onClose(),
@@ -89,17 +103,30 @@ export function EditSetting(props: {
         >
           {(choices) => (
             <div class="max-h-64 space-y-0.5 overflow-y-auto">
-              <For each={choices()} fallback={<Empty>Nothing to choose.</Empty>}>
-                {(c) => (
-                  <Checkbox
-                    label={c.label}
-                    checked={picked().includes(c.value)}
-                    onChange={(on) =>
-                      setPicked((p) => (on ? [...p, c.value] : p.filter((v) => v !== c.value)))
-                    }
-                  />
-                )}
-              </For>
+              <Show when={choices().length} fallback={<Empty>Nothing to choose.</Empty>}>
+                <For each={groups()}>
+                  {([family, list]) => (
+                    <>
+                      <Show when={family}>
+                        <p class="pt-2 pb-1 text-xs text-muted">{family}</p>
+                      </Show>
+                      <For each={list}>
+                        {(c) => (
+                          <Checkbox
+                            label={c.label}
+                            checked={picked().includes(c.value)}
+                            onChange={(on) =>
+                              setPicked((p) =>
+                                on ? [...p, c.value] : p.filter((v) => v !== c.value),
+                              )
+                            }
+                          />
+                        )}
+                      </For>
+                    </>
+                  )}
+                </For>
+              </Show>
             </div>
           )}
         </Show>
