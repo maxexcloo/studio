@@ -202,7 +202,8 @@ test("Compare shows the item's comparison, and choosing a side opens it alone @s
   await open(page, `/images/${results[0]}`);
   await viewerReady(page);
   await action(page, "Thumbnails").click();
-  await page.getByRole("radio", { name: "Compare", exact: true }).click({ force: true });
+  await page.getByRole("button", { name: /^Show: / }).click();
+  await pick(page, "Compare");
   // Not Details' Show Run.
   const sides = page.getByRole("button", { name: /^Show (?!Run$)/ });
   await expect(sides).toHaveCount(2);
@@ -218,13 +219,14 @@ test("The thumbnail strip opens from its handle, and a thumbnail opens its item"
   const { results } = await generate(request, { prompt: unique("A stripped quay"), count: 2 });
   await open(page, `/images/${results[0]}`);
   await viewerReady(page);
-  const show = page.getByRole("radiogroup", { name: "Show" });
+  const show = page.getByRole("button", { name: /^Show: / });
   // Hidden until its handle shows it.
   await expect(show).toHaveCount(0);
   await action(page, "Thumbnails").click();
-  await show.getByRole("radio", { name: "Run", exact: true }).click({ force: true });
-  // The thumbnails sit beside the switch, in the strip that holds it.
-  const thumbs = show.locator("xpath=../..").getByRole("button");
+  await show.click();
+  await pick(page, "Run");
+  await expect(show).toHaveAccessibleName("Show: Run");
+  const thumbs = page.locator("[data-strip] button");
   await expect(thumbs).toHaveCount(2);
   await thumbs.and(page.locator(":not([aria-current])")).click();
   await expect(page).toHaveURL(new RegExp(`/images/${results[1]}$`));
