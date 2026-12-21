@@ -11,7 +11,7 @@ import { CountBadge } from "../../ui/count-badge";
 import { FacetChoices, FilterPopup, FilterSection } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
-import { defaultRow, group } from "../../ui/menu-items";
+import { group } from "../../ui/menu-items";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
 import { Zoom } from "../../ui/zoom";
@@ -35,24 +35,18 @@ import { SortButton } from "./frame";
 type Choices = {
   label: string;
   value: string;
-  /** `divider` starts a group, as in a sort menu. */
-  options: { value: string; label: string; divider?: boolean }[];
+  options: { value: string; label: string }[];
   onChange: (value: string) => void;
-  /** The value Use Default, heading the rows, puts back. */
+  /** The usual value. */
   standard?: string;
 };
-/** A choice's options as a menu's rows, under Use Default given a `standard`. */
-export const rows = (of: Choices, standard = of.standard): MenuItem[] => {
-  const options = of.options.map((o) => ({
+/** A choice's options as a menu's rows. */
+export const rows = (of: Choices): MenuItem[] =>
+  of.options.map((o) => ({
     label: o.label,
-    divider: o.divider,
     checked: o.value === of.value,
     onSelect: () => of.onChange(o.value),
   }));
-  return standard === undefined
-    ? options
-    : [defaultRow(of.value !== standard, () => of.onChange(standard)), ...group(options)];
-};
 
 /** A choice named by what it is set to, opening its options. */
 export function Choice(props: Choices) {
@@ -75,8 +69,7 @@ export function Choice(props: Choices) {
     />
   );
 }
-const same = (groups: string[][]) =>
-  groups.flatMap((g, gi) => g.map((s, i) => ({ value: s, label: s, divider: gi > 0 && i === 0 })));
+const same = (list: string[]) => list.map((s) => ({ value: s, label: s }));
 const entries = (map: Record<string, string>) =>
   Object.entries(map).map(([value, label]) => ({ value, label }));
 
@@ -337,17 +330,9 @@ export function ListingTools(props: { mine: Mine; onSave: () => void }) {
       </Show>
       <Show when={!desktop()}>
         <SortButton
-          items={[
-            defaultRow(
-              sorting().some((c) => c.value !== c.standard),
-              () => sorting().forEach((c) => c.onChange(c.standard!)),
-            ),
-            ...group(
-              sorting().flatMap((c) =>
-                rows(c, undefined).map((r, i) => (i ? r : { ...r, section: c.label })),
-              ),
-            ),
-          ]}
+          items={sorting().flatMap((c) =>
+            rows(c).map((r, i) => (i ? r : { ...r, section: c.label })),
+          )}
         />
       </Show>
       <Filters mine={props.mine} />

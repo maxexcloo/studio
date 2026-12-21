@@ -10,7 +10,7 @@ import { Confirm } from "../../ui/confirm";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
-import { defaultRow, group } from "../../ui/menu-items";
+import { group } from "../../ui/menu-items";
 import { Popup } from "../../ui/popup";
 import { Segmented } from "../../ui/segmented";
 import { SortButton } from "./frame";
@@ -76,13 +76,7 @@ function SortControls(props: Sorting) {
       checked: p.value === period(),
       onSelect: () => setPeriod(p.value),
     }));
-  const standard = () =>
-    searching() ? { sort: "relevance", period: "all" } : { sort: "hot", period: "week" };
   const menu = (): MenuItem[] => [
-    defaultRow(sort() !== standard().sort || (ranged() && period() !== standard().period), () => {
-      setSort(standard().sort);
-      setPeriod(standard().period as Period);
-    }),
     ...sorts().map((s, i) => ({
       label: s.label,
       section: i === 0 ? "Sort" : undefined,
@@ -94,18 +88,13 @@ function SortControls(props: Sorting) {
     })),
     ...(ranged() ? periods().map((p, i) => ({ ...p, section: i === 0 ? "Time" : undefined })) : []),
   ];
-  const unsort = () => props.onSavedSort("saved");
-  const saves = (): MenuItem[] => [
-    defaultRow(props.savedSort !== "saved", unsort),
-    ...group(
-      grouped(SAVED_SORTS, [["saved", "new"], ["title", "titleReverse"], ["top"]]).map((s) => ({
-        label: s.label,
-        divider: s.divider,
-        checked: s.value === props.savedSort,
-        onSelect: () => props.onSavedSort(s.value),
-      })),
-    ),
-  ];
+  const saves = (): MenuItem[] =>
+    grouped(SAVED_SORTS, [["saved", "new"], ["title", "titleReverse"], ["top"]]).map((s) => ({
+      label: s.label,
+      divider: s.divider,
+      checked: s.value === props.savedSort,
+      onSelect: () => props.onSavedSort(s.value),
+    }));
   const onSaved = () => spot().place === SAVED;
   const button = (label: string, name: string, items: MenuItem[]) => (
     <Menu
