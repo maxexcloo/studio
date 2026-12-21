@@ -241,7 +241,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
  */
 export function Menu(props: {
   trigger: (triggerProps: object) => JSX.Element;
-  items: MenuItem[];
+  items: MenuItem[] | (() => MenuItem[]);
   placement?: "top-end" | "bottom-end" | "top-start" | "bottom-start";
   label?: string;
   /** Text above the rows, such as who the account menu belongs to. */
@@ -249,6 +249,7 @@ export function Menu(props: {
 }) {
   const [open, setOpen] = createSignal(false);
   const [used, setUsed] = createSignal(false);
+  const resolved = () => (typeof props.items === "function" ? props.items() : props.items);
   // Modal only while a dialog is open, whose aria-hidden would otherwise hide the portalled menu.
   // Without one, a modal menu's pointer-events on the body restyles the whole page as it opens.
   const [modal, setModal] = createSignal(false);
@@ -310,7 +311,7 @@ export function Menu(props: {
                 <div class="px-2 pt-2 pb-1.5">{props.header}</div>
                 <DropdownMenu.Separator class="my-1 border-separator" />
               </Show>
-              <Items items={props.items} />
+              <Items items={resolved()} />
             </div>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>

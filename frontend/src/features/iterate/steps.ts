@@ -3,6 +3,7 @@ import { createEffect, createMemo } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { queries } from "../../data/core";
+import { useQueueJobs } from "../../queries/jobs";
 import { pending, setLatestTrail, startedFrom, trailAfter, trails, trailSteps } from "./trail";
 
 /** A result still to come: the job making it, once sent, and which of that job's results it is. */
@@ -95,8 +96,11 @@ export function useSteps() {
     ...queries.media(trailSteps(trailAfter(latest()))),
     enabled: !sets.isPending,
   }));
-  // Steps another page or device sent, while they run: the queue's jobs follow every job event.
-  const queued = useQuery(() => queries.queueJobs());
+  // Steps another page or device sent, while they run: ignore unrelated non-trail jobs so chat
+  // progress ticks do not rebuild Iterate's steps while Iterate is hidden.
+  const queued = useQueueJobs((list) =>
+    list.filter((j) => j.originRef?.startsWith("trail:") || j.action === "animate"),
+  );
   const jobs = useQueries(() => ({
     queries: pending().flatMap((p) => p.jobs.map((id) => queries.job(id))),
   }));

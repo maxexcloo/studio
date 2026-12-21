@@ -100,15 +100,18 @@ export function DreamDeck() {
   };
   const menus = useDeckMenus(contextOf);
   const marks = useMarks();
-  const queue = useQueueJobs();
+  const activeParents = useQueueJobs((list) =>
+    list
+      .filter((j) => (j.status === "queued" || j.status === "running") && j.parentId)
+      .map((j) => j.parentId!)
+      .sort((a, b) => a - b),
+  );
   const sent = new Set<number>();
   // A new version of the shown card is on its way, so judging waits for it.
   const making = (card?: DreamCard) =>
     !!card &&
-    (queue.isSuccess ? (queue.data ?? []) : []).some(
-      (j) =>
-        (j.status === "queued" || j.status === "running") &&
-        mediaOf(card).some((m) => m.id === j.parentId),
+    (activeParents.isSuccess ? (activeParents.data ?? []) : []).some((parentId) =>
+      mediaOf(card).some((m) => m.id === parentId),
     );
   const idOf = (e: Entry) => deckId(e.card, e.several ? e.media?.id : undefined);
   const deckCard = (e: Entry): DeckCard => ({

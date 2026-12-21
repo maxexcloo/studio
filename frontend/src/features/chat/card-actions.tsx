@@ -82,7 +82,7 @@ function Act(props: {
 function ActMenu(props: {
   label: string;
   icon: JSX.Element;
-  items: MenuItem[];
+  items: MenuItem[] | (() => MenuItem[]);
   want?: () => void;
 }) {
   const want = () => props.want?.();
@@ -148,18 +148,22 @@ function Row(props: { m: StoreMedia; actions: Actions }) {
       <ActMenu
         label="Edit"
         icon={<Icon of={Pencil} />}
-        items={menus().edit(props.m)}
+        items={() => menus().edit(props.m)}
         want={want("edit")}
       />
       <Show when={props.m.kind === "image"}>
         <ActMenu
           label="Animate"
           icon={<Icon of={Clapperboard} />}
-          items={menus().animate(props.m)}
+          items={() => menus().animate(props.m)}
           want={want("motion")}
         />
       </Show>
-      <ActMenu label="Upscale" icon={<Icon of={Maximize2} />} items={menus().upscale(props.m)} />
+      <ActMenu
+        label="Upscale"
+        icon={<Icon of={Maximize2} />}
+        items={() => menus().upscale(props.m)}
+      />
       {/* An edit has earlier versions, which the viewer steps through. */}
       <Show when={props.m.parentId}>
         <Act
@@ -174,7 +178,7 @@ function Row(props: { m: StoreMedia; actions: Actions }) {
       <Menu
         label="More Actions"
         placement="bottom-start"
-        items={[
+        items={() => [
           ...iterate(),
           ...without(props.actions.all(props.m), (a) => SHOWN.has(a.id)).map((a, i) =>
             i || iterate().length

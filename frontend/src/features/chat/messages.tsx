@@ -10,7 +10,7 @@ import {
   untrack,
 } from "solid-js";
 
-import type { ChatMessage } from "../../api/types.gen";
+import type { ChatMessage, ChatVersions, StoreJob } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import {
   thoughts,
@@ -22,20 +22,28 @@ import {
 } from "../../queries/chat";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
+import { Modal } from "../../ui/modal";
+import { useItemActions } from "../gallery/actions";
 import { Failed, Mine, Reply, Thinking } from "./bubbles";
-import { deletingMessage, setDeletingMessage } from "./current";
+import {
+  deletingMessage,
+  regeneratingMessage,
+  setDeletingMessage,
+  setRegeneratingMessage,
+} from "./current";
 import { Markdown } from "./markdown";
 import { useChatModel } from "./model";
+import { ChatModelList } from "./model-chip";
 import { Queued } from "./queued";
 import { toolOutcome } from "./tools";
 
 /** What an empty chat says, a new one or one with nothing said yet. */
 export const NEW_CHAT = "Ask anything, or describe an image to make.";
 
-// Rows a chat mounts as it opens, about two screens, then one more at a time as the reader nears
-// the top, so each mount fits in a frame or two.
-const OPENING = 4;
-const MORE = 1;
+// Rows a chat mounts as it opens, then small batches as the reader nears the top so scrolling up
+// avoids one-by-one synchronous layout loops.
+const OPENING = 6;
+const MORE = 6;
 
 /** A conversation's messages, the reply being written, any failure, and the line where the model's memory starts. */
 export function Messages(props: {
@@ -50,55 +58,69 @@ export function Messages(props: {
   const remove = useDeleteMessage();
   const drafts = useDrafts();
   const draft = () => (drafts.isSuccess ? drafts.data[props.id] : undefined);
+  const [followUps, setFollowUps] = createSignal<StoreJob[]>([]);
+  const itemActions = useItemActions({
+    onJob: (j) => setFollowUps((list) => [...list, j]),
+  });
   const messages = createMemo(() => (chat.data.messages ?? []).filter((m) => !m.queue));
   // Messages sent mid-reply wait below it, in order.
   const queued = createMemo(() => (chat.data.messages ?? []).filter((m) => m.queue));
   const running = () => chat.data.conversation.status === "running";
   const lastTurn = () => messages().at(-1)?.turn;
-  // Tool messages show inside the call that asked for them, by the asking message and call ID,
-  // since models may reuse call IDs from one reply to the next.
-  const results = createMemo(() => {
-    const map = new Map<string, string>();
-    let asker = 0;
-    for (const m of messages()) {
-      if (m.role === "assistant") asker = m.id;
-      else if (m.role === "tool" && m.tool_call_id)
-        map.set(`${asker}:${m.tool_call_id}`, m.content ?? "");
-    }
-    return map;
-  });
-  // Chats an earlier Studio imported kept their calls but not what they returned: the first
-  // Generate call left with no runs shows the chat's media.
-  const lost = createMemo(() => {
-    for (const m of messages())
-      for (const call of m.tool_calls ?? []) {
-        const key = `${m.id}:${call.id}`;
-        const result = results().get(key);
-        if (call.function.name !== "generate" || result === undefined) continue;
-        const outcome = toolOutcome(result);
-        if (!outcome.error && !outcome.jobs.length) return key;
-      }
-  });
-  const replyText = (turn: string) =>
-    messages()
-      .filter((m) => m.turn === turn && m.role === "assistant" && m.content)
-      .map((m) => m.content)
-      .join("\n\n");
-  // The first message the model still sees, when earlier ones fell outside its context.
-  const contextStart = () => {
-    const from = chat.data.conversation.contextFrom ?? 0;
-    return messages().some((m) => m.id < from)
-      ? messages().find((m) => m.id >= from)?.id
-      : undefined;
-  };
-  // A reply's versions are on its first message, after the user message it answers.
-  const replyVersions = (m: ChatMessage) => {
+  // Single O(N) pass for tool results, per-turn reply text/end/versions, and legacy lost-call
+  // detection, avoiding O(N^2) scans and repeated JSON.parse of large tool payloads.
+  const derived = createMemo(() => {
     const list = messages();
-    let at = list.findIndex((x) => x.id === m.id);
-    while (at > 0 && list[at - 1]!.role !== "user") at--;
-    return list[at]?.versions;
-  };
-  // Only the newest rows mount as a chat opens; earlier ones mount one at a time as the reader
+    const results = new Map<string, string>();
+    const turnParts = new Map<string, string[]>();
+    const turnEnd = new Map<string, number>();
+    const versionsOf = new Map<number, ChatVersions>();
+    let asker = 0;
+    let firstAfterUser: ChatVersions | undefined;
+    for (const m of list) {
+      if (m.role === "user") {
+        firstAfterUser = undefined;
+      } else if (m.role === "assistant") {
+        asker = m.id;
+        if (!firstAfterUser) firstAfterUser = m.versions;
+        if (firstAfterUser) versionsOf.set(m.id, firstAfterUser);
+        if (m.content) {
+          const parts = turnParts.get(m.turn);
+          if (parts) parts.push(m.content);
+          else turnParts.set(m.turn, [m.content]);
+        }
+      } else if (m.role === "tool" && m.tool_call_id) {
+        results.set(`${asker}:${m.tool_call_id}`, m.content ?? "");
+      }
+      turnEnd.set(m.turn, m.id);
+    }
+    const turnText = new Map<string, string>();
+    for (const [turn, parts] of turnParts) turnText.set(turn, parts.join("\n\n"));
+    let lost: string | undefined;
+    outer: for (const m of list) {
+      for (const call of m.tool_calls ?? []) {
+        if (call.function.name !== "generate") continue;
+        const key = `${m.id}:${call.id}`;
+        const result = results.get(key);
+        if (result === undefined) continue;
+        // Fast path: skip parsing large JSON blobs that clearly contain queued jobs or an error.
+        if (result.includes('"jobs":[{') || result.includes('"error":')) continue;
+        const outcome = toolOutcome(result);
+        if (!outcome.error && !outcome.jobs.length) {
+          lost = key;
+          break outer;
+        }
+      }
+    }
+    return { results, turnText, turnEnd, versionsOf, lost };
+  });
+  // The first message the model still sees, when earlier ones fell outside its context.
+  const contextStart = createMemo(() => {
+    const from = chat.data.conversation.contextFrom ?? 0;
+    const list = messages();
+    return list.some((m) => m.id < from) ? list.find((m) => m.id >= from)?.id : undefined;
+  });
+  // Only the newest rows mount as a chat opens; earlier ones mount in small batches as the reader
   // nears the top, keyed so mounted rows stay, with the view held in place. The window starts at a
   // message, so new ones join it without unmounting any; a message to show (the first unread)
   // mounts with all after it.
@@ -118,55 +140,75 @@ export function Messages(props: {
   );
   const shown = createMemo(() => messages().slice(start()));
   let top: HTMLDivElement | undefined;
-  createEffect(start, (at) => {
-    if (!at || !top) return;
-    let waiting: (() => void) | undefined;
-    const stopWaiting = () => {
-      if (!waiting) return;
-      removeEventListener("scroll", waiting);
-      waiting = undefined;
-    };
-    const reveal = (el: HTMLElement) => {
-      // Skip scrollTop clamping while iOS is rubber-banding above the top (scrollTop < 0).
-      if (el.scrollTop < 0) {
-        if (!waiting) {
-          waiting = () => {
-            if (el.scrollTop < 0) return;
-            stopWaiting();
-            reveal(el);
-          };
-          addEventListener("scroll", waiting, { passive: true });
+  // Keep one IntersectionObserver while earlier messages remain, instead of recreating it on every batch.
+  createEffect(
+    () => [start() > 0, desktop() ? props.scroller() : null] as const,
+    ([hasMore, root]) => {
+      if (!hasMore || !top) return;
+      let waiting: (() => void) | undefined;
+      const stopWaiting = () => {
+        if (!waiting) return;
+        removeEventListener("scroll", waiting);
+        waiting = undefined;
+      };
+      let disposed = false;
+      let recheck = 0;
+      const reveal = (el: HTMLElement) => {
+        const at = untrack(start);
+        if (!at) return;
+        // Skip scrollTop clamping while iOS is rubber-banding above the top (scrollTop < 0).
+        if (el.scrollTop < 0) {
+          if (!waiting) {
+            waiting = () => {
+              if (el.scrollTop < 0) return;
+              stopWaiting();
+              reveal(el);
+            };
+            addEventListener("scroll", waiting, { passive: true });
+          }
+          return;
         }
-        return;
-      }
-      // A reader already at the very top (a tap on the tab, a long fling) stays there as the
-      // earlier rows arrive, so it reaches the start; anyone else keeps their place.
-      const below = el.scrollTop > 0 ? el.scrollHeight - el.scrollTop : undefined;
-      setMounted({
-        id: props.id,
-        first: messages()[Math.max(0, at - MORE)]!.id,
-      });
-      flush();
-      if (below !== undefined && el.scrollTop >= 0) el.scrollTop = el.scrollHeight - below;
-    };
-    const watch = new IntersectionObserver(
-      ([e]) => {
-        const el = props.scroller();
-        if (!e.isIntersecting || !el) return;
-        reveal(el);
-      },
-      // The window scrolls a phone's thread, whose root is then the viewport.
-      {
-        root: desktop() ? props.scroller() : null,
-        rootMargin: "1000px 0px 0px 0px",
-      },
-    );
-    watch.observe(top);
-    return () => {
-      stopWaiting();
-      watch.disconnect();
-    };
-  });
+        // A reader already at the very top (a tap on the tab, a long fling) stays there as the
+        // earlier rows arrive, so it reaches the start; anyone else keeps their place.
+        const below = el.scrollTop > 0 ? el.scrollHeight - el.scrollTop : undefined;
+        setMounted({
+          id: props.id,
+          first: untrack(messages)[Math.max(0, at - MORE)]!.id,
+        });
+        flush();
+        if (below !== undefined && el.scrollTop >= 0) el.scrollTop = el.scrollHeight - below;
+        // If still parked near the top after mounting a batch, re-check on the next paint frame.
+        if (untrack(start) > 0) {
+          cancelAnimationFrame(recheck);
+          recheck = requestAnimationFrame(() => {
+            if (!disposed && top && untrack(start) > 0) {
+              watch.unobserve(top);
+              watch.observe(top);
+            }
+          });
+        }
+      };
+      const watch = new IntersectionObserver(
+        ([e]) => {
+          const el = props.scroller();
+          if (!e?.isIntersecting || !el) return;
+          reveal(el);
+        },
+        // The window scrolls a phone's thread, whose root is then the viewport.
+        {
+          root,
+          rootMargin: "1000px 0px 0px 0px",
+        },
+      );
+      watch.observe(top);
+      return () => {
+        disposed = true;
+        cancelAnimationFrame(recheck);
+        stopWaiting();
+        watch.disconnect();
+      };
+    },
+  );
 
   // What a chat opened with is history, which mounts as it was; only what comes after settles in.
   const history = createMemo<{ id: string; seen: Set<number> }>((was) => {
@@ -182,7 +224,6 @@ export function Messages(props: {
     // A reply that streamed in already shows.
     return m.role === "user" || (!m.content && !thoughts[m.id]);
   };
-  const lastOfTurn = (m: ChatMessage) => messages().findLast((x) => x.turn === m.turn)?.id === m.id;
   // A chat with nothing said yet reads as a new one does, not as a blank page.
   const empty = () => !messages().length && !running();
   return (
@@ -211,7 +252,10 @@ export function Messages(props: {
             </Show>
             <div
               data-message={m().id}
-              class={["below-bars", { "animate-step-in": untrack(() => arrives(m())) }]}
+              class={[
+                "below-bars [content-visibility:auto] [contain-intrinsic-size:auto_180px]",
+                { "animate-step-in": untrack(() => arrives(m())) },
+              ]}
             >
               <Switch>
                 <Match when={m().role === "user"}>
@@ -221,14 +265,19 @@ export function Messages(props: {
                   <Reply
                     id={props.id}
                     message={m()}
-                    results={results()}
-                    text={replyText(m().turn)}
+                    results={derived().results}
+                    text={derived().turnText.get(m().turn) ?? ""}
                     model={model()}
-                    ends={lastOfTurn(m()) && !(running() && m().turn === lastTurn())}
+                    ends={
+                      derived().turnEnd.get(m().turn) === m().id &&
+                      !(running() && m().turn === lastTurn())
+                    }
                     last={m().turn === lastTurn()}
                     busy={running()}
-                    versions={replyVersions(m())}
-                    lost={lost()}
+                    versions={derived().versionsOf.get(m().id)}
+                    lost={derived().lost}
+                    itemActions={itemActions}
+                    followUps={followUps}
                   />
                 </Match>
               </Switch>
@@ -290,6 +339,29 @@ export function Messages(props: {
           ? "The message and its reply are deleted."
           : "The reply is deleted."}
       </Confirm>
+      <Modal
+        open={!!regeneratingMessage()}
+        onOpenChange={(open) => !open && setRegeneratingMessage(undefined)}
+        title="Regenerate With"
+        size="sm"
+      >
+        <Show when={regeneratingMessage()}>
+          {(m) => (
+            <ChatModelList
+              model={m().stats?.model ?? model() ?? ""}
+              onPick={(picked) => {
+                const messageId = m().id;
+                setRegeneratingMessage(undefined);
+                regenerate.mutate({
+                  id: props.id,
+                  model: picked,
+                  messageId,
+                });
+              }}
+            />
+          )}
+        </Show>
+      </Modal>
     </div>
   );
 }

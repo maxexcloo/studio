@@ -1,13 +1,15 @@
 import type { JSX } from "@solidjs/web";
-import { useQueries } from "@tanstack/solid-query";
+import { useQuery } from "@tanstack/solid-query";
 import { Film } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
+import { api } from "../../api/client";
 import { mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { queries } from "../../data/core";
+import { cachedJob, keys, upsertJob } from "../../data/core";
 import { duration } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
+import { queryClient } from "../../queries/client";
 import { usePreviews, useQueueJobs } from "../../queries/jobs";
 import { cachedMedia, useItem } from "../../queries/media";
 import { ContextMenu } from "../../ui/context-menu";
@@ -22,22 +24,89 @@ import { CardActions, without } from "./card-actions";
 
 const height = (small?: boolean) => (small ? 64 : desktop() ? 160 : 120);
 const ratioOf = (w = 1, h = 1) => w / h || 1;
+const CHUNK = 100;
+const settled = (job: StoreJob) => job.status === "done" || job.status === "cancelled";
 
-/** Queued runs as they stand; the queue's copy carries their place in line. */
+async function fetchJobsBatch(ids: number[]) {
+  const out: Record<number, StoreJob> = {};
+  const missing: number[] = [];
+  for (const id of ids) {
+    const known = cachedJob(queryClient, id);
+    if (known) out[id] = known;
+    else missing.push(id);
+  }
+  for (let i = 0; i < missing.length; i += CHUNK) {
+    const part = missing.slice(i, i + CHUNK);
+    const page = await api.request("GET /api/jobs", {
+      query: { id: part.map(String) },
+    });
+    for (const job of page.items ?? []) {
+      upsertJob(queryClient, job);
+      out[job.id] = job;
+    }
+  }
+  return out;
+}
+
+async function fetchMediaBatch(ids: number[]) {
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const part = ids.slice(i, i + CHUNK);
+    const page = await api.request("GET /api/media", {
+      query: { id: part.map(String), limit: String(CHUNK) },
+    });
+    for (const item of page.items ?? []) queryClient.setQueryData(keys.item(item.id), item);
+  }
+  return true;
+}
+
+/**
+ * Fetches missing jobs in batched `GET /api/jobs?id=...` calls and subscribes to `queueJobs` only
+ * while at least one requested job is still unsettled, so historical cards incur zero SSE churn.
+ */
 export function useJobs(ids: () => number[]) {
-  const queue = useQueueJobs((list) => {
-    const wanted = new Set(ids());
-    return list.filter((x) => wanted.has(x.id));
+  const unique = createMemo(() => [...new Set(ids())]);
+  const batch = useQuery(() => {
+    const initial = unique();
+    return {
+      queryKey: ["jobs-batch", ...initial] as const,
+      enabled: initial.length > 0,
+      queryFn: () => fetchJobsBatch(initial),
+    };
   });
-  const fetched = useQueries(() => ({
-    queries: ids().map((id) => queries.job(id)),
-  }));
-  return () =>
-    ids().map(
-      (id, i) =>
-        (queue.isSuccess ? queue.data?.find((x) => x.id === id) : undefined) ??
-        (fetched[i]?.isSuccess ? fetched[i]!.data : undefined),
-    );
+  // Disable queueJobs subscription once every job in this batch is finished (done/cancelled).
+  const needsLive = createMemo(() => {
+    const list = unique();
+    if (!list.length) return false;
+    const loaded = batch.isSuccess ? batch.data : undefined;
+    return list.some((id) => {
+      const job = cachedJob(queryClient, id) ?? loaded?.[id];
+      return !job || !settled(job);
+    });
+  });
+  const queue = useQueueJobs((list) => {
+    const wanted = new Set(unique());
+    return list.filter((x) => wanted.has(x.id));
+  }, needsLive);
+  return createMemo(() => {
+    const live = queue.isSuccess ? queue.data : undefined;
+    const byLive = live?.length ? new Map(live.map((j) => [j.id, j])) : undefined;
+    const loaded = batch.isSuccess ? batch.data : undefined;
+    return ids().map((id) => byLive?.get(id) ?? cachedJob(queryClient, id) ?? loaded?.[id]);
+  });
+}
+
+/** Batch-hydrates missing media items into TanStack Query's item cache so tiles avoid N+1 reads. */
+function useBatchMedia(ids: () => number[]) {
+  const missing = createMemo(() => [...new Set(ids())].filter((id) => !cachedMedia(id)));
+  const batch = useQuery(() => {
+    const initial = missing();
+    return {
+      queryKey: ["media-batch", ...initial] as const,
+      enabled: initial.length > 0,
+      queryFn: () => fetchMediaBatch(initial),
+    };
+  });
+  return () => missing().length === 0 || !batch.isPending;
 }
 
 /**
@@ -50,16 +119,40 @@ export function useJobs(ids: () => number[]) {
 export function Results(props: {
   media: StoreMedia[];
   jobs: number[];
+  /** Already-resolved jobs from a parent Generation card, avoiding duplicate job queries. */
+  resolvedJobs?: () => (StoreJob | undefined)[];
+  /** Follow-up job IDs started from items in this card (hoisted from Messages). */
+  followUps?: () => StoreJob[];
+  /** Shared item actions from Messages, avoiding per-card action/menu observer trees. */
+  itemActions?: ReturnType<typeof useItemActions>;
   small?: boolean;
   /** False hides the actions, as a message's own hide until it is tapped. */
   actions?: boolean;
 }) {
   const openViewer = useOpenViewer();
   const [queued, setQueued] = createSignal<number[]>([]);
-  const actions = useItemActions({
-    onJob: (j) => setQueued((q) => [...q, j.id]),
+  const actions =
+    untrack(() => props.itemActions) ??
+    useItemActions({
+      onJob: (j) => setQueued((q) => [...q, j.id]),
+    });
+  const ownJobs = useJobs(() => (props.resolvedJobs ? queued() : [...props.jobs, ...queued()]));
+  const baseJobs = createMemo(() =>
+    props.resolvedJobs ? [...props.resolvedJobs(), ...ownJobs()] : ownJobs(),
+  );
+  const baseMadeIds = createMemo(() => {
+    const ids = new Set<number>(props.media.map((m) => m.id));
+    for (const j of baseJobs())
+      if (j?.status === "done") for (const r of j.results ?? []) ids.add(r.id);
+    return ids;
   });
-  const jobs = useJobs(() => [...props.jobs, ...queued()]);
+  const extraIds = createMemo(() =>
+    (props.followUps?.() ?? [])
+      .filter((j) => j.parentId && baseMadeIds().has(j.parentId))
+      .map((j) => j.id),
+  );
+  const followUpJobs = useJobs(extraIds);
+  const jobs = createMemo(() => [...baseJobs(), ...followUpJobs()]);
   const made = createMemo(() => [
     ...props.media.map((m) => ({
       id: m.id,
@@ -74,6 +167,7 @@ export function Results(props: {
         : [],
     ),
   ]);
+  const hydrated = useBatchMedia(() => made().map((m) => m.id));
   useExtendViewer(() => made().map((m) => m.id));
   const [menuFor, setMenuFor] = createSignal<StoreMedia>();
   const [pointed, setPointed] = createSignal<number>();
@@ -129,6 +223,7 @@ export function Results(props: {
                 id={m().id}
                 ratio={m().ratio}
                 small={props.small}
+                ready={hydrated()}
                 marked={!props.small && made().length > 1 && target() === m().id}
               />
             )}
@@ -183,8 +278,17 @@ function Slot(props: { ratio: number; small?: boolean; children: JSX.Element }) 
 }
 
 /** A made item as a compact tile: its thumbnail and, for a video, its length. */
-function Made(props: { id: number; ratio: number; small?: boolean; marked: boolean }) {
-  const item = useItem(() => props.id);
+function Made(props: {
+  id: number;
+  ratio: number;
+  small?: boolean;
+  ready: boolean;
+  marked: boolean;
+}) {
+  const item = useItem(
+    () => props.id,
+    () => !!cachedMedia(props.id) || props.ready,
+  );
   return (
     <Slot ratio={props.ratio} small={props.small}>
       <Show

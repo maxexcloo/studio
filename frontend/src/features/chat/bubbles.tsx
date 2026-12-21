@@ -1,19 +1,18 @@
 import { ChevronDown, Pencil, RefreshCw } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
-import type { ChatMessage, ChatVersions } from "../../api/types.gen";
+import type { ChatMessage, ChatVersions, StoreJob } from "../../api/types.gen";
 import { thoughts, useChatModels, useEditMessage, useRegenerate } from "../../queries/chat";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
 import { Icon } from "../../ui/icon";
-import { Modal } from "../../ui/modal";
 import { TextArea } from "../../ui/text-field";
+import type { useItemActions } from "../gallery/actions";
 import { Actions, makeImages, statsLine } from "./actions";
 import { Sent } from "./attachments";
-import { askEdit, editAsked } from "./current";
+import { askEdit, editAsked, setRegeneratingMessage } from "./current";
 import { Markdown } from "./markdown";
-import { ChatModelList } from "./model-chip";
 import { useReadAloud } from "./read-aloud";
 import { useTapToShow } from "./tap-to-show";
 import { Tool } from "./tool";
@@ -70,6 +69,8 @@ export function Reply(props: {
   versions?: ChatVersions;
   /** The call, as message:call, that shows the chat's media for runs whose results weren't kept. */
   lost?: string;
+  itemActions?: ReturnType<typeof useItemActions>;
+  followUps?: () => StoreJob[];
 }) {
   const regenerate = useRegenerate();
   const readAloud = useReadAloud();
@@ -82,7 +83,6 @@ export function Reply(props: {
       model && (chatModels.data?.find((m) => m.id === model)?.name ?? modelName(models.data, model))
     );
   };
-  const [choosing, setChoosing] = createSignal(false);
   return (
     <div class="group relative space-y-2" onClick={tap.toggle}>
       <Show when={thoughts[props.message.id]}>
@@ -99,6 +99,8 @@ export function Reply(props: {
             result={props.results.get(`${props.message.id}:${call.id}`)}
             chat={props.lost === `${props.message.id}:${call.id}` ? props.id : undefined}
             actions={tap.shows()}
+            itemActions={props.itemActions}
+            followUps={props.followUps}
           />
         )}
       </For>
@@ -123,7 +125,7 @@ export function Reply(props: {
                 label: "Regenerate With…",
                 icon: <Icon of={RefreshCw} />,
                 disabled: props.busy,
-                onSelect: () => setChoosing(true),
+                onSelect: () => setRegeneratingMessage(props.message),
               },
               { ...readAloud(props.id, props.message.id), divider: true },
             ]}
@@ -147,20 +149,6 @@ export function Reply(props: {
           </Actions>
         </div>
       </Show>
-      {/* Kept mounted, so it animates closed. */}
-      <Modal open={choosing()} onOpenChange={setChoosing} title="Regenerate With" size="sm">
-        <ChatModelList
-          model={props.message.stats?.model ?? props.model ?? ""}
-          onPick={(model) => {
-            setChoosing(false);
-            regenerate.mutate({
-              id: props.id,
-              model,
-              messageId: props.message.id,
-            });
-          }}
-        />
-      </Modal>
     </div>
   );
 }
