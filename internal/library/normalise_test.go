@@ -14,37 +14,62 @@ import (
 
 func TestMatchMapsOnlyWhatOneThingNames(t *testing.T) {
 	c := catalogue{known: map[string]map[string]bool{}, aliases: map[string]map[string]string{}, runs: map[string]string{}}
-	for _, id := range []string{"minimax-h3-image-2step-iq8r", "qwen-image", "qwen-image-iq8r", "qwen-image-bf16", "flux-bf16", "flux-iq8r", "ltx_2"} {
+	for _, id := range []string{"minimax-h3-image-2step-iq8r", "qwen-image", "qwen-image-iq8r", "qwen-image-bf16", "flux-bf16", "flux-iq8r", "ltx_2",
+		"harbour-turbo-v2.0-iq8r", "harbour-base-bf16dit"} {
 		c.add("model", id)
 	}
 	c.runs["qwen-image-iq8r"], c.runs["qwen-image-bf16"] = "qwen-image", "qwen-image"
 	c.alias("model", "lighthouse-old", "qwen-image")
 	c.add("lora", "film-grain")
+	c.add("lora", "lantern-glow_000002000")
+	c.add("guide", "lighthouse_image")
+	c.add("guide", "lighthouse-turbo-iq8r")
 	for id, want := range map[string]string{
-		"minimax-h3-image-2step-iq8r": "",                            // current
-		"minimax-h3-image-2step-i8":   "minimax-h3-image-2step-iq8r", // the one current variant
-		"Minimax_H3_Image_2step_Q8":   "minimax-h3-image-2step-iq8r",
-		"qwen-image-i8":               "qwen-image", // every variant is the pool's
-		"flux-i8":                     "",           // two variants: never guess
-		"lighthouse-old":              "qwen-image", // a record's alias
-		"LTX-2":                       "ltx_2",      // case and separators
-		"grok":                        radiance.CloudFamily,
-		"video-grok-imagine-1.5":      radiance.CloudFamily + "-video-1.5",
-		"qwen-image-i8, qwen-image":   "qwen-image",
-		"qwen-image-i8, gone":         "",
-		"flux-i8,qwen-image":          "",
-		"gone":                        "",
-		"cloud/glm-flash":             "",
+		"minimax-h3-image-2step-iq8r":          "",                            // current
+		"minimax-h3-image-2step-i8":            "minimax-h3-image-2step-iq8r", // the one current variant
+		"Minimax_H3_Image_2step_Q8":            "minimax-h3-image-2step-iq8r",
+		"qwen-image-i8":                        "qwen-image", // every variant is the pool's
+		"flux-i8":                              "",           // two variants: never guess
+		"lighthouse-old":                       "qwen-image", // a record's alias
+		"LTX-2":                                "ltx_2",      // case and separators
+		"grok":                                 radiance.CloudFamily,
+		"video-grok-imagine-1.5":               radiance.CloudFamily + "-video-1.5",
+		"qwen-image-i8, qwen-image":            "qwen-image",
+		"qwen-image-i8, gone":                  "",
+		"flux-i8,qwen-image":                   "",
+		"gone":                                 "",
+		"cloud/glm-flash":                      "",
+		"local/LTX-2":                          "ltx_2",
+		"Harbour Turbo V2.0 (IQ8R)":            "harbour-turbo-v2.0-iq8r", // a display name
+		"Harbour_Turbo_V2.0_NVFP4.safetensors": "harbour-turbo-v2.0-iq8r",
+		"custom:bento-image-harbour-base-int8-convrot-generation": "harbour-base-bf16dit", // an old profile
+		"custom:image-harbour-base-fast-comfyui":                  "harbour-base-bf16dit",
+		"harbour-turbo":                                           "", // another edition stays
+		"harbour":                                                 "",
 	} {
 		if got := c.match("model", id); got != want {
 			t.Errorf("%s: %q, want %q", id, got, want)
 		}
 	}
-	if got := c.match("lora", "custom:Film_Grain.safetensors"); got != "film-grain" {
-		t.Errorf("lora: %q", got)
-	}
-	if got := c.match("lora", "film-grain-iq8r"); got != "" {
-		t.Errorf("a LoRA has no weights to set aside: %q", got)
+	for kind, ids := range map[string]map[string]string{
+		"lora": {
+			"custom:Film_Grain.safetensors": "film-grain",
+			"Film_Grain:0.6":                "film-grain:0.6", // a request's strength stays
+			"film-grain:0.6":                "",               // current
+			"lantern-glow:-1.5":             "lantern-glow_000002000:-1.5",
+			"film-grain-iq8r":               "", // a LoRA has no weights to set aside
+		},
+		"guide": {
+			"legacy:lighthouse-image": "lighthouse_image",
+			"legacy:lighthouse-turbo": "lighthouse-turbo-iq8r",
+			"legacy:_notes":           "",
+		},
+	} {
+		for id, want := range ids {
+			if got := c.match(kind, id); got != want {
+				t.Errorf("%s %s: %q, want %q", kind, id, got, want)
+			}
+		}
 	}
 }
 
