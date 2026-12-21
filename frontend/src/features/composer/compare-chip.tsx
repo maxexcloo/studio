@@ -5,6 +5,7 @@ import { useLoraTitle } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Labelled } from "../../ui/group";
 import { Icon } from "../../ui/icon";
+import { byFamily } from "../../ui/menu-items";
 import { Choice, PickerChip } from "../../ui/picker-chip";
 import { Select } from "../../ui/select";
 import { Stepper } from "../../ui/stepper";
@@ -76,11 +77,16 @@ export function CompareChip() {
           </div>
           <Show when={c()?.axis === "model"}>
             <div class="-mx-3">
-              <For each={list().toSorted((a, b) => a.name.localeCompare(b.name))}>
+              <For each={byFamily(list(), (p) => p)} keyed={(p) => p.id}>
                 {(p) => (
-                  <Choice on={c()!.values.includes(p.id)} onClick={() => toggle(p.id)}>
-                    {p.name}
-                  </Choice>
+                  <>
+                    <Show when={p().section}>
+                      <p class="px-3 pt-2 pb-1 text-xs text-muted">{p().section}</p>
+                    </Show>
+                    <Choice on={c()!.values.includes(p().id)} onClick={() => toggle(p().id)}>
+                      {p().name}
+                    </Choice>
+                  </>
                 )}
               </For>
             </div>

@@ -10,13 +10,13 @@ test("Chat lists each model once by its readable name @shared", async ({ page })
     await chip.click({ timeout: 2_000 });
     await expect(picker).toBeVisible({ timeout: 1_000 });
   }).toPass();
-  const local = picker.locator("div", { has: page.getByText("Local", { exact: true }) });
+  const local = picker.locator("div", { has: page.getByText("Other", { exact: true }) });
   await expect(local.last().locator("button[data-option]")).toHaveText(["Fixture Chat"]);
   const recent = picker.locator("div", { has: page.getByText("Recent", { exact: true }) });
   await expect(recent.last().locator("button[data-option]")).toHaveText(["Fixture Chat"]);
 });
 
-test("Chat's model picker groups many models as Local and Cloud, searches them and puts recent ones first @shared", async ({
+test("Chat's model picker groups many models by family, then Cloud, searches them and puts recent ones first @shared", async ({
   page,
 }) => {
   // The fake Radiance serves no cloud models, so the gateway's long list is added here.
@@ -33,8 +33,8 @@ test("Chat's model picker groups many models as Local and Cloud, searches them a
   await newChat(page);
   const picker = page.getByRole("dialog", { name: "Model", exact: true });
   await page.getByRole("button", { name: "Fixture Chat", exact: true }).click();
-  // Fixture Chat is current, so it appears in Recent as well as Local.
-  for (const group of ["Recent", "Local", "Cloud"])
+  // Fixture Chat is current, so it appears in Recent as well as under its family.
+  for (const group of ["Recent", "Other", "Cloud"])
     await expect(picker.getByText(group, { exact: true })).toBeVisible();
   await picker.getByRole("textbox", { name: "Search Models" }).fill("model 299");
   await expect(picker.locator("button[data-option]")).toHaveCount(1);
@@ -43,7 +43,7 @@ test("Chat's model picker groups many models as Local and Cloud, searches them a
   await page.getByRole("button", { name: "Cloud Model 299", exact: true }).click();
   const recent = picker.locator("div", { has: page.getByText("Recent", { exact: true }) });
   await expect(recent.last().locator("button[data-option]")).toHaveText(["Cloud Model 299"]);
-  await expect(picker.getByText("Local", { exact: true })).toBeVisible();
+  await expect(picker.getByText("Other", { exact: true })).toBeVisible();
 });
 
 test("New Chat starts on Studio's text model, not the first listed @shared", async ({ page }) => {

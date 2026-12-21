@@ -6,8 +6,9 @@ import { Icon } from "./icon";
 import { closing, LIST_ITEM, opening, scrollList } from "./menu";
 import { closeFocus, useOverlay } from "./overlay";
 
-/** An option shown by its label; a plain string is its own label. */
-export type Choice = { value: string; label: string };
+/** An option shown by its label; a plain string is its own label. `section` heads the options from it on. */
+export type Choice = { value: string; label: string; section?: string };
+type Group = { label: string; options: Choice[] };
 const named = (o: string | Choice): Choice => (typeof o === "string" ? { value: o, label: o } : o);
 
 const TRIGGER =
@@ -22,13 +23,21 @@ export function Select(props: {
   disabled?: boolean;
 }) {
   const options = () => props.options.map(named);
+  const groups = () =>
+    options().reduce<(Choice | Group)[]>((out, o) => {
+      const last = out.at(-1);
+      if (o.section) out.push({ label: o.section, options: [o] });
+      else if (last && "options" in last) last.options.push(o);
+      else out.push(o);
+      return out;
+    }, []);
   const [open, setOpen] = createSignal(false);
   const close = () => setOpen(false);
   useOverlay(open, close);
   // Picking the current option changes nothing, so it only closes the list.
   const repick = (value: string) => value === props.value && (closing(close), close());
   return (
-    <KSelect<Choice>
+    <KSelect<Choice, Group>
       open={open()}
       onOpenChange={(next) => {
         if (next) opening(close);
@@ -37,7 +46,8 @@ export function Select(props: {
       }}
       value={options().find((o) => o.value === props.value)}
       onChange={(v) => v && props.onChange(v.value)}
-      options={options()}
+      options={groups()}
+      optionGroupChildren="options"
       // Kobalte reads an empty key as no selection, so an option valued "" (Everyone, Any) needs a prefix.
       optionValue={(o) => `=${o.value}`}
       optionTextValue="label"
@@ -49,6 +59,11 @@ export function Select(props: {
       gutter={4}
       data-slot="select"
       class={["flex flex-col gap-1", props.class]}
+      sectionComponent={(s) => (
+        <KSelect.Section class="px-2 pt-1 pb-0.5 text-xs text-muted">
+          {s.section.rawValue.label}
+        </KSelect.Section>
+      )}
       itemComponent={(item) => (
         <KSelect.Item
           item={item.item}

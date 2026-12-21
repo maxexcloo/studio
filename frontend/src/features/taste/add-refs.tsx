@@ -7,6 +7,7 @@ import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { GroupedPicker } from "../../ui/grouped-picker";
 import { Icon } from "../../ui/icon";
+import { familyOrder } from "../../ui/menu-items";
 import { Choice } from "../../ui/picker-chip";
 import { Popup } from "../../ui/popup";
 import { Segmented } from "../../ui/segmented";
@@ -45,7 +46,7 @@ export function AddRefs(props: {
             label: s.label,
             group: refName("shapes", s.ratio).split(" ")[0]!,
           }));
-  // Families A–Z with Other last; shapes keep their own order.
+  // Families A–Z with Other last, as model menus list them; shapes keep their own order.
   const groups = (q: string) => {
     const find = q.trim().toLowerCase();
     const out = new Map<string, Row[]>();
@@ -54,7 +55,7 @@ export function AddRefs(props: {
         out.set(r.group, [...(out.get(r.group) ?? []), r]);
     if (kind() === "shapes") return [...out];
     return [...out]
-      .sort(([a], [b]) => Number(a === "Other") - Number(b === "Other") || a.localeCompare(b))
+      .sort(([a], [b]) => familyOrder(a, b))
       .map(([g, items]) => [g, items.sort((a, b) => a.label.localeCompare(b.label))] as const);
   };
   const loading = () =>

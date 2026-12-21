@@ -7,7 +7,7 @@ import { useMediaModels } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { byLabel, choice } from "../../ui/menu-items";
+import { byFamily, byLabel, choice } from "../../ui/menu-items";
 import { lengths } from "../composer/profile";
 import { useReviewFirst } from "../viewer/change";
 import { ideaSections } from "./idea-sections";
@@ -119,10 +119,7 @@ export function useAnimateMenu(
             choice(
               "Model",
               <Icon of={FileCog} />,
-              byLabel(video).map((x) => ({
-                label: x.name,
-                value: x.id,
-              })),
+              byFamily(video, (x) => ({ label: x.name, value: x.id })),
               choices.videoModel(),
               (id) => id && choices.setVideoModel(id),
             ),
