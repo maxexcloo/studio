@@ -36,9 +36,9 @@ import { CurrentModel, error, label, readCurrent, sent, useCount, useGenerate } 
 
 /**
  * The expanded composer under the prompt: the chips in Studio's order (Model, References, Mask,
- * LoRAs, Size & Aspect, Count or Length, Settings, then Seed, AI Tools and Compare), then the
- * output switch, Clear, Recent and Generate. Desktops keep it all on one row: chips drop their
- * names first, then the last three move into More. Phones keep every name and wrap.
+ * LoRAs, Size & Aspect, Count or Length, Settings, then Seed, AI Tools and Compare), wrapping on
+ * their own lines (a desktop's dropping their names first where that keeps them on one), then a
+ * row of the output switch at the left and Clear and Generate at the right.
  */
 type PanelProps = { flush?: boolean; shown: boolean; onSent: () => void };
 /** How long Generate's Sent shows before the composer reacts to the send. */
@@ -142,7 +142,7 @@ function Expanded(props: PanelProps) {
     </Button>
   );
 
-  // The output switch: first on the tools row, at the left of a desktop's one row.
+  // The output switch, first on the tools row.
   const output = () => (
     <Show when={!iterating()}>
       <Segmented<Kind>
@@ -209,8 +209,8 @@ function Expanded(props: PanelProps) {
           <RecentChip field="negative" />
         </div>
       </Show>
-      <div class={desktop() ? "flex items-start gap-1.5" : "space-y-1"}>
-        <Show when={desktop()}>{output()}</Show>
+      {/* The chips on their own lines, then the output switch, Clear and Generate. */}
+      <div class={desktop() ? "space-y-2" : "space-y-1"}>
         <div
           ref={chips}
           role="group"
@@ -259,10 +259,11 @@ function Expanded(props: PanelProps) {
         <div
           role="group"
           aria-label="Generation Actions"
-          class={["flex items-center gap-1", desktop() ? "shrink-0" : "min-h-11 flex-wrap"]}
+          class={["flex items-center gap-1", { "min-h-11 flex-wrap": !desktop() }]}
         >
           <NextFrame when={props.flush}>
-            <Show when={!desktop()}>{output()}</Show>
+            {output()}
+            <span class="flex-1" />
             <Show
               when={undoable()}
               fallback={
