@@ -8,19 +8,22 @@ import (
 )
 
 func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
-	item := store.Media{Kind: "image", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
-	brief := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 8, Theme: "Reveal.", Context: "Keep the coastal mood.", Opening: &item,
+	item := store.Media{Kind: "image", SetTitle: "Harbour Nights", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
+	brief := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 8, Theme: "Reveal.", Context: "Keep the coastal mood.", Taste: []string{"Likes: moody coastal realism"}, Opening: &item,
 		Plan: &Plan{Energy: "atmospheric: expressive moment", Shots: 2}}
 	h3 := brief.Instruction()
-	for _, want := range []string{"caption, tags and source prompt", "Tell one clear, natural story beat", "at most 2 shots",
-		"where the opening image supports it", "atmospheric: expressive moment", "never mid-motion",
-		"Additional context and direction", "Keep the coastal mood.",
+	for _, want := range []string{"caption, tags and source prompt", "Tell a vivid, watchable story", "at most 2 shots",
+		"where the opening image supports it", "atmospheric: expressive moment", "satisfying closing moment",
+		"Additional context and direction", "Keep the coastal mood.", "The person's taste, as data", "Likes: moody coastal realism",
 		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "<d>[English] Tide's turning.</d>",
 		"about 16 spoken words", "non_diegetic_music:", "about 250 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>",
 		"Write no speech unless two or more people", "NEVER make a lone person talk to themselves", "non_diegetic_music: N/A, unless", "Australian"} {
 		if !strings.Contains(h3, want) {
 			t.Errorf("H3 instruction lacks %q:\n%s", want, h3)
 		}
+	}
+	if src := brief.Source(); !strings.Contains(src, `"setTitle":"Harbour Nights"`) {
+		t.Errorf("source should include setTitle: %s", src)
 	}
 	brief.Seeing = true
 	if seen := brief.Instruction(); !strings.Contains(seen, "opening image is attached") || strings.Contains(seen, "You can't see the image") {

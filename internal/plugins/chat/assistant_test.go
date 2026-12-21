@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"database/sql"
 	"slices"
 	"strings"
 	"testing"
@@ -122,5 +123,31 @@ func TestMenuTextKeepsShortCleanBriefs(t *testing.T) {
 	}})
 	if len(got) != 1 || len([]rune(got[0].Brief)) > 34 || strings.HasSuffix(got[0].Brief, "harbo") {
 		t.Fatalf("unexpected brief trim: %+v", got)
+	}
+}
+
+func TestItemOriginContextReadsSourceChatAndSetTitle(t *testing.T) {
+	s, a, _ := replying(t)
+	ctx := t.Context()
+	conv := Conversation{ID: "conv-1", Turn: "t1"}
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,instructions,updated_at)
+			VALUES (?,?,?,'cloud/talker','idle','','t1',?,1)`, conv.ID, a.ID, "Culture Shock Series", "Candid slice-of-life film feel."); err != nil {
+			return err
+		}
+		_, err := appendMessages(ctx, tx, conv, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Make candid scenes in a busy Tokyo hotel lobby"}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := s.combineContext(ctx, a.ID, store.Media{
+		Origin:    "chat",
+		OriginRef: conv.ID,
+		SetTitle:  "Round 3 Hotel Lobby",
+	}, "Keep it lively.")
+	for _, want := range []string{"Round 3 Hotel Lobby", "Culture Shock Series", "Candid slice-of-life film feel.", "busy Tokyo hotel lobby", "Keep it lively."} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("combineContext missing %q:\n%s", want, got)
+		}
 	}
 }

@@ -723,19 +723,20 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 		"Look for subtle, character-driven moments and unexpected interactions with what is already in frame.",
 	}
 	lens := "\nCreative sensibility for this set: " + lenses[rand.IntN(len(lenses))]
+	combinedContext := s.combineContext(ctx, a.ID, item, extraContext)
 	var draft assistantDraft
 	var motionErr error
 	var wg sync.WaitGroup
 	if item.Kind == "image" && key.mode == "" {
 		wg.Go(func() {
 			build := func(seeing bool) string {
-				return nextStepsInstruction(item, key.mode, true, seeing, extraContext) + lens + avoidOffered(labels(before.Motion)) + steering
+				return nextStepsInstruction(item, key.mode, true, seeing, combinedContext) + lens + avoidOffered(labels(before.Motion)) + steering
 			}
 			draft.Motion, motionErr = s.suggestNext(ctx, a, local, build, text, image, true)
 		})
 	}
 	build := func(seeing bool) string {
-		return nextStepsInstruction(item, key.mode, false, seeing, extraContext) + lens + avoidOffered(labels(before.Steps)) + steering
+		return nextStepsInstruction(item, key.mode, false, seeing, combinedContext) + lens + avoidOffered(labels(before.Steps)) + steering
 	}
 	draft.Steps, err = s.suggestNext(ctx, a, local, build, text, image, false)
 	wg.Wait()
