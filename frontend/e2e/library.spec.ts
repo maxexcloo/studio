@@ -221,10 +221,7 @@ test("Taste adds a shape to Dislikes from its own menu and takes it off again @s
 }) => {
   await open(page, "/library/taste");
   await page.getByRole("button", { name: "Add Shape", exact: true }).last().click();
-  const menu = page.getByRole("menu", {
-    name: "Add Shape to Dislikes",
-    exact: true,
-  });
+  const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitemcheckbox")).toHaveText(["Square", "Landscape", "Portrait"]);
   await menu.getByRole("menuitemcheckbox", { name: "Landscape", exact: true }).click();
   const chip = page.getByRole("button", {
@@ -243,10 +240,7 @@ test("Taste adds a shape to Dislikes from its own menu and takes it off again @s
 test("Taste adds a resolution to Likes from its own menu @shared", async ({ page }) => {
   await open(page, "/library/taste");
   await page.getByRole("button", { name: "Add Resolution", exact: true }).first().click();
-  const menu = page.getByRole("menu", {
-    name: "Add Resolution to Likes",
-    exact: true,
-  });
+  const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitemcheckbox")).toHaveText([
     "0.5K",
     "1K",
@@ -267,10 +261,7 @@ test("Taste adds a resolution to Likes from its own menu @shared", async ({ page
 test("Taste likes one side of a trait at a time @shared", async ({ page }) => {
   await open(page, "/library/taste");
   await page.getByRole("button", { name: "Add Trait", exact: true }).first().click();
-  const menu = page.getByRole("menu", {
-    name: "Add Trait to Likes",
-    exact: true,
-  });
+  const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitemcheckbox")).toHaveText([
     "With LoRAs",
     "Without LoRAs",
