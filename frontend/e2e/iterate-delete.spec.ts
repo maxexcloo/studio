@@ -18,7 +18,8 @@ test("Delete Step deletes its pictures and keeps the rest of the trail", async (
   await expect(pictures(page, next)).toHaveCount(1, { timeout: 15_000 });
   const id = await pictures(page, next).getAttribute("data-id");
   const step = page.getByRole("region", { name: next, exact: true });
-  await step.getByRole("button", { name: "Delete Step", exact: true }).click();
+  await step.getByRole("button", { name: "Step Actions", exact: true }).click();
+  await pick(page, "Delete Step");
   const dialog = page.getByRole("dialog", { name: "Delete Step", exact: true });
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(step).toHaveCount(0);

@@ -64,7 +64,7 @@ export function landing(at: number, base: number, dx: number, v: number) {
     if (Math.abs(dx) > TRAVEL) return base + way;
   }
   const along = at - base;
-  return Math.abs(along) > 0.28 && Math.sign(along) === -Math.sign(dx)
+  return Math.abs(along) > 1 / 3 && Math.sign(along) === -Math.sign(dx)
     ? base + Math.sign(along)
     : base;
 }

@@ -81,9 +81,9 @@ describe("the finger's speed", () => {
 });
 
 describe("a release", () => {
-  it("turns past 28% of the way or on a flick, one page at a time", () => {
-    expect(landing(0.3, 0, -120, 0)).toBe(1);
-    expect(landing(0.25, 0, -100, 0)).toBe(0);
+  it("turns past a third of the way or on a flick, one page at a time", () => {
+    expect(landing(0.4, 0, -160, 0)).toBe(1);
+    expect(landing(0.3, 0, -120, 0)).toBe(0);
     expect(landing(0.1, 0, -40, -900)).toBe(1);
     expect(landing(-0.1, 0, 40, 900)).toBe(-1);
     expect(landing(0.02, 0, -8, -900)).toBe(0);
