@@ -77,11 +77,6 @@ var promptIdeasInstruction = prompts.Lines("Propose four genuinely distinct, rea
 	prompts.Data("the person's ratings, example prompts and taste profile"), prompts.Craft, prompts.Menu, prompts.AmericanEnglish,
 	prompts.JSON(`{"ideas": [{"label": "<title>", "brief": "<short brief>", "prompt": "<prompt text>"}]}`))
 
-func cleanLine(text string, limit int) string {
-	line := []rune(strings.Join(strings.Fields(text), " "))
-	return string(line[:min(limit, len(line))])
-}
-
 func labelKey(label string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsLetter(r) || unicode.IsNumber(r) {
@@ -155,7 +150,7 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 	if len(input.Offered) > 0 {
 		labels := make([]string, 0, min(20, len(input.Offered)))
 		for _, label := range input.Offered[:min(20, len(input.Offered))] {
-			if label = cleanLine(label, 40); label != "" {
+			if label = radiance.Line(label, 40); label != "" {
 				labels = append(labels, label)
 			}
 		}
@@ -182,8 +177,8 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 		seen := map[string]bool{}
 		for _, idea := range parsed.Ideas {
 			idea = promptIdea{
-				Label:  cleanLine(idea.Label, 40),
-				Brief:  cleanLine(idea.Brief, 60),
+				Label:  radiance.Line(idea.Label, 40),
+				Brief:  radiance.Line(idea.Brief, 60),
 				Prompt: strings.TrimSpace(idea.Prompt),
 			}
 			key := labelKey(idea.Label)

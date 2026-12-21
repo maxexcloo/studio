@@ -279,6 +279,11 @@ func Truncate(text string, length int) string {
 	return text
 }
 
+// Line is text on one line, cut to at most length runes.
+func Line(text string, length int) string {
+	return Truncate(strings.Join(strings.Fields(text), " "), length)
+}
+
 // ErrEnded is a streamed reply that ended before it finished: the connection broke, Radiance went
 // silent or the stream closed without a finish reason.
 var ErrEnded = errors.New("Radiance ended the reply early")
