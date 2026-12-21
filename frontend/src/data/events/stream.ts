@@ -1,7 +1,9 @@
 // One account event stream over EventSource. Its own reconnects resend Last-Event-ID; a new one
-// says where it left off with `?since=`, so Studio replays what was missed either way. The stream
-// closes while the app is hidden or offline (Studio then delivers Push instead) and reopens at once
-// when it returns; a refused stream backs off exponentially with jitter, one timer at a time.
+// says where it left off with `?since=`, so Studio replays what was missed either way. The first
+// sends `?age=` instead (how long ago the page began reading), and Studio resets it if anything
+// changed since. The stream closes while the app is hidden or offline (Studio then delivers Push
+// instead) and reopens at once when it returns; a refused stream backs off exponentially with
+// jitter, one timer at a time.
 import { STUDIO_EVENT_NAMES, type StudioEvent } from "../../api/types.gen.ts";
 
 type StreamState =
@@ -96,7 +98,9 @@ export function openStream({ fetch, lifecycle, receive, session, url }: StreamOp
   function connect() {
     stop();
     const current = new EventSource(
-      lastEventId ? `${url}?since=${encodeURIComponent(lastEventId)}` : url,
+      lastEventId
+        ? `${url}?since=${encodeURIComponent(lastEventId)}`
+        : `${url}?age=${Math.round(Date.now() - performance.timeOrigin)}`,
     );
     source = current;
     set({ retrying: attempt > 0, status: "connecting" });

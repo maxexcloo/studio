@@ -65,6 +65,7 @@ afterEach(() => {
 });
 
 test("resumes from the last event ID after the stream is refused", async () => {
+  vi.setSystemTime(performance.timeOrigin + 1500);
   const received: StudioEvent[] = [];
   const stream = openStream({
     fetch: session(503),
@@ -81,7 +82,8 @@ test("resumes from the last event ID after the stream is refused", async () => {
   await flush();
   expect(stream.state().status).toBe("waiting");
   await vi.advanceTimersByTimeAsync(retryDelay(0, 1));
-  expect(opened()[0]!.url).toBe("/api/events");
+  // The first says how long ago the page began reading, so Studio can reset it if that missed a change.
+  expect(opened()[0]!.url).toBe("/api/events?age=1500");
   expect(opened()[1]!.url).toBe("/api/events?since=two");
   expect(received.map((e) => e.payload)).toEqual([{ id: 4 }, { id: 5 }, {}]);
   stream.close();

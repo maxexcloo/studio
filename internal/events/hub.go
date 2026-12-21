@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"sync"
+	"time"
 )
 
 const replayCount = 128
@@ -30,6 +31,7 @@ type feed struct {
 	next        int
 	start       string
 	cursor      string
+	published   time.Time
 }
 
 func (f *feed) after(id string) []Event {
@@ -101,9 +103,11 @@ func (h *Hub) Publish(account int64, kind string, value any) error {
 		ev.ID = f.cursor
 	case len(f.replay) < replayCount:
 		f.cursor = ev.ID
+		f.published = time.Now()
 		f.replay = append(f.replay, ev)
 	default:
 		f.cursor = ev.ID
+		f.published = time.Now()
 		f.start = f.replay[f.next].ID
 		f.replay[f.next] = ev
 		f.next = (f.next + 1) % replayCount
@@ -139,6 +143,14 @@ func (h *Hub) Subscribe(account int64, session, lastID string) (string, []Event,
 		defer h.mu.Unlock()
 		f.disconnect(id)
 	}
+}
+
+// PublishedSince reports whether account has had a replayable event since t.
+func (h *Hub) PublishedSince(account int64, t time.Time) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	f := h.feeds[account]
+	return f != nil && f.published.After(t)
 }
 
 func (h *Hub) HasConnections(account int64) bool {

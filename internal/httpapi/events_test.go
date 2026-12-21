@@ -38,3 +38,24 @@ func TestAccountStreamResumesFromOpeningHeartbeatAndReset(t *testing.T) {
 		t.Fatalf("reset cursor lost a missed event: %+v", missed)
 	}
 }
+
+func TestFirstStreamResetsWhenAChangeMayPredateIt(t *testing.T) {
+	t.Parallel()
+	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
+	first := func(path string) string {
+		res := request(t, f, "GET", path, "", nil, 200)
+		defer res.Body.Close()
+		return until(t, bufio.NewReader(res.Body), func(event) bool { return true }).kind
+	}
+	if kind := first("/api/events?age=60000"); kind != "heartbeat" {
+		t.Fatalf("a page that missed nothing was reset: %s", kind)
+	}
+	// A change after the page's reads but before its stream, which neither would show.
+	request(t, f, "PATCH", "/api/preferences", `{"promptHistory":false}`, nil, 200).Body.Close()
+	if kind := first("/api/events?age=60000"); kind != "reset" {
+		t.Fatalf("a page that may have missed a change was not reset: %s", kind)
+	}
+	if kind := first("/api/events?age=0"); kind != "heartbeat" {
+		t.Fatalf("a change before the page began reading reset it: %s", kind)
+	}
+}

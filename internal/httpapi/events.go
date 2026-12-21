@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
@@ -30,6 +31,12 @@ func (a API) stream(w http.ResponseWriter, r *http.Request, session auth.Session
 	}
 	cursor, replay, live, done, unsubscribe := a.Events.Subscribe(session.Account.ID, session.Key, last)
 	defer unsubscribe()
+	// A page's first stream has no cursor, only how long ago (`age`, in ms) it began reading; a
+	// change since then may be in none of its reads, so it rereads them.
+	if age, err := strconv.Atoi(r.URL.Query().Get("age")); last == "" && err == nil &&
+		a.Events.PublishedSince(session.Account.ID, time.Now().Add(-time.Duration(age)*time.Millisecond)) {
+		replay = []events.Event{{ID: cursor, Type: "reset", Data: []byte("{}")}}
+	}
 	write := func(ev events.Event) error {
 		select {
 		case <-done:
