@@ -1,5 +1,5 @@
 import { Portal } from "@solidjs/web";
-import { GalleryHorizontal, Info, Keyboard, Maximize, PenLine } from "lucide";
+import { GalleryHorizontal, Info, Keyboard, Maximize, PenLine, X } from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
@@ -54,6 +54,7 @@ export function ViewerChrome(props: {
   onRun: (j: StoreJob) => void;
   onStar: () => void;
   onDetails: () => void;
+  onClose: () => void;
   /** Set at the last item when paging more in failed. */
   retry?: () => void;
 }) {
@@ -159,6 +160,12 @@ export function ViewerChrome(props: {
           >
             <Icon of={Info} />
           </ActionButton>
+          {/* A phone swipes down or goes back instead. */}
+          <Show when={desktop()}>
+            <ActionButton label="Close" onClick={() => props.onClose()}>
+              <Icon of={X} />
+            </ActionButton>
+          </Show>
         </header>
         <div
           data-chrome

@@ -1,5 +1,5 @@
 import { Portal, type JSX } from "@solidjs/web";
-import { Info, type IconNode } from "lucide";
+import { Info, X, type IconNode } from "lucide";
 import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
@@ -306,6 +306,12 @@ export function ExternalViewer(props: {
                 onClick={showDetails}
               >
                 <Icon of={Info} />
+              </ActionButton>
+            </Show>
+            {/* A phone swipes down or goes back instead. */}
+            <Show when={desktop()}>
+              <ActionButton label="Close" onClick={() => pswp?.close()}>
+                <Icon of={X} />
               </ActionButton>
             </Show>
           </header>

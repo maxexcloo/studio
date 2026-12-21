@@ -318,6 +318,7 @@ export default function Viewer() {
             onRun={(j) => follow(j)}
             onStar={() => star(it())}
             onDetails={showDetails}
+            onClose={() => pswp?.close()}
             retry={
               last() && source.isFetchNextPageError ? () => void source.fetchNextPage() : undefined
             }
