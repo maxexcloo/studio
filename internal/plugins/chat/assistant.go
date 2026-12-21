@@ -949,7 +949,7 @@ func (s *service) preloadNextSteps(account int64, payload any) {
 	if strings.TrimSpace(item.Prompt) == "" && strings.TrimSpace(item.Caption) == "" {
 		return
 	}
-	if !s.Switches.Titles || s.Assistant == nil || s.Assistant.CloudOut() || s.Connected == nil || !s.Connected(account) {
+	if s.Assistant == nil || s.Assistant.CloudOut() || s.Connected == nil || !s.Connected(account) {
 		return
 	}
 	mode := changeAction("")
@@ -1093,7 +1093,8 @@ type saved struct {
 	until time.Time
 }
 
-const maxSavedSteps = 500
+// maxSavedSteps bounds each account's saved next steps, so one busy account can't evict another's.
+const maxSavedSteps = 200
 
 func (c *savedSteps) get(key savedKey) (assistantDraft, bool) {
 	c.mu.Lock()
@@ -1124,17 +1125,29 @@ func (c *savedSteps) put(key savedKey, draft assistantDraft, gen uint64) {
 	}
 	now := time.Now()
 	maps.DeleteFunc(c.items, func(_ savedKey, entry saved) bool { return now.After(entry.until) })
-	for len(c.items) >= maxSavedSteps {
+	for {
 		var oldestKey savedKey
 		var oldestTime time.Time
+		count := 0
 		for k, v := range c.items {
-			if oldestTime.IsZero() || v.until.Before(oldestTime) {
+			if k.account != key.account {
+				continue
+			}
+			if count++; oldestTime.IsZero() || v.until.Before(oldestTime) {
 				oldestKey, oldestTime = k, v.until
 			}
+		}
+		if count < maxSavedSteps {
+			break
 		}
 		delete(c.items, oldestKey)
 	}
 	c.items[key] = saved{draft: draft, until: now.Add(24 * time.Hour)}
+	// A generation matters only while a write for its key may still land.
+	maps.DeleteFunc(c.latest, func(k savedKey, _ uint64) bool {
+		_, kept := c.items[k]
+		return !kept && c.writing[k] == 0
+	})
 }
 
 // start reports whether key's next steps were not being written, marks them so, and returns a
