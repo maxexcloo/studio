@@ -21,7 +21,6 @@ import { choose, GALLERIES, setTransient, type Kind } from "../gallery/state";
 import { outputRows, plainModelName, referencesOf, settingRows, timingRows } from "./facts";
 import { Lineage, MadeWith } from "./lineage";
 import { useOpenViewer } from "./link";
-import { OriginRows } from "./origin-rows";
 
 /** Edits the title and notes; it sits in the header of wherever Details show. */
 export const EditDetails = (props: { item: StoreMedia }) => (
@@ -31,7 +30,7 @@ export const EditDetails = (props: { item: StoreMedia }) => (
   </Button>
 );
 
-/** The item's details, once its versions first land: they lead, so nothing moves down when they do. */
+/** The item's details, once its versions first land: they sit near the top, so nothing moves down when they do. */
 export function Details(props: { item: StoreMedia }) {
   const versions = useVersions(() => props.item.id);
   const settled = createMemo<boolean>((was) => !!was || !versions.isPending);
@@ -42,7 +41,7 @@ export function Details(props: { item: StoreMedia }) {
   );
 }
 
-/** Versions, title and notes, origin, prompt, model, settings, file and timing. */
+/** Title, versions and origin, notes, prompt, model, settings, file and timing. */
 function Body(props: { item: StoreMedia }) {
   const navigate = useNavigate();
   const openViewer = useOpenViewer();
@@ -58,6 +57,8 @@ function Body(props: { item: StoreMedia }) {
   const refs = () => referencesOf(props.item).filter((r) => !brokenRefs().includes(r.id));
   const expanded = () => more() === props.item.id;
   const versions = useVersions(() => props.item.id);
+  // The title keeps one line across the family, so stepping between versions moves nothing below it.
+  const titled = () => props.item.title || ready(versions)?.some((v) => v.title);
   // A list's copy of the item lacks its file size and timing, which only its own read carries.
   const detail = useDetail(() => props.item.id);
   const full = (): StoreMedia => ({ ...props.item, ...ready(detail) });
@@ -126,19 +127,21 @@ function Body(props: { item: StoreMedia }) {
   ];
   return (
     <div class="divide-y divide-separator">
-      <Lineage item={props.item} />
-      <Show
-        when={props.item.title || props.item.notes || props.item.caption || props.item.tags?.length}
-      >
-        <section class="py-2">
+      <Show when={titled()}>
+        <div class="flex h-11 items-center justify-between gap-2">
+          <p class="h-lh truncate text-base font-medium" title={props.item.title}>
+            {props.item.title}
+          </p>
           <Show when={props.item.title}>
-            <div class="flex items-start justify-between gap-2">
-              <p class="text-base font-medium">{props.item.title}</p>
-              <CopyButton text={props.item.title} label="Copy Title" class="-my-1 -mr-2" />
-            </div>
+            <CopyButton text={props.item.title} label="Copy Title" class="-mr-2" />
           </Show>
+        </div>
+      </Show>
+      <Lineage item={props.item} />
+      <Show when={props.item.notes || props.item.caption || props.item.tags?.length}>
+        <section class="py-2">
           <Show when={props.item.notes}>
-            <div class="mt-1 flex items-start justify-between gap-2">
+            <div class="flex items-start justify-between gap-2">
               <p class="text-sm whitespace-pre-line text-muted">{props.item.notes}</p>
               <CopyButton text={props.item.notes} label="Copy Notes" class="-my-1 -mr-2" />
             </div>
@@ -166,9 +169,6 @@ function Body(props: { item: StoreMedia }) {
           </Show>
         </section>
       </Show>
-      <Section title="Origin">
-        <OriginRows item={props.item} />
-      </Section>
       <Show when={props.item.prompt}>
         <Section title="Prompt" copy={{ text: props.item.prompt, label: "Copy Prompt" }}>
           <p class="text-sm leading-relaxed">{props.item.prompt}</p>
