@@ -29,6 +29,8 @@ func CloudResetsAt(now time.Time) time.Time {
 	return now.UTC().Truncate(24 * time.Hour).Add(24 * time.Hour)
 }
 
+var ErrUnknownModel = errors.New("There is no such model")
+
 // Prepare completes a job's request before admission, as Library fills in the model's defaults
 // beneath the supplied settings.
 type Prepare func(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error
@@ -247,6 +249,9 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 		}
 	} else if err := q.db.CheckModel(ctx, a, job.Model); err != nil {
 		return job, FieldError{"model", err}
+	}
+	if paced(job) && !q.knownModel(ctx, job.Model) {
+		return job, FieldError{"model", fmt.Errorf("%w: %s", ErrUnknownModel, job.Model)}
 	}
 	params := map[string]json.RawMessage{}
 	if err := json.Unmarshal(job.Request, &params); err != nil {

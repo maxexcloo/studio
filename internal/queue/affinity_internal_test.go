@@ -242,3 +242,12 @@ func TestLoadDetailFollowsRadiance(t *testing.T) {
 		}
 	}
 }
+
+func TestAdmitRefusesAModelRadianceDoesNotList(t *testing.T) {
+	f := newAffinityFixture(t)
+	_, err := f.q.Admit(t.Context(), f.account, store.Job{Kind: "image", Model: "war", Request: []byte(`{"prompt":"a gum tree"}`)})
+	if !errors.Is(err, ErrUnknownModel) {
+		t.Fatalf("admit an unlisted model: %v", err)
+	}
+	f.admit("cold", "")
+}

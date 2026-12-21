@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -143,9 +144,11 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		return nil, invalid("choose standard or high detail")
 	}
 	cards := map[string]queue.Capabilities{}
+	var entries []modelEntry
 	named := slices.ContainsFunc(args.Models, func(m string) bool { return queue.ReusedProvider(args.Kind, m) != store.ProviderCloud })
 	if args.Aspect != "" || args.Resolution != "" || args.Kind == "image" || named {
-		entries, err := s.catalogue(ctx, a, args.Kind)
+		var err error
+		entries, err = s.catalogue(ctx, a, args.Kind)
 		if err != nil {
 			return nil, err
 		}
@@ -208,7 +211,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	if earlier, ok := recentGenerates.get(key); ok {
 		return earlier, nil
 	}
-	if err := s.Queue.AdmitBatch(ctx, a, jobs, nil); err != nil {
+	if err := s.Queue.AdmitBatch(ctx, a, jobs, nil); errors.Is(err, queue.ErrUnknownModel) {
+		return nil, unknownModels(err, entries, args.Kind, models)
+	} else if err != nil {
 		return nil, err
 	}
 	if args.Title != "" {
@@ -462,6 +467,34 @@ func modelID(entries []modelEntry, model string) string {
 		}
 	}
 	return cmp.Or(id, model)
+}
+
+// unknownModels names the models the catalogue doesn't list and the listed ones they resemble, so
+// a caller can retry with a real ID.
+func unknownModels(err error, entries []modelEntry, kind string, models []string) error {
+	var problems []string
+	for _, model := range models {
+		if slices.ContainsFunc(entries, func(e modelEntry) bool { return e.ID == model }) {
+			continue
+		}
+		var near []string
+		want := strings.ToLower(model)
+		for _, e := range entries {
+			id, name := strings.ToLower(e.ID), strings.ToLower(e.name)
+			if strings.Contains(id, want) || strings.Contains(name, want) || strings.Contains(want, id) {
+				near = append(near, e.ID)
+			}
+		}
+		problem := fmt.Sprintf("there is no %s model %q", kind, model)
+		if len(near) > 0 {
+			problem += "; did you mean " + strings.Join(near[:min(len(near), 3)], " or ") + "?"
+		}
+		problems = append(problems, problem)
+	}
+	if len(problems) == 0 {
+		return err
+	}
+	return invalid(strings.Join(problems, "; ") + "; use an id from the models tool")
 }
 
 func (s services) catalogue(ctx context.Context, a store.Account, kind string) ([]modelEntry, error) {

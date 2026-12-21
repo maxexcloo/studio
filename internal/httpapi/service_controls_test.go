@@ -28,8 +28,8 @@ func TestPausedServiceHoldsItsWork(t *testing.T) {
 			t.Fatalf("service pause shown wrong: %+v", services)
 		}
 	}
-	// Radiance refuses an unknown model, so the job fails once it is sent.
-	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"missing","request":{"prompt":"a gum tree"}}`, nil, 202))
+	// The fixture refuses this prompt, so the job fails once it is sent.
+	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"fixture:fail"}}`, radiancefake.ImageModel), nil, 202))
 	if job = readJSON[store.Job](t, request(t, f, "GET", fmt.Sprint("/api/jobs/", job.ID), "", nil, 200)); job.Status != "queued" {
 		t.Fatalf("a paused service's job was sent: %+v", job)
 	}

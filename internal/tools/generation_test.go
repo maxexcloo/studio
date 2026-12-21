@@ -67,6 +67,14 @@ func TestModelIDReadsAnUnambiguousName(t *testing.T) {
 	}
 }
 
+func TestUnknownModelsSuggestsListedOnes(t *testing.T) {
+	entries := []modelEntry{{ID: "kromafine-iq8r", name: "Kromafine"}, {ID: "flux-3", name: "Flux 3"}}
+	err := unknownModels(queue.ErrUnknownModel, entries, "image", []string{"kromafine", "flux-3"})
+	if !strings.Contains(err.Error(), `"kromafine"; did you mean kromafine-iq8r?`) || strings.Contains(err.Error(), `"flux-3"`) {
+		t.Fatalf("unknown model error: %v", err)
+	}
+}
+
 func TestGenerateRefusesLoRAsThatDontFitTogether(t *testing.T) {
 	ctx := t.Context()
 	upstream := httptest.NewServer(radiancefake.New())
