@@ -24,6 +24,11 @@ var ErrInvalidJob = errors.New("Invalid generation request")
 
 var ErrDailyLimit = errors.New("Your daily cloud generation limit has been reached")
 
+// CloudResetsAt is when the daily cloud limit next resets; its days run in UTC.
+func CloudResetsAt(now time.Time) time.Time {
+	return now.UTC().Truncate(24 * time.Hour).Add(24 * time.Hour)
+}
+
 // Prepare completes a job's request before admission, as Library fills in the model's defaults
 // beneath the supplied settings.
 type Prepare func(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error

@@ -354,7 +354,7 @@ type quotaStatus struct {
 }
 
 func (c *cloud) quota(ctx context.Context, id int64, now time.Time) (quotaStatus, error) {
-	q := quotaStatus{ResetsAt: now.Truncate(24 * time.Hour).Add(24 * time.Hour)}
+	q := quotaStatus{ResetsAt: queue.CloudResetsAt(now)}
 	err := c.db.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT coalesce((SELECT count FROM cloud_usage WHERE account_id=?1 AND day=?2),0), ?3`, id, now.Unix()/86400, c.limit).
 			Scan(&q.Used, &q.Limit)

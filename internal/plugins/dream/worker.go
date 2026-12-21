@@ -61,10 +61,17 @@ func (s *service) startup(ctx context.Context) error {
 	})
 }
 
-func (s *service) limited(ctx context.Context, id, version int64, message string) error {
-	_, tomorrow := localDay(time.Now())
-	s.schedule(id, tomorrow)
+// limited holds Dream until a day's limit resets: its own allowance's at local midnight, or the
+// cloud's.
+func (s *service) limited(ctx context.Context, id, version int64, resets time.Time, message string) error {
+	s.schedule(id, resets)
 	return s.transition(ctx, id, version, quotaReached, message)
+}
+
+// tomorrow is when Dream's own allowance resets.
+func tomorrow(now time.Time) time.Time {
+	_, end := localDay(now)
+	return end
 }
 
 // wait holds Dream until a known time, such as the end of an idle or model switch delay.
@@ -581,7 +588,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return s.transition(ctx, id, state.Version, waiting, unseen)
 		}
 		if errors.Is(err, errNothing) {
-			return s.limited(ctx, id, state.Version, "Today’s Dream allowance cannot fit another card")
+			return s.limited(ctx, id, state.Version, tomorrow(now), "Today’s Dream allowance cannot fit another card")
 		}
 		if err != nil {
 			return err
@@ -681,13 +688,12 @@ func (s *service) admit(ctx context.Context, a store.Account, version int64, pen
 		}
 		return nil
 	})
-	// The Cloud limit stops only cloud cards: the next step reads it used up.
+	// The card needs more of the Cloud limit than today leaves.
 	if errors.Is(err, queue.ErrDailyLimit) {
-		s.signal(id)
-		return nil
+		return s.limited(ctx, id, version, queue.CloudResetsAt(time.Now()), err.Error())
 	}
 	if errors.Is(err, errQuota) {
-		return s.limited(ctx, id, version, err.Error())
+		return s.limited(ctx, id, version, tomorrow(time.Now()), err.Error())
 	}
 	// The next step reads people's work and waits for it.
 	if errors.Is(err, errPeopleBusy) {
@@ -770,7 +776,8 @@ func (s *service) chooseKind(ctx context.Context, v snapshot, kinds []string, wh
 	r *radianceModels, now time.Time) (kind string, selected []string, lean *leaning, err error) {
 	id, state := r.account.ID, v.state
 	var until, rested time.Time
-	var capped, unavailable, yielding bool
+	var resets time.Time
+	var unavailable, yielding bool
 	for _, candidate := range kinds {
 		if due := v.idleDue(s.settings.idle(candidate), now); !due.IsZero() {
 			if until.IsZero() || due.Before(until) {
@@ -778,8 +785,15 @@ func (s *service) chooseKind(ctx context.Context, v snapshot, kinds []string, wh
 			}
 			continue
 		}
-		if v.allowance[candidate].available() == 0 || where(candidate) == store.ProviderCloud && cloudLeft <= 0 {
-			capped = true
+		full := v.allowance[candidate].available() == 0
+		if full || where(candidate) == store.ProviderCloud && cloudLeft <= 0 {
+			due := tomorrow(now)
+			if !full {
+				due = queue.CloudResetsAt(now)
+			}
+			if resets.IsZero() || due.Before(resets) {
+				resets = due
+			}
 			continue
 		}
 		// A kind none of whose models Radiance offers now leaves the other kind to go ahead.
@@ -825,8 +839,8 @@ func (s *service) chooseKind(ctx context.Context, v snapshot, kinds []string, wh
 		if !rested.IsZero() {
 			return "", nil, nil, s.wait(ctx, id, state.Version, rested, "Dream rests models that kept failing or could not load")
 		}
-		if capped {
-			return "", nil, nil, s.limited(ctx, id, state.Version, "Dream has made today’s share")
+		if !resets.IsZero() {
+			return "", nil, nil, s.limited(ctx, id, state.Version, resets, "Dream has made today’s share")
 		}
 		if yielding {
 			return "", nil, nil, s.wait(ctx, id, state.Version, now.Add(yieldPoll), "Dream waits while people’s work runs on Radiance")
