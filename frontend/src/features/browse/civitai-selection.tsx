@@ -9,6 +9,7 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
+import { importEach } from "./bulk-import";
 import { openLists, type Ref, type Saved } from "./civitai-lists";
 import { view } from "./civitai-options";
 import { SelectingBar } from "./frame";
@@ -35,19 +36,10 @@ export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } |
   const done = () => props.onSelect(undefined);
   const run = async () => {
     const items = fresh();
-    const failed = new Set<string>();
-    let reason = "";
     setBusy(true);
-    for (const { key, item } of items)
-      await importCivitaiMedia(item.id).catch((e) => {
-        failed.add(key);
-        reason = e instanceof Error ? e.message : "Couldn't import";
-      });
+    const { failed } = await importEach(items, "item", ({ item }) => importCivitaiMedia(item.id));
     setBusy(false);
-    if (failed.size) {
-      toast.error(`${items.length - failed.size} of ${items.length} imported. ${reason}`);
-      return props.onSelect(failed);
-    }
+    if (failed.length) return props.onSelect(new Set(failed.map((m) => m.key)));
     toast.success(
       `Imported ${items.length} to ${items.every((i) => i.item.kind === "video") ? "Videos" : items.some((i) => i.item.kind === "video") ? "Images & Videos" : "Images"}`,
     );
