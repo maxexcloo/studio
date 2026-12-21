@@ -1028,6 +1028,14 @@ export interface StudioRoutes {
     response: { "data": Array<{ "member": boolean; "model": JSONValue; }> | null; };
     transport: "json";
   };
+  "GET /api/plugins/library/normalise": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: LibraryNormalisation;
+    transport: "json";
+  };
   "GET /api/plugins/library/templates/{kind}": {
     params: { "kind": string; };
     query: Record<string, never>;
@@ -2004,6 +2012,14 @@ export interface StudioRoutes {
     response: LibraryEntry;
     transport: "json";
   };
+  "POST /api/plugins/library/normalise": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: LibraryNormalisation;
+    transport: "json";
+  };
   "POST /api/plugins/library/radiance/models/{name}/{action}": {
     params: { "action": string; "name": string; };
     query: Record<string, never>;
@@ -2911,6 +2927,10 @@ export type LibraryListedFile = { "directory": string; "family"?: string; "metad
 export type LibraryLoraUse = { "latest": number; "name": string; "uses": number; };
 
 export type LibraryMergeEntryInput = { "id": string; "version": number; };
+
+export type LibraryNormalisation = { "applied": boolean; "mapped": Array<LibraryRemap> | null; "orphaned": Array<LibraryRemap> | null; };
+
+export type LibraryRemap = { "from": string; "kind": string; "rows": number; "to"?: string; };
 
 export type LibrarySource = { "baseModel"?: string; "checkedAt": number; "creator"?: string; "description"?: string; "licence"?: string; "name"?: string; "previews"?: Array<string>; "triggerWords"?: Array<string>; "url": string; "version"?: string; };
 
