@@ -2,7 +2,7 @@ import { useNavigate } from "@solidjs/router";
 // Turning the draft into a run: the request Studio takes, why Generate is blocked, and sending it.
 import { createContext, createMemo, createSignal, useContext } from "solid-js";
 
-import { firstReady } from "../../data/models";
+import { firstReady, modelName } from "../../data/models";
 import { checkJob, uploading, useCompareRun } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
 import { useLoraNames } from "../../queries/library";
@@ -254,7 +254,8 @@ export function useGenerate() {
           parentId: d.parentId ?? null,
           action: d.parentId ? "recreate" : undefined,
         });
-        if (missing()) toast(`${missing()} isn't available, so Studio used ${current()!.name}.`);
+        if (missing())
+          toast(`${modelName(missing())} isn't available, so Studio used ${current()!.name}.`);
       }
       return true;
     } catch (e) {
