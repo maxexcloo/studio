@@ -85,6 +85,24 @@ export function before(filter: MediaFilter) {
     direction * (a.createdAt - b.createdAt || a.id - b.id) > 0;
 }
 
+/**
+ * What a server-only filter or order can read of an item, so a listed item changed in nothing else
+ * (a Like, say) keeps its place without refetching the list.
+ */
+const serverRead = (filter: MediaFilter, m: StoreMedia) =>
+  JSON.stringify([
+    m.tags,
+    m.review,
+    m.viewedAt,
+    m.prompt,
+    m.title,
+    m.notes,
+    m.caption,
+    m.parentId,
+    m.setId,
+    filter.sort === "starred" && m.verdict,
+  ]);
+
 function lists(client: QueryClient) {
   return client.getQueryCache().findAll({ queryKey: keys.mediaLists });
 }
@@ -106,7 +124,9 @@ export function upsertMedia(client: QueryClient, item: StoreMedia) {
     if (fits === undefined) {
       if (present)
         patch(client, query.queryKey, (pages: Pages<StoreMedia>) => replace(pages, item));
-      refreshSoon(client, query.queryKey, true);
+      const was = present && find(data, item.id);
+      if (!was || serverRead(filter, was) !== serverRead(filter, item))
+        refreshSoon(client, query.queryKey, true);
     } else if (fits) {
       patch(client, query.queryKey, (pages: Pages<StoreMedia>) =>
         contains(pages, item.id) ? replace(pages, item) : insert(pages, item, before(filter)),
