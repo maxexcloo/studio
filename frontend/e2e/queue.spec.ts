@@ -73,7 +73,7 @@ test.describe(() => {
   test("Status says it is reconnecting while the event stream is down @shared", async ({
     page,
   }) => {
-    await page.route("**/api/events", (route) => route.abort());
+    await page.route(/\/api\/events(\?|$)/, (route) => route.abort());
     const queue = await openQueue(page);
     await expect(queue.getByText("Reconnecting…", { exact: true })).toBeVisible();
   });
@@ -105,7 +105,7 @@ test.describe(() => {
       references: [1],
     };
     // Held back, the event stream can't list other specs' jobs among these.
-    await page.route("**/api/events", () => {});
+    await page.route(/\/api\/events(\?|$)/, () => {});
     await page.route("**/api/jobs?*", (route) =>
       route.fulfill({
         json: {
@@ -160,7 +160,7 @@ test.describe(() => {
       updatedAt: id,
     });
     // Held back, the event stream can't list other specs' jobs among these.
-    await page.route("**/api/events", () => {});
+    await page.route(/\/api\/events(\?|$)/, () => {});
     await page.route("**/api/jobs?*", (route) =>
       route.fulfill({
         json: {
