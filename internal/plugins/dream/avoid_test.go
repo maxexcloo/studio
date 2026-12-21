@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -138,21 +139,28 @@ func TestNotMyTasteTeachesAndUndoTakesItBack(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	phrases := func() string {
-		steering, err := taste.SteeringFor(ctx, db, a.ID, "dream")
-		if err != nil {
+	suggested := func() (out []string) {
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			asks, err := taste.Asks(ctx, tx, a.ID)
+			for _, ask := range asks {
+				if ask.Suggested {
+					out = append(out, ask.Phrase)
+				}
+			}
+			return err
+		}); err != nil {
 			t.Fatal(err)
 		}
-		return strings.Join(steering.Phrases(), ",")
+		return out
 	}
-	if got := phrases(); got != "clown" {
-		t.Fatalf("six Not My Taste passes should teach their shared tag: %q", got)
+	if got := suggested(); !slices.Equal(got, []string{"clown"}) {
+		t.Fatalf("six Not My Taste passes should suggest their shared tag: %q", got)
 	}
 	r := httptest.NewRequest(http.MethodPost, "/", nil)
 	r.SetPathValue("id", fmt.Sprint(last))
 	w := httptest.NewRecorder()
 	s.undo(w, r, a)
-	if got := phrases(); w.Code != 204 || got != "" {
+	if got := suggested(); w.Code != 204 || len(got) != 0 {
 		t.Errorf("undo (%d) kept what the pass taught: %q", w.Code, got)
 	}
 }

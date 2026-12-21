@@ -3050,7 +3050,7 @@ export type StudioRPCRequest = { "id"?: string | number | null; "jsonrpc": "2.0"
 
 export type StudioRPCResponse = { "id"?: string | number | null; "jsonrpc": "2.0"; "result": JSONValue; } | { "error": { "code": number; "data"?: JSONValue; "message": string; }; "id"?: string | number | null; "jsonrpc": "2.0"; };
 
-export type TasteAsk = { "count": number; "id": number; "kind": string; "phrase": string; };
+export type TasteAsk = { "count": number; "id": number; "kind": string; "phrase": string; "suggested"?: boolean; };
 
 export type TasteLearnt = { "creations": number; "disliked": Array<TasteTrait> | null; "liked": Array<TasteTrait> | null; "samples": number; };
 

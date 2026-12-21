@@ -12,6 +12,7 @@ import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
 import { page, scrollers } from "../shell/pages";
 import { DreamStatus } from "./allocation";
+import { AvoidSuggestion } from "./avoid-suggestion";
 import { KindSwitch, PauseToggle, undoLast } from "./deck-head";
 import { Discards } from "./discards";
 import { DreamDeck } from "./dream-deck";
@@ -93,6 +94,9 @@ export default function Dream() {
           <DreamMenu />
         </Loading>
       </Page>
+      <Loading>
+        <AvoidSuggestion />
+      </Loading>
       <div ref={scroller} class="flex min-h-0 flex-1 flex-col">
         <Loading fallback={<LoadingState label="Loading Dream" />}>
           <DreamDeck />

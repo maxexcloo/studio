@@ -61,3 +61,28 @@ test("An empty Dream says why it waits and when it resumes @shared", async ({ pa
   await expect(page.getByText("No More Images")).toBeVisible();
   await expect(page.getByText(/Cloud Limit Reached · Resumes \d\d:\d\d/)).toBeVisible();
 });
+
+test("Dream suggests what its passes taught to avoid, for Confirm @shared", async ({ page }) => {
+  await page.route("**/api/plugins/dream/cards?*", (route) =>
+    route.fulfill({ json: { cards: [] } }),
+  );
+  await page.route("**/api/plugins/taste/profile", async (route) => {
+    // The edit is answered here, so the shared account keeps its own dislikes.
+    if (route.request().method() !== "GET") return route.fulfill({ json: {} });
+    const json = await (await route.fetch()).json();
+    const ask = { id: 1, kind: "avoid", phrase: "clowns", count: 6, suggested: true };
+    await route.fulfill({ json: { ...json, asks: [...(json.asks ?? []), ask] } });
+  });
+  const saved = page.waitForRequest(
+    (r) => r.url().endsWith("/api/plugins/taste/profile") && r.method() === "PATCH",
+  );
+  await open(page, "/dream");
+  await expect(page.getByText("Avoid “clowns” everywhere?")).toBeVisible();
+  await page.getByRole("button", { name: "Confirm", exact: true }).click();
+  expect((await saved).postDataJSON().dislikes.refs).toContainEqual({
+    kind: "words",
+    id: "clowns",
+    never: true,
+  });
+  await expect(page.getByText("Avoid “clowns” everywhere?")).toHaveCount(0);
+});

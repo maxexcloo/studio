@@ -20,7 +20,10 @@ type Ask struct {
 	Kind   string `json:"kind"`
 	Phrase string `json:"phrase"`
 	Count  int    `json:"count"`
-	key    string
+	// Suggested is an avoidance only Dream's passes suggest, which becomes a rule only once the
+	// person confirms it as a dislike marked never.
+	Suggested bool `json:"suggested,omitempty"`
+	key       string
 }
 
 const (
@@ -45,7 +48,7 @@ const (
 // Asks lists what account keeps asking for or against. What only Dream's passes suggest to avoid is
 // left out while anything in the gallery they haven't disliked is tagged with it.
 func Asks(ctx context.Context, tx *sql.Tx, account int64) ([]Ask, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id,kind,key,phrase,count FROM (
+	rows, err := tx.QueryContext(ctx, `SELECT id,kind,key,phrase,count,asked=0 FROM (
 			SELECT max(a.id) AS id,a.kind,a.key,a.phrase,count(*) AS count,sum(a.weight) AS weight,sum(a.source NOT LIKE 'dream:%') AS asked
 			FROM taste_asks a WHERE a.account_id=?1 GROUP BY a.kind,a.key HAVING sum(a.weight)>=?2
 		) l WHERE NOT EXISTS (SELECT 1 FROM taste_dismissed d WHERE d.account_id=?1 AND d.kind=l.kind AND d.key=l.key)
@@ -56,7 +59,7 @@ func Asks(ctx context.Context, tx *sql.Tx, account int64) ([]Ask, error) {
 		return nil, err
 	}
 	all, err := store.Collect(rows, func(rows *sql.Rows) (a Ask, err error) {
-		return a, rows.Scan(&a.ID, &a.Kind, &a.key, &a.Phrase, &a.Count)
+		return a, rows.Scan(&a.ID, &a.Kind, &a.key, &a.Phrase, &a.Count, &a.Suggested)
 	})
 	counts := map[string]int{}
 	return slices.DeleteFunc(all, func(a Ask) bool {
@@ -76,7 +79,7 @@ func phrasesOf(asks []Ask, kind string) []string {
 }
 
 // effective is the account's preferences with each learnt avoidance as a dislike marked never,
-// unless the person already likes or dislikes it themselves.
+// unless the person already likes or dislikes it themselves or only Dream suggests it.
 func effective(ctx context.Context, tx *sql.Tx, account int64) (Preferences, []Ask, error) {
 	p, err := readPreferences(ctx, tx, account)
 	if err != nil {
@@ -91,8 +94,10 @@ func effective(ctx context.Context, tx *sql.Tx, account int64) (Preferences, []A
 			return (r.Kind == "words" || r.Kind == "tags") && keyOf(r.ID) == a.key
 		})
 	})
-	for _, phrase := range phrasesOf(asks, avoid) {
-		p.Dislikes.Refs = append(p.Dislikes.Refs, Ref{Kind: "words", ID: phrase, Never: true})
+	for _, a := range asks {
+		if a.Kind == avoid && !a.Suggested {
+			p.Dislikes.Refs = append(p.Dislikes.Refs, Ref{Kind: "words", ID: a.Phrase, Never: true})
+		}
 	}
 	return p, asks, nil
 }

@@ -291,7 +291,10 @@ func TestDreamPassesTeachOnlyWhatNothingKeptShows(t *testing.T) {
 		return nil
 	})
 	if got := learntAsks(t, s, a.ID); !slices.Equal(got, []string{"avoid:clown"}) {
-		t.Fatalf("six passes should teach the tag nothing they kept has: %q", got)
+		t.Fatalf("six passes should suggest the tag nothing they kept has: %q", got)
+	}
+	if steering, err := s.steering(ctx, a.ID, "dream"); err != nil || len(steering.Phrases()) != 0 {
+		t.Fatalf("a suggested avoidance became a rule before it was confirmed: %v %v", steering.Phrases(), err)
 	}
 	write(t, s, func(tx *sql.Tx) error { return ForgetPass(ctx, tx, a.ID, 5) })
 	if got := learntAsks(t, s, a.ID); len(got) != 0 {
