@@ -181,12 +181,11 @@
     --button-bg-hover: var(--button-bg);
     --button-bg-pressed: var(--button-bg-hover);
     --button-fg: currentColor;
-    @apply relative isolate inline-flex h-10 w-fit origin-center transform-gpu items-center justify-center gap-2 rounded-field px-4 text-sm font-medium whitespace-nowrap outline-none select-none no-highlight motion-reduce:transition-none pointer-coarse:min-h-11 md:h-9;
+    @apply relative isolate inline-flex h-10 w-fit items-center justify-center gap-2 rounded-field px-4 text-sm font-medium whitespace-nowrap outline-none select-none no-highlight motion-reduce:transition-none pointer-coarse:min-h-11 md:h-9;
     background-color: var(--button-bg);
     color: var(--button-fg);
     cursor: var(--cursor-interactive);
     transition:
-      transform var(--duration-base) var(--ease-smooth),
       background-color var(--duration-fast) var(--ease-out),
       box-shadow var(--duration-fast) var(--ease-out);
     &:focus-visible {

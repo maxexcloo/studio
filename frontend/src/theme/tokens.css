@@ -63,7 +63,6 @@
 
   /* Easings and motion durations. */
   --ease-smooth: ease;
-  --ease-out-quad: cubic-bezier(0.25, 0.46, 0.45, 0.94);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: linear(
     0,
@@ -97,9 +96,9 @@
   --duration-base: 160ms;
   --duration-sheet: 180ms;
   --duration-settle: 250ms;
-  --animate-step-in: step-in var(--duration-settle) var(--ease-spring);
-  --animate-view-enter: view-enter var(--duration-base) var(--ease-out);
-  --animate-rise: rise var(--duration-base) var(--ease-spring);
+  --animate-step-in: rise var(--duration-settle) var(--ease-out);
+  --animate-view-enter: fade var(--duration-base) var(--ease-out);
+  --animate-rise: rise var(--duration-base) var(--ease-out);
 }
 
 @theme inline {

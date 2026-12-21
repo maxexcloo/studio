@@ -12,7 +12,7 @@ import {
 } from "../../lib/document-scroll";
 import { desktop, wide } from "../../lib/viewport";
 import { cachedMedia } from "../../queries/media";
-import { reducedMotion, viewEnter } from "../../theme/motion";
+import { fadeIn, reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -222,7 +222,7 @@ export default function Iterate() {
     () => [trail(), listing()] as const,
     ([ref, atList], was) => {
       if (!was || atList || page() !== "iterate") return;
-      if (ref !== was[0] || was[1]) viewEnter(content);
+      if (ref !== was[0] || was[1]) fadeIn(content);
     },
   );
   // The composer growing or shrinking changes the room beneath the steps.
