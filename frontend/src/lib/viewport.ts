@@ -23,6 +23,7 @@ export { wide };
 /** A touch screen with no pointer that hovers, so most likely no keyboard either. */
 export const touchOnly = matchMedia("(pointer: coarse) and (hover: none)").matches;
 
+/** iOS and iPadOS, in Safari or installed, where an edge swipe is Back. */
 export const ios =
   /iPad|iPhone|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -31,9 +32,6 @@ export const ios =
 export const standalone =
   matchMedia("(display-mode: standalone)").matches ||
   (navigator as { standalone?: boolean }).standalone === true;
-
-/** The installed iOS or iPadOS app, where an edge swipe is Back and leaves the app. */
-export const installedIos = ios && standalone;
 
 /**
  * Sizes the app to the visual viewport so composers and sheets sit above the iOS keyboard.

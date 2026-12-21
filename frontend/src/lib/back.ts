@@ -1,19 +1,19 @@
 import type { LocationChange } from "@solidjs/router";
 import { createEffect, createSignal } from "solid-js";
 
-import { desktop, installedIos } from "./viewport";
+import { desktop, ios } from "./viewport";
 
 /**
  * History's one rule: an entry Studio opened closes by going back to where it was opened from; one
  * opened directly, by a link, swaps for its home address. Each push is marked `pushed` and a
- * replace keeps the mark of the entry it replaces. The installed iOS app replaces on every route
- * change, leaving the edge swipe no history to go back into, and marks none.
+ * replace keeps the mark of the entry it replaces. iOS, in Safari or installed, replaces on every
+ * route change, leaving the edge swipe no history to step through Studio with, and marks none.
  *
  * Back closes the top sheet or dialog. Each one open takes a history entry at the same address,
  * which Back pops; closing it any other way takes the entry back off, so history never grows.
  * The router never sees these entries: their pops stop here and return to the address it shows.
  * A route push made from one takes it over rather than stacking above it; a replace keeps it.
- * Route-backed overlays already close on Back and take none, and neither does the installed iOS app.
+ * Route-backed overlays already close on Back and take none, and nothing does on iOS.
  *
  * On desktop, menus, dialogs and modes (`useDismiss`) take no entry, so opening one leaves Forward
  * alone; Back closes them as it moves the page beneath. A step forward onto the entry of a layer
@@ -88,8 +88,7 @@ addEventListener(
     if (at === undefined) {
       if (desktop() && history.state?.layer !== undefined) {
         e.stopImmediatePropagation();
-        popping++;
-        history.go(-1);
+        skipEntry();
         return;
       }
       clearStray();
@@ -125,7 +124,7 @@ const settle = () => {
 export function useBack(on: () => boolean, close: () => void, at?: () => string | undefined) {
   let layer: number | undefined;
   createEffect(on, (shown) => {
-    if (!shown || installedIos) return;
+    if (!shown || ios) return;
     const id = (layer = ++ids);
     open.set(id, close);
     const push = () => {
@@ -176,6 +175,12 @@ export function useDismiss(on: () => boolean, close: () => void) {
   useBack(() => on() && !desktop(), close);
 }
 
+/** Steps back off the entry just stepped onto, unseen by the router: one whose view has gone. */
+export function skipEntry() {
+  popping++;
+  history.go(-1);
+}
+
 /**
  * Wraps the router's history writes; a write waits for our pending pops. A push from a layer's
  * entry takes it over, unless the address beneath is behind: then it first steps off the layers,
@@ -184,7 +189,7 @@ export function useDismiss(on: () => boolean, close: () => void) {
 export function routeChange(to: LocationChange, write: (to: LocationChange) => void) {
   afterPops(function run() {
     const layer = entries.length > 0 && history.state?.layer === entries.at(-1);
-    const replace = !!to.replace || installedIos;
+    const replace = !!to.replace || ios;
     if (layer && !replace) entries.pop();
     if (layer && !replace && behind) {
       popping++;
@@ -198,7 +203,7 @@ export function routeChange(to: LocationChange, write: (to: LocationChange) => v
       replace: replace || layer,
       state: {
         ...(to.state as object),
-        pushed: !installedIos && (!to.replace || !!history.state?.pushed),
+        pushed: !ios && (!to.replace || !!history.state?.pushed),
         ...(layer && replace && { layer: history.state.layer }),
       },
     });
