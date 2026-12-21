@@ -102,7 +102,11 @@ export function callInputs(name: string, json: string | undefined): CallInputs |
   return {
     kind: name === "animate" || a.kind === "video" ? "video" : "image",
     prompts,
-    model: text(name === "generate" ? list(a.models)[0] : a[f.model ?? ""]),
+    model: text(
+      name === "generate"
+        ? (list(a.models)[0] ?? (text(a.model) || list(a.model)[0]))
+        : a[f.model ?? ""],
+    ),
     count: f.count && typeof a.count === "number" ? a.count : 0,
     aspect: text(a.aspect),
     loras,
@@ -129,7 +133,10 @@ export function withInputs(
     // A change in the person's words replaces an edit's template.
     if (name === "edit_image" && a[key]) delete a.template;
   }
-  if (before.model !== after.model) a[f.model!] = name === "generate" ? [after.model] : after.model;
+  if (before.model !== after.model) {
+    if (name === "generate") delete a.model;
+    a[f.model!] = name === "generate" ? [after.model] : after.model;
+  }
   if (before.count !== after.count) a.count = after.count;
   if (before.aspect !== after.aspect) {
     delete a.size;

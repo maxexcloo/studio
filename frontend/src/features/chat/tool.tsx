@@ -253,7 +253,7 @@ function Generation(props: {
         .join(",")}`,
     );
   const toComposer = async (i: CallInputs) => {
-    if (props.name === "reuse" || props.name === "more_like_this") {
+    if ((props.name === "reuse" || props.name === "more_like_this") && i.items[0]) {
       recreate(await fetchItem(i.items[0]!));
       if (i.prompts[0]) updateDraft({ prompt: i.prompts[0] });
     } else
