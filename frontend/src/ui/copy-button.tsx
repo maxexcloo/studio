@@ -11,6 +11,7 @@ export function CopyButton(props: {
   text: string;
   label?: string;
   variant?: "ghost" | "secondary";
+  size?: "sm" | "md";
   disabled?: boolean;
   class?: string;
   children?: JSX.Element;
@@ -20,7 +21,7 @@ export function CopyButton(props: {
   const name = () => (done() === props.text ? "Copied" : (props.label ?? "Copy"));
   return (
     <Button
-      size="sm"
+      size={props.size ?? "sm"}
       variant={props.variant ?? "ghost"}
       class={props.class}
       disabled={props.disabled}

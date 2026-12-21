@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { ChevronDown, SlidersHorizontal } from "lucide";
+import { SlidersHorizontal } from "lucide";
 import {
   createEffect,
   createMemo,
@@ -20,7 +20,6 @@ import { useUploadReferences } from "../../queries/composer";
 import { fetchItem } from "../../queries/media";
 import { rereadModels, useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { fadeIn } from "../../theme/motion";
 import { swallowClick } from "../../ui/backdrop";
 import { Button } from "../../ui/button";
 import { LoadingState, Spinner } from "../../ui/empty";
@@ -161,10 +160,6 @@ export function Dock() {
       shown = text;
     },
   );
-  // Collapsing fades the compact dock in, as expanding brings the panel in.
-  createEffect(expanded, (on, was) => {
-    if (!on && was) fadeIn(form);
-  });
   // Desktops type straight away, caret at the end; phones focus only on a tap, so the keyboard stays down.
   createEffect(open, (o) => {
     if (o && desktop())
@@ -304,16 +299,6 @@ export function Dock() {
             <Show when={expanded()}>
               <RecentChip />
               <PromptTools />
-            </Show>
-            <Show when={expanded() && !held()}>
-              <Button
-                variant="ghost"
-                label="Collapse"
-                onClick={() => close()}
-                class="mr-0.5 shrink-0"
-              >
-                <Icon of={ChevronDown} />
-              </Button>
             </Show>
             <Show when={!expanded() && !(!desktop() && iterating())}>
               <Loading

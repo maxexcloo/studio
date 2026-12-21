@@ -177,9 +177,9 @@ test("A press outside the composer collapses it without opening the tile beneath
   await expect(page).toHaveURL(/\/images$/);
 });
 
-test("Clicking the prompt after Collapse opens the composer again @shared", async ({ page }) => {
+test("Clicking the prompt after Escape opens the composer again @shared", async ({ page }) => {
   await openComposer(page);
-  await page.getByRole("button", { name: "Collapse", exact: true }).click();
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).press("Escape");
   await expect(page).toHaveURL(/\/images$/);
   await page.getByRole("textbox", { name: "Prompt", exact: true }).click();
   await expect(page).toHaveURL(/\/create/);

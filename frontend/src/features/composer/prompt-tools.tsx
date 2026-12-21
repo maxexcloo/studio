@@ -71,9 +71,17 @@ export function EditStatus(props: { class: string }) {
   );
 }
 
-/** Copy for the prompt; Clear in the actions row clears the draft. */
+/** Copy for the prompt, at Recent's size beside it; Clear in the actions row clears the draft. */
 export function PromptTools() {
-  return <CopyButton text={draft().prompt} label="Copy Prompt" disabled={!draft().prompt} />;
+  return (
+    <CopyButton
+      text={draft().prompt}
+      label="Copy Prompt"
+      size="md"
+      disabled={!draft().prompt}
+      class="mr-0.5"
+    />
+  );
 }
 
 /** Cmd or Ctrl+Enter presses the form's send button, and Cmd or Ctrl+S pins the prompt in Recent; true when one did. */
