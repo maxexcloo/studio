@@ -59,7 +59,7 @@ export function AccountForm(props: {
         : change.mutate({
             op: "update",
             id: d.account!.id,
-            account: d.kind === "rename" ? { name: name() } : { password: generated },
+            account: d.kind === "rename" ? { name: name().trim() } : { password: generated },
           }));
     } catch {
       return; // The failure shows as a notice; the dialog stays for another try.

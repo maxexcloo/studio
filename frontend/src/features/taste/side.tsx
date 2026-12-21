@@ -44,7 +44,13 @@ export function Side(props: {
               return (
                 <Chip
                   disabled={props.title !== "Dislikes"}
-                  title={r.never ? "Never: Studio avoids it entirely" : "Tap to mark Never"}
+                  title={
+                    props.title === "Dislikes"
+                      ? r.never
+                        ? "Never: Studio avoids it entirely"
+                        : "Tap to mark Never"
+                      : undefined
+                  }
                   pressed={!!r.never}
                   onClick={() => save(refs().map((x) => (x === r ? { ...x, never: !x.never } : x)))}
                   removeLabel={`Remove ${name()}`}

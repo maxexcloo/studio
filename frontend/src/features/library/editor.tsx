@@ -195,17 +195,19 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
             />
           </Show>
           <Fields id={entry.id} kind={entry.kind} data={data()} set={setData} />
-          <section class="space-y-1">
-            <h3 class="text-xs text-muted">Advanced JSON</h3>
-            <Json
-              value={entry.data}
-              onChange={(v) =>
-                setEntry((e) => {
-                  e.data = v;
-                })
-              }
-            />
-          </section>
+          <Show when={isAdmin(me)}>
+            <section class="space-y-1">
+              <h3 class="text-xs text-muted">Advanced JSON</h3>
+              <Json
+                value={entry.data}
+                onChange={(v) =>
+                  setEntry((e) => {
+                    e.data = v;
+                  })
+                }
+              />
+            </section>
+          </Show>
         </fieldset>
       </form>
     </Sheet>

@@ -1,3 +1,4 @@
+import { useNavigate } from "@solidjs/router";
 import { RefreshCw } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
@@ -32,6 +33,7 @@ const MODEL_KINDS: Record<string, string> = { ...JOB_KINDS, text: "chat" };
 
 /** Workers: the queue-wide hold, everyone's unfinished work, each Radiance service's health and load with its controls, then Radiance, studio-agent and generation settings. */
 export default function Workers() {
+  const navigate = useNavigate();
   const services = useServices();
   const queue = useQueueState();
   const hold = useHoldQueue();
@@ -81,7 +83,15 @@ export default function Workers() {
         hint={
           <>
             Load, park and pin Radiance's models in{" "}
-            <a class="text-foreground hover:underline" href="/library/models">
+            <a
+              class="text-foreground hover:underline"
+              href="/library/models"
+              onClick={(e) => {
+                if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                navigate("/library/models");
+              }}
+            >
               Library › Models
             </a>
             .

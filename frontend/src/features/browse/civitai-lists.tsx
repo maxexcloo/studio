@@ -62,7 +62,7 @@ function NewList(props: { onMade: (id: number) => void }) {
   const submit = async (e: Event) => {
     e.preventDefault();
     if (!name().trim() || save.isPending) return;
-    const made = await save.mutate({ name: name() }).catch(() => undefined);
+    const made = await save.mutate({ name: name().trim() }).catch(() => undefined);
     if (!made) return;
     setName("");
     props.onMade(made.id);
@@ -164,7 +164,7 @@ export function ListsDialog() {
         </DialogFooter>
       }
     >
-      <p class="truncate pb-2 text-muted">
+      <p class="truncate pb-2 text-sm text-muted">
         {refs().length === 1 ? refs()[0]!.name : `${refs().length} items`}
       </p>
       <Show when={listing()}>{(r) => <ListPicker refs={r()} />}</Show>
