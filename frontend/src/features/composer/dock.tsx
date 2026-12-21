@@ -136,6 +136,8 @@ export function Dock() {
     void (async () => {
       from = await fetchItem(id);
       recreate(from);
+      // Staged once: a reload keeps the draft as edited since rather than recreating it again.
+      if (untrack(source) === id) navigate("/create", { replace: true });
     })();
   });
   // The collapsed one-line prompt reads from its start, whatever the caret last scrolled to; while
