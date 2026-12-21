@@ -113,3 +113,14 @@ func TestVariationCount(t *testing.T) {
 		}
 	}
 }
+
+func TestMenuTextKeepsShortCleanBriefs(t *testing.T) {
+	got := steps([]nextStep{{
+		Label:   "Golden Dusk",
+		Brief:   "Warm backlit harbour glow across wet cobblestones and harbour mist",
+		Request: "Relight the harbour in warm dusk light.",
+	}})
+	if len(got) != 1 || len([]rune(got[0].Brief)) > 34 || strings.HasSuffix(got[0].Brief, "harbo") {
+		t.Fatalf("unexpected brief trim: %+v", got)
+	}
+}

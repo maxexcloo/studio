@@ -75,6 +75,8 @@ var (
 	cutAsk       = regexp.MustCompile(`(?i)\b(cuts?|multi-shot|several shots|two shots|three shots)\b`)
 	proseCut     = regexp.MustCompile(`(?i)\b(cuts? to (?:a |an |the )?|hard cut|jump cut|over-the-shoulder)\b`)
 	offscreenRef = regexp.MustCompile(`(?i)\b(off[- ]?(?:screen|frame) voice|voice (?:from )?off[- ]?(?:screen|frame)|from off[- ]?(?:screen|frame)[^.,;]{0,25}voice|second voice (?:answers|replies))\b`)
+	slowAsk      = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|slow down|slowly|speed ramp|bullet[- ]?time)\b`)
+	slowCue      = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|(?:soft|slight|gentle|subtle) lag|lags? (?:a beat|behind)|lagging (?:a beat|behind))\b`)
 )
 
 // shots is the most shots the clip may hold. Any clip opening on a picture stays one continuous
@@ -131,7 +133,7 @@ func (b Brief) Instruction() string {
 	add("Name each person, animal or object by how it looks (\"the woman in the red wool coat\", \"the tabby cat\"), never \"the subject\". Keep everyone's identity, face, build and outfit, the place, the style and the light consistent in every shot unless the theme or request changes them.")
 	add("Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out \"photo\", \"photograph\", \"portrait\" and \"still\".")
 	add("Tell one clear, natural story beat that someone watching once, without reading this prompt, immediately feels and understands. Let the scene's own mood—quiet, playful, warm, tense, athletic, or atmospheric—guide the pacing rather than forcing every clip into the same high-pressure tone. Start right from what " + opening + " shows—the subject's pose, energy, props within reach, setting, and mood—and build one coherent, physically believable action with real weight and follow-through. Use only what is in view or plainly belongs there; a new person enters only when the theme or request asks for one. The clip is not a moving photograph either: leave out timid idle motion on its own (breathing, swaying, blinking, hair in the wind), smiling or looking into the lens, and stock gestures unless asked.")
-	add("Flow naturally right out of the opening frame without wasting the first second frozen in place, let the movement unfold at a pace that suits the moment, and finish on a clear, settled beat before the clip ends, never mid-motion.")
+	add("Flow naturally right out of the opening frame without wasting the first second frozen in place, keep movement at crisp, natural real-time pacing that suits the moment, and finish on a clear, settled beat before the clip ends, never mid-motion.")
 	shots := b.shots()
 	switch {
 	case shots == 1:
@@ -149,7 +151,7 @@ func (b Brief) Instruction() string {
 	if len(b.Recent) > 0 {
 		add("Recent clips, as data. Choose a different action where this scene allows, but never a less natural one for the sake of difference:\n- " + strings.Join(b.Recent, "\n- "))
 	}
-	add("Everything moves at real-time speed, unless the theme, request or a modifier asks for slow motion, and each action finishes within its shot: leave out what takes longer (crossing a large room, changing clothes, a long chain of tasks).")
+	add("Everything moves at normal real-time 1x speed—crisp, natural human tempo with ordinary gravity and timing—unless the theme, request or a modifier explicitly asks for slow motion. Never use slow-motion or floaty cue words (\"slow\", \"slowly\", \"slow-motion\", \"lags a beat\", \"soft lag\", \"lagging behind\", \"unhurried\", \"lingering\", \"drifts slowly\", \"at slow speed\") for actions, secondary motion, or camera moves unless slow motion is explicitly requested, because video models read those words as slow-motion playback. Each action finishes cleanly within its shot: leave out what takes longer (crossing a large room, changing clothes, a long chain of tasks).")
 	add("Direct the camera like a film. Give every shot a size and angle (extreme wide, wide, medium, close-up, extreme close-up, insert; eye level, low angle, high angle, overhead, over-the-shoulder, point of view) and one camera behavior with its speed: static, push in or dolly in, pull out, truck, pan, tilt, tracking shot, arc (orbit), crane, handheld, whip pan, zoom or rack focus. Choose a purposeful, motivated camera move that heightens the action and depth; vary moves naturally instead of defaulting to an orbit unless the scene or theme truly calls for one, and hold steady only when stillness serves the beat. The light changes only when something in the scene changes it: a lamp switched on, a door opening, lightning, a passing cloud, headlights.")
 	add("Keep physics, anatomy and scale believable unless the style is stylized and the theme or request wants it: no transformations, objects appearing from nowhere or impossible stunts. Keep hand actions simple and readable, and add no on-screen text the scene lacks.")
 	if b.Audio {
@@ -170,7 +172,7 @@ func (b Brief) Instruction() string {
 			later = fmt.Sprintf(`Begin each later shot with its number and its cut time in MM:SS.mmm, strictly increasing and inside the %s seconds: "[Shot 2] At %s, the camera cuts to a close-up of ...".`, length, h3CutTime(seconds))
 		}
 		add(fmt.Sprintf(`Write in MiniMax H3's own format: the sections below in this order, each label followed by a colon and its text on the same line, with a blank line between them.%s
-integrated_multimodal_description: the timeline, in the present tense. Begin with "[Shot 1]", %s, then the action. %s Write each camera move as an action, with "with small amplitude" or "with large amplitude" and "at slow speed" or "at fast speed" where they matter: "the camera pushes in with small amplitude at slow speed toward her hands". Only where someone speaks, mark each speaker with a stable ID right after the phrase that first introduces them and their voice, then exactly one "says:" and the words in <d> tags after a language tag: the old fisherman with a gravelly, slow voice (S1) says: <d>[English] Tide's turning.</d> Inside <d> put only the language tag and the words, ending with one period, question mark or exclamation mark; keep the delivery outside.
+integrated_multimodal_description: the timeline, in the present tense. Begin with "[Shot 1]", %s, then the action. %s Write each camera move as an action, with "with small amplitude" or "with large amplitude" and "at medium speed" or "at fast speed" where they matter (use "at slow speed" only when slow motion is requested): "the camera pushes in with small amplitude at medium speed toward her hands". Only where someone speaks, mark each speaker with a stable ID right after the phrase that first introduces them and their voice, then exactly one "says:" and the words in <d> tags after a language tag: the old fisherman with a gravelly, steady voice (S1) says: <d>[English] Tide's turning.</d> Inside <d> put only the language tag and the words, ending with one period, question mark or exclamation mark; keep the delivery outside.
 overall_soundscape: one to four sentences of ambience, the sounds of the actions and non-verbal human sounds, without dialogue.
 non_diegetic_music: N/A, unless the theme or request asks for music or a score; only then one to three sentences of its instruments, tempo and dynamics, without mood words.`, firstFrame, shotOne, later))
 	} else {
@@ -276,10 +278,25 @@ func (b Brief) Check(w *Written) string {
 	if !offscreenRef.MatchString(b.Theme) && offscreenRef.MatchString(text) {
 		return "Your prompt invents an off-screen voice; keep speech only between people visibly in frame, or use natural sound with no dialogue."
 	}
+	if !b.wantsSlow() && slowCue.MatchString(text) {
+		return "Your prompt uses slow-motion or lagging phrasing when normal real-time speed is wanted; rewrite the motion at crisp, natural 1x speed without slow-motion or lag cues."
+	}
 	if w.Prompt = b.Finish(text); w.Prompt == "" {
 		return "Your reply had no prompt."
 	}
 	return ""
+}
+
+func (b Brief) wantsSlow() bool {
+	if slowAsk.MatchString(b.Theme) || slowAsk.MatchString(b.Context) {
+		return true
+	}
+	for _, m := range b.Modifiers {
+		if slowAsk.MatchString(m) {
+			return true
+		}
+	}
+	return false
 }
 
 // Finish readies the writer's reply for the video model: it drops enclosing quotes and leads an

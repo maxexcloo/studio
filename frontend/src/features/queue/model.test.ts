@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import type { StoreJob } from "../../api/types.gen";
 import {
   entries,
+  failure,
   linePositions,
   runJobTitle,
   runs,
@@ -98,4 +99,24 @@ test("jobs sent one after another are numbered in the order they run", () => {
     [8, 1],
     [9, 2],
   ]);
+});
+
+test("failure explains common causes plainly without leaking raw provider errors", () => {
+  expect(
+    failure(
+      job(1, 1, "failed", {
+        kind: "video",
+        error: "The provider refused this: Generated video rejected by content moderation.",
+      }),
+    ),
+  ).toBe("Blocked by content moderation.");
+  expect(
+    failure(job(2, 2, "failed", { kind: "video", error: "cloud video ended with status expired" })),
+  ).toBe("Timed out before this video finished.");
+  expect(
+    failure(job(3, 3, "failed", { kind: "video", error: "cloud video ended with status failed" })),
+  ).toBe("The service failed to finish this video. Try again.");
+  expect(
+    failure(job(4, 4, "failed", { kind: "image", error: "fixture image generation failed" })),
+  ).toBe("Couldn't make this image.");
 });

@@ -117,6 +117,13 @@ func TestCheckKeepsAnH3ClipOnItsPicture(t *testing.T) {
 	if got := grok.Check(&Written{Prompt: "She turns as a low voice from off frame answers quietly."}); !strings.Contains(got, "off-screen voice") {
 		t.Errorf("invented off-screen voice should be rejected: %q", got)
 	}
+	if got := grok.Check(&Written{Prompt: "She lifts the cup with a soft lag as her sleeve lags a beat behind."}); !strings.Contains(got, "real-time speed") {
+		t.Errorf("unintended lag/slow-motion phrasing should be rejected: %q", got)
+	}
+	slowGrok := Brief{Family: "grok", Seconds: 8, Opening: image, Theme: "Move naturally.", Modifiers: []string{"Play the clip in lush slow motion instead of real-time speed."}}
+	if got := slowGrok.Check(&Written{Prompt: "She turns in slow motion as hair lifts."}); got != "" {
+		t.Errorf("explicit slow motion modifier should allow slow-motion wording, got %q", got)
+	}
 	bridge := Brief{Family: H3Family, Seconds: 8, Opening: image, Closing: image}
 	if got := bridge.Instruction(); !strings.Contains(got, "end it on the composition <Picture 2> shows") {
 		t.Errorf("an H3 bridge should name its closing picture:\n%s", got)

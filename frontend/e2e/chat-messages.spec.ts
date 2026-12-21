@@ -294,7 +294,10 @@ test("A reply's reasoning shows under Thinking while the model thinks", async ({
   await expect(thinking).toBeVisible();
   await expect(page.getByText("Weighing the light.", { exact: true })).toBeHidden();
   await thinking.click();
-  await expect(page.getByText("Weighing the light.", { exact: true })).toBeVisible();
+  const body = page.getByText("Weighing the light.", { exact: true });
+  await expect(body).toBeVisible();
+  await body.click();
+  await expect(body).toBeHidden();
 
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(send(page)).toBeVisible();

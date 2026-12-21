@@ -4,7 +4,6 @@ import { thumbUrl } from "../../api/media";
 import type { StoreJob } from "../../api/types.gen";
 import { modelName as readable } from "../../data/models";
 import { useLibraryItems } from "../../queries/library";
-import { failure } from "./model";
 
 /** What a job was sent with (prompt, negative prompt, settings and references) and a plain failure note. */
 export function Sent(props: { job: StoreJob }) {
@@ -52,9 +51,6 @@ export function Sent(props: { job: StoreJob }) {
             )}
           </For>
         </div>
-      </Show>
-      <Show when={props.job.error}>
-        <p class="text-muted">{failure(props.job)}</p>
       </Show>
     </div>
   );

@@ -15,7 +15,7 @@ type option[T comparable] struct {
 // A clip's plan draws each part from these, as the motion writer is told them.
 var (
 	clipEnergies = []option[string]{
-		{"atmospheric: an unhurried, expressive moment with clear visual change in movement, light, or environment", 25},
+		{"atmospheric: a calm, expressive real-time moment with clear visual change in movement, light, or environment", 25},
 		{"moderate: one purposeful, vivid action at real-time speed with real weight and follow-through", 45},
 		{"high: energetic, full-body movement or dramatic momentum where the picture supports it", 30},
 	}
