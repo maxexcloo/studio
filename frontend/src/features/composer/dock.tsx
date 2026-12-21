@@ -35,6 +35,7 @@ import { ahead } from "../shell/warm";
 import { viewerPath } from "../viewer/link";
 import {
   addReference,
+  composer,
   draft,
   droppedId,
   droppedReference,
@@ -44,12 +45,13 @@ import {
 } from "./draft";
 import { ComposerDrawer } from "./drawer";
 import { ModelChip } from "./model-chip";
+import { clipSlots, slots } from "./profile";
 import { AssistStatus, changePrompt, EditStatus, PromptTools, sendKey } from "./prompt-tools";
 import { undoProposal } from "./proposal";
 import { RecentChip } from "./recent";
 import { Send } from "./send";
 import { useSharedImage } from "./share";
-import { CurrentModel, readCurrent, usePromptText } from "./submit";
+import { CurrentModel, readCurrent, useCurrent, usePromptText } from "./submit";
 
 const Panel = lazy(() => import("./panel"));
 const preloadPanel = () => void Panel.preload();
@@ -275,15 +277,6 @@ export function Dock() {
           <div
             class={["flex shrink-0 flex-wrap gap-1", expanded() ? "items-start" : "items-center"]}
           >
-            <Show when={!expanded() && (draft().references[0] || draft().pictures[0])}>
-              {(id) => (
-                <img
-                  src={thumbUrl({ id: id() })}
-                  alt="First reference"
-                  class="ml-1 size-9 shrink-0 rounded-sm object-cover"
-                />
-              )}
-            </Show>
             <TextArea
               label={text().label}
               ref={(el) => (prompt = el)}
@@ -326,6 +319,7 @@ export function Dock() {
               >
                 {/* A failure takes a line of its own above the prompt. */}
                 <Guard compact what="models" class="order-first basis-full py-0.5 pr-1 pl-3">
+                  <FirstReference open={() => navigate("/create")} />
                   <Send expand={() => navigate("/create")} />
                 </Guard>
               </Loading>
@@ -394,6 +388,34 @@ export function Dock() {
       <Show when={!desktop()}>
         <ComposerDrawer open={showing()} panel={Panel} onClose={() => close(false)} />
       </Show>
+    </Show>
+  );
+}
+
+/** The collapsed dock's first reference, beside Send, where the model takes one; it opens the composer. */
+function FirstReference(props: { open: () => void }) {
+  const { current } = useCurrent();
+  const id = () => {
+    const caps = current()?.caps ?? { kind: composer.kind };
+    const d = draft();
+    return (
+      (slots(caps, d.videoMode).length && d.references.find(Boolean)) ||
+      (clipSlots(caps, d.videoMode).pictures.length && d.pictures.find(Boolean)) ||
+      0
+    );
+  };
+  return (
+    <Show when={id()}>
+      {(id) => (
+        <button
+          type="button"
+          aria-label="References"
+          onClick={() => props.open()}
+          class="mr-0.5 shrink-0 rounded-sm"
+        >
+          <img src={thumbUrl({ id: id() })} alt="" class="size-9 rounded-sm object-cover" />
+        </button>
+      )}
     </Show>
   );
 }
