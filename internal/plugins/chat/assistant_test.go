@@ -171,7 +171,6 @@ func TestItemOriginContextReadsSourceChatAndSetTitle(t *testing.T) {
 
 func TestPreloadNextStepsWarmsSavedCacheOnMediaCreated(t *testing.T) {
 	s, a, _ := replying(t)
-	s.Switches.Titles = true
 	s.Connected = func(int64) bool { return true }
 	s.preloadSem = make(chan struct{}, 2)
 	s.Assistant = &radiance.Assistant{
@@ -183,16 +182,16 @@ func TestPreloadNextStepsWarmsSavedCacheOnMediaCreated(t *testing.T) {
 			return `{"steps":[{"label":"Warm Dusk","brief":"Golden low sun","request":"Relight the scene in warm golden dusk light."}]}`, nil
 		},
 	}
-	item := store.Media{ID: 42, Kind: "image", Prompt: "A woman standing by a revolving glass door"}
+	item := store.Media{ID: 42, Kind: "image", Origin: "chat", Prompt: "A woman standing by a revolving glass door"}
 	s.preloadNextSteps(a.ID, item)
 	s.wg.Wait()
+	draft, ok := s.saved.get(savedKey{account: a.ID, media: item.ID, mode: actionAnimate})
+	if !ok || len(draft.Motion) == 0 || len(draft.Steps) != 0 {
+		t.Fatalf("only the Animate menu's ideas should be preloaded: ok=%v draft=%+v", ok, draft)
+	}
 	for _, mode := range []changeAction{"", actionEdit, actionRecreate} {
-		draft, ok := s.saved.get(savedKey{account: a.ID, media: item.ID, mode: mode})
-		if !ok || len(draft.Steps) == 0 {
-			t.Fatalf("mode %q not preloaded: ok=%v draft=%+v", mode, ok, draft)
-		}
-		if mode == "" && len(draft.Motion) == 0 {
-			t.Fatalf("motion suggestions not preloaded: %+v", draft)
+		if _, ok := s.saved.get(savedKey{account: a.ID, media: item.ID, mode: mode}); ok {
+			t.Fatalf("mode %q preloaded though no menu shows it yet", mode)
 		}
 	}
 }

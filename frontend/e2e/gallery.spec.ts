@@ -137,6 +137,45 @@ test("Select deletes a selection after asking", async ({ page, request }) => {
   await expect(tile(page, second!)).toBeHidden();
 });
 
+test("Animate on a selection writes every item's motion in one request, named meanwhile @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A selected lantern");
+  const ids = (await generate(request, { prompt, count: 2 })).results;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const bodies: { ids: number[] }[] = [];
+  await page.route("**/api/plugins/chat/animate", async (route) => {
+    bodies.push(route.request().postDataJSON());
+    await held;
+    await route.fulfill({ json: { prompts: [], jobs: [] } });
+  });
+  await openResults(page, prompt, 2);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  for (const id of ids) await tile(page, id!).click();
+  const bar = selectionBar(page);
+  await expect(bar).toContainText("2 Selected");
+  const animate = async () => {
+    await bar.getByRole("button", { name: "Animate", exact: true }).click();
+    await pick(page, "Come Alive");
+  };
+  await animate();
+  await expect.poll(() => bodies.length).toBe(1);
+  expect([...bodies[0]!.ids].sort()).toEqual([...ids].sort());
+  // A second tap while the motion is written asks for nothing more.
+  await animate();
+  await expect(bar).toContainText("0 Selected");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await tile(page, ids[0]!).click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Writing Motion…", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  release();
+  await tile(page, ids[0]!).click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Animate", exact: true })).toBeVisible();
+  expect(bodies).toHaveLength(1);
+});
+
 test("Select takes effect before its bar's code arrives @shared", async ({ page, request }) => {
   const prompt = unique("An early pick");
   const [id] = (await generate(request, { prompt })).results;

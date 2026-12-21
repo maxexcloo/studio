@@ -710,7 +710,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/chat/next-steps/{id}": {
     params: { "id": string; };
-    query: { "context"?: string; "mode"?: string; };
+    query: { "context"?: string; "mode"?: string; "speculative"?: string; };
     headers: Record<string, never>;
     request: void;
     response: ChatAssistantDraft | { "status": string; };

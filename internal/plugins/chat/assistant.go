@@ -143,12 +143,13 @@ type assistantInput struct {
 	GenerationModel string `json:"generationModel,omitempty"`
 	Issue           string `json:"issue,omitempty"`
 	Change          string `json:"change,omitempty"`
-	// Context adds extra session or user context (Dream card notes/brief, Iterate trail history,
-	// or user direction) to suggestions, edits, recreations and rewrites.
+	// Context is the person's direction for suggestions, edits, recreations and rewrites; Studio
+	// adds an item's own origin context itself.
 	Context string `json:"context,omitempty"`
 	// TemplateID names an Improve Prompt style for rewrite or a change template for ask-change.
 	TemplateID string `json:"templateId,omitempty"`
-	// Mode fixes ask-change's action, or next-steps' image changes to edits or recreations.
+	// Mode fixes ask-change's action, or next-steps' image changes to edits or recreations, or to
+	// motion ideas with animate.
 	Mode     changeAction               `json:"mode,omitempty"`
 	Settings map[string]json.RawMessage `json:"settings,omitempty"`
 	// MediaID is the gallery item next-steps suggests changes to.
@@ -679,7 +680,7 @@ Current settings, as data: `+string(current), input.Change)
 // nextStepsItem is the visible gallery item next-steps suggests changes to, and the key its
 // suggestions are kept under.
 func (s *service) nextStepsItem(ctx context.Context, a store.Account, input assistantInput) (store.Media, savedKey, error) {
-	if input.MediaID < 1 || input.Mode != "" && input.Mode != actionEdit && input.Mode != actionRecreate {
+	if input.MediaID < 1 || input.Mode != "" && input.Mode != actionEdit && input.Mode != actionRecreate && input.Mode != actionAnimate {
 		return store.Media{}, savedKey{}, plugin.ErrToolArguments
 	}
 	item, err := s.Store.Media(ctx, a.ID, input.MediaID)
@@ -707,7 +708,7 @@ func (s *service) nextSteps(ctx context.Context, a store.Account, input assistan
 	return s.writeNextSteps(ctx, a, item, key, gen, input.Model, false)
 }
 
-// writeNextSteps suggests changes to an item and, for an image without a mode, what animating it
+// writeNextSteps suggests changes to an item or, for an image's animate mode, what animating it
 // could show, and keeps them for the viewer's menus. When cloudOnly is true (speculative preload),
 // it will not fall back onto a local Radiance chat model.
 func (s *service) writeNextSteps(ctx context.Context, a store.Account, item store.Media, key savedKey, gen uint64, model string, cloudOnly bool) (assistantDraft, error) {
@@ -724,8 +725,7 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 	if item.Kind == "image" && s.Media != nil {
 		image, _ = s.Media.ThumbnailURL(item, 1<<20)
 	}
-	// Each menu's ideas are their own short call, so an image's steps and motion ideas run at once,
-	// on one Radiance model when the cloud can't write them. Sample freely so menus vary across items.
+	// Sample freely so menus vary across items.
 	ctx = radiance.WithTemperature(radiance.WithMaxTokens(ctx, nextStepsTokens), 0.9)
 	local := sync.OnceValues(func() (string, error) { return s.localModel(ctx, a, model) })
 	// On refresh, move away from what the menus last offered.
@@ -749,27 +749,23 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 	}
 	lens := "\nCreative sensibility for this set: " + lenses[rand.IntN(len(lenses))]
 	combinedContext := s.combineContext(ctx, a.ID, item, key.context)
-	var draft assistantDraft
-	var motionErr error
-	var wg sync.WaitGroup
-	if item.Kind == "image" && key.mode == "" {
-		wg.Go(func() {
-			build := func(seeing bool) string {
-				return nextStepsInstruction(item, key.mode, true, seeing, combinedContext) + lens + avoidOffered(labels(before.Motion)) + steering
-			}
-			draft.Motion, motionErr = s.suggestNext(ctx, a, local, build, text, image, true, cloudOnly)
-		})
+	motion := key.mode == actionAnimate
+	offered := before.Steps
+	if motion {
+		offered = before.Motion
 	}
 	build := func(seeing bool) string {
-		return nextStepsInstruction(item, key.mode, false, seeing, combinedContext) + lens + avoidOffered(labels(before.Steps)) + steering
+		return nextStepsInstruction(item, key.mode, motion, seeing, combinedContext) + lens + avoidOffered(labels(offered)) + steering
 	}
-	draft.Steps, err = s.suggestNext(ctx, a, local, build, text, image, false, cloudOnly)
-	wg.Wait()
-	if err = cmp.Or(err, motionErr); err != nil {
+	list, err := s.suggestNext(ctx, a, local, build, text, image, motion, cloudOnly)
+	if err != nil {
 		return assistantDraft{}, err
 	}
-	if len(draft.Steps) == 0 {
-		return assistantDraft{}, errReply
+	var draft assistantDraft
+	if motion {
+		draft.Motion = list
+	} else {
+		draft.Steps = list
 	}
 	s.saved.put(key, draft, gen)
 	return draft, nil
@@ -853,7 +849,8 @@ func (s *service) askCloudVision(ctx context.Context, messages []radiance.ChatMe
 
 // savedNextSteps answers the viewer's menus for an item with its saved next steps. Without them it
 // starts writing them and answers 202 at once, and a "next-steps" event brings them, so the viewer
-// can ask ahead as it opens the item without waiting on the model.
+// can ask ahead as it opens the item without waiting on the model. A speculative ask, made as an
+// item merely shows, uses only the cloud assistant, so swiping never loads a Radiance chat model.
 func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store.Account) {
 	id, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
@@ -877,6 +874,11 @@ func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store
 		plugin.JSON(w, 200, draft)
 		return
 	}
+	speculative := r.URL.Query().Get("speculative") != ""
+	if speculative && s.Assistant.CloudOut() {
+		plugin.JSON(w, 202, map[string]string{"status": "skipped"})
+		return
+	}
 	if s.Assistant.CloudOut() {
 		if _, err := s.localModel(r.Context(), a, ""); !respond(w, err) {
 			return
@@ -889,7 +891,9 @@ func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store
 		return
 	}
 	if gen, ok := s.saved.start(key); ok {
-		s.wg.Go(func() { s.backgroundNextSteps(a, item, key, gen, false) })
+		s.wg.Go(func() { s.backgroundNextSteps(a, item, key, gen, speculative) })
+	} else if !speculative {
+		s.saved.want(key)
 	}
 	plugin.JSON(w, 202, map[string]string{"status": "writing"})
 }
@@ -906,13 +910,20 @@ type nextStepsWritten struct {
 }
 
 // backgroundNextSteps writes an item's next steps apart from the request that asked for them, and
-// tells the account's viewers. Speculative preloads use cloudOnly and stay silent on failure.
+// tells the account's viewers. Speculative preloads use cloudOnly and stay silent on failure,
+// unless a menu asked meanwhile, which then has them written as any other ask would.
 func (s *service) backgroundNextSteps(a store.Account, item store.Media, key savedKey, gen uint64, preload bool) {
 	ctx, cancel := context.WithTimeout(s.Context, nextStepsBudget)
-	defer cancel()
 	draft, err := s.writeNextSteps(ctx, a, item, key, gen, "", preload)
-	stale := !s.saved.finish(key, gen)
-	if stale || (preload && err != nil) {
+	cancel()
+	latest, wanted := s.saved.finish(key, gen)
+	if preload && err != nil && wanted {
+		if gen, ok := s.saved.start(key); ok {
+			s.backgroundNextSteps(a, item, key, gen, false)
+		}
+		return
+	}
+	if !latest || (preload && err != nil) {
 		return
 	}
 	event := nextStepsWritten{MediaID: item.ID, Mode: string(key.mode), Context: key.context, Steps: draft.Steps, Motion: draft.Motion}
@@ -926,23 +937,24 @@ func (s *service) backgroundNextSteps(a store.Account, item store.Media, key sav
 	s.Publish(a.ID, "next-steps", event)
 }
 
-// preloadNextSteps warms next-steps suggestions in the background as soon as a generated image or
-// video is saved, using the cloud assistant with bounded concurrency so menus open immediately
-// without competing with local generation models.
+// preloadNextSteps warms the Animate menu's ideas for a new image, or the Recreate menu's for a
+// new video, from Chat or the composer as soon as it is saved, using the cloud assistant with
+// bounded concurrency so menus open immediately without competing with local generation models.
+// Dream's cards warm as they reach the top of the deck instead.
 func (s *service) preloadNextSteps(account int64, payload any) {
 	item, ok := payload.(store.Media)
-	if !ok || item.ID < 1 || (item.Kind != "image" && item.Kind != "video") || (item.Hidden && item.Origin != "dream") {
+	if !ok || item.ID < 1 || (item.Kind != "image" && item.Kind != "video") || item.Hidden || item.Origin != "chat" && item.Origin != store.OriginComposer {
 		return
 	}
 	if strings.TrimSpace(item.Prompt) == "" && strings.TrimSpace(item.Caption) == "" {
 		return
 	}
-	if !s.Switches.Titles || s.Assistant == nil || s.Assistant.CloudOut() || s.Connected == nil || !s.Connected(account) {
+	if s.Assistant == nil || s.Assistant.CloudOut() || s.Connected == nil || !s.Connected(account) {
 		return
 	}
-	modes := []changeAction{""}
+	mode := changeAction("")
 	if item.Kind == "image" {
-		modes = []changeAction{"", actionEdit, actionRecreate}
+		mode = actionAnimate
 	}
 	s.mu.Lock()
 	if s.stopping || s.Context.Err() != nil {
@@ -954,43 +966,26 @@ func (s *service) preloadNextSteps(account int64, payload any) {
 		if err != nil || !a.Access.Features["promptAssistant"] {
 			return
 		}
-		for _, mode := range modes {
-			key := savedKey{account: a.ID, media: item.ID, mode: mode}
-			if _, ok := s.saved.get(key); ok {
-				continue
-			}
-			// Acquire the concurrency slot before marking the key in-flight so interactive requests
-			// are never held behind queued speculative preloads.
-			if s.preloadSem != nil {
-				select {
-				case s.preloadSem <- struct{}{}:
-				case <-s.Context.Done():
-					return
-				}
-			}
-			if s.Assistant.CloudOut() {
-				if s.preloadSem != nil {
-					<-s.preloadSem
-				}
-				return
-			}
-			if _, ok := s.saved.get(key); ok {
-				if s.preloadSem != nil {
-					<-s.preloadSem
-				}
-				continue
-			}
-			gen, started := s.saved.start(key)
-			if !started {
-				if s.preloadSem != nil {
-					<-s.preloadSem
-				}
-				continue
-			}
+		key := savedKey{account: a.ID, media: item.ID, mode: mode}
+		if _, ok := s.saved.get(key); ok {
+			return
+		}
+		// Acquire the concurrency slot before marking the key in-flight so interactive requests
+		// are never held behind queued speculative preloads.
+		select {
+		case s.preloadSem <- struct{}{}:
+			defer func() { <-s.preloadSem }()
+		case <-s.Context.Done():
+			return
+		}
+		if s.Assistant.CloudOut() {
+			return
+		}
+		if _, ok := s.saved.get(key); ok {
+			return
+		}
+		if gen, started := s.saved.start(key); started {
 			s.backgroundNextSteps(a, item, key, gen, true)
-			if s.preloadSem != nil {
-				<-s.preloadSem
-			}
 		}
 	})
 	s.mu.Unlock()
@@ -1083,6 +1078,8 @@ type savedSteps struct {
 	items   map[savedKey]saved
 	writing map[savedKey]uint64
 	latest  map[savedKey]uint64
+	// wanted are keys a menu asked for while a speculative write was under way.
+	wanted map[savedKey]bool
 }
 
 type savedKey struct {
@@ -1096,7 +1093,8 @@ type saved struct {
 	until time.Time
 }
 
-const maxSavedSteps = 500
+// maxSavedSteps bounds each account's saved next steps, so one busy account can't evict another's.
+const maxSavedSteps = 200
 
 func (c *savedSteps) get(key savedKey) (assistantDraft, bool) {
 	c.mu.Lock()
@@ -1127,17 +1125,29 @@ func (c *savedSteps) put(key savedKey, draft assistantDraft, gen uint64) {
 	}
 	now := time.Now()
 	maps.DeleteFunc(c.items, func(_ savedKey, entry saved) bool { return now.After(entry.until) })
-	for len(c.items) >= maxSavedSteps {
+	for {
 		var oldestKey savedKey
 		var oldestTime time.Time
+		count := 0
 		for k, v := range c.items {
-			if oldestTime.IsZero() || v.until.Before(oldestTime) {
+			if k.account != key.account {
+				continue
+			}
+			if count++; oldestTime.IsZero() || v.until.Before(oldestTime) {
 				oldestKey, oldestTime = k, v.until
 			}
+		}
+		if count < maxSavedSteps {
+			break
 		}
 		delete(c.items, oldestKey)
 	}
 	c.items[key] = saved{draft: draft, until: now.Add(24 * time.Hour)}
+	// A generation matters only while a write for its key may still land.
+	maps.DeleteFunc(c.latest, func(k savedKey, _ uint64) bool {
+		_, kept := c.items[k]
+		return !kept && c.writing[k] == 0
+	})
 }
 
 // start reports whether key's next steps were not being written, marks them so, and returns a
@@ -1160,12 +1170,25 @@ func (c *savedSteps) start(key savedKey) (uint64, bool) {
 	return c.seq, true
 }
 
-// finish clears key's in-flight mark and reports whether gen is still the latest write for key.
-func (c *savedSteps) finish(key savedKey, gen uint64) bool {
+// want marks key as asked for by a menu while it is being written.
+func (c *savedSteps) want(key savedKey) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.wanted == nil {
+		c.wanted = map[savedKey]bool{}
+	}
+	c.wanted[key] = true
+}
+
+// finish clears key's in-flight mark and reports whether gen is still the latest write for key,
+// and whether a menu asked for it meanwhile.
+func (c *savedSteps) finish(key savedKey, gen uint64) (latest, wanted bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.writing[key] == gen {
 		delete(c.writing, key)
 	}
-	return c.latest == nil || gen >= c.latest[key]
+	wanted = c.wanted[key]
+	delete(c.wanted, key)
+	return c.latest == nil || gen >= c.latest[key], wanted
 }

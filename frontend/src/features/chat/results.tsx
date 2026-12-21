@@ -18,6 +18,7 @@ import { GeneratingPreview } from "../../ui/generating-preview";
 import { Icon } from "../../ui/icon";
 import { ratio } from "../composer/profile";
 import { useItemActions } from "../gallery/actions";
+import { TileThumbs } from "../gallery/tile-actions";
 import { failure } from "../queue/model";
 import { openQueue } from "../queue/queue";
 import { useExtendViewer, useOpenViewer } from "../viewer/link";
@@ -269,6 +270,8 @@ export function Results(props: {
                 small={props.small}
                 ready={hydrated(m().id)}
                 marked={!props.small && made().length > 1 && target() === m().id}
+                star={actions.star}
+                hide={actions.hide}
               />
             )}
           </For>
@@ -286,7 +289,12 @@ export function Results(props: {
       <Show when={!props.small && props.actions !== false && target()}>
         {(id) => (
           <div class="md:[@media(hover:hover)]:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
-            <CardActions id={id()} actions={actions} ready={hydrated(id())} />
+            <CardActions
+              id={id()}
+              actions={actions}
+              ready={hydrated(id())}
+              all={() => made().map((m) => m.id)}
+            />
           </div>
         )}
       </Show>
@@ -328,6 +336,8 @@ function Made(props: {
   small?: boolean;
   ready: boolean;
   marked: boolean;
+  star: (m: StoreMedia) => void;
+  hide: (m: StoreMedia) => void;
 }) {
   const item = useItem(
     () => props.id,
@@ -346,7 +356,7 @@ function Made(props: {
             tabindex="0"
             aria-label={mediaLabel(m())}
             class={[
-              "absolute inset-0 cursor-pointer overflow-hidden rounded-tile outline-none focus-visible:ring-2 focus-visible:ring-focus",
+              "group absolute inset-0 cursor-pointer overflow-hidden rounded-tile outline-none focus-visible:ring-2 focus-visible:ring-focus",
               { "ring-2 ring-foreground/40": props.marked },
             ]}
             style={{ background: warmedPlaceholderOf(m()) }}
@@ -367,6 +377,9 @@ function Made(props: {
                 <Icon of={Film} />
                 {duration(m().duration)}
               </span>
+            </Show>
+            <Show when={!props.small}>
+              <TileThumbs item={m()} onStar={props.star} onHide={props.hide} />
             </Show>
           </div>
         )}

@@ -104,9 +104,9 @@ export function useCardAsks() {
   ];
 }
 
-/** The deck's create menus for the result shown: the gallery's own, with Dream's context attached. */
-export function useDeckMenus(context?: (m: StoreMedia) => string | undefined) {
-  const { menus, prepare, upscale, want } = useItemActions({ context });
+/** The deck's create menus for the result shown: the gallery's own, which Studio gives the card's context. */
+export function useDeckMenus() {
+  const { menus, prepare, upscale, want } = useItemActions({});
   const choices = useItemChoices();
   return (media: StoreMedia): DeckMenus => ({
     animate: media.kind === "image" ? () => menus.animate(media) : undefined,

@@ -93,7 +93,7 @@ export const askAssistant = (input: ChatAssistantInputInput, signal?: AbortSigna
 /** Has Studio write an Iterate step and queue it; its `chat.trail-step` event brings the outcome. */
 export const askTrailStep = (input: ChatTrailStepInputInput) =>
   api.request("POST /api/plugins/chat/assistant/trail-step", { body: input });
-/** Suggested changes, or Taste's ideas for an empty prompt; none when the writer fails, so the menu shows its empty note. */
+/** Suggested changes, or Taste's ideas for an empty prompt; none when the writer fails, with why. */
 export const useChoices = (
   key: () => readonly unknown[],
   load: () => Promise<{ label: string; brief?: string; text: string }[]>,
@@ -102,7 +102,11 @@ export const useChoices = (
   useQuery(() => ({
     queryKey: ["assistant", ...key()],
     enabled: enabled(),
-    queryFn: () => load().catch(() => []),
+    queryFn: () =>
+      load().then(
+        (list): { list: typeof list; error?: string } => ({ list }),
+        (e: Error) => ({ list: [], error: e.message }),
+      ),
     staleTime: 10 * 60 * 1000,
   }));
 /** The chat model the assistant writes with: Studio's text model default. */

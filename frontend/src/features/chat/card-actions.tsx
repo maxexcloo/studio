@@ -19,6 +19,7 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import type { useItemActions } from "../gallery/actions";
+import { animateItems } from "../gallery/selection-menus";
 import type { Mode } from "../gallery/suggestions";
 import { newTrail } from "../iterate/trail";
 import { useOpenViewer } from "../viewer/link";
@@ -103,21 +104,50 @@ function ActMenu(props: {
  * it was with a new seed: its prompt, settings, model and count), then the gallery's Edit, Animate
  * and Upscale menus, Versions for an edit, then everything else under More Actions.
  */
-export function CardActions(props: { id: number; actions: Actions; ready?: boolean }) {
+export function CardActions(props: {
+  id: number;
+  actions: Actions;
+  ready?: boolean;
+  /** Every result on the card, which Animate All and Animate Liked run on together. */
+  all: () => number[];
+}) {
   const item = useItem(
     () => props.id,
     () => !!cachedMedia(props.id) || props.ready !== false,
   );
   return (
-    <Show when={item.isSuccess && item.data}>{(m) => <Row m={m()} actions={props.actions} />}</Show>
+    <Show when={item.isSuccess && item.data}>
+      {(m) => <Row m={m()} actions={props.actions} all={props.all} />}
+    </Show>
   );
 }
 
-function Row(props: { m: StoreMedia; actions: Actions }) {
+function Row(props: { m: StoreMedia; actions: Actions; all: () => number[] }) {
   const menus = () => props.actions.menus;
   const pick = (items: MenuItem[], label: string) => items.find((i) => i.label === label);
   const more = () => pick(menus().discover(props.m), "More Like This");
   const want = (mode: Mode) => () => props.actions.want(mode, props.m);
+  // With several images on the card, Animate also runs on all of them, or on those liked.
+  const animate = (): MenuItem[] => {
+    const images = props
+      .all()
+      .map(cachedMedia)
+      .filter((m): m is StoreMedia => m?.kind === "image");
+    const liked = images.filter((m) => m.verdict === "star");
+    const batch = (label: string, picked: StoreMedia[], divider?: boolean): MenuItem => ({
+      label,
+      divider,
+      hint: picked.length ? String(picked.length) : undefined,
+      disabled: !picked.length,
+      items: picked.length ? animateItems({ picked, actions: props.actions, keep: () => {} }) : [],
+    });
+    return [
+      ...menus().animate(props.m),
+      ...(images.length > 1
+        ? [batch("Animate All", images, true), batch("Animate Liked", liked)]
+        : []),
+    ];
+  };
   const openViewer = useOpenViewer();
   const navigate = useNavigate();
   // A picture starts a new Iterate trail, so the next typed change builds on it.
@@ -158,7 +188,7 @@ function Row(props: { m: StoreMedia; actions: Actions }) {
         <ActMenu
           label="Animate"
           icon={<Icon of={Clapperboard} />}
-          items={() => menus().animate(props.m)}
+          items={animate}
           want={want("motion")}
         />
       </Show>

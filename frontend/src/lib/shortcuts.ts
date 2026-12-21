@@ -72,6 +72,8 @@ export const SHORTCUTS = {
     edit: { keys: "ArrowUp", label: "Edit Your Last Message, From an Empty Message Box" },
     steer: { keys: "Alt+Enter", label: "Steer the Reply" },
     saveEdit: { keys: "Mod+Enter", label: "Save an Edited Message" },
+    like: { keys: RATING_KEYS.like, label: "Like the Focused Result" },
+    dislike: { keys: RATING_KEYS.dislike, label: "Dislike the Focused Result" },
   },
   Composer: {
     generate: { keys: "Mod+Enter", label: "Generate" },

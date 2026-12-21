@@ -4,6 +4,7 @@ import { createSignal } from "solid-js";
 
 import type { ChatNextStep, StoreMedia } from "../../api/types.gen";
 import { chatKeys, chatQueries, type NextSteps } from "../../data/plugins/chat/queries";
+import { persisted } from "../../lib/persisted";
 import { queryClient, ready } from "../../queries/client";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -15,42 +16,33 @@ import { toast } from "../../ui/toast";
 export type Mode = "edit" | "recreate" | "motion";
 type Written = Exclude<NextSteps, { status: string }> & { steps?: ChatNextStep[] };
 
-/** User-supplied direction per item, shared across suggestions, Animate, Edit and Recreate. */
-const [guidance, setGuidance] = createSignal<Record<number, string>>({});
-export const itemContext = (id: number) => guidance()[id] ?? "";
-export const setItemContext = (id: number, text: string) =>
-  setGuidance((all) => {
-    const clean = text.trim();
-    if (!clean) {
-      const { [id]: _, ...rest } = all;
-      return rest;
-    }
-    return { ...all, [id]: clean };
-  });
-export const joinContext = (...parts: (string | undefined)[]) => {
-  const text = parts
-    .map((p) => p?.trim())
-    .filter(Boolean)
-    .join("\n");
-  return text ? text.slice(0, 1800) : undefined;
+/** The person's direction per item, shared across suggestions, Animate, Edit and Recreate. */
+const [guidance, saveGuidance] = persisted<{ items: Record<number, string> }>("guidance", {
+  items: {},
+});
+// The most items whose direction is kept; the oldest items (lowest IDs) go first.
+const MAX_GUIDED = 200;
+export const itemContext = (id: number) => guidance.items[id] ?? "";
+export const setItemContext = (id: number, text: string) => {
+  const { [id]: _, ...rest } = guidance.items;
+  const clean = text.trim();
+  const kept = Object.entries(rest).slice(clean ? 1 - MAX_GUIDED : -MAX_GUIDED);
+  saveGuidance({ items: { ...Object.fromEntries(kept), ...(clean && { [id]: clean }) } });
 };
 
 /** Steps that were written, rather than still being written or failed. */
 const written = (data?: NextSteps): data is Written =>
   !!data && !("status" in data) && !("error" in data);
-/** Motion ideas come with an image's unnarrowed answer, as a video's changes do. */
+/** The mode Studio writes a menu's suggestions under: a video's only ones are unnarrowed. */
 const answerMode = (m: StoreMedia, mode: Mode) =>
-  mode === "motion" || m.kind !== "image" ? "" : mode;
+  m.kind !== "image" ? "" : mode === "motion" ? "animate" : mode;
 
 /**
  * The assistant's suggestions for an item's Edit, Recreate and Animate menus (`next-steps`), asked
  * for ahead as the item shows (`prepare`) and again when a menu is about to open (`want`). Studio writes them in the background and its
  * `chat.next-steps` event fills them in; Refresh asks for others, and Guide… adds direction shared with future runs. `pick` runs a chosen one.
  */
-export function useSuggestions(
-  pick: (mode: Mode, m: StoreMedia, request: string) => void,
-  surfaceContext?: (m: StoreMedia) => string | undefined,
-) {
+export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string) => void) {
   const me = useMe(),
     writer = useAssistantModel();
   const on = () => hasPlugin(me, "chat") && !!writer();
@@ -67,7 +59,8 @@ export function useSuggestions(
       else next.delete(slot);
       return next;
     });
-  const contextOf = (m: StoreMedia) => joinContext(surfaceContext?.(m), itemContext(m.id));
+  // Studio adds the item's own context (its chat, Dream card or trail), so only Guide text keys them.
+  const contextOf = (m: StoreMedia) => itemContext(m.id) || undefined;
   const key = (m: StoreMedia, mode: Mode, context = contextOf(m)) =>
     chatKeys.nextSteps(m.id, answerMode(m, mode), context ?? "");
   const query = useQuery(() => {
@@ -91,18 +84,16 @@ export function useSuggestions(
     if (m.kind !== "image" && mode !== "recreate") return;
     if (on() && (w?.m.id !== m.id || w.mode !== mode)) setWanted({ m, mode });
   };
-  // Every menu's suggestions for the item shown, so they are written before a menu opens; steps
-  // being written wait for their event rather than asking again.
+  // The Animate menu's suggestions for the item shown (a video's Recreate), so they are written
+  // before it opens; the others wait until their menu is about to open. Steps being written wait
+  // for their event rather than asking again.
   const prepare = (m: StoreMedia) => {
     if (!on()) return;
-    const modes: Mode[] = m.kind === "image" ? ["edit", "recreate", "motion"] : ["recreate"];
-    const ctx = contextOf(m);
-    for (const mode of modes)
-      void queryClient.prefetchQuery({
-        ...chatQueries.nextSteps(m.id, answerMode(m, mode), ctx),
-        staleTime: 10 * 60 * 1000,
-        retry: false,
-      });
+    void queryClient.prefetchQuery({
+      ...chatQueries.nextSteps(m.id, answerMode(m, "motion"), contextOf(m), true),
+      staleTime: 10 * 60 * 1000,
+      retry: false,
+    });
   };
   const refresh = (m: StoreMedia, mode: Mode, context = contextOf(m)) => {
     setSlotRefreshing(m.id, mode, true);
@@ -170,9 +161,8 @@ export function useSuggestions(
               optional: true,
               run: (text) => {
                 setItemContext(m.id, text);
-                // Re-warm all modes under the new guidance, and immediately refresh the open mode.
-                const nextContext = joinContext(surfaceContext?.(m), text);
-                refresh(m, mode, nextContext);
+                // The open menu's suggestions are written under it now, the others as their menus open.
+                refresh(m, mode, text.trim() || undefined);
               },
             }),
         },
@@ -186,5 +176,10 @@ export function useSuggestions(
       ],
     };
   };
-  return { items, prepare, want };
+  /** The first motion idea already written for an image, if any. */
+  const motionIdea = (m: StoreMedia) => {
+    const data = queryClient.getQueryData<NextSteps>(key(m, "motion"));
+    return written(data) ? (data.motion?.[0]?.request ?? "") : "";
+  };
+  return { items, motionIdea, prepare, want };
 }

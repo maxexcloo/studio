@@ -27,7 +27,7 @@ type Reuse struct {
 }
 
 // MaxReuse caps the items one reuse request names.
-const MaxReuse = 16
+const MaxReuse = 50
 
 // ReusedProvider is the provider that makes a kind of media with a model: the cloud for Grok models.
 func ReusedProvider(kind, model string) store.Provider {

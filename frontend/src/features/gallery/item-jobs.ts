@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/solid-query";
+import { createSignal } from "solid-js";
 
 import { api } from "../../api/client";
 import type {
@@ -10,6 +10,7 @@ import type {
   StudioRequest,
 } from "../../api/types.gen";
 import { firstReady } from "../../data/models";
+import { reportError } from "../../queries/client";
 import { useAssistantModel } from "../../queries/composer";
 import { useUpscalers } from "../../queries/edits";
 import { useSubmit } from "../../queries/jobs";
@@ -21,13 +22,27 @@ import {
   useSavePreferences,
   useWorkDefaults,
 } from "../../queries/settings";
-import { itemContext, joinContext } from "./suggestions";
+import { toast } from "../../ui/toast";
+import { itemContext } from "./suggestions";
 
 /** Failures already show through the mutation cache's toast. */
 export const noop = () => {};
 /** Drops undefined fields, as the JSON request body would. */
 export const json = (v: object) => JSON.parse(JSON.stringify(v)) as JSONValue;
 const plain = (v: StoreJobInputInput) => json(v) as StoreJobInputInput;
+
+/** Items whose motion Studio is writing, which takes a while before their jobs exist. */
+const [writingMotion, setWritingMotion] = createSignal<ReadonlySet<number>>(new Set());
+export { writingMotion };
+const markWriting = (ids: number[], on: boolean) =>
+  setWritingMotion((all) => {
+    const next = new Set(all);
+    for (const id of ids) {
+      if (on) next.add(id);
+      else next.delete(id);
+    }
+    return next;
+  });
 
 /** An upscale's size: a scale, or a long side to reach. */
 export type Size = { scale: number } | { target: number };
@@ -56,8 +71,7 @@ export function useItemChoices() {
     editModel: () =>
       dflt(
         work.isSuccess ? work.data.editModel : undefined,
-        // Chat's edits run on Radiance alone.
-        models.loaded("image").filter((m) => !m.cloud && !!m.caps.edit),
+        models.loaded("image").filter((m) => !!m.caps.edit),
       ),
     engine: (video: boolean) => {
       const list = (upscalers.isSuccess ? upscalers.data : []).filter((e) => !video || e.videos);
@@ -80,8 +94,6 @@ export type Options = {
   onJob?: (job: StoreJob) => void;
   /** The Iterate trail an animated clip joins. */
   trail?: () => string;
-  /** Extra session context (Dream card/project, Iterate trail) passed to Animate, Edit, Recreate and suggestions. */
-  context?: (m: StoreMedia) => string | undefined;
   frameAt?: () => number;
   /** Where the menus show, so they hint only the keys bound there: F and D in the gallery, R and P too in the viewer. */
   keys?: "gallery" | "viewer";
@@ -102,10 +114,6 @@ export function useItemJobs(options: Options) {
       if (error) throw new Error(error);
       return r;
     });
-  // A failure reaches the app's failure notice, as every mutation's does.
-  const write = useMutation(() => ({
-    mutationFn: (body: ChatAnimateInputInput) => animateOne("/animate", body),
-  }));
   const run = (job: StudioRequest<"POST /api/jobs">) =>
     submit.mutate(job).then((j) => options.onJob?.(j), noop);
   /** The item's prompt and settings, without its seed, count, references or serving pool member. */
@@ -157,7 +165,7 @@ export function useItemJobs(options: Options) {
       }),
     });
   const animateBody = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) => ({
-    context: joinContext(options.context?.(m), itemContext(m.id)),
+    context: itemContext(m.id) || undefined,
     generationModel: choices.videoModel()!,
     ids: [m.id],
     model: writer(),
@@ -166,13 +174,38 @@ export function useItemJobs(options: Options) {
     trail: options.trail?.(),
     ...extra,
   });
-  /** The assistant writes the motion from a template, an instruction or a reviewed prompt. */
-  const animateWith = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) =>
-    write
-      .mutate(animateBody(m, extra))
-      .then((r) => r.jobs?.[0] && options.onJob?.(r.jobs[0]), noop);
+  /**
+   * The assistant writes each item's motion from a template or an instruction and queues them in
+   * one batch, skipping items already being written; resolves with the IDs it failed on. Guide text
+   * goes along only for one item, as it is that item's.
+   */
+  const animateWith = (ms: StoreMedia[], extra: Partial<ChatAnimateInputInput>) => {
+    const fresh = ms.filter((m) => !writingMotion().has(m.id));
+    const ids = fresh.map((m) => m.id);
+    if (!fresh[0]) return Promise.resolve([]);
+    const body = animateBody(fresh[0], extra);
+    markWriting(ids, true);
+    // Sent outside a mutation, whose pending state would hold back the mark until it lands.
+    return api
+      .request("POST /api/plugins/chat/animate", {
+        body: { ...body, ids, context: ids.length > 1 ? undefined : body.context },
+      })
+      .then(
+        (r) => {
+          r.jobs?.forEach((j) => options.onJob?.(j));
+          const failed = (r.prompts ?? []).filter((p) => p.error);
+          if (failed[0]) toast.error(failed[0].error!);
+          return failed.map((p) => p.id);
+        },
+        (e) => {
+          reportError(e);
+          return ids;
+        },
+      )
+      .finally(() => markWriting(ids, false));
+  };
   const motion = (m: StoreMedia, text: string) =>
-    writing() ? animateWith(m, { instruction: text, theme: "custom" }) : local(m, text);
+    writing() ? animateWith([m], { instruction: text, theme: "custom" }) : local(m, text);
   /** The motion prompt the assistant would write from a template or instruction; the caller shows a failure. */
   const motionPrompt = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) =>
     animateOne("/animate/prompts", animateBody(m, extra)).then((r) => r.prompts?.[0]?.prompt ?? "");

@@ -18,6 +18,9 @@ import { templateGroups } from "./template-menu";
 
 const MAX_MODIFIERS = 3;
 
+/** The selected items an Animate menu runs on together, and what to keep selected after. */
+export type Batch = { items: StoreMedia[]; done: (failed: number[]) => void };
+
 /**
  * How the assistant animates an item: at once, or, with Review Prompt on, from the motion prompt it
  * writes in the Review Prompt dialog. Without the assistant a motion runs as written.
@@ -32,9 +35,16 @@ export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
           write: () => motionPrompt(m, extra),
           run: (prompt) => animatePrompt(m, prompt),
         })
-      : void animateWith(m, extra);
+      : void animateWith([m], extra);
+  /** Runs on every item of a batch, the assistant writing their motion in one request. */
+  const runAll = (batch: Batch, extra: Partial<ChatAnimateInputInput>, local: string) => {
+    if (writing()) return void animateWith(batch.items, extra).then(batch.done);
+    batch.items.forEach((m) => void motion(m, local));
+    batch.done([]);
+  };
   return {
     run,
+    runAll,
     review,
     motion: (m: StoreMedia, text: string) =>
       writing() ? run(m, { instruction: text, theme: "custom" }) : void motion(m, text),
@@ -88,7 +98,7 @@ export function useAnimateMenu(
   };
   // Without the assistant only templates with a video direction can run.
   const themes = () => all().filter((t) => !t.modifier && (writing() || t.video));
-  return (m: StoreMedia, suggest = true): MenuItem[] => {
+  return (m: StoreMedia, suggest = true, batch?: Batch): MenuItem[] => {
     const video = videoModels(m);
     const caps = video.find((x) => x.id === choices.videoModel())?.caps;
     const ideas =
@@ -132,7 +142,11 @@ export function useAnimateMenu(
         : []),
       ...ideaSections(
         templateGroups(themes(), (t) =>
-          writing() ? animating.run(m, { theme: t.id }) : animating.motion(m, t.video!),
+          batch
+            ? animating.runAll(batch, { theme: t.id }, t.video!)
+            : writing()
+              ? animating.run(m, { theme: t.id })
+              : animating.motion(m, t.video!),
         ),
         ideas,
         {

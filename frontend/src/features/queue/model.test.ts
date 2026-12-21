@@ -136,10 +136,10 @@ test("failure explains common causes plainly without leaking raw provider errors
     failure(
       job(7, 7, "failed", {
         kind: "image",
-        error: "Out of memory — try a smaller size or fewer images",
+        error: "Out of memory — other models may hold it; try again shortly",
       }),
     ),
-  ).toBe("Not enough memory right now. Try a smaller size, fewer outputs, or try again shortly.");
+  ).toBe("Not enough memory right now. Try again shortly, or a smaller size.");
   expect(
     failure(job(8, 8, "failed", { kind: "image", error: "fixture image generation failed" })),
   ).toBe("Couldn't make this image.");

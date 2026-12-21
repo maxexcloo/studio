@@ -1,5 +1,5 @@
 import { ChevronDown, Layers, Palette, RefreshCw, Sparkles } from "lucide";
-import { createSignal, For, Loading, Show } from "solid-js";
+import { createEffect, createSignal, For, Loading, Show } from "solid-js";
 
 import type { JSONValue, LibraryTemplate } from "../../api/types.gen";
 import { askAssistant, askIdeas, useChoices, useTemplates } from "../../queries/composer";
@@ -13,16 +13,12 @@ import { draft, updateDraft, type Draft } from "./draft";
 import { propose } from "./proposal";
 import { useCurrent } from "./submit";
 
-/** What an asked-for change sets on the draft, from Radiance's setting names. */
+/** What an asked-for change sets on the draft: the settings Studio lets a change patch. */
 export function applyPatch(patch: Record<string, JSONValue>) {
   const set: Partial<Draft> = {};
   if (typeof patch.negative_prompt === "string") set.negative = patch.negative_prompt;
-  if (typeof patch.num_inference_steps === "number") set.steps = patch.num_inference_steps;
-  if (typeof patch.guidance_scale === "number") set.guidance = patch.guidance_scale;
   if (typeof patch.seed === "number") set.seed = String(patch.seed);
-  if (typeof patch.size === "string") set.size = patch.size;
   if (typeof patch.sampler === "string") set.sampler = patch.sampler;
-  if (typeof patch.n === "number") set.count = patch.n;
   updateDraft(set);
   if (typeof patch.prompt === "string") propose(patch.prompt);
 }
@@ -77,8 +73,17 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
   const [round, setRound] = createSignal(0);
   // Refresh moves away from the changes it showed.
   const [offered, setOffered] = createSignal<string[]>([]);
+  // The prompt once typing pauses, so each keystroke doesn't ask the writer again.
+  const [prompt, setPrompt] = createSignal(draft().prompt.trim());
+  createEffect(
+    () => draft().prompt.trim(),
+    (text) => {
+      const t = setTimeout(() => setPrompt(text), 600);
+      return () => clearTimeout(t);
+    },
+  );
   const suggestions = useChoices(
-    () => ["suggest", current()?.id, draft().prompt.trim(), round()],
+    () => ["suggest", current()?.id, prompt(), round()],
     async () =>
       (
         (
@@ -86,7 +91,7 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
             action: "suggest",
             model: props.model,
             generationModel: current()?.id,
-            prompt: draft().prompt,
+            prompt: prompt(),
             offered: offered(),
           })
         ).steps ?? []
@@ -104,8 +109,12 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
         }
       >
         <For
-          each={byLabel(suggestions.data ?? [])}
-          fallback={<p class="px-3 py-2 text-xs text-muted">No suggestions right now.</p>}
+          each={byLabel(suggestions.data?.list ?? [])}
+          fallback={
+            <p class="truncate px-3 py-2 text-xs text-muted" title={suggestions.data?.error}>
+              {suggestions.data?.error ?? "No suggestions right now."}
+            </p>
+          }
         >
           {(s) => (
             <Choice lead={<Icon of={Sparkles} />} onClick={() => props.pick(s.text)}>
@@ -120,7 +129,7 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
       <Choice
         lead={<Icon of={RefreshCw} />}
         onClick={() => {
-          setOffered(suggestions.data?.map((s) => s.label) ?? []);
+          setOffered(suggestions.data?.list.map((s) => s.label) ?? []);
           setRound((r) => r + 1);
         }}
       >
@@ -148,7 +157,7 @@ export function Ideas(props: { model: string; pick: (prompt: string, label: stri
   );
   // With no ideas (or Taste disabled) the section leaves the menu rather than saying so.
   return (
-    <Show when={on() && (ideas.isPending || ideas.data?.length)}>
+    <Show when={on() && (ideas.isPending || ideas.data?.list.length)}>
       <div>
         <Section label="Prompt Ideas" />
         <Loading
@@ -159,7 +168,7 @@ export function Ideas(props: { model: string; pick: (prompt: string, label: stri
             </p>
           }
         >
-          <For each={byLabel(ideas.data ?? [])}>
+          <For each={byLabel(ideas.data?.list ?? [])}>
             {(i) => (
               <Choice lead={<Icon of={Sparkles} />} onClick={() => props.pick(i.text, i.label)}>
                 <span class="block truncate">{i.label}</span>
@@ -173,7 +182,7 @@ export function Ideas(props: { model: string; pick: (prompt: string, label: stri
         <Choice
           lead={<Icon of={RefreshCw} />}
           onClick={() => {
-            setOffered(ideas.data?.map((i) => i.label) ?? []);
+            setOffered(ideas.data?.list.map((i) => i.label) ?? []);
             setRound((r) => r + 1);
           }}
         >

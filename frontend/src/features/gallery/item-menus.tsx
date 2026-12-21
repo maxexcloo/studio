@@ -28,8 +28,19 @@ import { useRecreateMenu } from "./recreate-menu";
 import { reviewPrompt } from "./review-prompt";
 import { copyActions } from "./share";
 import { GALLERIES, showSimilar, type Kind } from "./state";
-import { itemContext, joinContext, useSuggestions } from "./suggestions";
+import { itemContext, useSuggestions } from "./suggestions";
 import { useUpscaleMenu } from "./upscale-menu";
+
+/**
+ * A prompt with a change added: at the end of an H3 prompt's description, ahead of its sound
+ * sections, else at its end.
+ */
+const withChange = (prompt: string, change: string) => {
+  const at = prompt.indexOf("\noverall_soundscape:");
+  return at < 0
+    ? `${prompt}, ${change}`
+    : `${prompt.slice(0, at).trimEnd()} ${change}${prompt.slice(at)}`;
+};
 
 /**
  * The submenus of an item's actions: Animate, Edit, Recreate, Upscale, Discover and Copy, one
@@ -52,7 +63,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     navigate("/create");
   };
 
-  const contextOf = (m: StoreMedia) => joinContext(options.context?.(m), itemContext(m.id));
+  const contextOf = (m: StoreMedia) => itemContext(m.id) || undefined;
   // The assistant writes the change; with Review Prompt on, or for a video, its
   // proposal opens for review and runs as it stands.
   const change = (m: StoreMedia, ask: ChangeAsk) => {
@@ -61,7 +72,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       if (!("change" in ask)) return;
       return m.kind === "image"
         ? edit(m, ask.change)
-        : again(m, { prompt: `${m.prompt}, ${ask.change}` });
+        : again(m, { prompt: withChange(m.prompt, ask.change) });
     }
     const context = contextOf(m);
     if (!review.first() && m.kind === "image")
@@ -72,10 +83,18 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       run: (prompt) => again(m, { prompt, seed: m.settings.seed, enhance: "off" }),
     });
   };
-  // An edit the assistant writes runs at once on the Edit menu's model, keeping the image.
+  // An edit the assistant writes runs on the Edit menu's model, keeping the image; with Review
+  // Prompt on, its proposal opens for review first.
   const editChange = (m: StoreMedia, ask: ChangeAsk) => {
     const model = writer();
     if (!model || !hasPlugin(me, "chat")) return "change" in ask && edit(m, ask.change);
+    if (review.first())
+      return reviewPrompt({
+        kind: "image",
+        write: () =>
+          proposeChange(m, ask, model, contextOf(m), { generationModel: choices.editModel() }),
+        run: (prompt) => edit(m, prompt),
+      });
     void api
       .request("POST /api/plugins/chat/edit", {
         body: {
@@ -93,21 +112,19 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       );
   };
   const animating = useAnimateRun(jobs);
-  const suggestions = useSuggestions(
-    (mode, m, request) =>
-      mode === "motion"
-        ? animating.motion(m, request)
-        : mode === "edit"
-          ? editChange(m, { change: request })
-          : change(m, { change: request }),
-    options.context,
+  const suggestions = useSuggestions((mode, m, request) =>
+    mode === "motion"
+      ? animating.motion(m, request)
+      : mode === "edit"
+        ? editChange(m, { change: request })
+        : change(m, { change: request }),
   );
   const changeTemplates = () => ready(templates) ?? [];
 
   const menus = {
     animate: useAnimateMenu(jobs, animating, suggestions, (m) =>
       compose(() => {
-        animate(m);
+        animate(m, suggestions.motionIdea(m));
         updateDraft({
           ...(choices.videoModel() && { model: choices.videoModel() }),
           seconds: choices.length(),

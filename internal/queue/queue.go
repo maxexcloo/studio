@@ -763,6 +763,11 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	}
 	slog.Warn("generation job failed", "id", job.ID, "error", err)
 	job.Status, job.Error, job.ErrorDetail, job.Temporary = "failed", userJobError(err), radiance.Truncate(err.Error(), 2000), radiance.Temporary(err) || memoryWait(err)
+	// Radiance runs out of memory mostly while other models hold it, so a first such failure runs
+	// again once the work ahead of it has had time to finish.
+	if response, ok := errors.AsType[*radiance.HTTPError](err); ok && job.RetryAttempts == 0 && response.Status >= 500 && outOfMemory.MatchString(response.Message) {
+		job.Temporary = true
+	}
 	return q.fail(active, job, err)
 }
 
@@ -834,7 +839,7 @@ func userJobError(err error) string {
 		}
 		switch {
 		case outOfMemory.MatchString(response.Message):
-			return "Out of memory — try a smaller size or fewer images"
+			return "Out of memory — other models may hold it; try again shortly"
 		case restarting.MatchString(response.Message):
 			return "The model is restarting — try again"
 		case response.Status >= http.StatusBadGateway && response.Status <= http.StatusGatewayTimeout:

@@ -82,19 +82,7 @@ export default function Iterate() {
   const trailMenu = useTrailMenu();
   const discard = useDiscard(steps);
   const openViewer = useOpenViewer();
-  const trailContext = () => {
-    const parts: string[] = [];
-    const name = shown()?.name;
-    if (name) parts.push(`Iterate trail: ${name}`);
-    const recent = steps().slice(-3);
-    for (const s of recent) {
-      if (s.change) parts.push(`Trail change: ${s.change.slice(0, 180)}`);
-      else if (s.prompt) parts.push(`Trail step: ${s.prompt.slice(0, 180)}`);
-    }
-    const text = parts.join("\n");
-    return text ? text.slice(0, 1000) : undefined;
-  };
-  const actions = useItemActions({ trail, context: trailContext });
+  const actions = useItemActions({ trail });
   const room = useDockRoom();
   const [menuFor, setMenuFor] = createSignal<StoreMedia>();
   // A change rewrites the newest step's prompt, or that of the one before steps that were varied,

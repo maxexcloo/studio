@@ -29,7 +29,7 @@ func (s *service) tools() map[string]plugin.Tool {
 			Description: "Have a vision model check a gallery image for a clear defect or a mismatch with its prompt."},
 		"suggest_prompt": {Title: "Suggest Prompt", Description: "Suggest focused alternatives for a generation prompt.", InputSchema: promptSchema, Call: s.assistantTool("suggest")},
 		"animate": {Title: "Animate", Mutates: true, Call: s.animateTool, InputSchema: plugin.Schema(writerProperty+`,
-"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":16,"description":"Images to animate or videos to extend from their last frame."},
+"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Images to animate or videos to extend from their last frame."},
 "generation_model":{"type":"string","description":"The video model; omit for the default video model."},
 "theme":{"type":"string","description":"An Animate theme id from library (styles of kind animate), or custom."},
 "instruction":{"type":"string","description":"What should happen; required for custom."},

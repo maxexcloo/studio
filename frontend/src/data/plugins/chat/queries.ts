@@ -86,8 +86,11 @@ export const chatQueries = {
       queryFn: () => api.request("GET /api/plugins/chat/models"),
       queryKey: chatKeys.models,
     }),
-  /** An item's next steps for a mode. Their event can fill them before the answer that they are being written. */
-  nextSteps: (id: number, mode: string, context = "") => {
+  /**
+   * An item's next steps for a mode. Their event can fill them before the answer that they are being
+   * written. A speculative ask, made before any menu is about to open, never loads a Radiance chat model.
+   */
+  nextSteps: (id: number, mode: string, context = "", speculative = false) => {
     const clean = context.trim();
     const key = chatKeys.nextSteps(id, mode, clean);
     return queryOptions({
@@ -96,7 +99,11 @@ export const chatQueries = {
         const before = writes();
         const answer = await api.request("GET /api/plugins/chat/next-steps/{id}", {
           params: { id: String(id) },
-          query: { context: clean || undefined, mode: mode || undefined },
+          query: {
+            context: clean || undefined,
+            mode: mode || undefined,
+            speculative: speculative ? "1" : undefined,
+          },
         });
         const filled = client.getQueryData<NextSteps>(key);
         // A failure held from before is being written again; one that came meanwhile is the outcome.
