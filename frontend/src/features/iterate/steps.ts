@@ -62,6 +62,10 @@ export type Trail = {
   making: boolean;
   /** Whether it is pinned atop the list, by its first step's set. */
   pinned: boolean;
+  /** Whether a step has a video, animated from one of its pictures. */
+  videos: boolean;
+  /** The models its steps used. */
+  models: string[];
 };
 
 const COVERS = 3;
@@ -73,9 +77,11 @@ export function useSteps() {
   const sets = useQuery(() => queries.allSets(trails));
   const known = createMemo(() => {
     const found = new Map<string, Trail>();
-    for (const { id, originRef: ref = "", name, latest, cover, pinned } of sets.data ?? []) {
+    for (const set of sets.data ?? []) {
+      const { id, originRef: ref = "", name, latest, cover, pinned, model } = set;
       const t = found.get(ref);
       const covers = t?.covers ?? [];
+      const models = t?.models ?? [];
       found.set(ref, {
         ref,
         name,
@@ -86,6 +92,8 @@ export function useSteps() {
         text: `${t?.text ?? ""}\n${name.toLowerCase()}`,
         making: false,
         pinned: !!t?.pinned || !!pinned,
+        videos: !!t?.videos || set.hasVideo,
+        models: model && !models.includes(model) ? [...models, model] : models,
       });
     }
     return [...found.values()];
@@ -245,6 +253,8 @@ export function useSteps() {
         text: `${t?.text ?? ""}\n${name.toLowerCase()}`,
         making: true,
         pinned: !!t?.pinned,
+        videos: !!t?.videos,
+        models: t?.models ?? [],
       });
     }
     return [...found.values()].sort((a, b) => b.latest - a.latest);
