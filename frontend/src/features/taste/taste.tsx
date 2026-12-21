@@ -8,7 +8,7 @@ import { Confirm } from "../../ui/confirm";
 import { Asks } from "./asks";
 import { KeepRates, Learnt } from "./learnt";
 import { sameRef } from "./names";
-import { ChatNotes } from "./notes";
+import { Notes } from "./notes";
 import { TastePreferences } from "./preferences";
 
 /** Taste: what you like and dislike in your words, where Studio uses it, and what it learnt from what you ask for, make and rate. */
@@ -58,7 +58,7 @@ export default function Taste() {
           action="Add to Dislikes as Never"
           onAdd={(ref) => addRef("dislikes", ref)}
         />
-        <ChatNotes notes={taste.data!.notes ?? []} />
+        <Notes notes={taste.data!.notes ?? []} />
         <KeepRates />
         <div class="flex flex-wrap gap-2">
           <Button
@@ -85,7 +85,7 @@ export default function Taste() {
         >
           <p>
             {confirm() === "clear"
-              ? "Clears your likes, dislikes, chat notes and everything learnt. Your ratings stay."
+              ? "Clears your likes, dislikes, notes and everything learnt. Your ratings stay."
               : "Studio forgets what it learnt and starts fresh from your next ratings, results and requests."}
           </p>
         </Confirm>

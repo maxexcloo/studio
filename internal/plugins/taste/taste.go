@@ -78,6 +78,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "PATCH", Path: "/profile", Handler: s.editProfile},
 			{Method: "POST", Path: "/reset", Handler: s.resetLearnt},
 			{Method: "DELETE", Path: "/asks/{id}", Handler: s.dismissAsk},
+			{Method: "POST", Path: "/notes", Handler: s.newNote},
+			{Method: "PATCH", Path: "/notes/{id}", Handler: s.editNote},
 			{Method: "DELETE", Path: "/notes/{id}", Handler: s.removeNote},
 			{Method: "DELETE", Path: "/profile", Handler: s.clearProfile},
 			{Method: "POST", Path: "/accounts/{id}/reset", Handler: s.resetOwner},

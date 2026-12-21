@@ -84,7 +84,19 @@ export const useDismissAsk = () =>
       api.request("DELETE /api/plugins/taste/asks/{id}", { params: { id: String(id) } }),
   }));
 
-/** Removes a chat note; taste.changed rereads the profile. */
+/** Adds a note, or edits one given its ID; taste.changed rereads the profile. */
+export const useSaveNote = () =>
+  useMutation(() => ({
+    mutationFn: (note: { id?: number; text: string }) =>
+      note.id
+        ? api.request("PATCH /api/plugins/taste/notes/{id}", {
+            params: { id: String(note.id) },
+            body: { text: note.text },
+          })
+        : api.request("POST /api/plugins/taste/notes", { body: { text: note.text } }),
+  }));
+
+/** Removes a note; taste.changed rereads the profile. */
 export const useRemoveNote = () =>
   useMutation(() => ({
     mutationFn: (id: number) =>

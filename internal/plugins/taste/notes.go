@@ -37,12 +37,22 @@ func Notes(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]Note, e
 	})
 }
 
-func (s *service) addNote(ctx context.Context, account int64, text string) (Note, error) {
-	n := Note{Text: strings.Join(strings.Fields(text), " "), CreatedAt: time.Now().UnixMilli()}
-	if n.Text == "" || len([]rune(n.Text)) > maxNote {
-		return n, plugin.ToolError{Message: "Write a note of 1 to 500 characters"}
+// noteText is text on one line, refused when empty or past maxNote characters.
+func noteText(text string) (string, error) {
+	text = strings.Join(strings.Fields(text), " ")
+	if text == "" || len([]rune(text)) > maxNote {
+		return text, plugin.ToolError{Message: "Write a note of 1 to 500 characters"}
 	}
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+	return text, nil
+}
+
+func (s *service) addNote(ctx context.Context, account int64, text string) (Note, error) {
+	n := Note{CreatedAt: time.Now().UnixMilli()}
+	var err error
+	if n.Text, err = noteText(text); err != nil {
+		return n, err
+	}
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "INSERT INTO taste_notes(account_id,text,created_at) VALUES (?,?,?) RETURNING id",
 			account, n.Text, n.CreatedAt).Scan(&n.ID); err != nil {
 			return err
@@ -65,6 +75,47 @@ func (s *service) deleteNote(ctx context.Context, account, id int64) error {
 		s.Publish(account, "changed", map[string]string{"action": "notes"})
 	}
 	return err
+}
+
+func (s *service) updateNote(ctx context.Context, account, id int64, text string) (Note, error) {
+	n := Note{ID: id}
+	var err error
+	if n.Text, err = noteText(text); err != nil {
+		return n, err
+	}
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "UPDATE taste_notes SET text=? WHERE id=? AND account_id=? RETURNING created_at",
+			n.Text, id, account).Scan(&n.CreatedAt)
+	})
+	if err == nil {
+		s.Publish(account, "changed", map[string]string{"action": "notes"})
+	}
+	return n, err
+}
+
+type noteEdit struct {
+	Text string `json:"text"`
+}
+
+func (s *service) newNote(w http.ResponseWriter, r *http.Request, a store.Account) {
+	var input noteEdit
+	if !plugin.Decode(w, r, &input) {
+		return
+	}
+	if n, err := s.addNote(r.Context(), a.ID, input.Text); respond(w, err) {
+		plugin.JSON(w, 201, n)
+	}
+}
+
+func (s *service) editNote(w http.ResponseWriter, r *http.Request, a store.Account) {
+	id, ok := plugin.PathID(w, r, "id", "note")
+	var input noteEdit
+	if !ok || !plugin.Decode(w, r, &input) {
+		return
+	}
+	if n, err := s.updateNote(r.Context(), a.ID, id, input.Text); respond(w, err) {
+		plugin.JSON(w, 200, n)
+	}
 }
 
 func (s *service) removeNote(w http.ResponseWriter, r *http.Request, a store.Account) {
