@@ -55,7 +55,7 @@ func TestChatSendsItsOwnInstructionsFirst(t *testing.T) {
 	for !strings.Contains(string(eventOf(t, ev, "chat.turn").data), `"status":"idle"`) {
 	}
 	mu.Lock()
-	if !strings.HasPrefix(system, "Answer in rhyme.\n\nYou are ") {
+	if !strings.HasPrefix(system, "The person's standing instructions for this chat, which hold for every request until they change them:\nAnswer in rhyme.\n\nYou are ") {
 		t.Errorf("the model was told %q", system)
 	}
 	mu.Unlock()

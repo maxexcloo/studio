@@ -87,3 +87,15 @@ func TestGenerateRefusesLoRAsThatDontFitTogether(t *testing.T) {
 		t.Fatalf("five LoRAs past the slots weren't refused: %v", err)
 	}
 }
+
+func TestCloudAllowanceSpeaksUpWhenLowOrFallenBack(t *testing.T) {
+	if note := cloudAllowance(2, 10, false); note != "" {
+		t.Errorf("plenty left, got %q", note)
+	}
+	if note := cloudAllowance(8, 10, false); !strings.Contains(note, "2 of today's 10") {
+		t.Errorf("low allowance, got %q", note)
+	}
+	if note := cloudAllowance(10, 10, true); !strings.Contains(note, "0 of today's 10") || !strings.Contains(note, "run locally") {
+		t.Errorf("fallen back, got %q", note)
+	}
+}

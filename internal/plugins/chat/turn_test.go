@@ -185,3 +185,62 @@ func TestClaimsResultsOnlyForMedia(t *testing.T) {
 		}
 	}
 }
+
+// A model without tool calls is told it can't generate, so it says so rather than that no tool is offered.
+func TestChatWithoutToolsSaysItCantGenerate(t *testing.T) {
+	systems := make(chan string, 2)
+	turns := make(chan map[string]string, 8)
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		if len(tools) > 0 {
+			t.Error("a model without tool calls was offered tools")
+		}
+		systems <- messages[0].Content
+		return radiance.ChatMessage{Role: "assistant", Content: "This model can't make pictures."}, nil
+	}, func(kind string, value any) {
+		if kind == "turn" {
+			turns <- value.(map[string]string)
+		}
+	})
+	s.Cloud.Models = func(context.Context) ([]radiance.Model, error) {
+		m := radiance.Model{ID: "cloud/talker"}
+		m.Capabilities.Chat = true
+		return []radiance.Model{m}, nil
+	}
+	s.Tools = map[string]plugin.Tool{"generate": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`)}}
+
+	say(t, s, a, turns, "Make me a picture of a lighthouse")
+	if system := <-systems; !strings.Contains(system, "can't use Studio's tools") {
+		t.Fatalf("the model was not told it can't generate: %q", system)
+	}
+}
+
+// The assistant saves what the person sets for the whole chat, which later turns hear first.
+func TestChatKeepsStandingInstructions(t *testing.T) {
+	systems := make(chan string, 4)
+	turns := make(chan map[string]string, 8)
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		if strings.HasPrefix(messages[0].Content, titleInstruction) {
+			return radiance.ChatMessage{Role: "assistant", Content: "Portraits"}, nil
+		}
+		systems <- messages[0].Content
+		if last := messages[len(messages)-1]; last.Role == "user" && strings.Contains(last.Content, "from now on") {
+			call := radiance.ChatCall{ID: "call", Type: "function"}
+			call.Function.Name, call.Function.Arguments = standingTool, `{"instructions":"Portrait orientation"}`
+			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{call}}, nil
+		}
+		return radiance.ChatMessage{Role: "assistant", Content: "Noted."}, nil
+	}, func(kind string, value any) {
+		if kind == "turn" {
+			turns <- value.(map[string]string)
+		}
+	})
+	say(t, s, a, turns, "Portrait orientation from now on")
+	say(t, s, a, turns, "A lighthouse")
+	var last string
+	for len(systems) > 0 {
+		last = <-systems
+	}
+	if !strings.HasPrefix(last, "The person's standing instructions for this chat") || !strings.Contains(last, "Portrait orientation") {
+		t.Fatalf("the next turn did not hear the standing instructions: %q", last)
+	}
+}

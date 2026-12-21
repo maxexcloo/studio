@@ -2280,7 +2280,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "instructions"?: string | null; "model"?: string | null; "pinned"?: boolean | null; "thinking"?: string | null; "title"?: string | null; };
+    request: { "instructions"?: string | null; "model"?: string | null; "pinned"?: boolean | null; "thinking"?: string | null; "title"?: string | null; "variety"?: string | null; };
     response: ChatConversation;
     transport: "json";
   };
@@ -2628,7 +2628,7 @@ export type ChatAssistantInputInput = { "action": string; "change"?: string; "co
 
 export type ChatChangeAction = "animate" | "edit" | "recreate";
 
-export type ChatConversation = { "contextFrom"?: number; "cover"?: number; "error"?: string; "id": string; "instructions"?: string; "match"?: ChatMatch; "model": string; "pinned"?: boolean; "preview"?: string; "status": string; "thinking"?: string; "title": string; "turn"?: string; "unsent"?: string; "updatedAt": number; "waiting"?: string; };
+export type ChatConversation = { "contextFrom"?: number; "cover"?: number; "error"?: string; "id": string; "instructions"?: string; "match"?: ChatMatch; "model": string; "pinned"?: boolean; "preview"?: string; "status": string; "thinking"?: string; "title": string; "turn"?: string; "unsent"?: string; "updatedAt": number; "variety"?: string; "waiting"?: string; };
 
 export type ChatDraft = { "text": string; "thinking": string; "turn": string; };
 
